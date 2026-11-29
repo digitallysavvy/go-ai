@@ -1447,6 +1447,9 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 	if ctxErr != nil {
 		return nil, &workflowToolContextError{err: ctxErr}
 	}
+	// TS getToolCallbackMessages: tools and callbacks never see system
+	// messages (allowSystemInMessages histories can hold them).
+	callbackMessages := workflowToolCallbackMessages(opts.messages, call.ID)
 	waitWorkflowToolStartGate(ctx, opts.startGate)
 	if opts.onToolStart != nil {
 		opts.onToolStart(ctx, ai.OnToolCallStartEvent{
@@ -1459,7 +1462,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 			// the replacement for Args above.
 			Args:                call.Arguments, //nolint:staticcheck
 			StepNumber:          0,              //nolint:staticcheck
-			Messages:            opts.messages,
+			Messages:            callbackMessages,
 			ExperimentalContext: opts.runtimeContext,
 			RuntimeContext:      opts.runtimeContext,
 			ToolsContext:        opts.toolsContext,
@@ -1488,7 +1491,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 		ToolContext:         toolContext,
 		Metadata:            map[string]interface{}{},
 		ToolMetadata:        call.ToolMetadata,
-		Messages:            opts.messages,
+		Messages:            callbackMessages,
 		ExperimentalSandbox: opts.experimentalSandbox,
 	})
 	toolExecutionMs := time.Since(start).Milliseconds()
@@ -1511,7 +1514,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 			Error:               err,             //nolint:staticcheck
 			DurationMs:          toolExecutionMs, //nolint:staticcheck
 			StepNumber:          0,               //nolint:staticcheck
-			Messages:            opts.messages,
+			Messages:            callbackMessages,
 			ExperimentalContext: opts.runtimeContext,
 			RuntimeContext:      opts.runtimeContext,
 			ToolsContext:        opts.toolsContext,
@@ -3590,6 +3593,17 @@ func workflowRootEndEvent(callID string, settings *ai.TelemetrySettings, runtime
 		return e
 	}
 	final := steps[len(steps)-1]
+	// TS withFinalStepFields spreads the final step first: the event's model
+	// is that step's (a prepareStep model override included) and its content
+	// is the final step's content only, which the GenAI root span formats as
+	// gen_ai.output.messages (never nil, so no all-steps fallback applies).
+	if final.Model.Provider != "" || final.Model.ModelID != "" {
+		e.ModelProvider, e.ModelID = final.Model.Provider, final.Model.ModelID
+	}
+	e.Content = final.Content
+	if e.Content == nil {
+		e.Content = []types.ContentPart{}
+	}
 	e.Reasoning = telemetrypkg.JoinReasoning(final.Reasoning)
 	e.ReasoningParts = final.Reasoning
 	e.ProviderMetadata = final.ProviderMetadata
