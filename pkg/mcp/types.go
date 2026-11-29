@@ -248,6 +248,33 @@ type InitializeResult struct {
 	Capabilities    ServerCapabilities `json:"capabilities"`
 	ServerInfo      ServerInfo         `json:"serverInfo"`
 	Instructions    string             `json:"instructions,omitempty"`
+
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS InitializeResultSchema is
+	// a loose object).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type initializeResultAlias InitializeResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra.
+func (r *InitializeResult) UnmarshalJSON(data []byte) error {
+	var a initializeResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = InitializeResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r InitializeResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(initializeResultAlias(r), r.Extra)
 }
 
 // ClientCapabilities represents capabilities of the MCP client
@@ -385,6 +412,11 @@ type ListToolsResult struct {
 	NextCursor string    `json:"nextCursor,omitempty"`
 	// Meta is the result's `_meta` (TS ResultSchema).
 	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
 }
 
 // CallToolParams represents parameters for calling a tool
@@ -616,19 +648,23 @@ func (c *ToolResultContent) UnmarshalJSON(data []byte) error {
 	unmarshalStringField(raw, "name", &c.Name)
 	unmarshalStringField(raw, "title", &c.Title)
 	unmarshalStringField(raw, "description", &c.Description)
+	// The content schemas are loose objects: a resource, metadata or _meta
+	// member that does not fit the Go field (an unknown block type may carry
+	// anything there) stays in the raw members and is written back as sent.
+	// A "resource" block with a bad resource fails validateCallToolResult.
 	if rawResource, ok := raw["resource"]; ok && string(rawResource) != "null" {
 		if err := json.Unmarshal(rawResource, &c.Resource); err != nil {
-			return err
+			c.Resource = nil
 		}
 	}
 	if rawMetadata, ok := raw["metadata"]; ok && string(rawMetadata) != "null" {
 		if err := jsonexact.UnmarshalPlain(rawMetadata, &c.Metadata); err != nil {
-			return err
+			c.Metadata = nil
 		}
 	}
 	if rawMeta, ok := raw["_meta"]; ok && string(rawMeta) != "null" {
 		if err := jsonexact.UnmarshalPlain(rawMeta, &c.Meta); err != nil {
-			return err
+			c.Meta = nil
 		}
 	}
 	return nil
@@ -866,6 +902,11 @@ type ListResourcesResult struct {
 	NextCursor string        `json:"nextCursor,omitempty"`
 	// Meta is the result's `_meta` (TS ResultSchema).
 	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
 }
 
 // ReadResourceParams represents parameters for reading a resource
@@ -878,6 +919,11 @@ type ReadResourceResult struct {
 	Contents []ResourceContent `json:"contents"`
 	// Meta is the result's `_meta` (TS ResultSchema).
 	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
 }
 
 // ResourceContent represents content of a resource
@@ -905,7 +951,8 @@ type resourceContentAlias ResourceContent
 // present as strings.
 func (r *ResourceContent) UnmarshalJSON(data []byte) error {
 	var alias resourceContentAlias
-	if err := jsonexact.UnmarshalPlain(data, &alias); err != nil {
+	moved, err := decodeTolerant(data, &alias)
+	if err != nil {
 		return err
 	}
 	var raw map[string]json.RawMessage
@@ -913,7 +960,7 @@ func (r *ResourceContent) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*r = ResourceContent(alias)
-	r.Extra = decodeLooseExtra(data, alias)
+	r.Extra = mergeExtra(decodeLooseExtra(data, alias), moved)
 	r.textPresent = isJSONString(raw["text"])
 	r.blobPresent = isJSONString(raw["blob"])
 	return nil
@@ -936,7 +983,7 @@ func (r ResourceContent) MarshalJSON() ([]byte, error) {
 	if r.Blob != "" || r.blobPresent {
 		out.Blob = &r.Blob
 	}
-	return marshalLoose(out, r.Extra)
+	return marshalLooseKeep(out, r.Extra)
 }
 
 // MCPResourceTemplate represents a resource template exposed via MCP
@@ -962,6 +1009,12 @@ type MCPResourceTemplate struct {
 type ListResourceTemplatesResult struct {
 	ResourceTemplates []MCPResourceTemplate  `json:"resourceTemplates"`
 	Meta              map[string]interface{} `json:"_meta,omitempty"`
+
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
 }
 
 // ListPromptsParams represents parameters for listing prompts
@@ -975,6 +1028,11 @@ type ListPromptsResult struct {
 	NextCursor string      `json:"nextCursor,omitempty"`
 	// Meta is the result's `_meta` (TS ResultSchema).
 	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
 }
 
 // GetPromptParams represents parameters for getting a prompt
@@ -1000,6 +1058,12 @@ type GetPromptResult struct {
 	Description string                 `json:"description,omitempty"`
 	Messages    []PromptMessage        `json:"messages"`
 	Metadata    map[string]interface{} `json:"_meta,omitempty"`
+
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
 }
 
 // PromptMessage represents a message in a prompt
@@ -1053,17 +1117,18 @@ type promptContentAlias PromptContent
 // through.
 func (p *PromptContent) UnmarshalJSON(data []byte) error {
 	var alias promptContentAlias
-	if err := jsonexact.UnmarshalPlain(data, &alias); err != nil {
+	moved, err := decodeTolerant(data, &alias)
+	if err != nil {
 		return err
 	}
 	*p = PromptContent(alias)
-	p.Extra = decodeLooseExtra(data, alias)
+	p.Extra = mergeExtra(decodeLooseExtra(data, alias), moved)
 	return nil
 }
 
 // MarshalJSON writes the declared keys, then Extra's other keys.
 func (p PromptContent) MarshalJSON() ([]byte, error) {
-	return marshalLoose(promptContentAlias(p), p.Extra)
+	return marshalLooseKeep(promptContentAlias(p), p.Extra)
 }
 
 // McpProviderMetadata is attached to converted MCP tools and propagated through
@@ -1099,6 +1164,29 @@ type DiscoverResult struct {
 	CacheScope        string                 `json:"cacheScope,omitempty"`
 	ResultType        string                 `json:"resultType,omitempty"`
 	Meta              map[string]interface{} `json:"_meta,omitempty"`
+
+	// Extra holds keys the schema does not name (TS DiscoverResultSchema is a
+	// loose object).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type discoverResultAlias DiscoverResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra.
+func (r *DiscoverResult) UnmarshalJSON(data []byte) error {
+	var a discoverResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = DiscoverResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r DiscoverResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(discoverResultAlias(r), r.Extra)
 }
 
 // DiscoverResultServerInfo extracts the server's Implementation info from a
@@ -1119,8 +1207,26 @@ func DiscoverResultServerInfo(result DiscoverResult) (ServerInfo, bool) {
 		return ServerInfo{}, false
 	}
 	info := ServerInfo{Name: name, Version: version}
-	if title, ok := obj["title"].(string); ok {
-		info.Title = title
+	// TS `serverInfo as Configuration` keeps the whole object: a title that
+	// is not a string and every other key stay readable through Extra.
+	extra := make(map[string]interface{}, len(obj))
+	for k, v := range obj {
+		switch k {
+		case "name", "version":
+		case "title":
+			if title, ok := v.(string); ok {
+				info.Title = title
+				continue
+			}
+			extra[k] = v
+		default:
+			extra[k] = v
+		}
+	}
+	if len(extra) > 0 {
+		if encoded, err := jsonstr.Marshal(extra); err == nil {
+			info.extraJSON = string(encoded)
+		}
 	}
 	return info, true
 }
@@ -1180,6 +1286,16 @@ type CompleteResultCompletion struct {
 	Values  []string `json:"values"`
 	Total   *int     `json:"total,omitempty"`
 	HasMore bool     `json:"hasMore,omitempty"`
+
+	// Extra holds keys the schema does not name (TS z.object().loose()).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type completeResultCompletionAlias CompleteResultCompletion
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (c CompleteResultCompletion) MarshalJSON() ([]byte, error) {
+	return marshalLoose(completeResultCompletionAlias(c), c.Extra)
 }
 
 // UnmarshalJSON decodes the payload. TS total is z.number().int(): JSON.parse
@@ -1194,7 +1310,7 @@ func (c *CompleteResultCompletion) UnmarshalJSON(data []byte) error {
 	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
 		return err
 	}
-	*c = CompleteResultCompletion{Values: a.Values, HasMore: a.HasMore}
+	*c = CompleteResultCompletion{Values: a.Values, HasMore: a.HasMore, Extra: decodeLooseExtra(data, completeResultCompletionAlias{})}
 	if t := bytes.TrimSpace(a.Total); len(t) > 0 && !bytes.Equal(t, []byte("null")) {
 		f, err := strconv.ParseFloat(string(t), 64)
 		if err != nil || f != math.Trunc(f) || math.Abs(f) > 1<<53 {
@@ -1210,6 +1326,144 @@ func (c *CompleteResultCompletion) UnmarshalJSON(data []byte) error {
 type CompleteResult struct {
 	Completion CompleteResultCompletion `json:"completion"`
 	ResultType string                   `json:"resultType,omitempty"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type listToolsResultAlias ListToolsResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *ListToolsResult) UnmarshalJSON(data []byte) error {
+	var a listToolsResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = ListToolsResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r ListToolsResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(listToolsResultAlias(r), r.Extra)
+}
+
+type listResourcesResultAlias ListResourcesResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *ListResourcesResult) UnmarshalJSON(data []byte) error {
+	var a listResourcesResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = ListResourcesResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r ListResourcesResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(listResourcesResultAlias(r), r.Extra)
+}
+
+type readResourceResultAlias ReadResourceResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *ReadResourceResult) UnmarshalJSON(data []byte) error {
+	var a readResourceResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = ReadResourceResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r ReadResourceResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(readResourceResultAlias(r), r.Extra)
+}
+
+type listResourceTemplatesResultAlias ListResourceTemplatesResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *ListResourceTemplatesResult) UnmarshalJSON(data []byte) error {
+	var a listResourceTemplatesResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = ListResourceTemplatesResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r ListResourceTemplatesResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(listResourceTemplatesResultAlias(r), r.Extra)
+}
+
+type listPromptsResultAlias ListPromptsResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *ListPromptsResult) UnmarshalJSON(data []byte) error {
+	var a listPromptsResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = ListPromptsResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r ListPromptsResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(listPromptsResultAlias(r), r.Extra)
+}
+
+type getPromptResultAlias GetPromptResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *GetPromptResult) UnmarshalJSON(data []byte) error {
+	var a getPromptResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = GetPromptResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r GetPromptResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(getPromptResultAlias(r), r.Extra)
+}
+
+type completeResultAlias CompleteResult
+
+// UnmarshalJSON decodes the result and keeps the keys it does not declare in
+// Extra (TS ResultSchema is a loose object).
+func (r *CompleteResult) UnmarshalJSON(data []byte) error {
+	var a completeResultAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*r = CompleteResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (r CompleteResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(completeResultAlias(r), r.Extra)
 }
 
 // ElicitationRequest is the payload of a server-to-client `elicitation/create`

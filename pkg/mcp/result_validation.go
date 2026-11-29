@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
+	"strconv"
 )
 
 // validateMCPResultShape checks the required structure of a result the way the
@@ -105,9 +107,15 @@ func isJSONBool(raw json.RawMessage) bool {
 	return bytes.Equal(raw, []byte("true")) || bytes.Equal(raw, []byte("false"))
 }
 
+// isJSONNumber reports whether raw is a finite JSON number: z.number() rejects
+// the Infinity JSON.parse makes of 1e400.
 func isJSONNumber(raw json.RawMessage) bool {
 	raw = bytes.TrimSpace(raw)
-	return len(raw) > 0 && (raw[0] == '-' || (raw[0] >= '0' && raw[0] <= '9'))
+	if len(raw) == 0 || (raw[0] != '-' && (raw[0] < '0' || raw[0] > '9')) {
+		return false
+	}
+	f, err := strconv.ParseFloat(string(raw), 64)
+	return err == nil && !math.IsInf(f, 0)
 }
 
 // optionalOf rejects a present key (null included, like z.optional) whose

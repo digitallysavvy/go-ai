@@ -736,19 +736,38 @@ func (c *MCPClient) listToolsPage(ctx context.Context, cursor *string) (*ListToo
 			Cursor string `json:"cursor"`
 		}{*cursor}
 	}
-	var page struct {
-		ListToolsResult
-		NextCursor *string `json:"nextCursor"`
-	}
+	var page listToolsPageResult
 	if err := c.call(ctx, "tools/list", params, &page); err != nil {
 		return nil, nil, err
 	}
-	result := page.ListToolsResult
+	result := page.Result
 	if page.NextCursor != nil {
 		result.NextCursor = *page.NextCursor
 	}
 	c.prepareToolDefinitions(&result, cursor == nil)
 	return &result, page.NextCursor, nil
+}
+
+// listToolsPageResult decodes a tools/list result together with the presence of
+// its nextCursor (ListToolsResult.NextCursor cannot tell absent from empty).
+type listToolsPageResult struct {
+	Result     ListToolsResult
+	NextCursor *string
+}
+
+// UnmarshalJSON decodes the result and its nextCursor.
+func (p *listToolsPageResult) UnmarshalJSON(data []byte) error {
+	if err := jsonexact.UnmarshalPlain(data, &p.Result); err != nil {
+		return err
+	}
+	var probe struct {
+		NextCursor *string `json:"nextCursor"`
+	}
+	if err := jsonexact.UnmarshalPlain(data, &probe); err != nil {
+		return err
+	}
+	p.NextCursor = probe.NextCursor
+	return nil
 }
 
 // GetSerializableTools returns tool definitions in a format that can be stored or transmitted.
