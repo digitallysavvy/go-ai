@@ -325,7 +325,7 @@ func TestR100provaMatrixAgreesWithLegacyChecks(t *testing.T) {
 		} else if isOpenAI {
 			wantRejected = []string{SettingTemperature, SettingTopP, SettingStopSequences}
 		}
-		if !(len(wantRejected) == 0 && len(cfg.RejectedSettings) == 0) && !reflect.DeepEqual(cfg.RejectedSettings, wantRejected) {
+		if (len(wantRejected) != 0 || len(cfg.RejectedSettings) != 0) && !reflect.DeepEqual(cfg.RejectedSettings, wantRejected) {
 			t.Errorf("%q: rejectedSettings = %v, legacy %v", id, cfg.RejectedSettings, wantRejected)
 		}
 		wantEffort := EffortUnknown
