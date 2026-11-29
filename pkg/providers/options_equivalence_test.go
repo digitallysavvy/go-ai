@@ -718,6 +718,29 @@ func optAssemblyAI(b string) provider.Provider {
 	return assemblyai.New(assemblyai.Config{APIKey: optKeyName, BaseURL: b + "/v2", SpeechBaseURL: b})
 }
 
+// optAnthropicToolOptions sends the option under test as the per-tool provider
+// options (types.Tool.ProviderOptions): the typed struct itself, or a map form
+// nested under "anthropic".
+func optAnthropicToolOptions(t *testing.T, rec *optRecorder, po map[string]interface{}) string {
+	m, err := optAnthropic(rec.URL()).LanguageModel("claude-sonnet-4-5")
+	if err != nil {
+		t.Fatalf("anthropic LanguageModel: %v", err)
+	}
+	return rec.run(func() error {
+		call := &provider.GenerateOptions{Prompt: types.Prompt{Text: "w8 prompt"}}
+		optTool(call)
+		if v, ok := po["anthropic"]; ok {
+			if mv, isMap := v.(map[string]interface{}); isMap {
+				call.Tools[0].ProviderOptions = map[string]interface{}{"anthropic": mv}
+			} else {
+				call.Tools[0].ProviderOptions = v
+			}
+		}
+		_, err := m.DoGenerate(context.Background(), call)
+		return err
+	})
+}
+
 func optBedrock(b string) provider.Provider {
 	return bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: b, Region: "us-east-1"})
 }
@@ -954,6 +977,7 @@ func optCases() []optCase {
 		{Type: (*prodia.ProdiaLanguageProviderOptions)(nil), Key: "prodia", Sink: optKind("language", "inference.nano-banana.img2img.v2", optProdia)},
 		{Type: (*assemblyai.SpeechModelOptions)(nil), Key: "assemblyai", Sink: optKind("speech", "default", optAssemblyAI)},
 		{Type: (*googlevertex.GoogleVertexVideoModelOptions)(nil), Key: "vertex", Sink: optKind("video", "veo-3.0-generate-001", optVertex)},
+		{Type: (*anthropic.ToolOptions)(nil), Key: "anthropic", Sink: optAnthropicToolOptions},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
