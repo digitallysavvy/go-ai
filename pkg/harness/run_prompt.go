@@ -2224,10 +2224,16 @@ func harnessUsageToTypesUsageValue(u Usage) types.Usage {
 // value submitted back to the harness when a tool call is filtered out or
 // denied. Mirrors TS's inline object literal of the same shape.
 func executionDeniedOutput(reason string) map[string]interface{} {
+	return executionDeniedOutputSet(reason, false)
+}
+
+// executionDeniedOutputSet is executionDeniedOutput where an empty reason that
+// was given (`reason: ""`, set true) is kept as `"reason":""`.
+func executionDeniedOutputSet(reason string, set bool) map[string]interface{} {
 	out := map[string]interface{}{"type": "execution-denied"}
 	// TS leaves `reason` undefined (and so absent from the JSON) when the
 	// tool has no denial reason.
-	if reason != "" {
+	if reason != "" || set {
 		out["reason"] = reason
 	}
 	return out
@@ -2238,9 +2244,10 @@ func executionDeniedOutput(reason string) map[string]interface{} {
 // model-facing output is recorded and the runtime's echo of the denial
 // never reaches the tool's ToModelOutput (TS 033f8d9a63).
 func deniedSubmission(toolCallID, toolName string, output map[string]interface{}, reason string) ToolResultSubmission {
+	_, set := output["reason"]
 	return ToolResultSubmission{
 		ToolCallID: toolCallID, Output: output,
-		ToolResult: newModelToolResult(toolCallID, toolName, types.ToolResultOutput{Type: types.ToolResultOutputExecutionDenied, Reason: reason}),
+		ToolResult: newModelToolResult(toolCallID, toolName, types.ToolResultOutput{Type: types.ToolResultOutputExecutionDenied, Reason: reason, ReasonSet: set && reason == ""}),
 	}
 }
 
@@ -3025,7 +3032,7 @@ func (d *turnDriver) processApprovalContinuation(approval PendingToolApproval, c
 	rc := rawToolCall
 	d.rawToolCallsByID[approval.ToolCallID] = &rc
 	if !continuation.Approved {
-		output := executionDeniedOutput(continuation.Reason)
+		output := executionDeniedOutputSet(continuation.Reason, continuation.HasReason())
 		if err := d.submitToolResult(deniedSubmission(approval.ToolCallID, approval.ToolName, output, continuation.Reason)); err != nil {
 			return turnOutcomeContinue, err
 		}
@@ -3154,7 +3161,7 @@ func unwrapToolResultOutput(result types.ToolResultContent) (output interface{},
 	case types.ToolResultOutputErrorText, types.ToolResultOutputErrorJSON, types.ToolResultOutputError:
 		return result.Output.Value, true
 	case types.ToolResultOutputExecutionDenied:
-		return executionDeniedOutput(result.Output.Reason), false
+		return executionDeniedOutputSet(result.Output.Reason, result.Output.HasReason()), false
 	case types.ToolResultOutputContent:
 		return result.Output, false
 	default:

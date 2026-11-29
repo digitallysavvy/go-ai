@@ -57,7 +57,9 @@ type StopPreviousBridgeOptions struct {
 	Sandbox        providerutils.SandboxSession
 	BridgeStateDir string
 	BridgeType     string
-	// GracePeriod is the wait after each signal (default DefaultStopGracePeriod).
+	// GracePeriod is the wait after each signal. Zero uses
+	// DefaultStopGracePeriod; a negative value waits for nothing (TS
+	// `gracePeriodMs: 0`: one check after each signal, no polling).
 	GracePeriod time.Duration
 }
 
@@ -77,8 +79,11 @@ type StopPreviousBridgeOptions struct {
 // Mirrors TS `stopPreviousBridge` (d84bf245a0).
 func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) error {
 	grace := opts.GracePeriod
-	if grace <= 0 {
+	switch {
+	case grace == 0:
 		grace = DefaultStopGracePeriod
+	case grace < 0:
+		grace = 0
 	}
 	meta := ReadBridgeMeta(ctx, opts.Sandbox, opts.BridgeStateDir, opts.BridgeType)
 	if meta == nil || meta.PID == nil {

@@ -95,7 +95,7 @@ func toToolResult(s harness.ToolResultSubmission) (*fxToolResult, error) {
 		return result, nil
 	}
 	o := *output
-	if o.Type == types.ToolResultOutputExecutionDenied && o.Reason == "" {
+	if o.Type == types.ToolResultOutputExecutionDenied && !o.HasReason() {
 		o.Reason = "Tool execution was denied."
 	}
 	normalized, err := harness.NormalizeToolModelOutput(o)
