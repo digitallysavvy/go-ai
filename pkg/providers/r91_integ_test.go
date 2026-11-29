@@ -298,6 +298,11 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 		tc{"openai responses int64", "openai", openaiResp, map[string]interface{}{"maxToolCalls": int64(3)}, `"max_tool_calls":3`},
 		tc{"openai responses float32", "openai", openaiResp, map[string]interface{}{"logprobs": float32(2)}, `"top_logprobs":2`},
 		tc{"openai chat map[string]string", "openai", openaiChat, map[string]string{"user": "u1"}, `"user":"u1"`},
+		// Z.ai drops `user` like TS transformZaiRequestBody (round 102 S12):
+		// probe a Z.AI option instead.
+		tc{"zai map[string]string", "zai", func() (provider.LanguageModel, error) {
+			return zai.New(zai.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")
+		}, map[string]string{"userId": "user-001"}, `"user_id":"user-001"`},
 		tc{"openai chat int64", "openai", openaiChat, map[string]interface{}{"maxCompletionTokens": int64(77)}, `"max_completion_tokens":77`},
 	)
 	anth := func() (provider.LanguageModel, error) {
@@ -359,9 +364,6 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 		}},
 		{"fireworks", func() (provider.LanguageModel, error) {
 			return fireworks.New(fireworks.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")
-		}},
-		{"zai", func() (provider.LanguageModel, error) {
-			return zai.New(zai.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")
 		}},
 		{"gmicloud", func() (provider.LanguageModel, error) {
 			return gmicloud.New(gmicloud.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")
