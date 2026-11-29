@@ -38,23 +38,20 @@ var assemblyaiSpeechOptionsSchema = providerutils.OptionSchema{
 }
 
 // parseSpeechOptions is parseProviderOptions with the speech schema: a
-// mistyped option is an InvalidArgumentError. It returns the decoded options
-// (nil when none were given); a typed SpeechModelOptions value is valid by
-// construction.
+// mistyped option, a non-object value or a typed value outside an enum is an
+// InvalidArgumentError (a typed struct is validated through its JSON form, the
+// form that reaches the wire). It returns the decoded options (nil when none
+// were given).
 func parseSpeechOptions(providerOptions map[string]interface{}) (*SpeechModelOptions, error) {
 	raw := providerOptions["assemblyai"]
-	switch v := raw.(type) {
-	case nil:
+	if p, ok := raw.(*SpeechModelOptions); ok && p == nil {
 		return nil, nil
-	case SpeechModelOptions:
-		return &v, nil
-	case *SpeechModelOptions:
-		return v, nil
 	}
-	if err := providerutils.ValidateMapProviderOptions("assemblyai", providerOptions, assemblyaiSpeechOptionsSchema); err != nil {
+	obj, err := providerutils.ParseProviderOptions("assemblyai", providerOptions, assemblyaiSpeechOptionsSchema)
+	if err != nil || obj == nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(raw)
+	encoded, err := json.Marshal(obj)
 	if err != nil {
 		return nil, nil
 	}
