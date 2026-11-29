@@ -230,6 +230,21 @@ go-ai/
 └── go.mod               # Go module definition
 ```
 
+### Running the full CI gate (maintainers)
+
+CI runs the release gate as parallel jobs, so the wall time is about the slowest job: `-race` tests in 5 shards (`.github/scripts/shard-packages.sh`, weights in `.github/scripts/shard-weights.txt`), lint (with gofmt), build and vet, 32-bit vet (386 and arm), examples, and the docs checks (Deploy Docs workflow). The `Gate` job needs all of the CI jobs, so one status says pass or fail.
+
+To run the full gate on a branch before updating the pull request branch, push it to a scratch `ci/` branch:
+
+```bash
+git push origin <branch>:ci/<name>
+gh run watch                       # pick the run, or: gh run list --branch ci/<name>
+```
+
+A newer push to the same `ci/` branch cancels the older run. Delete the scratch branch when the run is done: `git push origin --delete ci/<name>`. `ci/**` runs never deploy the docs site.
+
+Pull requests also run a check that non-test Go code under `pkg/` does not change in a package without a `_test.go` change in the same package (see `AGENTS.md`, "Tests move with code"). To override it, add a `Tests-Not-Needed: <reason>` line to a commit message, or the `tests-not-needed` label (then re-run the job).
+
 ### Testing Guidelines
 
 - Write tests for all new functionality

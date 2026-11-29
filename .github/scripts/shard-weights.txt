@@ -1,0 +1,19 @@
+# Relative cost of the slow packages in the race-test shards, used by
+# shard-packages.sh. Format: <import path suffix after the module path> <weight>.
+# Packages not listed weigh 1. The weights only balance the shards; they never
+# decide whether a package runs (the "shards-prove" job checks that).
+# pkg/providers holds the TestTSWire wire recordings (real 1 s polling waits):
+# its weight keeps it alone in a shard.
+pkg/providers 200
+pkg/ai 46
+pkg/providers/openai 16
+pkg/providers/anthropic 14
+pkg/agent 13
+pkg/workflow 12
+pkg/providers/google 12
+pkg/mcp 12
+pkg/harness 10
+pkg/providers/bedrock 10
+pkg/providers/gateway 9
+pkg/providers/xai 9
+pkg/providerutils 9

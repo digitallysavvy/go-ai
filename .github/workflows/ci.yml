@@ -1,23 +1,40 @@
 name: CI
 
+# The release gate, run as parallel jobs. A final `gate` job needs all of them,
+# so one status says pass or fail.
+#
+# Scratch branches named ci/** run the full gate before a PR branch is updated:
+#   git push origin <branch>:ci/<name>
 on:
   push:
     branches:
       - main
+      - 'ci/**'
   pull_request:
     branches:
       - main
 
+# One run per ref; a newer push cancels the older run. Runs on main are never
+# cancelled, so every main commit publishes its coverage badge.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  # Race-test shards: keep in step with the matrix below (the shards-prove job
+  # fails if the split is not a partition of `go list ./...`).
+  SHARDS: '5'
+
 jobs:
-  test:
-    name: Test
+  # Proves the shard split: every package from `go list ./...` is in exactly
+  # one shard. Needs no build, so it fails fast.
+  shards-prove:
+    name: Shards cover every package
     runs-on: ubuntu-latest
-    permissions:
-      # Pushes the coverage badge JSON to the `badges` branch (main only).
-      contents: write
-    strategy:
-      matrix:
-        go-version: ['1.26', '1.27']
+    timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -25,7 +42,44 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: ${{ matrix.go-version }}
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check that the shards are a partition of go list ./...
+        run: go list ./... | .github/scripts/shard-packages.sh --check "$SHARDS"
+
+  # go test -race over every package, split into shards that run in parallel.
+  # Shard 0 is pkg/providers alone (the TestTSWire wire recordings, which
+  # include real 1 s polling waits); weights are in
+  # .github/scripts/shard-weights.txt. TestTSWire runs here, under -race, and
+  # is not run a second time elsewhere.
+  test:
+    name: Test (${{ matrix.go }}, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # "mod" is the Go version in go.mod. ci/** scratch branches run it only;
+        # pull requests and main also run Go 1.27.
+        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go (go.mod)
+        if: matrix.go == 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Go ${{ matrix.go }}
+        if: matrix.go != 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
           cache: true
 
       - name: Download dependencies
@@ -59,17 +113,63 @@ jobs:
           path: ~/.cache/go-ai/fx/${{ steps.fxpin.outputs.version }}/fx-core.wasm
           key: fx-wasm-${{ runner.os }}-${{ steps.fxpin.outputs.sha256 }}
 
+      - name: Pick this shard's packages
+        run: |
+          go list ./... | .github/scripts/shard-packages.sh "${{ matrix.shard }}" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
+          echo "shard ${{ matrix.shard }}: $(wc -l < "$RUNNER_TEMP/packages.txt") packages"
+          cat "$RUNNER_TEMP/packages.txt"
+
       - name: Run tests
         # GOAI_FX_WASM_TEST=1 makes the real fx-core.wasm tests required: they
         # download the pinned module on a cache miss and fail, not skip,
         # when it cannot be prepared.
         env:
           GOAI_FX_WASM_TEST: '1'
-        run: go test -v -race -coverprofile=coverage.out ./...
+        run: xargs go test -v -race -coverprofile=coverage.out < "$RUNNER_TEMP/packages.txt"
+
+      - name: Upload coverage profile
+        if: matrix.go == 'mod'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage.out
+          retention-days: 1
+
+  # Merges the shards' coverage profiles (the shards share no package, so
+  # they concatenate), writes the summary, and publishes the badge from main.
+  coverage:
+    name: Coverage
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Pushes the coverage badge JSON to the `badges` branch (main only).
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download coverage profiles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-shard-*
+          path: profiles
+
+      - name: Merge profiles
+        run: |
+          set -e
+          first=$(ls profiles/*/coverage.out | head -n 1)
+          head -n 1 "$first" > coverage.out
+          for f in profiles/*/coverage.out; do tail -n +2 "$f" >> coverage.out; done
 
       # Coverage of the SDK packages (pkg/...), written to the run's Summary page.
       - name: Coverage summary
-        if: matrix.go-version == '1.26'
         run: |
           grep -v -E '/(examples|pkg/testutil|pkg/internal/third_party)/' coverage.out > sdk.cov
           total=$(go tool cover -func=sdk.cov | awk '/^total:/ {print $3}')
@@ -89,7 +189,7 @@ jobs:
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
-        if: matrix.go-version == '1.26' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           pct=$(go tool cover -func=sdk.cov | awk '/^total:/ {sub("%", "", $3); print $3}')
@@ -112,6 +212,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -119,11 +220,21 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
           cache: true
 
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change these files:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        # v9.3.0, pinned by commit (third-party action).
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
         with:
           # Pinned so a new release can't change lint results on unchanged code;
           # bump deliberately (and run it locally) when upgrading.
@@ -132,6 +243,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -139,23 +251,26 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
           cache: true
 
       - name: Build
         run: go build -v ./...
 
-      # int is 32 bits on these targets, so an untyped constant above
-      # 2^31-1 used as int fails to compile there. vet also compiles the
-      # test files, which go build skips.
-      - name: Cross-compile and vet for 32-bit (linux/386, linux/arm)
-        run: |
-          GOOS=linux GOARCH=386 go vet ./...
-          GOOS=linux GOARCH=arm go vet ./...
+      - name: Vet
+        run: go vet ./...
 
-  build-examples:
-    name: Build Examples
+  # int is 32 bits on these targets, so an untyped constant above
+  # 2^31-1 used as int fails to compile there. vet also compiles the
+  # test files, which go build skips.
+  vet-32bit:
+    name: Vet (linux/${{ matrix.goarch }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: ['386', arm]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -163,8 +278,86 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+        run: go vet ./...
+
+  build-examples:
+    name: Build Examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
           cache: true
 
       - name: Build examples
         run: ./.github/scripts/build-examples.sh
+
+  # Pull requests only: non-test Go code under pkg/ may not change in a package
+  # without a _test.go change in the same package. Override with a
+  # "Tests-Not-Needed: <reason>" line in a commit message, or the PR label
+  # tests-not-needed (add the label, then re-run this job). See AGENTS.md.
+  tests-move-with-code:
+    name: Tests move with code
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Find packages changed without a test change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          if ! go run .github/scripts/tests-move-with-code.go "$BASE_SHA" "$HEAD_SHA" > offenders.txt; then
+            echo "These packages changed non-test Go code without a _test.go change in the same package:" >&2
+            cat offenders.txt >&2
+            echo "Add a test that fails without the change, or override: a 'Tests-Not-Needed: <reason>' line in a commit message, or the 'tests-not-needed' PR label (then re-run this job)." >&2
+            exit 1
+          fi
+          cat offenders.txt
+
+  # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
+  # code, or a floor) is not added yet; a separate analysis is evaluating it.
+  # Add it here and to the `needs` of `gate`. The `coverage` job above only
+  # merges the shards' profiles for the summary and the badge; it gates nothing.
+
+  # One status for the whole gate (tests-move-with-code is skipped outside pull
+  # requests, which counts as passed). The docs checks (snippets, reference, links)
+  # run in the Deploy Docs workflow, which also triggers on ci/** pushes and
+  # reports its own status.
+  gate:
+    name: Gate
+    if: always()
+    needs: [shards-prove, test, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
