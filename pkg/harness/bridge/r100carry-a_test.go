@@ -326,3 +326,34 @@ func TestR100carryaParseProcessesJSNumberSemantics(t *testing.T) {
 		t.Errorf("parents = %d, %d; want 0 (NaN) and 100", p.byPID[8].parent, p.byPID[9].parent)
 	}
 }
+
+// Remaining assertions of TS 'terminates after two unanswered pings and starts a
+// fresh heartbeat on reconnect' (the older twin does not deliver an event first):
+// the cursor of the delivered event rides the resume on the new socket, and the
+// new socket gets its own heartbeat that does not terminate it.
+func TestR100carryaKeepAliveResumeCarriesCursorAndNewHeartbeat(t *testing.T) {
+	ch, c := portcarryharChannel(t, portcarryharTick, nil)
+	mustOpen(t, ch)
+	first := c.at(0)
+	first.deliverRaw([]byte(`{"type":"finish","seq":7}`))
+	waitFor(t, 2*time.Second, func() bool { return c.count() == 2 })
+	second := c.at(1)
+	waitFor(t, 2*time.Second, func() bool {
+		second.sentMu.Lock()
+		defer second.sentMu.Unlock()
+		return len(second.sent) > 0
+	})
+	second.sentMu.Lock()
+	got := second.sent[0]
+	second.sentMu.Unlock()
+	if got != `{"type":"resume","lastSeenEventId":7}` {
+		t.Fatalf("first frame on the new socket = %s", got)
+	}
+	waitFor(t, 2*time.Second, func() bool { return second.pings.Load() >= 1 })
+	if second.isClosed() {
+		t.Fatal("the new socket was terminated after one ping")
+	}
+	if n := first.pings.Load(); n != 2 {
+		t.Fatalf("pings on the retired socket = %d, want 2", n)
+	}
+}
