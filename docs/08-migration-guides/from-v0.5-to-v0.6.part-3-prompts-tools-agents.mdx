@@ -343,7 +343,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### A data URL in the data file variant reports the TS text {#data-variant-data-url-text}
 
-- **What changed:** `FileData{Type: FileDataTypeData, DataString: "data:..."}` failed with a base64 decode error. It now fails with `*promptutils.InvalidInlineDataURLError` whose cause is the TS text "Data URLs are not valid inline data. Pass them as { type: "url", url } instead." (review round 90).
+- **What changed:** `FileData{Type: FileDataTypeData, DataString: "data:..."}` failed with a base64 decode error. It now fails with `*promptutils.InvalidInlineDataURLError` whose cause is the TS text "Data URLs are not valid inline data. Pass them as \{ type: "url", url \} instead." (review round 90).
 - **Am I affected?** Code that matches that error's text.
 - **What to do:** Use `FileDataTypeURL` for data URLs.
 - **Kind:** error text only
@@ -1097,7 +1097,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Anthropic advisor tool input is strict {#advisor-input-strict}
 
-- **What changed:** An `anthropic.advisor_20260301` call with input keys had them stripped to `{}`. v0.6 makes such a call invalid (`InvalidToolInputError`), as TS z.object({}).strict() (review round 91).
+- **What changed:** An `anthropic.advisor_20260301` call with input keys had them stripped to `{}`. v0.6 makes such a call invalid (`InvalidToolInputError`), as TS `z.object({}).strict()` (review round 91).
 - **Am I affected?** Advisor tool calls whose input is not `{}`.
 - **What to do:** No action.
 - **Kind:** silent behavior change

@@ -401,7 +401,7 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Cohere streamed null tool arguments become {} {#cohere-null-tool-args}
+### Cohere streamed null tool arguments become \{\} {#cohere-null-tool-args}
 
 - **What changed:** Streamed `null` tool arguments kept the text `null`. v0.6 gives `{}` (TS 27c44878c2, review round 88).
 - **Am I affected?** Cohere streaming tool calls without arguments.
@@ -529,7 +529,7 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Black Forest Labs webhook image calls poll get_result {#bfl-webhook-get-result}
 
-- **What changed:** Image calls with `webhookUrl` failed because the submit response has no `polling_url`. v0.6 polls `<baseURL>/get_result?id=`, treats a transient "Task not found" as pending (up to 20 times) and fails with "Black Forest Labs task <id> was not found via get_result before timing out" (TS eded4b8ed0, review round 88).
+- **What changed:** Image calls with `webhookUrl` failed because the submit response has no `polling_url`. v0.6 polls `<baseURL>/get_result?id=`, treats a transient "Task not found" as pending (up to 20 times) and fails with "Black Forest Labs task \<id> was not found via get_result before timing out" (TS eded4b8ed0, review round 88).
 - **Am I affected?** BFL image calls with `webhookUrl`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -550,7 +550,7 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Gladia polls for up to 10 minutes {#gladia-poll-timeout}
 
-- **What changed:** Polling stopped after a fixed 60 s. v0.6 polls every second for up to 10 minutes, configurable with `Config.PollTimeout` / `PollInterval` or the per-call `pollTimeoutMs` / `pollIntervalMs`; the timeout reads "Transcription job polling timed out after <ms> ms", and invalid settings fail before the upload (TS 3ab5e75d79, review round 88).
+- **What changed:** Polling stopped after a fixed 60 s. v0.6 polls every second for up to 10 minutes, configurable with `Config.PollTimeout` / `PollInterval` or the per-call `pollTimeoutMs` / `pollIntervalMs`; the timeout reads "Transcription job polling timed out after \<ms> ms", and invalid settings fail before the upload (TS 3ab5e75d79, review round 88).
 - **Am I affected?** Gladia transcription callers; code that matches the old timeout text.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -1714,7 +1714,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **What changed:** OpenAI Chat Completions models whose catalog row has no
   `none` reasoning effort and rejects function tools with reasoning
   (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-astra`, `gpt-6.2-sol`, ...) fail
-  with `UnsupportedFunctionalityError` ("function tools with <model> in the
+  with `UnsupportedFunctionalityError` ("function tools with \<model> in the
   Chat Completions API; use the Responses API instead") when function tools
   are sent and no `reasoningEffort` is set. Models with a `none` effort
   (`gpt-5.4`, `gpt-5.5`, `gpt-6-sol`, ...) get `reasoning_effort: none` as

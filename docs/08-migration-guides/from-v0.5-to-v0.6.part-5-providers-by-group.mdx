@@ -1153,8 +1153,8 @@ This page is part 5 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   image_generation, mcp, custom, tool_search, shell) against the TS args
   schema, as TS `validateTypes` does, and fails with a
   `*providererrors.TypeValidationError` (an alias of `ValidationError`)
-  whose text is TS's "Type validation failed: Value: <args JSON>.\nError
-  message: <issues>" before sending. v0.5 sent invalid config to OpenAI
+  whose text is TS's "Type validation failed: Value: \<args JSON>.\nError
+  message: \<issues>" before sending. v0.5 sent invalid config to OpenAI
   (review rounds 73 and 74). The issue list after "Error message:" is zod's
   issue JSON, as TS (review round 75).
 - **Am I affected?** `openaitool.` configs with values outside the TS enums
@@ -1445,7 +1445,7 @@ This page is part 5 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `xai.MCPServer` against the TS args schemas, as TS `prepareResponsesTools`
   does with `validateTypes`, and fails with a
   `*providererrors.TypeValidationError` ("Type validation failed: Value:
-  <args JSON>.\nError message: <zod issues>", zod's exact issue list) before
+  \<args JSON>.\nError message: \<zod issues>", zod's exact issue list) before
   sending. v0.5 sent invalid config to xAI (review round 74). A hand-built
   `xai.mcp` tool whose `ProviderOptions` is an `xai.MCPServerConfig` now
   sends its config (v0.5 sent `server_url: ""` and dropped the rest). The
