@@ -86,7 +86,7 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 	}
 	// `kill` reads 0 and negative ids as process groups, so only accept a pid.
 	f := *meta.PID
-	if f != math.Trunc(f) || f <= 0 || f > 1<<53-1 {
+	if f != math.Trunc(f) || f <= 0 || f > 1<<53-1 || f > math.MaxInt {
 		return nil
 	}
 	pid := int(f)
@@ -199,6 +199,21 @@ func utf16Length(s string) int {
 	return n
 }
 
+// jsPID is JS `Number(text)` kept only when it is a safe integer that fits an
+// int (TS `Number.isSafeInteger`; `Number` also reads "1e3" and "0x1A").
+func jsPID(text string) (int, bool) {
+	f, ok := providerutils.JSNumber(text)
+	if !ok || f != math.Trunc(f) || math.Abs(f) > 1<<53-1 || f > math.MaxInt || f < math.MinInt {
+		return 0, false
+	}
+	return int(f), true
+}
+
+func jsPositivePID(text string) (int, bool) {
+	pid, ok := jsPID(text)
+	return pid, ok && pid > 0
+}
+
 // parseProcesses parses the listing. When truncated is set and the output
 // does not end in a newline, the last line may be cut short and is dropped.
 // Parsing stops at maxProcessCount entries (TS parseProcesses, 974e80ec5a).
@@ -216,8 +231,8 @@ func parseProcesses(output string, truncated bool) *processList {
 		if len(fields) == 0 {
 			continue
 		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil || pid <= 0 {
+		pid, ok := jsPositivePID(fields[0])
+		if !ok {
 			continue
 		}
 		// A zombie has exited, so it holds no sockets and cannot be signalled.
@@ -226,7 +241,7 @@ func parseProcesses(output string, truncated bool) *processList {
 		}
 		parent := 0 // TS Number(undefined) is NaN: matches no pid
 		if len(fields) > 1 {
-			if p, err := strconv.Atoi(fields[1]); err == nil {
+			if p, ok := jsPID(fields[1]); ok {
 				parent = p
 			}
 		}

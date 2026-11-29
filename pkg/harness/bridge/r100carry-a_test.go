@@ -308,3 +308,21 @@ func TestR100carryaListProcessesKeepsGlobStartTimeLiteral(t *testing.T) {
 		t.Fatalf("listing = %q", got)
 	}
 }
+
+// TS `Number(id)` reads exponent and hex text and `Number.isSafeInteger`
+// rejects what a double cannot hold exactly; a parent that is not a number
+// matches no pid.
+func TestR100carryaParseProcessesJSNumberSemantics(t *testing.T) {
+	p := parseProcesses("1e3 1 S a\n0x1A 1 S b\n9007199254740993 1 S c\n7.5 1 S d\n-4 1 S e\n8 abc S f\n9 1e2 S g\n", false)
+	for _, pid := range []int{1000, 26, 8, 9} {
+		if _, ok := p.byPID[pid]; !ok {
+			t.Errorf("pid %d missing from %v", pid, p.order)
+		}
+	}
+	if len(p.byPID) != 4 {
+		t.Errorf("entries = %v, want exactly 1000, 26, 8, 9", p.order)
+	}
+	if p.byPID[8].parent != 0 || p.byPID[9].parent != 100 {
+		t.Errorf("parents = %d, %d; want 0 (NaN) and 100", p.byPID[8].parent, p.byPID[9].parent)
+	}
+}
