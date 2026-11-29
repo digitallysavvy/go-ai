@@ -235,14 +235,19 @@ func WithCustomBackoff(ctx context.Context, maxRetries int, initialDelay, maxDel
 	return Do(ctx, cfg, fn)
 }
 
-// IsRetryable is a helper to check if an error should be retried
-// Can be used as the ShouldRetry function in Config
+// IsRetryable is a helper to check if an error should be retried. It can be
+// used as the ShouldRetry function in Config. It follows the TS
+// retryWithExponentialBackoff rule (the same as pkg/ai's retry
+// classification): only retryable API call errors are retried (gateway
+// errors, *ProviderError per its IsRetryable, errors that classify
+// themselves, bare 408/409/429/5xx HTTP status errors); every other error is
+// not retried.
 func IsRetryable(err error) bool {
 	if err == nil {
 		return false
 	}
 
-	if err == context.Canceled || err == context.DeadlineExceeded {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 
@@ -256,6 +261,13 @@ func IsRetryable(err error) bool {
 		return providerErr.IsRetryable()
 	}
 
+	// Errors that classify themselves (e.g. a failure to connect to the API,
+	// which TS treats as a retryable APICallError).
+	var retryable interface{ IsRetryable() bool }
+	if errors.As(err, &retryable) {
+		return retryable.IsRetryable()
+	}
+
 	// A bare HTTP error response (not wrapped in a ProviderError) follows the
 	// TS APICallError rule: only 408, 409, 429 and 5xx are retryable.
 	var httpErr providererrors.HTTPStatusDetails
@@ -266,7 +278,7 @@ func IsRetryable(err error) bool {
 		}
 	}
 
-	return true
+	return false
 }
 
 // jsParseFloat is JS parseFloat: leading JS whitespace is skipped and the

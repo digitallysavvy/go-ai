@@ -69,7 +69,7 @@ func TestProviderError_IsRetryable(t *testing.T) {
 		status int
 		want   bool
 	}{
-		{status: 0, want: true},
+		{status: 0, want: false},
 		{status: 400, want: false},
 		{status: 404, want: false},
 		{status: 408, want: true},

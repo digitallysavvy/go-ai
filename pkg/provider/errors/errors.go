@@ -146,15 +146,12 @@ func (e *ProviderError) ResponseHeader(name string) string {
 }
 
 // IsRetryable reports whether the provider error represents a retryable
-// condition. Unknown/no-status errors preserve the SDK's historical generic
-// retry behavior, while HTTP responses follow the TypeScript SDK default:
-// rate limits and transient server errors are retryable.
-//
-// Note: status 0 is retryable here (v0.5.2 behavior), but the SDK's own
-// retry loop (pkg/ai) does not retry a status-0 ProviderError unless its
-// Retryable override or its cause says so, like a TS APICallError without a
-// statusCode. Do not use this method to predict the SDK's retries for
-// status 0.
+// condition, following the TypeScript APICallError default: an explicit
+// Retryable override wins; otherwise 408 (request timeout), 409 (conflict),
+// 429 and 5xx responses are retryable. An error without a status code
+// (StatusCode 0) is not retryable unless its Cause classifies itself as
+// retryable (for example a failure to connect to the API). This is the same
+// rule the SDK's retry loop applies.
 func (e *ProviderError) IsRetryable() bool {
 	if e == nil {
 		return false
@@ -162,8 +159,16 @@ func (e *ProviderError) IsRetryable() bool {
 	if e.Retryable != nil {
 		return *e.Retryable
 	}
-	// TS APICallError default: 408 (request timeout), 409 (conflict), 429, 5xx.
-	return e.StatusCode == 0 || e.StatusCode == 408 || e.StatusCode == 409 || e.StatusCode == 429 || e.StatusCode >= 500
+	if e.StatusCode == 0 {
+		if e.Cause != nil {
+			var retryable interface{ IsRetryable() bool }
+			if errors.As(e.Cause, &retryable) {
+				return retryable.IsRetryable()
+			}
+		}
+		return false
+	}
+	return e.StatusCode == 408 || e.StatusCode == 409 || e.StatusCode == 429 || e.StatusCode >= 500
 }
 
 // IsProviderError checks if an error is a ProviderError

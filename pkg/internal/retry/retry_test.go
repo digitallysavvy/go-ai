@@ -3,6 +3,7 @@ package retry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -417,8 +418,12 @@ func TestIsRetryable_ContextErrors(t *testing.T) {
 func TestIsRetryable_RegularError(t *testing.T) {
 	t.Parallel()
 
-	if !IsRetryable(errors.New("regular error")) {
-		t.Error("regular errors should be retryable")
+	// TS retryWithExponentialBackoff retries only retryable API call errors.
+	if IsRetryable(errors.New("regular error")) {
+		t.Error("a plain error must not be retryable")
+	}
+	if IsRetryable(fmt.Errorf("wrapped: %w", errors.New("x"))) {
+		t.Error("a wrapped plain error must not be retryable")
 	}
 }
 
@@ -448,8 +453,19 @@ func TestIsRetryable_ProviderErrorStatusCodes(t *testing.T) {
 	if !IsRetryable(providererrors.NewProviderError("quiverai", 503, "", "unavailable", nil)) {
 		t.Fatal("provider 503 should be retryable")
 	}
-	if !IsRetryable(providererrors.NewProviderError("quiverai", 0, "", "network error", nil)) {
-		t.Fatal("provider status 0 should preserve generic retryable behavior")
+	// Status 0 follows the TS APICallError default: not retryable unless
+	// the cause classifies itself.
+	if IsRetryable(providererrors.NewProviderError("quiverai", 0, "", "network error", nil)) {
+		t.Fatal("provider status 0 without a retryable cause must not be retryable")
+	}
+	if !IsRetryable(providererrors.NewProviderError("quiverai", 0, "", "connect", r102integSelfRetryable(true))) {
+		t.Fatal("provider status 0 with a retryable cause should be retryable")
+	}
+	if IsRetryable(providererrors.NewProviderError("quiverai", 0, "", "connect", r102integSelfRetryable(false))) {
+		t.Fatal("provider status 0 with a non-retryable cause must not be retryable")
+	}
+	if !IsRetryable(r102integSelfRetryable(true)) {
+		t.Fatal("an error that classifies itself as retryable should be retryable")
 	}
 	if IsRetryable(providererrors.NewProviderError("quiverai", 400, "", "bad request", nil)) {
 		t.Fatal("provider 400 should not be retryable")
@@ -489,3 +505,10 @@ func TestIsRetryableBareHTTPStatus(t *testing.T) {
 		t.Error("503 must be retryable")
 	}
 }
+
+// r102integSelfRetryable is an error that classifies itself (like the
+// shared HTTP client's connect failure).
+type r102integSelfRetryable bool
+
+func (e r102integSelfRetryable) Error() string     { return "self-classified" }
+func (e r102integSelfRetryable) IsRetryable() bool { return bool(e) }
