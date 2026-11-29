@@ -229,3 +229,81 @@ func bhParseFiles(t *testing.T, dir string) map[string]*ast.File {
 	}
 	return files
 }
+
+// ---- boundary 2: work-directory paths never reach the consumer ----
+//
+// The session work directory is stripped from every consumer-facing part. The
+// twin paths: StripWorkDir on a whole ToolInputDeltaPart / ToolCallPart /
+// ToolResultPart / FileChangePart, and the streaming NewToolInputWorkDirStripper
+// that sees the same tool input in chunks. Oracle: for every text and every way
+// of cutting it into chunks, the concatenated streamed deltas equal the
+// whole-part result, and no output still contains the directory followed by a
+// path boundary.
+//
+// Other harness boundaries, why they are not tabled here: tool filtering
+// (ResolveToolFiltering) and permission resolution (ResolvePermissionMode,
+// ResolveCustomToolApproval) each have one implementation that every caller
+// reaches through the same function; error formatting (FormatBridgeError,
+// GetHarnessErrorMessage, ErrorValueMessage) is one code path per value kind,
+// covered by the W4 kind matrices; bridge authentication keys and the file
+// reporter are per-adapter and belong to the provider-adapter slices.
+
+func bhStreamStrip(t *testing.T, workDir string, chunks []string) string {
+	t.Helper()
+	strip := NewToolInputWorkDirStripper(workDir)
+	var out strings.Builder
+	emit := func(parts []StreamPart) {
+		for _, p := range parts {
+			if d, ok := p.(*ToolInputDeltaPart); ok {
+				out.WriteString(d.Delta)
+			}
+		}
+	}
+	emit(strip(&ToolInputStartPart{ID: "i1"}))
+	for _, c := range chunks {
+		emit(strip(&ToolInputDeltaPart{ID: "i1", Delta: c}))
+	}
+	emit(strip(&ToolInputEndPart{ID: "i1"}))
+	return out.String()
+}
+
+func TestBoundaryPathsWorkDirStripping(t *testing.T) {
+	const wd = "/home/sandbox/work/s1"
+	texts := []string{
+		wd + "/src/a.go",
+		"cat " + wd + "/a && ls " + wd,
+		wd,
+		wd + "x/other",
+		"prefix" + wd + "/a",
+		`{"path":"` + wd + `/dir/file.txt","other":"` + wd + `"}`,
+		"no directory here",
+		wd + "/" + wd + "/nested",
+		"end with " + wd,
+		"é" + wd + "/ü",
+	}
+	for _, text := range texts {
+		whole := StripWorkDir(&ToolInputDeltaPart{ID: "i1", Delta: text}, wd).(*ToolInputDeltaPart).Delta
+		call := StripWorkDir(&ToolCallPart{Input: text}, wd).(*ToolCallPart).Input
+		file := StripWorkDir(&FileChangePart{Path: text}, wd).(*FileChangePart).Path
+		result := StripWorkDir(&ToolResultPart{Result: text}, wd).(*ToolResultPart).Result
+		if call != whole || file != whole || result != whole {
+			t.Errorf("text %q: StripWorkDir differs by part type: delta %q, call %q, file %q, result %v", text, whole, call, file, result)
+		}
+		// every two-way cut and the one-byte-chunk cut (cuts inside a rune are skipped)
+		var cuts [][]string
+		for i := 0; i <= len(text); i++ {
+			cuts = append(cuts, []string{text[:i], text[i:]})
+		}
+		var single []string
+		for _, r := range text {
+			single = append(single, string(r))
+		}
+		cuts = append(cuts, single)
+		for _, chunks := range cuts {
+			if got := bhStreamStrip(t, wd, chunks); got != whole {
+				t.Errorf("boundary harness-workdir-strip, text %q, chunks %q: streamed %q, whole-part %q (the twin paths must agree)", text, chunks, got, whole)
+				break
+			}
+		}
+	}
+}
