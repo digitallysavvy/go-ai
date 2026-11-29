@@ -224,6 +224,30 @@ func coPaths() []coPath {
 			}
 			return res.Array[0]
 		}},
+		{name: "StreamObject array partial elements", run: func(t *testing.T, reply string) interface{} {
+			var last interface{}
+			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{
+				Model: coTextModel(`{"elements":[` + reply + `,` + reply + `]}`), Prompt: "p", Schema: ai.SchemaFor[coDoc](), OutputMode: ai.ObjectModeArray,
+				OnChunk: func(p interface{}) { last = p },
+			})
+			arr, ok := last.([]interface{})
+			if err != nil || !ok || len(arr) < 1 {
+				t.Fatalf("StreamObject array: last partial = %v, %v", last, err)
+			}
+			return arr[0]
+		}},
+		{name: "StreamObject array partial elements (fallback parser)", run: func(t *testing.T, reply string) interface{} {
+			var last interface{}
+			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{
+				Model: coTextModel(`{"other":1,"elements":[` + reply + `,` + reply + `]}`), Prompt: "p", Schema: ai.SchemaFor[coDoc](), OutputMode: ai.ObjectModeArray,
+				OnChunk: func(p interface{}) { last = p },
+			})
+			arr, ok := last.([]interface{})
+			if err != nil || !ok || len(arr) < 1 {
+				t.Fatalf("StreamObject array: last partial = %v, %v", last, err)
+			}
+			return arr[0]
+		}},
 		{name: "GenerateText Output", run: func(t *testing.T, reply string) interface{} {
 			res, err := ai.GenerateText(ctx, ai.GenerateTextOptions{Model: coTextModel(reply), Prompt: "p", Output: coObjectOutput()})
 			if err != nil {
