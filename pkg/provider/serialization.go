@@ -515,6 +515,9 @@ type configVisit struct {
 type configSanitizer struct {
 	visiting map[configVisit]bool
 	depth    int
+	// behavior is set when a non-nil function or channel is met inside the
+	// value being sanitized; collectStructFields reads it per field.
+	behavior bool
 }
 
 // derefConfigValue unwraps pointers and interfaces. ok is false for a nil or
@@ -575,6 +578,11 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 	if isSensitiveConfigField(fieldName) || isSensitiveValueName(fieldName, value, false) {
 		return nil, false
 	}
+	if (value.Kind() == reflect.Map || value.Kind() == reflect.Slice) && value.IsNil() {
+		// A typed nil map or slice is absent (TS undefined), not an empty
+		// container; inside a list or map isNilValue turns it into null.
+		return nil, false
+	}
 	switch value.Kind() {
 	case reflect.Bool:
 		return value.Bool(), true
@@ -608,7 +616,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 				items = append(items, nil)
 				continue
 			}
-			item, ok := s.sanitize(elem, "", false)
+			item, ok := s.sanitize(elem, fieldName, false) // elements keep the list's name (headers, urls)
 			if !ok {
 				return nil, false
 			}
@@ -634,6 +642,9 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) {
 				continue
 			}
+			if !configKeyIsSafe(key) {
+				continue // a map keyed by a credential (a token, a URL with user info)
+			}
 			if isCredentialValue(mapStringValue(iter.Value())) {
 				continue
 			}
@@ -650,10 +661,17 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 			}
 			out[key] = item
 		}
+		dropCredentialPairValues(out)
 		return out, true
 	case reflect.Struct:
 		return s.sanitizeStruct(value, fieldName, topLevel)
 	default:
+		switch value.Kind() {
+		case reflect.Func, reflect.Chan, reflect.UnsafePointer:
+			if !value.IsNil() {
+				s.behavior = true
+			}
+		}
 		return nil, false
 	}
 }
@@ -714,7 +732,16 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 			clean = false
 			continue
 		}
-		if item, ok := s.sanitize(value.Field(i), name, false); ok {
+		saved := s.behavior
+		s.behavior = false
+		item, ok := s.sanitize(value.Field(i), name, false)
+		if s.behavior {
+			// A list or map member holding a function: the struct is not
+			// plain data (TS isJSONSerializable is false for the whole object).
+			clean = false
+		}
+		s.behavior = saved
+		if ok {
 			out[name] = item
 		}
 	}
@@ -741,6 +768,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 			}
 		}
 	}
+	dropCredentialPairValues(out)
 	return clean
 }
 
@@ -882,15 +910,20 @@ func isHeaderLikeMap(t reflect.Type, fieldName string) bool {
 	return isHeaderLikeName(fieldName)
 }
 
-// isNilValue reports whether v is an invalid value or a nil interface,
-// pointer, map or slice (a JSON null).
+// isNilValue reports whether v is an invalid value or holds nothing: a nil
+// interface or pointer, or a nil map, slice, function or channel behind them (a
+// JSON null). An endless pointer chain is not nil.
 func isNilValue(v reflect.Value) bool {
 	if !v.IsValid() {
 		return true
 	}
-	switch v.Kind() {
-	case reflect.Interface, reflect.Pointer:
-		return v.IsNil()
+	d, ok := derefConfigValue(v)
+	if !ok {
+		return !d.IsValid() || d.IsNil()
+	}
+	switch d.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return d.IsNil()
 	}
 	return false
 }
@@ -1041,7 +1074,12 @@ func isSensitiveHeaderLikeName(c string) bool {
 // credential ("Bearer ...", "Basic ..."), whatever its key is called.
 func isCredentialValue(s string) bool {
 	t := strings.ToLower(strings.TrimSpace(s))
-	return strings.HasPrefix(t, "bearer ") || strings.HasPrefix(t, "basic ")
+	for _, scheme := range []string{"bearer ", "basic ", "digest ", "negotiate ", "ntlm ", "aws4-hmac-sha256 "} {
+		if strings.HasPrefix(t, scheme) {
+			return true
+		}
+	}
+	return false
 }
 
 // credentialValuePatterns match secrets that are recognizable by their shape:
@@ -1091,7 +1129,91 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 	if strings.HasSuffix(c, "query") || strings.HasSuffix(c, "querystring") || strings.HasSuffix(c, "queryparams") {
 		text, _ = stripQueryCredentials(text)
 	}
+	if !strings.Contains(text, "://") {
+		// A relative reference with a query ("/v1/models?key=...").
+		if i := strings.IndexByte(text, '?'); i >= 0 && strings.Contains(text[i+1:], "=") {
+			if q, changed := stripQueryCredentials(text[i+1:]); changed {
+				text = text[:i]
+				if q != "" {
+					text += "?" + q
+				}
+			}
+		}
+	}
+	if hasCredentialAssignment(text) || schemeLessUserInfoPattern.MatchString(text) {
+		return nil, false
+	}
 	return text, true
+}
+
+// schemeLessUserInfoPattern matches "user:password@host" without a scheme (a
+// proxy or database address); an address without a colon in the user part
+// (an e-mail address) does not match.
+var schemeLessUserInfoPattern = regexp.MustCompile(`^[^\s:/@]+:[^\s/@]+@[^\s@]+$`)
+
+// credentialAssignmentPattern matches one "Name: value" header line or
+// NAME=value environment / query assignment.
+var credentialAssignmentPattern = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9_.\-]{0,63})\s*[:=]\s*\S`)
+
+// isCredentialLabel reports whether a header, variable or parameter name
+// names a credential (X-Api-Key, MY_TOKEN, password, key, sig).
+func isCredentialLabel(name string) bool {
+	name = strings.TrimSpace(name)
+	c := compactConfigName(name)
+	switch c {
+	case "key", "sig", "signature":
+		return true
+	}
+	return isSensitiveConfigField(name) || isSensitiveGenericName(c)
+}
+
+// hasCredentialAssignment reports whether a string holds a header line or
+// assignment of a credential ("X-Api-Key: abc", "Authorization: Bearer abc",
+// "API_TOKEN=abc", "a=1; token=abc"), in a list of header lines, an
+// environment list or a cookie string.
+func hasCredentialAssignment(text string) bool {
+	if !strings.ContainsAny(text, ":=") {
+		return false
+	}
+	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ';' || r == '&' || r == ','
+	}) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// configKeyIsSafe reports whether a map key can be serialized: it is not a
+// credential, a URL with credentials or a credential assignment.
+func configKeyIsSafe(key string) bool {
+	cleaned, ok := sanitizeConfigString(key, "")
+	return ok && cleaned == key
+}
+
+// dropCredentialPairValues removes the value of a name / value pair whose name
+// is a credential: {"name": "X-Api-Key", "value": "..."} (a list of header,
+// environment or tag entries).
+func dropCredentialPairValues(out map[string]interface{}) {
+	credential := false
+	for k, v := range out {
+		switch compactConfigName(k) {
+		case "name", "key", "header", "headername", "param", "paramname", "variable", "env", "envname", "field":
+			if str, ok := v.(string); ok && isCredentialLabel(str) {
+				credential = true
+			}
+		}
+	}
+	if !credential {
+		return
+	}
+	for k := range out {
+		switch compactConfigName(k) {
+		case "value", "val", "values", "headervalue", "paramvalue", "envvalue", "variablevalue":
+			delete(out, k)
+		}
+	}
 }
 
 // configStringHasSecret reports whether a string is a credential by shape or
