@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,19 +17,24 @@ import (
 // (GetModelFamily, IsKimiModel, ModelFamily, Family*) are gone too.
 func TestR102clscNoModelFamilyHelpers(t *testing.T) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	banned := map[string]bool{"GetModelFamily": true, "IsKimiModel": true, "ModelFamily": true,
 		"FamilyKimiK25": true, "FamilyKimiK26": true, "FamilyKimiK27": true, "FamilyKimiK3": true,
 		"FamilyMoonshotV1": true, "FamilyUnknown": true}
-	for _, pkg := range pkgs {
-		for fname, f := range pkg.Files {
-			for name, obj := range f.Scope.Objects {
-				if banned[name] && obj.Kind != ast.Bad {
-					t.Errorf("%s declares %s", fname, name)
-				}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, e.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, obj := range f.Scope.Objects {
+			if banned[name] && obj.Kind != ast.Bad {
+				t.Errorf("%s declares %s", e.Name(), name)
 			}
 		}
 	}
