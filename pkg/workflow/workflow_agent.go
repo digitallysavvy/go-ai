@@ -467,6 +467,30 @@ type WorkflowStreamResult struct {
 	// initialResponse is the tool message holding the results of the
 	// approvals this run resumed (TS initialResponseMessages).
 	initialResponse []types.Message
+	// final and base give Messages the conversation: the end event's
+	// messages, or the run's starting conversation when the run ended
+	// without one.
+	final *workflowFinalMessages
+	base  *[]types.Message
+}
+
+// Messages is the whole conversation after the run (TS WorkflowAgentStreamResult
+// `messages`): the converted prompt the loop started from (instructions, the
+// history with the tool message of resumed approvals, or the prompt as a user
+// message), then every step's assistant and tool messages. It waits for the
+// stream to finish. ResponseMessages holds only what the run added.
+func (r *WorkflowStreamResult) Messages() []types.Message {
+	response := r.StreamTextResult.ResponseMessages() // waits for the run to finish
+	if r.final != nil {
+		if messages, ok := r.final.get(); ok {
+			return messages
+		}
+	}
+	var out []types.Message
+	if r.base != nil {
+		out = append(out, *r.base...)
+	}
+	return append(out, response...)
 }
 
 // ResponseMessages are the messages this run added to the conversation. As
@@ -2524,9 +2548,15 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	endBase := &[]types.Message{}
 	*endBase = workflowConversationBase(system, instructionMessages, initialMessages, basePrompt)
 	onEnd := mergeFinish(resolveEnd(w.OnEnd, w.OnFinish), mergeFinish(resolveEnd(govr.OnEnd, govr.OnFinish), resolveEnd(ovr.OnEnd, ovr.OnFinish)))
+	// finalMessages receives the end event's conversation of a streamed run:
+	// WorkflowStreamResult.Messages (TS stream result `messages`).
+	finalMessages := &workflowFinalMessages{}
 	onStepStart := mergeStepStart(w.OnStepStart, mergeStepStart(govr.OnStepStart, ovr.OnStepStart))
-	if onEnd != nil {
+	if onEnd != nil || streaming {
 		inner := onEnd
+		if inner == nil {
+			inner = func(context.Context, ai.OnFinishEvent) {}
+		}
 		// lastStep is the prompt of the latest step: TS's iterator keeps one
 		// conversationPrompt that a prepareStep messages/system override
 		// replaces for the rest of the run, so the final conversation is that
@@ -2559,6 +2589,9 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 				// A run that failed by a thrown error: core already set
 				// TS's `prompt.messages` fallback (InternalOptions
 				// FailedEndMessages).
+				if streaming {
+					finalMessages.set(e.Messages)
+				}
 				inner(ctx, e)
 				return
 			}
@@ -2574,6 +2607,9 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 				messages = append(messages, step.Response.Messages...)
 			}
 			e.Messages = messages
+			if streaming {
+				finalMessages.set(messages)
+			}
 			inner(ctx, e)
 		}
 	}
@@ -2676,7 +2712,27 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		OnStepEndEvent:                 publicStepEnd(mergeStepFinish(resolveStepEnd(w.OnStepEnd, w.OnStepFinish), mergeStepFinish(resolveStepEnd(govr.OnStepEnd, govr.OnStepFinish), resolveStepEnd(ovr.OnStepEnd, ovr.OnStepFinish))), streaming, tools),
 		OnEndEvent:                     onEnd,
 	}
-	return agent.NewToolLoopAgent(cfg), &earlyPrepare{cfg: cfg, runner: runner, callConcurrencySet: callConcurrencySet, endBase: endBase, stepSettings: settings}
+	return agent.NewToolLoopAgent(cfg), &earlyPrepare{cfg: cfg, runner: runner, callConcurrencySet: callConcurrencySet, endBase: endBase, finalMessages: finalMessages, stepSettings: settings}
+}
+
+// workflowFinalMessages holds the final conversation a streamed run's end
+// event reported, for WorkflowStreamResult.Messages.
+type workflowFinalMessages struct {
+	mu       sync.Mutex
+	messages []types.Message
+	ok       bool
+}
+
+func (f *workflowFinalMessages) set(messages []types.Message) {
+	f.mu.Lock()
+	f.messages, f.ok = append([]types.Message(nil), messages...), true
+	f.mu.Unlock()
+}
+
+func (f *workflowFinalMessages) get() ([]types.Message, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]types.Message(nil), f.messages...), f.ok
 }
 
 // workflowConversationBase is the conversation TS WorkflowAgent's loop starts
@@ -2714,6 +2770,8 @@ type earlyPrepare struct {
 	callConcurrencySet bool
 	// endBase is the start of the conversation the onEnd event reports.
 	endBase *[]types.Message
+	// finalMessages receives the end event's conversation of a streamed run.
+	finalMessages *workflowFinalMessages
 	// stepSettings carries the stream PrepareStep's headers and maxRetries
 	// to the step's model call; nil outside the stream path.
 	stepSettings *stepCallSettings
@@ -3475,7 +3533,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		}
 		return nil, err
 	}
-	return &WorkflowStreamResult{StreamTextResult: stream, initialResponse: initialResponseMessages}, nil
+	return &WorkflowStreamResult{StreamTextResult: stream, initialResponse: initialResponseMessages, final: early.finalMessages, base: early.endBase}, nil
 }
 
 // workflowInternalOptions answers a provider-executed tool call with no
