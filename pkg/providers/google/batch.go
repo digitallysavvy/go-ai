@@ -93,6 +93,16 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 		return nil, err
 	}
 
+	// TS generates the id before it prepares any request: `ai-sdk-batch-${this.batchGenerateId()}` with batchGenerateId =
+	// config.generateId ?? generateId (the provider's generateId setting).
+	suffix := ""
+	if b.provider.config.GenerateID != nil {
+		suffix = b.provider.config.GenerateID()
+	} else {
+		suffix = generateGoogleBatchDisplayNameSuffix()
+	}
+	displayName := "ai-sdk-batch-" + suffix
+
 	var warnings []provider.BatchV4Warning
 	inlinedRequests := make([]map[string]interface{}, 0, len(opts.Requests))
 	fileLines := make([]map[string]interface{}, 0, len(opts.Requests))
@@ -124,15 +134,6 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 		}
 	}
 
-	// TS `ai-sdk-batch-${this.batchGenerateId()}` with batchGenerateId =
-	// config.generateId ?? generateId (the provider's generateId setting).
-	suffix := ""
-	if b.provider.config.GenerateID != nil {
-		suffix = b.provider.config.GenerateID()
-	} else {
-		suffix = generateGoogleBatchDisplayNameSuffix()
-	}
-	displayName := "ai-sdk-batch-" + suffix
 	batchFields := map[string]interface{}{"displayName": displayName}
 	if opts.WebhookURL != "" {
 		batchFields["webhookConfig"] = map[string]interface{}{"uris": []string{opts.WebhookURL}}
