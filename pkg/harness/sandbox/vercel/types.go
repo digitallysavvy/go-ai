@@ -157,9 +157,12 @@ type sandboxAndSessionResponse struct {
 
 type updateSandboxRequest struct {
 	Persistent         *bool             `json:"persistent,omitempty"`
-	Timeout            int64             `json:"timeout,omitempty"`
+	// Timeout is a pointer and Ports uses omitzero: 3.9.0 updateSandbox sends
+	// `timeout: params.timeout` and `ports: params.ports` whenever they are
+	// defined, so an explicit 0 and an explicit empty list reach the wire.
+	Timeout            *int64            `json:"timeout,omitempty"`
 	NetworkPolicy      *apiNetworkPolicy `json:"networkPolicy,omitempty"`
-	Ports              []int             `json:"ports,omitempty"`
+	Ports              []int             `json:"ports,omitzero"`
 	SnapshotExpiration *int64            `json:"snapshotExpiration,omitempty"`
 }
 

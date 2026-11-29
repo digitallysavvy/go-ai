@@ -288,9 +288,7 @@ func (s *Sandbox) Update(ctx context.Context, params UpdateParams) error {
 		Ports:              params.Ports,
 		SnapshotExpiration: params.SnapshotExpiration,
 	}
-	if params.TimeoutMs != nil {
-		req.Timeout = *params.TimeoutMs
-	}
+	req.Timeout = params.TimeoutMs
 	resp, err := s.client.UpdateSandbox(ctx, s.name, req)
 	if err != nil {
 		return err
