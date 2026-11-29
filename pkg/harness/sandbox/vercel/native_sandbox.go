@@ -130,8 +130,9 @@ func GetSandbox(ctx context.Context, client *APIClient, name string, resume *boo
 	return newSandboxFromResponse(client, resp), nil
 }
 
-// GetOrCreateSandbox mirrors TS `Sandbox.getOrCreate`: with no Name, it
-// always creates (calling onCreate). With a Name, it tries Get first; on
+// GetOrCreateSandbox mirrors TS `Sandbox.getOrCreate`: with no Name (absent
+// or empty: @vercel/sandbox 3.9.0 tests `!params?.name`), it always creates
+// (calling onCreate; an explicit empty Name is still sent as "name":""). With a Name, it tries Get first; on
 // not_found it creates; on snapshot_not_found it deletes the stale named
 // sandbox first, then creates. onCreate runs exactly once, only on a fresh
 // create.
@@ -151,7 +152,7 @@ func GetOrCreateSandbox(ctx context.Context, client *APIClient, params CreatePar
 		}
 		return sbx, nil
 	}
-	if params.Name == "" && !params.NameSet {
+	if params.Name == "" {
 		return create()
 	}
 	sbx, err := GetSandbox(ctx, client, params.Name, nil)
