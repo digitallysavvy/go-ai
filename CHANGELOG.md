@@ -13,8 +13,8 @@ TS parity catch-up from `ai@7.0.127` to `ai@7.0.184`, built on v0.5.3 (all
 v0.5.3 fixes are included). See
 [`release_notes/RELEASE_NOTES_V0.6.0.md`](./release_notes/RELEASE_NOTES_V0.6.0.md)
 and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx).
-The LMNT provider (`pkg/providers/lmnt`) is kept unchanged although TS
-removed `@ai-sdk/lmnt` after LMNT shut down.
+The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
+`@ai-sdk/lmnt` after LMNT shut down.
 
 ### Added
 

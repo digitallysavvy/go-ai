@@ -9,7 +9,7 @@ Go does not expose a separate `openai-compatible` provider package. OpenAI-compa
 
 ## Setup
 
-Configure the provider package that matches the target API. Providers that use the OpenAI-compatible option resolver accept camelCase provider options and keep deprecated fallback keys only for compatibility warnings.
+Configure the provider package that matches the target API. Providers that use the OpenAI-compatible option resolver accept camelCase provider options under their own key. The generic `openai-compatible` key is deprecated and only some providers still merge it (see [Known differences](../08-migration-guides/known-differences.mdx)); the v0.5 spellings `reasoning-effort`, `text_verbosity` and `text-verbosity` are not read.
 
 ## May 2026 parity updates
 

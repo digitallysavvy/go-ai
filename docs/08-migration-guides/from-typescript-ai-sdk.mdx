@@ -154,7 +154,8 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 | TypeScript | Go | Note |
 |---|---|---|
 | `try { ... } catch (e) { if (e instanceof APICallError) ... }` | `result, err := ai.GenerateText(...); var apiErr *providererrors.ProviderError; if errors.As(err, &apiErr) { ... }` | `pkg/provider/errors/errors.go`. `ProviderError` is the Go name for TS `APICallError`. |
-| `RateLimitError`, `InvalidArgumentError`, `NoSuchModelError`, ... | `providererrors.RateLimitError`, `providererrors.InvalidArgumentError`, `providererrors.NoSuchModelError`, ... plus one `Is*Error(err) bool` helper per type | `errors.go` — every helper is a thin `errors.As` wrapper, e.g. `IsRateLimitError`. |
+| `InvalidArgumentError`, `NoSuchModelError`, ... | `providererrors.InvalidArgumentError`, `providererrors.NoSuchModelError`, ... plus one `Is*Error(err) bool` helper per type | `errors.go` — most helpers are thin `errors.As` wrappers. |
+| a rate limit (TS has no `RateLimitError` class: it is an `APICallError` with `statusCode` 429) | `providererrors.IsRateLimitError(err)`; the `retry-after` header is `providerErr.ResponseHeader("retry-after")` | `*ProviderError` with `StatusCode` 429. `providererrors.RateLimitError` is deprecated and no provider returns it. |
 | model ignores a forced/specific `toolChoice` | `providererrors.ToolChoiceViolationError` | New this cycle: returned from `GenerateText`/`StreamText` when the model ignores a required or specific tool choice. |
 
 ### Harness
@@ -360,10 +361,10 @@ TS throws typed error classes you catch with `instanceof`. Go returns `error` fr
 result, err := ai.GenerateText(ctx, opts)
 if err != nil {
     var apiErr *providererrors.ProviderError
-    if errors.As(err, &apiErr) {
+    if providererrors.IsRateLimitError(err) {
+        // back off and retry (a 429 is also a *ProviderError, so check it first)
+    } else if errors.As(err, &apiErr) {
         log.Printf("provider %s: HTTP %d: %s", apiErr.Provider, apiErr.StatusCode, apiErr.Message)
-    } else if providererrors.IsRateLimitError(err) {
-        // back off and retry
     }
     return err
 }
