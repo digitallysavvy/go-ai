@@ -413,3 +413,41 @@ func TestR102iterCancelAfterEnd(t *testing.T) {
 		t.Errorf("texts = %v", texts)
 	}
 }
+
+// The caller closing the result from inside the loop ends the loop: the
+// cancellation Close causes is not an error to report, whichever of the
+// iterator and the generation's own end reaches the shared buffer first.
+func TestR102iterResultCloseInsideLoopIsNotAnError(t *testing.T) {
+	for i := 0; i < 300; i++ {
+		release := make(chan struct{})
+		res := startIter(t, iterGateModel(release))
+		n := 0
+		for _, err := range res.AllChunks(context.Background()) {
+			if err != nil {
+				t.Fatalf("iteration %d: error after the caller closed the result: %v", i, err)
+			}
+			if n++; n == 2 {
+				_ = res.Close()
+			}
+		}
+		close(release)
+		_, _ = res.ReadAll()
+	}
+}
+
+func TestR102iterSingleConsumerCloseInsideLoopIsNotAnError(t *testing.T) {
+	for i := 0; i < 300; i++ {
+		release := make(chan struct{})
+		res := startSingle(t, iterGateModel(release))
+		n := 0
+		for _, err := range res.AllChunks(context.Background()) {
+			if err != nil {
+				t.Fatalf("iteration %d: error after the caller closed the result: %v", i, err)
+			}
+			if n++; n == 2 {
+				_ = res.Close()
+			}
+		}
+		close(release)
+	}
+}

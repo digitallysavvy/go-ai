@@ -165,6 +165,9 @@ func (r *StreamTextResult) rangeSharedCursor(ctx context.Context, stream provide
 			case ctx.Err() != nil && (errors.Is(err, errReadAborted) || errors.Is(err, io.EOF)):
 				yield(nil, ctx.Err())
 			case errors.Is(err, io.EOF):
+			case r.closedNow():
+				// The caller closed the result: the error is the
+				// cancellation Close caused, not a failure to report.
 			default:
 				yield(nil, err)
 			}
@@ -182,6 +185,16 @@ func (r *StreamTextResult) rangeSharedCursor(ctx context.Context, stream provide
 		if !yield(chunk, nil) {
 			return
 		}
+	}
+}
+
+// closedNow reports whether Close has been called on the result.
+func (r *StreamTextResult) closedNow() bool {
+	select {
+	case <-r.closedSignal():
+		return true
+	default:
+		return false
 	}
 }
 
@@ -210,6 +223,11 @@ func (s *StreamTextSingleConsumerResult) AllChunks(ctx context.Context) iter.Seq
 		stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
 		defer stop()
 		for chunk, err := range StreamChunks(stream) {
+			if err != nil && s.r.closedNow() {
+				// The caller closed the result: the error is the
+				// cancellation Close caused, not a failure to report.
+				return
+			}
 			if err == nil && ctx.Err() != nil {
 				yield(nil, ctx.Err())
 				return
