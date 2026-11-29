@@ -50,6 +50,12 @@ go get github.com/digitallysavvy/go-ai@v0.6.0
   `ai.StepEndFromStepResult` convert between the two shapes;
   `AgentConfig.OnStepEnd` and `OnStepFinish` are deprecated. See
   [Step-end callbacks](../docs/03-ai-sdk-core/65-event-callbacks.mdx#step-end-callbacks).
+- **Telemetry events carry the TS step result.** A custom integration's
+  `OnStepEnd` gets the whole step (model, content, sources, raw finish
+  reason, reasoning text, tool splits, warnings, request, response) and
+  `OnEnd` gets the final step's fields plus `StoppedBy`, `ResponseMessages`,
+  `Steps` and `FinalStep`. See
+  [Telemetry integration events](../docs/07-reference/ai/callback-events.mdx#telemetry-integration-events).
 - **`OnStepError`.** `GenerateText`, `StreamText` and the agent report a step
   that started but failed before producing a result. The agent also gains
   `ErrorHandler` and `AbortHandler`.
@@ -670,14 +676,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **One JSONParseError with the SyntaxError cause text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#json-parse-error-single)
 - **Successful 204 / 205 responses fail as in TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-body-204-205)
 
-#
-- **Struct schemas are closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; a model reply with an extra key fails validation; to accept extra keys pass your own schema.
-- **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
-- **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
-- **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
-- **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
-
-### Providers
+#### Providers
 
 - **Provider IDs follow TS config.provider** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#provider-ids)
 - **Responses and stream chunks are validated** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#response-validation)
@@ -1520,6 +1519,11 @@ also listed, with a link to their migration entry, under
 - **`OnStartEvent.Messages` holds a `Prompt` string as one user message**
   for `GenerateText` and `StreamText` (v0.5.x: empty), as TS
   `initialPrompt.messages` (review round 66; see the migration guide).
+- **Struct schemas are closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; a model reply with an extra key fails validation; to accept extra keys pass your own schema.
+- **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
+- **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
+- **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
+- **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
 
 ### Providers
 
@@ -2258,7 +2262,7 @@ Notable ones:
 - **Harness bridge heartbeat settings**: `KeepAlive` is a `time.Duration` (zero = 20 s default, negative = off); informational (port wave 1).
 - **MCP tools from CreateMCPTools are a slice**: informational (port wave 1).
 - **Round 100 known differences**: extraction answers without a `value` key, OPAPolicy with a zero-capacity `Messages` slice, Gateway Live setting and option order, Google and HeyGen empty-string settings (S1); TUI approval with an empty title, Claude Code `MaxTurns` 0, WorkflowAgent per-call `AllowSystemInMessages`, Vercel Sandbox `SandboxID: ""`, OpenCode abort reason `""`, MCP resource `size` that is not an integer, ACP `StartupTimeout` 0, AI Gateway settings unset vs empty and serialization, Google `x-goog-api-key` without an API key, Google function call `id: ""`, AssemblyAI and Baseten settings (S6); MCP SSE event limit (S2); Claude Code bridge readiness port and WrapMCPTools unknown approval status (informational). The AssemblyAI models join "Decision and extraction model serialization drops the API key" (S2); Google option `nil` values are no longer a known difference (rejected as TS) (round 100).
-- **Round 101 known differences**: Shadow `OnDecision` delivery from one serial queue per Shadow (`OnDecision` must not block) and a WorkflowAgent stream error part without an error (S1); MCP `false` flags not written back, Google embedding parts with empty strings, and the tool approval request JSON round trip (S6); SSE event limit checked per line (S2); Moonshot model family helpers kept (informational) (round 101).
+- **Round 101 known differences**: Shadow `OnDecision` delivery from one serial queue per Shadow (`OnDecision` must not block) and a WorkflowAgent stream error part without an error (S1); MCP `false` flags not written back, Google embedding parts with empty strings, the tool approval request JSON round trip, and an empty response ID / model ID through an extraction language model (S6); SSE event limit checked per line (S2); Moonshot model family helpers kept (informational) (round 101).
 - **TS test replays skipped in port wave 1**: caller-fetch downloads (Azure, Prodia; S2), random Google batch display names, the fal doubled content-type and `doStatus` without a `submitUrl`, ScaleDown key settings, one Interactions rejects case; informational (port wave 1).
 - **Realtime transcription WebSocket hint**: widened to ElevenLabs, xAI, Vertex Gemini and the AI Gateway (S3) (round 91).
 - **TS test replays skipped in round 91**: the Google Decisions warnings order (Go map order) and the Vertex caller-fetch download tests (DNS protection stays on) (round 91).

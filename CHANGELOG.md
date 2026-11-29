@@ -26,6 +26,9 @@ and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v
 - `ai.StepEndCallback` and `ai.EndCallback` (aliases of the event-shaped
   callbacks), `OnStepFinishEvent.StepResult()` and
   `ai.StepEndFromStepResult`.
+- Telemetry: `TelemetryStepEndEvent` carries the TS `StepResult` fields and
+  `TelemetryFinishEvent` the final step's fields, `StoppedBy`,
+  `ResponseMessages`, `Steps`, `FinalStep` and `FinalResponse`.
 - Experimental steering: `ai.NewSteering()` and `ExperimentalSteering` on
   `GenerateText`, `StreamText` and the agent inject messages between steps
   (`StepResult.ExperimentalSteeringMessages`).

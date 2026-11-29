@@ -5164,6 +5164,18 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
 The [telemetry recording change](#telemetry-record-pointers) is listed under
 compile-time changes.
 
+Added (no action needed): the `telemetry.TelemetryStepEndEvent` a custom
+integration's `OnStepEnd` receives now carries the whole TS `StepResult`
+(model, `Content`, `Sources`, `RawFinishReason`, `ReasoningText`, the static
+/ dynamic tool call and result splits, `Warnings`, `Request`, `Response`,
+`ExperimentalSteeringMessages`), and the root `TelemetryFinishEvent` carries
+the final step's `StepNumber`, `RawFinishReason`, `ReasoningText`, `Request`
+and `FinalResponse`, plus `StoppedBy`, `ResponseMessages`, `Steps`,
+`FinalStep` and every step's warnings (round 101). The new fields follow
+`RecordInputs` / `RecordOutputs` and credential redaction; the built-in
+OpenTelemetry exporters do not read them. See
+[Telemetry integration events](../07-reference/ai/callback-events.mdx#telemetry-integration-events).
+
 ### An empty Telemetry.Integrations turns telemetry off for the call {#empty-integrations}
 
 - **What changed:** as in TS (`integrations: []`), a non-nil `Integrations`
