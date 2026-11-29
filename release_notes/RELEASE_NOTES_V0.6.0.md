@@ -1064,6 +1064,7 @@ and to the pages that hold the entries. Entries marked
 - **Gateway model fallback objects are strict; a JSON `{model, when}` fallback without `when`, with a non-string `question` or a fractional `atLeast.count` is an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-model-fallback-strict)
 - **KlingAI typed ProviderOptions sends Additional** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#klingai-typed-additional)
 - **Groq reads only providerOptions["groq"] with camelCase keys; the openai-compatible namespaces, snake_case / kebab-case spellings and textVerbosity are not read** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#groq-options-groq-namespace-only)
+- **Self-referencing values are an error (or the cycle is cut) instead of a fatal stack overflow or hang** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#self-referencing-values-error)
 - **Four more Gateway model IDs are deprecated; they still compile** (deprecation, still compiles). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#deprecated)
 
 #### MCP

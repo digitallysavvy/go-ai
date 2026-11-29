@@ -105,6 +105,7 @@ search for.
 - **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
 - **Old option spellings are not read.** `reasoning-effort`, `text_verbosity` and `text-verbosity` are ignored like in TS; use `reasoningEffort` / `textVerbosity`.
 - **Groq reads only `providerOptions["groq"]` camelCase keys.** The `openaiCompatible` / `openai-compatible` namespaces, `service_tier`-style spellings and `textVerbosity` are ignored like in TS.
+- **Self-referencing values are an error instead of a crash.** A map, slice or pointer that contains itself makes tool approval signing / verification, tool fingerprints, UI message and schema validation, the OpenAI / Moonshot schema normalizers, MCP header bindings, ACP profiles and workflow tool input validation return an error (other walks cut the cycle) instead of overflowing the stack.
 - **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
 - `GenerateObjectOptions.MaxRetries` and `StreamObjectOptions.MaxRetries`
   are `*int`; an explicit 0 disables retries.
