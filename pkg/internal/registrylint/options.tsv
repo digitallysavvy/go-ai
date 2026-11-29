@@ -2,9 +2,9 @@
 # W8 reflects over each row (typed equals map, typed nil and null absent, exact keys, tags).
 # Columns: key<TAB>sig<TAB>covered_by[<TAB>note]. covered_by: pkg/dir:TestName[,...] | TestName | uncovered:<plan item> | skip:<reason>.
 # Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
-pkg/providers/alibaba.AlibabaEmbeddingModelOptions	-	pkg/providers/alibaba:TestAlibabaEmbeddingModelPreservesNumericDimensionAndOptionalUsage,pkg/providers/alibaba:TestR102clsaNilOptionsAreAbsent,pkg/providers/alibaba:TestR102clsaTypedStructEqualsMap
+pkg/providers/alibaba.AlibabaEmbeddingModelOptions	-	pkg/providers/alibaba:TestAlibabaEmbeddingModelPreservesNumericDimensionAndOptionalUsage,pkg/providers/alibaba:TestR102clsaNilOptionsAreAbsent,pkg/providers/alibaba:TestR102clsaTypedStructEqualsMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/alibaba.AlibabaVideoModelOptions	-	pkg/providers/alibaba:TestR102clsaNilOptionsAreAbsent,pkg/providers/alibaba:TestR102clsaTypedStructEqualsMap,pkg/providers:TestOptionStructsEqualMaps
-pkg/providers/anthropic.ModelOptions	-	pkg/providers/anthropic:TestCompactionOption_RequestBodyAndBeta,pkg/providers/anthropic:TestCompactionOption_MutualExclusivityError,pkg/providers/anthropic:TestBetaHeadersNoRegressionWithNewOptions
+pkg/providers/anthropic.ModelOptions	-	pkg/providers/anthropic:TestCompactionOption_RequestBodyAndBeta,pkg/providers/anthropic:TestCompactionOption_MutualExclusivityError,pkg/providers/anthropic:TestBetaHeadersNoRegressionWithNewOptions,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/anthropic.ToolOptions	-	pkg/providers/anthropic:TestR102clsaNilToolOptionsAreAbsent,pkg/providers/anthropic:TestR102clsaTypedToolOptionsEqualMap,pkg/providers/anthropic:TestR103integToolOptionsCacheControlKey
 pkg/providers/assemblyai.LanguageDetectionOptions	-	pkg/providers/assemblyai:TestR102clsaTranscriptionKeysAreCaseSensitive
 pkg/providers/assemblyai.RedactPiiAudioOptions	-	pkg/providers:TestOptionStructsEqualMaps
@@ -41,11 +41,11 @@ pkg/providers/elevenlabs.SpeechModelOptions	-	pkg/providers/elevenlabs:TestR102c
 pkg/providers/elevenlabs.StreamingOptions	-	pkg/providers/elevenlabs:TestR102clsbTypedTranscriptionMatchesMap
 pkg/providers/elevenlabs.StreamingSpeechOptions	-	pkg/providers/elevenlabs:TestR102clsbTypedSpeechMatchesMap
 pkg/providers/elevenlabs.TranscriptionModelOptions	-	pkg/providers/elevenlabs:TestR102clsbTypedNilOptionsAreAbsent,pkg/providers/elevenlabs:TestR102clsbTypedTranscriptionMatchesMap,pkg/providers:TestOptionStructsEqualMaps
-pkg/providers/fireworks.FireworksLanguageModelOptions	-	pkg/providers/fireworks:TestR102clsbOptionKeysAreExact,pkg/providers/fireworks:TestR102clsbTypedFireworksOptionsMatchMap
+pkg/providers/fireworks.FireworksLanguageModelOptions	-	pkg/providers/fireworks:TestR102clsbOptionKeysAreExact,pkg/providers/fireworks:TestR102clsbTypedFireworksOptionsMatchMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/fireworks.ThinkingOptions	-	pkg/providers/fireworks:TestR102clsbTypedFireworksOptionsMatchMap
 pkg/providers/fishaudio.SpeechModelOptions	-	pkg/providers/fishaudio:TestProviderOptionsValidation,pkg/providers/fishaudio:TestR102clsbFishAudioTypedNilAndKeys,pkg/providers/fishaudio:TestR102clsbFishAudioTypedMatchesMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/fishaudio.TranscriptionModelOptions	-	pkg/providers/fishaudio:TestR102clsbFishAudioTypedNilAndKeys,pkg/providers/fishaudio:TestR102clsbFishAudioTypedMatchesMap,pkg/providers/fishaudio:TestR102zodaTypedNilPointerIsAbsent,pkg/providers:TestOptionStructsEqualMaps
-pkg/providers/gateway.GatewayProviderOptions	-	pkg/providers/gateway:TestGatewayModelFallback_UnmarshalJSON_RejectsInvalidShapes,pkg/providers/gateway:TestLanguageModel_DoGenerate_ForwardsGatewayProviderOptions,pkg/providers/gateway:TestGatewayProviderOptionsHasSerializes
+pkg/providers/gateway.GatewayProviderOptions	-	pkg/providers/gateway:TestGatewayModelFallback_UnmarshalJSON_RejectsInvalidShapes,pkg/providers/gateway:TestLanguageModel_DoGenerate_ForwardsGatewayProviderOptions,pkg/providers/gateway:TestGatewayProviderOptionsHasSerializes,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/gateway.GatewayProviderTimeoutOptions	-	pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/gateway.RealtimeModelOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/gateway.SpeechClientSecretOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
@@ -55,8 +55,8 @@ pkg/providers/gladia.TranscriptionModelOptions	-	pkg/providers/gladia:TestR102cl
 pkg/providers/google.GoogleEmbeddingProviderOptions	-	pkg/providers/google:TestEmbeddingModel_ProviderOptionsContentParity,pkg/providers/google:TestR102clsbTypedOptionsMatchMap
 pkg/providers/google.GoogleInteractionsProviderOptions	-	pkg/providers/google:TestInteractionsTypedImageConfigMapsToSnakeCase,pkg/providers/google:TestPortprovgInteractionsProcessingKeyOrder,pkg/providers/google:TestPortprovgInteractionsRejectsMalformedInspectionOptions
 pkg/providers/google.GoogleRealtimeModelOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
-pkg/providers/google.GoogleSpeechModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbSpeechTypedMatchesMap,pkg/providers/google:TestR91provgSpeechTypedOptionLiterals
-pkg/providers/google.GoogleVideoModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbTypedOptionsMatchMap
+pkg/providers/google.GoogleSpeechModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbSpeechTypedMatchesMap,pkg/providers/google:TestR91provgSpeechTypedOptionLiterals,pkg/providers:TestOptionStructsEqualMaps
+pkg/providers/google.GoogleVideoModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbTypedOptionsMatchMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/googlevertex.GoogleAuthOptions	-	pkg/providers/googlevertex:TestNewMaaS_DoesNotValidateUnusedLocationWithCustomBaseURL
 pkg/providers/googlevertex.GoogleVertexVideoModelOptions	-	pkg/providers/googlevertex:TestR102clsbVertexVideoTypedMatchesMap
 pkg/providers/googlevertex.VertexEmbeddingProviderOptions	-	pkg/providers/googlevertex:TestR102clsbVertexEmbeddingTypedMatchesMap,pkg/providers/googlevertex:TestR89provgVertexEmbeddingTypedOptions
@@ -71,13 +71,13 @@ pkg/providers/minimax.MiniMaxImageModelOptions	-	pkg/providers/minimax:TestR102c
 pkg/providers/minimax.VideoModelOptions	-	pkg/providers/minimax:TestVideoProviderOptionsValidation,pkg/providers/minimax:TestR102clscNilOptionsAreAbsent,pkg/providers/minimax:TestR102clscTypedMatchesMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/mistral.RealtimeCreateSessionOptions	-	pkg/providers/mistral:TestR92provgRealtimeMissingKeyIsLoadAPIKeyError
 pkg/providers/openai.DecisionModelOptions	-	pkg/providers/openai:TestR102clscNilOptionsAreAbsent,pkg/providers/openai:TestR102clscTypedMatchesMap,pkg/providers/openai:TestR91provbTypedOptionReaders
-pkg/providers/openai.OpenAIImageModelOptions	-	pkg/providers/openai:TestR102clscNilOptionsAreAbsent,pkg/providers/openai:TestR102clscTypedMatchesMap
+pkg/providers/openai.OpenAIImageModelOptions	-	pkg/providers/openai:TestR102clscNilOptionsAreAbsent,pkg/providers/openai:TestR102clscTypedMatchesMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/openai.OpenAIRealtimeModelOptions	-	pkg/providers/openai:TestOpenAIRealtimeFactory_RejectsInvalidAPISelector
 pkg/providers/openai/responses.ConvertOptions	-	pkg/providers/openai/responses:TestApprovalDeniedOutputProviderOptionsSkipsResult,pkg/providers/openai/responses:TestConvertPromptToInputWithOptionsUnsupportedFileDefaultAndPassThrough,pkg/providers/openai/responses:TestConvertPromptToInput_ProviderOptionsName
 pkg/providers/openai/responses.FindAdditionalToolOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/openai/tool.ToolSearchOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/openresponses.CustomToolOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
-pkg/providers/openresponses.OpenResponsesProviderOptions	-	pkg/providers/openresponses:TestR102clscNilOptionsAreAbsent,pkg/providers/openresponses:TestR102clscOptionKeysAreCaseExact,pkg/providers/openresponses:TestR102clscTypedMatchesMap
+pkg/providers/openresponses.OpenResponsesProviderOptions	-	pkg/providers/openresponses:TestR102clscNilOptionsAreAbsent,pkg/providers/openresponses:TestR102clscOptionKeysAreCaseExact,pkg/providers/openresponses:TestR102clscTypedMatchesMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/parallel.DecisionModelOptions	-	pkg/providers/parallel:TestR102clscNilOptionsAreAbsent,pkg/providers/parallel:TestR102clscTypedMatchesMap,pkg/providers/parallel:TestR102zodbOptionsSchema
 pkg/providers/perplexity.DecisionModelOptions	-	pkg/providers/perplexity:TestR102clscNilOptionsAreAbsent,pkg/providers/perplexity:TestR102clscKeysAndTypedOptions
 pkg/providers/perplexity.PerplexityEmbeddingModelOptions	-	pkg/providers/perplexity:TestR102clscNilOptionsAreAbsent,pkg/providers/perplexity:TestR102clscKeysAndTypedOptions,pkg/providers/perplexity:TestR89provgPerplexityTypedEmbeddingOptions

@@ -39,6 +39,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/alibaba"
+	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/assemblyai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bfl"
@@ -47,15 +48,19 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/cohere"
 	"github.com/digitallysavvy/go-ai/pkg/providers/deepgram"
 	"github.com/digitallysavvy/go-ai/pkg/providers/elevenlabs"
+	"github.com/digitallysavvy/go-ai/pkg/providers/fireworks"
 	"github.com/digitallysavvy/go-ai/pkg/providers/fishaudio"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gateway"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gladia"
+	"github.com/digitallysavvy/go-ai/pkg/providers/google"
 	"github.com/digitallysavvy/go-ai/pkg/providers/heygen"
 	"github.com/digitallysavvy/go-ai/pkg/providers/hume"
 	"github.com/digitallysavvy/go-ai/pkg/providers/klingai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/lmnt"
 	"github.com/digitallysavvy/go-ai/pkg/providers/luma"
 	"github.com/digitallysavvy/go-ai/pkg/providers/minimax"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openresponses"
 	"github.com/digitallysavvy/go-ai/pkg/providers/prodia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
@@ -399,7 +404,7 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 			}
 			fields[item] = f
 			pv := reflect.ValueOf(p)
-			if v, ok := c.Set[f.Path]; ok && ti == 0 {
+			if v, ok := c.Set[f.Path]; ok {
 				pv.Elem().FieldByIndex(f.Index).Set(reflect.ValueOf(v))
 			}
 			optClampInts(pv)
@@ -587,6 +592,21 @@ func optGladia(b string) provider.Provider {
 	return gladia.New(gladia.Config{APIKey: optKeyName, BaseURL: b})
 }
 
+func optOpenResponses(b string) provider.Provider {
+	return openresponses.New(openresponses.Config{Name: "openresponses", APIKey: optKeyName, BaseURL: b + "/v1/responses"})
+}
+func optFireworks(b string) provider.Provider {
+	return fireworks.New(fireworks.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optGoogle(b string) provider.Provider {
+	return google.New(google.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optOpenAI(b string) provider.Provider {
+	return openai.New(openai.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optAnthropic(b string) provider.Provider {
+	return anthropic.New(anthropic.Config{APIKey: optKeyName, BaseURL: b})
+}
 func optXAIResponses(b string) provider.Provider { return optXAI(b) }
 
 func optReplyGladia(r *http.Request, _ []byte) (int, string, string) {
@@ -650,6 +670,17 @@ func optCases() []optCase {
 		{Type: (*revai.TranscriptionModelOptions)(nil), Key: "revai", Sink: optKind("transcribe", "machine", optRevAI)},
 		{Type: (*xai.XAISpeechProviderOptions)(nil), Key: "xai", Sink: optKind("speech", "grok-tts", optXAI)},
 		{Type: (*xai.XAITranscriptionProviderOptions)(nil), Key: "xai", Sink: optKind("transcribe", "grok-stt", optXAI)},
+		// second batch
+		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses)},
+		{Type: (*fireworks.FireworksLanguageModelOptions)(nil), Key: "fireworks", Sink: optKind("language", "accounts/fireworks/models/kimi-k2-thinking", optFireworks)},
+		{Type: (*google.GoogleVideoModelOptions)(nil), Key: "google", Sink: optKind("video", "veo-3.0-generate-001", optGoogle)},
+		{Type: (*google.GoogleSpeechModelOptions)(nil), Key: "google", Sink: optKind("speech", "gemini-2.5-flash-preview-tts", optGoogle)},
+		{Type: (*openai.OpenAIImageModelOptions)(nil), Key: "openai", Sink: optKind("image", "gpt-image-1", optOpenAI)},
+		{Type: (*anthropic.ModelOptions)(nil), Key: "anthropic", Sink: optKind("language", "claude-sonnet-4-5", optAnthropic),
+			// the filler cannot build a ContextManagementEdit interface value
+			Set: map[string]interface{}{"ContextManagement": &anthropic.ContextManagement{Edits: []anthropic.ContextManagementEdit{&anthropic.ClearToolUsesEdit{}}}}},
+		{Type: (*alibaba.AlibabaEmbeddingModelOptions)(nil), Key: "alibaba", Sink: optKind("embed", "text-embedding-v4", optAlibaba)},
+		{Type: (*gateway.GatewayProviderOptions)(nil), Key: "gateway", Sink: optGatewayLanguage},
 	}
 }
 
