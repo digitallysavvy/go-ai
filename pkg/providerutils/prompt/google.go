@@ -1163,19 +1163,10 @@ func (c *googleConverter) appendToolResultParts(parts *[]map[string]interface{},
 	var responseParts []map[string]interface{}
 
 	for _, block := range blocks {
+		block = legacyImageBlockAsFile(block)
 		switch b := block.(type) {
 		case types.TextContentBlock:
 			textParts = append(textParts, b.Text)
-		case types.ImageContentBlock:
-			options, err := c.googleFilePartOptions(b.ProviderOptions)
-			if err != nil {
-				return err
-			}
-			part := map[string]interface{}{
-				"inlineData": map[string]interface{}{"mimeType": b.MediaType, "data": base64.StdEncoding.EncodeToString(b.Data)},
-			}
-			spreadGoogleFilePartOptions(part, options)
-			responseParts = append(responseParts, part)
 		case types.FileContentBlock:
 			// TS getGoogleFilePartOptions: the per-file options of a
 			// tool-result file go next to its inlineData / fileData (an
@@ -1278,11 +1269,10 @@ func (c *googleConverter) appendLegacyToolResultParts(parts *[]map[string]interf
 		)
 	}
 	for _, block := range blocks {
+		block = legacyImageBlockAsFile(block)
 		switch b := block.(type) {
 		case types.TextContentBlock:
 			*parts = append(*parts, map[string]interface{}{"functionResponse": c.functionResponse(toolName, toolCallID, b.Text)})
-		case types.ImageContentBlock:
-			appendInline(b.MediaType, base64.StdEncoding.EncodeToString(b.Data))
 		case types.FileContentBlock:
 			f := c.resolveFile(fileBlockToContent(b))
 			if f.url == "" && f.reference == "" && !f.hasText && f.hasData() {
@@ -1299,6 +1289,22 @@ func (c *googleConverter) appendLegacyToolResultParts(parts *[]map[string]interf
 		}
 	}
 	return nil
+}
+
+// legacyImageBlockAsFile maps the legacy image block to TS's file item with
+// inline data, so it takes the file path: a bare "image" or "image/*" media
+// type is completed by sniffing the bytes (resolveFullMediaType) and fails
+// when that is not possible.
+func legacyImageBlockAsFile(block types.ToolResultContentBlock) types.ToolResultContentBlock {
+	img, ok := block.(types.ImageContentBlock)
+	if !ok {
+		return block
+	}
+	return types.FileContentBlock{
+		FileData:        types.FileData{Type: types.FileDataTypeData, Data: img.Data},
+		MediaType:       img.MediaType,
+		ProviderOptions: img.ProviderOptions,
+	}
 }
 
 func fileBlockToContent(b types.FileContentBlock) types.FileContent {

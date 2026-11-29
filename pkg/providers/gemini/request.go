@@ -100,6 +100,7 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 		if err := validateLanguageModelOptions(optsName, provOpts); err != nil {
 			return nil, nil, nil, err
 		}
+		provOpts = stripLanguageModelOptions(provOpts)
 	}
 	providerName := m.cfg.ProviderName
 

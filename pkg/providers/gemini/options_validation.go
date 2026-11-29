@@ -34,7 +34,59 @@ func validateLanguageModelOptions(name string, opts map[string]interface{}) erro
 	return nil
 }
 
+// languageOptionKeys are the optional (not nullable) keys of
+// googleLanguageModelOptions and of its nested objects: zod `.optional()`
+// accepts undefined but rejects null, so a key present with a nil value fails.
+var languageOptionKeys = map[string][]string{
+	"": {"responseModalities", "thinkingConfig", "cachedContent", "structuredOutputs", "safetySettings", "threshold",
+		"audioTimestamp", "labels", "mediaResolution", "imageConfig", "retrievalConfig", "streamFunctionCallArguments",
+		"serviceTier", "continuationToken", "sharedRequestType", "requestType"},
+	"thinkingConfig":                 {"thinkingBudget", "includeThoughts", "thinkingLevel"},
+	"imageConfig":                    {"aspectRatio", "imageSize", "personGeneration", "prominentPeople", "imageOutputOptions"},
+	"imageConfig.imageOutputOptions": {"mimeType", "compressionQuality"},
+	"retrievalConfig":                {"latLng"},
+}
+
+func rejectNullOptionKeys(path string, m map[string]interface{}) error {
+	for _, k := range languageOptionKeys[path] {
+		if v, present := m[k]; present && v == nil {
+			name := k
+			if path != "" {
+				name = path + "." + k
+			}
+			return fmt.Errorf("%s: expected %s, received null", name, "value")
+		}
+	}
+	return nil
+}
+
 func checkLanguageModelOptions(opts map[string]interface{}) error {
+	if err := rejectNullOptionKeys("", opts); err != nil {
+		return err
+	}
+	for _, path := range []string{"thinkingConfig", "imageConfig", "retrievalConfig"} {
+		if m, ok := opts[path].(map[string]interface{}); ok {
+			if err := rejectNullOptionKeys(path, m); err != nil {
+				return err
+			}
+			if path == "imageConfig" {
+				if o, ok := m["imageOutputOptions"].(map[string]interface{}); ok {
+					if err := rejectNullOptionKeys("imageConfig.imageOutputOptions", o); err != nil {
+						return err
+					}
+				}
+			}
+			if path == "retrievalConfig" {
+				if ll, ok := m["latLng"].(map[string]interface{}); ok {
+					for _, k := range []string{"latitude", "longitude"} {
+						if v, present := ll[k]; present && v == nil {
+							return fmt.Errorf("retrievalConfig.latLng.%s: expected number, received null", k)
+						}
+					}
+				}
+			}
+		}
+	}
 	if v, ok := opts["responseModalities"]; ok && v != nil {
 		list, isList := toInterfaceSlice(v)
 		if !isList {
@@ -247,4 +299,56 @@ func numberField(field string, v interface{}) error {
 		}
 	}
 	return fmt.Errorf("%s: expected number, received %T", field, v)
+}
+
+// pickKeys is z.object({...}) output: only the declared keys survive the
+// parse; an unknown key is dropped, not forwarded.
+func pickKeys(m map[string]interface{}, keys ...string) map[string]interface{} {
+	out := make(map[string]interface{}, len(keys))
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// stripLanguageModelOptions returns opts as the TS zod parse of
+// googleLanguageModelOptions outputs it: nested z.object values (thinkingConfig,
+// safetySettings items, imageConfig and its imageOutputOptions, retrievalConfig
+// and its latLng) keep only their declared keys. opts is validated first and is
+// not modified.
+func stripLanguageModelOptions(opts map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(opts))
+	for k, v := range opts {
+		out[k] = v
+	}
+	if m, ok := opts["thinkingConfig"].(map[string]interface{}); ok {
+		out["thinkingConfig"] = pickKeys(m, "thinkingBudget", "includeThoughts", "thinkingLevel")
+	}
+	if list, ok := toInterfaceSlice(opts["safetySettings"]); ok {
+		items := make([]interface{}, len(list))
+		for i, e := range list {
+			if m, isMap := e.(map[string]interface{}); isMap {
+				e = pickKeys(m, "category", "threshold")
+			}
+			items[i] = e
+		}
+		out["safetySettings"] = items
+	}
+	if m, ok := opts["imageConfig"].(map[string]interface{}); ok {
+		ic := pickKeys(m, "aspectRatio", "imageSize", "personGeneration", "prominentPeople", "imageOutputOptions")
+		if o, isMap := ic["imageOutputOptions"].(map[string]interface{}); isMap {
+			ic["imageOutputOptions"] = pickKeys(o, "mimeType", "compressionQuality")
+		}
+		out["imageConfig"] = ic
+	}
+	if m, ok := opts["retrievalConfig"].(map[string]interface{}); ok {
+		rc := pickKeys(m, "latLng")
+		if ll, isMap := rc["latLng"].(map[string]interface{}); isMap {
+			rc["latLng"] = pickKeys(ll, "latitude", "longitude")
+		}
+		out["retrievalConfig"] = rc
+	}
+	return out
 }

@@ -34,7 +34,12 @@ func jsString(value interface{}) string {
 			return "0"
 		}
 		if math.Abs(v) >= 1e21 || math.Abs(v) < 1e-6 {
-			return strings.Replace(strconv.FormatFloat(v, 'e', -1, 64), "e+0", "e+", 1)
+			// JS writes the exponent without padding: 1e-7, not Go's 1e-07.
+			s := strconv.FormatFloat(v, 'e', -1, 64)
+			if i := strings.IndexByte(s, 'e'); i >= 0 && len(s) > i+3 && s[i+2] == '0' {
+				s = s[:i+2] + s[i+3:]
+			}
+			return s
 		}
 		return strconv.FormatFloat(v, 'f', -1, 64)
 	case []interface{}:

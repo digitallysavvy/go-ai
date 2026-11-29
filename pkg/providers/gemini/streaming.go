@@ -459,7 +459,7 @@ func (s *stream) processSSEEvent(chunkData Response) {
 		}
 	}
 
-	if candidate.FinishReason != "" {
+	if _, hasFinishReason := candidate.finishReason(); hasFinishReason {
 		var fr types.FinishReason
 		switch candidate.FinishReason {
 		case "STOP":

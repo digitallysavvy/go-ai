@@ -31,6 +31,7 @@ type Candidate struct {
 	// finishMessageSet / continuationTokenSet record a present string
 	// value, "" included (TS `!= null`); set by UnmarshalJSON.
 	finishMessageSet     bool
+	finishReasonSet      bool
 	continuationTokenSet bool
 }
 
@@ -44,14 +45,22 @@ func (c *Candidate) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	var present struct {
+		FinishReason      *string `json:"finishReason"`
 		FinishMessage     *string `json:"finishMessage"`
 		ContinuationToken *string `json:"continuationToken"`
 	}
 	_ = jsonexact.Unmarshal(data, &present)
 	*c = Candidate(fields)
 	c.finishMessageSet = present.FinishMessage != nil
+	c.finishReasonSet = present.FinishReason != nil
 	c.continuationTokenSet = present.ContinuationToken != nil
 	return nil
+}
+
+// finishReason is TS candidate.finishReason: the value and whether it is
+// present (a present "" is a value, `!= null`).
+func (c *Candidate) finishReason() (string, bool) {
+	return c.FinishReason, c.finishReasonSet || c.FinishReason != ""
 }
 
 // finishMessage is TS candidate.finishMessage: the value and whether it is
