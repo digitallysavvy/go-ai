@@ -1024,12 +1024,10 @@ func isSensitiveConfigField(key string) bool {
 // from the serialized config, exactly like the APIKey/AccessToken struct
 // fields above; non-sensitive headers are unaffected.
 func isSensitiveHeaderName(key string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(key))
-	switch normalized {
-	case "authorization", "proxy-authorization", "x-api-key", "api-key",
-		"x-goog-api-key", "cookie", "set-cookie":
+	if isLiteralCredentialHeader(key) {
 		return true
 	}
+	normalized := strings.ToLower(strings.TrimSpace(key))
 	if strings.Contains(normalized, "secret") {
 		return true
 	}
@@ -1040,6 +1038,22 @@ func isSensitiveHeaderName(key string) bool {
 		return true
 	}
 	return strings.HasSuffix(normalized, "-api-key") || strings.HasSuffix(normalized, "-token")
+}
+
+// isLiteralCredentialHeader reports whether key is one of the standard
+// credential headers themselves (Authorization, Proxy-Authorization, X-Api-Key,
+// Api-Key, X-Goog-Api-Key, Cookie, Set-Cookie), not a name that only matches a
+// credential pattern (X-Cache-Key, X-Request-Token). In a header line inside
+// free text only these make a value of any two words a credential ("Token
+// abc", "Key abc"): under a pattern-matched name the second word must look
+// like a token, so "X-Cache-Key: user profile" stays.
+func isLiteralCredentialHeader(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "authorization", "proxy-authorization", "x-api-key", "api-key",
+		"x-goog-api-key", "cookie", "set-cookie":
+		return true
+	}
+	return false
 }
 
 // compactConfigName lower-cases name and keeps its letters and digits only, so
@@ -1300,9 +1314,9 @@ var neutralAssignmentValues = map[string]bool{"none": true, "null": true, "nil":
 // header line or assignment holds a credential: one token, a quoted string, or
 // an Authorization scheme with its token ("Bearer abc", "Token abc", "Key
 // abc"). Prose ("at least 8 characters") and a neutral word ("none") do not.
-// headerName is set when the name is a real credential header (Authorization,
-// X-Api-Key, Cookie): there a value of one or two words is a credential
-// whatever the scheme or the token length.
+// headerName is set when the name is a standard credential header
+// (isLiteralCredentialHeader: Authorization, X-Api-Key, Cookie): there a value
+// of one or two words is a credential whatever the scheme or the token length.
 func isCredentialAssignmentValue(v string, headerName bool) bool {
 	v = strings.TrimSpace(v)
 	if neutralAssignmentValues[strings.ToLower(strings.Trim(v, `"'.,`))] {
@@ -1366,14 +1380,14 @@ func hasCredentialAssignment(text string, bareKey bool) bool {
 	// the value: Authorization: Digest realm="r", response="..." has its
 	// credential parts after a comma.
 	for _, line := range strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\r' }) {
-		if m := credentialAssignmentPattern.FindStringSubmatch(line); m != nil && isSensitiveHeaderName(m[1]) && isCredentialAssignmentValue(m[2], true) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(line); m != nil && isSensitiveHeaderName(m[1]) && isCredentialAssignmentValue(m[2], isLiteralCredentialHeader(m[1])) {
 			return true
 		}
 	}
 	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
 		return r == '\n' || r == '\r' || r == ';' || r == '&' || r == ','
 	}) {
-		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) && isCredentialAssignmentValue(m[2], isSensitiveHeaderName(m[1])) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) && isCredentialAssignmentValue(m[2], isLiteralCredentialHeader(m[1])) {
 			return true
 		}
 	}
@@ -1424,7 +1438,7 @@ func dropCredentialPairValues(out map[string]interface{}) {
 // follows the assignment rule; any other value is dropped.
 func pairValueIsCredential(v interface{}, name string) bool {
 	if str, ok := v.(string); ok {
-		return isCredentialAssignmentValue(str, isSensitiveHeaderName(name))
+		return isCredentialAssignmentValue(str, isLiteralCredentialHeader(name))
 	}
 	return true
 }
