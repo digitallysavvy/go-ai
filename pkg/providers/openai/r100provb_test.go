@@ -1,8 +1,12 @@
 package openai
 
 import (
+	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -117,6 +121,45 @@ func TestR100provbDiscontinuedModelsStayListed(t *testing.T) {
 		_, image := openaiModelMaxImagesPerCall[id]
 		if !language && !image {
 			t.Errorf("%s is not listed in the language matrix or the image catalog", id)
+		}
+	}
+}
+
+// Ruling 13: unknown, dated, case-different and prototype-like model IDs
+// resolve like the TS catalog (getOpenAILanguageModelCapabilities run in Node
+// at 3435be9d27 on the IDs of r100_capabilities_ids_node.json.gz).
+func TestR100provbCapabilitiesForOddIDsMatchNode(t *testing.T) {
+	f, err := os.Open("testdata/tscases/r100_capabilities_ids_node.json.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want map[string]r85provbCapabilitiesTS
+	if err := json.NewDecoder(zr).Decode(&want); err != nil {
+		t.Fatal(err)
+	}
+	if len(want) < 50 {
+		t.Fatalf("only %d recorded IDs", len(want))
+	}
+	for id, w := range want {
+		c := GetLanguageModelCapabilities(id)
+		got := r85provbCapabilitiesTS{
+			IsReasoningModel:                       c.IsReasoningModel,
+			SystemMessageMode:                      c.SystemMessageMode,
+			SupportsFlexProcessing:                 c.SupportsFlexProcessing,
+			SupportsPriorityProcessing:             c.SupportsPriorityProcessing,
+			SupportsConfigurationUpdate:            c.SupportsConfigurationUpdate,
+			SupportsAsyncToolCalling:               c.SupportsAsyncToolCalling,
+			SupportedReasoningEfforts:              c.SupportedReasoningEfforts,
+			SupportsChatFunctionToolsWithReasoning: c.SupportsChatFunctionToolsWithReasoning,
+			SupportsNonReasoningParameters:         c.SupportsNonReasoningParameters,
+		}
+		if !reflect.DeepEqual(got, w) {
+			t.Errorf("%q:\n got  %+v\n want %+v", id, got, w)
 		}
 	}
 }

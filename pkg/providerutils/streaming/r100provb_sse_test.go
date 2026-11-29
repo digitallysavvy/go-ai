@@ -14,7 +14,6 @@ const r100provbMiB = 1024 * 1024
 // then last, one chunk per Read, recording bytes sent and Close.
 type r100provbRepeatReader struct {
 	chunks    [][]byte
-	pos       int
 	sentBytes int
 	closed    bool
 }
