@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sort"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -199,6 +200,10 @@ func extractAlibabaEmbeddingOptions(opts *provider.EmbedModelOptions) (AlibabaEm
 		}
 		return wrapAlibabaEmbeddingOptionsValidation(validateAlibabaEmbeddingOptions(*v))
 	default:
+		// A nil map (of any type) is an absent option, like a nil pointer.
+		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Map && rv.IsNil() {
+			return AlibabaEmbeddingModelOptions{}, nil
+		}
 		// Any other value is read through its JSON form (TS options are JSON
 		// objects): map[string]string, int32 numbers and the like work like
 		// the map[string]interface{} form.
