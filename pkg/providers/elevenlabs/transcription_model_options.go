@@ -159,7 +159,7 @@ func validateTranscriptionOptions(providerOptions map[string]interface{}) error 
 	raw, ok := transcriptionOptionsObject(providerOptions)
 	if !ok {
 		if v := providerOptions["elevenlabs"]; !isAbsentOption(v) {
-			return providerrors.NewArgumentError("providerOptions", "invalid elevenlabs provider options", errors.New("Invalid input: expected object"))
+			return providerrors.NewArgumentError("providerOptions", "invalid elevenlabs provider options", errors.New("invalid input: expected object"))
 		}
 		return nil
 	}

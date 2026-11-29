@@ -655,7 +655,7 @@ func validateSpeechProviderOptions(providerOptions map[string]interface{}) error
 	// (json tags are the TS keys) gets the same checks as the equivalent map.
 	obj, ok := providerutils.NormalizeProviderOptionsObject(raw)
 	if !ok {
-		return providerrors.NewArgumentError("providerOptions", "invalid elevenlabs provider options", errors.New("Invalid input: expected object"))
+		return providerrors.NewArgumentError("providerOptions", "invalid elevenlabs provider options", errors.New("invalid input: expected object"))
 	}
 	_, err := providerutils.ParseProviderOptions("elevenlabs", map[string]interface{}{"elevenlabs": obj}, elevenLabsSpeechOptionsSchema)
 	return err
