@@ -2391,6 +2391,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		ReasoningFiles:   reasoningFilesOf(result.FinalStep.Content),
 		Files:            result.Files,
 		Sources:          allStepsSources(result.Steps),
+		Warnings:         allStepsWarnings(result.Steps),
 		ProviderMetadata: result.ProviderMetadata,
 		Settings:         telemetrySettings,
 		RuntimeContext:   telemetryRuntimeContextWithSensitivity(telemetrySettings, runtimeContext, opts.SensitiveRuntimeContext),

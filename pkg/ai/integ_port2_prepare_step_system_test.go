@@ -55,9 +55,13 @@ func TestIntegPort2PrepareStepMessagesMayHoldSystemMessages(t *testing.T) {
 			t.Fatalf("model did not get the prepared system message: %+v", model.GenerateCalls)
 		}
 	})
-	t.Run("stream", func(t *testing.T) {
+	// TS streamText checks every step's messages, a PrepareStep's included,
+	// with the call's allowSystemInMessages (streamLanguageModelCall ->
+	// standardizePrompt), so the stream passes them only with the opt-in
+	// (r101 genb; v0.5.2 behavior).
+	t.Run("stream with opt-in", func(t *testing.T) {
 		model := &testutil.MockLanguageModel{}
-		res, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hello", PrepareStep: integPort2SystemPrepareStep})
+		res, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hello", AllowSystemInMessages: true, PrepareStep: integPort2SystemPrepareStep})
 		if err != nil {
 			t.Fatalf("StreamText: %v", err)
 		}
@@ -66,6 +70,19 @@ func TestIntegPort2PrepareStepMessagesMayHoldSystemMessages(t *testing.T) {
 		}
 		if len(model.StreamCalls) != 1 || !integPort2PromptHasSystem(model.StreamCalls[0], "prepared system rule") {
 			t.Fatalf("model did not get the prepared system message: %+v", model.StreamCalls)
+		}
+	})
+	t.Run("stream without opt-in", func(t *testing.T) {
+		model := &testutil.MockLanguageModel{}
+		res, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hello", PrepareStep: integPort2SystemPrepareStep})
+		if err == nil && res != nil {
+			err = res.ConsumeStream()
+		}
+		if err == nil || !strings.Contains(err.Error(), "System messages are not allowed") {
+			t.Fatalf("err = %v, want the system-message rejection", err)
+		}
+		if len(model.StreamCalls) != 0 {
+			t.Fatalf("model called %d times", len(model.StreamCalls))
 		}
 	})
 }

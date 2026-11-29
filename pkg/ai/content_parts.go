@@ -162,6 +162,17 @@ func allStepsSources(steps []types.StepResult) []types.SourceContent {
 	return out
 }
 
+// allStepsWarnings is TS `steps.flatMap(step => step.warnings ?? [])`: the
+// warnings of every step in order, for TelemetryFinishEvent.Warnings (TS
+// GenerateTextEndEvent.warnings).
+func allStepsWarnings(steps []types.StepResult) []types.Warning {
+	var out []types.Warning
+	for _, s := range steps {
+		out = append(out, s.Warnings...)
+	}
+	return out
+}
+
 // allStepsContent is TS `steps.flatMap(step => step.content)`: the content of
 // every step in order, for TelemetryFinishEvent.Content (TS 71410a4755). The
 // result is never nil, so the telemetry integration always formats the root
