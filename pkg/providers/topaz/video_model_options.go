@@ -211,7 +211,7 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) *VideoModelO
 		return nil
 	}
 	raw, ok := providerOptions["topaz"]
-	if !ok || raw == nil {
+	if !ok || raw == nil || topazOptionIsNil(raw) {
 		return nil
 	}
 	data, err := json.Marshal(raw)
@@ -219,7 +219,7 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) *VideoModelO
 		return nil
 	}
 	var opts VideoModelOptions
-	if err := json.Unmarshal(data, &opts); err != nil {
+	if err := unmarshalExactKeys(data, &opts); err != nil {
 		return nil
 	}
 	return &opts
