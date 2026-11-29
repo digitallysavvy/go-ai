@@ -2,9 +2,8 @@
 # shard-packages.sh. Format: <import path suffix after the module path> <weight>.
 # Packages not listed weigh 1. The weights only balance the shards; they never
 # decide whether a package runs (the "shards-prove" job checks that).
-# pkg/providers holds the TestTSWire wire recordings (real 1 s polling waits):
-# its weight keeps it alone in a shard.
-pkg/providers 200
+# pkg/providers is not sharded here: the CI "Test providers" job runs it in
+# its own groups (wire-groups.sh), so the ci.yml shard step leaves it out.
 pkg/ai 46
 pkg/providers/openai 16
 pkg/providers/anthropic 14
@@ -17,3 +16,12 @@ pkg/providers/bedrock 10
 pkg/providers/gateway 9
 pkg/providers/xai 9
 pkg/providerutils 9
+# TestTSWire recordings (wire-groups.sh), seconds without -race: gladia and
+# topaz poll or wait for a call timeout. Others weigh 1.
+tswire/gladia 47
+tswire/topaz 15
+tswire/black-forest-labs 10
+tswire/minimax 7
+tswire/xai 6
+tswire/gateway 5
+tswire/google 5

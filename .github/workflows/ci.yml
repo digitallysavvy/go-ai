@@ -24,17 +24,25 @@ permissions:
   contents: read
 
 env:
-  # Race-test shards: keep in step with the matrix below (the shards-prove job
-  # fails if the split is not a partition of `go list ./...`).
-  SHARDS: '5'
+  # Race-test shards of every package except pkg/providers: keep in step with
+  # the `test` matrix below. pkg/providers runs in the `test-providers` job,
+  # split into WIRE_GROUPS groups of TestTSWire recordings plus the rest. The
+  # shards-prove job fails if either split is not a partition.
+  SHARDS: '4'
+  WIRE_GROUPS: '4'
+  # Passed to every go test run; under the jobs' timeout-minutes.
+  TEST_TIMEOUT: '40m'
 
 jobs:
-  # Proves the shard split: every package from `go list ./...` is in exactly
-  # one shard. Needs no build, so it fails fast.
+  # Proves the splits: every package from `go list ./...` is in exactly one
+  # shard or is pkg/providers, every TestTSWire recording is in exactly one
+  # wire group, and the "everything else" run of pkg/providers plus the wire
+  # groups cover every top-level test of pkg/providers exactly once. Needs no
+  # run of the tests, so it fails fast (it compiles pkg/providers' tests once).
   shards-prove:
     name: Shards cover every package
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -46,24 +54,41 @@ jobs:
           cache: true
 
       - name: Check that the shards are a partition of go list ./...
-        run: go list ./... | .github/scripts/shard-packages.sh --check "$SHARDS"
+        run: |
+          module=$(go list -m)
+          go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh --check "$SHARDS"
+          go list ./... | grep -c -x "$module/pkg/providers" | grep -x 1
 
-  # go test -race over every package, split into shards that run in parallel.
-  # Shard 0 is pkg/providers alone (the TestTSWire wire recordings, which
-  # include real 1 s polling waits); weights are in
-  # .github/scripts/shard-weights.txt. TestTSWire runs here, under -race, and
-  # is not run a second time elsewhere.
+      - name: Check that the wire groups cover every recording once
+        run: .github/scripts/wire-groups.sh --check "$WIRE_GROUPS"
+
+      # The "rest" run uses -skip '^TestTSWire$'; the wire groups use
+      # -run '^TestTSWire$'. A top-level test matches exactly one of the two
+      # patterns, so together they run every top-level test once, provided
+      # the pattern selects exactly one test (go test -list ignores -skip, so
+      # the selection is listed with -run).
+      - name: Check the pkg/providers split covers every top-level test
+        run: |
+          go test ./pkg/providers -list '.*' | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/all.txt"
+          wire=$(go test ./pkg/providers -list '^TestTSWire$' | grep -E '^(Test|Example|Fuzz|Benchmark)')
+          test "$wire" = "TestTSWire"
+          grep -x -c 'TestTSWire' "$RUNNER_TEMP/all.txt" | grep -x 1
+          total=$(wc -l < "$RUNNER_TEMP/all.txt" | tr -d ' ')
+          echo "ok: $total top-level tests; TestTSWire runs in $WIRE_GROUPS groups, the other $((total - 1)) in one run"
+
+  # go test -race over every package except pkg/providers, split into shards
+  # that run in parallel; weights are in .github/scripts/shard-weights.txt.
   test:
     name: Test (${{ matrix.go }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         # "mod" is the Go version in go.mod. ci/** scratch branches run it only;
         # pull requests and main also run Go 1.27.
         go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
-        shard: [0, 1, 2, 3, 4]
+        shard: [0, 1, 2, 3]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -115,7 +140,7 @@ jobs:
 
       - name: Pick this shard's packages
         run: |
-          go list ./... | .github/scripts/shard-packages.sh "${{ matrix.shard }}" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
+          go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "${{ matrix.shard }}" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
           echo "shard ${{ matrix.shard }}: $(wc -l < "$RUNNER_TEMP/packages.txt") packages"
           cat "$RUNNER_TEMP/packages.txt"
 
@@ -125,7 +150,7 @@ jobs:
         # when it cannot be prepared.
         env:
           GOAI_FX_WASM_TEST: '1'
-        run: xargs go test -v -race -coverprofile=coverage.out < "$RUNNER_TEMP/packages.txt"
+        run: xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out < "$RUNNER_TEMP/packages.txt"
 
       - name: Upload coverage profile
         if: matrix.go == 'mod'
@@ -134,6 +159,52 @@ jobs:
           name: coverage-shard-${{ matrix.shard }}
           path: coverage.out
           retention-days: 1
+
+  # go test -race of pkg/providers, split by test name into parallel groups: the
+  # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
+  # under -race) in WIRE_GROUPS groups selected with TSWIRE_PKG, and "rest"
+  # (every other test). The shards-prove job checks the split. The package has
+  # no non-test code, so there is no coverage profile to merge.
+  test-providers:
+    name: Test providers (${{ matrix.go }}, ${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        group: [rest, wire-0, wire-1, wire-2, wire-3]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go (go.mod)
+        if: matrix.go == 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Go ${{ matrix.go }}
+        if: matrix.go != 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run tests
+        run: |
+          group="${{ matrix.group }}"
+          if [ "$group" = rest ]; then
+            go test -v -race -timeout "$TEST_TIMEOUT" -skip '^TestTSWire$' ./pkg/providers
+          else
+            TSWIRE_PKG="$(.github/scripts/wire-groups.sh "${group#wire-}" "$WIRE_GROUPS")"
+            echo "TSWIRE_PKG=$TSWIRE_PKG"
+            TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
+          fi
 
   # Merges the shards' coverage profiles (the shards share no package, so
   # they concatenate), writes the summary, and publishes the badge from main.
@@ -351,7 +422,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [shards-prove, test, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code]
+    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
