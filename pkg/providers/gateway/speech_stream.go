@@ -374,7 +374,7 @@ func (s *gatewaySpeechStream) pumpText(ctx context.Context, conn *websocket.Conn
 			// (e.g. a turn break) only to its first frame.
 			frame := speechstream.TextDeltaFrame{Type: speechstream.TextDeltaFrameType, Delta: delta, Voice: part.Voice}
 			if i == 0 {
-				frame.ProviderOptions = part.ProviderOptions
+				frame.ProviderOptions = gatewayWireProviderOptions(part.ProviderOptions)
 			}
 			if err := send(frame); err != nil {
 				if ctx.Err() == nil {

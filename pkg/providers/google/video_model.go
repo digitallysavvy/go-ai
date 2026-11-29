@@ -105,6 +105,14 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVideoModel
 	if err != nil {
 		return nil, nil, invalidGoogleFilesOptions(err)
 	}
+	// z.array(z.object(...)): a null element is not an object.
+	if refs, isList := rawMap["referenceImages"].([]interface{}); isList {
+		for i, ref := range refs {
+			if ref == nil {
+				return nil, nil, invalidGoogleFilesOptions(fmt.Errorf("referenceImages[%d]: expected object, received null", i))
+			}
+		}
+	}
 	var provOpts GoogleVideoModelOptions
 	if err := json.Unmarshal(exactData, &provOpts); err != nil {
 		return nil, nil, invalidGoogleFilesOptions(fmt.Errorf("failed to unmarshal google video provider options: %w", err))

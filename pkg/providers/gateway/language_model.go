@@ -840,8 +840,10 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, streami
 			}
 			// LanguageModelV4FunctionTool.providerOptions: TS sends the
 			// tool's provider options (e.g. a cacheControl) to the gateway.
-			if po, ok := tool.ProviderOptions.(map[string]interface{}); ok && len(po) > 0 {
-				toolMap["providerOptions"] = po
+			if po, ok := tool.ProviderOptions.(map[string]interface{}); ok {
+				if po = gatewayWireProviderOptions(po); len(po) > 0 {
+					toolMap["providerOptions"] = po
+				}
 			}
 			tools = append(tools, toolMap)
 		}
@@ -1218,7 +1220,7 @@ func gatewayToolResultContentBlockMap(block types.ToolResultContentBlock) (map[s
 	case types.CustomContentBlock:
 		return map[string]interface{}{
 			"type":            "custom",
-			"providerOptions": b.ProviderOptions,
+			"providerOptions": gatewayWireProviderOptions(b.ProviderOptions),
 		}, nil
 	default:
 		return nil, fmt.Errorf("unsupported tool result content block type: %s", block.ToolResultContentType())
