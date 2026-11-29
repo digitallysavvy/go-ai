@@ -4,10 +4,131 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"reflect"
+	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
+
+// decodeTolerant decodes the JSON object data into dst (a pointer to a struct)
+// like jsonexact.UnmarshalPlain, except that a member the Go field cannot hold
+// (a value of another type, or null) does not fail the decode. The TS schemas
+// are loose objects: a key they do not constrain passes through whatever its
+// value, but the Go struct declares some of those keys as typed fields (title,
+// _meta, metadata, template). The returned map holds those members as decoded
+// generic values, for the caller to merge into its Extra map; the typed field
+// stays zero.
+func decodeTolerant(data []byte, dst interface{}) (map[string]interface{}, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
+		return nil, jsonexact.UnmarshalPlain(data, dst)
+	}
+	t := reflect.TypeOf(dst)
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	var bad []string
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		tag := f.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		name := strings.Split(tag, ",")[0]
+		if name == "" {
+			name = f.Name
+		}
+		v, ok := raw[name]
+		if !ok {
+			continue
+		}
+		if bytes.Equal(bytes.TrimSpace(v), []byte("null")) ||
+			jsonexact.UnmarshalPlain(v, reflect.New(f.Type).Interface()) != nil {
+			bad = append(bad, name)
+		}
+	}
+	if len(bad) == 0 {
+		return nil, jsonexact.UnmarshalPlain(data, dst)
+	}
+	moved := make(map[string]interface{}, len(bad))
+	for _, name := range bad {
+		var val interface{}
+		if err := jsonexact.UnmarshalPlain(raw[name], &val); err == nil {
+			moved[name] = val
+		}
+		delete(raw, name)
+	}
+	clean, err := json.Marshal(raw)
+	if err != nil {
+		return nil, err
+	}
+	return moved, jsonexact.UnmarshalPlain(clean, dst)
+}
+
+// mergeExtra adds the members of more to extra (allocating it when needed).
+func mergeExtra(extra, more map[string]interface{}) map[string]interface{} {
+	if len(more) == 0 {
+		return extra
+	}
+	if extra == nil {
+		extra = make(map[string]interface{}, len(more))
+	}
+	for k, v := range more {
+		extra[k] = v
+	}
+	return extra
+}
+
+// marshalLooseKeep is marshalLoose that also writes an Extra member named like
+// a declared field when the declared field wrote nothing (a member
+// decodeTolerant moved out of its typed field).
+func marshalLooseKeep(base interface{}, extra map[string]interface{}) ([]byte, error) {
+	out, err := marshalLoose(base, extra)
+	if err != nil || len(extra) == 0 {
+		return out, err
+	}
+	names := jsonFieldNames(reflect.TypeOf(base))
+	var present map[string]json.RawMessage
+	if json.Unmarshal(out, &present) != nil {
+		return out, nil
+	}
+	var keys []string
+	for k := range extra {
+		if _, ok := present[k]; !ok && names[k] {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	sort.Strings(keys)
+	var buf bytes.Buffer
+	body := bytes.TrimSuffix(out, []byte("}"))
+	buf.Write(body)
+	needComma := len(bytes.TrimSpace(body)) > 1
+	for _, k := range keys {
+		kb, _ := jsonstr.Marshal(k) //nolint:errcheck // strings always encode
+		vb, err := jsonstr.Marshal(extra[k])
+		if err != nil {
+			return nil, err
+		}
+		if needComma {
+			buf.WriteByte(',')
+		}
+		needComma = true
+		buf.Write(kb)
+		buf.WriteByte(':')
+		buf.Write(vb)
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
+}
 
 type looseMCPResourceAlias MCPResource
 
@@ -15,32 +136,50 @@ type looseMCPResourceAlias MCPResource
 //
 // TS ResourceSchema.size is z.number(): any finite number is accepted. Size is
 // an *int64 (v0.5.2 contract), so a size with a fractional part or outside
-// int64 (1.5, 1e21) leaves Size nil instead of failing the whole resources/list.
+// int64 (1.5, 1e21) leaves Size nil instead of failing the whole resources/list;
+// the number stays in Extra["size"] and MarshalJSON writes it back.
 func (v *MCPResource) UnmarshalJSON(data []byte) error {
-	var a struct {
-		looseMCPResourceAlias
-		Size json.RawMessage `json:"size"`
+	var rawSize json.RawMessage
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		rawSize = raw["size"]
+		delete(raw, "size")
 	}
-	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+	rest := data
+	if raw != nil {
+		rest, _ = json.Marshal(raw) //nolint:errcheck // a map of raw messages always encodes
+	}
+	var a looseMCPResourceAlias
+	moved, err := decodeTolerant(rest, &a)
+	if err != nil {
 		return err
 	}
-	*v = MCPResource(a.looseMCPResourceAlias)
+	*v = MCPResource(a)
 	v.Size = nil
-	text := string(bytes.TrimSpace(a.Size))
+	text := string(bytes.TrimSpace(rawSize))
 	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
 		v.Size = &n
 	} else if f, err := strconv.ParseFloat(text, 64); err == nil && f == math.Trunc(f) && f >= -(1<<63) && f < 1<<63 {
 		// An integer-valued number written as 1e3 or 5.0 has an exact int64 value.
 		n := int64(f)
 		v.Size = &n
+	} else if len(rawSize) > 0 {
+		// A size Size cannot hold (1.5, 1e21, null) stays in Extra.
+		var val interface{}
+		if jsonexact.UnmarshalPlain(rawSize, &val) == nil {
+			if moved == nil {
+				moved = map[string]interface{}{}
+			}
+			moved["size"] = val
+		}
 	}
-	v.Extra = decodeLooseExtra(data, a.looseMCPResourceAlias)
+	v.Extra = mergeExtra(decodeLooseExtra(data, a), moved)
 	return nil
 }
 
 // MarshalJSON encodes MCPResource followed by its Extra keys.
 func (v MCPResource) MarshalJSON() ([]byte, error) {
-	return marshalLoose(looseMCPResourceAlias(v), v.Extra)
+	return marshalLooseKeep(looseMCPResourceAlias(v), v.Extra)
 }
 
 type looseMCPResourceTemplateAlias MCPResourceTemplate
@@ -48,17 +187,18 @@ type looseMCPResourceTemplateAlias MCPResourceTemplate
 // UnmarshalJSON decodes MCPResourceTemplate and keeps the keys it does not declare in Extra.
 func (v *MCPResourceTemplate) UnmarshalJSON(data []byte) error {
 	var a looseMCPResourceTemplateAlias
-	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+	moved, err := decodeTolerant(data, &a)
+	if err != nil {
 		return err
 	}
 	*v = MCPResourceTemplate(a)
-	v.Extra = decodeLooseExtra(data, a)
+	v.Extra = mergeExtra(decodeLooseExtra(data, a), moved)
 	return nil
 }
 
 // MarshalJSON encodes MCPResourceTemplate followed by its Extra keys.
 func (v MCPResourceTemplate) MarshalJSON() ([]byte, error) {
-	return marshalLoose(looseMCPResourceTemplateAlias(v), v.Extra)
+	return marshalLooseKeep(looseMCPResourceTemplateAlias(v), v.Extra)
 }
 
 type looseMCPPromptAlias MCPPrompt
@@ -66,17 +206,18 @@ type looseMCPPromptAlias MCPPrompt
 // UnmarshalJSON decodes MCPPrompt and keeps the keys it does not declare in Extra.
 func (v *MCPPrompt) UnmarshalJSON(data []byte) error {
 	var a looseMCPPromptAlias
-	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+	moved, err := decodeTolerant(data, &a)
+	if err != nil {
 		return err
 	}
 	*v = MCPPrompt(a)
-	v.Extra = decodeLooseExtra(data, a)
+	v.Extra = mergeExtra(decodeLooseExtra(data, a), moved)
 	return nil
 }
 
 // MarshalJSON encodes MCPPrompt followed by its Extra keys.
 func (v MCPPrompt) MarshalJSON() ([]byte, error) {
-	return marshalLoose(looseMCPPromptAlias(v), v.Extra)
+	return marshalLooseKeep(looseMCPPromptAlias(v), v.Extra)
 }
 
 type looseMCPPromptArgumentAlias MCPPromptArgument
