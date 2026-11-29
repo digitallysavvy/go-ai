@@ -196,21 +196,81 @@ func pruneNilFields(rv reflect.Value, m map[string]interface{}) {
 		if name == "" {
 			name = sf.Name
 		}
-		switch fv.Kind() {
-		case reflect.Pointer, reflect.Map, reflect.Slice:
-			if fv.IsNil() {
-				if member, present := m[name]; present && member == nil {
-					delete(m, name)
-				}
+		if isUnsetValue(fv) {
+			if member, present := m[name]; present && member == nil {
+				delete(m, name)
+			}
+			continue
+		}
+		if !marshalsItself(ft) {
+			pruneNilValue(fv, m[name])
+		}
+	}
+}
+
+// pruneNilValue walks the value rv next to its decoded JSON form j and prunes
+// nil pointer, map and slice fields of every struct reached through pointers,
+// interfaces, slices, arrays and string-keyed maps (an array element cannot be
+// absent, so a nil element stays null).
+func pruneNilValue(rv reflect.Value, j interface{}) {
+	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
+		if rv.IsNil() {
+			return
+		}
+		if marshalsItself(rv.Type()) {
+			return
+		}
+		rv = rv.Elem()
+	}
+	if marshalsItself(rv.Type()) {
+		return
+	}
+	switch rv.Kind() {
+	case reflect.Struct:
+		if nested, ok := j.(map[string]interface{}); ok {
+			pruneNilFields(rv, nested)
+		}
+	case reflect.Slice, reflect.Array:
+		list, ok := j.([]interface{})
+		if !ok || len(list) != rv.Len() {
+			return
+		}
+		for i := range list {
+			pruneNilValue(rv.Index(i), list[i])
+		}
+	case reflect.Map:
+		obj, ok := j.(map[string]interface{})
+		if !ok || rv.Type().Key().Kind() != reflect.String {
+			return
+		}
+		for _, key := range rv.MapKeys() {
+			member, present := obj[key.String()]
+			if !present {
 				continue
 			}
-		}
-		if fv.Kind() == reflect.Pointer || fv.Kind() == reflect.Struct {
-			if nested, ok := m[name].(map[string]interface{}); ok && !marshalsItself(ft) {
-				pruneNilFields(fv, nested)
+			if mv := rv.MapIndex(key); member == nil && isUnsetValue(mv) {
+				delete(obj, key.String())
+			} else {
+				pruneNilValue(mv, member)
 			}
 		}
 	}
+}
+
+// isUnsetValue reports a nil pointer, map or slice, or an interface holding
+// one (an unset option). An interface holding nothing is an explicit null.
+func isUnsetValue(v reflect.Value) bool {
+	for v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return false
+		}
+		v = v.Elem()
+	}
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		return v.IsNil()
+	}
+	return false
 }
 
 // cleanOptionValue returns v with typed nil values dropped (ok false: the
@@ -218,42 +278,111 @@ func pruneNilFields(rv reflect.Value, m map[string]interface{}) {
 // object, and maps and []interface{} cleaned recursively. An untyped nil stays
 // (explicit null).
 func cleanOptionValue(v interface{}) (interface{}, bool) {
+	c := optionCleaner{active: map[uintptr]bool{}}
+	return c.clean(v, 0)
+}
+
+// maxOptionCleanDepth bounds the recursion of cleanOptionValue; deeper values
+// are returned as they are (json.Marshal then reports what it cannot encode).
+const maxOptionCleanDepth = 10000
+
+// optionCleaner is the state of one cleanOptionValue walk: the maps and slices
+// on the current path, so a self-referencing value (which json.Marshal
+// rejects with an error) is left as it is instead of recursing forever.
+type optionCleaner struct {
+	active map[uintptr]bool
+}
+
+// enter marks the map or slice rv as on the current path. ok is false when it
+// already is (a cycle); leave undoes a successful enter.
+func (c *optionCleaner) enter(rv reflect.Value) (id uintptr, ok bool) {
+	if (rv.Kind() != reflect.Map && rv.Kind() != reflect.Slice) || rv.Len() == 0 {
+		return 0, true
+	}
+	id = rv.Pointer()
+	if c.active[id] {
+		return 0, false
+	}
+	c.active[id] = true
+	return id, true
+}
+
+func (c *optionCleaner) leave(id uintptr) {
+	if id != 0 {
+		delete(c.active, id)
+	}
+}
+
+func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 	if v == nil {
 		return nil, true
 	}
 	if isTypedNil(v) {
 		return nil, false
 	}
+	if depth > maxOptionCleanDepth {
+		return v, true
+	}
 	switch t := v.(type) {
 	case map[string]interface{}:
+		id, ok := c.enter(reflect.ValueOf(t))
+		if !ok {
+			return v, true
+		}
+		defer c.leave(id)
 		out := make(map[string]interface{}, len(t))
 		for k, member := range t {
-			if cleaned, keep := cleanOptionValue(member); keep {
+			if cleaned, keep := c.clean(member, depth+1); keep {
 				out[k] = cleaned
 			}
 		}
 		return out, true
 	case []interface{}:
+		id, ok := c.enter(reflect.ValueOf(t))
+		if !ok {
+			return v, true
+		}
+		defer c.leave(id)
 		out := make([]interface{}, len(t))
 		for i, member := range t {
 			// An array element cannot be absent: a typed nil is null.
-			out[i], _ = cleanOptionValue(member)
+			out[i], _ = c.clean(member, depth+1)
 		}
 		return out, true
 	}
 	rv := reflect.ValueOf(v)
 	switch rv.Kind() {
+	case reflect.Slice, reflect.Array:
+		// A typed slice of structs, pointers or maps: clean each element.
+		if em := rv.Type().Elem().Kind(); (em == reflect.Struct || em == reflect.Pointer || em == reflect.Interface || em == reflect.Map || em == reflect.Slice || em == reflect.Array) && !marshalsItself(rv.Type()) {
+			id, ok := c.enter(rv)
+			if !ok {
+				return v, true
+			}
+			defer c.leave(id)
+			out := make([]interface{}, rv.Len())
+			for i := range out {
+				out[i], _ = c.clean(rv.Index(i).Interface(), depth+1)
+			}
+			return out, true
+		}
 	case reflect.Struct, reflect.Pointer:
+		// json.Marshal rejects a cyclic struct before it is pruned.
 		if m, ok := structOptionObject(v); ok {
-			cleaned, _ := cleanOptionValue(m)
+			cleaned, _ := c.clean(m, depth+1)
 			return cleaned, true
 		}
 	case reflect.Map:
 		if rv.Type().Key().Kind() == reflect.String {
 			if em := rv.Type().Elem().Kind(); em == reflect.Pointer || em == reflect.Interface || em == reflect.Map || em == reflect.Slice || em == reflect.Struct {
+				id, ok := c.enter(rv)
+				if !ok {
+					return v, true
+				}
+				defer c.leave(id)
 				out := make(map[string]interface{}, rv.Len())
 				for _, key := range rv.MapKeys() {
-					if cleaned, keep := cleanOptionValue(rv.MapIndex(key).Interface()); keep {
+					if cleaned, keep := c.clean(rv.MapIndex(key).Interface(), depth+1); keep {
 						out[key.String()] = cleaned
 					}
 				}
