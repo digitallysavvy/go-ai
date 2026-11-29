@@ -1054,6 +1054,10 @@ type sliceTextStream struct {
 	// exposed via RequestBody() (provider.StreamRequestBody, hand-off:
 	// "stream request body field").
 	requestBody interface{}
+
+	// closed is set by Close, which may run on another goroutine while Next
+	// is consuming the stream; chunks and err are only touched by Next.
+	closed atomic.Bool
 }
 
 // RequestBody implements provider.StreamRequestBody, exposing the raw
@@ -1061,6 +1065,9 @@ type sliceTextStream struct {
 func (s *sliceTextStream) RequestBody() interface{} { return s.requestBody }
 
 func (s *sliceTextStream) Next() (*provider.StreamChunk, error) {
+	if s.closed.Load() {
+		return nil, io.EOF
+	}
 	if s.failed {
 		return nil, s.err
 	}
@@ -1080,7 +1087,10 @@ func (s *sliceTextStream) Err() error {
 	return s.err
 }
 
-func (s *sliceTextStream) Close() error { return nil }
+func (s *sliceTextStream) Close() error {
+	s.closed.Store(true)
+	return nil
+}
 
 // objectArguments reports whether raw is a JSON object (TS: arguments != null
 // && typeof arguments === 'object') and decodes it.

@@ -53,11 +53,9 @@ func TestStreamCloseContract(t *testing.T) {
 	})
 	streamcontract.Run(t, "simulatedReadableStream", func(t *testing.T) streamcontract.Subject {
 		chunks := make([]provider.StreamChunk, 50)
-		s := &simulatedReadableStream{chunks: chunks}
+		s := SimulateReadableStream(chunks, 0).(*simulatedReadableStream)
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Finite: true}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D1, see cr-th-J.md: Close is a no-op"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D1, see cr-th-J.md: Close is a no-op"))
+	})
 
 	speech := func(t *testing.T) *StreamSpeechResult {
 		bs := newBlockingSpeechStream()
