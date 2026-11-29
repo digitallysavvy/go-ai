@@ -19,6 +19,11 @@ const maxSafeOutputLength int64 = 1<<53 - 1
 // Go twin of TS createTextOutputCapture (1d2c2ff2e4) and is safe for
 // concurrent use.
 //
+// The bytes written are decoded as UTF-8 the way a streaming TextDecoder
+// does: a sequence split across writes counts once, and every invalid or
+// truncated sequence becomes one U+FFFD (so the retained text is valid UTF-8
+// and its length is the length of the decoded JS string).
+//
 // Text copies the retained prefix, so a result built from it does not keep the
 // capture's buffer alive.
 type TextOutputCapture struct {
@@ -27,6 +32,13 @@ type TextOutputCapture struct {
 	maxBytes int64
 	buf      []byte
 	total    int64
+
+	// Streaming UTF-8 decoder state (WHATWG): the bytes of the sequence in
+	// progress, how many continuation bytes it still needs and the bounds of
+	// the next one.
+	pend         [utf8.UTFMax]byte
+	npend, need  int
+	lower, upper byte
 }
 
 // outputCaptureMaxScaled is the largest maxLength whose byte budget is
@@ -54,25 +66,97 @@ func NewTextOutputCapture(maxLength int64) (*TextOutputCapture, error) {
 func (c *TextOutputCapture) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, b := range p {
+	for i := 0; i < len(p); {
+		b := p[i]
+		if c.need > 0 {
+			if b < c.lower || b > c.upper {
+				// The sequence is cut short: one replacement character, and
+				// the byte starts over.
+				c.need, c.npend = 0, 0
+				c.emit([]byte(string(utf8.RuneError)), 1)
+				continue
+			}
+			c.lower, c.upper = 0x80, 0xBF
+			c.pend[c.npend] = b
+			c.npend++
+			c.need--
+			i++
+			if c.need == 0 {
+				units := int64(1)
+				if c.npend == utf8.UTFMax {
+					units = 2 // a 4-byte sequence is a surrogate pair
+				}
+				c.emit(c.pend[:c.npend], units)
+				c.npend = 0
+			}
+			continue
+		}
 		switch {
+		case b < 0x80:
+			j := i + 1
+			for j < len(p) && p[j] < 0x80 {
+				j++
+			}
+			c.emit(p[i:j], int64(j-i))
+			i = j
+			continue
+		case b >= 0xC2 && b <= 0xDF:
+			c.need, c.lower, c.upper = 1, 0x80, 0xBF
+		case b >= 0xE0 && b <= 0xEF:
+			c.need, c.lower, c.upper = 2, 0x80, 0xBF
+			if b == 0xE0 {
+				c.lower = 0xA0
+			}
+			if b == 0xED {
+				c.upper = 0x9F
+			}
 		case b >= 0xF0 && b <= 0xF4:
-			c.total += 2 // a 4-byte sequence is a surrogate pair
-		case b&0xC0 != 0x80:
-			c.total++
+			c.need, c.lower, c.upper = 3, 0x80, 0xBF
+			if b == 0xF0 {
+				c.lower = 0x90
+			}
+			if b == 0xF4 {
+				c.upper = 0x8F
+			}
+		default:
+			c.emit([]byte(string(utf8.RuneError)), 1)
+			i++
+			continue
 		}
-	}
-	if room := c.maxBytes - int64(len(c.buf)); room > 0 {
-		if int64(len(p)) < room {
-			room = int64(len(p))
-		}
-		c.buf = append(c.buf, p[:room]...)
+		c.pend[0], c.npend = b, 1
+		i++
 	}
 	return len(p), nil
 }
 
+// emit counts units UTF-16 code units and retains their (valid UTF-8) bytes
+// while the buffer has room. A sequence that does not fit is dropped whole.
+func (c *TextOutputCapture) emit(bytes []byte, units int64) {
+	c.total += units
+	room := c.maxBytes - int64(len(c.buf))
+	if room >= int64(len(bytes)) {
+		c.buf = append(c.buf, bytes...)
+		return
+	}
+	// ASCII runs may be kept in part; a multi-byte sequence never is.
+	if len(bytes) == int(units) && room > 0 {
+		c.buf = append(c.buf, bytes[:room]...)
+	}
+}
+
 // Append appends a string chunk.
 func (c *TextOutputCapture) Append(chunk string) { _, _ = c.Write([]byte(chunk)) }
+
+// snapshot is the retained text and the length a flush of the decoder would
+// give now: a sequence still waiting for bytes counts as one U+FFFD.
+func (c *TextOutputCapture) snapshot() (string, int64) {
+	text, total := string(c.buf), c.total
+	if c.npend > 0 {
+		text += string(utf8.RuneError)
+		total++
+	}
+	return text, total
+}
 
 // Text returns a copy of the retained prefix: at most maxLength UTF-16 code
 // units. A surrogate pair the cut would split is dropped whole, since UTF-8
@@ -80,10 +164,10 @@ func (c *TextOutputCapture) Append(chunk string) { _, _ = c.Write([]byte(chunk))
 func (c *TextOutputCapture) Text() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.total <= c.maxChars {
-		return string(c.buf)
+	text, total := c.snapshot()
+	if total <= c.maxChars {
+		return text
 	}
-	text := string(c.buf)
 	var seen int64
 	end := len(text)
 	for i, r := range text {
@@ -104,5 +188,6 @@ func (c *TextOutputCapture) Text() string {
 func (c *TextOutputCapture) Length() int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.total
+	_, total := c.snapshot()
+	return total
 }
