@@ -30,6 +30,26 @@ go get github.com/digitallysavvy/go-ai@v0.6.0
   option on `GenerateText`, `StreamText` and the agent let you inject messages
   into a running tool loop between steps. Injected messages are reported on
   `StepResult.ExperimentalSteeringMessages`.
+- **Typed tools.** `ai.NewTool[In, Out]`, `ai.MustNewTool`,
+  `ai.NewStreamingTool` and `ai.MustNewStreamingTool` build a `types.Tool`
+  whose `execute` receives its input decoded into a Go type. The schema is
+  `ai.SchemaFor[In]()`; `ai.WithToolSchema` replaces it. See
+  [Typed tools](../docs/03-ai-sdk-core/15-tools-and-tool-calling.mdx#typed-tools).
+- **`SchemaFor` rewritten.** `ai.SchemaFor[T]()` now describes the type as
+  `encoding/json` reads it: embedded structs, `time.Time`, arrays, maps,
+  pointers, recursion, `validate` and description tags. See
+  [SchemaFor](../docs/03-ai-sdk-core/10-generating-structured-data.mdx#schemafor-helper).
+- **Stream iterators.** `result.TextDeltas(ctx)` and `result.AllChunks(ctx)`
+  (and the single-consumer twins), `ai.AllElements`, `ai.StreamChunks` and
+  `ai.StreamTextDeltas` return `iter.Seq2` values to range over, with the
+  error as the second value. See
+  [Iterating with range-over-func](../docs/02-foundations/05-streaming.mdx#iterating-with-range-over-func).
+- **`ai.StepEndCallback`.** One event-shaped step-end callback,
+  `func(ctx, ai.OnStepFinishEvent)`, assigns to `GenerateText`, `StreamText`,
+  the agent, the workflow agent and the harness. `e.StepResult()` and
+  `ai.StepEndFromStepResult` convert between the two shapes;
+  `AgentConfig.OnStepEnd` and `OnStepFinish` are deprecated. See
+  [Step-end callbacks](../docs/03-ai-sdk-core/65-event-callbacks.mdx#step-end-callbacks).
 - **`OnStepError`.** `GenerateText`, `StreamText` and the agent report a step
   that started but failed before producing a result. The agent also gains
   `ErrorHandler` and `AbortHandler`.
@@ -449,6 +469,11 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Anthropic advisor tool input is strict** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#advisor-input-strict)
 - **An unset tool-caller entry leaves the tool unaffected** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tool-callers-unset-entry)
 - **MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tools-r92-details)
+- **Struct schemas are closed** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-closed-objects)
+- **SchemaFor describes the type as encoding/json reads it** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-encoding-json)
+- **Pointer fields are optional and nullable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-pointer-fields)
+- **Validate rules and descriptions reach the schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-validate-tags)
+- **Typed tools use SchemaFor** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-tools-schemafor)
 
 #### Agents and approvals
 
@@ -645,7 +670,14 @@ search for and ends with a checklist for coding agents. Entries marked
 - **One JSONParseError with the SyntaxError cause text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#json-parse-error-single)
 - **Successful 204 / 205 responses fail as in TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-body-204-205)
 
-#### Providers
+#
+- **Struct schemas are closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; a model reply with an extra key fails validation; to accept extra keys pass your own schema.
+- **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
+- **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
+- **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
+- **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
+
+### Providers
 
 - **Provider IDs follow TS config.provider** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#provider-ids)
 - **Responses and stream chunks are validated** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#response-validation)

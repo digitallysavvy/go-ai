@@ -39,7 +39,7 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 | TypeScript | Go | Note |
 |---|---|---|
 | `Output.object({schema, name, description})` | `ai.ObjectOutput[T](ai.ObjectOutputOptions{Schema: ai.SchemaFor[T](), Name: "...", Description: "..."})` | `pkg/ai/output.go`. `T` is a real Go generic type parameter — see [Generics](#generics-typed-tool-input-and-output). |
-| `Output.array({schema})` | `ai.ArrayOutput[ELEMENT](ai.ArrayOutputOptions[ELEMENT]{...})` | `output.go`. |
+| `Output.array({element})` | `ai.ArrayOutput[ELEMENT](ai.ArrayOutputOptions[ELEMENT]{ElementSchema: ai.SchemaFor[ELEMENT]()})` | `output.go`. `result.Output` is a `[]ELEMENT`. |
 | `Output.choice({values})` | `ai.ChoiceOutput[CHOICE](ai.ChoiceOutputOptions[CHOICE]{...})` | `output.go`. `CHOICE` must be a `~string` type. |
 | `Output.text()` | `ai.TextOutput()` | `output.go`. |
 | `Output.json()` | `ai.JSONOutput(ai.JSONOutputOptions{...})` | `output.go`. |
@@ -74,7 +74,9 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 
 | TypeScript | Go | Note |
 |---|---|---|
-| `tool({description, inputSchema, execute})` | `types.Tool{Name: "...", Description: "...", Parameters: schemaValue, Execute: fn}` | `pkg/provider/types/tool.go`. No `tool()` constructor — you build the struct directly, and `Name` is a real field (TS infers it from the object key). |
+| `tool({description, inputSchema: z.object({...}), execute})` | `ai.NewTool[In, Out]("name", "description", func(ctx, in In, opts types.ToolExecutionOptions) (Out, error) {...})` | `pkg/ai/typed_tool.go`. The Go struct `In` replaces the Zod schema: the schema is `ai.SchemaFor[In]()` and `execute` gets the decoded struct. `MustNewTool` panics on a construction error; `ai.WithToolSchema(s)` sends your own schema. |
+| `tool({..., execute: async function* () {...}})` | `ai.NewStreamingTool[In, Out](...)` | `execute` returns `iter.Seq2[Out, error]`; yielded values are preliminary results. |
+| `tool({description, inputSchema, execute})` with a hand-written schema | `types.Tool{Name: "...", Description: "...", Parameters: schemaValue, Execute: fn}` | `pkg/provider/types/tool.go`. Still supported: `Execute` receives `map[string]interface{}`. `Name` is a real field (TS infers it from the object key). |
 | `dynamicTool({...})` | `types.Tool{..., Type: types.ToolTypeDynamic}` | `tool.go`. Set `Type` explicitly instead of calling a separate constructor. |
 | `execute: async ({location}, {toolCallId}) => ...` | `Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error)` | `tool.go`. Three parameters, always: context, raw input map, and call metadata (`opts.ToolCallID`, `opts.RuntimeContext`, `opts.ToolContext`). |
 | `tools: {weather: weatherTool}` | `Tools: []types.Tool{weatherTool}` | Tools are a slice, not a map — the tool's `Name` field does the job the object key does in TS. |
@@ -190,7 +192,7 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 
 ### Promises and async iterables vs. return values and channels
 
-TS awaits a promise and iterates `result.stream` with `for await`. Go returns `(*Result, error)` immediately and hands you a `provider.TextStream` you drain in a loop, or a `<-chan provider.StreamChunk` you `range` over. `provider.TextStream` only has `Next()`, `Err()`, and `Close()` — it does **not** implement `io.Reader` (`pkg/provider/language_model.go`).
+TS awaits a promise and iterates `result.stream` with `for await`. Go returns `(*Result, error)` immediately and hands you a `provider.TextStream` you drain in a loop, a `<-chan provider.StreamChunk` you `range` over, or an iterator you `range` over with the error as the second value. `provider.TextStream` only has `Next()`, `Err()`, and `Close()` — it does **not** implement `io.Reader` (`pkg/provider/language_model.go`).
 
 ```typescript
 const result = streamText({ model, prompt: 'Count to five.' });
@@ -217,6 +219,19 @@ if err := stream.Err(); err != nil { // check AFTER the range, not during
 }
 ```
 
+`for await (const delta of result.textStream)` maps to `for delta, err := range result.TextDeltas(ctx)`, and `result.fullStream` to `result.AllChunks(ctx)`. The error is the second value, so check it on every iteration:
+
+```go
+for delta, err := range stream.TextDeltas(ctx) {
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Print(delta)
+}
+```
+
+`elementStream` maps to `ai.AllElements(ctx, result, opts)`. See [Iterating with range-over-func](../02-foundations/05-streaming.mdx#iterating-with-range-over-func).
+
 ### AbortSignal vs. context.Context
 
 TS cancels a call by passing an `AbortSignal`. Go threads a `context.Context` as the first argument everywhere and cancels or times it out the normal Go way; there's no separate signal object to construct or pass down.
@@ -235,7 +250,7 @@ _, err := ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: prom
 
 ### zod / Standard Schema vs. pkg/schema
 
-TS accepts any [Standard Schema](https://standardschema.dev) value (zod, valibot, arktype) for `schema`/`inputSchema` and infers the TypeScript type from it. Go has no schema-inference library; `pkg/schema.Schema` (`pkg/schema/validator.go`) is a thin interface — `schema.NewSimpleJSONSchema(map[string]interface{}{...})` for a hand-written JSON Schema, or `ai.SchemaFor[T]()` (`pkg/ai/output.go`) to reflect one from a Go struct's `json` tags. `schema.ApplyDefaults` applies JSON Schema `default` values before validation, and a `$ref` cycle that never consumes input now returns a validation error instead of overflowing the stack — see [JSON Schema reference](../07-reference/schema/json-schema.mdx).
+TS accepts any [Standard Schema](https://standardschema.dev) value (zod, valibot, arktype) for `schema`/`inputSchema` and infers the TypeScript type from it. Go has no schema-inference library; `pkg/schema.Schema` (`pkg/schema/validator.go`) is a thin interface — `schema.NewSimpleJSONSchema(map[string]interface{}{...})` for a hand-written JSON Schema, or `ai.SchemaFor[T]()` (`pkg/ai/output.go`) to reflect one from a Go struct: `json` tags name the fields, a field is required unless it has `omitempty` or `omitzero` or is a pointer, and every object is closed as with a Zod object. `schema.ApplyDefaults` applies JSON Schema `default` values before validation, and a `$ref` cycle that never consumes input now returns a validation error instead of overflowing the stack — see [JSON Schema reference](../07-reference/schema/json-schema.mdx).
 
 ```typescript
 const weatherTool = tool({
@@ -246,19 +261,17 @@ const weatherTool = tool({
 ```
 
 ```go
-weatherTool := types.Tool{
-    Name:        "get_weather",
-    Description: "Get the weather",
-    Parameters: map[string]interface{}{
-        "type":       "object",
-        "properties": map[string]interface{}{"location": map[string]interface{}{"type": "string"}},
-        "required":   []string{"location"},
-    },
-    Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
-        return fetchWeather(input["location"].(string))
-    },
+type WeatherInput struct {
+    Location string `json:"location"`
 }
+
+weatherTool := ai.MustNewTool("get_weather", "Get the weather",
+    func(ctx context.Context, in WeatherInput, opts types.ToolExecutionOptions) (string, error) {
+        return fetchWeather(in.Location)
+    })
 ```
+
+The untyped form, a `types.Tool` with a `Parameters` schema and an `Execute` that takes `map[string]interface{}`, still works.
 
 ### Generics: typed tool input and Output
 
@@ -276,7 +289,7 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 recipe, ok := result.Output.(Recipe) // one assertion, not compile-time inference
 ```
 
-Tool `Execute` functions have no generic input type at all — `input` is always `map[string]interface{}`, unmarshaled by hand or via `pkg/schema`'s struct validator.
+`ai.NewTool[In, Out]` gives a tool `Execute` a typed input: `In` is the decoded struct, so arrays arrive as `[]string` or `[]Item`. A hand-built `types.Tool` still receives `map[string]interface{}`.
 
 ### StreamObject is not lazy
 

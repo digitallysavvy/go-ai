@@ -208,20 +208,42 @@ The OpenAI Responses API can return several assistant messages (for example a `c
 
 ## SchemaFor Helper
 
-`ai.SchemaFor[T]()` generates a JSON Schema from a Go struct's field types and `json` tags. Use it instead of writing schemas by hand:
+`ai.SchemaFor[T]()` generates a JSON Schema from a Go type, describing it the way `encoding/json` reads and writes it. Use it instead of writing schemas by hand. `ObjectOutput[T]`, `ArrayOutput[T]` and `ai.NewTool` use it.
 
 ```go
 type Address struct {
-    Street  string `json:"street"`
-    City    string `json:"city"`
-    Country string `json:"country"`
+    Street  string  `json:"street"`
+    City    string  `json:"city"`
+    Country string  `json:"country" validate:"oneof=NO IT FR"`
+    Unit    *string `json:"unit"`
 }
 
 schema := ai.SchemaFor[Address]()
-// Result: {"type":"object","properties":{"street":{"type":"string"},...},"required":["street","city","country"]}
+// {"type":"object","properties":{"street":{"type":"string"},...},
+//  "required":["street","city","country"],"additionalProperties":false}
 ```
 
-Fields with `omitempty` in their json tag become optional (not included in `required`). Fields tagged `json:"-"` are excluded.
+### Rules
+
+- **Required.** A field is required unless its `json` tag has `omitempty` or `omitzero`, it is a pointer, or it is promoted through an embedded pointer. `validate:"required"` or `jsonschema:"required"` forces a field to be required, including pointers and `omitempty` fields. Fields tagged `json:"-"` are left out.
+- **Pointers are nullable.** A `*T` field is `anyOf` `T` or `null`, because `encoding/json` writes a nil pointer as `null`. The same holds for pointer elements of slices and maps.
+- **Closed objects.** Every object generated from a struct has `"additionalProperties": false`, at the root, nested, in array items, in `anyOf` branches and in `definitions`. A reply with an unknown key fails validation. This matches the TypeScript SDK, which closes every object of a Zod schema. A `map[string]T` keeps its value schema, and `map[string]any` stays open. To accept extra keys, pass your own schema.
+- **Embedded structs** follow `encoding/json`: their fields are promoted to the parent, an ambiguous name is dropped, the shallower field wins, and an embedded struct with a `json` name is an ordinary named field.
+- **`time.Time`** is `{"type":"string","format":"date-time"}`. `time.Duration` is an integer (nanoseconds, what `encoding/json` writes); use your own type for a friendlier shape. `[]byte` is a string.
+- **Custom types.** A type that implements `encoding.TextMarshaler` or `TextUnmarshaler` is a string. A type with `MarshalJSON` or `UnmarshalJSON`, and `json.RawMessage` and `any` fields, accept any JSON value. A root `any` is `{"type":"object"}`.
+- **Collections.** Go arrays `[N]T` are arrays with `items` and `maxItems`. Maps are `additionalProperties` with the value schema, and an integer key type adds a `propertyNames` pattern.
+- **Numbers.** Unsigned integers have `minimum: 0`, and the sized integer types (`int8`, `uint16` and so on) have their range.
+- **Recursion.** A recursive type becomes a `definitions` entry referenced with `$ref`.
+- **Tags.** `validate:"oneof=a b 'c d'"` is an enum. A description comes from `description:"..."`, `jsonschema:"description=..."` or `jsonschema_description:"..."`. `validate` rules `min`, `max`, `len`, `gt`, `gte`, `lt` and `lte` become `minLength` / `maxLength`, `minimum` / `maximum`, `minItems` / `maxItems` or `minProperties` / `maxProperties` by the field's kind.
+- **`json:",string"`** numeric and bool fields are strings.
+- **Unsupported kinds** (`chan`, `func`, `complex`) are not properties.
+
+### Limits
+
+- A nil slice or nil map marshals as `null` and fails a schema that says array or object, as a Zod `z.array` does. Initialize them, or use `omitempty`.
+- `int64` and `uint64` values beyond 2^53 have no bound in the schema.
+- `format: date-time` is not checked by the validator.
+- OpenAI strict mode needs every property in `required`. A schema with optional fields is closed but is not accepted by OpenAI strict, as with a Zod `.optional()` field in TypeScript.
 
 ---
 

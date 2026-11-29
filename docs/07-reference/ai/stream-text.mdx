@@ -125,6 +125,8 @@ The result provides methods to consume the stream:
 | Close() | error | Close the stream |
 | ReadAll() | (string, error) | Read all chunks and return complete text |
 | Chunks() | `<-chan provider.StreamChunk` | Channel of chunks |
+| AllChunks(ctx) | `iter.Seq2[*provider.StreamChunk, error]` | Iterator over every processed chunk; shares the cursor of `Stream()` and `Chunks()` |
+| TextDeltas(ctx) | `iter.Seq2[string, error]` | Iterator over text deltas only (TS `textStream`) |
 | Steps() | []types.StepResult | Completed steps, including per-step `Performance` statistics |
 | FinalStep() | types.StepResult | Last completed step with `StepTimeMs`, `ResponseTimeMs`, `ToolExecutionMs`, `EffectiveOutputTokensPerSecond`, `EffectiveTotalTokensPerSecond`, and streaming throughput fields |
 | Content() | []types.ContentPart | Ordered generated content from all completed steps |
@@ -247,6 +249,28 @@ for chunk := range result.Chunks() {
 }
 
 fmt.Printf("\n\nFinish reason: %s\n", result.FinishReason())
+```
+
+### Using Iterators
+
+`TextDeltas` and `AllChunks` return `iter.Seq2` values, so a `for ... range` loop gets the error as its second value. Breaking out of the loop releases the iterator, and cancelling `ctx` ends it with `ctx.Err()`. See [Iterating with range-over-func](../../02-foundations/05-streaming.mdx#iterating-with-range-over-func) for the cursor rules, the single-consumer variants and the element iterators.
+
+```go
+result, err := ai.StreamText(ctx, ai.StreamTextOptions{
+    Model:  model,
+    Prompt: "Describe quantum physics",
+})
+if err != nil {
+    log.Fatal(err)
+}
+defer result.Close()
+
+for delta, err := range result.TextDeltas(ctx) {
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Print(delta)
+}
 ```
 
 ### With Per-Chunk Timeout

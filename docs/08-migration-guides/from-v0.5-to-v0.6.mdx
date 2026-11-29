@@ -751,6 +751,11 @@ already, you can skip them.
 | `ElementStream`, `ElementStreamWithOutput` | First text block only; restarted by stream retries | silent behavior change | None | [Element streams follow the TS output stage](#element-stream-first-block) |
 | `PrepareStep` / tool message `ProviderOptions` with nil values | nil replaces the base value | silent behavior change | Leave the key out | [A nil provider option override replaces the base value](#provider-options-null-override) |
 | MCP events / input_required, MiniMax video usage, Topaz video key and resolution, Vercel runtime + image, DeepInfra image missing key | TS wire order, error types and checks | wire/protocol change | None | [MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)](#tools-r92-details) |
+| `ai.SchemaFor[T]`, `ObjectOutput[T]`, `ArrayOutput[T]` with a model reply that has an extra key | Every struct object has `additionalProperties: false`; an unknown key fails validation | silent behavior change | Pass your own schema to accept extra keys | [Struct schemas are closed](#schemafor-closed-objects) |
+| Schemas from `ai.SchemaFor[T]()` compared byte for byte; structs with embedded fields, `time.Time`, arrays, maps, `any`, unsigned integers or recursion | The schema follows `encoding/json` for every kind (16 changes) | wire/protocol change | Re-check any stored or golden schema | [SchemaFor describes the type as encoding/json reads it](#schemafor-encoding-json) |
+| `*T` struct fields in `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool` input types | A pointer field is not in `required` and accepts `null` | silent behavior change | Add `validate:"required"` to keep a pointer field required | [Pointer fields are optional and nullable](#schemafor-pointer-fields) |
+| `validate:"oneof=..."`, `validate:"min=..."`, `description:"..."` tags on structs passed to `SchemaFor` | Enum, size bounds and descriptions are sent and enforced | silent behavior change | Remove a tag to drop the constraint | [Validate rules and descriptions reach the schema](#schemafor-validate-tags) |
+| `ai.NewTool`, `ai.NewStreamingTool` with `Strict: types.BoolPtr(true)` on OpenAI | The input schema is `SchemaFor[In]()`: closed, required unless `omitempty` / `omitzero` / pointer | wire/protocol change | Give a strict tool only required fields, or pass `ai.WithToolSchema` | [Typed tools use SchemaFor](#typed-tools-schemafor) |
 | WorkflowAgent stream `OnStepEnd` | Not called for a step that pauses on a client tool or a user approval (still called for automatic approvals and invalid calls) | silent behavior change | Use telemetry or OnEnd | [WorkflowAgent stream skips OnStepEnd for a paused step](#workflow-stream-paused-step-end) |
 | `telemetry.GetBaseAttributes` | Skips credential headers in any case | silent behavior change | None | [GetBaseAttributes skips credential headers in any case](#telemetry-base-attributes-credential-headers) |
 | `ai.response.toolCalls`, `ai.toolCall.args`, `gen_ai.tool.call.arguments` | Model key order | silent behavior change | Compare parsed JSON | [Telemetry tool-call inputs keep the model's key order](#telemetry-tool-input-key-order) |
@@ -3440,6 +3445,91 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 - **What changed:** Small TS alignments (review round 92): MCP experimental events `Subscribe` sends `params: {}` on the first catalog page; input_required retries keep the TS key order; an already-aborted modern MCP request rejects with the abort reason; a failed reply to a server request is reported to `OnError`; MiniMax video null usage members stay null in `providerMetadata.minimax.usage`; Topaz video reports a missing API key before the input-video checks, sends non-integer or non-numeric resolution parts as JS `Number` does (fraction kept, NaN as null), and Topaz `InvalidResponseDataError` data is the schema-parsed response (undeclared keys stripped); Vercel Sandbox rejects runtime + image before resolving credentials; a DeepInfra image call without an API key returns `LoadAPIKeyError`, not a wrapped `ProviderError`.
 - **Am I affected?** Code that matches these texts, errors or wire details.
 - **What to do:** No action unless you match them.
+- **Kind:** wire/protocol change
+
+### Struct schemas are closed {#schemafor-closed-objects}
+
+- **What changed:** `ai.SchemaFor[T]()`, and so `ObjectOutput[T]`, `ArrayOutput[T]` elements and typed tools, now close every object generated from a struct, at the root, nested, in array items, in `anyOf` branches and in `definitions`. TS closes every object of a Zod schema the same way (`addAdditionalPropertiesToJsonSchema`). A `map[string]T` keeps its value schema, whose own struct objects are closed, and `map[string]any` stays open. v0.5 left struct objects open, so a reply with an unknown key was accepted. Keys that a struct hides with `json:"-"` count as unknown too.
+- **Am I affected?** `SchemaFor`, `ObjectOutput[T]` or `ArrayOutput[T]` where the model may add fields, or code that compares the generated schema byte for byte.
+- **What to do:** to accept extra keys, pass your own schema:
+
+  ```go
+  // v0.5: a reply {"name":"x","extra":1} validated.
+  // v0.6: it fails with an unknown-key validation error.
+  open := schema.NewSimpleJSONSchema(map[string]interface{}{
+  	"type":       "object",
+  	"properties": map[string]interface{}{"name": map[string]interface{}{"type": "string"}},
+  	"required":   []string{"name"},
+  })
+  out := ai.ObjectOutput[Recipe](ai.ObjectOutputOptions{Schema: open})
+  _ = out
+  ```
+
+- **Kind:** silent behavior change
+
+### SchemaFor describes the type as encoding/json reads it {#schemafor-encoding-json}
+
+- **What changed:** `SchemaFor` described several Go kinds wrongly, and recursive types overflowed the stack. v0.6 describes the type the way `encoding/json` reads and writes it. Each item is a wire change; the ones marked SB can also change what validates (silent behavior change):
+  1. Embedded struct fields appear as top-level properties. v0.5 emitted one property named after the embedded type. SB.
+  2. `time.Time` is `{"type":"string","format":"date-time"}`. v0.5 described an object, so an RFC 3339 string failed validation. SB.
+  3. Pointer fields are optional and nullable (own entry, [Pointer fields](#schemafor-pointer-fields)). SB.
+  4. Pointer elements of slices and maps, and nested pointers, are nullable.
+  5. `omitzero` fields are optional.
+  6. Go arrays `[N]T` are arrays with `items` and `maxItems`. v0.5 emitted `{"type":"object"}`.
+  7. Map values are typed: `map[string]string` is `additionalProperties: {"type":"string"}`, `map[string]any` stays `true`, and integer keys add a `propertyNames` pattern. SB: a wrong value type is rejected.
+  8. `any`, `json.RawMessage` and types with `MarshalJSON` are `{}` (any JSON value), not `{"type":"object"}`. SB: they accept any JSON.
+  9. `encoding.TextMarshaler` types (`netip.Addr`, UUID types) are strings.
+  10. Unsigned integers have `minimum: 0`, and `int8`/`int16`/`int32` and `uint8`/`uint16`/`uint32` have their range. SB: out-of-range numbers are rejected.
+  11. `validate` rules and descriptions reach the schema (own entry, [Validate rules](#schemafor-validate-tags)). SB.
+  12. `validate:"required"` and `jsonschema:"required"` force a field to be required (same entry).
+  13. A recursive type becomes a `definitions` entry with a `$ref` to `#/definitions/__schemaN`. v0.5 crashed.
+  14. `chan`, `func` and `complex` fields are no longer properties. v0.5 described them as objects.
+  15. An invalid `json` tag name falls back to the Go field name, an ambiguous embedded name is dropped, and the exported fields of an unexported embedded struct are promoted, all as `encoding/json` does. SB.
+  16. `json:",string"` numeric and bool fields are strings.
+  17. Every struct object is closed (own entry, [Closed objects](#schemafor-closed-objects)). SB.
+  18. `ai.NewTool` and `ai.NewStreamingTool` (new in v0.6.0) use `SchemaFor[In]()` (own entry, [Typed tools](#typed-tools-schemafor)).
+
+  The rule for required fields is one: required unless `omitempty`, `omitzero`, a pointer, or promoted through an embedded pointer. v0.5 already made `omitempty` fields optional. `SchemaFor` keeps a `time.Duration` as an integer (nanoseconds) and `[]byte` as a string. Known limits are listed under [SchemaFor](../03-ai-sdk-core/10-generating-structured-data.mdx#schemafor-helper).
+- **Am I affected?** Code that compares a `SchemaFor` schema to a stored or golden value, tools or outputs whose structs use embedded structs, `time.Time`, arrays, maps, `any`, unsigned integers, `omitzero` or recursion, and models that returned values the old schema rejected or accepted wrongly.
+- **What to do:** update golden schemas. If you need the old shape for one type, pass your own schema with `ObjectOutputOptions.Schema`, `ArrayOutputOptions.ElementSchema` or `ai.WithToolSchema`.
+- **Kind:** wire/protocol change
+
+### Pointer fields are optional and nullable {#schemafor-pointer-fields}
+
+- **What changed:** v0.5 listed pointer fields in `required` and gave them a non-null type. `encoding/json` writes a nil pointer as `null`, so a value the SDK marshalled itself failed its own schema. v0.6 leaves a pointer field out of `required` and describes it as `anyOf` its type or `null`. A model may now omit the field or send `null`.
+- **Am I affected?** Struct types with `*T` fields passed to `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool`, where your code assumes the field is always present.
+- **What to do:** check for nil before you dereference, or keep the field required:
+
+  ```go
+  type Profile struct {
+  	Name string  `json:"name"`
+  	Bio  *string `json:"bio" validate:"required"` // required again, still nullable
+  }
+  ```
+
+- **Kind:** silent behavior change
+
+### Validate rules and descriptions reach the schema {#schemafor-validate-tags}
+
+- **What changed:** `SchemaFor` ignored `validate` and description tags. v0.6 reuses the tags the `schema` package already reads: `validate:"oneof=a b 'c d'"` is an enum; `description:"..."`, `jsonschema:"description=..."` and `jsonschema_description` set the description; `validate` rules `min`, `max`, `len`, `gt`, `gte`, `lt` and `lte` become `minLength` / `maxLength`, `minimum` / `maximum`, `minItems` / `maxItems` or `minProperties` / `maxProperties` by the field's kind. `validate:"required"` and `jsonschema:"required"` force a field to be required, also a pointer or an `omitempty` field. The model is sent these constraints and a reply that breaks one fails validation.
+- **Am I affected?** Struct types that carry `validate` or description tags and are used with `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool`.
+- **What to do:** check that each tag states what you want enforced. Remove a tag, or pass your own schema, to drop a constraint.
+- **Kind:** silent behavior change
+
+### Typed tools use SchemaFor {#typed-tools-schemafor}
+
+- **What changed:** `ai.NewTool`, `ai.MustNewTool`, `ai.NewStreamingTool` and `ai.MustNewStreamingTool` are new in v0.6.0, so no v0.5 code is affected. Their input schema is `ai.SchemaFor[In]()`, with the rules of the entries above: closed objects, and a field is required unless it has `omitempty` or `omitzero` or is a pointer. OpenAI strict function schemas need every property in `required`, and neither the Go provider nor TS rewrites schemas, so a typed tool with optional fields that is marked `Strict` is closed but OpenAI does not accept it. A Zod schema with `.optional()` behaves the same way in TS.
+- **Am I affected?** Typed tools that set `Strict: types.BoolPtr(true)` and have `omitempty`, `omitzero` or pointer fields.
+- **What to do:** make every field required, or send your own schema with `ai.WithToolSchema`:
+
+  ```go
+  tool := ai.MustNewTool("lookup", "Look up a record",
+  	func(ctx context.Context, in struct{ ID string `json:"id"` }, _ types.ToolExecutionOptions) (string, error) {
+  		return in.ID, nil
+  	})
+  tool.Strict = types.BoolPtr(true) // every field is required, so OpenAI accepts it
+  ```
+
 - **Kind:** wire/protocol change
 
 ## Agents and approvals {#agents-and-approvals}
@@ -11036,6 +11126,7 @@ the replacement when convenient. `staticcheck` (SA1019) reports their use.
 | `openai/tool.WebSearchPreview`, `azure.WebSearchPreview` | `WebSearch` |
 | `gateway/tools.ParallelSearchModeOneShot`, `ParallelSearchModeAgentic`, the nested `MaxCharsTotal` option | `ParallelSearchModeBasic`, `ParallelSearchModeAdvanced`, `ParallelSearchConfig.MaxCharsTotal` |
 | `openai` transcription stream `StreamingDelay` | `StreamingDelayLevel` |
+| `agent.AgentConfig.OnStepEnd`, `agent.AgentConfig.OnStepFinish` (`func(types.StepResult)`) | `OnStepEndEvent` (`func(ctx, ai.OnStepFinishEvent)`, an `ai.StepEndCallback`); `e.StepResult()` gives the `types.StepResult` |
 
 ## Known differences from TS {#known-differences}
 

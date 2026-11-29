@@ -361,6 +361,40 @@ weatherTool := types.Tool{
 
 A tool can also read `opts.OnPreliminaryResult` directly (it is nil when the caller does not stream).
 
+## Typed Constructors
+
+`ai.NewTool` and `ai.NewStreamingTool` build a `types.Tool` whose `Execute` receives the input decoded into a Go type. See [Typed tools](../../03-ai-sdk-core/15-tools-and-tool-calling.mdx#typed-tools) for the full guide.
+
+```go
+func NewTool[In, Out any](
+    name, description string,
+    execute func(ctx context.Context, input In, options types.ToolExecutionOptions) (Out, error),
+    opts ...ToolOption,
+) (types.Tool, error)
+
+func MustNewTool[In, Out any](name, description string, execute func(ctx context.Context, input In, options types.ToolExecutionOptions) (Out, error), opts ...ToolOption) types.Tool
+
+func NewStreamingTool[In, Out any](
+    name, description string,
+    execute func(ctx context.Context, input In, options types.ToolExecutionOptions) iter.Seq2[Out, error],
+    opts ...ToolOption,
+) (types.Tool, error)
+
+func MustNewStreamingTool[In, Out any](name, description string, execute func(ctx context.Context, input In, options types.ToolExecutionOptions) iter.Seq2[Out, error], opts ...ToolOption) types.Tool
+
+func WithToolSchema(s schema.Schema) ToolOption
+```
+
+| Function | Description |
+| --- | --- |
+| `NewTool` | Returns an error for an empty name, a nil `execute`, or an `In` that is not a struct, a pointer to a struct or a map with string keys. |
+| `MustNewTool` | `NewTool` that panics on a construction error. |
+| `NewStreamingTool` | `execute` returns an `iter.Seq2[Out, error]`. Every yielded value is a preliminary result; the last is the output. |
+| `MustNewStreamingTool` | `NewStreamingTool` that panics on a construction error. |
+| `WithToolSchema` | Sends `s` and validates against it instead of `SchemaFor[In]()`. The input is still decoded into `In`. |
+
+The input schema is `ai.SchemaFor[In]()`: a field is required unless it has `omitempty` or `omitzero` or is a pointer, `validate:"required"` forces it, and every struct object is closed. A call that fails the schema or does not decode into `In` is an invalid tool call (`InvalidToolInputError`), so tool-call repair works as for an untyped tool. `Out` is the tool result unchanged. Set `Title`, `Strict`, `ToolApproval`, `ToModelOutput` and the other `Tool` fields on the returned value; do not replace `Parameters` or `ValidateInput`.
+
 ## See Also
 
 - [Dynamic Tools](./dynamic-tool.mdx) - Registering tools at runtime
