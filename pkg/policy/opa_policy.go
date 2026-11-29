@@ -8,6 +8,7 @@ import (
 	"sync"
 	"weak"
 
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -610,6 +611,13 @@ func denied(err error) types.ToolApprovalResult {
 func errorMessage(cause any) string {
 	switch v := cause.(type) {
 	case nil:
+		return "<nil>"
+	case *providererrors.ProviderError:
+		// TS reads error.message; ProviderError.Error() adds the provider,
+		// status and cause around it.
+		if v != nil {
+			return v.Message
+		}
 		return "<nil>"
 	case error:
 		return v.Error()

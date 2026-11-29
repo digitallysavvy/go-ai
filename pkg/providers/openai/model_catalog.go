@@ -9,6 +9,7 @@ import (
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/modelcatalog"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 const OpenAIModelsEndpoint = "https://api.openai.com/v1/models"
@@ -45,19 +46,21 @@ func (r ModelCatalogRefresher) Fetch(ctx context.Context) ([]modelcatalog.ModelI
 		return nil, internalhttp.TransportErrorCtx(req.Context(), err) // TS handleFetchError
 	}
 	defer func() { _ = resp.Body.Close() }()
+	// Bounded like every other response body (the shared 2 GiB limit).
+	raw, err := fileutil.ReadResponseWithSizeLimit(resp, req.URL.String(), fileutil.DefaultMaxDownloadSize)
+	if err != nil {
+		return nil, err
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("openai models request failed: %s", resp.Status)
+		// A typed API error (status, headers, body) like every other
+		// provider HTTP failure.
+		return nil, providererrors.NewProviderError("openai", 0, "", "openai models request failed: "+resp.Status, internalhttp.StatusErrorFromRaw(resp, raw))
 	}
 
 	var body struct {
 		Data []struct {
 			ID string `json:"id"`
 		} `json:"data"`
-	}
-	// Bounded like every other response body (the shared 2 GiB limit).
-	raw, err := fileutil.ReadResponseWithSizeLimit(resp, req.URL.String(), fileutil.DefaultMaxDownloadSize)
-	if err != nil {
-		return nil, err
 	}
 	if err := jsonexact.Unmarshal(raw, &body); err != nil {
 		return nil, err

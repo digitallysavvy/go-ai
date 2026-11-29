@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // maxPolicyResponseBytes caps the OPA REST API response body this client
@@ -77,7 +78,8 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("OPA HTTP status %d: %s", resp.StatusCode, string(body))
+		// A typed API error (status, headers, body); the text is unchanged.
+		return nil, providererrors.NewProviderError("opa", 0, "", fmt.Sprintf("OPA HTTP status %d: %s", resp.StatusCode, string(body)), internalhttp.StatusErrorFromRaw(resp, body))
 	}
 	var decoded any
 	if err := json.Unmarshal([]byte(textdecode.UTF8(body)), &decoded); err != nil {
