@@ -1260,6 +1260,7 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 	if configStringHasSecret(text, 0) {
 		return nil, false
 	}
+	text = stripSchemeRelativeUserInfo(text)
 	c := compactConfigName(fieldName)
 	if isURLConfigName(fieldName) || strings.Contains(text, "://") {
 		cleaned, ok := stripConfigURLs(text)
@@ -1286,6 +1287,24 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 		return nil, false
 	}
 	return text, true
+}
+
+// schemeRelativeUserInfoPattern finds the user info of a scheme-relative
+// reference ("//user:pw@host/x", "//user@host"), at the start of the string or
+// after white space or an opening bracket, quote or separator; "a//b@c" inside
+// a word and "https://..." (a scheme URL, handled by stripConfigURLs) do not
+// match.
+var schemeRelativeUserInfoPattern = regexp.MustCompile(`(^|[\s(\[{<"',;=])//[^\s/?#@]+@`)
+
+// stripSchemeRelativeUserInfo removes the user info of every scheme-relative
+// reference in text, whatever its length: user info in a URL is never
+// serialized, and a reference that starts with "//" is a URL ("//u:pw@host" ->
+// "//host"). A bare "a:b@c" without "//" is not one (isSchemeLessUserInfo).
+func stripSchemeRelativeUserInfo(text string) string {
+	if !strings.Contains(text, "//") || !strings.Contains(text, "@") {
+		return text
+	}
+	return schemeRelativeUserInfoPattern.ReplaceAllString(text, "${1}//")
 }
 
 // schemeLessUserInfoPattern matches "user:password@host" without a scheme (a
@@ -1509,6 +1528,9 @@ func jsonHasSecret(v interface{}, strDepth, depth int) bool {
 		}
 	case string:
 		if configStringHasSecret(x, strDepth) {
+			return true
+		}
+		if stripSchemeRelativeUserInfo(x) != x {
 			return true
 		}
 		if strings.Contains(x, "://") {

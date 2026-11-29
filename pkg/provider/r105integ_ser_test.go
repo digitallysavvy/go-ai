@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -124,6 +125,46 @@ func TestR105integSchemeWordLetterRunKeepsConfigValues(t *testing.T) {
 		for where, c := range r105integPlacements(s) {
 			if r105serHolds(c, s) {
 				t.Errorf("%s: %q serialized (scheme plus a 20+ letter token)", where, s)
+			}
+		}
+	}
+}
+
+// URL user info is guaranteed whatever its length: a scheme-relative reference
+// ("//u:p@host") loses its user info like a scheme URL does, whole-string or
+// inside text, while a bare "a:b@c" with no scheme and no "//" keeps round
+// 104's rule (a password of three or more characters).
+func TestR105integSchemeRelativeUserInfoStripped(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"//u:p@host/x", "//host/x"},
+		{"//u:pw@host", "//host"},
+		{"//u@host/x", "//host/x"},
+		{"//user:pass@host/path", "//host/path"},
+		{"see //u:pw@host/x now", "see //host/x now"},
+		{"(//u:p@host)", "(//host)"},
+		{"https://a/r?to=//u:p@b/c", "https://a/r?to=//b/c"},
+		{"https://u:p@host/x", "https://host/x"},
+		{"https://u@host/x", "https://host/x"},
+	} {
+		for where, cfg := range r105integPlacements(tc.in) {
+			got := fmt.Sprint(SerializableConfig(cfg))
+			if r105serHolds(cfg, "u:p") || r105serHolds(cfg, "u:pw") || r105serHolds(cfg, "user:pass") || r105serHolds(cfg, "//u@") || r105serHolds(cfg, "://u@") {
+				t.Errorf("%s: user info of %q serialized: %s", where, tc.in, got)
+			}
+			if !r105serHolds(cfg, tc.want) {
+				t.Errorf("%s: %q -> %s, want it to hold %q", where, tc.in, got, tc.want)
+			}
+		}
+	}
+	// Inside JSON text the string is dropped, as for a scheme URL.
+	if r105serHolds(map[string]interface{}{"Notes": `{"url":"//u:p@host/x"}`}, "u:p") {
+		t.Error("JSON text with scheme-relative user info serialized")
+	}
+	// Not URLs: kept unchanged.
+	for _, s := range []string{"a:b@c", "u:pw@host", "10:30@home", "a//b@c", "// note for @team", "mail team@example.com", "//host/x", "https://example.com/@handle"} {
+		for where, cfg := range r105integPlacements(s) {
+			if !r105serHolds(cfg, s) {
+				t.Errorf("%s: %q changed or dropped: %v", where, s, SerializableConfig(cfg))
 			}
 		}
 	}
