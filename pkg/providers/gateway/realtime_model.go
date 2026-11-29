@@ -256,11 +256,13 @@ func (m *RealtimeModel) GetServerConnection(ctx context.Context, opts provider.R
 	if err := gatewayRealtimeAssertConversationIntent(opts.Intent); err != nil {
 		return provider.WebSocketConfig{}, err
 	}
-	out, err := m.provider.gatewayServerHeaders(ctx)
+	// TS builds `url` before it awaits getHeaders(): an invalid base URL
+	// wins over a credential failure.
+	wsURL, err := gatewayWebSocketURLChecked(m.provider.baseURL, "/realtime-model", m.modelID)
 	if err != nil {
 		return provider.WebSocketConfig{}, err
 	}
-	wsURL, err := gatewayWebSocketURLChecked(m.provider.baseURL, "/realtime-model", m.modelID)
+	out, err := m.provider.gatewayServerHeaders(ctx)
 	if err != nil {
 		return provider.WebSocketConfig{}, err
 	}

@@ -61,3 +61,28 @@ func TestR100provg2ServerConnectionKeepsEmptyHeaderValue(t *testing.T) {
 		t.Fatalf("headers %v: x-empty missing", cfg.Headers)
 	}
 }
+
+// TS getServerWebSocketConfig builds the URL before awaiting getHeaders(), for
+// the realtime and the Live model alike: with an invalid base URL and no
+// credential the URL error comes first.
+func TestR100provg2ServerConnectionURLErrorBeforeCredentialError(t *testing.T) {
+	t.Setenv("AI_GATEWAY_API_KEY", "")
+	t.Setenv("VERCEL_OIDC_TOKEN", "")
+	t.Setenv("VERCEL_OIDC_TOKEN_FILE", "")
+	p, err := New(Config{BaseURL: "http://[bad"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, get := range map[string]func(context.Context, provider.RealtimeServerConnectionOptions) (provider.WebSocketConfig, error){
+		"realtime": p.ExperimentalRealtime("m").GetServerConnection,
+		"live":     p.ExperimentalLive("m").GetServerConnection,
+	} {
+		_, err := get(context.Background(), provider.RealtimeServerConnectionOptions{})
+		if err == nil {
+			t.Fatalf("%s: no error", name)
+		}
+		if strings.Contains(err.Error(), "authentication") {
+			t.Errorf("%s: got the credential error %v, TS throws the URL error first", name, err)
+		}
+	}
+}
