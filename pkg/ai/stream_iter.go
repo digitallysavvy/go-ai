@@ -83,7 +83,8 @@ func textDeltas(chunks iter.Seq2[*provider.StreamChunk, error]) iter.Seq2[string
 // sequence, the range-over-func form of ChunksContext. Chunks are yielded with
 // a nil error; the loop ends when the stream ends or the result is closed.
 // A stream error, or ctx being cancelled, is yielded once as (nil, err) and
-// ends the loop.
+// ends the loop. Closing the result (from the loop body or another goroutine)
+// ends the loop without an error.
 //
 // It reads the same shared cursor as Stream, Chunks and ChunksContext
 // (obtained when ranging starts), so:
@@ -253,7 +254,7 @@ func (s *StreamTextSingleConsumerResult) TextDeltas(ctx context.Context) iter.Se
 // elements of a streamed array as they complete (the element still being
 // streamed is held back), following the same per-step rules as ElementStream.
 // A stream or maxItems validation error is yielded once as (zero, err) and
-// ends the loop.
+// ends the loop. Closing the result ends the loop without an error.
 //
 // The OnElement, OnError and OnComplete callbacks of opts are not used: the
 // loop body and the yielded error replace them.
@@ -350,6 +351,11 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 		})
 		if abandoned {
 			return
+		}
+		if err != nil && errors.Is(err, context.Canceled) && result.closedNow() {
+			// The caller closed the result: the cancellation Close caused
+			// ends the loop, it is not a failure to report.
+			err = nil
 		}
 		if err == nil {
 			err = ctx.Err()

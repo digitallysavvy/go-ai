@@ -451,3 +451,21 @@ func TestR102iterSingleConsumerCloseInsideLoopIsNotAnError(t *testing.T) {
 		close(release)
 	}
 }
+
+func TestR102iterElementsResultCloseInsideLoopIsNotAnError(t *testing.T) {
+	for i := 0; i < 300; i++ {
+		model, _, release := r102iterGateModel(true)
+		res := startIter(t, model)
+		n := 0
+		for _, err := range AllElements(context.Background(), res, ElementStreamOptions[string]{ElementSchema: iterElemSchema}) {
+			if err != nil {
+				t.Fatalf("iteration %d: error after the caller closed the result: %v", i, err)
+			}
+			if n++; n == 1 {
+				_ = res.Close()
+			}
+		}
+		close(release)
+		_, _ = res.ReadAll()
+	}
+}
