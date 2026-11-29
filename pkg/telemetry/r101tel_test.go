@@ -39,3 +39,25 @@ func TestR101telFormatInputMessagesToolResultIsModelOutput(t *testing.T) {
 	r89carryExpect(t, formatInputMessages(msgs),
 		`[{"role":"tool","parts":[{"type":"tool_call_response","id":"call-1","response":"It is 72 degrees"}]}]`)
 }
+
+// TS filterTelemetryEvent hides `content` and `sources` of a step-end event
+// (a StepResult) with the outputs.
+func TestR101telStepEndEventContentAndSourcesHiddenWithOutputs(t *testing.T) {
+	e := TelemetryStepEndEvent{
+		OperationType: "ai.generateText",
+		Content:       []types.ContentPart{types.TextContent{Text: "x"}},
+		Sources:       []types.SourceContent{{ID: "s1", URL: "https://example.com"}},
+	}
+	got := FilterEvent(e, &Settings{})
+	if len(got.Content) != 1 || len(got.Sources) != 1 {
+		t.Fatalf("visible by default: %#v", got)
+	}
+	off := false
+	got = FilterEvent(e, &Settings{RecordOutputs: &off})
+	if got.Content == nil || len(got.Content) != 0 || got.Sources == nil || len(got.Sources) != 0 {
+		t.Errorf("hidden outputs: content %#v sources %#v, want empty non-nil", got.Content, got.Sources)
+	}
+	if len(e.Content) != 1 || len(e.Sources) != 1 {
+		t.Errorf("caller event modified")
+	}
+}
