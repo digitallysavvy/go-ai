@@ -42,11 +42,13 @@ func convertExtractionSource(entity scaledownExtractionEntity, state []provider.
 	if entity.Start == nil || entity.End == nil || *entity.End < *entity.Start {
 		return nil
 	}
-	entStart, entEnd := int(*entity.Start), int(*entity.End)
-	if len(entity.Text) != entEnd-entStart {
+	// int64: a span reported beyond 2^31 must not wrap on a 32-bit int (JS
+	// numbers are exact up to 2^53).
+	entStart, entEnd := int64(*entity.Start), int64(*entity.End)
+	if int64(len(entity.Text)) != entEnd-entStart {
 		return nil
 	}
-	offset := 0
+	var offset int64
 	filePart := -1
 	for partIndex, part := range state {
 		if part.Type == "file" {
@@ -63,10 +65,11 @@ func convertExtractionSource(entity scaledownExtractionEntity, state []provider.
 			}
 			text = string(encoded)
 		}
-		if entStart >= offset && entEnd <= offset+len(text) {
+		if entStart >= offset && entEnd <= offset+int64(len(text)) {
 			if part.Type != "text" {
 				return nil
 			}
+			// The span lies inside this part, so both offsets fit an int.
 			start := utf16UnitsOfDecodedPrefix(text[:entStart-offset])
 			end := utf16UnitsOfDecodedPrefix(text[:entEnd-offset])
 			units := utf16.Encode([]rune(text))
@@ -85,12 +88,12 @@ func convertExtractionSource(entity scaledownExtractionEntity, state []provider.
 			for i := 0; same && i < len(slice); i++ {
 				same = slice[i] == want[i]
 			}
-			if same && len(string(utf16.Decode(units[:start]))) == entStart-offset {
+			if same && int64(len(string(utf16.Decode(units[:start])))) == entStart-offset {
 				return &provider.ExtractionSource{Type: provider.ExtractionSourceText, Part: partIndex, Start: start, End: end}
 			}
 			return nil
 		}
-		offset += len(text) + 1 // Parts are joined with a newline.
+		offset += int64(len(text)) + 1 // Parts are joined with a newline.
 	}
 	// OCR text is appended after the supplied text. Only cite the file when
 	// the span lies beyond that text and the OCR result contains the value.
