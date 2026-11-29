@@ -1,10 +1,9 @@
 package bedrock
 
 import (
-	"strings"
-
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -48,11 +47,20 @@ var openAIReasoningEffortMap = map[types.ReasoningLevel]string{
 	types.ReasoningMax:     "max",
 }
 
-// isNovaReasoningModel reports whether modelID identifies an Amazon Nova
-// model with known portable-reasoning support, mirroring TS
-// isNovaReasoningModel (modelId.includes('amazon.nova-2-lite-v1:0')).
-func isNovaReasoningModel(modelID string) bool {
-	return strings.Contains(modelID, "amazon.nova-2-lite-v1:0")
+// reasoningEffortMaps are the efforts accepted by each request field that
+// carries the effort (TS reasoningEffortMaps). The efforts of other OpenAI
+// models are not known, so reasoning values are sent as is.
+func reasoningEffortMaps(field modelcatalog.ReasoningEffortField) map[types.ReasoningLevel]string {
+	switch field {
+	case modelcatalog.EffortReasoningDotEffort:
+		return openAIReasoningEffortMap
+	case modelcatalog.EffortReasoningUnderscoreEffort:
+		return openAIGptOssReasoningEffortMap
+	case modelcatalog.EffortReasoningConfig:
+		return novaReasoningEffortMap
+	default:
+		return bedrockReasoningEffortMap()
+	}
 }
 
 // resolveBedrockReasoningConfig ports TS resolveAmazonBedrockReasoningConfig:
@@ -65,8 +73,9 @@ func isNovaReasoningModel(modelID string) bool {
 // (OpenAI models, Nova 2 Lite) or when the caller already supplied an
 // explicit reasoningConfig; other models emit an "unsupported" warning. A
 // disabled provider-option reasoningConfig is preserved without deriving
-// effort or budget.
-func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *ReasoningConfig, isAnthropic bool, isOpenAIModel bool, modelID string, warnings *[]types.Warning) *ReasoningConfig {
+// effort or budget. Which field carries the effort, and whether the model
+// reasons at all, is the reasoningEffort cell of the model's matrix row.
+func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *ReasoningConfig, isAnthropic bool, modelID string, warnings *[]types.Warning) *ReasoningConfig {
 	if !providerutils.IsCustomReasoning(reasoning) {
 		return existing
 	}
@@ -85,12 +94,14 @@ func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *Re
 	}
 
 	level := *reasoning
-	isNovaReasoning := isNovaReasoningModel(modelID)
-	supportsPortableReasoning := isOpenAIModel || isNovaReasoning || existing != nil
+	modelConfig := modelcatalog.LanguageModel(modelID)
+	// Reasoning in the reasoningConfig field is off unless an effort is sent.
+	isOffWithoutEffort := modelConfig.ReasoningEffort == modelcatalog.EffortReasoningConfig
+	sendsPortableReasoning := modelConfig.ReasoningEffort != modelcatalog.EffortUnknown || existing != nil
 
 	switch {
 	case isAnthropic:
-		caps := anthropic.GetModelCapabilities(modelID)
+		caps := anthropic.GetModelCapabilities(modelConfig.AnthropicModelID)
 		switch {
 		case level == types.ReasoningNone:
 			result = &ReasoningConfig{Type: "disabled"}
@@ -118,27 +129,17 @@ func resolveBedrockReasoningConfig(reasoning *types.ReasoningLevel, existing *Re
 				result.Type = "enabled"
 			}
 		}
-	case level == types.ReasoningNone && isNovaReasoning:
-		// Nova 2 reasoning is disabled unless a reasoning effort is sent, so
-		// there is nothing to add.
-	case supportsPortableReasoning:
+	case level == types.ReasoningNone && isOffWithoutEffort:
+		// Reasoning is off unless a reasoning effort is sent, so there is
+		// nothing to add.
+	case sendsPortableReasoning:
 		if existing == nil || existing.MaxReasoningEffort == "" {
-			effortMap := bedrockReasoningEffortMap()
-			switch {
-			case isNovaReasoning:
-				effortMap = novaReasoningEffortMap
-			case isOpenAIModel && strings.Contains(modelID, "openai.gpt-oss-"):
-				effortMap = openAIGptOssReasoningEffortMap
-			case isOpenAIModel:
-				// OpenAI efforts such as "none" are sent as reasoning_effort
-				// even though the reasoningConfig provider option does not
-				// accept them.
-				effortMap = openAIReasoningEffortMap
-			}
-			effort, _ := providerutils.MapReasoningToProviderEffort(&level, effortMap, nil, warnings)
+			// OpenAI efforts such as "none" are sent as reasoning_effort even
+			// though the reasoningConfig provider option does not accept them.
+			effort, _ := providerutils.MapReasoningToProviderEffort(&level, reasoningEffortMaps(modelConfig.ReasoningEffort), nil, warnings)
 			result.MaxReasoningEffort = effort
 		}
-		if isNovaReasoning && result.Type == "" {
+		if isOffWithoutEffort && result.Type == "" {
 			result.Type = "enabled"
 		}
 	default:

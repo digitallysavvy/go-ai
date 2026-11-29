@@ -17,6 +17,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 	"github.com/digitallysavvy/go-ai/pkg/providers/cohere"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -78,14 +79,9 @@ func (m *EmbeddingModel) modelFamily() EmbeddingModelFamily {
 }
 
 func detectBedrockEmbeddingModelFamily(modelID string) EmbeddingModelFamily {
-	switch {
-	case strings.Contains(modelID, "amazon.nova-") && strings.Contains(modelID, "embed"):
-		return EmbeddingModelFamilyNova
-	case bedrockIsCohereEmbeddingModel(modelID):
-		return EmbeddingModelFamilyCohere
-	default:
-		return EmbeddingModelFamilyTitan
-	}
+	// TS getAmazonBedrockEmbeddingModelFamily: the family of a listed ID comes
+	// from its row, any other ID's from the ID (TS da02251aa0).
+	return EmbeddingModelFamily(modelcatalog.EmbeddingFamily(modelID))
 }
 
 // SupportsParallelCalls returns whether parallel calls are supported
@@ -498,12 +494,6 @@ func intOption(value interface{}) (int, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func bedrockIsCohereEmbeddingModel(modelID string) bool {
-	// TS modelId.includes('cohere.embed-'): cross-region inference profile ids
-	// (us.cohere.embed-v4:0, global.cohere.embed-v4:0) are detected too.
-	return strings.Contains(modelID, "cohere.embed-")
 }
 
 // DoEmbedMany performs embedding for multiple inputs in a batch

@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -41,23 +41,13 @@ type ProviderSettings struct {
 // with (TS passes 'bedrock-mantle' to createSigV4FetchFunction).
 const mantleSigningService = "bedrock-mantle"
 
-// mantleOpenAIOnlyModelPattern matches model IDs Mantle serves under its
+// isMantleOpenAIOnlyModel reports whether Mantle serves modelID under its
 // separate OpenAI-compatible route (`/openai/v1`) rather than the default
-// `/v1`. Ports TS mantle/bedrock-mantle-provider.ts's getBaseURL regex:
-// `^(?:openai\.gpt-(?!oss-)|google\.gemma-4|xai\.)`. gpt-oss-* models are
-// excluded (they use the default /v1 route).
-var mantleOpenAIOnlyModelPattern = regexp.MustCompile(`^(?:openai\.gpt-|google\.gemma-4|xai\.)`)
-
+// `/v1`. Ports TS getAmazonBedrockMantleRoute (TS da02251aa0): a listed Mantle
+// ID answers from its row, any other ID from
+// `^(?:openai\.gpt-(?!oss-)|google\.gemma-4|xai\.)`.
 func isMantleOpenAIOnlyModel(modelID string) bool {
-	if !mantleOpenAIOnlyModelPattern.MatchString(modelID) {
-		return false
-	}
-	// The regex above can't express a negative lookahead in Go's RE2 engine,
-	// so gpt-oss-* is excluded explicitly here instead of via `(?!oss-)`.
-	if strings.HasPrefix(modelID, "openai.gpt-oss-") {
-		return false
-	}
-	return true
+	return modelcatalog.MantleRoute(modelID) == modelcatalog.MantleRouteOpenAIV1
 }
 
 // BedrockMantleProvider exposes OpenAI-compatible Chat Completions and

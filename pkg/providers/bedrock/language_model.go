@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
@@ -23,6 +22,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/eventstream"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -76,11 +76,6 @@ type converseArgs struct {
 	ToolNames map[string]string
 }
 
-// legacyClaudeThinkingPattern matches Claude 3.5 and earlier, which accept no
-// thinking field (TS /claude-(?:instant|v?2|3-(?:5-)?(?:haiku|sonnet|opus))(?=[-.:]|$)/;
-// the lookahead becomes a consumed group, which matches the same IDs).
-var legacyClaudeThinkingPattern = regexp.MustCompile(`claude-(?:instant|v?2|3-(?:5-)?(?:haiku|sonnet|opus))(?:[-.:]|$)`)
-
 // getArgs ports TS amazon-bedrock-chat-language-model.ts#getArgs.
 func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, error) {
 	warnings := []types.Warning{}
@@ -95,7 +90,12 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 	amazonBedrockOptions := cloneMap(bedrockProviderOptions(opts))
 	anthropicOptions := bedrockProviderOptionMap(opts.ProviderOptions, "anthropic")
 
-	caps := anthropic.GetModelCapabilities(m.modelID)
+	// TS modelRequestConfig: the model's matrix row (or the fallback for an
+	// unlisted ID). A Claude model extends a model of the Anthropic provider,
+	// which the row names; the chat model asks for that model, not for the
+	// Bedrock ID (TS da02251aa0).
+	modelConfig := modelcatalog.LanguageModel(m.modelID)
+	caps := anthropic.GetModelCapabilities(modelConfig.AnthropicModelID)
 
 	if opts.FrequencyPenalty != nil {
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "frequencyPenalty"})
@@ -126,10 +126,8 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 		}
 	}
 
-	openAIModelID := openAIModelIDPattern.FindStringSubmatch(m.modelID)
-	isOpenAIModel := openAIModelID != nil
-	isOpenAIGptOssModel := isOpenAIModel && strings.HasPrefix(openAIModelID[1], "openai.gpt-oss-")
-	shouldNormalizeTemperature := !isOpenAIModel || isOpenAIGptOssModel
+	// A rejected temperature is removed below, so it is not clamped.
+	shouldNormalizeTemperature := !modelConfig.RejectsSetting(modelcatalog.SettingTemperature)
 
 	if shouldNormalizeTemperature && temperature != nil {
 		if *temperature > 1 {
@@ -159,7 +157,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 	isAnthropic := isAnthropicModelID(m.modelID, m.modelFamily(), reasoningBudgetTokens)
 
 	existingReasoningConfig := mergeReasoningConfigSources(m.options, amazonBedrockOptions)
-	resolvedReasoningConfig := resolveBedrockReasoningConfig(opts.Reasoning, existingReasoningConfig, isAnthropic, isOpenAIModel, m.modelID, &warnings)
+	resolvedReasoningConfig := resolveBedrockReasoningConfig(opts.Reasoning, existingReasoningConfig, isAnthropic, m.modelID, &warnings)
 	if resolvedReasoningConfig != nil {
 		amazonBedrockOptions["reasoningConfig"] = reasoningConfigToMap(resolvedReasoningConfig)
 	}
@@ -225,7 +223,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 			outputConfigEffort, _ = oc["effort"].(string)
 			outputConfigEffortSet = oc["effort"] != nil
 		}
-		if legacyClaudeThinkingPattern.MatchString(m.modelID) {
+		if !modelConfig.ThinkingField {
 			// Claude 3.5 and earlier do not accept a thinking field, even
 			// disabled.
 			thinkingType = ""
@@ -286,7 +284,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 
 	useJSONInstructionForStructuredOutput := !useNativeStructuredOutput && isAnthropic && responseFormatIsJSON &&
 		(caps.RejectsForcedToolUse ||
-			(strings.Contains(m.modelID, "claude-") && (!caps.IsKnownModel || !caps.SupportsStructuredOutput) &&
+			((!caps.IsKnownModel || !caps.SupportsStructuredOutput) &&
 				!bedrockSupportsNativeStructuredOutput(m.modelID) && structuredOutputMode != "jsonTool") ||
 			(structuredOutputMode != "jsonTool" && !bedrockSupportsStrictTools(m.modelID) && len(opts.Tools) > 0))
 
@@ -436,9 +434,9 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 			}
 			outputConfig["effort"] = maxReasoningEffort
 			additionalModelRequestFields["output_config"] = outputConfig
-		case isOpenAIModel && isOpenAIGptOssModel:
+		case modelConfig.ReasoningEffort == modelcatalog.EffortReasoningUnderscoreEffort:
 			additionalModelRequestFields["reasoning_effort"] = maxReasoningEffort
-		case isOpenAIModel:
+		case modelConfig.ReasoningEffort == modelcatalog.EffortReasoningDotEffort:
 			reasoning := map[string]interface{}{}
 			if existing, ok := additionalModelRequestFields["reasoning"].(map[string]interface{}); ok {
 				reasoning = cloneMap(existing)
@@ -461,7 +459,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 	// Nova 2 Lite rejects inferenceConfig.maxTokens combined with high (or
 	// higher) reasoning effort with an HTTP 400. Drop it and warn instead of
 	// failing the request, mirroring TS amazon-bedrock-chat-language-model.ts.
-	if isNovaReasoningModel(m.modelID) && thinkingType == "enabled" &&
+	if modelConfig.ReasoningEffort == modelcatalog.EffortReasoningConfig && thinkingType == "enabled" &&
 		(maxReasoningEffort == "high" || maxReasoningEffort == "xhigh" || maxReasoningEffort == "max") {
 		if _, ok := inferenceConfig["maxTokens"]; ok {
 			delete(inferenceConfig, "maxTokens")
@@ -538,16 +536,10 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 		}
 	}
 
-	if isOpenAIModel {
-		unsupported := []string{"temperature", "topP", "stopSequences"}
-		if isOpenAIGptOssModel {
-			unsupported = []string{"stopSequences"}
-		}
-		for _, feature := range unsupported {
-			if _, ok := inferenceConfig[feature]; ok {
-				delete(inferenceConfig, feature)
-				warnings = append(warnings, types.Warning{Type: "unsupported", Feature: feature, Details: fmt.Sprintf("%s is not supported by this OpenAI model on the Converse API", feature)})
-			}
+	for _, feature := range modelConfig.RejectedSettings {
+		if _, ok := inferenceConfig[feature]; ok {
+			delete(inferenceConfig, feature)
+			warnings = append(warnings, types.Warning{Type: "unsupported", Feature: feature, Details: fmt.Sprintf("%s is not supported by this OpenAI model on the Converse API", feature)})
 		}
 	}
 
@@ -690,8 +682,6 @@ func bedrockToolName(name string, toolNames map[string]string) string {
 	}
 	return name
 }
-
-var openAIModelIDPattern = regexp.MustCompile(`^(?:[^.]+\.)?(openai\..+)$`)
 
 // bedrockProviderOptions extracts the amazonBedrock (falling back to legacy
 // bedrock) provider-options map for a call.
