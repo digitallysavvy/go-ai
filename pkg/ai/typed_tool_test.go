@@ -610,17 +610,30 @@ func TestNewToolRecursiveInput(t *testing.T) {
 	}
 }
 
-func TestNewToolRejectsUnknownKeys(t *testing.T) {
+// TS zodSchema sends a closed schema but validates with zod, whose object
+// parse strips unknown keys: an extra key is not an invalid call.
+func TestNewToolIgnoresUnknownKeys(t *testing.T) {
 	type in struct {
 		A string `json:"a"`
 	}
 	tool := MustNewTool("t", "", ttEcho[in])
-	if _, err := ttParse(t, tool, map[string]interface{}{"a": "x", "extra": true}); err == nil {
-		t.Fatal("an unknown key must make the call invalid (the schema is closed, as TS zodSchema)")
+	got, err := ttRun(t, tool, map[string]interface{}{"a": "x", "extra": true})
+	if err != nil || got.(in).A != "x" {
+		t.Fatalf("got %v, %v", got, err)
 	}
-	// json:"-" and unexported fields are not in the schema, so a model key for them is unknown too.
-	if _, err := ttParse(t, MustNewTool("t", "", ttEcho[ttInput]), map[string]interface{}{"id": "1", "names": []interface{}{}, "kind": "a", "Skipped": "s"}); err == nil {
-		t.Fatal("a key for a json:\"-\" field must be rejected")
+	// json:"-" and unexported fields are not in the schema: a model key for them is ignored, never set.
+	type skip struct {
+		A string `json:"a"`
+		S string `json:"-"`
+		u string
+	}
+	got, err = ttRun(t, MustNewTool("t", "", ttEcho[skip]), map[string]interface{}{"a": "x", "S": "s", "u": "u"})
+	if err != nil || got.(skip).S != "" || got.(skip).u != "" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	// A wrong type still fails.
+	if _, err := ttParse(t, tool, map[string]interface{}{"a": 1}); err == nil {
+		t.Fatal("a wrong type must make the call invalid")
 	}
 }
 

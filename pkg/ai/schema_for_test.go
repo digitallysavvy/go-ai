@@ -556,8 +556,13 @@ func TestSchemaForIsDeterministicAndClosed(t *testing.T) {
 	if sfSchemaMap[sfEmbBase](t)["additionalProperties"] != false {
 		t.Error("struct object must set additionalProperties:false")
 	}
-	if err := sfValid[sfEmbBase](t, `{"id":"1","kind":"k","extra":true}`); err == nil {
-		t.Error("an unknown key must fail validation")
+	// zod's object parse strips unknown keys: the closed schema is what the
+	// model is sent, an extra key in a reply is accepted (and ignored).
+	if err := sfValid[sfEmbBase](t, `{"id":"1","kind":"k","extra":true}`); err != nil {
+		t.Errorf("an unknown key must be accepted (zod strips it): %v", err)
+	}
+	if err := sfValid[sfEmbBase](t, `{"id":1,"kind":"k"}`); err == nil {
+		t.Error("a wrong type must still fail validation")
 	}
 }
 
@@ -598,8 +603,11 @@ func TestSchemaForClosesEveryStructObject(t *testing.T) {
 	if props["any"].(map[string]interface{})["additionalProperties"] != true {
 		t.Errorf("map[string]any = %v", props["any"])
 	}
-	if err := sfValid[rec](t, `{"l":{"v":1,"x":2},"p":null,"a":[],"m":{},"any":{"k":1},"tree":{"name":"n","children":[]}}`); err == nil {
-		t.Error("nested unknown key accepted")
+	if err := sfValid[rec](t, `{"l":{"v":1,"x":2},"p":null,"a":[{"v":1,"y":0}],"m":{"k":{"v":1,"z":0}},"any":{"k":1},"tree":{"name":"n","children":[]}}`); err != nil {
+		t.Errorf("nested unknown keys must be accepted (zod strips them): %v", err)
+	}
+	if err := sfValid[rec](t, `{"l":{"v":"1"},"p":null,"a":[],"m":{},"any":{"k":1},"tree":{"name":"n","children":[]}}`); err == nil {
+		t.Error("a nested wrong type must still fail validation")
 	}
 }
 

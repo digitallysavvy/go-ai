@@ -72,9 +72,19 @@ func NewTool[In, Out any](
 		if err != nil {
 			return nil, err
 		}
-		return out, nil
+		return typedToolResult(out), nil
 	}
 	return tool, nil
+}
+
+// typedToolResult is a typed output as the tool result: a nil pointer is no
+// result (nil, as an untyped execute returning nothing), not a non-nil
+// interface holding a nil pointer.
+func typedToolResult[Out any](out Out) interface{} {
+	if v := reflect.ValueOf(out); v.Kind() == reflect.Pointer && v.IsNil() {
+		return nil
+	}
+	return out
 }
 
 // MustNewTool is NewTool that panics on a construction error (a non-object
@@ -113,8 +123,12 @@ func NewStreamingTool[In, Out any](
 			return func(yield func(interface{}, error) bool) { yield(nil, err) }
 		}
 		return func(yield func(interface{}, error) bool) {
-			for out, err := range execute(ctx, in, options) {
-				if !yield(out, err) {
+			seq := execute(ctx, in, options)
+			if seq == nil {
+				return // nothing yielded: a nil output, as for any generator tool
+			}
+			for out, err := range seq {
+				if !yield(typedToolResult(out), err) {
 					return
 				}
 			}
@@ -155,7 +169,7 @@ func newTypedTool[In any](name, description string, opts []ToolOption) (types.To
 	}
 	sch := cfg.schema
 	if sch == nil {
-		sch = SchemaFor[In]()
+		sch = sfSchemaOf(t, true)
 	}
 	validator := sch.Validator()
 	if validator == nil {
@@ -172,6 +186,9 @@ func newTypedTool[In any](name, description string, opts []ToolOption) (types.To
 			if err := validator.Validate(input); err != nil {
 				return nil, err
 			}
+			// The validated value is the call's input, as TS's is the zod
+			// parse result: a SchemaFor schema drops undeclared keys.
+			input = sfStripUnknown(sch, input)
 			if _, err := decodeToolInput[In](input); err != nil {
 				return nil, err
 			}

@@ -86,10 +86,14 @@ type outputProcessor interface {
 // through an embedded pointer (zod's required-by-default). validate:"required"
 // or jsonschema:"required" makes a field required regardless. A pointer is
 // nullable (anyOf the type and null), as json.Marshal writes a nil pointer as
-// null. Every object schema generated from a struct is closed
-// (additionalProperties: false) as TS zodSchema does, so a document with an
-// unknown key fails validation; a map is not closed (its additionalProperties is
-// the value schema).
+// null. Every object schema generated from a struct is sent closed
+// (additionalProperties: false) as TS zodSchema does, so the model is told not
+// to send unknown keys; a map is not closed (its additionalProperties is the
+// value schema). Validation follows zod, whose
+// object parse strips unknown keys instead of failing: the schema that
+// validates a reply is the same schema without the closing, so a model reply
+// with an extra key is accepted and the extra key is ignored when the value is
+// decoded into T.
 //
 // Field tags: description:"..." (or jsonschema:"description=..." or
 // jsonschema_description:"...") becomes the description, and the go-playground
@@ -122,11 +126,113 @@ type outputProcessor interface {
 //	    Schema: SchemaFor[Recipe](),
 //	})
 func SchemaFor[T any]() schema.Schema {
-	return schema.NewSimpleJSONSchema(reflectJSONSchema(reflect.TypeFor[T]()))
+	return sfSchemaOf(reflect.TypeFor[T](), false)
 }
+
+// sfSchemaOf builds SchemaFor's schema for t. object states that the value is
+// a JSON object (a tool input): a root that is any JSON value (a struct with
+// its own UnmarshalJSON) is then described as {"type":"object"}, as a tool's
+// input schema must be.
+func sfSchemaOf(t reflect.Type, object bool) *sfSchema {
+	wire, check := reflectJSONSchema(t, false), reflectJSONSchema(t, true)
+	if object && len(wire) == 0 {
+		wire, check = map[string]interface{}{"type": "object"}, map[string]interface{}{"type": "object"}
+	}
+	return &sfSchema{typ: t, validator: &sfValidator{wire: wire, check: schema.NewJSONSchema(check)}}
+}
+
+// sfSchema is SchemaFor's schema: the closed JSON Schema is what the model is
+// sent, the open one (no additionalProperties: false) is what validates a
+// reply, as TS zodSchema sends the closed schema and validates with zod, which
+// strips unknown keys.
+type sfSchema struct {
+	typ       reflect.Type
+	validator *sfValidator
+}
+
+// Validator returns the validator; nil for a nil or zero sfSchema.
+func (s *sfSchema) Validator() schema.Validator {
+	if s == nil || s.validator == nil {
+		return nil
+	}
+	return s.validator
+}
+
+// sfStripUnknown returns v without the keys the schema of a SchemaFor type does
+// not declare, as zod's object parse returns it. A reply is decoded into T by
+// encoding/json, which matches a key to a field ignoring case: an undeclared
+// key ("NAME") would otherwise overwrite the declared one. A schema from
+// anywhere else (and a nil one) leaves v as it is.
+func sfStripUnknown(s schema.Schema, v interface{}) interface{} {
+	if ss, ok := s.(*sfSchema); ok && ss != nil && ss.typ != nil {
+		return sfStrip(v, ss.typ)
+	}
+	return v
+}
+
+// sfStrip copies v, a decoded JSON value, without the object keys the Go type
+// t has no JSON field of that exact name for. It follows the value, not the
+// type, so a recursive type ends where the value does.
+func sfStrip(v interface{}, t reflect.Type) interface{} {
+	t = sfDeref(t)
+	if t == nil || t.Kind() == reflect.Pointer || t == sfTimeType || t == sfJSONNumberType || sfAnyJSON(t) || sfText(t) {
+		return v
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		obj, ok := v.(map[string]interface{})
+		if !ok {
+			return v
+		}
+		fields := map[string]reflect.Type{}
+		for _, f := range sfFields(t) {
+			fields[f.name] = f.typ
+		}
+		out := make(map[string]interface{}, len(obj))
+		for k, x := range obj {
+			if ft, known := fields[k]; known {
+				out[k] = sfStrip(x, ft)
+			}
+		}
+		return out
+	case reflect.Slice, reflect.Array:
+		arr, ok := v.([]interface{})
+		if !ok {
+			return v
+		}
+		out := make([]interface{}, len(arr))
+		for i, x := range arr {
+			out[i] = sfStrip(x, t.Elem())
+		}
+		return out
+	case reflect.Map:
+		obj, ok := v.(map[string]interface{})
+		if !ok {
+			return v
+		}
+		out := make(map[string]interface{}, len(obj))
+		for k, x := range obj {
+			out[k] = sfStrip(x, t.Elem())
+		}
+		return out
+	}
+	return v
+}
+
+type sfValidator struct {
+	wire  map[string]interface{}
+	check *schema.JSONSchemaValidator
+}
+
+// Validate checks data against the schema without the closing.
+func (v *sfValidator) Validate(data interface{}) error { return v.check.Validate(data) }
+
+// JSONSchema returns the closed schema the model is sent.
+func (v *sfValidator) JSONSchema() map[string]interface{} { return v.wire }
 
 var (
 	sfTimeType       = reflect.TypeFor[time.Time]()
+	sfJSONNumberType = reflect.TypeFor[json.Number]()
 	sfRawMessageType = reflect.TypeFor[json.RawMessage]()
 	sfJSONMarshaler  = reflect.TypeFor[json.Marshaler]()
 	sfJSONUnmarshal  = reflect.TypeFor[json.Unmarshaler]()
@@ -139,9 +245,14 @@ func sfImplements(t, iface reflect.Type) bool {
 	return t.Implements(iface) || reflect.PointerTo(t).Implements(iface)
 }
 
-// sfDeref removes every pointer level from t.
+// sfDeref removes every pointer level from t. A pointer type that points to
+// itself (type P *P) is returned still a pointer after a bounded number of
+// levels; callers treat that as a type JSON cannot carry.
 func sfDeref(t reflect.Type) reflect.Type {
-	for t != nil && t.Kind() == reflect.Pointer {
+	for i := 0; t != nil && t.Kind() == reflect.Pointer; i++ {
+		if i >= 64 {
+			return t
+		}
 		t = t.Elem()
 	}
 	return t
@@ -159,12 +270,13 @@ func sfText(t reflect.Type) bool {
 }
 
 // reflectJSONSchema generates a JSON Schema map from a reflect.Type.
-func reflectJSONSchema(t reflect.Type) map[string]interface{} {
+// open leaves out the additionalProperties: false of struct objects.
+func reflectJSONSchema(t reflect.Type, open bool) map[string]interface{} {
 	t = sfDeref(t)
-	if t == nil || t.Kind() == reflect.Interface {
+	if t == nil || t.Kind() == reflect.Interface || t.Kind() == reflect.Pointer {
 		return map[string]interface{}{"type": "object"}
 	}
-	b := &sfBuilder{defNames: map[reflect.Type]string{}}
+	b := &sfBuilder{defNames: map[reflect.Type]string{}, open: open}
 	b.recursive = sfFindRecursive(t)
 	out := b.typeSchema(t, sfTags{}, true)
 	if out == nil {
@@ -177,6 +289,7 @@ func reflectJSONSchema(t reflect.Type) map[string]interface{} {
 }
 
 type sfBuilder struct {
+	open      bool
 	recursive map[reflect.Type]bool
 	defNames  map[reflect.Type]string
 	defs      map[string]interface{}
@@ -479,14 +592,21 @@ func (t sfTags) sizeBounds() (lo, hi *int64) {
 		}
 	}
 	if l != nil && *l > 0 {
-		v := int64(math.Ceil(*l))
+		v := sfClampInt(math.Ceil(*l))
 		lo = &v
 	}
 	if h != nil && *h >= 0 {
-		v := int64(math.Floor(*h))
+		v := sfClampInt(math.Floor(*h))
 		hi = &v
 	}
 	return lo, hi
+}
+
+// sfClampInt converts a whole-valued rule parameter to int64 within the
+// double-exact range (a conversion beyond int64 is implementation-defined).
+func sfClampInt(f float64) int64 {
+	const limit = 1 << 53
+	return int64(math.Max(-limit, math.Min(limit, f)))
 }
 
 func (t sfTags) applySize(s map[string]interface{}, minKey, maxKey string) {
@@ -566,7 +686,9 @@ func (t sfTags) applyNumber(s map[string]interface{}, kind reflect.Kind) {
 	t.applyEnum(s, true)
 }
 
-// sfFindRecursive returns the struct types that occur inside themselves.
+// sfFindRecursive returns the types that occur inside themselves: structs and
+// named slice, array and map types (type Tree []Tree, type Doc map[string]Doc).
+// Only a named type can contain itself, so a cycle always passes one.
 func sfFindRecursive(root reflect.Type) map[reflect.Type]bool {
 	rec := map[reflect.Type]bool{}
 	onStack := map[reflect.Type]bool{}
@@ -574,30 +696,38 @@ func sfFindRecursive(root reflect.Type) map[reflect.Type]bool {
 	var walk func(t reflect.Type)
 	walk = func(t reflect.Type) {
 		t = sfDeref(t)
-		switch t.Kind() {
-		case reflect.Slice, reflect.Array, reflect.Map:
-			walk(t.Elem())
+		if t == nil {
 			return
-		case reflect.Struct:
+		}
+		switch t.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Map, reflect.Struct:
 		default:
 			return
 		}
-		if t == sfTimeType || sfAnyJSON(t) || sfText(t) {
+		if t == sfTimeType || t == sfJSONNumberType || sfAnyJSON(t) || sfText(t) {
 			return
 		}
-		if onStack[t] {
-			rec[t] = true
+		if t.Name() != "" {
+			if onStack[t] {
+				rec[t] = true
+				return
+			}
+			if done[t] {
+				return
+			}
+			onStack[t] = true
+			defer func() {
+				onStack[t] = false
+				done[t] = true
+			}()
+		}
+		if t.Kind() == reflect.Struct {
+			for _, f := range sfFields(t) {
+				walk(f.typ)
+			}
 			return
 		}
-		if done[t] {
-			return
-		}
-		onStack[t] = true
-		for _, f := range sfFields(t) {
-			walk(f.typ)
-		}
-		onStack[t] = false
-		done[t] = true
+		walk(t.Elem())
 	}
 	walk(root)
 	return rec
@@ -621,8 +751,11 @@ func (b *sfBuilder) objectSchema(t reflect.Type) map[string]interface{} {
 	if len(required) > 0 {
 		out["required"] = required
 	}
-	// TS addAdditionalPropertiesToJsonSchema closes every object schema.
-	out["additionalProperties"] = false
+	// TS addAdditionalPropertiesToJsonSchema closes every object schema it
+	// sends; zod's parse (the open schema) strips unknown keys.
+	if !b.open {
+		out["additionalProperties"] = false
+	}
 	return out
 }
 
@@ -671,7 +804,11 @@ func sfNullable(s map[string]interface{}) map[string]interface{} {
 // the schema nullable unless root.
 func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[string]interface{} {
 	if t.Kind() == reflect.Pointer {
-		inner := b.typeSchema(sfDeref(t), tags, root)
+		target := sfDeref(t)
+		if target.Kind() == reflect.Pointer {
+			return nil // a pointer type that points to itself
+		}
+		inner := b.typeSchema(target, tags, root)
 		if inner == nil || root {
 			return inner
 		}
@@ -683,11 +820,29 @@ func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[strin
 		s["type"] = "string"
 		s["format"] = "date-time"
 		return s
+	case t == sfJSONNumberType:
+		// encoding/json writes a json.Number as a JSON number.
+		s["type"] = "number"
+		tags.applyNumber(s, reflect.Float64)
+		return s
 	case sfAnyJSON(t):
 		return s // any JSON value
 	case sfText(t):
+		// A text-marshaled enum type (type Level int with MarshalText) is
+		// still a string the validate rules describe.
 		s["type"] = "string"
+		lo, hi := tags.sizeBounds()
+		if lo != nil {
+			s["minLength"] = *lo
+		}
+		if hi != nil {
+			s["maxLength"] = *hi
+		}
+		tags.applyEnum(s, false)
 		return s
+	}
+	if b.recursive[t] && !root {
+		return map[string]interface{}{"$ref": "#/definitions/" + b.defName(t)}
 	}
 	switch t.Kind() {
 	case reflect.Bool:
@@ -731,8 +886,7 @@ func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[strin
 		s["type"] = "object"
 		keyPattern, keyOK := sfMapKey(t.Key())
 		if !keyOK {
-			s["additionalProperties"] = true
-			return s
+			return nil // encoding/json cannot write or read this map
 		}
 		if keyPattern != "" {
 			s["propertyNames"] = map[string]interface{}{"type": "string", "pattern": keyPattern}
@@ -748,9 +902,6 @@ func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[strin
 		}
 		tags.applySize(s, "minProperties", "maxProperties")
 	case reflect.Struct:
-		if b.recursive[t] && !root {
-			return map[string]interface{}{"$ref": "#/definitions/" + b.defName(t)}
-		}
 		return b.objectSchema(t)
 	case reflect.Interface:
 		return s // any JSON value
@@ -772,7 +923,9 @@ func (b *sfBuilder) defName(t reflect.Type) string {
 		b.defs = map[string]interface{}{}
 	}
 	b.defs[name] = map[string]interface{}{} // reserve the name
-	b.defs[name] = b.objectSchema(t)
+	if body := b.typeSchema(t, sfTags{}, true); body != nil {
+		b.defs[name] = body
+	}
 	return name
 }
 
@@ -1002,7 +1155,7 @@ func (o *objectOutput[T]) ParseCompleteOutput(ctx context.Context, options Parse
 		}
 	}
 
-	typedResult, err := outputValueAs[T](result)
+	typedResult, err := outputValueAs[T](sfStripUnknown(o.schema, result))
 	if err != nil {
 		return zero, &NoObjectGeneratedError{
 			Message:      "No object generated: response did not match schema.",
@@ -1319,7 +1472,7 @@ func (o *arrayOutput[ELEMENT]) ParseCompleteOutput(ctx context.Context, options 
 		}
 
 		// Convert to typed element
-		typedElem, err := outputValueAs[ELEMENT](elem)
+		typedElem, err := outputValueAs[ELEMENT](sfStripUnknown(o.elementSchema, elem))
 		if err != nil {
 			return nil, &NoObjectGeneratedError{
 				Message:      "No object generated: could not convert element",
