@@ -730,6 +730,13 @@ func optPerplexity(b string) provider.Provider {
 }
 func optXAIResponses(b string) provider.Provider { return optXAI(b) }
 
+func optReplyCartesia(r *http.Request, _ []byte) (int, string, string) {
+	if strings.Contains(r.URL.Path, "token") {
+		return 200, "application/json", `{"token":"w8-token"}`
+	}
+	return 0, "", ""
+}
+
 func optReplyGladia(r *http.Request, _ []byte) (int, string, string) {
 	if strings.HasSuffix(r.URL.Path, "/upload") {
 		return 200, "application/json", `{"audio_url":"https://example.invalid/audio"}`
@@ -888,6 +895,29 @@ func optCases() []optCase {
 		{Type: (*bedrock.RerankingOptions)(nil), Key: "bedrock", Sink: optBedrockRerank},
 		{Type: (*bytedance.ProviderOptions)(nil), Key: "bytedance", Sink: optKind("video", "dreamina-seedance-2-0-260128", optByteDance),
 			Alt: []optSink{optKind("video", "dreamina-seedance-2-0-260128", optByteDance, optVideoImage)}},
+		// streaming transcription and speech: options travel in the websocket handshake
+		{Type: (*cartesia.StreamingOptions)(nil), Key: "cartesia", Sink: optKind("transcribestream", "ink-2", optCartesia), Reply: optReplyCartesia,
+			// the default is true: false is what reaches the wire
+			Set: map[string]interface{}{"TurnDetection": optPtr(false)},
+			Wrap: func(in interface{}) interface{} {
+				return &cartesia.TranscriptionModelOptions{Streaming: in.(*cartesia.StreamingOptions)}
+			}},
+		{Type: (*deepgram.StreamingOptions)(nil), Key: "deepgram", Sink: optKind("transcribestream", "nova-3", optDeepgram),
+			Wrap: func(in interface{}) interface{} {
+				return &deepgram.TranscriptionModelOptions{Streaming: in.(*deepgram.StreamingOptions)}
+			}},
+		{Type: (*elevenlabs.StreamingOptions)(nil), Key: "elevenlabs", Sink: optKind("transcribestream", "scribe_v2_realtime", optEleven),
+			Wrap: func(in interface{}) interface{} {
+				return &elevenlabs.TranscriptionModelOptions{Streaming: in.(*elevenlabs.StreamingOptions)}
+			}},
+		{Type: (*xai.XAIStreamingTranscriptionOptions)(nil), Key: "xai", Sink: optKind("transcribestream", "grok-stt", optXAI),
+			Wrap: func(in interface{}) interface{} {
+				return &xai.XAITranscriptionProviderOptions{Streaming: in.(*xai.XAIStreamingTranscriptionOptions)}
+			}},
+		{Type: (*elevenlabs.StreamingSpeechOptions)(nil), Key: "elevenlabs", Sink: optKind("speechstream", "eleven_multilingual_v2", optEleven),
+			Wrap: func(in interface{}) interface{} {
+				return &elevenlabs.SpeechModelOptions{Streaming: in.(*elevenlabs.StreamingSpeechOptions)}
+			}},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
@@ -1030,6 +1060,62 @@ func optKind(kind, model string, np optNewProvider, mods ...func(call interface{
 				}
 				_, err := m.DoGenerate(ctx, call)
 				return err
+			})
+		case "speechstream":
+			m, err := p.SpeechModel(model)
+			fatal(err)
+			st, ok := m.(provider.SpeechStreamer)
+			if !ok {
+				t.Fatalf("speech model %T has no DoStreamSpeech", m)
+			}
+			return rec.run(func() error {
+				res, err := st.DoStreamSpeech(ctx, &provider.SpeechStreamOptions{
+					Text:            &optTextStream{parts: []string{"w8 text"}},
+					Voice:           "w8voice",
+					ProviderOptions: po,
+				})
+				if err != nil {
+					return err
+				}
+				defer func() { _ = res.Stream.Close() }()
+				for {
+					if _, err := res.Stream.Next(); err != nil {
+						if err == io.EOF {
+							return res.Stream.Err()
+						}
+						return err
+					}
+				}
+			})
+		case "transcribestream":
+			// the streaming options go in the websocket handshake URL, which the
+			// recording server records and refuses
+			m, err := p.TranscriptionModel(model)
+			fatal(err)
+			st, ok := m.(provider.TranscriptionStreamer)
+			if !ok {
+				t.Fatalf("transcription model %T has no DoStream", m)
+			}
+			return rec.run(func() error {
+				rate := 16000
+				call := &provider.TranscriptionStreamOptions{
+					Audio:            &optAudioStream{chunks: [][]byte{[]byte("w8-audio")}},
+					InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate},
+					ProviderOptions:  po,
+				}
+				res, err := st.DoStream(ctx, call)
+				if err != nil {
+					return err
+				}
+				defer func() { _ = res.Stream.Close() }()
+				for {
+					if _, err := res.Stream.Next(); err != nil {
+						if err == io.EOF {
+							return res.Stream.Err()
+						}
+						return err
+					}
+				}
 			})
 		case "transcribe":
 			m, err := p.TranscriptionModel(model)
@@ -1247,6 +1333,38 @@ func TestOptionStructsNestedTypedNil(t *testing.T) {
 		})
 	}
 }
+
+// optAudioStream is a finite provider.AudioStream.
+type optAudioStream struct {
+	chunks [][]byte
+}
+
+func (s *optAudioStream) Next(context.Context) ([]byte, error) {
+	if len(s.chunks) == 0 {
+		return nil, io.EOF
+	}
+	c := s.chunks[0]
+	s.chunks = s.chunks[1:]
+	return c, nil
+}
+
+func (s *optAudioStream) Cancel(error) {}
+
+// optTextStream is a finite provider.SpeechTextStream.
+type optTextStream struct {
+	parts []string
+}
+
+func (s *optTextStream) Next(context.Context) (*provider.SpeechStreamTextPart, error) {
+	if len(s.parts) == 0 {
+		return nil, io.EOF
+	}
+	p := s.parts[0]
+	s.parts = s.parts[1:]
+	return &provider.SpeechStreamTextPart{Text: p}, nil
+}
+
+func (s *optTextStream) Cancel(error) {}
 
 // optVideoImage gives a video call an input image (image-to-video).
 func optVideoImage(call interface{}) {
