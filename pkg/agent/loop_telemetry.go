@@ -468,6 +468,7 @@ func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *
 	var allToolCalls []types.ToolCall
 	var allToolResults []types.ToolResult
 	var allFiles []types.GeneratedFileContent
+	var allSources []types.SourceContent
 	// TS onEndEvent.content: every step's content in order (71410a4755).
 	allContent := make([]types.ContentPart, 0)
 	for _, step := range result.Steps {
@@ -475,6 +476,7 @@ func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *
 		allToolCalls = append(allToolCalls, step.ToolCalls...)
 		allToolResults = append(allToolResults, step.ToolResults...)
 		allFiles = append(allFiles, step.Files...)
+		allSources = append(allSources, step.Sources...)
 	}
 	// TS onEndEvent: model and runtimeContext are the last step's, and
 	// toolsContext is the call's latest (a prepareStep override included).
@@ -501,7 +503,9 @@ func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *
 		ReasoningParts: last.Reasoning,
 		ReasoningFiles: loopReasoningFiles(last.Content),
 		// TS onEndEvent.files spans every step.
-		Files:            allFiles,
+		Files: allFiles,
+		// TS onEndEvent.sources spans every step.
+		Sources:          allSources,
 		ProviderMetadata: last.ProviderMetadata,
 		Settings:         root.settings,
 		RuntimeContext:   telemetryRuntimeContextFor(root.settings, runtimeContext, sensitiveRuntimeContext),

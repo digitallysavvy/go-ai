@@ -151,6 +151,17 @@ func reasoningFilesOf(content []types.ContentPart) []types.ReasoningFileContent 
 	return out
 }
 
+// allStepsSources is TS `steps.flatMap(step => step.sources)`: the sources of
+// every step in order, for TelemetryFinishEvent.Sources (TS
+// GenerateTextEndEvent.sources).
+func allStepsSources(steps []types.StepResult) []types.SourceContent {
+	var out []types.SourceContent
+	for _, s := range steps {
+		out = append(out, s.Sources...)
+	}
+	return out
+}
+
 // allStepsContent is TS `steps.flatMap(step => step.content)`: the content of
 // every step in order, for TelemetryFinishEvent.Content (TS 71410a4755). The
 // result is never nil, so the telemetry integration always formats the root

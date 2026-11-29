@@ -3621,6 +3621,8 @@ func workflowRootEndEvent(callID string, settings *ai.TelemetrySettings, runtime
 		e.ToolCalls = append(e.ToolCalls, step.ToolCalls...)
 		e.ToolResults = append(e.ToolResults, step.ToolResults...)
 		e.Files = append(e.Files, step.Files...)
+		// TS withFinalStepFields `sources: collect('sources')`.
+		e.Sources = append(e.Sources, step.Sources...)
 	}
 	return e
 }
