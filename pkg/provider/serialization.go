@@ -575,7 +575,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 	if !ok {
 		return nil, false
 	}
-	if isSensitiveConfigField(fieldName) || isSensitiveValueName(fieldName, value, false) {
+	if isSensitiveConfigField(fieldName) || isSensitiveValueName(fieldName, value, notHeaders) {
 		return nil, false
 	}
 	if (value.Kind() == reflect.Map || value.Kind() == reflect.Slice) && value.IsNil() {
@@ -618,6 +618,12 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 			}
 			item, ok := s.sanitize(elem, fieldName, false) // elements keep the list's name (headers, urls)
 			if !ok {
+				if isStringConfigValue(elem) {
+					// A flagged string (a credential, a header line) is left
+					// out on its own: the other elements keep their order and
+					// nothing else is lost.
+					continue
+				}
 				return nil, false
 			}
 			items = append(items, item)
@@ -634,7 +640,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		// A map of strings (headers, query parameters, http.Header) is
 		// checked with the header-name rules, and so is any map called
 		// headers, query or params.
-		headerLike := isHeaderLikeMap(value.Type(), fieldName)
+		headerLike := headerKindOfMap(value.Type(), fieldName)
 		out := make(map[string]interface{}, value.Len())
 		iter := value.MapRange()
 		for iter.Next() {
@@ -654,7 +660,10 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 			}
 			item, ok := s.sanitize(iter.Value(), key, false)
 			if !ok {
-				if topLevel {
+				if topLevel || isStringConfigValue(iter.Value()) {
+					// A flagged string member is left out on its own; a
+					// member that is not plain data (a function, a cycle)
+					// still drops a nested map.
 					continue
 				}
 				return nil, false
@@ -694,7 +703,7 @@ func (s *configSanitizer) sanitizeStruct(value reflect.Value, fieldName string, 
 		defer func() { s.depth-- }()
 	}
 	out := make(map[string]interface{}, value.NumField())
-	if !s.collectStructFields(value, out, isHeaderLikeName(fieldName), topLevel) && !topLevel {
+	if !s.collectStructFields(value, out, headerKindOfName(fieldName), topLevel) && !topLevel {
 		return nil, false
 	}
 	return out, true
@@ -704,7 +713,7 @@ func (s *configSanitizer) sanitizeStruct(value reflect.Value, fieldName string, 
 // structs are flattened as encoding/json does, a field of the outer struct
 // winning over one of the embedded struct. It reports false when the struct
 // holds a function or channel.
-func (s *configSanitizer) collectStructFields(value reflect.Value, out map[string]interface{}, headerLike, topLevel bool) bool {
+func (s *configSanitizer) collectStructFields(value reflect.Value, out map[string]interface{}, headerLike headerKind, topLevel bool) bool {
 	clean := true
 	valueType := value.Type()
 	var embedded []int
@@ -891,23 +900,52 @@ func (s *configSanitizer) leave(v reflect.Value) {
 	}
 }
 
-// isHeaderLikeMap reports whether the keys of a map are header or query
-// parameter names: a map of strings (or of string lists, like http.Header) or
-// a field called headers, query or params.
-func isHeaderLikeMap(t reflect.Type, fieldName string) bool {
+// headerKind says how much of a container's keys are header or query parameter
+// names. A container called headers, query or params (declaredHeaders) treats
+// any name ending in "key" as a credential; a plain map of strings (stringMap:
+// labels, tags, metadata, http.Header) only a name that says so (api-key,
+// subscription-key), so that ordinary entries such as "sortkey" survive.
+type headerKind uint8
+
+const (
+	notHeaders headerKind = iota
+	stringMap
+	declaredHeaders
+)
+
+func headerKindOfName(fieldName string) headerKind {
+	if isHeaderLikeName(fieldName) {
+		return declaredHeaders
+	}
+	return notHeaders
+}
+
+// headerKindOfMap classifies the keys of a map: a field called headers, query
+// or params, or a map of strings (or of string lists, like http.Header).
+func headerKindOfMap(t reflect.Type, fieldName string) headerKind {
+	if isHeaderLikeName(fieldName) {
+		return declaredHeaders
+	}
 	elem := t.Elem()
 	for elem.Kind() == reflect.Pointer {
 		elem = elem.Elem()
 	}
 	switch elem.Kind() {
 	case reflect.String:
-		return true
+		return stringMap
 	case reflect.Slice, reflect.Array:
 		if elem.Elem().Kind() == reflect.String {
-			return true
+			return stringMap
 		}
 	}
-	return isHeaderLikeName(fieldName)
+	return notHeaders
+}
+
+// isStringConfigValue reports whether v holds a string (behind pointers and
+// interfaces).
+func isStringConfigValue(v reflect.Value) bool {
+	d, ok := derefConfigValue(v)
+	return ok && d.Kind() == reflect.String
 }
 
 // isNilValue reports whether v is an invalid value or holds nothing: a nil
@@ -1007,7 +1045,7 @@ func compactConfigName(name string) string {
 // clientSecret, private_key, credentials, Ocp-Apim-Subscription-Key). It
 // applies to values that can hold one (strings, lists, maps, structs); a bool
 // or a number named like a key (NoAPIKey, budget_tokens) is a setting.
-func isSensitiveValueName(name string, v reflect.Value, headerLike bool) bool {
+func isSensitiveValueName(name string, v reflect.Value, headerLike headerKind) bool {
 	v, ok := derefConfigValue(v)
 	if !ok {
 		if v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) && !v.IsNil() {
@@ -1024,7 +1062,7 @@ func isSensitiveValueName(name string, v reflect.Value, headerLike bool) bool {
 	if isSensitiveGenericName(c) {
 		return true
 	}
-	return headerLike && isSensitiveHeaderLikeName(c)
+	return headerLike != notHeaders && isSensitiveHeaderLikeName(c, headerLike == declaredHeaders)
 }
 
 // isSensitiveGenericName reports whether a compacted name is a credential
@@ -1055,31 +1093,101 @@ func isSensitiveGenericName(c string) bool {
 			}
 		}
 	}
-	return strings.HasPrefix(c, "auth") && !strings.HasPrefix(c, "author") &&
-		!strings.HasSuffix(c, "authmethod") && !strings.HasSuffix(c, "authtype") && !strings.HasSuffix(c, "authscheme")
+	return strings.HasPrefix(c, "auth") && hasAuthCredentialWord(c)
+}
+
+// authNeutralWords are names that start with "auth" but hold a setting, not a
+// credential (author, authMode, authUrl).
+var authNeutralWords = []string{"author", "authmethod", "authtype", "authscheme", "authmode", "authurl", "authuri",
+	"authendpoint", "authhost", "authdomain", "authprovider", "authenabled", "authrequired", "authflow",
+	"authstrategy", "authrealm", "authserver", "authregion", "authlevel", "authversion"}
+
+// hasAuthCredentialWord reports whether a compacted name mentions auth in a
+// credential sense: it does after the neutral words are taken out
+// ("authorization" always does, "author" and "authMode" do not).
+func hasAuthCredentialWord(c string) bool {
+	if strings.Contains(c, "authorization") {
+		return true
+	}
+	for _, w := range authNeutralWords {
+		c = strings.ReplaceAll(c, w, "")
+	}
+	return strings.Contains(c, "auth")
+}
+
+// keyQualifiers are the words that make a name ending in "key" a credential
+// (apiKey, subscriptionKey, x-functions-key); sortKey, monKey and cacheKey are
+// not.
+var keyQualifiers = []string{"api", "access", "secret", "private", "subscription", "license", "licence", "signing", "master",
+	"shared", "client", "account", "service", "app", "auth", "encryption", "session", "user", "function", "host", "admin", "root", "bearer"}
+
+func isCredentialKeyName(c string) bool {
+	if !strings.HasSuffix(c, "key") {
+		return false
+	}
+	if c == "key" {
+		return true
+	}
+	for _, q := range keyQualifiers {
+		if strings.Contains(c, q) {
+			return true
+		}
+	}
+	return false
 }
 
 // isSensitiveHeaderLikeName adds the rules for headers and query parameters:
 // a name ending in "key" (Ocp-Apim-Subscription-Key, x-functions-key, key), a
 // signature (sig, X-Signature) or any auth header (X-Authorization, X-Auth).
-func isSensitiveHeaderLikeName(c string) bool {
+//
+// strict is set for a container that is itself called headers, query or params:
+// there any name ending in "key" counts. Elsewhere (query strings, a map of
+// strings, JSON text) the name must say what kind of key it is.
+func isSensitiveHeaderLikeName(c string, strict bool) bool {
 	if c == "" || strings.HasSuffix(c, "idempotencykey") {
 		return false
 	}
-	return strings.HasSuffix(c, "key") || strings.HasSuffix(c, "sig") || strings.Contains(c, "signature") ||
-		(strings.Contains(c, "auth") && !strings.HasSuffix(c, "authmethod"))
+	if strings.HasSuffix(c, "key") && (strict || isCredentialKeyName(c)) {
+		return true
+	}
+	return strings.HasSuffix(c, "sig") || strings.Contains(c, "signature") || hasAuthCredentialWord(c)
 }
 
 // isCredentialValue reports whether a string value is itself an Authorization
-// credential ("Bearer ...", "Basic ..."), whatever its key is called.
+// credential, whatever its key is called: a scheme followed by exactly one
+// plausible token ("Bearer eyJ...", "Basic dXNlcjpwYXNz"), or the parameter list
+// of a Digest or AWS4 credential. Prose that starts with a scheme word ("Basic
+// plan", "Digest weekly", "Bearer of good news") is not one.
 func isCredentialValue(s string) bool {
-	t := strings.ToLower(strings.TrimSpace(s))
-	for _, scheme := range []string{"bearer ", "basic ", "digest ", "negotiate ", "ntlm ", "aws4-hmac-sha256 "} {
-		if strings.HasPrefix(t, scheme) {
-			return true
+	t := strings.TrimSpace(s)
+	lower := strings.ToLower(t)
+	for _, scheme := range []string{"bearer", "basic", "digest", "negotiate", "ntlm", "aws4-hmac-sha256"} {
+		if !strings.HasPrefix(lower, scheme) || len(t) == len(scheme) || (t[len(scheme)] != ' ' && t[len(scheme)] != '\t') {
+			continue
 		}
+		rest := strings.TrimSpace(t[len(scheme):])
+		switch scheme {
+		case "digest":
+			r := strings.ToLower(rest)
+			return strings.Contains(r, "response=") || strings.Contains(r, "username=")
+		case "aws4-hmac-sha256":
+			r := strings.ToLower(rest)
+			return strings.Contains(r, "credential=") || strings.Contains(r, "signature=")
+		}
+		return plausibleCredentialToken(rest)
 	}
 	return false
+}
+
+var (
+	credentialTokenCharset = regexp.MustCompile(`^[A-Za-z0-9._~+/=%:-]+$`)
+	plainWordPattern       = regexp.MustCompile(`^(?:[A-Za-z][a-z]*|[A-Z]+)$`)
+)
+
+// plausibleCredentialToken reports whether s looks like a token: one word of
+// at least six token characters that is not a plain word ("plan", "optional").
+func plausibleCredentialToken(s string) bool {
+	return len(s) >= 6 && credentialTokenCharset.MatchString(s) && !plainWordPattern.MatchString(s)
 }
 
 // credentialValuePatterns match secrets that are recognizable by their shape:
@@ -1140,7 +1248,7 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 			}
 		}
 	}
-	if hasCredentialAssignment(text, isAssignmentListName(fieldName)) || schemeLessUserInfoPattern.MatchString(text) {
+	if hasCredentialAssignment(text, isAssignmentListName(fieldName)) || isSchemeLessUserInfo(text) {
 		return nil, false
 	}
 	return text, true
@@ -1149,11 +1257,41 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 // schemeLessUserInfoPattern matches "user:password@host" without a scheme (a
 // proxy or database address); an address without a colon in the user part
 // (an e-mail address) does not match.
-var schemeLessUserInfoPattern = regexp.MustCompile(`^[^\s:/@]+:[^\s/@]+@[^\s@]+$`)
+var schemeLessUserInfoPattern = regexp.MustCompile(`^[^\s:/@]+:([^\s/@]+)@[^\s@]+$`)
+
+// isSchemeLessUserInfo reports whether text is user:password@host with a
+// password of at least three characters; "10:30@home" and "a:b@c" are labels.
+func isSchemeLessUserInfo(text string) bool {
+	m := schemeLessUserInfoPattern.FindStringSubmatch(text)
+	return m != nil && len(m[1]) >= 3
+}
 
 // credentialAssignmentPattern matches one "Name: value" header line or
 // NAME=value environment / query assignment.
-var credentialAssignmentPattern = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9_.\-]{0,63})\s*[:=]\s*\S`)
+var credentialAssignmentPattern = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9_.\-]{0,63})\s*[:=]\s*(\S.*)$`)
+
+// neutralAssignmentValues are values that say a credential is not set; a line
+// such as "auth: none" is a setting.
+var neutralAssignmentValues = map[string]bool{"none": true, "null": true, "nil": true, "false": true, "true": true, "off": true,
+	"disabled": true, "enabled": true, "optional": true, "required": true, "n/a": true, "unset": true, "empty": true, "-": true}
+
+// isCredentialAssignmentValue reports whether the value of a credential-named
+// header line or assignment holds a credential: one token, a quoted string, or
+// an Authorization scheme with its token. Prose ("at least 8 characters") and
+// a neutral word ("none") do not.
+func isCredentialAssignmentValue(v string) bool {
+	v = strings.TrimSpace(v)
+	if neutralAssignmentValues[strings.ToLower(strings.Trim(v, `"'.,`))] {
+		return false
+	}
+	if strings.HasPrefix(v, `"`) || strings.HasPrefix(v, "'") {
+		return true
+	}
+	if !strings.ContainsAny(v, " \t") {
+		return true
+	}
+	return isCredentialValue(v)
+}
 
 // isCredentialLabel reports whether a header, variable or parameter name
 // names a credential (X-Api-Key, MY_TOKEN, password, sig). A bare "key" counts
@@ -1194,7 +1332,7 @@ func hasCredentialAssignment(text string, bareKey bool) bool {
 	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
 		return r == '\n' || r == '\r' || r == ';' || r == '&' || r == ','
 	}) {
-		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) && isCredentialAssignmentValue(m[2]) {
 			return true
 		}
 	}
@@ -1212,24 +1350,58 @@ func configKeyIsSafe(key string) bool {
 // is a credential: {"name": "X-Api-Key", "value": "..."} (a list of header,
 // environment or tag entries).
 func dropCredentialPairValues(out map[string]interface{}) {
-	credential := false
+	credential, bare := false, false
 	for k, v := range out {
 		switch compactConfigName(k) {
 		case "name", "key", "header", "headername", "param", "paramname", "variable", "env", "envname", "field":
-			if str, ok := v.(string); ok && isCredentialLabel(str, true) {
+			str, ok := v.(string)
+			if !ok {
+				continue
+			}
+			if compactConfigName(str) == "key" {
+				bare = true
+			} else if isCredentialLabel(str, false) {
 				credential = true
 			}
 		}
 	}
-	if !credential {
+	if !credential && !bare {
 		return
 	}
-	for k := range out {
+	for k, v := range out {
 		switch compactConfigName(k) {
 		case "value", "val", "values", "headervalue", "paramvalue", "envvalue", "variablevalue":
-			delete(out, k)
+			if credential && pairValueIsCredential(v) || bare && pairValueLooksLikeToken(v) {
+				delete(out, k)
+			}
 		}
 	}
+}
+
+// pairValueIsCredential: the value of a pair named like a credential. A string
+// follows the assignment rule; any other value is dropped.
+func pairValueIsCredential(v interface{}) bool {
+	if str, ok := v.(string); ok {
+		return isCredentialAssignmentValue(str)
+	}
+	return true
+}
+
+// pairValueLooksLikeToken: the value of a pair named just "key" is dropped when
+// it is a token (one word of eight or more characters, or one with digits or
+// symbols); {name: "key", value: "id"} is a setting.
+func pairValueLooksLikeToken(v interface{}) bool {
+	switch x := v.(type) {
+	case string:
+		return !strings.ContainsAny(x, " \t\r\n") && x != "" && (len(x) >= 8 || !plainWordPattern.MatchString(x))
+	case []interface{}:
+		for _, e := range x {
+			if pairValueLooksLikeToken(e) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // configStringHasSecret reports whether a string is a credential by shape or
@@ -1265,7 +1437,7 @@ func jsonHasSecret(v interface{}, strDepth, depth int) bool {
 			case bool, float64, nil:
 			default:
 				c := compactConfigName(k)
-				if isSensitiveConfigField(k) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c) {
+				if isSensitiveConfigField(k) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c, false) {
 					return true
 				}
 			}
@@ -1313,7 +1485,7 @@ func isCredentialParamName(name string) bool {
 		name = unescaped
 	}
 	c := compactConfigName(name)
-	return isSensitiveConfigField(name) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c)
+	return isSensitiveConfigField(name) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c, false)
 }
 
 // stripQueryCredentials removes the credential parameters of a query string.
