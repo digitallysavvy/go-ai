@@ -40,9 +40,13 @@
 //     JSON name both start with "auth" and differ is judged by its JSON name,
 //     like a map key of that spelling (Auth `json:"authMode"` is kept). A
 //     bool or a number under a credential-looking name (NoAPIKey,
-//     budget_tokens, a numeric field named Secret) is a setting and is kept.
-//  2. A string that as a whole is a known secret shape, from this closed
-//     list (credentialValuePatterns, isCredentialValue): a JWT (eyJ and two
+//     budget_tokens, a numeric field named Password) is a setting and is
+//     kept; the names the field / header rule matches first (APIKey,
+//     AccessToken, AuthToken, SessionToken, any name containing secret,
+//     Authorization, Cookie, X-Api-Key, X-<name>-Key, a hyphenated -token or
+//     -api-key name) drop their value whatever its type.
+//  2. A string that is a known secret shape, from this closed list
+//     (credentialValuePatterns, isCredentialValue): a JWT (eyJ and two
 //     more dot-separated base64url segments); an AWS access key id (AKIA,
 //     ASIA, AGPA, AIDA, AROA, ANPA, ANVA or APKA and 16 upper-case letters or
 //     digits); sk- and 20 or more token characters (OpenAI, Anthropic
@@ -55,10 +59,13 @@
 //     Negotiate / NTLM and one token: a word of six or more token characters
 //     that is not a plain word, and any run of 20 or more letters; Digest with
 //     response= or username=; AWS4-HMAC-SHA256 with Credential= or
-//     Signature=). Keys of other providers (for example gsk_, fw_, vck_, r8_,
-//     xai-, pplx-) are not recognised by shape, because several collide with
-//     model IDs, and are dropped by the field / header / key name rule (class
-//     1), which is where built-in configs hold them.
+//     Signature=). The auth scheme shapes are matched on the whole string;
+//     the JWT and key-prefix shapes and a PEM block are also found inside
+//     longer text (a key prefix must follow a character that is not a letter,
+//     digit, _ or -). Keys of other providers (for example gsk_, fw_, vck_,
+//     r8_, xai-, pplx-) are not recognised by shape, because several collide
+//     with model IDs, and are dropped by the field / header / key name rule
+//     (class 1), which is where built-in configs hold them.
 //  3. User info, or a credential-named query, path or fragment parameter, in
 //     any URL, whole-string or embedded: a scheme URL anywhere in a string, a
 //     URL nested in another or joined to one without a space, a
