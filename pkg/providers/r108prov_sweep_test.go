@@ -310,7 +310,7 @@ func r108provServer(n *int64, bodies *r108provBodies) *httptest.Server {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{}`)
+		_, _ = io.WriteString(w, `{"status":"failed","error":"x"}`)
 	}))
 }
 
