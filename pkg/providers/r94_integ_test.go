@@ -26,14 +26,13 @@ import (
 // review round 94 (cr-r94-carry-to-{provb,provg,prova,provc,tools}) moved
 // every response decode to jsonexact, the way zod matches object keys.
 // Option-typed targets (a type named *Option* / *Setting* / *Config* /
-// *Param*) are user input and are not listed (known difference "Option keys
-// match case-insensitively", S6).
+// *Param*) are user input and are not listed; since round 102 the providers
+// filter their option keys with jsonexact.Filter before such a decode, as zod
+// matches keys exactly (checked by each provider's r102cls* tests, not here).
 var r94integDirectDecodes = map[string]struct {
 	count  int
 	reason string
 }{
-	"anthropic/call_options.go|decodeAnthropicCallOptions":                    {1, "caller option (fallbacks)"},
-	"anthropic/context_management_json.go|*ContextManagement.UnmarshalJSON":   {6, "caller option providerOptions.anthropic.contextManagement"},
 	"anthropic/tools/code_execution_20260120.go|UnmarshalCodeExecutionInput":  {4, "public helper on the SDK's tool-call input"},
 	"anthropic/tools/code_execution_20260120.go|UnmarshalCodeExecutionResult": {9, "public helper on the SDK's tool-result value"},
 	"anthropic/tools/web_fetch_20250910.go|ParseWebFetch20250910Result":       {1, "public helper on the SDK-built tool result"},
@@ -43,13 +42,12 @@ var r94integDirectDecodes = map[string]struct {
 	"anthropic/tools/web_search_20260209.go|ParseWebSearchResults":            {1, "public helper on the SDK-built tool result"},
 	"anthropic/tools/web_search_20260318.go|ParseWebSearch20260318Results":    {1, "public helper on the SDK-built tool result"},
 	"bfl/video_model.go|*VideoModel.DoGenerate":                               {1, "operation reference the SDK built"},
-	"deepgram/speech_model.go|extractSpeechModelOptions":                      {1, "caller option sampleRate"},
-	"gateway/decision_fallback.go|*GatewayModelFallback.UnmarshalJSON":        {1, "caller option (model fallback)"},
+	"deepgram/speech_model.go|extractSpeechModelOptions":                      {1, "caller option sampleRate (keys filtered inline with jsonexact.Filter; the guard counts the direct call)"},
+	"gateway/decision_fallback.go|*GatewayModelFallback.UnmarshalJSON":        {1, "caller option (model fallback; keys filtered inline with jsonexact.Filter, round 102)"},
 	"heygen/video_model.go|*VideoModel.DoGenerate":                            {1, "operation reference the SDK built"},
 	"minimax/video_model.go|*VideoModel.DoGenerate":                           {1, "operation reference the SDK built"},
 	"minimax/video_model.go|*VideoModel.getStatus":                            {1, "operation reference the SDK built"},
 	"mistral/conversation_inputs.go|convertToMistralConversationInputs":       {1, "prompt tool-call input"},
-	"openai/responses/provider_tool_args.go|openAICustomToolConfig":           {1, "caller tool args (custom tool definition, through toolConfig)"},
 	"topaz/video_model.go|*VideoModel.DoGenerate":                             {1, "operation reference the SDK built"},
 	"topaz/video_model.go|*VideoModel.DoStatus":                               {1, "operation reference the SDK built"},
 	"pkg/harness/sandbox/vercel/types.go|*createSandboxRequest.UnmarshalJSON": {1, "request body the SDK built (TemplateName presence; read back by the test sandbox server)"},
