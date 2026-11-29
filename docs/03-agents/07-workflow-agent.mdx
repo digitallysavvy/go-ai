@@ -284,7 +284,7 @@ comment of `pkg/provider/serialization.go`).
 | Rule | Examples |
 |---|---|
 | A value under a credential-named struct field, JSON tag, map key, header name or query parameter name | `APIKey`, `token`, `password`, `clientSecret`, `Authorization`, `X-Api-Key`, `Cookie`, `X-Functions-Key`, `?key=`, `?sig=`. A field whose Go name and JSON name both start with `auth` and differ is judged by its JSON name, like a map key (a field `Auth` tagged `authMode` is kept, as the map key `authMode` is) |
-| A string that as a whole is a known secret shape | a JWT, a provider key prefix (`sk-`, `AKIA`, `ghp_`, `AIza`, ...), a PEM block, an auth scheme plus its token (`Bearer <token>`, `Basic <base64>`; a token is a word of six or more token characters that is not a plain word, or any run of 20 or more letters; Digest with `response=` / `username=`; AWS4 with `Credential=` / `Signature=`) |
+| A string that as a whole is a known secret shape | a JWT, a provider key prefix (`sk-`, `AKIA`, `ghp_`, `AIza`, ...), a PEM block, an auth scheme plus its token (`Bearer <token>`, `Basic <base64>`, Negotiate, NTLM; a token is a word of six or more token characters that is not a plain word, or any run of 20 or more letters; Digest with `response=` / `username=`; AWS4 with `Credential=` / `Signature=`) |
 | User info or a credential query, path or fragment parameter in any URL, whole-string or embedded | `https://user:pass@host` (any length), a URL inside prose or a `User-Agent`, a URL nested in another (`?to=https://u:p@b`) or joined without a space, a scheme-relative reference (`//u:p@host`, `//u@host`), a relative reference (`/v1?key=...`). The user info and the parameter are stripped in place; the string is dropped when such a URL does not parse |
 
 **Best effort** (defense in depth, no guarantee): a header line or `NAME=value`
@@ -306,6 +306,9 @@ accepted: a whole string that is a scheme word plus one token-like word
 pattern (`X-Cache-Key`, `Refresh-Token`) in a header map or as a field name. A flagged
 string element of a list, or string member of a nested map, drops only itself; a
 container that is not plain data (a function, a cycle, too deep) is dropped whole.
+
+A bool or a number under a credential-looking name (`NoAPIKey`, `budget_tokens`, a numeric
+field named `Secret`) is a setting and is kept.
 
 It is not a general secret scanner for free text: a secret under a harmless name with a
 harmless shape travels.
