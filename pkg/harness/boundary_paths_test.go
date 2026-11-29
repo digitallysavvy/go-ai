@@ -23,16 +23,24 @@ package harness
 //	go test ./pkg/harness -run 'TestBoundaryPaths/<cell>' -v
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"iter"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // bhWorkDirs: the second field is whether the work directory is acceptable.
@@ -305,5 +313,249 @@ func TestBoundaryPathsWorkDirStripping(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+// ---- boundary 2 (turn level): every path that hands a tool call, input, result or file path to the consumer ----
+//
+// Enforcing paths (run_prompt.go; the TS sites in run-prompt.ts are in the
+// brackets): the main part loop's StripWorkDir (1082) for runtime tool calls,
+// results and file changes; the streaming tool-input stripper (1065); the
+// parsed arguments of a validated host tool call (1777); a host tool's
+// synchronous result echo (656); a generator host tool's preliminary results
+// (905); the result of a custom tool approved on a continuation (1620); the
+// outcome of a host tool that finished while the turn was suspending
+// (publishSuspendedOutcomes, TS enqueueHostToolOutcome). The oracle for every
+// path is the same: no byte of what the consumer sees (the stream chunks and
+// the steps of the result) contains the session work directory. Callbacks see
+// the raw values on purpose (r47) and are not part of the oracle.
+
+const bhTurnWorkDir = "/work/session-1"
+
+var bhStop = FinishReason{Unified: FinishReasonStop}
+
+func bhConsumerView(t *testing.T, chunks []provider.StreamChunk, res interface{ Steps() []types.StepResult }) string {
+	t.Helper()
+	var sb strings.Builder
+	// A directory cut across two input deltas is invisible per chunk: the
+	// consumer concatenates the deltas of one tool input.
+	inputs := map[string]*strings.Builder{}
+	for _, c := range chunks {
+		if c.Type == provider.ChunkTypeToolInputDelta {
+			if inputs[c.ID] == nil {
+				inputs[c.ID] = &strings.Builder{}
+			}
+			inputs[c.ID].WriteString(c.Text)
+		}
+	}
+	for id, in := range inputs {
+		sb.WriteString("tool-input " + id + ": " + in.String() + "\n")
+	}
+	for _, c := range chunks {
+		b, err := json.Marshal(c)
+		if err != nil {
+			b = []byte(fmt.Sprintf("%+v", c))
+		}
+		sb.Write(b)
+		sb.WriteByte('\n')
+	}
+	for _, st := range res.Steps() {
+		b, err := json.Marshal(st)
+		if err != nil {
+			b = []byte(fmt.Sprintf("%+v", st))
+		}
+		sb.Write(b)
+		sb.WriteByte('\n')
+	}
+	return sb.String()
+}
+
+type bhTurnPath struct {
+	name string
+	// want is a substring the consumer view must contain (the stripped form),
+	// so a path that emits nothing fails the row instead of passing it.
+	want string
+	run  func(t *testing.T) (chunks []provider.StreamChunk, res interface{ Steps() []types.StepResult })
+}
+
+func bhRunPrompt(t *testing.T, in runPromptInput) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+	t.Helper()
+	in.SandboxSession = testSandbox()
+	in.SessionWorkDir = bhTurnWorkDir
+	out := runPrompt(context.Background(), in)
+	chunks := drainRunPrompt(t, out)
+	return chunks, out.Result
+}
+
+func bhHostTool(name string, exec func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error)) map[string]types.Tool {
+	return map[string]types.Tool{name: {Name: name, Parameters: map[string]interface{}{"type": "object"}, Execute: exec}}
+}
+
+func bhTurnPaths() []bhTurnPath {
+	wd := bhTurnWorkDir
+	finish := func(emit func(StreamPart)) {
+		emit(&FinishStepPart{FinishReason: bhStop, Usage: stringUsage(1, 1)})
+		emit(&FinishPart{FinishReason: bhStop, TotalUsage: stringUsage(1, 1)})
+	}
+	return []bhTurnPath{
+		{"runtime tool call input and result", "a.go", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			m := newScriptedHarness(func(emit func(StreamPart)) {
+				emit(&StreamStartPart{})
+				emit(&ToolCallPart{ToolCallID: "n1", ToolName: "Read", Input: `{"file_path":"` + wd + `/a.go"}`, ProviderExecuted: true, Dynamic: true})
+				emit(&ToolResultPart{ToolCallID: "n1", ToolName: "Read", Result: map[string]interface{}{"files": []interface{}{wd + "/a.go", map[string]interface{}{"p": wd}}}, Dynamic: true})
+				finish(emit)
+			}, nil)
+			return bhRunPrompt(t, runPromptInput{Harness: m.harness, Session: m.session, Prompt: TextPrompt("go")})
+		}},
+		{"runtime tool input deltas cut inside the directory", "a.go", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			m := newScriptedHarness(func(emit func(StreamPart)) {
+				emit(&StreamStartPart{})
+				emit(&ToolInputStartPart{ID: "i1", ToolName: "Read", ProviderExecuted: true, Dynamic: true})
+				full := `{"file_path":"` + wd + `/a.go"}`
+				cut := strings.Index(full, wd) + len(wd)/2
+				emit(&ToolInputDeltaPart{ID: "i1", Delta: full[:cut]})
+				emit(&ToolInputDeltaPart{ID: "i1", Delta: full[cut:]})
+				emit(&ToolInputEndPart{ID: "i1"})
+				emit(&ToolCallPart{ToolCallID: "i1", ToolName: "Read", Input: full, ProviderExecuted: true, Dynamic: true})
+				emit(&ToolResultPart{ToolCallID: "i1", ToolName: "Read", Result: "ok", Dynamic: true})
+				finish(emit)
+			}, nil)
+			return bhRunPrompt(t, runPromptInput{Harness: m.harness, Session: m.session, Prompt: TextPrompt("go")})
+		}},
+		{"file change", "", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			m := newScriptedHarness(func(emit func(StreamPart)) {
+				emit(&StreamStartPart{})
+				emit(&FileChangePart{Event: "add", Path: wd + "/new.txt"})
+				finish(emit)
+			}, nil)
+			return bhRunPrompt(t, runPromptInput{Harness: m.harness, Session: m.session, Prompt: TextPrompt("go")})
+		}},
+		{"host tool: validated call arguments and echoed result", "out.txt", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			tools := bhHostTool("scan", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				return wd + "/out.txt", nil
+			})
+			m := newScriptedHarness(func(emit func(StreamPart)) {
+				emit(&StreamStartPart{})
+				emit(&ToolCallPart{ToolCallID: "c1", ToolName: "scan", Input: `{"path":"` + wd + `/in.txt"}`})
+			}, func(sub ToolResultSubmission, emit func(StreamPart)) {
+				emit(&ToolResultPart{ToolCallID: "c1", ToolName: "scan", Result: sub.Output})
+				finish(emit)
+			})
+			return bhRunPrompt(t, runPromptInput{Harness: m.harness, Session: m.session, Prompt: TextPrompt("go"), Tools: tools, ActiveTools: tools})
+		}},
+		{"host tool: preliminary results", "a.txt", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			tools := map[string]types.Tool{"scan": {Name: "scan", Parameters: map[string]interface{}{"type": "object"},
+				Execute: types.StreamingExecutor(func(context.Context, map[string]interface{}, types.ToolExecutionOptions) iter.Seq2[interface{}, error] {
+					return func(yield func(interface{}, error) bool) {
+						if !yield(map[string]any{"path": wd + "/a.txt"}, nil) {
+							return
+						}
+						yield(map[string]any{"path": wd + "/b.txt"}, nil)
+					}
+				})}}
+			m := newScriptedHarness(func(emit func(StreamPart)) {
+				emit(&StreamStartPart{})
+				emit(&ToolCallPart{ToolCallID: "c1", ToolName: "scan", Input: "{}"})
+			}, func(sub ToolResultSubmission, emit func(StreamPart)) {
+				emit(&ToolResultPart{ToolCallID: "c1", ToolName: "scan", Result: sub.Output})
+				finish(emit)
+			})
+			return bhRunPrompt(t, runPromptInput{Harness: m.harness, Session: m.session, Prompt: TextPrompt("go"), Tools: tools, ActiveTools: tools})
+		}},
+		{"host tool: approved on a continuation", "out.txt", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			tools := bhHostTool("weather", func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				return wd + "/out.txt", nil
+			})
+			m := newMockHarness(mockHarnessOptions{continueScript: func(func(string, interface{})) []StreamPart {
+				return []StreamPart{
+					&FinishStepPart{FinishReason: bhStop, Usage: stringUsage(1, 1)},
+					&FinishPart{FinishReason: bhStop, TotalUsage: stringUsage(1, 1)},
+				}
+			}})
+			return bhRunPrompt(t, runPromptInput{
+				Harness: m.harness, Session: m.session, Mode: "continue", Tools: tools, ActiveTools: tools,
+				PendingToolApprovals:      []PendingToolApproval{{ApprovalID: "a1", ToolCallID: "c1", ToolName: "weather", Input: `{"path":"` + wd + `/in.txt"}`, Kind: PendingToolApprovalCustom}},
+				ToolApprovalContinuations: []types.ToolApprovalResponseContent{{ApprovalID: "a1", ToolCallID: "c1", Approved: true}},
+			})
+		}},
+		{"host tool: finished while the turn was suspending", "done.txt", func(t *testing.T) ([]provider.StreamChunk, interface{ Steps() []types.StepResult }) {
+			started, release, finishCh, suspendCalled := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+			// the agent resolves its own session work directory from the sandbox
+			suspendWD := ""
+			tool := types.Tool{Name: "research", Parameters: map[string]any{"type": "object"},
+				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					close(started)
+					<-release
+					return suspendWD + "/done.txt", nil
+				}}
+			var once sync.Once
+			m := newMockHarness(mockHarnessOptions{
+				script: func(func(string, interface{})) []StreamPart {
+					return []StreamPart{&StreamStartPart{}, &ToolCallPart{ToolCallID: "call_1", ToolName: "research", Input: "{}"}}
+				},
+				promptDone: func() <-chan struct{} {
+					select {
+					case <-finishCh:
+						return nil
+					default:
+						return finishCh
+					}
+				},
+				doSuspendTurn: func(context.Context) (*ContinueTurnState, error) {
+					once.Do(func() { close(suspendCalled); close(finishCh) })
+					return NewContinueTurnState("mock", map[string]any{})
+				},
+			})
+			a, session := newTestAgent(t, m, map[string]types.Tool{"research": tool}, Callbacks{}, nil)
+			suspendWD = session.GetSessionWorkDir()
+			if suspendWD == "" {
+				t.Fatal("the agent session has no work directory: the row tests nothing")
+			}
+			bhSuspendWD = suspendWD
+			res, err := a.Stream(context.Background(), agent.AgentStreamOptions{AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: "go", HarnessSession: session}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-started
+			done := make(chan error, 1)
+			go func() { _, err := session.SuspendTurn(context.Background()); done <- err }()
+			<-suspendCalled
+			close(release)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			var chunks []provider.StreamChunk
+			stream := res.Stream()
+			for {
+				c, err := stream.Next()
+				if err != nil {
+					break
+				}
+				chunks = append(chunks, *c)
+			}
+			return chunks, res
+		}},
+	}
+}
+
+// bhSuspendWD is the work directory the agent-driven row resolved.
+var bhSuspendWD string
+
+func TestBoundaryPathsWorkDirTurns(t *testing.T) {
+	for _, p := range bhTurnPaths() {
+		t.Run(p.name, func(t *testing.T) {
+			bhSuspendWD = ""
+			chunks, res := p.run(t)
+			view := bhConsumerView(t, chunks, res)
+			if bhSuspendWD != "" && strings.Contains(view, bhSuspendWD) {
+				t.Errorf("boundary harness-workdir-strip, path %q: the consumer view still contains the session work directory %q:\n%s", p.name, bhSuspendWD, view)
+			}
+			if p.want != "" && !strings.Contains(view, p.want) {
+				t.Fatalf("the consumer never saw %q: the row tests nothing\n%s", p.want, view)
+			}
+			if strings.Contains(view, bhTurnWorkDir) {
+				t.Errorf("boundary harness-workdir-strip, path %q: the consumer view still contains the session work directory %q:\n%s", p.name, bhTurnWorkDir, view)
+			}
+		})
 	}
 }
