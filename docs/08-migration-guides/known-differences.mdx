@@ -85,7 +85,6 @@ Reason: S3: V8 and Node error texts.
 - A script that returns while a call paused for approval is still pending always fails with `DetachedBridgeRequestError`. In TS the outcome depends on worker message timing (S3).
 - On platforms other than Linux, macOS and Windows, the default worker cap is 32, because Go cannot read available memory there without cgo (S3).
 - A resumed run whose `ToolExecutionOptions` has an empty `ToolCallID` keeps the continuation's outer tool call ID; `ToolCallID` is a v0.5.2 string (S1).
-- `SetMaxWorkers(0)` means no concurrency limit, as v0.5.2 documented; TypeScript rejects 0 (S6).
 - Tool inputs reach Go tools as JSON: a circular or BigInt input that devalue accepts fails the call with the JSON error; TS passes the JS value (S3: JS values with no JSON form; review round 87e).
 
 ## MCP transports
@@ -178,7 +177,7 @@ Streaming requests send `Accept: text/event-stream` (the Bedrock Converse event 
 TS WorkflowAgent reports its root telemetry in two ways, chosen by `isInWorkflow()`. In a Workflow DevKit run it records the events and reports them when the run ends, with a `call-…` call ID, the final step's fields on the end event, and an `onAbort` for a run that never closed. Outside one it dispatches live: the call ID is the literal `'workflow-agent'`, the end event has no `finalStep` (both TS OTel integrations throw on it), and an abort returned by the model step leaves the root open. Go has no Workflow DevKit and always behaves like the durable report (S3: the Node-only Workflow DevKit runtime).
 
 ## Option validation timing
-`StreamText` returns an invalid `Instructions` value (a non-system message) as its error, synchronously, as v0.5.2 did. TS `streamText` validates the prompt inside its async run, so the error arrives as an error part or a rejected promise (S6).
+`StreamText` returns an invalid `Instructions` value (a non-system message) as its error, synchronously, as v0.5.2 did. TS `streamText` validates the prompt inside its async run, so the error arrives as an error part or a rejected promise (S3 / S4: a Go function returns its argument errors synchronously; TS's async throw has no Go form).
 
 ## UI message stream: source failure writes an error chunk
 When the source of `ToUIMessageStream` fails (any error other than an abort), Go writes one `error` chunk (masked unless `OnError` returns other text) before it ends; TS errors the stream without it. The `StreamTextResult` SSE helpers then end without `data: [DONE]` and return the error, as TS. The chunk-channel helpers do the same when given `UIMessageStreamResponseInit.StreamErrors`, else they end with `[DONE]`. TS clients show the error chunk's text (S4: owner decision, 2026-10-29).
@@ -258,7 +257,7 @@ by goroutine scheduling (review round 73).
 Reason: S3: microtask versus goroutine scheduling.
 
 ## Message metadata merge with non-object values
-Metadata merges like TS `mergeObjects`. Where TS throws (`key in base` on a string, number or boolean base followed by a value with keys), Go replaces the metadata as v0.5 did (S6). A string's spread splits non-BMP characters into UTF-16 halves in TS; Go writes U+FFFD for each half (S3; round 87e).
+Metadata merges like TS `mergeObjects`. Where TS throws (`key in base` on a string, number or boolean base followed by a value with keys), Go replaces the metadata as v0.5 did (S7: TS throws a TypeError there, a TS defect). A string's spread splits non-BMP characters into UTF-16 halves in TS; Go writes U+FFFD for each half (S3; round 87e).
 
 ## UI message stream end event finish reason
 The UI stream end event's `finishReason` is a `types.FinishReason` from `ToUIMessageStream` (`""` when none) and the finish chunk's value from `CreateUIMessageStreamWithOptions` (`nil` when none), as in v0.5. TS reports the string or `undefined` in both (S6).
@@ -329,7 +328,7 @@ When a provider sends no embedding usage for a call or for some `EmbedMany` batc
 When a call fails, Go's `LegacyOpenTelemetry.OnError` ends the tool spans that are still open with the error status, so they are exported. TS `LegacyOpenTelemetry.onError` deletes the call state without ending them, so they are never exported (S7: TS loses the spans of a failed call; review round 87e).
 
 ## Provider option spellings kept from v0.5
-Alibaba also reads `providerOptions["openai-compatible"]` / `["openaiCompatible"]`, the raw `enable_thinking` / `thinking_budget` / `parallel_tool_calls` / `preserve_thinking` spellings (with a `deprecated` warning) and the common `user` / `reasoningEffort` / `textVerbosity` options, which it sends; TS alibaba parses only the camelCase `providerOptions.alibaba` keys. Z.ai still forwards `user` and `verbosity`, which TS `transformZaiRequestBody` drops. v0.5.2 read and documented these spellings (S6, coordinator ruling round 87e).
+Alibaba also reads `providerOptions["openai-compatible"]` / `["openaiCompatible"]`, the raw `enable_thinking` / `thinking_budget` / `parallel_tool_calls` / `preserve_thinking` spellings (with a `deprecated` warning) and the common `user` / `reasoningEffort` / `textVerbosity` options, which it sends; TS alibaba parses only the camelCase `providerOptions.alibaba` keys. v0.5.2 read and documented these spellings for Alibaba (S6, coordinator ruling round 87e); Z.ai matches TS (round 102).
 
 ## Hugging Face byte image data
 A Hugging Face image part with byte data (`FileData.Data`) is sent as a base64 data URL. TS interpolates the `Uint8Array` into the data URL, which produces a comma-separated byte list that the API rejects (S7: Go does not copy a TS bug that breaks a working call; review round 87e).
@@ -503,12 +502,6 @@ TS refreshes the Vercel OIDC token by default and writes the refreshed token to 
 
 Reason: S4: owner decision b.
 
-## WorkflowAgent ExperimentalTransform
-
-TS removed `experimental_transform` from `WorkflowAgent.stream()` (85b920f29e) because a transform cannot run across durable workflow step boundaries. Go keeps `WorkflowStreamOptions.ExperimentalTransform` working (it shipped in v0.5.2) and marks it deprecated (coordinator ruling 1, review round 87).
-
-Reason: S1: shipped in v0.5.2.
-
 ## claude-code TurnStartTimeout zero
 TS `turnStartTimeoutMs: 0` fails a turn at once. Go `TurnStartTimeout: 0` is the 120 s default, the zero-value convention of the v0.5.2 `StartupTimeout`. A value below 1 ms other than zero, negative included, fails the turn the way TS does (S1: a pointer field would be needed to tell zero from unset).
 
@@ -590,7 +583,7 @@ Reason: S3: net/http does not mark stdlib transport errors.
 
 ## Vertex Gemini image model: URL input images
 
-The Vertex Gemini image model accepts URL and `gs://` input images (`ImageGenerateOptions.Files` entries of type `url`). Go sends each one as `fileData` with the caller's `MediaType`, else a type inferred from the extension of the URL path (the query string and fragment are ignored: `y.png?sig=1` is `image/png`), else `image/jpeg`, as v0.5.2 accepted them. Current TS rejects them with an `UnsupportedFunctionalityError` before any request. Set `MediaType` explicitly for a URL without an image extension (S4: owner ruling 2026-10-29; the section was lost in round 74 and restored in round 87e).
+The Vertex Gemini image model accepts URL and `gs://` input images (`ImageGenerateOptions.Files` entries of type `url`). Go sends each one as `fileData` with the caller's `MediaType`, else a type inferred from the extension of the URL path (the query string and fragment are ignored: `y.png?sig=1` is `image/png`), else `image/jpeg`, as v0.5.2 accepted them. Current TS rejects them with an `UnsupportedFunctionalityError` before any request. Set `MediaType` explicitly for a URL without an image extension. Reason: a Go superset; removing a working input is not an improvement (owner ruling 2026-10-29, kept by coordinator decision round 102).
 
 ## Open Responses function call namespace
 
@@ -602,9 +595,6 @@ An Open Responses `output_item.done` function call without an `arguments` key (o
 
 ## Upload-only video results
 When every video of a `GenerateVideo` call was delivered to an upload destination (xAI `output.uploadUrl`), Go returns `Video` nil, `Videos` empty and `UploadedVideos` set (JSON `"video": null`). TS throws `NoVideoGeneratedError` ("Videos were delivered to the upload destination. Use uploadedVideos instead of video.") from a non-enumerable `video` getter, which a Go struct field cannot do (S3: JS getter semantics; coordinator ruling round 88).
-
-## Gladia model IDs
-Gladia omits `""` and `default` and sends `solaria-*` model IDs as `model`, as TS does. Any other model ID is not sent, and the call warns `unsupported` / `modelId`; TS sends it. v0.5.2 documented that the model ID is never sent, so an ID such as `whisper-v3` keeps working (S6: v0.5.2 runtime contract; coordinator ruling round 88). The wire replay of "forwards transcriptionModel alias ID future-gladia-model" is skipped for it.
 
 ## Gladia polling settings
 TS `createGladia` throws for an invalid `pollIntervalMs` / `pollTimeoutMs`. Go's `gladia.New` cannot return an error, so a negative or non-whole-millisecond `Config.PollInterval` / `PollTimeout` fails each call before the upload with the same `InvalidArgumentError`. Zero means the default (S1: changing the `New` signature would break v0.5.2 callers; coordinator ruling round 88).
@@ -628,7 +618,7 @@ Recorded at TS `0f3a85f92d` (ai@7.0.165) and skipped because the replay cannot c
 Reason: S3 (the recordings cannot carry the JS test setup).
 
 ## Decision language model: model version check
-`ai.NewDecisionLanguageModel` does not check the wrapped model's specification version. TS `DecisionLanguageModel` requires a v4 language model ("Decision requires a LanguageModelV4 implementation."), and Go language models report v3. A nil model fails with Go's own "Decision requires a LanguageModel implementation." (S6: requiring v4 would make every working call fail; review round 89).
+`ai.NewDecisionLanguageModel` does not check the wrapped model's specification version. TS `DecisionLanguageModel` requires a v4 language model ("Decision requires a LanguageModelV4 implementation."), and Go language models report v3. A nil model fails with Go's own "Decision requires a LanguageModel implementation." (S1: there is no v4 Go language model interface, so requiring v4 would make every call fail; review round 89).
 
 ## OpenAI-compatible tool schemas without a type
 `toolutil.ToJSONSchema`, used by the OpenAI-compatible family, adds `"type": "object"` to a tool's JSON schema that has no `type`; TS sends the schema as given (S6: v0.5.2 sent the type, and endpoints that require it would reject the call; review round 89).
@@ -645,14 +635,8 @@ A failed per-batch provider-options transform fails the `EmbedMany` call before 
 ## Claude Code start frame empty fields
 An empty `env`, a `false` `agentProgressSummaries` / `forwardSubagentText` and empty `mcpServers` / `toolHints` are omitted from the Claude Code start frame; TS always sends `env` and the two flags. The bridge treats each absent field like the empty or false value (S1: `claudecode.StartFrame` (v0.5.2) uses `omitempty` value fields; review round 89).
 
-## HarnessAgent PrepareCall and the reserved askUserQuestions tool
-TS asserts the reserved `askUserQuestions` name again on the tools `prepareCall` returns. Go's `PrepareCall` receives and may return the merged tool set (the v0.5.2 contract), so a returned `askUserQuestions` cannot be told apart from the builtin and is not rejected (S6; review round 89).
-
 ## HarnessAgent empty prompt
 TS treats `prompt: ''` as a prompt; Go's `Prompt: ""` means no prompt (S1: a presence flag on the v0.5.2 string field; review round 89).
-
-## Prodia image URL fallback
-Prodia image results keep the v0.5.2 legacy `imageUrl` fallback when the multipart response has no output image; TS throws "Prodia multipart response missing output image" (S6: v0.5.2 behavior; review round 89).
 
 ## Anthropic client-side provider tool names
 Anthropic client-side provider tool calls (bash, memory, text editor, computer) keep the caller's tool name when the tool was declared under another name. TS reports the Anthropic wire name, which the core then cannot find among the caller's tools (S7: the TS call cannot run; review round 89).
@@ -661,7 +645,7 @@ Anthropic client-side provider tool calls (bash, memory, text editor, computer) 
 Go skips a user block that converts to no content (TS sends `{role: user, content: []}`), sends a truthy non-object `cachePoint` as `{type: "default"}` (TS sends the raw value), and sends `anthropicBeta` only as `anthropic_beta` (TS also spreads it into the top-level command). Bedrock rejects each TS form (S7: copying TS would send a request the API rejects; review round 89).
 
 ## Bedrock and Anthropic null option values
-Bedrock option validators, and the Bedrock Converse / Anthropic file part option validators, accept an explicit `null` for an optional key, which TS zod `.optional()` rejects (S6: v0.5.2 accepted null values; review round 89). (Round 90 recorded the same for Google / Vertex transcription and Google language-model options; round 100 made them reject an explicit `nil` as TS does, see the migration guide.) Round 91: the Anthropic system message options `clearAt`, `effort` and `toolChanges` also accept an explicit `null` (S6). Round 94: Vertex embedding options (googleVertex / vertex / google) also treat an explicit null like an absent key, as v0.5.2 did (S6).
+Explicit `null` values for optional provider option keys are rejected as TS zod `.optional()` rejects them: Bedrock (chat, embedding, image, rerank, part and reasoning options) and Google speech translation `echoTargetLanguage` / Vertex embedding options since round 102, Google / Vertex transcription and Google language-model options since round 100, and the Anthropic system message options `clearAt`, `effort` and `toolChanges`. A `nil` namespace value (`"amazonBedrock": nil`) is absent, as in TS `parseProviderOptions`. No difference remains; the heading is kept for links.
 
 ## Anthropic empty string option fields
 Anthropic `metadata.userId: ""`, `mcpServers[].authorizationToken: ""`, `container.id: ""`, skills `displayTitle: ""` and the batch list `cursor: ""` are omitted; TS sends the empty string (`!= null`) (S1: plain string fields; a presence flag per field is API sprawl; review round 89).
@@ -670,7 +654,7 @@ Anthropic `metadata.userId: ""`, `mcpServers[].authorizationToken: ""`, `contain
 A fractional Files API `size_bytes` is truncated in `ByteSize`; the provider metadata keeps the exact number (S1: `ByteSize` is an `int64` field; review round 89).
 
 ## Video response header keys
-xAI and Alibaba video results report response headers with Go canonical keys (the v0.5.2 shape), where TS uses lower case. Repeated values are joined with ", " as in TS (S6; review round 89). Round 91: the same holds for every `ProviderError.ResponseHeaders` built by `NewProviderErrorFromResponse` (canonical keys, v0.5.2); `NewProviderError` and `NewSchemaProviderError` use the TS lower-case keys. Read a header with `(*ProviderError).ResponseHeader(name)`, which ignores case (S6). Round 93: MiniMax and Topaz video results (start and status) do the same (S6).
+Every provider result whose response headers come from `providerutils.ExtractHeaders` (language, embedding, image, speech, transcription, video and the other model results of every provider, about 130 files) reports them with Go canonical keys (the v0.5.2 shape), where TS uses lower case; repeated values are joined with ", " as in TS. The same holds for every `ProviderError.ResponseHeaders` built by `NewProviderErrorFromResponse`; `NewProviderError` and `NewSchemaProviderError` use the TS lower-case keys. Read a header with `(*ProviderError).ResponseHeader(name)`, which ignores case (S6: owner default keep, O-3; review rounds 89, 91, 93; scope corrected in round 102).
 
 ## Empty binary response
 TS `createBinaryResponseHandler` fails only for a null body (204 / 205 / 304); an empty 200 gives empty bytes. Go's Fireworks sync image path rejects any empty body ("Response body is empty"), as before (S3: Go cannot tell a null body from an empty one; review round 89).
@@ -757,7 +741,7 @@ An explicit empty `StopWhen` slice is the default (`StepCountIs(1)`; a `Workflow
 The GenAI OpenTelemetry integration drops `gen_ai.provider.name` and `gen_ai.response.id` when the provider or response id is `""`, and agent span naming treats a `""` function id (or an `AgentSpanNameFunc` returning `""`) as unset; TS records the empty values (S1: plain v0.5.2 string fields; review round 91).
 
 ## Anthropic custom content parts
-The Anthropic prompt converter forwards `providerOptions.anthropic` of a caller-built custom part of any kind as the block; TS drops every custom part that is not `anthropic.fallback` (S6: shipped in v0.5.2; review round 91).
+The Anthropic prompt converter forwards `providerOptions.anthropic` of a caller-built custom part of any kind as the block; TS drops every custom part that is not `anthropic.fallback`. This is a Go feature: the custom part is the way to send a raw Anthropic block the SDK has no type for (owner default keep, O-7; shipped in v0.5.2; review round 91).
 
 ## Chunk schema error text
 A chunk or Responses chunk that fails its schema reports a compact Go issue text (the first failing member's code, path and message) and the compacted frame; TS `TypeValidationError` writes `JSON.stringify(value)` and zod's pretty-printed issue list rooted at `invalid_union` (S3: zod issue lists, error text only; review round 91).
@@ -767,9 +751,6 @@ A chunk or Responses chunk that fails its schema reports a compact Go issue text
 
 ## Non-finite numbers in UI messages
 Go's JSON values cannot hold Infinity or NaN. `ValidateUIMessages` reports a non-finite number (a Go `+Inf` / `NaN`, or a JSON number out of range such as `1e999`) anywhere in the messages as one `ValidationError` with the TS text `Invalid JSON value. Expected null, a string, a finite number, a boolean, an array, or an object.`, without the issue path. TS reports it only in provider, tool and citation metadata, with its path, and ignores such values in unknown properties and in `input` / `output` (S1; review round 91).
-
-## Claude Code resume state from v0.5.2
-TS rejects lifecycle state whose bridge coordinates carry `token` instead of `privateKey`. Go accepts the v0.5.2 Claude Code state, never uses the token, and resumes by respawning the bridge with a new key pair instead of attaching (S6; review round 91). The other bridge adapters reject token state, as TS does.
 
 ## DownloadError cause text
 `DownloadError.Error()` writes the cause's message; TS writes `${cause}`, which prefixes the error name (`Error: msg`) (S3; review round 91).
@@ -790,7 +771,7 @@ The `x-vertex-ai-labels` header is the base64 of the labels JSON with keys in so
 Go also reports `providerMetadata.xai.cost` (`inputTokensCost`, `outputTokensCost`, from `usage.input_tokens_cost` / `output_tokens_cost`) on xAI Responses generate and stream finish results. TS has no such key. v0.5.2 shipped it and the xAI provider docs document it (S6; review round 91).
 
 ## xAI video response warnings
-When a completed xAI video status response carries a `warnings` array, Go returns each entry as a warning of type `provider-warning`; TS returns `warnings: []` (S6: v0.5.2 behavior; review round 91).
+When a completed xAI video status response carries a `warnings` array, Go returns each entry as a warning of type `provider-warning`; TS returns `warnings: []`. Reason: a Go superset (extra data a caller can ignore; kept by coordinator decision round 102).
 
 ## OpenAI-compatible namespace for provider options
 Z.AI (`doSample`, `thinking`, `requestId`, `userId`), Fireworks (`thinking`, `reasoningHistory`, `promptCacheKey`, `serviceTier`) and every DeepSeek option are also read from `providerOptions["openai-compatible"]` / `["openaiCompatible"]` merged under the provider key (the provider key wins); TS reads them only from `providerOptions[<name>]`. DeepSeek also emits the deprecated `openai-compatible` key warning, which TS DeepSeek never emits (S6: v0.5.2 behavior; review round 91).
@@ -805,7 +786,7 @@ Media providers (AssemblyAI, BFL, ByteDance, Gladia, fal, KlingAI, Luma, Replica
 TS accepts `subAppId` as `number | string`. Go's `tencent.Config.SubAppID` is a string of decimal digits, with the same validation (`Tencent VOD SubAppId must be a positive integer.`) (S1). A serialized Tencent chat model is restored from its base URL and headers; the API key is loaded again from `Config.APIKey` or `TENCENT_TOKENHUB_API_KEY` and is never serialized, as for the other OpenAI-compatible wrappers (review round 91).
 
 ## Deepgram error data request id
-Deepgram error `Data` keeps the v0.5 `requestId` key beside the TS `request_id` (S6; review round 91).
+Deepgram error `Data` keeps the v0.5 `requestId` key beside the TS `request_id`. Reason: a harmless extra key (the TS key is present too; kept by coordinator decision round 102).
 
 ## LangGraph run stream invalid event data
 A LangGraph run stream event whose data is not JSON fails the stream with `langchain: invalid event data: <decode error>`; langgraph-sdk fails it with the `JSON.parse` SyntaxError text of the JS engine (S3: V8 error texts; review round 92).
@@ -814,7 +795,7 @@ A LangGraph run stream event whose data is not JSON fails the stream with `langc
 `ValidateUIMessages` reports the first issue of the first invalid message as one `ValidationError` whose text is `<path>: <message>` (for example `[1].id: Invalid input: expected string for id`). TS throws zod's issue list, which holds every issue of that message or part (for `{}`: id, role and parts) (S3: zod issue lists, error text only; review round 92).
 
 ## Anthropic AWS settings checked at creation
-`anthropicaws.New` returns a `LoadSettingError` when the workspace ID (`WorkspaceID` / `ANTHROPIC_AWS_WORKSPACE_ID`) is missing, and when neither `BaseURL` nor a region is set. TS `createAnthropicAws` succeeds and throws when a model is created (region) or a request is made (workspace ID). Go keeps the v0.5.2 constructor error (S6; review round 92).
+`anthropicaws.New` returns a `LoadSettingError` when the workspace ID (`WorkspaceID` / `ANTHROPIC_AWS_WORKSPACE_ID`) is missing, and when neither `BaseURL` nor a region is set. TS `createAnthropicAws` succeeds and throws when a model is created (region) or a request is made (workspace ID). Go keeps the v0.5.2 constructor error (S4: fail fast in a constructor that already returns an error, the Go idiom; review round 92).
 
 ## Open Responses accepts extra provider options
 Go's Open Responses model also reads `strictJsonSchema`, `textVerbosity`, `store`, `serviceTier`, `previousResponseId`, `conversation`, `include`, `logprobs`, `maxToolCalls`, `metadata`, `parallelToolCalls`, `user`, `instructions`, `promptCacheKey`, `promptCacheRetention`, `safetyIdentifier`, `truncation`, `contextManagement` and `allowedTools`, under the provider's key and the `openai` / `openResponses` / `open-responses` aliases, and sends them. TS parses only `reasoningEffort` and `reasoningSummary` under the provider's own key and always sends `strict: true`. v0.5.2 read and sent these options (S6; review round 92).
@@ -844,13 +825,13 @@ When `ExperimentalStreamTranscribe` or `ExperimentalStreamTranslate` fails, Go c
 Unless telemetry is disabled (`IsEnabled: false`), `ExperimentalStreamTranscribe` passes the model a byte-counting wrapper around `Audio`, even when no telemetry integration is configured. TS passes the original stream when no integration handles the end event. v0.5.2 wrapped whenever telemetry was enabled (a0f9d3f9 `pkg/ai/stream_transcribe.go` 305-308) and published the end event, with `AudioByteLength`, to diagnostics-channel subscribers without any integration (`FireOnEnd` publishes before the integrations, `pkg/telemetry/registry.go` 2730). The [telemetry guide](../03-ai-sdk-core/60-telemetry.mdx) documents the `onEnd` diagnostics event for `ExperimentalStreamTranscribe`. Passing the original stream would give a v0.5.2 diagnostics subscriber no byte count. The wrapper only forwards `Next` and `Cancel` (S6: v0.5.2 runtime contract; review round 94).
 
 ## Option keys match case-insensitively
-Provider options and other caller-built values that Go decodes into option structs with `encoding/json` match keys without regard to case, so `{"openai": {"Quality": "hd"}}` sets `quality`; TS's zod schemas ignore a differently cased key. v0.5.2 decoded them the same way (a0f9d3f9: `extractOpenAIImageProviderOptions` round-trips the map through `json.Marshal` / `json.Unmarshal` into `OpenAIImageModelOptions`, whose `Quality` is `json:"quality"`), so callers may rely on it (S6: v0.5.2 runtime contract). Provider responses are decoded with exact keys, as zod does (review round 94).
+No difference remains for provider options: since round 102 every provider matches option keys exactly, as zod does (a differently cased key such as `{"openai": {"Quality": "hd"}}` is an unknown key and is stripped, or passed through where the TS schema is a loose object). v0.5.2 matched them case-insensitively (`encoding/json`). Provider responses are decoded with exact keys too (review round 94). The heading is kept for links.
 
 ## Azure Speech transcription phrases metadata
 `providerMetadata.azure.phrases` is a v0.5.2 exported `[]AzureSpeechPhrase` with `omitempty` fields. A phrase member that is null on the wire (`offsetMilliseconds`, `locale`, `speaker`, ...) or an empty `words: []` is left out, while TS reports the zod-parsed phrase with the null or empty array kept. Changing the type would break v0.5.2 callers that type-assert it (S6; review round 94).
 
 ## ToolLoopAgent per-call deprecated tool callbacks
-A per-call `OnToolCallStart` / `OnToolCallFinish` (deprecated) runs after the agent's `OnToolExecutionStart` / `OnToolExecutionEnd`. TS drops the per-call `experimental_onToolCallStart` / `experimental_onToolCallFinish` when the agent settings define the stable callback (generateText reads `onToolExecutionStart ?? experimental_onToolCallStart`). v0.5.2 fired both: `pkg/agent/toolloop.go` at a0f9d3f9, `resolveAgentToolExecutionStart` / `resolveAgentToolExecutionEnd` (lines 111-123) picked the per-call callback and `mergeCallbacks` (lines 61-82) merged it with the settings callback through `mergeListener` (settings first) in Generate, GenerateAgent and Stream (S6: v0.5.2 runtime contract; review round 95).
+A per-call `OnToolCallStart` / `OnToolCallFinish` (deprecated) is ignored when a stable tool callback (`OnToolExecutionStart` / `OnToolExecutionEnd`) is set on the agent settings or the call, as in TS. When no stable callback is set at either level, Go still runs the deprecated per-call callback; TS drops it even then (the agent's `mergeCallbacks` always returns a function, so `onToolExecutionStart ?? experimental_onToolCallStart` never reaches it). Reason: Go's deprecated-twin rule everywhere is "the stable field wins, else the deprecated one runs"; dropping it would silently disable a documented deprecated field (coordinator ruling, round 102).
 
 ## Response body idle timeout
 Node's fetch (undici) fails a response whose body sends nothing for 5 minutes (`bodyTimeout`); Go's default HTTP client waits until the call's context ends. TS in other runtimes (browsers, edge) has no such limit either. Set a context deadline or `Timeout` to bound a call (S3: runtime fetch default, not SDK code; informational; review round 95).
@@ -862,7 +843,7 @@ A provider number beyond the double range (for example `1e400`) reads as `math.I
 TS treats `sessionConfig.turnDetection === null` as turn detection disabled. In Go the typed `provider.RealtimeSessionConfig.TurnDetection` (`*provider.RealtimeTurnDetection`) is the only way a session config reaches the Cartesia realtime model, and a nil pointer cannot tell null from absent, so `"turnDetection": null` decoded from JSON reads as absent (turn detection on). Use `TurnDetection: &provider.RealtimeTurnDetection{Type: "disabled"}` (S1: v0.5.2 typed field; no untyped path carries the session config; review round 96).
 
 ## Gemini prompt custom parts
-The Gemini `generateContent` converter (Google and Vertex) sends a user or assistant `types.CustomContent` part whose `ProviderOptions["google"]` is a map as a raw Gemini part built from that map, as v0.5.2 did (`pkg/providerutils/prompt/google.go` at a0f9d3f9, lines 321 and 567). TS has no custom part for user messages and drops assistant custom parts in this converter, so it sends nothing for them. Leave `ProviderOptions["google"]` unset on a custom part that should not reach Gemini (S6: v0.5.2 contract; review round 96).
+The Gemini `generateContent` converter (Google and Vertex) sends a user or assistant `types.CustomContent` part whose `ProviderOptions["google"]` is a map as a raw Gemini part built from that map, as v0.5.2 did (`pkg/providerutils/prompt/google.go` at a0f9d3f9, lines 321 and 567). TS has no custom part for user messages and drops assistant custom parts in this converter, so it sends nothing for them. Leave `ProviderOptions["google"]` unset on a custom part that should not reach Gemini. This is a Go feature: the custom part is the way to send a raw Gemini part the SDK has no type for (owner default keep, O-7; shipped in v0.5.2; review round 96).
 
 ## LangChain content blocks in plain JSON
 The LangChain adapter reads reasoning from a message's `contentBlocks`, `content_blocks` or `content` blocks (`reasoning` / `thinking`), and citation annotations with camelCase or snake_case fields (`citedText` / `cited_text`, `startIndex` / `start_index`, `endIndex` / `end_index`). TS reads reasoning only from `contentBlocks`, which a LangChain class instance derives from `content`, and citations only in camelCase. Go receives plain JSON, so it derives the same view from the serialized fields. TS adapter input that is plain JSON (RemoteGraph) shows no reasoning for content-array thinking blocks (informational: Go has no LangChain class instances; kept since review rounds 33 and 34, written down in round 97).
@@ -939,9 +920,6 @@ An approval request whose `Title` is `""` is shown with the tool name, in the ap
 ## Vercel Sandbox `SandboxID: ""`
 An empty `CreateSessionOptions.SandboxID` / `ResumeSessionOptions.SandboxID` is treated as unset, so no `name` is sent; TS `liveName != null` sends `name: ""`. Evidence: v0.5.2 `pkg/harness/sandbox/vercel/provider.go:99` declares `SandboxID string` (S6; round 100).
 
-## OpenCode abort reason `""`
-An abort with an empty reason sends no `reason` on the OpenCode abort frame; TS keeps a defined empty reason. The abort reason is a plain `string` in v0.5.2 (S6; round 100). Tool approval reasons keep an empty value through `ToolApprovalSubmission.ReasonSet`.
-
 ## MCP resource `size` that is not an integer
 `mcp.MCPResource.Size` is `*int64`: an integer-valued number (`1e3`, `5.0`) is kept, a size with a fractional part (`1.5`) or outside int64 (`1e21`) leaves it nil where TS keeps the number; the resource list no longer fails. Evidence: v0.5.2 `pkg/mcp/types.go:137` declares `Size *int64` (S6; round 100).
 
@@ -964,7 +942,7 @@ A tool call or result with an empty ID sends no `id` on the Gemini `functionCall
 An empty `BaseURL`, `APIKey` or model ID of the Google and HeyGen providers is treated as unset; TS keeps a defined empty string (S1: Go string zero value; round 100).
 
 ## AssemblyAI and Baseten settings
-`assemblyai.Provider.TranscriptionModel("")` selects `assemblyai-stt-3-7`, and `ModelBest` / `ModelUniversal3Pro` stay as deprecated constants (S6: v0.5.2 contract). Baseten `Config.BaseURL: ""` is treated as unset where TS `??` keeps the empty string (S6: v0.5.2 `string` field). `assemblyai.Config.SpeechBaseURL` is Go-only (S1: no injectable client for the speech host). Informational: Baseten decision warnings for unknown `providerOptions.baseten` keys are listed in sorted order (Go maps have no insertion order), and the AssemblyAI speech model treats caller strings such as `constructor` or `__proto__` as unknown formats and languages, where TS's object lookups return a prototype member (a TS defect, as in "Provider option spellings kept from v0.5"; round 100).
+`assemblyai.Provider.TranscriptionModel("")` and `deepgram.Provider.TranscriptionModel("")` keep the empty ID, as TS has no default model (round 102). Baseten `Config.BaseURL: ""` is treated as unset where TS `??` keeps the empty string (S6: v0.5.2 `string` field). `assemblyai.Config.SpeechBaseURL` is Go-only (S1: no injectable client for the speech host). Informational: Baseten decision warnings for unknown `providerOptions.baseten` keys are listed in sorted order (Go maps have no insertion order), and the AssemblyAI speech model treats caller strings such as `constructor` or `__proto__` as unknown formats and languages, where TS's object lookups return a prototype member (a TS defect, as in "Provider option spellings kept from v0.5"; round 100).
 
 ## MCP SSE event limit
 Go's MCP HTTP and SSE transports read events through the shared SSE parser, whose 64 MiB event limit applies to them; TS `@ai-sdk/mcp` has no limit yet (aa7cb79b9c "Future Work"). Reason S2: an unbounded event from an untrusted server would exhaust memory (round 100).
@@ -987,14 +965,8 @@ A WorkflowAgent stream error part whose error is nil (TS `undefined`, `null` or 
 ## Google embedding parts with empty strings
 Google embedding content parts reject an empty `mimeType`, `data` or `fileUri`: typed `ImageEmbeddingPart` / `FileDataEmbeddingPart` and map parts (`inlineData` / `fileData`) fail with "cannot be empty" / "requires mimeType and data"; TS `z.string()` accepts `""` and sends it (S6: v0.5.2 behavior of the typed embedding API, `pkg/providers/google/embedding_model.go` in v0.5.2, lines 385-414, 608 and 616; round 101).
 
-## Tool approval request JSON round trip
-`json.Marshal` of a `ToolApprovalRequestContent` writes the TS `toolCall` shape (`toolCallId`, `toolName`, `input`) and leaves out `toolCallId` when the tool call is set; `json.Unmarshal` reads `toolCall` with the `types.ToolCall` field tags, so a round trip loses the tool call ID and input. v0.5.2 had the same `MarshalJSON` and default decoding (`pkg/provider/types/message.go` in v0.5.2, lines 662-712) (S6; round 101).
-
 ## Extraction through a language model: empty response ID and model ID
 An extraction model built over a language model (`providerutils` extraction language model) reports the language model's response ID and model ID as reported only when they are not empty: a provider that reports `id: ""` or `model: ""` looks the same as one that reports nothing, so `ExtractResponse.ID` stays unset and `ModelID` falls back to the model's ID. TS passes `result.response` through and keeps a reported empty string. The presence comes from `types.ResponseMetadata`, whose `ID` / `ModelID` are plain strings (`pkg/provider/types/usage.go` in v0.5.2, lines 289-297); a pointer change there would touch every provider for an edge input (S6, coordinator ruling; round 101).
-
-## Moonshot model family helpers
-`moonshot.GetModelFamily`, `IsKimiModel` and the `Family*` constants stay as exported v0.5.2 API although no SDK code reads them any more (TS removed `getMoonshotAIModelFamily`; capabilities come from the model catalog). Informational (round 101).
 
 ## Features that are TypeScript-only (not ported)
 
@@ -1044,6 +1016,5 @@ Reason: S1 (the v0.5.2 `TextStream` interface).
 ## Bounded response body reads keep the 2 GiB limit
 Error bodies, the OpenAI model catalog, the Gateway realtime client secret, Google Vertex transcription, Alibaba error bodies and the fx transport read at most 2 GiB into memory, the TS `readResponseWithSizeLimit` default and the limit of the shared HTTP client. Informational: the same limit as TS, not a new difference (round 102).
 
-## Serialized configs keep numeric fields with secret-like names
-`provider.SerializableConfig` keeps a number whose field is named like a secret (`Secret`, `Password`, `PIN`): numbers are settings by kind (`budget_tokens`, counts), and a numeric credential is not a form any provider uses. Informational (round 102).
-
+## Serialized configs filter credentials at every depth
+`provider.SerializableConfig` keeps nested structs, maps and slices and filters credentials at every depth. Unlike TS (which keeps everything JSON-like, including credentials in headers), credential-named fields, credential-shaped values, URL credentials and `Bearer` / `Basic` values are dropped. Standard library structs (`http.Client`, `time.Time`), structs that marshal themselves, and a nested struct that holds a function are dropped whole. A secret under a harmless name with a harmless shape cannot be detected and travels (as at the top level). A number whose field is named like a secret (`Secret`, `Password`, `PIN`) is kept: numbers are settings by kind (`budget_tokens`, counts), and a numeric credential is not a form any provider uses (S2: never looser than TS; informational for the numeric fields; round 102).

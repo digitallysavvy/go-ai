@@ -105,16 +105,14 @@ for _, segment := range result.Segments {
 
 | Constant | Model ID | Notes |
 |---|---|---|
-| `assemblyai.ModelAssemblyAISTT37` | `assemblyai-stt-3-7` | Flagship transcription model (also selected by `TranscriptionModel("")`) |
+| `assemblyai.ModelAssemblyAISTT37` | `assemblyai-stt-3-7` | Flagship transcription model |
 | `assemblyai.ModelUniversal35Pro` | `universal-3-5-pro` | Deprecated by AssemblyAI; returns a deprecation warning pointing to `assemblyai-stt-3-7` |
 | `assemblyai.ModelUniversal2` | `universal-2` | Supported; returns a warning suggesting `assemblyai-stt-3-7` |
 | `assemblyai.SpeechModelTTS1` | `assemblyai-tts-1` | Text-to-speech (`SpeechModel`) |
 
 Every model ID, including any other string, is sent through `speech_models`.
-`assemblyai.ModelBest` (`best`) and `assemblyai.ModelUniversal3Pro`
-(`universal-3-pro`) are deprecated constants kept for v0.5 code: they are sent
-as given, with no special handling, and AssemblyAI rejects the IDs it no
-longer accepts.
+There is no default model, as in TypeScript: `TranscriptionModel("")` sends
+`speech_models: [""]` and AssemblyAI rejects it, so pass a model ID.
 
 `TranscriptionOptions.AudioBase64` is decoded before the upload; a malformed
 base64 string fails before any request.

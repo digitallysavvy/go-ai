@@ -36,9 +36,8 @@ if err != nil {
 
 Pass an empty string (or `"default"`) to let Gladia pick its default model,
 or `gladia.ModelSolaria1` / `gladia.ModelSolaria3` (`solaria-*` IDs) to send
-that model as `model`. Any other model ID is not sent, and the call returns an
-`unsupported` warning for `modelId` (see
-[Known differences](../08-migration-guides/known-differences.mdx#gladia-model-ids)).
+that model as `model`. Any other model ID is sent as `model` as given, as in
+TypeScript; an ID Gladia does not know fails with the API error.
 
 Jobs are polled every second for up to 10 minutes. Set `Config.PollInterval` /
 `Config.PollTimeout`, or the per-call provider options `pollIntervalMs` /
