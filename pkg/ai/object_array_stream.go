@@ -52,6 +52,9 @@ func (p *objectArrayStreamParser) elementDone(text string) bool {
 			return false
 		}
 	}
+	if p.schema != nil {
+		value = sfStripUnknown(p.schema, value)
+	}
 	p.pending = []interface{}{value}
 	return true
 }

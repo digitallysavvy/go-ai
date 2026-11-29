@@ -533,7 +533,7 @@ func parseStreamPartial(mode ObjectOutputMode, s schema.Schema, enumValues []str
 			if err := s.Validator().Validate(element); err != nil {
 				return nil, false
 			}
-			resultArray = append(resultArray, element)
+			resultArray = append(resultArray, sfStripUnknown(s, element))
 		}
 		return resultArray, true
 	case ObjectModeEnum:
@@ -595,7 +595,8 @@ func parseStreamFinal(mode ObjectOutputMode, s schema.Schema, enumValues []strin
 		if err := s.Validator().Validate(obj); err != nil {
 			return nil, nil, "", objectTypeValidationError(obj, err.Error(), err)
 		}
-		return obj, nil, "", nil
+		// zod's parse returns the value without undeclared keys.
+		return sfStripUnknown(s, obj), nil, "", nil
 	case ObjectModeArray:
 		var root interface{}
 		if err := securejson.Unmarshal([]byte(text), &root); err != nil {
@@ -614,7 +615,7 @@ func parseStreamFinal(mode ObjectOutputMode, s schema.Schema, enumValues []strin
 			if err := s.Validator().Validate(element); err != nil {
 				return nil, nil, "", objectTypeValidationError(element, err.Error(), err)
 			}
-			resultArray[i] = element
+			resultArray[i] = sfStripUnknown(s, element)
 		}
 		return resultArray, resultArray, "", nil
 	case ObjectModeEnum:

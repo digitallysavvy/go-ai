@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"reflect"
 	"sort"
 
@@ -669,7 +670,7 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 	if a.settings.PrepareCall != nil && mode != "continue" {
 		prepared, err := a.settings.PrepareCall(ctx, PrepareCallOptions{
 			CallOptions: callOptions, Prompt: prompt, Model: model,
-			Skills: skills, Instructions: instructionsRaw, Tools: a.userTools, ToolsContext: toolsContext,
+			Skills: skills, Instructions: instructionsRaw, Tools: maps.Clone(a.userTools), ToolsContext: toolsContext,
 			RuntimeContext: runtimeContext,
 		})
 		if err != nil {
