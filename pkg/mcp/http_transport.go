@@ -485,7 +485,6 @@ func (t *HTTPTransport) applyStandardHeaders(req *http.Request, includeSessionID
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", mcpHTTPAcceptHeader)
 	req.Header.Set("mcp-protocol-version", t.ProtocolVersion())
-	setMCPUserAgent(req.Header)
 	if includeSessionID && !t.isModernProtocol() {
 		if sessionID := t.SessionID(); sessionID != "" {
 			req.Header.Set("mcp-session-id", sessionID)
@@ -532,6 +531,15 @@ func (t *HTTPTransport) applyModernRequestHeaders(req *http.Request, message *MC
 	if raw, ok := params[key]; ok && key != "" && isJSONString(raw) && json.Unmarshal(raw, &name) == nil {
 		req.Header.Set("Mcp-Name", EncodeMCPHeaderValue(name))
 	}
+}
+
+// finishRequestHeaders applies what TS commonHeaders puts last: the protocol
+// version header wins over the caller's per-request headers, and the
+// `ai-sdk/VERSION` User-Agent suffix is appended to whatever User-Agent they
+// leave (the configured headers' or the per-request one).
+func (t *HTTPTransport) finishRequestHeaders(req *http.Request) {
+	req.Header.Set("mcp-protocol-version", t.ProtocolVersion())
+	setMCPUserAgent(req.Header)
 }
 
 // isInitializeMessage reports whether message is a JSON-RPC `initialize`
@@ -812,6 +820,7 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 	includeSessionID := !isInitializeMessage(message)
 	sentSessionID := t.applyStandardHeaders(req, includeSessionID)
 	t.applyModernRequestHeaders(req, message, extraHeaders)
+	t.finishRequestHeaders(req)
 
 	// Set OAuth token if available
 	if token, expired, ok := t.oauthTokenSnapshot(); ok {
@@ -885,6 +894,7 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		}
 		sentSessionID = t.applyStandardHeaders(req, includeSessionID)
 		t.applyModernRequestHeaders(req, message, extraHeaders)
+		t.finishRequestHeaders(req)
 		if token, _, ok := t.oauthTokenSnapshot(); ok && token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
