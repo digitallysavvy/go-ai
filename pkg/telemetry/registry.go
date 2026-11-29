@@ -523,6 +523,16 @@ type TelemetryStepFinishEvent struct {
 	// should check Settings.ShouldRecordOutputs() before recording.
 	ToolResults []types.ToolResult
 
+	// Content is the step's content parts in the order the model produced
+	// them (TS StepResult.content, which the TS step-end event is). Hidden
+	// outputs empty it (TS filterTelemetryEvent `content: []`).
+	Content []types.ContentPart
+
+	// Sources are the step's sources (TS StepResult.sources). The bundled
+	// OpenTelemetry integrations write no attribute from it (TS reads none);
+	// custom integrations see it, and hidden outputs empty it.
+	Sources []types.SourceContent
+
 	// ProviderMetadata holds provider-specific response metadata for this step.
 	ProviderMetadata map[string]interface{}
 
