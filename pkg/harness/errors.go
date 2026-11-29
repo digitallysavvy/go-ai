@@ -195,6 +195,12 @@ type rawValueError struct {
 
 func (e *rawValueError) Error() string { return e.message }
 
+// ToolErrorText is TS getErrorMessage(error) of the raw value: a string is
+// itself and an object is its JSON text, with no "Error: " prefix (that is
+// what getErrorMessage returns for a value that is not an Error), so a failed
+// host tool streams to a UI message as the text the runtime received.
+func (e *rawValueError) ToolErrorText() string { return e.message }
+
 // errorRawValue returns the wire value an ErrorFromValue error was built
 // from.
 func errorRawValue(err error) (any, bool) {
