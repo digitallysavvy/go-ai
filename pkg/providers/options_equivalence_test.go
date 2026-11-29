@@ -742,7 +742,7 @@ func optCases() []optCase {
 			}},
 		{Type: (*prodia.ProdiaVideoProviderOptions)(nil), Key: "prodia", Sink: optKind("video", "inference.wan2-2.txt2vid.v1", optProdia)},
 		{Type: (*alibaba.AlibabaVideoModelOptions)(nil), Key: "alibaba", Sink: optKind("video", "wan2.6-t2v", optAlibaba),
-			Alt: []optSink{optKind("video", "wan2.6-r2v", optAlibaba, optVideoInput), optKind("video", "wan2.6-i2v", optAlibaba, optVideoImage)}},
+			Alt: []optSink{optKind("video", "wan2.6-r2v", optAlibaba), optKind("video", "wan2.6-r2v", optAlibaba, optVideoInput), optKind("video", "wan2.6-i2v", optAlibaba, optVideoImage)}},
 		{Type: (*xai.XAIVideoProviderOptions)(nil), Key: "xai", Sink: optKind("video", "grok-imagine-video", optXAI)},
 		// image
 		{Type: (*luma.ImageModelOptions)(nil), Key: "luma", Sink: optKind("image", "photon-1", optLuma)},
@@ -750,7 +750,9 @@ func optCases() []optCase {
 		{Type: (*minimax.MiniMaxImageModelOptions)(nil), Key: "minimax", Sink: optKind("image", "image-01", optMiniMax)},
 		{Type: (*bytedance.ImageModelOptions)(nil), Key: "bytedance", Sink: optKind("image", "seedream-4-5-251128", optByteDance)},
 		{Type: (*quiverai.QuiverAIImageModelOptions)(nil), Key: "quiverai", Sink: optKind("image", "arrow-1.1", optQuiver),
-			Alt: []optSink{optKind("image", "arrow-1.1", optQuiver, optImageFile)}},
+			Alt: []optSink{optKind("image", "arrow-1.1", optQuiver, optImageFile),
+				// autoCrop is a vectorize option; generation warns it is unsupported
+				optCompanion(optKind("image", "arrow-1.1", optQuiver, optImageFile), "quiverai", map[string]interface{}{"operation": "vectorize"})}},
 		{Type: (*topaz.ImageModelOptions)(nil), Key: "topaz", Sink: optKind("image", "Standard V2", optTopaz),
 			Alt: []optSink{optKind("image", "Standard V2", optTopaz, optImageFile)}},
 		{Type: (*xai.XAIImageProviderOptions)(nil), Key: "xai", Sink: optKind("image", "grok-imagine-image", optXAI)},
@@ -762,13 +764,23 @@ func optCases() []optCase {
 		// speech and transcription
 		{Type: (*hume.SpeechModelOptions)(nil), Key: "hume", Sink: optKind("speech", "octave", optHume)},
 		{Type: (*lmnt.SpeechModelOptions)(nil), Key: "lmnt", Sink: optKind("speech", "blizzard", optLMNT)},
-		{Type: (*elevenlabs.SpeechModelOptions)(nil), Key: "elevenlabs", Sink: optKind("speech", "eleven_multilingual_v2", optEleven)},
-		{Type: (*elevenlabs.TranscriptionModelOptions)(nil), Key: "elevenlabs", Sink: optKind("transcribe", "scribe_v1", optEleven)},
+		{Type: (*elevenlabs.SpeechModelOptions)(nil), Key: "elevenlabs", Sink: optKind("speech", "eleven_multilingual_v2", optEleven),
+			Alt: []optSink{optKind("speech", "music_v1", optEleven), optKind("speech", "eleven_text_to_sound_v2", optEleven)}},
+		{Type: (*elevenlabs.TranscriptionModelOptions)(nil), Key: "elevenlabs", Sink: optKind("transcribe", "scribe_v1", optEleven),
+			// the defaults are true: a false value is what reaches the wire
+			Set: map[string]interface{}{"Diarize": optPtr(false), "TagAudioEvents": optPtr(false)}},
 		{Type: (*cartesia.SpeechModelOptions)(nil), Key: "cartesia", Sink: optKind("speech", "sonic-2", optCartesia)},
 		{Type: (*cartesia.TranscriptionModelOptions)(nil), Key: "cartesia", Sink: optKind("transcribe", "ink-whisper", optCartesia)},
-		{Type: (*deepgram.SpeechModelOptions)(nil), Key: "deepgram", Sink: optKind("speech", "aura-2-helena-en", optDeepgram)},
+		{Type: (*deepgram.SpeechModelOptions)(nil), Key: "deepgram", Sink: optKind("speech", "aura-2-helena-en", optDeepgram),
+			// container and sampleRate only apply together with an encoding
+			Prep: func(typed interface{}, field string) {
+				if field != "Encoding" {
+					typed.(*deepgram.SpeechModelOptions).Encoding = "linear16"
+				}
+			}},
 		{Type: (*deepgram.TranscriptionModelOptions)(nil), Key: "deepgram", Sink: optKind("transcribe", "nova-3", optDeepgram)},
-		{Type: (*fishaudio.SpeechModelOptions)(nil), Key: "fishAudio", Sink: optKind("speech", "s1", optFish)},
+		{Type: (*fishaudio.SpeechModelOptions)(nil), Key: "fishAudio", Sink: optKind("speech", "s1", optFish),
+			Alt: []optSink{optKind("speech", "s2-pro", optFish)}},
 		{Type: (*fishaudio.TranscriptionModelOptions)(nil), Key: "fishAudio", Sink: optKind("transcribe", "default", optFish)},
 		{Type: (*gladia.TranscriptionModelOptions)(nil), Key: "gladia", Sink: optKind("transcribe", "default", optGladia), Reply: optReplyGladia},
 		{Type: (*revai.TranscriptionModelOptions)(nil), Key: "revai", Sink: optKind("transcribe", "machine", optRevAI)},
@@ -776,7 +788,7 @@ func optCases() []optCase {
 		{Type: (*xai.XAITranscriptionProviderOptions)(nil), Key: "xai", Sink: optKind("transcribe", "grok-stt", optXAI)},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
-			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat)}},
+			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)}},
 		{Type: (*fireworks.FireworksLanguageModelOptions)(nil), Key: "fireworks", Sink: optKind("language", "accounts/fireworks/models/kimi-k2-thinking", optFireworks)},
 		{Type: (*google.GoogleVideoModelOptions)(nil), Key: "google", Sink: optKind("video", "veo-3.0-generate-001", optGoogle)},
 		{Type: (*google.GoogleSpeechModelOptions)(nil), Key: "google", Sink: optKind("speech", "gemini-2.5-flash-preview-tts", optGoogle)},
@@ -1132,4 +1144,30 @@ func optImageFile(call interface{}) {
 // optJSONFormat asks a language call for a JSON schema response.
 func optJSONFormat(call interface{}) {
 	call.(*provider.GenerateOptions).ResponseFormat = &provider.ResponseFormat{Type: "json", Schema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}}}}
+}
+
+// optTool gives a language call one function tool.
+func optTool(call interface{}) {
+	call.(*provider.GenerateOptions).Tools = []types.Tool{{Name: "w8tool", Description: "w8", Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}}}}}
+}
+
+// optCompanion wraps a sink so the option value under key is sent in its JSON
+// form with extra members added: a field that only applies together with
+// another one is reached without that member being a field of the struct.
+func optCompanion(sink optSink, key string, extra map[string]interface{}) optSink {
+	return func(t *testing.T, rec *optRecorder, po map[string]interface{}) string {
+		m := map[string]interface{}{}
+		if v, ok := po[key]; ok && v != nil {
+			if b, err := json.Marshal(v); err == nil {
+				var decoded map[string]interface{}
+				if json.Unmarshal(b, &decoded) == nil && decoded != nil {
+					m = decoded
+				}
+			}
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return sink(t, rec, map[string]interface{}{key: m})
+	}
 }
