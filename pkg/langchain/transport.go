@@ -460,7 +460,7 @@ var r100LangGraphMaxEventSize = 64 << 20
 
 // errLangGraphEventTooLarge is the stream failure for an event over the limit.
 func errLangGraphEventTooLarge() error {
-	return fmt.Errorf("langchain: event stream event exceeds the limit of %d characters", r100LangGraphMaxEventSize)
+	return fmt.Errorf("langchain: event stream event exceeds the limit of %d bytes", r100LangGraphMaxEventSize)
 }
 
 // readRemoteGraphEvents decodes the server-sent events of a run stream the
@@ -480,7 +480,7 @@ func readRemoteGraphEvents(ctx context.Context, body io.ReadCloser) <-chan Strea
 		defer func() { _ = body.Close() }()
 		scanner := bufio.NewScanner(body)
 		scanner.Buffer(make([]byte, 0, 64<<10), maxRemoteGraphLine)
-		scanner.Split(scanSSELines)
+		scanner.Split((&sseLineSplitter{}).split)
 		var event string
 		var data []string
 		dataSize := 0
@@ -601,30 +601,46 @@ func readRemoteGraphEvents(ctx context.Context, body io.ReadCloser) <-chan Strea
 // (/^[\x09-\x0d\x20]*$/).
 var sseBlankData = regexp.MustCompile(`^[\x09-\x0d\x20]*$`)
 
-// scanSSELines splits at CR, LF or CRLF (langgraph-sdk BytesLineDecoder); a
-// trailing unterminated line is a line.
-func scanSSELines(data []byte, atEOF bool) (advance int, token []byte, err error) {
-	for i, b := range data {
-		switch b {
-		case '\n':
-			return i + 1, data[:i], nil
-		case '\r':
-			if i+1 < len(data) {
-				if data[i+1] == '\n' {
-					return i + 2, data[:i], nil
-				}
-				return i + 1, data[:i], nil
-			}
-			if atEOF {
-				return i + 1, data[:i], nil
-			}
-			// A CR at the end of the buffer may be the first half of CRLF.
-			return 0, nil, nil
+// sseLineSplitter splits at CR, LF or CRLF (langgraph-sdk BytesLineDecoder); a
+// trailing unterminated line is a line. bufio.Scanner calls the split
+// function again with the whole buffered line after every read, so scanned
+// remembers how much of it is known to hold no terminator: a line that
+// arrives in many small reads (a TLS record is at most 16 KiB) is scanned
+// once, not once per read.
+type sseLineSplitter struct{ scanned int }
+
+func (s *sseLineSplitter) split(data []byte, atEOF bool) (advance int, token []byte, err error) {
+	from := s.scanned
+	if from > len(data) {
+		from = 0
+	}
+	i := bytes.IndexAny(data[from:], "\r\n")
+	if i < 0 {
+		if atEOF && len(data) > 0 {
+			s.scanned = 0
+			return len(data), data, nil
 		}
+		s.scanned = len(data)
+		return 0, nil, nil
 	}
-	if atEOF && len(data) > 0 {
-		return len(data), data, nil
+	i += from
+	if data[i] == '\n' {
+		s.scanned = 0
+		return i + 1, data[:i], nil
 	}
+	if i+1 < len(data) {
+		s.scanned = 0
+		if data[i+1] == '\n' {
+			return i + 2, data[:i], nil
+		}
+		return i + 1, data[:i], nil
+	}
+	if atEOF {
+		s.scanned = 0
+		return i + 1, data[:i], nil
+	}
+	// A CR at the end of the buffer may be the first half of CRLF.
+	s.scanned = i
 	return 0, nil, nil
 }
 

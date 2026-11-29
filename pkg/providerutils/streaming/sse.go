@@ -251,12 +251,16 @@ func (p *SSEParser) Next() (*SSEEvent, error) {
 	}
 
 	event := &SSEEvent{}
-	var dataLines []string
+	// The data lines joined with "\n", built as they arrive: a slice of lines
+	// would cost a 16-byte header for each line, so a stream of empty data
+	// lines (one unit of the limit each) held 16 bytes per unit.
+	var data strings.Builder
+	dataLines := 0
 
 	for p.scanner.Scan() {
 		if p.unterminated {
 			// The final line has no terminator: eventsource-parser keeps it
-			// as an incomplete line, and EventSourceParserStream (3.0.8, the
+			// as an incomplete line, and EventSourceParserStream (3.1.1, the
 			// version TS provider-utils resolves) has no flush, so it is
 			// never parsed.
 			break
@@ -283,8 +287,8 @@ func (p *SSEParser) Next() (*SSEEvent, error) {
 		// fails, as in TS), while an event with no data field is dropped.
 		if line == "" {
 			p.dataUnits = 0
-			if len(dataLines) > 0 {
-				event.Data = strings.Join(dataLines, "\n")
+			if dataLines > 0 {
+				event.Data = data.String()
 				return event, nil
 			}
 			// Nothing to dispatch: the event type, id and retry are reset.
@@ -318,7 +322,7 @@ func (p *SSEParser) Next() (*SSEEvent, error) {
 		case "event":
 			event.Event = value
 		case "data":
-			if len(dataLines) > 0 {
+			if dataLines > 0 {
 				p.dataUnits++ // the "\n" that joins the lines
 			}
 			p.dataUnits += stringUnits(value)
@@ -326,7 +330,11 @@ func (p *SSEParser) Next() (*SSEEvent, error) {
 				p.err = p.exceeded()
 				return nil, p.err
 			}
-			dataLines = append(dataLines, value)
+			if dataLines > 0 {
+				data.WriteByte('\n')
+			}
+			data.WriteString(value)
+			dataLines++
 		case "id":
 			// eventsource-parser 3.1.1 ignores an id field that contains
 			// NUL: the id of the event stays what it was.
