@@ -3,6 +3,7 @@ package ai
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -89,31 +90,25 @@ func isExtractionNumber(value interface{}, integer *bool, decimals *int) bool {
 }
 
 // extractionList reads a list value (TS dense array). ok is false when value
-// is not a list; a nil list is an empty list.
+// is not a list; a nil list is an empty list. Any Go slice counts as a list
+// (TS Array.isArray), except []byte, which is not an array in TS (a
+// Uint8Array).
 func extractionList(value interface{}) ([]interface{}, bool) {
 	switch v := value.(type) {
 	case []interface{}:
 		return v, true
-	case []string:
-		out := make([]interface{}, len(v))
-		for i, item := range v {
-			out[i] = item
-		}
-		return out, true
-	case []float64:
-		out := make([]interface{}, len(v))
-		for i, item := range v {
-			out[i] = item
-		}
-		return out, true
-	case []int:
-		out := make([]interface{}, len(v))
-		for i, item := range v {
-			out[i] = item
-		}
-		return out, true
+	case []byte:
+		return nil, false
 	}
-	return nil, false
+	rv := reflect.ValueOf(value)
+	if !rv.IsValid() || rv.Kind() != reflect.Slice {
+		return nil, false
+	}
+	out := make([]interface{}, rv.Len())
+	for i := range out {
+		out[i] = rv.Index(i).Interface()
+	}
+	return out, true
 }
 
 // extractionValueKind describes what isValue checks: the field type, plus

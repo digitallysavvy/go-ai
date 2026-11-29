@@ -2143,11 +2143,16 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	// convertToLanguageModelPrompt, as GenerateText).
 	// TS convertToLanguageModelPrompt logs deprecated "image" parts on every
 	// step's prompt conversion.
+	// The warnings go to the agent's OnWarning when set, and join the step's
+	// warnings ahead of the model call's (TS d834c5bb35 promptWarnings).
+	logCallWarnings := ai.CreateLogWarnings(a.config.OnWarning)
+	var promptWarnings []types.Warning
 	for _, message := range callConfig.Messages {
 		if warnings := promptutils.DeprecatedContentWarnings(message); len(warnings) > 0 {
-			ai.LogWarnings(ai.LogWarningsOptions{Warnings: warnings})
+			promptWarnings = append(promptWarnings, warnings...)
 		}
 	}
+	logCallWarnings(ai.LogWarningsOptions{Warnings: promptWarnings})
 	prompt, err := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{
 		Messages: aibridge.MessagesForModel(callConfig.Messages),
 		System:   promptSystem,
@@ -2386,7 +2391,11 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	// The tools are notified of their calls (and the approvals resolved) by
 	// the run loop, before any tool runs (see notifyToolCallsAndResolveApprovals).
 	// TS logs each step's model warnings just before the step is recorded.
-	ai.LogWarnings(ai.LogWarningsOptions{Warnings: genResult.Warnings, Provider: stepModel.Provider(), Model: stepModel.ModelID()})
+	logCallWarnings(ai.LogWarningsOptions{Warnings: genResult.Warnings, Provider: stepModel.Provider(), Model: stepModel.ModelID()})
+	stepWarnings := genResult.Warnings
+	if len(promptWarnings) > 0 {
+		stepWarnings = append(append(make([]types.Warning, 0, len(promptWarnings)+len(genResult.Warnings)), promptWarnings...), genResult.Warnings...)
+	}
 	if stepTel != nil {
 		stepTel.modelPrompt = includeAgentRequestMessages(true, &ai.InternalOptions{RequestMessagesAsPrompt: true}, nil, prompt)
 	}
@@ -2409,7 +2418,7 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 		FinishReason:     genResult.FinishReason,
 		RawFinishReason:  rawFinishReason,
 		Usage:            genResult.Usage,
-		Warnings:         genResult.Warnings,
+		Warnings:         stepWarnings,
 		ProviderMetadata: genResult.ProviderMetadata,
 		Request: types.StepRequest{
 			Body:     includeValue(include.RequestBody, genResult.RawRequest),
@@ -3954,28 +3963,67 @@ func agentModelCallRequest(rawURL string) *ai.LanguageModelCallRequest {
 }
 
 // agentLoopStoppedBy says why the legacy loop stopped without a stop condition
-// (TS getPendingToolCallStoppedBy / getModelStoppedBy): an approval request
-// that waits for a user, a client tool call left without a result, or the
-// model.
+// (TS shouldStartNextStep): an interrupted step is the model's; a client tool
+// call left without a result is getPendingToolCallStoppedBy (the model when the
+// step did not finish with stop or tool-calls, else an approval request that
+// waits for a user, else a tool without an Execute function); with no client
+// tool calls it is getModelStoppedBy (an approval request, else the model).
 func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
-	pendingApproval := false
+	if step.FinishReason == types.FinishReasonInterrupted {
+		return ai.StoppedByModel
+	}
+	// Pending: client calls without a result (a tool result or error part, or
+	// an automatic denial), as TS clientToolOutputs + denied vs clientToolCalls.
+	resolved := map[string]bool{}
+	for _, part := range step.Content {
+		switch p := part.(type) {
+		case types.ToolResultContent:
+			resolved[p.ToolCallID] = true
+		case *types.ToolResultContent:
+			if p != nil {
+				resolved[p.ToolCallID] = true
+			}
+		case types.ToolErrorContent:
+			resolved[p.ToolCallID] = true
+		case *types.ToolErrorContent:
+			if p != nil {
+				resolved[p.ToolCallID] = true
+			}
+		case types.ToolApprovalRequestContent:
+			if p.IsAutomatic {
+				resolved[p.ToolCallID] = true
+			}
+		case *types.ToolApprovalRequestContent:
+			if p != nil && p.IsAutomatic {
+				resolved[p.ToolCallID] = true
+			}
+		}
+	}
+	hasClientCall := false
+	for _, call := range step.ToolCalls {
+		if !call.ProviderExecuted && !resolved[call.ID] {
+			hasClientCall = true
+			break
+		}
+	}
+	allowed := step.FinishReason == types.FinishReasonToolCalls || step.FinishReason == types.FinishReasonStop
+	if hasClientCall && !allowed {
+		return ai.StoppedByModel
+	}
 	for _, part := range step.Content {
 		switch p := part.(type) {
 		case types.ToolApprovalRequestContent:
-			pendingApproval = pendingApproval || !p.IsAutomatic
+			if !p.IsAutomatic {
+				return ai.StoppedByApproval
+			}
 		case *types.ToolApprovalRequestContent:
-			pendingApproval = pendingApproval || (p != nil && !p.IsAutomatic)
-		}
-	}
-	if pendingApproval {
-		return ai.StoppedByApproval
-	}
-	if step.FinishReason == types.FinishReasonToolCalls || step.FinishReason == types.FinishReasonStop {
-		for _, call := range step.ToolCalls {
-			if !call.ProviderExecuted {
-				return ai.StoppedByToolWithoutExecute
+			if p != nil && !p.IsAutomatic {
+				return ai.StoppedByApproval
 			}
 		}
+	}
+	if hasClientCall {
+		return ai.StoppedByToolWithoutExecute
 	}
 	return ai.StoppedByModel
 }

@@ -1272,7 +1272,10 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// straight to convertToLanguageModelPrompt. PrepareStep is caller
 		// code and steering messages are user-role only, so allowing them
 		// for that step does not admit untrusted system messages.
-		stepAllowSystem := allowSystem
+		// The call's own prompt and messages were checked by NormalizePrompt at
+		// the start; a system message that an earlier PrepareStep returned stays
+		// in the later steps' messages (TS stepMessagesForNextStep).
+		stepAllowSystem := true
 		stepSandbox := opts.ExperimentalSandbox
 		stepTools := FilterActiveTools(opts.Tools, opts.ActiveTools)
 		stepActiveTools := opts.ActiveTools
@@ -1354,7 +1357,6 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				// slice, and no other step's.
 				stepMessages = make([]types.Message, len(prepared.Messages))
 				copy(stepMessages, prepared.Messages)
-				stepAllowSystem = true
 			}
 			stepTools, stepActiveTools = applyPreparedTools(opts.Tools, stepTools, stepActiveTools, prepared)
 			if prepared.ToolChoice.Type != "" {
