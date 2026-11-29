@@ -793,16 +793,21 @@ func optCases() []optCase {
 		{Type: (*xai.XAITranscriptionProviderOptions)(nil), Key: "xai", Sink: optKind("transcribe", "grok-stt", optXAI)},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
-			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)}},
+			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
+			Set: map[string]interface{}{"StrictJSONSchema": optPtr(false)}},
 		{Type: (*fireworks.FireworksLanguageModelOptions)(nil), Key: "fireworks", Sink: optKind("language", "accounts/fireworks/models/kimi-k2-thinking", optFireworks)},
 		{Type: (*google.GoogleVideoModelOptions)(nil), Key: "google", Sink: optKind("video", "veo-3.0-generate-001", optGoogle)},
 		{Type: (*google.GoogleSpeechModelOptions)(nil), Key: "google", Sink: optKind("speech", "gemini-2.5-flash-preview-tts", optGoogle)},
 		{Type: (*openai.OpenAIImageModelOptions)(nil), Key: "openai", Sink: optKind("image", "gpt-image-1", optOpenAI),
-			Alt: []optSink{optKind("image", "gpt-image-1", optOpenAI, optImageFile)}},
+			Alt: []optSink{optKind("image", "gpt-image-1", optOpenAI, optImageFile), optKind("image", "gpt-image-1", optOpenAI, optImageData)},
+			// markup is a URL or data URL; a data URL needs no download
+			Set: map[string]interface{}{"Markup": "data:image/png;base64,iVBORw0KGgo="}},
 		{Type: (*anthropic.ModelOptions)(nil), Key: "anthropic", Sink: optKind("language", "claude-sonnet-4-5", optAnthropic),
-			Alt: []optSink{optKind("language", "claude-sonnet-4-5", optAnthropic, optTool), optKind("languagestream", "claude-sonnet-4-5", optAnthropic), optKind("language", "claude-sonnet-4-5", optAnthropic, optHistory)},
+			Alt: []optSink{optKind("language", "claude-sonnet-4-5", optAnthropic, optTool), optKind("languagestream", "claude-sonnet-4-5", optAnthropic, optTool), optKind("language", "claude-sonnet-4-5", optAnthropic, optHistory)},
 			// the filler cannot build a ContextManagementEdit interface value
-			Set: map[string]interface{}{"ContextManagement": &anthropic.ContextManagement{Edits: []anthropic.ContextManagementEdit{&anthropic.ClearToolUsesEdit{}}}}},
+			Set: map[string]interface{}{"ContextManagement": &anthropic.ContextManagement{Edits: []anthropic.ContextManagementEdit{&anthropic.ClearToolUsesEdit{}}},
+				// the defaults are true: false is what reaches the wire
+				"SendReasoning": optPtr(false), "ToolStreaming": optPtr(false)}},
 		{Type: (*alibaba.AlibabaEmbeddingModelOptions)(nil), Key: "alibaba", Sink: optKind("embed", "text-embedding-v4", optAlibaba)},
 		{Type: (*gateway.GatewayProviderOptions)(nil), Key: "gateway", Sink: optGatewayLanguage,
 			Forms: map[string]func(interface{}) map[string]interface{}{
@@ -1202,4 +1207,9 @@ func optHistory(call interface{}) {
 		{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "three"}}},
 	}}
 	call.(*provider.GenerateOptions).AllowSystemMessages = true
+}
+
+// optImageData gives an image call an inline input image (no download).
+func optImageData(call interface{}) {
+	call.(*provider.ImageGenerateOptions).Files = []provider.ImageFile{{Type: "file", Data: []byte("\x89PNG\r\n\x1a\n"), MediaType: "image/png"}}
 }
