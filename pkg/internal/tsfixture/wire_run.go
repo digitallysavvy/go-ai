@@ -270,7 +270,7 @@ func runWireTest(t *testing.T, pkg string, s WireSuite, w WireTest) {
 		if len(s.ProviderOptionsKeyAlias) > 0 {
 			c.Args, _ = wireRenameKeysOf(c.Args, "providerOptions", s.ProviderOptionsKeyAlias).([]interface{})
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), wireCallTimeout())
 		got, err := RunWireCall(ctx, srv, s, p, kind, c)
 		cancel()
 		if err != nil && (strings.Contains(err.Error(), "illegal base64 data") ||
@@ -1629,4 +1629,15 @@ func wireBatch(ctx context.Context, s WireSuite, b provider.BatchV4, c WireCall)
 		return map[string]interface{}{"providerMetadata": res.ProviderMetadata}, nil
 	}
 	return map[string]interface{}{"skip": "batch method " + c.Method}, errWireSkip
+}
+
+// wireCallTimeout bounds one replayed call. It only guards against a hung
+// call (a replay against a local server normally takes milliseconds), so it
+// is scaled for the race detector, which runs the larger replays (for example
+// xAI's over-limit SSE event) many times slower on a loaded machine.
+func wireCallTimeout() time.Duration {
+	if raceEnabled {
+		return 2 * time.Minute
+	}
+	return 15 * time.Second
 }
