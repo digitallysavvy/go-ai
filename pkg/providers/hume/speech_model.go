@@ -90,7 +90,6 @@ var humeSpeechBodyOrder = map[string][]string{
 
 func (m *SpeechModel) buildRequestBody(opts *provider.SpeechGenerateOptions) (map[string]interface{}, []types.Warning) {
 	warnings := []types.Warning{}
-	humeOpts := extractSpeechModelOptions(opts.ProviderOptions)
 
 	voice := opts.Voice
 	if voice == "" {
@@ -131,39 +130,6 @@ func (m *SpeechModel) buildRequestBody(opts *provider.SpeechGenerateOptions) (ma
 
 	if rawCtx, ok := humeContextFromRaw(opts.ProviderOptions); ok {
 		body["context"] = rawCtx
-	} else if humeOpts != nil && humeOpts.Context != nil {
-		if humeOpts.Context.HasGenerationID() {
-			body["context"] = map[string]interface{}{"generation_id": humeOpts.Context.GenerationID}
-		} else if humeOpts.Context.Utterances != nil {
-			utterances := make([]map[string]interface{}, 0, len(humeOpts.Context.Utterances))
-			for _, u := range humeOpts.Context.Utterances {
-				entry := map[string]interface{}{"text": u.Text}
-				if u.Description != "" {
-					entry["description"] = u.Description
-				}
-				if u.Speed != nil {
-					entry["speed"] = *u.Speed
-				}
-				if u.TrailingSilence != nil {
-					entry["trailing_silence"] = *u.TrailingSilence
-				}
-				if u.Voice != nil {
-					voiceEntry := map[string]interface{}{}
-					if u.Voice.ID != "" {
-						voiceEntry["id"] = u.Voice.ID
-					}
-					if u.Voice.Name != "" {
-						voiceEntry["name"] = u.Voice.Name
-					}
-					if u.Voice.Provider != "" {
-						voiceEntry["provider"] = u.Voice.Provider
-					}
-					entry["voice"] = voiceEntry
-				}
-				utterances = append(utterances, entry)
-			}
-			body["context"] = map[string]interface{}{"utterances": utterances}
-		}
 	}
 
 	if opts.Language != "" {
