@@ -48,7 +48,7 @@ var supportedVideoMediaTypes = []string{
 func convertToMoonshotChatMessages(modelID string, messages []types.Message, responseFormatType string) ([]interface{}, []types.Warning, error) {
 	out := make([]interface{}, 0, len(messages))
 	var warnings []types.Warning
-	modelFamily := GetModelFamily(modelID)
+	dynamicTools := getLanguageModelRow(modelID).dynamicTools
 
 	for index, msg := range messages {
 		msgOpts, err := parseMoonshotMessageOptions(msg.ProviderOptions)
@@ -75,7 +75,7 @@ func convertToMoonshotChatMessages(modelID string, messages []types.Message, res
 						Message: "A Moonshot dynamic-tool system message must use empty content because the API forbids content alongside tools.",
 					}
 				}
-				if modelFamily != FamilyKimiK3 && modelFamily != FamilyUnknown {
+				if dynamicTools == capabilityNo {
 					details := "Moonshot documents dynamic tool loading only for Kimi K3. The dynamic system message has been omitted."
 					warnings = append(warnings, types.Warning{
 						Type:    "unsupported",
