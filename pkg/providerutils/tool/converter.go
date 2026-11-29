@@ -118,10 +118,44 @@ func ToAnthropicFormat(tools []types.Tool) []map[string]interface{} {
 func SanitizeAnthropicSchema(in interface{}) interface{} {
 	// A schema that contains itself cannot be sanitized: it is handed back
 	// as it is, and the request encoding reports the cycle.
-	if cycleguard.HasCycle(in) {
+	if plainSchemaHasCycle(in, cycleguard.New()) {
 		return in
 	}
 	return sanitizeAnthropicSchema(in)
+}
+
+// plainSchemaHasCycle reports a map or slice of the plain JSON tree that
+// contains itself, or one nested past cycleguard.MaxDepth. The sanitizer
+// recurses only through map[string]interface{} and []interface{} (any other
+// value is resolved to a map by its own methods, or kept), so those are the
+// only containers that can send it into infinite recursion; the fields of a
+// caller's own schema type are never read and may link back to a parent.
+func plainSchemaHasCycle(v interface{}, p *cycleguard.Path) bool {
+	switch v.(type) {
+	case map[string]interface{}, []interface{}:
+	default:
+		return false
+	}
+	ref, err := p.Enter(v)
+	if err != nil {
+		return true
+	}
+	defer p.Leave(ref)
+	switch x := v.(type) {
+	case map[string]interface{}:
+		for _, e := range x {
+			if plainSchemaHasCycle(e, p) {
+				return true
+			}
+		}
+	case []interface{}:
+		for _, e := range x {
+			if plainSchemaHasCycle(e, p) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func sanitizeAnthropicSchema(in interface{}) interface{} {
