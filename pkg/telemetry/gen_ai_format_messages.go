@@ -625,6 +625,12 @@ func toolApprovalRequestToSemConv(p types.ToolApprovalRequestContent) semConvPar
 	return part
 }
 
+// hasProviderMetadata is TS `providerMetadata != null`: an empty object
+// counts, JSON null does not.
+func hasProviderMetadata(raw json.RawMessage) bool {
+	return len(raw) > 0 && string(bytes.TrimSpace(raw)) != "null"
+}
+
 // formatOutputContent converts the content parts a model call or step
 // produced into the gen_ai.output.messages SemConv format in one pass, in the
 // order they were produced (TS formatOutputContent, 71410a4755): text blocks
@@ -637,7 +643,7 @@ func formatOutputContent(content []types.ContentPart, finishReason string) []sem
 		case types.TextContent:
 			// An empty text without provider metadata is skipped, as in
 			// response messages.
-			if p.Text != "" || len(p.ProviderMetadata) > 0 {
+			if p.Text != "" || hasProviderMetadata(p.ProviderMetadata) {
 				parts = append(parts, semConvPart{"type": "text", "content": p.Text})
 			}
 		case types.ReasoningContent:
@@ -738,9 +744,12 @@ func FormatInputMessages(prompt []types.Message) []SemConvInputMessage {
 // `{prompt, messages}`).
 type FormatModelMessagesOptions struct {
 	// Prompt is a string prompt, reported first as a user text message. An
-	// empty Prompt is treated as absent. TS's array form of `prompt` maps
+	// empty Prompt is treated as absent unless PromptSet. TS's array form of `prompt` maps
 	// to Messages.
 	Prompt string
+	// PromptSet marks Prompt as given when it is "": TS `typeof prompt ===
+	// 'string'` reports an empty user text message for it.
+	PromptSet bool
 	// Messages are the caller-facing messages, reported in order after
 	// Prompt.
 	Messages []types.Message
@@ -751,7 +760,11 @@ type FormatModelMessagesOptions struct {
 // message order, mirroring TS's exported formatModelMessages. With neither
 // a prompt nor messages it returns an empty slice.
 func FormatModelMessages(opts FormatModelMessagesOptions) []SemConvInputMessage {
-	return formatModelMessages(opts.Prompt, opts.Messages)
+	out := formatModelMessages(opts.Prompt, opts.Messages)
+	if opts.Prompt == "" && opts.PromptSet {
+		out = append([]SemConvInputMessage{{Role: "user", Parts: []SemConvPart{{"type": "text", "content": ""}}}}, out...)
+	}
+	return out
 }
 
 // FormatOutputMessagesOptions are the inputs of FormatOutputMessages (TS

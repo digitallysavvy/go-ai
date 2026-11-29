@@ -61,3 +61,23 @@ func TestR101telStepEndEventContentAndSourcesHiddenWithOutputs(t *testing.T) {
 		t.Errorf("caller event modified")
 	}
 }
+
+// TS formatModelMessages({prompt: ”}) reports one empty user text message;
+// only an absent prompt adds none.
+func TestR101telFormatModelMessagesEmptyPromptWhenSet(t *testing.T) {
+	r89carryExpect(t, FormatModelMessages(FormatModelMessagesOptions{PromptSet: true}),
+		`[{"role":"user","parts":[{"type":"text","content":""}]}]`)
+	r89carryExpect(t, FormatModelMessages(FormatModelMessagesOptions{}), `[]`)
+	r89carryExpect(t, FormatModelMessages(FormatModelMessagesOptions{Prompt: "hi", PromptSet: true}),
+		`[{"role":"user","parts":[{"type":"text","content":"hi"}]}]`)
+}
+
+// TS formatOutputContent keeps an empty text with `providerMetadata != null`
+// (an empty object counts) and drops it for null.
+func TestR101telFormatOutputContentEmptyTextProviderMetadata(t *testing.T) {
+	content := []types.ContentPart{
+		types.TextContent{Text: "", ProviderMetadata: []byte(`{}`)},
+		types.TextContent{Text: "", ProviderMetadata: []byte(`null`)},
+	}
+	r89carryExpect(t, formatOutputContent(content, "stop")[0].Parts, `[{"type":"text","content":""}]`)
+}
