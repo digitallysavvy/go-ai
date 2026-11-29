@@ -38,7 +38,7 @@ func TestR104integInteractionsCloseWhileNextRuns(t *testing.T) {
 func r104integInteractionsCloseOnce(t *testing.T, baseURL string) {
 	t.Helper()
 	pr, pw := io.Pipe()
-	defer pw.Close()
+	defer func() { _ = pw.Close() }()
 	s := &interactionsStream{
 		ctx:           context.Background(),
 		client:        New(Config{APIKey: "k", BaseURL: baseURL}).client,
@@ -91,7 +91,7 @@ func TestR104integInteractionsCloseStopsReconnect(t *testing.T) {
 	defer srv.Close()
 
 	pr, pw := io.Pipe()
-	defer pw.Close()
+	defer func() { _ = pw.Close() }()
 	s := &interactionsStream{
 		ctx:           context.Background(),
 		client:        New(Config{APIKey: "k", BaseURL: srv.URL}).client,

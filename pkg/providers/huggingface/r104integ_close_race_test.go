@@ -11,7 +11,7 @@ import (
 // failed while Close wrote the plain `finished` bool that Next reads.
 func TestR104integCloseWhileNextRuns(t *testing.T) {
 	pr, pw := io.Pipe()
-	defer pw.Close()
+	defer func() { _ = pw.Close() }()
 	s := newHFStream(pr, nil, "huggingface")
 	first := make(chan struct{})
 	done := make(chan struct{})
