@@ -63,8 +63,10 @@ else
   (cd "$W" && CI=true pnpm install --no-frozen-lockfile --ignore-scripts --config.manage-package-manager-versions=false)
 fi
 ln -sfn "$W/packages/test-server/node_modules" "$W/rec/node_modules"
-# truncate the audio fixtures and large opaque strings so recordings stay small
+# truncate the audio fixtures so recordings stay small (no test reads them back)
 for f in $(find "$W/packages" -name 'transcript-test.mp3' -o -name 'transcription-test.mp3' | grep -v node_modules); do head -c 64 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
+# cut only the fixtures over 1 MB (see trunc_fixtures.py); smaller ones are
+# read back by tests (streams, snapshots) and must stay whole
 (cd "$W" && python3 "$HERE/trunc_fixtures.py")
 cat > "$W/rec/run.sh" <<'RUN'
 #!/bin/bash

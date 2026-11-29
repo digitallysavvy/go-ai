@@ -26,6 +26,12 @@ export default defineConfig({
     resolveId(id) { return resolveSrc(id); },
     transform(code, id) {
       if (!/\.test\.tsx?$/.test(id)) return null;
+      // xai-provider.test.ts mocks the responses model module with a factory
+      // that lacks the `xaiResponsesSupportedUrls` export xai-batch.ts reads;
+      // add it to the mock at transform time (the TS test file is untouched).
+      if (/packages\/xai\/src\/xai-provider\.test\.ts$/.test(id)) {
+        code = code.replace("XaiResponsesLanguageModel: vi.fn(),", "XaiResponsesLanguageModel: vi.fn(), xaiResponsesSupportedUrls: {},");
+      }
       return code.replace(/\.(do(?:Generate|Stream|Embed|Rerank|Start|Status|Decide|Extract|GetBatchResults|StartBatch|GetBatchStatus|CancelBatch|CreateClientSecret|CreateWebRTCSession)|parseServerEvent|serializeClientEvent)\(/g, '.__cap_$1(');
     },
   }],

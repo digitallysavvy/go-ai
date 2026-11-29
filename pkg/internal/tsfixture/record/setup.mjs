@@ -126,6 +126,24 @@ function recordMockFetch(cfg) {
   try { cfg.fetch = wrapped; } catch (e) { /* frozen config */ }
 }
 
+let curHeadersRec = null;
+function watchHeaders(c) {
+  if (c.headers.__recWrapped) return;
+  const orig = c.headers;
+  const keep = (h) => {
+    const rec = curHeadersRec;
+    if (!rec || !rec.model?.config || rec.model.config.headers !== undefined) return;
+    try { rec.model.config.headers = ser(h); } catch (e) {}
+  };
+  const wrapped = function (...a) {
+    const r = orig.apply(this, a);
+    if (r && typeof r.then === 'function') r.then(keep, () => {}); else keep(r);
+    return r;
+  };
+  wrapped.__recWrapped = true;
+  try { c.headers = wrapped; } catch (e) { /* frozen config: no headers recorded */ }
+}
+
 const names = ['doGenerate','doStream','doEmbed','doRerank','doStart','doStatus','doDecide','doExtract','doGetBatchResults','doStartBatch','doGetBatchStatus','doCancelBatch','doCreateClientSecret','doCreateWebRTCSession','parseServerEvent','serializeClientEvent'];
 let instSeq = 0;
 for (const n of names) {
@@ -146,7 +164,12 @@ for (const n of names) {
             if (['boolean', 'number', 'string'].includes(typeof v) || (Array.isArray(v) && v.every(x => typeof x === 'string'))) rec.model.config[k] = v;
           }
           rec.model.config.hasTransformRequestBody = typeof c.transformRequestBody === 'function';
-          try { const h = typeof c.headers === 'function' ? c.headers() : c.headers; rec.model.config.headers = ser(h); } catch (e) {}
+          // Never call a headers supplier ourselves (a test may count the
+          // token supplier calls behind it): wrap it once and keep what the
+          // SDK's own call returns for the current recorded call.
+          if (typeof c.headers === 'function') watchHeaders(c);
+          else try { rec.model.config.headers = ser(c.headers); } catch (e) {}
+          curHeadersRec = rec;
           try { if (typeof c.url === 'function') rec.model.config.url = c.url({ modelId: this.modelId, path: '/PATH' }); } catch (e) {}
         }
       } catch (e) {}
