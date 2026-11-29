@@ -510,9 +510,10 @@ func (s *interactionsStream) Close() error {
 	// an abort (the caller's signal or the consumer's cancel) before the
 	// interaction completed: a stream that already failed on its own (retries
 	// exhausted, an HTTP error) leaves the run going so it can still be
-	// retrieved by id.
+	// retrieved by id. io.EOF is not a failure: Next records it when it sees
+	// Close (closed is set above), and a Close racing that must still cancel.
 	s.stateMu.Lock()
-	cancel := s.resumable && !s.completed && s.interactionID != "" && (s.err == nil || s.ctx == nil || s.ctx.Err() != nil)
+	cancel := s.resumable && !s.completed && s.interactionID != "" && (s.err == nil || s.err == io.EOF || s.ctx == nil || s.ctx.Err() != nil)
 	reader := s.reader
 	s.stateMu.Unlock()
 	if cancel {
