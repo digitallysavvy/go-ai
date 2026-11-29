@@ -965,8 +965,8 @@ func TestMoonshotReferenceAcceptsMoonshotaiKey(t *testing.T) {
 func TestKimiK31ProModelsUseKimiK3Family(t *testing.T) {
 	for _, modelID := range []string{ModelKimiK31Pro, ModelKimiK31ProHighspeed} {
 		t.Run(modelID, func(t *testing.T) {
-			if GetModelFamily(modelID) != FamilyKimiK3 || !IsKimiModel(modelID) {
-				t.Fatalf("family = %q", GetModelFamily(modelID))
+			if row := getLanguageModelRow(modelID); row.reasoning != reasoningControlEffort || row.sampling {
+				t.Fatalf("row = %+v", row)
 			}
 			model := newMoonshotTestModel(modelID)
 			medium := types.ReasoningMedium

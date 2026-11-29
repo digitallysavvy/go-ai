@@ -46,6 +46,32 @@ type OpenResponsesProviderOptions struct {
 	Raw                 map[string]interface{} `json:"-"`
 }
 
+// MarshalJSON writes the options object the TS schema sees (reasoningEffort,
+// reasoningSummary, plus the Go textVerbosity / strictJsonSchema extras) with
+// Raw spread beside them, so a typed OpenResponsesProviderOptions put into
+// ProviderOptions is validated and sent like the equivalent map. A
+// ReasoningSummarySet empty summary is written as "" (the map form fails
+// validation for it too).
+func (o OpenResponsesProviderOptions) MarshalJSON() ([]byte, error) {
+	out := make(map[string]interface{}, len(o.Raw)+4)
+	for k, v := range o.Raw {
+		out[k] = v
+	}
+	if o.ReasoningSummary != "" || o.ReasoningSummarySet {
+		out["reasoningSummary"] = o.ReasoningSummary
+	}
+	if o.ReasoningEffort != "" {
+		out["reasoningEffort"] = o.ReasoningEffort
+	}
+	if o.StrictJSONSchema != nil {
+		out["strictJsonSchema"] = *o.StrictJSONSchema
+	}
+	if o.TextVerbosity != "" {
+		out["textVerbosity"] = o.TextVerbosity
+	}
+	return json.Marshal(out)
+}
+
 // NewLanguageModel creates a new Open Responses language model
 func NewLanguageModel(provider *Provider, modelID string) *LanguageModel {
 	return &LanguageModel{
@@ -454,11 +480,16 @@ func extractOpenResponsesProviderOptions(providerOptions map[string]interface{},
 		if err != nil {
 			continue
 		}
+		// A nil value (untyped nil, typed nil pointer, nil map or slice) is
+		// absent, like undefined in TS: the next key is tried.
+		if string(data) == "null" {
+			continue
+		}
 		var opts OpenResponsesProviderOptions
 		// A member of the wrong type fails the struct decode; the raw map is
 		// kept regardless so buildRequestBody can report it (TS
-		// parseProviderOptions throws).
-		_ = json.Unmarshal(data, &opts)
+		// parseProviderOptions throws). Keys match exactly, as zod does.
+		_ = json.Unmarshal(jsonexact.Filter(data, &opts), &opts)
 		// Raw is read through the JSON form (TS options are JSON objects), so
 		// a Go-typed literal (map[string]string, map[string][]string,
 		// []map[string]string, int32) is read like the map form.

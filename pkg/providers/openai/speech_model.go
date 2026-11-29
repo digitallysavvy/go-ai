@@ -125,7 +125,7 @@ func ValidateSpeechProviderOptions(providerOptions map[string]interface{}) error
 
 func validateSpeechProviderOptions(providerOptions map[string]interface{}) error {
 	raw, ok := providerOptions["openai"]
-	if !ok || raw == nil {
+	if !ok || optionValueAbsent(raw) {
 		return nil
 	}
 	invalid := func(msg string) error {

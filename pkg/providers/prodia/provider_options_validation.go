@@ -29,13 +29,21 @@ var prodiaVideoOptionsSchema = providerutils.OptionSchema{
 }
 
 func validateImageOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("prodia", providerOptions, prodiaImageOptionsSchema)
+	return validateProdiaOptions(providerOptions, prodiaImageOptionsSchema)
 }
 
 func validateLanguageOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("prodia", providerOptions, prodiaLanguageOptionsSchema)
+	return validateProdiaOptions(providerOptions, prodiaLanguageOptionsSchema)
 }
 
 func validateVideoOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("prodia", providerOptions, prodiaVideoOptionsSchema)
+	return validateProdiaOptions(providerOptions, prodiaVideoOptionsSchema)
+}
+
+// validateProdiaOptions is parseProviderOptions: a typed options struct is read
+// through its JSON form (json tags are the TS keys), so it is validated like the
+// equivalent map; a typed nil pointer, nil map or nil slice is absent.
+func validateProdiaOptions(providerOptions map[string]interface{}, schema providerutils.OptionSchema) error {
+	_, err := providerutils.ParseProviderOptions("prodia", providerutils.NormalizeOptionsJSON(providerOptions), schema)
+	return err
 }

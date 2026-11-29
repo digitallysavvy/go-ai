@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -20,6 +21,20 @@ func normalizedGenerateOptions(opts *provider.GenerateOptions) *provider.Generat
 	c := *opts
 	c.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
 	return &c
+}
+
+// optionValueAbsent reports whether a provider option value is absent: an
+// untyped nil, or a typed nil pointer, map, slice or interface (a nil Go
+// container is null / undefined in TS, not an invalid non-object).
+func optionValueAbsent(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }
 
 // optionsObject reads one options namespace value (providerOptions[name], a
@@ -74,6 +89,9 @@ var openAIEmbeddingOptionsSchema = providerutils.OptionSchema{
 // sequence, so the first invalid key decides the error).
 func validateProviderOptionKeys(providerOptions map[string]interface{}, schema providerutils.OptionSchema, keys ...string) error {
 	seen := map[string]bool{}
+	// Read the options through their JSON form: a nil slice or typed nil is
+	// null (absent), a typed struct has its json-tag keys.
+	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
 	for _, key := range keys {
 		if seen[key] {
 			continue

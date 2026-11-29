@@ -86,12 +86,6 @@ var humeSpeechOptionsSchema = providerutils.OptionSchema{
 // validateSpeechOptions is parseProviderOptions with
 // humeSpeechModelOptionsSchema: a mistyped option is an InvalidArgumentError.
 func validateSpeechOptions(providerOptions map[string]interface{}) error {
-	if raw, ok := providerOptions["hume"]; ok {
-		switch raw.(type) {
-		case SpeechModelOptions, *SpeechModelOptions:
-			return nil // typed options are well-formed by construction
-		}
-	}
 	_, err := providerutils.ParseProviderOptions("hume", providerOptions, humeSpeechOptionsSchema)
 	return err
 }

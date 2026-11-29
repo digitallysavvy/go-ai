@@ -29,7 +29,6 @@ type prodiaJobResponse struct {
 	Config    *prodiaJobConfig `json:"config,omitempty"`
 	Metrics   *prodiaMetrics   `json:"metrics,omitempty"`
 	Price     *prodiaPrice     `json:"price,omitempty"`
-	ImageURL  string           `json:"imageUrl,omitempty"` // legacy field
 
 	// createdAtSet / updatedAtSet record that the wire carried the key (even
 	// as ""): TS spreads `created_at != null`, so an empty string is kept.

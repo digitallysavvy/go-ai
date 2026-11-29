@@ -3,6 +3,9 @@ package minimax
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // VideoModelOptions contains MiniMax-specific options for video generation
@@ -39,12 +42,16 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*VideoModelOption
 		return &VideoModelOptions{}, nil
 	}
 
-	mmOpts, ok := opts["minimax"]
-	if !ok {
+	// Typed values (a *VideoModelOptions, typed slices) read through their
+	// JSON form, so the typed struct is validated like the equivalent map; a
+	// typed nil pointer, nil map or nil slice is null, which is absent.
+	normalized := providerutils.NormalizeOptionsJSON(opts)
+	mmOpts, ok := normalized["minimax"]
+	if !ok || mmOpts == nil {
 		return &VideoModelOptions{}, nil
 	}
 
-	if err := validateVideoOptions(opts); err != nil {
+	if err := validateVideoOptions(normalized); err != nil {
 		return nil, err
 	}
 
@@ -53,8 +60,10 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*VideoModelOption
 		return nil, fmt.Errorf("failed to marshal minimax video provider options: %w", err)
 	}
 
+	// zod matches keys exactly: drop keys that only match a field
+	// case-insensitively.
 	var provOpts VideoModelOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(jsonData, &provOpts), &provOpts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal minimax video provider options: %w", err)
 	}
 

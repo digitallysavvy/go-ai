@@ -29,7 +29,7 @@ func (m *ImageModel) compatImageArgs(providerOptions map[string]interface{}) (ma
 	args := map[string]interface{}{}
 	var warnings []types.Warning
 	if camel != key {
-		if v, ok := providerOptions[key]; ok && v != nil {
+		if v, ok := providerOptions[key]; ok && !optionValueAbsent(v) {
 			msg := "Use '" + camel + "' instead."
 			warnings = append(warnings, types.Warning{Type: "deprecated", Setting: "providerOptions key '" + key + "'", Message: msg, Details: msg})
 		}

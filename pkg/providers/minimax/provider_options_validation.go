@@ -15,5 +15,8 @@ var minimaxVideoOptionsSchema = providerutils.OptionSchema{
 }
 
 func validateVideoOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("minimax", providerOptions, minimaxVideoOptionsSchema)
+	// ParseProviderOptions reads a typed options struct through its JSON
+	// form, so it is validated like the map (a typed nil pointer is absent).
+	_, err := providerutils.ParseProviderOptions("minimax", providerOptions, minimaxVideoOptionsSchema)
+	return err
 }

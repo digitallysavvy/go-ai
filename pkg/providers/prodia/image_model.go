@@ -10,6 +10,7 @@ import (
 	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -96,7 +97,7 @@ func extractProviderOptions(opts *provider.ImageGenerateOptions) *ProdiaImagePro
 		return nil
 	}
 	var provOpts ProdiaImageProviderOptions
-	if err := json.Unmarshal(b, &provOpts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &provOpts), &provOpts); err != nil {
 		return nil
 	}
 	return &provOpts
@@ -154,10 +155,10 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		return nil, err
 	}
 
-	// TS: 'Prodia multipart response missing output image'. The legacy imageUrl
-	// field is the only other source of the image.
+	// TS: 'Prodia multipart response missing output image' (no legacy imageUrl
+	// fallback).
 	// TS `!imageBytes`: an empty output part is still an image.
-	if imageData == nil && jobResp.ImageURL == "" {
+	if imageData == nil {
 		return nil, fmt.Errorf("Prodia multipart response missing output image") //nolint:staticcheck // matches TS SDK's exact error text
 	}
 
@@ -174,9 +175,6 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 				"images": []interface{}{buildProdiaProviderMetadata(jobResp)},
 			},
 		},
-	}
-	if imageData == nil && jobResp.ImageURL != "" {
-		result.URL = jobResp.ImageURL
 	}
 	result.Response = &types.ResponseMetadata{Timestamp: currentDate, ModelID: m.modelID, Headers: providerutils.ExtractHeaders(resp.Headers)}
 

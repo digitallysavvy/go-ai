@@ -3,6 +3,7 @@ package responses
 import (
 	"encoding/json"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	openaitool "github.com/digitallysavvy/go-ai/pkg/providers/openai/tool"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -26,7 +27,9 @@ func toolConfig(t types.Tool, cfg interface{}) bool {
 	if err != nil {
 		return false
 	}
-	return json.Unmarshal(b, cfg) == nil
+	// zod-parsed args match keys exactly: a key spelled in another case is an
+	// unknown arg, not the config field.
+	return json.Unmarshal(jsonexact.Filter(b, cfg), cfg) == nil
 }
 
 // setTypedConfig copies options into cfg when options is the config type

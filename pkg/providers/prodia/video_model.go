@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 
@@ -79,7 +80,7 @@ func extractVideoProviderOptions(opts *provider.VideoModelV3CallOptions) *Prodia
 		return nil
 	}
 	var o ProdiaVideoProviderOptions
-	if err := json.Unmarshal(b, &o); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &o), &o); err != nil {
 		return nil
 	}
 	var rawMap map[string]interface{}

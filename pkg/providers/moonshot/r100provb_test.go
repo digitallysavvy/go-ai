@@ -106,33 +106,35 @@ func TestPortprovbMoonshotMatrixMatchesTS(t *testing.T) {
 	}
 }
 
-// Ruling 13: the refactor moved no behavior. The v0.5.2 predicates and the
-// matrix rows agree for listed and unknown IDs.
+// Ruling 13: the refactor moved no behavior. The matrix rows agree with the
+// catalog for listed and unknown IDs (the family helpers are gone, as in TS).
 func TestR100provbMoonshotRowsMatchFamilyPredicates(t *testing.T) {
 	ids := []string{"kimi-k2.5", "kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed",
 		"moonshot-v1-8k", "moonshot-v1-auto", "moonshot-v1-new", "moonshot-v1-", "kimi-k4", "kimi-k2.7-code-x", "custom", "", "constructor", "toString", "Moonshot-V1-8k"}
+	wantControls := map[string]reasoningControl{
+		"kimi-k2.5": reasoningControlThinking, "kimi-k2.6": reasoningControlThinkingWithHistory,
+		"kimi-k2.7-code": reasoningControlThinkingAlwaysOn, "kimi-k2.7-code-highspeed": reasoningControlThinkingAlwaysOn,
+		"kimi-k3": reasoningControlEffort, "kimi-k3.1-pro": reasoningControlEffort, "kimi-k3.1-pro-highspeed": reasoningControlEffort,
+		"moonshot-v1-8k": reasoningControlNone, "moonshot-v1-auto": reasoningControlNone, "moonshot-v1-new": reasoningControlNone, "moonshot-v1-": reasoningControlNone,
+	}
 	for _, id := range ids {
 		row := getLanguageModelRow(id)
-		if IsKimiModel(id) != !row.sampling && languageModelMatrix[id].documented {
-			t.Errorf("%s: IsKimiModel = %v, sampling = %v", id, IsKimiModel(id), row.sampling)
+		wantControl, listed := wantControls[id]
+		if !listed {
+			wantControl = reasoningControlUnknown
 		}
-		wantControl := map[ModelFamily]reasoningControl{
-			FamilyKimiK25: reasoningControlThinking, FamilyKimiK26: reasoningControlThinkingWithHistory,
-			FamilyKimiK27: reasoningControlThinkingAlwaysOn, FamilyKimiK3: reasoningControlEffort,
-			FamilyMoonshotV1: reasoningControlNone, FamilyUnknown: reasoningControlUnknown,
-		}[GetModelFamily(id)]
 		if row.reasoning != wantControl {
-			t.Errorf("%s: reasoning = %s, family says %s", id, row.reasoning, wantControl)
+			t.Errorf("%s: reasoning = %s, want %s", id, row.reasoning, wantControl)
 		}
 		wantDynamic := capabilityNo
-		switch GetModelFamily(id) {
-		case FamilyKimiK3:
+		switch {
+		case wantControl == reasoningControlEffort:
 			wantDynamic = capabilityYes
-		case FamilyUnknown:
+		case !listed:
 			wantDynamic = capabilityUnknown
 		}
 		if row.dynamicTools != wantDynamic {
-			t.Errorf("%s: dynamicTools = %v, family says %v", id, row.dynamicTools, wantDynamic)
+			t.Errorf("%s: dynamicTools = %v, want %v", id, row.dynamicTools, wantDynamic)
 		}
 		wantRequired := id != "kimi-k2.6" && id != "kimi-k2.7-code" && id != "kimi-k2.7-code-highspeed"
 		if row.requiredToolChoice != wantRequired {

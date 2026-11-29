@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
@@ -80,7 +81,7 @@ func extractLanguageProviderOptions(opts *provider.GenerateOptions) *ProdiaLangu
 		return nil
 	}
 	var o ProdiaLanguageProviderOptions
-	if err := json.Unmarshal(b, &o); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &o), &o); err != nil {
 		return nil
 	}
 	return &o

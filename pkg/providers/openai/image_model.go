@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"io"
 	"mime/multipart"
@@ -616,7 +617,7 @@ func extractOpenAIImageProviderOptions(providerOptions map[string]interface{}) O
 		return OpenAIImageModelOptions{}
 	}
 	var opts OpenAIImageModelOptions
-	_ = json.Unmarshal(data, &opts)
+	_ = json.Unmarshal(jsonexact.Filter(data, &opts), &opts) // zod matches keys exactly
 	return opts
 }
 

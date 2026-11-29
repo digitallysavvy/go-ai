@@ -1,6 +1,7 @@
 package luma
 
 import (
+	"encoding/json"
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -16,11 +17,11 @@ type ImageConfig struct {
 	//     creative (default: 1.0)
 	//
 	// Not applicable to "character".
-	Weight *float64
+	Weight *float64 `json:"weight,omitempty"`
 	// ID is the identity name for character references. Used with
 	// ReferenceType "character" to specify which identity group the image
 	// belongs to. Default: "identity0".
-	ID *string
+	ID *string `json:"id,omitempty"`
 }
 
 // ImageModelOptions carries Luma-specific image generation settings, read
@@ -48,6 +49,36 @@ type ImageModelOptions struct {
 	// (the TS schema is a looseObject, and every unrecognized field is
 	// spread directly into the request body).
 	Additional map[string]interface{}
+}
+
+// MarshalJSON writes the TS option keys (referenceType, images,
+// pollIntervalMillis, maxPollAttempts) with Additional spread beside them (the
+// TS schema is a looseObject), so a typed ImageModelOptions put into
+// ProviderOptions["luma"] is validated and sent like the equivalent map.
+func (o ImageModelOptions) MarshalJSON() ([]byte, error) {
+	out := make(map[string]interface{}, len(o.Additional)+4)
+	for k, v := range o.Additional {
+		out[k] = v
+	}
+	if o.ReferenceType != nil {
+		out["referenceType"] = *o.ReferenceType
+	}
+	if o.Images != nil {
+		out["images"] = o.Images
+	}
+	switch {
+	case o.pollIntervalMillisF != nil:
+		out["pollIntervalMillis"] = *o.pollIntervalMillisF
+	case o.PollIntervalMillis != nil:
+		out["pollIntervalMillis"] = *o.PollIntervalMillis
+	}
+	switch {
+	case o.maxPollAttemptsF != nil:
+		out["maxPollAttempts"] = *o.maxPollAttemptsF
+	case o.MaxPollAttempts != nil:
+		out["maxPollAttempts"] = *o.MaxPollAttempts
+	}
+	return json.Marshal(out)
 }
 
 var lumaHandledOptionKeys = map[string]bool{
