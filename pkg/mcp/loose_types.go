@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
+	"strconv"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 )
@@ -9,13 +11,24 @@ import (
 type looseMCPResourceAlias MCPResource
 
 // UnmarshalJSON decodes MCPResource and keeps the keys it does not declare in Extra.
+//
+// TS ResourceSchema.size is z.number(): any finite number is accepted. Size is
+// an *int64 (v0.5.2 contract), so a size that is not an integer in range
+// (1.5, 1e21) leaves Size nil instead of failing the whole resources/list.
 func (v *MCPResource) UnmarshalJSON(data []byte) error {
-	var a looseMCPResourceAlias
+	var a struct {
+		looseMCPResourceAlias
+		Size json.RawMessage `json:"size"`
+	}
 	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
 		return err
 	}
-	*v = MCPResource(a)
-	v.Extra = decodeLooseExtra(data, a)
+	*v = MCPResource(a.looseMCPResourceAlias)
+	v.Size = nil
+	if n, err := strconv.ParseInt(string(bytes.TrimSpace(a.Size)), 10, 64); err == nil {
+		v.Size = &n
+	}
+	v.Extra = decodeLooseExtra(data, a.looseMCPResourceAlias)
 	return nil
 }
 
