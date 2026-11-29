@@ -689,6 +689,21 @@ func TestSchemaForFieldRules(t *testing.T) {
 		}
 	})
 
+	// Pinned: a pointer ROOT is described as its element type and is not
+	// nullable (only pointer fields, elements and values are). v0.5.2 did the
+	// same (SchemaFor dereferenced the root pointer; checked in the v0.5.2
+	// source), so a nil root *T marshals null and fails validation, as a zod
+	// non-nullable object does in TS. Not a regression.
+	t.Run("nil root pointer is rejected (pinned, same as v0.5.2)", func(t *testing.T) {
+		doc := sfSchemaDoc[*string](t)
+		if doc["type"] != "string" {
+			t.Errorf("SchemaFor[*string] = %v, want the element type {\"type\":\"string\"}", doc)
+		}
+		if err := ai.SchemaFor[*string]().Validator().Validate(nil); err == nil {
+			t.Error("null validates against a pointer root: the root is documented as non-nullable (v0.5.2 parity); update this pin and the migration entry together")
+		}
+	})
+
 	t.Run("root any is an object", func(t *testing.T) {
 		doc := sfSchemaDoc[any](t)
 		if doc["type"] != "object" {
