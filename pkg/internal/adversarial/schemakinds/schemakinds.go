@@ -59,6 +59,11 @@ type base struct {
 var bases = []base{
 	{"cyclic-map", true, adversarial.CyclicMap},
 	{"cyclic-two-branch", true, adversarial.CyclicMapTwoBranch},
+	{"cyclic-properties", true, func() map[string]any { return adversarial.CyclicSchema("properties") }},
+	{"cyclic-items", true, func() map[string]any { return adversarial.CyclicSchema("items") }},
+	{"cyclic-anyof", true, func() map[string]any { return adversarial.CyclicSchema("anyOf") }},
+	{"cyclic-additional-properties", true, func() map[string]any { return adversarial.CyclicSchema("additionalProperties") }},
+	{"cyclic-defs", true, func() map[string]any { return adversarial.CyclicSchema("$defs") }},
 	{"ordinary", false, adversarial.OrdinarySchema},
 	{"ref-loop", false, adversarial.RefLoopSchema},
 }

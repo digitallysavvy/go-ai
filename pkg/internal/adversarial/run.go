@@ -19,6 +19,9 @@ import (
 // to re-execute: func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }.
 const DefaultChildTest = "TestAdversarialChild"
 
+// cycleStack is the stack limit for a cyclic kind in the child.
+const cycleStack = 64 << 20
+
 const (
 	envEntry   = "ADVERSARIAL_ENTRY"
 	envKinds   = "ADVERSARIAL_KINDS"
@@ -103,7 +106,10 @@ func RunChild(t *testing.T) {
 	if !ok {
 		t.Fatalf("entry %q is not registered in this test binary", name)
 	}
-	debug.SetMaxStack(8 << 20) // an overflow ends the child in milliseconds
+	// A cyclic kind overflows whatever the limit is, so cap it low (the child
+	// ends in milliseconds). Any other kind runs with the production limit: a
+	// legal 10,000-level value needs far more than 8 MB in a reflection walk.
+	prodStack := debug.SetMaxStack(cycleStack)
 	perKind := 10 * time.Second
 	if ms, err := strconv.Atoi(os.Getenv(envTimeout)); err == nil && ms > 0 {
 		perKind = time.Duration(ms) * time.Millisecond
@@ -115,6 +121,11 @@ func RunChild(t *testing.T) {
 		kd, ok := KindByName(kn)
 		if !ok {
 			t.Fatalf("%v: %q", ErrUnknownKind, kn)
+		}
+		if kd.Cyclic {
+			debug.SetMaxStack(cycleStack)
+		} else {
+			debug.SetMaxStack(prodStack)
 		}
 		_, _ = fmt.Fprintf(os.Stdout, "%sBEGIN|%s\n", marker, kn)
 		done := make(chan Outcome, 1)

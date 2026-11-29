@@ -28,6 +28,7 @@ bytes-in-map bytes-5mb float64-100k any-100k wide-map-10k deep-chain-map-10k dee
 deep-chain-ptr-10k deep-chain-map-20k shared-pointer-twice shared-map-twice shared-slice-twice
 shared-sub-slice shared-dag-ladder-14 json-number json-number-invalid named-string
 named-string-map-key map-int-key nan nan-in-map func func-in-map chan ref-loop-schema ref-self-schema
+cyclic-schema-properties cyclic-schema-items cyclic-schema-anyof cyclic-schema-additional-properties cyclic-schema-defs
 `)
 
 // requiredKinds is the kind list of the regression-test plan (section 5) and
@@ -40,7 +41,7 @@ var requiredKinds = []string{
 	"pointer-to-cyclic-map", "marshaler-hides-cycle", "raw-message", "bytes-5mb", "float64-100k",
 	"deep-chain-map-10k", "shared-dag-ladder-14", "shared-pointer-twice", "json-number",
 	"named-string", "nan", "func", "chan", "pointer-to-struct", "pointer-to-map", "pointer-to-slice",
-	"embedded-unexported-ptr-cyclic", "ref-loop-schema",
+	"embedded-unexported-ptr-cyclic", "ref-loop-schema", "cyclic-schema-properties", "cyclic-schema-items",
 }
 
 func TestBaseKindListIsAppendOnly(t *testing.T) {

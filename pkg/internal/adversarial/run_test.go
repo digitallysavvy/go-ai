@@ -149,7 +149,7 @@ func jsonErr(v any) error {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-func quick() adversarial.RunOptions { return adversarial.RunOptions{PerKind: 400 * time.Millisecond} }
+func quick() adversarial.RunOptions { return adversarial.RunOptions{PerKind: 3 * time.Second} }
 
 type memo struct {
 	once sync.Once

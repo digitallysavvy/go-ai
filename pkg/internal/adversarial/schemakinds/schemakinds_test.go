@@ -47,6 +47,7 @@ func TestCyclicWrapperKindsPresent(t *testing.T) {
 	schemakinds.Register() // idempotent
 	for _, name := range []string{
 		"schema-simple-cyclic-map", "schema-simple-cyclic-two-branch", "schema-validator-cyclic-map",
+		"schema-simple-cyclic-properties", "schema-custom-cyclic-items", "schema-in-map-cyclic-anyof", "schema-validator-cyclic-defs",
 		"schema-custom-cyclic-map", "schema-in-map-cyclic-map", "schema-in-map-validator-cyclic-map",
 		"schema-in-slice-cyclic-map", "schema-as-schema-interface-cyclic-map", "schema-as-validator-interface-cyclic-map",
 		"schema-ordered-ordinary", "schema-typed-nil-simple", "schema-zero-simple", "schema-struct-recursive-type",

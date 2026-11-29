@@ -251,6 +251,36 @@ func RefLoopSchema() map[string]any {
 	}
 }
 
+// SchemaCycleKeys are the JSON Schema keywords a schema walker recurses
+// through; CyclicSchema builds a schema that reaches itself through one.
+var SchemaCycleKeys = []string{"properties", "items", "anyOf", "additionalProperties", "$defs"}
+
+// CyclicSchema returns a JSON Schema map that contains itself through the
+// keyword key (one of SchemaCycleKeys): a cycle a schema sanitizer actually
+// walks, unlike an arbitrary "self" key.
+func CyclicSchema(key string) map[string]any {
+	m := map[string]any{}
+	switch key {
+	case "properties":
+		m["type"] = "object"
+		m["properties"] = map[string]any{"a": m}
+	case "items":
+		m["type"] = "array"
+		m["items"] = m
+	case "anyOf":
+		m["anyOf"] = []any{m, map[string]any{"type": "string"}}
+	case "additionalProperties":
+		m["type"] = "object"
+		m["additionalProperties"] = m
+	case "$defs":
+		m["$defs"] = map[string]any{"a": m}
+		m["$ref"] = "#/$defs/a"
+	default:
+		panic("adversarial.CyclicSchema: unknown keyword " + key)
+	}
+	return m
+}
+
 func chainMap(n int) map[string]any {
 	root := map[string]any{"leaf": 0}
 	cur := root
@@ -465,6 +495,12 @@ var baseKinds = []Kind{
 	unsupported(k("chan", GroupFunc, false, func() any { return make(chan int) }, "chan value")),
 	k("ref-loop-schema", GroupRefLoop, false, func() any { return RefLoopSchema() }, "L49 ajv $ref hang: acyclic data, looping $ref"),
 	k("ref-self-schema", GroupRefLoop, false, func() any { return map[string]any{"$ref": "#"} }, "$ref to the root"),
+	// Schema-shaped cycles (appended: the walk follows these keywords, not an arbitrary key).
+	k("cyclic-schema-properties", GroupMap, true, func() any { return CyclicSchema("properties") }, "L58 L59: cycle through properties"),
+	k("cyclic-schema-items", GroupMap, true, func() any { return CyclicSchema("items") }, "cycle through items"),
+	k("cyclic-schema-anyof", GroupMap, true, func() any { return CyclicSchema("anyOf") }, "cycle through anyOf"),
+	k("cyclic-schema-additional-properties", GroupMap, true, func() any { return CyclicSchema("additionalProperties") }, "cycle through additionalProperties"),
+	k("cyclic-schema-defs", GroupMap, true, func() any { return CyclicSchema("$defs") }, "cycle through $defs with a $ref to it"),
 }
 
 // ErrUnknownKind is returned when a kind name is not registered.

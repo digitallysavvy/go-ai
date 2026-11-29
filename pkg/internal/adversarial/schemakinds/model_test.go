@@ -143,8 +143,7 @@ func init() {
 	adversarial.Register(adversarial.Entry{
 		Name: "selftest/schema.defectiveSanitize",
 		Kinds: []string{
-			"schema-simple-cyclic-map", "schema-simple-cyclic-two-branch", "schema-custom-cyclic-map", "schema-in-map-cyclic-map",
-			"schema-in-slice-cyclic-map", "schema-as-validator-interface-cyclic-map", "schema-validator-cyclic-map",
+			"schema-simple-cyclic-properties", "schema-custom-cyclic-items", "schema-in-map-cyclic-anyof",
 			"schema-simple-ordinary", "schema-typed-nil-simple", "schema-ordered-ordinary",
 		},
 		Call: func(v any) (any, error) { return defectiveSanitize(v) },
@@ -164,7 +163,7 @@ func TestAdversarialChild(t *testing.T) {
 func TestHarnessCatchesGuardOnWrapperDefect(t *testing.T) {
 	schemakinds.Register()
 	t.Parallel()
-	opts := adversarial.RunOptions{PerKind: 2 * time.Second}
+	opts := adversarial.RunOptions{PerKind: 5 * time.Second}
 	def, _ := adversarial.Lookup("selftest/schema.defectiveSanitize")
 	rep, err := adversarial.Run(def, opts)
 	if err != nil {
@@ -177,11 +176,7 @@ func TestHarnessCatchesGuardOnWrapperDefect(t *testing.T) {
 		}
 		crashed[c.Kind] = true
 	}
-	for _, kn := range []string{
-		"schema-simple-cyclic-map", "schema-simple-cyclic-two-branch", "schema-validator-cyclic-map",
-		"schema-custom-cyclic-map", "schema-in-map-cyclic-map", "schema-in-slice-cyclic-map",
-		"schema-as-validator-interface-cyclic-map",
-	} {
+	for _, kn := range []string{"schema-simple-cyclic-properties", "schema-custom-cyclic-items", "schema-in-map-cyclic-anyof"} {
 		if !crashed[kn] {
 			t.Errorf("defective sanitizer (guard on the wrapper, walk on the resolved map) was NOT caught on kind %q; crashes: %v", kn, crashed)
 		}
