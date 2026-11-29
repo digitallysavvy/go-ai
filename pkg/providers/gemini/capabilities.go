@@ -22,9 +22,11 @@ var (
 	gemini25ModelPattern      = regexp.MustCompile(`(?i)(^|[/.])gemini-2\.5(?:[.-]|$)`)
 	geminiModelPattern        = regexp.MustCompile(`(?i)(^|[/.])gemini-`)
 	geminiProLegacyPattern    = regexp.MustCompile(`(?i)(^|[/.])gemini-pro(?:-vision)?$`)
-	geminiRoboticsER15Pattern = regexp.MustCompile(`(?i)(^|[/.])gemini-robotics-er-1\.5(?:[.-]|$)`)
-	// Go regexp has no negative lookahead; the "-lite" exclusion is handled in code.
-	flashVersionPattern = regexp.MustCompile(`^gemini-(\d+)\.(\d+)-flash($|-.*)`)
+	geminiRoboticsER15Pattern = regexp.MustCompile(`(?i)(^|[/.])gemini-robotic(?-i:[sS])-er-1\.5(?:[.-]|$)`)
+	// Go regexp has no negative lookahead; the "-lite" exclusion is handled in
+	// code on the rest of the name (a JS `.` stops at a line terminator, so the
+	// rest is not taken from a capture group).
+	flashVersionPattern = regexp.MustCompile(`^gemini-(\d+)\.(\d+)-flash`)
 	// geminiModelNamePattern extracts the bare model name after an optional
 	// "/" or "." prefix (publisher path or regional prefix such as "eu.").
 	geminiModelNamePattern = regexp.MustCompile(`(?i)(?:^|[/.])(gemini-[^/]*)$`)
@@ -79,8 +81,13 @@ func minimumThinkingLevelForGemini3Model(modelID string) string {
 	if match == nil {
 		return "minimal"
 	}
-	// TS: -flash(?:$|-(?!lite(?:-|$))) — reject "-flash-lite" and "-flash-lite-*".
-	if rest := match[3]; rest == "-lite" || strings.HasPrefix(rest, "-lite-") {
+	// TS: -flash(?:$|-(?!lite(?:-|$))): the name continues with "-" or ends,
+	// and is not "-flash-lite" or "-flash-lite-*".
+	rest := modelName[len(match[0]):]
+	if rest != "" && rest[0] != '-' {
+		return "minimal"
+	}
+	if rest == "-lite" || strings.HasPrefix(rest, "-lite-") {
 		return "minimal"
 	}
 

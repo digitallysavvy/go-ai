@@ -248,3 +248,55 @@ func numberField(field string, v interface{}) error {
 	}
 	return fmt.Errorf("%s: expected number, received %T", field, v)
 }
+
+// pickKeys is z.object({...}) output: only the declared keys survive the
+// parse; an unknown key is dropped, not forwarded.
+func pickKeys(m map[string]interface{}, keys ...string) map[string]interface{} {
+	out := make(map[string]interface{}, len(keys))
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// stripLanguageModelOptions returns opts as the TS zod parse of
+// googleLanguageModelOptions outputs it: nested z.object values (thinkingConfig,
+// safetySettings items, imageConfig and its imageOutputOptions, retrievalConfig
+// and its latLng) keep only their declared keys. opts is validated first and is
+// not modified.
+func stripLanguageModelOptions(opts map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(opts))
+	for k, v := range opts {
+		out[k] = v
+	}
+	if m, ok := opts["thinkingConfig"].(map[string]interface{}); ok {
+		out["thinkingConfig"] = pickKeys(m, "thinkingBudget", "includeThoughts", "thinkingLevel")
+	}
+	if list, ok := toInterfaceSlice(opts["safetySettings"]); ok {
+		items := make([]interface{}, len(list))
+		for i, e := range list {
+			if m, isMap := e.(map[string]interface{}); isMap {
+				e = pickKeys(m, "category", "threshold")
+			}
+			items[i] = e
+		}
+		out["safetySettings"] = items
+	}
+	if m, ok := opts["imageConfig"].(map[string]interface{}); ok {
+		ic := pickKeys(m, "aspectRatio", "imageSize", "personGeneration", "prominentPeople", "imageOutputOptions")
+		if o, isMap := ic["imageOutputOptions"].(map[string]interface{}); isMap {
+			ic["imageOutputOptions"] = pickKeys(o, "mimeType", "compressionQuality")
+		}
+		out["imageConfig"] = ic
+	}
+	if m, ok := opts["retrievalConfig"].(map[string]interface{}); ok {
+		rc := pickKeys(m, "latLng")
+		if ll, isMap := rc["latLng"].(map[string]interface{}); isMap {
+			rc["latLng"] = pickKeys(ll, "latitude", "longitude")
+		}
+		out["retrievalConfig"] = rc
+	}
+	return out
+}
