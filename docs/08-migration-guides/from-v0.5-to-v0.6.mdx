@@ -905,6 +905,7 @@ already, you can skip them.
 | `"reasoning-effort"`, `"text_verbosity"`, `"text-verbosity"` provider option keys (Groq: `"reasoning_effort"`) | Not read, no warning | silent behavior change | Use `reasoningEffort` / `textVerbosity` | [Deprecated option spellings](#deprecated-option-spellings-removed) |
 | Extra keys in a Gateway `{model, when}` fallback object or its conditions | Error | silent behavior change | Use only `model` / `when` | [Gateway fallback objects](#gateway-model-fallback-strict) |
 | `klingai.ProviderOptions{Additional: ...}` as a typed option value | `Additional` members sent | wire/protocol change | Remove members you do not want sent | [KlingAI Additional](#klingai-typed-additional) |
+| Groq options under `openaiCompatible` / `openai-compatible`, `service_tier`, `parallel_tool_calls`, `reasoning_format` (and kebab-case), `textVerbosity` | Not read, no warning | silent behavior change | Use `providerOptions["groq"]` camelCase keys | [Groq options](#groq-options-groq-namespace-only) |
 
 ## Compile-time changes {#compile-time-changes}
 
@@ -10296,6 +10297,18 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** `klingai.ProviderOptions{Additional: ...}` used as a `ProviderOptions` value, or marshalled with `encoding/json`.
 - **What to do:** No action unless you relied on `Additional` being ignored; remove members you do not want sent.
 - **Kind:** wire/protocol change
+
+### Groq reads only providerOptions["groq"] with camelCase keys {#groq-options-groq-namespace-only}
+
+- **What changed:** the Groq chat model also read `providerOptions["openai-compatible"]` (with a deprecation warning) and `providerOptions["openaiCompatible"]` merged under `groq`, the snake_case and kebab-case spellings `service_tier` / `service-tier`, `parallel_tool_calls` / `parallel-tool-calls` and `reasoning_format` / `reasoning-format`, and sent `textVerbosity` as `verbosity`. TS `groqLanguageModelChatOptions` is a `z.object` of `reasoningFormat`, `reasoningEffort`, `parallelToolCalls`, `user`, `structuredOutputs`, `strictJsonSchema` and `serviceTier` under `providerOptions.groq` only, so v0.6 reads only those keys there: the other namespaces and spellings and `textVerbosity` are ignored, with no error and no warning, and the Groq default applies (round 104). A typed struct under `groq` is read like the map form. The transcription model already read `providerOptions["groq"]` only.
+- **Am I affected?** Groq calls that set options under `openaiCompatible` / `openai-compatible`, with snake_case or kebab-case keys, or with `textVerbosity`.
+- **What to do:** move the option under `providerOptions["groq"]` with its camelCase key:
+
+  ```go
+  opts := map[string]interface{}{"groq": map[string]interface{}{"serviceTier": "flex", "parallelToolCalls": false, "reasoningFormat": "parsed"}}
+  _ = opts
+  ```
+- **Kind:** silent behavior change
 
 ## MCP {#mcp}
 

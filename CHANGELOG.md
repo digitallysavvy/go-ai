@@ -104,6 +104,7 @@ search for.
 - **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
 - **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
 - **Old option spellings are not read.** `reasoning-effort`, `text_verbosity` and `text-verbosity` are ignored like in TS; use `reasoningEffort` / `textVerbosity`.
+- **Groq reads only `providerOptions["groq"]` camelCase keys.** The `openaiCompatible` / `openai-compatible` namespaces, `service_tier`-style spellings and `textVerbosity` are ignored like in TS.
 - **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
 - `GenerateObjectOptions.MaxRetries` and `StreamObjectOptions.MaxRetries`
   are `*int`; an explicit 0 disables retries.
