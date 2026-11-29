@@ -123,9 +123,7 @@ func Run(t *testing.T, name string, mk Maker, opts ...Option) {
 func fresh(t *testing.T, mk Maker) Subject {
 	t.Helper()
 	s := mk(t)
-	if s.Release != nil {
-		t.Cleanup(s.Release)
-	}
+	t.Cleanup(func() { release(s) })
 	return s
 }
 
@@ -240,15 +238,28 @@ func concurrent(t *testing.T, name string, mk Maker) {
 		select {
 		case <-done:
 		case <-time.After(safetyNet):
-			if s.Release != nil {
-				s.Release()
-			}
+			release(s)
 			hung.Store(name, true)
 			t.Fatalf("%s: Close racing with Next hung (round %d; reproduce: go test -race -run 'StreamCloseContract/%s')", name, i, name)
 		}
-		if s.Release != nil {
-			s.Release()
-		}
+		release(s)
+	}
+}
+
+// release runs s.Release with the safety net: a Release that hangs (it closes
+// a stream whose Close is the defect under test) must not hang the test binary.
+func release(s Subject) {
+	if s.Release == nil {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Release()
+	}()
+	select {
+	case <-done:
+	case <-time.After(safetyNet):
 	}
 }
 
