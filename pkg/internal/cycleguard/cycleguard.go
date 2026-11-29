@@ -138,6 +138,26 @@ var (
 	formatterType     = reflect.TypeOf((*fmt.Formatter)(nil)).Elem()
 )
 
+// jsonWalksField reports whether encoding/json writes the struct field f: an
+// exported field not tagged "-", or an embedded struct (or pointer to a
+// struct) of an unexported type, whose exported fields json promotes.
+func jsonWalksField(f reflect.StructField) bool {
+	if f.Tag.Get("json") == "-" {
+		return false
+	}
+	if f.IsExported() {
+		return true
+	}
+	if !f.Anonymous {
+		return false
+	}
+	t := f.Type
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct
+}
+
 // leaf reports whether the encoder (json or fmt) hands rv to a method of its
 // own instead of walking into it.
 func (w *cycleWalk) leaf(rv reflect.Value) bool {
@@ -146,7 +166,16 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 	}
 	t := rv.Type()
 	if w.json {
-		return t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)
+		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
+			return true
+		}
+		// encoding/json also calls a pointer-receiver marshaler on an
+		// addressable value (a struct reached through a pointer).
+		if t.Kind() != reflect.Pointer && rv.CanAddr() {
+			pt := reflect.PointerTo(t)
+			return pt.Implements(jsonMarshalerType) || pt.Implements(textMarshalerType)
+		}
+		return false
 	}
 	return t.Implements(errorType) || t.Implements(stringerType) || t.Implements(formatterType)
 }
@@ -165,8 +194,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		t := rv.Type()
 		for i := 0; i < rv.NumField(); i++ {
 			if w.json {
-				f := t.Field(i)
-				if !f.IsExported() || f.Tag.Get("json") == "-" {
+				if !jsonWalksField(t.Field(i)) {
 					continue
 				}
 			}
