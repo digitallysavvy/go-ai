@@ -18,24 +18,24 @@ import (
 )
 
 type ttBase struct {
-	ID string `json:"id" validate:"required"`
+	ID string `json:"id"`
 }
 
 type ttAddress struct {
-	City string `json:"city" validate:"required"`
+	City string `json:"city"`
 	Zip  *int   `json:"zip,omitempty"`
 }
 
 type ttInput struct {
 	ttBase
-	Names   []string        `json:"names" validate:"required"`
-	Items   []ttAddress     `json:"items"`
-	Matrix  [][]int         `json:"matrix"`
+	Names   []string        `json:"names"`
+	Items   []ttAddress     `json:"items,omitempty"`
+	Matrix  [][]int         `json:"matrix,omitempty"`
 	Kind    string          `json:"kind" validate:"oneof=a b"`
-	Count   int             `json:"count"`
-	Ratio   float64         `json:"ratio"`
-	When    time.Time       `json:"when"`
-	Raw     json.RawMessage `json:"raw"`
+	Count   int             `json:"count,omitempty"`
+	Ratio   float64         `json:"ratio,omitempty"`
+	When    time.Time       `json:"when,omitzero"`
+	Raw     json.RawMessage `json:"raw,omitempty"`
 	Opt     *string         `json:"opt,omitempty"`
 	Skipped string          `json:"-"`
 }
@@ -59,7 +59,7 @@ func (c *ttCelsius) UnmarshalJSON(b []byte) error {
 }
 
 type ttCustom struct {
-	Temp ttCelsius `json:"temp" validate:"required"`
+	Temp ttCelsius `json:"temp"`
 }
 
 func ttEcho[In any](ctx context.Context, in In, _ types.ToolExecutionOptions) (In, error) {
@@ -205,7 +205,7 @@ func TestNewToolInvalidInputIsInvalidToolInput(t *testing.T) {
 
 func TestNewToolValidInputEdges(t *testing.T) {
 	type allOptional struct {
-		A string `json:"a"`
+		A string `json:"a,omitempty"`
 	}
 	tool := MustNewTool("t", "d", ttEcho[allOptional])
 	for _, args := range []map[string]interface{}{nil, {}, {"a": "x"}, {"other": 1.0}} {
@@ -307,7 +307,7 @@ func TestNewToolSchemaForModel(t *testing.T) {
 	}
 	if req, _ := m["required"].([]interface{}); len(req) == 0 {
 		// required may be []string depending on the generator
-		if reqS, _ := m["required"].([]string); len(reqS) != 2 {
+		if reqS, _ := m["required"].([]string); len(reqS) != 3 {
 			t.Errorf("required = %v", m["required"])
 		}
 	}
@@ -317,9 +317,19 @@ func TestNewToolWithToolSchema(t *testing.T) {
 	type in struct {
 		Q string `json:"q"`
 	}
-	tool := MustNewTool("t", "", ttEcho[in], WithToolSchema(SchemaFor[in]()), nil)
-	if _, err := ttParse(t, tool, map[string]interface{}{}); err == nil {
-		t.Fatal("SchemaFor marks q required: want an invalid input error")
+	// The default is SchemaFor: q has no omitempty, so it is required.
+	def := MustNewTool("t", "", ttEcho[in])
+	if _, err := ttParse(t, def, map[string]interface{}{}); err == nil {
+		t.Fatal("default schema marks q required: want an invalid input error")
+	}
+	// WithToolSchema overrides it: a hand-written schema with no required keys.
+	open := schema.NewSimpleJSONSchema(map[string]interface{}{
+		"type":       "object",
+		"properties": map[string]interface{}{"q": map[string]interface{}{"type": "string"}},
+	})
+	tool := MustNewTool("t", "", ttEcho[in], WithToolSchema(open), nil)
+	if _, err := ttParse(t, tool, map[string]interface{}{}); err != nil {
+		t.Fatalf("override schema accepts a missing q: %v", err)
 	}
 	if _, err := ttRun(t, tool, map[string]interface{}{"q": "x"}); err != nil {
 		t.Fatal(err)
@@ -385,7 +395,7 @@ func TestNewToolPointerInput(t *testing.T) {
 
 func TestNewStreamingTool(t *testing.T) {
 	type in struct {
-		N int `json:"n" validate:"required"`
+		N int `json:"n"`
 	}
 	tool := MustNewStreamingTool("t", "", func(_ context.Context, in in, _ types.ToolExecutionOptions) iter.Seq2[int, error] {
 		return func(yield func(int, error) bool) {
@@ -445,7 +455,7 @@ func ttModel(calls []types.ToolCall, onSecondPrompt func(*provider.GenerateOptio
 
 func TestNewToolGenerateTextEndToEnd(t *testing.T) {
 	type in struct {
-		Cities []string `json:"cities" validate:"required"`
+		Cities []string `json:"cities"`
 	}
 	var mu sync.Mutex
 	var seen []string
@@ -488,7 +498,7 @@ func TestNewToolGenerateTextEndToEnd(t *testing.T) {
 
 func TestNewToolGenerateTextInvalidCall(t *testing.T) {
 	type in struct {
-		Cities []string `json:"cities" validate:"required"`
+		Cities []string `json:"cities"`
 	}
 	executed := false
 	tool := MustNewTool("weather", "", func(context.Context, in, types.ToolExecutionOptions) (string, error) {
@@ -520,7 +530,7 @@ func TestNewToolGenerateTextInvalidCall(t *testing.T) {
 
 func TestNewToolParallelCalls(t *testing.T) {
 	type in struct {
-		N int `json:"n" validate:"required"`
+		N int `json:"n"`
 	}
 	var mu sync.Mutex
 	total := 0
@@ -566,4 +576,35 @@ func TestNewToolParallelCalls(t *testing.T) {
 func itoa(i int) string {
 	b, _ := json.Marshal(i)
 	return string(b)
+}
+
+func TestNewToolUsesSchemaFor(t *testing.T) {
+	tool := MustNewTool("t", "", ttEcho[ttInput])
+	pm, _ := schema.ParametersMap(tool.Parameters)
+	got, _ := json.Marshal(pm)
+	want, _ := json.Marshal(SchemaFor[ttInput]().Validator().JSONSchema())
+	if string(got) != string(want) {
+		t.Fatalf("tool schema differs from SchemaFor:\n%s\n%s", got, want)
+	}
+	// the same required rule as ObjectOutput: a field without omitempty is required
+	_, err := ttParse(t, tool, map[string]interface{}{"id": "1", "kind": "a"})
+	if err == nil {
+		t.Fatal("names is required by the unified rule")
+	}
+}
+
+func TestNewToolRecursiveInput(t *testing.T) {
+	tool := MustNewTool("t", "", ttEcho[sfNode])
+	out, err := ttRun(t, tool, map[string]interface{}{
+		"name": "r",
+		"children": []interface{}{
+			map[string]interface{}{"name": "c", "children": []interface{}{}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := out.(sfNode); len(n.Children) != 1 || n.Children[0].Name != "c" {
+		t.Fatalf("out = %+v", n)
+	}
 }

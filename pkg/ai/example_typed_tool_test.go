@@ -9,11 +9,12 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
 type shoutInput struct {
-	Words []string `json:"words" validate:"required"`
+	Words []string `json:"words"`
 	Loud  bool     `json:"loud"`
 }
 
@@ -41,7 +42,7 @@ func ExampleNewTool() {
 func ExampleMustNewTool() {
 	weather := ai.MustNewTool("weather", "Look up the weather",
 		func(ctx context.Context, in struct {
-			City string `json:"city" validate:"required"`
+			City string `json:"city"`
 		}, _ types.ToolExecutionOptions) (map[string]any, error) {
 			return map[string]any{"city": in.City, "tempC": 21}, nil
 		})
@@ -77,20 +78,29 @@ func ExampleWithToolSchema() {
 	type search struct {
 		Query string `json:"query"`
 	}
-	// SchemaFor marks every field without omitempty as required.
-	tool := ai.MustNewTool("search", "Search",
-		func(ctx context.Context, in search, _ types.ToolExecutionOptions) (string, error) {
-			return in.Query, nil
-		},
-		ai.WithToolSchema(ai.SchemaFor[search]()))
-	_, err := tool.ValidateInput(map[string]interface{}{})
-	fmt.Println(err != nil)
-	// Output: true
+	run := func(opts ...ai.ToolOption) bool {
+		tool := ai.MustNewTool("search", "Search",
+			func(ctx context.Context, in search, _ types.ToolExecutionOptions) (string, error) {
+				return in.Query, nil
+			}, opts...)
+		_, err := tool.ValidateInput(map[string]interface{}{})
+		return err == nil
+	}
+	// The default schema is ai.SchemaFor: a field without omitempty is required.
+	fmt.Println(run())
+	// A hand-written schema replaces it.
+	fmt.Println(run(ai.WithToolSchema(schema.NewSimpleJSONSchema(map[string]interface{}{
+		"type":       "object",
+		"properties": map[string]interface{}{"query": map[string]interface{}{"type": "string"}},
+	}))))
+	// Output:
+	// false
+	// true
 }
 
 func ExampleNewStreamingTool() {
 	type countInput struct {
-		To int `json:"to" validate:"required"`
+		To int `json:"to"`
 	}
 	tool, err := ai.NewStreamingTool("count", "Count up",
 		func(ctx context.Context, in countInput, _ types.ToolExecutionOptions) iter.Seq2[int, error] {

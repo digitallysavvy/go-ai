@@ -2,11 +2,18 @@ package ai
 
 import (
 	"context"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+	"time"
+	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/jsonparser"
@@ -66,9 +73,40 @@ type outputProcessor interface {
 // SchemaFor Helper
 // =============================================================================
 
-// SchemaFor creates a Schema for the given Go struct type T by reflecting on its
-// JSON struct tags to generate a JSON Schema. This is a convenience helper for
-// use with ObjectOutput[T] and ArrayOutput[T].
+// SchemaFor creates a Schema for the Go type T by reflecting on it the way
+// encoding/json reads it, so a value that json.Marshal writes validates
+// against the schema and a schema-valid document decodes into T. It is the one
+// schema rule of the package: ObjectOutput[T], ArrayOutput[T] and NewTool all
+// use it.
+//
+// Struct fields: json tags name the fields ("-" skips one); embedded structs
+// and embedded struct pointers are promoted, and a shadowed field is dropped,
+// exactly as encoding/json does it; unexported fields are skipped. A field is
+// required unless it has omitempty or omitzero, is a pointer, or is promoted
+// through an embedded pointer (zod's required-by-default). validate:"required"
+// or jsonschema:"required" makes a field required regardless. A pointer is
+// nullable (anyOf the type and null), as json.Marshal writes a nil pointer as
+// null. An object schema does not set additionalProperties.
+//
+// Field tags: description:"..." (or jsonschema:"description=..." or
+// jsonschema_description:"...") becomes the description, and the go-playground
+// rules validate:"oneof=a b" (enum), min, max, len, gt, gte, lt and lte
+// (minLength/maxLength, minimum/maximum, minItems/maxItems) are stated in the
+// schema; other validate rules are ignored. A named string type is described
+// as a string, so its enum comes from the oneof tag.
+//
+// Kinds: string, boolean, integer (an 8, 16 or 32 bit kind has its range, an
+// unsigned kind a minimum of 0), number, slice and array (always with items; an
+// array also has maxItems), []byte as a string (base64), a map with string,
+// integer or text-marshaler keys as an object with additionalProperties,
+// time.Time as a "date-time" string, time.Duration as an integer (nanoseconds,
+// as encoding/json writes it), a type with MarshalText or UnmarshalText as a
+// string, json.RawMessage, interface{} and a type with MarshalJSON or
+// UnmarshalJSON as any value (a schema without a type, the only such node).
+// A field encoding/json cannot carry (chan, func, complex) is left out. A
+// struct that contains itself is described with a $ref to a definition under
+// "definitions" ("#/definitions/__schemaN"), never "#", so the schema stays
+// valid when ArrayOutput hoists it under items.
 //
 // Example:
 //
@@ -81,83 +119,674 @@ type outputProcessor interface {
 //	    Schema: SchemaFor[Recipe](),
 //	})
 func SchemaFor[T any]() schema.Schema {
-	var zero T
-	t := reflect.TypeOf(zero)
-	jsonSchema := reflectJSONSchema(t)
-	return schema.NewSimpleJSONSchema(jsonSchema)
+	return schema.NewSimpleJSONSchema(reflectJSONSchema(reflect.TypeFor[T]()))
+}
+
+var (
+	sfTimeType       = reflect.TypeFor[time.Time]()
+	sfRawMessageType = reflect.TypeFor[json.RawMessage]()
+	sfJSONMarshaler  = reflect.TypeFor[json.Marshaler]()
+	sfJSONUnmarshal  = reflect.TypeFor[json.Unmarshaler]()
+	sfTextMarshaler  = reflect.TypeFor[encoding.TextMarshaler]()
+	sfTextUnmarshal  = reflect.TypeFor[encoding.TextUnmarshaler]()
+)
+
+// sfImplements reports whether t or *t implements iface.
+func sfImplements(t, iface reflect.Type) bool {
+	return t.Implements(iface) || reflect.PointerTo(t).Implements(iface)
+}
+
+// sfDeref removes every pointer level from t.
+func sfDeref(t reflect.Type) reflect.Type {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t
+}
+
+// sfAnyJSON reports a type whose JSON form is its own: json.RawMessage or a
+// type with MarshalJSON / UnmarshalJSON (time.Time is handled before).
+func sfAnyJSON(t reflect.Type) bool {
+	return t == sfRawMessageType || sfImplements(t, sfJSONMarshaler) || sfImplements(t, sfJSONUnmarshal)
+}
+
+// sfText reports a type encoded as a JSON string by MarshalText / UnmarshalText.
+func sfText(t reflect.Type) bool {
+	return sfImplements(t, sfTextMarshaler) || sfImplements(t, sfTextUnmarshal)
 }
 
 // reflectJSONSchema generates a JSON Schema map from a reflect.Type.
 func reflectJSONSchema(t reflect.Type) map[string]interface{} {
-	if t == nil {
+	t = sfDeref(t)
+	if t == nil || t.Kind() == reflect.Interface {
 		return map[string]interface{}{"type": "object"}
 	}
-	// Dereference pointers
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
+	b := &sfBuilder{defNames: map[reflect.Type]string{}}
+	b.recursive = sfFindRecursive(t)
+	out := b.typeSchema(t, sfTags{}, true)
+	if out == nil {
+		return map[string]interface{}{"type": "object"}
+	}
+	if b.defs != nil {
+		out["definitions"] = b.defs
+	}
+	return out
+}
+
+type sfBuilder struct {
+	recursive map[reflect.Type]bool
+	defNames  map[reflect.Type]string
+	defs      map[string]interface{}
+}
+
+// sfField is one JSON field of a struct as encoding/json sees it.
+type sfField struct {
+	name        string
+	tagged      bool
+	index       []int
+	typ         reflect.Type
+	quoted      bool
+	omit        bool // omitempty or omitzero
+	viaPtr      bool // promoted through an embedded pointer
+	description string
+	tags        sfTags
+	forceReq    bool // jsonschema:"required"
+}
+
+func (f sfField) required() bool {
+	if f.tags.required || f.forceReq {
+		return true
+	}
+	return !f.omit && !f.viaPtr && f.typ.Kind() != reflect.Pointer
+}
+
+// sfFields is encoding/json's typeFields: the exported fields of t, embedded
+// structs promoted by the Go visibility rules, shadowed names resolved, in
+// field order.
+func sfFields(t reflect.Type) []sfField {
+	type item struct {
+		typ    reflect.Type
+		index  []int
+		viaPtr bool
+	}
+	var current []item
+	next := []item{{typ: t}}
+	var count, nextCount map[reflect.Type]int
+	visited := map[reflect.Type]bool{}
+	var fields []sfField
+	for len(next) > 0 {
+		current, next = next, current[:0]
+		count, nextCount = nextCount, map[reflect.Type]int{}
+		for _, f := range current {
+			if visited[f.typ] {
+				continue
+			}
+			visited[f.typ] = true
+			for i := range f.typ.NumField() {
+				sf := f.typ.Field(i)
+				if sf.Anonymous {
+					ft := sf.Type
+					if ft.Kind() == reflect.Pointer {
+						ft = ft.Elem()
+					}
+					if !sf.IsExported() && ft.Kind() != reflect.Struct {
+						continue
+					}
+				} else if !sf.IsExported() {
+					continue
+				}
+				tag := sf.Tag.Get("json")
+				if tag == "-" {
+					continue
+				}
+				name, opts, _ := strings.Cut(tag, ",")
+				if !sfValidTagName(name) {
+					name = ""
+				}
+				index := make([]int, len(f.index)+1)
+				copy(index, f.index)
+				index[len(f.index)] = i
+				ft := sf.Type
+				isPtr := ft.Kind() == reflect.Pointer
+				if ft.Name() == "" && isPtr {
+					ft = ft.Elem()
+				}
+				if name != "" || !sf.Anonymous || ft.Kind() != reflect.Struct {
+					field := sfField{
+						name:        name,
+						tagged:      name != "",
+						index:       index,
+						typ:         sf.Type,
+						quoted:      sfHasOption(opts, "string"),
+						omit:        sfHasOption(opts, "omitempty") || sfHasOption(opts, "omitzero"),
+						viaPtr:      f.viaPtr,
+						description: sfDescription(sf.Tag),
+						tags:        sfParseValidate(sf.Tag.Get("validate")),
+					}
+					for _, part := range sfSplitCommas(sf.Tag.Get("jsonschema")) {
+						if part == "required" {
+							field.forceReq = true
+						}
+					}
+					if field.name == "" {
+						field.name = sf.Name
+					}
+					fields = append(fields, field)
+					if count[f.typ] > 1 {
+						// Two embeddings of the same type at one depth
+						// annihilate each other (encoding/json).
+						fields = append(fields, fields[len(fields)-1])
+					}
+					continue
+				}
+				nextCount[ft]++
+				if nextCount[ft] == 1 {
+					next = append(next, item{typ: ft, index: index, viaPtr: f.viaPtr || isPtr})
+				}
+			}
+		}
+	}
+	sort.SliceStable(fields, func(i, j int) bool {
+		x := fields
+		if x[i].name != x[j].name {
+			return x[i].name < x[j].name
+		}
+		if len(x[i].index) != len(x[j].index) {
+			return len(x[i].index) < len(x[j].index)
+		}
+		if x[i].tagged != x[j].tagged {
+			return x[i].tagged
+		}
+		return sfIndexLess(x[i].index, x[j].index)
+	})
+	out := fields[:0]
+	for advance, i := 0, 0; i < len(fields); i += advance {
+		fi := fields[i]
+		advance = 1
+		for advance < len(fields)-i && fields[i+advance].name == fi.name {
+			advance++
+		}
+		if advance == 1 {
+			out = append(out, fi)
+			continue
+		}
+		g := fields[i : i+advance]
+		if len(g[0].index) == len(g[1].index) && g[0].tagged == g[1].tagged {
+			continue // ambiguous: encoding/json drops them all
+		}
+		out = append(out, g[0])
+	}
+	fields = out
+	sort.Slice(fields, func(i, j int) bool { return sfIndexLess(fields[i].index, fields[j].index) })
+	return fields
+}
+
+func sfIndexLess(a, b []int) bool {
+	for k, x := range a {
+		if k >= len(b) {
+			return false
+		}
+		if x != b[k] {
+			return x < b[k]
+		}
+	}
+	return len(a) < len(b)
+}
+
+func sfValidTagName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
+		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
+			return false
+		}
+	}
+	return true
+}
+
+func sfHasOption(opts, want string) bool {
+	for opts != "" {
+		var o string
+		o, opts, _ = strings.Cut(opts, ",")
+		if o == want {
+			return true
+		}
+	}
+	return false
+}
+
+// sfDescription reads jsonschema:"description=...", jsonschema_description or
+// description, the tags the schema package reads.
+func sfDescription(tag reflect.StructTag) string {
+	for _, part := range sfSplitCommas(tag.Get("jsonschema")) {
+		if v, ok := strings.CutPrefix(part, "description="); ok {
+			return v
+		}
+	}
+	if d := tag.Get("jsonschema_description"); d != "" {
+		return d
+	}
+	return tag.Get("description")
+}
+
+// sfSplitCommas splits a jsonschema tag on commas not escaped as \,.
+func sfSplitCommas(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var parts []string
+	var cur strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && i+1 < len(s) && s[i+1] == ',':
+			cur.WriteByte(',')
+			i++
+		case s[i] == ',':
+			parts = append(parts, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteByte(s[i])
+		}
+	}
+	return append(parts, cur.String())
+}
+
+// sfTags are the go-playground validate rules a schema can state.
+type sfTags struct {
+	required bool
+	min, max *float64
+	exMin    *float64
+	exMax    *float64
+	length   *float64
+	oneof    []string
+}
+
+var sfOneofRE = regexp.MustCompile(`'[^']*'|\S+`)
+
+func sfParseValidate(tag string) sfTags {
+	var t sfTags
+	for _, rule := range strings.Split(tag, ",") {
+		if rule == "dive" || strings.HasPrefix(rule, "keys") {
+			break // the rest applies to elements
+		}
+		if strings.Contains(rule, "|") {
+			continue
+		}
+		name, param, _ := strings.Cut(rule, "=")
+		switch name {
+		case "required":
+			t.required = true
+			continue
+		case "oneof":
+			for _, v := range sfOneofRE.FindAllString(param, -1) {
+				t.oneof = append(t.oneof, strings.Trim(v, "'"))
+			}
+			continue
+		}
+		n, err := strconv.ParseFloat(param, 64)
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+			continue
+		}
+		switch name {
+		case "min", "gte":
+			if t.min == nil || n > *t.min {
+				t.min = &n
+			}
+		case "max", "lte":
+			if t.max == nil || n < *t.max {
+				t.max = &n
+			}
+		case "gt":
+			t.exMin = &n
+		case "lt":
+			t.exMax = &n
+		case "len":
+			t.length = &n
+		}
+	}
+	return t
+}
+
+func sfNumber(f float64) interface{} {
+	if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+		return int64(f)
+	}
+	return f
+}
+
+// bounds resolves min/max/len/gt/lt to inclusive integer size bounds.
+func (t sfTags) sizeBounds() (lo, hi *int64) {
+	l, h := t.min, t.max
+	if t.length != nil {
+		l, h = t.length, t.length
+	}
+	if t.exMin != nil {
+		v := math.Floor(*t.exMin) + 1
+		if l == nil || v > *l {
+			l = &v
+		}
+	}
+	if t.exMax != nil {
+		v := math.Ceil(*t.exMax) - 1
+		if h == nil || v < *h {
+			h = &v
+		}
+	}
+	if l != nil && *l > 0 {
+		v := int64(math.Ceil(*l))
+		lo = &v
+	}
+	if h != nil && *h >= 0 {
+		v := int64(math.Floor(*h))
+		hi = &v
+	}
+	return lo, hi
+}
+
+func (t sfTags) applySize(s map[string]interface{}, minKey, maxKey string) {
+	lo, hi := t.sizeBounds()
+	if lo != nil {
+		s[minKey] = *lo
+	}
+	if hi != nil {
+		s[maxKey] = *hi
+	}
+}
+
+func (t sfTags) applyEnum(s map[string]interface{}, number bool) {
+	if len(t.oneof) == 0 {
+		return
+	}
+	enum := make([]interface{}, 0, len(t.oneof))
+	for _, v := range t.oneof {
+		if !number {
+			enum = append(enum, v)
+			continue
+		}
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return
+		}
+		enum = append(enum, sfNumber(n))
+	}
+	s["enum"] = enum
+}
+
+func (t sfTags) applyNumber(s map[string]interface{}, kind reflect.Kind) {
+	lo, hi := t.min, t.max
+	var kLo, kHi float64
+	hasKind := true
+	switch kind {
+	case reflect.Int8:
+		kLo, kHi = math.MinInt8, math.MaxInt8
+	case reflect.Int16:
+		kLo, kHi = math.MinInt16, math.MaxInt16
+	case reflect.Int32:
+		kLo, kHi = math.MinInt32, math.MaxInt32
+	case reflect.Uint8:
+		kLo, kHi = 0, math.MaxUint8
+	case reflect.Uint16:
+		kLo, kHi = 0, math.MaxUint16
+	case reflect.Uint32:
+		kLo, kHi = 0, math.MaxUint32
+	case reflect.Uint, reflect.Uint64, reflect.Uintptr:
+		kLo = 0
+		hasKind = false
+		if lo == nil || *lo < 0 {
+			z := 0.0
+			lo = &z
+		}
+	default:
+		hasKind = false
+	}
+	if hasKind {
+		if lo == nil || kLo > *lo {
+			lo = &kLo
+		}
+		if hi == nil || kHi < *hi {
+			hi = &kHi
+		}
+	}
+	if t.exMin != nil && (lo == nil || *t.exMin >= *lo) {
+		s["exclusiveMinimum"] = sfNumber(*t.exMin)
+	} else if lo != nil {
+		s["minimum"] = sfNumber(*lo)
+	}
+	if t.exMax != nil && (hi == nil || *t.exMax <= *hi) {
+		s["exclusiveMaximum"] = sfNumber(*t.exMax)
+	} else if hi != nil {
+		s["maximum"] = sfNumber(*hi)
+	}
+	t.applyEnum(s, true)
+}
+
+// sfFindRecursive returns the struct types that occur inside themselves.
+func sfFindRecursive(root reflect.Type) map[reflect.Type]bool {
+	rec := map[reflect.Type]bool{}
+	onStack := map[reflect.Type]bool{}
+	done := map[reflect.Type]bool{}
+	var walk func(t reflect.Type)
+	walk = func(t reflect.Type) {
+		t = sfDeref(t)
+		switch t.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Map:
+			walk(t.Elem())
+			return
+		case reflect.Struct:
+		default:
+			return
+		}
+		if t == sfTimeType || sfAnyJSON(t) || sfText(t) {
+			return
+		}
+		if onStack[t] {
+			rec[t] = true
+			return
+		}
+		if done[t] {
+			return
+		}
+		onStack[t] = true
+		for _, f := range sfFields(t) {
+			walk(f.typ)
+		}
+		onStack[t] = false
+		done[t] = true
+	}
+	walk(root)
+	return rec
+}
+
+// objectSchema is a struct's object schema.
+func (b *sfBuilder) objectSchema(t reflect.Type) map[string]interface{} {
+	properties := map[string]interface{}{}
+	required := []string{}
+	for _, f := range sfFields(t) {
+		ps := b.fieldSchema(f)
+		if ps == nil {
+			continue
+		}
+		properties[f.name] = ps
+		if f.required() {
+			required = append(required, f.name)
+		}
+	}
+	out := map[string]interface{}{"type": "object", "properties": properties}
+	if len(required) > 0 {
+		out["required"] = required
+	}
+	return out
+}
+
+// fieldSchema is a property's schema, or nil for a field JSON cannot carry.
+func (b *sfBuilder) fieldSchema(f sfField) map[string]interface{} {
+	var s map[string]interface{}
+	switch {
+	case f.quoted && sfQuotable(sfDeref(f.typ).Kind()):
+		// json ",string": the value is a JSON string.
+		s = map[string]interface{}{"type": "string"}
+		if f.typ.Kind() == reflect.Pointer {
+			s = sfNullable(s)
+		}
+	default:
+		s = b.typeSchema(f.typ, f.tags, false)
+		if s == nil {
+			return nil
+		}
+	}
+	if f.description == "" {
+		return s
+	}
+	if _, isRef := s["$ref"]; isRef {
+		return map[string]interface{}{"description": f.description, "allOf": []interface{}{s}}
+	}
+	s["description"] = f.description
+	return s
+}
+
+func sfQuotable(k reflect.Kind) bool {
+	switch k {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64:
+		return true
+	}
+	return false
+}
+
+func sfNullable(s map[string]interface{}) map[string]interface{} {
+	return map[string]interface{}{"anyOf": []interface{}{s, map[string]interface{}{"type": "null"}}}
+}
+
+// typeSchema is the schema of a Go type with the field's rules applied; nil
+// when encoding/json cannot carry the type. A pointer (at any depth) makes
+// the schema nullable unless root.
+func (b *sfBuilder) typeSchema(t reflect.Type, tags sfTags, root bool) map[string]interface{} {
+	if t.Kind() == reflect.Pointer {
+		inner := b.typeSchema(sfDeref(t), tags, root)
+		if inner == nil || root {
+			return inner
+		}
+		return sfNullable(inner)
+	}
+	s := map[string]interface{}{}
+	switch {
+	case t == sfTimeType:
+		s["type"] = "string"
+		s["format"] = "date-time"
+		return s
+	case sfAnyJSON(t):
+		return s // any JSON value
+	case sfText(t):
+		s["type"] = "string"
+		return s
 	}
 	switch t.Kind() {
-	case reflect.String:
-		return map[string]interface{}{"type": "string"}
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return map[string]interface{}{"type": "integer"}
-	case reflect.Float32, reflect.Float64:
-		return map[string]interface{}{"type": "number"}
 	case reflect.Bool:
-		return map[string]interface{}{"type": "boolean"}
-	case reflect.Slice:
-		if t.Elem().Kind() == reflect.Uint8 {
-			// []byte -> string (base64)
-			return map[string]interface{}{"type": "string"}
+		s["type"] = "boolean"
+	case reflect.String:
+		s["type"] = "string"
+		lo, hi := tags.sizeBounds()
+		if lo != nil {
+			s["minLength"] = *lo
 		}
-		return map[string]interface{}{
-			"type":  "array",
-			"items": reflectJSONSchema(t.Elem()),
+		if hi != nil {
+			s["maxLength"] = *hi
+		}
+		tags.applyEnum(s, false)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		s["type"] = "integer"
+		tags.applyNumber(s, t.Kind())
+	case reflect.Float32, reflect.Float64:
+		s["type"] = "number"
+		tags.applyNumber(s, t.Kind())
+	case reflect.Slice, reflect.Array:
+		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 && !sfAnyJSON(t.Elem()) && !sfText(t.Elem()) {
+			// encoding/json: a []byte is a base64 string.
+			s["type"] = "string"
+			return s
+		}
+		items := b.typeSchema(t.Elem(), sfTags{}, false)
+		if items == nil {
+			return nil
+		}
+		s["type"] = "array"
+		s["items"] = items
+		tags.applySize(s, "minItems", "maxItems")
+		if t.Kind() == reflect.Array {
+			if hi, ok := s["maxItems"].(int64); !ok || hi > int64(t.Len()) {
+				s["maxItems"] = int64(t.Len())
+			}
 		}
 	case reflect.Map:
-		return map[string]interface{}{
-			"type":                 "object",
-			"additionalProperties": true,
+		s["type"] = "object"
+		keyPattern, keyOK := sfMapKey(t.Key())
+		if !keyOK {
+			s["additionalProperties"] = true
+			return s
 		}
+		if keyPattern != "" {
+			s["propertyNames"] = map[string]interface{}{"type": "string", "pattern": keyPattern}
+		}
+		if e := t.Elem(); e.Kind() == reflect.Interface && sfDeref(e) == e {
+			s["additionalProperties"] = true
+		} else {
+			values := b.typeSchema(e, sfTags{}, false)
+			if values == nil {
+				return nil
+			}
+			s["additionalProperties"] = values
+		}
+		tags.applySize(s, "minProperties", "maxProperties")
 	case reflect.Struct:
-		properties := map[string]interface{}{}
-		required := []string{}
-		for i := 0; i < t.NumField(); i++ {
-			field := t.Field(i)
-			if !field.IsExported() {
-				continue
-			}
-			jsonTag := field.Tag.Get("json")
-			if jsonTag == "-" {
-				continue
-			}
-			name := jsonTag
-			omitempty := false
-			if idx := strings.Index(name, ","); idx >= 0 {
-				opts := name[idx+1:]
-				name = name[:idx]
-				omitempty = strings.Contains(opts, "omitempty")
-			}
-			if name == "" {
-				name = field.Name
-			}
-			properties[name] = reflectJSONSchema(field.Type)
-			if !omitempty {
-				required = append(required, name)
-			}
+		if b.recursive[t] && !root {
+			return map[string]interface{}{"$ref": "#/definitions/" + b.defName(t)}
 		}
-		result := map[string]interface{}{
-			"type":       "object",
-			"properties": properties,
-		}
-		if len(required) > 0 {
-			result["required"] = required
-		}
-		return result
+		return b.objectSchema(t)
+	case reflect.Interface:
+		return s // any JSON value
 	default:
-		return map[string]interface{}{"type": "object"}
+		return nil
 	}
+	return s
+}
+
+// defName returns the definitions name of a recursive type, generating its
+// definition on first use.
+func (b *sfBuilder) defName(t reflect.Type) string {
+	if name, ok := b.defNames[t]; ok {
+		return name
+	}
+	name := "__schema" + strconv.Itoa(len(b.defNames))
+	b.defNames[t] = name
+	if b.defs == nil {
+		b.defs = map[string]interface{}{}
+	}
+	b.defs[name] = map[string]interface{}{} // reserve the name
+	b.defs[name] = b.objectSchema(t)
+	return name
+}
+
+// sfMapKey reports whether encoding/json can write a map key of type k, and
+// the pattern an integer key text matches.
+func sfMapKey(k reflect.Type) (pattern string, ok bool) {
+	if k.Kind() == reflect.String {
+		return "", true
+	}
+	if sfImplements(k, sfTextMarshaler) {
+		return "", true
+	}
+	switch k.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return "^-?[0-9]+$", true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return "^[0-9]+$", true
+	}
+	return "", false
 }
 
 // NoObjectGeneratedError is returned when object generation fails

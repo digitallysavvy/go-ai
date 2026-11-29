@@ -23,8 +23,7 @@ type typedToolConfig struct {
 // WithToolSchema replaces the input schema generated from the input type with
 // s: s is what the model is sent and what validates the call. The input is
 // still decoded into the input type afterwards. Use it to send a hand-written
-// schema, or SchemaFor[In]() when you prefer its "required unless omitempty"
-// rule.
+// schema; the default is SchemaFor[In]().
 func WithToolSchema(s schema.Schema) ToolOption {
 	return func(c *typedToolConfig) { c.schema = s }
 }
@@ -36,12 +35,11 @@ func WithToolSchema(s schema.Schema) ToolOption {
 //
 // In must be a struct, a pointer to a struct, or a map with string keys; any
 // other type is an error, because a tool input is a JSON object. The model is
-// sent the JSON Schema that schema.NewSimpleStructSchema derives from In: json
-// tags name the fields, a field is required only when it has validate:"required"
-// (or jsonschema:"required"), validate:"oneof=..." becomes an enum, and
-// embedded structs, time.Time, json.RawMessage and every array (with items)
-// are described as encoding/json handles them. Use WithToolSchema to send a
-// different schema.
+// sent SchemaFor[In](), the schema rule of the whole package: json tags name
+// the fields, a field is required unless it has omitempty or omitzero or is a
+// pointer, validate:"oneof=..." becomes an enum, and embedded structs,
+// time.Time, json.RawMessage and every array (with items) are described as
+// encoding/json handles them. Use WithToolSchema to send a different schema.
 //
 // A call is validated exactly as an untyped tool's input is (Tool.ValidateInput
 // runs the schema validator), then decoded into In with encoding/json:
@@ -157,7 +155,7 @@ func newTypedTool[In any](name, description string, opts []ToolOption) (types.To
 	}
 	sch := cfg.schema
 	if sch == nil {
-		sch = schema.NewSimpleStructSchema(t)
+		sch = SchemaFor[In]()
 	}
 	validator := sch.Validator()
 	if validator == nil {
