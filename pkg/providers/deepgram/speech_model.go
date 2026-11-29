@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"math"
 	"net/http"
@@ -62,10 +63,10 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	var rate struct {
 		SampleRate *float64 `json:"sampleRate"`
 	}
-	if unmarshalExactKeys(b, &rate) == nil {
+	if json.Unmarshal(jsonexact.Filter(b, &rate), &rate) == nil {
 		opts.sampleRate = rate.SampleRate
 	}
-	if err := unmarshalExactKeys(b, &opts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &opts), &opts); err != nil {
 		// A field the Go struct can't hold (TS sampleRate is z.number(), the
 		// struct an int) must not drop every other option: encoding/json
 		// leaves the offending field unset and fills the rest.

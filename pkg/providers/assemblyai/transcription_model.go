@@ -72,7 +72,7 @@ func extractOptions(providerOptions map[string]interface{}) *TranscriptionModelO
 		return nil
 	}
 	var opts TranscriptionModelOptions
-	if err := unmarshalExactKeys(b, &opts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &opts), &opts); err != nil {
 		return nil
 	}
 	return &opts

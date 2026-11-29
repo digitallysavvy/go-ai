@@ -2,6 +2,7 @@ package cartesia
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -85,7 +86,7 @@ func extractTranscriptionModelOptions(providerOptions map[string]interface{}) *T
 		return nil
 	}
 	var opts TranscriptionModelOptions
-	if err := unmarshalExactKeys(b, &opts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &opts), &opts); err != nil {
 		return nil
 	}
 	return &opts
