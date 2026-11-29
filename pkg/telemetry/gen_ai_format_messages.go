@@ -660,10 +660,17 @@ func formatOutputContent(content []types.ContentPart, finishReason string) []sem
 			if p.Preliminary {
 				continue
 			}
+			// TS `response: part.output`: the raw tool output of the step
+			// content, not the model-facing output (ToolResultContent.Output,
+			// which toModelOutput produced for the response messages).
+			response := toolResultResponseValue(p)
+			if p.Result != nil {
+				response = p.Result
+			}
 			parts = append(parts, semConvPart{
 				"type":     "tool_call_response",
 				"id":       p.ToolCallID,
-				"response": toolResultResponseValue(p),
+				"response": response,
 			})
 		case types.ToolErrorContent:
 			var response interface{} = toolErrorText(p)
