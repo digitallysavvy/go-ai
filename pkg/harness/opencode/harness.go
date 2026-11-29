@@ -87,7 +87,7 @@ func (h *openCodeHarness) GetBootstrap(ctx context.Context) (*harness.Bootstrap,
 type resumeStateData struct {
 	OpenCodeSessionID            string            `json:"openCodeSessionId,omitempty"`
 	Bridge                       *bridgeCoords     `json:"bridge,omitempty"`
-	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitempty"`
+	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitzero"`
 }
 
 type bridgeCoords struct {

@@ -68,7 +68,7 @@ type resumeStateData struct {
 	ThreadID                     string            `json:"threadId,omitempty"`
 	TurnConfigurationFingerprint string            `json:"turnConfigurationFingerprint,omitempty"`
 	Bridge                       *bridgeCoords     `json:"bridge,omitempty"`
-	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitempty"`
+	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitzero"`
 }
 
 type bridgeCoords struct {

@@ -121,7 +121,7 @@ func (h *acpHarness) GetBootstrap(ctx context.Context) (*harness.Bootstrap, erro
 type resumeStateData struct {
 	AgentIdentity                string                         `json:"agentIdentity"`
 	AuthenticationProfile        *authenticationProfileIdentity `json:"authenticationProfile,omitempty"`
-	SandboxCredentialEnvironment map[string]string              `json:"sandboxCredentialEnvironment,omitempty"`
+	SandboxCredentialEnvironment map[string]string              `json:"sandboxCredentialEnvironment,omitzero"`
 	ACPSessionID                 string                         `json:"acpSessionId,omitempty"`
 	Bridge                       *bridgeCoords                  `json:"bridge,omitempty"`
 	ColdSession                  *ColdSessionState              `json:"coldSession,omitempty"`

@@ -105,7 +105,7 @@ func (h *deepAgentsHarness) GetBootstrap(ctx context.Context) (*harness.Bootstra
 // Mirrors TS `deepAgentsResumeStateSchema`.
 type resumeStateData struct {
 	Bridge                       *bridgeCoords     `json:"bridge,omitempty"`
-	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitempty"`
+	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitzero"`
 }
 
 // bridgeCoords are the live bridge coordinates returned by doDetach/
