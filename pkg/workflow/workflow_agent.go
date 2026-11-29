@@ -285,25 +285,21 @@ type WorkflowGenerateOptions struct {
 	ToolApproval types.ToolApprovalConfig
 	ToolOrder    []string
 
-	Prompt                string
-	Messages              []types.Message
-	System                string
-	Instructions          interface{}
-	AllowSystemInMessages bool
-	// AllowSystemInMessagesOverride, when set, replaces the agent's allowance
-	// for this call in either direction (TS options.allowSystemInMessages ??
-	// this.allowSystemInMessages): false turns an agent-level true off.
-	AllowSystemInMessagesOverride *bool
-	Tools                         []types.Tool
-	ToolSet                       map[string]types.Tool
-	StopWhen                      []ai.StopCondition
-	Telemetry                     *ai.TelemetrySettings
-	ActiveTools                   []string
-	RuntimeContext                interface{}
-	ToolsContext                  map[string]interface{}
-	Include                       *ai.IncludeOptions
-	ExperimentalSandbox           interface{}
-	ExperimentalRefineToolInput   map[string]ai.ToolInputRefiner
+	Prompt                      string
+	Messages                    []types.Message
+	System                      string
+	Instructions                interface{}
+	AllowSystemInMessages       bool
+	Tools                       []types.Tool
+	ToolSet                     map[string]types.Tool
+	StopWhen                    []ai.StopCondition
+	Telemetry                   *ai.TelemetrySettings
+	ActiveTools                 []string
+	RuntimeContext              interface{}
+	ToolsContext                map[string]interface{}
+	Include                     *ai.IncludeOptions
+	ExperimentalSandbox         interface{}
+	ExperimentalRefineToolInput map[string]ai.ToolInputRefiner
 
 	// ToolChoice overrides the agent's ToolChoice for this call (TS
 	// `toolChoice`).
@@ -376,12 +372,10 @@ type WorkflowStreamOptions struct {
 	System                string
 	Instructions          interface{}
 	AllowSystemInMessages bool
-	// AllowSystemInMessagesOverride: see WorkflowGenerateOptions.
-	AllowSystemInMessagesOverride *bool
-	Tools                         []types.Tool
-	ToolSet                       map[string]types.Tool
-	StopWhen                      []ai.StopCondition
-	Telemetry                     *ai.TelemetrySettings
+	Tools                 []types.Tool
+	ToolSet               map[string]types.Tool
+	StopWhen              []ai.StopCondition
+	Telemetry             *ai.TelemetrySettings
 
 	ActiveTools                 []string
 	RuntimeContext              interface{}
@@ -2491,11 +2485,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	for i := range tools {
 		tools[i] = workflowToolWithCallbackMessages(tools[i])
 	}
-	override := ovr.AllowSystemInMessagesOverride
-	if override == nil {
-		override = govr.AllowSystemInMessagesOverride
-	}
-	allowSystemInMessages := workflowCallAllowSystem(w.AllowSystemInMessages, govr.AllowSystemInMessages || ovr.AllowSystemInMessages, override)
+	allowSystemInMessages := w.AllowSystemInMessages || govr.AllowSystemInMessages || ovr.AllowSystemInMessages
 	maxRetries := w.MaxRetries
 	if govr.MaxRetries != nil {
 		maxRetries = govr.MaxRetries
@@ -3005,19 +2995,9 @@ func (w *WorkflowAgent) standardizeWorkflowPrompt(prompt string, messages []type
 // workflowAllowSystem is the allowSystemInMessages setting the run's loop
 // uses: the PrepareCall result's when the hook ran (it starts from the
 // agent's or the call's), else the agent's or the call's.
-func workflowAllowSystem(prepared *LanguageModelCallOptions, agentAllow, callAllow bool, override *bool) bool {
+func workflowAllowSystem(prepared *LanguageModelCallOptions, agentAllow, callAllow bool) bool {
 	if prepared != nil {
 		return prepared.AllowSystemInMessages
-	}
-	return workflowCallAllowSystem(agentAllow, callAllow, override)
-}
-
-// workflowCallAllowSystem is TS `options.allowSystemInMessages ??
-// this.allowSystemInMessages`: an explicit per-call override wins in both
-// directions; without one the plain bool fields (agent or call) opt in.
-func workflowCallAllowSystem(agentAllow, callAllow bool, override *bool) bool {
-	if override != nil {
-		return *override
 	}
 	return agentAllow || callAllow
 }
@@ -3117,7 +3097,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	}
 	// TS standardizePrompt runs after prepareCall, which may supply the
 	// messages, and after prepareToolCallConcurrency.
-	if err := w.standardizeWorkflowPrompt(opts.Prompt, opts.Messages, workflowAllowSystem(prepared, w.AllowSystemInMessages, opts.AllowSystemInMessages, opts.AllowSystemInMessagesOverride), opts.System, opts.Instructions, early); err != nil {
+	if err := w.standardizeWorkflowPrompt(opts.Prompt, opts.Messages, workflowAllowSystem(prepared, w.AllowSystemInMessages, opts.AllowSystemInMessages), opts.System, opts.Instructions, early); err != nil {
 		return nil, err
 	}
 	// TS resolveTimeoutSettings runs after standardizePrompt and before any
@@ -3197,7 +3177,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	}
 	generateInternal := *workflowInternalOptions
 	aibridge.SetCallerRootStart(&generateInternal, startRoot)
-	call := agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: workflowCallAllowSystem(w.AllowSystemInMessages, opts.AllowSystemInMessages, opts.AllowSystemInMessagesOverride), StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &generateInternal}
+	call := agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &generateInternal}
 	result, err := a.GenerateAgent(agent.WithTelemetryCallID(ctx, callID), call)
 	ctx = startRoot(ctx)
 	if err != nil {
@@ -3410,7 +3390,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	}
 	// TS standardizePrompt runs after prepareCall, which may supply the
 	// messages, and after prepareToolCallConcurrency.
-	if err := w.standardizeWorkflowPrompt(opts.Prompt, opts.Messages, workflowAllowSystem(prepared, w.AllowSystemInMessages, opts.AllowSystemInMessages, opts.AllowSystemInMessagesOverride), opts.System, opts.Instructions, early); err != nil {
+	if err := w.standardizeWorkflowPrompt(opts.Prompt, opts.Messages, workflowAllowSystem(prepared, w.AllowSystemInMessages, opts.AllowSystemInMessages), opts.System, opts.Instructions, early); err != nil {
 		return nil, err
 	}
 	// Every root event carries the run's call ID (TS callId): each
@@ -3528,7 +3508,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		telemetrypkg.FireOnEnd(rootCtx, workflowRootEndEvent(callID, telemetrySettings, workflowTelemetryRuntimeContext(telemetrySettings, runtimeContext), modelProvider, modelID, done.FinishReason, done.Text, done.Steps, done.Usage))
 	})
 	call := agent.AgentStreamOptions{
-		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: workflowCallAllowSystem(w.AllowSystemInMessages, opts.AllowSystemInMessages, opts.AllowSystemInMessagesOverride), StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
+		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
 		OnChunk:               opts.OnChunk,
 		InitialStreamChunks:   prefixChunks,
 		ExperimentalTransform: opts.ExperimentalTransform,
