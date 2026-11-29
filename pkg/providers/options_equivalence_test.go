@@ -88,6 +88,11 @@ type optCase struct {
 	Wrap func(inner interface{}) interface{}
 	// Sink drives the provider.
 	Sink optSink
+	// Prep sets the options a field cannot be sent without (a required
+	// companion). It runs on the typed value before each try, except for the
+	// field under test, and the request of the prepared struct alone is the
+	// baseline for "has an effect".
+	Prep func(typed interface{}, field string)
 	// Alt are further sinks (another model, an input image) through which a
 	// field may reach the wire; a field has an effect if any sink shows one.
 	Alt []optSink
@@ -414,9 +419,14 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 	}
 
 	empty := run(map[string]interface{}{}, true)
+	if c.Prep != nil {
+		z := reflect.New(st)
+		c.Prep(z.Interface(), "")
+		empty = run(wrap(z.Interface()), true)
+	}
 	// Nil fields of a typed struct are absent, never null (class L21 / L27):
 	// when every field is omitted at zero, the zero struct equals {}.
-	if c.Wrap == nil && optAllOmitEmpty(st) {
+	if c.Wrap == nil && c.Prep == nil && optAllOmitEmpty(st) {
 		if got := run(zero, true); got != empty {
 			t.Errorf("%s: zero struct differs from an empty map; nil fields must be absent, not null or zero.\n  empty: %s\n  zero:  %s\n%s", key, empty, got, repro)
 		}
@@ -438,6 +448,9 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 			pv := reflect.ValueOf(p)
 			if v, ok := c.Set[f.Path]; ok {
 				pv.Elem().FieldByIndex(f.Index).Set(reflect.ValueOf(v))
+			}
+			if c.Prep != nil {
+				c.Prep(p, f.Path)
 			}
 			optClampInts(pv)
 			typed := wrap(p)
@@ -471,6 +484,11 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 					fv = fv.Convert(reflect.TypeOf(true))
 				}
 				lit := map[string]interface{}{}
+				if c.Prep != nil && f.Path != "Source" {
+					z := reflect.New(st)
+					c.Prep(z.Interface(), f.Path)
+					lit = optJSONMap(t, z.Interface())
+				}
 				if !dropped {
 					lit[f.JSONKey] = fv.Interface()
 				}
@@ -701,12 +719,27 @@ func optCases() []optCase {
 		{Type: (*bfl.VideoModelOptions)(nil), Key: "blackForestLabs", Sink: optKind("video", "flux-3-video", optBFL)},
 		{Type: (*heygen.VideoModelOptions)(nil), Key: "heygen", Sink: optKind("video", "heygen-video-1", optHeyGen)},
 		{Type: (*klingai.ProviderOptions)(nil), Key: "klingai", Sink: optKind("video", "kling-v2.6-t2v", optKling),
-			Alt: []optSink{optKind("video", "kling-v2.6-i2v", optKling, optVideoImage), optKind("video", "kling-v3.0-motion-control", optKling, optVideoImage, optVideoInput)}},
+			Alt: []optSink{optKind("video", "kling-v2.6-i2v", optKling, optVideoImage), optKind("video", "kling-v3.0-motion-control", optKling, optVideoImage, optVideoInput)},
+			// motion control needs videoUrl, characterOrientation and mode together
+			Prep: func(typed interface{}, field string) {
+				o := typed.(*klingai.ProviderOptions)
+				if field != "CharacterOrientation" {
+					o.CharacterOrientation = optPtr("video")
+				}
+				if field != "Mode" {
+					o.Mode = optPtr("std")
+				}
+			}},
 		{Type: (*tencent.VideoModelOptions)(nil), Key: "tencent", Sink: optKind("video", "kling-video-v3", optTencent),
 			Alt: []optSink{optKind("video", "kling-video-v3-omni", optTencent), optKind("video", "vod/Kling/3.0", optTencentVod), optKind("video", "vod/Kling/3.0", optTencentVod, optVideoImage)}},
 		{Type: (*minimax.VideoModelOptions)(nil), Key: "minimax", Sink: optKind("video", "MiniMax-H3", optMiniMax)},
 		{Type: (*topaz.VideoModelOptions)(nil), Key: "topaz", Sink: optKind("video", "proteus", optTopaz),
-			Alt: []optSink{optKind("video", "starlight-precise-2.6", optTopaz, optVideoInput)}},
+			Alt: []optSink{optKind("videostart", "starlight-precise-2.6", optTopaz, optVideoInput)},
+			Prep: func(typed interface{}, field string) {
+				if o := typed.(*topaz.VideoModelOptions); field != "Source" {
+					o.Source = &topaz.VideoSource{Width: optPtr(1920), Height: optPtr(1080), Duration: optPtr(10.0), FrameRate: optPtr(30.0), FrameCount: optPtr(300)}
+				}
+			}},
 		{Type: (*prodia.ProdiaVideoProviderOptions)(nil), Key: "prodia", Sink: optKind("video", "inference.wan2-2.txt2vid.v1", optProdia)},
 		{Type: (*alibaba.AlibabaVideoModelOptions)(nil), Key: "alibaba", Sink: optKind("video", "wan2.6-t2v", optAlibaba),
 			Alt: []optSink{optKind("video", "wan2.6-r2v", optAlibaba, optVideoInput), optKind("video", "wan2.6-i2v", optAlibaba, optVideoImage)}},
@@ -832,6 +865,25 @@ func optKind(kind, model string, np optNewProvider, mods ...func(call interface{
 					mod(call)
 				}
 				_, err := m.DoGenerate(ctx, call)
+				return err
+			})
+		case "videostart":
+			vp, ok := p.(optVideoProvider)
+			if !ok {
+				t.Fatalf("provider %T has no VideoModel", p)
+			}
+			m, err := vp.VideoModel(model)
+			fatal(err)
+			st, ok := m.(provider.VideoModelStarter)
+			if !ok {
+				t.Fatalf("video model %T has no DoStart", m)
+			}
+			return rec.run(func() error {
+				call := &provider.VideoModelV3StartOptions{VideoModelV3CallOptions: provider.VideoModelV3CallOptions{Prompt: "w8 prompt", PromptSet: true, N: 1, ProviderOptions: po}}
+				for _, mod := range mods {
+					mod(&call.VideoModelV3CallOptions)
+				}
+				_, err := st.DoStart(ctx, call)
 				return err
 			})
 		case "speech":
