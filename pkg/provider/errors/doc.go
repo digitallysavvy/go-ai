@@ -10,6 +10,25 @@
 //		// wait and retry
 //	}
 //
+// A failed provider HTTP call is a *ProviderError (TS APICallError): use
+// the standard library errors.As to reach the status code, response headers
+// and body, and ResponseHeader for a case-insensitive header lookup:
+//
+//	var pe *errors.ProviderError
+//	if stderrors.As(err, &pe) && pe.StatusCode == 429 {
+//		wait := pe.ResponseHeader("retry-after") // "" when absent
+//		_ = wait
+//	}
+//
+// A provider error that arrives after the stream started is a
+// *StreamProviderError (it carries the provider's type, code, payload and
+// IsRetryable, but no response headers):
+//
+//	var se *errors.StreamProviderError
+//	if stderrors.As(err, &se) && se.IsRetryable {
+//		// retry the call
+//	}
+//
 // This package is named errors, so import it with an alias when you also need
 // the standard library package, for example:
 //
