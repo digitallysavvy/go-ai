@@ -120,7 +120,7 @@ The result provides methods to consume the stream:
 | FinishReason() | types.FinishReason | Finish reason (after stream ends) |
 | StoppedBy() | ai.StoppedBy | What ended the tool loop (after stream ends); the call-level `finish` chunk carries it as `StreamChunk.StoppedBy` (TS `stoppedBy`) |
 | Usage() | types.Usage | Usage info (after stream ends) |
-| ContextManagement() | interface{} | Context management info |
+| ContextManagement() | `interface{}` | Context management info |
 | Err() | error | Error that occurred during streaming |
 | Close() | error | Close the stream |
 | ReadAll() | (string, error) | Read all chunks and return complete text |
