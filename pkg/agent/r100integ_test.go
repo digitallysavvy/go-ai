@@ -63,7 +63,7 @@ func TestR100integLoopEndEventCarriesSourcesOfEveryStep(t *testing.T) {
 	}
 }
 
-// TS: a user-approval result with reason "" puts `reason: ''` on the approval
+// TS: a user-approval result with reason "" puts an empty `reason` on the approval
 // request (the legacy loop matches GenerateText, which sets ReasonSet).
 func TestR100integLoopApprovalRequestKeepsGivenEmptyReason(t *testing.T) {
 	newModel := func() *testutil.MockLanguageModel {
@@ -76,7 +76,9 @@ func TestR100integLoopApprovalRequestKeepsGivenEmptyReason(t *testing.T) {
 	}
 	empty := ""
 	tools := []types.Tool{{Name: "ask",
-		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "ok", nil }}}
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "ok", nil
+		}}}
 	approval := types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult {
 		return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval, Reason: &empty}
 	})
