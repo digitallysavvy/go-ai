@@ -41,9 +41,18 @@ type Ref struct {
 
 // Path is the set of containers on the current path of one walk. The zero
 // value is ready to use. It is not safe for concurrent use.
+//
+// The path is short in practice (a JSON value nests a few levels), so it is a
+// stack searched linearly; only a path longer than smallPath containers gets
+// a map as well, which keeps the common walk free of map operations.
 type Path struct {
-	active map[Ref]struct{}
+	stack []Ref
+	set   map[Ref]struct{}
 }
+
+// smallPath is the path length up to which Enter scans the stack instead of
+// using the set.
+const smallPath = 24
 
 // New returns an empty Path.
 func New() *Path { return &Path{} }
@@ -55,7 +64,8 @@ func New() *Path { return &Path{} }
 // path and ErrTooDeep when the path is MaxDepth long; the returned Ref must
 // not be passed to Leave then.
 func (p *Path) Enter(v interface{}) (Ref, error) {
-	if v == nil {
+	switch v.(type) {
+	case nil, string, bool, float64, float32, int, int64, int32, uint, uint64, uint32:
 		return Ref{}, nil
 	}
 	return p.EnterValue(reflect.ValueOf(v))
@@ -78,28 +88,62 @@ func (p *Path) EnterValue(rv reflect.Value) (Ref, error) {
 	default:
 		return Ref{}, nil
 	}
-	if _, on := p.active[ref]; on {
+	if p.on(ref) {
 		return Ref{}, ErrCycle
 	}
-	if len(p.active) >= MaxDepth {
+	if len(p.stack) >= MaxDepth {
 		return Ref{}, ErrTooDeep
 	}
-	if p.active == nil {
-		p.active = map[Ref]struct{}{}
+	if p.stack == nil {
+		p.stack = make([]Ref, 0, 8)
 	}
-	p.active[ref] = struct{}{}
+	p.stack = append(p.stack, ref)
+	if p.set != nil {
+		p.set[ref] = struct{}{}
+	} else if len(p.stack) > smallPath {
+		p.set = make(map[Ref]struct{}, 2*smallPath)
+		for _, r := range p.stack {
+			p.set[r] = struct{}{}
+		}
+	}
 	return ref, nil
+}
+
+func (p *Path) on(ref Ref) bool {
+	if p.set != nil {
+		_, on := p.set[ref]
+		return on
+	}
+	for _, r := range p.stack {
+		if r == ref {
+			return true
+		}
+	}
+	return false
 }
 
 // Leave takes the container ref (from a successful Enter) off the path.
 func (p *Path) Leave(ref Ref) {
-	if ref.typ != nil {
-		delete(p.active, ref)
+	if ref.typ == nil {
+		return
+	}
+	if n := len(p.stack); n > 0 && p.stack[n-1] == ref {
+		p.stack = p.stack[:n-1]
+	} else {
+		for i := n - 1; i >= 0; i-- {
+			if p.stack[i] == ref {
+				p.stack = append(p.stack[:i], p.stack[i+1:]...)
+				break
+			}
+		}
+	}
+	if p.set != nil {
+		delete(p.set, ref)
 	}
 }
 
 // Depth is the number of containers on the current path.
-func (p *Path) Depth() int { return len(p.active) }
+func (p *Path) Depth() int { return len(p.stack) }
 
 // HasCycle reports whether v, as encoding/json would see it, contains a
 // container that contains itself or is nested past MaxDepth. It follows maps,
@@ -128,7 +172,14 @@ type cycleWalk struct {
 	// only, marshalers are leaves); otherwise it is the fmt view (every
 	// field, Error / String / Format methods are leaves).
 	json bool
+	// nested is set when the walk entered a container since it was last
+	// cleared: the container being walked reads it after its children.
+	nested bool
 }
+
+// smallLeaf is the length up to which a container with no container inside
+// it is walked again rather than remembered.
+const smallLeaf = 8
 
 var (
 	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
@@ -180,6 +231,18 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 	return t.Implements(errorType) || t.Implements(stringerType) || t.Implements(formatterType)
 }
 
+// scalarKind reports whether a value of kind k holds no map, slice, pointer
+// or interface (it is a number, bool or string).
+func scalarKind(k reflect.Kind) bool {
+	switch k {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.String:
+		return true
+	}
+	return false
+}
+
 func (w *cycleWalk) walk(rv reflect.Value) bool {
 	switch rv.Kind() {
 	case reflect.Interface:
@@ -204,6 +267,9 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		}
 		return false
 	case reflect.Array:
+		if scalarKind(rv.Type().Elem().Kind()) {
+			return false
+		}
 		for i := 0; i < rv.Len(); i++ {
 			if w.walk(rv.Index(i)) {
 				return true
@@ -212,6 +278,12 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		return false
 	case reflect.Map, reflect.Slice, reflect.Pointer:
 		if w.leaf(rv) {
+			return false
+		}
+		// A container of scalars (a []byte, a []float64 embedding, a
+		// map[string]string) holds no reference and cannot be on a cycle:
+		// walking its elements one by one costs ~10 ns per element.
+		if rv.Kind() != reflect.Pointer && scalarKind(rv.Type().Elem().Kind()) {
 			return false
 		}
 	default:
@@ -226,14 +298,18 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 	}
 	defer w.path.Leave(ref)
 	if _, ok := w.done[ref]; ok {
+		w.nested = true
 		return false
 	}
+	w.nested = false
+	size := 0
 	switch rv.Kind() {
 	case reflect.Pointer:
 		if w.walk(rv.Elem()) {
 			return true
 		}
 	case reflect.Map:
+		size = rv.Len()
 		iter := rv.MapRange()
 		for iter.Next() {
 			if w.walk(iter.Value()) {
@@ -241,13 +317,21 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 			}
 		}
 	case reflect.Slice:
+		size = rv.Len()
 		for i := 0; i < rv.Len(); i++ {
 			if w.walk(rv.Index(i)) {
 				return true
 			}
 		}
 	}
-	w.done[ref] = struct{}{}
+	// Only a container with a container inside it, or a long one, is worth
+	// remembering: that is what a value shared many times can make the walk
+	// repeat exponentially, while a short list of scalars is cheaper to walk
+	// again than to look up.
+	if w.nested || size > smallLeaf {
+		w.done[ref] = struct{}{}
+	}
+	w.nested = true
 	return false
 }
 
