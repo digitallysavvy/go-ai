@@ -280,12 +280,11 @@ func (p *Provider) gatewayServerHeaders(ctx context.Context) (map[string]string,
 		p.headers,
 	)
 	// TS getHeaders goes through withUserAgentSuffix, which lower-cases the
-	// header names; removeUndefinedEntries drops unset values.
+	// header names; removeUndefinedEntries drops only undefined/null values,
+	// so an empty-string header (options.headers) is sent as is.
 	out := make(map[string]string, len(headers))
 	for k, v := range headers {
-		if v != "" {
-			out[strings.ToLower(k)] = v
-		}
+		out[strings.ToLower(k)] = v
 	}
 	return out, nil
 }

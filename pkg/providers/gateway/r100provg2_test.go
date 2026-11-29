@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
 // TS GatewayFetchMetadata (getAvailableModels, getCredits), getSpendReport and
@@ -40,5 +42,22 @@ func TestR100provg2OriginAndMetadataAuthErrorHasNoAuthMethod(t *testing.T) {
 	_, err = p.GetSpendReport(ctx, SpendReportParams{StartDate: "2026-01-01", EndDate: "2026-01-02"})
 	if err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Errorf("getSpendReport: %v", err)
+	}
+}
+
+// TS getServerWebSocketConfig: removeUndefinedEntries(await getHeaders()) keeps
+// an empty-string header.
+func TestR100provg2ServerConnectionKeepsEmptyHeaderValue(t *testing.T) {
+	p, err := New(Config{APIKey: "k", Headers: map[string]string{"X-Empty": ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := p.ExperimentalRealtime("openai/gpt-realtime-2").GetServerConnection(context.Background(), provider.RealtimeServerConnectionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := cfg.Headers["x-empty"]
+	if !ok || v != "" {
+		t.Fatalf("headers %v: x-empty missing", cfg.Headers)
 	}
 }
