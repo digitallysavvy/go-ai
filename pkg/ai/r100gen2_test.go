@@ -2,9 +2,12 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -90,5 +93,44 @@ func TestR100gen2GenerateTextAllowSystemInMessagesOptInStillWorks(t *testing.T) 
 	model := &testutil.MockLanguageModel{}
 	if _, err := GenerateText(context.Background(), GenerateTextOptions{Model: model, Messages: r100gen2SystemMessages(), AllowSystemInMessages: true}); err != nil {
 		t.Fatalf("opt-in: %v", err)
+	}
+}
+
+// extract.test.ts describe('response validation') it.each rows that Go can
+// express beyond the Port2gen table: a list element that was never set (the
+// Go analogue of the "list with holes" rows: a nil element) is rejected, and
+// a fractional number is judged by its decimals.
+func TestR100gen2ExtractListAndFractionalValueRows(t *testing.T) {
+	run := func(fields map[string]provider.ExtractionField, answers map[string]provider.ExtractionAnswer) error {
+		_, err := port2genExtract(t, ExtractOptions{Model: port2genExtractModelAnswers(answers), State: port2genExtractState, Fields: fields})
+		return err
+	}
+	list := map[string]provider.ExtractionField{"contacts": {Type: "list", Items: "text"}}
+	for name, value := range map[string]interface{}{
+		"a nil element":              []interface{}{"Ana", nil},
+		"a nil first element":        []interface{}{nil},
+		"a nil element in a number":  []interface{}{1.5, nil},
+		"a typed nil pointer":        []interface{}{(*string)(nil)},
+		"a bare scalar":              "Ana",
+		"a number where text is due": []interface{}{"Ana", 2.5},
+	} {
+		err := run(list, map[string]provider.ExtractionAnswer{"contacts": {Type: "list", Value: value}})
+		var target *providererrors.InvalidResponseDataError
+		if !errors.As(err, &target) {
+			t.Errorf("%s: err = %v, want InvalidResponseDataError", name, err)
+		}
+	}
+	total := map[string]provider.ExtractionField{"total": {Type: "number", Decimals: port2genI(2)}}
+	for value, ok := range map[float64]bool{1250.5: true, 1250.55: true, 1250.005: false, 0.001: false, 1e-7: false} {
+		err := run(total, map[string]provider.ExtractionAnswer{"total": {Type: "number", Value: value}})
+		if (err == nil) != ok {
+			t.Errorf("value %v with 2 decimals: err = %v, want ok=%v", value, err, ok)
+		}
+	}
+	// Fractional values are rejected for integer fields.
+	integer := map[string]provider.ExtractionField{"n": {Type: "number", Integer: new(bool)}}
+	*integer["n"].Integer = true
+	if err := run(integer, map[string]provider.ExtractionAnswer{"n": {Type: "number", Value: 1.5}}); err == nil {
+		t.Error("integer field accepted 1.5")
 	}
 }
