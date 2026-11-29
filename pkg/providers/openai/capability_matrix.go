@@ -2,7 +2,7 @@ package openai
 
 // openAILanguageModelRow is one row of the TS language model matrix
 // (openaiModelDefinitions in packages/openai/src/openai-model-catalog.ts at
-// a457990a33, TS c3ee424a70). Every capability that differs between models is
+// 3435be9d27; layout TS c3ee424a70, values TS 2c7a5a018c). Every capability that differs between models is
 // its own column and every listed model fills in every column; nothing is
 // derived from the model ID or from another column. Columns that only feed the
 // TS documentation catalog (temperature / topP / logprobs support,

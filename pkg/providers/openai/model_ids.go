@@ -186,6 +186,16 @@ const (
 	ModelGPT4oRealtimePreview_2024_12_17     = "gpt-4o-realtime-preview-2024-12-17"
 	ModelGPT4oMiniRealtimePreview            = "gpt-4o-mini-realtime-preview"
 	ModelGPT4oMiniRealtimePreview_2024_12_17 = "gpt-4o-mini-realtime-preview-2024-12-17"
+
+	// TS openai-model-catalog.ts realtimeModelEntries (3435be9d27): the
+	// turn-based Realtime API model and the continuous Live API model.
+	ModelGPTRealtime = "gpt-realtime"
+	ModelGPTLive1    = "gpt-live-1"
+)
+
+// Speech translation model ID constants (TS openaiSpeechTranslationModelEntries).
+const (
+	ModelGPTRealtimeTranslate = "gpt-realtime-translate"
 )
 
 // DiscontinuedModelIDs lists model IDs the OpenAI API no longer serves
