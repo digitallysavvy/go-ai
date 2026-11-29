@@ -283,4 +283,24 @@ const (
 	//
 	// Deprecated: removed from the suggested Gateway model IDs.
 	GatewayDecisionModelLiquidD1 GatewayDecisionModelID = "liquid/d1"
+
+	// GatewayLanguageModelAlibabaQwen3MaxThinking is no longer in the TS Gateway model ID union (TS gateway sync commits ff3b8658ed, c39dedf99d, 3d45b091f3).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayLanguageModelAlibabaQwen3MaxThinking GatewayLanguageModelID = "alibaba/qwen3-max-thinking"
+
+	// GatewayLanguageModelAnthropicClaudeSonnet45Batch is no longer in the TS Gateway model ID union (TS gateway sync commits ff3b8658ed, c39dedf99d, 3d45b091f3).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayLanguageModelAnthropicClaudeSonnet45Batch GatewayLanguageModelID = "anthropic/claude-sonnet-4.5-batch"
+
+	// GatewayDecisionModelLiquidD1Ultra is no longer in the TS Gateway model ID union (TS gateway sync commits ff3b8658ed, c39dedf99d, 3d45b091f3).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayDecisionModelLiquidD1Ultra GatewayDecisionModelID = "liquid/d1-ultra"
+
+	// GatewayDecisionModelNaceAiDrexV20 is no longer in the TS Gateway model ID union (TS gateway sync commits ff3b8658ed, c39dedf99d, 3d45b091f3).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayDecisionModelNaceAiDrexV20 GatewayDecisionModelID = "nace-ai/drex-v2.0"
 )

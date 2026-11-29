@@ -334,12 +334,22 @@ var gatewayUnsupportedFieldNode = zodlite.Object(zodlite.F("error", zodlite.Obje
 // gatewayUnsupportedField reads the field from the Gateway's unsupported
 // field type response (TS getUnsupportedField).
 func gatewayUnsupportedField(err error) *gatewayUnsupportedFieldInfo {
+	// TS reads extractApiCallResponse of any APICallError: the parsed body of
+	// a failed status, and also the response body of a 2xx that failed the
+	// success schema ("Invalid JSON response").
+	var body []byte
 	var statusErr *internalhttp.HTTPStatusError
-	if !errors.As(err, &statusErr) {
+	var invalidErr *providererrors.ProviderError
+	switch {
+	case errors.As(err, &statusErr):
+		body = statusErr.Body
+	case errors.As(err, &invalidErr) && providerutils.IsInvalidJSONResponse(invalidErr):
+		body = []byte(invalidErr.ResponseBody)
+	default:
 		return nil
 	}
-	data := gatewayErrorData(statusErr.Body)
-	if data == nil || zodlite.Validate(gatewayUnsupportedFieldNode, statusErr.Body, data) != nil {
+	data := gatewayErrorData(body)
+	if data == nil || zodlite.Validate(gatewayUnsupportedFieldNode, body, data) != nil {
 		return nil
 	}
 	param := data.(map[string]interface{})["error"].(map[string]interface{})["param"].(map[string]interface{})

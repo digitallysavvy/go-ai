@@ -703,6 +703,7 @@ func (p *Provider) now() time.Time {
 }
 
 func (p *Provider) fetchMetadata(ctx context.Context) (*MetadataResponse, error) {
+	ctx = withoutGatewayAuthMethod(ctx)
 	// Fetch fresh metadata
 	resp, err := p.client.Get(ctx, "/config")
 	if err != nil {
@@ -854,6 +855,7 @@ func (p *Provider) handleErrorWithContext(ctx context.Context, err error) error 
 }
 
 func (p *Provider) doOriginRequest(ctx context.Context, path string) ([]byte, error) {
+	ctx = withoutGatewayAuthMethod(ctx)
 	client, err := p.originClient()
 	if err != nil {
 		return nil, p.handleErrorWithContext(ctx, err)
@@ -1253,10 +1255,30 @@ func validateMetadataResponse(body []byte) error {
 	return nil
 }
 
+// gatewayNoAuthMethodKey marks a request whose failure TS converts with
+// asGatewayError(error) and no auth method: GatewayFetchMetadata,
+// getCredits (gateway-fetch-metadata.ts), getSpendReport and getGenerationInfo
+// catch inside their own class, so the provider-level wrapper (which would
+// pass parseAuthMethod(headers)) sees an existing GatewayError and returns it.
+// A 401 authentication_error there always reads "No authentication provided".
+type gatewayNoAuthMethodKey struct{}
+
+func withoutGatewayAuthMethod(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, gatewayNoAuthMethodKey{}, struct{}{})
+}
+
 // requestAuthMethod is the auth method of the headers a failed request was
 // sent with (TS parseAuthMethod(resolvedHeaders)). A key func is not called
 // again: its requests always use "api-key".
 func (p *Provider) requestAuthMethod(ctx context.Context) string {
+	if ctx != nil {
+		if _, ok := ctx.Value(gatewayNoAuthMethodKey{}).(struct{}); ok {
+			return ""
+		}
+	}
 	if p.config.APIKeyFunc != nil {
 		return "api-key"
 	}

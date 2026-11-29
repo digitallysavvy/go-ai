@@ -288,7 +288,7 @@ func TestR91provgGatewayModelIDAdditions(t *testing.T) {
 			t.Errorf("language %s missing", id)
 		}
 	}
-	for _, id := range []string{"nace-ai/drex-max-finance", "nace-ai/drex-max-v1.1", "nace-ai/drex-v2.0", "parallel/parallel-decisions-fast"} {
+	for _, id := range []string{"nace-ai/drex-max-finance", "nace-ai/drex-max-v1.1", "nace-ai/drex-max-v1.2", "parallel/parallel-decisions-fast"} {
 		if !has(dec, id) {
 			t.Errorf("decision %s missing", id)
 		}

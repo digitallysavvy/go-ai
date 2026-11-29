@@ -256,11 +256,13 @@ func (m *RealtimeModel) GetServerConnection(ctx context.Context, opts provider.R
 	if err := gatewayRealtimeAssertConversationIntent(opts.Intent); err != nil {
 		return provider.WebSocketConfig{}, err
 	}
-	out, err := m.provider.gatewayServerHeaders(ctx)
+	// TS builds `url` before it awaits getHeaders(): an invalid base URL
+	// wins over a credential failure.
+	wsURL, err := gatewayWebSocketURLChecked(m.provider.baseURL, "/realtime-model", m.modelID)
 	if err != nil {
 		return provider.WebSocketConfig{}, err
 	}
-	wsURL, err := gatewayWebSocketURLChecked(m.provider.baseURL, "/realtime-model", m.modelID)
+	out, err := m.provider.gatewayServerHeaders(ctx)
 	if err != nil {
 		return provider.WebSocketConfig{}, err
 	}
@@ -280,12 +282,11 @@ func (p *Provider) gatewayServerHeaders(ctx context.Context) (map[string]string,
 		p.headers,
 	)
 	// TS getHeaders goes through withUserAgentSuffix, which lower-cases the
-	// header names; removeUndefinedEntries drops unset values.
+	// header names; removeUndefinedEntries drops only undefined/null values,
+	// so an empty-string header (options.headers) is sent as is.
 	out := make(map[string]string, len(headers))
 	for k, v := range headers {
-		if v != "" {
-			out[strings.ToLower(k)] = v
-		}
+		out[strings.ToLower(k)] = v
 	}
 	return out, nil
 }

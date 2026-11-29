@@ -5,9 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -367,46 +367,62 @@ func gatewayLiveNormalize(v interface{}) (interface{}, error) {
 	return out, nil
 }
 
-func gatewayLiveSortedKeys(m map[string]interface{}) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
+// gatewayLiveParse is gatewayLiveNormalize into an ordered tree (*jsonorder.Object
+// for objects): a key order the caller carries (an ordered container) is kept,
+// a plain Go map has none and its keys come out sorted.
+func gatewayLiveParse(v interface{}) (interface{}, error) {
+	b, err := jsonstr.Marshal(v)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(keys)
-	return keys
+	tree, ok := jsonorder.Parse(b)
+	if !ok {
+		return nil, fmt.Errorf("provider options are not JSON")
+	}
+	return tree, nil
+}
+
+// gatewayLiveKeys is Object.keys: array-index keys first, then the others in
+// the object's order.
+func gatewayLiveKeys(o *jsonorder.Object) []string {
+	return jsonorder.JSKeyOrder(o.Keys())
 }
 
 // gatewayLiveValidateSessionProviderOptions: gateway options stay
 // service-owned; OpenAI Live options are WebSocket-only. A nil value is a JS
-// null (Go has no undefined: leave the key out instead).
+// null (Go has no undefined: leave the key out instead). Keys are checked in
+// the order TS enumerates them: the caller's insertion order when the options
+// are an ordered container (providerutils.OrderedMap, *jsonorder.Object),
+// sorted for a plain Go map, which has no order.
 func gatewayLiveValidateSessionProviderOptions(providerOptions map[string]interface{}) error {
 	if providerOptions == nil {
 		return nil
 	}
-	normalized, err := gatewayLiveNormalize(providerOptions)
-	if err != nil {
+	tree, err := gatewayLiveParse(providerOptions)
+	options, isObject := tree.(*jsonorder.Object)
+	if err != nil || !isObject {
 		return providererrors.NewArgumentError("providerOptions", "providerOptions must be an object.", nil)
 	}
-	options, _ := normalized.(map[string]interface{})
-	for _, namespace := range gatewayLiveSortedKeys(options) {
+	for _, namespace := range gatewayLiveKeys(options) {
 		if namespace != "gateway" && namespace != "openai" {
 			return gatewayLiveUnsupported("AI Gateway Live provider options namespace: " + namespace)
 		}
-		if _, ok := options[namespace].(map[string]interface{}); !ok {
+		if entry, _ := options.Get(namespace); !gatewayLiveIsObject(entry) {
 			return providererrors.NewArgumentError("providerOptions."+namespace, fmt.Sprintf("providerOptions.%s must be an object.", namespace), nil)
 		}
 	}
-	openai, ok := options["openai"].(map[string]interface{})
+	entry, _ := options.Get("openai")
+	openai, ok := entry.(*jsonorder.Object)
 	if !ok {
 		return nil
 	}
-	for _, key := range gatewayLiveSortedKeys(openai) {
-		value := openai[key]
+	for _, key := range gatewayLiveKeys(openai) {
+		value, _ := openai.Get(key)
 		if !gatewayLiveOpenAIOptions[key] {
 			return gatewayLiveUnsupported("AI Gateway Live OpenAI option: " + key)
 		}
 		if key == "delegation" && value != nil {
-			if m, ok := value.(map[string]interface{}); !ok || !gatewayLiveExactKeys(m, "type") || m["type"] != "client" {
+			if m, ok := value.(*jsonorder.Object); !ok || !gatewayLiveExactKeys(m, "type") || gatewayLiveMember(m, "type") != "client" {
 				return gatewayLiveUnsupported(`AI Gateway Live delegation other than { type: "client" } or null`)
 			}
 		}
@@ -417,12 +433,22 @@ func gatewayLiveValidateSessionProviderOptions(providerOptions map[string]interf
 	return nil
 }
 
-func gatewayLiveExactKeys(m map[string]interface{}, keys ...string) bool {
-	if len(m) != len(keys) {
+func gatewayLiveIsObject(v interface{}) bool {
+	_, ok := v.(*jsonorder.Object)
+	return ok
+}
+
+func gatewayLiveMember(o *jsonorder.Object, key string) interface{} {
+	v, _ := o.Get(key)
+	return v
+}
+
+func gatewayLiveExactKeys(m *jsonorder.Object, keys ...string) bool {
+	if m.Len() != len(keys) {
 		return false
 	}
 	for _, k := range keys {
-		if _, ok := m[k]; !ok {
+		if _, ok := m.Get(k); !ok {
 			return false
 		}
 	}
@@ -437,11 +463,11 @@ func gatewayLiveValidOpenAIOption(key string, value interface{}) bool {
 		_, ok := value.(bool)
 		return ok
 	case "voice":
-		m, ok := value.(map[string]interface{})
+		m, ok := value.(*jsonorder.Object)
 		if !ok || !gatewayLiveExactKeys(m, "id") {
 			return false
 		}
-		id, ok := m["id"].(string)
+		id, ok := gatewayLiveMember(m, "id").(string)
 		return ok && id != ""
 	case "input":
 		list, ok := value.([]interface{})
@@ -459,26 +485,27 @@ func gatewayLiveValidOpenAIOption(key string, value interface{}) bool {
 }
 
 func gatewayLiveInputMessage(v interface{}) bool {
-	message, ok := v.(map[string]interface{})
-	if !ok || !gatewayLiveExactKeys(message, "type", "role", "content") || message["type"] != "message" {
+	message, ok := v.(*jsonorder.Object)
+	if !ok || !gatewayLiveExactKeys(message, "type", "role", "content") || gatewayLiveMember(message, "type") != "message" {
 		return false
 	}
-	content, ok := message["content"].([]interface{})
+	content, ok := gatewayLiveMember(message, "content").([]interface{})
 	if !ok || len(content) != 1 {
 		return false
 	}
-	part, ok := content[0].(map[string]interface{})
+	part, ok := content[0].(*jsonorder.Object)
 	if !ok || !gatewayLiveExactKeys(part, "type", "text") {
 		return false
 	}
-	if _, ok := part["text"].(string); !ok {
+	if _, ok := gatewayLiveMember(part, "text").(string); !ok {
 		return false
 	}
-	switch message["role"] {
+	partType := gatewayLiveMember(part, "type")
+	switch gatewayLiveMember(message, "role") {
 	case "assistant":
-		return part["type"] == "text" || part["type"] == "output_text"
+		return partType == "text" || partType == "output_text"
 	case "developer", "user":
-		return part["type"] == "input_text"
+		return partType == "input_text"
 	}
 	return false
 }

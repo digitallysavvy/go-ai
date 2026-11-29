@@ -349,7 +349,8 @@ func newInvalidGatewayErrorResponse(responseBody []byte, statusCode int, default
 		return NewGatewayResponseError(fmt.Sprintf("Invalid error response format: %s", defaultMessage), statusCode, fallback, validationErr, cause, rawGenerationID)
 	}
 	if responseBody == nil {
-		return NewGatewayResponseError(fmt.Sprintf("Invalid error response format: %s", defaultMessage), statusCode, nil, validationErr, cause, rawGenerationID)
+		// TS extractApiCallResponse: no data and a null responseBody is {}.
+		return NewGatewayResponseError(fmt.Sprintf("Invalid error response format: %s", defaultMessage), statusCode, map[string]interface{}{}, validationErr, cause, rawGenerationID)
 	}
 	raw := string(responseBody)
 	var stringBody string

@@ -366,6 +366,21 @@ type SSEVideoEvent struct {
 	Param      interface{} `json:"param,omitempty"`
 }
 
+// videoMaxResultEventSize is TS MAX_RESULT_EVENT_SIZE (gateway-video-model.ts,
+// aa7cb79b9c): 512 * 1024 * 1024 characters. The result event carries every
+// generated video, which can be base64 encoded, so it can be far larger than
+// the default maximum event size (64 MiB).
+const videoMaxResultEventSize = 512 * 1024 * 1024
+
+// newVideoSSEParser creates the parser of the video stream with TS
+// parseJsonEventStream's maxEventSize. The shared parser has no size option on
+// this branch (provb adds it, see reports/cr-r100-provg-to-integ.md): the
+// integrator makes this body call it with maxEventSize after the merge.
+var newVideoSSEParser = func(r io.Reader, maxEventSize int) *streaming.SSEParser {
+	_ = maxEventSize
+	return streaming.NewSSEParser(r)
+}
+
 // readSSEVideoResponse reads the first data event from an SSE stream.
 // Like the TypeScript SDK parser, only result and error events are accepted.
 // Context cancellation is checked on each iteration to stop reading immediately.
@@ -374,7 +389,7 @@ func (m *VideoModel) readSSEVideoResponse(ctx context.Context, status int, body 
 	// The shared SSEParser is TS parseJsonEventStream's EventSourceParserStream:
 	// an event is its data lines joined once a blank line ends it, and the
 	// '[DONE]' event is skipped.
-	parser := streaming.NewSSEParser(body)
+	parser := newVideoSSEParser(body, videoMaxResultEventSize)
 
 	for {
 		// Check for context cancellation before processing each event
