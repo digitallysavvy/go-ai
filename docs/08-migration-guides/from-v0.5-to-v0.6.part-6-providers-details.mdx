@@ -1,0 +1,1934 @@
+---
+title: "Migrating from v0.5.x to v0.6.0, part 6: providers (per-provider entries)"
+description: "Part 6 of 7 of the Go AI SDK v0.5.x to v0.6.0 migration guide: the per-provider entries: OpenAI, Anthropic, Google, Bedrock, Gateway and the other providers."
+---
+
+# Migrating from v0.5.x to v0.6.0, part 6: providers (per-provider entries)
+
+This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-to-v0.6.mdx). The entry page explains how to use the guide and has the checklist for coding agents.
+
+## Providers, continued
+
+### Go-typed provider option values read like their JSON form {#provider-options-go-typed-lists}
+
+- **What changed:** In v0.5 some provider options given as Go-typed values (`[]string`, `[][]interface{}`, `[]map[string]interface{}`, `map[string]bool`) were rejected or dropped where the JSON form (`[]interface{}`, `map[string]interface{}`) worked. In v0.6 they read like their JSON form, as TS parses the JSON value (review round 86): Azure transcription `locales`, `phraseList.phrases` and `diarization`, Moonshot system-message `tools`, Google Interactions `environment` (`sources`, `network.allowlist`) and Google embedding `content` (the call used to fail); OpenAI / Azure streaming transcription `streaming.include`, TS-shaped `openai.shell` environment `skills` and `networkPolicy.domainSecrets` (and a `types.ProviderReference` skill reference), Black Forest Labs video `keyframes` and Hume `context.utterances` (dropped or reshaped); replayed OpenAI computer-call `actions` and `pendingSafetyChecks` (sent empty).
+- **Am I affected?** These options given as typed Go values: `providerOptions["azure"]["locales"|"phraseList"|"diarization"]`, `["moonshotai"]["tools"]`, `["google"]["environment"|"content"]`, `["openai"]["streaming"]["include"]`, `openai.shell` `ProviderArgs["environment"]`, computer `ToolCall.Arguments`, `["blackForestLabs"]["keyframes"]`, `["hume"]["context"]`.
+- **What to do:** No action: calls that used to fail now succeed, and dropped values are sent.
+- **Kind:** silent behavior change
+
+### Prodia: multipart responses parsed like TS {#prodia-multipart-r86}
+
+- **What changed:** Prodia job responses are split with the TS `parseMultipart` rules: a response without a `Content-Type` boundary fails with `Prodia response missing multipart boundary in content-type: ` (the body was sniffed before), a quoted boundary is used with its quotes, a part whose Content-Disposition contains `name="job"` (also `filename="job"`) is the job part, an output part's media type is its Content-Type as sent (parameters kept), and an empty output part counts as the output (review round 86).
+- **Am I affected?** Only with a proxy or server that sends unusual multipart output to `prodia` models.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Response headers read like TS fetch headers.get {#fetch-header-text}
+
+- **What changed:** v0.5 read response headers with `Header.Get` (first line, raw bytes) and ported TS header regexes with RE2 `\s`. v0.6 reads them like TS fetch `headers.get`: repeated lines joined with ", " and each byte one character (Latin-1), with JS `\s` / `.` in the regexes. This covers `Response.Headers` / `ResponseMetadata.Headers` (`providerutils.ExtractHeaders`), download redirects (the next hop is `new URL(location, current)`) and the reported download content type, toolwebfetch (charset, Location, `cf-mitigated`, `DocumentOutput.ContentType`), MCP (WWW-Authenticate, OAuth discovery redirects, webhook signature headers, `mcp-session-id`, content type), the Prodia multipart boundary, the Google files upload URL, Bedrock request id and date, Moonshot cache-write token headers, the xAI speech trace id, OpenAI / xAI file download media types, ElevenLabs timestamps, Deepgram `dg-*` metadata and the workflow run-id / tail-index headers (review round 86b).
+- **Am I affected?** Only for servers that repeat these headers or put non-ASCII or 0xA0 bytes in them; code reading non-ASCII values from `Response.Headers`.
+- **What to do:** No action unless you relied on the first value of a repeated header or on raw UTF-8 header bytes.
+- **Kind:** silent behavior change
+
+### Provider trims, regexps and URL escaping follow JavaScript {#r86b-js-whitespace-and-url-escaping}
+
+- **What changed:** Trims, regexps and URL escaping now follow JavaScript: `String.prototype.trim` (U+FEFF trimmed, U+0085 kept) for Anthropic `anthropic-beta` header values, Gateway subprotocols and the credits team, Cohere streamed tool arguments, ElevenLabs transcripts and media types, and Google duration offsets (`Number.parseFloat`); Anthropic, Gateway and Google batch result rows are skipped only when JS-blank and parsed as read; `providerOptions.anthropic.anthropicBeta` entries are sent as given (no trim, `""` kept); Gateway credits / spend report, Google Live credential queries (a base URL's own query keeps its order) and the Cartesia STT URLs use `URLSearchParams` / `encodeURIComponent` escaping; the Gateway batch results error URL names the resolved base URL (review round 86b).
+- **Am I affected?** Only with exotic input: Unicode spaces or U+FEFF around header values, tool arguments, batch rows or durations; `anthropicBeta` entries with spaces or `""`; team slugs, spend-report filters, generation ids, model ids or API keys holding `~ * ! ' ( )` or spaces.
+- **What to do:** No action unless you rely on the old trimming or escaping.
+- **Kind:** silent behavior change
+
+### Base URLs lose one trailing slash {#base-url-one-trailing-slash}
+
+- **What changed:** TS `withoutTrailingSlash` removes ONE trailing `/`; Go removed all of them. OpenAI, xAI, Azure (`BaseURL`, `SpeechBaseURL`, `MaiBaseURL`), Gateway, Perplexity, HeyGen, Google Live paths and TypeSafe AI keep one, and the ByteDance, KlingAI, Replicate and BFL poll URLs no longer trim the normalized base again: `https://h/v1//` requests `https://h/v1//chat/completions` (review round 86b).
+- **Am I affected?** Base URLs ending in `//`.
+- **What to do:** Remove the extra slash.
+- **Kind:** wire/protocol change
+
+### OpenAI realtime bearer token parsing follows the TS regexp {#openai-realtime-bearer-whitespace}
+
+- **What changed:** The OpenAI realtime WebSocket (streaming transcription, speech translation) took the token from `Authorization: Bearer<ASCII space>...` only; v0.6 also accepts the separators JS `\s` matches (U+00A0, U+2003, U+FEFF, `\v`, ...) and rejects a token containing `\r` or U+2028 / U+2029, like TS `/^bearer\s+(.+)$/i` (review round 86b).
+- **Am I affected?** Custom `Authorization` headers with non-ASCII spaces.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI-compatible provider options names are JS-trimmed {#openai-compatible-provider-options-name-trim}
+
+- **What changed:** The providerOptions key of an OpenAI-compatible provider (`Config.Name` up to the first `.`) is trimmed with JS trim (U+FEFF trimmed, U+0085 not); embedding option resolution and validation and the file-reference provider now trim too (they did not) (review round 86b).
+- **Am I affected?** `Config{OpenAICompatible: true, Name: ...}` with surrounding whitespace in the name.
+- **What to do:** No action unless your name has surrounding whitespace.
+- **Kind:** silent behavior change
+
+### Batch result rows that are only JS whitespace are skipped {#jsonl-blank-rows}
+
+- **What changed:** OpenAI, Anthropic, Gateway and Google batch result rows that are only JS whitespace (U+FEFF, U+3000 included) are skipped; a U+0085-only row or JSON behind U+00A0 is a parse error (TS `parseJsonLines`: `line.trim()` decides, the row is parsed as read) (review round 86b).
+- **Am I affected?** No, unless the batch files contain such rows.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### xAI streaming STT URL query in TS order {#xai-stt-query-order}
+
+- **What changed:** The xAI streaming STT WebSocket URL lists its query parameters in TS order with URLSearchParams escaping and JS number text (`vad_threshold=1e-7`, `~` as `%7E`) (review round 86b) A query in the base URL is re-parsed like URLSearchParams: an invalid percent escape stays literal (`%25`-encoded) instead of becoming an empty name or value (review round 87).
+- **Am I affected?** Code matching the exact URL.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### A WebSocket text frame with invalid UTF-8 fails the connection {#websocket-invalid-utf8-text-frame}
+
+- **What changed:** v0.5 decoded a WebSocket text frame that is not valid UTF-8 leniently (one U+FFFD per invalid subpart). Node's WebSocket (undici) fails the connection: v0.6 sends a close frame with status 1007 and reason `Received invalid UTF-8 in text frame.`, and `websocket.Receive` / `ReceiveLoop` return the new `websocket.ErrInvalidUTF8Text` (not a clean close), so the realtime, streaming transcription and speech streams fail like TS. Binary frames keep the TextDecoder replacement (review round 86b).
+- **Am I affected?** Servers that send invalid UTF-8 in text frames to a `providerutils/websocket` connection.
+- **What to do:** No action; match `errors.Is(err, websocket.ErrInvalidUTF8Text)` if you handle it.
+- **Kind:** wire/protocol change
+
+### Lowercasing and uppercasing follow JavaScript {#js-case-conversion}
+
+- **What changed:** Where TS calls `toLowerCase()` / `toUpperCase()` on data (model IDs, media types, output formats, statuses, encoding names, env keys, file extensions, policy hosts, tool search text, telemetry provider names, the inferred stream error messages), Go now uses `providerutils.JSToLower` / `JSToUpper`: U+0130 lowercases to `i\u0307`, a word-final capital sigma to final sigma, U+00DF uppercases to `SS`, ligatures expand, and Unicode 17 case pairs Go's tables lack are mapped. The inferred stream provider error message is also trimmed with JS trim (review round 86b).
+- **Am I affected?** Only for inputs with those characters.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### `Seed: 0` is sent to image and video models {#seed-zero-sent}
+
+- **What changed:** v0.5 dropped `Seed: 0` in Bedrock image, Gateway image / video, Google and Vertex video, ByteDance, fal and Replicate video; v0.6 sends `seed: 0` (TS ef2dfb5e9f, `seed != null`). KlingAI warns that seed is unsupported for 0 too.
+- **Am I affected?** `Seed:` set to a pointer to 0 in `ImageGenerateOptions` / `VideoModelV3CallOptions`.
+- **What to do:** No action unless you relied on 0 meaning "no seed"; pass `nil` instead.
+- **Kind:** wire/protocol change
+
+### Google streams keep text and tool calls in part order {#google-stream-part-order}
+
+- **What changed:** Google / Vertex streams emit function calls in part order: text before a call ends (`text-end`) before `tool-input-start`, text after it starts a new block; an empty text part with a `thoughtSignature` becomes its own empty block; replayed history keeps that part (TS fd7e8a75d7).
+- **Am I affected?** Code that assumes one text block per Gemini step, or counts `ChunkTypeTextStart`.
+- **What to do:** No action unless you merge text blocks by position; concatenate `ChunkTypeText` deltas across blocks.
+- **Kind:** silent behavior change
+
+### Mistral Large 4 maps reasoning to low/medium/high {#mistral-large-4-reasoning}
+
+- **What changed:** For `mistral-large-4` / `-4-0`, `Reasoning: none` sends `reasoning_effort: "low"` with a compatibility warning (was `none`, rejected by the API), `medium` is sent as `medium` (was `high`), and `providerOptions.mistral.reasoningEffort: "medium"` is accepted (TS 9ab42ea99a).
+- **Am I affected?** `mistral.ModelMistralLarge4`, `ModelMistralLarge40` with `Reasoning`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Open Responses streams report the server response {#openresponses-stream-response-metadata}
+
+- **What changed:** v0.5 StreamText over an Open Responses (or QuiverAI) model reported the requested model ID and no response ID for the step; v0.6 reads them from the server's `response.created` event (`id`, `model`, `created_at`), like generate (TS 4b16915083).
+- **Am I affected?** `openresponses.New`, `quiverai.New`, `StepResult.Response.ID`, `StepResult.Response.ModelID`, `Response.Timestamp` on streamed steps.
+- **What to do:** No action unless you relied on the requested model ID or an empty response ID in streamed steps.
+- **Kind:** silent behavior change
+
+### A raw verbosity option reaches OpenAI-compatible hosts {#openai-compatible-raw-verbosity}
+
+- **What changed:** A raw `verbosity` key in OpenAI-compatible provider options was dropped from the request; v0.6 sends it when `textVerbosity` is unset (`textVerbosity` still wins) (TS add01abd2c).
+- **Am I affected?** `"verbosity"` inside `ProviderOptions["<provider>"]` / `["openaiCompatible"]` for together, gmicloud, ollama, fireworks, cerebras, deepinfra, baseten, Vertex xAI and other `openai.Config{OpenAICompatible: true}` hosts.
+- **What to do:** No action unless you set a raw `verbosity` and rely on it not being sent; remove it or use `textVerbosity`.
+- **Kind:** wire/protocol change
+
+### Open Responses errors keep codes of any JSON type {#openresponses-error-fields}
+
+- **What changed:** An Open Responses error with a numeric `code` (or `message`) failed the call or stream event as a decode error; v0.6 keeps it as the provider error (`Code` is JS `String(code)`). A `response.failed` with an empty `code` reports `""` as the raw finish reason, and a no-output response with an empty `incomplete_details.reason` reads "Responses API returned no output" (TS `??`) (review round 87).
+- **Am I affected?** `openresponses.ResponseError`, `Config.GetResponseErrorMetadata`, `StreamProviderError` from Open Responses / QuiverAI streams, error text "Responses API returned no output".
+- **What to do:** No action unless you match the old decode-error text.
+- **Kind:** silent behavior change
+
+### Open Responses events and responses decode like TS {#openresponses-lenient-decode}
+
+- **What changed:** v0.5 failed an Open Responses stream event (an error part) or the whole DoGenerate call when a field had an unexpected JSON type (for example a numeric `delta` or `status`, a string `sequence_number`). v0.6 decodes leniently like TS (`z.any()` events, an unvalidated generate body): string fields read as JS `String(value)`, `type` matches only as a string, other mismatched fields read as zero, and a non-object `item` / `error` / `response` is empty. An absent or null `delta` appended to accumulated tool arguments adds `"undefined"` / `"null"`, as JS string concatenation does in TS (review round 87b).
+- **Am I affected?** `openresponses.StreamEvent`, `openresponses.OutputItem`, `openresponses.Usage` decoding; tests that expect an error part for a mistyped event.
+- **What to do:** No action unless you relied on a mistyped event producing an error part.
+- **Kind:** silent behavior change
+
+### AI Gateway stream parts and responses decode like TS {#gateway-lenient-decode}
+
+- **What changed:** v0.5 ended an AI Gateway stream with `failed to parse stream chunk: ...` when a stream part had a field of an unexpected JSON type (for example a numeric `id`), failed DoGenerate the same way, and dropped a generate content part with such a field. TS parses both with `z.any()` and passes the parts on, so v0.6 fails only on invalid JSON: a mistyped field reads as zero, a non-object part is skipped, and the string fields Go reads (ids, deltas, text, tool names and tool arguments) hold JS `String(value)` (TS 3fab50aa9b `gateway-language-model.ts`, review round 87b).
+- **Am I affected?** `gateway` language models; code that matches `failed to parse stream chunk` for parts that are valid JSON.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Stream error codes follow TS presence {#stream-error-empty-code}
+
+- **What changed:** The `StreamProviderError.Code` of a mid-stream error now follows TS: Moonshot and xAI Responses keep a present `code: ""` (v0.5 reported no code, TS `code ?? undefined`); Open Responses reports no code (nil) when the error has no `code` or `code: null` (v0.5 reported `""`, TS passes `error.code` as is) (review round 87b).
+- **Am I affected?** `providererrors.StreamProviderError.Code` checks on moonshot, xAI Responses (`error`, `response.failed`) and Open Responses (`error`, `response.failed`) stream error chunks, for example `spe.Code == nil` or `spe.Code == ""`.
+- **What to do:** No action unless you compare `Code` with `nil` or `""` for these providers.
+- **Kind:** silent behavior change
+
+### Open Responses custom tools send an empty description {#openresponses-custom-tool-empty-description}
+
+- **What changed:** A custom tool (`Config.CustomToolID`) whose `ProviderArgs["description"]` is `""` now sends `"description": ""` (TS `typeof description === 'string'`); v0.5 omitted it (review round 87b).
+- **Am I affected?** `ProviderArgs` with `"description": ""` on an Open Responses custom tool.
+- **What to do:** No action unless you set an empty description and the server rejects it.
+- **Kind:** wire/protocol change
+
+### Raw stream / stream_options provider options are sent in generate {#openai-compatible-raw-stream-options}
+
+- **What changed:** Raw `stream` / `stream_options` keys in an OpenAI-compatible provider options map (`ProviderOptions["<name>"]`) are now sent in DoGenerate, like TS openai-compatible doGenerate, which spreads the raw options; DoStream still writes its own `stream: true` and `stream_options`. v0.5 dropped them in both (review round 87b).
+- **Am I affected?** Provider options maps for together (`togetherai`), fireworks, gmicloud, ollama, Vertex xAI and `openai.Config{OpenAICompatible: true}` providers that contain `stream` or `stream_options`.
+- **What to do:** No action unless you put `stream` / `stream_options` in provider options; remove them for generate calls.
+- **Kind:** wire/protocol change
+
+### You.com 402 messages use any truthy body field {#youcom-402-message}
+
+- **What changed:** The You.com 402 error message reads the body's `message`, `upgrade_url` and `reset_at` with JS `||` / truthiness and interpolates them with `String()`: a non-string value such as a number is used now; v0.5 used only non-empty strings and otherwise the default text (review round 87b).
+- **Am I affected?** Error text from the `youcom` search / contents tools after an HTTP 402 whose body holds non-string `message`, `upgrade_url` or `reset_at` values.
+- **What to do:** No action unless you match that error text.
+- **Kind:** error text only
+
+### AI Gateway credential and connection errors follow TS {#gateway-transport-errors}
+
+- **What changed:** With no API key or OIDC token, v0.5 returned a connection error reading `Cannot connect to API: Post "<url>": AI Gateway authentication failed: ...`. v0.6 returns the `*gatewayerrors.GatewayAuthenticationError` itself, as TS does (its `asGatewayError` returns a gateway error as is). A failed connection now reads `Invalid error response format: Gateway request failed`, a retryable `GatewayResponseError` with status 500 and the transport error as its cause, like the TS APICallError "Cannot connect to API" path; v0.5 appended `: Cannot connect to API: Post "...": <dial error>`. An error from your own `Config.HTTPClient` Transport that is not a network error is treated like a TS fetch rejection: a gateway error comes back as is, and any other error gives `Invalid error response format: Gateway request failed: <message>` with that error as the cause (review round 87d).
+- **Am I affected?** `gateway` models and provider calls. You are affected if your code matches the error text `Cannot connect to API` or `Gateway request failed: Cannot connect`, or type-asserts the top-level error of a missing-credential call.
+- **What to do:** No action unless you match these error texts. Use `errors.As(err, &authErr)` with `*gatewayerrors.GatewayAuthenticationError` / `*gatewayerrors.GatewayResponseError`.
+- **Kind:** error text only
+
+### Provider credential, signing and key-function errors are returned unchanged {#provider-credential-errors-unchanged}
+
+- **What changed:** An error raised while a provider authenticates a request now reaches the caller as the error itself, and the core retry does not retry it. This covers an Azure `ADTokenProvider`; a Google Vertex `AuthToken`, express-mode `APIKeyFunc`, MaaS, Vertex xAI or Vertex Anthropic token; an AWS SigV4 `CredentialProvider`, missing region or signing failure (Amazon Bedrock Mantle, Bedrock Anthropic, Anthropic on AWS); a Vertex project / location configuration error; and the `APIKeyFunc` of every provider that takes one. v0.5 returned a `*providererrors.ProviderError` (status 0) around `Cannot connect to API: Post "<url>": <error>` for the providers that authenticate in their HTTP transport, which the core retry treated as a connection failure (the token function ran up to three times), and a `*providererrors.ProviderError` around the error for a key function. TS throws these from the provider's fetch wrapper or from its headers resolution before the request, `handleFetchError` returns such a rejection unchanged, and only an APICallError with `isRetryable` is retried. The AWS credential-provider message now reads like TS: `AWS credential provider failed: <message>. Please ensure your credential provider returns valid AWS credentials with accessKeyId and secretAccessKey properties.` (Bedrock, Mantle and Bedrock Anthropic said `with AccessKeyID and SecretAccessKey fields`) (review round 87d).
+- **Am I affected?** Code that handles a failing `ADTokenProvider`, `AuthToken`, `TokenSource`, `APIKeyFunc` or `CredentialProvider` through `*providererrors.ProviderError` (`errors.As(err, &providerErr)`, `providerErr.Message`), the text `Cannot connect to API` or `provider error (0)`, or the old AWS text `with AccessKeyID and SecretAccessKey fields`; code that counts on the retry calling a token function again.
+- **What to do:** No action unless you match credential failures as a `ProviderError` or by that text. Match your own error with `errors.Is` / `errors.As`; it is returned as is. A token function that should be tried again must retry itself.
+- **Kind:** silent behavior change
+
+### Decision models read typed Go criteria from direct DoDecide callers {#decision-questions-json}
+
+- **What changed:** `DoDecide` of the OpenAI, Perplexity, Parallel, TypeSafe AI, Gateway and `ai.DecisionLanguageModel` decision models now converts typed Go containers in `DecisionQuestion.Instructions` / `Criteria` (`[]string`, `map[string]string`, ...) to their JSON form first (`provider.DecisionQuestionsJSON`), as `ExperimentalDecide` does; v0.5 silently dropped them when the model was called directly. TS providers always receive JSON (review round 87e).
+- **Am I affected?** Code that calls `DoDecide` directly with typed criteria.
+- **What to do:** No action; the typed criteria are now sent.
+- **Kind:** silent behavior change
+
+### Google Interactions function_call without an id keeps the empty ID {#google-interactions-empty-call-id}
+
+- **What changed:** v0.5.2 named a non-streaming Google Interactions `function_call` step without an `id` `call_N` (a per-response counter). v0.6 keeps the empty ID, as TS `parse-google-interactions-outputs.ts` (`toolCallId: call.id`). Built-in tool calls without an id still take a generated ID (TS `call.id || generateId()`; review round 87e).
+- **Am I affected?** `InteractionsLanguageModel` results whose `ToolCalls[i].ID` / `ToolCallContent.ToolCallID` you read when the API omits the step `id`.
+- **What to do:** No action unless you relied on a non-empty ID; match on `ToolName` and position.
+- **Kind:** silent behavior change
+
+### Gemini usage after a continuation takes the later serviceTier and trafficType {#gemini-usage-merge-null}
+
+- **What changed:** For a long-decode Gemini / Vertex response continued over several requests, the summed `usageMetadata` takes `serviceTier` / `trafficType` from the later request whenever it sent the key, an explicit `null` or `""` included (TS `addGoogleUsageMetadata` `{...a, ...b}`). `providerMetadata.google.serviceTier` reports `""` when the API sent `""` (TS `usageMetadata?.serviceTier ?? null`); v0.5 reported `null` (review round 87e).
+- **Am I affected?** `ProviderMetadata["google"]["serviceTier"]`, `["usageMetadata"]` on google / googlevertex results.
+- **What to do:** No action unless you treat `""` and `null` alike.
+- **Kind:** silent behavior change
+
+### Google videoMetadata fps errors report inclusive false {#google-video-metadata-inclusive}
+
+- **What changed:** An `fps` of 0 or less in `videoMetadata` reports `"inclusive": false` in the issue JSON, as zod v4's `gt(0)`; v0.5 wrote `true` (review round 87e).
+- **Am I affected?** Code matching the text of the `ValidationError` from Google / Vertex file parts.
+- **What to do:** No action unless you match that text.
+- **Kind:** error text only
+
+### OpenAI compaction parts carry only providerMetadata.openai {#openai-compaction-metadata-keys}
+
+- **What changed:** An `openai.compaction` custom part (generate and stream, also `responses.CompactionEventToChunk`) carries `providerMetadata.openai = {type: "compaction", itemId, encryptedContent}` only, like TS; v0.5 also wrote `type`, `itemId` and `encryptedContent` at the top level of `ProviderMetadata`. Replaying a v0.5 part that has only the flat keys still works (review round 87e).
+- **Am I affected?** Code that reads `CustomContent.ProviderMetadata` of `Kind == "openai.compaction"` parts at the top level (`meta["itemId"]`).
+- **What to do:** Read the provider object:
+
+  ```go
+  var meta map[string]map[string]interface{}
+  _ = json.Unmarshal(part.ProviderMetadata, &meta)
+  itemID := meta["openai"]["itemId"]
+  _ = itemID
+  ```
+- **Kind:** silent behavior change
+
+### OpenAI transcription sends an empty language or prompt option {#openai-transcription-empty-options}
+
+- **What changed:** `ProviderOptions["openai"]["language"]: ""` and `["prompt"]: ""` are now sent as empty form fields on REST transcription, and `language: ""` is sent in the realtime transcription session, like TS (`value != null`); v0.5 omitted them. A present `openai.language` also wins over the Go-only `TranscriptionOptions.Language`. `TranscriptionStreamOpenAIOptionsValue` gains `HasLanguage` (review round 87e).
+- **Am I affected?** OpenAI / Azure transcription calls whose provider options hold `"language": ""` or `"prompt": ""`.
+- **What to do:** No action unless you pass empty strings there; remove the keys to send nothing.
+- **Kind:** wire/protocol change
+
+### OpenAI computer calls keep an empty safety-check code or message {#openai-computer-safety-check-empty}
+
+- **What changed:** The tool input of an OpenAI Responses `computer_call` keeps a pending safety check's `code` / `message` when the API sends `""` (TS `!= null`); v0.5 dropped it. `null` or absent is still dropped (review round 87e).
+- **Am I affected?** `ToolCall.Arguments["pendingSafetyChecks"]` of the `computer` tool.
+- **What to do:** No action unless you test for the key's presence.
+- **Kind:** silent behavior change
+
+### Open Responses stream tool calls match item ids by JSON type {#openresponses-item-id-map-keys}
+
+- **What changed:** Stream tool-call accumulation keys `item_id` like a TS `Map`: a numeric id and a string id with the same digits are different items, `null` and a missing id are their own keys, and an object id matches nothing. v0.5 compared the ids' string forms (review round 87e).
+- **Am I affected?** Only Open Responses servers that send non-string `id` / `item_id` values.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Alibaba preserve_thinking spellings warn deprecated {#alibaba-preserve-thinking-deprecated}
+
+- **What changed:** `providerOptions.alibaba.preserve_thinking` / `preserve-thinking` still work but now add a `deprecated` warning pointing to `preserveThinking`, like the other v0.5 Alibaba spellings (review round 87e).
+- **Am I affected?** Alibaba calls using those spellings; code that expects no warnings.
+- **What to do:** Use `preserveThinking`.
+- **Kind:** silent behavior change
+
+### Open Responses replay sends an empty item id {#openresponses-replay-empty-item-id}
+
+- **What changed:** A replayed reasoning, text, tool call or custom tool call whose provider options hold `itemId: ""` now sends `"id": ""`, and `reasoningEncryptedContent: ""` sends `"encrypted_content": ""`, like TS (`typeof itemId === 'string'`); v0.5 left them out. Reasoning parts merge only when both carry an id, and a text part with no `itemId` starts a different message from one with `itemId: ""` (review round 87e).
+- **Am I affected?** Open Responses histories whose provider options hold `"itemId": ""` or `"reasoningEncryptedContent": ""`.
+- **What to do:** No action unless you set those keys to `""`; remove them to send no id.
+- **Kind:** wire/protocol change
+
+### Open Responses provider metadata itemId keeps the item's id value {#openresponses-metadata-item-id}
+
+- **What changed:** `providerMetadata[<provider>].itemId` on tool calls, text and reasoning is the item's `id` as sent: `""` is kept, a numeric id stays a number, and it is left out only when the item has no `id`; tool calls always carry the provider object. A stream tool call's `itemId` is the done item's, and a `""` `call_id` / `name` on `output_item.added` is kept (TS `??`; review round 87e).
+- **Am I affected?** Code that reads `ProviderMetadata["open-responses"]["itemId"]` as a string or checks Open Responses tool call metadata for nil.
+- **What to do:** No action unless you type-assert `itemId` to `string` or test the metadata for nil.
+- **Kind:** silent behavior change
+
+### Live WebSocket close errors carry the close code and reason {#live-websocket-close-code}
+
+- **What changed:** A Live or realtime socket that closes before finishing fails with `... WebSocket closed unexpectedly before finishing (code <N>, reason: <R>).` (`, reason: ...` only when the close frame has one; `1006` when the connection ended without a close frame), like TS. This covers OpenAI realtime translation, Google Live transcription and translation and Vertex Live transcription; v0.5 said `(code unknown)` (review round 87e).
+- **Am I affected?** Code that matches `closed unexpectedly before finishing (code unknown)`.
+- **What to do:** No action unless you match that text.
+- **Kind:** error text only
+
+### Provider responses keep a present empty string {#provider-response-empty-strings}
+
+- **What changed:** Response fields TS checks with `!= null` keep a present `""`: Anthropic `providerMetadata.anthropic.stopSequence` (generate and stream); Gemini `finishMessage` and `continuationToken` (a `CONTINUATION` with an empty token still continues, sending it); Google Interactions `service_tier` (over the header), image `mime_type` (no `image/png` default) and a builtin tool result delta of `null` (the tool result is `null`). An `interaction.created` event with an empty id clears the interaction id in later provider metadata, while the stream still reconnects to and cancels the earlier id. v0.5 read `""` as absent (review round 87e).
+- **Am I affected?** Code that reads those provider metadata keys or file media types and treats `""` like a missing value.
+- **What to do:** No action unless you compare those values with `nil` / absence.
+- **Kind:** silent behavior change
+
+### OpenAI-style chat streams send text-start and text-end parts {#chat-stream-text-blocks}
+
+- **What changed:** The raw `DoStream` of Groq, DeepSeek, Alibaba, OpenAI chat, the OpenAI-compatible model, the providers on `OpenAICompatStream` (Fireworks, Together, Ollama, Z.ai, GMI Cloud, Vertex xAI) and Mistral now wraps text in `ChunkTypeTextStart` / `ChunkTypeTextEnd` parts with TS's id (`txt-0`, or `0` for OpenAI, Alibaba and Mistral), and every text delta carries that id. The block ends where TS ends it (when reasoning starts for the compatible streams, Alibaba and Mistral; at the end before the tool calls). v0.5 sent text deltas without an id or block parts (review round 87e).
+- **Am I affected?** Code that reads a provider's `DoStream` directly and counts parts or expects the first part after metadata to be text.
+- **What to do:** Skip `ChunkTypeTextStart` / `ChunkTypeTextEnd`, or use them to group text.
+- **Kind:** wire/protocol change
+
+### Provider streams report response headers beside the stream {#stream-response-headers-capability}
+
+- **What changed:** TS `doStream` returns `response.headers` beside the stream. The Go providers no longer emit a header-only `ChunkTypeResponseMetadata` part: `providerutils.WithResponseMetadata` (Anthropic, Gateway, Cohere, Moonshot, Open Responses), OpenAI chat and completion and `OpenAICompatStream` report the headers through the new optional `provider.StreamResponseHeaders` interface (`ResponseHeaders() map[string]string`), which StreamText and StreamObject read. A response-metadata part with headers still wins, for v0.5 providers (review round 87e).
+- **Am I affected?** Code that reads a provider's `DoStream` directly and takes headers from a `ChunkTypeResponseMetadata` part, or counts those parts.
+- **What to do:** Read the headers from the stream:
+
+  ```go
+  if h, ok := stream.(provider.StreamResponseHeaders); ok {
+  	headers := h.ResponseHeaders()
+  	_ = headers
+  }
+  ```
+- **Kind:** wire/protocol change
+
+### Cerebras queueThreshold is a validated header {#cerebras-queue-threshold}
+
+- **What changed:** `providerOptions.cerebras.queueThreshold` went into the request body as a raw key. v0.6 validates it (an integer from 50 to 20000, `InvalidArgumentError` otherwise) and sends it as the `queue_threshold` header; `providerMetadata.cerebras.serviceTier` reports the applied tier (TS 4a4e854fa6, review round 88).
+- **Am I affected?** Cerebras calls with `queueThreshold`; consumers of `ProviderMetadata["cerebras"]`.
+- **What to do:** No action unless you pass a value outside 50-20000.
+- **Kind:** wire/protocol change
+
+### Anthropic computer toolset member calls are checked {#anthropic-toolset-member-guard}
+
+- **What changed:** A computer toolset member call's input `action` overrode the member the API selected, and unknown, disabled or undeclared members became tool calls. v0.6 makes the member the action (`action` comes last in the raw input unless the input has one), and unknown, disabled or undeclared members and invalid member input fail with `InvalidResponseDataError` (`Invalid toolset member input JSON.` / `expected an object.`). The local schema enum lists only enabled members (TS a161c0a665, review round 88).
+- **Am I affected?** `tools.ComputerToolset20260801` users; code that matches `InvalidResponseDataError`.
+- **What to do:** No action unless you relied on the input's `action` or on calls to disabled members.
+- **Kind:** silent behavior change
+
+### Vertex Anthropic, Bedrock Anthropic, Mantle and Anthropic AWS send credentials only to their endpoint {#anthropic-credential-redirects}
+
+- **What changed:** The credential transports of Vertex Anthropic, Bedrock Anthropic, Bedrock Mantle and Anthropic on AWS ran on every redirect hop, so a cross-origin redirect received the token, API key, SigV4 signature and custom headers, and two of them modified the caller's request. v0.6 sends credentials and custom headers only to requests that are same-origin with the configured endpoint, and signs a clone (S2, review round 88).
+- **Am I affected?** A custom `BaseURL` for those providers that redirects to another origin.
+- **What to do:** Point `BaseURL` at the final origin.
+- **Kind:** silent behavior change
+
+### Claude on Vertex reads the legacy vertex options key {#anthropic-vertex-legacy-key}
+
+- **What changed:** Claude on Vertex read only `providerOptions.googleVertex` (and `anthropic`). v0.6 also reads `providerOptions.vertex` when `googleVertex` is absent; only `googleVertex` counts as the custom key for metadata (TS 6400cf8b88, review round 88).
+- **Am I affected?** Vertex Anthropic calls that put data under `ProviderOptions["vertex"]`.
+- **What to do:** No action unless you put unrelated data under `vertex`.
+- **Kind:** silent behavior change
+
+### Anthropic serviceTier follows the provider's allowed values {#anthropic-service-tier}
+
+- **What changed:** `serviceTier` accepts `standard` and `priority` (MiniMax). A tier the provider does not take is omitted with an `unsupported` warning instead of failing validation (Anthropic: `auto`, `standard_only`; MiniMax: `standard`, `priority`); `providerMetadata.anthropic.serviceTier` reports the applied tier (`usage.service_tier`, else `service_tier`); an explicit null enum option (such as `serviceTier: nil`) now fails like TS (TS 8291ccf237, review round 88).
+- **Am I affected?** Anthropic or MiniMax calls with `serviceTier`, or a nil enum option; readers of `providerMetadata.anthropic`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Anthropic MCP connectors are disabled when a tool choice falls back {#anthropic-mcp-restricted-choice}
+
+- **What changed:** MCP connectors stayed enabled when a named tool choice fell back to auto, or when the JSON response tool replaced a named or `none` choice. v0.6 sends `tool_configuration: {enabled: false}` for them in those cases (TS 5ab7ff14ad, review round 88).
+- **Am I affected?** Anthropic calls with `MCPServers` and a named or `none` tool choice.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Anthropic ProviderError.Data holds the parsed error object {#anthropic-error-data}
+
+- **What changed:** Anthropic `ProviderError.Data` holds the parsed error object `{type, error: {type, message, details?}}` (TS 6b101ac076). Error bodies with a `__proto__` key give the status text and no data (TS secureJsonParse; review round 88).
+- **Am I affected?** Code that reads `ProviderError.Data` from Anthropic errors.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Anthropic file upload metadata keys are present only when sent {#anthropic-files-v4}
+
+- **What changed:** The upload result fills `ByteSize`, `CreatedAt` and `ExpiresAt`; metadata keys are omitted when the API omits them (v0.5 gave `""` / `0`); a response without filename, mime_type, size_bytes or created_at no longer fails. `FilesAPI` gains `GetFileMetadata`, `DownloadFile` and `DeleteFile` (TS 8b11ff6eb6, review round 88).
+- **Am I affected?** Readers of `UploadFileResult.ProviderMetadata["anthropic"]`.
+- **What to do:** Read the keys with a presence check.
+- **Kind:** silent behavior change
+
+### Anthropic sends the structured-outputs beta for tools only with strict tool support {#anthropic-strict-tools-beta}
+
+- **What changed:** `structured-outputs-2025-11-13` was sent for function tools whenever native structured output was on. v0.6 sends it only when strict tools are supported too (TS 4b8f00efff, review round 88).
+- **Am I affected?** Anthropic-compatible platforms configured with `SupportsStrictTools: &false` and native output.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Anthropic batch results report toolset member calls as plain tool calls {#anthropic-batch-toolset-calls}
+
+- **What changed:** A batch result mapped a toolset member call to the computer tool with the member as the action, which skipped the member checks. v0.6 reports it as a plain tool call named by the member, as TS `convertAnthropicBatchResponse` (review round 88).
+- **Am I affected?** Anthropic Message Batches with the computer toolset.
+- **What to do:** Handle member names in batch results.
+- **Kind:** silent behavior change
+
+### Vertex MaaS, OAuth, express and AI Gateway credentials stay on their origin {#vertex-maas-credentials-same-origin}
+
+- **What changed:** The MaaS transport sent the Google token and custom headers to every URL, including cross-origin redirect hops (TS 977231e913); the Vertex OAuth, express `APIKeyFunc` and AI Gateway transports re-added credentials on such hops. v0.6 keeps them on the configured origin (S2, review round 88).
+- **Am I affected?** `googlevertex` MaaS, OAuth and express clients and `gateway` behind a redirect to another origin.
+- **What to do:** No action unless you route these calls through another origin.
+- **Kind:** silent behavior change
+
+### Cohere accepts untitled and tool citations; usage without tokens is unset {#cohere-partial-citations}
+
+- **What changed:** Untitled-document or tool-output citations, or usage without `tokens`, failed with `Invalid JSON response`. v0.6 accepts them: tool-only citations are not sources, usage counts are nil when `usage.tokens` is missing, and citation metadata keeps the parsed sources (extra document keys, `tool_output`) without null fields (TS 3aad18a417, review round 88).
+- **Am I affected?** Cohere chat with documents or tools; code that reads token counts or citation metadata.
+- **What to do:** Check `Usage.InputTokens` / `OutputTokens` for nil.
+- **Kind:** silent behavior change
+
+### Cohere streams emit source parts for citations {#cohere-stream-sources}
+
+- **What changed:** Cohere streams ignored `citation-start` events. v0.6 emits `ChunkTypeSource` parts for them, and a malformed citation-start is an error part (TS 033a980fee, review round 88).
+- **Am I affected?** Cohere streaming with documents; exhaustive switches over stream parts.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Cohere response ID is the v2 id {#cohere-response-id}
+
+- **What changed:** `ResponseMetadata.ID` came from `generation_id`. v0.6 reads the v2 `id` and falls back to `generation_id` (TS 73400b299d, review round 88).
+- **Am I affected?** Code that stores Cohere response ids.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Cohere streamed null tool arguments become {} {#cohere-null-tool-args}
+
+- **What changed:** Streamed `null` tool arguments kept the text `null`. v0.6 gives `{}` (TS 27c44878c2, review round 88).
+- **Am I affected?** Cohere streaming tool calls without arguments.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Mistral sends a named tool choice natively {#mistral-native-tool-choice}
+
+- **What changed:** Mistral `ToolChoiceTool` filtered the tools to the named one and sent `any`. v0.6 sends every tool and `tool_choice: {type: "function", function: {name}}` (TS a7f8478781, review round 88).
+- **Am I affected?** Mistral calls with a named tool choice.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Perplexity ToolChoiceNone sends no tools {#perplexity-tool-choice-none}
+
+- **What changed:** With `ToolChoiceNone`, Perplexity still sent function and native MCP / connector tools, warned, and sent no `max_tool_calls`. v0.6 sends no tools and `max_tool_calls: 0` (overriding a caller value), with no tool warnings (TS 7772d0ca0f, review round 88).
+- **Am I affected?** Perplexity calls with `ToolChoiceNone`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Google ToolChoiceNone drops provider-defined tools {#google-tool-choice-none-provider-tools}
+
+- **What changed:** With `ToolChoiceNone`, Google and Vertex still sent provider-defined tools (server-side execution), also in the JSON response tool fallback. v0.6 sends none and drops their `unsupported` warnings (TS 32dc1d2d17, review round 88).
+- **Am I affected?** Google / Vertex calls with `ToolChoiceNone` and provider tools such as Google Search.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Gemini TTS sends the speech language {#gemini-tts-language}
+
+- **What changed:** Gemini TTS dropped `Language` with an `unsupported` warning. v0.6 sends it as `speechConfig.languageCode` (except `auto`) (TS 3c6fb4322c, review round 88).
+- **Am I affected?** Google speech calls that set `Language`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Google Interactions sends labels {#google-interactions-labels}
+
+- **What changed:** `providerOptions.google.labels` was ignored by the Interactions models. v0.6 sends it as top-level `labels` (an empty map as `{}`), and a non-string label fails (TS a210a29f9b, review round 88).
+- **Am I affected?** Google / Vertex Interactions calls with labels.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Gemini streamed partial arguments with array gaps are skipped {#gemini-stream-array-gaps}
+
+- **What changed:** Streamed `partialArgs` with an array index gap filled the holes, and an index above 65536 failed the stream. v0.6 skips such an argument, as TS (TS 26fc2a998f, review round 88).
+- **Am I affected?** Gemini streaming tool calls with partial arguments.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Vertex Gemini transcription honors shared word timestamps {#vertex-gemini-transcription-words}
+
+- **What changed:** The shared `TimestampGranularities: []string{"word"}` turns on `wordTimestamp` unless the provider option sets it, `Words` is filled, and segment, disabled and omitted word timings warn (TS 41465fd1b6, review round 88).
+- **Am I affected?** Vertex Gemini transcription callers that set the new shared option.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Chat Completions refusals are returned as text {#openai-chat-refusals}
+
+- **What changed:** v0.5 dropped `message.refusal` / `delta.refusal` (empty text, `stop`). v0.6 returns the refusal as text (a second text part after the content), and `stop` with a refusal is `content-filter`. This covers OpenAI and Azure chat, OpenAI compatible mode, Together, Fireworks, GMI Cloud, Z.ai, Ollama and Vertex xAI. Native OpenAI responses with a non-string `refusal` or malformed refusal logprobs now fail like TS (TS f6dbf04b5d, 646a7e3c2e, review round 88).
+- **Am I affected?** `FinishReasonStop` checks and `result.Text` on refused chat requests.
+- **What to do:** No action unless you treat refusals as empty output.
+- **Kind:** silent behavior change
+
+### Streamed chat logprobs hold every chunk {#openai-chat-logprobs-all-chunks}
+
+- **What changed:** `providerMetadata.openai.logprobs` on a stream held the last chunk only. v0.6 holds every chunk, content then refusal logprobs, each `{token, logprob, top_logprobs}` (no `bytes`) (TS 646a7e3c2e, review round 88).
+- **Am I affected?** Streaming chat calls that read logprobs.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Responses refusals are returned as text {#openai-responses-refusals}
+
+- **What changed:** A Responses refusal part gave `""` text and `stop`, a non-streaming response with a refusal part failed with `Invalid JSON response`, and stream refusal events were dropped. v0.6 returns the refusal text with `content-filter` (unless a client tool call is present), includes it in `StructuredOutputText`, and validates the `response.refusal.*` events (TS 6b97088662, review round 88).
+- **Am I affected?** OpenAI / Azure Responses calls that the model refuses.
+- **What to do:** No action unless you treat refusals as empty output.
+- **Kind:** silent behavior change
+
+### OpenAI-compatible inline text files are sent as text {#compat-inline-text-files}
+
+- **What changed:** An OpenAI-compatible file part with inline text data and a `text/*` media type failed with a text-file-parts error. v0.6 sends it as a text part (TS 5f19ea5c61, review round 88).
+- **Am I affected?** OpenAI-compatible providers given inline text files.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI chat sends message names from provider options {#openai-chat-message-names}
+
+- **What changed:** `providerOptions.openai.name` is sent as `name` on system, developer, user and assistant messages; tool messages warn, and a non-string fails. `Message.Name` is now also sent on native system messages (TS 243bf221a8, review round 88).
+- **Am I affected?** OpenAI chat calls that set `Message.Name` or `providerOptions.openai.name`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Azure merges azure and openai options {#azure-option-namespaces}
+
+- **What changed:** Azure chat merges `azure` over `openai`. OpenAI-route transcription, speech and image apply OpenAI options given under `azure` (they were dropped or rejected by the strict schemas). `azure.language` on GPT-4o Transcribe or Whisper no longer warns; the Speech and MAI routes warn about OpenAI-only keys. An invalid azure option fails with `invalid azure provider options` (the field is in the cause), the TS `parseProviderOptions` text; v0.5 said `Invalid argument for parameter providerOptions.azure.<key>: ...` (TS 6400cf8b88, review round 88).
+- **Am I affected?** Azure calls with options under `azure`; code that matches azure option error text.
+- **What to do:** No action unless you match the old error text.
+- **Kind:** silent behavior change
+
+### OpenAI image edits send moderation in a fixed field order {#openai-image-edit-moderation}
+
+- **What changed:** `/images/edits` did not send `moderation`, and the multipart fields followed Go map order. v0.6 sends it, in the TS field order (TS 5f9bb8eea4, 6549344e0a, review round 88).
+- **Am I affected?** OpenAI image edit calls.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### OpenAI MCP tool validation names tunnelId {#openai-mcp-tunnel-refine}
+
+- **What changed:** "One of serverUrl or connectorId must be provided." became "One of serverUrl, connectorId, or tunnelId must be provided.", and `TunnelID` together with `ServerURL` or `ConnectorID` fails (TS 7a905226b6, review round 88).
+- **Am I affected?** Code that matches the old MCP tool validation text.
+- **What to do:** No action unless you match that text.
+- **Kind:** error text only
+
+### OpenAI transcription sends timestamp granularities only for verbose_json {#openai-transcription-granularities}
+
+- **What changed:** `timestamp_granularities` is sent only for `verbose_json` (an explicit provider option with another format is not sent and warns). The shared `TranscriptionOptions.TimestampGranularities` is honored (provider option first, then the shared option, then `Timestamps`), and `Words` is set (TS 41465fd1b6, review round 88).
+- **Am I affected?** OpenAI and Azure transcription with `timestampGranularities`, `responseFormat` json / diarized_json, or `Timestamps: true` on non-whisper models.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### xAI video output upload URLs are validated {#xai-video-upload-url}
+
+- **What changed:** `providerOptions.xai.output` was passed through raw. v0.6 reads `output.uploadUrl` (or the raw `upload_url`; `uploadUrl` wins), which must be an https URL without userinfo or fragment, or the call fails before the request with "Invalid xAI video provider options for upload delivery."; the result is an uploaded video with no URL, and API errors of an upload call carry no body or upload URL (TS 2e44144812, review round 88).
+- **Am I affected?** xAI video calls with `output`.
+- **What to do:** Use an https upload URL without userinfo or fragment.
+- **Kind:** silent behavior change
+
+### Black Forest Labs webhook image calls poll get_result {#bfl-webhook-get-result}
+
+- **What changed:** Image calls with `webhookUrl` failed because the submit response has no `polling_url`. v0.6 polls `<baseURL>/get_result?id=`, treats a transient "Task not found" as pending (up to 20 times) and fails with "Black Forest Labs task <id> was not found via get_result before timing out" (TS eded4b8ed0, review round 88).
+- **Am I affected?** BFL image calls with `webhookUrl`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Baseten DeepSeek V4 Pro JSON output uses an instruction {#baseten-deepseek-json}
+
+- **What changed:** Structured output on `deepseek-ai/DeepSeek-V4-Pro-0813` with reasoning returned empty content. v0.6 sends no `response_format`, prepends a JSON instruction system message and warns `compatibility` / `responseFormat` (default Model APIs path only; TS c4a8b80e02, review round 88).
+- **Am I affected?** Baseten calls to that model with JSON output and reasoning.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Baseten chat uses ModelURL only for /sync/v1 {#baseten-chat-modelurl}
+
+- **What changed:** Baseten chat used any `Config.ModelURL`. v0.6 uses it only when it contains `/sync/v1`, as TS `createChatModel`; any other `ModelURL` (a `/sync` embeddings deployment) leaves chat on `BaseURL`. v0.5.2 documented only `/sync/v1` for chat (review round 88).
+- **Am I affected?** `baseten.Config{ModelURL: ...}` without `/sync/v1` used for chat models.
+- **What to do:** Set `BaseURL` to that URL for chat instead of `ModelURL`.
+- **Kind:** silent behavior change
+
+### Gladia polls for up to 10 minutes {#gladia-poll-timeout}
+
+- **What changed:** Polling stopped after a fixed 60 s. v0.6 polls every second for up to 10 minutes, configurable with `Config.PollTimeout` / `PollInterval` or the per-call `pollTimeoutMs` / `pollIntervalMs`; the timeout reads "Transcription job polling timed out after <ms> ms", and invalid settings fail before the upload (TS 3ab5e75d79, review round 88).
+- **Am I affected?** Gladia transcription callers; code that matches the old timeout text.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Gladia uses the v2 options {#gladia-v2-options}
+
+- **What changed:** The v1 fields `contextPrompt`, `moderation`, `chapterization`, `nameConsistency`, `structuredDataExtraction(Config)`, `displayMode` and `diarizationConfig.enhanced` are no longer sent and warn `unsupported`; `language`, `detectLanguage`, `enableCodeSwitching`, `codeSwitchingConfig` and a `customVocabulary` array are translated to `language_config` / `custom_vocabulary_config` with `deprecated` warnings; requests carry `x-gladia-version`, and options are validated before the upload (TS c8875b71a3, review round 88).
+- **Am I affected?** Gladia calls with v1 option keys.
+- **What to do:** Move to `languageConfig` and `customVocabularyConfig`.
+- **Kind:** wire/protocol change
+
+### Gladia sends the model ID {#gladia-model-id}
+
+- **What changed:** Gladia never sent the model ID, and `Response.ModelID` was always `default`. v0.6 sends every model ID except `""` and `default` as `model`, as TS does, and reports the ID (TS c8875b71a3; review rounds 88 and 102). An ID Gladia does not know, such as `whisper-v3`, now fails with the API error; earlier v0.6 previews left it out with an `unsupported` warning.
+- **Am I affected?** Gladia models created with an ID that is neither empty, `default` nor a Gladia model ID.
+- **What to do:** Use `""`, `gladia.ModelSolaria1` or `gladia.ModelSolaria3`.
+- **Kind:** wire/protocol change
+
+### Gladia provider metadata carries the whole result {#gladia-provider-metadata-addons}
+
+- **What changed:** `ProviderMetadata["gladia"]` carries `status`, `error_code` and the whole `result` object (every add-on and utterance key), and a failed job's error names the code ("... with error code N") (TS 9207c2b1e0, review round 88).
+- **Am I affected?** Readers of Gladia provider metadata; code that matches failed-job text.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Deepgram speech rejects callback {#deepgram-speech-callback}
+
+- **What changed:** `callback` made the model return the JSON acknowledgement as audio. v0.6 fails with `InvalidArgumentError` before any request; `callbackMethod` is ignored with a warning (TS 5cc6dcaa65, review round 88).
+- **Am I affected?** Deepgram speech calls with `Callback`.
+- **What to do:** Remove `Callback`.
+- **Kind:** silent behavior change
+
+### Deepgram batch transcription warns about the streaming option {#deepgram-batch-streaming-warning}
+
+- **What changed:** `DoTranscribe` warns `unsupported` / `providerOptions.deepgram.streaming`; live transcription is `DoStream` (TS 5b89b2560c, review round 88).
+- **Am I affected?** Deepgram batch calls with streaming options.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Cartesia speech sends locale, normalization and generation options {#cartesia-speech-options}
+
+- **What changed:** Cartesia speech sends `locale`, `normalization`, `pronunciation_dict_id`, `generation_config.volume` and `generation_config.emotion` when set, in the TS key order; a locale together with a provider language is an error (TS 392d2fa3a4, f10414f247, 47b666b6c7, review round 88).
+- **Am I affected?** Cartesia speech calls with these options.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Cartesia streaming transcription sends keyterms and turn thresholds {#cartesia-ink2-keyterms}
+
+- **What changed:** Cartesia streaming transcription sends `keyterm` and `turn_*` query parameters when set; thresholds without turn detection warn (TS 467b299146, review round 88).
+- **Am I affected?** Cartesia streaming transcription with these options.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Replicate cancels abandoned predictions {#replicate-cancel}
+
+- **What changed:** An aborted call or exhausted polling left the prediction running. v0.6 sends `POST /predictions/<id>/cancel` in the background (provider headers only, encoded id, 30 s bound), and a prediction without `id` is `Invalid JSON response` (TS 0d47a6cf8e, review round 88).
+- **Am I affected?** Replicate image calls; stubbed Replicate servers.
+- **What to do:** No action unless your stub rejects the cancel request.
+- **Kind:** silent behavior change
+
+### AssemblyAI flat error bodies give their message {#assemblyai-flat-error}
+
+- **What changed:** AssemblyAI `{"error": "..."}` bodies gave the status text. v0.6 uses that message (TS c87b19ee75, review round 88).
+- **Am I affected?** Code that matches AssemblyAI error text.
+- **What to do:** No action unless you match that text.
+- **Kind:** error text only
+
+### Azure Entra tokens are not sent on cross-origin redirects {#azure-entra-token-redirects}
+
+- **What changed:** The Azure Entra token transport added the `ADTokenProvider` token whenever `Authorization` was empty, which is what net/http leaves on a redirect hop to another origin, so the token reached that origin. v0.6 skips such hops (S2, review round 88).
+- **Am I affected?** Azure endpoints that redirect to another origin and expect the Entra token there.
+- **What to do:** No action unless your endpoint redirects to another origin.
+- **Kind:** silent behavior change
+
+### Authorization is dropped on a redirect to another origin {#redirect-authorization-cross-origin}
+
+- **What changed:** A provider request redirected to the same host on another port or scheme kept the `Authorization` header (net/http drops it only for another host). v0.6 drops it once the redirect chain crosses an origin (scheme, host and port) and does not add it back, as fetch does (TS postToApi / getFromApi). This covers the shared provider client and every credentialed request sent with its own `http.Client`: Bedrock (language, image, embedding, reranking), the OpenAI model catalog, Anthropic batch results, Azure speech / MAI image / speech transcription, Google files and batch uploads, Vertex transcription, Gateway realtime client secrets, OpenCode subscriptions, Vercel OIDC refresh, harness OAuth refresh, the workflow chat transports, the OPA policy client and the LangChain transport. Custom headers (`x-api-key` and the like) are still copied, as fetch copies them (review round 89). Round 90: a hop that comes back to the API origin after a foreign hop (A -> B -> A) gets no Authorization either (fetch never adds it back): the Anthropic AWS SigV4, Bedrock Mantle, Bedrock Anthropic, Vertex Anthropic and Vertex MaaS transports skip it, and the headers fetch keeps are still sent. Round 91: a cross-origin hop also drops `Proxy-Authorization` and `Cookie` (undici fetch), in the shared provider client and the MCP HTTP and Vercel Sandbox clients.
+- **Am I affected?** A provider endpoint that redirects to another port or scheme and relies on the Bearer token (or a cookie) there.
+- **What to do:** No action unless such a redirect target needs the token; point `BaseURL` at the final endpoint.
+- **Kind:** wire/protocol change
+
+### Anthropic schema constraint descriptions keep the schema's key order {#anthropic-constraint-key-order}
+
+- **What changed:** When the Anthropic schema sanitizer (`toolutil.SanitizeAnthropicSchema`, used for Anthropic and Bedrock Anthropic tool and output schemas) moves an object-valued constraint such as `not` into the description, v0.5 wrote its JSON with sorted keys. v0.6 keeps the key order of the raw JSON schema, as TS `JSON.stringify` does (review round 89).
+- **Am I affected?** Raw JSON schemas (`json.RawMessage`, `[]byte`, `*schema.OrderedSchema`, struct schemas) with `not` or another object-valued constraint, sent to Anthropic.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### GenerateResult.RawResponse is the raw response JSON (Gemini, Anthropic) {#raw-response-body}
+
+- **What changed:** `GenerateResult.RawResponse` from google / googlevertex Gemini models was the typed `gemini.Response`, and from Anthropic models (also Bedrock Anthropic, Vertex Anthropic, Anthropic AWS, MiniMax) the internal typed response, so keys Go does not model were missing. v0.6 returns the parsed raw JSON (`map[string]interface{}`), as TS `response.body` is the raw value; every other provider already did (review round 89).
+- **Am I affected?** Code that type-asserts `RawResponse.(gemini.Response)` or inspects Anthropic `RawResponse`.
+- **What to do:** Decode the map, or `json.Marshal` it and unmarshal into your own type.
+- **Kind:** silent behavior change
+
+### Groq API errors keep response headers, body and data {#groq-error-response-details}
+
+- **What changed:** In v0.5, Groq API errors (chat and transcription) had empty `ResponseHeaders` / `ResponseBody`. In v0.6 they carry both; a schema-matching body sets `Data` to `{"error":{"message","type"}}`; a transcription error body outside the schema gives the HTTP status text instead of the raw body; retries honor `retry-after` / `retry-after-ms` (TS createJsonErrorResponseHandler) (review round 89).
+- **Am I affected?** Code that reads `ProviderError.ResponseHeaders`, `.ResponseBody`, `.Data` or `.Message` from `groq` calls, or depends on Groq retry timing.
+- **What to do:** No action unless you parsed the raw body out of `Message` for a Groq transcription error; read `ResponseBody` instead.
+- **Kind:** silent behavior change
+
+### HeyGen status polling validates redirects and keeps the API key on its origin {#heygen-status-redirects}
+
+- **What changed:** In v0.5, HeyGen `VideoModel.DoStatus` followed any redirect and sent `x-api-key` to every hop. In v0.6, a hop to another origin is URL-validated (private targets fail with `DownloadError`) and carries no caller headers (TS getFromApi `validateUrl` / `credentialedOrigin`) (review round 89).
+- **Am I affected?** A HeyGen-compatible proxy whose status endpoint redirects to another origin or a private address.
+- **What to do:** Point `heygen.Config.BaseURL` at the final origin.
+- **Kind:** silent behavior change
+
+### HeyGen error data and response headers follow TS {#heygen-error-data-headers}
+
+- **What changed:** `ProviderError.Data` from HeyGen is nil unless the body matches `{"error":{"message",...}}`, and then holds only `error.code` / `message` / `param`. `VideoModelV3ResponseInfo.Headers` joins repeated header values with `, ` (review round 89).
+- **Am I affected?** Code that reads HeyGen `ProviderError.Data` or repeated response headers.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Perplexity tools without a description send no description key {#perplexity-tool-description}
+
+- **What changed:** A Perplexity function tool with `Description: ""` sent `"description": ""`; v0.6 omits the key, as TS sends `tool.description` (review round 89).
+- **Am I affected?** Perplexity tools without a description.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Typed provider option structs are read {#typed-provider-options-structs}
+
+- **What changed:** A provider's exported options struct (or a pointer to one) given as its `ProviderOptions` entry failed with `expected object` in providers that validate options with the shared parser, and `googlevertex.VertexEmbeddingProviderOptions` / `perplexity.PerplexityEmbeddingModelOptions` were silently ignored in v0.5.2. v0.6 reads such a struct through its JSON form (its json tags are the TS keys) and validates it like the TS options object (review round 89).
+- **Am I affected?** Code that passes an options struct, for example `ProviderOptions: map[string]interface{}{"vertex": googlevertex.VertexEmbeddingProviderOptions{...}}`.
+- **What to do:** No action; the options now take effect.
+- **Kind:** silent behavior change
+
+### Replayed Google code execution parts are validated {#google-code-execution-replay}
+
+- **What changed:** Replayed provider-executed `code_execution` calls and results with a missing or non-string `language` / `code` / `outcome` / `output`, or a non-JSON string input, now fail with a validation error, and extra keys are dropped (TS `codeExecutionInputSchema.parse` / `codeExecutionOutputSchema.parse`). v0.5 sent `""` for missing fields (review round 89).
+- **Am I affected?** Google prompts that replay hand-built `code_execution` tool calls or results.
+- **What to do:** Replay the parts the model returned.
+- **Kind:** silent behavior change
+
+### Groq usage no longer fills text / image input details {#groq-usage-input-details}
+
+- **What changed:** Groq usage filled `InputDetails.TextTokens` / `ImageTokens` from `prompt_tokens_details`; the TS schema reads only `cached_tokens`, so v0.6 leaves them unset (review round 89).
+- **Am I affected?** Code reading Groq `Usage.InputDetails.TextTokens` / `ImageTokens`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### HeyGen, Gateway decision and Vertex embedding option errors use the TS text {#provider-option-error-text-r89}
+
+- **What changed:** Provider option errors use the TS parseProviderOptions form: argument `providerOptions`, message `invalid heygen provider options`, `invalid gateway provider options` or `invalid <key> provider options` (Vertex embeddings), with the schema problem as the cause. Gateway used the argument `providerOptions.gateway.models` with the problem in the message (review round 89).
+- **Am I affected?** Code matching those error strings.
+- **What to do:** No action unless you match the old text.
+- **Kind:** error text only
+
+### xAI API errors keep the response and use the TS message {#xai-api-errors}
+
+- **What changed:** In v0.5, xAI image, transcription, speech, files, batch and video-status errors had no `ResponseHeaders`, `ResponseBody` or `Data`; a non-JSON error body became the message; the speech error ended with `(trace: <id>)`. In v0.6 these errors carry the response headers, body and parsed data (retries honor `retry-after` / `retry-after-ms`); a body that matches no xAI error shape gives the HTTP status text; `{code, error}` bodies give `<code>: <error>` (Responses model and video start too); the trace id is only in the response headers (`pe.ResponseHeader("x-trace-id")`; TS xaiFailedResponseHandler) (review round 89).
+- **Am I affected?** Code that matches `ProviderError.Message` from `xai` models, parses `(trace:` out of speech errors, or relies on the raw body in `Message`.
+- **What to do:** Read `pe.ResponseHeader("x-trace-id")` (case-insensitive) and `pe.ResponseBody` instead.
+- **Kind:** error text only
+
+### More provider API errors keep response headers, body and data {#provider-error-response-metadata}
+
+- **What changed:** In v0.5, Fireworks, Z.ai, Moonshot, Cerebras, DeepInfra image and OpenAI decision-model API errors had no (or incomplete) `ResponseHeaders`, `ResponseBody` and `Data`, so retries ignored `retry-after`. In v0.6 they are filled and retries wait as the provider asks. The OpenAI decision model gives the status text for a non-JSON body and keeps an empty `error.message`; a DeepInfra image body outside the error schema gives the status text (was the raw body or `Unknown error`); Fireworks flux-kontext image results carry the download's response headers (TS createJsonErrorResponseHandler) (review round 89).
+- **Am I affected?** Code that counts retry timing for those providers, or reads their `ProviderError.Message` for non-schema bodies.
+- **What to do:** No action unless you depend on the old retry timing or message.
+- **Kind:** silent behavior change
+
+### Responses embedded-error and no-output errors carry the response {#responses-embedded-error-metadata}
+
+- **What changed:** The error returned for a 200 Responses reply with an `error` object or without `output` (OpenAI, Azure, Open Responses) now carries `ResponseHeaders` and `ResponseBody`; the OpenAI embedded error is explicitly non-retryable (TS APICallError fields) (review round 89).
+- **Am I affected?** Code that inspects these errors' `ResponseHeaders` / `ResponseBody` / `IsRetryable`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI-family error messages follow the error schema {#openai-error-message-schema}
+
+- **What changed:** OpenAI, Azure, DeepSeek, Together and the OpenAI-compatible wrappers whose TS model uses the default error structure (DeepInfra, Vertex MaaS, Together completions; Fireworks completions use `fireworksErrorStructure`) give `error.message` only for bodies of the OpenAI error shape (an empty message is kept), and the HTTP status text otherwise. v0.5 also read top-level `message` / `detail` / string `error`. Wrappers set this with the new `openai.Config.CompatErrorStructure`; Baseten and Cerebras keep their own shapes (review round 89).
+- **Am I affected?** Code that matches `ProviderError.Message` for such bodies.
+- **What to do:** Read `pe.ResponseBody` for the raw body.
+- **Kind:** error text only
+
+### Together rerank, xAI transcription words and video headers follow TS {#openai-family-r89-details}
+
+- **What changed:** Together reranking sends an explicit empty `RankFields` as `rank_fields: []`; xAI transcription word metadata keeps a present `speaker: null`; xAI and Alibaba video result headers join repeated values with `, ` (last `Set-Cookie` wins), keys stay Go canonical (review round 89).
+- **Am I affected?** Together rerank calls with an empty `RankFields`; readers of xAI word metadata or repeated video response headers.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### KlingAI and ByteDance errors unwrap to a ProviderError {#klingai-bytedance-error-response}
+
+- **What changed:** `*klingai.Error` / `*bytedance.Error` from an HTTP response now unwrap to a `*providererrors.ProviderError` carrying status, response headers, body and data; retries honor `retry-after-ms` / `retry-after` (TS APICallError). `errors.As` on the provider types keeps working (review round 89).
+- **Am I affected?** `errors.As(err, &pe)` with `pe *providererrors.ProviderError` on KlingAI / ByteDance errors now succeeds; retry timing after 429 / 503.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Gladia poll errors carry data {#gladia-poll-error-data}
+
+- **What changed:** `ProviderError.Data` on Gladia result-poll errors is the parsed `{error:{message,code}}` body (TS zod output) (review round 89).
+- **Am I affected?** Code reading Gladia poll `ProviderError.Data`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### MiniMax video API errors unwrap to a ProviderError {#minimax-video-api-error-unwrap}
+
+- **What changed:** A MiniMax video API error (`*minimax.Error` with a status code, start or status poll) now unwraps to a `*providererrors.ProviderError` with status, response headers and body, so retries honor `retry-after(-ms)` (TS APICallError). Duration warnings and the failed-task code use JS number formatting (review round 89).
+- **Am I affected?** `errors.As(err, &pe)` with `pe *providererrors.ProviderError` on MiniMax video errors; text of MiniMax duration warnings.
+- **What to do:** No action unless you depended on no match.
+- **Kind:** silent behavior change
+
+### Prodia, DeepInfra, Cerebras, QuiverAI and web fetch details follow TS {#tools-providers-r89-wire}
+
+- **What changed:** Prodia txt2vid and image JSON bodies use the TS key order and the fixed `Accept` header wins over a call header; img2vid keeps an empty file media type (an octet-stream `input` part) and sends an empty image; Prodia download errors are the `DownloadError` unchanged. DeepInfra image edits send form fields in TS order (an option named like a fixed field replaces it, values use JS `String()`), and a size without `x` sends the width only. A Cerebras structured-output response with a legacy `function_call` finish keeps its tool calls. The web fetch tool reports any uppercase network error code (TS formatErrorCode); QuiverAI option errors use JS `String()` text (review round 89).
+- **Am I affected?** Those providers' request bodies, multipart order or error text.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Google Vertex Anthropic: call headers win over provider headers {#vertex-anthropic-header-precedence}
+
+- **What changed:** v0.5: `Options.Headers` / `HeadersResolver` values were set last and replaced call headers, the generated token for a call `Authorization`, and the computed `anthropic-beta` value. v0.6: call headers win over provider headers, a provider `anthropic-beta` adds to the computed betas (a static `Options.Headers` value in the TS position, after the computed and before the call and option betas), and a call `x-vertex-ai-labels` header beats a provider one, which beats the generated one (TS getHeaders / getBetasFromHeaders) (review round 89). Round 90: a `HeadersResolver` value is resolved once per call before the request is built, and its `anthropic-beta` takes the same TS position as a static one.
+- **Am I affected?** `googlevertex/anthropic.Options.Headers`, `HeadersResolver`, `anthropic-beta`, `GenerateOptions.Headers` with the same header names.
+- **What to do:** No action unless you relied on a provider header overriding a call header.
+- **Kind:** wire/protocol change
+
+### Anthropic option checks and forced-tool fallback follow TS {#anthropic-r89-request-options}
+
+- **What changed:** `block_binding` and its beta are sent only for `adaptive` (and the binding-only) thinking, and an invalid `display` / `blockBinding` on other thinking types is dropped instead of rejected (zod strips undeclared union keys); empty `mcpServers` name / url, skill IDs and fallback models are accepted (`z.string()`); a fractional Files API `size_bytes` no longer fails (metadata keeps the number); a forced-tool fallback that keeps no declared tool sends `tools: []` (review round 89).
+- **Am I affected?** Anthropic calls with those option combinations.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Bedrock option fallback, error data and guard content follow TS {#bedrock-r89-options-and-errors}
+
+- **What changed:** An explicit `amazonBedrock: null` falls back to the legacy `bedrock` options for embeddings and images; Bedrock API errors carry `Data` (`{message, type?}`); an empty `guardContentQualifiers` list is sent as `[]` (review round 89).
+- **Am I affected?** Bedrock calls with those inputs, or code reading Bedrock `ProviderError.Data`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### ElevenLabs conflict text, keyterm length and realtime errors follow TS {#elevenlabs-r89}
+
+- **What changed:** With a composition plan plus both `forceInstrumental` and `musicLengthMs`, the error names `forceInstrumental` (TS loop order); `keyterms` length counts UTF-16 units; a realtime error event with a non-string `error` ends the stream with an error instead of being ignored until the socket closes, and `error: ""` is used as the message (review round 89).
+- **Am I affected?** ElevenLabs callers matching those texts or using non-BMP keyterms.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Anthropic and Bedrock error texts quote values like TS {#anthropic-template-quotes}
+
+- **What changed:** Error texts that quote a value (Anthropic batch and request errors, Bedrock Converse, the Anthropic prompt converter) use the TS template form `"value"` instead of Go `%q` escaping (review round 89).
+- **Am I affected?** Code matching those error strings with escaped quotes or non-printable characters.
+- **What to do:** No action.
+- **Kind:** error text only
+
+### Anthropic results have one text part per text block {#anthropic-text-block-parts}
+
+- **What changed:** `GenerateResult.Content` now has one `TextContent` per Anthropic text block when a response has several (for example with citations) or a single empty one; v0.5 left `Content` nil and merged them into `Text`. `Text` is unchanged, as TS doGenerate pushes a text part per block (review round 90).
+- **Am I affected?** Code that assumes `Content == nil` for plain-text Anthropic responses, or counts text parts.
+- **What to do:** No action unless you rely on that.
+- **Kind:** silent behavior change
+
+### A null Anthropic tool input stays null {#anthropic-null-tool-input}
+
+- **What changed:** A null tool input in Anthropic and Bedrock Converse responses is `RawArguments == "null"` (was `"{}"`); Converse array or string inputs keep their JSON text; a null provider-executed input is replayed as `null`, as TS JSON.stringify (review round 90).
+- **Am I affected?** Code reading `RawArguments` of such tool calls.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Anthropic and Anthropic AWS error texts and types {#anthropic-r90-error-texts}
+
+- **What changed:** An invalid `providerOptions.anthropic` message is exactly `invalid anthropic provider options` with the details in the cause (TS parseProviderOptions); `anthropicaws.New` missing region / workspace ID errors are `*providererrors.LoadSettingError` with the TS loadSetting text; a bad ElevenLabs `/with-timestamps` body is an APICallError "Invalid JSON response"; temperature clamp warnings print JS numbers (review round 90).
+- **Am I affected?** Code matching `invalid anthropic provider options: `, `anthropicaws: AWS region is required`, `workspaceId is required`, or those warning texts.
+- **What to do:** Use `errors.As` with `*providererrors.InvalidArgumentError` / `*providererrors.LoadSettingError`.
+- **Kind:** error text only
+
+### Anthropic prompt details follow TS {#prova-r90-details}
+
+- **What changed:** Assistant parts read their cache control before the part type (reasoning, custom and file parts use a breakpoint, a later breakpoint past four is dropped); `toolsetName: ""` still marks a toolset member; a circular-reference check walks non-record map keywords; ElevenLabs reads `error.message` when `detail` does not match (review round 90).
+- **Am I affected?** Anthropic prompts with cache control on non-text assistant parts, empty toolset names; ElevenLabs error bodies with both `detail` and `error`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Gemini streamed tool arguments: dotted array indexes {#gemini-dotted-array-indexes}
+
+- **What changed:** Streamed Gemini tool calls whose partial-argument path addressed an existing array with a dotted numeric segment (`items.0.name`) were not converted to array indexes (v0.5.2 could panic). v0.6 converts canonical numeric segments to indexes before the contiguous-index check, as TS 304dec5081 (review round 90).
+- **Am I affected?** Streaming with `google` / `googlevertex` tool calls (`ChunkTypeToolInputDelta`, `ToolCall.Arguments`).
+- **What to do:** No action unless you worked around malformed array arguments.
+- **Kind:** silent behavior change
+
+### Gateway takoSearch: variable cost options and output schema {#gateway-tako-search-variable-cost}
+
+- **What changed:** `tools.TakoSearchConfig` gains `VariableCost *bool`, `MaxVariableCostUSD *float64`, `NoMaxVariableCost` (sends null) and `ExtraBody`. The tool's output schema follows TS 0e869b40fa, so result fields such as `relevance_score` are present (review round 90).
+- **Am I affected?** `tools.NewTakoSearch`, `Tools.TakoSearch`, code that reads takoSearch results by schema.
+- **What to do:** No action unless you validate takoSearch output against the old schema.
+- **Kind:** silent behavior change
+
+### Mistral: generated reasoning ids and normalized conversation errors {#mistral-r90-stream-ids-errors}
+
+- **What changed:** Streamed reasoning blocks had the fixed id `reasoning-0`; they now get a generated id per block (TS generateId; new `mistral.Config.GenerateID`). A Conversations `conversation.response.error` event carries `Err` as a normalized `*providererrors.StreamProviderError`, as TS normalizeStreamProviderError, and a missing execution start has an `Err` too (review round 90).
+- **Am I affected?** Code that matches reasoning chunk ids equal to `"reasoning-0"`, or reads `StreamChunk.Err` / `Text` of Mistral conversation error chunks.
+- **What to do:** Use the block id from the start chunk; set `GenerateID` for deterministic ids; use `errors.As` with `*providererrors.StreamProviderError`.
+- **Kind:** silent behavior change
+
+### Provider request text follows TS JSON.stringify and defaults {#provg-r90-request-text}
+
+- **What changed:** Cohere rerank object documents are JSON.stringify'd in key order; Gateway rerank documents are always the V4 union; Groq transcription defaults the media type to `audio/wav`; `Request.Body` of Google Gemini TTS, Vertex Chirp TTS, Mistral, OpenAI and xAI speech is JSON.stringify of the request body (key order of the TS literal, `<`, `>`, `&` literal) and OpenAI / xAI send that text; Mistral sends JS number text for temperature and stream content indexes; Gateway video sends present empty `frameImages` / `inputReferences`; Gateway error messages re-serialize the body in its own key order (review round 90).
+- **Am I affected?** Code that compares request bodies or `SpeechResult.Request.Body` text, Groq transcription without `MimeType`, Gateway error text for non-gateway error bodies.
+- **What to do:** No action unless you compare exact request or error text.
+- **Kind:** wire/protocol change
+
+### Numeric options and usage counts follow z.number() {#provg-r90-numbers}
+
+- **What changed:** Numeric provider options accept every Go number kind and fractions and reject NaN and Infinity (Gemini option fields, Google embedding `outputDimensionality`, Groq `temperature`, Mistral options, Google Files `pollIntervalMs` / `pollTimeoutMs`). Fractional usage counts no longer fail, zero or truncate before summing: Cohere, Mistral and Vertex embedding `Usage.Tokens`; DeepSeek, Mistral, Bedrock Converse and Open Responses language-model usage (truncated into the integer `Usage` fields instead of left at zero); Mistral transcription `ProviderUsage` (the number kept). Gateway `GetGenerationInfo`, `GetSpendReport` and client secrets decode fractional values into the existing integer fields (review round 90).
+- **Am I affected?** Code that relied on these errors, on zero usage for fractional counts, or on truncated token sums.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Gateway option and response parsing {#gateway-r90-parsing}
+
+- **What changed:** `GetGenerationInfo` with an empty ID and `GetSpendReport` with empty dates call the API instead of failing locally; metadata drops models with an empty `modelType`; a client secret with an empty token is accepted; decision `models` given as Go-typed lists are validated in their JSON form; a decision call reports an unsupported file input before invalid options; the realtime WebSocket team scope comes from `Config.TeamIDOrSlug`; a video SSE error event's `ResponseBody` is JSON.stringify of the event (review round 90).
+- **Am I affected?** `GetGenerationInfo(... ID: "")`, `GetSpendReport` without dates, `GetAvailableModels`, `MintRealtimeClientSecret`, decision `ProviderOptions["gateway"]["models"]`, `RealtimeModel.GetWebSocketConfig` with a team header, gateway video error `ResponseBody`.
+- **What to do:** Set `TeamIDOrSlug` to scope realtime. No other action.
+- **Kind:** silent behavior change
+
+### Google and Vertex transcription and live streams {#google-r90-transcription}
+
+- **What changed:** Unary Google transcription skips a text content with a null text, keeps an empty word, reports an empty `usage` object and returns `Warnings: []`. Live transcription and speech-translation streams (Google and Vertex) emit a raw part for every message that parses and none for a message with a `__proto__` key. The Vertex video "No videos in response" error prints the operation like JSON.stringify. Google Interactions send a given empty `responseModalities` list as `[]` (review round 90).
+- **Am I affected?** `TranscriptionResult.Segments` / `ProviderUsage`, `IncludeRawChunks` consumers, Vertex video error text, Interactions `ResponseModalities: []string{}`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI parallel tool call metadata keeps the input once {#openai-parallel-wrapper-input}
+
+- **What changed:** `ParallelToolCallMetadata.Input` is set on the first expanded child only (the others are empty and left out of JSON); groups are rebuilt from it in any order, and persisted repeated input is still accepted, as TS 22b8158276 (review round 90).
+- **Am I affected?** Code reading `ParallelToolCallMetadata.Input` on every expanded child.
+- **What to do:** Read the input from the first child of the group.
+- **Kind:** silent behavior change
+
+### xAI video options error text {#xai-video-option-error}
+
+- **What changed:** An invalid `providerOptions.xai` for video is exactly `invalid xai provider options`, the details in the cause (TS parseProviderOptions) (review round 90).
+- **Am I affected?** Code matching `invalid xai provider options: `.
+- **What to do:** Use `errors.Unwrap`.
+- **Kind:** error text only
+
+### OpenAI and Azure media details follow TS {#openai-azure-r90-details}
+
+- **What changed:** OpenAI and DeepInfra image edits type a downloaded input or mask by its response content type (was `application/octet-stream`); Azure MAI image uses the downloaded content type; Azure MAI streaming keeps an empty transcript and error code; OpenAI diarized segments keep an empty speaker; OpenAI realtime transcription sends the final part for an empty item id; OpenAI-compatible image-edit provider options named like a form field (`size`, `prompt`, `n`, ...) replace that field in place (review round 90).
+- **Am I affected?** OpenAI / OpenAI-compatible / DeepInfra image edits from URLs or with such provider options; Azure MAI; OpenAI diarized and realtime transcription.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Multipart uploads use the TS FormData part format {#multipart-formdata-parts}
+
+- **What changed:** Multipart file parts follow TS FormData (undici): the part `Content-Type` is the Blob type, ASCII-lowercased (`application/octet-stream` when empty or not printable); `"`, CR and LF in the field name and filename are written as `%22`, `%0D`, `%0A` (Go wrote `\"` or dropped CR/LF); a skills file with an empty path has no `filename` parameter (was `blob`); string field values and names normalize line breaks to CRLF. This covers every FormData upload (transcriptions, image edits, Files and skills uploads, batches, Prodia, TypeSafe AI) (review round 90).
+- **Am I affected?** Servers or tests that read multipart part headers or field values byte for byte.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### QuiverAI reasoning history without QuiverAI metadata has no item id {#quiverai-reasoning-replay-item-id}
+
+- **What changed:** A replayed reasoning part with no `quiverai` metadata was sent with `"id": ""`, so consecutive such parts merged into one item. v0.6 sends no id and separate items, as TS `itemId: metadata?.itemId` (review round 90).
+- **Am I affected?** `quiverai` language models with `types.ReasoningContent` in the history that does not come from QuiverAI.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### QuiverAI, MiniMax, Voyage, DeepInfra and Topaz request details follow TS {#tools-providers-r90-wire}
+
+- **What changed:** Request body JSON keys follow the TS body literal order (QuiverAI image, MiniMax video, Voyage embedding / rerank, DeepInfra image generate, Topaz video); QuiverAI empty `referenceImages` counts as given; a Topaz image `size` is split like JS (`1024.5x768`, `2048`); Topaz image failures are `*topaz.Error` with the TS AISDKError name and a missing process id or download URL is an `InvalidResponseDataError` (review round 90).
+- **Am I affected?** Code comparing those request bodies, passing `referenceImages: []` or odd sizes, or matching Topaz error types.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Cartesia, Replicate, fal and Baseten details follow TS {#provc-r90-details}
+
+- **What changed:** `providerOptions.cartesia.language: ""` is sent as an empty `language` form field (batch) and rejected with the English-only error (streaming), as TS `!= null`; the fal video operation's `submitUrl` keeps the `?fal_webhook=` query; Baseten model URL errors use the TS texts and a `/sync/v1` URL that also contains `/predict` is used for chat (review round 90).
+- **Am I affected?** `providerOptions["cartesia"]["language"] == ""`; fal `submitUrl` with a webhook; Baseten URL error text.
+- **What to do:** Omit the Cartesia key to mean unset.
+- **Kind:** silent behavior change
+
+### An unfollowed 3xx response is an HTTP error {#http-3xx-status-error}
+
+- **What changed:** The internal JSON and stream clients decoded the body of an unfollowed 3xx response. v0.6 returns an HTTP status error for any non-2xx status, as TS post-to-api.ts (`!response.ok`) (review round 91). Round 94: the provider calls that check the status themselves do the same (TS fetch `response.ok`): Google Files and batch, Groq transcription, Mistral realtime sessions, speech and transcription, Perplexity, HeyGen, Vertex Cloud TTS, the Gateway metadata, credits, generation and spend calls; Anthropic Files, Skills and batch results; OpenAI Files, batch and Skills, xAI Files, batch, image, speech, transcription and video, DeepSeek Files; Deepgram, Cartesia, Hume and Fish Audio speech, the BFL image poll, the fal transcription poll, Luma, ByteDance image and video, the Replicate image download; Topaz, DeepInfra, MiniMax video creation and the Vercel Sandbox stdin upload. An unfollowed 3xx there fails with the provider API error and its status.
+- **Am I affected?** Endpoints that answer with a 3xx the client does not follow.
+- **What to do:** No action unless you relied on decoding such a body.
+- **Kind:** silent behavior change
+
+### MiniMax video errors follow TS {#minimax-video-errors}
+
+- **What changed:** MiniMax video transport failures were not retryable, a cancelled `DoGenerate` was wrapped as `video generation aborted: ...`, API errors had no `Data`, non-matching error bodies kept their text and NaN / Infinity durations were sent. v0.6 follows TS minimax-video-model.ts: transport failures stay retryable, a cancel returns the context error, errors carry `Data`, non-matching bodies give the status text and non-finite durations warn (review round 91).
+- **Am I affected?** MiniMax video error handling.
+- **What to do:** Use `errors.Is(err, context.Canceled)` for cancels.
+- **Kind:** silent behavior change
+
+### Cerebras and DeepInfra unsupported model types return NoSuchModelError {#cerebras-deepinfra-model-types}
+
+- **What changed:** Cerebras `EmbeddingModel` / `ImageModel` / `SpeechModel` / `TranscriptionModel` and DeepInfra `SpeechModel` / `TranscriptionModel` returned inherited OpenAI models that could not work. v0.6 returns a `*NoSuchModelError`, as the TS factories (review round 91).
+- **Am I affected?** Those factory calls.
+- **What to do:** Remove the calls; they never worked against these APIs.
+- **Kind:** silent behavior change
+
+### Bedrock connection failures are the retryable Cannot connect to API ProviderError {#bedrock-transport-errors}
+
+- **What changed:** A Bedrock Converse generate or stream request that could not reach the API returned `amazon-bedrock request failed: Post ...: <dial error>` (a plain error), and embedding, image and rerank a `ProviderError` with the bare transport text. v0.6 returns a retryable `*providererrors.ProviderError` `Cannot connect to API: <cause>` with the cause wrapped (TS handleFetchError); cancel and deadline errors are returned unchanged. The Anthropic batch results download reads the same way (review round 91).
+- **Am I affected?** Matching `amazon-bedrock request failed`, or type-asserting a Bedrock connection error.
+- **What to do:** Use `errors.As(err, &pe)` with `*providererrors.ProviderError` and `pe.IsRetryable()`.
+- **Kind:** error text only
+
+### Anthropic DoStartBatch drops a configured anthropic-beta header {#anthropic-batch-config-beta}
+
+- **What changed:** `DoStartBatch` sent a provider-level `Config.Headers` `anthropic-beta` header. v0.6 sends none when the batch computes no betas, and otherwise only `providerOptions.anthropic.anthropicBeta` plus the betas the requests need (TS getStartBatchHeaders). Other batch calls still send the configured header (review round 91).
+- **Am I affected?** `anthropic.Config{Headers: {"anthropic-beta": ...}}` with `ExperimentalBatch().DoStartBatch`.
+- **What to do:** Pass the betas as `ProviderOptions: {"anthropic": {"anthropicBeta": []string{...}}}` on the start call.
+- **Kind:** wire/protocol change
+
+### ElevenLabs streaming-only warning names experimental_streamSpeech {#elevenlabs-streaming-warning-text}
+
+- **What changed:** The warning for options ElevenLabs supports only when streaming read `(ExperimentalStreamSpeech)`. v0.6 reads `(experimental_streamSpeech)`, as TS (review round 91).
+- **Am I affected?** Matching that warning text.
+- **What to do:** No action unless you match it.
+- **Kind:** error text only
+
+### AWS credential errors use the TS texts {#aws-sigv4-credentials-text}
+
+- **What changed:** anthropicaws, Bedrock Mantle and Bedrock Anthropic missing-credential errors named Go fields, and an incomplete `CredentialProvider` result had Go texts. v0.6 lists the TS options (`2. Provide accessKeyId and secretAccessKey in options`, ...) and fails an incomplete result with `accessKeyId is a required option` / `secretAccessKey is a required option` (aws4fetch), Bedrock included (review round 91).
+- **Am I affected?** Matching `Provide AccessKeyID and SecretAccessKey`, `Provide Credentials in Config`, `incomplete credentials` or `missing accessKeyId or secretAccessKey`.
+- **What to do:** No action unless you match the text.
+- **Kind:** error text only
+
+### Go-typed provider option literals are honored {#typed-provider-option-literals}
+
+- **What changed:** Provider options given as Go-typed literals (`map[string]string`, `map[string]bool`, `[]map[string]interface{}`, typed option structs such as `&anthropic.ModelOptions{...}`, `fireworks.WithThinking(...)` or `*zai.ThinkingConfig`, `int32` / `int64` / `float32` numbers) were validated and then dropped, or rejected with `invalid ... provider options`, by many providers. v0.6 reads every options namespace and message / part / tool `ProviderOptions` through its JSON form, so typed literals work like the `map[string]interface{}` form; numbers given as ints reach the wire through the same JSON (TS options are plain JSON values; coordinator ruling round 91). This covers every provider with option readers (repo-wide probe test) (review round 91).
+- **Am I affected?** Typed values in `ProviderOptions`, part / message `ProviderOptions` or `types.Tool.ProviderOptions`.
+- **What to do:** No action; check that the now-applied options are the ones you meant.
+- **Kind:** silent behavior change
+
+### OpenAI-compatible embedding batches are not split by bytes {#compat-embedding-byte-budget}
+
+- **What changed:** `openai.EmbeddingModel.MaxInputBytesPerCall()` applied the OpenAI byte budget to `Config.OpenAICompatible` wrappers (Baseten, DeepInfra, Vertex MaaS), so `EmbedMany` split their batches. v0.6 returns 0 for those wrappers (TS openai-compatible has no budget) (review round 91).
+- **Am I affected?** `EmbedMany` with Baseten, DeepInfra or Vertex MaaS.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Moonshot and DeepSeek content order is reasoning, tool calls, text {#moonshot-deepseek-content-order}
+
+- **What changed:** Moonshot and DeepSeek `DoGenerate` content was reasoning, text, tool calls. v0.6 orders reasoning, tool calls, text, as TS (review round 91).
+- **Am I affected?** Code that reads Moonshot / DeepSeek content by index.
+- **What to do:** Look parts up by type.
+- **Kind:** silent behavior change
+
+### Prompt.Text is one user message for Responses-style models {#responses-prompt-text}
+
+- **What changed:** Open Responses, Hugging Face, xAI and OpenAI / Azure Responses sent a `Prompt.Text` prompt as no input. v0.6 sends it as one user message (review round 91).
+- **Am I affected?** Direct `DoGenerate` / `DoStream` calls with `Prompt{Text: ...}` on those models.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Fireworks async image errors are ProviderErrors with the status text {#fireworks-async-image-errors}
+
+- **What changed:** Fireworks async image submit / poll HTTP failures were wrapped fmt errors (`Fireworks async ... failed`). v0.6 returns a `*ProviderError` with the status text (TS fireworks-image-model.ts) (review round 91).
+- **Am I affected?** Matching `Fireworks async` error texts.
+- **What to do:** Use `errors.As` with `*ProviderError`.
+- **Kind:** error text only
+
+### Open Responses provider key wins over the openai alias {#openresponses-provider-key}
+
+- **What changed:** When both `providerOptions["openai"]` and `providerOptions[<Config.Name>]` were given, Open Responses let the `openai` alias win. v0.6 lets the provider key win, as TS (review round 91).
+- **Am I affected?** Open Responses calls that pass both namespaces.
+- **What to do:** Pass one namespace.
+- **Kind:** silent behavior change
+
+### OpenAI, Azure, xAI, Moonshot, DeepSeek and Open Responses details follow TS {#provb-r91-details}
+
+- **What changed:** Small TS alignments (review round 91): OpenAI chat sends only `mode` / `ttl` of `promptCacheOptions` and warns once per removed system message; OpenAI batch uploads the file part first; OpenAI Decisions schema failures are `Invalid JSON response`; OpenAI Live rejects unknown keys in delegation / voice / input items and present empty `outputModalities` / `tools`; OpenAI Responses configuration-update errors use the TS "Configuration updates ..." text; Azure MAI transcription close errors add ` (code N: reason)`; xAI image moderation / video request_id / realtime client secret errors carry the bare TS text, video limit errors are `invalid xai provider options` and response headers join repeated values; Moonshot / DeepSeek prompt checks return `*InvalidPromptError`; the Open Responses User-Agent suffix is `ai-sdk-open-responses/<v>`; OpenAI-family converters send `content: []` for an empty user message; `BatchResultDownloads.MaxLineBytes` above 2^53-1 is rejected.
+- **Am I affected?** Code that matches these texts or wire details.
+- **What to do:** No action unless you match them.
+- **Kind:** wire/protocol change
+
+### ByteDance HTTP error text is the TS message {#bytedance-error-text}
+
+- **What changed:** ByteDance errors read `bytedance error (code 400): bad input`. v0.6 reads the TS message (`bad input`); `Code` and the unwrapped ProviderError are unchanged (review round 91).
+- **Am I affected?** Matching `bytedance error (code`.
+- **What to do:** Match on `Code`, or `errors.As(*ProviderError).Message`.
+- **Kind:** error text only
+
+### Baseten media models return NoSuchModelError {#baseten-media-no-such-model}
+
+- **What changed:** Baseten `ImageModel`, `SpeechModel` and `TranscriptionModel` returned the inherited OpenAI models pointed at a Baseten URL. v0.6 returns a `*NoSuchModelError`, as TS baseten-provider.ts (review round 91).
+- **Am I affected?** Those Baseten factory calls.
+- **What to do:** None for working code; those models could not work against Baseten.
+- **Kind:** silent behavior change
+
+### BFL, AssemblyAI, fal and Gladia errors follow TS {#provc-r91-media-errors}
+
+- **What changed:** v0.6 (review round 91): a BFL video timeout is a `*providererrors.VideoGenerationError` with the same text; an AssemblyAI abort between polls reads `Transcription request was aborted` (still `errors.Is(err, context.Canceled)`); a non-JSON or null fal status error body is an error status `Failed to process error response` (transcription returns that ProviderError message); Gladia `ErrorCode` is `TranscriptionJobFailed` or `TranscriptionResultEmpty` and `Data` holds only status, error_code and result.
+- **Am I affected?** Matching these error texts, types or `Data`.
+- **What to do:** Use `errors.As` / `errors.Is`.
+- **Kind:** error text only
+
+### ByteDance usage metadata and status poll key {#bytedance-metadata-poll}
+
+- **What changed:** ByteDance metadata had a `usage` key with a nil value when the response had none, and a status poll without any API key sent an unauthenticated request. v0.6 omits an absent `usage`, makes it a map (`completion_tokens` an int when whole, else float64), and loads the key per request, returning a `LoadAPIKeyError` without one (review round 91).
+- **Am I affected?** Reading ByteDance `ProviderMetadata["bytedance"]["usage"]`, or polling without a key.
+- **What to do:** Check for a missing `usage` key.
+- **Kind:** silent behavior change
+
+### Media providers join repeated response headers {#media-response-headers-joined}
+
+- **What changed:** BFL, ByteDance, Luma, KlingAI, Replicate, fal, Gladia and Rev.ai kept only the first value of a repeated response header. v0.6 joins them with ", " (TS extractResponseHeaders) (review round 91).
+- **Am I affected?** Reading repeated headers from those providers' `Response.Headers` or error `ResponseHeaders`.
+- **What to do:** Split on ", " if you need the values.
+- **Kind:** silent behavior change
+
+### BFL video polls send the X-Key credential {#bfl-video-poll-auth}
+
+- **What changed:** BFL FLUX 3 video status polls were sent without `X-Key` or the provider user agent. v0.6 sends both to a trusted polling URL; a missing key is a `LoadAPIKeyError` (review round 91).
+- **Am I affected?** BFL video polling through proxies that strip or require headers.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Google decision models use the native Gemini Decisions API {#google-decision-native}
+
+- **What changed:** `google.Provider.DecisionModel(id)` wrapped a Gemini language model with `ai.NewDecisionLanguageModel`. v0.6 calls `POST {baseURL}/decisions` and returns native choice / score / boolean answers (TS f70336158e). Language model IDs no longer work; use `google.ModelGeminiDecision1`. `MaxOutputTokens`, `Reasoning` and `providerOptions.google` become `unsupported` warnings, box questions fail with `*errors.DecisionUnsupportedQuestionTypeError`, every question needs `Instructions`, choice and score need 2 to 255 options or levels, a safety-blocked input gives refusals, and `providerMetadata.google` holds `confidence`, `legend`, `usage` and `promptFeedback` (review round 91).
+- **Am I affected?** `.DecisionModel(` or `.EvaluationModel(` on a `google.Provider`.
+- **What to do:** Use the decision model ID:
+
+```go
+// before
+model, _ := google.New(google.Config{}).DecisionModel(google.ModelGemini35FlashLite)
+// after
+model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1)
+```
+
+- **Kind:** wire/protocol change
+
+### Google Interactions usage has no per-modality input details {#google-interactions-usage-details}
+
+- **What changed:** `Usage.InputDetails.TextTokens` / `ImageTokens` came from `input_tokens_by_modality`; TS convertGoogleInteractionsUsage reports only total, noCache and cacheRead. The breakdown stays in `Usage.Raw` (review round 91).
+- **Am I affected?** `InputDetails.TextTokens` or `InputDetails.ImageTokens` from a Google Interactions model.
+- **What to do:** Read `input_tokens_by_modality` from `Usage.Raw`.
+- **Kind:** silent behavior change
+
+### Google Interactions background streams report GET failures in the stream {#google-interactions-background-get}
+
+- **What changed:** A background `DoStream` (`providerOptions.google.background: true`) opened the GET before returning, so a GET failure failed `DoStream` and core retried with a new POST (a duplicate run). v0.6 returns at once and reports a GET failure as a stream error after stream-start (TS stream-google-interactions.ts) (review round 91).
+- **Am I affected?** Error handling of `DoStream` / `StreamText` with background Interactions.
+- **What to do:** No action unless you treated a `DoStream` error as the GET failure; read it from the stream.
+- **Kind:** silent behavior change
+
+### Missing API key returns LoadAPIKeyError unwrapped {#load-api-key-error-unwrapped}
+
+- **What changed:** Mistral embedding / speech / transcription, Groq transcription, Cohere embedding and Perplexity embedding wrapped a missing key in a status-0 `*ProviderError` (`mistral provider error (0):  - Mistral API key is missing...`). v0.6 returns the `LoadAPIKeyError` itself, as TS (review round 91).
+- **Am I affected?** Type assertions of `*ProviderError` or text matching on missing-key errors from those models.
+- **What to do:** Use `errors.As(err, &loadErr)` with `*errors.LoadAPIKeyError` (which also worked before).
+- **Kind:** error text only
+
+### Google and Vertex transport failures read Cannot connect to API {#google-vertex-connect-errors}
+
+- **What changed:** Google batch upload / download, the Files processing poll and Vertex transcription returned a raw `*url.Error`; Vertex Cloud TTS and embedding added `failed to synthesize speech: ` / `vertex embedding request failed: `. v0.6 returns the retryable TS `Cannot connect to API: ...` error. The Files resumable upload start and upload, and the realtime client secret, still return the transport error itself (TS calls `fetch` directly there); the realtime error no longer includes the `?key=` URL (review rounds 91, 93).
+- **Am I affected?** Matching those texts or type-asserting `*url.Error`.
+- **What to do:** Use `errors.As` for `*url.Error` (still wrapped) or check `IsRetryable()`.
+- **Kind:** error text only
+
+### Gateway batch status omits inconsistent request counts {#gateway-batch-request-counts}
+
+- **What changed:** `BatchV4Status.RequestCounts` was set from any counts. v0.6 sets it only when all four counts are non-negative integers and pending + completed + failed == total (TS normalizeBatchRequestCounts); succeeded results decode as V4 generate results with their response metadata (review round 91).
+- **Am I affected?** `RequestCounts` from gateway `DoGetBatchStatus` / `DoStartBatch` / `DoCancelBatch`.
+- **What to do:** Handle a nil `RequestCounts`.
+- **Kind:** silent behavior change
+
+### Gateway invalid success bodies give the TS error text {#gateway-success-schema-errors}
+
+- **What changed:** A Gateway metadata, spend-report or client-secret success body that failed the schema gave `Invalid error response format: Gateway request failed: <Go decode text>` with status 500. v0.6 gives `Invalid error response format: Gateway request failed` with the real HTTP status and an "Invalid JSON response" cause; spend rows with a null optional field fail, as TS (review round 91).
+- **Am I affected?** Matching those error texts.
+- **What to do:** No action unless you match the text.
+- **Kind:** error text only
+
+### Gemini sends args: null for a JSON null tool input {#gemini-null-tool-args}
+
+- **What changed:** An assistant tool call whose input is `null` (or the string `"null"`) was sent with `functionCall.args: {}`. v0.6 sends `null`, as TS parseToolCallInput; a call with no input still sends `{}` (review round 91).
+- **Am I affected?** Replaying assistant tool calls with null input to Google or Vertex Gemini.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Vertex xAI provider headers win and compatible options are validated {#vertex-xai-headers-validation}
+
+- **What changed:** A Vertex xAI call header beat a `Config.Headers` value of the same name, and invalid `openaiCompatible` / `openai-compatible` / `googleVertex` options were not checked. v0.6 lets the provider header win (TS node customFetch) and fails invalid options (for example `user: 123`) with `invalid ... provider options` before any request (review round 91).
+- **Am I affected?** The same header set on provider and call, or invalid compatible options, with `googlevertex/xai`.
+- **What to do:** Set per-call values only in the call, and fix the option types.
+- **Kind:** wire/protocol change
+
+### Gemini streams File Search and RAG document sources {#gemini-stream-document-sources}
+
+- **What changed:** `DoStream` / `StreamText` emitted only URL sources. v0.6 also streams document sources (File Search `fileSearchStore`, `gs://` RAG), each once per stream (TS 540509c068), and `providerMetadata.google.serviceTier` falls back to the `x-gemini-service-tier` header (TS 45337f0e8d) (review round 91).
+- **Am I affected?** Counting or filtering stream source parts from Google / Vertex.
+- **What to do:** No action unless you assume every streamed source is a URL.
+- **Kind:** silent behavior change
+
+### Media download errors keep the server reason phrase {#download-status-reason-phrase}
+
+- **What changed:** A failed provider media download (`StatusCodeDownloadError`) used `http.StatusText` as the `ProviderError` message. v0.6 uses the server's reason phrase, as TS response.statusText (review round 91).
+- **Am I affected?** Matching media download error messages.
+- **What to do:** No action unless you match the text.
+- **Kind:** error text only
+
+### Provider option number keys, integers and URLs follow JS and zod {#option-schema-js-coercion}
+
+- **What changed:** Option checks accepted number keys JS `Number()` rejects (`1_000`, `-0x10`), unsafe integers (`1e20`) and rejected URLs `z.url()` accepts (`file:///tmp/x`, a leading space). v0.6 follows JS and zod 4: OpenAI `logitBias` keys, integer options and BFL / Deepgram URL options (review round 91).
+- **Am I affected?** Those exotic option values.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Rev.ai job errors, headers and config order follow TS {#revai-r91-details}
+
+- **What changed:** Rev.ai job submission and job failures had no error code, repeated response headers kept one value without byte decoding, and the `config` form field had sorted keys. v0.6 sets `ErrorCode` `TranscriptionJobSubmissionFailed` / `TranscriptionJobFailed`, joins and decodes headers (TS extractResponseHeaders) and sends `config` in TS key order (review round 91).
+- **Am I affected?** Rev.ai error handling or wire comparisons.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Bedrock reads AWS_BEARER_TOKEN_BEDROCK when the provider is created {#aws-api-key-env-at-creation}
+
+- **What changed:** Bedrock read `AWS_BEARER_TOKEN_BEDROCK` on every request. v0.6 reads it once, when the provider is created, and then picks bearer or SigV4 authentication, as TS createAmazonBedrock (`loadOptionalSetting`); Bedrock Anthropic and Bedrock Mantle do the same, and `anthropicaws` reads `ANTHROPIC_AWS_API_KEY` at creation as v0.5.2 did. SigV4 credentials are still loaded per request (review round 92).
+- **Am I affected?** Setting or rotating `AWS_BEARER_TOKEN_BEDROCK` after creating a `bedrock`, `bedrock/anthropic` or `bedrock/mantle` provider.
+- **What to do:** Create the provider after setting the variable, or pass the key in `Config.APIKey` (or the provider's key or token function) to resolve it yourself.
+- **Kind:** silent behavior change
+
+### Provider timestamps are parsed like JS Date {#js-date-timestamps}
+
+- **What changed:** Provider response timestamps were parsed with `time.Parse` (RFC 3339 or RFC 1123), which kept sub-millisecond digits and dropped forms TS `new Date(str)` accepts (a date-only string, a zone-less time, RFC 850). v0.6 parses them like `Date.parse` with millisecond precision: Google Interactions `created` (generate and stream), the Google realtime token `expireTime`, the Gateway response-metadata, batch result and transcription stream timestamps, the speech stream envelope timestamp, Anthropic Files `created_at` / `expires_at`, the xAI batch expiry check and the Bedrock `date` header (review round 92). `harnessutil.ParseJSDate` is unchanged. Perplexity response timestamps keep whole milliseconds of a fractional `created_at` (TS `new Date(created_at * 1000)`; review round 93).
+- **Am I affected?** Code that compares `ResponseMetadata.Timestamp` (or these fields) with sub-millisecond precision.
+- **What to do:** No action unless you rely on sub-millisecond timestamps.
+- **Kind:** silent behavior change
+
+### BFL and Perplexity URL values follow zod z.url() {#zod-url-values}
+
+- **What changed:** BFL sent `webhookUrl` as given, polled `polling_url` as given, and the z.url() checks (BFL submit and poll, Perplexity citations) rejected a URL with surrounding whitespace. v0.6 follows zod 4 `z.url()`: the value is checked JS-trimmed with the WHATWG URL parser, and BFL sends `webhook_url` and polls `polling_url` as the zod output (trimmed, tab / LF / CR removed); `providerutils.ZodURLValue` is that output (review round 92).
+- **Am I affected?** BFL `webhookUrl` values with surrounding whitespace or line breaks; servers that answer with such URLs.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Gateway forwards provider options as given {#gateway-provider-options-as-given}
+
+- **What changed:** With `providerOptions.gateway.serviceTier` set, v0.5 removed `serviceTier` / `service_tier` from every other provider's options before sending, and it left out an empty `providerOptions` map (language and decision models). v0.6 forwards the options as given, as TS getArgs does: the Gateway applies `gateway.serviceTier` over a provider's own tier server-side, and an empty map is sent as `{}` (review round 93).
+- **Am I affected?** `providerOptions["gateway"]["serviceTier"]` combined with `providerOptions["openai"]["serviceTier"]` (or another provider's tier), or `ProviderOptions: map[string]interface{}{}` on gateway models.
+- **What to do:** No action unless you inspect the request body. The served tier is unchanged.
+- **Kind:** wire/protocol change
+
+### Gateway decision answers and warnings keep only their own fields {#gateway-response-schema-keys}
+
+- **What changed:** Gateway decision answers and the warnings of Gateway models kept every key of the wire object. v0.6 keeps only the fields of the answer's or warning's own type, as the TS discriminated-union schemas do: unsupported / compatibility warnings keep `feature` and `details`, deprecated warnings `setting` and `message`, other warnings `message`. A decision response `model: ""` is kept (TS `??`), and a non-object `providerOptions.gateway` on a decision call fails with "invalid gateway provider options" (review round 94).
+- **Am I affected?** Code that reads Gateway decision answers or `Warnings` of Gateway models for keys of another answer or warning type, or that passes a non-object `providerOptions["gateway"]` to a Gateway decision model.
+- **What to do:** No action unless you read those keys.
+- **Kind:** silent behavior change
+
+### Google and Vertex error texts for malformed responses follow TS {#provg-r94-error-texts}
+
+- **What changed:** A Google Files upload response without a `file` object returned an empty result; v0.6 fails with the V8 TypeError text TS throws reading `uploadResult.file.state`. The Google and Vertex video "No videos in response" error text is now TS `JSON.stringify` of the zod-parsed operation (unknown keys dropped, schema key order, present nulls and empty strings kept). A Google Interactions file URI that does not parse fails with "Invalid URL", and a parsed one is reported in its WHATWG form (`new URL(uri)`) (review round 94).
+- **Am I affected?** Code that matches these error texts or reads Interactions file URLs byte for byte.
+- **What to do:** No action unless you match them.
+- **Kind:** error text only
+
+### Google Interactions sends empty string options {#google-interactions-empty-options}
+
+- **What changed:** A present empty `systemInstruction` or `previousInteractionId` Interactions option was left out of the request. v0.6 sends it (TS `?? undefined` keeps `""`), and it drives the conflict warning and compaction. An empty `mediaResolution`, `serviceTier`, `thinkingLevel` or `thinkingSummaries` option now fails like `z.enum` (review round 94).
+- **Am I affected?** `providerOptions["google"]` with `systemInstruction: ""`, `previousInteractionId: ""` or an empty enum option on an Interactions model.
+- **What to do:** Leave out options you do not want sent.
+- **Kind:** wire/protocol change
+
+### Realtime and live WebSocket URLs follow the WHATWG URL parser {#websocket-urls-whatwg}
+
+- **What changed:** The WebSocket URLs of the OpenAI, Azure and xAI realtime transcription streams, OpenAI speech translation, ElevenLabs speech and transcription streams, Cartesia, Deepgram and Mistral streaming transcription, the Google realtime, live transcription and speech translation sockets, the Gateway realtime, speech and transcription sockets and Vertex Gemini live transcription were built with `net/url` and a scheme swap. v0.6 builds them like TS `toWebSocketUrl` / `new URL`: the host is lower-cased, a default port is left out, dot segments are resolved, the query uses the WHATWG special-query encoding (`'` is `%27`), and a base URL that does not parse fails with "Invalid URL" before any connection (review round 94).
+- **Am I affected?** Only with a custom `BaseURL` that has upper-case host letters, an explicit default port, dot segments or characters the WHATWG parser encodes, or that does not parse.
+- **What to do:** No action unless your proxy matches the URL byte for byte.
+- **Kind:** wire/protocol change
+
+### Open Responses maps the finish reason like TS {#openresponses-finish-reason-ts}
+
+- **What changed:** The Open Responses language model (`pkg/providers/openresponses`) mapped the finish reason with the v0.5 helper. v0.6 maps it like TS `mapOpenResponsesFinishReason`, in generate and stream: `max_output_tokens` is `length` and `content_filter` is `content-filter` even when the response has tool calls (v0.5 said `tool-calls`), any other reported reason (including `""`, `max_tokens`, `stop` and `error`) is `other`, or `tool-calls` when there are tool calls, and only a missing reason is `stop` (review round 95).
+- **Am I affected?** Code that reads `FinishReason` from an Open Responses model, mainly for a response with tool calls cut off by the token limit or the content filter.
+- **What to do:** Treat `length` and `content-filter` as possible finish reasons when there are tool calls. The exported `openresponses.MapOpenResponsesFinishReason` keeps the v0.5 mapping.
+- **Kind:** silent behavior change
+
+### OpenAI, xAI and Open Responses keep present empty strings {#provb-empty-string-values}
+
+- **What changed:** Several present `""` values were treated as absent. v0.6 keeps them, as TS `??` / `!= null` does: the OpenAI Responses `conversation`, `previousResponseId`, `user`, `instructions`, `promptCacheKey` and `safetyIdentifier` options are sent as `""`; an Open Responses system message of `""` sends `instructions: ""`; an empty incomplete reason, reasoning `encrypted_content`, `call_id`, `approval_request_id`, item `id` and tool `namespace` are kept in results and provider metadata; an xAI `mcp_call` name `""` and an empty `x-trace-id` header are kept (review round 95).
+- **Am I affected?** Code that sets those options to `""`, or reads the listed fields expecting a fallback for `""`.
+- **What to do:** Leave out options you do not want sent.
+- **Kind:** wire/protocol change
+
+### OpenAI, xAI and DeepSeek validate more responses and options {#provb-r95-validation}
+
+- **What changed:** v0.6 applies more of the TS schemas (review round 95). A DeepSeek Responses generate body is validated against the TS response schema (a usage count that is not a number, or an output element that is not `{type: string}`, is "Invalid JSON response" instead of zero usage or a skipped item). An OpenAI batch result body is validated against the Responses schema (a bad body gives the item an `invalid_response` error). xAI video options reject a present `null` for `mode`, `videoUrl`, `referenceVoiceIds`, `keyframes`, `storageOptions` and `user`, and `storageOptions` takes `publicUrl` as a boolean or an object with an integer `expiresAfter`. An xAI video `202` status body gives `pending`. The Files APIs keep a fractional `bytes` in `providerMetadata.bytes`. An OpenAI stream error `code` that is neither a string nor a number is dropped.
+- **Am I affected?** Code that sends `null` xAI video options, or relies on the lenient handling of malformed DeepSeek or OpenAI batch bodies.
+- **What to do:** Leave out options you do not set.
+- **Kind:** silent behavior change
+
+### Google Interactions built-in tool calls carry no provider metadata {#interactions-builtin-tool-call-metadata}
+
+- **What changed:** Built-in tool calls (Google Search, code execution, URL context and the other server-side tools) of a Google Interactions model carried `providerMetadata.google.interactionId`. v0.6 gives them no provider metadata, in generate and in the synthesized stream, as TS does (review round 95).
+- **Am I affected?** Code that reads `ProviderMetadata["google"]["interactionId"]` from an Interactions built-in tool call.
+- **What to do:** Read the interaction ID from the response's provider metadata instead.
+- **Kind:** silent behavior change
+
+### Google Interactions options follow the TS option schema {#google-interactions-option-schema}
+
+- **What changed:** v0.6 checks the Interactions options like TS googleInteractionsLanguageModelOptions (review round 95): the `imageConfig` and deep-research `agentConfig` enums reject `""` and non-strings, `agentConfig` is the dynamic (loose, extra fields allowed) or deep-research union (an empty `type` fails), `responseModalities` items must be strings and environment allowlist `transform` entries must be records of strings. An interaction status or error code of `""` in the stream is a value, not absent, and a background stream is cancelled on the server only when the caller aborts it.
+- **Am I affected?** `providerOptions["google"]` on Interactions models with empty or mistyped values in those options.
+- **What to do:** Leave out options you do not set, or use the documented values.
+- **Kind:** silent behavior change
+
+### Streams that fail to open their WebSocket report the TS socket error {#websocket-open-failure-ts-text}
+
+- **What changed:** When the WebSocket of a streaming model failed to open (a refused handshake such as a 401, an unreachable host), the stream failed with the raw `websocket.Dial` error. v0.6 fails with the provider's TS socket error text, as TS connectToWebSocket's `onerror` does: "ElevenLabs speech stream error.", "ElevenLabs realtime transcription error.", "OpenAI realtime transcription error", "OpenAI realtime translation error", "Azure MAI transcription WebSocket error", "xAI streaming transcription error.", "Cartesia streaming transcription error", "Google Live transcription error", "Google Live translation error", "Vertex Live transcription error.", and the Gateway "Connection error on AI Gateway ... stream" through its error mapping. The dial error stays reachable through `errors.Unwrap` where the provider wraps it, and a stream cancelled before or during the handshake fails with the cancel cause (review round 95).
+- **Am I affected?** Code that matches the dial error text of these streams.
+- **What to do:** Match the TS text, or use `errors.As` on the dial error where it is wrapped.
+- **Kind:** error text only
+
+### The Gateway speech stream fails on audio it cannot decode {#gateway-speech-undecodable-audio}
+
+- **What changed:** An audio part whose base64 the Gateway speech stream could not decode was skipped, and the stream then ended with "closed before a finish part". v0.6 fails the stream at that part with `*speechstream.InvalidCharacterError` (`Invalid character`, or `The string to be decoded is not correctly encoded.`, as Node's `atob`), after the earlier parts; the error is not wrapped as a Gateway error, as TS streamSpeech does (review round 95).
+- **Am I affected?** Code that streams Gateway speech and matches the "closed before a finish part" error.
+- **What to do:** Use `errors.As(err, &invalid)` with `var invalid *speechstream.InvalidCharacterError`.
+- **Kind:** silent behavior change
+
+### Anthropic Skills uploads reject stream file data {#anthropic-skills-stream-upload}
+
+- **What changed:** `SkillsAPI.UploadSkill` with a file of stream data (`FileDataTypeStream`) returned a plain error and left the stream open. v0.6 cancels the stream and returns `*providererrors.UnsupportedFunctionalityError` for "streaming file upload", as TS uploadSkill (convertInlineFileDataToUint8Array) does (review round 95).
+- **Am I affected?** Code that uploads skills with stream file data and matches the old error.
+- **What to do:** Pass the file bytes, and use `errors.As` with `*providererrors.UnsupportedFunctionalityError`.
+- **Kind:** error text only
+
+### Vertex errors follow the Vertex error schema {#vertex-error-schema}
+
+- **What changed:** Vertex transcription (Chirp and Gemini), Cloud TTS, embedding and video read the error body with the Google schema: `details` had to be an array and was kept in `ProviderError.Data`. v0.6 uses TS googleVertexErrorDataSchema: `Data` holds code, message and status only, and `error.message` is used whatever `details` holds (review round 93).
+- **Am I affected?** `ProviderError.Data` of those models.
+- **What to do:** Read details from `ResponseBody`.
+- **Kind:** error text only
+
+### Deepgram transcription without a channel or alternative fails {#deepgram-empty-channels-error}
+
+- **What changed:** A Deepgram transcription response whose `results` holds no channel (`channels: []`), or whose first channel holds no alternative, returned empty text and segments. v0.6 fails the call with the TypeError text TS throws reading `channels[0].alternatives[0].words` (`Cannot read properties of undefined (reading 'alternatives')` or `(reading 'words')`). A null or absent `results` still gives empty text (review round 93).
+- **Am I affected?** `deepgram` transcription callers that expect a result for audio Deepgram returns no channel for.
+- **What to do:** Handle the error.
+- **Kind:** silent behavior change
+
+### stream-start comes before a failed setup message {#stream-start-before-setup-failure}
+
+- **What changed:** When the first message a streaming model sends after its WebSocket opens failed (the ElevenLabs speech init message, the OpenAI realtime transcription and speech-translation session update, the Google and Vertex live transcription setup and the Google speech-translation setup), the stream ended with the error and no `stream-start` part. v0.6 emits `stream-start` (with the warnings) first and then the error, as TS `onOpen` enqueues `stream-start` before it sends (review round 96).
+- **Am I affected?** Code that treats the first part of these streams as either `stream-start` or the failure.
+- **What to do:** Expect `stream-start` before the error.
+- **Kind:** silent behavior change
+
+### OpenAI and xAI round 96 details {#provb-r96-details}
+
+- **What changed:** OpenAI Responses `reasoningEffort` and `reasoningSummary` set to `""` are sent (TS `z.string()` and `!= null`: the summary defaults to `detailed`, and non-reasoning models warn). Fractional `maxToolCalls` and `logprobs` (Responses), `maxCompletionTokens` and `logprobs` (chat) and Alibaba `thinkingBudget` are sent as given instead of truncated (TS `z.number()`). OpenAI Files `expiresAfter` of ±Infinity is rejected. A done Responses `function_call` item (OpenAI and xAI) uses its own `call_id`, `name`, `arguments` and `id`, also when they are `""`; an OpenAI Responses stream keeps a present `""` response id and added item id. xAI Responses `incomplete_details` must be an object with a string `reason` (TS schema). The Open Responses stream and the raw chunk of every OpenAI-compatible stream treat a frame with a `__proto__` key as a JSONParseError part with a nil raw value (review round 96).
+- **Am I affected?** Code that sets those options to `""` or to fractions, or reads tool-call ids from OpenAI or xAI Responses streams whose done item differs from the added item.
+- **What to do:** Leave out options you do not set, and pass whole numbers where you want them.
+- **Kind:** wire/protocol change
+
+### Media provider round 96 details {#provc-r96-details}
+
+- **What changed:** Deepgram and AssemblyAI transcription upload `AudioBase64` as given when `Audio` is empty (TS `postToApi({content: audio})` sends the base64 string); v0.5 uploaded an empty body. The Deepgram live transcription handshake trims HTTP whitespace around the `Authorization` header, like `new Headers().get()`. Deepgram transcription ignores the undeclared `confidence`, `transaction_key` and `request_id` response fields, so a value of another type there no longer fails the call. Cartesia realtime server events are read from the parsed object: a field of another JSON type keeps the event's type (string fields take the JS string of a scalar) instead of turning it into a `custom` event. Cartesia `DoCreateClientSecret` reports a non-JSON success body with the JSON parse error and an error body as UTF-8 text. The TypeSafe score `legend` is checked like the TS schema. A non-finite error `code` / `status` (Gladia, Rev.ai, Hume, KlingAI, Fish Audio, Baseten, AssemblyAI) does not match the error schema, so the message is the status text (review round 96).
+- **Am I affected?** Direct provider calls that set only `AudioBase64`, and code that matches the listed error texts or Cartesia realtime event types.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Raw-fetch requests carry no runtime user-agent tag {#raw-fetch-no-runtime-user-agent}
+
+- **What changed:** TS calls the fetch function itself (no `postJsonToApi` / `getFromApi`) for the Cartesia, OpenAI and xAI realtime client secrets, the AssemblyAI transcript poll, the Topaz image and video cancel requests and Prodia URL image parts. v0.5 sent them through the SDK HTTP client, which appended the runtime user-agent tag (`go/<version>`) and, on the AssemblyAI GET, `Content-Type: application/json`, and turned a transport failure into the retryable "Cannot connect to API" `APICallError` (the AssemblyAI poll was then retried with the upload). v0.6 sends the config and call headers only (the provider's `ai-sdk-<provider>/<version>` tag stays) and returns a transport failure as is. Prodia sends no SDK user agent for a URL image part and uses the body whatever the status, as TS `arrayBuffer()`; the SSRF-validated download path stays (review round 97, medium).
+- **Am I affected?** Proxies or servers that match the runtime `User-Agent` tag or the `Content-Type` of these requests, and code that matches "Cannot connect to API" or checks `IsRetryable()` on errors from `DoCreateClientSecret` or the AssemblyAI poll.
+- **What to do:** No action unless you match those headers or errors. A connect failure is the `net/http` error: use `errors.As(err, &urlErr)` for `var urlErr *url.Error`.
+- **Kind:** wire/protocol change
+
+### Anthropic and Bedrock round 97 details {#prova-r97-details}
+
+- **What changed:** Anthropic `fallback` provider metadata `from` / `to` hold only `model` (the TS zod output) and keep a ±Inf (written as `null`); a `direct` caller carries no `toolId`; `DoGetBatchResults` with `results_url: ""` fails with the download URL error (`Invalid URL: `) instead of `InvalidResponseDataError`; `Usage.Raw` keeps fractional counts; a tool output with a `__proto__` key validates (TS validates the value, not JSON text). Bedrock rerank writes a non-finite number in a JSON document as `null` instead of failing the call (review round 97).
+- **Am I affected?** Code that reads those metadata keys or matches those errors.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI, Azure, xAI and OpenAI-compatible round 97 details {#provb-r97-details}
+
+- **What changed:** `Usage.Raw` keeps fractional token counts (Alibaba, OpenAI chat and completions, xAI batch, OpenAI-compatible streams), and OpenAI completions `Usage.Raw` keeps the compatible providers' extra keys. Azure MAI images keep fractional token counts in the metadata, reject a `null` `api`, `autoAspectRatio` or `webGrounding` option, and name an `IMAGE/JPEG` edit file `.jpg`; Azure MAI streaming transcription reports a missing API key before a bad URL. A JSON `null` realtime or streaming transcription message fails the stream or session with TS's TypeError text (OpenAI, xAI, Azure MAI, and OpenAI / xAI `ParseServerEvent`). DeepSeek keeps `null` logprobs members and cache token counts and a present `""` `system_fingerprint`. A DeepSeek Responses, Hugging Face or Open Responses frame without its `response` / `item` / `error` member fails with TS's TypeError instead of being skipped. A Fireworks error `code` of `1e400` gives the status text; Moonshot cache-write headers beyond int64 are kept; an OpenAI Live event with an Infinity time is `invalid_server_event`. OpenAI Responses read `approvalRequestId: ""`, report a custom tool call under the tool-name mapping's name, keep the `apply_patch` call id from `output_item.added`, and keep one ongoing tool call per output index whatever its type. Open Responses extension parts keep provider metadata, `isError`, `providerExecuted`, `title`, `input` and `dynamic`; an absent `input_tokens` / `output_tokens` leaves that total unset; a `url_citation` index of NaN / ±Inf maps to the nearest int on every platform (review round 97).
+- **Am I affected?** Code that reads `Usage.Raw`, OpenAI Responses tool call names and ids, or these providers' edge values.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Media provider round 97 details {#provc-r97-details}
+
+- **What changed:** TypeSafe AI decision usage counts past the int range no longer fail the call (clamped like a fraction is truncated). fal image results keep `image` unparsed next to `images` (the TS loose union). ByteDance image usage and KlingAI `code`, `created_at` and `updated_at` accept fractional numbers. A Cartesia realtime JSON `null` server message fails the session with TS's TypeError (review round 97).
+- **Am I affected?** Code that reads those fields or Cartesia realtime events.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Google, Gateway, Mistral, Groq and Cohere round 97 details {#provg-r97-details}
+
+- **What changed:** Gateway `model_not_found` / `forbidden` error `param` keys and Mistral conversation replay `arguments` match exactly (zod), so `"ModelId"` no longer fills `modelId`. A Gemini non-streaming tool call with string `args` gets `JSON.stringify(args)` (a quoted JSON string) as its input, as TS; a non-object `toolResponse.response` is kept as the result instead of `{}`; an in-stream error keeps `1e400` in its details. A Google Interactions string tool input with `1e400` parses (Infinity). Google and Vertex live transcription and Google speech translation fail on a JSON `null` message, and Google and Gateway realtime fail the session on a `null` server message, with TS's TypeError. `Usage.Raw` keeps fractional counts (Google Interactions, Groq), and Gateway V4 usage with fractional counts keeps `inputTokens` / `outputTokens` (review round 97).
+- **Am I affected?** Code that relied on case-insensitive keys, Gemini string `args`, or these providers' edge values.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Provider API requests on a raw client carry the runtime user-agent tag {#runtime-user-agent-api-calls}
+
+- **What changed:** TS `postToApi`, `postJsonToApi`, `postFormDataToApi` and `getFromApi` append `getRuntimeEnvironmentUserAgent()` to the user agent (`go/<version>` in Go). v0.5 sent these requests on a raw `net/http` client with the provider tag only (the Google batch upload went out with Go's default `Go-http-client/1.1`): every Amazon Bedrock call (Converse, Converse stream, embeddings, images, rerank), Anthropic batch result downloads (the off-origin results hop carries only the user agent, as TS), the Google Files upload poll, the Google batch resumable init, upload and results download, Vertex Chirp transcription, the AI Gateway realtime client secret, Azure Speech speech and transcription, Azure MAI images, and the Black Forest Labs image poll and image download. Bedrock requests no longer send `Accept: application/json` (TS sets none; see the known difference "Accept header") (review round 98, medium).
+- **Am I affected?** Proxies, gateways or servers that match the `User-Agent` or `Accept` header of these requests.
+- **What to do:** No action unless you match those headers.
+- **Kind:** wire/protocol change
+
+### A header name that differs only in case replaces the SDK header {#header-name-case-override}
+
+- **What changed:** A `Config.Headers` or per-call `Headers` entry whose name differs only in case from a header the SDK sets (for example `Anthropic-Version`, `Content-Type` or `Prefer`) now replaces it, as TS `combineHeaders` followed by the lower-casing in `postToApi` / `getFromApi` (the later spelling wins). v0.5 kept both keys and sent one of them at random, or the SDK's value after the user-agent merge: `anthropic.Config{Headers: map[string]string{"Anthropic-Version": "2099-01-01"}}` sent `2023-06-01`. Two keys of one map that differ only in case resolve in sorted key order (review round 98, medium).
+- **Am I affected?** `Headers` maps whose keys use a different case from the provider's own header names, or that hold the same name twice in different cases.
+- **What to do:** No action unless you relied on the SDK value winning over your header; remove the override in that case.
+- **Kind:** wire/protocol change
+
+### Provider errors fall back to the server reason phrase {#failed-response-reason-phrase}
+
+- **What changed:** For a failed response whose body does not match the provider's error schema, `ProviderError.Message` (and the fallback message of each provider's error type) is the status line's reason phrase, TS `response.statusText`: `Custom Phrase` for `HTTP/1.1 418 Custom Phrase`, and `""` for a status line without one. v0.5 used Go's standard text for the code (`http.StatusText`). Servers that send the standard phrase, and HTTP/2 responses (Go supplies the standard text), give the same message as before. Every provider (review round 98).
+- **Am I affected?** Code that matches `ProviderError.Message` against the standard status text for servers that send a custom reason phrase.
+- **What to do:** Match `ProviderError.StatusCode` instead of the message text.
+- **Kind:** error text only
+
+### Realtime and streaming client frames keep the TS key order {#client-frame-key-order}
+
+- **What changed:** Client frames and bodies that TS builds as object literals are written in the TS key order instead of Go's sorted map order: OpenAI transcription and speech translation `input_audio_buffer.append` and `session.update`, OpenAI GA and Live realtime client events and the client-secret body, xAI realtime client events, Azure MAI transcription append and `session.update`, the Google realtime setup frame and auth token body, Google live transcription and speech translation setup, Vertex live transcription setup, the AI Gateway realtime client-secret mint body and transcription `start` frame, the Mistral audio append, the Perplexity decision request, and ElevenLabs transcription audio and commit frames and speech stream frames (review round 98).
+- **Am I affected?** Servers, proxies or tests that compare the bytes of these frames.
+- **What to do:** No action unless you compare frame bytes; compare the decoded JSON instead.
+- **Kind:** wire/protocol change
+
+### Anthropic, Bedrock and ElevenLabs round 98 details {#prova-r98-details}
+
+- **What changed:** The Bedrock event stream treats an empty `:event-type` or `:exception-type` header as present (a payload key or an error type), as TS `??` / `== null`; new `eventstream.Event.HasEventType` / `HasExceptionType` and `bedrock/anthropic.EventStreamEvent.HasEventType` / `HasExceptionType` report presence. Anthropic: safeguard `tool_uses` issues name every invalid entry in key order; a `tool_search_tool_result` takes its name only from a tool-search call; streamed `web_fetch_tool_result` and `web_search_tool_result` are named `web_fetch` / `web_search` (through the custom tool names); a streamed `mcp_tool_use` with a `null`, array or scalar input keeps its `JSON.stringify` text instead of `{}`; the spliced-stream check tells a `null` message id from an absent one; a root-level `container` in `message_delta` is ignored (only `delta.container`); a tool call named `json` is suppressed while the JSON response tool is in use. Anthropic prompts: an invalid tool output with a `__proto__` key reports the zod issues; a `text/plain` document checks its provider options before decoding the data; a provider tool error value that is the string `"null"` fails with TS's TypeError; a caller `toolId` is a truthiness check. ElevenLabs realtime transcription and speech URL numbers use JS number text (`1e-7`, `1e+21`) (review round 98).
+- **Am I affected?** Code that reads Bedrock event-stream frames, Anthropic server tool names or safeguard errors, or ElevenLabs URL parameters with very small or large numbers.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Anthropic, Bedrock and ElevenLabs round 99 details {#prova-r99-details}
+
+- **What changed:** Bedrock adaptive thinking keeps a non-string `output_config.effort` (TS tests only `== null`). Anthropic streams truncate a fractional `content_block_delta` index, and an error event with a fractional `statusCode` is kept. A tool-reference part without a `toolName` leaves `tool_name` out instead of sending `null`. Replayed Anthropic metadata holding `1e400` is kept (Infinity). ElevenLabs realtime transcription fails the stream with TS's TypeError where TS `trim` / `filter` throw: a committed transcript text that is not a string, a timestamped `words` value that is not an array, or a `null` word (review round 99).
+- **Am I affected?** Code that reads these providers' edge values.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI, Azure, xAI and OpenAI-compatible round 98 details {#provb-r98-details}
+
+- **What changed:** A Fireworks `{"error": null}` body gives the status text. DeepSeek, Moonshot, OpenAI chat and OpenAI completions treat a stream frame with valid `choices` plus an `error` key as data (the strict zod member strips the key) instead of an error part. Hugging Face streams read a frame that fails the typed decode (a fractional usage count, a non-object response) through the loose fallback instead of finishing as interrupted, and `Usage.Raw` keeps the wire numbers in generate and stream. OpenAI realtime `GetServerConnection` validates the base URL before the intent. Wire numbers past the platform `int` stay float64 or are clamped on 32-bit targets (OpenAI Responses, Azure MAI, OpenAI Live times, Open Responses). Open Responses generate results keep an extension tool call's `dynamic` and `title`. OpenAI Responses and xAI Responses tool args and tool-call inputs with a `__proto__` key validate, as TS `validateTypes` on the value (review round 98).
+- **Am I affected?** Code that reads these providers' edge values, error parts of frames that also carry `choices`, or Hugging Face usage.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### OpenAI, Azure, xAI and OpenAI-compatible round 99 details {#provb-r99-details}
+
+- **What changed:** A Hugging Face stream error with a numeric code uses JS number text for the raw finish reason (`1000000`, not `1e+06`). OpenAI realtime `session.start` input items keep the zod key order. An error-schema `code` of `1e400` no longer matches (z.number() rejects Infinity), so OpenAI batch, Z.ai, Azure MAI image and xAI errors fall back to the status text. Wire counts past the platform `int` are clamped (OpenAI decision usage, Azure MAI token sums, OpenAI Responses usage, Open Responses citation indices) and xAI video progress stays a float64 beyond it (new helpers `providerutils.WireInt` / `WireInt64`). Provider metadata holding `1e400` is kept in DeepSeek, OpenAI Responses, xAI Responses and Open Responses replays. Open Responses `MessageItem` and OpenAI Responses `FunctionToolDef` marshal NaN / ±Inf as `null`. OpenAI web search output passes the action through as TS: a url source always carries `url`, an api source always carries `name`, and `open_page` / `find_in_page` keep a `null` value (review round 99).
+- **Am I affected?** Code that reads these providers' edge values or web search sources.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Media provider round 98 details {#provc-r98-details}
+
+- **What changed:** The Deepgram, fal, Luma, Replicate and Black Forest Labs provider response validators read `1e999` as Infinity (under a key zod strips it no longer fails the call), and Black Forest Labs reports a `__proto__` body as the JSONParseError before the schema. A fal image result whose `image` matched rejects a passthrough `images` that is not a valid list; an empty fal image URL fails with `Invalid URL: `. Tencent Cloud TC3 signs the WHATWG host (lower case, default port dropped; an invalid base URL fails first), and its error data keeps only `Code` and `Message`. Replicate images download every output entry (an empty URL fails validation) and an empty output array gives no images. The AssemblyAI upload uses a `Content-Type` set in `Config.Headers`. Failed polls and downloads of fal, Gladia, Rev.ai, Replicate, KlingAI, ByteDance and Black Forest Labs use the server reason phrase (review round 98).
+- **Am I affected?** Code that reads these providers' results or errors for the edge values above, or sets `Content-Type` in AssemblyAI `Config.Headers`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Media provider round 99 details {#provc-r99-details}
+
+- **What changed:** fal error data rejects a non-finite `code`; a fal transcription `Failed to process error response` has no `ResponseBody` or data; an empty fal speech `audio.url` is a `DownloadError`. The Replicate cancel request sends `Content-Type: text/plain;charset=UTF-8` (fetch with a string body). The Tencent Cloud API drops caller headers named `constructor` / `__proto__`, as TS `name.toLowerCase() in protocolHeaders` (review round 99).
+- **Am I affected?** Code that reads these providers' errors or matches the Replicate cancel request headers.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Google and Groq round 98 details {#provg-r98-details}
+
+- **What changed:** Google prompt conversion validates `videoMetadata` provider options and code-execution tool inputs and outputs that hold `__proto__` / `constructor.prototype` keys (zod strips them, as TS `schema.parse` on the caller's object) instead of failing with the forbidden-prototype error. A Groq stream frame with an `error` key that also matches the data member is data, not an error part (review round 98).
+- **Am I affected?** Prompts whose Google file options or code-execution values hold those keys; Groq frames that carry `choices` and `error`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Status polls and downloads carry the TS user agent {#poll-download-user-agent}
+
+- **What changed:** Requests that port TS `getFromApi` (provider status polls and generated image and audio downloads) sent the `ai` package's `download()` tag `ai-sdk/<version>` after the provider tag. v0.6 sends the SDK client shape `ai-sdk-<provider>/<version> go/<version>` (only `go/<version>` to a host that does not get credentials): fal, Luma, Replicate, KlingAI, ByteDance, Gladia, Rev.ai, Black Forest Labs video polls, HeyGen status polls, MiniMax, Topaz, xAI and Fireworks image downloads and OpenAI-compatible URL images. URL file inputs that TS fetches with `downloadBlob` send no SDK tag: Prodia video inputs, Azure MAI image inputs, DeepInfra image inputs, OpenAI image inputs and Google / Vertex tool-result file downloads. The Gladia result poll on another origin no longer sends the provider tag (review round 99, medium).
+- **Am I affected?** Proxies or servers that match the `User-Agent` of these requests.
+- **What to do:** No action unless you match that header.
+- **Kind:** wire/protocol change
+
+### Per-call headers win over provider headers of any spelling on more request paths {#header-precedence-r99}
+
+- **What changed:** Round 98's `#header-name-case-override` rule now holds on the remaining request paths: a later header (per-call over provider, provider over SDK default) replaces an earlier one whose name differs only in case, as TS `combineHeaders` followed by lower-casing. Fixed paths: Amazon Bedrock Converse, Converse stream, embeddings, images and rerank; Anthropic batch result downloads and a caller `Accept` on Anthropic streams; the Vertex Live transcription handshake (medium); AI Gateway custom headers against the protocol-version and team headers, the realtime client secret (a caller `Content-Type` wins), a call `Accept` on language model streams, and the video, transcription-stream, speech-stream and batch o11y / accept / idempotency headers; the Google batch resumable init (`Content-Type`); a Perplexity stream `Accept`; the Azure MAI transcription WebSocket handshake; Prodia, DeepInfra, TypeSafe AI, MiniMax video, Open Responses, ByteDance, Replicate credentialed downloads and Black Forest Labs image requests. Google Vertex Anthropic sends a provider `User-Agent` (followed by the runtime tag) and a provider `Content-Type` instead of dropping them. Fireworks same-origin result downloads carry the `ai-sdk-fireworks` tag of the provider headers (review round 99, medium).
+- **Am I affected?** `Headers` maps (provider or per call) whose keys differ in case from each other or from the SDK headers on these providers; Vertex Anthropic `User-Agent` / `Content-Type` headers.
+- **What to do:** No action unless you relied on the earlier header winning; remove the override in that case.
+- **Kind:** wire/protocol change
+
+### Bedrock Anthropic streams report the SSE content type {#bedrock-anthropic-stream-content-type}
+
+- **What changed:** TS converts a Bedrock Anthropic stream body only when its content type is `application/vnd.amazon.eventstream`, and reports `content-type: text/event-stream` in the response headers. v0.5 decoded every stream body as an AWS event stream and reported `application/vnd.amazon.eventstream`. Now a stream response with another content type goes to the SSE parser unchanged (review round 99, medium).
+- **Am I affected?** Code that reads the `content-type` of Bedrock Anthropic stream response headers, or proxies that answer with SSE.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Video status operations decode with exact key names {#video-status-operation-exact-keys}
+
+- **What changed:** `DoStatus` of the Alibaba, Black Forest Labs, ByteDance, fal, Google, Google Vertex, HeyGen, KlingAI, Replicate, Tencent and xAI video models reads the operation reference with exact keys, as TS reads `options.operation.<key>` (`taskId`, `operationName`, `requestId`, ...). v0.5 matched keys in any case, so `{"TaskID":"x"}` read as `taskId` (review round 99).
+- **Am I affected?** Code that builds or edits an operation reference by hand with differently cased keys.
+- **What to do:** No action unless you build operation references yourself; pass the operation the SDK returned.
+- **Kind:** silent behavior change
+
+### Invalid base64 data fails with the atob error text {#base64-atob-error-text}
+
+- **What changed:** Where TS decodes base64 with `convertBase64ToUint8Array` (atob), a failure is now the DOMException atob throws, `*atob.InvalidCharacterError` (internal) with Node's message `Invalid character` or `The string to be decoded is not correctly encoded.`, instead of `illegal base64 data at input byte N`: file data strings (`types.DecodeFileDataString`), Anthropic file and Skills uploads, Bedrock Anthropic stream chunks and ElevenLabs speech audio. The Bedrock Anthropic and ElevenLabs streams fail with that error as is, without a Go prefix (review round 99).
+- **Am I affected?** Code that matches `illegal base64 data` in errors.
+- **What to do:** Match the error type or the TS texts instead.
+- **Kind:** error text only
+
+### Google, Gateway, Groq and Mistral round 99 details {#provg-r99-details}
+
+- **What changed:** A Google realtime custom `rawType` is the first key in JS order (`String(Object.keys(data)[0])`: array-index keys first, `"0"` for an array or string). A Groq error body outside the schema keeps an empty reason phrase instead of `HTTP <code>: <body>`. Groq transcriptions return `Warnings: []` instead of nil. Mistral transcription provider usage keeps a key the API sent as `null`, and a realtime frame that is valid JSON but not an object is a `TypeValidationError` instead of a `JSONParseError`. Replayed Google metadata holding `1e400` keeps the rest of the metadata (`thoughtSignature`) (review round 99).
+- **Am I affected?** Code that reads these providers' edge values.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+
+### Gateway access policy denials have their own error {#gateway-access-policy-denied}
+
+- **What changed:** An AI Gateway HTTP 403 with type `access_policy_denied`
+  returns `*errors.GatewayAccessPolicyDeniedError` (type
+  `access_policy_denied`, not retryable, with `PolicyIDs`, `RemovedModels`
+  and `RemovedProviders`); it was a `*GatewayInternalServerError`. TS
+  b8c01eb49d.
+- **Am I affected?** Code that matches gateway errors by type.
+- **What to do:** Match with `errors.As`:
+
+  ```go
+  import gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
+
+  var denied *gatewayerrors.GatewayAccessPolicyDeniedError
+  if errors.As(err, &denied) {
+      fmt.Println(denied.PolicyIDs)
+  }
+  ```
+- **Kind:** silent behavior change
+
+
+### Gateway GetRealtimeToken routes Live model IDs to the Live API {#gateway-realtime-live-token}
+
+- **What changed:** `gateway.Provider.GetRealtimeToken` mints a Live-bound
+  client secret (`routeKind: "live"`) and returns the `/live-model` WebSocket
+  URL for `openai/gpt-live-1` and `openai/gpt-live-1.1`
+  (`gateway.GatewayLiveModelIDs`) or when `API` is `"live"`. v0.5 minted a
+  realtime-bound secret for every model. TS 7e55599fc7.
+- **Am I affected?** Calls to `GetRealtimeToken` with those model IDs.
+- **What to do:** pass `API` to keep the realtime route:
+
+  ```go
+  api := gateway.RealtimeAPIRealtime
+  opts := provider.RealtimeFactoryGetTokenOptions{Model: "openai/gpt-live-1", API: &api}
+  _ = opts
+  ```
+- **Kind:** wire/protocol change
+
+### Gateway model listings keep extraction models {#gateway-extraction-model-type}
+
+- **What changed:** `gateway.Provider.GetAvailableModels` keeps models whose
+  `modelType` is `extraction`; v0.5 dropped them as an unknown type. TS
+  f886264eb6.
+- **Am I affected?** Code that lists every Gateway model and expects only the
+  older types.
+- **What to do:** filter on `ModelType` if you need specific types.
+- **Kind:** silent behavior change
+
+### Google Interactions sends tool results as top-level function results {#google-interactions-function-result}
+
+- **What changed:** Google Interactions requests send tool results as
+  top-level `function_result` inputs (documents nest inside them) instead of
+  inside a `user_input` turn. Invalid per-file `processing` or `resolution`
+  options fail with a validation error instead of a warning, and the call's
+  `mediaResolution` also applies to documents. TS afb4e69924.
+- **Am I affected?** Proxies or tests that inspect Interactions request
+  bodies, or calls with invalid per-file options.
+- **What to do:** Fix invalid per-file options; no other action.
+- **Kind:** wire/protocol change
+
+
+### Google batches reject a response schema {#google-batch-response-schema}
+
+- **What changed:** A Google batch text request with a response JSON schema
+  fails with `UnsupportedFunctionalityError` unless the `structuredOutputs`
+  provider option is false (JSON mode without a schema is still sent). TS
+  3bea041f28, fe1b382b8e.
+- **Am I affected?** `StartBatch` on Google with an `Output` schema.
+- **What to do:** Set `structuredOutputs: false` to send JSON mode without
+  the schema, or use a non-batch call.
+- **Kind:** silent behavior change
+
+
+### OpenAI reasoning and service-tier support follow the TS model table {#openai-capability-matrix}
+
+- **What changed:** OpenAI model capabilities are declared per model ID, as
+  the TS table. o3, o4-mini, o3-mini and the `*-pro`, codex and
+  `*-chat-latest` models map reasoning `none` / `minimal` / `xhigh` to an
+  effort they support, with a compatibility warning. `*-chat-latest`,
+  `*-pro` and unlisted `gpt-5.99` no longer accept effort `none` for
+  temperature / topP / logprobs; unlisted IDs starting with `gpt-4` no longer
+  allow service tier `priority`; unlisted `gpt-99-nano` allows it. TS
+  c3ee424a70, ed981f8be6.
+- **Am I affected?** OpenAI calls that set reasoning or service tier on
+  those model IDs.
+- **What to do:** Read the compatibility warnings; no other action.
+- **Kind:** silent behavior change
+
+
+### AssemblyAI has no default model; ModelBest and ModelUniversal3Pro are removed {#assemblyai-stt-3-7}
+
+- **What changed:** `assemblyai-stt-3-7` is the flagship transcription
+  model. `TranscriptionModel("")` selected `best` in v0.5; v0.6 keeps the
+  empty ID and sends `speech_models: [""]`, as TS `createTranscriptionModel`
+  does (TS has no default model). The constants `assemblyai.ModelBest`
+  (`best`) and `assemblyai.ModelUniversal3Pro` (`universal-3-pro`) are
+  removed; AssemblyAI no longer accepts either ID. `best`, `slam-1` and
+  `universal-3-pro` given as strings go through `speech_models` like any
+  other ID. `universal-3-5-pro` returns a deprecation warning; the
+  `universal-2` warning text changed. TS e6ad3867b8 (round 102 for the
+  default and the constants).
+- **Am I affected?** `assemblyai.ModelBest`, `ModelUniversal3Pro` (the
+  build fails), `TranscriptionModel("best")` or `TranscriptionModel("")`.
+- **What to do:**
+
+  ```go
+  // Before: provider.TranscriptionModel(assemblyai.ModelBest)
+  model, err := provider.TranscriptionModel(assemblyai.ModelAssemblyAISTT37)
+  _, _ = model, err
+  ```
+- **Kind:** compile error
+
+
+### AssemblyAI SpeechModel returns a model {#assemblyai-speech-model}
+
+- **What changed:** `assemblyai.Provider.SpeechModel` returns the
+  `assemblyai-tts-1` text-to-speech model; it returned `NoSuchModelError`.
+  TS e6ad3867b8.
+- **Am I affected?** Code that relied on the error to detect a missing
+  capability.
+- **What to do:** Check the model ID instead of the error.
+- **Kind:** silent behavior change
+
+
+### Provider port details {#providers-port1-details}
+
+- **What changed:** Bedrock Anthropic sends
+  `thinking.block_binding.prefix_mismatch_behavior` as given (no longer
+  renamed to `mismatch_behavior`; TS bd4d721190). `claude-fable-5`, `-5-1`
+  and `-5-2` reject thinking disabled with effort xhigh or max like the other
+  always-adaptive models (TS ad5f2ad965). xAI maps portable reasoning
+  `xhigh` / `max` to `xhigh` for the listed models that accept it (grok-4.7,
+  4.5, 4.3, grok-4-fast, grok-4-1-fast and others; unlisted IDs unchanged;
+  TS 565db6d2c8); its `x_search` / `mcp` tool parameters carry
+  `additionalProperties: {}` and a streamed `mcp_call` is emitted at
+  `output_item.done` (TS 61ce23efab, 6f56c29ff6). Together sends
+  `json_schema` for the 8 listed models (TS 146396263d). AssemblyAI decodes
+  `AudioBase64` before the upload, and malformed base64 fails before any
+  request (TS dd89e17ab2). Google file-part option errors for videoMetadata
+  carry the path `videoMetadata.fps` (TS afb4e69924);
+  `gemini-nano-banana-2.1` accepts no mixed function / provider tools and no
+  JSON response tool (TS catalog). 17 gateway model IDs left the suggested
+  lists; their constants still compile as deprecated (TS gateway catalog).
+- **Am I affected?** Proxies and tests that inspect these request bodies,
+  or code that matches these error texts.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Explicit null provider options are rejected (Anthropic, Google) {#null-provider-options-rejected}
+
+- **What changed:** an explicit `nil` value in `providerOptions.anthropic`
+  (or the custom provider key) now fails with `InvalidArgumentError`
+  "invalid anthropic provider options" for every option (`thread`,
+  `sendReasoning`, `includePings`, `thinking`, `disableParallelToolUse`,
+  `cacheControl`, `metadata`, `mcpServers`, `container`, `toolStreaming`,
+  `taskBudget`, `fallbacks`, `anthropicBeta`, `safeguards`, `compaction`,
+  `contextManagement`, and the enum options that already did); v0.5 treated
+  it as absent. The Google language-model options (top level,
+  `thinkingConfig`, `imageConfig`, `imageOutputOptions`, `latLng`) and the
+  Google and Vertex Gemini transcription options reject an explicit `nil`
+  the same way. TS declares these options `.optional()`, not nullish
+  (55d9909f1c sweep, round 100). The same rule applies one level down: a nil
+  value for a nested `.optional()` key (`thinking.budgetTokens`,
+  `cacheControl.ttl`, `metadata.userId`, `container.id`,
+  `taskBudget.remaining`, fallback and context-management keys, nil items in
+  `anthropicBeta` / `fallbacks` / `safeguards`), for the Anthropic
+  system-message options (`clearAt`, `effort`, `toolChanges`) and file-part
+  options (`containerUpload`, `citations`, `title`, `context`), and for a nil
+  element of Google `responseModalities`, fails with InvalidArgumentError. A
+  non-object value for `providerOptions.google` / `vertex` / `googleVertex`
+  (a string, number or array) now fails with InvalidArgumentError instead of
+  being ignored (round 101). Keys TS declares `.nullish()`
+  (`mcpServers[].authorizationToken`, `toolConfiguration`, Google
+  Interactions) still accept nil. The nested Anthropic option checks also
+  reject `thinking: {type: null, ...}` and `contextManagement` `trigger` /
+  `keep` / `clearAtLeast` objects whose `type` is missing or not the
+  documented literal, or whose `value` is null or missing (zod requires
+  them). Anthropic per-call options given as Go-typed values
+  (`[]map[string]interface{}` for `fallbacks`, `mcpServers`,
+  `container.skills`, `contextManagement.edits`; `map[string]string` /
+  `map[string]bool` for the `anthropic` namespace) are read through their
+  JSON form: `fallbacks` as `[]map[string]interface{}` used to fail with
+  `fallbacks: must be "default" or an array` and is accepted now (round 102).
+  Bedrock (`providerOptions.amazonBedrock` / `bedrock` chat, embedding,
+  image and rerank keys, `providerOptions.anthropic` `disableParallelToolUse`
+  / `structuredOutputMode` on Bedrock, the part options `guardContent`,
+  `guardContentQualifiers`, `citations`, and the reasoning metadata
+  `signature`, `redactedData`, `redactedContent`), Google speech translation
+  `echoTargetLanguage` and the Vertex embedding options
+  (`outputDimensionality`, `taskType`, `title`, `autoTruncate`) reject an
+  explicit `nil` the same way (round 102). A `nil` namespace value
+  (`"amazonBedrock": nil`) is still absent and falls back to `bedrock`.
+- **Am I affected?** `ProviderOptions` maps with a nil value, for example
+  `"thinking": nil` or `"fallbacks": nil` under `"anthropic"`,
+  `"thinkingConfig": nil` under `"google"`, nested nil values such as
+  `"thinking": map[string]any{"type": "enabled", "budgetTokens": nil}`, or a
+  non-map `"google"` value; `"contextManagement"` edit objects without
+  `type` / `value` (an `InvalidArgumentError` naming the key).
+- **What to do:** No action unless you pass nil values or incomplete context
+  edit objects: omit the key instead, or give `type` and `value`.
+- **Kind:** silent behavior change
+
+### Google nested provider options drop undeclared keys {#google-nested-option-keys}
+
+- **What changed:** `providerOptions.google` `thinkingConfig`,
+  `safetySettings` items, `imageConfig` (and `imageOutputOptions`) and
+  `retrievalConfig` (and `latLng`) forward only the keys the TS schema
+  declares; v0.5 forwarded any extra key to the API. TS zod object output
+  strips them (round 100).
+- **Am I affected?** Google calls that put keys outside the documented
+  options inside those objects.
+- **What to do:** No action unless you relied on an undeclared key reaching
+  the API.
+- **Kind:** wire/protocol change
+
+### Gateway metadata and report calls report 401 as "No authentication provided" {#gateway-metadata-auth-error}
+
+- **What changed:** `GetAvailableModels`, `GetCredits`, `GetSpendReport`
+  and `GetGenerationInfo` convert failures without an auth method, as TS
+  does: a 401 `authentication_error` reads `AI Gateway authentication
+  failed: No authentication provided.` even when an API key is set (it read
+  `Invalid API key or token`). The error type is unchanged (round 100).
+- **Am I affected?** Code that matches the message of those errors.
+- **What to do:** Match the error type with `errors.As` instead of the text.
+- **Kind:** error text only
+
+### A server-sent event over 64 MiB fails the stream {#sse-max-event-size}
+
+- **What changed:** one server-sent event is limited to 64 MiB (counted in
+  UTF-16 characters, `streaming.DefaultMaxEventSize`), TS aa7cb79b9c; v0.5
+  limited one line to 32 MiB and did not limit an event. The OpenAI and xAI
+  Responses streams and the AI Gateway video stream accept 512 MiB
+  (`streaming.LargeEventMaxSize`). An event over the limit fails the stream
+  with `*streaming.SSEParseError` and closes the body. The LangGraph remote
+  graph reader caps one event at 64 MiB too.
+- **Am I affected?** Streams through `streaming.NewSSEParser` (UI
+  transports, MCP, providers) that carry one event over 64 MiB.
+- **What to do:** No action unless an event is that large; your own readers
+  can raise the limit with `streaming.NewSSEParserWithOptions(r,
+  streaming.WithMaxEventSize(n))`.
+- **Kind:** silent behavior change
+
+### OpenAI Chat function tools on GPT-6 models without a `none` effort fail {#openai-chat-function-tools-gpt6}
+
+- **What changed:** OpenAI Chat Completions models whose catalog row has no
+  `none` reasoning effort and rejects function tools with reasoning
+  (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-astra`, `gpt-6.2-sol`, ...) fail
+  with `UnsupportedFunctionalityError` ("function tools with <model> in the
+  Chat Completions API; use the Responses API instead") when function tools
+  are sent and no `reasoningEffort` is set. Models with a `none` effort
+  (`gpt-5.4`, `gpt-5.5`, `gpt-6-sol`, ...) get `reasoning_effort: none` as
+  before. TS 2c7a5a018c.
+- **Am I affected?** `openai.Chat(...)` models of the GPT-6 family called
+  with tools.
+- **What to do:** Use the Responses API (`ResponsesModel`).
+- **Kind:** silent behavior change
+
+### OpenAI catalog values follow the TS live API audit {#openai-catalog-r100}
+
+- **What changed:** `GetLanguageModelCapabilities` follows TS 2c7a5a018c:
+  `gpt-6.2-astra` / `gpt-6.2-sol` have no flex processing;
+  `SupportsChatFunctionToolsWithReasoning` is false for GPT-6 models,
+  `gpt-5.5` and `gpt-5.4*`; `SupportsConfigurationUpdate` is true for
+  `gpt-5.6*` (the reasoning effort update is sent); `SupportsPriorityProcessing`
+  is true for `gpt-5-nano` and `gpt-5.4-nano` (`serviceTier: priority` is
+  sent). `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe`
+  stream through the realtime transcription API (`DoStream` worked only for
+  the realtime models).
+- **Am I affected?** OpenAI calls on those model IDs, and code that expects
+  `UnsupportedFunctionalityError` from streaming transcription with them.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Serialized model configs drop byte values {#serializable-config-bytes}
+
+- **What changed:** `provider.SerializableConfig`, which builds the
+  workflow serialization of a model config, leaves out `[]byte` values (TS
+  serialization rejects a `Uint8Array`; raw bytes may hold credentials) and
+  keeps `null` array elements and nested `null` values, which v0.5 dropped
+  with the whole value (round 100).
+- **Am I affected?** Custom models whose serialized config holds byte slices.
+- **What to do:** No action unless a restored model needs those bytes:
+  encode them as a string.
+- **Kind:** silent behavior change
+
+### Serialized model configs drop more credential-like values {#serializable-config-credentials}
+
+- **What changed:** `provider.SerializableConfig` (every model's
+  `Serialize()`, used by workflow serialization) now also drops struct
+  fields and map keys named like a credential in any spelling (`Token`,
+  `Password`, `ClientSecret`, `PrivateKey`, `Credentials`, `api_key`,
+  `access_token`, ...), headers whose name ends in `key` or `sig` or
+  contains `auth` or `signature` (for example `Ocp-Apim-Subscription-Key`,
+  `x-functions-key`, `X-Authorization`, `X-Amz-Credential`), any value that
+  is a `Bearer ` or `Basic ` scheme followed by a token, and the user info and credential query
+  parameters (`key`, `sig`, `token`, ...) of URL fields such as `BaseURL`.
+  It also drops, under any field name: strings that are credentials by shape
+  (JWTs, PEM blocks, AWS access key ids, `sk-` / `ghp_` / `xox` / `AIza` /
+  `glpat-` / `hf_` tokens), strings that hold encoded JSON with a
+  credential-named key or such a value, and the user info, credential query
+  parameters, path parameters (`;token=`) and `#access_token=` fragment of
+  any URL inside any string (not only fields named `...URL`). Headers held in
+  an `http.Header`, a map of string lists, or a field named `...Headers`,
+  `...Query` or `...Params` follow the header-name rules. Names ending in
+  `Signature`, `Passphrase`, `JWT`, `APIKeys` or `...Tokens` of the access /
+  auth / refresh / id / session kind, and `SubscriptionKey`, `LicenseKey`,
+  `EncryptionKey`, `SigningKey`, `MasterKey`, `SharedKey`, `ClientKey`,
+  `AccountKey`, `ServiceKey` are credentials, and so is a key named like
+  `X-...-Key` (such as `x-functions-key`, except `Idempotency-Key`) wherever
+  it appears, not only in a header map. A value that contains itself,
+  or nests deeper than 64 levels, is dropped (it used to overflow the
+  stack); NaN and infinite numbers are dropped (they cannot be encoded).
+  Counts (`budget_tokens`), settings (`APIKeyEnvVar`, `NoAPIKey`,
+  `SharedCredentialsFile`) and `Idempotency-Key` / `*-auth-method` headers
+  stay. v0.5 kept them; TS serialization drops credentials (rounds 101 and
+  102, security). Round 104 narrowed the value rules to credentials: ordinary
+  text such as `"Basic plan"`, an `author` field and `?sortkey=` query
+  parameters are kept (see
+  [Serialized configs keep nested settings](#serializable-config-nested)).
+- **Am I affected?** Custom `Headers` with such names, `BaseURL` values with
+  embedded credentials, or custom models whose config holds such fields,
+  restored from a serialized workflow; string fields that hold a JWT / PEM /
+  `sk-...` token or a URL with `user:pass@`.
+- **What to do:** No action: set the credentials again on the restored
+  provider.
+- **Kind:** silent behavior change
+
+### Ollama chat provider options are validated {#ollama-provider-options-validated}
+
+- **What changed:** v0.5 sent `providerOptions["ollama"]` (and
+  `openai-compatible`) values of the wrong type to the API. v0.6 validates
+  them like the TS openai-compatible chat schema before the request: a
+  wrongly typed `user`, `reasoningEffort`, `textVerbosity` or
+  `strictJsonSchema`, an explicit null `user`, or a non-object option value
+  fails with `InvalidArgumentError` "invalid ollama provider options" and
+  no request is sent (round 102).
+- **Am I affected?** `"ollama":` maps in `ProviderOptions` with `user`,
+  `reasoningEffort`, `textVerbosity` or `strictJsonSchema`.
+- **What to do:** pass strings (`user`, `reasoningEffort`, `textVerbosity`)
+  and a bool (`strictJsonSchema`); `reasoningEffort: nil` stays accepted.
+- **Kind:** silent behavior change
+
+### Black Forest Labs typed video options take effect {#bfl-typed-video-options}
+
+- **What changed:** `bfl.VideoModelOptions` had no JSON tags, so a typed
+  value passed as `providerOptions["blackForestLabs"]` was ignored and not
+  validated. It now carries the TS keys, is read and is validated. BFL
+  option validation reads the JSON form of the options, so Go-typed
+  keyframe values (`[][2]interface{}` pairs) validate like their JSON, and a
+  typed nil options pointer is treated as absent (round 102).
+- **Am I affected?** `bfl.VideoModelOptions` passed as provider options.
+- **What to do:** No action unless you passed it and relied on it being
+  ignored.
+- **Kind:** silent behavior change
+
+### Fish Audio and KlingAI typed option structs are validated {#typed-option-structs-validated}
+
+- **What changed:** typed option structs of Fish Audio and KlingAI skipped
+  validation, so invalid values (a numeric `referenceId`, `latency: "x"`, a
+  camera type `spin`) were sent to the API. They are now validated through
+  their JSON form and fail with `InvalidArgumentError`. KlingAI, ByteDance,
+  HeyGen and Fish Audio match option keys exactly (a `"Mode"` key is
+  unknown, as in zod), HeyGen asset variants read only their own fields,
+  and fractional or huge KlingAI / ByteDance poll settings round up and
+  clamp instead of failing with an unmarshal error (round 102).
+- **Am I affected?** Typed `fishaudio` / `klingai` option structs with
+  values outside the documented ranges, or option maps whose keys differ in
+  case from the documented ones.
+- **What to do:** use the documented values and key spelling.
+- **Kind:** silent behavior change
+
+### Serialized configs keep nested settings {#serializable-config-nested}
+
+- **What changed:** `provider.SerializableConfig` (every `Serialize()`) dropped every nested struct. It now keeps nested structs, maps and slices, filtered with the same rules as the top level, so `googlevertex.Config.ToolResultDownloads` (TS keeps `downloadToolResultFiles.maxBytes`) and `BatchResultDownloads` (anthropic, gateway, google, openai) travel and are restored. Standard library structs, structs that marshal themselves and a nested struct holding a function are still dropped (round 102). The guarantee, at every depth: `SerializableConfig` never serializes a value under a credential-named field, header, query parameter or map key; a string with a known secret shape (JWT, provider key prefixes, PEM, an Authorization scheme plus its token); URL user info or a credential query. It is not a general secret scanner for free text: a secret under a harmless name with a harmless shape travels. Round 103 added the value forms of the same rules (a header line or `NAME=value` assignment of a credential name, the value of a `{name, value}` pair with a credential name, a credential query parameter of a relative reference such as `"/v1?key=v"`, scheme-less `user:pass@host`, a credential-named or secret-shaped map key). Round 104 narrowed them to credentials: ordinary text such as `"Basic plan"`, `"auth: none"`, `"Password: at least 8 characters"`, `"temperature=0.2, auth_mode=x"`, `"10:30@home"`, `?author=` / `?sortkey=` query parameters and prose or a `User-Agent` value holding a URL and an e-mail address is kept, and a URL inside a longer string loses only its user info and credential query.
+- **Scope of loss:** a dropped struct field or top-level map entry is omitted on its own; a flagged string element of a list, or string member of a nested map, drops only itself (round 104; before, it dropped the whole list or nested map). A container that is not plain data (a function, a cycle, too deep) is still dropped whole, and a typed nil map or slice is absent instead of `{}` / `[]`.
+- **Am I affected?** code that persists `SerializedModel.Config` and expects no nested keys, or reads such strings, keys or empty containers back.
+- **What to do:** No action; older serialized configs still decode.
+- **Kind:** silent behavior change
+
+### Typed nil provider option values are absent {#typed-nil-provider-options-absent}
+
+- **What changed:** a typed nil pointer, nil map or nil slice as `providerOptions[provider]`, as a member of the options map, or as a pointer / map / slice field of a typed options struct is unset (TS `undefined`). It used to be rejected as invalid ("expected object": OpenAI speech, transcription, decision and Live options, Azure, Alibaba embedding, Google embedding and speech), sent as `null` (Gateway `"gateway":null`, `reasoning_effort: null`), apply the schema defaults (ElevenLabs, LMNT, Rev.ai), hide a fallback key (Vertex `googleVertex` over `vertex`, Open Responses aliases) or emit the deprecated-key warning (round 102). An untyped `nil` in a map is still an explicit null.
+- **Am I affected?** code that passes typed nils as provider options.
+- **What to do:** No action; to send an explicit null use an untyped `nil` in a map.
+- **Kind:** silent behavior change
+
+### Provider option keys match exactly {#provider-option-keys-exact}
+
+- **What changed:** providers that decoded option maps into structs with `encoding/json` also matched a key that differs only in case (`{"openai": {"Quality": "hd"}}` set `quality`). Every provider now matches option keys exactly at every depth, as zod does: a differently cased key is stripped, or passed through where the TS schema is a loose object (AssemblyAI, Cartesia, Deepgram, Anthropic per-call options and context edits, ElevenLabs, Google and Vertex video, Hume, KlingAI nested objects, MiniMax, OpenAI image options and provider tool args, Open Responses, Prodia, xAI, Topaz and Tencent) (round 102). The Gateway model fallback object rejects other keys (own entry, [Gateway model fallback objects are strict](#gateway-model-fallback-strict)).
+- **Am I affected?** option keys spelled with other letter case than the documented key.
+- **What to do:** use the documented key spelling.
+- **Kind:** silent behavior change
+
+### Typed option structs are read and validated like their map form {#typed-option-structs-read}
+
+- **What changed:** typed option structs put in `ProviderOptions` now give the same request and the same validation errors as the equivalent map. Structs that were silently ignored (no JSON tags, or a dropped passthrough field): `bytedance.ProviderOptions` / `ImageModelOptions` `Additional`, `cohere.EmbeddingOptions`, `bedrock.ImageModelOptions` / `RerankingOptions`, `luma.ImageModelOptions` / `ImageConfig`, `lmnt.SpeechModelOptions`, `openresponses.OpenResponsesProviderOptions.Raw`, `quiverai.QuiverAIImageModelOptions`, `replicate.ReplicateImagePollOptions`, the ElevenLabs speech option structs. Structs that skipped validation (an invalid value reached the API, now `InvalidArgumentError`): Cartesia, ElevenLabs, Hume (an empty `Context{}` fails like `{"context": {}}`), MiniMax, Prodia, Rev.ai, Topaz, xAI Responses (`Include: []string{}` is now sent as `include: []`; a non-object `xai` value is rejected) (round 102).
+- **Am I affected?** one of these structs used as a `ProviderOptions` value.
+- **What to do:** check the values you pass; options that had no effect now take effect.
+- **Kind:** silent behavior change
+
+### anthropic.ToolOptions uses the TS option keys in JSON {#anthropic-tool-options-json-keys}
+
+- **What changed:** `anthropic.ToolOptions` JSON keys were the wire names (`defer_loading`, `eager_input_streaming`, `allowed_callers`, `cache_control`), so the struct nested as `{"anthropic": &anthropic.ToolOptions{...}}` on a tool was ignored. They are now the TS option keys `deferLoading`, `eagerInputStreaming`, `allowedCallers`, `cacheControl` (round 102). A direct `Tool.ProviderOptions = &anthropic.ToolOptions{...}` was already read and is unchanged.
+- **Am I affected?** code that marshals `anthropic.ToolOptions` to JSON itself or stores that JSON.
+- **What to do:** rewrite the four keys in stored JSON.
+- **Kind:** wire/protocol change
+
+### Z.ai drops user and verbosity and reads Z.AI options from providerOptions.zai only {#zai-user-verbosity-dropped}
+
+- **What changed:** v0.5 sent `user` and `textVerbosity` (as `verbosity`) to Z.ai, and read `doSample`, `thinking`, `toolStream`, `requestId` and `userId` from `providerOptions.openaiCompatible` too. TS `transformZaiRequestBody` drops `user` and `verbosity` and parses the Z.AI options from `providerOptions.zai` only; Go does the same (round 102).
+- **Am I affected?** Z.ai calls with `user` / `textVerbosity`, or Z.AI options under `openaiCompatible` / `openai-compatible`.
+- **What to do:** use `userId`; move the Z.AI options under `providerOptions["zai"]`.
+- **Kind:** wire/protocol change
+
+### Prodia no longer falls back to the legacy imageUrl {#prodia-image-url-fallback-removed}
+
+- **What changed:** an image response whose multipart body has no output image now fails with "Prodia multipart response missing output image", as TS does, even when the job part carries the legacy `imageUrl`; `ImageResult.URL` is no longer set from it (round 102).
+- **Am I affected?** code that reads `result.URL` for Prodia.
+- **What to do:** No action: the API sends the image part.
+- **Kind:** silent behavior change
+
+### Deepgram has no default transcription model {#deepgram-no-default-model}
+
+- **What changed:** `deepgram.Provider.TranscriptionModel("")` selected `nova-2`; it now keeps the empty ID and sends `model=`, as TS has no default model (round 102).
+- **Am I affected?** `TranscriptionModel("")` on the Deepgram provider.
+- **What to do:** pass a model ID such as `"nova-2"`.
+- **Kind:** silent behavior change
+
+### Deprecated v0.5 option spellings are not read {#deprecated-option-spellings-removed}
+
+- **What changed:** the OpenAI-compatible chat providers read the v0.5 spellings `reasoning-effort` (as `reasoningEffort`) and `text_verbosity` / `text-verbosity` (as `textVerbosity`) with a `deprecated` warning; Groq also took `reasoning_effort` / `reasoning-effort` as an explicit effort. TS `openaiCompatibleLanguageModelChatOptions` and Groq's schema strip them, so v0.6 no longer reads them and no longer warns: `reasoning_effort` / `verbosity` are not sent from them. Fireworks, Together, GMI Cloud, Ollama and Vertex xAI spread an unknown key of their own namespace (`fireworks`, `togetherai`, `gmicloud`, `ollama`, `googleVertex`) into the request body under its own name, as the TS openai-compatible chat model does, so the old key itself (`reasoning-effort`, `text_verbosity`) set there now reaches the provider, which may reject the unknown field; under `openaiCompatible` / `openai-compatible` (and Together's Go-only `together`, Vertex xAI's deprecated `xai`) it is dropped, as in TS. Alibaba, Groq and Z.ai drop it in every namespace (TS Alibaba and Groq build their own body, TS Z.ai strips its namespace through a `z.object`); Ollama has no TS twin and follows the openai-compatible base (round 104 wire check). A Groq call with a raw `reasoning_effort` key now maps the top-level `Reasoning` again. Affects Alibaba, Fireworks, GMI Cloud, Groq, Ollama, Together, Z.ai and Vertex xAI (including its deprecated `providerOptions["xai"]` key) (round 103). `providerutils.OpenAICompatibleCommonOptionWarnings` returns nil and is deprecated.
+- **Am I affected?** provider options with the keys `"reasoning-effort"`, `"text_verbosity"` or `"text-verbosity"` (Groq: also `"reasoning_effort"`).
+- **What to do:** use `reasoningEffort` and `textVerbosity`:
+
+  ```go
+  opts := map[string]interface{}{"fireworks": map[string]interface{}{"reasoningEffort": "high", "textVerbosity": "low"}}
+  _ = opts
+  ```
+- **Kind:** silent behavior change
+
+### Gateway model fallback objects are strict {#gateway-model-fallback-strict}
+
+- **What changed:** `json.Unmarshal` into `gateway.GatewayModelFallback` (and so into `GatewayProviderOptions.Models`) ignored keys other than `model` and `when`, and the condition objects ignored undeclared keys. TS `conditionalModelFallbackSchema` and its condition schemas are strict objects, so v0.6 returns an error such as `gateway: unrecognized key "note" in GatewayModelFallback` for any other key, a differently cased `"Model"` included (round 103). The same decode also fails when the object form has no `when` or `"when": null` (v0.5 decoded `{"model": "x"}` as a plain fallback; TS requires `when`, and the plain form is the string `"x"`), when a condition's `question` is present but not a string (it was dropped, so the condition applied to every question), and when `atLeast.count` is not an integer (`1.5` was truncated to `1`). Request-time validation names an undeclared condition key in its error (round 104).
+- **Am I affected?** JSON you decode into `GatewayModelFallback` / `GatewayProviderOptions` with extra keys in a `{model, when}` object or its conditions, a `{model}` object without `when`, a non-string `question` or a fractional `atLeast.count`.
+- **What to do:** remove the extra keys and use exactly `model` and `when`; write a plain fallback as the model-ID string; pass `question` as a string and `atLeast.count` as an integer.
+- **Kind:** silent behavior change
+
+### KlingAI typed ProviderOptions sends Additional {#klingai-typed-additional}
+
+- **What changed:** a typed `klingai.ProviderOptions` value ignored its `Additional` map (`json:"-"`), so those members never reached the request. It is now read like the map form: `Additional` members are sent beside the typed keys, and a typed field wins over an `Additional` entry with the same key, and an `Additional` key that names a typed option is ignored (TS klingai options are a loose object) (round 103). `json.Marshal` of a `klingai.ProviderOptions` value now writes the `Additional` members too.
+- **Am I affected?** `klingai.ProviderOptions{Additional: ...}` used as a `ProviderOptions` value, or marshalled with `encoding/json`.
+- **What to do:** No action unless you relied on `Additional` being ignored; remove members you do not want sent.
+- **Kind:** wire/protocol change
+
+### Groq reads only providerOptions["groq"] with camelCase keys {#groq-options-groq-namespace-only}
+
+- **What changed:** the Groq chat model also read `providerOptions["openai-compatible"]` (with a deprecation warning) and `providerOptions["openaiCompatible"]` merged under `groq`, the snake_case and kebab-case spellings `service_tier` / `service-tier`, `parallel_tool_calls` / `parallel-tool-calls` and `reasoning_format` / `reasoning-format`, and sent `textVerbosity` as `verbosity`. TS `groqLanguageModelChatOptions` is a `z.object` of `reasoningFormat`, `reasoningEffort`, `parallelToolCalls`, `user`, `structuredOutputs`, `strictJsonSchema` and `serviceTier` under `providerOptions.groq` only, so v0.6 reads only those keys there: the other namespaces and spellings and `textVerbosity` are ignored, with no error and no warning, and the Groq default applies (round 104). A typed struct under `groq` is read like the map form. The transcription model already read `providerOptions["groq"]` only.
+- **Am I affected?** Groq calls that set options under `openaiCompatible` / `openai-compatible`, with snake_case or kebab-case keys, or with `textVerbosity`.
+- **What to do:** move the option under `providerOptions["groq"]` with its camelCase key:
+
+  ```go
+  opts := map[string]interface{}{"groq": map[string]interface{}{"serviceTier": "flex", "parallelToolCalls": false, "reasoningFormat": "parsed"}}
+  _ = opts
+  ```
+- **Kind:** silent behavior change
