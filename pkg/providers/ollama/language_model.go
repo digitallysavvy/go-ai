@@ -63,6 +63,11 @@ func (m *LanguageModel) SupportsImageInput() bool {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	// TS OpenAICompatibleChatLanguageModel getArgs parses (and so validates)
+	// the provider options before anything else.
+	if err := providerutils.ValidateOpenAICompatibleChatOptions(opts.ProviderOptions, "ollama"); err != nil {
+		return nil, err
+	}
 	if err := prompt.ValidateOpenAIFileParts(opts.Prompt.Messages, prompt.FilePartsOpenAICompatible, "ollama"); err != nil {
 		return nil, err
 	}
@@ -99,6 +104,11 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	// TS OpenAICompatibleChatLanguageModel getArgs parses (and so validates)
+	// the provider options before anything else.
+	if err := providerutils.ValidateOpenAICompatibleChatOptions(opts.ProviderOptions, "ollama"); err != nil {
+		return nil, err
+	}
 	if err := prompt.ValidateOpenAIFileParts(opts.Prompt.Messages, prompt.FilePartsOpenAICompatible, "ollama"); err != nil {
 		return nil, err
 	}
