@@ -1251,11 +1251,10 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 	if opts.Timeout != nil && opts.Timeout.HasPerStep() {
 		stepCtx, stepCancel = opts.Timeout.CreateTimeoutContext(ctx, "step")
 	}
-	// TS checks system-role messages only in the call's prompt / messages
-	// (standardizePrompt); the messages a PrepareStep returns go straight to
-	// convertToLanguageModelPrompt. PrepareStep is caller code and steering
-	// messages are user-role only, so allowing them for that step does not
-	// admit untrusted system messages.
+	// TS streamText runs every step's messages, a PrepareStep's included,
+	// through standardizePrompt (streamLanguageModelCall) with the call's
+	// allowSystemInMessages, so a system-role message passes only when the
+	// caller opted in. (generateText checks the call's own prompt once.)
 	stepAllowSystem := allowSystem
 	if opts.PrepareStep != nil {
 		givenInstructions := stepSystem
@@ -1316,7 +1315,6 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 		}
 		if prepared.Messages != nil {
 			stepMessages = cloneStepMessages(prepared.Messages)
-			stepAllowSystem = true
 		}
 		stepTools, stepActiveTools = applyPreparedTools(opts.Tools, stepTools, stepActiveTools, prepared)
 		if prepared.ToolChoice.Type != "" {
@@ -2396,13 +2394,9 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 		} else if r.timeout != nil && r.timeout.HasPerStep() {
 			nextStepCtx, nextStepCancel = r.timeout.CreateTimeoutContext(ctx, "step")
 		}
-		// TS checks system-role messages only in the call's own prompt or
-		// messages (standardizePrompt, done when the call started); a step's
-		// messages go straight to convertToLanguageModelPrompt. A system
-		// message a PrepareStep returned for an earlier step stays in the
-		// messages of the steps after it (stepMessagesForNextStep), so a later
-		// step accepts system-role messages whatever the option says.
-		nextAllowSystem := true
+		// As for the first step: TS streamLanguageModelCall checks every step's
+		// messages with the call's allowSystemInMessages.
+		nextAllowSystem := allowSystemMessages(opts.AllowSystemMessages, opts.AllowSystemInMessages)
 		if opts.PrepareStep != nil {
 			initialSystem := r.cbInitialSystem
 			givenInstructions := nextSystem
@@ -5012,6 +5006,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 		ReasoningFiles:   telemetryFinalReasoningFilesOf(allSteps),
 		Files:            streamFiles,
 		Sources:          allStepsSources(allSteps),
+		Warnings:         allStepsWarnings(allSteps),
 		ProviderMetadata: streamProviderMeta,
 		Settings:         r.telemetrySettings,
 		RuntimeContext:   telemetryRuntimeContextWithSensitivity(r.telemetrySettings, endRuntimeCtx, r.cbSensitiveRuntimeCtx),
@@ -6188,6 +6183,7 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 		ReasoningFiles:   reasoningFilesOf(step.Content),
 		Files:            readAllFiles,
 		Sources:          allStepsSources([]types.StepResult{step}),
+		Warnings:         allStepsWarnings([]types.StepResult{step}),
 		ProviderMetadata: readAllProviderMeta,
 		Settings:         r.telemetrySettings,
 		RuntimeContext:   telemetryRuntimeContextWithSensitivity(r.telemetrySettings, r.cbRuntimeCtx, r.cbSensitiveRuntimeCtx),

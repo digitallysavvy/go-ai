@@ -128,9 +128,9 @@ func TestR100streamInterruptReaderGoroutineEnds(t *testing.T) {
 
 // A system message a PrepareStep returned for one step stays in the messages
 // of the steps after it (TS stepMessagesForNextStep = [...stepMessages,
-// ...response messages]); the later steps accept it without
-// allowSystemInMessages, as TS's convertToLanguageModelPrompt only checks the
-// call's own prompt.
+// ...response messages]). TS streamText checks every step's messages with the
+// call's allowSystemInMessages, so this only runs with the opt-in
+// (TestR101genbStreamPrepareStepSystemNeedsOptIn covers the rejection).
 func TestR100streamPreparedSystemMessageSurvivesIntoLaterSteps(t *testing.T) {
 	calls := &port2streamCalls{}
 	model := port2streamModel(calls, func(n int, ctx context.Context) (provider.TextStream, error) {
@@ -147,6 +147,7 @@ func TestR100streamPreparedSystemMessageSurvivesIntoLaterSteps(t *testing.T) {
 	}}
 	result, err := StreamText(context.Background(), StreamTextOptions{
 		Model: model, Prompt: "hi", Tools: tools, StopWhen: []StopCondition{IsStepCount(3)},
+		AllowSystemInMessages: true,
 		PrepareStep: func(ctx context.Context, o PrepareStepOptions) PrepareStepOptions {
 			if o.StepNumber == 0 {
 				return integPort2SystemPrepareStep(ctx, o)

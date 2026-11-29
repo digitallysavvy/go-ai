@@ -2152,7 +2152,6 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 			promptWarnings = append(promptWarnings, warnings...)
 		}
 	}
-	logCallWarnings(ai.LogWarningsOptions{Warnings: promptWarnings})
 	prompt, err := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{
 		Messages: aibridge.MessagesForModel(callConfig.Messages),
 		System:   promptSystem,
@@ -2160,6 +2159,9 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	if err != nil {
 		return nil, false, callConfig.CustomData, nil, err
 	}
+	// TS logs the prompt warnings once the conversion succeeded: a failing
+	// conversion logs nothing (as GenerateText).
+	logCallWarnings(ai.LogWarningsOptions{Warnings: promptWarnings})
 	if len(callConfig.InstructionMessages) > 0 {
 		withInstructions := make([]types.Message, 0, len(callConfig.InstructionMessages)+len(prompt.Messages))
 		for _, m := range callConfig.InstructionMessages {
