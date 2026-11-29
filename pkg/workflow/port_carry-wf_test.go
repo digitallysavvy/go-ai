@@ -351,6 +351,10 @@ func TestPortcarrywfStepsReportTheConfiguredModel(t *testing.T) {
 			if s.Model != (types.StepModel{Provider: "mock-provider", ModelID: "mock-model-id"}) {
 				t.Fatalf("%s step %d model = %+v, want mock-provider/mock-model-id", mode, i, s.Model)
 			}
+			// TS asserts the response model ID on the streamed steps only.
+			if mode == "stream" && s.Response.ModelID != "mock-model-id-2026-01-01" {
+				t.Fatalf("%s step %d response modelId = %q, want the response's model ID", mode, i, s.Response.ModelID)
+			}
 		}
 	})
 }
