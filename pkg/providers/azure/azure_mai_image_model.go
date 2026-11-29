@@ -65,7 +65,7 @@ type AzureImageModelOptions struct {
 func parseAzureImageProviderOptions(providerOptions map[string]interface{}) (AzureImageModelOptions, error) {
 	var result AzureImageModelOptions
 	raw, ok := providerOptions["azure"]
-	if !ok || raw == nil {
+	if !ok || isNilOption(raw) {
 		return result, nil
 	}
 	m, ok := providerutils.NormalizeProviderOptionsObject(raw)

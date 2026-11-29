@@ -48,7 +48,7 @@ func parseAzureSpeechProviderOptions(providerOptions map[string]interface{}) (Az
 		return result, nil
 	}
 	raw, ok := providerOptions["azure"]
-	if !ok || raw == nil {
+	if !ok || isNilOption(raw) {
 		return result, nil
 	}
 	m, ok := providerutils.NormalizeProviderOptionsObject(raw)
