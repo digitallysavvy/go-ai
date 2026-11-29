@@ -99,3 +99,36 @@ func extractImageProviderOptions(opts map[string]interface{}) (*ImageModelOption
 
 	return &provOpts, nil
 }
+
+// MarshalJSON writes the handled options and then the Additional passthrough
+// members (a handled key wins), so a typed ImageModelOptions put into
+// providerOptions["bytedance"] carries Additional exactly as the equivalent
+// map does.
+func (o ImageModelOptions) MarshalJSON() ([]byte, error) {
+	type plain ImageModelOptions
+	return marshalWithAdditional(plain(o), o.Additional)
+}
+
+// marshalWithAdditional encodes base (a struct without its own MarshalJSON)
+// and adds the additional members whose key base does not already set.
+func marshalWithAdditional(base interface{}, additional map[string]interface{}) ([]byte, error) {
+	encoded, err := json.Marshal(base)
+	if err != nil || len(additional) == 0 {
+		return encoded, err
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &members); err != nil {
+		return nil, err
+	}
+	for k, v := range additional {
+		if _, set := members[k]; set {
+			continue
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		members[k] = raw
+	}
+	return json.Marshal(members)
+}

@@ -1,6 +1,10 @@
 package cartesia
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+)
 
 // SpeechModelOptions contains Cartesia-specific speech provider options,
 // mirroring the TypeScript SDK's cartesiaSpeechModelOptionsSchema.
@@ -73,7 +77,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 		return nil
 	}
 	var opts SpeechModelOptions
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(b, &opts), &opts); err != nil {
 		return nil
 	}
 	return &opts

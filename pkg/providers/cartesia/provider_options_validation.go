@@ -54,28 +54,14 @@ var cartesiaTranscriptionOptionsSchema = providerutils.OptionSchema{
 	}),
 }
 
-func typedOptions(providerOptions map[string]interface{}) bool {
-	switch providerOptions["cartesia"].(type) {
-	case SpeechModelOptions, *SpeechModelOptions, TranscriptionModelOptions, *TranscriptionModelOptions:
-		return true // typed options are well-formed by construction
-	}
-	return false
-}
-
 // validateSpeechOptions / validateTranscriptionOptions are parseProviderOptions
 // with the TS option schemas: a mistyped option is an InvalidArgumentError.
 func validateSpeechOptions(providerOptions map[string]interface{}) error {
-	if typedOptions(providerOptions) {
-		return nil
-	}
 	_, err := providerutils.ParseProviderOptions("cartesia", providerOptions, cartesiaSpeechOptionsSchema)
 	return err
 }
 
 func validateTranscriptionOptions(providerOptions map[string]interface{}) error {
-	if typedOptions(providerOptions) {
-		return nil
-	}
 	_, err := providerutils.ParseProviderOptions("cartesia", providerOptions, cartesiaTranscriptionOptionsSchema)
 	return err
 }

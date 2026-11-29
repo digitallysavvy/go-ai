@@ -198,7 +198,7 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 	}
 
 	var overlay ModelOptions
-	if err := json.Unmarshal(data, &overlay); err != nil {
+	if err := unmarshalOptionsExact(data, &overlay); err != nil {
 		return nil, err
 	}
 
@@ -215,7 +215,7 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 				return nil, err
 			}
 			var fbs []FallbackConfig
-			if err := json.Unmarshal(b, &fbs); err != nil {
+			if err := unmarshalOptionsExact(b, &fbs); err != nil {
 				return nil, fmt.Errorf("fallbacks: %w", err)
 			}
 			overlay.Fallbacks = fbs

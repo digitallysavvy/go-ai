@@ -512,10 +512,10 @@ func TestPortProvcTranscriptionWordBoostDeprecationText(t *testing.T) {
 	}
 }
 
-// An empty model ID selects the flagship, not the removed "best".
+// TS has no default model: an empty ID stays empty (r102 S7).
 func TestPortProvcTranscriptionEmptyModelIDDefault(t *testing.T) {
 	m, _ := New(Config{APIKey: "k"}).TranscriptionModel("")
-	if m.ModelID() != "assemblyai-stt-3-7" {
+	if m.ModelID() != "" {
 		t.Fatalf("model ID = %q", m.ModelID())
 	}
 }
@@ -542,20 +542,5 @@ func TestPortProvcTranscriptionInvalidBase64FailsBeforeUpload(t *testing.T) {
 	}
 	if s.upload != nil {
 		t.Fatalf("upload happened: %v", s.upload)
-	}
-}
-
-// The v0.5.2 constants still compile (deprecated) and reach the wire as
-// given, with no Go-side special case.
-func TestPortProvcDeprecatedModelConstantsReachTheWire(t *testing.T) {
-	for _, id := range []string{ModelBest, ModelUniversal3Pro} { //nolint:staticcheck // deprecated on purpose
-		s := portprovcTranscriptionSetup(t)
-		portprovcTranscribe(t, s, id, nil)
-		if !reflect.DeepEqual(s.submit["speech_models"], []interface{}{id}) {
-			t.Fatalf("%s: submit = %v", id, s.submit)
-		}
-	}
-	if ModelBest != "best" || ModelUniversal3Pro != "universal-3-pro" { //nolint:staticcheck // deprecated on purpose
-		t.Fatal("constant values changed")
 	}
 }

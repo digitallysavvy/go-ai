@@ -13,7 +13,9 @@ import (
 // (amazonBedrockLanguageModelChatOptions) and providerOptions.anthropic
 // (anthropicProviderOptions): a value of the wrong type or outside an enum
 // fails the call with an InvalidArgumentError instead of being forwarded.
-// Unknown keys are accepted (TS forwards them into the Converse body).
+// Unknown keys are accepted (TS forwards them into the Converse body). Every
+// key is z.optional(), never nullish: only an absent key is unset, an explicit
+// null fails like any other wrong type.
 func validateChatProviderOptions(providerOptions map[string]interface{}) error {
 	var amazonKey string
 	for _, key := range []string{"amazonBedrock", "bedrock"} {
@@ -50,17 +52,17 @@ func validateAmazonBedrockOptions(v interface{}) error {
 	if err := checkEnum(opts, "serviceTier", "reserved", "priority", "default", "flex"); err != nil {
 		return err
 	}
-	if x, ok := opts["additionalModelRequestFields"]; ok && x != nil {
+	if x, ok := opts["additionalModelRequestFields"]; ok {
 		if _, isMap := x.(map[string]interface{}); !isMap {
 			return fmt.Errorf("additionalModelRequestFields: expected object, received %T", x)
 		}
 	}
-	if x, ok := opts["anthropicBeta"]; ok && x != nil {
+	if x, ok := opts["anthropicBeta"]; ok {
 		if err := checkStringArray("anthropicBeta", x); err != nil {
 			return err
 		}
 	}
-	if x, ok := opts["requestMetadata"]; ok && x != nil {
+	if x, ok := opts["requestMetadata"]; ok {
 		m, isMap := x.(map[string]interface{})
 		if !isMap {
 			return fmt.Errorf("requestMetadata: expected object, received %T", x)
@@ -71,7 +73,7 @@ func validateAmazonBedrockOptions(v interface{}) error {
 			}
 		}
 	}
-	if x, ok := opts["reasoningConfig"]; ok && x != nil {
+	if x, ok := opts["reasoningConfig"]; ok {
 		rc, isMap := x.(map[string]interface{})
 		if !isMap {
 			return fmt.Errorf("reasoningConfig: expected object, received %T", x)
@@ -85,7 +87,7 @@ func validateAmazonBedrockOptions(v interface{}) error {
 		if err := checkEnum(rc, "display", "omitted", "summarized"); err != nil {
 			return fmt.Errorf("reasoningConfig.%w", err)
 		}
-		if b, ok := rc["budgetTokens"]; ok && b != nil {
+		if b, ok := rc["budgetTokens"]; ok {
 			if !isNumber(b) {
 				return fmt.Errorf("reasoningConfig.budgetTokens: expected number, received %T", b)
 			}
@@ -99,7 +101,7 @@ func validateBedrockAnthropicOptions(v interface{}) error {
 	if !ok {
 		return fmt.Errorf("expected object, received %T", v)
 	}
-	if x, ok := opts["disableParallelToolUse"]; ok && x != nil {
+	if x, ok := opts["disableParallelToolUse"]; ok {
 		if _, isBool := x.(bool); !isBool {
 			return fmt.Errorf("disableParallelToolUse: expected boolean, received %T", x)
 		}
@@ -109,7 +111,7 @@ func validateBedrockAnthropicOptions(v interface{}) error {
 
 func checkEnum(m map[string]interface{}, key string, allowed ...string) error {
 	v, ok := m[key]
-	if !ok || v == nil {
+	if !ok {
 		return nil
 	}
 	s, isStr := v.(string)
@@ -249,7 +251,7 @@ func validateRerankProviderOptions(providerOptions map[string]interface{}) error
 	if err := checkString(opts, "nextToken"); err != nil {
 		return invalidProviderOptions(key, err)
 	}
-	if f, ok := opts["additionalModelRequestFields"]; ok && f != nil {
+	if f, ok := opts["additionalModelRequestFields"]; ok {
 		if _, isMap := f.(map[string]interface{}); !isMap {
 			return invalidProviderOptions(key, fmt.Errorf("additionalModelRequestFields: expected object, received %T", f))
 		}
@@ -258,7 +260,7 @@ func validateRerankProviderOptions(providerOptions map[string]interface{}) error
 }
 
 func checkString(m map[string]interface{}, key string) error {
-	if v, ok := m[key]; ok && v != nil {
+	if v, ok := m[key]; ok {
 		if _, isStr := v.(string); !isStr {
 			return fmt.Errorf("%s: expected string, received %T", key, v)
 		}
@@ -267,7 +269,7 @@ func checkString(m map[string]interface{}, key string) error {
 }
 
 func checkBool(m map[string]interface{}, key string) error {
-	if v, ok := m[key]; ok && v != nil {
+	if v, ok := m[key]; ok {
 		if _, isBool := v.(bool); !isBool {
 			return fmt.Errorf("%s: expected boolean, received %T", key, v)
 		}
@@ -276,7 +278,7 @@ func checkBool(m map[string]interface{}, key string) error {
 }
 
 func checkNumber(m map[string]interface{}, key string) error {
-	if v, ok := m[key]; ok && v != nil && !isNumber(v) {
+	if v, ok := m[key]; ok && !isNumber(v) {
 		return fmt.Errorf("%s: expected number, received %T", key, v)
 	}
 	return nil
@@ -284,7 +286,7 @@ func checkNumber(m map[string]interface{}, key string) error {
 
 func checkNumberLiteral(m map[string]interface{}, key string, allowed ...float64) error {
 	v, ok := m[key]
-	if !ok || v == nil {
+	if !ok {
 		return nil
 	}
 	if isNumber(v) {

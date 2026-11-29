@@ -97,7 +97,7 @@ func parseAzureTranscriptionProviderOptions(providerOptions map[string]interface
 		return result, nil
 	}
 	raw, ok := providerOptions["azure"]
-	if !ok || raw == nil {
+	if !ok || isNilOption(raw) {
 		return result, nil
 	}
 	// Validate Go-typed values (a map[string]string namespace, []string

@@ -2,6 +2,7 @@ package assemblyai
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -56,7 +57,7 @@ func parseSpeechOptions(providerOptions map[string]interface{}) (*SpeechModelOpt
 		return nil, nil
 	}
 	var opts SpeechModelOptions
-	if json.Unmarshal(encoded, &opts) != nil {
+	if json.Unmarshal(jsonexact.Filter(encoded, &opts), &opts) != nil {
 		return nil, nil
 	}
 	return &opts, nil
