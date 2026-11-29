@@ -196,6 +196,14 @@ var r108provForms = []r108provForm{
 	}},
 	{"nilOrdered", func() interface{} { return (*schema.OrderedSchema)(nil) }},
 	{"nilValidator", func() interface{} { return (*schema.JSONSchemaValidator)(nil) }},
+	{"nilStruct", func() interface{} { return (*schema.StructValidator)(nil) }},
+	{"nilSimple", func() interface{} { return (*schema.SimpleJSONSchema)(nil) }},
+	{"nilSimpleStruct", func() interface{} { return (*schema.SimpleStructSchema)(nil) }},
+	{"nilSchemaIface", func() interface{} { var s schema.Schema; return s }},
+	{"nilValidatorIface", func() interface{} { var v schema.Validator; return v }},
+	{"nilInMap", func() interface{} {
+		return map[string]interface{}{"type": "object", "properties": map[string]interface{}{"a": (*schema.JSONSchemaValidator)(nil), "b": (*schema.OrderedSchema)(nil)}}
+	}},
 }
 
 // r108provOptionNames are option names the providers read from
@@ -418,7 +426,7 @@ func r108provSweepKey(t *testing.T, key string) (map[string]r108provResult, stri
 	noModel := ""
 	for round := 0; round < 400; round++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestR108provSweepChild$", "-test.v")
-		cmd.Env = append(os.Environ(), "R108PROV_CHILD="+key, "R108PROV_SKIP="+strings.Join(skip, ","))
+		cmd.Env = append(os.Environ(), "R108PROV_CHILD="+key, "R108PROV_SKIP="+strings.Join(skip, ","), "BASETEN_API_KEY=k", "TENCENT_TOKENHUB_API_KEY=k")
 		var buf bytes.Buffer
 		cmd.Stdout = &buf
 		cmd.Stderr = &buf
@@ -591,7 +599,7 @@ func TestR108provSweepCyclicValues(t *testing.T) {
 				continue
 			}
 			ok++
-			if strings.HasSuffix(n, "/control") && r.sent == 0 {
+			if strings.HasSuffix(n, "/control") && r.sent == 0 && !r108provNeedsADC[key] {
 				t.Errorf("%s %s: the acyclic control sent no request (err=%s); the probes of this key would pass vacuously", key, n, r.err)
 			}
 		}
@@ -611,4 +619,12 @@ func r108provFrame(stack []byte) string {
 		}
 	}
 	return "?"
+}
+
+// r108provNeedsADC are keys whose model needs Google application default
+// credentials before it sends any request: with none on the machine their
+// control cannot reach the server, so their probes only exercise the
+// request-building code that runs before the credentials are loaded.
+var r108provNeedsADC = map[string]bool{
+	"google.vertex.interactions": true, "googleVertex.xai": true, "googleVertex.xai.chat": true,
 }
