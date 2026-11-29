@@ -61,9 +61,5 @@ func TestStreamCloseContract(t *testing.T) {
 			once.Do(func() { close(hold); srv.Close() })
 		}
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Release: release}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D3, see cr-th-J.md: Close reads rc while Next writes it (data race); Close before the first Next does not stop it"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D3, see cr-th-J.md: Close reads rc while Next writes it (data race); Close before the first Next does not stop it"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseReleasesNext, "th-J-D3, see cr-th-J.md: Close reads rc while Next writes it (data race); Close before the first Next does not stop it"),
-		streamcontract.KnownDefect(streamcontract.CaseConcurrent, "th-J-D3, see cr-th-J.md: Close reads rc while Next writes it (data race); Close before the first Next does not stop it"))
+	})
 }

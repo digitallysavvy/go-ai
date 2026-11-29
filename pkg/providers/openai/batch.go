@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
@@ -648,20 +649,49 @@ type openAIBatchResultsStream struct {
 	fileIdx int
 	headers map[string]string
 	scanner *bufio.Scanner
-	rc      io.ReadCloser
-	err     error
+	cancel  context.CancelFunc
+
+	// mu guards rc, err and closed: Close may run on another goroutine while
+	// Next is reading the body (never held across a blocking read).
+	mu     sync.Mutex
+	rc     io.ReadCloser
+	err    error
+	closed bool
 
 	maxLineBytes int
 }
 
 func newOpenAIBatchResultsStream(ctx context.Context, b *Batch, fileIDs []string, headers map[string]string) *openAIBatchResultsStream {
-	return &openAIBatchResultsStream{ctx: ctx, batch: b, fileIDs: fileIDs, headers: headers}
+	ctx, cancel := context.WithCancel(ctx)
+	return &openAIBatchResultsStream{ctx: ctx, cancel: cancel, batch: b, fileIDs: fileIDs, headers: headers}
+}
+
+func (s *openAIBatchResultsStream) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
+// fail records a stream error unless the caller closed the stream, in which
+// case the error is the Close itself surfacing through the body and Next
+// reports the end of the stream instead.
+func (s *openAIBatchResultsStream) fail(err error) (*provider.BatchV4ItemResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, io.EOF
+	}
+	s.err = err
+	return nil, err
 }
 
 func (s *openAIBatchResultsStream) advanceFile() (bool, error) {
-	if s.rc != nil {
-		_ = s.rc.Close()
-		s.rc = nil
+	s.mu.Lock()
+	rc := s.rc
+	s.rc = nil
+	s.mu.Unlock()
+	if rc != nil {
+		_ = rc.Close()
 	}
 	if s.fileIdx >= len(s.fileIDs) {
 		return false, nil
@@ -681,21 +711,31 @@ func (s *openAIBatchResultsStream) advanceFile() (bool, error) {
 	if err != nil {
 		return false, s.batch.handleError(err)
 	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		_ = httpResp.Body.Close()
+		return false, nil
+	}
 	s.rc = httpResp.Body
+	s.mu.Unlock()
 	s.maxLineBytes = maxLineBytes
-	s.scanner = providerutils.NewJSONLinesScanner(s.rc, maxLineBytes)
+	s.scanner = providerutils.NewJSONLinesScanner(httpResp.Body, maxLineBytes)
 	return true, nil
 }
 
 func (s *openAIBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 	for {
+		if s.isClosed() {
+			return nil, io.EOF
+		}
 		if s.scanner == nil {
 			ok, err := s.advanceFile()
 			if err != nil {
-				s.err = err
-				return nil, err
+				return s.fail(err)
 			}
 			if !ok {
+				s.cancel()
 				return nil, io.EOF
 			}
 		}
@@ -703,9 +743,8 @@ func (s *openAIBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 		if !s.scanner.Scan() {
 			if err := s.scanner.Err(); err != nil {
 				err = providerutils.JSONLinesScanError(err, "/files/"+providerutils.EncodePathSegment(s.fileIDs[s.fileIdx-1])+"/content", s.maxLineBytes)
-				s.err = err
-				_ = s.rc.Close()
-				return nil, err
+				s.closeBody()
+				return s.fail(err)
 			}
 			s.scanner = nil
 			continue
@@ -719,14 +758,12 @@ func (s *openAIBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 		// line that is not JSON or fails the schema (a missing custom_id, an
 		// error without a string code and message, ...) fails the stream.
 		if err := openaiBatchResultLineValid(line); err != nil {
-			s.err = err
-			_ = s.rc.Close()
-			return nil, err
+			s.closeBody()
+			return s.fail(err)
 		}
 		var wire openAIBatchResultLineWire
 		if err := providerutils.UnmarshalChunk(line, &wire); err != nil {
-			s.err = err
-			return nil, err
+			return s.fail(err)
 		}
 		return convertOpenAIBatchResultLine(wire), nil
 	}
@@ -965,11 +1002,32 @@ func firstUnsupportedOpenAIBatchOutputItemType(output []json.RawMessage) (string
 	return "", false
 }
 
-func (s *openAIBatchResultsStream) Err() error { return s.err }
+func (s *openAIBatchResultsStream) closeBody() {
+	s.mu.Lock()
+	rc := s.rc
+	s.mu.Unlock()
+	if rc != nil {
+		_ = rc.Close()
+	}
+}
 
+func (s *openAIBatchResultsStream) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+// Close releases the current file body and cancels an in-flight request; Next
+// after Close returns io.EOF. It is safe to call concurrently with Next and
+// more than once.
 func (s *openAIBatchResultsStream) Close() error {
-	if s.rc != nil {
-		return s.rc.Close()
+	s.mu.Lock()
+	s.closed = true
+	rc := s.rc
+	s.mu.Unlock()
+	s.cancel()
+	if rc != nil {
+		_ = rc.Close()
 	}
 	return nil
 }
