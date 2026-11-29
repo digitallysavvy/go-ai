@@ -304,3 +304,39 @@ func TestR102wfOnlyPrepareStepSystemMessageReachesTheModel(t *testing.T) {
 		})
 	}
 }
+
+// TS do-stream-step.ts sends every step with allowSystemInMessages true, so a
+// PrepareStep's system message is accepted even when a PrepareCall hook
+// returned the options without the opt-in (the hook's result must not make
+// the step-level check stricter than the call's own).
+func TestR102wfPrepareStepSystemMessageWithPrepareCallHook(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		name := "generate"
+		if stream {
+			name = "stream"
+		}
+		t.Run(name, func(t *testing.T) {
+			model := &r102wfSystemModel{}
+			a, err := NewWorkflowAgent(WorkflowAgent{
+				Model: model,
+				PrepareCall: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+					o.Temperature = new(float64)
+					return o, nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepare := func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+				o.Messages = append([]types.Message{r102wfSystemMessage("from prepareStep")}, o.Messages...)
+				return o, nil
+			}
+			if _, err := r102wfRun(a, stream, WorkflowStreamOptions{Prompt: "hi", PrepareStep: prepare}); err != nil {
+				t.Fatal(err)
+			}
+			if seen := model.seen(); len(seen) != 1 || seen[0] != "from prepareStep" {
+				t.Fatalf("system texts = %q", seen)
+			}
+		})
+	}
+}
