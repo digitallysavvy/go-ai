@@ -41,6 +41,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/alibaba"
 	"github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/assemblyai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/azure"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bfl"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bytedance"
@@ -682,6 +683,14 @@ func optGladia(b string) provider.Provider {
 	return gladia.New(gladia.Config{APIKey: optKeyName, BaseURL: b})
 }
 
+func optAzure(b string) provider.Provider {
+	p, err := azure.New(azure.Config{APIKey: optKeyName, ResourceName: "w8res", BaseURL: b, SpeechBaseURL: b, MaiBaseURL: b})
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
 func optOpenResponses(b string) provider.Provider {
 	return openresponses.New(openresponses.Config{Name: "openresponses", APIKey: optKeyName, BaseURL: b + "/v1/responses"})
 }
@@ -831,6 +840,29 @@ func optCases() []optCase {
 		{Type: (*elevenlabs.DialogueOptions)(nil), Key: "elevenlabs", Sink: optKind("speech", "eleven_v3", optEleven),
 			Wrap: func(in interface{}) interface{} {
 				return &elevenlabs.SpeechModelOptions{Dialogue: in.(*elevenlabs.DialogueOptions)}
+			}},
+		// Azure: image (MAI route), speech and transcription (Azure Speech route)
+		{Type: (*azure.AzureImageModelOptions)(nil), Key: "azure", Sink: optKind("image", "mai-image-2.7", optAzure),
+			Alt: []optSink{optKind("image", "gpt-image-1", optAzure)}},
+		{Type: (*azure.AzureSpeechModelOptions)(nil), Key: "azure", Sink: optKind("speech", "mai-voice-2.1", optAzure)},
+		{Type: (*azure.AzureSpeechModelSpeechOptions)(nil), Key: "azure", Sink: optKind("speech", "mai-voice-2.1", optAzure),
+			Wrap: func(in interface{}) interface{} {
+				return &azure.AzureSpeechModelOptions{AzureSpeechModelSpeechOptions: *in.(*azure.AzureSpeechModelSpeechOptions)}
+			}},
+		{Type: (*azure.AzureTranscriptionModelOptions)(nil), Key: "azure", Sink: optKind("transcribe", "mai-transcribe-2", optAzure),
+			// language is an OpenAI-route option (the MAI realtime route is a websocket)
+			Alt: []optSink{optKind("transcribe", "whisper-1", optAzure)}},
+		{Type: (*azure.AzureSpeechTranscriptionOptions)(nil), Key: "azure", Sink: optKind("transcribe", "mai-transcribe-2", optAzure),
+			Wrap: func(in interface{}) interface{} {
+				return &azure.AzureTranscriptionModelOptions{AzureSpeechTranscriptionOptions: *in.(*azure.AzureSpeechTranscriptionOptions)}
+			}},
+		{Type: (*azure.AzureDiarizationOptions)(nil), Key: "azure", Sink: optKind("transcribe", "mai-transcribe-2", optAzure),
+			Wrap: func(in interface{}) interface{} {
+				return &azure.AzureTranscriptionModelOptions{AzureSpeechTranscriptionOptions: azure.AzureSpeechTranscriptionOptions{Diarization: in.(*azure.AzureDiarizationOptions)}}
+			}},
+		{Type: (*azure.AzurePhraseListOptions)(nil), Key: "azure", Sink: optKind("transcribe", "mai-transcribe-2", optAzure),
+			Wrap: func(in interface{}) interface{} {
+				return &azure.AzureTranscriptionModelOptions{AzureSpeechTranscriptionOptions: azure.AzureSpeechTranscriptionOptions{PhraseList: in.(*azure.AzurePhraseListOptions)}}
 			}},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
