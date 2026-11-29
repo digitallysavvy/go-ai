@@ -55,9 +55,6 @@ func toSchemaMap(schema interface{}) (map[string]interface{}, bool) {
 // reports the cycle, where sanitizing it would recurse until the stack
 // overflows.
 func sanitizeResponseJSONSchema(schema interface{}) interface{} {
-	if cycleguard.HasCycle(schema) {
-		return schema
-	}
 	var hint interface{}
 	switch s := schema.(type) {
 	case json.RawMessage:
@@ -73,6 +70,11 @@ func sanitizeResponseJSONSchema(schema interface{}) interface{} {
 	}
 	m, ok := toSchemaMap(schema)
 	if !ok {
+		return schema
+	}
+	// Checked on the map that is sanitized: a schema.Schema resolves to the
+	// map its caller built, which may contain itself.
+	if cycleguard.HasCycle(m) {
 		return schema
 	}
 	out := sanitizeSchemaMap(m)
