@@ -21,11 +21,14 @@ func normalizeCallOptions(opts *provider.GenerateOptions) *provider.GenerateOpti
 
 // normalizedNamespace returns providerOptions[name] read through its JSON
 // form (a part or message provider-options namespace given as a Go-typed
-// literal); present is false when the key is absent or null.
+// literal); present is false when the key is absent, null, or a typed nil
+// pointer, map or slice (an unset option, not an object to validate).
 func normalizedNamespace(providerOptions map[string]interface{}, name string) (value interface{}, present bool) {
 	raw, ok := providerOptions[name]
 	if !ok || raw == nil {
 		return nil, false
 	}
-	return providerutils.NormalizeOptionsJSON(map[string]interface{}{name: raw})[name], true
+	// NormalizeOptionsJSON drops a typed nil value from the map it encodes.
+	value, present = providerutils.NormalizeOptionsJSON(map[string]interface{}{name: raw})[name]
+	return value, present
 }
