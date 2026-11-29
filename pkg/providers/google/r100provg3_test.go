@@ -28,3 +28,15 @@ func TestR100provg3BatchGeneratesIDBeforePreparingRequests(t *testing.T) {
 		t.Fatalf("generateId calls = %d, want 1", calls)
 	}
 }
+
+// TS google-model-catalog.ts lists these IDs; each has a constant.
+func TestR100provg3CatalogIDConstants(t *testing.T) {
+	for const_, want := range map[string]string{
+		ModelGemini25FlashLitePreview0617: "gemini-2.5-flash-lite-preview-06-17",
+		ModelGemini35LiveTranslatePreview: "gemini-3.5-live-translate-preview",
+	} {
+		if const_ != want {
+			t.Errorf("constant %q, want %q", const_, want)
+		}
+	}
+}

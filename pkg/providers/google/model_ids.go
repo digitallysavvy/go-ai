@@ -32,6 +32,7 @@ const (
 	ModelGemini25Flash                  = "gemini-2.5-flash"
 	ModelGemini25FlashImage             = "gemini-2.5-flash-image"
 	ModelGemini25FlashLite              = "gemini-2.5-flash-lite"
+	ModelGemini25FlashLitePreview0617   = "gemini-2.5-flash-lite-preview-06-17"
 	ModelGemini25FlashLitePreview0925   = "gemini-2.5-flash-lite-preview-09-2025"
 	ModelGemini25FlashPreview0417       = "gemini-2.5-flash-preview-04-17"
 	ModelGemini25FlashPreview0925       = "gemini-2.5-flash-preview-09-2025"
@@ -98,6 +99,11 @@ const (
 const (
 	ModelGeminiLive25FlashPreview = "gemini-live-2.5-flash-preview"
 	ModelGeminiLive20FlashExp     = "gemini-live-2.0-flash-exp"
+)
+
+// Speech translation model IDs, matching TS GoogleModelIds['speechTranslation'].
+const (
+	ModelGemini35LiveTranslatePreview = "gemini-3.5-live-translate-preview"
 )
 
 // Transcription model IDs (Gemini 3.5 Transcribe), served through the
