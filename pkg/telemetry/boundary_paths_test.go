@@ -633,18 +633,17 @@ const (
 // tcSeq records, in order, the hook names and the typed events.
 type tcSeq struct {
 	telemetry.NoopTelemetryIntegration
-	mu       sync.Mutex
-	hooks    []string
-	dStart   []telemetry.DecideStartEvent
-	dEnd     []telemetry.DecideEndEvent
-	dMStart  []telemetry.DecisionModelCallStartEvent
-	dMEnd    []telemetry.DecisionModelCallEndEvent
-	eStart   []telemetry.ExtractStartEvent
-	eEnd     []telemetry.ExtractEndEvent
-	eMStart  []telemetry.ExtractionModelCallStartEvent
-	eMEnd    []telemetry.ExtractionModelCallEndEvent
-	errs     []telemetry.TelemetryErrorEvent
-	genStart int
+	mu      sync.Mutex
+	hooks   []string
+	dStart  []telemetry.DecideStartEvent
+	dEnd    []telemetry.DecideEndEvent
+	dMStart []telemetry.DecisionModelCallStartEvent
+	dMEnd   []telemetry.DecisionModelCallEndEvent
+	eStart  []telemetry.ExtractStartEvent
+	eEnd    []telemetry.ExtractEndEvent
+	eMStart []telemetry.ExtractionModelCallStartEvent
+	eMEnd   []telemetry.ExtractionModelCallEndEvent
+	errs    []telemetry.TelemetryErrorEvent
 }
 
 func (r *tcSeq) hook(name string) { r.hooks = append(r.hooks, name) }
@@ -749,7 +748,7 @@ type tcOpsCallbacks struct {
 
 // tcOpsRun runs a row with the options and returns the recorder, the error and
 // what the user callbacks saw.
-func tcOpsRun(t *testing.T, row tcOpsRow, opts *telemetry.Options) (*tcSeq, error, *tcOpsCallbacks) {
+func tcOpsRun(t *testing.T, row tcOpsRow, opts *telemetry.Options) (*tcSeq, *tcOpsCallbacks, error) {
 	t.Helper()
 	rec := &tcSeq{}
 	opts.Integrations = []telemetry.TelemetryIntegration{rec}
@@ -817,7 +816,7 @@ func tcOpsRun(t *testing.T, row tcOpsRow, opts *telemetry.Options) (*tcSeq, erro
 			OnEnd: func(ai.ExtractOnEndEvent) { cb.userEnd++ },
 		})
 	}
-	return rec, err, cb
+	return rec, cb, err
 }
 
 // tcDecisionModelFixed returns one fixed answer for question "q".
@@ -841,7 +840,7 @@ func (m *tcDecisionModelFixed) DoDecide(context.Context, provider.DecisionCallOp
 func TestBoundaryPathsDecideExtractEvents(t *testing.T) {
 	for _, row := range tcOpsRows() {
 		t.Run(row.name, func(t *testing.T) {
-			rec, err, cb := tcOpsRun(t, row, &telemetry.Options{})
+			rec, cb, err := tcOpsRun(t, row, &telemetry.Options{})
 			if (err != nil) != (row.fail != tcOpsOK) {
 				t.Fatalf("err = %v, want failure = %v", err, row.fail != tcOpsOK)
 			}
@@ -934,7 +933,7 @@ func TestBoundaryPathsDecideExtractRedaction(t *testing.T) {
 			continue
 		}
 		t.Run(row.name, func(t *testing.T) {
-			rec, _, cb := tcOpsRun(t, row, &telemetry.Options{})
+			rec, cb, _ := tcOpsRun(t, row, &telemetry.Options{})
 			rec.mu.Lock()
 			defer rec.mu.Unlock()
 			// The user callback gets the unredacted event (TS notify onStart with startEvent).
@@ -1089,7 +1088,7 @@ func TestBoundaryPathsDecideExtractRecord(t *testing.T) {
 				} else {
 					o.RecordOutputs = &no
 				}
-				rec, err, _ := tcOpsRun(t, tcOpsRow{name: op + " model error", op: op, fail: tcOpsModelError}, o)
+				rec, _, err := tcOpsRun(t, tcOpsRow{name: op + " model error", op: op, fail: tcOpsModelError}, o)
 				if err == nil {
 					t.Fatal("want an error")
 				}
@@ -1104,7 +1103,7 @@ func TestBoundaryPathsDecideExtractRecord(t *testing.T) {
 			})
 		}
 		t.Run(op+"/isEnabled false", func(t *testing.T) {
-			rec, err, cb := tcOpsRun(t, row, &telemetry.Options{IsEnabled: &no})
+			rec, cb, err := tcOpsRun(t, row, &telemetry.Options{IsEnabled: &no})
 			if err != nil {
 				t.Fatal(err)
 			}
