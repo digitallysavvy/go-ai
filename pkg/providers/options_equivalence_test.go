@@ -38,10 +38,31 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/reflectfill"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/alibaba"
 	"github.com/digitallysavvy/go-ai/pkg/providers/assemblyai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bfl"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bytedance"
+	"github.com/digitallysavvy/go-ai/pkg/providers/cartesia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/cohere"
+	"github.com/digitallysavvy/go-ai/pkg/providers/deepgram"
+	"github.com/digitallysavvy/go-ai/pkg/providers/elevenlabs"
+	"github.com/digitallysavvy/go-ai/pkg/providers/fishaudio"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gateway"
+	"github.com/digitallysavvy/go-ai/pkg/providers/gladia"
+	"github.com/digitallysavvy/go-ai/pkg/providers/heygen"
+	"github.com/digitallysavvy/go-ai/pkg/providers/hume"
+	"github.com/digitallysavvy/go-ai/pkg/providers/klingai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/lmnt"
+	"github.com/digitallysavvy/go-ai/pkg/providers/luma"
+	"github.com/digitallysavvy/go-ai/pkg/providers/minimax"
+	"github.com/digitallysavvy/go-ai/pkg/providers/prodia"
+	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
+	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
+	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/zai"
 )
 
 const optModulePrefix = "github.com/digitallysavvy/go-ai/"
@@ -362,32 +383,54 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 			t.Errorf("%s: zero struct differs from an empty map; nil fields must be absent, not null or zero.\n  empty: %s\n  zero:  %s\n%s", key, empty, got, repro)
 		}
 	}
-	reflectfill.Each(st, reflectfill.Config{Seed: 1}, func(f reflectfill.Field, p interface{}) {
-		item := key + "." + f.Path
-		if f.JSONKey == "" {
-			// json:"-": not a wire option; nothing to compare.
-			return
+	// Each field is tried with an ordinary value and three adversarial ones:
+	// typed and map forms must agree on every try, and at least one try must
+	// change the request or the error (a validator that rejects the value
+	// also proves the field is read).
+	tries := []reflectfill.Config{{Seed: 1}, {Mode: reflectfill.Adversarial, Seed: 1}, {Mode: reflectfill.Adversarial, Seed: 2}, {Mode: reflectfill.Adversarial, Seed: 3}}
+	effect := map[string]bool{}
+	fields := map[string]reflectfill.Field{}
+	for ti, cfg := range tries {
+		reflectfill.Each(st, cfg, func(f reflectfill.Field, p interface{}) {
+			item := key + "." + f.Path
+			if f.JSONKey == "" {
+				// json:"-": not a wire option; nothing to compare.
+				return
+			}
+			fields[item] = f
+			pv := reflect.ValueOf(p)
+			if v, ok := c.Set[f.Path]; ok && ti == 0 {
+				pv.Elem().FieldByIndex(f.Index).Set(reflect.ValueOf(v))
+			}
+			optClampInts(pv)
+			typed := wrap(p)
+			mapped := optJSONMap(t, typed)
+			gotTyped, gotValue, gotMap := run(typed, true), run(optValueOf(typed), true), run(mapped, true)
+			if gotTyped != gotMap {
+				t.Errorf("%s: field %s (json %q, try %d): typed struct and map form give different requests.\n  typed: %s\n  map:   %s\n%s", key, f.Path, f.JSONKey, ti, gotTyped, gotMap, repro)
+			}
+			if gotValue != gotTyped {
+				t.Errorf("%s: field %s (try %d): struct value and pointer give different requests.\n  value:   %s\n  pointer: %s\n%s", key, f.Path, ti, gotValue, gotTyped, repro)
+			}
+			if gotTyped != empty {
+				effect[item] = true
+			}
+		})
+	}
+	var items []string
+	for item := range fields {
+		items = append(items, item)
+	}
+	sort.Strings(items)
+	for _, item := range items {
+		f := fields[item]
+		if exc[item]["noeffect"] == "" && !effect[item] {
+			t.Errorf("%s: field %s (json %q) has no effect on the request or the error for any tried value: the typed struct is ignored, the field has no json tag, or the key is not read. Fix the provider, or add `%s<TAB>noeffect<TAB>reason` to pkg/providers/options_exceptions.tsv\n%s", key, f.Path, f.JSONKey, item, repro)
 		}
-		pv := reflect.ValueOf(p)
-		if v, ok := c.Set[f.Path]; ok {
-			pv.Elem().FieldByIndex(f.Index).Set(reflect.ValueOf(v))
-		}
-		typed := wrap(p)
-		mapped := optJSONMap(t, typed)
-		gotTyped, gotValue, gotMap := run(typed, true), run(optValueOf(typed), true), run(mapped, true)
-		if gotTyped != gotMap {
-			t.Errorf("%s: field %s (json %q): typed struct and map form give different requests.\n  typed: %s\n  map:   %s\n%s", key, f.Path, f.JSONKey, gotTyped, gotMap, repro)
-		}
-		if gotValue != gotTyped {
-			t.Errorf("%s: field %s: struct value and pointer give different requests.\n  value:   %s\n  pointer: %s\n%s", key, f.Path, gotValue, gotTyped, repro)
-		}
-		if exc[item]["noeffect"] == "" && gotTyped == empty {
-			t.Errorf("%s: field %s (json %q) has no effect on the request: the typed struct is ignored, has no json tag, or the key is not read. Fix the provider, or add `%s<TAB>noeffect<TAB>reason` to pkg/providers/options_exceptions.tsv\n  request: %s\n%s", key, f.Path, f.JSONKey, item, gotTyped, repro)
-		}
-		if exc[item]["noeffect"] != "" && gotTyped != empty {
+		if exc[item]["noeffect"] != "" && effect[item] {
 			t.Errorf("%s: field %s now has an effect: remove its noeffect row from options_exceptions.tsv", key, f.Path)
 		}
-	})
+	}
 }
 
 // optAllOmitEmpty reports whether every wire field of st is dropped at its
@@ -472,6 +515,87 @@ func optReplyAssemblyAI(r *http.Request, _ []byte) (int, string, string) {
 	return 0, "", ""
 }
 
+// ---- providers ----
+
+const optKeyName = "w8-key"
+
+func optBFL(b string) provider.Provider {
+	return bfl.New(bfl.Config{APIKey: optKeyName, BaseURL: b, PollIntervalMillis: 1, PollTimeoutMillis: 50})
+}
+func optHeyGen(b string) provider.Provider {
+	return heygen.New(heygen.Config{APIKey: optKeyName, BaseURL: b, PollIntervalMillis: 1, PollTimeoutMillis: 50})
+}
+func optKling(b string) provider.Provider {
+	p, err := klingai.New(klingai.Config{APIKey: optKeyName, BaseURL: b})
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+func optMiniMax(b string) provider.Provider {
+	return minimax.New(minimax.Config{APIKey: optKeyName, BaseURL: b, VideoBaseURL: b, ImageBaseURL: b})
+}
+func optTencent(b string) provider.Provider {
+	return tencent.New(tencent.Config{APIKey: optKeyName, BaseURL: b, VodBaseURL: b})
+}
+func optAlibaba(b string) provider.Provider {
+	return alibaba.New(alibaba.Config{APIKey: optKeyName, BaseURL: b, VideoBaseURL: b, EmbeddingBaseURL: b})
+}
+func optXAI(b string) provider.Provider { return xai.New(xai.Config{APIKey: optKeyName, BaseURL: b}) }
+func optTopaz(b string) provider.Provider {
+	return topaz.New(topaz.Config{APIKey: optKeyName, BaseURL: b, VideoPollIntervalMillis: 1, VideoPollTimeoutMillis: 50})
+}
+func optProdia(b string) provider.Provider {
+	return prodia.New(prodia.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optLuma(b string) provider.Provider {
+	return luma.New(luma.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optByteDance(b string) provider.Provider {
+	p, err := bytedance.New(bytedance.Config{APIKey: optKeyName, BaseURL: b})
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+func optQuiver(b string) provider.Provider {
+	return quiverai.New(quiverai.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optZAI(b string) provider.Provider { return zai.New(zai.Config{APIKey: optKeyName, BaseURL: b}) }
+func optRevAI(b string) provider.Provider {
+	return revai.New(revai.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optHume(b string) provider.Provider {
+	return hume.New(hume.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optLMNT(b string) provider.Provider {
+	return lmnt.New(lmnt.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optEleven(b string) provider.Provider {
+	return elevenlabs.New(elevenlabs.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optCartesia(b string) provider.Provider {
+	return cartesia.New(cartesia.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optDeepgram(b string) provider.Provider {
+	return deepgram.New(deepgram.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optFish(b string) provider.Provider {
+	return fishaudio.New(fishaudio.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optGladia(b string) provider.Provider {
+	return gladia.New(gladia.Config{APIKey: optKeyName, BaseURL: b})
+}
+
+func optXAIResponses(b string) provider.Provider { return optXAI(b) }
+
+func optReplyGladia(r *http.Request, _ []byte) (int, string, string) {
+	if strings.HasSuffix(r.URL.Path, "/upload") {
+		return 200, "application/json", `{"audio_url":"https://example.invalid/audio"}`
+	}
+	return 0, "", ""
+}
+
 // ---- cases ----
 
 func optCases() []optCase {
@@ -489,6 +613,43 @@ func optCases() []optCase {
 			Wrap: func(in interface{}) interface{} {
 				return &assemblyai.TranscriptionModelOptions{RedactPiiAudioOptions: in.(*assemblyai.RedactPiiAudioOptions)}
 			}},
+		// video
+		{Type: (*bfl.VideoModelOptions)(nil), Key: "blackForestLabs", Sink: optKind("video", "flux-3-video", optBFL)},
+		{Type: (*heygen.VideoModelOptions)(nil), Key: "heygen", Sink: optKind("video", "heygen-video-1", optHeyGen)},
+		{Type: (*klingai.ProviderOptions)(nil), Key: "klingai", Sink: optKind("video", "kling-v2.6-t2v", optKling)},
+		{Type: (*tencent.VideoModelOptions)(nil), Key: "tencent", Sink: optKind("video", "kling-video-v3", optTencent)},
+		{Type: (*minimax.VideoModelOptions)(nil), Key: "minimax", Sink: optKind("video", "MiniMax-H3", optMiniMax)},
+		{Type: (*topaz.VideoModelOptions)(nil), Key: "topaz", Sink: optKind("video", "proteus", optTopaz)},
+		{Type: (*prodia.ProdiaVideoProviderOptions)(nil), Key: "prodia", Sink: optKind("video", "inference.wan2-2.txt2vid.v1", optProdia)},
+		{Type: (*alibaba.AlibabaVideoModelOptions)(nil), Key: "alibaba", Sink: optKind("video", "wan2.6-t2v", optAlibaba)},
+		{Type: (*xai.XAIVideoProviderOptions)(nil), Key: "xai", Sink: optKind("video", "grok-imagine-video", optXAI)},
+		// image
+		{Type: (*luma.ImageModelOptions)(nil), Key: "luma", Sink: optKind("image", "photon-1", optLuma)},
+		{Type: (*prodia.ProdiaImageProviderOptions)(nil), Key: "prodia", Sink: optKind("image", "inference.flux-fast.schnell.txt2img.v2", optProdia)},
+		{Type: (*minimax.MiniMaxImageModelOptions)(nil), Key: "minimax", Sink: optKind("image", "image-01", optMiniMax)},
+		{Type: (*bytedance.ImageModelOptions)(nil), Key: "bytedance", Sink: optKind("image", "seedream-4-5-251128", optByteDance)},
+		{Type: (*quiverai.QuiverAIImageModelOptions)(nil), Key: "quiverai", Sink: optKind("image", "arrow-1.1", optQuiver)},
+		{Type: (*topaz.ImageModelOptions)(nil), Key: "topaz", Sink: optKind("image", "Standard V2", optTopaz)},
+		{Type: (*xai.XAIImageProviderOptions)(nil), Key: "xai", Sink: optKind("image", "grok-imagine-image", optXAI)},
+		// language
+		{Type: (*zai.LanguageModelChatOptions)(nil), Key: "zai", Sink: optKind("language", "glm-4.6", optZAI)},
+		{Type: (*quiverai.QuiverAILanguageModelOptions)(nil), Key: "quiverai", Sink: optKind("language", "arrow-1.1", optQuiver)},
+		{Type: (*xai.XAIResponsesProviderOptions)(nil), Key: "xai", Sink: optKind("language", "grok-4", optXAIResponses)},
+		// speech and transcription
+		{Type: (*hume.SpeechModelOptions)(nil), Key: "hume", Sink: optKind("speech", "octave", optHume)},
+		{Type: (*lmnt.SpeechModelOptions)(nil), Key: "lmnt", Sink: optKind("speech", "blizzard", optLMNT)},
+		{Type: (*elevenlabs.SpeechModelOptions)(nil), Key: "elevenlabs", Sink: optKind("speech", "eleven_multilingual_v2", optEleven)},
+		{Type: (*elevenlabs.TranscriptionModelOptions)(nil), Key: "elevenlabs", Sink: optKind("transcribe", "scribe_v1", optEleven)},
+		{Type: (*cartesia.SpeechModelOptions)(nil), Key: "cartesia", Sink: optKind("speech", "sonic-2", optCartesia)},
+		{Type: (*cartesia.TranscriptionModelOptions)(nil), Key: "cartesia", Sink: optKind("transcribe", "ink-whisper", optCartesia)},
+		{Type: (*deepgram.SpeechModelOptions)(nil), Key: "deepgram", Sink: optKind("speech", "aura-2-helena-en", optDeepgram)},
+		{Type: (*deepgram.TranscriptionModelOptions)(nil), Key: "deepgram", Sink: optKind("transcribe", "nova-3", optDeepgram)},
+		{Type: (*fishaudio.SpeechModelOptions)(nil), Key: "fishAudio", Sink: optKind("speech", "s1", optFish)},
+		{Type: (*fishaudio.TranscriptionModelOptions)(nil), Key: "fishAudio", Sink: optKind("transcribe", "default", optFish)},
+		{Type: (*gladia.TranscriptionModelOptions)(nil), Key: "gladia", Sink: optKind("transcribe", "default", optGladia), Reply: optReplyGladia},
+		{Type: (*revai.TranscriptionModelOptions)(nil), Key: "revai", Sink: optKind("transcribe", "machine", optRevAI)},
+		{Type: (*xai.XAISpeechProviderOptions)(nil), Key: "xai", Sink: optKind("speech", "grok-tts", optXAI)},
+		{Type: (*xai.XAITranscriptionProviderOptions)(nil), Key: "xai", Sink: optKind("transcribe", "grok-stt", optXAI)},
 	}
 }
 
@@ -496,3 +657,119 @@ func optPtr[T any](v T) *T { return &v }
 
 // optSubtestName avoids "/" in a subtest name so -run can select it.
 func optSubtestName(key string) string { return strings.ReplaceAll(key, "/", "_") }
+
+// ---- generic sinks by model kind ----
+
+// optNewProvider builds the provider against the recording server.
+type optNewProvider func(base string) provider.Provider
+
+type optVideoProvider interface {
+	VideoModel(modelID string) (provider.VideoModelV3, error)
+}
+
+func optKind(kind, model string, np optNewProvider) optSink {
+	return func(t *testing.T, rec *optRecorder, po map[string]interface{}) string {
+		t.Helper()
+		p := np(rec.URL())
+		ctx := context.Background()
+		fatal := func(err error) {
+			if err != nil {
+				t.Fatalf("%s model %q: %v", kind, model, err)
+			}
+		}
+		switch kind {
+		case "language":
+			m, err := p.LanguageModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoGenerate(ctx, &provider.GenerateOptions{Prompt: types.Prompt{Text: "w8 prompt"}, ProviderOptions: po})
+				return err
+			})
+		case "embed":
+			m, err := p.EmbeddingModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoEmbed(ctx, "w8 text", &provider.EmbedModelOptions{ProviderOptions: po})
+				return err
+			})
+		case "image":
+			m, err := p.ImageModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "w8 prompt", ProviderOptions: po})
+				return err
+			})
+		case "video":
+			vp, ok := p.(optVideoProvider)
+			if !ok {
+				t.Fatalf("provider %T has no VideoModel", p)
+			}
+			m, err := vp.VideoModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoGenerate(ctx, &provider.VideoModelV3CallOptions{Prompt: "w8 prompt", PromptSet: true, N: 1, ProviderOptions: po})
+				return err
+			})
+		case "speech":
+			m, err := p.SpeechModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoGenerate(ctx, &provider.SpeechGenerateOptions{Text: "w8 text", Voice: "w8voice", ProviderOptions: po})
+				return err
+			})
+		case "transcribe":
+			m, err := p.TranscriptionModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoTranscribe(ctx, &provider.TranscriptionOptions{Audio: []byte("w8-audio"), MimeType: "audio/mpeg", ProviderOptions: po})
+				return err
+			})
+		}
+		t.Fatalf("unknown kind %q", kind)
+		return ""
+	}
+}
+
+// optClampInts limits every integer to the range a JSON number (a float64,
+// and a JS number) carries exactly, 2^53-1: the map form of a wider integer
+// is a different value, which is not a typed-versus-map defect.
+func optClampInts(v reflect.Value) {
+	const maxSafe = 1<<53 - 1
+	switch v.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if v.CanSet() {
+			switch n := v.Int(); {
+			case n > maxSafe && !v.OverflowInt(maxSafe):
+				v.SetInt(maxSafe)
+			case n < -maxSafe && !v.OverflowInt(-maxSafe):
+				v.SetInt(-maxSafe)
+			}
+		}
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		if v.CanSet() && v.Uint() > maxSafe && !v.OverflowUint(maxSafe) {
+			v.SetUint(maxSafe)
+		}
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			optClampInts(v.Elem())
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			optClampInts(v.Field(i))
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			optClampInts(v.Index(i))
+		}
+	case reflect.Map:
+		for _, k := range v.MapKeys() {
+			e := v.MapIndex(k)
+			if e.Kind() == reflect.Int || e.Kind() == reflect.Int64 || e.Kind() == reflect.Interface || e.Kind() == reflect.Pointer || e.Kind() == reflect.Struct {
+				c := reflect.New(e.Type()).Elem()
+				c.Set(e)
+				optClampInts(c)
+				v.SetMapIndex(k, c)
+			}
+		}
+	}
+}
