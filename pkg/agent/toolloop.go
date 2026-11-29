@@ -2143,11 +2143,16 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	// convertToLanguageModelPrompt, as GenerateText).
 	// TS convertToLanguageModelPrompt logs deprecated "image" parts on every
 	// step's prompt conversion.
+	// The warnings go to the agent's OnWarning when set, and join the step's
+	// warnings ahead of the model call's (TS d834c5bb35 promptWarnings).
+	logCallWarnings := ai.CreateLogWarnings(a.config.OnWarning)
+	var promptWarnings []types.Warning
 	for _, message := range callConfig.Messages {
 		if warnings := promptutils.DeprecatedContentWarnings(message); len(warnings) > 0 {
-			ai.LogWarnings(ai.LogWarningsOptions{Warnings: warnings})
+			promptWarnings = append(promptWarnings, warnings...)
 		}
 	}
+	logCallWarnings(ai.LogWarningsOptions{Warnings: promptWarnings})
 	prompt, err := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{
 		Messages: aibridge.MessagesForModel(callConfig.Messages),
 		System:   promptSystem,
@@ -2386,7 +2391,11 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 	// The tools are notified of their calls (and the approvals resolved) by
 	// the run loop, before any tool runs (see notifyToolCallsAndResolveApprovals).
 	// TS logs each step's model warnings just before the step is recorded.
-	ai.LogWarnings(ai.LogWarningsOptions{Warnings: genResult.Warnings, Provider: stepModel.Provider(), Model: stepModel.ModelID()})
+	logCallWarnings(ai.LogWarningsOptions{Warnings: genResult.Warnings, Provider: stepModel.Provider(), Model: stepModel.ModelID()})
+	stepWarnings := genResult.Warnings
+	if len(promptWarnings) > 0 {
+		stepWarnings = append(append(make([]types.Warning, 0, len(promptWarnings)+len(genResult.Warnings)), promptWarnings...), genResult.Warnings...)
+	}
 	if stepTel != nil {
 		stepTel.modelPrompt = includeAgentRequestMessages(true, &ai.InternalOptions{RequestMessagesAsPrompt: true}, nil, prompt)
 	}
@@ -2409,7 +2418,7 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 		FinishReason:     genResult.FinishReason,
 		RawFinishReason:  rawFinishReason,
 		Usage:            genResult.Usage,
-		Warnings:         genResult.Warnings,
+		Warnings:         stepWarnings,
 		ProviderMetadata: genResult.ProviderMetadata,
 		Request: types.StepRequest{
 			Body:     includeValue(include.RequestBody, genResult.RawRequest),
