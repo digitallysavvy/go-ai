@@ -311,50 +311,70 @@ func textOf(v interface{}) string {
 	return s
 }
 
-// TS b9f6c82f0e: toolOrder in the constructor, per call, prepareCall and
-// prepareStep (that step only); unlisted tools follow the listed ones.
-func TestPortcarryWorkflowToolOrder(t *testing.T) {
-	names := func(o *provider.GenerateOptions) string {
-		var out []string
-		for _, tl := range o.Tools {
-			out = append(out, tl.Name)
-		}
-		return strings.Join(out, ",")
-	}
+// portcarryOrderRun runs the toolOrder fixture (TS orderedTools: zeta, alpha,
+// weather, beta; one tool-call step, then text) in both modes and returns the
+// tool names of each model call, per mode.
+func portcarryOrderRun(t *testing.T, w WorkflowAgent, gen WorkflowGenerateOptions, str WorkflowStreamOptions) map[string][]string {
+	t.Helper()
 	var ran []string
 	var mu sync.Mutex
-	tools := func() []types.Tool {
-		return []types.Tool{portcarryTool("a", &ran, &mu), portcarryTool("b", &ran, &mu), portcarryTool("c", &ran, &mu)}
-	}
-	run := func(w WorkflowAgent, o WorkflowGenerateOptions) []*provider.GenerateOptions {
-		m := &portcarryModel{}
-		w.Model, w.Tools = m, tools()
-		a, err := NewWorkflowAgent(w)
+	out := map[string][]string{}
+	for _, mode := range []string{"generate", "stream"} {
+		m := &portcarryModel{calls: [][]types.ToolCall{{{ID: "weather-call", ToolName: "weather", Arguments: map[string]interface{}{}}}}}
+		c := w
+		c.Model = m
+		c.Tools = []types.Tool{portcarryTool("zeta", &ran, &mu), portcarryTool("alpha", &ran, &mu), portcarryTool("weather", &ran, &mu), portcarryTool("beta", &ran, &mu)}
+		a, err := NewWorkflowAgent(c)
 		if err != nil {
 			t.Fatal(err)
 		}
-		o.Messages = portcarryUser()
-		if _, err := a.GenerateWithOptions(context.Background(), o); err != nil {
-			t.Fatal(err)
+		gen.Messages, str.Messages = portcarryUser(), portcarryUser()
+		portcarryRun(t, mode, a, gen, str)
+		for _, r := range m.reqs {
+			var names []string
+			for _, tl := range r.Tools {
+				names = append(names, tl.Name)
+			}
+			out[mode] = append(out[mode], strings.Join(names, ","))
 		}
-		return m.reqs
 	}
-	if got := names(run(WorkflowAgent{}, WorkflowGenerateOptions{})[0]); got != "a,b,c" {
-		t.Fatalf("default order = %s", got)
+	return out
+}
+
+func portcarryWantOrders(t *testing.T, got map[string][]string, want ...string) {
+	t.Helper()
+	for mode, calls := range got {
+		if strings.Join(calls, " | ") != strings.Join(want, " | ") {
+			t.Fatalf("%s tool orders = %q, want %q", mode, calls, want)
+		}
 	}
-	if got := names(run(WorkflowAgent{ToolOrder: []string{"c", "a"}}, WorkflowGenerateOptions{})[0]); got != "c,a,b" {
-		t.Fatalf("constructor order = %s", got)
-	}
-	if got := names(run(WorkflowAgent{ToolOrder: []string{"c"}}, WorkflowGenerateOptions{ToolOrder: []string{"b"}})[0]); got != "b,a,c" {
-		t.Fatalf("per-call order = %s", got)
-	}
-	got := names(run(WorkflowAgent{PrepareCall: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
-		o.ToolOrder = []string{"b", "c"}
+}
+
+// TS b9f6c82f0e (workflow-agent-tool-order.test.ts): toolOrder in the
+// constructor, per call, prepareCall; unlisted tools keep their order after the
+// listed ones (alphabetically), on every step, in both modes.
+func TestPortcarryWorkflowToolOrder(t *testing.T) {
+	const def = "zeta,alpha,weather,beta"
+	portcarryWantOrders(t, portcarryOrderRun(t, WorkflowAgent{}, WorkflowGenerateOptions{}, WorkflowStreamOptions{}), def, def)
+	const ctor = "weather,beta,alpha,zeta"
+	portcarryWantOrders(t, portcarryOrderRun(t, WorkflowAgent{ToolOrder: []string{"weather", "beta"}}, WorkflowGenerateOptions{}, WorkflowStreamOptions{}), ctor, ctor)
+	const call = "beta,alpha,weather,zeta"
+	portcarryWantOrders(t, portcarryOrderRun(t, WorkflowAgent{ToolOrder: []string{"zeta", "alpha"}},
+		WorkflowGenerateOptions{ToolOrder: []string{"beta"}}, WorkflowStreamOptions{ToolOrder: []string{"beta"}}), call, call)
+	const prep = "alpha,beta,weather,zeta"
+	portcarryWantOrders(t, portcarryOrderRun(t, WorkflowAgent{PrepareCall: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+		if o.ToolOrder == nil {
+			o.ToolOrder = []string{"alpha"}
+		}
 		return o, nil
-	}}, WorkflowGenerateOptions{})[0])
-	if got != "b,c,a" {
-		t.Fatalf("prepareCall order = %s", got)
-	}
+	}}, WorkflowGenerateOptions{}, WorkflowStreamOptions{}), prep, prep)
+}
+
+// TS 'combines toolOrder with activeTools'.
+func TestPortcarryWorkflowToolOrderWithActiveTools(t *testing.T) {
+	const want = "weather,alpha,zeta"
+	portcarryWantOrders(t, portcarryOrderRun(t, WorkflowAgent{ToolOrder: []string{"weather"}, ActiveTools: []string{"alpha", "weather", "zeta"}},
+		WorkflowGenerateOptions{}, WorkflowStreamOptions{}), want, want)
 }
 
 // TS c591e12cfe: tools and tool callbacks get the conversation without the
@@ -406,39 +426,15 @@ func TestPortcarryWorkflowToolsGetCoreConversation(t *testing.T) {
 	}
 }
 
-// TS b9f6c82f0e: a prepareStep toolOrder applies to that step only.
+// TS b9f6c82f0e: a prepareStep toolOrder applies to that step only; the later
+// steps return to the constructor order.
 func TestPortcarryWorkflowPrepareStepToolOrder(t *testing.T) {
-	var ran []string
-	var mu sync.Mutex
-	m := &portcarryModel{calls: [][]types.ToolCall{{{ID: "c1", ToolName: "a", Arguments: map[string]interface{}{}}}}}
-	a, err := NewWorkflowAgent(WorkflowAgent{Model: m,
-		Tools: []types.Tool{portcarryTool("a", &ran, &mu), portcarryTool("b", &ran, &mu), portcarryTool("c", &ran, &mu)},
+	got := portcarryOrderRun(t, WorkflowAgent{ToolOrder: []string{"zeta", "alpha"},
 		PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
 			if o.StepNumber == 0 {
-				o.ToolOrder = []string{"c", "b"}
+				o.ToolOrder = []string{"weather", "beta"}
 			}
 			return o, nil
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Messages: portcarryUser()}); err != nil {
-		t.Fatal(err)
-	}
-	names := func(o *provider.GenerateOptions) string {
-		var out []string
-		for _, tl := range o.Tools {
-			out = append(out, tl.Name)
-		}
-		return strings.Join(out, ",")
-	}
-	if len(m.reqs) != 2 || names(m.reqs[0]) != "c,b,a" || names(m.reqs[1]) != "a,b,c" {
-		t.Fatalf("orders = %v", func() []string {
-			var o []string
-			for _, r := range m.reqs {
-				o = append(o, names(r))
-			}
-			return o
-		}())
-	}
+		}}, WorkflowGenerateOptions{}, WorkflowStreamOptions{})
+	portcarryWantOrders(t, got, "weather,beta,alpha,zeta", "zeta,alpha,beta,weather")
 }
