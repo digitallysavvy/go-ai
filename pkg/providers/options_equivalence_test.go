@@ -703,24 +703,29 @@ func optCases() []optCase {
 		{Type: (*klingai.ProviderOptions)(nil), Key: "klingai", Sink: optKind("video", "kling-v2.6-t2v", optKling),
 			Alt: []optSink{optKind("video", "kling-v2.6-i2v", optKling, optVideoImage), optKind("video", "kling-v3.0-motion-control", optKling, optVideoImage, optVideoInput)}},
 		{Type: (*tencent.VideoModelOptions)(nil), Key: "tencent", Sink: optKind("video", "kling-video-v3", optTencent),
-			Alt: []optSink{optKind("video", "vod/Kling/3.0", optTencentVod), optKind("video", "vod/Kling/3.0", optTencentVod, optVideoImage)}},
+			Alt: []optSink{optKind("video", "kling-video-v3-omni", optTencent), optKind("video", "vod/Kling/3.0", optTencentVod), optKind("video", "vod/Kling/3.0", optTencentVod, optVideoImage)}},
 		{Type: (*minimax.VideoModelOptions)(nil), Key: "minimax", Sink: optKind("video", "MiniMax-H3", optMiniMax)},
-		{Type: (*topaz.VideoModelOptions)(nil), Key: "topaz", Sink: optKind("video", "proteus", optTopaz)},
+		{Type: (*topaz.VideoModelOptions)(nil), Key: "topaz", Sink: optKind("video", "proteus", optTopaz),
+			Alt: []optSink{optKind("video", "starlight-precise-2.6", optTopaz, optVideoInput)}},
 		{Type: (*prodia.ProdiaVideoProviderOptions)(nil), Key: "prodia", Sink: optKind("video", "inference.wan2-2.txt2vid.v1", optProdia)},
-		{Type: (*alibaba.AlibabaVideoModelOptions)(nil), Key: "alibaba", Sink: optKind("video", "wan2.6-t2v", optAlibaba)},
+		{Type: (*alibaba.AlibabaVideoModelOptions)(nil), Key: "alibaba", Sink: optKind("video", "wan2.6-t2v", optAlibaba),
+			Alt: []optSink{optKind("video", "wan2.6-r2v", optAlibaba, optVideoInput), optKind("video", "wan2.6-i2v", optAlibaba, optVideoImage)}},
 		{Type: (*xai.XAIVideoProviderOptions)(nil), Key: "xai", Sink: optKind("video", "grok-imagine-video", optXAI)},
 		// image
 		{Type: (*luma.ImageModelOptions)(nil), Key: "luma", Sink: optKind("image", "photon-1", optLuma)},
 		{Type: (*prodia.ProdiaImageProviderOptions)(nil), Key: "prodia", Sink: optKind("image", "inference.flux-fast.schnell.txt2img.v2", optProdia)},
 		{Type: (*minimax.MiniMaxImageModelOptions)(nil), Key: "minimax", Sink: optKind("image", "image-01", optMiniMax)},
 		{Type: (*bytedance.ImageModelOptions)(nil), Key: "bytedance", Sink: optKind("image", "seedream-4-5-251128", optByteDance)},
-		{Type: (*quiverai.QuiverAIImageModelOptions)(nil), Key: "quiverai", Sink: optKind("image", "arrow-1.1", optQuiver)},
-		{Type: (*topaz.ImageModelOptions)(nil), Key: "topaz", Sink: optKind("image", "Standard V2", optTopaz)},
+		{Type: (*quiverai.QuiverAIImageModelOptions)(nil), Key: "quiverai", Sink: optKind("image", "arrow-1.1", optQuiver),
+			Alt: []optSink{optKind("image", "arrow-1.1", optQuiver, optImageFile)}},
+		{Type: (*topaz.ImageModelOptions)(nil), Key: "topaz", Sink: optKind("image", "Standard V2", optTopaz),
+			Alt: []optSink{optKind("image", "Standard V2", optTopaz, optImageFile)}},
 		{Type: (*xai.XAIImageProviderOptions)(nil), Key: "xai", Sink: optKind("image", "grok-imagine-image", optXAI)},
 		// language
 		{Type: (*zai.LanguageModelChatOptions)(nil), Key: "zai", Sink: optKind("language", "glm-4.6", optZAI)},
 		{Type: (*quiverai.QuiverAILanguageModelOptions)(nil), Key: "quiverai", Sink: optKind("language", "arrow-1.1", optQuiver)},
-		{Type: (*xai.XAIResponsesProviderOptions)(nil), Key: "xai", Sink: optKind("language", "grok-4", optXAIResponses)},
+		{Type: (*xai.XAIResponsesProviderOptions)(nil), Key: "xai", Sink: optKind("language", "grok-4", optXAIResponses),
+			Set: map[string]interface{}{"Store": optPtr(false)}},
 		// speech and transcription
 		{Type: (*hume.SpeechModelOptions)(nil), Key: "hume", Sink: optKind("speech", "octave", optHume)},
 		{Type: (*lmnt.SpeechModelOptions)(nil), Key: "lmnt", Sink: optKind("speech", "blizzard", optLMNT)},
@@ -737,11 +742,13 @@ func optCases() []optCase {
 		{Type: (*xai.XAISpeechProviderOptions)(nil), Key: "xai", Sink: optKind("speech", "grok-tts", optXAI)},
 		{Type: (*xai.XAITranscriptionProviderOptions)(nil), Key: "xai", Sink: optKind("transcribe", "grok-stt", optXAI)},
 		// second batch
-		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses)},
+		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
+			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat)}},
 		{Type: (*fireworks.FireworksLanguageModelOptions)(nil), Key: "fireworks", Sink: optKind("language", "accounts/fireworks/models/kimi-k2-thinking", optFireworks)},
 		{Type: (*google.GoogleVideoModelOptions)(nil), Key: "google", Sink: optKind("video", "veo-3.0-generate-001", optGoogle)},
 		{Type: (*google.GoogleSpeechModelOptions)(nil), Key: "google", Sink: optKind("speech", "gemini-2.5-flash-preview-tts", optGoogle)},
-		{Type: (*openai.OpenAIImageModelOptions)(nil), Key: "openai", Sink: optKind("image", "gpt-image-1", optOpenAI)},
+		{Type: (*openai.OpenAIImageModelOptions)(nil), Key: "openai", Sink: optKind("image", "gpt-image-1", optOpenAI),
+			Alt: []optSink{optKind("image", "gpt-image-1", optOpenAI, optImageFile)}},
 		{Type: (*anthropic.ModelOptions)(nil), Key: "anthropic", Sink: optKind("language", "claude-sonnet-4-5", optAnthropic),
 			// the filler cannot build a ContextManagementEdit interface value
 			Set: map[string]interface{}{"ContextManagement": &anthropic.ContextManagement{Edits: []anthropic.ContextManagementEdit{&anthropic.ClearToolUsesEdit{}}}}},
@@ -787,7 +794,11 @@ func optKind(kind, model string, np optNewProvider, mods ...func(call interface{
 			m, err := p.LanguageModel(model)
 			fatal(err)
 			return rec.run(func() error {
-				_, err := m.DoGenerate(ctx, &provider.GenerateOptions{Prompt: types.Prompt{Text: "w8 prompt"}, ProviderOptions: po})
+				call := &provider.GenerateOptions{Prompt: types.Prompt{Text: "w8 prompt"}, ProviderOptions: po}
+				for _, mod := range mods {
+					mod(call)
+				}
+				_, err := m.DoGenerate(ctx, call)
 				return err
 			})
 		case "embed":
@@ -1059,4 +1070,14 @@ func optVideoImage(call interface{}) {
 // optVideoInput gives a video call an input video (video-to-video, motion control).
 func optVideoInput(call interface{}) {
 	call.(*provider.VideoModelV3CallOptions).InputReferences = []provider.VideoModelV3File{{Type: "url", URL: "https://example.invalid/v.mp4", MediaType: "video/mp4"}}
+}
+
+// optImageFile gives an image call an input image (edit / upscale).
+func optImageFile(call interface{}) {
+	call.(*provider.ImageGenerateOptions).Files = []provider.ImageFile{{Type: "url", URL: "https://example.invalid/i.png", MediaType: "image/png"}}
+}
+
+// optJSONFormat asks a language call for a JSON schema response.
+func optJSONFormat(call interface{}) {
+	call.(*provider.GenerateOptions).ResponseFormat = &provider.ResponseFormat{Type: "json", Schema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}}}}
 }
