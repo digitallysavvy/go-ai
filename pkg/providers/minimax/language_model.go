@@ -3,7 +3,6 @@ package minimax
 import (
 	"context"
 	"regexp"
-	"strconv"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -34,64 +33,58 @@ type LanguageModel struct {
 	modelID  string
 	inner    *anthropic.LanguageModel
 
-	// supportsM31Features is true for MiniMax M3.1 and later models, which
-	// accept effort-based reasoning, image and video input, temperatures up to
-	// 2 (also with thinking) and prompt caching through providerOptions.minimax.
-	supportsM31Features bool
+	// requestConfig is the request-config row of the model: for MiniMax M3.1
+	// and later it declares effort-based reasoning, image and video input,
+	// temperatures up to 2 (also with thinking) and prompt caching through
+	// providerOptions.minimax.
+	requestConfig minimaxLanguageModelRow
 }
 
 // minimaxVersionPattern matches the version of a MiniMax M-series model ID,
 // like the regular expression in TS MiniMaxChatLanguageModel.
 var minimaxVersionPattern = regexp.MustCompile(`(?i)^minimax-m(\d+)(?:\.(\d+))?(?:\.\d+)*(?:-|$)`)
 
-// modelSupportsM31Features compares the version components as numbers
-// (M3.123 is newer than M3.1) and assumes later M-series models retain the
-// M3.1 capabilities.
-func modelSupportsM31Features(modelID string) bool {
-	version := minimaxVersionPattern.FindStringSubmatch(modelID)
-	if version == nil {
-		return false
-	}
-	major, _ := strconv.ParseFloat(version[1], 64)
-	minor := 0.0
-	if version[2] != "" {
-		minor, _ = strconv.ParseFloat(version[2], 64)
-	}
-	return major > 3 || (major == 3 && minor >= 1)
-}
-
-// newM31AnthropicProvider derives the Anthropic transport of M3.1 and later
-// models from the provider's: custom media conversion, a maximum temperature
-// of 2, sampling kept with thinking, the minimax cache namespace and native
-// image and video URLs (the TS MiniMaxChatLanguageModel config overrides).
-func (p *Provider) newM31AnthropicProvider() *anthropic.Provider {
+// newM31AnthropicProvider derives the Anthropic transport of a model from the
+// provider's, applying the request-config cells of its matrix row: custom
+// media conversion and native image and video URLs (mediaUrls), the maximum
+// temperature, sampling kept with thinking and the cache control namespace
+// (the TS MiniMaxChatLanguageModel config overrides).
+func (p *Provider) newM31AnthropicProvider(row minimaxLanguageModelRow) *anthropic.Provider {
 	cfg := p.anthropicConfig
-	maxTemperature := 2.0
-	cfg.ConvertMediaPart = convertToMiniMaxMediaPart
-	cfg.MaxTemperature = &maxTemperature
-	cfg.SupportsTemperatureAndTopPWithThinking = true
-	cfg.CacheControlProviderOptionsName = "minimax"
-	cfg.SupportedURLs = func(string) map[string][]string {
-		return map[string][]string{
-			"image/*": {`^https?://`},
-			"video/*": {`^https?://`},
+	if row.mediaURLs {
+		cfg.ConvertMediaPart = convertToMiniMaxMediaPart
+		cfg.SupportedURLs = func(string) map[string][]string {
+			return map[string][]string{
+				"image/*": {`^https?://`},
+				"video/*": {`^https?://`},
+			}
 		}
+	}
+	if row.maxTemperature != nil {
+		maxTemperature := *row.maxTemperature
+		cfg.MaxTemperature = &maxTemperature
+	}
+	if row.samplingWithThinking {
+		cfg.SupportsTemperatureAndTopPWithThinking = true
+	}
+	if row.cacheControl == minimaxCacheControlMiniMax {
+		cfg.CacheControlProviderOptionsName = "minimax"
 	}
 	return anthropic.New(cfg)
 }
 
 // NewLanguageModel creates a new MiniMax language model.
 func NewLanguageModel(provider *Provider, modelID string) *LanguageModel {
-	supportsM31Features := modelSupportsM31Features(modelID)
+	row := minimaxLanguageModelRowFor(modelID)
 	transport := provider.anthropicProvider
-	if supportsM31Features {
-		transport = provider.newM31AnthropicProvider()
+	if row.overridesTransport() {
+		transport = provider.newM31AnthropicProvider(row)
 	}
 	return &LanguageModel{
-		provider:            provider,
-		modelID:             modelID,
-		inner:               anthropic.NewLanguageModel(transport, modelID, nil),
-		supportsM31Features: supportsM31Features,
+		provider:      provider,
+		modelID:       modelID,
+		inner:         anthropic.NewLanguageModel(transport, modelID, nil),
+		requestConfig: row,
 	}
 }
 
@@ -143,7 +136,7 @@ var minimaxEffortMap = map[types.ReasoningLevel]string{
 // The input options are not modified.
 func (m *LanguageModel) prepareCallOptions(opts *provider.GenerateOptions) (*provider.GenerateOptions, []types.Warning) {
 	var warnings []types.Warning
-	if opts == nil || !m.supportsM31Features || !providerutils.IsCustomReasoning(opts.Reasoning) {
+	if opts == nil || m.requestConfig.reasoning != minimaxReasoningEffort || !providerutils.IsCustomReasoning(opts.Reasoning) {
 		return opts, nil
 	}
 	// Go-typed literals read like their JSON form (OVC-01).
