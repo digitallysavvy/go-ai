@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -26,5 +28,43 @@ func TestR100carryb4RootEndEventUsesFinalStep(t *testing.T) {
 	e = workflowRootEndEvent("c", nil, nil, "p0", "m0", types.FinishReasonStop, "", []types.StepResult{{}}, types.Usage{})
 	if e.ModelProvider != "p0" || e.Content == nil {
 		t.Fatalf("empty final step: model %s, content nil=%v", e.ModelProvider, e.Content == nil)
+	}
+}
+
+// TS options.allowSystemInMessages ?? this.allowSystemInMessages: a call can
+// turn an agent-level allowance off.
+func TestR100carryb4CallOverridesAgentAllowSystemToFalse(t *testing.T) {
+	msgs := []types.Message{
+		{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "sys"}}},
+		{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}},
+	}
+	off, on := false, true
+	for _, stream := range []bool{false, true} {
+		model := &r70SystemModel{}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: model, AllowSystemInMessages: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stream {
+			_, err = a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: msgs, AllowSystemInMessagesOverride: &off})
+		} else {
+			_, err = a.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Messages: msgs, AllowSystemInMessagesOverride: &off})
+		}
+		if err == nil || !strings.Contains(err.Error(), "System messages are not allowed") {
+			t.Fatalf("stream=%v: err = %v, want system messages rejected", stream, err)
+		}
+		b, err := NewWorkflowAgent(WorkflowAgent{Model: model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stream {
+			st, serr := b.StreamWithOptions(context.Background(), WorkflowStreamOptions{Messages: msgs, AllowSystemInMessagesOverride: &on})
+			if serr != nil {
+				t.Fatalf("override true: %v", serr)
+			}
+			_ = st.ConsumeStream()
+		} else if _, err := b.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Messages: msgs, AllowSystemInMessagesOverride: &on}); err != nil {
+			t.Fatalf("override true: %v", err)
+		}
 	}
 }
