@@ -276,3 +276,29 @@ func TestPort2carryPrepareStepUserAgentKeepsAgentSuffix(t *testing.T) {
 		}
 	}
 }
+
+// TS 'merges headers returned at step 0 over the call headers': the step's
+// headers join the agent's for that step only, and both steps carry the
+// workflow user-agent suffix.
+func TestPort2carryPrepareStepMergesHeadersOverCallHeaders(t *testing.T) {
+	generate, stream := port2carryRunAgent(t, WorkflowAgent{Headers: map[string]string{"x-agent": "agent"}}, func(o *LanguageModelCallOptions) {
+		o.Headers = map[string]string{"x-step": "step"}
+	})
+	for name, calls := range map[string][]*provider.GenerateOptions{"generate": generate, "stream": stream} {
+		h0, h1 := calls[0].Headers, calls[1].Headers
+		if h0["x-agent"] != "agent" || h0["x-step"] != "step" {
+			t.Errorf("%s step 0 headers = %v, want x-agent and x-step", name, h0)
+		}
+		if h1["x-agent"] != "agent" {
+			t.Errorf("%s step 1 headers = %v, want x-agent", name, h1)
+		}
+		if _, ok := h1["x-step"]; ok {
+			t.Errorf("%s step 1 headers = %v, want no x-step", name, h1)
+		}
+		for i, h := range []map[string]string{h0, h1} {
+			if !strings.Contains(h["user-agent"], "ai-sdk-agent/workflow") {
+				t.Errorf("%s step %d user-agent = %q, want the workflow suffix", name, i, h["user-agent"])
+			}
+		}
+	}
+}
