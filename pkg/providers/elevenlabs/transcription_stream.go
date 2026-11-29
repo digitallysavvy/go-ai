@@ -263,7 +263,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	}
 
 	warnings := []types.Warning{}
-	if rawElevenlabs, ok := opts.ProviderOptions["elevenlabs"].(map[string]interface{}); ok {
+	if rawElevenlabs, ok := transcriptionOptionsObject(opts.ProviderOptions); ok {
 		for _, optName := range []string{"diarize", "fileFormat", "numSpeakers", "tagAudioEvents", "timestampsGranularity"} {
 			if v, present := rawElevenlabs[optName]; present && v != nil {
 				warnings = append(warnings, types.Warning{

@@ -2,6 +2,7 @@ package elevenlabs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -23,16 +25,16 @@ type SpeechModel struct {
 
 // SpeechVoiceSettings contains ElevenLabs voice setting provider options.
 type SpeechVoiceSettings struct {
-	Stability       *float64
-	SimilarityBoost *float64
-	Style           *float64
-	UseSpeakerBoost *bool
+	Stability       *float64 `json:"stability,omitempty"`
+	SimilarityBoost *float64 `json:"similarityBoost,omitempty"`
+	Style           *float64 `json:"style,omitempty"`
+	UseSpeakerBoost *bool    `json:"useSpeakerBoost,omitempty"`
 }
 
 // PronunciationDictionaryLocator identifies an ElevenLabs pronunciation dictionary.
 type PronunciationDictionaryLocator struct {
-	PronunciationDictionaryID string
-	VersionID                 string
+	PronunciationDictionaryID string `json:"pronunciationDictionaryId"`
+	VersionID                 string `json:"versionId,omitempty"`
 }
 
 // SpeechModelOptions contains ElevenLabs-specific speech provider options.
@@ -40,51 +42,51 @@ type SpeechModelOptions struct {
 	// WithTimestamps returns speech character alignment (text-to-speech and
 	// dialogue, /with-timestamps) or music lyric word timestamps
 	// (/v1/music/detailed) in providerMetadata.elevenlabs (TS 48ab95d62a).
-	WithTimestamps *bool
+	WithTimestamps *bool `json:"withTimestamps,omitempty"`
 
-	LanguageCode                    string
-	VoiceSettings                   *SpeechVoiceSettings
-	PronunciationDictionaryLocators []PronunciationDictionaryLocator
-	Seed                            *float64
-	PreviousText                    string
-	NextText                        string
-	PreviousRequestIDs              []string
-	NextRequestIDs                  []string
-	ApplyTextNormalization          string
-	ApplyLanguageTextNormalization  *bool
-	EnableLogging                   *bool
+	LanguageCode                    string                           `json:"languageCode,omitzero"`
+	VoiceSettings                   *SpeechVoiceSettings             `json:"voiceSettings,omitempty"`
+	PronunciationDictionaryLocators []PronunciationDictionaryLocator `json:"pronunciationDictionaryLocators,omitzero"`
+	Seed                            *float64                         `json:"seed,omitempty"`
+	PreviousText                    string                           `json:"previousText,omitzero"`
+	NextText                        string                           `json:"nextText,omitzero"`
+	PreviousRequestIDs              []string                         `json:"previousRequestIds,omitzero"`
+	NextRequestIDs                  []string                         `json:"nextRequestIds,omitzero"`
+	ApplyTextNormalization          string                           `json:"applyTextNormalization,omitzero"`
+	ApplyLanguageTextNormalization  *bool                            `json:"applyLanguageTextNormalization,omitempty"`
+	EnableLogging                   *bool                            `json:"enableLogging,omitempty"`
 
 	// Streaming holds options for ai.ExperimentalStreamSpeech.
-	Streaming *StreamingSpeechOptions
+	Streaming *StreamingSpeechOptions `json:"streaming,omitempty"`
 
 	// Dialogue streams the speech as Text-to-Dialogue (eleven_v3 and
 	// eleven_v4 models, ai.ExperimentalStreamSpeech only).
-	Dialogue *DialogueOptions
+	Dialogue *DialogueOptions `json:"dialogue,omitempty"`
 
 	// Inputs generates a multi-voice dialogue with ai.GenerateSpeech (eleven_v3
 	// and eleven_v4 models). It replaces the text and the voice.
-	Inputs []DialogueInput
+	Inputs []DialogueInput `json:"inputs,omitzero"`
 
 	// Music options (music_ models).
 
 	// MusicLengthMs is the length of the track, 3000 to 600000. Leave unset to
 	// let the model decide.
-	MusicLengthMs *int
+	MusicLengthMs *int `json:"musicLengthMs,omitempty"`
 	// ForceInstrumental forces an instrumental track.
-	ForceInstrumental *bool
+	ForceInstrumental *bool `json:"forceInstrumental,omitempty"`
 	// CompositionPlan is a native (snake_case) composition plan sent in place
 	// of the prompt. It cannot be combined with MusicLengthMs or
 	// ForceInstrumental.
-	CompositionPlan map[string]interface{}
+	CompositionPlan map[string]interface{} `json:"compositionPlan,omitzero"`
 
 	// Sound effects options (eleven_text_to_sound models).
 
 	// DurationSeconds is the length of the effect, 0.5 to 30.
-	DurationSeconds *float64
+	DurationSeconds *float64 `json:"durationSeconds,omitempty"`
 	// PromptInfluence is how closely to follow the prompt, 0 to 1.
-	PromptInfluence *float64
+	PromptInfluence *float64 `json:"promptInfluence,omitempty"`
 	// Loop makes the effect loop smoothly.
-	Loop *bool
+	Loop *bool `json:"loop,omitempty"`
 }
 
 // NewSpeechModel creates a new ElevenLabs speech synthesis model
@@ -439,7 +441,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) (SpeechMo
 		return SpeechModelOptions{}, false
 	}
 	raw, ok := providerOptions["elevenlabs"]
-	if !ok {
+	if !ok || isAbsentOption(raw) {
 		return SpeechModelOptions{}, false
 	}
 	switch value := raw.(type) {
@@ -645,9 +647,16 @@ var elevenLabsSpeechOptionsSchema = func() providerutils.OptionSchema {
 // elevenLabsSpeechModelOptionsSchema; typed option structs are valid by
 // construction.
 func validateSpeechProviderOptions(providerOptions map[string]interface{}) error {
-	if _, ok := providerOptions["elevenlabs"].(map[string]interface{}); !ok {
+	raw, present := providerOptions["elevenlabs"]
+	if !present || isAbsentOption(raw) {
 		return nil
 	}
-	_, err := providerutils.ParseProviderOptions("elevenlabs", providerOptions, elevenLabsSpeechOptionsSchema)
+	// The JSON form is what the map form would be: a typed option struct
+	// (json tags are the TS keys) gets the same checks as the equivalent map.
+	obj, ok := providerutils.NormalizeProviderOptionsObject(raw)
+	if !ok {
+		return providerrors.NewArgumentError("providerOptions", "invalid elevenlabs provider options", errors.New("Invalid input: expected object"))
+	}
+	_, err := providerutils.ParseProviderOptions("elevenlabs", map[string]interface{}{"elevenlabs": obj}, elevenLabsSpeechOptionsSchema)
 	return err
 }
