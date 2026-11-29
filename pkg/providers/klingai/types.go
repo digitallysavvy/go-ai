@@ -105,8 +105,9 @@ type ProviderOptions struct {
 // MultiShotPrompt contains per-shot details for multi-shot video generation (Kling v3.0+).
 // Up to 6 shots. Shot durations must sum to the total duration.
 type MultiShotPrompt struct {
-	// Index is the shot index (1-based)
-	Index int `json:"index"`
+	// Index is the shot index (1-based). TS declares z.number(), so a
+	// fractional value is valid there and is forwarded as is.
+	Index float64 `json:"index"`
 	// Prompt is the shot-specific prompt (max 512 characters)
 	Prompt string `json:"prompt"`
 	// Duration is the shot duration in seconds (as a string, e.g. "5")
@@ -115,8 +116,9 @@ type MultiShotPrompt struct {
 
 // ElementRef references a video character or multi-image element for element control (Kling v3.0+ I2V).
 type ElementRef struct {
-	// ElementID is the element identifier
-	ElementID int `json:"element_id"`
+	// ElementID is the element identifier (TS z.number(): not required to be
+	// an integer).
+	ElementID float64 `json:"element_id"`
 }
 
 // VoiceRef references a voice for voice control (Kling v3.0+).

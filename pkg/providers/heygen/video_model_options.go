@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
@@ -113,6 +114,11 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) (*VideoModel
 	if !ok || raw == nil {
 		return nil, nil
 	}
+	// A typed nil pointer is an absent option, like undefined in TS (it used
+	// to panic in validateVideoModelOptions).
+	if rv := reflect.ValueOf(raw); rv.Kind() == reflect.Pointer && rv.IsNil() {
+		return nil, nil
+	}
 	if _, isMap := raw.(map[string]interface{}); !isMap {
 		if typed, isTyped := raw.(*VideoModelOptions); isTyped {
 			return validateVideoModelOptions(typed)
@@ -139,11 +145,100 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) (*VideoModel
 	if err != nil {
 		return nil, invalidOptions(err.Error())
 	}
+	// z.object ignores a key it does not declare; encoding/json would match
+	// "Mode" or "MODE" to the mode field, so keep only the exact keys.
+	data, err = exactKeyJSON(data, videoModelOptionKeys)
+	if err != nil {
+		return nil, invalidOptions(err.Error())
+	}
 	var opts VideoModelOptions
 	if err := json.Unmarshal(data, &opts); err != nil {
 		return nil, invalidOptions(err.Error())
 	}
 	return validateVideoModelOptions(&opts)
+}
+
+var videoModelOptionKeys = []string{"mode", "resolution", "promptEnhancement", "image", "referenceImages", "referenceVideos", "referenceAudio"}
+
+// exactKeyJSON returns the JSON object data reduced to the members whose key
+// is exactly one of keys. A value that is not an object is returned as is.
+func exactKeyJSON(data []byte, keys []string) ([]byte, error) {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil || members == nil {
+		return data, nil
+	}
+	kept := make(map[string]json.RawMessage, len(keys))
+	for _, k := range keys {
+		if v, ok := members[k]; ok {
+			kept[k] = v
+		}
+	}
+	return json.Marshal(kept)
+}
+
+// UnmarshalJSON reads one heygenVideoAssetSchema member. The zod
+// discriminated union parses only the fields of the variant its type names,
+// so a field of another variant (for example data on a url asset) is
+// ignored whatever its type, and keys match exactly.
+func (a *VideoAsset) UnmarshalJSON(data []byte) error {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil {
+		return err
+	}
+	if members == nil {
+		return errors.New("expected an asset object, received null")
+	}
+	*a = VideoAsset{}
+	var kind interface{}
+	if raw, ok := members["type"]; ok {
+		if err := json.Unmarshal(raw, &kind); err != nil {
+			return err
+		}
+	}
+	typeName, isString := kind.(string)
+	if !isString {
+		return nil // Type stays empty: the shape check rejects it
+	}
+	a.Type = typeName
+	var fields []string
+	switch typeName {
+	case AssetTypeURL:
+		fields = []string{"url"}
+	case AssetTypeAssetID:
+		fields = []string{"assetId"}
+	case AssetTypeBase64:
+		fields = []string{"mediaType", "data"}
+	default:
+		return nil
+	}
+	for _, name := range fields {
+		raw, ok := members[name]
+		if !ok {
+			continue
+		}
+		var value interface{}
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return err
+		}
+		if value == nil {
+			continue // null: left empty, rejected by the shape check
+		}
+		text, isText := value.(string)
+		if !isText {
+			return fmt.Errorf("%s.%s: expected string", typeName, name)
+		}
+		switch name {
+		case "url":
+			a.URL = text
+		case "assetId":
+			a.AssetID = text
+		case "mediaType":
+			a.MediaType = text
+		case "data":
+			a.Data = text
+		}
+	}
+	return nil
 }
 
 func validateVideoModelOptions(in *VideoModelOptions) (*VideoModelOptions, error) {

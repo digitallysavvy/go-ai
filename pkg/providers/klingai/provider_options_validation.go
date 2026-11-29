@@ -52,6 +52,11 @@ var klingaiOptionsSchema = func() providerutils.OptionSchema {
 	}
 }()
 
+// validateProviderOptions is parseProviderOptions for providerOptions.klingai.
+// A typed ProviderOptions struct is validated through its JSON form like a
+// map (its enum-like strings and CameraControl type are not valid by
+// construction); a typed nil pointer reads as null, which is absent.
 func validateProviderOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("klingai", providerOptions, klingaiOptionsSchema)
+	_, err := providerutils.ParseProviderOptions("klingai", providerutils.NormalizeOptionsJSON(providerOptions), klingaiOptionsSchema)
+	return err
 }

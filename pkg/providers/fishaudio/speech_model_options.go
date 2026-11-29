@@ -1,6 +1,10 @@
 package fishaudio
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
 
 // SpeechModelOptions contains Fish Audio-specific speech provider options,
 // mirroring the TypeScript SDK's fishAudioSpeechModelOptionsSchema.
@@ -101,6 +105,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	if err != nil {
 		return nil
 	}
+	b = exactKeyJSON(b, fishAudioSpeechOptionsSchema)
 	var opts SpeechModelOptions
 	if err := json.Unmarshal(b, &opts); err != nil {
 		return nil
@@ -129,9 +134,32 @@ func extractTranscriptionModelOptions(providerOptions map[string]interface{}) *T
 	if err != nil {
 		return nil
 	}
+	b = exactKeyJSON(b, fishAudioTranscriptionOptionsSchema)
 	var opts TranscriptionModelOptions
 	if err := json.Unmarshal(b, &opts); err != nil {
 		return nil
 	}
 	return &opts
+}
+
+// exactKeyJSON reduces the JSON object data to the members whose key is a
+// declared option (an exact, case-sensitive match, like the zod object):
+// encoding/json would otherwise match "Latency" to the latency field.
+// Data that is not an object is returned as is.
+func exactKeyJSON(data []byte, declared providerutils.OptionSchema) []byte {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil || members == nil {
+		return data
+	}
+	kept := make(map[string]json.RawMessage, len(declared))
+	for k, v := range members {
+		if _, ok := declared[k]; ok {
+			kept[k] = v
+		}
+	}
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return data
+	}
+	return out
 }

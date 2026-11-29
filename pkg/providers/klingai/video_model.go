@@ -1177,6 +1177,35 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal provider options: %w", err)
 	}
+	// A typed nil pointer marshals to null: no options, like undefined in TS.
+	if string(jsonData) == "null" {
+		return &ProviderOptions{}, nil
+	}
+
+	// TS pollIntervalMs / pollTimeoutMs are positive numbers: a fractional
+	// value is valid there. Go keeps honoring them (whole milliseconds), so a
+	// fraction rounds up, and a value past the int range clamps, instead of
+	// failing the *int decode.
+	var members map[string]interface{}
+	if json.Unmarshal(jsonData, &members) == nil && members != nil {
+		for _, k := range []string{"pollIntervalMs", "pollTimeoutMs"} {
+			if f, ok := members[k].(float64); ok && (f != math.Trunc(f) || f > math.MaxInt32) {
+				members[k] = math.Min(math.Ceil(f), math.MaxInt32)
+			}
+		}
+		// z.looseObject declares only these keys: "Mode" is an unknown
+		// passthrough key, not the mode option (encoding/json would match
+		// it to the mode field case-insensitively).
+		known := make(map[string]interface{}, len(handledProviderOptionKeys))
+		for k, v := range members {
+			if handledProviderOptionKeys[k] {
+				known[k] = v
+			}
+		}
+		if decoded, mErr := json.Marshal(known); mErr == nil {
+			jsonData = decoded
+		}
+	}
 
 	var provOpts ProviderOptions
 	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
@@ -1184,8 +1213,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	}
 
 	// Capture unknown keys as passthrough options (Additional)
-	var allKeys map[string]interface{}
-	if err := json.Unmarshal(jsonData, &allKeys); err == nil {
+	if allKeys := members; allKeys != nil {
 		for k, v := range allKeys {
 			if !handledProviderOptionKeys[k] {
 				if provOpts.Additional == nil {

@@ -1,10 +1,6 @@
 package bytedance
 
-import (
-	"encoding/json"
-
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
-)
+import "github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 // byteDanceVideoOptionsSchema mirrors byteDanceVideoModelOptionsSchema (TS
 // bytedance-video-model-options.ts; a looseObject, so unknown keys pass).
@@ -35,20 +31,10 @@ var byteDanceImageOptionsSchema = providerutils.OptionSchema{
 }
 
 // validateByteDanceOptions is parseProviderOptions for providerOptions.bytedance.
-// Typed option structs are normalised to their JSON object first.
+// The options are read through their JSON form (typed option structs, typed
+// slices and pointers validate like the equivalent JSON); a typed nil pointer
+// reads as null, which is absent.
 func validateByteDanceOptions(providerOptions map[string]interface{}, schema providerutils.OptionSchema) error {
-	raw, ok := providerOptions["bytedance"]
-	if !ok || raw == nil {
-		return nil
-	}
-	if _, isMap := raw.(map[string]interface{}); !isMap {
-		if b, err := json.Marshal(raw); err == nil {
-			var m map[string]interface{}
-			if json.Unmarshal(b, &m) == nil {
-				raw = m
-			}
-		}
-	}
-	_, err := providerutils.ParseProviderOptions("bytedance", map[string]interface{}{"bytedance": raw}, schema)
+	_, err := providerutils.ParseProviderOptions("bytedance", providerutils.NormalizeOptionsJSON(providerOptions), schema)
 	return err
 }
