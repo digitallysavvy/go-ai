@@ -190,6 +190,11 @@ func TestR82provbCompatChatWireThroughProviders(t *testing.T) {
 			"doGenerate > response format > should pass raw verbosity through when textVerbosity is not set":             "TS ZaiChatLanguageModel parses providerOptions.zai with a strict schema, which drops unknown keys (and transformZaiRequestBody drops verbosity)",
 			"doGenerate > response format > should send reasoningEffort null as reasoning_effort null":                   "TS ZaiChatLanguageModel parses providerOptions.zai with its own schema, where reasoningEffort is an enum (null is rejected)",
 			"doGenerate > response format > should prefer providerOptions reasoningEffort null over top-level reasoning": "TS ZaiChatLanguageModel parses providerOptions.zai with its own schema, where reasoningEffort is an enum (null is rejected)",
+			"doGenerate > should pass settings":                                                                          "TS transformZaiRequestBody drops user (round 102 S12; zai's own TS suite covers the rest)",
+			"doGenerate > should pass settings with deprecated openai-compatible key and emit warning":                   "TS transformZaiRequestBody drops user (round 102 S12; zai's own TS suite covers the rest)",
+			"doGenerate > response format > should pass textVerbosity setting from providerOptions":                      "TS transformZaiRequestBody drops verbosity (round 102 S12)",
+			"doGenerate > response format > should prefer textVerbosity over raw verbosity":                              "TS transformZaiRequestBody drops verbosity (round 102 S12)",
+			"prepareRequest > should warn about the deprecated raw provider options key like doGenerate":                 "TS transformZaiRequestBody drops user (round 102 S12)",
 		}}, nil, func(b, k string, h map[string]string) provider.Provider {
 			return zai.New(zai.Config{APIKey: k, BaseURL: b, Headers: h})
 		}},
