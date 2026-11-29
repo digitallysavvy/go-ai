@@ -31,7 +31,7 @@ func ResolveOpenAICompatibleProviderOptions(providerName string, providerOptions
 
 	var warnings []types.Warning
 	mergeProviderOptions(resolved, providerOptions["openai-compatible"])
-	if providerOptions["openai-compatible"] != nil {
+	if optionPresent(providerOptions["openai-compatible"]) {
 		warnings = append(warnings, deprecatedProviderOptionsKeyWarning("openai-compatible", "openaiCompatible"))
 	}
 
@@ -40,7 +40,7 @@ func ResolveOpenAICompatibleProviderOptions(providerName string, providerOptions
 
 	camelProviderName := ToOpenAICompatibleCamelCase(providerName)
 	if providerName != camelProviderName {
-		if providerOptions[providerName] != nil {
+		if optionPresent(providerOptions[providerName]) {
 			warnings = append(warnings, deprecatedProviderOptionsKeyWarning(providerName, camelProviderName))
 		}
 		mergeProviderOptions(resolved, providerOptions[camelProviderName])
@@ -304,7 +304,7 @@ func deprecatedProviderOptionKeyWarning(rawName, camelName string) types.Warning
 // provider name.
 func ResolveOpenAICompatibleMetadataKey(rawName string, providerOptions map[string]interface{}) string {
 	camel := ToOpenAICompatibleCamelCase(rawName)
-	if camel != rawName && providerOptions[camel] != nil {
+	if camel != rawName && optionPresent(providerOptions[camel]) {
 		return camel
 	}
 	return rawName
@@ -472,4 +472,11 @@ func NullBodyStatus(status int) bool {
 		return true
 	}
 	return false
+}
+
+// optionPresent reports a provider option value that is set: neither an
+// untyped nil nor a typed nil pointer, map or slice (absent, like TS
+// undefined / null).
+func optionPresent(v interface{}) bool {
+	return v != nil && !isTypedNil(v)
 }
