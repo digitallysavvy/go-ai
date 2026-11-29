@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -27,6 +28,10 @@ func CreateMCPTools(definitions interface{}) ([]types.Tool, error) {
 	var raw []byte
 	switch v := definitions.(type) {
 	case []MCPTool:
+		// A nil slice is an empty list, not JSON null.
+		if v == nil {
+			v = []MCPTool{}
+		}
 		tools = v
 		encoded, err := json.Marshal(v)
 		if err != nil {
@@ -38,6 +43,11 @@ func CreateMCPTools(definitions interface{}) ([]types.Tool, error) {
 	case json.RawMessage:
 		raw = v
 	default:
+		// A nil slice of any element type is an empty list, not JSON null; an
+		// untyped nil stays invalid (TS undefined).
+		if rv := reflect.ValueOf(definitions); rv.Kind() == reflect.Slice && rv.IsNil() {
+			definitions = reflect.MakeSlice(rv.Type(), 0, 0).Interface()
+		}
 		encoded, err := json.Marshal(definitions)
 		if err != nil {
 			return nil, &MCPClientError{Message: "Invalid MCP tool definitions", Cause: err}

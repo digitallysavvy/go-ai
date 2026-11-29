@@ -96,3 +96,27 @@ func TestR100toolsbWebhookAcceptsPerMessageID(t *testing.T) {
 		t.Fatalf("OnEvent calls = %d, want 1", h.events)
 	}
 }
+
+// A nil slice of tool definitions is an empty list of tools (an MCP server
+// without tools lists a nil slice), not JSON null; an untyped nil stays
+// invalid like TS undefined.
+func TestR100toolsbCreateMCPToolsNilSliceIsEmpty(t *testing.T) {
+	for name, definitions := range map[string]interface{}{
+		"nil []MCPTool":                []MCPTool(nil),
+		"nil []interface{}":            []interface{}(nil),
+		"nil []map[string]interface{}": []map[string]interface{}(nil),
+		"empty []MCPTool":              []MCPTool{},
+		"empty JSON array":             []byte(`[]`),
+		"empty []interface{}":          []interface{}{},
+	} {
+		tools, err := CreateMCPTools(definitions)
+		if err != nil || len(tools) != 0 {
+			t.Errorf("%s: tools=%v err=%v", name, tools, err)
+		}
+	}
+	for name, definitions := range map[string]interface{}{"untyped nil": nil, "JSON null": []byte(`null`), "empty bytes": []byte(nil)} {
+		if _, err := CreateMCPTools(definitions); err == nil || !strings.Contains(err.Error(), "Invalid MCP tool definitions") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
