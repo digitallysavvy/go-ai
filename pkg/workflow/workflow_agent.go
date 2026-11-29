@@ -415,17 +415,6 @@ type WorkflowStreamOptions struct {
 	// ExperimentalDownload overrides the agent's ExperimentalDownload for this call.
 	ExperimentalDownload ai.DownloadFunction
 
-	// ExperimentalTransform is an ordered list of transforms applied to raw
-	// model stream chunks before they reach OnChunk or the returned
-	// WorkflowStreamResult. It is forwarded to the underlying ai.StreamText
-	// call and still runs.
-	//
-	// Deprecated: TS removed WorkflowAgent's `experimental_transform`
-	// (85b920f29e) because a transform cannot run across durable workflow
-	// step boundaries. Go keeps it working for v0.5 callers; apply transforms
-	// with ai.StreamText or to the returned stream instead.
-	ExperimentalTransform []ai.StreamTransformFunc
-
 	OnChunk              func(chunk provider.StreamChunk)
 	OnStart              StartCallback
 	OnStepStart          StepStartCallback
@@ -3398,7 +3387,6 @@ func (w *WorkflowAgent) Stream(ctx context.Context, prompt string, opts *agent.A
 		legacy.System = opts.System
 		legacy.AllowSystemInMessages = opts.AllowSystemInMessages
 		legacy.StopWhen = opts.StopWhen
-		legacy.ExperimentalTransform = opts.ExperimentalTransform
 		legacy.OnChunk = opts.OnChunk
 		legacy.OnStart = opts.OnStart
 		legacy.OnStepStart = opts.OnStepStart
@@ -3590,10 +3578,9 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	// every step goes to the model with allowSystemInMessages true (TS
 	// do-stream-step.ts), so a PrepareStep's system message is accepted.
 	call := agent.AgentStreamOptions{
-		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
-		OnChunk:               opts.OnChunk,
-		InitialStreamChunks:   prefixChunks,
-		ExperimentalTransform: opts.ExperimentalTransform,
+		AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
+		OnChunk:              opts.OnChunk,
+		InitialStreamChunks:  prefixChunks,
 		// Mid-stream error chunks and aborts reach OnError/OnAbort too (TS
 		// fires them from the stream pipeline, not only before it starts).
 		OnError: mergeError(w.OnError, opts.OnError),

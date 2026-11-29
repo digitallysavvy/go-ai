@@ -67,8 +67,7 @@ const (
 var (
 	maxWorkersMu sync.Mutex
 	// maxWorkersSet reports whether SetMaxWorkers configured the cap (TS
-	// configuredMaxWorkers !== undefined). maxWorkers is that cap; 0 means
-	// unlimited.
+	// configuredMaxWorkers !== undefined). maxWorkers is that cap (positive).
 	maxWorkersSet bool
 	maxWorkers    int
 	activeWorkers int
@@ -97,11 +96,11 @@ var (
 // memory reservation does not fit the budget. ResetMaxWorkers restores that
 // default (TS setMaxWorkers(undefined)).
 //
-// A negative n fails with TypeScript's "maxWorkers must be a positive
-// integer." Unlike TypeScript, n == 0 is accepted and means unlimited (kept
-// from v0.5.2, where unlimited was the default).
+// A zero or negative n fails with TypeScript's "maxWorkers must be a
+// positive integer." (TS options.test.ts rejects setMaxWorkers(0)); pass a
+// large n for an effectively unlimited cap.
 func SetMaxWorkers(n int) error {
-	if n < 0 {
+	if n <= 0 {
 		return runTypeError("maxWorkers must be a positive integer.") // TS run setMaxWorkers text
 	}
 	maxWorkersMu.Lock()
@@ -125,8 +124,7 @@ func estimatedWorkerBytes(memoryLimitBytes int) uint64 {
 }
 
 // maxWorkersLocked is TS getMaxWorkers (code mode registers no synchronous
-// host functions or module loader, so TS additionalMemoryBytes is 0). 0
-// means unlimited (SetMaxWorkers(0)). Callers hold maxWorkersMu.
+// host functions or module loader, so TS additionalMemoryBytes is 0). Callers hold maxWorkersMu.
 func maxWorkersLocked(memoryLimitBytes int) int {
 	if maxWorkersSet {
 		return maxWorkers

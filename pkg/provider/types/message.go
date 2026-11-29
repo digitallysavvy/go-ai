@@ -878,9 +878,11 @@ func (t ToolApprovalRequestContent) MarshalJSON() ([]byte, error) {
 	return jsonstr.Marshal(out)
 }
 
-// UnmarshalJSON decodes the part with the default field mapping and restores
-// the presence flags the wire form carries: an empty reason string (ReasonSet)
-// and a JSON null inputSchemaInput (InputSchemaInputSet). Like the default
+// UnmarshalJSON decodes the part with the default field mapping, reads back
+// the `toolCall` object MarshalJSON writes (toolCallId, toolName, input, ...,
+// the TS content-part shape) into ToolCall, and restores the presence flags
+// the wire form carries: an empty reason string (ReasonSet) and a JSON null
+// inputSchemaInput (InputSchemaInputSet). Like the default
 // decoder it leaves the part unchanged for a JSON null and keeps the fields
 // the JSON does not mention.
 func (t *ToolApprovalRequestContent) UnmarshalJSON(data []byte) error {
@@ -895,9 +897,20 @@ func (t *ToolApprovalRequestContent) UnmarshalJSON(data []byte) error {
 	var probe struct {
 		Reason           *string         `json:"reason"`
 		InputSchemaInput json.RawMessage `json:"inputSchemaInput"`
+		ToolCall         json.RawMessage `json:"toolCall"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
 		return err
+	}
+	if len(probe.ToolCall) > 0 && !bytes.Equal(bytes.TrimSpace(probe.ToolCall), []byte("null")) {
+		call, err := toolCallFromWire(probe.ToolCall, decoded.ToolCall)
+		if err != nil {
+			return err
+		}
+		decoded.ToolCall = call
+		if decoded.ToolCallID == "" {
+			decoded.ToolCallID = call.ID
+		}
 	}
 	if probe.Reason != nil {
 		decoded.ReasonSet = *probe.Reason == ""
@@ -907,6 +920,85 @@ func (t *ToolApprovalRequestContent) UnmarshalJSON(data []byte) error {
 	}
 	*t = ToolApprovalRequestContent(decoded)
 	return nil
+}
+
+// toolCallFromWire decodes the `toolCall` object of a tool approval request:
+// the TS content-part keys MarshalJSON writes (toolCallId, toolName, input, ...)
+// win, and the ToolCall struct keys (id, arguments) are still read for JSON
+// written by earlier versions. base is the default decoding of the same object.
+func toolCallFromWire(raw json.RawMessage, base ToolCall) (ToolCall, error) {
+	var w struct {
+		ToolCallID       *string                `json:"toolCallId"`
+		ToolName         *string                `json:"toolName"`
+		Title            *string                `json:"title"`
+		Input            json.RawMessage        `json:"input"`
+		ProviderExecuted *bool                  `json:"providerExecuted"`
+		ProviderMetadata map[string]interface{} `json:"providerMetadata"`
+		ToolMetadata     map[string]interface{} `json:"toolMetadata"`
+		Dynamic          *bool                  `json:"dynamic"`
+		Invalid          *bool                  `json:"invalid"`
+		Error            json.RawMessage        `json:"error"`
+		ThoughtSignature *string                `json:"thoughtSignature"`
+	}
+	if err := json.Unmarshal(raw, &w); err != nil {
+		return base, err
+	}
+	call := base
+	if w.ToolCallID != nil {
+		call.ID = *w.ToolCallID
+	}
+	if w.ToolName != nil {
+		call.ToolName = *w.ToolName
+	}
+	if w.Title != nil {
+		call.Title = *w.Title
+	}
+	if len(w.Input) > 0 {
+		var parsed interface{}
+		if err := jsonexact.Unmarshal(w.Input, &parsed); err != nil {
+			return base, err
+		}
+		switch v := parsed.(type) {
+		case map[string]interface{}:
+			call.Arguments = nil
+			if len(v) > 0 {
+				call.Arguments = v
+			}
+			call.RawArguments = ""
+		case string:
+			call.Arguments = nil
+			call.RawArguments = v
+		default:
+			call.Arguments = nil
+			call.RawArguments = string(bytes.TrimSpace(w.Input))
+		}
+	}
+	if w.ProviderExecuted != nil {
+		call.ProviderExecuted = *w.ProviderExecuted
+	}
+	if w.ProviderMetadata != nil {
+		call.ProviderMetadata = w.ProviderMetadata
+	}
+	if w.ToolMetadata != nil {
+		call.ToolMetadata = w.ToolMetadata
+	}
+	if w.Dynamic != nil {
+		call.Dynamic = *w.Dynamic
+	}
+	if w.Invalid != nil {
+		call.Invalid = *w.Invalid
+	}
+	if w.ThoughtSignature != nil {
+		call.ThoughtSignature = *w.ThoughtSignature
+	}
+	if len(w.Error) > 0 && !bytes.Equal(bytes.TrimSpace(w.Error), []byte("null")) {
+		var msg string
+		if err := json.Unmarshal(w.Error, &msg); err != nil {
+			msg = string(bytes.TrimSpace(w.Error))
+		}
+		call.Error = errors.New(msg)
+	}
+	return call, nil
 }
 
 // ToolApprovalResponseContent indicates that approval was granted or denied.
