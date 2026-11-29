@@ -594,6 +594,11 @@ type TelemetryFinishEvent struct {
 	// Files holds any model-generated output files (e.g. images, audio).
 	// Integrations should check Settings.ShouldRecordOutputs() before recording file data.
 	Files []types.GeneratedFileContent
+	// Sources are the sources of all steps, in order (TS
+	// GenerateTextEndEvent.sources). The bundled OpenTelemetry integrations
+	// write no attribute from it (TS reads none); custom integrations see it,
+	// and hidden outputs empty it (TS filterTelemetryEvent `sources: []`).
+	Sources []types.SourceContent
 	// ToolResults and ReasoningParts feed the GenAI integration's root-span
 	// gen_ai.output.messages (TS onGenerateEnd): the tool results of every
 	// step and the reasoning parts of the final step.

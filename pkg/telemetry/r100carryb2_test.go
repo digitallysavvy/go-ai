@@ -403,3 +403,21 @@ func TestR100carryb2SteeringInterruptSpanList(t *testing.T) {
 		}
 	}
 }
+
+// TS GenerateTextEndEvent.sources reaches integrations, and hidden outputs
+// empty it (filter-telemetry-event.ts `sources: []`).
+func TestR100carryb2FinishEventSources(t *testing.T) {
+	src := []types.SourceContent{{ID: "s1", URL: "https://example.com"}}
+	e := TelemetryFinishEvent{OperationType: "ai.generateText", Sources: src}
+	if got := FilterEvent(e, &Settings{}).Sources; len(got) != 1 {
+		t.Errorf("sources dropped by default: %v", got)
+	}
+	off := false
+	got := FilterEvent(e, &Settings{RecordOutputs: &off}).Sources
+	if got == nil || len(got) != 0 {
+		t.Errorf("hidden outputs: sources = %#v, want empty non-nil", got)
+	}
+	if len(e.Sources) != 1 {
+		t.Errorf("caller event modified")
+	}
+}
