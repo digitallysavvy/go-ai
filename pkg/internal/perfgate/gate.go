@@ -1,0 +1,310 @@
+// Package perfgate is the load-insensitive performance gate of the SDK's
+// safety guards (cycle checks, deep copies, merges).
+//
+// A pull-request run never asserts a wall-clock threshold: the machines are
+// shared and noisy. It asserts two things instead:
+//
+//  1. Check: allocations and bytes per operation of a hot path stay within
+//     Factor (1.5) of the checked-in baseline (testdata/perf_baseline.json).
+//     Both are counted by the runtime, so they do not depend on load. The
+//     minimum of several runs is used.
+//  2. CheckScaling: the cost at Factor*n over the cost at n stays under a
+//     bound. For a linear path the ratio is about 8 (Factor 8) and the bound
+//     is 14; a path that went quadratic gives about 64. A path that must not
+//     depend on n at all (a []float64 the cycle guard skips) uses Time, which
+//     compares the minimum of several timed samples of the SAME process, so a
+//     slow machine slows both sides; the bound is far from both the good
+//     ratio (about 1) and the bad one (about 8).
+//
+// Allocation counts under the race detector differ from the plain build, so
+// every baseline entry holds two sets of numbers, one per mode, and a run
+// compares against the set of its own mode. Scaling checks run in both modes.
+//
+// Using it from a package's perf_gate_test.go:
+//
+//	func TestPerfGate(t *testing.T) {
+//		perfgate.Check(t, "internal/cycleguard/HasCycleMessages10k", func() { HasCycle(msgs) })
+//	}
+//	func TestScaling(t *testing.T) {
+//		perfgate.CheckScaling(t, perfgate.Scale{ID: "...", N: 1250, Build: func(n int) func() {...}})
+//	}
+//
+// Refresh the baseline after a deliberate change: run the package tests with
+// -perfgate.update (once without and once with -race), then add one line
+// "<id>: reason" to PERF_CHANGES.md for each entry that changed. The
+// perfgate tests fail on an entry without such a line.
+package perfgate
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"testing"
+	"time"
+)
+
+// Factor is how far above the baseline allocations and bytes may go.
+const Factor = 1.5
+
+// DefaultMaxRatio is the bound of the cost at 8n over the cost at n for a
+// path that is linear (about 8) and must not be quadratic (about 64).
+const DefaultMaxRatio = 14
+
+var update = flag.Bool("perfgate.update", false, "rewrite the perfgate baseline entries measured by this run (see PERF_CHANGES.md)")
+
+// Entry is one baseline row: operation cost in the plain build and under the
+// race detector.
+type Entry struct {
+	Allocs     float64 `json:"allocs"`
+	Bytes      float64 `json:"bytes"`
+	RaceAllocs float64 `json:"raceAllocs"`
+	RaceBytes  float64 `json:"raceBytes"`
+}
+
+// Sample is the measured cost of one operation.
+type Sample struct {
+	Allocs, Bytes float64
+}
+
+var fileMu sync.Mutex
+
+// BaselinePath is the checked-in baseline file.
+func BaselinePath() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "testdata", "perf_baseline.json")
+}
+
+// ChangesPath is the log every baseline change must be explained in.
+func ChangesPath() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "PERF_CHANGES.md")
+}
+
+// LoadBaseline reads the baseline file.
+func LoadBaseline() (map[string]Entry, error) {
+	b, err := os.ReadFile(BaselinePath())
+	if os.IsNotExist(err) {
+		return map[string]Entry{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]Entry{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("perfgate: %s: %w", BaselinePath(), err)
+	}
+	return m, nil
+}
+
+func saveBaseline(m map[string]Entry) error {
+	// json.Marshal sorts map keys, so the file is stable.
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(BaselinePath(), append(b, '\n'), 0o644)
+}
+
+// Measure returns the minimum cost of one call of f over several trials. The
+// minimum of the counted allocations is stable under load because only the
+// calling goroutine's work is the same every time and a trial disturbed by
+// other allocations is discarded.
+func Measure(f func()) Sample {
+	const trials, iters = 5, 3
+	prev := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(prev)
+	f() // warm-up: lazy tables, sync.Once, type caches
+	best := Sample{Allocs: -1, Bytes: -1}
+	var m0, m1 runtime.MemStats
+	for i := 0; i < trials; i++ {
+		runtime.ReadMemStats(&m0)
+		for j := 0; j < iters; j++ {
+			f()
+		}
+		runtime.ReadMemStats(&m1)
+		a := float64(m1.Mallocs-m0.Mallocs) / iters
+		b := float64(m1.TotalAlloc-m0.TotalAlloc) / iters
+		if best.Allocs < 0 || a < best.Allocs {
+			best.Allocs = a
+		}
+		if best.Bytes < 0 || b < best.Bytes {
+			best.Bytes = b
+		}
+	}
+	return best
+}
+
+func mode() string {
+	if RaceEnabled {
+		return "-race"
+	}
+	return "plain build"
+}
+
+func entryFor(e Entry) (allocs, bytes float64) {
+	if RaceEnabled {
+		return e.RaceAllocs, e.RaceBytes
+	}
+	return e.Allocs, e.Bytes
+}
+
+func setEntry(e *Entry, s Sample) {
+	if RaceEnabled {
+		e.RaceAllocs, e.RaceBytes = s.Allocs, s.Bytes
+	} else {
+		e.Allocs, e.Bytes = s.Allocs, s.Bytes
+	}
+}
+
+// Check runs the operation f and fails when its allocations or bytes per call
+// exceed the baseline entry id by more than Factor, or fall under half of it
+// (the baseline is then stale and hides the next regression). id is
+// "<package path under pkg/>/<Case>"; the case name must appear in that
+// package's perf_gate_test.go.
+func Check(t *testing.T, id string, f func()) {
+	t.Helper()
+	got := Measure(f)
+	pkg := id
+	if i := lastSlash(id); i >= 0 {
+		pkg = id[:i]
+	}
+	repro := fmt.Sprintf("go test ./pkg/%s -run TestPerfGate -count=1 -v", pkg)
+	if *update {
+		fileMu.Lock()
+		defer fileMu.Unlock()
+		base, err := LoadBaseline()
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := base[id]
+		setEntry(&e, got)
+		base[id] = e
+		if err := saveBaseline(base); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("perfgate: updated %s (%s): %.0f allocs, %.0f bytes per op; add a line %q to pkg/internal/perfgate/PERF_CHANGES.md", id, mode(), got.Allocs, got.Bytes, id+": <reason>")
+		return
+	}
+	base, err := LoadBaseline()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok := base[id]
+	if !ok {
+		t.Fatalf("perfgate %s: no baseline entry. Add it: run `%s -perfgate.update` (and again with -race), then add the line %q to pkg/internal/perfgate/PERF_CHANGES.md. Measured %.0f allocs, %.0f bytes per op.", id, repro, id+": <reason>", got.Allocs, got.Bytes)
+	}
+	wantA, wantB := entryFor(e)
+	if wantA == 0 && wantB == 0 && (got.Allocs != 0 || got.Bytes != 0) {
+		t.Fatalf("perfgate %s: the baseline has no numbers for the %s. Run `%s -perfgate.update` in that mode. Measured %.0f allocs, %.0f bytes per op.", id, mode(), repro, got.Allocs, got.Bytes)
+	}
+	if got.Allocs > wantA*Factor+2 {
+		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f (limit x%.1f = %.0f). The path got more expensive: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, Factor, wantA*Factor+2, repro)
+	}
+	if got.Bytes > wantB*Factor+1024 {
+		t.Errorf("perfgate %s (%s): %.0f bytes per op, baseline %.0f (limit x%.1f = %.0f). The path allocates more memory: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Bytes, wantB, Factor, wantB*Factor+1024, repro)
+	}
+	if wantA >= 20 && got.Allocs < wantA/2 {
+		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f: the baseline is stale (a cheaper path hides the next regression). Refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, repro)
+	}
+}
+
+func lastSlash(s string) int {
+	for i := len(s) - 1; i >= 0; i-- {
+		if s[i] == '/' {
+			return i
+		}
+	}
+	return -1
+}
+
+// Scale describes a scaling check: the cost of Build(N*Factor)() over the cost
+// of Build(N)().
+type Scale struct {
+	ID string
+	// N is the small size; the large one is N*Factor (default 8).
+	N      int
+	Factor int
+	// Build returns the operation for size n. Setup belongs in Build, not in
+	// the returned function.
+	Build func(n int) func()
+	// Max is the largest accepted ratio (default DefaultMaxRatio).
+	Max float64
+	// Time compares timed samples instead of allocations: for a path that
+	// must cost the same at every size (Max about 3), where allocation
+	// counts say nothing because the defect only walks memory.
+	Time bool
+}
+
+// CheckScaling fails when the cost grows faster than the bound from size N to
+// size N*Factor.
+func CheckScaling(t *testing.T, s Scale) {
+	t.Helper()
+	if s.Factor == 0 {
+		s.Factor = 8
+	}
+	if s.Max == 0 {
+		s.Max = DefaultMaxRatio
+	}
+	small, large := s.Build(s.N), s.Build(s.N*s.Factor)
+	var ratios []float64
+	what := "allocs"
+	if s.Time {
+		what = "time"
+		ratios = append(ratios, minTime(large)/minTime(small))
+	} else {
+		a, b := Measure(small), Measure(large)
+		ratios = append(ratios, (b.Allocs+1)/(a.Allocs+1))
+		if a.Bytes > 4096 || b.Bytes > 4096 {
+			ratios = append(ratios, (b.Bytes+1)/(a.Bytes+1))
+		}
+	}
+	for _, r := range ratios {
+		if r > s.Max {
+			t.Errorf("perfgate scaling %s (%s): the %s at n=%d is %.1fx the %s at n=%d, bound %.1fx (linear is about %d, quadratic about %d). Reproduce: go test ./pkg/%s -run 'TestScaling' -count=1 -v", s.ID, mode(), what, s.N*s.Factor, r, what, s.N, s.Max, s.Factor, s.Factor*s.Factor, packageOf(s.ID))
+		}
+	}
+}
+
+func packageOf(id string) string {
+	if i := lastSlash(id); i >= 0 {
+		return id[:i]
+	}
+	return id
+}
+
+// minTime is the smallest per-call time of several samples, each long enough
+// (about 0.3 ms) to be well above the timer's resolution. Only ratios of two
+// such values are ever used.
+func minTime(f func()) float64 {
+	f()
+	iters := 1
+	for {
+		start := time.Now()
+		for i := 0; i < iters; i++ {
+			f()
+		}
+		if time.Since(start) > 300*time.Microsecond || iters >= 1<<20 {
+			break
+		}
+		iters *= 2
+	}
+	best := -1.0
+	for s := 0; s < 9; s++ {
+		start := time.Now()
+		for i := 0; i < iters; i++ {
+			f()
+		}
+		d := float64(time.Since(start)) / float64(iters)
+		if best < 0 || d < best {
+			best = d
+		}
+	}
+	if best < 1 {
+		best = 1
+	}
+	return best
+}

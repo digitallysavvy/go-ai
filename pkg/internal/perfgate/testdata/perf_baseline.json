@@ -1,0 +1,38 @@
+{
+  "internal/cycleguard/CheckMessages1k": {
+    "allocs": 8050,
+    "bytes": 909576,
+    "raceAllocs": 8050,
+    "raceBytes": 909576
+  },
+  "internal/cycleguard/HasCycleBytes5MB": {
+    "allocs": 4,
+    "bytes": 352,
+    "raceAllocs": 4,
+    "raceBytes": 352
+  },
+  "internal/cycleguard/HasCycleFloats100k": {
+    "allocs": 4,
+    "bytes": 352,
+    "raceAllocs": 4,
+    "raceBytes": 352
+  },
+  "internal/cycleguard/HasCycleMessages10k": {
+    "allocs": 80277,
+    "bytes": 7571080,
+    "raceAllocs": 80277,
+    "raceBytes": 7571080
+  },
+  "internal/cycleguard/HasCycleProps2000": {
+    "allocs": 4004,
+    "bytes": 64688,
+    "raceAllocs": 4004,
+    "raceBytes": 64688
+  },
+  "internal/cycleguard/PathShallowEnterLeave": {
+    "allocs": 1,
+    "bytes": 256,
+    "raceAllocs": 1,
+    "raceBytes": 256
+  }
+}
