@@ -86,7 +86,10 @@ type outputProcessor interface {
 // through an embedded pointer (zod's required-by-default). validate:"required"
 // or jsonschema:"required" makes a field required regardless. A pointer is
 // nullable (anyOf the type and null), as json.Marshal writes a nil pointer as
-// null. An object schema does not set additionalProperties.
+// null. Every object schema generated from a struct is closed
+// (additionalProperties: false) as TS zodSchema does, so a document with an
+// unknown key fails validation; a map is not closed (its additionalProperties is
+// the value schema).
 //
 // Field tags: description:"..." (or jsonschema:"description=..." or
 // jsonschema_description:"...") becomes the description, and the go-playground
@@ -618,6 +621,8 @@ func (b *sfBuilder) objectSchema(t reflect.Type) map[string]interface{} {
 	if len(required) > 0 {
 		out["required"] = required
 	}
+	// TS addAdditionalPropertiesToJsonSchema closes every object schema.
+	out["additionalProperties"] = false
 	return out
 }
 

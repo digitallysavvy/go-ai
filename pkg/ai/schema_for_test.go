@@ -546,18 +546,60 @@ func TestSchemaForRoots(t *testing.T) {
 	}
 }
 
-func TestSchemaForIsDeterministicAndOpen(t *testing.T) {
+func TestSchemaForIsDeterministicAndClosed(t *testing.T) {
 	a, _ := json.Marshal(sfSchemaMap[sfNode](t))
 	b, _ := json.Marshal(sfSchemaMap[sfNode](t))
 	if string(a) != string(b) {
 		t.Error("schema differs between calls")
 	}
-	// Documented: SchemaFor does not set additionalProperties.
-	if _, ok := sfSchemaMap[sfEmbBase](t)["additionalProperties"]; ok {
-		t.Error("SchemaFor must not set additionalProperties")
+	// TS addAdditionalPropertiesToJsonSchema: every struct object is closed.
+	if sfSchemaMap[sfEmbBase](t)["additionalProperties"] != false {
+		t.Error("struct object must set additionalProperties:false")
 	}
-	if err := sfValid[sfEmbBase](t, `{"id":"1","kind":"k","extra":true}`); err != nil {
-		t.Errorf("unknown keys are ignored as encoding/json does: %v", err)
+	if err := sfValid[sfEmbBase](t, `{"id":"1","kind":"k","extra":true}`); err == nil {
+		t.Error("an unknown key must fail validation")
+	}
+}
+
+func TestSchemaForClosesEveryStructObject(t *testing.T) {
+	type leaf struct {
+		V int `json:"v"`
+	}
+	type rec struct {
+		L    leaf            `json:"l"`
+		P    *leaf           `json:"p"`
+		A    []leaf          `json:"a"`
+		M    map[string]leaf `json:"m"`
+		Any  map[string]any  `json:"any"`
+		Tree sfNode          `json:"tree"`
+	}
+	m := sfSchemaMap[rec](t)
+	var visit func(path string, n interface{})
+	visit = func(path string, n interface{}) {
+		switch x := n.(type) {
+		case map[string]interface{}:
+			if x["type"] == "object" && x["properties"] != nil && x["additionalProperties"] != false {
+				t.Errorf("%s: struct object not closed: %v", path, x)
+			}
+			for k, v := range x {
+				visit(path+"/"+k, v)
+			}
+		case []interface{}:
+			for i, v := range x {
+				visit(fmt.Sprintf("%s/%d", path, i), v)
+			}
+		}
+	}
+	visit("", m)
+	props := m["properties"].(map[string]interface{})
+	if ap, ok := props["m"].(map[string]interface{})["additionalProperties"].(map[string]interface{}); !ok || ap["additionalProperties"] != false {
+		t.Errorf("map value struct = %v", props["m"])
+	}
+	if props["any"].(map[string]interface{})["additionalProperties"] != true {
+		t.Errorf("map[string]any = %v", props["any"])
+	}
+	if err := sfValid[rec](t, `{"l":{"v":1,"x":2},"p":null,"a":[],"m":{},"any":{"k":1},"tree":{"name":"n","children":[]}}`); err == nil {
+		t.Error("nested unknown key accepted")
 	}
 }
 

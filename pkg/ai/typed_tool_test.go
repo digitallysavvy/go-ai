@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"iter"
 	"reflect"
 	"strings"
@@ -136,8 +137,8 @@ func TestNewToolDecodesInput(t *testing.T) {
 			},
 		},
 		{
-			name: "unknown fields and ignored fields are dropped",
-			args: map[string]interface{}{"id": "1", "names": []interface{}{}, "kind": "a", "extra": true, "Skipped": "s"},
+			name: "json:\"-\" fields are not decoded",
+			args: map[string]interface{}{"id": "1", "names": []interface{}{}, "kind": "a"},
 			want: func(t *testing.T, got ttInput) {
 				if got.Skipped != "" || got.ID != "1" {
 					t.Fatalf("got %+v", got)
@@ -208,7 +209,7 @@ func TestNewToolValidInputEdges(t *testing.T) {
 		A string `json:"a,omitempty"`
 	}
 	tool := MustNewTool("t", "d", ttEcho[allOptional])
-	for _, args := range []map[string]interface{}{nil, {}, {"a": "x"}, {"other": 1.0}} {
+	for _, args := range []map[string]interface{}{nil, {}, {"a": "x"}} {
 		out, err := ttRun(t, tool, args)
 		if err != nil {
 			t.Fatalf("args %v: %v", args, err)
@@ -606,5 +607,83 @@ func TestNewToolRecursiveInput(t *testing.T) {
 	}
 	if n := out.(sfNode); len(n.Children) != 1 || n.Children[0].Name != "c" {
 		t.Fatalf("out = %+v", n)
+	}
+}
+
+func TestNewToolRejectsUnknownKeys(t *testing.T) {
+	type in struct {
+		A string `json:"a"`
+	}
+	tool := MustNewTool("t", "", ttEcho[in])
+	if _, err := ttParse(t, tool, map[string]interface{}{"a": "x", "extra": true}); err == nil {
+		t.Fatal("an unknown key must make the call invalid (the schema is closed, as TS zodSchema)")
+	}
+	// json:"-" and unexported fields are not in the schema, so a model key for them is unknown too.
+	if _, err := ttParse(t, MustNewTool("t", "", ttEcho[ttInput]), map[string]interface{}{"id": "1", "names": []interface{}{}, "kind": "a", "Skipped": "s"}); err == nil {
+		t.Fatal("a key for a json:\"-\" field must be rejected")
+	}
+}
+
+func TestNewToolStrictEndToEndSendsClosedSchema(t *testing.T) {
+	type addr struct {
+		City string `json:"city"`
+	}
+	type in struct {
+		Addrs []addr          `json:"addrs"`
+		Tree  *sfNode         `json:"tree,omitempty"`
+		Tags  map[string]addr `json:"tags,omitempty"`
+	}
+	strict := true
+	tool := MustNewTool("t", "d", ttEcho[in])
+	tool.Strict = &strict
+	var sent []types.Tool
+	model := ttModel([]types.ToolCall{{ID: "1", ToolName: "t", RawArguments: `{"addrs":[{"city":"Oslo"}]}`}}, nil)
+	inner := model.DoGenerateFunc
+	model.DoGenerateFunc = func(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+		if sent == nil {
+			sent = opts.Tools
+		}
+		return inner(ctx, opts)
+	}
+	res, err := GenerateText(context.Background(), GenerateTextOptions{Model: model, Prompt: "hi", Tools: []types.Tool{tool}, StopWhen: []StopCondition{StepCountIs(3)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Steps[0].ToolResults[0].Error != nil {
+		t.Fatalf("tool error: %v", res.Steps[0].ToolResults[0].Error)
+	}
+	if len(sent) != 1 || sent[0].Strict == nil || !*sent[0].Strict {
+		t.Fatalf("sent tools = %+v", sent)
+	}
+	pm, _ := schema.ParametersMap(sent[0].Parameters)
+	var open []string
+	var walk func(path string, n interface{})
+	walk = func(path string, n interface{}) {
+		switch m := n.(type) {
+		case map[string]interface{}:
+			if m["type"] == "object" {
+				if m["properties"] != nil && m["additionalProperties"] != false {
+					open = append(open, path)
+				}
+			}
+			for k, v := range m {
+				walk(path+"/"+k, v)
+			}
+		case []interface{}:
+			for i, v := range m {
+				walk(fmt.Sprintf("%s/%d", path, i), v)
+			}
+		}
+	}
+	walk("", pm)
+	if len(open) != 0 {
+		t.Fatalf("struct objects not closed: %v\n%v", open, pm)
+	}
+	if pm["additionalProperties"] != false {
+		t.Fatalf("root not closed: %v", pm)
+	}
+	tags := pm["properties"].(map[string]interface{})["tags"].(map[string]interface{})
+	if _, ok := tags["additionalProperties"].(map[string]interface{}); !ok {
+		t.Fatalf("a map keeps its value schema: %v", tags)
 	}
 }
