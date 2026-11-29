@@ -50,9 +50,10 @@ type OptionalOPAPolicyOptions struct {
 // make([]types.Message, 0, n)) has an identity too. Slices without capacity
 // (nil, []types.Message{}) have none, because Go does not guarantee distinct
 // addresses for zero-size allocations; TS gives every empty array its own
-// identity. All calls with such a slice therefore share one response (the last
-// 1024 tool calls are remembered), which, like a reused slice, can only make a
-// decision more restrictive.
+// identity, so calls with different arrays are unrelated. Go evaluates each
+// call with such a slice alone and keeps nothing from it: no earlier call, tool
+// input or decision passes from one call to another (security: two runs that
+// both pass nil messages must not see each other's tool calls).
 func OPAPolicy(client PolicyClient, opts OPAPolicyOptions) types.GenericToolApprovalFunc {
 	return NewOPAPolicy(client, opts).Func()
 }
@@ -290,14 +291,7 @@ type opaResponseKey struct {
 type opaState struct {
 	mu        sync.Mutex
 	responses map[opaResponseKey]*opaResponse
-	// anonymous is the one response that all calls with a slice without a
-	// backing array share (see enter).
-	anonymous *opaResponse
 }
-
-// opaAnonymousLimit bounds the tool calls the anonymous response remembers, so
-// callers that pass empty messages for ever cannot grow it without limit.
-const opaAnonymousLimit = 1024
 
 func newOPAResponse() *opaResponse {
 	done := make(chan struct{})
@@ -315,7 +309,7 @@ type opaEntry struct {
 // enter registers the call for its response and returns the calls evaluated
 // before it, the channel to wait on (the previous evaluation of the response)
 // and the channel to close when this evaluation is done. An empty messages
-// slice without capacity has no identity: all of them share one response.
+// slice without capacity has no identity: it is evaluated alone (nil entry).
 func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEntry, <-chan struct{}, chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -325,15 +319,11 @@ func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEnt
 		// (messages[:1] addresses its first element). A slice without one (nil
 		// or []types.Message{}) has none: the language does not guarantee
 		// distinct addresses for zero-size allocations. TS gives every empty
-		// array its own identity, so a Go caller cannot tell its responses
-		// apart through such a slice. All of them share one response instead:
-		// the tool calls of other responses can then count as earlier calls,
-		// which, as for one slice reused across responses, can only make a
-		// decision more restrictive.
-		if s.anonymous == nil {
-			s.anonymous = newOPAResponse()
-		}
-		resp = s.anonymous
+		// array its own identity, so calls with different arrays are unrelated
+		// and evaluated once. Go does the same for such a slice: no state is
+		// kept, so nothing (an earlier call, its input or its decision) passes
+		// from one call to another, across runs or instances.
+		return nil, nil, nil
 	} else {
 		key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
 		for k := range s.responses {
@@ -350,9 +340,6 @@ func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEnt
 	entry := &opaEntry{earlier: append([]*opaEvaluated(nil), resp.toolCalls...)}
 	entry.current = &opaEvaluated{id: call.ID, name: call.ToolName, input: call.Arguments}
 	resp.toolCalls = append(resp.toolCalls, entry.current)
-	if resp == s.anonymous && len(resp.toolCalls) > opaAnonymousLimit {
-		resp.toolCalls = append([]*opaEvaluated(nil), resp.toolCalls[len(resp.toolCalls)-opaAnonymousLimit:]...)
-	}
 	prev := resp.last
 	mine := make(chan struct{})
 	resp.last = mine

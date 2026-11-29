@@ -32,36 +32,62 @@ func TestR100carryaEmptySliceWithCapacityKeepsResponseIdentity(t *testing.T) {
 	}
 }
 
-// TS tests pass `[]` as the messages of a response and expect the earlier-call
-// pass. A Go slice without capacity has no address that tells responses apart
-// (the language does not guarantee distinct zero-size addresses), so all of
-// them share one response: the second call sees the first, whatever empty slice
-// each call passes.
-func TestR100carryaZeroCapacitySlicesShareOneResponse(t *testing.T) {
-	client := &portcarryClient{fn: func(string, any) (any, error) { return map[string]any{"decision": "allow"}, nil }}
+// TS gives every `[]` its own identity, so calls with different empty arrays
+// are unrelated and evaluated once each. Go slices without capacity have no
+// identity; each call is evaluated alone and nothing passes between calls.
+func TestR100carryaZeroCapacitySlicesAreEvaluatedSeparately(t *testing.T) {
+	client := &portcarryClient{fn: func(_ string, in any) (any, error) {
+		// Deny only the call whose own input says "evil"; a decision for one
+		// input must never be returned for another.
+		if in.(DefaultOPAInput).Args.(map[string]interface{})["amount"] == 666.0 {
+			return map[string]any{"decision": "deny"}, nil
+		}
+		return map[string]any{"decision": "allow"}, nil
+	}}
 	approve := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
-	portcarryApprove(approve, portcarryCharge("c1", 1), nil)
-	portcarryApprove(approve, portcarryCharge("c2", 1), []types.Message{})
-	portcarryApprove(approve, portcarryCharge("c3", 1), make([]types.Message, 0))
-	// c1: once; c2: as passed + c1; c3: as passed + c1, c2.
-	if len(client.calls) != 5 {
-		t.Fatalf("evaluations = %d, want 5", len(client.calls))
+	a := portcarryApprove(approve, portcarryCharge("c1", 666), nil)
+	b := portcarryApprove(approve, portcarryCharge("c2", 1), []types.Message{})
+	c := portcarryApprove(approve, portcarryCharge("c3", 666), make([]types.Message, 0))
+	if a.Type != types.ToolApprovalStatusDenied || b.Type != types.ToolApprovalStatusApproved || c.Type != types.ToolApprovalStatusDenied {
+		t.Fatalf("decisions %v %v %v", a.Type, b.Type, c.Type)
 	}
-	if got := client.messages(4); len(got) != 1 || len(got[0].Content) != 2 {
-		t.Fatalf("last pass messages = %+v, want one assistant message with the two earlier calls", got)
+	// One evaluation per call, none with earlier calls appended.
+	if len(client.calls) != 3 {
+		t.Fatalf("evaluations = %d, want 3", len(client.calls))
+	}
+	for i := range client.calls {
+		if got := client.messages(i); len(got) != 0 {
+			t.Fatalf("evaluation %d messages = %+v, want none", i, got)
+		}
 	}
 }
 
-// The shared response remembers a bounded number of tool calls.
-func TestR100carryaAnonymousResponseIsBounded(t *testing.T) {
+// Concurrent runs that pass empty messages, on one policy or on two, never see
+// each other's tool calls.
+func TestR100carryaZeroCapacityConcurrentRunsDoNotShare(t *testing.T) {
 	client := &portcarryClient{fn: func(string, any) (any, error) { return map[string]any{"decision": "allow"}, nil }}
-	approve := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
-	for i := 0; i < opaAnonymousLimit+10; i++ {
-		portcarryApprove(approve, portcarryCharge("c"+r100carryaInt(i), 1), nil)
+	one := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
+	two := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fn := one
+			if i%2 == 1 {
+				fn = two
+			}
+			portcarryApprove(fn, portcarryCharge(fmt.Sprint("c", i), 1), nil)
+		}()
 	}
-	last := client.messages(len(client.calls) - 1)
-	if n := len(last[len(last)-1].Content); n != opaAnonymousLimit {
-		t.Fatalf("earlier calls in the last pass = %d, want %d", n, opaAnonymousLimit)
+	wg.Wait()
+	if len(client.calls) != 20 {
+		t.Fatalf("evaluations = %d, want 20 (no second pass with other runs' calls)", len(client.calls))
+	}
+	for i := range client.calls {
+		if got := client.messages(i); len(got) != 0 {
+			t.Fatalf("evaluation %d saw %+v from another run", i, got)
+		}
 	}
 }
 
@@ -191,7 +217,7 @@ func r100carryaTools() map[string]types.Tool {
 // messages (TS passes one empty array).
 func r100carryaDecideResponse(approval types.ToolApprovalConfig, fallback ...types.ToolApprovalStatus) []types.ToolApprovalResult {
 	wrapped := WrapMCPTools(r100carryaTools(), approval, fallback...).ToolApproval.(types.GenericToolApprovalFunc)
-	messages := []types.Message{}
+	messages := make([]types.Message, 0, 1) // one identity per response, as the one TS array
 	var out []types.ToolApprovalResult
 	for _, call := range []types.ToolCall{
 		portcarryCall("call-read", "read_config", map[string]interface{}{}),
