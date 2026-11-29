@@ -38,7 +38,7 @@ func TestDoContinueTurn_ReplayDoesNotSendStart(t *testing.T) {
 	}
 	h, _ := claudecode.New(claudecode.Settings{StartupTimeout: 2 * time.Second})
 	state, _ := harness.NewContinueTurnState(claudecode.HarnessID, map[string]any{
-		"bridge": map[string]any{"port": 4319, "token": "stale-token", "lastSeenEventId": 2},
+		"bridge": map[string]any{"port": 4319, "privateKey": bridge.CreateBridgeAuthKeyPair().PrivateKey, "lastSeenEventId": 2},
 	})
 	sess, err := h.DoStart(context.Background(), harness.StartOptions{
 		SessionID: "s1", SandboxSession: sandbox, SessionWorkDir: "/workdir", ContinueFrom: state,

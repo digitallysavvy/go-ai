@@ -115,7 +115,7 @@ func TestR91carryMintBridgeTokenIgnoredWithWarning(t *testing.T) {
 }
 
 // Lifecycle state (TS claudeCodeBridgeCoordsSchema with privateKey): the
-// private key is required; v0.5.2 coordinates with a legacy token stay
+// private key is required; v0.5.2 coordinates with a legacy token are
 // readable but are never attached to, so the bridge is respawned with a
 // new key pair (S6, never a token as authentication).
 func TestR91carryLifecycleBridgeCoords(t *testing.T) {
@@ -128,7 +128,7 @@ func TestR91carryLifecycleBridgeCoords(t *testing.T) {
 		ok   bool
 	}{
 		{`{"bridge":{"port":1,"privateKey":"k","lastSeenEventId":0}}`, true},
-		{`{"bridge":{"port":1,"token":"t","lastSeenEventId":0}}`, true},
+		{`{"bridge":{"port":1,"token":"t","lastSeenEventId":0}}`, false},
 		{`{"bridge":{"port":1,"lastSeenEventId":0}}`, false},
 		{`{"bridge":{"port":1,"privateKey":null,"token":"t","lastSeenEventId":0}}`, false},
 		{`{"bridge":{"privateKey":"k","lastSeenEventId":0}}`, false},
@@ -155,15 +155,14 @@ func TestR91carryLifecycleBridgeCoords(t *testing.T) {
 	if string(legacy.Data) == string(resume.Data) {
 		t.Fatalf("resume data has no privateKey: %s", resume.Data)
 	}
-	if err := h2.ValidateLifecycleStateData(legacy.Data); err != nil {
-		t.Fatalf("legacy state rejected: %v", err)
+	if err := h2.ValidateLifecycleStateData(legacy.Data); err == nil || !strings.Contains(err.Error(), "bridge.privateKey is required") {
+		t.Fatalf("legacy state accepted: %v", err)
 	}
-	again, err := h2.DoStart(context.Background(), harness.StartOptions{SessionID: "s1", SandboxSession: sandbox, SessionWorkDir: "/workdir", ResumeFrom: &legacy})
-	if err != nil {
-		t.Fatalf("DoStart from legacy state: %v", err)
+	if again, err := h2.DoStart(context.Background(), harness.StartOptions{SessionID: "s1", SandboxSession: sandbox, SessionWorkDir: "/workdir", ResumeFrom: &legacy}); err == nil {
+		_ = again.DoDestroy(context.Background())
+		t.Fatal("DoStart accepted legacy token coordinates")
 	}
-	t.Cleanup(func() { _ = again.DoDestroy(context.Background()) })
-	if sandbox.SpawnCount() != 2 {
-		t.Fatalf("spawns = %d, want 2 (legacy token coordinates are not attached to)", sandbox.SpawnCount())
+	if sandbox.SpawnCount() != 1 {
+		t.Fatalf("spawns = %d, want 1 (rejected legacy coordinates spawn nothing)", sandbox.SpawnCount())
 	}
 }
