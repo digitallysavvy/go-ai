@@ -1230,7 +1230,8 @@ func mcpSSEIDsEqual(a, b interface{}) bool {
 
 func mcpSSERequestIDText(id interface{}) string {
 	if f, ok := mcpSSENormalizeID(id).(float64); ok {
-		return strconv.FormatFloat(f, 'f', -1, 64)
+		// A JS number in a template string (`${requestId}`).
+		return providerutils.JSNumberString(f)
 	}
 	return fmt.Sprint(id)
 }

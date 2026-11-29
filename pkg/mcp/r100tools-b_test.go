@@ -120,3 +120,15 @@ func TestR100toolsbCreateMCPToolsNilSliceIsEmpty(t *testing.T) {
 		}
 	}
 }
+
+// The request id in "SSE stream ended before the response for request <id>" is
+// a JS number in a template string: 1e21 prints as 1e+21, 0.5 as 0.5.
+func TestR100toolsbSSERequestIDTextIsAJSNumber(t *testing.T) {
+	for id, want := range map[interface{}]string{
+		float64(7): "7", 0.5: "0.5", 1e21: "1e+21", 12345678: "12345678", "abc": "abc",
+	} {
+		if got := mcpSSERequestIDText(id); got != want {
+			t.Errorf("%v: %q, want %q", id, got, want)
+		}
+	}
+}
