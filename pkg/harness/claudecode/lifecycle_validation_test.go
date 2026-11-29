@@ -13,10 +13,10 @@ func TestValidateLifecycleStateDataRejectsMalformedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.ValidateLifecycleStateData(json.RawMessage(`{"claudeSessionId":"s","bridge":{"port":1,"token":"t","lastSeenEventId":2}}`)); err != nil {
+	if err := h.ValidateLifecycleStateData(json.RawMessage(`{"claudeSessionId":"s","bridge":{"port":1,"privateKey":"k","lastSeenEventId":2}}`)); err != nil {
 		t.Fatalf("valid data rejected: %v", err)
 	}
-	for _, bad := range []string{`{"claudeSessionId":5}`, `{"bridge":{"port":1,"token":"t"}}`, `[]`} {
+	for _, bad := range []string{`{"claudeSessionId":5}`, `{"bridge":{"port":1,"privateKey":"k"}}`, `[]`} {
 		if err := h.ValidateLifecycleStateData(json.RawMessage(bad)); err == nil {
 			t.Errorf("%s: expected a validation error", bad)
 		}

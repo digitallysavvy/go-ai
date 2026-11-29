@@ -82,9 +82,8 @@ type bridgeCoords struct {
 	Port int `json:"port"`
 	// PrivateKey is the session's host-only bridge authentication private
 	// key (TS `privateKey`, c849d37dac): an attach answers the bridge's
-	// challenge with it. Empty in v0.5.2 state, which carried a shared
-	// token instead; such coordinates are never attached to (the token is
-	// ignored) and the bridge is respawned with a new key pair.
+	// challenge with it. Required: v0.5.2 state carried a shared token
+	// instead and is rejected, as in TS.
 	PrivateKey      string  `json:"privateKey,omitempty"`
 	LastSeenEventID float64 `json:"lastSeenEventId"`
 	// StartID is the start of the turn the coordinates were saved in (TS
@@ -98,9 +97,8 @@ type bridgeCoords struct {
 // `z.looseObject`).
 //
 // The bridge coordinates are checked here (TS claudeCodeBridgeCoordsSchema):
-// port and lastSeenEventId are required, and so is privateKey, except that
-// v0.5.2 coordinates with a legacy token stay readable (the token is never
-// used; see bridgeCoords.PrivateKey).
+// port, privateKey and lastSeenEventId are required; v0.5.2 coordinates that
+// carry a token instead of privateKey are rejected.
 func (h *Harness) ValidateLifecycleStateData(data json.RawMessage) error {
 	trimmed := bytes.TrimSpace(data)
 	var probe map[string]json.RawMessage
@@ -120,8 +118,7 @@ func (h *Harness) ValidateLifecycleStateData(data json.RawMessage) error {
 	return harnessutil.ValidateLifecycleStateObject(trimmed, &resumeStateData{})
 }
 
-// validateBridgeCoords is TS claudeCodeBridgeCoordsSchema with the legacy
-// token accepted in place of privateKey.
+// validateBridgeCoords is TS claudeCodeBridgeCoordsSchema.
 func validateBridgeCoords(raw json.RawMessage) error {
 	var coords map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &coords); err != nil {
@@ -131,13 +128,10 @@ func validateBridgeCoords(raw json.RawMessage) error {
 		v, ok := coords[key]
 		return ok && string(bytes.TrimSpace(v)) != "null"
 	}
-	for _, key := range []string{"port", "lastSeenEventId"} {
+	for _, key := range []string{"port", "privateKey", "lastSeenEventId"} {
 		if !present(key) {
 			return fmt.Errorf("invalid lifecycle state data: bridge.%s is required", key)
 		}
-	}
-	if !present("privateKey") && !present("token") {
-		return errors.New("invalid lifecycle state data: bridge.privateKey is required")
 	}
 	for _, key := range []string{"privateKey", "startId", "sandboxId"} {
 		if v, ok := coords[key]; ok && string(bytes.TrimSpace(v)) == "null" {
@@ -274,31 +268,39 @@ func (h *Harness) DoStart(ctx context.Context, opts harness.StartOptions) (harne
 	// Rung 1 — ATTACH. When lifecycle state carries live bridge coordinates,
 	// try to reopen a socket to the still-running bridge instead of
 	// respawning. No spawn, no new key pair (the existing bridge still
-	// trusts the persisted session key; v0.5.2 token coordinates are never
-	// attached to). A continued (suspended) turn requests
+	// trusts the persisted session key). A continued (suspended) turn requests
 	// replay of everything past the persisted cursor; a resumed (parked)
 	// session just attaches and waits for the next start. If the bridge is
 	// gone the open fails and DoStart falls through to a spawn-based
 	// recovery. Mirrors TS `createClaudeCode().doStart` rung 1.
 	coords := resumeData.Bridge
 	if coords != nil {
-		if coords.PrivateKey != "" {
-			if sess := h.tryAttach(ctx, attachOptions{
-				coords: coords, sandboxSession: sandboxSession, settings: settings, timeout: timeout,
-				sessionID: opts.SessionID, sandboxID: sandboxID, isContinue: opts.ContinueFrom != nil,
-				debug:    debugConfig(opts.Observability),
-				maxTurns: settings.MaxTurns, agentProgressSummaries: settings.AgentProgressSummaries, forwardSubagentText: settings.ForwardSubagentText, env: sandboxClaudeEnv, thinking: *settings.Thinking, effort: settings.Effort,
-				resumeSessionID:              resumeData.ClaudeSessionID,
-				sandboxCredentialEnvironment: sandboxCredentialEnv,
-				permissionMode:               opts.PermissionMode, builtinToolFiltering: opts.BuiltinToolFiltering,
-				mcpServers: settings.MCPServers, sandbox: restricted, sandboxHomeDir: sandboxHomeDir,
-				onDiagnostic: onDiagnostic,
-			}); sess != nil {
-				return sess, nil
+		if coords.PrivateKey == "" {
+			// v0.5.2 token coordinates: the agent layer rejects them before
+			// DoStart (TS: bridge.privateKey is required). A direct DoStart
+			// caller still must not leave the recorded bridge running, so
+			// stop it by the pid bridge-meta.json records, then reject.
+			if err := bridge.StopPreviousBridge(ctx, bridge.StopPreviousBridgeOptions{
+				Sandbox: restricted, BridgeStateDir: bridgeStateDir, BridgeType: HarnessID,
+			}); err != nil {
+				return nil, err
 			}
+			return nil, errors.New("invalid lifecycle state data: bridge.privateKey is required")
 		}
-		// Not reachable (or v0.5.2 token coordinates, which are never
-		// attached to): respawning below. A bridge that is only too slow to
+		if sess := h.tryAttach(ctx, attachOptions{
+			coords: coords, sandboxSession: sandboxSession, settings: settings, timeout: timeout,
+			sessionID: opts.SessionID, sandboxID: sandboxID, isContinue: opts.ContinueFrom != nil,
+			debug:    debugConfig(opts.Observability),
+			maxTurns: settings.MaxTurns, agentProgressSummaries: settings.AgentProgressSummaries, forwardSubagentText: settings.ForwardSubagentText, env: sandboxClaudeEnv, thinking: *settings.Thinking, effort: settings.Effort,
+			resumeSessionID:              resumeData.ClaudeSessionID,
+			sandboxCredentialEnvironment: sandboxCredentialEnv,
+			permissionMode:               opts.PermissionMode, builtinToolFiltering: opts.BuiltinToolFiltering,
+			mcpServers: settings.MCPServers, sandbox: restricted, sandboxHomeDir: sandboxHomeDir,
+			onDiagnostic: onDiagnostic,
+		}); sess != nil {
+			return sess, nil
+		}
+		// Not reachable: respawning below. A bridge that is only too slow to
 		// answer still holds its port and runs its turn, so stop it and the
 		// processes it started, by the pid bridge-meta.json records, before
 		// MarkBridgeStarting overwrites that record (TS d84bf245a0).

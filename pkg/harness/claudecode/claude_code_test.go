@@ -524,7 +524,7 @@ func TestDoStart_AttachFailureFallsBackToRespawn(t *testing.T) {
 	// Build a ResumeSessionState by hand carrying bridge coordinates with a
 	// wrong token, as if the persisted bridge is no longer reachable.
 	resumeState, err := harness.NewResumeSessionState(claudecode.HarnessID, map[string]any{
-		"bridge":          map[string]any{"port": 4319, "token": "stale-token", "lastSeenEventId": 0},
+		"bridge":          map[string]any{"port": 4319, "privateKey": bridge.CreateBridgeAuthKeyPair().PrivateKey, "lastSeenEventId": 0},
 		"claudeSessionId": "claude-session-1",
 	})
 	if err != nil {
@@ -759,7 +759,7 @@ func TestDoContinueTurn_ReplaysDiskLogOnRespawn(t *testing.T) {
 	// A stale token makes the attach attempt fail, forcing the fall-through
 	// to rung 2/3.
 	continueState, err := harness.NewContinueTurnState(claudecode.HarnessID, map[string]any{
-		"bridge":          map[string]any{"port": 4319, "token": "stale-token", "lastSeenEventId": 2},
+		"bridge":          map[string]any{"port": 4319, "privateKey": bridge.CreateBridgeAuthKeyPair().PrivateKey, "lastSeenEventId": 2},
 		"claudeSessionId": "claude-session-1",
 	})
 	if err != nil {

@@ -727,7 +727,7 @@ func TestTSReplay_AttachedContinuationDeliversReplayInOrder(t *testing.T) {
 	<-c.Done()
 	// A fresh process attaches to the still-running bridge at cursor 0.
 	cont, _ := harness.NewContinueTurnState(claudecode.HarnessID, map[string]any{
-		"bridge": map[string]any{"port": 4319, "token": "tok", "lastSeenEventId": 0},
+		"bridge": map[string]any{"port": 4319, "privateKey": claudecode.R91carryTestKeys.PrivateKey, "lastSeenEventId": 0},
 	})
 	attached, err := h.DoStart(context.Background(), harness.StartOptions{SessionID: "s1", SandboxSession: sandbox, SessionWorkDir: "/w", ContinueFrom: cont})
 	if err != nil {

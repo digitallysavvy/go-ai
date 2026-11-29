@@ -58,6 +58,7 @@ type Agent struct {
 	settings AgentSettings
 
 	tools                map[string]types.Tool
+	userTools            map[string]types.Tool
 	stopConditions       []ai.StopCondition
 	sandboxConfig        AgentSandboxConfig
 	builtinToolFiltering *BuiltinToolFiltering
@@ -129,6 +130,7 @@ func NewAgent(settings AgentSettings) (*Agent, error) {
 	return &Agent{
 		settings:             settings,
 		tools:                tools,
+		userTools:            withToolNames(userTools),
 		stopConditions:       stopConditions,
 		sandboxConfig:        settings.SandboxConfig,
 		builtinToolFiltering: filtering.BuiltinToolFiltering,
@@ -667,7 +669,7 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 	if a.settings.PrepareCall != nil && mode != "continue" {
 		prepared, err := a.settings.PrepareCall(ctx, PrepareCallOptions{
 			CallOptions: callOptions, Prompt: prompt, Model: model,
-			Skills: skills, Instructions: instructionsRaw, Tools: tools, ToolsContext: toolsContext,
+			Skills: skills, Instructions: instructionsRaw, Tools: a.userTools, ToolsContext: toolsContext,
 			RuntimeContext: runtimeContext,
 		})
 		if err != nil {
@@ -683,6 +685,11 @@ func (a *Agent) startTurn(ctx context.Context, session *AgentSession, opts agent
 			instructionsRaw = prepared.Instructions
 		}
 		if prepared.Tools != nil {
+			// TS _prepareTurnSettings re-asserts the reserved name on the
+			// tools prepareCall returned.
+			if err := assertNoReservedQuestionTool(a.settings.Harness, prepared.Tools); err != nil {
+				return nil, err
+			}
 			// TS _prepareTurnSettings: `{...harness.builtinTools,
 			// ...preparedTools}`, so the harness builtins stay available
 			// when PrepareCall returns only user tools.

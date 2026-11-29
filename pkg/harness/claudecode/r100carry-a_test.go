@@ -14,10 +14,10 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/claudecode"
 )
 
-// v0.5.2 lifecycle state carries a legacy token instead of a private key. It
-// is never attached to, but the bridge it names can still hold the port, so
-// the respawn stops it by the recorded pid first (TS d84bf245a0 stops it after
-// every failed attach; there the attach is always tried).
+// v0.5.2 lifecycle state carries a legacy token instead of a private key. TS
+// rejects it ("bridge.privateKey is required"); the bridge it names can still
+// hold the port, so a direct DoStart stops it by the recorded pid and then
+// rejects, never spawning a replacement.
 func TestR100carryaTokenCoordinatesStopRecordedBridgeBeforeRespawn(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: claudecode.R91carryTestKeys.PublicKey})
 	t.Cleanup(srv.Close)
@@ -38,13 +38,19 @@ func TestR100carryaTokenCoordinatesStopRecordedBridgeBeforeRespawn(t *testing.T)
 	sess, err := h.DoStart(context.Background(), harness.StartOptions{
 		SessionID: "s1", SandboxSession: sandbox, SessionWorkDir: "/workdir", ResumeFrom: resume,
 	})
-	if err != nil {
-		t.Fatalf("DoStart: %v", err)
+	if err == nil {
+		_ = sess.DoDestroy(context.Background())
+		t.Fatal("DoStart accepted token coordinates, want bridge.privateKey is required")
 	}
-	t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
+	if !strings.Contains(err.Error(), "bridge.privateKey is required") {
+		t.Fatalf("DoStart error = %v", err)
+	}
 
 	sandbox.mu.Lock()
 	defer sandbox.mu.Unlock()
+	if ts.SpawnCount() != 0 {
+		t.Fatalf("a rejected state spawned a bridge (SpawnCount %d)", ts.SpawnCount())
+	}
 	var kill string
 	for _, c := range sandbox.cmds {
 		if strings.HasPrefix(c, "kill -TERM") {
@@ -53,9 +59,6 @@ func TestR100carryaTokenCoordinatesStopRecordedBridgeBeforeRespawn(t *testing.T)
 	}
 	if kill != "kill -TERM 4242 4243" {
 		t.Fatalf("kill command = %q (commands %q)", kill, sandbox.cmds)
-	}
-	if n := sandbox.spawnsAt[kill]; n != 0 {
-		t.Fatalf("the bridge was stopped after %d spawn(s); it must be stopped before the respawn", n)
 	}
 }
 

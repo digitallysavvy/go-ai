@@ -67,6 +67,10 @@ type PrepareCallOptions struct {
 	// configured on AgentSettings.Instructions (or overridden by the
 	// per-call Instructions option). See PrepareCallResult.Instructions.
 	Instructions interface{}
+	// Tools is the agent's user tools only (AgentSettings.UserTools), as TS
+	// passes `this.settings.tools`; the harness builtins are merged back in
+	// after PrepareCall returns. A returned set that names the reserved
+	// askUserQuestions tool is rejected when the harness has that builtin.
 	Tools        map[string]types.Tool
 	ToolsContext map[string]interface{}
 	// RuntimeContext is the turn's runtime context before PrepareCall runs:
