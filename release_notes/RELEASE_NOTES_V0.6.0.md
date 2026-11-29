@@ -298,6 +298,8 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Unkeyed types.ToolApprovalOptions literals** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tool-approval-options-literals)
 - **Some structs are no longer comparable** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#non-comparable-structs)
 - **KlingAI multi-shot index and element ID are float64** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#klingai-float64-fields)
+- **WorkflowStreamOptions.ExperimentalTransform is removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-stream-experimental-transform-removed)
+- **Moonshot model family helpers are removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#moonshot-model-family-helpers)
 
 ### Behavior changes that can break callers
 
@@ -547,6 +549,8 @@ search for and ends with a checklist for coding agents. Entries marked
 - **WorkflowAgent port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-port1-details)
 - **WorkflowAgent PrepareStep instructions and approval resumes follow streamText** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-preparestep-instructions)
 - **WorkflowAgent round 100 details: approval-resume tool callbacks without system messages, stream finish reason `other`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-r100-details)
+- **A deprecated per-call tool callback is ignored when a stable one is set** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#agent-deprecated-per-call-tool-callbacks)
+- **Tool approval requests keep their tool call across a JSON round trip** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tool-approval-request-json-round-trip)
 
 #### UI message streams
 
@@ -899,7 +903,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Baseten chat uses ModelURL only for /sync/v1** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#baseten-chat-modelurl)
 - **Gladia polls for up to 10 minutes** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gladia-poll-timeout)
 - **Gladia uses the v2 options** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gladia-v2-options)
-- **Gladia sends solaria model IDs** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gladia-model-id)
+- **Gladia sends the model ID** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gladia-model-id)
 - **Gladia provider metadata carries the whole result** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gladia-provider-metadata-addons)
 - **Deepgram speech rejects callback** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deepgram-speech-callback)
 - **Deepgram batch transcription warns about the streaming option** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deepgram-batch-streaming-warning)
@@ -1033,7 +1037,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Google Interactions sends tool results as top-level function results** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#google-interactions-function-result)
 - **Google batches reject a response schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#google-batch-response-schema)
 - **OpenAI reasoning and service-tier support follow the TS model table** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#openai-capability-matrix)
-- **AssemblyAI uses assemblyai-stt-3-7** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-stt-3-7)
+- **AssemblyAI has no default model; ModelBest and ModelUniversal3Pro are removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-stt-3-7)
 - **AssemblyAI SpeechModel returns a model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-speech-model)
 - **Provider port details** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#providers-port1-details)
 - **Anthropic and Google provider options reject an explicit null for every key (TS `.optional()`); nested nil options, nil `responseModalities` elements and non-object Google option values are rejected too; Anthropic call options are checked through their JSON form: typed Go lists are accepted and context edit objects need `type` and `value`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-provider-options-rejected)
@@ -1047,6 +1051,14 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Ollama chat provider options are validated** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#ollama-provider-options-validated)
 - **Black Forest Labs typed video options take effect** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#bfl-typed-video-options)
 - **Fish Audio and KlingAI typed option structs are validated** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-option-structs-validated)
+- **Serialized configs keep nested settings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-nested)
+- **Typed nil provider option values are absent** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-nil-provider-options-absent)
+- **Provider option keys match exactly** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#provider-option-keys-exact)
+- **Typed option structs are read and validated like their map form** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-option-structs-read)
+- **anthropic.ToolOptions uses the TS option keys in JSON** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#anthropic-tool-options-json-keys)
+- **Z.ai drops user and verbosity and reads Z.AI options from providerOptions.zai only** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#zai-user-verbosity-dropped)
+- **Prodia no longer falls back to the legacy imageUrl** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#prodia-image-url-fallback-removed)
+- **Deepgram has no default transcription model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deepgram-no-default-model)
 - **Four more Gateway model IDs are deprecated; they still compile** (deprecation, still compiles). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deprecated)
 
 #### MCP
@@ -1168,6 +1180,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **The terminal UI shows the input each approval applies to** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tui-approval-input)
 - **Harness port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#harness-port1-details)
 - **Claude Code: a free-form answer to an AskUserQuestion keeps the selected options and sends the text as notes; host tools can be called by their bare name** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#claudecode-bridge-r100)
+- **HarnessAgent PrepareCall receives the user tools only** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#harness-preparecall-user-tools)
 
 #### Policy
 
@@ -2053,8 +2066,7 @@ Notable ones:
 - Where TS keeps insertion order, Go uses sorted order: query parameters,
   `Decide` failures (unless `QuestionOrder` is set), harness tool lists and
   some warnings.
-- `codemode.SetMaxWorkers(0)` means unlimited (kept from v0.5.x); TS rejects
-  0. On platforms other than Linux, macOS and Windows the default worker cap
+- On platforms other than Linux, macOS and Windows the code mode default worker cap
   is 32 with no memory reservation.
 - Media downloads fail with `DownloadError` where TS throws `APICallError`,
   except the BFL, Luma and fal generated-media downloads.
@@ -2138,7 +2150,6 @@ Notable ones:
 - **ElevenLabs stream audio format rate**: ElevenLabs: a fractional native output-format rate has no `Rate` (`*int`) (round 86b).
 - **Sandbox text: lone surrogates and an empty encoding**: Sandbox text: a UTF-16 lone surrogate reads as U+FFFD and `Encoding: ""` is utf-8 (round 86b).
 - **AI Gateway OIDC token refresh**: AI Gateway: OIDC refresh is opt-in (`Config.OIDCTokenFunc`), in memory, and never writes or clears the Vercel CLI files (round 87).
-- **WorkflowAgent ExperimentalTransform**: WorkflowAgent `ExperimentalTransform` still works (deprecated); TS removed it (round 87).
 - **claude-code TurnStartTimeout zero**: claude-code `TurnStartTimeout: 0` is the 120 s default; a negative value disables it (round 87).
 - **Mistral voice agent browser transport**: Mistral voice agent: server session helpers only; the LiveKit browser transport is TS-only (round 87).
 - **Mistral realtime transcription WebSocket hint**: Mistral realtime transcription socket errors have no WebSocket-implementation hint (round 87).
@@ -2161,31 +2172,27 @@ Notable ones:
 - **TS assertions that cannot apply to Go**: 10 TS provider-test assertions are marked n/a in `tsfixture` (pass-through objects a typed Go result cannot hold, reference identity, Go map key order); every other one is evaluated or hand-ported (round 87d).
 - **Google credential loading errors**: Go `oauth2` token source and ADC failures carry a Go prefix, with the error as the cause (round 87d).
 - **Errors of a caller-supplied HTTP transport**: outside the AI Gateway, stay the retryable "Cannot connect to API" error; TS returns a fetch rejection unchanged (round 87d).
-- **Provider option spellings kept from v0.5**: alibaba accepts the `openai-compatible` keys and raw snake_case option names documented in v0.5.2; zai forwards `user` and `verbosity`; TS drops them (round 82).
+- **Provider option spellings kept from v0.5**: alibaba accepts the `openai-compatible` keys and raw snake_case option names documented in v0.5.2; TS drops them (Z.ai matches TS since round 102) (round 82).
 - **Hugging Face byte image data**: sent as base64; TS interpolates the bytes as a comma-separated list (round 82).
 - **Provider option warning order**: Perplexity unsupported-option warnings follow sorted option names, not the TS object's insertion order (round 82).
 - **Upload-only video results**: `Video` is nil and `UploadedVideos` is set; TS throws from a `video` getter (round 88).
-- **Gladia model IDs**: IDs other than `""`, `default` and `solaria-*` are not sent and warn, as v0.5.2 documented; TS sends them (round 88).
 - **Gladia polling settings**: invalid `PollInterval` / `PollTimeout` fail each call before the upload; TS `createGladia` throws (round 88).
 - **Replicate prediction cancel deadline**: the background cancel has a 30 s bound; TS sends it without one (round 88).
 - **Deepgram live transcription WebSocket setting**: Go dials with its own client; TS accepts a WebSocket constructor (round 88).
 - **Harness HostDisconnectTimeout zero or negative**: the bridge flag is passed only for a positive value (round 88).
 - **Grok Build config formatting**: `config.toml` is rewritten by go-toml (round 88).
-- **Decision language model version check**: `ai.NewDecisionLanguageModel` does not require a v4 model (S6) (round 89).
+- **Decision language model version check**: `ai.NewDecisionLanguageModel` does not require a v4 model (S1: no v4 Go language model) (round 89).
 - **OpenAI-compatible tool schemas without a type**: `"type": "object"` is added to a tool schema without a type, as v0.5.2 sent (S6) (round 89).
 - **Harness diagnostic error name**: an empty `name` prints as `Error` (S1) (round 89).
 - **Harness bridge send failures**: a failed write queues the frame for the reconnected socket (S3) (round 89).
 - **EmbedMany batch option transform errors**: a failed transform fails before any request of the group is sent (S7) (round 89).
 - **Claude Code start frame empty fields**: empty `env` / false flags / empty maps are omitted (S1) (round 89).
-- **HarnessAgent PrepareCall and askUserQuestions**: a returned reserved tool is not rejected (S6) (round 89).
 - **HarnessAgent empty prompt**: `Prompt: ""` means no prompt (S1) (round 89).
-- **Prodia image URL fallback**: the v0.5.2 `imageUrl` fallback stays (S6) (round 89).
 - **Anthropic client-side provider tool names**: the caller's tool name is kept (S7) (round 89).
 - **Bedrock Converse request details**: empty user blocks, truthy `cachePoint` and top-level `anthropicBeta` are not sent as TS does (S7) (round 89).
-- **Bedrock and Anthropic null option values**: explicit `null` is accepted for optional keys (S6) (round 89).
 - **Anthropic empty string option fields**: `""` values of five string options are omitted (S1) (round 89).
 - **Anthropic Files byte size**: `ByteSize` truncates a fractional size (S1) (round 89).
-- **Video response header keys**: xAI / Alibaba keep Go canonical keys (S6) (round 89).
+- **Video response header keys**: every provider result built with `providerutils.ExtractHeaders` keeps Go canonical keys (S6, owner default keep; scope corrected in round 102) (round 89).
 - **Empty binary response**: Fireworks sync images reject an empty 200 body (S3) (round 89).
 - **SmoothStream Intl.Segmenter chunking**: `Chunking` takes word, line, a regexp or a `ChunkDetector` (S3) (round 90).
 - **Telemetry credential redaction of other providers' MCP tools**: every body with such a wire tool is redacted (S2) (round 90).
@@ -2214,26 +2221,25 @@ Notable ones:
 - **CreateIDGenerator empty fields**: empty fields mean unset (S1) (round 91).
 - **Empty StopWhen slice**: the default stop condition (S6) (round 91).
 - **GenAI OpenTelemetry empty-string attributes**: dropped (S1) (round 91).
-- **Anthropic custom content parts**: options of any custom part forwarded (S6) (round 91).
+- **Anthropic custom content parts**: options of any custom part forwarded, the Go way to send a raw block (Go feature) (round 91).
 - **Chunk schema error text**: compact Go issue text (S3) (round 91).
 - **Text and reasoning deltas of never-started blocks**: recorded (S6) (round 91).
 - **Non-finite numbers in UI messages**: one ValidationError without a path (S1) (round 91).
-- **Claude Code resume state from v0.5.2**: token state resumed by respawning (S6) (round 91).
 - **DownloadError cause text**: the cause's message (S3) (round 91).
 - **Legacy V4 prompt telemetry details**: normalized messages serialized (S3) (round 91).
 - **Bedrock Converse task budget**: forwarded (S6) (round 91).
 - **Header-only API key authentication**: no missing-key error (S6) (round 91).
 - **Vertex Anthropic labels header key order**: sorted keys (S3) (round 91).
 - **xAI cost metadata**: kept (S6) (round 91).
-- **xAI video response warnings**: `provider-warning` warnings (S6) (round 91).
+- **xAI video response warnings**: `provider-warning` warnings (Go superset) (round 91).
 - **OpenAI-compatible namespace for provider options**: also read for Z.AI, Fireworks and DeepSeek (S6) (round 91).
 - **Ordered schemas inside provider options**: Go map key order (S1) (round 91).
 - **Media request body passthrough keys**: sorted (S1) (round 91).
 - **Tencent SubAppId and serialization**: decimal string; key never serialized (S1) (round 91).
-- **Deepgram error data request id**: `requestId` kept beside `request_id` (S6) (round 91).
+- **Deepgram error data request id**: `requestId` kept beside `request_id` (harmless extra key) (round 91).
 - **LangGraph run stream invalid event data**: a non-JSON event fails with a Go decode error text (S3) (round 92).
 - **UI message validation issue text**: the first issue as `<path>: <message>`, not the zod issue list (S3) (round 92).
-- **Anthropic AWS settings checked at creation**: `anthropicaws.New` fails on a missing workspace ID or region, as v0.5.2 (S6) (round 92).
+- **Anthropic AWS settings checked at creation**: `anthropicaws.New` fails on a missing workspace ID or region, as v0.5.2 (S4: Go fail-fast constructor) (round 92).
 - **Open Responses accepts extra provider options**: the v0.5.2 options beyond `reasoningEffort` / `reasoningSummary` are read and sent (S6) (round 92).
 - **Realtime millisecond fields are integers**: `StartMs` / `EndMs` / `OffsetMs` stay v0.5.2 `*int` fields (S6) (round 92).
 - **Empty API key settings**: an empty `APIKey` or key environment variable is the missing-key error (S1/S6) (round 92).
@@ -2245,15 +2251,13 @@ Notable ones:
 - **LangGraph multimodal run stream messages**: user image and file parts go in `content`, where TS sends `content_blocks` that the server drops (S7) (round 94).
 - **Streaming audio input is cancelled on failure**: `ExperimentalStreamTranscribe` / `ExperimentalStreamTranslate` cancel the caller's `Audio` on failure, as v0.5.2 documented (S6) (round 94).
 - **Streaming transcription audio wrapper**: the model gets a byte-counting `Audio` wrapper unless telemetry is disabled, as v0.5.2 (S6) (round 94).
-- **Option keys match case-insensitively**: provider options decode keys without regard to case, as v0.5.2; provider responses match exactly (S6) (round 94).
 - **Azure Speech transcription phrases metadata**: the v0.5.2 `[]AzureSpeechPhrase` leaves out null members and empty `words` (S6) (round 94).
-- **Bedrock and Anthropic null option values**: Vertex embedding options also treat an explicit null as absent (S6) (round 94).
-- **ToolLoopAgent per-call deprecated tool callbacks**: a per-call `OnToolCallStart` / `OnToolCallFinish` still runs after the agent's `OnToolExecutionStart` / `OnToolExecutionEnd`, as v0.5.2 (S6) (round 95).
+- **ToolLoopAgent per-call deprecated tool callbacks**: ignored when a stable tool callback is set, as TS; with no stable callback at either level the deprecated per-call callback still runs, where TS drops it (Go deprecated-twin rule; rounds 95 and 102).
 - **Response body idle timeout**: Go's default client has no 5-minute body idle limit like Node's undici `bodyTimeout`; set a context deadline (S3, informational) (round 95).
 - **Fractional counts in integer fields**: also decision usage token counts (`provider.DecisionUsage`, the v0.5.2 `EvaluationUsage`) (S1) (round 95).
 - **Infinity in provider values**: a provider number beyond the double range reads as ±Inf and the SDK writes it as `null`; `encoding/json.Marshal` on it fails (Go standard library), so use `jsonstr.Marshal` (S3, informational) (round 96).
 - **Cartesia realtime `turnDetection: null`**: the typed `TurnDetection` pointer cannot tell `null` from absent; set `Type: "disabled"` (S1) (round 96).
-- **Gemini prompt custom parts**: a `CustomContent` part with `ProviderOptions["google"]` is sent as a raw Gemini part, as v0.5.2; TS drops it (S6) (round 96).
+- **Gemini prompt custom parts**: a `CustomContent` part with `ProviderOptions["google"]` is sent as a raw Gemini part, as v0.5.2; TS drops it (Go feature: the way to send a raw Gemini part) (round 96).
 - **LangChain content blocks in plain JSON**: reasoning is read from `contentBlocks`, `content_blocks` or `content`, citations in camelCase or snake_case, since Go receives plain JSON (informational) (round 97).
 - **LangGraph values with malformed fields**: a numeric tool call id, name or args is sent as text; TS forwards chunks its client schema rejects (S7) (round 97).
 - **Fractional counts in integer fields**: also the Anthropic content block `index`, Bedrock `contentBlockIndex` and Open Responses `url_citation` indexes; a count past int64 takes the nearest int64 (S1) (round 97).
@@ -2270,7 +2274,8 @@ Notable ones:
 - **Harness bridge heartbeat settings**: `KeepAlive` is a `time.Duration` (zero = 20 s default, negative = off); informational (port wave 1).
 - **MCP tools from CreateMCPTools are a slice**: informational (port wave 1).
 - **Round 100 known differences**: extraction answers without a `value` key, OPAPolicy with a zero-capacity `Messages` slice, Gateway Live setting and option order, Google and HeyGen empty-string settings (S1); TUI approval with an empty title, Claude Code `MaxTurns` 0, WorkflowAgent per-call `AllowSystemInMessages`, Vercel Sandbox `SandboxID: ""`, OpenCode abort reason `""`, MCP resource `size` that is not an integer, ACP `StartupTimeout` 0, AI Gateway settings unset vs empty and serialization, Google `x-goog-api-key` without an API key, Google function call `id: ""`, AssemblyAI and Baseten settings (S6); MCP SSE event limit (S2); Claude Code bridge readiness port and WrapMCPTools unknown approval status (informational). The AssemblyAI models join "Decision and extraction model serialization drops the API key" (S2); Google option `nil` values are no longer a known difference (rejected as TS) (round 100).
-- **Round 101 known differences**: Shadow `OnDecision` delivery from one serial queue per Shadow (`OnDecision` must not block) and a WorkflowAgent stream error part without an error (S1); MCP `false` flags not written back, Google embedding parts with empty strings, the tool approval request JSON round trip, and an empty response ID / model ID through an extraction language model (S6); SSE event limit checked per line (S2); Moonshot model family helpers kept (informational) (round 101).
+- **Round 101 known differences**: Shadow `OnDecision` delivery from one serial queue per Shadow (`OnDecision` must not block) and a WorkflowAgent stream error part without an error (S1); Google embedding parts with empty strings and an empty response ID / model ID through an extraction language model (S6); SSE event limit checked per line (S2) (round 101).
+- **Round 102 known differences**: S6 entries switched to TS behavior and removed (code mode `SetMaxWorkers(0)`, HarnessAgent PrepareCall reserved tool, Claude Code token state, tool approval request JSON, Gladia model IDs, Prodia `imageUrl`, AssemblyAI default model and constants, Moonshot family helpers, Z.ai `user` / `verbosity`, Bedrock / Google speech translation / Vertex embedding null options, WorkflowAgent `ExperimentalTransform`, MCP empty members, case-insensitive option keys); kept and reworded: Vertex Gemini image URL inputs and xAI video warnings (Go supersets), Deepgram `requestId` (harmless extra key), ToolLoopAgent deprecated per-call tool callbacks without a stable one; added: MCP 32-bit integer fields (S1), MCP `==` on decoded values (informational), 2 GiB body limit and numeric secret-named serialized fields (informational) (round 102).
 - **TS test replays skipped in port wave 1**: caller-fetch downloads (Azure, Prodia; S2), random Google batch display names, the fal doubled content-type and `doStatus` without a `submitUrl`, ScaleDown key settings, one Interactions rejects case; informational (port wave 1).
 - **Realtime transcription WebSocket hint**: widened to ElevenLabs, xAI, Vertex Gemini and the AI Gateway (S3) (round 91).
 - **TS test replays skipped in round 91**: the Google Decisions warnings order (Go map order) and the Vertex caller-fetch download tests (DNS protection stays on) (round 91).

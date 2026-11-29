@@ -573,7 +573,7 @@ already, you can skip them.
 | `baseten.Config{ModelURL: ...}` without `/sync/v1` used for `LanguageModel` | Chat stays on `BaseURL` | silent behavior change | Set `BaseURL` for chat | [Baseten chat uses ModelURL only for /sync/v1](#baseten-chat-modelurl) |
 | Gladia transcription jobs longer than 60 s | Default 10 min / 1 s; new timeout text | silent behavior change | None | [Gladia polls for up to 10 minutes](#gladia-poll-timeout) |
 | `contextPrompt`, `moderation`, `chapterization`, `language`, `customVocabulary` and other v1 Gladia options | v1 fields warn or are translated; `x-gladia-version` | wire/protocol change | Move to the v2 option shapes | [Gladia uses the v2 options](#gladia-v2-options) |
-| `gladia` `TranscriptionModel("...")` | `solaria-*` sent as `model`; other IDs warn | silent behavior change | Use `""` or `gladia.ModelSolaria1` | [Gladia sends solaria model IDs](#gladia-model-id) |
+| `gladia` `TranscriptionModel("...")` | Every ID but `""` / `default` sent as `model` | wire/protocol change | Use `""` or `gladia.ModelSolaria1` | [Gladia sends the model ID](#gladia-model-id) |
 | `ProviderMetadata["gladia"]`; failed-job error text | `error_code` and the whole `result` | silent behavior change | None | [Gladia provider metadata carries the whole result](#gladia-provider-metadata-addons) |
 | `SpeechModelOptions.Callback` / `CallbackMethod` | `Callback` fails; `CallbackMethod` warns | silent behavior change | Remove `Callback` | [Deepgram speech rejects callback](#deepgram-speech-callback) |
 | `providerOptions.deepgram.streaming` with `DoTranscribe` | `unsupported` warning | silent behavior change | None | [Deepgram batch transcription warns about the streaming option](#deepgram-batch-streaming-warning) |
@@ -850,7 +850,7 @@ already, you can skip them.
 | Interactions request bodies with tool results; per-file `processing` / `resolution` options | Top-level `function_result`; invalid options fail | wire/protocol change | Fix the options | [Google Interactions sends tool results as top-level function results](#google-interactions-function-result) |
 | Google `StartBatch` with a response schema | UnsupportedFunctionalityError unless `structuredOutputs` is false | silent behavior change | Disable `structuredOutputs` | [Google batches reject a response schema](#google-batch-response-schema) |
 | OpenAI `Reasoning` / service tier on o-series, `*-pro`, `*-chat-latest`, unlisted `gpt-4*` | Mapped per the TS model table, with warnings | silent behavior change | None | [OpenAI reasoning and service-tier support follow the TS model table](#openai-capability-matrix) |
-| `assemblyai.ModelBest`, `ModelUniversal3Pro`, `TranscriptionModel("")` | Deprecated; empty ID selects `assemblyai-stt-3-7` | silent behavior change | Use `ModelAssemblyAISTT37` | [AssemblyAI uses assemblyai-stt-3-7](#assemblyai-stt-3-7) |
+| `assemblyai.ModelBest`, `ModelUniversal3Pro`, `TranscriptionModel("")` | Constants removed; no default model for an empty ID | compile error | Use `ModelAssemblyAISTT37` | [AssemblyAI has no default model](#assemblyai-stt-3-7) |
 | `assemblyai` `SpeechModel` expecting `NoSuchModelError` | Returns `assemblyai-tts-1` | silent behavior change | Check the model ID | [AssemblyAI SpeechModel returns a model](#assemblyai-speech-model) |
 | Bedrock `block_binding`; fable thinking; xAI `xhigh`, `x_search` / `mcp`; Together `json_schema`; AssemblyAI `AudioBase64`; Google `videoMetadata` errors; gateway IDs | Follow TS | wire/protocol change | None | [Provider port details](#providers-port1-details) |
 | `mcp.HTTPTransport.Send` / `Receive` with a failed POST | Error from `Send` with HTTP status, URL and body | silent behavior change | Handle the `Send` error | [MCP HTTP transport rejects a failed POST with a JSON-RPC error](#mcp-failed-post-error) |
@@ -866,7 +866,7 @@ already, you can skip them.
 | `WorkflowAgent` `PrepareStep` returning instruction messages or `ProviderOptions`; stream `ResponseMessages()` after approvals | Instructions apply to every later streamed step; options merge in Generate; resumed tool message first | silent behavior change | None | [WorkflowAgent PrepareStep and approval resumes](#workflow-preparestep-instructions) |
 | Gateway `GetRealtimeToken` with `openai/gpt-live-1` / `openai/gpt-live-1.1` | Live-bound secret and `/live-model` URL | wire/protocol change | Pass `API: "realtime"` for the old route | [Gateway Live realtime tokens](#gateway-realtime-live-token) |
 | `GetAvailableModels` entries filtered by `ModelType` | `extraction` models are listed | silent behavior change | Filter by `ModelType` | [Gateway extraction models in listings](#gateway-extraction-model-type) |
-| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`, nested `"budgetTokens": nil`, a nil `responseModalities` element), or a non-object `google` value | Rejected with InvalidArgumentError; was treated as absent or ignored; Anthropic context edit objects need `type` / `value`, typed Go lists are accepted | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
+| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`, nested `"budgetTokens": nil`, a nil `responseModalities` element), or a non-object `google` value | Rejected with InvalidArgumentError (also Bedrock, Google speech translation and Vertex embedding keys); was treated as absent or ignored; Anthropic context edit objects need `type` / `value`, typed Go lists are accepted | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
 | `providerOptions.google` `thinkingConfig` / `safetySettings` / `imageConfig` / `retrievalConfig` with extra keys | Undeclared keys are dropped | wire/protocol change | None | [Google nested option keys](#google-nested-option-keys) |
 | Message text of 401 errors from Gateway `GetAvailableModels` / `GetCredits` / `GetSpendReport` / `GetGenerationInfo` | "No authentication provided" | error text only | Match the error type | [Gateway metadata auth errors](#gateway-metadata-auth-error) |
 | `streaming.NewSSEParser`; SSE events over 64 MiB | Fail with `*streaming.SSEParseError` | silent behavior change | Raise the limit with `WithMaxEventSize` | [SSE event limit](#sse-max-event-size) |
@@ -887,6 +887,21 @@ already, you can skip them.
 | `bfl.VideoModelOptions` as `providerOptions["blackForestLabs"]` | Read and validated; was ignored | silent behavior change | None | [BFL typed video options](#bfl-typed-video-options) |
 | Typed `fishaudio` / `klingai` option structs with invalid values; option keys in another case | `InvalidArgumentError`; was sent / matched | error text only | Use the documented values | [Typed option structs validated](#typed-option-structs-validated) |
 | `klingai.MultiShotPrompt{Index: n}` / `klingai.ElementRef{ElementID: n}` with an `int` variable | `float64` fields | compile error | `float64(n)` | [KlingAI float64 fields](#klingai-float64-fields) |
+| `WorkflowStreamOptions{ExperimentalTransform: ...}` | Field removed | compile error | Transform the returned stream | [Workflow transform removed](#workflow-stream-experimental-transform-removed) |
+| `moonshot.GetModelFamily`, `IsKimiModel`, `Family*` | Removed | compile error | Classify model IDs yourself | [Moonshot family helpers](#moonshot-model-family-helpers) |
+| `codemode.SetMaxWorkers(0)` | Rejected with "maxWorkers must be a positive integer." | silent behavior change | Pass a positive number | [Code mode workers](#codemode-max-workers) |
+| Per-call `OnToolCallStart` / `OnToolCallFinish` with a stable tool callback at the other level | The deprecated one no longer fires | silent behavior change | Use `OnToolExecutionStart` / `End` | [Deprecated per-call tool callbacks](#agent-deprecated-per-call-tool-callbacks) |
+| `json.Unmarshal` into `types.ToolApprovalRequestContent` | Reads the TS `toolCall` object (ID and input kept) | silent behavior change | None | [Approval request round trip](#tool-approval-request-json-round-trip) |
+| `harness.PrepareCallOptions.Tools`; a `PrepareCall` returning `askUserQuestions` | User tools only; the reserved name is rejected | silent behavior change | Return user tools only | [PrepareCall user tools](#harness-preparecall-user-tools) |
+| Claude Code lifecycle state saved by v0.5.x (`bridge.token`) | Rejected; the old bridge process keeps running | wire/protocol change | End v0.5.x sessions before upgrading | [Harness bridges authenticate with a per-session public key](#bridge-public-key-auth) |
+| `provider.SerializableConfig` with nested structs | Kept (credential-filtered); `X-...-Key` names dropped everywhere | silent behavior change | None | [Serialized configs keep nested settings](#serializable-config-nested) |
+| Typed nil pointer / nil map / nil slice as a provider option value | Unset (was rejected, sent as null or defaulted) | silent behavior change | None | [Typed nil options are absent](#typed-nil-provider-options-absent) |
+| Provider option keys in another letter case (`"Quality"`, `"Thinking"`) | Ignored (stripped), as zod does | silent behavior change | Use the documented keys | [Option keys match exactly](#provider-option-keys-exact) |
+| Typed option structs as `ProviderOptions` values (luma, cohere, bedrock, bytedance, quiverai, replicate, lmnt, openresponses, cartesia, elevenlabs, hume, minimax, prodia, revai, topaz, xai) | Read and validated like the map form | silent behavior change | Check the values | [Typed option structs](#typed-option-structs-read) |
+| `anthropic.ToolOptions` marshalled to JSON | camelCase TS keys (`deferLoading`, `cacheControl`, ...) | wire/protocol change | Rewrite stored JSON | [ToolOptions JSON keys](#anthropic-tool-options-json-keys) |
+| Z.ai `user` / `textVerbosity`; Z.AI options under `openaiCompatible` | Not sent / not read | wire/protocol change | Use `userId`; use `providerOptions["zai"]` | [Z.ai options](#zai-user-verbosity-dropped) |
+| Prodia image results read through `result.URL` | No legacy `imageUrl` fallback; missing image part fails | silent behavior change | None | [Prodia imageUrl fallback](#prodia-image-url-fallback-removed) |
+| `deepgram` `TranscriptionModel("")` | No default (`nova-2` no longer chosen) | silent behavior change | Pass a model ID | [Deepgram default model](#deepgram-no-default-model) |
 
 ## Compile-time changes {#compile-time-changes}
 
@@ -1042,6 +1057,20 @@ _ = opts
 - **Am I affected?** `klingai.MultiShotPrompt` / `klingai.ElementRef`
   literals that assign a non-constant `int` (for example `Index: n`).
 - **What to do:** convert: `Index: float64(n)`.
+- **Kind:** compile error
+
+### WorkflowStreamOptions.ExperimentalTransform is removed {#workflow-stream-experimental-transform-removed}
+
+- **What changed:** the field is gone, as TS removed `experimental_transform` from `WorkflowAgent.stream()` (a transform cannot run across durable step boundaries); `WorkflowAgent.Stream` also ignores `agent.AgentStreamOptions.ExperimentalTransform` (round 102).
+- **Am I affected?** `WorkflowStreamOptions{ExperimentalTransform: ...}`.
+- **What to do:** apply the transform to the returned stream, or call `ai.StreamText` directly.
+- **Kind:** compile error
+
+### Moonshot model family helpers are removed {#moonshot-model-family-helpers}
+
+- **What changed:** `moonshot.GetModelFamily`, `IsKimiModel`, the `ModelFamily` type and the `Family*` constants are removed. TS removed `getMoonshotAIModelFamily` (capabilities come from the model catalog), and no SDK code read them (round 102).
+- **Am I affected?** calls to `moonshot.GetModelFamily`, `moonshot.IsKimiModel` or `moonshot.Family*`.
+- **What to do:** classify model IDs yourself (for example `strings.HasPrefix(id, "kimi-")`); `moonshot.SupportsStructuredOutputs` stays.
 - **Kind:** compile error
 
 ## Core text and streaming {#core-text-and-streaming}
@@ -4491,6 +4520,20 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
   `WorkflowStreamResult.Messages()` returns the whole conversation (round 100).
 - **Am I affected?** Workflow tools or callbacks that read system messages
   on an approval resume, or code that checks `FinishReason() == ""`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### A deprecated per-call tool callback is ignored when a stable one is set {#agent-deprecated-per-call-tool-callbacks}
+
+- **What changed:** on `ToolLoopAgent` calls, `AgentGenerateOptions.OnToolCallStart` / `OnToolCallFinish` (deprecated) no longer fire when `OnToolExecutionStart` / `OnToolExecutionEnd` (or its deprecated settings alias) is set on the agent settings or the call; v0.5 fired both, the settings callback first. TS reads `onToolExecutionStart ?? experimental_onToolCallStart`. With no stable callback at either level the deprecated per-call callback still runs (round 102).
+- **Am I affected?** a deprecated per-call callback together with a stable one at the other level.
+- **What to do:** move the per-call callback to `OnToolExecutionStart` / `OnToolExecutionEnd`.
+- **Kind:** silent behavior change
+
+### Tool approval requests keep their tool call across a JSON round trip {#tool-approval-request-json-round-trip}
+
+- **What changed:** `json.Unmarshal` of a `ToolApprovalRequestContent` reads the TS `toolCall` object (`toolCallId`, `toolName`, `title`, `input`, `providerExecuted`, `providerMetadata`, ...) that `json.Marshal` writes; v0.5 decoded it with the `types.ToolCall` field tags, so the tool call ID and input were lost (persisted workflow state, for example). The legacy `id` / `arguments` keys still decode (round 102).
+- **Am I affected?** code that stores approval requests as JSON and relied on the decoded tool call being empty.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
@@ -8888,12 +8931,12 @@ OpenTelemetry exporters do not read them. See
 - **What to do:** Move to `languageConfig` and `customVocabularyConfig`.
 - **Kind:** wire/protocol change
 
-### Gladia sends solaria model IDs {#gladia-model-id}
+### Gladia sends the model ID {#gladia-model-id}
 
-- **What changed:** Gladia never sent the model ID, and `Response.ModelID` was always `default`. v0.6 sends `solaria-*` IDs as `model`, omits `""` and `default`, warns `unsupported` / `modelId` for any other ID (which is still not sent), and reports the ID (TS c8875b71a3; see the known difference for other IDs; review round 88).
-- **Am I affected?** Gladia models created with an ID such as `whisper-v3`.
+- **What changed:** Gladia never sent the model ID, and `Response.ModelID` was always `default`. v0.6 sends every model ID except `""` and `default` as `model`, as TS does, and reports the ID (TS c8875b71a3; review rounds 88 and 102). An ID Gladia does not know, such as `whisper-v3`, now fails with the API error; earlier v0.6 previews left it out with an `unsupported` warning.
+- **Am I affected?** Gladia models created with an ID that is neither empty, `default` nor a Gladia model ID.
 - **What to do:** Use `""`, `gladia.ModelSolaria1` or `gladia.ModelSolaria3`.
-- **Kind:** silent behavior change
+- **Kind:** wire/protocol change
 
 ### Gladia provider metadata carries the whole result {#gladia-provider-metadata-addons}
 
@@ -9882,18 +9925,20 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Kind:** silent behavior change
 
 
-### AssemblyAI uses assemblyai-stt-3-7 {#assemblyai-stt-3-7}
+### AssemblyAI has no default model; ModelBest and ModelUniversal3Pro are removed {#assemblyai-stt-3-7}
 
-- **What changed:** `assemblyai-stt-3-7` is the flagship transcription model,
-  and `TranscriptionModel("")` selects it (it was `best`).
-  `assemblyai.ModelBest` and `assemblyai.ModelUniversal3Pro` are deprecated
-  (they compile and are sent as given). `best`, `slam-1` and
-  `universal-3-pro` go through `speech_models` like any other ID, with no
-  special handling or warning, and AssemblyAI rejects the ones it no longer
-  accepts. `universal-3-5-pro` returns a deprecation warning; the
-  `universal-2` warning text changed. TS e6ad3867b8.
-- **Am I affected?** `assemblyai.ModelBest`, `ModelUniversal3Pro`,
-  `TranscriptionModel("best")` or `TranscriptionModel("")`.
+- **What changed:** `assemblyai-stt-3-7` is the flagship transcription
+  model. `TranscriptionModel("")` selected `best` in v0.5; v0.6 keeps the
+  empty ID and sends `speech_models: [""]`, as TS `createTranscriptionModel`
+  does (TS has no default model). The constants `assemblyai.ModelBest`
+  (`best`) and `assemblyai.ModelUniversal3Pro` (`universal-3-pro`) are
+  removed; AssemblyAI no longer accepts either ID. `best`, `slam-1` and
+  `universal-3-pro` given as strings go through `speech_models` like any
+  other ID. `universal-3-5-pro` returns a deprecation warning; the
+  `universal-2` warning text changed. TS e6ad3867b8 (round 102 for the
+  default and the constants).
+- **Am I affected?** `assemblyai.ModelBest`, `ModelUniversal3Pro` (the
+  build fails), `TranscriptionModel("best")` or `TranscriptionModel("")`.
 - **What to do:**
 
   ```go
@@ -9901,7 +9946,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   model, err := provider.TranscriptionModel(assemblyai.ModelAssemblyAISTT37)
   _, _ = model, err
   ```
-- **Kind:** silent behavior change
+- **Kind:** compile error
 
 
 ### AssemblyAI SpeechModel returns a model {#assemblyai-speech-model}
@@ -9974,6 +10019,15 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   `map[string]bool` for the `anthropic` namespace) are read through their
   JSON form: `fallbacks` as `[]map[string]interface{}` used to fail with
   `fallbacks: must be "default" or an array` and is accepted now (round 102).
+  Bedrock (`providerOptions.amazonBedrock` / `bedrock` chat, embedding,
+  image and rerank keys, `providerOptions.anthropic` `disableParallelToolUse`
+  / `structuredOutputMode` on Bedrock, the part options `guardContent`,
+  `guardContentQualifiers`, `citations`, and the reasoning metadata
+  `signature`, `redactedData`, `redactedContent`), Google speech translation
+  `echoTargetLanguage` and the Vertex embedding options
+  (`outputDimensionality`, `taskType`, `title`, `autoTruncate`) reject an
+  explicit `nil` the same way (round 102). A `nil` namespace value
+  (`"amazonBedrock": nil`) is still absent and falls back to `bedrock`.
 - **Am I affected?** `ProviderOptions` maps with a nil value, for example
   `"thinking": nil` or `"fallbacks": nil` under `"anthropic"`,
   `"thinkingConfig": nil` under `"google"`, nested nil values such as
@@ -10089,7 +10143,9 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   `Signature`, `Passphrase`, `JWT`, `APIKeys` or `...Tokens` of the access /
   auth / refresh / id / session kind, and `SubscriptionKey`, `LicenseKey`,
   `EncryptionKey`, `SigningKey`, `MasterKey`, `SharedKey`, `ClientKey`,
-  `AccountKey`, `ServiceKey` are credentials. A value that contains itself,
+  `AccountKey`, `ServiceKey` are credentials, and so is a key named like
+  `X-...-Key` (such as `x-functions-key`, except `Idempotency-Key`) wherever
+  it appears, not only in a header map. A value that contains itself,
   or nests deeper than 64 levels, is dropped (it used to overflow the
   stack); NaN and infinite numbers are dropped (they cannot be encoded).
   Counts (`budget_tokens`), settings (`APIKeyEnvVar`, `NoAPIKey`,
@@ -10147,6 +10203,62 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   case from the documented ones.
 - **What to do:** use the documented values and key spelling.
 - **Kind:** error text only
+
+### Serialized configs keep nested settings {#serializable-config-nested}
+
+- **What changed:** `provider.SerializableConfig` (every `Serialize()`) dropped every nested struct. It now keeps nested structs, maps and slices, filtered with the same credential rules as the top level, so `googlevertex.Config.ToolResultDownloads` (TS keeps `downloadToolResultFiles.maxBytes`) and `BatchResultDownloads` (anthropic, gateway, google, openai) travel and are restored. Standard library structs, structs that marshal themselves and a nested struct holding a function are still dropped (round 102).
+- **Am I affected?** code that persists `SerializedModel.Config` and expects no nested keys.
+- **What to do:** No action; older serialized configs still decode.
+- **Kind:** silent behavior change
+
+### Typed nil provider option values are absent {#typed-nil-provider-options-absent}
+
+- **What changed:** a typed nil pointer, nil map or nil slice as `providerOptions[provider]`, as a member of the options map, or as a pointer / map / slice field of a typed options struct is unset (TS `undefined`). It used to be rejected as invalid ("expected object": OpenAI speech, transcription, decision and Live options, Azure, Alibaba embedding, Google embedding and speech), sent as `null` (Gateway `"gateway":null`, `reasoning_effort: null`), apply the schema defaults (ElevenLabs, LMNT, Rev.ai), hide a fallback key (Vertex `googleVertex` over `vertex`, Open Responses aliases) or emit the deprecated-key warning (round 102). An untyped `nil` in a map is still an explicit null.
+- **Am I affected?** code that passes typed nils as provider options.
+- **What to do:** No action; to send an explicit null use an untyped `nil` in a map.
+- **Kind:** silent behavior change
+
+### Provider option keys match exactly {#provider-option-keys-exact}
+
+- **What changed:** providers that decoded option maps into structs with `encoding/json` also matched a key that differs only in case (`{"openai": {"Quality": "hd"}}` set `quality`). Every provider now matches option keys exactly at every depth, as zod does: a differently cased key is stripped, or passed through where the TS schema is a loose object (AssemblyAI, Cartesia, Deepgram, Anthropic per-call options and context edits, ElevenLabs, Google and Vertex video, Hume, KlingAI nested objects, MiniMax, OpenAI image options and provider tool args, Open Responses, Prodia, xAI, Topaz, Tencent and the Gateway model fallback object) (round 102).
+- **Am I affected?** option keys spelled with other letter case than the documented key.
+- **What to do:** use the documented key spelling.
+- **Kind:** silent behavior change
+
+### Typed option structs are read and validated like their map form {#typed-option-structs-read}
+
+- **What changed:** typed option structs put in `ProviderOptions` now give the same request and the same validation errors as the equivalent map. Structs that were silently ignored (no JSON tags, or a dropped passthrough field): `bytedance.ProviderOptions` / `ImageModelOptions` `Additional`, `cohere.EmbeddingOptions`, `bedrock.ImageModelOptions` / `RerankingOptions`, `luma.ImageModelOptions` / `ImageConfig`, `lmnt.SpeechModelOptions`, `openresponses.OpenResponsesProviderOptions.Raw`, `quiverai.QuiverAIImageModelOptions`, `replicate.ReplicateImagePollOptions`, the ElevenLabs speech option structs. Structs that skipped validation (an invalid value reached the API, now `InvalidArgumentError`): Cartesia, ElevenLabs, Hume (an empty `Context{}` fails like `{"context": {}}`), MiniMax, Prodia, Rev.ai, Topaz, xAI Responses (`Include: []string{}` is now sent as `include: []`; a non-object `xai` value is rejected) (round 102).
+- **Am I affected?** one of these structs used as a `ProviderOptions` value.
+- **What to do:** check the values you pass; options that had no effect now take effect.
+- **Kind:** silent behavior change
+
+### anthropic.ToolOptions uses the TS option keys in JSON {#anthropic-tool-options-json-keys}
+
+- **What changed:** `anthropic.ToolOptions` JSON keys were the wire names (`defer_loading`, `eager_input_streaming`, `allowed_callers`, `cache_control`), so the struct nested as `{"anthropic": &anthropic.ToolOptions{...}}` on a tool was ignored. They are now the TS option keys `deferLoading`, `eagerInputStreaming`, `allowedCallers`, `cacheControl` (round 102). A direct `Tool.ProviderOptions = &anthropic.ToolOptions{...}` was already read and is unchanged.
+- **Am I affected?** code that marshals `anthropic.ToolOptions` to JSON itself or stores that JSON.
+- **What to do:** rewrite the four keys in stored JSON.
+- **Kind:** wire/protocol change
+
+### Z.ai drops user and verbosity and reads Z.AI options from providerOptions.zai only {#zai-user-verbosity-dropped}
+
+- **What changed:** v0.5 sent `user` and `textVerbosity` (as `verbosity`) to Z.ai, and read `doSample`, `thinking`, `toolStream`, `requestId` and `userId` from `providerOptions.openaiCompatible` too. TS `transformZaiRequestBody` drops `user` and `verbosity` and parses the Z.AI options from `providerOptions.zai` only; Go does the same (round 102).
+- **Am I affected?** Z.ai calls with `user` / `textVerbosity`, or Z.AI options under `openaiCompatible` / `openai-compatible`.
+- **What to do:** use `userId`; move the Z.AI options under `providerOptions["zai"]`.
+- **Kind:** wire/protocol change
+
+### Prodia no longer falls back to the legacy imageUrl {#prodia-image-url-fallback-removed}
+
+- **What changed:** an image response whose multipart body has no output image now fails with "Prodia multipart response missing output image", as TS does, even when the job part carries the legacy `imageUrl`; `ImageResult.URL` is no longer set from it (round 102).
+- **Am I affected?** code that reads `result.URL` for Prodia.
+- **What to do:** No action: the API sends the image part.
+- **Kind:** silent behavior change
+
+### Deepgram has no default transcription model {#deepgram-no-default-model}
+
+- **What changed:** `deepgram.Provider.TranscriptionModel("")` selected `nova-2`; it now keeps the empty ID and sends `model=`, as TS has no default model (round 102).
+- **Am I affected?** `TranscriptionModel("")` on the Deepgram provider.
+- **What to do:** pass a model ID such as `"nova-2"`.
+- **Kind:** silent behavior change
 
 ## MCP {#mcp}
 
@@ -10421,8 +10533,10 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   limit fails right away with `*codemode.ConcurrencyError` ("Code mode
   maxWorkers limit reached (N).").
 - **Am I affected?** Servers that run many code mode scripts at once.
-- **What to do:** raise the limit, or pass 0 to keep v0.5's unlimited
-  behavior. `codemode.ResetMaxWorkers()` restores the default:
+- **What to do:** raise the limit with a positive number.
+  `codemode.SetMaxWorkers(0)` returns "maxWorkers must be a positive
+  integer." as TS `setMaxWorkers(0)` does (round 102; it meant no limit in
+  earlier v0.6 previews). `codemode.ResetMaxWorkers()` restores the default:
 
   ```go
   if err := codemode.SetMaxWorkers(64); err != nil {
@@ -11050,9 +11164,9 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Harness bridges authenticate with a per-session public key {#bridge-public-key-auth}
 
-- **What changed:** Bridge-backed adapters (claude-code, acp, cursor, github-copilot, grok-build, codex, opencode, deepagents) authenticated the in-sandbox bridge with a shared token. v0.6 uses a per-session Ed25519 key pair: the sandbox gets only `BRIDGE_AUTH_PUBLIC_KEY` (no `BRIDGE_CHANNEL_TOKEN`, no `agent_bridge_token` in the URL), resume state stores `bridge.privateKey` instead of `bridge.token`, and `MintBridgeToken` is deprecated, ignored and warned once at creation; the "cannot use mintBridgeToken ... without an id" error is gone (TS c849d37dac). Token state saved by an older version is rejected, except Claude Code state, which is resumed by respawning the bridge (review round 91).
+- **What changed:** Bridge-backed adapters (claude-code, acp, cursor, github-copilot, grok-build, codex, opencode, deepagents) authenticated the in-sandbox bridge with a shared token. v0.6 uses a per-session Ed25519 key pair: the sandbox gets only `BRIDGE_AUTH_PUBLIC_KEY` (no `BRIDGE_CHANNEL_TOKEN`, no `agent_bridge_token` in the URL), resume state stores `bridge.privateKey` instead of `bridge.token`, and `MintBridgeToken` is deprecated, ignored and warned once at creation; the "cannot use mintBridgeToken ... without an id" error is gone (TS c849d37dac). Token state saved by an older version is rejected with "invalid lifecycle state data: bridge.privateKey is required", Claude Code state included (round 102; earlier v0.6 previews resumed Claude Code token state by respawning the bridge). Through `HarnessAgent` the rejected state leaves the old bridge process running, as in TS, because no sandbox session exists yet to stop it (review round 91).
 - **Am I affected?** `MintBridgeToken`, stored resume / continue state, custom bridges or proxies that read the channel token.
-- **What to do:** Drop `MintBridgeToken`; start new sessions instead of resuming old token state; treat stored resume state as a secret (it holds the private key).
+- **What to do:** Drop `MintBridgeToken`; end v0.5.x sessions (Claude Code included) before upgrading, and start new sessions instead of resuming old token state; treat stored resume state as a secret (it holds the private key).
 - **Kind:** wire/protocol change
 
 ### Harness turns with an output follow the TS output stage {#harness-output-stage}
@@ -11185,6 +11299,13 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** Claude Code harness users that read AskUserQuestion
   answers or host tool names from the stream.
 - **What to do:** No action.
+- **Kind:** silent behavior change
+
+### HarnessAgent PrepareCall receives the user tools only {#harness-preparecall-user-tools}
+
+- **What changed:** `harness.PrepareCallOptions.Tools` holds only the agent's user tools (it held the harness builtins merged with them), as in TS. The tools `PrepareCall` returns are merged over the builtins afterwards, and a returned set that contains `askUserQuestions` fails with "HarnessAgent tool name 'askUserQuestions' is reserved for harness question requests." when the harness has that builtin (round 102). Echoing `opts.Tools` stays legal.
+- **Am I affected?** a `PrepareCall` hook that reads builtins from `opts.Tools`, or returns a set that contains `askUserQuestions` (for example from `Agent.Tools()`).
+- **What to do:** read builtins from the harness; return user tools only.
 - **Kind:** silent behavior change
 
 ## Policy {#policy}
@@ -11327,15 +11448,9 @@ after upgrading:
   2026-10-28), as in `GenerateText` and the agents. TS streams an error part
   and finishes. See
   [StreamText tool context failure ends the run](./known-differences.mdx).
-- **Gladia sends only `solaria-*` model IDs**; other IDs warn and are not
-  sent, as v0.5.2 documented. See
-  [Gladia model IDs](./known-differences.mdx).
 - **An upload-only video result has a nil `Video`** and `UploadedVideos`
   set; TS throws from its `video` getter. See
   [Upload-only video results](./known-differences.mdx).
-- **`codemode.SetMaxWorkers(0)` means unlimited**, kept from v0.5.2; TS
-  rejects 0. See
-  [Code-mode: never-settling promises and in-flight limits](./known-differences.mdx).
 - **`StreamText` returns an invalid `Instructions` value synchronously**, as
   v0.5.2 did; TS reports it through the stream. See
   [Option validation timing](./known-differences.mdx).
@@ -11432,8 +11547,6 @@ after upgrading:
   [Sandbox text: lone surrogates and an empty encoding](./known-differences.mdx).
 - **AI Gateway OIDC token refresh**: AI Gateway: OIDC refresh is opt-in (`Config.OIDCTokenFunc`), in memory, and never writes or clears the Vercel CLI files (round 87). See
   [AI Gateway OIDC token refresh](./known-differences.mdx).
-- **WorkflowAgent ExperimentalTransform**: WorkflowAgent `ExperimentalTransform` still works (deprecated); TS removed it (round 87). See
-  [WorkflowAgent ExperimentalTransform](./known-differences.mdx).
 - **claude-code TurnStartTimeout zero**: claude-code `TurnStartTimeout: 0` is the 120 s default; a negative value disables it (round 87). See
   [claude-code TurnStartTimeout zero](./known-differences.mdx).
 - **Mistral voice agent browser transport**: Mistral voice agent: server session helpers only; the LiveKit browser transport is TS-only (round 87). See
@@ -11464,9 +11577,8 @@ after upgrading:
   [Embedding usage across EmbedMany batches](./known-differences.mdx).
 - **The legacy OpenTelemetry integration ends open tool spans on error**; TS leaves them unended. See
   [Legacy telemetry tool spans on error](./known-differences.mdx).
-- **Alibaba and Z.ai keep the v0.5 provider option spellings** (alibaba reads
-  the `openai-compatible` keys and raw snake_case names; zai forwards `user`
-  and `verbosity`). See
+- **Alibaba keeps the v0.5 provider option spellings** (it reads the
+  `openai-compatible` keys and raw snake_case names; Z.ai matches TS). See
   [Provider option spellings kept from v0.5](./known-differences.mdx).
 - **Hugging Face byte image data is base64**; TS interpolates the bytes as a
   comma-separated list. See
@@ -11505,8 +11617,6 @@ after upgrading:
   [Text and reasoning deltas of never-started blocks](./known-differences.mdx).
 - **Non-finite numbers in UI messages**: `ValidateUIMessages` reports any non-finite number as one `ValidationError` without a path (round 91). See
   [Non-finite numbers in UI messages](./known-differences.mdx).
-- **Claude Code resume state from v0.5.2**: Claude Code resumes v0.5.2 token state by respawning the bridge; it never uses the token (round 91). See
-  [Claude Code resume state from v0.5.2](./known-differences.mdx).
 - **DownloadError cause text**: `DownloadError` writes the cause's message without the error name (round 91). See
   [DownloadError cause text](./known-differences.mdx).
 - **Legacy V4 prompt telemetry details**: Legacy prompt telemetry serializes the normalized messages (tool-result file JSON, no empty system message) (round 91). See

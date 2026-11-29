@@ -115,7 +115,7 @@ The `OnStepEnd` and `OnEnd` events carry the same step data as `result.Steps()` 
 | `Model` | `string` |  |
 | `Skills` | `[]Skill` |  |
 | `Instructions` | `interface{}` | Instructions is either a string or a \*types.Message, exactly as configured on AgentSettings.Instructions (or overridden by the per-call Instructions option). See PrepareCallResult.Instructions. |
-| `Tools` | `map[string]types.Tool` |  |
+| `Tools` | `map[string]types.Tool` | Tools is the agent's user tools only (AgentSettings.UserTools), as TS passes `this.settings.tools`; the harness builtins are merged back in after PrepareCall returns. A returned set that names the reserved askUserQuestions tool is rejected when the harness has that builtin. |
 | `ToolsContext` | `map[string]interface{}` |  |
 | `RuntimeContext` | `interface{}` | RuntimeContext is the turn's runtime context before PrepareCall runs: AgentSettings.RuntimeContext, or a per-call agent.AgentGenerateOptions.RuntimeContext override when the caller supplied one. Mirrors TS `prepareCall`'s `runtimeContext` input field. |
 
