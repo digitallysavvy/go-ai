@@ -29,20 +29,14 @@ type AzureSpeechModelOptions struct {
 	openaiOptions azurePickedOptions
 }
 
-// azureVoiceModelsByLowercaseID maps a lowercase model ID to its Azure
-// voice-name suffix, mirroring TS getMAIVoiceModel / maiVoiceModels.
-var azureVoiceModelsByLowercaseID = map[string]string{
-	"mai-voice-2":         "MAI-Voice-2",
-	"mai-voice-2-flash":   "MAI-Voice-2-Flash",
-	"mai-voice-2.1":       "MAI-Voice-2.1",
-	"mai-voice-2.1-flash": "MAI-Voice-2.1-Flash",
-}
-
 // getMAIVoiceModel returns the Azure voice-name suffix for modelID,
 // mirroring TS getMAIVoiceModel. ok is false for any other model ID.
 func getMAIVoiceModel(modelID string) (string, bool) {
-	name, ok := azureVoiceModelsByLowercaseID[providerutils.JSToLower(modelID)]
-	return name, ok
+	row, ok := getAzureModelEntry(modelID)
+	if !ok || row.kind != azureKindSpeechVoice {
+		return "", false
+	}
+	return row.voiceModel, true
 }
 
 // parseAzureSpeechProviderOptions parses and strictly validates

@@ -61,18 +61,6 @@ type AzureTranscriptionModelOptions struct {
 	openaiOptions azurePickedOptions
 }
 
-// azureTranscribeModelsByLowercaseID maps a lowercase model ID to its Azure
-// Speech model name and whether it supports the `timestamps` option, mirroring
-// TS getMAITranscribeModel / maiTranscribeModels. MAI-Transcribe-1.5 only
-// accepts Azure's default timestamps ("none").
-var azureTranscribeModelsByLowercaseID = map[string]struct {
-	name               string
-	supportsTimestamps bool
-}{
-	"mai-transcribe-2":   {name: "MAI-Transcribe-2", supportsTimestamps: true},
-	"mai-transcribe-1.5": {name: "MAI-Transcribe-1.5", supportsTimestamps: false},
-}
-
 // azureMAITranscribeModel is the Azure Speech model name and option-support
 // flags for a recognized MAI-Transcribe model ID (empty name = not MAI).
 type azureMAITranscribeModel struct {
@@ -83,17 +71,19 @@ type azureMAITranscribeModel struct {
 // getMAITranscribeModel reports the Azure Speech model name for modelID,
 // mirroring TS getMAITranscribeModel. ok is false for any other model ID.
 func getMAITranscribeModel(modelID string) (azureMAITranscribeModel, bool) {
-	m, ok := azureTranscribeModelsByLowercaseID[providerutils.JSToLower(modelID)]
-	if !ok {
+	// MAI-Transcribe-1.5 only accepts Azure's default timestamps ("none").
+	row, ok := getAzureModelEntry(modelID)
+	if !ok || row.kind != azureKindSpeechTranscription {
 		return azureMAITranscribeModel{}, false
 	}
-	return azureMAITranscribeModel{Name: m.name, SupportsTimestamps: m.supportsTimestamps}, true
+	return azureMAITranscribeModel{Name: row.transcribeName, SupportsTimestamps: row.supportsTimestamps}, true
 }
 
 // isMAITranscribeStreaming reports whether modelID is
 // MAI-Transcribe-2-Streaming, mirroring TS isMAITranscribeStreaming.
 func isMAITranscribeStreaming(modelID string) bool {
-	return providerutils.JSToLower(modelID) == "mai-transcribe-2-streaming"
+	row, ok := getAzureModelEntry(modelID)
+	return ok && row.kind == azureKindMAIStreamingTranscription
 }
 
 // parseAzureTranscriptionProviderOptions parses and strictly validates

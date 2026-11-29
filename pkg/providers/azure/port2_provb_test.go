@@ -11,12 +11,9 @@ import (
 
 // TS 'advertises background only for MAI-Image-2.7 models'
 // (azure-mai-image-model.test.ts) reads azureModelCatalog metadata through
-// getAzureModelEntry. Go has no capability catalog: the metadata (capability
-// and provider-option flags) is a TS-only surface, and neither TS nor Go gates
-// the background option by model (the request sends whatever the caller
-// passes). The only catalog fact that drives Go behavior is which model IDs
-// route to the MAI image API, so this differential test compares that set with
-// the TS catalog source when the TS checkout is present.
+// getAzureModelEntry. Since r100 Go has the catalog too (model_catalog.go,
+// compared cell by cell by TestPortprovbAzureCatalogMatchesTS); this test keeps
+// the check of the IDs that route to the MAI image API.
 func TestPort2provbMAIImageModelsMatchTSCatalog(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "..", "..", "ai", "packages", "azure", "src", "azure-model-catalog.ts")
 	if root := os.Getenv("GOAI_TS_CHECKOUT"); root != "" {
@@ -34,10 +31,7 @@ func TestPort2provbMAIImageModelsMatchTSCatalog(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("no mai-image entries found in the TS catalog source")
 	}
-	var got []string
-	for id := range azureMaiImageModels {
-		got = append(got, id)
-	}
+	got := azureModelIDsOfKind(azureKindMAIImage)
 	sort.Strings(want)
 	sort.Strings(got)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
