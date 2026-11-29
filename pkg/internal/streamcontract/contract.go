@@ -31,7 +31,11 @@ import (
 
 // safetyNet bounds every wait. It is a generous hang detector, never an
 // assertion about speed.
-const safetyNet = 20 * time.Second
+const safetyNet = 10 * time.Second
+
+// hung records the types where a case already hung, so the remaining cases of
+// that type are skipped instead of each waiting out the safety net again.
+var hung sync.Map
 
 // Subject is one fresh instance of a stream type, seen through closures so the
 // element type does not matter.
@@ -107,6 +111,9 @@ func Run(t *testing.T, name string, mk Maker, opts ...Option) {
 				if why, ok := known[c.name]; ok {
 					t.Skip("known defect: " + why)
 				}
+				if _, ok := hung.Load(name); ok {
+					t.Skip("an earlier case of " + name + " hung")
+				}
 				c.fn(t, name, mk)
 			})
 		}
@@ -132,6 +139,7 @@ func within(t *testing.T, name, what string, f func()) {
 	select {
 	case <-done:
 	case <-time.After(safetyNet):
+		hung.Store(name, true)
 		t.Fatalf("%s: %s did not return within %v (hang; reproduce: go test -race -run 'StreamCloseContract/%s')", name, what, safetyNet, name)
 	}
 }
@@ -197,6 +205,7 @@ func closeReleasesNext(t *testing.T, name string, mk Maker) {
 	select {
 	case <-ended:
 	case <-time.After(safetyNet):
+		hung.Store(name, true)
 		t.Fatalf("%s: Close did not release a blocked Next within %v (reproduce: go test -race -run 'StreamCloseContract/%s')", name, safetyNet, name)
 	}
 }
@@ -234,6 +243,7 @@ func concurrent(t *testing.T, name string, mk Maker) {
 			if s.Release != nil {
 				s.Release()
 			}
+			hung.Store(name, true)
 			t.Fatalf("%s: Close racing with Next hung (round %d; reproduce: go test -race -run 'StreamCloseContract/%s')", name, i, name)
 		}
 		if s.Release != nil {
