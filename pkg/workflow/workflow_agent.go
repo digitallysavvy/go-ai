@@ -1182,7 +1182,7 @@ func processWorkflowApprovalResume(ctx context.Context, opts workflowApprovalRes
 		// Re-validate through the shared core implementation: signature (when
 		// configured), input schema, and approval policy. Failures become a
 		// model-visible tool error so the loop can continue.
-		revalidationReason := ""
+		revalidationReason, revalidationFailed := "", false
 		validated, err := ai.ValidateApprovedToolApprovals(ctx, ai.ValidateApprovedToolApprovalsOptions{
 			ApprovedToolApprovals: []ai.CollectedToolApproval{approval},
 			Tools:                 opts.tools,
@@ -1197,16 +1197,20 @@ func processWorkflowApprovalResume(ctx context.Context, opts workflowApprovalRes
 		// "<name>: <message>".
 		switch {
 		case err != nil:
-			revalidationReason = providerutils.ToolErrorText(err)
+			revalidationReason, revalidationFailed = providerutils.ToolErrorText(err), true
 		case len(validated.InvalidToolApprovals) > 0:
-			revalidationReason = providerutils.ToolErrorText(validated.InvalidToolApprovals[0].Error)
+			revalidationReason, revalidationFailed = providerutils.ToolErrorText(validated.InvalidToolApprovals[0].Error), true
 		case len(validated.DeniedToolApprovals) > 0:
-			revalidationReason = validated.DeniedToolApprovals[0].ApprovalResponse.Reason
-			if revalidationReason == "" {
-				revalidationReason = "Tool approval denied"
+			// TS `policyDenied[0].approvalResponse.reason ?? 'Tool approval
+			// denied'`: only an absent reason takes the default, a reason
+			// the policy gave as "" stays.
+			response := validated.DeniedToolApprovals[0].ApprovalResponse
+			revalidationReason, revalidationFailed = "Tool approval denied", true
+			if response.HasReason() {
+				revalidationReason = response.Reason
 			}
 		}
-		if revalidationReason != "" {
+		if revalidationFailed {
 			return approvedOutcome{result: errorTextResult(call, revalidationReason)}
 		}
 
@@ -1618,36 +1622,75 @@ func publicStepEnd(cb StepFinishCallback, streaming bool, tools []types.Tool) St
 	}
 }
 
-// workflowPausedStep reports whether a step stops the workflow loop on a
-// local tool call: a call to a known tool without Execute, or a tool
-// approval request for a call that is not provider-executed (TS
-// pausedToolCalls).
+// workflowPausedStep reports whether a step stops the workflow loop (TS paused
+// path of the tool loop): a call to a known tool without Execute, or a call
+// that waits for a user's approval, unless the approval configuration denied
+// it, or any approval request of a provider-executed call. Automatic
+// approval requests (the call was approved or denied by the configuration)
+// do not pause the loop: the step continues and reports its public step end.
 func workflowPausedStep(e ai.OnStepFinishEvent, tools []types.Tool) bool {
 	byName := make(map[string]types.Tool, len(tools))
 	for _, t := range tools {
 		byName[t.Name] = t
 	}
+	denied := map[string]bool{}
+	userRequested := map[string]bool{}
+	for _, part := range e.Content {
+		switch p := part.(type) {
+		case types.ToolApprovalRequestContent:
+			if workflowNoteApprovalRequest(&p, userRequested) {
+				return true
+			}
+		case *types.ToolApprovalRequestContent:
+			if p != nil && workflowNoteApprovalRequest(p, userRequested) {
+				return true
+			}
+		case types.ToolApprovalResponseContent:
+			if !p.Approved && !p.ProviderExecuted {
+				denied[workflowApprovalCallID(p.ToolCallID, p.ToolCall.ID)] = true
+			}
+		case *types.ToolApprovalResponseContent:
+			if p != nil && !p.Approved && !p.ProviderExecuted {
+				denied[workflowApprovalCallID(p.ToolCallID, p.ToolCall.ID)] = true
+			}
+		}
+	}
+	for id := range userRequested {
+		if !denied[id] {
+			return true
+		}
+	}
 	for _, tc := range e.ToolCalls {
-		if tc.ProviderExecuted {
+		// TS pausedToolCalls is built from validToolCalls: an invalid call
+		// is answered with its tool error and the loop goes on.
+		if tc.ProviderExecuted || tc.Invalid || denied[tc.ID] {
 			continue
 		}
 		if t, ok := byName[tc.ToolName]; ok && t.Execute == nil {
 			return true
 		}
 	}
-	for _, part := range e.Content {
-		switch p := part.(type) {
-		case types.ToolApprovalRequestContent:
-			if !p.ToolCall.ProviderExecuted {
-				return true
-			}
-		case *types.ToolApprovalRequestContent:
-			if p != nil && !p.ToolCall.ProviderExecuted {
-				return true
-			}
-		}
+	return false
+}
+
+// workflowNoteApprovalRequest records a request that waits for a user's
+// decision in userRequested and reports whether the request is one of a
+// provider-executed call, which always pauses the loop.
+func workflowNoteApprovalRequest(r *types.ToolApprovalRequestContent, userRequested map[string]bool) bool {
+	if r.ToolCall.ProviderExecuted {
+		return true
+	}
+	if !r.IsAutomatic {
+		userRequested[workflowApprovalCallID(r.ToolCallID, r.ToolCall.ID)] = true
 	}
 	return false
+}
+
+func workflowApprovalCallID(toolCallID, fallback string) string {
+	if toolCallID != "" {
+		return toolCallID
+	}
+	return fallback
 }
 
 func resolveStepEnd(onStepEnd StepEndCallback, onStepFinish StepFinishCallback) StepFinishCallback {
