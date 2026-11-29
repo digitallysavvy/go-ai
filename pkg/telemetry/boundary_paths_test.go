@@ -152,7 +152,24 @@ func tcToolCall() types.ToolCall {
 	return types.ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{}}
 }
 
+// tcCancelStream is a stream that cancels the call while it is being read.
+type tcCancelStream struct {
+	provider.TextStream
+	cancel context.CancelFunc
+}
+
+func (s tcCancelStream) Next() (*provider.StreamChunk, error) {
+	s.cancel()
+	return nil, context.Canceled
+}
+
 func tcStepModel(cancelOnSecond context.CancelFunc, failSecond bool) *testutil.MockLanguageModel {
+	return tcStepModelIn(cancelOnSecond, failSecond, false)
+}
+
+// tcStepModelIn: cancelInStream cancels while the second step's stream is read
+// (the model call itself succeeded) instead of failing the model call.
+func tcStepModelIn(cancelOnSecond context.CancelFunc, failSecond, cancelInStream bool) *testutil.MockLanguageModel {
 	calls := 0
 	return &testutil.MockLanguageModel{
 		ProviderName: "prov", ModelName: "mod",
@@ -177,6 +194,9 @@ func tcStepModel(cancelOnSecond context.CancelFunc, failSecond bool) *testutil.M
 					{Type: provider.ChunkTypeToolCall, ToolCall: func() *types.ToolCall { c := tcToolCall(); return &c }()},
 					{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls},
 				}), nil
+			}
+			if cancelOnSecond != nil && cancelInStream {
+				return tcCancelStream{TextStream: testutil.NewMockTextStream(nil), cancel: cancelOnSecond}, nil
 			}
 			if cancelOnSecond != nil {
 				cancelOnSecond()
@@ -229,6 +249,10 @@ func tcPaths() []tcPath {
 		{name: "model error in a later step", steps: 1, wantHooks: []string{"OnStepEnd"}, wantAny: []string{"OnError", "OnStepError"},
 			build: func(context.CancelFunc) (*testutil.MockLanguageModel, []types.Tool) {
 				return tcStepModel(nil, true), []types.Tool{tcTool(false)}
+			}},
+		{name: "abort while a later step's stream is read", steps: 1, wantHooks: []string{"OnStepEnd"}, wantAny: []string{"OnAbort", "OnError", "OnStepError"},
+			build: func(cancel context.CancelFunc) (*testutil.MockLanguageModel, []types.Tool) {
+				return tcStepModelIn(cancel, false, true), []types.Tool{tcTool(false)}
 			}},
 		{name: "abort during a later step", steps: 1, wantHooks: []string{"OnStepEnd"}, wantAny: []string{"OnAbort", "OnError", "OnStepError"}, wantStream: []string{"OnAbort"},
 			build: func(cancel context.CancelFunc) (*testutil.MockLanguageModel, []types.Tool) {
