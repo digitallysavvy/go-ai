@@ -122,6 +122,9 @@ func newOptRecorder(t *testing.T, reply func(r *http.Request, body []byte) (int,
 	rec.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		line := r.Method + " " + r.URL.RequestURI() + " " + optCanonBody(r.Header.Get("Content-Type"), body)
+		if beta := r.Header.Get("Anthropic-Beta"); beta != "" {
+			line += " [anthropic-beta: " + beta + "]"
+		}
 		rec.mu.Lock()
 		rec.reqs = append(rec.reqs, line)
 		rec.mu.Unlock()
@@ -732,7 +735,8 @@ func optCases() []optCase {
 			}},
 		{Type: (*tencent.VideoModelOptions)(nil), Key: "tencent", Sink: optKind("video", "kling-video-v3", optTencent),
 			Alt: []optSink{optKind("video", "kling-video-v3-omni", optTencent), optKind("video", "vod/Kling/3.0", optTencentVod), optKind("video", "vod/Kling/3.0", optTencentVod, optVideoImage)}},
-		{Type: (*minimax.VideoModelOptions)(nil), Key: "minimax", Sink: optKind("video", "MiniMax-H3", optMiniMax)},
+		{Type: (*minimax.VideoModelOptions)(nil), Key: "minimax", Sink: optKind("video", "MiniMax-H3", optMiniMax),
+			Alt: []optSink{optKind("video", "MiniMax-H3", optMiniMax, optVideoInput), optKind("video", "MiniMax-H3", optMiniMax, optVideoImage)}},
 		{Type: (*topaz.VideoModelOptions)(nil), Key: "topaz", Sink: optKind("video", "proteus", optTopaz),
 			Alt: []optSink{optKind("videostart", "starlight-precise-2.6", optTopaz, optVideoInput)},
 			Prep: func(typed interface{}, field string) {
@@ -772,6 +776,7 @@ func optCases() []optCase {
 		{Type: (*cartesia.SpeechModelOptions)(nil), Key: "cartesia", Sink: optKind("speech", "sonic-2", optCartesia)},
 		{Type: (*cartesia.TranscriptionModelOptions)(nil), Key: "cartesia", Sink: optKind("transcribe", "ink-whisper", optCartesia)},
 		{Type: (*deepgram.SpeechModelOptions)(nil), Key: "deepgram", Sink: optKind("speech", "aura-2-helena-en", optDeepgram),
+			Set: map[string]interface{}{"SampleRate": optPtr(24000)},
 			// container and sampleRate only apply together with an encoding
 			Prep: func(typed interface{}, field string) {
 				if field != "Encoding" {
@@ -795,6 +800,7 @@ func optCases() []optCase {
 		{Type: (*openai.OpenAIImageModelOptions)(nil), Key: "openai", Sink: optKind("image", "gpt-image-1", optOpenAI),
 			Alt: []optSink{optKind("image", "gpt-image-1", optOpenAI, optImageFile)}},
 		{Type: (*anthropic.ModelOptions)(nil), Key: "anthropic", Sink: optKind("language", "claude-sonnet-4-5", optAnthropic),
+			Alt: []optSink{optKind("language", "claude-sonnet-4-5", optAnthropic, optTool), optKind("languagestream", "claude-sonnet-4-5", optAnthropic), optKind("language", "claude-sonnet-4-5", optAnthropic, optHistory)},
 			// the filler cannot build a ContextManagementEdit interface value
 			Set: map[string]interface{}{"ContextManagement": &anthropic.ContextManagement{Edits: []anthropic.ContextManagementEdit{&anthropic.ClearToolUsesEdit{}}}}},
 		{Type: (*alibaba.AlibabaEmbeddingModelOptions)(nil), Key: "alibaba", Sink: optKind("embed", "text-embedding-v4", optAlibaba)},
@@ -844,6 +850,20 @@ func optKind(kind, model string, np optNewProvider, mods ...func(call interface{
 					mod(call)
 				}
 				_, err := m.DoGenerate(ctx, call)
+				return err
+			})
+		case "languagestream":
+			m, err := p.LanguageModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				call := &provider.GenerateOptions{Prompt: types.Prompt{Text: "w8 prompt"}, ProviderOptions: po}
+				for _, mod := range mods {
+					mod(call)
+				}
+				st, err := m.DoStream(ctx, call)
+				if st != nil {
+					_ = st.Close()
+				}
 				return err
 			})
 		case "embed":
@@ -1170,4 +1190,16 @@ func optCompanion(sink optSink, key string, extra map[string]interface{}) optSin
 		}
 		return sink(t, rec, map[string]interface{}{key: m})
 	}
+}
+
+// optHistory gives a language call a conversation with assistant reasoning
+// and a system message after the first turn.
+func optHistory(call interface{}) {
+	call.(*provider.GenerateOptions).Prompt = types.Prompt{Messages: []types.Message{
+		{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "one"}}},
+		{Role: types.RoleAssistant, Content: []types.ContentPart{types.ReasoningContent{Text: "think", Signature: "sig"}, types.TextContent{Text: "two"}}},
+		{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "mid"}}},
+		{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "three"}}},
+	}}
+	call.(*provider.GenerateOptions).AllowSystemMessages = true
 }
