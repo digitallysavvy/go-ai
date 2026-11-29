@@ -2489,6 +2489,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	finishEvent.SetAggregatesFromSteps(result.Steps, result.ResponseMessages)
 	Notify(ctx, finishEvent, onEndEvent)
 	endTelemetry.SetEndFromSteps(result.Steps, result.ResponseMessages, string(result.StoppedBy))
+	if opts.SensitiveRuntimeContext {
+		endTelemetry.HideStepRuntimeContext()
+	}
 	telemetry.FireOnEnd(ctx, endTelemetry)
 
 	if outputParseErr != nil {

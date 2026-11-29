@@ -522,6 +522,9 @@ func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *
 	// text, request and response, the static / dynamic splits of every
 	// step, stoppedBy, responseMessages, steps and finalStep.
 	endEvent.SetEndFromSteps(result.Steps, append(append([]types.Message(nil), initialResponseMessages...), responseMessagesOf(result.Steps)...), string(result.StoppedBy))
+	if sensitiveRuntimeContext {
+		endEvent.HideStepRuntimeContext()
+	}
 	telemetry.FireOnEnd(ctx, endEvent)
 }
 

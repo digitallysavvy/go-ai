@@ -2166,7 +2166,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			Settings: r.telemetrySettings,
 			CallID:   r.cbCallID,
 			Reason:   reason,
-			Steps:    append([]types.StepResult(nil), allSteps...),
+			Steps:    telemetry.RestrictStepContexts(allSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
 		})
 		abortChunk := provider.StreamChunk{Type: provider.ChunkTypeAbort}
 		if reason != nil {
@@ -5134,6 +5134,9 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 	finishEvent.SetAggregatesFromSteps(stepsForEvent, responseMessagesWithInitial(r.initialResponseMessages, stepsForEvent))
 	Notify(ctx, finishEvent, r.cbOnEndEvent)
 	endTelemetry.SetEndFromSteps(stepsForEvent, finishEvent.ResponseMessages, string(r.stoppedBy))
+	if r.cbSensitiveRuntimeCtx {
+		endTelemetry.HideStepRuntimeContext()
+	}
 	r.fireRootEnd(r.telemetryCtx, endTelemetry)
 }
 
@@ -5785,13 +5788,11 @@ func (r *StreamTextResult) ensureConsumed() error {
 // finishes, so r.stream/r.initialStepCancel are read under the same lock
 // bootstrapAndStream uses to set them (see setStream/setInitialStep).
 func (r *StreamTextResult) Close() error {
-	if r.cancelBootstrap != nil {
-		r.cancelBootstrap()
-	}
-	if r.singleConsumer && r.chunkBuf != nil {
-		// Nobody will read what is left: release a blocked producer.
-		r.chunkBuf.detach()
-	}
+	// Order matters: the result is marked closed and its own stream reader is
+	// closed (readers then report io.EOF) before the generation is cancelled.
+	// Cancelling first let the failing generation close the shared buffer
+	// with "context canceled" before the reader noticed the Close, so one
+	// iterator saw that error.
 	r.mu.Lock()
 	if !r.closedFlag {
 		r.closedFlag = true
@@ -5801,14 +5802,26 @@ func (r *StreamTextResult) Close() error {
 	}
 	cancel := r.initialStepCancel
 	s := r.stream
+	shared := r.chunkBufReader
 	r.mu.Unlock()
+	if shared != nil {
+		_ = shared.Close()
+	}
+	var closeErr error
+	if s != nil {
+		closeErr = s.Close()
+	}
+	if r.singleConsumer && r.chunkBuf != nil {
+		// Nobody will read what is left: release a blocked producer.
+		r.chunkBuf.detach()
+	}
+	if r.cancelBootstrap != nil {
+		r.cancelBootstrap()
+	}
 	if cancel != nil {
 		cancel()
 	}
-	if s == nil {
-		return nil
-	}
-	return s.Close()
+	return closeErr
 }
 
 // ReadAll returns the complete generated text once streaming (and, for
@@ -5878,7 +5891,7 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 					Settings: r.telemetrySettings,
 					CallID:   r.cbCallID,
 					Reason:   abortReason(ctx, err),
-					Steps:    append([]types.StepResult(nil), r.cbSteps...),
+					Steps:    telemetry.RestrictStepContexts(r.cbSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
 				})
 			}
 			return "", err
@@ -6241,6 +6254,9 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 	finishEvent.SetAggregatesFromSteps(finishEvent.Steps, responseMessagesWithInitial(r.initialResponseMessages, finishEvent.Steps))
 	Notify(ctx, finishEvent, r.cbOnEndEvent)
 	endTelemetry.SetEndFromSteps(finishEvent.Steps, finishEvent.ResponseMessages, string(r.stoppedBy))
+	if r.cbSensitiveRuntimeCtx {
+		endTelemetry.HideStepRuntimeContext()
+	}
 	r.fireRootEnd(r.telemetryCtx, endTelemetry)
 
 	return r.text, nil
