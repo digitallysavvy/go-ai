@@ -1140,7 +1140,7 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 			}
 		}
 	}
-	if hasCredentialAssignment(text) || schemeLessUserInfoPattern.MatchString(text) {
+	if hasCredentialAssignment(text, isAssignmentListName(fieldName)) || schemeLessUserInfoPattern.MatchString(text) {
 		return nil, false
 	}
 	return text, true
@@ -1156,29 +1156,45 @@ var schemeLessUserInfoPattern = regexp.MustCompile(`^[^\s:/@]+:[^\s/@]+@[^\s@]+$
 var credentialAssignmentPattern = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9_.\-]{0,63})\s*[:=]\s*\S`)
 
 // isCredentialLabel reports whether a header, variable or parameter name
-// names a credential (X-Api-Key, MY_TOKEN, password, key, sig).
-func isCredentialLabel(name string) bool {
+// names a credential (X-Api-Key, MY_TOKEN, password, sig). A bare "key" counts
+// only when bareKey is set (a header, query, parameter or environment list, a
+// name / value pair): elsewhere "key=value" is an ordinary label string.
+func isCredentialLabel(name string, bareKey bool) bool {
 	name = strings.TrimSpace(name)
 	c := compactConfigName(name)
 	switch c {
-	case "key", "sig", "signature":
+	case "key":
+		return bareKey
+	case "sig", "signature":
 		return true
 	}
 	return isSensitiveConfigField(name) || isSensitiveGenericName(c)
+}
+
+// isAssignmentListName reports whether a field or map key names header lines,
+// query or other parameters, or environment assignments, where a bare "key"
+// is a credential name (Google's ?key=, KEY=...).
+func isAssignmentListName(fieldName string) bool {
+	if isHeaderLikeName(fieldName) {
+		return true
+	}
+	c := compactConfigName(fieldName)
+	return strings.HasSuffix(c, "env") || strings.Contains(c, "environment") || strings.HasSuffix(c, "envvars") ||
+		strings.HasSuffix(c, "variables") || strings.HasSuffix(c, "vars")
 }
 
 // hasCredentialAssignment reports whether a string holds a header line or
 // assignment of a credential ("X-Api-Key: abc", "Authorization: Bearer abc",
 // "API_TOKEN=abc", "a=1; token=abc"), in a list of header lines, an
 // environment list or a cookie string.
-func hasCredentialAssignment(text string) bool {
+func hasCredentialAssignment(text string, bareKey bool) bool {
 	if !strings.ContainsAny(text, ":=") {
 		return false
 	}
 	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
 		return r == '\n' || r == '\r' || r == ';' || r == '&' || r == ','
 	}) {
-		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1]) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) {
 			return true
 		}
 	}
@@ -1200,7 +1216,7 @@ func dropCredentialPairValues(out map[string]interface{}) {
 	for k, v := range out {
 		switch compactConfigName(k) {
 		case "name", "key", "header", "headername", "param", "paramname", "variable", "env", "envname", "field":
-			if str, ok := v.(string); ok && isCredentialLabel(str) {
+			if str, ok := v.(string); ok && isCredentialLabel(str, true) {
 				credential = true
 			}
 		}
