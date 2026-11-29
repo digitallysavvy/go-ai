@@ -978,9 +978,6 @@ A custom approval function behind `policy.WrapMCPTools` that returns a status st
 ## Shadow `OnDecision` delivery
 `policy.Shadow` delivers `OnDecision` events from one goroutine per Shadow, one at a time and in decision order, so a callback that blocks holds back the later events of that Shadow (and the pending events queue up while it blocks). TS starts every `onDecision` call at once without awaiting it, so one slow promise does not hold the others. Enforcement is unaffected: the decision returns at once and no tool call waits for the callback. `OnDecision` must not block; hand slow work to your own goroutine (S1: Go has no synchronous prefix of an async call, so ordered delivery needs a serial queue; round 101).
 
-## MCP `false` flags are not written back
-A `false` flag a server sends in an MCP capability (`listChanged`, `subscribe`), a prompt argument (`required`) or a completion (`hasMore`) is not written back by `json.Marshal`; TS keeps `false`. The fields are v0.5.2 exported `bool` fields with `omitempty` (`pkg/mcp/types.go` in v0.5.2, lines 156, 200, 211, 216-217, 222 and 820), so they cannot tell `false` from absent (S6; round 101).
-
 ## SSE event limit checked per line
 The shared SSE parser checks the event size limit after every line, across reads. TS eventsource-parser checks it at the end of each fed chunk, so an over-limit event that arrives whole in one network chunk passes in TS and fails in Go, while a split one fails in both. Events completed before the failing line are still delivered in Go (S2: stricter, never looser; round 101).
 
@@ -1037,3 +1034,16 @@ Reason: S1 (the v0.5.2 `TextStream` interface).
 - [Migrating from v0.4.x to v0.5.0](./from-v0.4-to-v0.5.mdx)
 - [Migrating from v0.5.x to v0.6.0](./from-v0.5-to-v0.6.mdx)
 - [Migrating from the TypeScript AI SDK](./from-typescript-ai-sdk.mdx)
+
+## MCP 32-bit integer fields
+`CompleteResultCompletion.Total` (`*int`, v0.5.2 `pkg/mcp/types.go` line 818) and `MCPEventTerminationError.Code` (`int`) are platform-sized: on 32-bit builds a value beyond int32 fails with the integer error where TS accepts up to 2^53-1. On 64-bit builds nothing differs (S1: the field type; round 102).
+
+## MCP `==` on decoded values with empty wire members
+`MCPPromptArgument`, `ServerInfo`, `ClientInfo`, the capability structs, `MCPEventGap`, `MCPEventTermination` and `MCPEventTerminationError` record the empty members a server sent (so `json.Marshal` writes them back, as TS does) in a hidden field, so `==` against a literal differs when the wire carried such a member. Informational: TS has no value equality (round 102).
+
+## Bounded response body reads keep the 2 GiB limit
+Error bodies, the OpenAI model catalog, the Gateway realtime client secret, Google Vertex transcription, Alibaba error bodies and the fx transport read at most 2 GiB into memory, the TS `readResponseWithSizeLimit` default and the limit of the shared HTTP client. Informational: the same limit as TS, not a new difference (round 102).
+
+## Serialized configs keep numeric fields with secret-like names
+`provider.SerializableConfig` keeps a number whose field is named like a secret (`Secret`, `Password`, `PIN`): numbers are settings by kind (`budget_tokens`, counts), and a numeric credential is not a form any provider uses. Informational (round 102).
+

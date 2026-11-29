@@ -866,19 +866,27 @@ already, you can skip them.
 | `WorkflowAgent` `PrepareStep` returning instruction messages or `ProviderOptions`; stream `ResponseMessages()` after approvals | Instructions apply to every later streamed step; options merge in Generate; resumed tool message first | silent behavior change | None | [WorkflowAgent PrepareStep and approval resumes](#workflow-preparestep-instructions) |
 | Gateway `GetRealtimeToken` with `openai/gpt-live-1` / `openai/gpt-live-1.1` | Live-bound secret and `/live-model` URL | wire/protocol change | Pass `API: "realtime"` for the old route | [Gateway Live realtime tokens](#gateway-realtime-live-token) |
 | `GetAvailableModels` entries filtered by `ModelType` | `extraction` models are listed | silent behavior change | Filter by `ModelType` | [Gateway extraction models in listings](#gateway-extraction-model-type) |
-| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`, nested `"budgetTokens": nil`, a nil `responseModalities` element), or a non-object `google` value | Rejected with InvalidArgumentError; was treated as absent or ignored | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
+| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`, nested `"budgetTokens": nil`, a nil `responseModalities` element), or a non-object `google` value | Rejected with InvalidArgumentError; was treated as absent or ignored; Anthropic context edit objects need `type` / `value`, typed Go lists are accepted | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
 | `providerOptions.google` `thinkingConfig` / `safetySettings` / `imageConfig` / `retrievalConfig` with extra keys | Undeclared keys are dropped | wire/protocol change | None | [Google nested option keys](#google-nested-option-keys) |
 | Message text of 401 errors from Gateway `GetAvailableModels` / `GetCredits` / `GetSpendReport` / `GetGenerationInfo` | "No authentication provided" | error text only | Match the error type | [Gateway metadata auth errors](#gateway-metadata-auth-error) |
 | `streaming.NewSSEParser`; SSE events over 64 MiB | Fail with `*streaming.SSEParseError` | silent behavior change | Raise the limit with `WithMaxEventSize` | [SSE event limit](#sse-max-event-size) |
 | `openai.Chat(...)` GPT-6 models with function tools and no `reasoningEffort` | UnsupportedFunctionalityError | silent behavior change | Use `ResponsesModel` | [GPT-6 Chat function tools](#openai-chat-function-tools-gpt6) |
 | `GetLanguageModelCapabilities` for `gpt-6.2-*`, `gpt-5.4*`, `gpt-5.5`, `gpt-5.6*`, `gpt-5-nano`; streaming transcription with `whisper-1` / `gpt-4o(-mini)-transcribe` | Values follow the TS audit; those models stream | silent behavior change | None | [OpenAI catalog audit](#openai-catalog-r100) |
 | `provider.SerializableConfig` with `[]byte` values | Bytes left out; nested nulls kept | silent behavior change | Encode bytes as a string | [Serialized config bytes](#serializable-config-bytes) |
-| `provider.SerializableConfig` / `Serialize()` with credential-like fields, map keys, headers, `Bearer` / `Basic` values or URL credentials | Dropped from the serialized config | silent behavior change | Set them again on the restored provider | [Serialized config credentials](#serializable-config-credentials) |
-| MCP `tools/call` results with `"isError": null`; per-request `mcp-protocol-version` / `User-Agent` headers; `ListTools` / `ListPrompts` / `ListResources` / `Complete` results and `MCPEvent` | Decode fails; headers cannot override; results keep `resultType`, `_meta` and other keys, and mistyped loose members no longer fail | silent behavior change | Fix the server | [MCP round 100](#mcp-r100-details) |
+| `provider.SerializableConfig` / `Serialize()` with credential-like fields, map keys, headers, `Bearer` / `Basic` values, URL credentials and credential-shaped values | Dropped from the serialized config | silent behavior change | Set them again on the restored provider | [Serialized config credentials](#serializable-config-credentials) |
+| MCP `tools/call` results with `"isError": null`; per-request `mcp-protocol-version` / `User-Agent` headers; `ListTools` / `ListPrompts` / `ListResources` / `Complete` results and `MCPEvent` | Decode fails; headers cannot override; results keep `resultType`, `_meta` and other keys, and mistyped loose members no longer fail; events results keep loose members and `_meta` / `resultType` are validated; empty members are written back; `completion.total` null fails | silent behavior change | Fix the server | [MCP round 100](#mcp-r100-details) |
 | Claude Code AskUserQuestion answers; host tools called by their bare name | Notes kept; bare names run the host tool | silent behavior change | None | [Claude Code bridge](#claudecode-bridge-r100) |
 | `policy.Shadow` `OnDecision`; `OPAPolicy` with nil `Messages` | In order, one at a time; event input is a copy; evaluated alone | silent behavior change | Keep `OnDecision` fast | [Policy round 100](#policy-r100-details) |
 | GenAI tool-error text; legacy `ai.response.files`; WorkflowAgent root end model | TS error text; base64 data kept; final step's model | silent behavior change | None | [Telemetry round 100](#telemetry-r100-details) |
+| Custom `TelemetryIntegration.OnAbort` (or `DiagnosticEventOnAbort` subscriber) reading `e.Steps[i].RuntimeContext` / `.ToolsContext` | Only the keys in `IncludeRuntimeContext` / `IncludeToolsContext` are kept (also in the new root end `Steps` / `FinalStep`) | silent behavior change | List the keys, or read your own `OnAbort` callback | [Restricted step contexts](#telemetry-step-contexts-restricted) |
 | WorkflowAgent approval-resume tool callbacks; `WorkflowStreamResult.FinishReason() == ""` | No system messages; `other` | silent behavior change | None | [WorkflowAgent round 100](#workflow-r100-details) |
+| `(*errors.ProviderError).IsRetryable()` with `StatusCode == 0` | False unless `Retryable` is set or the cause is retryable (TS `APICallError`) | silent behavior change | Set `Retryable` on errors you build | [IsRetryable without a status](#provider-error-status-zero-not-retryable) |
+| `errors.IsRateLimitError` | True for a `*ProviderError` with status 429; `RateLimitError` deprecated | silent behavior change | None | [IsRateLimitError and 429](#is-rate-limit-error-status-429) |
+| Error text of Google realtime tokens, Bedrock IMDS lookups, the OpenAI model catalog and the OPA HTTP client | `*ProviderError`: `<provider> provider error (<status>): ...` | error text only | Use `errors.As` | [Typed HTTP failures](#typed-errors-r102) |
+| `ProviderOptions` `"ollama"` with `user`, `reasoningEffort`, `textVerbosity`, `strictJsonSchema` | Wrongly typed values fail before the request | error text only | Pass strings / a bool | [Ollama options validated](#ollama-provider-options-validated) |
+| `bfl.VideoModelOptions` as `providerOptions["blackForestLabs"]` | Read and validated; was ignored | silent behavior change | None | [BFL typed video options](#bfl-typed-video-options) |
+| Typed `fishaudio` / `klingai` option structs with invalid values; option keys in another case | `InvalidArgumentError`; was sent / matched | error text only | Use the documented values | [Typed option structs validated](#typed-option-structs-validated) |
+| `klingai.MultiShotPrompt{Index: n}` / `klingai.ElementRef{ElementID: n}` with an `int` variable | `float64` fields | compile error | `float64(n)` | [KlingAI float64 fields](#klingai-float64-fields) |
 
 ## Compile-time changes {#compile-time-changes}
 
@@ -1018,10 +1026,22 @@ _ = opts
   `deepgram`, `elevenlabs`, `fishaudio`, `gladia`, `hume`, `moonshot`,
   `replicate`, `revai` and `stability`; `cerebras.Config`;
   `bytedance.Error`; `klingai.Error`; `openai/responses.OutputTextDeltaEvent`;
-  `workflow.WorkflowResult`.
+  `workflow.WorkflowResult`; `mcp.SubscribeEventResult` (experimental
+  events, round 102).
 - **Am I affected?** `==`, `!=`, `switch` on, or map keys of these values.
 - **What to do:** compare the fields you care about, or use
   `reflect.DeepEqual` in tests.
+- **Kind:** compile error
+
+### KlingAI multi-shot index and element ID are float64 {#klingai-float64-fields}
+
+- **What changed:** `klingai.MultiShotPrompt.Index` and
+  `klingai.ElementRef.ElementID` changed from `int` to `float64`, like TS
+  `z.number()` (a fractional or large value used to fail with an unmarshal
+  error) (round 102).
+- **Am I affected?** `klingai.MultiShotPrompt` / `klingai.ElementRef`
+  literals that assign a non-constant `int` (for example `Index: n`).
+- **What to do:** convert: `Index: float64(n)`.
 - **Kind:** compile error
 
 ## Core text and streaming {#core-text-and-streaming}
@@ -5163,7 +5183,9 @@ integration's `OnStepEnd` receives now carries the whole TS `StepResult`
 the final step's `StepNumber`, `RawFinishReason`, `ReasoningText`, `Request`
 and `FinalResponse`, plus `StoppedBy`, `ResponseMessages`, `Steps`,
 `FinalStep` and every step's warnings (round 101). The new fields follow
-`RecordInputs` / `RecordOutputs` and credential redaction; the built-in
+`RecordInputs` / `RecordOutputs` and credential redaction, and the new
+`Steps` / `FinalStep` fields carry only the included runtime and tools
+context keys ([restricted step contexts](#telemetry-step-contexts-restricted)); the built-in
 OpenTelemetry exporters do not read them. See
 [Telemetry integration events](../07-reference/ai/callback-events.mdx#telemetry-integration-events).
 
@@ -5824,6 +5846,27 @@ OpenTelemetry exporters do not read them. See
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
+### Step contexts in root end and abort telemetry events are restricted {#telemetry-step-contexts-restricted}
+
+- **What changed:** TS `createRestrictedTelemetryDispatcher` runs
+  `restrictStepResult` on every step of the end event's `steps` /
+  `finalStep` and of the abort event's `steps`: each step's
+  `runtimeContext` / `toolsContext` keep only the keys
+  `includeRuntimeContext` / `includeToolsContext` list. v0.5's
+  `TelemetryAbortEvent.Steps` carried each step's full `RuntimeContext` and
+  `ToolsContext` to every integration (and to the diagnostic channel).
+  v0.6 does the TS restriction for `TelemetryAbortEvent.Steps` and for the
+  new `TelemetryFinishEvent.Steps` / `FinalStep`; `SensitiveRuntimeContext`
+  also empties the runtime context of those steps (round 102, security).
+- **Am I affected?** A custom `telemetry.TelemetryIntegration` whose
+  `OnAbort` reads `e.Steps[i].RuntimeContext` / `.ToolsContext`, or a
+  diagnostic subscriber that does (`DiagnosticEventOnAbort`).
+- **What to do:** list the keys you want recorded in
+  `Options.IncludeRuntimeContext` / `IncludeToolsContext`; read the full
+  context from your own `OnAbort` call option callback
+  (`GenerateTextAbortEvent.Steps`), which is unchanged.
+- **Kind:** silent behavior change
+
 ## Errors {#errors}
 
 ### Errors are returned without Go prefixes {#errors-unprefixed}
@@ -6154,6 +6197,49 @@ OpenTelemetry exporters do not read them. See
 - **Am I affected?** Servers, proxies or mocks that answer 204 / 205 to a successful call; code that matches `failed to decode JSON response`.
 - **What to do:** No action unless your server returns 204 / 205 for a successful call. Match `providererrors.IsEmptyResponseBodyError(err)` or `ProviderError.StatusCode` instead of message text.
 - **Kind:** silent behavior change
+
+### ProviderError.IsRetryable is false for an error without a status code {#provider-error-status-zero-not-retryable}
+
+- **What changed:** `(*ProviderError).IsRetryable()` returned true for
+  `StatusCode == 0` (an error without an HTTP status). v0.6 follows the TS
+  `APICallError` default: without a status code the error is not retryable
+  unless its `Retryable` override is set or its `Cause` classifies itself as
+  retryable (for example the `Cannot connect to API` transport error). This
+  is the rule the SDK's own retry loop already used, so the SDK's retries do
+  not change. The internal `retry.IsRetryable` helper no longer retries a
+  plain error either (TS retries only retryable API call errors) (round 102).
+- **Am I affected?** Code that calls `IsRetryable()` on a `*ProviderError`
+  it built or received without a status code and retries on true.
+- **What to do:** set `Retryable` on errors you build and want retried, or
+  wrap a cause that reports `IsRetryable() bool`.
+- **Kind:** silent behavior change
+
+### IsRateLimitError reports HTTP 429 provider errors {#is-rate-limit-error-status-429}
+
+- **What changed:** `errors.IsRateLimitError(err)` was true only for the
+  `*RateLimitError` type, which no provider constructs. It is now also true
+  for a `*ProviderError` with status 429 and for any wrapped 429 HTTP
+  status error. `RateLimitError` and `NewRateLimitError` are deprecated
+  (TS has no such class; a 429 is an `APICallError`) (round 102).
+- **Am I affected?** Code that relied on `IsRateLimitError` being false
+  for a 429 (none expected).
+- **What to do:** No action. Read the retry delay with
+  `pe.ResponseHeader("retry-after")` on the `*ProviderError`.
+- **Kind:** silent behavior change
+
+### More HTTP failures are typed ProviderErrors {#typed-errors-r102}
+
+- **What changed:** the Google realtime auth token request, the Bedrock
+  instance-role (IMDS) token, role and credential lookups, the OpenAI model
+  catalog refresher and the OPA HTTP policy client returned a plain
+  `fmt.Errorf` error for a non-2xx response. They now return a
+  `*ProviderError` with the status, response headers and body, and the
+  error text becomes `<provider> provider error (<status>): ...`, still
+  containing the old text. An OPA denial reason (`policy evaluation
+  failed: OPA HTTP status ...`) is unchanged (round 102).
+- **Am I affected?** Code that matches the exact error text of these calls.
+- **What to do:** use `errors.As(err, &pe)` and read `pe.StatusCode`.
+- **Kind:** error text only
 
 ## Providers {#providers}
 
@@ -9878,13 +9964,24 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   (a string, number or array) now fails with InvalidArgumentError instead of
   being ignored (round 101). Keys TS declares `.nullish()`
   (`mcpServers[].authorizationToken`, `toolConfiguration`, Google
-  Interactions) still accept nil.
+  Interactions) still accept nil. The nested Anthropic option checks also
+  reject `thinking: {type: null, ...}` and `contextManagement` `trigger` /
+  `keep` / `clearAtLeast` objects whose `type` is missing or not the
+  documented literal, or whose `value` is null or missing (zod requires
+  them). Anthropic per-call options given as Go-typed values
+  (`[]map[string]interface{}` for `fallbacks`, `mcpServers`,
+  `container.skills`, `contextManagement.edits`; `map[string]string` /
+  `map[string]bool` for the `anthropic` namespace) are read through their
+  JSON form: `fallbacks` as `[]map[string]interface{}` used to fail with
+  `fallbacks: must be "default" or an array` and is accepted now (round 102).
 - **Am I affected?** `ProviderOptions` maps with a nil value, for example
   `"thinking": nil` or `"fallbacks": nil` under `"anthropic"`,
   `"thinkingConfig": nil` under `"google"`, nested nil values such as
   `"thinking": map[string]any{"type": "enabled", "budgetTokens": nil}`, or a
-  non-map `"google"` value.
-- **What to do:** No action unless you pass nil values: omit the key instead.
+  non-map `"google"` value; `"contextManagement"` edit objects without
+  `type` / `value` (an `InvalidArgumentError` naming the key).
+- **What to do:** No action unless you pass nil values or incomplete context
+  edit objects: omit the key instead, or give `type` and `value`.
 - **Kind:** silent behavior change
 
 ### Google nested provider options drop undeclared keys {#google-nested-option-keys}
@@ -9981,16 +10078,75 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   `x-functions-key`, `X-Authorization`, `X-Amz-Credential`), any value that
   starts with `Bearer ` or `Basic `, and the user info and credential query
   parameters (`key`, `sig`, `token`, ...) of URL fields such as `BaseURL`.
+  It also drops, under any field name: strings that are credentials by shape
+  (JWTs, PEM blocks, AWS access key ids, `sk-` / `ghp_` / `xox` / `AIza` /
+  `glpat-` / `hf_` tokens), strings that hold encoded JSON with a
+  credential-named key or such a value, and the user info, credential query
+  parameters, path parameters (`;token=`) and `#access_token=` fragment of
+  any URL inside any string (not only fields named `...URL`). Headers held in
+  an `http.Header`, a map of string lists, or a field named `...Headers`,
+  `...Query` or `...Params` follow the header-name rules. Names ending in
+  `Signature`, `Passphrase`, `JWT`, `APIKeys` or `...Tokens` of the access /
+  auth / refresh / id / session kind, and `SubscriptionKey`, `LicenseKey`,
+  `EncryptionKey`, `SigningKey`, `MasterKey`, `SharedKey`, `ClientKey`,
+  `AccountKey`, `ServiceKey` are credentials. A value that contains itself,
+  or nests deeper than 64 levels, is dropped (it used to overflow the
+  stack); NaN and infinite numbers are dropped (they cannot be encoded).
   Counts (`budget_tokens`), settings (`APIKeyEnvVar`, `NoAPIKey`,
   `SharedCredentialsFile`) and `Idempotency-Key` / `*-auth-method` headers
-  stay. v0.5 kept them; TS serialization drops credentials (round 101,
-  security).
+  stay. v0.5 kept them; TS serialization drops credentials (rounds 101 and
+  102, security).
 - **Am I affected?** Custom `Headers` with such names, `BaseURL` values with
   embedded credentials, or custom models whose config holds such fields,
-  restored from a serialized workflow.
+  restored from a serialized workflow; string fields that hold a JWT / PEM /
+  `sk-...` token or a URL with `user:pass@`.
 - **What to do:** No action: set the credentials again on the restored
   provider.
 - **Kind:** silent behavior change
+
+### Ollama chat provider options are validated {#ollama-provider-options-validated}
+
+- **What changed:** v0.5 sent `providerOptions["ollama"]` (and
+  `openai-compatible`) values of the wrong type to the API. v0.6 validates
+  them like the TS openai-compatible chat schema before the request: a
+  wrongly typed `user`, `reasoningEffort`, `textVerbosity` or
+  `strictJsonSchema`, an explicit null `user`, or a non-object option value
+  fails with `InvalidArgumentError` "invalid ollama provider options" and
+  no request is sent (round 102).
+- **Am I affected?** `"ollama":` maps in `ProviderOptions` with `user`,
+  `reasoningEffort`, `textVerbosity` or `strictJsonSchema`.
+- **What to do:** pass strings (`user`, `reasoningEffort`, `textVerbosity`)
+  and a bool (`strictJsonSchema`); `reasoningEffort: nil` stays accepted.
+- **Kind:** error text only
+
+### Black Forest Labs typed video options take effect {#bfl-typed-video-options}
+
+- **What changed:** `bfl.VideoModelOptions` had no JSON tags, so a typed
+  value passed as `providerOptions["blackForestLabs"]` was ignored and not
+  validated. It now carries the TS keys, is read and is validated. BFL
+  option validation reads the JSON form of the options, so Go-typed
+  keyframe values (`[][2]interface{}` pairs) validate like their JSON, and a
+  typed nil options pointer is treated as absent (round 102).
+- **Am I affected?** `bfl.VideoModelOptions` passed as provider options.
+- **What to do:** No action unless you passed it and relied on it being
+  ignored.
+- **Kind:** silent behavior change
+
+### Fish Audio and KlingAI typed option structs are validated {#typed-option-structs-validated}
+
+- **What changed:** typed option structs of Fish Audio and KlingAI skipped
+  validation, so invalid values (a numeric `referenceId`, `latency: "x"`, a
+  camera type `spin`) were sent to the API. They are now validated through
+  their JSON form and fail with `InvalidArgumentError`. KlingAI, ByteDance,
+  HeyGen and Fish Audio match option keys exactly (a `"Mode"` key is
+  unknown, as in zod), HeyGen asset variants read only their own fields,
+  and fractional or huge KlingAI / ByteDance poll settings round up and
+  clamp instead of failing with an unmarshal error (round 102).
+- **Am I affected?** Typed `fishaudio` / `klingai` option structs with
+  values outside the documented ranges, or option maps whose keys differ in
+  case from the documented ones.
+- **What to do:** use the documented values and key spelling.
+- **Kind:** error text only
 
 ## MCP {#mcp}
 
@@ -10217,10 +10373,31 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   override `mcp-protocol-version` or replace the SDK user agent. Servers
   that declare events under `capabilities.extensions["io.modelcontextprotocol/events"]`
   are accepted (SEP-3415, TS cab85298ef).
-- **Am I affected?** MCP servers that send `isError: null`, or code that
-  sets `mcp-protocol-version` / `User-Agent` per request.
-- **What to do:** No action unless your server sends `isError: null`: fix the
-  server to omit the key or send a boolean.
+  A member a server sends with an empty value (`title: ""`,
+  `description: ""`, `_meta: {}`, `arguments: []`, `required: false`,
+  `listChanged: false`, `subscribe: false`, `text: ""`, `data: ""`, a null
+  `description`) is now written back by `json.Marshal` (TS keeps it); a
+  value changed after the decode wins. `==` between a decoded
+  `MCPPromptArgument`, `ServerInfo`, `ClientInfo` or capability value and a
+  literal now differs when the wire carried such a member. Events
+  (experimental): `ListEventsResult` and `SubscribeEventResult` now carry
+  `Meta`, `ResultType` and `Extra`, `MCPEventDefinition` carries `Extra`,
+  and `MCPEventGap`, `MCPEventTermination` and `MCPEventTerminationError`
+  have `Extra()`; `json.Marshal` writes them back. An `events/list`,
+  `events/subscribe` or `events/unsubscribe` result with a non-object
+  `_meta` or a non-string `resultType` now fails with "Failed to parse
+  server response". `SubscribeEventResult` is no longer comparable with
+  `==` (it holds `Meta` / `Extra` maps). A `completion.total` that is null
+  or beyond 2^53-1 now fails the `completion/complete` call (TS
+  `z.number().int()`); on 32-bit builds a total (or a termination error
+  code) beyond int32 fails instead of wrapping (round 102).
+- **Am I affected?** MCP servers that send `isError: null` or a null
+  `completion.total`, code that sets `mcp-protocol-version` / `User-Agent`
+  per request, code that compares decoded MCP values with `==`, or code that
+  compares `SubscribeEventResult` values.
+- **What to do:** No action unless your server sends `isError: null` or
+  `total: null`: fix the server to omit the key or send a boolean / integer.
+  Compare `SubscribeEventResult` fields instead of the struct.
 - **Kind:** silent behavior change
 
 ## Code mode {#code-mode}

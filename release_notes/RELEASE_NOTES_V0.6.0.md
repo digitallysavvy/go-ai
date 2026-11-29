@@ -297,6 +297,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Unkeyed acp.TextContentBlock literals** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#acp-text-content-block)
 - **Unkeyed types.ToolApprovalOptions literals** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tool-approval-options-literals)
 - **Some structs are no longer comparable** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#non-comparable-structs)
+- **KlingAI multi-shot index and element ID are float64** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#klingai-float64-fields)
 
 ### Behavior changes that can break callers
 
@@ -641,6 +642,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **gen_ai.output.messages keeps the order the model produced** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gen-ai-messages-order)
 - **Telemetry port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#telemetry-port1-details)
 - **Telemetry round 100 details: GenAI tool-error text, legacy response files data, root end event sources and WorkflowAgent final-step model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#telemetry-r100-details)
+- **Step contexts in root end and abort telemetry events are restricted** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#telemetry-step-contexts-restricted)
 
 #### Errors
 
@@ -675,6 +677,9 @@ search for and ends with a checklist for coding agents. Entries marked
 - **JSON payloads with `__proto__` keys fail like TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#json-proto-payloads-fail)
 - **One JSONParseError with the SyntaxError cause text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#json-parse-error-single)
 - **Successful 204 / 205 responses fail as in TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-body-204-205)
+- **ProviderError.IsRetryable is false for an error without a status code** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#provider-error-status-zero-not-retryable)
+- **IsRateLimitError reports HTTP 429 provider errors** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#is-rate-limit-error-status-429)
+- **More HTTP failures are typed ProviderErrors** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-errors-r102)
 
 #### Providers
 
@@ -1031,14 +1036,17 @@ search for and ends with a checklist for coding agents. Entries marked
 - **AssemblyAI uses assemblyai-stt-3-7** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-stt-3-7)
 - **AssemblyAI SpeechModel returns a model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-speech-model)
 - **Provider port details** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#providers-port1-details)
-- **Anthropic and Google provider options reject an explicit null for every key (TS `.optional()`); nested nil options, nil `responseModalities` elements and non-object Google option values are rejected too** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-provider-options-rejected)
+- **Anthropic and Google provider options reject an explicit null for every key (TS `.optional()`); nested nil options, nil `responseModalities` elements and non-object Google option values are rejected too; Anthropic call options are checked through their JSON form: typed Go lists are accepted and context edit objects need `type` and `value`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-provider-options-rejected)
 - **Google nested provider options forward only the keys the TS schema declares** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#google-nested-option-keys)
 - **Gateway metadata and report calls report 401 as "No authentication provided" like TypeScript** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gateway-metadata-auth-error)
 - **A single server-sent event over 64 MiB now fails the stream with `*streaming.SSEParseError` (Responses streams and Gateway video: 512 MiB)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#sse-max-event-size)
 - **Chat Completions function tools on GPT-6 models without a `none` effort fail with UnsupportedFunctionalityError; use the Responses API** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#openai-chat-function-tools-gpt6)
 - **OpenAI catalog values follow the TS live API audit; whisper-1 and gpt-4o(-mini)-transcribe stream** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#openai-catalog-r100)
 - **Serialized model configs drop byte values and keep nested nulls** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-bytes)
-- **Serialized model configs also drop credential-like headers, options and URL credentials** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-credentials)
+- **Serialized model configs also drop credential-like headers, options, URL credentials and credential-shaped values** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-credentials)
+- **Ollama chat provider options are validated** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#ollama-provider-options-validated)
+- **Black Forest Labs typed video options take effect** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#bfl-typed-video-options)
+- **Fish Audio and KlingAI typed option structs are validated** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-option-structs-validated)
 - **Four more Gateway model IDs are deprecated; they still compile** (deprecation, still compiles). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deprecated)
 
 #### MCP
@@ -1066,7 +1074,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **MCP, Vercel Sandbox and Prodia round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tools-r98-details)
 - **MCP, Vercel Sandbox and tool-area provider round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tools-r99-details)
 - **MCP HTTP transport rejects a failed POST with a JSON-RPC error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#mcp-failed-post-error)
-- **MCP `isError: null` results are rejected; prompts keep loose keys; per-request headers cannot override the protocol version; MCP results keep `resultType`, `_meta` and loose keys in `ResultType` / `Meta` / `Extra`; loose members of another type no longer fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#mcp-r100-details)
+- **MCP `isError: null` results are rejected; prompts keep loose keys; per-request headers cannot override the protocol version; MCP results keep `resultType`, `_meta` and loose keys in `ResultType` / `Meta` / `Extra`; loose members of another type no longer fail the call; MCP Events results, definitions and control messages keep `resultType`, `_meta` and loose members; empty members a server sent are written back; `completion.total` must be a safe integer** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#mcp-r100-details)
 
 #### Code mode
 
