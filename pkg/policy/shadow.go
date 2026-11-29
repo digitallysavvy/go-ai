@@ -67,7 +67,7 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 				ToolCall: PolicyToolCall{
 					ToolName:   args.ToolCall.ToolName,
 					ToolCallID: args.ToolCall.ID,
-					Input:      args.ToolCall.Arguments,
+					Input:      shadowEventInput(args.ToolCall.Arguments),
 				},
 				Decision:  decision,
 				Enforced:  cfg.Enforce,
@@ -167,4 +167,14 @@ func (q *shadowEventQueue) run() {
 			deliver()
 		}()
 	}
+}
+
+// shadowEventInput is the tool input as the event reports it. OnDecision runs
+// on another goroutine while the tool call goes on to its tool, so the event
+// gets a copy: a logger that reads the input must not race with a tool that
+// writes its arguments (a concurrent map read and write is a fatal error), and
+// a logger that writes it must not change what the tool runs with. TS hands
+// both the same object on one thread.
+func shadowEventInput(in map[string]interface{}) any {
+	return cloneToolInput(in)
 }

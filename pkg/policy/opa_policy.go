@@ -291,7 +291,15 @@ type opaResponseKey struct {
 type opaState struct {
 	mu        sync.Mutex
 	responses map[opaResponseKey]*opaResponse
+	// sweepAt is the map size at which entries of collected messages are
+	// removed. Sweeping on every call made each approval cost the number of
+	// live responses (quadratic under one lock for many concurrent runs); the
+	// threshold doubles with the live set, so garbage stays within twice the
+	// live entries plus opaSweepMin.
+	sweepAt int
 }
+
+const opaSweepMin = 64
 
 func newOPAResponse() *opaResponse {
 	done := make(chan struct{})
@@ -324,26 +332,64 @@ func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEnt
 		// kept, so nothing (an earlier call, its input or its decision) passes
 		// from one call to another, across runs or instances.
 		return nil, nil, nil
-	} else {
-		key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
+	}
+	key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
+	if len(s.responses) >= max(s.sweepAt, opaSweepMin) {
 		for k := range s.responses {
 			if k.first.Value() == nil {
 				delete(s.responses, k)
 			}
 		}
-		resp = s.responses[key]
-		if resp == nil {
-			resp = newOPAResponse()
-			s.responses[key] = resp
-		}
+		s.sweepAt = 2 * len(s.responses)
+	}
+	resp = s.responses[key]
+	if resp == nil {
+		resp = newOPAResponse()
+		s.responses[key] = resp
 	}
 	entry := &opaEntry{earlier: append([]*opaEvaluated(nil), resp.toolCalls...)}
-	entry.current = &opaEvaluated{id: call.ID, name: call.ToolName, input: call.Arguments}
+	// The input is a snapshot of what the policy was asked about. The tool call
+	// itself goes on to the tool, whose Execute may change its arguments while
+	// a later call of the response is evaluated: a map the policy client reads
+	// and the tool writes is a crash, and the later evaluation must see the
+	// input as it was decided.
+	entry.current = &opaEvaluated{id: call.ID, name: call.ToolName, input: cloneToolInput(call.Arguments)}
 	resp.toolCalls = append(resp.toolCalls, entry.current)
 	prev := resp.last
 	mine := make(chan struct{})
 	resp.last = mine
 	return entry, prev, mine
+}
+
+// cloneToolInput deep-copies the JSON-shaped parts (maps and slices) of a tool
+// input; other values are shared. A nil map stays nil.
+func cloneToolInput(in map[string]interface{}) map[string]interface{} {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]interface{}, len(in))
+	for k, v := range in {
+		out[k] = cloneToolValue(v)
+	}
+	return out
+}
+
+func cloneToolValue(v interface{}) interface{} {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		return cloneToolInput(x)
+	case []interface{}:
+		if x == nil {
+			return x
+		}
+		out := make([]interface{}, len(x))
+		for i, e := range x {
+			out[i] = cloneToolValue(e)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // appendEarlierToolCalls returns messages followed by the earlier tool calls
