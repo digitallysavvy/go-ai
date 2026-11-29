@@ -138,8 +138,9 @@ func TestR85provaForcedToolStructuredOutput(t *testing.T) {
 		body, _ := r85provaBody(t, r85provaForcedModel(id, false), r85provaJSONCall(r85provaSchema), false)
 		oc, _ := body["output_config"].(map[string]interface{})
 		format, _ := oc["format"].(map[string]interface{})
-		if format["type"] != "json_schema" || format["schema"] == nil || body["tools"] != nil || body["tool_choice"] != nil {
-			t.Errorf("%s: body = %v", id, body)
+		// TS: output_config.format toEqual {type: 'json_schema', schema: SCHEMA}.
+		if got, want := r88provaJSON(format), `{"schema":{"additionalProperties":false,"properties":{"answer":{"type":"string"}},"required":["answer"],"type":"object"},"type":"json_schema"}`; got != want || body["tools"] != nil || body["tool_choice"] != nil {
+			t.Errorf("%s: format = %s, body = %v", id, got, body)
 		}
 	}
 

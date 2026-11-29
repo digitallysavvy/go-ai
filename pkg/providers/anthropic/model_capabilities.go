@@ -64,7 +64,12 @@ var (
 )
 
 // GetModelCapabilities returns the capabilities of a Claude model. Mirrors
-// getModelCapabilities in the TypeScript SDK.
+// getAnthropicModelCapabilities (anthropic-model-catalog.ts, TS ad5f2ad965):
+// the branches below are the family rules of the TS catalog
+// (unlistedModelFamilies, first match wins) and reproduce the projection of
+// every listed row; TestPortprovaCatalogDifferential compares the listed rows
+// and TestR100provaUnlistedModelIDsMatchTheTSFamilies the unlisted IDs with
+// the TS source.
 func GetModelCapabilities(modelID string) ModelCapabilities {
 	switch {
 	case strings.Contains(modelID, "claude-sonnet-5-5"):

@@ -68,7 +68,7 @@ func TestR90provaFable52RemovesDisabledThinking(t *testing.T) {
 	if len(oc) != 1 || oc["effort"] != "xhigh" {
 		t.Errorf("output_config = %v", req.body["output_config"])
 	}
-	if len(req.warnings) == 0 || req.warnings[0].Feature != "providerOptions.anthropic.thinking" {
+	if len(req.warnings) != 1 || req.warnings[0].Feature != "providerOptions.anthropic.thinking" {
 		t.Errorf("warnings = %v", req.warnings)
 	}
 }
@@ -79,7 +79,11 @@ func TestR90provaFable52ForcedToolStructuredOutput(t *testing.T) {
 	body, _ := r85provaBody(t, r85provaForcedModel(ClaudeFable5_2, false), r85provaJSONCall(r85provaSchema), false)
 	oc, _ := body["output_config"].(map[string]interface{})
 	format, _ := oc["format"].(map[string]interface{})
-	if format["type"] != "json_schema" || format["schema"] == nil || body["tools"] != nil || body["tool_choice"] != nil {
+	// TS: output_config.format toEqual {type: 'json_schema', schema: SCHEMA}.
+	if got, want := r88provaJSON(format), `{"schema":{"additionalProperties":false,"properties":{"answer":{"type":"string"}},"required":["answer"],"type":"object"},"type":"json_schema"}`; got != want {
+		t.Errorf("format = %s, want %s", got, want)
+	}
+	if body["tools"] != nil || body["tool_choice"] != nil {
 		t.Errorf("body = %v", body)
 	}
 }
