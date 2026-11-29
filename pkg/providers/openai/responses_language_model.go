@@ -3390,7 +3390,7 @@ func newResponsesStreamWithMetadata(r io.ReadCloser, includeRawChunks bool, tool
 	}
 	return &responsesStream{
 		reader:                   r,
-		parser:                   streaming.NewSSEParser(r),
+		parser:                   streaming.NewSSEParserWithOptions(r, streaming.WithMaxEventSize(streaming.LargeEventMaxSize)),
 		toolAccum:                make(map[int]*responsesToolAccum),
 		reasoningAccum:           make(map[string]*responsesReasoningAccum),
 		itemTypes:                make(map[int]string),
