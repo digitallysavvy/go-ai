@@ -109,6 +109,10 @@ type optCase struct {
 	// (for example a ToProviderOptions method); each must give the request
 	// of the map form.
 	Forms map[string]func(typed interface{}) map[string]interface{}
+	// MapForm builds the map form of a typed struct whose fields carry no json
+	// tags (the provider reads it by type, the map form uses camelCase keys);
+	// nil means the struct's JSON encoding.
+	MapForm func(typed interface{}) map[string]interface{}
 	// Reply answers requests the sink needs to get past (upload, create job);
 	// nil answers every request with a 400.
 	Reply func(r *http.Request, body []byte) (status int, contentType string, resp string)
@@ -405,6 +409,12 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 	}
 
 	_ = primary
+	mapOf := func(v interface{}) map[string]interface{} {
+		if c.MapForm != nil {
+			return c.MapForm(v)
+		}
+		return optJSONMap(t, v)
+	}
 	base := run(map[string]interface{}{}, false)
 	if base == "" {
 		t.Fatalf("%s: the sink for %s sent no request and returned no error with no options; fix the sink in optCases", key, key)
@@ -423,7 +433,7 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 
 	// Zero struct equals its own map form.
 	zero := wrap(reflect.New(st).Interface())
-	if a, b := run(zero, true), run(optJSONMap(t, zero), true); a != b {
+	if a, b := run(zero, true), run(mapOf(zero), true); a != b {
 		t.Errorf("%s: zero struct and its map form differ.\n  typed: %s\n  map:   %s\n%s", key, a, b, repro)
 	}
 
@@ -463,7 +473,7 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 			}
 			optClampInts(pv)
 			typed := wrap(p)
-			mapped := optJSONMap(t, typed)
+			mapped := mapOf(typed)
 			gotTyped, gotMap := run(typed, true), run(mapped, true)
 			gotValue := gotTyped
 			if ti == 0 {
@@ -478,7 +488,7 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 				}
 			}
 			skipLit := exc[item]["literal"] != "" || exc[key]["literal"] != ""
-			if c.Wrap == nil && !skipLit {
+			if c.Wrap == nil && !skipLit && c.MapForm == nil {
 				// Go-literal map form: the member keeps its Go type ([]string,
 				// []map[string]interface{}, int) instead of its JSON shape (L15 / L22).
 				fv := pv.Elem().FieldByIndex(f.Index)
@@ -500,7 +510,7 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 				if c.Prep != nil && f.Path != "Source" {
 					z := reflect.New(st)
 					c.Prep(z.Interface(), f.Path)
-					lit = optJSONMap(t, z.Interface())
+					lit = mapOf(z.Interface())
 				}
 				if !dropped {
 					lit[f.JSONKey] = fv.Interface()
@@ -514,7 +524,7 @@ func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 				// set to typed nil is absent, never null.
 				optEachNestedNil(wrapRoot(typed), func(desc string) {
 					got := runPO(map[string]interface{}{c.Key: typed})
-					want := runPO(map[string]interface{}{c.Key: optPruneNulls(optJSONMap(t, typed))})
+					want := runPO(map[string]interface{}{c.Key: optPruneNulls(mapOf(typed))})
 					if got != want {
 						t.Errorf("%s: field %s with nested %s set to typed nil: the typed struct differs from its map form without the nil member (nil must be absent, not null).\n  typed: %s\n  map:   %s\n%s", key, f.Path, desc, got, want, repro)
 					}
@@ -539,6 +549,31 @@ func optAllOmitEmpty(st reflect.Type) bool {
 		}
 	}
 	return true
+}
+
+// optCamelMap is the map form of a struct whose fields have no json tags: the
+// camelCase field names as keys, zero members left out.
+func optCamelMap(typed interface{}) map[string]interface{} {
+	v := reflect.ValueOf(typed)
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return map[string]interface{}{}
+		}
+		v = v.Elem()
+	}
+	out := map[string]interface{}{}
+	for i := 0; i < v.NumField(); i++ {
+		sf := v.Type().Field(i)
+		f := v.Field(i)
+		if !sf.IsExported() || f.IsZero() {
+			continue
+		}
+		if f.Kind() == reflect.Pointer {
+			f = f.Elem()
+		}
+		out[strings.ReplaceAll(strings.ToLower(sf.Name[:1])+sf.Name[1:], "ID", "Id")] = f.Interface()
+	}
+	return out
 }
 
 // optValueOf dereferences a pointer to a struct (the struct value form).
@@ -978,6 +1013,8 @@ func optCases() []optCase {
 		{Type: (*assemblyai.SpeechModelOptions)(nil), Key: "assemblyai", Sink: optKind("speech", "default", optAssemblyAI)},
 		{Type: (*googlevertex.GoogleVertexVideoModelOptions)(nil), Key: "vertex", Sink: optKind("video", "veo-3.0-generate-001", optVertex)},
 		{Type: (*anthropic.ToolOptions)(nil), Key: "anthropic", Sink: optAnthropicToolOptions},
+		// structs without json tags: the provider reads the typed value by type
+		{Type: (*googlevertex.VertexEmbeddingProviderOptions)(nil), Key: "vertex", Sink: optKind("embed", "text-embedding-005", optVertex), MapForm: optCamelMap},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},

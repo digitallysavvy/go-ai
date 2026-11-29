@@ -59,7 +59,7 @@ pkg/providers/google.GoogleSpeechModelOptions	-	pkg/providers/google:TestR102cls
 pkg/providers/google.GoogleVideoModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbTypedOptionsMatchMap,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/googlevertex.GoogleAuthOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/googlevertex.GoogleVertexVideoModelOptions	-	pkg/providers/googlevertex:TestR102clsbVertexVideoTypedMatchesMap,pkg/providers:TestOptionStructsEqualMaps
-pkg/providers/googlevertex.VertexEmbeddingProviderOptions	-	pkg/providers/googlevertex:TestR102clsbVertexEmbeddingTypedMatchesMap,pkg/providers/googlevertex:TestR89provgVertexEmbeddingTypedOptions	static-check: a named test mentions the type, a map literal and a comparison; not read in full (th-W8.md)
+pkg/providers/googlevertex.VertexEmbeddingProviderOptions	-	pkg/providers/googlevertex:TestR102clsbVertexEmbeddingTypedMatchesMap,pkg/providers/googlevertex:TestR89provgVertexEmbeddingTypedOptions,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/googlevertex/anthropic.Options	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/heygen.VideoModelOptions	-	pkg/providers/heygen:TestR102clsbHeyGenTypedNilOptions,pkg/providers/heygen:TestR102clsbHeyGenKeysAreExactAndTypedMatchesMap,pkg/providers/heygen:TestR102zodaTypedNilPointerIsAbsent,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/hume.SpeechModelOptions	-	pkg/providers/hume:TestR102clscTypedNilIsAbsent,pkg/providers/hume:TestR102clscTypedMatchesMap,pkg/providers/hume:TestSpeechRequestBodyKeyOrder,pkg/providers:TestOptionStructsEqualMaps
