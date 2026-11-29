@@ -103,3 +103,31 @@ documented example key `AKIAIOSFODNN7EXAMPLE`.
 
 `TestRepoSecretFixtures` in `pkg/providers/secret_fixtures_test.go` fails on a
 single-literal match of those patterns anywhere in the tracked files.
+
+## Tests move with code
+
+- Every change to non-test Go code ships, in the same commit or pull request,
+  with a test in that package: one that fails without the change (a fix) or
+  that covers the new behavior (a feature).
+- A change that alters existing behavior updates the tests that pinned the old
+  behavior, and the commit message says so.
+- A new recursive walker over caller values, a new provider, or a new provider
+  option struct is added to the repo's registry and table tests. The ones that
+  exist: the decode ledger `TestR94integProviderResponsesDecodeCaseExact`
+  (`r94integDirectDecodes`) in `pkg/providers/r94_integ_test.go`, the
+  deserializer registry walk in `pkg/providers/serialization_registry_test.go`
+  (every provider package is blank-imported there), `TestTSWire` with its
+  `wireSuites` table in `pkg/providers/ts_wire_registry_test.go`, and the
+  cycle-guard tests in `pkg/internal/cycleguard`.
+- A safety guard (a cycle check, a limit, a sanitizer) ships with a
+  differential test on ordinary input that shows the output is unchanged, not
+  only the adversarial case.
+- Never weaken an assertion or raise a deadline to make a test pass.
+
+CI enforces the first rule on pull requests (job "Tests move with code",
+`.github/scripts/tests-move-with-code.go`): it fails when a non-test `.go` file
+under `pkg/` changes in a package with no `_test.go` change in that package.
+`doc.go`, generated files, and comment-only or gofmt-only changes do not count.
+If the test lives in another package, or none is needed, add a
+`Tests-Not-Needed: <reason>` line to a commit message (or the
+`tests-not-needed` PR label, then re-run the job) and give the reason.
