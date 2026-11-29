@@ -54,6 +54,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/gateway"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gladia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/google"
+	"github.com/digitallysavvy/go-ai/pkg/providers/googlevertex"
 	"github.com/digitallysavvy/go-ai/pkg/providers/heygen"
 	"github.com/digitallysavvy/go-ai/pkg/providers/hume"
 	"github.com/digitallysavvy/go-ai/pkg/providers/klingai"
@@ -705,6 +706,18 @@ func optScaleDown(b string) provider.Provider {
 	return scaledown.New(scaledown.Config{APIKey: optKeyName, BaseURL: b})
 }
 
+func optVertex(b string) provider.Provider {
+	p, err := googlevertex.New(googlevertex.Config{APIKey: optKeyName, BaseURL: b, Project: "w8proj", Location: "us-central1"})
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+func optAssemblyAI(b string) provider.Provider {
+	return assemblyai.New(assemblyai.Config{APIKey: optKeyName, BaseURL: b + "/v2", SpeechBaseURL: b})
+}
+
 func optBedrock(b string) provider.Provider {
 	return bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: b, Region: "us-east-1"})
 }
@@ -939,6 +952,8 @@ func optCases() []optCase {
 		{Type: (*liquid.DecisionModelOptions)(nil), Key: "liquid", Sink: optKind("decision", "d1.2", optLiquid)},
 		{Type: (*scaledown.ExtractionModelOptions)(nil), Key: "scaledown", Sink: optKind("extract", "extract-1", optScaleDown)},
 		{Type: (*prodia.ProdiaLanguageProviderOptions)(nil), Key: "prodia", Sink: optKind("language", "inference.nano-banana.img2img.v2", optProdia)},
+		{Type: (*assemblyai.SpeechModelOptions)(nil), Key: "assemblyai", Sink: optKind("speech", "default", optAssemblyAI)},
+		{Type: (*googlevertex.GoogleVertexVideoModelOptions)(nil), Key: "vertex", Sink: optKind("video", "veo-3.0-generate-001", optVertex)},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
