@@ -33,7 +33,7 @@ These callbacks provide basic step-level tracking:
 | `OnToolResult` | Tool execution completes | `toolResult types.ToolResult` |
 | `OnFinish` | Agent completes | `result *AgentResult` |
 
-Both step callbacks are deprecated: use `OnStepEndEvent`, which receives `(ctx, ai.OnStepFinishEvent)` and is the same shape as on `ai.GenerateText`. `e.StepResult()` gives the `types.StepResult`. See [Step-end callbacks](../03-ai-sdk-core/65-event-callbacks.mdx#step-end-callbacks) for the table of entry points and the precedence rules.
+Both step callbacks are deprecated and run only for `Execute`, `ExecuteWithMessages` and `GenerateAgent`; `Generate` and `Stream` never call them. Use `OnStepEndEvent`, which receives `(ctx, ai.OnStepFinishEvent)` and is the same shape as on `ai.GenerateText`. `e.StepResult()` gives the `types.StepResult`. See [Step-end callbacks](../03-ai-sdk-core/65-event-callbacks.mdx#step-end-callbacks) for the table of entry points and the precedence rules.
 
 ```go
 config := agent.AgentConfig{

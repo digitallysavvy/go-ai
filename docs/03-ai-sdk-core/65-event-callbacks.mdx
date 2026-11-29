@@ -91,7 +91,7 @@ Use `ai.StepEndCallback` when you want one step-end function you can move betwee
 | --- | --- | --- |
 | `ai.GenerateText` | `OnStepEndEvent` | `OnStepEnd` |
 | `ai.StreamText` | `OnStepEndEvent` | `OnStepEnd` |
-| `agent.AgentConfig` | `OnStepEndEvent` | `OnStepEnd` (deprecated, no `ctx`) |
+| `agent.AgentConfig` | `OnStepEndEvent` | `OnStepEnd` (deprecated, no `ctx`; `Execute`, `ExecuteWithMessages` and `GenerateAgent` only) |
 | `agent.AgentGenerateOptions` | `OnStepEnd` | none |
 | Workflow agent | `OnStepEnd` | none |
 | `harness.Callbacks` | `OnStepEnd` | none |
@@ -116,7 +116,7 @@ adapted := ai.StepEndFromStepResult(func(ctx context.Context, step types.StepRes
 Three rules decide which callbacks run:
 
 1. A deprecated field is ignored when its stable twin is set (for example `OnStepFinishEvent` when `OnStepEndEvent` is set). The deprecated field alone still runs. This holds for `GenerateText`, `StreamText`, `AgentConfig`, `AgentGenerateOptions`, the workflow agent and `WorkflowGenerateOptions`.
-2. The `StepResult`-shaped `OnStepEnd` and the event-shaped `OnStepEndEvent` are separate fields. Both run, the `StepResult`-shaped one first.
+2. The `StepResult`-shaped `OnStepEnd` and the event-shaped `OnStepEndEvent` are separate fields. On `GenerateText` and `StreamText` both run, the `StepResult`-shaped one first. On `agent.AgentConfig` the `StepResult`-shaped `OnStepEnd` (deprecated) runs only for `Execute`, `ExecuteWithMessages` and `GenerateAgent`; `Generate` and `Stream` run `OnStepEndEvent` only (as in v0.5).
 3. Settings-level and per-call callbacks both run, settings first. This holds for agent `Generate` and `Stream` and for the workflow agent.
 
 ## Event reference
