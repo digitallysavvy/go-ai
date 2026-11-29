@@ -776,6 +776,26 @@ func optAnthropicToolOptions(t *testing.T, rec *optRecorder, po map[string]inter
 	})
 }
 
+func optGoogleInteractions(agent bool) optSink {
+	return func(t *testing.T, rec *optRecorder, po map[string]interface{}) string {
+		p := google.New(google.Config{APIKey: optKeyName, BaseURL: rec.URL()})
+		var m provider.LanguageModel
+		var err error
+		if agent {
+			m, err = p.InteractionsAgent("deep-research-pro-preview-12-2025")
+		} else {
+			m, err = p.Interactions("gemini-2.5-flash")
+		}
+		if err != nil {
+			t.Fatalf("google interactions: %v", err)
+		}
+		return rec.run(func() error {
+			_, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "w8 prompt"}, ProviderOptions: po})
+			return err
+		})
+	}
+}
+
 func optBedrock(b string) provider.Provider {
 	return bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: b, Region: "us-east-1"})
 }
@@ -1014,6 +1034,26 @@ func optCases() []optCase {
 		{Type: (*googlevertex.GoogleVertexVideoModelOptions)(nil), Key: "vertex", Sink: optKind("video", "veo-3.0-generate-001", optVertex)},
 		{Type: (*anthropic.ToolOptions)(nil), Key: "anthropic", Sink: optAnthropicToolOptions},
 		// structs without json tags: the provider reads the typed value by type
+		{Type: (*google.GoogleEmbeddingProviderOptions)(nil), Key: "google", Sink: optKind("embed", "gemini-embedding-001", optGoogle),
+			// Parts is a Go-only convenience (TS has only content); for one value it is
+			// the same wire as a one-entry content, so its map form is that content
+			MapForm: func(typed interface{}) map[string]interface{} {
+				m := optCamelMap(typed)
+				if parts, ok := m["parts"]; ok {
+					delete(m, "parts")
+					if _, has := m["content"]; !has {
+						m["content"] = [][]google.EmbeddingPart{parts.([]google.EmbeddingPart)}
+					}
+				}
+				return m
+			},
+			// the filler cannot build an EmbeddingPart interface value; one entry per value
+			Set: map[string]interface{}{"Parts": []google.EmbeddingPart{google.TextEmbeddingPart{Text: "w8 part"}},
+				"Content": [][]google.EmbeddingPart{{google.TextEmbeddingPart{Text: "w8 content"}}}}},
+		{Type: (*google.GoogleInteractionsProviderOptions)(nil), Key: "google", Sink: optGoogleInteractions(false), MapForm: optCamelMap,
+			Alt: []optSink{optGoogleInteractions(true)},
+			// TS zod shapes: a typed value skips that validation, so the filler's arbitrary entries are not valid input
+			Set: map[string]interface{}{"ResponseFormat": []map[string]interface{}{{"type": "text", "mimeType": "text/plain"}}, "Environment": "w8-env"}},
 		{Type: (*googlevertex.VertexEmbeddingProviderOptions)(nil), Key: "vertex", Sink: optKind("embed", "text-embedding-005", optVertex), MapForm: optCamelMap},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
