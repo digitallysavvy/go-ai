@@ -132,7 +132,7 @@ func TestR94provgAbortCause(t *testing.T) {
 }
 
 // A present empty title is sent (TS title !== undefined); an explicit null
-// option is treated as absent, as in v0.5.2 (known difference).
+// member fails (zod .optional() accepts undefined, not null).
 func TestR94provgEmbeddingOptionNullAndEmptyTitle(t *testing.T) {
 	var bodies []map[string]interface{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -151,8 +151,8 @@ func TestR94provgEmbeddingOptionNullAndEmptyTitle(t *testing.T) {
 	for _, key := range []string{"outputDimensionality", "taskType", "title", "autoTruncate"} {
 		if _, err := NewEmbeddingModel(p, "text-embedding-005").DoEmbed(context.Background(), "x", &provider.EmbedModelOptions{
 			ProviderOptions: map[string]interface{}{"googleVertex": map[string]interface{}{key: nil}},
-		}); err != nil {
-			t.Errorf("%s: null rejected: %v", key, err)
+		}); err == nil {
+			t.Errorf("%s: null accepted, want an InvalidArgumentError", key)
 		}
 	}
 	bodies = nil

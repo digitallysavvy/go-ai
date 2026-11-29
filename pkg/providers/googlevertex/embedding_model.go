@@ -296,7 +296,7 @@ func vertexEmbeddingOptions(opts *provider.EmbedModelOptions) VertexEmbeddingPro
 		return VertexEmbeddingProviderOptions{}
 	}
 	for _, key := range []string{"googleVertex", "vertex", "google"} {
-		if v, ok := opts.ProviderOptions[key]; ok {
+		if v, ok := opts.ProviderOptions[key]; ok && !isNilOption(v) {
 			if typed, isTyped := typedVertexEmbeddingOptions(v); isTyped {
 				return typed
 			}
@@ -368,7 +368,7 @@ func validateVertexEmbeddingOptions(opts *provider.EmbedModelOptions) error {
 	}
 	for _, key := range []string{"googleVertex", "vertex", "google"} {
 		v, ok := opts.ProviderOptions[key]
-		if !ok || v == nil {
+		if !ok || isNilOption(v) {
 			// TS parseProviderOptions returns undefined for an absent or
 			// null entry, so the next key is tried.
 			continue
@@ -388,24 +388,23 @@ func validateVertexEmbeddingOptions(opts *provider.EmbedModelOptions) error {
 		if !ok {
 			return bad("value", "an object")
 		}
-		// An explicit null is treated as absent, as v0.5.2 did (TS zod
-		// .optional() rejects it; known difference "Bedrock and Anthropic
-		// null option values").
-		if x, set := m["outputDimensionality"]; set && x != nil && !isNumber(x) {
+		// Every member is .optional(): an explicit null fails (zod accepts
+		// undefined, not null).
+		if x, set := m["outputDimensionality"]; set && !isNumber(x) {
 			return bad("outputDimensionality", "a number")
 		}
-		if x, set := m["taskType"]; set && x != nil {
+		if x, set := m["taskType"]; set {
 			task, isString := x.(string)
 			if !isString || !validVertexTaskType(task) {
 				return bad("taskType", "one of SEMANTIC_SIMILARITY, CLASSIFICATION, CLUSTERING, RETRIEVAL_DOCUMENT, RETRIEVAL_QUERY, QUESTION_ANSWERING, FACT_VERIFICATION, CODE_RETRIEVAL_QUERY")
 			}
 		}
-		if x, set := m["title"]; set && x != nil {
+		if x, set := m["title"]; set {
 			if _, isString := x.(string); !isString {
 				return bad("title", "a string")
 			}
 		}
-		if x, set := m["autoTruncate"]; set && x != nil {
+		if x, set := m["autoTruncate"]; set {
 			if _, isBool := x.(bool); !isBool {
 				return bad("autoTruncate", "a boolean")
 			}
