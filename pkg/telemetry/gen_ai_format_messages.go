@@ -195,6 +195,18 @@ func formatSystemInstructions(system string) []semConvPart {
 	return []semConvPart{{"type": "text", "content": system}}
 }
 
+// extractSystemFromPrompt is the text of the first system message of a
+// language model prompt, mirroring TS extractSystemFromPrompt; false when
+// there is none (TS undefined).
+func extractSystemFromPrompt(prompt []types.Message) (string, bool) {
+	for _, m := range prompt {
+		if m.Role == types.RoleSystem {
+			return systemMessageText(m), true
+		}
+	}
+	return "", false
+}
+
 // FormatSystemInstructions converts a system string to the
 // gen_ai.system_instructions SemConv format ([{type: "text", content}]),
 // mirroring TS's exported formatSystemInstructions(string). An empty string

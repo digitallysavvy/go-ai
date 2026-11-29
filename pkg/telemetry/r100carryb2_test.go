@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -286,6 +287,119 @@ func TestR100carryb2ExtractionProviderMetadataNotRecorded(t *testing.T) {
 			if strings.Contains(kv.Value.Emit(), "secret") {
 				t.Errorf("%s leaks provider metadata: %s", kv.Key, kv.Value.Emit())
 			}
+		}
+	}
+}
+
+// TS 'extractSystemFromPrompt' (both cases).
+func TestR100carryb2ExtractSystemFromPrompt(t *testing.T) {
+	got, ok := extractSystemFromPrompt([]types.Message{r89carrySystem("Be helpful"), r89carryUser("Hello")})
+	if !ok || got != "Be helpful" {
+		t.Errorf("got %q, %v", got, ok)
+	}
+	if got, ok := extractSystemFromPrompt([]types.Message{r89carryUser("Hello")}); ok {
+		t.Errorf("found %q without a system message", got)
+	}
+}
+
+// TS tool-credential-redaction.test.ts: the four unannotated provider
+// definitions (openai.mcp, code_interpreter, shell, google.mcp_server) go
+// through each integration in one call; the span definitions carry no
+// secret but keep the names, domains and header names, and the caller's
+// tools are not changed.
+func TestR100carryb2ToolCredentialRedactionAllProviderTools(t *testing.T) {
+	const sample = "sample-value"
+	tools := append(r91carryCredentialTools(sample), types.Tool{Type: types.ToolTypeProviderDefined, Name: "connector", ProviderID: "google.mcp_server",
+		ProviderArgs: map[string]interface{}{"name": "local-mcp", "url": "https://example.com/mcp",
+			"headers": map[string]interface{}{"Authorization": "Bearer " + sample, "X-Custom-Key": sample}}})
+	before := fmt.Sprint(tools)
+	for _, legacy := range []bool{true, false} {
+		rec := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+		var integ TelemetryIntegration
+		attr := "gen_ai.tool.definitions"
+		if legacy {
+			integ = NewLegacyOpenTelemetry(LegacyOpenTelemetryOptions{Tracer: tp.Tracer("t")})
+			attr = "ai.prompt.tools"
+		} else {
+			integ = NewOpenTelemetry(OpenTelemetryOptions{Tracer: tp.Tracer("t")})
+		}
+		set := &Settings{Integrations: []TelemetryIntegration{integ}}
+		id := t.Name()
+		ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "m", ModelProvider: "openai.chat"})
+		ctx = FireOnStepStart(ctx, TelemetryStepStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", StepTools: tools})
+		ctx = FireOnLanguageModelCallStart(ctx, LanguageModelCallStartEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "openai.chat", Tools: tools})
+		FireOnLanguageModelCallEnd(ctx, LanguageModelCallEndEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "openai.chat", FinishReason: "stop"})
+		FireOnStepEnd(ctx, TelemetryStepEndEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+		FireOnEnd(ctx, TelemetryFinishEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+		_ = tp.Shutdown(context.Background())
+
+		var defs []string
+		for _, s := range rec.Ended() {
+			if v, ok := attrValue(s, attr); ok {
+				defs = append(defs, fmt.Sprint(v))
+			}
+		}
+		if len(defs) != 1 {
+			t.Fatalf("legacy=%v: %s attributes = %d, want 1", legacy, attr, len(defs))
+		}
+		for _, want := range []string{"[redacted]", "example.com", "X-Example", "remote", "google.mcp_server", "local-mcp"} {
+			if !strings.Contains(defs[0], want) {
+				t.Errorf("legacy=%v: definitions miss %q: %s", legacy, want, defs[0])
+			}
+		}
+		if strings.Contains(defs[0], sample) {
+			t.Errorf("legacy=%v: definitions leak the secret: %s", legacy, defs[0])
+		}
+	}
+	if fmt.Sprint(tools) != before {
+		t.Errorf("caller tools modified")
+	}
+}
+
+// TS 'steering interrupt' asserts the whole span list in start order: the
+// root and the step end with no status, the cancelled chat span ends with
+// an ERROR status, the second chat span has none.
+func TestR100carryb2SteeringInterruptSpanList(t *testing.T) {
+	rec := portcarrytelSpans(t, OpenTelemetryOptions{}, func(set *Settings, id string) {
+		ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "mock-model-id", ModelProvider: "mock-provider"})
+		ctx = FireOnStepStart(ctx, TelemetryStepStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+		start := LanguageModelCallStartEvent{Settings: set, CallID: id, ModelID: "mock-model-id", ModelProvider: "mock-provider"}
+		FireOnLanguageModelCallStart(ctx, start)
+		ctx2 := FireOnLanguageModelCallStart(ctx, start)
+		FireOnLanguageModelCallEnd(ctx2, LanguageModelCallEndEvent{Settings: set, CallID: id, ModelID: "mock-model-id", ModelProvider: "mock-provider", FinishReason: "stop"})
+		FireOnStepEnd(ctx, TelemetryStepEndEvent{Settings: set, CallID: id, OperationType: "ai.generateText", FinishReason: "stop"})
+		FireOnEnd(ctx, TelemetryFinishEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "mock-model-id", FinishReason: "stop"})
+	})
+	type row struct {
+		name  string
+		ended bool
+		code  codes.Code
+	}
+	var got []row
+	for _, s := range rec.Started() {
+		got = append(got, row{s.Name(), false, codes.Unset})
+	}
+	for i, s := range rec.Started() {
+		for _, e := range rec.Ended() {
+			if e.SpanContext().SpanID() == s.SpanContext().SpanID() {
+				got[i].ended = true
+				got[i].code = e.Status().Code
+			}
+		}
+	}
+	want := []row{
+		{"invoke_agent mock-model-id", true, codes.Unset},
+		{"step 1", true, codes.Unset},
+		{"chat mock-model-id", true, codes.Error},
+		{"chat mock-model-id", true, codes.Unset},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("spans = %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("span %d = %+v, want %+v", i, got[i], want[i])
 		}
 	}
 }
