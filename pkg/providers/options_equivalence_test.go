@@ -61,6 +61,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/minimax"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openresponses"
+	"github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
 	"github.com/digitallysavvy/go-ai/pkg/providers/prodia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
@@ -692,6 +693,12 @@ func optOpenAI(b string) provider.Provider {
 func optAnthropic(b string) provider.Provider {
 	return anthropic.New(anthropic.Config{APIKey: optKeyName, BaseURL: b})
 }
+func optCohere(b string) provider.Provider {
+	return cohere.New(cohere.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optPerplexity(b string) provider.Provider {
+	return perplexity.New(perplexity.Config{APIKey: optKeyName, BaseURL: b})
+}
 func optXAIResponses(b string) provider.Provider { return optXAI(b) }
 
 func optReplyGladia(r *http.Request, _ []byte) (int, string, string) {
@@ -791,6 +798,28 @@ func optCases() []optCase {
 		{Type: (*revai.TranscriptionModelOptions)(nil), Key: "revai", Sink: optKind("transcribe", "machine", optRevAI)},
 		{Type: (*xai.XAISpeechProviderOptions)(nil), Key: "xai", Sink: optKind("speech", "grok-tts", optXAI)},
 		{Type: (*xai.XAITranscriptionProviderOptions)(nil), Key: "xai", Sink: optKind("transcribe", "grok-stt", optXAI)},
+
+		// third batch: structs that were only on a named test
+		{Type: (*cohere.EmbeddingOptions)(nil), Key: "cohere", Sink: optKind("embed", "embed-english-v3.0", optCohere)},
+		{Type: (*bedrock.CohereEmbeddingOptions)(nil), Key: "bedrock", Sink: optBedrockEmbed("cohere.embed-english-v3")},
+		{Type: (*perplexity.PerplexityEmbeddingModelOptions)(nil), Key: "perplexity", Sink: optKind("embed", "pplx-embed-v1-0.6b", optPerplexity)},
+		{Type: (*fireworks.ThinkingOptions)(nil), Key: "fireworks", Sink: optKind("language", "accounts/fireworks/models/kimi-k2-thinking", optFireworks),
+			Wrap: func(in interface{}) interface{} {
+				return &fireworks.FireworksLanguageModelOptions{Thinking: in.(*fireworks.ThinkingOptions)}
+			}},
+		{Type: (*xai.XAIVideoStorageOptions)(nil), Key: "xai", Sink: optKind("video", "grok-imagine-video", optXAI),
+			Wrap: func(in interface{}) interface{} {
+				return &xai.XAIVideoProviderOptions{StorageOptions: in.(*xai.XAIVideoStorageOptions)}
+			}},
+		{Type: (*assemblyai.SpeakerOptions)(nil), Key: "assemblyai", Sink: optAssemblyAITranscribe, Reply: optReplyAssemblyAI,
+			Wrap: func(in interface{}) interface{} {
+				return &assemblyai.TranscriptionModelOptions{SpeakerOptions: in.(*assemblyai.SpeakerOptions)}
+			}},
+		{Type: (*assemblyai.LanguageDetectionOptions)(nil), Key: "assemblyai", Sink: optAssemblyAITranscribe, Reply: optReplyAssemblyAI,
+			Wrap: func(in interface{}) interface{} {
+				return &assemblyai.TranscriptionModelOptions{LanguageDetectionOptions: in.(*assemblyai.LanguageDetectionOptions)}
+			}},
+		{Type: (*assemblyai.TranscriptionModelOptions)(nil), Key: "assemblyai", Sink: optAssemblyAITranscribe, Reply: optReplyAssemblyAI},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
