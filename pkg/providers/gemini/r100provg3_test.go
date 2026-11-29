@@ -55,3 +55,11 @@ func TestR100provg3CapabilitiesJSRegexpEdges(t *testing.T) {
 		t.Errorf("flashx = %q, want minimal", got)
 	}
 }
+
+func TestR100provg3JSOffsetStringExponent(t *testing.T) {
+	for in, want := range map[float64]string{1e-7: "1e-7", 1.5e-9: "1.5e-9", 1e-10: "1e-10", 1e21: "1e+21", 1.5e300: "1.5e+300", 0.000001: "0.000001", 2: "2"} {
+		if got, _ := JSOffsetString(in); got != want {
+			t.Errorf("String(%v) = %q, want %q", in, got, want)
+		}
+	}
+}
