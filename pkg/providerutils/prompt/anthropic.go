@@ -596,6 +596,13 @@ func validateAnthropicSystemMessageOptions(sysOpts map[string]interface{}) ([]an
 	invalid := func(format string, args ...interface{}) error {
 		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", fmt.Errorf(format, args...))
 	}
+	// Every key of anthropicSystemMessageProviderOptions is `.optional()`, never
+	// `.nullish()`: an explicit null fails the schema, only absent is unset.
+	for _, key := range []string{"clearAt", "effort", "toolChanges"} {
+		if v, ok := sysOpts[key]; ok && v == nil {
+			return nil, invalid("%s: invalid input, received null", key)
+		}
+	}
 	if v, ok := sysOpts["clearAt"]; ok && v != nil {
 		if s, isString := v.(string); !isString || s != "next_user_message" {
 			return nil, invalid("clearAt: invalid input, expected \"next_user_message\"")
@@ -1131,6 +1138,12 @@ func detectAnthropicMediaType(data []byte, topLevel string) string {
 func validateAnthropicFilePartOptions(opts map[string]interface{}) error {
 	invalid := func(format string, args ...interface{}) error {
 		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", fmt.Errorf(format, args...))
+	}
+	// Every key is `.optional()`, never `.nullish()`: an explicit null fails.
+	for _, key := range []string{"containerUpload", "citations", "title", "context"} {
+		if v, ok := opts[key]; ok && v == nil {
+			return invalid("%s: invalid input, received null", key)
+		}
 	}
 	for _, key := range []string{"containerUpload"} {
 		if v, ok := opts[key]; ok && v != nil {

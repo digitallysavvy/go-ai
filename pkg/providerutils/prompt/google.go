@@ -1220,7 +1220,7 @@ func (c *googleConverter) appendToolResultParts(parts *[]map[string]interface{},
 				}
 				spreadGoogleFilePartOptions(part, options)
 				responseParts = append(responseParts, part)
-			case f.hasData():
+			case f.hasData() || googleInlineData(b):
 				// TS resolveFullMediaType: complete a top-level media type by
 				// sniffing the bytes; it throws when that fails.
 				mediaType, err := f.resolveInlineMediaType()
@@ -1275,7 +1275,7 @@ func (c *googleConverter) appendLegacyToolResultParts(parts *[]map[string]interf
 			*parts = append(*parts, map[string]interface{}{"functionResponse": c.functionResponse(toolName, toolCallID, b.Text)})
 		case types.FileContentBlock:
 			f := c.resolveFile(fileBlockToContent(b))
-			if f.url == "" && f.reference == "" && !f.hasText && f.hasData() {
+			if f.url == "" && f.reference == "" && !f.hasText && (f.hasData() || googleInlineData(b)) {
 				mediaType, err := f.resolveInlineMediaType()
 				if err != nil {
 					return err
@@ -1289,6 +1289,13 @@ func (c *googleConverter) appendLegacyToolResultParts(parts *[]map[string]interf
 		}
 	}
 	return nil
+}
+
+// googleInlineData reports a file block declared as inline data (TS
+// `data.type === 'data'`): it is sent as inlineData even when the payload is
+// empty, as the legacy image block with no bytes always was.
+func googleInlineData(b types.FileContentBlock) bool {
+	return b.FileData.Type == types.FileDataTypeData
 }
 
 // legacyImageBlockAsFile maps the legacy image block to TS's file item with

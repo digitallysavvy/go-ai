@@ -163,6 +163,10 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 		}
 	}
 
+	if err := rejectNestedAnthropicNulls(raw); err != nil {
+		return nil, err
+	}
+
 	// "fallbacks" is a TS union (the literal "default" or an array of
 	// FallbackConfig); pull it out before the generic unmarshal, which
 	// cannot decode a union into a single Go field.
@@ -481,4 +485,139 @@ func applyModelOptionsOverlay(dst *ModelOptions, overlay *ModelOptions) {
 	if overlay.Metadata != nil {
 		dst.Metadata = overlay.Metadata
 	}
+}
+
+// rejectNestedAnthropicNulls applies the zod `.optional()` rule to the nested
+// objects of anthropicLanguageModelOptions: a declared optional key that is
+// present with a null value fails (only absent is unset), and so does a null
+// array element or item. Keys a union branch does not declare are stripped by
+// zod and not checked. mcpServers[].authorizationToken and toolConfiguration
+// are `.nullish()` and accept null.
+func rejectNestedAnthropicNulls(raw map[string]interface{}) error {
+	nullKey := func(path string, m map[string]interface{}, keys ...string) error {
+		for _, k := range keys {
+			if v, ok := m[k]; ok && v == nil {
+				return fmt.Errorf("%s.%s: invalid input, received null", path, k)
+			}
+		}
+		return nil
+	}
+	// items walks a present array: a null item fails, an object item is passed
+	// to fn.
+	items := func(path string, v interface{}, fn func(path string, m map[string]interface{}) error) error {
+		list, ok := v.([]interface{})
+		if !ok {
+			return nil
+		}
+		for i, item := range list {
+			p := fmt.Sprintf("%s[%d]", path, i)
+			if item == nil {
+				return fmt.Errorf("%s: invalid input, received null", p)
+			}
+			if m, ok := item.(map[string]interface{}); ok && fn != nil {
+				if err := fn(p, m); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if m, ok := raw["thinking"].(map[string]interface{}); ok {
+		switch m["type"] {
+		case "adaptive":
+			if err := nullKey("thinking", m, "display", "blockBinding"); err != nil {
+				return err
+			}
+		case "enabled":
+			if err := nullKey("thinking", m, "budgetTokens"); err != nil {
+				return err
+			}
+		case nil:
+			if err := nullKey("thinking", m, "blockBinding"); err != nil {
+				return err
+			}
+		}
+	}
+	if m, ok := raw["cacheControl"].(map[string]interface{}); ok {
+		if err := nullKey("cacheControl", m, "ttl"); err != nil {
+			return err
+		}
+	}
+	if m, ok := raw["metadata"].(map[string]interface{}); ok {
+		if err := nullKey("metadata", m, "userId"); err != nil {
+			return err
+		}
+	}
+	if m, ok := raw["container"].(map[string]interface{}); ok {
+		if err := nullKey("container", m, "id", "skills"); err != nil {
+			return err
+		}
+		err := items("container.skills", m["skills"], func(p string, skill map[string]interface{}) error {
+			if err := nullKey(p, skill, "version"); err != nil {
+				return err
+			}
+			if ref, ok := skill["providerReference"].(map[string]interface{}); ok && skill["type"] == "custom" {
+				for k, v := range ref {
+					if v == nil {
+						return fmt.Errorf("%s.providerReference.%s: invalid input, received null", p, k)
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if m, ok := raw["taskBudget"].(map[string]interface{}); ok {
+		if err := nullKey("taskBudget", m, "remaining"); err != nil {
+			return err
+		}
+	}
+	if err := items("fallbacks", raw["fallbacks"], func(p string, m map[string]interface{}) error {
+		return nullKey(p, m, "max_tokens", "thinking", "output_config", "speed")
+	}); err != nil {
+		return err
+	}
+	if err := items("anthropicBeta", raw["anthropicBeta"], nil); err != nil {
+		return err
+	}
+	if err := items("safeguards", raw["safeguards"], func(p string, m map[string]interface{}) error {
+		return nullKey(p, m, "classifierContext")
+	}); err != nil {
+		return err
+	}
+	if m, ok := raw["compaction"].(map[string]interface{}); ok {
+		if err := nullKey("compaction", m, "instructions"); err != nil {
+			return err
+		}
+	}
+	if err := items("mcpServers", raw["mcpServers"], func(p string, server map[string]interface{}) error {
+		if tc, ok := server["toolConfiguration"].(map[string]interface{}); ok {
+			return items(p+".toolConfiguration.allowedTools", tc["allowedTools"], nil)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if m, ok := raw["contextManagement"].(map[string]interface{}); ok {
+		if v, present := m["edits"]; present && v == nil {
+			return fmt.Errorf("contextManagement.edits: invalid input, received null")
+		}
+		return items("contextManagement.edits", m["edits"], func(p string, edit map[string]interface{}) error {
+			switch edit["type"] {
+			case "clear_tool_uses_20250919":
+				if err := nullKey(p, edit, "trigger", "keep", "clearAtLeast", "clearToolInputs", "excludeTools"); err != nil {
+					return err
+				}
+				return items(p+".excludeTools", edit["excludeTools"], nil)
+			case "clear_thinking_20251015":
+				return nullKey(p, edit, "keep")
+			case "compact_20260112":
+				return nullKey(p, edit, "trigger", "pauseAfterCompaction", "instructions")
+			}
+			return nil
+		})
+	}
+	return nil
 }
