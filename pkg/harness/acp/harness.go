@@ -935,10 +935,36 @@ func validateWriteProtectedPath(entry string) error {
 // these values, and that encoding panics on a cycle; a start fails with an
 // error instead, before any of them is computed.
 func rejectCyclicSettings(settings Settings) error {
-	for _, c := range []struct {
+	type setting struct {
 		name  string
 		value any
-	}{
+	}
+	// Authentication, PermissionModeMapping and PermissionModeTarget
+	// implement json.Marshaler, and cycleguard.Check treats a marshaler as a
+	// leaf (the json view), so the caller-supplied values they hold are
+	// checked on their own: stableStringifySorted panics on a cycle there.
+	var hidden []setting
+	if a := settings.Authentication; a != nil {
+		if a.Meta != nil {
+			hidden = append(hidden, setting{"authentication.meta", a.Meta})
+		}
+		if a.ClientCapabilities != nil {
+			hidden = append(hidden, setting{"authentication.clientCapabilities", a.ClientCapabilities})
+		}
+	}
+	if pm := settings.PermissionModeMapping; pm != nil {
+		for _, t := range []*PermissionModeTarget{pm.AllowReads, pm.AllowEdits, pm.AllowAll} {
+			if t != nil && t.Value != nil {
+				hidden = append(hidden, setting{"permissionModeMapping", t.Value})
+			}
+		}
+	}
+	for _, c := range hidden {
+		if err := cycleguard.Check(c.value); err != nil {
+			return fmt.Errorf("ACP %s: %w", c.name, err)
+		}
+	}
+	for _, c := range []setting{
 		{"providerAuthentication", settings.ProviderAuthentication},
 		{"clientCapabilities", settings.ClientCapabilities},
 		{"mcpServers", settings.MCPServers},
