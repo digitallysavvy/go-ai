@@ -384,7 +384,10 @@ type openaiBatchFileExpiry struct {
 // providerOptions.<name>.inputFileExpiresAfter, defaulting to 48 hours.
 func openaiBatchInputFileExpiresAfter(providerName string, providerOptions map[string]interface{}) (int, error) {
 	o, err := openaiBatchOptions(providerName, providerOptions)
-	return o.input, err
+	if err != nil {
+		return 0, err
+	}
+	return o.input, nil
 }
 
 // openaiBatchOptions parses the batch provider options. Like TS
