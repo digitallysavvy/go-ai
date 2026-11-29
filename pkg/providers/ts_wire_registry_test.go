@@ -231,7 +231,6 @@ var wireSuites = map[string]tsfixture.WireSuite{
 		return assemblyai.New(assemblyai.Config{APIKey: k, BaseURL: b, SpeechBaseURL: strings.TrimSuffix(b, "/v2"), Headers: h})
 	})},
 	"gladia": {GoPrefix: func(string) string { return "/v2" }, Skip: map[string]string{
-		"forwards transcriptionModel alias ID future-gladia-model":                 "known difference (round 88 ruling, S6): a model ID other than default / solaria-* is not sent and warns",
 		"polling > stops before the first poll when the signal is already aborted": "the TS test's fetch ignores the aborted signal so the upload succeeds; a Go call with a cancelled context fails at the upload",
 	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return gladia.New(gladia.Config{APIKey: k, BaseURL: b, Headers: h})
