@@ -10,11 +10,26 @@ import (
 )
 
 // portprovaCatalogPath locates the TS Anthropic model catalog, or returns "".
+// GOAI_TS_CHECKOUT (or GOAI_TS_REPO) names the TS checkout; otherwise the
+// checkout is looked up as an `ai` directory next to an ancestor of the test.
 func portprovaCatalogPath() string {
-	if root := os.Getenv("GOAI_TS_CHECKOUT"); root != "" {
-		return filepath.Join(root, "packages", "anthropic", "src", "anthropic-model-catalog.ts")
+	rel := filepath.Join("packages", "anthropic", "src", "anthropic-model-catalog.ts")
+	for _, env := range []string{"GOAI_TS_CHECKOUT", "GOAI_TS_REPO"} {
+		if root := os.Getenv(env); root != "" {
+			return filepath.Join(root, rel)
+		}
 	}
-	return filepath.Join("..", "..", "..", "..", "..", "ai", "packages", "anthropic", "src", "anthropic-model-catalog.ts")
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	for ; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		path := filepath.Join(dir, "ai", rel)
+		if _, err := os.Stat(path); err == nil {
+			return path
+		}
+	}
+	return ""
 }
 
 var (
@@ -24,11 +39,11 @@ var (
 	portprovaField    = func(name string) *regexp.Regexp { return regexp.MustCompile(name + `: ([^,\n]+),`) }
 )
 
-// TestPortprovaCatalogDifferential ports TS ad5f2ad965 (per-model-ID
-// capability matrix): every listed TS row must produce the same
-// getModelCapabilities projection as the Go GetModelCapabilities. Skipped
-// when the TS checkout is absent.
-func TestPortprovaCatalogDifferential(t *testing.T) {
+// portprovaCatalogRows parses the listed rows of the TS matrix into the
+// getModelCapabilities projection, in source order. It skips the test when
+// the TS checkout is absent.
+func portprovaCatalogRows(t *testing.T) (ids []string, rows map[string]ModelCapabilities) {
+	t.Helper()
 	raw, err := os.ReadFile(portprovaCatalogPath())
 	if err != nil {
 		t.Skip("Skipping: TS checkout not available")
@@ -44,6 +59,7 @@ func TestPortprovaCatalogDifferential(t *testing.T) {
 	if len(starts) < 20 {
 		t.Fatalf("parsed only %d rows", len(starts))
 	}
+	rows = map[string]ModelCapabilities{}
 	for i, s := range starts {
 		id := block[s[2]:s[3]]
 		end := len(block)
@@ -68,7 +84,8 @@ func TestPortprovaCatalogDifferential(t *testing.T) {
 			modes, canBeDisabled = th[2], th[3]
 		}
 		efforts := portprovaEfforts.FindStringSubmatch(row)
-		want := ModelCapabilities{
+		ids = append(ids, id)
+		rows[id] = ModelCapabilities{
 			MaxOutputTokens:                        maxOut,
 			SupportsStructuredOutput:               field("nativeStructuredOutput") == "true",
 			SupportsAdaptiveThinking:               strings.Contains(modes, "'adaptive'"),
@@ -81,8 +98,19 @@ func TestPortprovaCatalogDifferential(t *testing.T) {
 			SupportsBetweenToolsThinking:           strings.Contains(modes, "'between-tools'"),
 			IsKnownModel:                           field("knownModel") == "true",
 		}
-		if got := GetModelCapabilities(id); got != want {
-			t.Errorf("%s: GetModelCapabilities = %#v, want %#v", id, got, want)
+	}
+	return ids, rows
+}
+
+// TestPortprovaCatalogDifferential ports TS ad5f2ad965 (per-model-ID
+// capability matrix): every listed TS row must produce the same
+// getModelCapabilities projection as the Go GetModelCapabilities. Skipped
+// when the TS checkout is absent.
+func TestPortprovaCatalogDifferential(t *testing.T) {
+	ids, rows := portprovaCatalogRows(t)
+	for _, id := range ids {
+		if got := GetModelCapabilities(id); got != rows[id] {
+			t.Errorf("%s: GetModelCapabilities = %#v, want %#v", id, got, rows[id])
 		}
 	}
 }

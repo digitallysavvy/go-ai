@@ -193,19 +193,19 @@ func TestR85provaBedrockNamedToolChoiceKeepsTools(t *testing.T) {
 func TestR85provaBedrockNoneReasoning(t *testing.T) {
 	none := types.ReasoningNone
 	var w []types.Warning
-	if rc := resolveBedrockReasoningConfig(&none, nil, false, true, "openai.gpt-5.5", &w); rc == nil || rc.MaxReasoningEffort != "none" || len(w) != 0 {
+	if rc := resolveBedrockReasoningConfig(&none, nil, false, "openai.gpt-5.5", &w); rc == nil || rc.MaxReasoningEffort != "none" || len(w) != 0 {
 		t.Fatalf("gpt-5.5: %#v %#v", rc, w)
 	}
 	w = nil
-	if rc := resolveBedrockReasoningConfig(&none, nil, false, true, "openai.gpt-oss-120b-1:0", &w); rc == nil || rc.MaxReasoningEffort != "low" || len(w) != 1 {
+	if rc := resolveBedrockReasoningConfig(&none, nil, false, "openai.gpt-oss-120b-1:0", &w); rc == nil || rc.MaxReasoningEffort != "low" || len(w) != 1 {
 		t.Fatalf("gpt-oss: %#v %#v", rc, w)
 	}
 	w = nil
-	if rc := resolveBedrockReasoningConfig(&none, nil, false, false, ModelAmazonNova2LiteV1, &w); rc == nil || rc.MaxReasoningEffort != "" || rc.Type != "" || len(w) != 0 {
+	if rc := resolveBedrockReasoningConfig(&none, nil, false, ModelAmazonNova2LiteV1, &w); rc == nil || rc.MaxReasoningEffort != "" || rc.Type != "" || len(w) != 0 {
 		t.Fatalf("nova: %#v %#v", rc, w)
 	}
 	w = nil
-	if rc := resolveBedrockReasoningConfig(&none, nil, false, false, "meta.llama3-70b-instruct-v1:0", &w); rc == nil || len(w) != 1 || w[0].Type != "unsupported" {
+	if rc := resolveBedrockReasoningConfig(&none, nil, false, "meta.llama3-70b-instruct-v1:0", &w); rc == nil || len(w) != 1 || w[0].Type != "unsupported" {
 		t.Fatalf("llama: %#v %#v", rc, w)
 	}
 }

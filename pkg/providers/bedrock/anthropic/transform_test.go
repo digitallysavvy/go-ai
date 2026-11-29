@@ -28,6 +28,15 @@ func TestTransformRequestBody_AddsVersionRemovesModel(t *testing.T) {
 	if got["max_tokens"] != 1024 {
 		t.Errorf("max_tokens = %v, want 1024", got["max_tokens"])
 	}
+	// TS: the transformed body toEqual {messages, max_tokens, anthropic_version}.
+	want := map[string]interface{}{
+		"messages":          []map[string]interface{}{{"role": "user", "content": "Hello"}},
+		"max_tokens":        1024,
+		"anthropic_version": "bedrock-2023-05-31",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %#v, want %#v", got, want)
+	}
 }
 
 func TestTransformRequestBody_StripsStream(t *testing.T) {

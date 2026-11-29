@@ -49,10 +49,9 @@ func (s *betaOrderedSet) addAll(vals []string) {
 	}
 }
 
+// add keeps v as given: a JS Set<string> keeps an empty beta too, so a caller's
+// anthropicBeta: [""] is sent as anthropic_beta: [""] (TS new Set(betas)).
 func (s *betaOrderedSet) add(v string) {
-	if v == "" {
-		return
-	}
 	if s.seen == nil {
 		s.seen = map[string]bool{}
 	}

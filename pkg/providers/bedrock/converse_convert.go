@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 
@@ -22,9 +23,10 @@ func base64Encode(data []byte) string {
 }
 
 // isMistralModel reports whether modelID identifies a Mistral model on
-// Bedrock. Mistral models require 9-character alphanumeric tool call IDs.
+// Bedrock. Mistral models require 9-character alphanumeric tool call IDs (the
+// toolCallIdFormat cell of the model's matrix row, TS isMistralModel).
 func isMistralModel(modelID string) bool {
-	return strings.Contains(modelID, "mistral.")
+	return modelcatalog.LanguageModel(modelID).ToolCallIDFormat == modelcatalog.ToolCallIDMistral
 }
 
 // validMistralToolCallIDPattern matches TS /^[a-zA-Z0-9]{9}$/.

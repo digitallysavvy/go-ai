@@ -317,11 +317,14 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 		sendReasoning = opts.SendReasoning
 	}
 	promptInfo, err := convertCallPrompt(opts, prompt.AnthropicPromptOptions{
-		SendReasoning:         sendReasoning,
-		ToolsetNames:          toolsetNames,
-		ToProviderToolName:    toolNames.providerName,
-		CacheControlValidator: validator,
-		ConvertMediaPart:      m.provider.config.ConvertMediaPart,
+		SendReasoning: sendReasoning,
+		ToolsetNames:  toolsetNames,
+		// TS keepMidConversationSystemMessages:
+		// anthropicOptions?.midConversationSystemMessages ?? false.
+		KeepMidConversationSystemMessages: o.MidConversationSystemMessages != nil && *o.MidConversationSystemMessages,
+		ToProviderToolName:                toolNames.providerName,
+		CacheControlValidator:             validator,
+		ConvertMediaPart:                  m.provider.config.ConvertMediaPart,
 		// TS convertInlineTool: prepareTools on the one tool with the shared
 		// cache control validator and no stream-dependent defaults, so the
 		// replayed definition stays identical between streaming and
