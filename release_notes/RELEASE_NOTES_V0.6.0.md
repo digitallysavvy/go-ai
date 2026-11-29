@@ -1060,7 +1060,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Prodia no longer falls back to the legacy imageUrl** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#prodia-image-url-fallback-removed)
 - **Deepgram has no default transcription model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deepgram-no-default-model)
 - **Deprecated v0.5 option spellings are not read** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deprecated-option-spellings-removed)
-- **Gateway model fallback objects are strict** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gateway-model-fallback-strict)
+- **Gateway model fallback objects are strict; a JSON `{model, when}` fallback without `when`, with a non-string `question` or a fractional `atLeast.count` is an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gateway-model-fallback-strict)
 - **KlingAI typed ProviderOptions sends Additional** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#klingai-typed-additional)
 - **Groq reads only providerOptions["groq"] with camelCase keys; the openai-compatible namespaces, snake_case / kebab-case spellings and textVerbosity are not read** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#groq-options-groq-namespace-only)
 - **Four more Gateway model IDs are deprecated; they still compile** (deprecation, still compiles). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deprecated)

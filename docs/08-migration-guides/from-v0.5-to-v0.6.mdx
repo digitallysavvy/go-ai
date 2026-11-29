@@ -903,7 +903,7 @@ already, you can skip them.
 | Prodia image results read through `result.URL` | No legacy `imageUrl` fallback; missing image part fails | silent behavior change | None | [Prodia imageUrl fallback](#prodia-image-url-fallback-removed) |
 | `deepgram` `TranscriptionModel("")` | No default (`nova-2` no longer chosen) | silent behavior change | Pass a model ID | [Deepgram default model](#deepgram-no-default-model) |
 | `"reasoning-effort"`, `"text_verbosity"`, `"text-verbosity"` provider option keys (Groq: `"reasoning_effort"`) | Not read, no warning | silent behavior change | Use `reasoningEffort` / `textVerbosity` | [Deprecated option spellings](#deprecated-option-spellings-removed) |
-| Extra keys in a Gateway `{model, when}` fallback object or its conditions | Error | silent behavior change | Use only `model` / `when` | [Gateway fallback objects](#gateway-model-fallback-strict) |
+| Extra keys in a Gateway `{model, when}` fallback object or its conditions; no / null `when`; non-string `question`; fractional `atLeast.count` | Error | silent behavior change | Use only `model` / `when`; a string for a plain fallback | [Gateway fallback objects](#gateway-model-fallback-strict) |
 | `klingai.ProviderOptions{Additional: ...}` as a typed option value | `Additional` members sent | wire/protocol change | Remove members you do not want sent | [KlingAI Additional](#klingai-typed-additional) |
 | Groq options under `openaiCompatible` / `openai-compatible`, `service_tier`, `parallel_tool_calls`, `reasoning_format` (and kebab-case), `textVerbosity` | Not read, no warning | silent behavior change | Use `providerOptions["groq"]` camelCase keys | [Groq options](#groq-options-groq-namespace-only) |
 
@@ -10286,9 +10286,9 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Gateway model fallback objects are strict {#gateway-model-fallback-strict}
 
-- **What changed:** `json.Unmarshal` into `gateway.GatewayModelFallback` (and so into `GatewayProviderOptions.Models`) ignored keys other than `model` and `when`, and the condition objects ignored undeclared keys. TS `conditionalModelFallbackSchema` and its condition schemas are strict objects, so v0.6 returns an error such as `gateway: unrecognized key "note" in GatewayModelFallback` for any other key, a differently cased `"Model"` included (round 103).
-- **Am I affected?** JSON you decode into `GatewayModelFallback` / `GatewayProviderOptions` with extra keys in a `{model, when}` object or its conditions.
-- **What to do:** remove the extra keys; use exactly `model` and `when`.
+- **What changed:** `json.Unmarshal` into `gateway.GatewayModelFallback` (and so into `GatewayProviderOptions.Models`) ignored keys other than `model` and `when`, and the condition objects ignored undeclared keys. TS `conditionalModelFallbackSchema` and its condition schemas are strict objects, so v0.6 returns an error such as `gateway: unrecognized key "note" in GatewayModelFallback` for any other key, a differently cased `"Model"` included (round 103). The same decode also fails when the object form has no `when` or `"when": null` (v0.5 decoded `{"model": "x"}` as a plain fallback; TS requires `when`, and the plain form is the string `"x"`), when a condition's `question` is present but not a string (it was dropped, so the condition applied to every question), and when `atLeast.count` is not an integer (`1.5` was truncated to `1`). Request-time validation names an undeclared condition key in its error (round 104).
+- **Am I affected?** JSON you decode into `GatewayModelFallback` / `GatewayProviderOptions` with extra keys in a `{model, when}` object or its conditions, a `{model}` object without `when`, a non-string `question` or a fractional `atLeast.count`.
+- **What to do:** remove the extra keys and use exactly `model` and `when`; write a plain fallback as the model-ID string; pass `question` as a string and `atLeast.count` as an integer.
 - **Kind:** silent behavior change
 
 ### KlingAI typed ProviderOptions sends Additional {#klingai-typed-additional}
