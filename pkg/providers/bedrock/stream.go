@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -89,6 +90,10 @@ type bedrockConverseStream struct {
 
 	done bool
 	err  error
+	// closed is set by Close, which may run on another goroutine while
+	// Next is consuming the stream (StreamTextResult.Close); done is only
+	// touched by the goroutine calling Next.
+	closed atomic.Bool
 
 	// requestBody is the raw request body this stream was opened with,
 	// exposed via RequestBody() (provider.StreamRequestBody, hand-off:
@@ -111,7 +116,7 @@ func (s *bedrockConverseStream) Next() (*provider.StreamChunk, error) {
 			s.queue = s.queue[1:]
 			return chunk, nil
 		}
-		if s.done {
+		if s.done || s.closed.Load() {
 			return nil, io.EOF
 		}
 
@@ -655,7 +660,7 @@ func (s *bedrockConverseStream) Err() error {
 }
 
 func (s *bedrockConverseStream) Close() error {
-	s.done = true
+	s.closed.Store(true)
 	if s.body != nil {
 		return s.body.Close()
 	}

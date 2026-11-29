@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -436,11 +437,13 @@ func extractPromptAndImage(prompt types.Prompt) (string, []byte, string) {
 type prodiaTextStream struct {
 	chunks []*provider.StreamChunk
 	pos    int
-	closed bool
+	// closed is set by Close, which may run on another goroutine while
+	// Next is consuming the stream (StreamTextResult.Close).
+	closed atomic.Bool
 }
 
 func (s *prodiaTextStream) Next() (*provider.StreamChunk, error) {
-	if s.closed || s.pos >= len(s.chunks) {
+	if s.closed.Load() || s.pos >= len(s.chunks) {
 		return nil, io.EOF
 	}
 	chunk := s.chunks[s.pos]
@@ -449,4 +452,4 @@ func (s *prodiaTextStream) Next() (*provider.StreamChunk, error) {
 }
 
 func (s *prodiaTextStream) Err() error   { return nil }
-func (s *prodiaTextStream) Close() error { s.closed = true; return nil }
+func (s *prodiaTextStream) Close() error { s.closed.Store(true); return nil }

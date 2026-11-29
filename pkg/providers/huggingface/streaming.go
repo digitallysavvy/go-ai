@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -31,7 +32,11 @@ type hfStream struct {
 	pending         []*provider.StreamChunk
 	streamStartSent bool
 	finished        bool
-	err             error
+	// closed is set by Close, which may run on another goroutine while
+	// Next is consuming the stream (StreamTextResult.Close); finished is
+	// only touched by the goroutine calling Next.
+	closed atomic.Bool
+	err    error
 
 	responseID      string
 	finishReason    types.FinishReason
@@ -61,7 +66,7 @@ func (s *hfStream) RequestBody() interface{} { return s.requestBody }
 
 // Close implements provider.TextStream.
 func (s *hfStream) Close() error {
-	s.finished = true
+	s.closed.Store(true)
 	return s.reader.Close()
 }
 
@@ -86,7 +91,7 @@ func (s *hfStream) Next() (*provider.StreamChunk, error) {
 		return &provider.StreamChunk{Type: provider.ChunkTypeStreamStart, Warnings: s.warnings}, nil
 	}
 
-	if s.finished {
+	if s.finished || s.closed.Load() {
 		return nil, io.EOF
 	}
 

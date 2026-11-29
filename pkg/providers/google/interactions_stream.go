@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -70,6 +72,14 @@ type interactionsStream struct {
 	// cancelSent records the best-effort POST /interactions/{id}/cancel, so
 	// an abort seen in Next and the Close after it send one request.
 	cancelSent bool
+
+	// Close may run on another goroutine while Next is consuming the stream
+	// (StreamTextResult.Close). closed is set by Close and checked by Next;
+	// stateMu guards the fields Close reads or writes while Next may be
+	// running: err, completed and reader (written only by Next's goroutine,
+	// so Next reads them without the lock) and cancelSent (written by both).
+	closed  atomic.Bool
+	stateMu sync.Mutex
 
 	// includeRawChunks emits a ChunkTypeRaw chunk with the parsed SSE payload
 	// ahead of the chunks each event produces (TS includeRawChunks).
@@ -313,7 +323,7 @@ restart:
 	if s.pendingOpen {
 		s.pendingOpen = false
 		if err := s.openWithRetry(); err != nil {
-			s.err = err
+			s.setErr(err)
 			return nil, err
 		}
 	}
@@ -327,10 +337,16 @@ restart:
 		} else {
 			event, err = s.parser.Next()
 		}
+		if err != nil && s.closed.Load() {
+			// Close ran (possibly on another goroutine) and closed the
+			// reader: the stream ended; never reconnect after it.
+			s.setErr(io.EOF)
+			return nil, io.EOF
+		}
 		if err == io.EOF {
 			if s.resumable && !s.completed && s.interactionID != "" {
 				if err := s.reconnectAfterEOF(); err != nil {
-					s.err = err
+					s.setErr(err)
 					return nil, err
 				}
 				continue
@@ -344,7 +360,7 @@ restart:
 				}
 			}
 			if s.completed || !s.resumable || s.interactionID == "" {
-				s.err = io.EOF
+				s.setErr(io.EOF)
 				return nil, io.EOF
 			}
 		}
@@ -361,17 +377,17 @@ restart:
 				s.attempt++
 				if s.attempt < interactionsStreamMaxRetries {
 					if rerr := s.sleepBeforeRetry(); rerr != nil {
-						s.err = rerr
+						s.setErr(rerr)
 						return nil, rerr
 					}
 					if rerr := s.reopenWithRetry(); rerr != nil {
-						s.err = rerr
+						s.setErr(rerr)
 						return nil, rerr
 					}
 					continue
 				}
 			}
-			s.err = err
+			s.setErr(err)
 			return nil, err
 		}
 		// TS parseJsonEventStream drops [DONE] before the reconnect loop sees
@@ -489,18 +505,54 @@ func (s *interactionsStream) cancelCtx() context.Context {
 }
 
 func (s *interactionsStream) Close() error {
+	s.closed.Store(true)
 	// TS cancels the run on Google's side only when the stream ends through
 	// an abort (the caller's signal or the consumer's cancel) before the
 	// interaction completed: a stream that already failed on its own (retries
 	// exhausted, an HTTP error) leaves the run going so it can still be
 	// retrieved by id.
-	if s.resumable && !s.completed && s.interactionID != "" && (s.err == nil || s.ctx == nil || s.ctx.Err() != nil) {
+	s.stateMu.Lock()
+	cancel := s.resumable && !s.completed && s.interactionID != "" && (s.err == nil || s.ctx == nil || s.ctx.Err() != nil)
+	reader := s.reader
+	s.stateMu.Unlock()
+	if cancel {
 		s.cancelOnAbort()
 	}
-	if s.reader == nil {
+	if reader == nil {
 		return nil
 	}
-	return s.reader.Close()
+	return reader.Close()
+}
+
+// setErr records the stream error; Close reads it from another goroutine.
+func (s *interactionsStream) setErr(err error) {
+	s.stateMu.Lock()
+	s.err = err
+	s.stateMu.Unlock()
+}
+
+// setCompleted marks the interaction complete; Close reads it from another
+// goroutine.
+func (s *interactionsStream) setCompleted() {
+	s.stateMu.Lock()
+	s.completed = true
+	s.stateMu.Unlock()
+}
+
+// setReader installs the reader of a (re)opened GET stream. After Close it
+// closes the new body instead and reports io.EOF (the stream ended), so a
+// reconnect racing Close never leaves a body open.
+func (s *interactionsStream) setReader(reader io.ReadCloser) error {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if s.closed.Load() {
+		if reader != nil {
+			_ = reader.Close()
+		}
+		return io.EOF
+	}
+	s.reader = reader
+	return nil
 }
 
 func (s *interactionsStream) openGETStream() error {
@@ -525,7 +577,9 @@ func (s *interactionsStream) openGETStream() error {
 		}
 		return err
 	}
-	s.reader = resp.Body
+	if err := s.setReader(resp.Body); err != nil {
+		return err
+	}
 	s.parser = streaming.NewSSEParser(resp.Body)
 	return nil
 }
@@ -542,10 +596,13 @@ var interactionsStreamRetryDelay = 500 * time.Millisecond
 // cancelOnAbort fires the best-effort POST /interactions/{id}/cancel TS sends
 // when the caller aborts before the interaction completed.
 func (s *interactionsStream) cancelOnAbort() {
-	if s.cancelSent {
+	s.stateMu.Lock()
+	sent := s.cancelSent
+	s.cancelSent = true
+	s.stateMu.Unlock()
+	if sent {
 		return
 	}
-	s.cancelSent = true
 	_ = (&InteractionsLanguageModel{cfg: InteractionsConfig{Client: s.client}}).cancelInteraction(s.cancelCtx(), s.interactionID, s.headers)
 }
 
@@ -586,6 +643,9 @@ func (s *interactionsStream) reconnectAfterEOF() error {
 // (attempt++, give up at maxRetries, retryDelay*attempt between tries).
 func (s *interactionsStream) openWithRetry() error {
 	for {
+		if s.closed.Load() {
+			return io.EOF
+		}
 		if s.ctx.Err() != nil {
 			s.cancelOnAbort()
 			return s.ctx.Err()
@@ -594,6 +654,9 @@ func (s *interactionsStream) openWithRetry() error {
 		if err == nil {
 			s.receivedEvent = false
 			return nil
+		}
+		if s.closed.Load() {
+			return io.EOF
 		}
 		if s.ctx.Err() != nil {
 			s.cancelOnAbort()
@@ -614,7 +677,7 @@ func (s *interactionsStream) openWithRetry() error {
 func (s *interactionsStream) reopenWithRetry() error {
 	if s.reader != nil {
 		_ = s.reader.Close()
-		s.reader = nil
+		_ = s.setReader(nil)
 	}
 	return s.openWithRetry()
 }
@@ -842,7 +905,7 @@ func (s *interactionsStream) processEvent(event interactionsEvent) {
 			s.setFinishStatus(InteractionStatusInProgress)
 		}
 	case "interaction.completed":
-		s.completed = true
+		s.setCompleted()
 		s.hasCompletionEvent = true
 		if event.Interaction != nil {
 			if status, ok := interactionsEventStatus(s.currentEventData, true, event.Interaction.Status); ok {
@@ -878,7 +941,7 @@ func (s *interactionsStream) processEvent(event interactionsEvent) {
 		if jsonexact.Unmarshal([]byte(s.currentEventData), &data) != nil {
 			data = nil
 		}
-		s.completed = true
+		s.setCompleted()
 		s.buffer = append(s.buffer, &provider.StreamChunk{
 			Type:        provider.ChunkTypeError,
 			Text:        message,
@@ -1066,7 +1129,7 @@ func (s *interactionsStream) emitFile(data, uri, mediaType string) {
 		href, err := urlnorm.Href(uri)
 		if err != nil {
 			s.buffer = nil
-			s.err = err
+			s.setErr(err)
 			return
 		}
 		uri = href

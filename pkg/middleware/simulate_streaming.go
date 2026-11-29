@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -135,7 +136,9 @@ type simulatedStream struct {
 	result  *types.GenerateResult
 	chunks  []*provider.StreamChunk
 	current int
-	closed  bool
+	// closed is set by Close, which may run on another goroutine while
+	// Next is consuming the stream (StreamTextResult.Close).
+	closed atomic.Bool
 }
 
 // buildChunks creates the sequence of chunks that simulate streaming,
@@ -278,7 +281,7 @@ func (s *simulatedStream) buildChunks() {
 
 // Next returns the next chunk in the simulated stream
 func (s *simulatedStream) Next() (*provider.StreamChunk, error) {
-	if s.closed {
+	if s.closed.Load() {
 		return nil, io.EOF
 	}
 
@@ -299,7 +302,7 @@ func (s *simulatedStream) Next() (*provider.StreamChunk, error) {
 
 // Close closes the simulated stream
 func (s *simulatedStream) Close() error {
-	s.closed = true
+	s.closed.Store(true)
 	return nil
 }
 

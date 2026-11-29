@@ -7,6 +7,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"io"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -251,10 +252,13 @@ type replicateStream struct {
 	result   *types.GenerateResult
 	position int
 	done     bool
+	// closed is set by Close, which may run on another goroutine while
+	// Next is consuming the stream (StreamTextResult.Close).
+	closed atomic.Bool
 }
 
 func (s *replicateStream) Next() (*provider.StreamChunk, error) {
-	if s.done {
+	if s.done || s.closed.Load() {
 		// TextStream contract: io.EOF once complete or closed.
 		return nil, io.EOF
 	}
@@ -297,6 +301,6 @@ func (s *replicateStream) Err() error {
 }
 
 func (s *replicateStream) Close() error {
-	s.done = true
+	s.closed.Store(true)
 	return nil
 }

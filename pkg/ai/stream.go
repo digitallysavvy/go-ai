@@ -5356,10 +5356,14 @@ type prefixedTextStream struct {
 	prefix []provider.StreamChunk
 	index  int
 	base   provider.TextStream
+	// closed is set by Close, which may run on another goroutine while Next
+	// is consuming the stream (StreamTextResult.Close); index is only
+	// touched by the goroutine calling Next.
+	closed atomic.Bool
 }
 
 func (s *prefixedTextStream) Next() (*provider.StreamChunk, error) {
-	if s.index < len(s.prefix) {
+	if !s.closed.Load() && s.index < len(s.prefix) {
 		chunk := s.prefix[s.index]
 		s.index++
 		return &chunk, nil
@@ -5378,7 +5382,7 @@ func (s *prefixedTextStream) Err() error {
 }
 
 func (s *prefixedTextStream) Close() error {
-	s.index = len(s.prefix)
+	s.closed.Store(true)
 	if s.base == nil {
 		return nil
 	}
