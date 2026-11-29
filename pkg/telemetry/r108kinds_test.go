@@ -12,7 +12,7 @@ func TestR108kindsTelemetryWalkersAcceptEveryKind(t *testing.T) {
 		kvs := getProviderUsageAttributes(map[string]interface{}{"a": v, "b": map[string]interface{}{"c": v}}, "p")
 		out := make([]string, len(kvs))
 		for i, kv := range kvs {
-			out[i] = fmt.Sprint(kv.Key, "=", kv.Value.Emit())
+			out[i] = fmt.Sprint(kv.Key, "=", kv.Value.AsString())
 		}
 		return out
 	})
@@ -31,7 +31,7 @@ func TestR108kindsTelemetryWalkersAcceptEveryKind(t *testing.T) {
 		a.add("obj", map[string]interface{}{"a": v, "b": []interface{}{v, v}})
 		out := make([]string, len(a.attrs))
 		for i, kv := range a.attrs {
-			out[i] = fmt.Sprint(kv.Key, "=", kv.Value.Emit(), a.valid[i])
+			out[i] = fmt.Sprint(kv.Key, "=", kv.Value.AsString(), a.valid[i])
 		}
 		return out
 	})
