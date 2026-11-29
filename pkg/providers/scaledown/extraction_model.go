@@ -223,7 +223,7 @@ func (m *ExtractionModel) DoExtract(ctx context.Context, opts provider.Extractio
 		providerMetadata = map[string]interface{}{"scaledown": map[string]interface{}{"ocrText": *content.OcrText}}
 	}
 	var warnings []types.Warning
-	if opts.ReferenceDate != "" {
+	if opts.HasReferenceDate() {
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "referenceDate"})
 	}
 	if opts.MaxOutputTokens != nil {
@@ -234,12 +234,13 @@ func (m *ExtractionModel) DoExtract(ctx context.Context, opts provider.Extractio
 	}
 
 	info := &provider.ExtractionResponseInfo{
-		ModelID: m.modelID,
-		Headers: lowerHeaders(providerutils.ExtractHeaders(httpResp.Headers)),
-		Body:    rawBody,
+		ModelID:    m.modelID,
+		ModelIDSet: true,
+		Headers:    lowerHeaders(providerutils.ExtractHeaders(httpResp.Headers)),
+		Body:       rawBody,
 	}
 	if response.ID != nil {
-		info.ID = *response.ID
+		info.ID, info.IDSet = *response.ID, true
 	}
 	if response.Created != nil {
 		// new Date(created * 1000): milliseconds truncated; out of range is

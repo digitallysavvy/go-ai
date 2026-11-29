@@ -47,12 +47,14 @@ type ExtractOnStartEvent struct {
 	State  interface{}
 	Fields map[string]provider.ExtractionField
 	// ReferenceDate is the YYYY-MM-DD reference date, or "".
-	ReferenceDate   string
-	MaxOutputTokens *int
-	Reasoning       *types.ReasoningLevel
-	MaxRetries      int
-	Headers         map[string]string
-	ProviderOptions map[string]interface{}
+	ReferenceDate string
+	// ReferenceDateSet is ExtractOptions.ReferenceDateSet.
+	ReferenceDateSet bool
+	MaxOutputTokens  *int
+	Reasoning        *types.ReasoningLevel
+	MaxRetries       int
+	Headers          map[string]string
+	ProviderOptions  map[string]interface{}
 }
 
 // ExtractOnEndEvent is passed to ExtractOptions.OnEnd when the extract
@@ -104,8 +106,13 @@ type ExtractOptions struct {
 	FieldOrder []string
 
 	// ReferenceDate is a YYYY-MM-DD date that anchors relative dates and
-	// dates without a year.
+	// dates without a year. Empty means unset unless ReferenceDateSet.
 	ReferenceDate string
+
+	// ReferenceDateSet marks ReferenceDate as given even when it is "" (TS
+	// `referenceDate !== undefined`). A given "" is not a YYYY-MM-DD date, so
+	// the call fails input validation as in TS.
+	ReferenceDateSet bool
 
 	// MaxOutputTokens is the maximum number of output tokens for models that
 	// support it. Must be an integer >= 1.
@@ -160,7 +167,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 	// TS takes any JSON value as instructions: typed Go containers are read
 	// as their JSON form.
 	opts.Fields = extractionFieldsJSON(opts.Fields)
-	if err := validateExtractionInput(opts.State, opts.Fields, opts.FieldOrder, opts.ReferenceDate); err != nil {
+	if err := validateExtractionInput(opts.State, opts.Fields, opts.FieldOrder, opts.ReferenceDate, opts.ReferenceDateSet); err != nil {
 		return nil, err
 	}
 
@@ -204,6 +211,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		Headers:         opts.Headers,
 		ProviderOptions: opts.ProviderOptions,
 	}
+	startEvent.ReferenceDateSet = opts.ReferenceDateSet
 
 	// Mirrors TS' restricted telemetry dispatcher: start and end go to
 	// experimental_onExtractStart/End, the nested call to
@@ -227,6 +235,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		Headers:         opts.Headers,
 		ProviderOptions: opts.ProviderOptions,
 	}
+	telemetryStart.ReferenceDateSet = opts.ReferenceDateSet
 	// TS notify([onStart, telemetry.onStart]): the user callback first.
 	if opts.OnStart != nil {
 		safeInvoke(func() { opts.OnStart(startEvent) })
@@ -256,6 +265,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		Fields:        telemetryFields,
 		ReferenceDate: opts.ReferenceDate,
 	}
+	modelCallStart.ReferenceDateSet = opts.ReferenceDateSet
 	telemetry.FireOnExtractionModelCallStart(ctx, modelCallStart)
 
 	headers := version.WithUserAgentSuffix(opts.Headers, version.UserAgent())
@@ -267,14 +277,15 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 			return err
 		}
 		res, callErr := model.DoExtract(callCtx, provider.ExtractionCallOptions{
-			State:           preparedState,
-			Fields:          opts.Fields,
-			FieldOrder:      opts.FieldOrder,
-			ReferenceDate:   opts.ReferenceDate,
-			MaxOutputTokens: opts.MaxOutputTokens,
-			Reasoning:       opts.Reasoning,
-			Headers:         headers,
-			ProviderOptions: opts.ProviderOptions,
+			State:            preparedState,
+			Fields:           opts.Fields,
+			FieldOrder:       opts.FieldOrder,
+			ReferenceDate:    opts.ReferenceDate,
+			ReferenceDateSet: opts.ReferenceDateSet,
+			MaxOutputTokens:  opts.MaxOutputTokens,
+			Reasoning:        opts.Reasoning,
+			Headers:          headers,
+			ProviderOptions:  opts.ProviderOptions,
 		})
 		if callErr != nil {
 			return callErr
@@ -316,9 +327,13 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		modelUsage.OutputTokens = result.Usage.OutputTokens
 	}
 	var modelResponseID, modelResponseModelID string
+	var modelResponseIDSet, modelResponseModelIDSet bool
 	if result.Response != nil {
 		modelResponseID = result.Response.ID
 		modelResponseModelID = result.Response.ModelID
+		// TS reads event.response?.id / ?.modelId: a reported "" is a value.
+		modelResponseIDSet = result.Response.HasID()
+		modelResponseModelIDSet = result.Response.HasModelID()
 	}
 	telemetry.FireOnExtractionModelCallEnd(ctx, telemetry.ExtractionModelCallEndEvent{
 		ExtractionModelCallStartEvent: modelCallStart,
@@ -328,6 +343,8 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 		ProviderMetadata:              result.ProviderMetadata,
 		ResponseID:                    modelResponseID,
 		ResponseModelID:               modelResponseModelID,
+		ResponseIDSet:                 modelResponseIDSet,
+		ResponseModelIDSet:            modelResponseModelIDSet,
 		Response:                      nilIfNilPtr(result.Response),
 	})
 

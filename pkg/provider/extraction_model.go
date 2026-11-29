@@ -189,7 +189,20 @@ type ExtractionResponseInfo struct {
 	ModelID   string
 	Headers   map[string]string
 	Body      interface{}
+
+	// IDSet and ModelIDSet mark ID and ModelID as reported even when they are
+	// "" (TS `response.id` / `response.modelId` defined). A non-empty value
+	// counts as reported without its flag.
+	IDSet      bool
+	ModelIDSet bool
 }
+
+// HasID reports whether the response carries an ID (TS `response.id` defined).
+func (r ExtractionResponseInfo) HasID() bool { return r.ID != "" || r.IDSet }
+
+// HasModelID reports whether the response carries a model ID (TS
+// `response.modelId` defined).
+func (r ExtractionResponseInfo) HasModelID() bool { return r.ModelID != "" || r.ModelIDSet }
 
 // ExtractionCallOptions are passed to ExtractionModel.DoExtract. Mirrors
 // Experimental_ExtractionModelV4CallOptions.

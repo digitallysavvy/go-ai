@@ -70,7 +70,7 @@ func (m *ExtractionModel) DoExtract(ctx context.Context, opts provider.Extractio
 			"fields":     encodeGatewayExtractionFields(opts),
 		},
 	}
-	if opts.ReferenceDate != "" {
+	if opts.HasReferenceDate() {
 		body.Vals["referenceDate"] = opts.ReferenceDate
 	}
 	if opts.MaxOutputTokens != nil {
@@ -115,9 +115,10 @@ func (m *ExtractionModel) DoExtract(ctx context.Context, opts provider.Extractio
 		Warnings:         response.toWarnings(),
 		ProviderMetadata: copyGatewayProviderMetadata(response.ProviderMetadata),
 		Response: &provider.ExtractionResponseInfo{
-			ModelID: modelID,
-			Headers: providerutils.ExtractHeaders(httpResp.Headers),
-			Body:    rawJSONBody(httpResp.Body),
+			ModelID:    modelID,
+			ModelIDSet: true,
+			Headers:    providerutils.ExtractHeaders(httpResp.Headers),
+			Body:       rawJSONBody(httpResp.Body),
 		},
 	}
 	if response.Usage != nil {

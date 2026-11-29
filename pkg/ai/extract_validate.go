@@ -166,14 +166,16 @@ func isExtractionProbability(value *float64) bool {
 // validateExtractionInput mirrors TS validateExtractionInput. Go keeps the
 // structural state checks its types do not guarantee (see
 // validateDecisionInput).
-func validateExtractionInput(state interface{}, fields map[string]provider.ExtractionField, order []string, referenceDate string) error {
+func validateExtractionInput(state interface{}, fields map[string]provider.ExtractionField, order []string, referenceDate string, referenceDateSet bool) error {
 	if !isSerializableDecisionJSON(decisionStateJSON(state)) {
 		return invalidDecisionInput("state", state, invalidDecisionStateJSONMessage)
 	}
 	if err := validateDecisionState(state); err != nil {
 		return err
 	}
-	if referenceDate != "" && !isExtractionDate(referenceDate) {
+	// TS `referenceDate !== undefined && !isDate(referenceDate)`: a given ""
+	// is not a date and fails.
+	if (referenceDate != "" || referenceDateSet) && !isExtractionDate(referenceDate) {
 		return invalidDecisionInput("referenceDate", referenceDate, "must be a YYYY-MM-DD calendar date")
 	}
 	if len(fields) == 0 {
