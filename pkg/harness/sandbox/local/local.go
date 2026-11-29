@@ -417,6 +417,9 @@ func (s *Session) Run(ctx context.Context, opts providerutils.SandboxProcessOpti
 			return providerutils.SandboxRunResult{}, err
 		}
 	}
+	// Run ignores Stdin (SandboxProcessOptions): a kept-open stdin would
+	// leave a command that reads it waiting forever.
+	opts.Stdin = false
 	proc, err := s.Spawn(ctx, opts)
 	if err != nil {
 		return providerutils.SandboxRunResult{}, err
