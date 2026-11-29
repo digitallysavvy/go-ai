@@ -4567,7 +4567,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 				stepFiles = append([]types.GeneratedFileContent(nil), r.files[stepFilesStart:]...)
 			}
 			r.mu.Unlock()
-			telemetry.FireOnStepEnd(telemetryStepCtx, telemetry.TelemetryStepEndEvent{
+			stepEndEvent := telemetry.TelemetryStepEndEvent{
 				CallID:         r.cbCallID,
 				OperationType:  "ai.streamText",
 				StepNumber:     stepIndex,
@@ -4590,7 +4590,10 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 				Settings:          r.telemetrySettings,
 				RuntimeContext:    telemetryRuntimeContextWithSensitivity(r.telemetrySettings, r.cbRuntimeCtx, r.cbSensitiveRuntimeCtx),
 				ToolsContext:      telemetryToolsContext(r.telemetrySettings, r.cbToolsCtx),
-			})
+			}
+			// TS: the step-end event is the StepResult.
+			stepEndEvent.SetStepResult(stepResult)
+			telemetry.FireOnStepEnd(telemetryStepCtx, stepEndEvent)
 		}
 
 		// The step produced its result: it is no longer open for OnStepError.
@@ -5130,6 +5133,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 	}
 	finishEvent.SetAggregatesFromSteps(stepsForEvent, responseMessagesWithInitial(r.initialResponseMessages, stepsForEvent))
 	Notify(ctx, finishEvent, r.cbOnEndEvent)
+	endTelemetry.SetEndFromSteps(stepsForEvent, finishEvent.ResponseMessages, string(r.stoppedBy))
 	r.fireRootEnd(r.telemetryCtx, endTelemetry)
 }
 
@@ -6236,6 +6240,7 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 	}
 	finishEvent.SetAggregatesFromSteps(finishEvent.Steps, responseMessagesWithInitial(r.initialResponseMessages, finishEvent.Steps))
 	Notify(ctx, finishEvent, r.cbOnEndEvent)
+	endTelemetry.SetEndFromSteps(finishEvent.Steps, finishEvent.ResponseMessages, string(r.stoppedBy))
 	r.fireRootEnd(r.telemetryCtx, endTelemetry)
 
 	return r.text, nil

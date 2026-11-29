@@ -24,7 +24,7 @@ const redactedToolValue = "[redacted]"
 // inputs or outputs, or user context:
 //   - Tools / StepTools: each provider tool's ProviderArgs
 //     (redactProviderToolArgs);
-//   - Request / Response: the Body (redactBody);
+//   - Request / Response / FinalResponse: the Body (redactBody);
 //   - Steps / FinalStep: the same, per step.
 //
 // TS also visits error / cause / errors / lastError: for the
@@ -92,7 +92,7 @@ func redactStructValue(s reflect.Value) (reflect.Value, bool) {
 		switch sf.Name {
 		case "Tools", "StepTools":
 			out, ok = redactToolsValue(f)
-		case "Request", "Response":
+		case "Request", "Response", "FinalResponse":
 			out, ok = redactMetadataValue(f)
 		case "Steps":
 			out, ok = redactStepsValue(f)

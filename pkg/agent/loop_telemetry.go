@@ -79,6 +79,10 @@ type loopTelemetry struct {
 	// set SensitiveRuntimeContext: the end events then omit the runtime
 	// context, as every GenerateText event does for the option.
 	sensitiveRuntimeContext bool
+	// initialResponseMessages are the response messages of the approval
+	// resume that ran before the first step (TS initialResponseMessages),
+	// which the end event's responseMessages start with.
+	initialResponseMessages []types.Message
 }
 
 // loopRoot is a root span the legacy loop opened: the settings it was
@@ -438,19 +442,19 @@ func (a *ToolLoopAgent) endLoopTelemetry(ctx context.Context, lt *loopTelemetry,
 	if lt.rootCtx != nil {
 		rootCtx = lt.rootCtx
 	}
-	a.endLoopRoot(rootCtx, loopRoot{settings: lt.rootSettings, callID: lt.callID}, result, err, lt.sensitiveRuntimeContext)
+	a.endLoopRoot(rootCtx, loopRoot{settings: lt.rootSettings, callID: lt.callID}, result, err, lt.sensitiveRuntimeContext, lt.initialResponseMessages)
 	for i := len(lt.otherRoots) - 1; i >= 0; i-- {
 		r := lt.otherRoots[i]
 		if r.ctx == nil {
 			r.ctx = ctx
 		}
-		a.endLoopRoot(r.ctx, r, result, err, lt.sensitiveRuntimeContext)
+		a.endLoopRoot(r.ctx, r, result, err, lt.sensitiveRuntimeContext, lt.initialResponseMessages)
 	}
 }
 
 // endLoopRoot ends one root span the loop opened with its own settings and
 // call id.
-func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *AgentResult, err error, sensitiveRuntimeContext bool) {
+func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *AgentResult, err error, sensitiveRuntimeContext bool, initialResponseMessages []types.Message) {
 	if err != nil {
 		// The loop runs as generateText does in TS, which has no abort
 		// telemetry: an abort or timeout is reported through onError.
@@ -490,7 +494,7 @@ func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *
 		}
 		runtimeContext, toolsContext = last.RuntimeContext, last.ToolsContext
 	}
-	telemetry.FireOnEnd(ctx, telemetry.TelemetryFinishEvent{
+	endEvent := telemetry.TelemetryFinishEvent{
 		CallID:         root.callID,
 		OperationType:  "ai.generateText",
 		FinishReason:   string(result.FinishReason),
@@ -513,7 +517,12 @@ func (a *ToolLoopAgent) endLoopRoot(ctx context.Context, root loopRoot, result *
 		Settings:         root.settings,
 		RuntimeContext:   telemetryRuntimeContextFor(root.settings, runtimeContext, sensitiveRuntimeContext),
 		ToolsContext:     telemetryToolsContextFor(root.settings, toolsContext),
-	})
+	}
+	// TS onEndEvent: the final step's number, raw finish reason, reasoning
+	// text, request and response, the static / dynamic splits of every
+	// step, stoppedBy, responseMessages, steps and finalStep.
+	endEvent.SetEndFromSteps(result.Steps, append(append([]types.Message(nil), initialResponseMessages...), responseMessagesOf(result.Steps)...), string(result.StoppedBy))
+	telemetry.FireOnEnd(ctx, endEvent)
 }
 
 // loopReasoningFiles returns the reasoning file parts of a step's content
@@ -648,7 +657,7 @@ func (s *loopStepTelemetry) finish(step *types.StepResult, rc interface{}, tc ma
 	if s.hasToolResults {
 		toolResults = s.toolResults
 	}
-	telemetry.FireOnStepEnd(s.stepCtx, telemetry.TelemetryStepEndEvent{
+	stepEndEvent := telemetry.TelemetryStepEndEvent{
 		CallID:           s.lt.callID,
 		OperationType:    "ai.generateText",
 		StepNumber:       step.StepNumber,
@@ -671,7 +680,10 @@ func (s *loopStepTelemetry) finish(step *types.StepResult, rc interface{}, tc ma
 		Settings:       s.lt.settings,
 		RuntimeContext: telemetryRuntimeContextFor(s.lt.settings, rc, s.sensitiveRuntimeContext),
 		ToolsContext:   telemetryToolsContextFor(s.lt.settings, tc),
-	})
+	}
+	// TS: the step-end event is the StepResult.
+	stepEndEvent.SetStepResult(*step)
+	telemetry.FireOnStepEnd(s.stepCtx, stepEndEvent)
 }
 
 func (s *loopStepTelemetry) modelCallStart(c PrepareCallConfig, model interface {

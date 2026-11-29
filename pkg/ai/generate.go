@@ -2188,7 +2188,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 					stepTelReasoning = append(stepTelReasoning, v)
 				}
 			}
-			telemetry.FireOnStepEnd(stepCtx, telemetry.TelemetryStepEndEvent{
+			stepEndEvent := telemetry.TelemetryStepEndEvent{
 				CallID:           callID,
 				OperationType:    "ai.generateText",
 				StepNumber:       stepIndex,
@@ -2210,7 +2210,10 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				Settings:          telemetrySettings,
 				RuntimeContext:    telemetryRuntimeContextWithSensitivity(telemetrySettings, runtimeContext, opts.SensitiveRuntimeContext),
 				ToolsContext:      telemetryToolsContext(telemetrySettings, toolsContext),
-			})
+			}
+			// TS: the step-end event is the StepResult.
+			stepEndEvent.SetStepResult(stepResult)
+			telemetry.FireOnStepEnd(stepCtx, stepEndEvent)
 		}
 
 		// An interrupted step (provider stream ended without a completion
@@ -2485,6 +2488,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	}
 	finishEvent.SetAggregatesFromSteps(result.Steps, result.ResponseMessages)
 	Notify(ctx, finishEvent, onEndEvent)
+	endTelemetry.SetEndFromSteps(result.Steps, result.ResponseMessages, string(result.StoppedBy))
 	telemetry.FireOnEnd(ctx, endTelemetry)
 
 	if outputParseErr != nil {
