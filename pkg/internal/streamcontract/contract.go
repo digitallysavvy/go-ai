@@ -71,11 +71,11 @@ func Rounds() int {
 
 // Case names, as they appear in test output and in KnownDefect.
 const (
-	CaseCloseTwice            = "CloseTwice"
-	CaseNextAfterClose        = "NextAfterCloseErrors"
-	CaseCloseInsideLoop       = "CloseInsideLoop"
-	CaseCloseReleasesNext     = "CloseReleasesBlockedNext"
-	CaseConcurrent = "ConcurrentCloseAndNext"
+	CaseCloseTwice        = "CloseTwice"
+	CaseNextAfterClose    = "NextAfterCloseErrors"
+	CaseCloseInsideLoop   = "CloseInsideLoop"
+	CaseCloseReleasesNext = "CloseReleasesBlockedNext"
+	CaseConcurrent        = "ConcurrentCloseAndNext"
 )
 
 // Option adjusts Run.
