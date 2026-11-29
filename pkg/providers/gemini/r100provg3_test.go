@@ -1,9 +1,11 @@
 package gemini
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // TS parses providerOptions with z.object, which drops undeclared keys from
@@ -61,5 +63,37 @@ func TestR100provg3JSOffsetStringExponent(t *testing.T) {
 		if got, _ := JSOffsetString(in); got != want {
 			t.Errorf("String(%v) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+const r100provg3EmptyFinish = `{"candidates":[{"content":{"parts":[{"text":"x"}],"role":"model"},"finishReason":""}],"promptFeedback":{"blockReason":"SAFETY"}}`
+
+// TS `candidate.finishReason != null`: a present "" is a value, so the prompt
+// is not blocked and the raw reason is "".
+func TestR100provg3EmptyFinishReasonIsPresent(t *testing.T) {
+	var resp Response
+	if err := json.Unmarshal([]byte(r100provg3EmptyFinish), &resp); err != nil {
+		t.Fatal(err)
+	}
+	res := makeTestModel("gemini-2.0-flash").convertResponse(resp, nil)
+	if res.FinishReason != types.FinishReasonOther || res.RawFinishReason != "" {
+		t.Errorf("generate: %v %q", res.FinishReason, res.RawFinishReason)
+	}
+	// A stream chunk with a present "" finishReason finishes as "other"; without
+	// presence tracking the stream would end as interrupted.
+	s := newTestStream(sseStream(`{"candidates":[{"content":{"parts":[{"text":"x"}],"role":"model"},"finishReason":""}]}`))
+	defer s.Close() //nolint:errcheck
+	var finish *provider.StreamChunk
+	for {
+		c, err := s.Next()
+		if err != nil {
+			break
+		}
+		if c.Type == provider.ChunkTypeFinish {
+			finish = c
+		}
+	}
+	if finish == nil || finish.FinishReason != types.FinishReasonOther {
+		t.Errorf("stream finish = %+v", finish)
 	}
 }

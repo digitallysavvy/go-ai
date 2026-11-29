@@ -677,7 +677,8 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 	if !isConfirmedPromptBlockReason(confirmedPromptBlockReason) {
 		confirmedPromptBlockReason = ""
 	}
-	isPromptBlocked := candidate.FinishReason == "" && confirmedPromptBlockReason != ""
+	_, hasFinishReason := candidate.finishReason()
+	isPromptBlocked := !hasFinishReason && confirmedPromptBlockReason != ""
 
 	for _, src := range extractSources(candidate.GroundingMetadata, m.generateID) {
 		result.Content = append(result.Content, src)
@@ -718,7 +719,7 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 		}
 	}
 	// Mirrors TS's rawFinishReason = candidate?.finishReason ?? confirmedPromptBlockReason.
-	if candidate.FinishReason != "" {
+	if hasFinishReason {
 		result.RawFinishReason = candidate.FinishReason
 	} else {
 		result.RawFinishReason = confirmedPromptBlockReason
