@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -617,6 +618,9 @@ type perplexityAgentStream struct {
 	started bool
 	done    bool
 	err     error
+	// closed is set by Close, which may run on another goroutine while Next
+	// is consuming the stream; everything else is touched only by Next.
+	closed atomic.Bool
 
 	pending []*provider.StreamChunk
 
@@ -664,6 +668,9 @@ func newPerplexityAgentStream(reader io.ReadCloser, warnings []types.Warning, in
 }
 
 func (s *perplexityAgentStream) Next() (*provider.StreamChunk, error) {
+	if s.closed.Load() {
+		return nil, io.EOF
+	}
 	for {
 		if len(s.pending) > 0 {
 			chunk := s.pending[0]
@@ -705,6 +712,7 @@ func (s *perplexityAgentStream) Err() error {
 }
 
 func (s *perplexityAgentStream) Close() error {
+	s.closed.Store(true)
 	return s.reader.Close()
 }
 
