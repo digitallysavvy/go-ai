@@ -15,6 +15,7 @@ import (
 // Methods without a schema here pass unchanged.
 func validateMCPResultShape(method string, raw json.RawMessage) error {
 	var check func(obj map[string]json.RawMessage) error
+	base := checkResultBase
 	switch method {
 	case "initialize":
 		check = checkInitializeResult
@@ -81,6 +82,12 @@ func validateMCPResultShape(method string, raw json.RawMessage) error {
 		}
 	case "completion/complete":
 		check = checkCompleteResult
+	case "events/list", "events/subscribe", "events/unsubscribe":
+		// ListEventsResultSchema, SubscribeEventResultSchema and ResultSchema
+		// extend ResultSchema directly (not PaginatedResultSchema:
+		// events/list nextCursor is nullish, checked by the typed decode).
+		check = func(map[string]json.RawMessage) error { return nil }
+		base = checkResultMeta
 	case "tools/call":
 		// CallToolResultSchema extends ResultSchema: _meta must be an object
 		// and resultType a string. The content union is checked by
@@ -93,7 +100,7 @@ func validateMCPResultShape(method string, raw json.RawMessage) error {
 	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
 		return &MCPClientError{Message: "Failed to parse server response", Cause: fmt.Errorf("%s result must be an object", method)}
 	}
-	if err := checkResultBase(obj); err != nil {
+	if err := base(obj); err != nil {
 		return &MCPClientError{Message: "Failed to parse server response", Cause: fmt.Errorf("invalid %s result: %w", method, err)}
 	}
 	if err := check(obj); err != nil {
@@ -139,6 +146,14 @@ func optionalBools(obj map[string]json.RawMessage, keys ...string) error {
 
 func optionalObjects(obj map[string]json.RawMessage, keys ...string) error {
 	return optionalOf(obj, "an object", isJSONObject, keys...)
+}
+
+// checkResultMeta mirrors ResultSchema alone (_meta object, resultType string).
+func checkResultMeta(obj map[string]json.RawMessage) error {
+	if err := optionalObjects(obj, "_meta"); err != nil {
+		return err
+	}
+	return optionalStrings(obj, "resultType")
 }
 
 // checkResultBase mirrors ResultSchema (_meta object, resultType string) and
@@ -388,8 +403,10 @@ func checkCompleteResult(obj map[string]json.RawMessage) error {
 		return fmt.Errorf("completion.%w", err)
 	}
 	if total, ok := completion["total"]; ok {
+		// z.optional(z.number().int()): null fails, and zod's int() is a
+		// safe integer (at most 2^53-1 in magnitude).
 		var f float64
-		if json.Unmarshal(total, &f) != nil || f != float64(int64(f)) {
+		if !isJSONNumber(total) || json.Unmarshal(total, &f) != nil || f != math.Trunc(f) || math.Abs(f) > 1<<53-1 {
 			return fmt.Errorf("completion.total must be an integer")
 		}
 	}

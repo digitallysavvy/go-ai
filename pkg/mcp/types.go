@@ -209,6 +209,10 @@ type MCPResource struct {
 
 	// Extra holds keys the schema does not name (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // MCPPrompt represents a prompt template exposed via MCP
@@ -222,6 +226,10 @@ type MCPPrompt struct {
 
 	// Extra holds keys the schema does not name (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // MCPPromptArgument represents an argument to a prompt template
@@ -233,6 +241,9 @@ type MCPPromptArgument struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // InitializeParams represents parameters for the initialize request
@@ -256,6 +267,10 @@ type InitializeResult struct {
 	// Extra holds keys the schema does not name (TS InitializeResultSchema is
 	// a loose object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 type initializeResultAlias InitializeResult
@@ -269,6 +284,7 @@ func (r *InitializeResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = InitializeResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -287,6 +303,9 @@ type ClientCapabilities struct {
 
 	// Extra holds keys the schema does not name (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ServerCapabilities represents capabilities of the MCP server
@@ -311,6 +330,9 @@ type ServerCapabilities struct {
 
 	// Extra holds keys the schema does not name (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // EventsCapability represents the experimental events capability.
@@ -320,6 +342,9 @@ type EventsCapability struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // CompletionsCapability represents the completions capability.
@@ -336,6 +361,9 @@ type RootsCapability struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // SamplingCapability represents the sampling capability
@@ -359,6 +387,9 @@ type PromptsCapability struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ResourcesCapability represents the resources capability
@@ -369,6 +400,9 @@ type ResourcesCapability struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ToolsCapability represents the tools capability
@@ -378,6 +412,9 @@ type ToolsCapability struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ClientInfo represents information about the MCP client
@@ -388,6 +425,9 @@ type ClientInfo struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ServerInfo represents information about the MCP server
@@ -399,6 +439,9 @@ type ServerInfo struct {
 	// extraJSON holds the JSON of keys the schema does not name (TS
 	// looseObject passthrough); read it with Extra(). A string keeps the type comparable.
 	extraJSON string
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ListToolsParams represents parameters for listing tools
@@ -417,6 +460,10 @@ type ListToolsResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // CallToolParams represents parameters for calling a tool
@@ -907,6 +954,10 @@ type ListResourcesResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ReadResourceParams represents parameters for reading a resource
@@ -924,6 +975,10 @@ type ReadResourceResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ResourceContent represents content of a resource
@@ -937,6 +992,10 @@ type ResourceContent struct {
 	Meta     map[string]interface{} `json:"_meta,omitempty"`
 	// Extra holds keys the schema does not name (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 
 	// textPresent / blobPresent record that the wire object carried the
 	// field as a string, so an empty "text" still wins over a blob the way
@@ -961,6 +1020,7 @@ func (r *ResourceContent) UnmarshalJSON(data []byte) error {
 	}
 	*r = ResourceContent(alias)
 	r.Extra = mergeExtra(decodeLooseExtra(data, alias), moved)
+	r.wirePresent = presentEmpty(data, alias)
 	r.textPresent = isJSONString(raw["text"])
 	r.blobPresent = isJSONString(raw["blob"])
 	return nil
@@ -976,7 +1036,9 @@ func (r ResourceContent) MarshalJSON() ([]byte, error) {
 		Text     *string                `json:"text,omitempty"`
 		Blob     *string                `json:"blob,omitempty"`
 		Meta     map[string]interface{} `json:"_meta,omitempty"`
-	}{URI: r.URI, Name: r.Name, Title: r.Title, MimeType: r.MimeType, Meta: r.Meta}
+
+		wirePresent string
+	}{URI: r.URI, Name: r.Name, Title: r.Title, MimeType: r.MimeType, Meta: r.Meta, wirePresent: r.wirePresent}
 	if r.Text != "" || r.textPresent {
 		out.Text = &r.Text
 	}
@@ -999,6 +1061,10 @@ type MCPResourceTemplate struct {
 
 	// Extra holds keys the schema does not name (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ListResourceTemplatesResult represents the result of listing resource
@@ -1015,6 +1081,10 @@ type ListResourceTemplatesResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // ListPromptsParams represents parameters for listing prompts
@@ -1033,6 +1103,10 @@ type ListPromptsResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // GetPromptParams represents parameters for getting a prompt
@@ -1064,6 +1138,10 @@ type GetPromptResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 // PromptMessage represents a message in a prompt
@@ -1109,6 +1187,10 @@ type PromptContent struct {
 	// Extra holds keys the schema does not name, such as annotations and _meta
 	// (TS looseObject passthrough).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 type promptContentAlias PromptContent
@@ -1123,6 +1205,7 @@ func (p *PromptContent) UnmarshalJSON(data []byte) error {
 	}
 	*p = PromptContent(alias)
 	p.Extra = mergeExtra(decodeLooseExtra(data, alias), moved)
+	p.wirePresent = presentEmpty(data, alias)
 	return nil
 }
 
@@ -1168,6 +1251,10 @@ type DiscoverResult struct {
 	// Extra holds keys the schema does not name (TS DiscoverResultSchema is a
 	// loose object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 type discoverResultAlias DiscoverResult
@@ -1181,6 +1268,7 @@ func (r *DiscoverResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = DiscoverResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1216,6 +1304,9 @@ func DiscoverResultServerInfo(result DiscoverResult) (ServerInfo, bool) {
 		case "title":
 			if title, ok := v.(string); ok {
 				info.Title = title
+				if title == "" {
+					info.wirePresent = "title"
+				}
 				continue
 			}
 			extra[k] = v
@@ -1224,7 +1315,7 @@ func DiscoverResultServerInfo(result DiscoverResult) (ServerInfo, bool) {
 		}
 	}
 	if len(extra) > 0 {
-		if encoded, err := jsonstr.Marshal(extra); err == nil {
+		if encoded, err := marshalKeepingInfinity(extra); err == nil {
 			info.extraJSON = string(encoded)
 		}
 	}
@@ -1289,6 +1380,10 @@ type CompleteResultCompletion struct {
 
 	// Extra holds keys the schema does not name (TS z.object().loose()).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 type completeResultCompletionAlias CompleteResultCompletion
@@ -1311,14 +1406,18 @@ func (c *CompleteResultCompletion) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*c = CompleteResultCompletion{Values: a.Values, HasMore: a.HasMore, Extra: decodeLooseExtra(data, completeResultCompletionAlias{})}
-	if t := bytes.TrimSpace(a.Total); len(t) > 0 && !bytes.Equal(t, []byte("null")) {
+	// z.optional(z.number().int()): null fails (ParseFloat rejects it), and
+	// zod's int() is a safe integer (at most 2^53-1 in magnitude). Total is an
+	// *int: a value beyond a 32-bit int fails there instead of wrapping.
+	if t := bytes.TrimSpace(a.Total); len(t) > 0 {
 		f, err := strconv.ParseFloat(string(t), 64)
-		if err != nil || f != math.Trunc(f) || math.Abs(f) > 1<<53 {
+		if err != nil || f != math.Trunc(f) || math.Abs(f) > 1<<53-1 || float64(int(f)) != f {
 			return fmt.Errorf("completion.total must be an integer")
 		}
 		n := int(f)
 		c.Total = &n
 	}
+	c.wirePresent = presentEmpty(data, *c)
 	return nil
 }
 
@@ -1331,6 +1430,10 @@ type CompleteResult struct {
 	// Extra holds keys the schema does not name (TS ResultSchema is a loose
 	// object).
 	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty); json.Marshal writes them back.
+	wirePresent string
 }
 
 type listToolsResultAlias ListToolsResult
@@ -1344,6 +1447,7 @@ func (r *ListToolsResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = ListToolsResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1363,6 +1467,7 @@ func (r *ListResourcesResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = ListResourcesResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1382,6 +1487,7 @@ func (r *ReadResourceResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = ReadResourceResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1401,6 +1507,7 @@ func (r *ListResourceTemplatesResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = ListResourceTemplatesResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1420,6 +1527,7 @@ func (r *ListPromptsResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = ListPromptsResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1439,6 +1547,7 @@ func (r *GetPromptResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = GetPromptResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -1458,6 +1567,7 @@ func (r *CompleteResult) UnmarshalJSON(data []byte) error {
 	}
 	*r = CompleteResult(a)
 	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
 }
 

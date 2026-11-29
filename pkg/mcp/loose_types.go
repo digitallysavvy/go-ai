@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"math"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // decodeTolerant decodes the JSON object data into dst (a pointer to a struct)
@@ -46,6 +44,11 @@ func decodeTolerant(data []byte, dst interface{}) (map[string]interface{}, error
 		}
 		v, ok := raw[name]
 		if !ok {
+			continue
+		}
+		if f.Type.Kind() == reflect.String && isJSONString(v) {
+			// A JSON string always fits a string field: skip the second
+			// decode of what can be a multi-megabyte base64 blob.
 			continue
 		}
 		if bytes.Equal(bytes.TrimSpace(v), []byte("null")) ||
@@ -89,45 +92,7 @@ func mergeExtra(extra, more map[string]interface{}) map[string]interface{} {
 // a declared field when the declared field wrote nothing (a member
 // decodeTolerant moved out of its typed field).
 func marshalLooseKeep(base interface{}, extra map[string]interface{}) ([]byte, error) {
-	out, err := marshalLoose(base, extra)
-	if err != nil || len(extra) == 0 {
-		return out, err
-	}
-	names := jsonFieldNames(reflect.TypeOf(base))
-	var present map[string]json.RawMessage
-	if json.Unmarshal(out, &present) != nil {
-		return out, nil
-	}
-	var keys []string
-	for k := range extra {
-		if _, ok := present[k]; !ok && names[k] {
-			keys = append(keys, k)
-		}
-	}
-	if len(keys) == 0 {
-		return out, nil
-	}
-	sort.Strings(keys)
-	var buf bytes.Buffer
-	body := bytes.TrimSuffix(out, []byte("}"))
-	buf.Write(body)
-	needComma := len(bytes.TrimSpace(body)) > 1
-	for _, k := range keys {
-		kb, _ := jsonstr.Marshal(k) //nolint:errcheck // strings always encode
-		vb, err := jsonstr.Marshal(extra[k])
-		if err != nil {
-			return nil, err
-		}
-		if needComma {
-			buf.WriteByte(',')
-		}
-		needComma = true
-		buf.Write(kb)
-		buf.WriteByte(':')
-		buf.Write(vb)
-	}
-	buf.WriteByte('}')
-	return buf.Bytes(), nil
+	return marshalLooseWith(base, extra, true)
 }
 
 type looseMCPResourceAlias MCPResource
@@ -174,6 +139,7 @@ func (v *MCPResource) UnmarshalJSON(data []byte) error {
 		}
 	}
 	v.Extra = mergeExtra(decodeLooseExtra(data, a), moved)
+	v.wirePresent = presentEmpty(data, *v)
 	return nil
 }
 
@@ -193,6 +159,7 @@ func (v *MCPResourceTemplate) UnmarshalJSON(data []byte) error {
 	}
 	*v = MCPResourceTemplate(a)
 	v.Extra = mergeExtra(decodeLooseExtra(data, a), moved)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -212,6 +179,7 @@ func (v *MCPPrompt) UnmarshalJSON(data []byte) error {
 	}
 	*v = MCPPrompt(a)
 	v.Extra = mergeExtra(decodeLooseExtra(data, a), moved)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -230,6 +198,7 @@ func (v *MCPPromptArgument) UnmarshalJSON(data []byte) error {
 	}
 	*v = MCPPromptArgument(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -248,6 +217,7 @@ func (v *ServerInfo) UnmarshalJSON(data []byte) error {
 	}
 	*v = ServerInfo(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -266,6 +236,7 @@ func (v *ClientInfo) UnmarshalJSON(data []byte) error {
 	}
 	*v = ClientInfo(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -284,6 +255,7 @@ func (v *ServerCapabilities) UnmarshalJSON(data []byte) error {
 	}
 	*v = ServerCapabilities(a)
 	v.Extra = decodeLooseExtra(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -302,6 +274,7 @@ func (v *ClientCapabilities) UnmarshalJSON(data []byte) error {
 	}
 	*v = ClientCapabilities(a)
 	v.Extra = decodeLooseExtra(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -320,6 +293,7 @@ func (v *EventsCapability) UnmarshalJSON(data []byte) error {
 	}
 	*v = EventsCapability(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -398,6 +372,7 @@ func (v *PromptsCapability) UnmarshalJSON(data []byte) error {
 	}
 	*v = PromptsCapability(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -416,6 +391,7 @@ func (v *ResourcesCapability) UnmarshalJSON(data []byte) error {
 	}
 	*v = ResourcesCapability(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -434,6 +410,7 @@ func (v *ToolsCapability) UnmarshalJSON(data []byte) error {
 	}
 	*v = ToolsCapability(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
@@ -452,6 +429,7 @@ func (v *RootsCapability) UnmarshalJSON(data []byte) error {
 	}
 	*v = RootsCapability(a)
 	v.extraJSON = looseExtraRaw(data, a)
+	v.wirePresent = presentEmpty(data, a)
 	return nil
 }
 
