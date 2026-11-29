@@ -281,21 +281,24 @@ func (h *Harness) DoStart(ctx context.Context, opts harness.StartOptions) (harne
 	// gone the open fails and DoStart falls through to a spawn-based
 	// recovery. Mirrors TS `createClaudeCode().doStart` rung 1.
 	coords := resumeData.Bridge
-	if coords != nil && coords.PrivateKey != "" {
-		if sess := h.tryAttach(ctx, attachOptions{
-			coords: coords, sandboxSession: sandboxSession, settings: settings, timeout: timeout,
-			sessionID: opts.SessionID, sandboxID: sandboxID, isContinue: opts.ContinueFrom != nil,
-			debug:    debugConfig(opts.Observability),
-			maxTurns: settings.MaxTurns, agentProgressSummaries: settings.AgentProgressSummaries, forwardSubagentText: settings.ForwardSubagentText, env: sandboxClaudeEnv, thinking: *settings.Thinking, effort: settings.Effort,
-			resumeSessionID:              resumeData.ClaudeSessionID,
-			sandboxCredentialEnvironment: sandboxCredentialEnv,
-			permissionMode:               opts.PermissionMode, builtinToolFiltering: opts.BuiltinToolFiltering,
-			mcpServers: settings.MCPServers, sandbox: restricted, sandboxHomeDir: sandboxHomeDir,
-			onDiagnostic: onDiagnostic,
-		}); sess != nil {
-			return sess, nil
+	if coords != nil {
+		if coords.PrivateKey != "" {
+			if sess := h.tryAttach(ctx, attachOptions{
+				coords: coords, sandboxSession: sandboxSession, settings: settings, timeout: timeout,
+				sessionID: opts.SessionID, sandboxID: sandboxID, isContinue: opts.ContinueFrom != nil,
+				debug:    debugConfig(opts.Observability),
+				maxTurns: settings.MaxTurns, agentProgressSummaries: settings.AgentProgressSummaries, forwardSubagentText: settings.ForwardSubagentText, env: sandboxClaudeEnv, thinking: *settings.Thinking, effort: settings.Effort,
+				resumeSessionID:              resumeData.ClaudeSessionID,
+				sandboxCredentialEnvironment: sandboxCredentialEnv,
+				permissionMode:               opts.PermissionMode, builtinToolFiltering: opts.BuiltinToolFiltering,
+				mcpServers: settings.MCPServers, sandbox: restricted, sandboxHomeDir: sandboxHomeDir,
+				onDiagnostic: onDiagnostic,
+			}); sess != nil {
+				return sess, nil
+			}
 		}
-		// Not reachable: respawning below. A bridge that is only too slow to
+		// Not reachable (or v0.5.2 token coordinates, which are never
+		// attached to): respawning below. A bridge that is only too slow to
 		// answer still holds its port and runs its turn, so stop it and the
 		// processes it started, by the pid bridge-meta.json records, before
 		// MarkBridgeStarting overwrites that record (TS d84bf245a0).
