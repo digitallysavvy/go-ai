@@ -804,6 +804,11 @@ type ToolApprovalRequestContent struct {
 	// ToolApprovalResponseContent.
 	Reason string `json:"reason,omitempty"`
 
+	// ReasonSet marks an empty Reason as given (TS `reason: ''`), which
+	// telemetry and the marshaled part keep. A non-empty Reason is always
+	// given.
+	ReasonSet bool `json:"-"`
+
 	// InputSchemaInput is the tool input as it was before schema parsing and
 	// input refinement, present only when it differs from the approved input.
 	// Approval revalidation re-validates and re-refines this value and
@@ -824,6 +829,12 @@ func (t ToolApprovalRequestContent) hasInputSchemaInput() bool {
 	return t.InputSchemaInput != nil || t.InputSchemaInputSet
 }
 
+// HasReason reports whether the request carries a reason, also an empty one
+// (TS `reason !== undefined`).
+func (t ToolApprovalRequestContent) HasReason() bool {
+	return t.Reason != "" || t.ReasonSet
+}
+
 func (t ToolApprovalRequestContent) ContentType() string {
 	return "tool-approval-request"
 }
@@ -836,7 +847,7 @@ func (t ToolApprovalRequestContent) MarshalJSON() ([]byte, error) {
 		ApprovalID       string           `json:"approvalId"`
 		ToolCallID       string           `json:"toolCallId,omitempty"`
 		ToolCall         *ToolCallContent `json:"toolCall,omitempty"`
-		Reason           string           `json:"reason,omitempty"`
+		Reason           *string          `json:"reason,omitempty"`
 		Signature        string           `json:"signature,omitempty"`
 		IsAutomatic      bool             `json:"isAutomatic,omitempty"`
 		InputSchemaInput json.RawMessage  `json:"inputSchemaInput,omitempty"`
@@ -844,9 +855,11 @@ func (t ToolApprovalRequestContent) MarshalJSON() ([]byte, error) {
 	out := toolApprovalRequestContentJSON{
 		Type:        t.ContentType(),
 		ApprovalID:  t.ApprovalID,
-		Reason:      t.Reason,
 		Signature:   t.Signature,
 		IsAutomatic: t.IsAutomatic,
+	}
+	if t.HasReason() {
+		out.Reason = &t.Reason
 	}
 	if t.hasInputSchemaInput() {
 		raw, err := jsonstr.Marshal(t.InputSchemaInput)

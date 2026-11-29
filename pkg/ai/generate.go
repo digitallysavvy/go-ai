@@ -1442,7 +1442,6 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// The prompt warnings of the step join its warnings and are logged as
 		// one batch, without provider or model (TS promptWarnings).
 		promptWarnings := flattenWarningBatches(promptDeprecations.forStep(stepMessages))
-		logCallWarnings(LogWarningsOptions{Warnings: promptWarnings})
 		stepPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{
 			Messages: messagesForModel(stepMessages),
 			// The sandbox description is not added to the prompt (TS:
@@ -1453,6 +1452,11 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		}, stepAllowSystem, effectiveDownload(opts.ExperimentalDownload), supportedURLChecker(stepModel))
 		if normErr != nil {
 			return nil, normErr
+		}
+		// TS logs them once the conversion succeeded (CR r100 stream2): a
+		// failing conversion logs nothing.
+		if len(promptWarnings) > 0 {
+			logCallWarnings(LogWarningsOptions{Warnings: promptWarnings})
 		}
 		if err := validateStepToolResults(stepPrompt.Messages, opts.Tools); err != nil {
 			return nil, err

@@ -508,6 +508,7 @@ func toolApprovalRequestFromToolResult(tr types.ToolResult) types.ToolApprovalRe
 	// are emitted on the response.
 	if tr.ApprovalStatus == types.ToolApprovalStatusUserApproval && tr.ApprovalReason != nil {
 		request.Reason = *tr.ApprovalReason
+		request.ReasonSet = *tr.ApprovalReason == ""
 	}
 	return request
 }
