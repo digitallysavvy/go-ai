@@ -154,7 +154,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Edits []json.RawMessage `json:"edits"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := unmarshalOptionsExact(data, &raw); err != nil {
 		return err
 	}
 
@@ -163,14 +163,14 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 		var typeCheck struct {
 			Type string `json:"type"`
 		}
-		if err := json.Unmarshal(rawEdit, &typeCheck); err != nil {
+		if err := unmarshalOptionsExact(rawEdit, &typeCheck); err != nil {
 			return err
 		}
 
 		switch typeCheck.Type {
 		case "clear_tool_uses_20250919":
 			var e ClearToolUsesEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := unmarshalOptionsExact(rawEdit, &e); err != nil {
 				return err
 			}
 			edits = append(edits, &e)
@@ -180,7 +180,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 				Type string          `json:"type"`
 				Keep json.RawMessage `json:"keep"`
 			}
-			if err := json.Unmarshal(rawEdit, &raw2); err != nil {
+			if err := unmarshalOptionsExact(rawEdit, &raw2); err != nil {
 				return err
 			}
 			e := &ClearThinkingEdit{Type: raw2.Type}
@@ -203,7 +203,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 
 		case "compact_20260112":
 			var e CompactEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := unmarshalOptionsExact(rawEdit, &e); err != nil {
 				return err
 			}
 			edits = append(edits, &e)
@@ -298,4 +298,12 @@ func wireContextManagement(cm *ContextManagement) (map[string]interface{}, error
 		edits = append(edits, m)
 	}
 	return map[string]interface{}{"edits": edits}, nil
+}
+
+// unmarshalOptionsExact is json.Unmarshal for user-supplied provider options
+// with exact (case-sensitive) key matching: zod matches keys exactly and
+// strips an unknown one, while encoding/json would also fill a field from a
+// key that differs only in case.
+func unmarshalOptionsExact(data []byte, v interface{}) error {
+	return json.Unmarshal(jsonexact.Filter(data, v), v)
 }
