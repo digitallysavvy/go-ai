@@ -13,6 +13,20 @@ import (
 
 const stopPollInterval = 100 * time.Millisecond
 
+const (
+	// maxCmdlineOutputLength bounds the command-line probe output (TS
+	// MAX_CMDLINE_OUTPUT_LENGTH, 974e80ec5a).
+	maxCmdlineOutputLength = 64 * 1024
+	// maxProcessListOutputLength bounds the process listing output (TS
+	// MAX_PROCESS_LIST_OUTPUT_LENGTH).
+	maxProcessListOutputLength = 512 * 1024
+	// maxProcessCount bounds the parsed process count (TS MAX_PROCESS_COUNT).
+	maxProcessCount = 10_000
+	// killBatchSize is the most pids one kill command carries (TS
+	// KILL_BATCH_SIZE).
+	killBatchSize = 500
+)
+
 // DefaultStopGracePeriod is how long StopPreviousBridge waits after each
 // signal (TS `gracePeriodMs`, 5 seconds).
 const DefaultStopGracePeriod = 5 * time.Second
@@ -20,8 +34,20 @@ const DefaultStopGracePeriod = 5 * time.Second
 // listProcessesCommand prints one line per process: pid, parent pid, state
 // and start time. On Linux, shell builtins read /proc, so procps is not
 // needed; other systems use `ps` (TS LIST_PROCESSES).
+//
+// The loop turns glob expansion off (`set -f`) and skips rows that lack the
+// `) ` separator or the start-time field, so a crafted process name or file
+// cannot inject rows (TS 974e80ec5a).
 const listProcessesCommand = `if [ -r /proc/self/stat ]; then
-  for f in /proc/[0-9]*/stat; do read -r s < "$f" && set -- ${s##*') '} && p=${f#/proc/} && echo "${p%/stat} $2 $1 ${20}"; done
+  for f in /proc/[0-9]*/stat; do
+    set -f
+    read -r s < "$f" || continue
+    case "$s" in *') '*) ;; *) continue ;; esac
+    set -- ${s##*') '}
+    [ -n "${20}" ] || continue
+    p=${f#/proc/}
+    echo "${p%/stat} $2 $1 ${20}"
+  done
 else
   ps -A -o pid= -o ppid= -o stat= -o lstart=
 fi 2>/dev/null`
@@ -60,14 +86,15 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 	}
 	// `kill` reads 0 and negative ids as process groups, so only accept a pid.
 	f := *meta.PID
-	if f != math.Trunc(f) || f <= 0 || f > 1<<53-1 {
+	if f != math.Trunc(f) || f <= 0 || f > 1<<53-1 || f > math.MaxInt {
 		return nil
 	}
 	pid := int(f)
 
 	cmdline, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
 		// Linux exposes the command line in /proc; `ps` covers other systems.
-		Command: fmt.Sprintf(`{ tr '\0' ' ' < /proc/%d/cmdline || ps -ww -o args= -p %d; } 2>/dev/null`, pid, pid),
+		Command:         fmt.Sprintf(`{ tr '\0' ' ' < /proc/%d/cmdline || ps -ww -o args= -p %d; } 2>/dev/null`, pid, pid),
+		MaxOutputLength: maxCmdlineOutputLength,
 	})
 	if err != nil {
 		return err
@@ -76,12 +103,17 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 		return nil
 	}
 
-	list := func() (map[int]processEntry, error) {
-		res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: listProcessesCommand})
+	list := func() (*processList, error) {
+		res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
+			Command:         listProcessesCommand,
+			MaxOutputLength: maxProcessListOutputLength,
+		})
 		if err != nil {
 			return nil, err
 		}
-		return parseProcesses(res.Stdout), nil
+		// StdoutLength zero means omitted (TS `stdoutLength === undefined`).
+		truncated := res.StdoutLength > 0 && res.StdoutLength > int64(utf16Length(res.Stdout))
+		return parseProcesses(res.Stdout, truncated), nil
 	}
 	started, err := list()
 	if err != nil {
@@ -96,8 +128,8 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 		}
 		var out []int
 		for _, id := range pids {
-			c, cok := current[id]
-			s, sok := started[id]
+			c, cok := current.byPID[id]
+			s, sok := started.byPID[id]
 			if cok == sok && (!cok || c.start == s.start) {
 				out = append(out, id)
 			}
@@ -111,14 +143,18 @@ func StopPreviousBridge(ctx context.Context, opts StopPreviousBridgeOptions) err
 		if len(remaining) == 0 {
 			return nil
 		}
-		ids := make([]string, len(remaining))
-		for i, id := range remaining {
-			ids[i] = strconv.Itoa(id)
-		}
-		if _, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
-			Command: fmt.Sprintf("kill -%s %s", signal, strings.Join(ids, " ")),
-		}); err != nil {
-			return err
+		// Batches keep each command under the argument-size limit.
+		for i := 0; i < len(remaining); i += killBatchSize {
+			batch := remaining[i:min(i+killBatchSize, len(remaining))]
+			ids := make([]string, len(batch))
+			for j, id := range batch {
+				ids[j] = strconv.Itoa(id)
+			}
+			if _, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{
+				Command: fmt.Sprintf("kill -%s %s", signal, strings.Join(ids, " ")),
+			}); err != nil {
+				return err
+			}
 		}
 		deadline := time.Now().Add(grace)
 		if remaining, err = stillRunning(remaining); err != nil {
@@ -142,15 +178,61 @@ type processEntry struct {
 	start  string
 }
 
-func parseProcesses(output string) map[int]processEntry {
-	processes := map[int]processEntry{}
-	for _, line := range strings.Split(output, "\n") {
+// processList is the parsed listing: the entries by pid and the pids in
+// first-seen order (a JS Map keeps insertion order; a re-listed pid keeps its
+// first position and takes the later value).
+type processList struct {
+	byPID map[int]processEntry
+	order []int
+}
+
+// utf16Length is the JS `string.length` of s.
+func utf16Length(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+// jsPID is JS `Number(text)` kept only when it is a safe integer that fits an
+// int (TS `Number.isSafeInteger`; `Number` also reads "1e3" and "0x1A").
+func jsPID(text string) (int, bool) {
+	f, ok := providerutils.JSNumber(text)
+	if !ok || f != math.Trunc(f) || math.Abs(f) > 1<<53-1 || f > math.MaxInt || f < math.MinInt {
+		return 0, false
+	}
+	return int(f), true
+}
+
+func jsPositivePID(text string) (int, bool) {
+	pid, ok := jsPID(text)
+	return pid, ok && pid > 0
+}
+
+// parseProcesses parses the listing. When truncated is set and the output
+// does not end in a newline, the last line may be cut short and is dropped.
+// Parsing stops at maxProcessCount entries (TS parseProcesses, 974e80ec5a).
+func parseProcesses(output string, truncated bool) *processList {
+	out := &processList{byPID: map[int]processEntry{}}
+	lines := strings.Split(output, "\n")
+	if truncated && !strings.HasSuffix(output, "\n") {
+		lines = lines[:len(lines)-1]
+	}
+	for _, line := range lines {
+		if len(out.byPID) >= maxProcessCount {
+			break
+		}
 		fields := strings.Fields(line)
 		if len(fields) == 0 {
 			continue
 		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil || pid <= 0 {
+		pid, ok := jsPositivePID(fields[0])
+		if !ok {
 			continue
 		}
 		// A zombie has exited, so it holds no sockets and cannot be signalled.
@@ -159,7 +241,7 @@ func parseProcesses(output string) map[int]processEntry {
 		}
 		parent := 0 // TS Number(undefined) is NaN: matches no pid
 		if len(fields) > 1 {
-			if p, err := strconv.Atoi(fields[1]); err == nil {
+			if p, ok := jsPID(fields[1]); ok {
 				parent = p
 			}
 		}
@@ -167,39 +249,35 @@ func parseProcesses(output string) map[int]processEntry {
 		if len(fields) > 3 {
 			start = strings.Join(fields[3:], " ")
 		}
-		processes[pid] = processEntry{parent: parent, start: start}
+		if _, seen := out.byPID[pid]; !seen {
+			out.order = append(out.order, pid)
+		}
+		out.byPID[pid] = processEntry{parent: parent, start: start}
 	}
-	return processes
+	return out
 }
 
 // processTree returns the running pid and its descendants, parents before
-// children, in ascending pid order among siblings.
-func processTree(pid int, processes map[int]processEntry) []int {
-	if _, ok := processes[pid]; !ok {
+// children, siblings in listing order. It indexes children once and tracks
+// visited pids, so it is linear in the listing and ends on a parent cycle.
+func processTree(pid int, processes *processList) []int {
+	if _, ok := processes.byPID[pid]; !ok {
 		return nil
 	}
+	childrenByParent := make(map[int][]int, len(processes.order))
+	for _, child := range processes.order {
+		parent := processes.byPID[child].parent
+		childrenByParent[parent] = append(childrenByParent[parent], child)
+	}
 	tree := []int{pid}
-	seen := map[int]bool{pid: true}
+	visited := map[int]bool{pid: true}
 	for i := 0; i < len(tree); i++ {
-		var children []int
-		for child, e := range processes {
-			if e.parent == tree[i] && !seen[child] {
-				children = append(children, child)
+		for _, child := range childrenByParent[tree[i]] {
+			if !visited[child] {
+				visited[child] = true
+				tree = append(tree, child)
 			}
-		}
-		sortInts(children)
-		for _, c := range children {
-			seen[c] = true
-			tree = append(tree, c)
 		}
 	}
 	return tree
-}
-
-func sortInts(a []int) {
-	for i := 1; i < len(a); i++ {
-		for j := i; j > 0 && a[j] < a[j-1]; j-- {
-			a[j], a[j-1] = a[j-1], a[j]
-		}
-	}
 }

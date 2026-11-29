@@ -46,8 +46,14 @@ type OptionalOPAPolicyOptions struct {
 // first element's address and its length), as TS identifies it by the array.
 // A caller that passes one slice for several responses makes the tool calls of
 // the earlier ones count as earlier calls of the later ones, which can only
-// make a decision more restrictive. An empty messages slice has no identity
-// and is evaluated once.
+// make a decision more restrictive. An empty slice with capacity (for example
+// make([]types.Message, 0, n)) has an identity too. Slices without capacity
+// (nil, []types.Message{}) have none, because Go does not guarantee distinct
+// addresses for zero-size allocations; TS gives every empty array its own
+// identity, so calls with different arrays are unrelated. Go evaluates each
+// call with such a slice alone and keeps nothing from it: no earlier call, tool
+// input or decision passes from one call to another (security: two runs that
+// both pass nil messages must not see each other's tool calls).
 func OPAPolicy(client PolicyClient, opts OPAPolicyOptions) types.GenericToolApprovalFunc {
 	return NewOPAPolicy(client, opts).Func()
 }
@@ -72,12 +78,14 @@ type OPAApproval struct {
 // approvalFallbackCarrier is how WrapMCPTools hands its fallback to a plain
 // approval function. A Go func value carries no hidden property the way TS's
 // symbol-keyed hook does, so the fallback travels in the unexported hidden
-// value of the call's options (types.ToolApprovalOptions.WithHidden): only
-// the functions OPAPolicy and Shadow return read it, and they clear it before
-// anything else (the policy input, a custom ToInput, the wrapped approval of
-// a Shadow that is not OPA) gets the options. The type is unexported, so no
-// other package can forge a fallback, and a custom approval function sees no
-// extra ToolsContext key.
+// value of the call's options (types.ToolApprovalOptions.WithHidden). Only the
+// function OPAPolicy returns reads it, and it clears it before anything else
+// (the policy input, a custom ToInput) gets the options. A Shadow, or a custom
+// approval function, passes the options on unchanged, so the carrier reaches
+// an OPA policy that it wraps and applies the fallback to every evaluation, as
+// the TS hook does through shadow. The type is unexported, so no other package
+// can forge or read a fallback, and a custom approval function sees no extra
+// ToolsContext key.
 type approvalFallbackCarrier struct{ fallback types.ToolApprovalStatus }
 
 // withApprovalFallback returns args carrying fallback; the caller's
@@ -285,6 +293,12 @@ type opaState struct {
 	responses map[opaResponseKey]*opaResponse
 }
 
+func newOPAResponse() *opaResponse {
+	done := make(chan struct{})
+	close(done)
+	return &opaResponse{last: done}
+}
+
 func newOPAState() *opaState { return &opaState{responses: map[opaResponseKey]*opaResponse{}} }
 
 type opaEntry struct {
@@ -295,25 +309,33 @@ type opaEntry struct {
 // enter registers the call for its response and returns the calls evaluated
 // before it, the channel to wait on (the previous evaluation of the response)
 // and the channel to close when this evaluation is done. An empty messages
-// slice has no identity: nothing is remembered.
+// slice without capacity has no identity: it is evaluated alone (nil entry).
 func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEntry, <-chan struct{}, chan struct{}) {
-	if len(messages) == 0 {
-		return nil, nil, nil
-	}
-	key := opaResponseKey{first: weak.Make(&messages[0]), n: len(messages)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for k := range s.responses {
-		if k.first.Value() == nil {
-			delete(s.responses, k)
+	var resp *opaResponse
+	if cap(messages) == 0 {
+		// A slice with a backing array has an identity, also an empty one
+		// (messages[:1] addresses its first element). A slice without one (nil
+		// or []types.Message{}) has none: the language does not guarantee
+		// distinct addresses for zero-size allocations. TS gives every empty
+		// array its own identity, so calls with different arrays are unrelated
+		// and evaluated once. Go does the same for such a slice: no state is
+		// kept, so nothing (an earlier call, its input or its decision) passes
+		// from one call to another, across runs or instances.
+		return nil, nil, nil
+	} else {
+		key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
+		for k := range s.responses {
+			if k.first.Value() == nil {
+				delete(s.responses, k)
+			}
 		}
-	}
-	resp := s.responses[key]
-	if resp == nil {
-		done := make(chan struct{})
-		close(done)
-		resp = &opaResponse{last: done}
-		s.responses[key] = resp
+		resp = s.responses[key]
+		if resp == nil {
+			resp = newOPAResponse()
+			s.responses[key] = resp
+		}
 	}
 	entry := &opaEntry{earlier: append([]*opaEvaluated(nil), resp.toolCalls...)}
 	entry.current = &opaEvaluated{id: call.ID, name: call.ToolName, input: call.Arguments}

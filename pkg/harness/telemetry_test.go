@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -516,6 +517,16 @@ func (c *countingIntegration) OnStepStart(ctx context.Context, _ telemetry.Telem
 	c.note("stepStart")
 	return ctx
 }
+func (c *countingIntegration) OnLanguageModelCallStart(ctx context.Context, _ telemetry.LanguageModelCallStartEvent) context.Context {
+	c.note("languageModelCallStart")
+	return ctx
+}
+func (c *countingIntegration) OnLanguageModelCallEnd(context.Context, telemetry.LanguageModelCallEndEvent) {
+	c.note("languageModelCallEnd")
+}
+func (c *countingIntegration) OnStepEnd(context.Context, telemetry.TelemetryStepEndEvent) {
+	c.note("stepEnd")
+}
 func (c *countingIntegration) OnEnd(context.Context, telemetry.TelemetryFinishEvent) { c.note("end") }
 func (c *countingIntegration) OnError(context.Context, telemetry.TelemetryErrorEvent) {
 	c.note("error")
@@ -560,14 +571,11 @@ func TestAgent_NoTelemetrySettingsDeliversGlobalIntegration(t *testing.T) {
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	got := map[string]bool{}
-	for _, c := range rec.calls {
-		got[c] = true
-	}
-	for _, want := range []string{"start", "stepStart", "end"} {
-		if !got[want] {
-			t.Fatalf("global integration saw %v with Telemetry unset, want %q among them", rec.calls, want)
-		}
+	// TS: onStart, onStepStart, onLanguageModelCallStart, onLanguageModelCallEnd,
+	// onStepFinish, onEnd, in that order.
+	want := []string{"start", "stepStart", "languageModelCallStart", "languageModelCallEnd", "stepEnd", "end"}
+	if strings.Join(rec.calls, ",") != strings.Join(want, ",") {
+		t.Fatalf("global integration saw %v with Telemetry unset, want %v", rec.calls, want)
 	}
 }
 

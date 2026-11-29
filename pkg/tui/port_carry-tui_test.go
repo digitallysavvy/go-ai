@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -354,7 +355,8 @@ func TestPortcarrytuiFormatCharactersEscapedInToolAndApproval(t *testing.T) {
 	}
 	raw := tt.out.String()
 	for _, r := range raw {
-		if r == '\u2066' || r == '\u2067' || r == '\u200b' || r == '\u202e' || r == '\U000e0041' {
+		// TS: expect(rawOutput).not.toMatch(/\p{Cf}/u)
+		if unicode.Is(unicode.Cf, r) {
 			t.Fatalf("raw format character %U reached the terminal", r)
 		}
 	}

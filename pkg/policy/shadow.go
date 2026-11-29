@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"sync"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
@@ -53,6 +54,7 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 	if len(opts) > 0 {
 		cfg = opts[0]
 	}
+	events := &shadowEventQueue{}
 	return func(args types.ToolApprovalOptions) types.ToolApprovalResult {
 		raw := evaluateApprovalConfig(approval, args)
 		decision := decisionFromApproval(raw)
@@ -72,10 +74,7 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 				Effective: effective,
 				Timestamp: isoTimestampMillis(time.Now()),
 			}
-			go func() {
-				defer func() { _ = recover() }()
-				cfg.OnDecision(event)
-			}()
+			events.push(func() { cfg.OnDecision(event) })
 		}
 		return approvalFromDecision(effective)
 	}
@@ -126,4 +125,46 @@ func evaluateApprovalValue(value any, args types.ToolApprovalOptions) any {
 func isoTimestampMillis(t time.Time) string {
 	s, _ := jsdate.ISOString(t)
 	return s
+}
+
+// shadowEventQueue delivers OnDecision calls off the caller's goroutine, one at
+// a time and in the order the decisions were made. TS calls onDecision in the
+// order of the decisions without awaiting it; a goroutine per event would
+// reorder them.
+type shadowEventQueue struct {
+	mu      sync.Mutex
+	pending []func()
+	running bool
+}
+
+func (q *shadowEventQueue) push(deliver func()) {
+	q.mu.Lock()
+	q.pending = append(q.pending, deliver)
+	if q.running {
+		q.mu.Unlock()
+		return
+	}
+	q.running = true
+	q.mu.Unlock()
+	go q.run()
+}
+
+func (q *shadowEventQueue) run() {
+	for {
+		q.mu.Lock()
+		if len(q.pending) == 0 {
+			q.running = false
+			q.mu.Unlock()
+			return
+		}
+		deliver := q.pending[0]
+		q.pending[0] = nil
+		q.pending = q.pending[1:]
+		q.mu.Unlock()
+		func() {
+			// A throwing logger must not affect enforcement or later events.
+			defer func() { _ = recover() }()
+			deliver()
+		}()
+	}
 }
