@@ -450,6 +450,19 @@ func langGraphOrderedList(list []interface{}, lead []string) []interface{} {
 // graph state).
 const maxRemoteGraphLine = 64 << 20
 
+// r100LangGraphMaxEventSize bounds one event: the data lines joined with
+// "\n". It is the TS parseJsonEventStream default (64 * 1024 * 1024
+// characters, aa7cb79b9c). The size is counted in UTF-8 bytes of the decoded
+// values, which is never fewer than the UTF-16 code units TS counts, so Go
+// never accepts more than TS. A variable so tests can use a small limit.
+// The integrator may switch to the shared streaming option after the merge.
+var r100LangGraphMaxEventSize = 64 << 20
+
+// errLangGraphEventTooLarge is the stream failure for an event over the limit.
+func errLangGraphEventTooLarge() error {
+	return fmt.Errorf("langchain: event stream event exceeds the limit of %d characters", r100LangGraphMaxEventSize)
+}
+
 // readRemoteGraphEvents decodes the server-sent events of a run stream the
 // way langgraph-sdk does (utils/sse.js BytesLineDecoder + SSEDecoder: CR, LF
 // and CRLF end a line, a leading BOM is dropped, the data lines are joined
@@ -470,9 +483,10 @@ func readRemoteGraphEvents(ctx context.Context, body io.ReadCloser) <-chan Strea
 		scanner.Split(scanSSELines)
 		var event string
 		var data []string
+		dataSize := 0
 		firstLine := true
 		dispatch := func() bool {
-			defer func() { event, data = "", nil }()
+			defer func() { event, data, dataSize = "", nil, 0 }()
 			if event == "" && len(data) == 0 {
 				return true
 			}
@@ -555,13 +569,25 @@ func readRemoteGraphEvents(ctx context.Context, body io.ReadCloser) <-chan Strea
 				case "event":
 					event = textdecode.ReplaceInvalidString(value)
 				case "data":
-					data = append(data, textdecode.ReplaceInvalidString(value))
+					decoded := textdecode.ReplaceInvalidString(value)
+					// Count before holding the line; the join adds one "\n"
+					// between lines.
+					size := dataSize + len(decoded)
+					if len(data) > 0 {
+						size++
+					}
+					if size > r100LangGraphMaxEventSize {
+						sendStreamEvent(ctx, out, StreamEvent{Err: errLangGraphEventTooLarge()})
+						return
+					}
+					dataSize = size
+					data = append(data, decoded)
 				}
 			}
 		}
 		if err := scanner.Err(); err != nil {
 			if errors.Is(err, bufio.ErrTooLong) {
-				err = errors.New("langchain: event stream line too long")
+				err = fmt.Errorf("langchain: event stream line exceeds the limit of %d bytes", maxRemoteGraphLine)
 			}
 			sendStreamEvent(ctx, out, StreamEvent{Err: err})
 			return
