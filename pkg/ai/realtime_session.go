@@ -162,6 +162,12 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 		cfg = wsConfigProvider.GetWebSocketConfig(secret.Token, secret.URL)
 	}
 
+	// TS connect() re-checks current() after the token request: a session
+	// disconnected (here: ctx done) while the setup was in flight opens no
+	// socket, even when the request itself succeeded.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	conn, err := dialer.Dial(ctx, cfg)
 	if err != nil {
 		return nil, err
