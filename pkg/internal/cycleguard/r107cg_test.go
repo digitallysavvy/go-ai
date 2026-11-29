@@ -157,7 +157,7 @@ func TestR107cgCheckAgreesWithEncodingJSON(t *testing.T) {
 		}
 		g.cyc = i%2 == 0
 		g.anc = nil
-		var v interface{} = g.any(5)
+		v := g.any(5)
 		if i%3 == 0 {
 			v = g.node(4)
 		}
