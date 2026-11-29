@@ -1,0 +1,18 @@
+# W8 exceptions (pkg/providers/options_equivalence_test.go, optExceptions).
+# Columns: item<TAB>aspect<TAB>reason. item = <pkg dir>.<Type> or <pkg dir>.<Type>.<Field>.
+# aspect: struct   not a provider-options value: it has no map form and is never read from a ProviderOptions map
+#         noeffect the field is accepted but does not change the request on the path the case drives
+#         case     the whole case is skipped (known defect, see the reason)
+# Rows are append-only; a reason must let a reviewer check the claim in the named file.
+pkg/providers/gateway.RealtimeModelOptions	struct	Go variadic argument of the realtime model factory (gateway/realtime_model_live.go: resolveGatewayRealtimeAPI(modelID, opts)); no json tags and no ProviderOptions key reads it
+pkg/providers/gateway.SpeechClientSecretOptions	struct	Go argument of the speech client-secret mint call (gateway/speech_stream.go); no json tags, not read from ProviderOptions
+pkg/providers/gateway.TranscriptionClientSecretOptions	struct	Go argument of the transcription client-secret mint call (gateway/transcription_model.go); no json tags, not read from ProviderOptions
+pkg/providers/gateway.VercelOIDCTokenOptions	struct	Go configuration of the OIDC token refresh (gateway/oidc.go: has func and time.Duration fields); never a request option
+pkg/providers/google.GoogleRealtimeModelOptions	struct	empty struct, a variadic placeholder of ExperimentalRealtimeModel (google/realtime_model.go); it has no fields, so there is no option to compare
+pkg/providers/xai.XAIRealtimeModelOptions	struct	empty struct, a variadic placeholder of ExperimentalRealtimeModel (xai/realtime_model.go); it has no fields, so there is no option to compare
+pkg/providers/openai/responses.FindAdditionalToolOptions	struct	argument struct of the FindAdditionalTool helper (openai/responses/additional_tools.go): holds a tool list and a func; not a provider option
+pkg/providers/openai/tool.ToolSearchOptions	struct	argument of the ToolSearch tool constructor (openai/tool/tool_search.go): has ExecutionSet and Parameters, no json tags; tool definitions are not read from ProviderOptions
+pkg/providers/openresponses.CustomToolOptions	struct	argument of the CustomTool constructor (openresponses/tools.go): holds an Execute func; not a provider option
+pkg/providers/xai.FileSearchOptions	struct	argument of the xai FileSearch tool constructor (xai/file_search.go); no json tags, tool args not provider options
+pkg/providers/xai.MCPServerOptions	struct	argument of the xai MCPServer tool constructor (xai/mcp_server.go); no json tags, tool args not provider options
+pkg/providers/xai.VideoExtendOptions	struct	argument of VideoModel.Extend (xai/video_model.go) with Headers and a Video field; a Go call argument, not a ProviderOptions value

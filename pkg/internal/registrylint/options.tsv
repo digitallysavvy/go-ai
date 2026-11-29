@@ -7,7 +7,7 @@ pkg/providers/alibaba.AlibabaVideoModelOptions	-	pkg/providers/alibaba:TestR102c
 pkg/providers/anthropic.ModelOptions	-	pkg/providers/anthropic:TestCompactionOption_RequestBodyAndBeta,pkg/providers/anthropic:TestCompactionOption_MutualExclusivityError,pkg/providers/anthropic:TestBetaHeadersNoRegressionWithNewOptions
 pkg/providers/anthropic.ToolOptions	-	pkg/providers/anthropic:TestR102clsaNilToolOptionsAreAbsent,pkg/providers/anthropic:TestR102clsaTypedToolOptionsEqualMap,pkg/providers/anthropic:TestR103integToolOptionsCacheControlKey
 pkg/providers/assemblyai.LanguageDetectionOptions	-	pkg/providers/assemblyai:TestR102clsaTranscriptionKeysAreCaseSensitive
-pkg/providers/assemblyai.RedactPiiAudioOptions	-	uncovered:W8
+pkg/providers/assemblyai.RedactPiiAudioOptions	-	pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/assemblyai.SpeakerOptions	-	pkg/providers/assemblyai:TestR102clsaTranscriptionTypedStructEqualsMap
 pkg/providers/assemblyai.SpeechModelOptions	-	pkg/providers/assemblyai:TestPortProvcSpeechProviderOptionsOverrideFormat,pkg/providers/assemblyai:TestPortProvcSpeechTypedOptions,pkg/providers/assemblyai:TestR100provcSpeechOptionsAreValidatedInEveryForm
 pkg/providers/assemblyai.TranscriptionModelOptions	-	pkg/providers/assemblyai:TestR102clsaTranscriptionNilOptionsAreAbsent,pkg/providers/assemblyai:TestR102clsaTranscriptionTypedStructEqualsMap
@@ -22,10 +22,10 @@ pkg/providers/bedrock.CohereEmbeddingOptions	-	pkg/providers/bedrock:TestCohereE
 pkg/providers/bedrock.EmbeddingOptions	-	pkg/providers/bedrock:TestR102clsaNilOptionsAreAbsent,pkg/providers/bedrock:TestR102clsaKeysAreCaseSensitive
 pkg/providers/bedrock.ImageModelOptions	-	pkg/providers/bedrock:TestR102clsaNilOptionsAreAbsent,pkg/providers/bedrock:TestR102clsaTypedStructEqualsMap,pkg/providers/bedrock:TestR103integTypedImageOptionsSetButZero
 pkg/providers/bedrock.ModelOptions	-	pkg/providers/bedrock:TestR102clsaNilOptionsAreAbsent,pkg/providers/bedrock:TestR102clsaTypedStructEqualsMap,pkg/providers/bedrock:TestBedrockSerializeDeserializeWithModelOptions
-pkg/providers/bedrock.NovaEmbeddingOptions	-	uncovered:W8
+pkg/providers/bedrock.NovaEmbeddingOptions	-	pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/bedrock.RerankingOptions	-	pkg/providers/bedrock:TestR102clsaNilOptionsAreAbsent,pkg/providers/bedrock:TestR102clsaTypedStructEqualsMap
 pkg/providers/bedrock.ResolveBaseURLOptions	-	pkg/providers/bedrock:TestResolveAmazonBedrockBaseURL_DoesNotValidateUnusedRegion,pkg/providers/bedrock:TestResolveAmazonBedrockBaseURL_RejectsInvalidRegion,pkg/providers/bedrock:TestResolveAmazonBedrockBaseURL_AcceptsValidRegion
-pkg/providers/bedrock.TitanEmbeddingOptions	-	uncovered:W8
+pkg/providers/bedrock.TitanEmbeddingOptions	-	pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/bfl.VideoModelOptions	-	pkg/providers/bfl:TestR102clsaNilOptionsAreAbsent,pkg/providers/bfl:TestR102clsaTypedStructEqualsMap,pkg/providers/bfl:TestR102integTypedNilVideoOptionsAreAbsent
 pkg/providers/bytedance.ImageModelOptions	-	pkg/providers/bytedance:TestR102clsaNilOptionsAreAbsent,pkg/providers/bytedance:TestR102clsaTypedStructEqualsMap,pkg/providers/bytedance:TestR102zodaTypedNilPointerIsAbsent
 pkg/providers/bytedance.ProviderOptions	-	pkg/providers/bytedance:TestImageModel_TypedProviderOptions,pkg/providers/bytedance:TestImageModel_PassthroughUnknownOptions,pkg/providers/bytedance:TestR102clsaNilOptionsAreAbsent
@@ -46,15 +46,15 @@ pkg/providers/fireworks.ThinkingOptions	-	pkg/providers/fireworks:TestR102clsbTy
 pkg/providers/fishaudio.SpeechModelOptions	-	pkg/providers/fishaudio:TestProviderOptionsValidation,pkg/providers/fishaudio:TestR102clsbFishAudioTypedNilAndKeys,pkg/providers/fishaudio:TestR102clsbFishAudioTypedMatchesMap
 pkg/providers/fishaudio.TranscriptionModelOptions	-	pkg/providers/fishaudio:TestR102clsbFishAudioTypedNilAndKeys,pkg/providers/fishaudio:TestR102clsbFishAudioTypedMatchesMap,pkg/providers/fishaudio:TestR102zodaTypedNilPointerIsAbsent
 pkg/providers/gateway.GatewayProviderOptions	-	pkg/providers/gateway:TestGatewayModelFallback_UnmarshalJSON_RejectsInvalidShapes,pkg/providers/gateway:TestLanguageModel_DoGenerate_ForwardsGatewayProviderOptions,pkg/providers/gateway:TestGatewayProviderOptionsHasSerializes
-pkg/providers/gateway.GatewayProviderTimeoutOptions	-	uncovered:W8
-pkg/providers/gateway.RealtimeModelOptions	-	uncovered:W8
-pkg/providers/gateway.SpeechClientSecretOptions	-	uncovered:W8
-pkg/providers/gateway.TranscriptionClientSecretOptions	-	uncovered:W8
-pkg/providers/gateway.VercelOIDCTokenOptions	-	uncovered:W8
+pkg/providers/gateway.GatewayProviderTimeoutOptions	-	pkg/providers:TestOptionStructsEqualMaps
+pkg/providers/gateway.RealtimeModelOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/gateway.SpeechClientSecretOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/gateway.TranscriptionClientSecretOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/gateway.VercelOIDCTokenOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/gladia.TranscriptionModelOptions	-	pkg/providers/gladia:TestR102clsbOptionsTypedNilKeysAndTypedMatchMap,pkg/providers/gladia:TestR102integTypedNilOptionsAreAbsent,pkg/providers/gladia:TestR102zodaTypedVocabularyElements
 pkg/providers/google.GoogleEmbeddingProviderOptions	-	pkg/providers/google:TestEmbeddingModel_ProviderOptionsContentParity,pkg/providers/google:TestR102clsbTypedOptionsMatchMap
 pkg/providers/google.GoogleInteractionsProviderOptions	-	pkg/providers/google:TestInteractionsTypedImageConfigMapsToSnakeCase,pkg/providers/google:TestPortprovgInteractionsProcessingKeyOrder,pkg/providers/google:TestPortprovgInteractionsRejectsMalformedInspectionOptions
-pkg/providers/google.GoogleRealtimeModelOptions	-	uncovered:W8
+pkg/providers/google.GoogleRealtimeModelOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/google.GoogleSpeechModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbSpeechTypedMatchesMap,pkg/providers/google:TestR91provgSpeechTypedOptionLiterals
 pkg/providers/google.GoogleVideoModelOptions	-	pkg/providers/google:TestR102clsbNilOptionsAreAbsent,pkg/providers/google:TestR102clsbTypedOptionsMatchMap
 pkg/providers/googlevertex.GoogleAuthOptions	-	pkg/providers/googlevertex:TestNewMaaS_DoesNotValidateUnusedLocationWithCustomBaseURL
@@ -74,9 +74,9 @@ pkg/providers/openai.DecisionModelOptions	-	pkg/providers/openai:TestR102clscNil
 pkg/providers/openai.OpenAIImageModelOptions	-	pkg/providers/openai:TestR102clscNilOptionsAreAbsent,pkg/providers/openai:TestR102clscTypedMatchesMap
 pkg/providers/openai.OpenAIRealtimeModelOptions	-	pkg/providers/openai:TestOpenAIRealtimeFactory_RejectsInvalidAPISelector
 pkg/providers/openai/responses.ConvertOptions	-	pkg/providers/openai/responses:TestApprovalDeniedOutputProviderOptionsSkipsResult,pkg/providers/openai/responses:TestConvertPromptToInputWithOptionsUnsupportedFileDefaultAndPassThrough,pkg/providers/openai/responses:TestConvertPromptToInput_ProviderOptionsName
-pkg/providers/openai/responses.FindAdditionalToolOptions	-	uncovered:W8
-pkg/providers/openai/tool.ToolSearchOptions	-	uncovered:W8
-pkg/providers/openresponses.CustomToolOptions	-	uncovered:W8
+pkg/providers/openai/responses.FindAdditionalToolOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/openai/tool.ToolSearchOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/openresponses.CustomToolOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/openresponses.OpenResponsesProviderOptions	-	pkg/providers/openresponses:TestR102clscNilOptionsAreAbsent,pkg/providers/openresponses:TestR102clscOptionKeysAreCaseExact,pkg/providers/openresponses:TestR102clscTypedMatchesMap
 pkg/providers/parallel.DecisionModelOptions	-	pkg/providers/parallel:TestR102clscNilOptionsAreAbsent,pkg/providers/parallel:TestR102clscTypedMatchesMap,pkg/providers/parallel:TestR102zodbOptionsSchema
 pkg/providers/perplexity.DecisionModelOptions	-	pkg/providers/perplexity:TestR102clscNilOptionsAreAbsent,pkg/providers/perplexity:TestR102clscKeysAndTypedOptions
@@ -92,11 +92,11 @@ pkg/providers/scaledown.ExtractionModelOptions	-	pkg/providers/scaledown:TestPor
 pkg/providers/tencent.VideoModelOptions	-	pkg/providers/tencent:TestR102clsdTencentNilOptionsAreAbsent,pkg/providers/tencent:TestR102clsdTencentTypedStructMatchesMap,pkg/providers/tencent:TestR91provcTypedOptionLiterals
 pkg/providers/topaz.ImageModelOptions	-	pkg/providers/topaz:TestProviderOptionsValidation,pkg/providers/topaz:TestR102clsdTopazNilOptionsAreAbsent,pkg/providers/topaz:TestR102clsdTopazTypedStructValidatedLikeMap
 pkg/providers/topaz.VideoModelOptions	-	pkg/providers/topaz:TestR102clsdTopazNilOptionsAreAbsent,pkg/providers/topaz:TestR102clsdTopazTypedStructValidatedLikeMap
-pkg/providers/xai.FileSearchOptions	-	uncovered:W8
-pkg/providers/xai.MCPServerOptions	-	uncovered:W8
-pkg/providers/xai.VideoExtendOptions	-	uncovered:W8
+pkg/providers/xai.FileSearchOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/xai.MCPServerOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
+pkg/providers/xai.VideoExtendOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/xai.XAIImageProviderOptions	-	pkg/providers/xai:TestXAIResolutionNotPresentWhenNil,pkg/providers/xai:TestR102clsdXAITypedNilOptionsAreAbsent,pkg/providers/xai:TestR102clsdXAIOptionKeysAreCaseSensitive
-pkg/providers/xai.XAIRealtimeModelOptions	-	uncovered:W8
+pkg/providers/xai.XAIRealtimeModelOptions	-	skip:not a provider option, see pkg/providers/options_exceptions.tsv
 pkg/providers/xai.XAIResponsesProviderOptions	-	pkg/providers/xai:TestR102clsdXAITypedNilOptionsAreAbsent,pkg/providers/xai:TestR102clsdXAIResponsesTypedStructMatchesMap,pkg/providers/xai:TestResponsesProviderOptionsValidation
 pkg/providers/xai.XAISpeechProviderOptions	-	pkg/providers/xai:TestR102clsdXAITypedNilOptionsAreAbsent,pkg/providers/xai:TestR102clsdXAIOptionKeysAreCaseSensitive,pkg/providers/xai:TestR102clsdXAITypedStructsMatchMaps
 pkg/providers/xai.XAIStreamingTranscriptionOptions	-	pkg/providers/xai:TestR102clsdXAITypedStructsMatchMaps
