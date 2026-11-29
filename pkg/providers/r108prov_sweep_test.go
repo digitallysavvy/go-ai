@@ -140,6 +140,11 @@ func r108provModel(key, baseURL string) (provider.LanguageModel, error) {
 	cfg["ResourceName"] = "r"
 	cfg["AWSAccessKeyID"] = "AKIDEXAMPLE"
 	cfg["AWSSecretAccessKey"] = "secret"
+	if key == "google.vertex.interactions" {
+		for _, k := range []string{"APIKey", "apiKey", "ApiKey"} {
+			delete(cfg, k)
+		}
+	}
 	id := modelIDFor(key)
 	switch key {
 	case "bedrock", "amazon-bedrock", "aws-bedrock":
@@ -314,7 +319,7 @@ func r108provShort(err error) string {
 
 // r108provRun runs one probe and reports (requests sent, error text).
 func r108provRun(lm provider.LanguageModel, method string, opts *provider.GenerateOptions) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	if method == "generate" {
 		_, err := lm.DoGenerate(ctx, opts)
@@ -383,7 +388,7 @@ func TestR108provSweepChild(t *testing.T) {
 			func() {
 				defer func() {
 					if r := recover(); r != nil {
-						fmt.Printf("PANIC %s %v\n", name, r)
+						fmt.Printf("PANIC %s %v @ %s\n", name, r, r108provFrame(debug.Stack()))
 						perr = fmt.Errorf("panic: %v", r)
 					}
 				}()
@@ -592,4 +597,18 @@ func TestR108provSweepCyclicValues(t *testing.T) {
 		}
 	}
 	t.Logf("%d keys, %d probes ok, %d not ok", len(keys), ok, nonOK)
+}
+
+// r108provFrame returns the first function of the library (not of this
+// test) in a stack, which names where a probe panicked.
+func r108provFrame(stack []byte) string {
+	for _, l := range strings.Split(string(stack), "\n") {
+		if strings.HasPrefix(l, "github.com/digitallysavvy/go-ai/pkg/") && !strings.Contains(l, "providers_test.") {
+			if i := strings.Index(l, "("); i > 0 {
+				l = l[:i]
+			}
+			return strings.TrimPrefix(l, "github.com/digitallysavvy/go-ai/pkg/")
+		}
+	}
+	return "?"
 }
