@@ -1,8 +1,12 @@
 package telemetry
 
 import (
+	"context"
 	"errors"
 	"testing"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -93,4 +97,48 @@ func TestR100carryb2FormatModelMessagesAllAssistantParts(t *testing.T) {
 		`{"type":"text","content":"After"}]},` +
 		`{"role":"tool","parts":[{"type":"tool_approval_response","approval_id":"approval-1","approved":false,"reason":"not allowed"}]}]`
 	r89carryExpect(t, formatModelMessages("", msgs), want)
+}
+
+func r100carryb2LegacySpans(t *testing.T, run func(set *Settings, id string)) *tracetest.SpanRecorder {
+	t.Helper()
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	set := &Settings{Integrations: []TelemetryIntegration{NewLegacyOpenTelemetry(LegacyOpenTelemetryOptions{Tracer: tp.Tracer("t")})}}
+	run(set, t.Name())
+	_ = tp.Shutdown(context.Background())
+	return rec
+}
+
+// TS legacy-open-telemetry.test.ts 'includes files when present' (step),
+// 'does not include files when empty' and 'includes files in root span when
+// present': ai.response.files carries {type, mediaType, data: base64}, for
+// bytes and for a provider-given base64 string alike.
+func TestR100carryb2LegacyResponseFiles(t *testing.T) {
+	files := []types.GeneratedFileContent{
+		{MediaType: "image/png", FileData: types.FileData{Type: types.FileDataTypeData, DataString: "iVBORw0KGgo="}},
+		{MediaType: "image/png", Data: []byte{1, 2, 3}},
+	}
+	want := `[{"type":"file","mediaType":"image/png","data":"iVBORw0KGgo="},{"type":"file","mediaType":"image/png","data":"AQID"}]`
+	for _, withFiles := range []bool{true, false} {
+		rec := r100carryb2LegacySpans(t, func(set *Settings, id string) {
+			var f []types.GeneratedFileContent
+			if withFiles {
+				f = files
+			}
+			ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "m", ModelProvider: "openai.chat"})
+			ctx = FireOnStepStart(ctx, TelemetryStepStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+			FireOnStepEnd(ctx, TelemetryStepEndEvent{Settings: set, CallID: id, OperationType: "ai.generateText", FinishReason: "stop", Files: f})
+			FireOnEnd(ctx, TelemetryFinishEvent{Settings: set, CallID: id, OperationType: "ai.generateText", FinishReason: "stop", Files: f})
+		})
+		for _, name := range []string{"ai.generateText", "ai.generateText.doGenerate"} {
+			spans := findSpans(rec, name)
+			if len(spans) != 1 {
+				t.Fatalf("%s spans = %d", name, len(spans))
+			}
+			got, ok := attrValue(spans[0], "ai.response.files")
+			if ok != withFiles || (withFiles && got != want) {
+				t.Errorf("withFiles=%v %s: ai.response.files = %v (present %v)", withFiles, name, got, ok)
+			}
+		}
+	}
 }

@@ -536,19 +536,24 @@ func mapFinishReasonSemConv(reason string) string {
 	}
 }
 
-func generatedFileToSemConv(f types.GeneratedFileContent) semConvPart {
-	mediaType := f.MediaType
-	content := ""
+// generatedFileBase64 is TS `file.base64` for a generated file: the base64
+// text the provider gave, else the bytes encoded, else "".
+func generatedFileBase64(f types.GeneratedFileContent) string {
 	switch {
 	case f.FileData.Type == types.FileDataTypeData && f.FileData.DataString != "":
-		content = f.FileData.DataString
+		return f.FileData.DataString
 	case f.FileData.Type == types.FileDataTypeData && len(f.FileData.Data) > 0:
-		content = base64.StdEncoding.EncodeToString(f.FileData.Data)
+		return base64.StdEncoding.EncodeToString(f.FileData.Data)
 	case len(f.Data) > 0:
-		content = base64.StdEncoding.EncodeToString(f.Data)
+		return base64.StdEncoding.EncodeToString(f.Data)
 	}
+	return ""
+}
+
+func generatedFileToSemConv(f types.GeneratedFileContent) semConvPart {
+	mediaType := f.MediaType
 	// TS formatOutputMessages: `mime_type: file.mediaType`, as given.
-	return semConvPart{"type": "blob", "modality": modalityForMediaType(mediaType), "mime_type": mediaType, "content": content}
+	return semConvPart{"type": "blob", "modality": modalityForMediaType(mediaType), "mime_type": mediaType, "content": generatedFileBase64(f)}
 }
 
 // fileLikeToSemConv is TS convertFileDataToSemConv for a Go file-shaped

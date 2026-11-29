@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -2557,7 +2556,7 @@ func legacyFilesJSON(files []types.GeneratedFileContent) (string, bool) {
 	}
 	entries := make([]fileEntry, len(files))
 	for i, f := range files {
-		entries[i] = fileEntry{Type: "file", MediaType: f.MediaType, Data: base64.StdEncoding.EncodeToString(f.Data)}
+		entries[i] = fileEntry{Type: "file", MediaType: f.MediaType, Data: generatedFileBase64(f)}
 	}
 	b, err := jsonstr.Marshal(entries)
 	if err != nil {
