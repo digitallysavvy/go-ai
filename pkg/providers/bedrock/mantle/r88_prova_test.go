@@ -12,6 +12,10 @@ import (
 // signature goes only to the Mantle origin; a cross-origin redirect hop
 // receives none.
 func TestR88provaMantleCredentialsSameOriginOnly(t *testing.T) {
+	// Mantle builds its chat model on the OpenAI client, which loads
+	// OPENAI_API_KEY when no bearer token is set (see the round 108 report):
+	// pin it so that the test does not depend on the developer's environment.
+	t.Setenv("OPENAI_API_KEY", "FAKE-not-a-credential-openai-key")
 	for _, mode := range []string{"bearer", "sigv4"} {
 		base, foreign, api := r88provaRedirectServers(t)
 		s := ProviderSettings{BaseURL: base + "/v1", Region: "us-east-1"}
