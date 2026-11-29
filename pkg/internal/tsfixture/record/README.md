@@ -66,6 +66,13 @@ Live model's `doCreateClientSecret` / `parseServerEvent` /
 `serializeClientEvent` calls are in the wave-1 recording but are not replayed
 (no Go replay kind for realtime calls); the gateway Live unit twins cover them.
 
+Round 100 (2026-11-28) re-recorded the suites whose TS source changed in
+`a457990a33..3435be9d27` (ai@7.0.184) the same way (`NO_INSTALL=1`):
+`openai` and `xai` (provb), then `anthropic`, `gateway`, `amazon-bedrock`,
+`google-vertex`, `alibaba`, `minimax` and `moonshotai` (integrator). The
+anthropic TS run had the same 11 failing tests as port wave 1. `mcp` and
+`workflow` have no wire recording.
+
 `finish.py` gzips with a fixed mtime (reproducible bytes) and splits a package
 into `<pkg>__<test-file>.jsonl.gz` when one file would exceed ~900 KB.
 
