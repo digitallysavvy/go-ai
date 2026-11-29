@@ -9,6 +9,7 @@
 //     legitimately use;
 //   - any tag that is opened and never closed (or closed by a different
 //     name), because MDX has no void-element exception: write <br />;
+//   - a < that is not followed by whitespace and is not a valid tag (<=, <-, <3, <<);
 //   - an unescaped { or } (a JavaScript expression in MDX).
 //
 // Front matter, fenced blocks (``` and ~~~, also indented in lists or block
@@ -333,6 +334,10 @@ func scanTag(s string, i int, hit func(int, string), allow, used map[string]bool
 		}
 		return j
 	}
+	if next == ' ' || next == '\t' || next == '\n' {
+		return i + 1
+	}
+	hit(i, "`<"+string(next)+"` is not valid MDX: a < not followed by whitespace starts a tag (put the comparison in backticks, or use &lt;)")
 	return i + 1
 }
 
