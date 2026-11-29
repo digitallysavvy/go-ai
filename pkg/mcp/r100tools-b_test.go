@@ -233,6 +233,8 @@ func TestR100toolsbResourceSizeAcceptsAnyNumber(t *testing.T) {
 		want int64
 	}{
 		{`{"uri":"u","name":"n","size":42}`, 42},
+		{`{"uri":"u","name":"n","size":1e3}`, 1000},
+		{`{"uri":"u","name":"n","size":5.0}`, 5},
 		{`{"uri":"u","name":"n","size":1.5}`, -1},
 		{`{"uri":"u","name":"n","size":1e21}`, -1},
 		{`{"uri":"u","name":"n"}`, -1},
