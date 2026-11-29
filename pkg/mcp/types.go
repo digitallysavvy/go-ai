@@ -264,7 +264,11 @@ type ClientCapabilities struct {
 // ServerCapabilities represents capabilities of the MCP server
 type ServerCapabilities struct {
 	// Events advertises support for the experimental events/* methods.
-	Events       *EventsCapability      `json:"events,omitempty"`
+	Events *EventsCapability `json:"events,omitempty"`
+	// Extensions holds the server's declared protocol extensions keyed by
+	// extension identifier (TS ServerCapabilities.extensions). MCP Events
+	// (SEP-3415) is declared under MCPEventsExtensionName.
+	Extensions   map[string]interface{} `json:"extensions,omitempty"`
 	Experimental map[string]interface{} `json:"experimental,omitempty"`
 	Logging      *LoggingCapability     `json:"logging,omitempty"`
 	// Completions advertises support for the completion/complete method

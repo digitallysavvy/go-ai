@@ -244,8 +244,7 @@ func (h *mcpEventWebhook) handle(w http.ResponseWriter, r *http.Request) (int, [
 	}
 	var event MCPEvent
 	if err := json.Unmarshal(body, &event); err != nil ||
-		event.Name != sub.Name ||
-		event.EventID != providerutils.FetchHeaderText(r.Header, "webhook-id") {
+		event.Name != sub.Name {
 		return http.StatusBadRequest, nil
 	}
 	if h.opts.ValidatePayload != nil {

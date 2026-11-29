@@ -523,7 +523,9 @@ func (t *HTTPTransport) applyModernRequestHeaders(req *http.Request, message *MC
 	switch message.Method {
 	case "resources/read":
 		key = "uri"
-	case "tools/call", "prompts/get":
+	case "tools/call", "prompts/get", "events/subscribe", "events/unsubscribe", "events/poll", "events/stream":
+		// SEP-3415: events requests that carry a name send it as Mcp-Name
+		// (TS MCP_NAME_PARAM_METHODS); events/list sends none.
 		key = "name"
 	}
 	var name string

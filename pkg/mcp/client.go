@@ -1244,7 +1244,11 @@ func (c *MCPClient) assertCapability(method string) error {
 			missing = "completions"
 		}
 	case "events/list", "events/subscribe", "events/unsubscribe":
-		if c.serverCapability.Events == nil {
+		// SEP-3415: events support is declared under
+		// capabilities.extensions; the legacy top-level key is the fallback
+		// (TS `== null` covers an absent and a null extension entry).
+		if c.serverCapability.Events == nil &&
+			c.serverCapability.Extensions[MCPEventsExtensionName] == nil {
 			missing = "events"
 		}
 	case "tools/list", "tools/call":

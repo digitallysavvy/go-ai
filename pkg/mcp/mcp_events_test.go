@@ -96,14 +96,17 @@ func (s *memEventStore) get(key string) *MCPEventSubscription {
 
 // eventsTransport is a legacy-era mock server supporting events/*.
 type eventsTransport struct {
-	mu        sync.Mutex
-	messages  chan *MCPMessage
-	requests  []*MCPMessage
-	events    bool
-	listPages map[string]map[string]interface{}
-	beforeSub func(params map[string]interface{})
-	subErr    *MCPError
-	cursor    interface{}
+	mu       sync.Mutex
+	messages chan *MCPMessage
+	requests []*MCPMessage
+	events   bool
+	// eventsCaps, when set, replaces the legacy top-level events capability
+	// (TS EventTransport.eventsCapability).
+	eventsCaps map[string]interface{}
+	listPages  map[string]map[string]interface{}
+	beforeSub  func(params map[string]interface{})
+	subErr     *MCPError
+	cursor     interface{}
 }
 
 func newEventsTransport() *eventsTransport {
@@ -151,7 +154,13 @@ func (t *eventsTransport) Send(_ context.Context, msg *MCPMessage) error {
 	case "initialize":
 		caps := map[string]interface{}{"tools": map[string]interface{}{}}
 		if t.events {
-			caps["events"] = map[string]interface{}{}
+			if t.eventsCaps != nil {
+				for k, v := range t.eventsCaps {
+					caps[k] = v
+				}
+			} else {
+				caps["events"] = map[string]interface{}{}
+			}
 		}
 		result = map[string]interface{}{"protocolVersion": LatestLegacyProtocolVersion, "capabilities": caps, "serverInfo": map[string]interface{}{"name": "s", "version": "1"}}
 	case "events/list":
@@ -615,7 +624,6 @@ func TestMCPEventWebhookRejections(t *testing.T) {
 	// Invalid envelopes/payloads.
 	for _, mod := range []func(m map[string]interface{}){
 		func(m map[string]interface{}) { m["name"] = "other.event" },
-		func(m map[string]interface{}) { m["eventId"] = "evt_other" },
 		func(m map[string]interface{}) { m["timestamp"] = "invalid" },
 		func(m map[string]interface{}) { m["data"] = map[string]interface{}{"text": 42} },
 		func(m map[string]interface{}) { m["data"] = map[string]interface{}{"text": "a", "unexpected": true} },

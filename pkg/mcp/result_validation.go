@@ -144,7 +144,7 @@ func checkResultBase(obj map[string]json.RawMessage) error {
 
 // checkServerCapabilities mirrors ServerCapabilitiesSchema.
 func checkServerCapabilities(caps map[string]json.RawMessage) error {
-	if err := optionalObjects(caps, "experimental", "logging", "completions", "elicitation"); err != nil {
+	if err := optionalObjects(caps, "experimental", "logging", "completions", "elicitation", "extensions"); err != nil {
 		return err
 	}
 	if events, ok := caps["events"]; ok && !bytes.Equal(bytes.TrimSpace(events), []byte("null")) {
