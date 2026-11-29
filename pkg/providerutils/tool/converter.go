@@ -133,7 +133,19 @@ func SanitizeAnthropicSchema(in interface{}) interface{} {
 func plainSchemaHasCycle(v interface{}, p *cycleguard.Path) bool {
 	switch v.(type) {
 	case map[string]interface{}, []interface{}:
+	case *schema.OrderedSchema:
+		// Sanitized through its plain JSON Schema map when it cannot be
+		// marshaled (a cycle inside it).
+		if o := v.(*schema.OrderedSchema); o != nil {
+			return plainSchemaHasCycle(o.JSONSchema(), p)
+		}
+		return false
 	default:
+		// A schema.Schema / Validator is sanitized through the map it
+		// returns, which the caller built and may contain itself.
+		if m, ok, _ := resolveParameters(v); ok {
+			return plainSchemaHasCycle(m, p)
+		}
 		return false
 	}
 	ref, err := p.Enter(v)
