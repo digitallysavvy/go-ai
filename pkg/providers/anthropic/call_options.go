@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // This file implements per-call provider options resolution, mirroring TS
@@ -125,7 +126,13 @@ func decodeAnthropicCallOptionsAt(raw map[string]interface{}, key string) (*Mode
 	}
 	asMap, ok := value.(map[string]interface{})
 	if !ok {
-		return nil, fmt.Errorf("expected an object")
+		// Typed-option ruling: a Go-typed object (map[string]string,
+		// map[string]bool, a typed struct) is read through its JSON form; a
+		// value that is not an object in JSON either fails like zod.
+		asMap, ok = providerutils.NormalizeOptionsJSON(map[string]interface{}{key: value})[key].(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("expected an object")
+		}
 	}
 	return decodeAnthropicCallOptions(asMap)
 }
@@ -152,6 +159,11 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 	if raw == nil {
 		return nil, nil
 	}
+	// Typed-option ruling: read the options through their JSON form, so a Go
+	// literal such as []map[string]interface{} (fallbacks, mcpServers,
+	// container.skills, edits) has the JSON shape the zod schema parses and
+	// the checks below see every list item, as they do for []interface{}.
+	raw = providerutils.NormalizeOptionsJSON(raw)
 
 	// Every key of anthropicLanguageModelOptions is `.optional()`, never
 	// `.nullish()`: only absent is unset and an explicit null fails the schema
@@ -522,6 +534,30 @@ func rejectNestedAnthropicNulls(raw map[string]interface{}) error {
 		}
 		return nil
 	}
+	// typedValue checks a present `{type: <literal>, value: z.number()}` object
+	// of contextManagement: the type is required and one of the literals, and
+	// value is required and not null. A non-object is left to the decoder.
+	typedValue := func(path string, v interface{}, types ...string) error {
+		m, ok := v.(map[string]interface{})
+		if !ok {
+			return nil
+		}
+		t, isString := m["type"].(string)
+		if !isString {
+			return fmt.Errorf("%s.type: invalid input, expected one of %v", path, types)
+		}
+		known := false
+		for _, want := range types {
+			known = known || t == want
+		}
+		if !known {
+			return fmt.Errorf("%s.type: invalid value %q, expected one of %v", path, t, types)
+		}
+		if val, present := m["value"]; !present || val == nil {
+			return fmt.Errorf("%s.value: invalid input, expected number", path)
+		}
+		return nil
+	}
 	if m, ok := raw["thinking"].(map[string]interface{}); ok {
 		switch m["type"] {
 		case "adaptive":
@@ -533,7 +569,9 @@ func rejectNestedAnthropicNulls(raw map[string]interface{}) error {
 				return err
 			}
 		case nil:
-			if err := nullKey("thinking", m, "blockBinding"); err != nil {
+			// The binding-only branch declares `type: z.never().optional()`:
+			// absent passes, an explicit null fails.
+			if err := nullKey("thinking", m, "type", "blockBinding"); err != nil {
 				return err
 			}
 		}
@@ -610,11 +648,29 @@ func rejectNestedAnthropicNulls(raw map[string]interface{}) error {
 				if err := nullKey(p, edit, "trigger", "keep", "clearAtLeast", "clearToolInputs", "excludeTools"); err != nil {
 					return err
 				}
+				if err := typedValue(p+".trigger", edit["trigger"], "input_tokens", "tool_uses"); err != nil {
+					return err
+				}
+				if err := typedValue(p+".keep", edit["keep"], "tool_uses"); err != nil {
+					return err
+				}
+				if err := typedValue(p+".clearAtLeast", edit["clearAtLeast"], "input_tokens"); err != nil {
+					return err
+				}
 				return items(p+".excludeTools", edit["excludeTools"], nil)
 			case "clear_thinking_20251015":
-				return nullKey(p, edit, "keep")
+				if err := nullKey(p, edit, "keep"); err != nil {
+					return err
+				}
+				if _, isString := edit["keep"].(string); isString {
+					return nil
+				}
+				return typedValue(p+".keep", edit["keep"], "thinking_turns")
 			case "compact_20260112":
-				return nullKey(p, edit, "trigger", "pauseAfterCompaction", "instructions")
+				if err := nullKey(p, edit, "trigger", "pauseAfterCompaction", "instructions"); err != nil {
+					return err
+				}
+				return typedValue(p+".trigger", edit["trigger"], "input_tokens")
 			}
 			return nil
 		})
