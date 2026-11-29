@@ -35,7 +35,6 @@ const (
 	GatewayLanguageModelAlibabaQwen332b                       GatewayLanguageModelID = "alibaba/qwen-3-32b"
 	GatewayLanguageModelAlibabaQwen3Coder30bA3b               GatewayLanguageModelID = "alibaba/qwen3-coder-30b-a3b"
 	GatewayLanguageModelAlibabaQwen3CoderNext                 GatewayLanguageModelID = "alibaba/qwen3-coder-next"
-	GatewayLanguageModelAlibabaQwen3MaxThinking               GatewayLanguageModelID = "alibaba/qwen3-max-thinking"
 	GatewayLanguageModelAlibabaQwen3Next80bA3bInstruct        GatewayLanguageModelID = "alibaba/qwen3-next-80b-a3b-instruct"
 	GatewayLanguageModelAlibabaQwen3VlInstruct                GatewayLanguageModelID = "alibaba/qwen3-vl-instruct"
 	GatewayLanguageModelAlibabaQwen35Flash                    GatewayLanguageModelID = "alibaba/qwen3.5-flash"
@@ -85,7 +84,6 @@ const (
 	GatewayLanguageModelAnthropicClaudeOpus55Batch            GatewayLanguageModelID = "anthropic/claude-opus-5.5-batch"
 	GatewayLanguageModelAnthropicClaudeOpus55Fast             GatewayLanguageModelID = "anthropic/claude-opus-5.5-fast"
 	GatewayLanguageModelAnthropicClaudeSonnet45               GatewayLanguageModelID = "anthropic/claude-sonnet-4.5"
-	GatewayLanguageModelAnthropicClaudeSonnet45Batch          GatewayLanguageModelID = "anthropic/claude-sonnet-4.5-batch"
 	GatewayLanguageModelAnthropicClaudeSonnet46               GatewayLanguageModelID = "anthropic/claude-sonnet-4.6"
 	GatewayLanguageModelAnthropicClaudeSonnet46Batch          GatewayLanguageModelID = "anthropic/claude-sonnet-4.6-batch"
 	GatewayLanguageModelAnthropicClaudeSonnet5                GatewayLanguageModelID = "anthropic/claude-sonnet-5"
@@ -138,6 +136,7 @@ const (
 	GatewayLanguageModelGoogleGemini4Carbon                   GatewayLanguageModelID = "google/gemini-4-carbon"
 	GatewayLanguageModelGoogleGemini4Hydrogen                 GatewayLanguageModelID = "google/gemini-4-hydrogen"
 	GatewayLanguageModelGoogleGemini4Neon                     GatewayLanguageModelID = "google/gemini-4-neon"
+	GatewayLanguageModelGoogleGemini4NeonFast                 GatewayLanguageModelID = "google/gemini-4-neon-fast"
 	GatewayLanguageModelGoogleGeminiNanoBanana21              GatewayLanguageModelID = "google/gemini-nano-banana-2.1"
 	GatewayLanguageModelGoogleGeminiOmni12Flash               GatewayLanguageModelID = "google/gemini-omni-1.2-flash"
 	GatewayLanguageModelGoogleGeminiOmniFlashPreview          GatewayLanguageModelID = "google/gemini-omni-flash-preview"
@@ -329,6 +328,7 @@ const (
 	GatewayLanguageModelTencentHy4Flash                       GatewayLanguageModelID = "tencent/hy4-flash"
 	GatewayLanguageModelTencentHy4Preview                     GatewayLanguageModelID = "tencent/hy4-preview"
 	GatewayLanguageModelThinkingmachinesInkling               GatewayLanguageModelID = "thinkingmachines/inkling"
+	GatewayLanguageModelThinkingmachinesInkling2Mini          GatewayLanguageModelID = "thinkingmachines/inkling-2-mini"
 	GatewayLanguageModelThinkingmachinesInkling2Small         GatewayLanguageModelID = "thinkingmachines/inkling-2-small"
 	GatewayLanguageModelThinkingmachinesInklingSmall          GatewayLanguageModelID = "thinkingmachines/inkling-small"
 	GatewayLanguageModelXiaomiMimoV26Flash                    GatewayLanguageModelID = "xiaomi/mimo-v2.6-flash"
@@ -425,6 +425,7 @@ const (
 	GatewayImageModelRecraftRecraftV4Pro            GatewayImageModelID = "recraft/recraft-v4-pro"
 	GatewayImageModelRecraftRecraftV41              GatewayImageModelID = "recraft/recraft-v4.1"
 	GatewayImageModelRecraftRecraftV41Flash         GatewayImageModelID = "recraft/recraft-v4.1-flash"
+	GatewayImageModelRecraftRecraftV41FlashV2       GatewayImageModelID = "recraft/recraft-v4.1-flash-v2"
 	GatewayImageModelRecraftRecraftV41Pro           GatewayImageModelID = "recraft/recraft-v4.1-pro"
 	GatewayImageModelRecraftRecraftV41Utility       GatewayImageModelID = "recraft/recraft-v4.1-utility"
 	GatewayImageModelRecraftRecraftV41UtilityPro    GatewayImageModelID = "recraft/recraft-v4.1-utility-pro"
@@ -552,14 +553,15 @@ const (
 
 // GatewayDecisionModelID constants mirror the "decision" list of gateway-model-catalog.ts.
 const (
+	GatewayDecisionModelBasetenBison1                 GatewayDecisionModelID = "baseten/bison-1"
 	GatewayDecisionModelBasetenElephant1              GatewayDecisionModelID = "baseten/elephant-1"
+	GatewayDecisionModelBasetenGroundhog1             GatewayDecisionModelID = "baseten/groundhog-1"
 	GatewayDecisionModelBasetenJoey1                  GatewayDecisionModelID = "baseten/joey-1"
 	GatewayDecisionModelBasetenMammoth1               GatewayDecisionModelID = "baseten/mammoth-1"
 	GatewayDecisionModelConvaiinnovationsLaya         GatewayDecisionModelID = "convaiinnovations/laya"
 	GatewayDecisionModelGoogleGeminiDecision1         GatewayDecisionModelID = "google/gemini-decision-1"
 	GatewayDecisionModelHeygenHeygenDecision1         GatewayDecisionModelID = "heygen/heygen-decision-1"
 	GatewayDecisionModelHeygenHeygenDecision1Turbo    GatewayDecisionModelID = "heygen/heygen-decision-1-turbo"
-	GatewayDecisionModelLiquidD1Ultra                 GatewayDecisionModelID = "liquid/d1-ultra"
 	GatewayDecisionModelLiquidD12                     GatewayDecisionModelID = "liquid/d1.2"
 	GatewayDecisionModelLiquidD12Ultra                GatewayDecisionModelID = "liquid/d1.2-ultra"
 	GatewayDecisionModelMicrosoftDecision11           GatewayDecisionModelID = "microsoft/decision-1.1"
@@ -567,7 +569,7 @@ const (
 	GatewayDecisionModelModaicMo                      GatewayDecisionModelID = "modaic/mo"
 	GatewayDecisionModelNaceAiDrexMaxFinance          GatewayDecisionModelID = "nace-ai/drex-max-finance"
 	GatewayDecisionModelNaceAiDrexMaxV11              GatewayDecisionModelID = "nace-ai/drex-max-v1.1"
-	GatewayDecisionModelNaceAiDrexV20                 GatewayDecisionModelID = "nace-ai/drex-v2.0"
+	GatewayDecisionModelNaceAiDrexMaxV12              GatewayDecisionModelID = "nace-ai/drex-max-v1.2"
 	GatewayDecisionModelOpenaiGpt6LunaDecisions       GatewayDecisionModelID = "openai/gpt-6-luna-decisions"
 	GatewayDecisionModelParallelParallelDecisionsFast GatewayDecisionModelID = "parallel/parallel-decisions-fast"
 	GatewayDecisionModelPerplexityPplxDeciderFlashV12 GatewayDecisionModelID = "perplexity/pplx-decider-flash-v1.2"
@@ -592,7 +594,6 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelAlibabaQwen332b,
 	GatewayLanguageModelAlibabaQwen3Coder30bA3b,
 	GatewayLanguageModelAlibabaQwen3CoderNext,
-	GatewayLanguageModelAlibabaQwen3MaxThinking,
 	GatewayLanguageModelAlibabaQwen3Next80bA3bInstruct,
 	GatewayLanguageModelAlibabaQwen3VlInstruct,
 	GatewayLanguageModelAlibabaQwen35Flash,
@@ -642,7 +643,6 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelAnthropicClaudeOpus55Batch,
 	GatewayLanguageModelAnthropicClaudeOpus55Fast,
 	GatewayLanguageModelAnthropicClaudeSonnet45,
-	GatewayLanguageModelAnthropicClaudeSonnet45Batch,
 	GatewayLanguageModelAnthropicClaudeSonnet46,
 	GatewayLanguageModelAnthropicClaudeSonnet46Batch,
 	GatewayLanguageModelAnthropicClaudeSonnet5,
@@ -695,6 +695,7 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelGoogleGemini4Carbon,
 	GatewayLanguageModelGoogleGemini4Hydrogen,
 	GatewayLanguageModelGoogleGemini4Neon,
+	GatewayLanguageModelGoogleGemini4NeonFast,
 	GatewayLanguageModelGoogleGeminiNanoBanana21,
 	GatewayLanguageModelGoogleGeminiOmni12Flash,
 	GatewayLanguageModelGoogleGeminiOmniFlashPreview,
@@ -886,6 +887,7 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelTencentHy4Flash,
 	GatewayLanguageModelTencentHy4Preview,
 	GatewayLanguageModelThinkingmachinesInkling,
+	GatewayLanguageModelThinkingmachinesInkling2Mini,
 	GatewayLanguageModelThinkingmachinesInkling2Small,
 	GatewayLanguageModelThinkingmachinesInklingSmall,
 	GatewayLanguageModelXiaomiMimoV26Flash,
@@ -982,6 +984,7 @@ var GatewayImageModelIDs = []GatewayImageModelID{
 	GatewayImageModelRecraftRecraftV4Pro,
 	GatewayImageModelRecraftRecraftV41,
 	GatewayImageModelRecraftRecraftV41Flash,
+	GatewayImageModelRecraftRecraftV41FlashV2,
 	GatewayImageModelRecraftRecraftV41Pro,
 	GatewayImageModelRecraftRecraftV41Utility,
 	GatewayImageModelRecraftRecraftV41UtilityPro,
@@ -1109,14 +1112,15 @@ var GatewayRealtimeModelIDs = []GatewayRealtimeModelID{
 
 // GatewayDecisionModelIDs lists the suggested gateway decision model IDs from gateway-model-catalog.ts.
 var GatewayDecisionModelIDs = []GatewayDecisionModelID{
+	GatewayDecisionModelBasetenBison1,
 	GatewayDecisionModelBasetenElephant1,
+	GatewayDecisionModelBasetenGroundhog1,
 	GatewayDecisionModelBasetenJoey1,
 	GatewayDecisionModelBasetenMammoth1,
 	GatewayDecisionModelConvaiinnovationsLaya,
 	GatewayDecisionModelGoogleGeminiDecision1,
 	GatewayDecisionModelHeygenHeygenDecision1,
 	GatewayDecisionModelHeygenHeygenDecision1Turbo,
-	GatewayDecisionModelLiquidD1Ultra,
 	GatewayDecisionModelLiquidD12,
 	GatewayDecisionModelLiquidD12Ultra,
 	GatewayDecisionModelMicrosoftDecision11,
@@ -1124,7 +1128,7 @@ var GatewayDecisionModelIDs = []GatewayDecisionModelID{
 	GatewayDecisionModelModaicMo,
 	GatewayDecisionModelNaceAiDrexMaxFinance,
 	GatewayDecisionModelNaceAiDrexMaxV11,
-	GatewayDecisionModelNaceAiDrexV20,
+	GatewayDecisionModelNaceAiDrexMaxV12,
 	GatewayDecisionModelOpenaiGpt6LunaDecisions,
 	GatewayDecisionModelParallelParallelDecisionsFast,
 	GatewayDecisionModelPerplexityPplxDeciderFlashV12,

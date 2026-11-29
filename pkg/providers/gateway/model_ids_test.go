@@ -83,18 +83,18 @@ func TestGatewayModelIDCatalogsExposeAllModelKinds(t *testing.T) {
 	want := map[string]int{
 		"language":      322, // 325 at 2ebc78b654; a457990a33 adds 12 (gemini-4 hydrogen / neon, gpt-6.2 astra / sol x4, ...) and removes 15
 		"embedding":     28,
-		"image":         43,
+		"image":         44, // 3435be9d27 adds recraft/recraft-v4.1-flash-v2
 		"video":         37,
 		"reranking":     9,
 		"speech":        24,
 		"transcription": 16,
 		"realtime":      11,
-		"decision":      26, // 18 at 2ebc78b654; + gemini-decision-1, heygen x2, liquid d1.2 x2, microsoft, modaic, perplexity x2; - liquid/d1
+		"decision":      27, // 3435be9d27: + baseten bison-1 / groundhog-1 / nace drex-max-v1.2, - liquid d1-ultra / nace drex-v2.0; 18 at 2ebc78b654; + gemini-decision-1, heygen x2, liquid d1.2 x2, microsoft, modaic, perplexity x2; - liquid/d1
 	}
 	got := catalogs()
 	for kind, n := range want {
 		if len(got[kind]) != n {
-			t.Errorf("%s catalog length = %d, want %d (TS a457990a33)", kind, len(got[kind]), n)
+			t.Errorf("%s catalog length = %d, want %d (TS 3435be9d27)", kind, len(got[kind]), n)
 		}
 	}
 }
@@ -211,6 +211,42 @@ func TestGatewayModelIDCatalogOct27Changes(t *testing.T) {
 		{"language", string(GatewayLanguageModelOpenaiGpt4Turbo)},
 		{"image", string(GatewayImageModelQuiveraiArrow11)},
 		{"realtime", string(GatewayRealtimeModelSpacexaiGrokVoiceThinkFast10)},
+	} {
+		if has(removed.kind, removed.id) {
+			t.Errorf("%s catalog still lists removed %q", removed.kind, removed.id)
+		}
+	}
+}
+
+// TS gateway sync commits ff3b8658ed, c39dedf99d, 3d45b091f3 (final state at
+// 3435be9d27): new IDs are suggested; removed IDs stay as deprecated constants
+// but leave the catalogs.
+func TestGatewayModelIDCatalogR100provgSyncs(t *testing.T) {
+	all := catalogs()
+	has := func(kind, id string) bool {
+		for _, v := range all[kind] {
+			if v == id {
+				return true
+			}
+		}
+		return false
+	}
+	for kind, ids := range map[string][]string{
+		"language": {"google/gemini-4-neon-fast", "thinkingmachines/inkling-2-mini"},
+		"image":    {"recraft/recraft-v4.1-flash-v2"},
+		"decision": {"baseten/bison-1", "baseten/groundhog-1", "nace-ai/drex-max-v1.2"},
+	} {
+		for _, id := range ids {
+			if !has(kind, id) {
+				t.Errorf("%s catalog missing %q", kind, id)
+			}
+		}
+	}
+	for _, removed := range []struct{ kind, id string }{
+		{"language", string(GatewayLanguageModelAlibabaQwen3MaxThinking)},
+		{"language", string(GatewayLanguageModelAnthropicClaudeSonnet45Batch)},
+		{"decision", string(GatewayDecisionModelLiquidD1Ultra)},
+		{"decision", string(GatewayDecisionModelNaceAiDrexV20)},
 	} {
 		if has(removed.kind, removed.id) {
 			t.Errorf("%s catalog still lists removed %q", removed.kind, removed.id)
