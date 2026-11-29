@@ -209,9 +209,6 @@ func optJSONMap(t *testing.T, v interface{}) map[string]interface{} {
 	return m
 }
 
-// optException is one row of options_exceptions.tsv.
-type optException struct{ item, aspect, reason string }
-
 // optExceptions loads options_exceptions.tsv: item TAB aspect TAB reason.
 // item is "<pkg dir>.<Type>" or "<pkg dir>.<Type>.<Field>"; aspect is
 // "struct" (not a provider option: no map form), "noeffect" (field is not
