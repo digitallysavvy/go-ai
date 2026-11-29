@@ -337,7 +337,7 @@ func r108provRun(lm provider.LanguageModel, method string, opts *provider.Genera
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	for i := 0; i < 1000; i++ {
 		if _, err := st.Next(); err != nil {
 			if err == io.EOF {
@@ -457,7 +457,7 @@ func r108provSweepKey(t *testing.T, key string) (map[string]r108provResult, stri
 			}
 			if m := r108provEnd.FindStringSubmatch(line); m != nil {
 				var n int
-				fmt.Sscan(m[2], &n)
+				_, _ = fmt.Sscan(m[2], &n)
 				bad := ""
 				if strings.HasPrefix(m[3], "panic:") {
 					bad = "panic"
