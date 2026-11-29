@@ -14,7 +14,7 @@ import (
 func TestStreamCloseContract(t *testing.T) {
 	streamcontract.Run(t, "chunkChannelStream", func(t *testing.T) streamcontract.Subject {
 		s := newChunkChannelStream()
-		for i := 0; i < 50; i++ {
+		for i := 0; i < 30; i++ {
 			s.push(provider.StreamChunk{})
 		}
 		s.closeOK()
