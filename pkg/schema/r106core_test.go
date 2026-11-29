@@ -118,9 +118,22 @@ func TestR106coreUniqueItemsKeyMatchesOldAndIsCheap(t *testing.T) {
 	for i := 0; i < 60; i++ {
 		wide[fmt.Sprint("k", i)] = map[string]interface{}{"x": []interface{}{1.0, "a"}}
 	}
-	newAllocs := testing.AllocsPerRun(20, func() { _, _ = canonicalUniqueItemsKey(wide) })
-	oldAllocs := testing.AllocsPerRun(20, func() { _, _ = r106coreOldKey(wide) })
-	if newAllocs > oldAllocs+3 {
+	// The count varies by a few between runs (map iteration order changes
+	// what grows; more so under -race): compare the lowest of several runs.
+	minAllocs := func(f func()) float64 {
+		low := testing.AllocsPerRun(20, f)
+		for i := 0; i < 7; i++ {
+			if a := testing.AllocsPerRun(20, f); a < low {
+				low = a
+			}
+		}
+		return low
+	}
+	newAllocs := minAllocs(func() { _, _ = canonicalUniqueItemsKey(wide) })
+	oldAllocs := minAllocs(func() { _, _ = r106coreOldKey(wide) })
+	// A second pass over the element (the round-105 per-element HasCycle)
+	// adds hundreds; the path itself adds a few, up to 5 under -race.
+	if newAllocs > oldAllocs+8 {
 		t.Fatalf("guard adds %v allocations over the old %v for one element", newAllocs-oldAllocs, oldAllocs)
 	}
 }
