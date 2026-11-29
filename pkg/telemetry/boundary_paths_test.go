@@ -42,6 +42,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -607,5 +608,514 @@ func TestBoundaryPathsDecideExtract(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// ---- Decide / Extract: the event sequence and what each event carries (TS decide.ts / extract.ts) ----
+//
+// TS decide.ts and extract.ts notify, per call: onStart (-> experimental_onDecideStart
+// / ExtractStart) before anything else, the model-call start event after the
+// state is prepared, the model-call end event only after the answers validated
+// (a refusal or a validation error fires none), onEnd last, and onError
+// ({callId, error}) for every failure after the start event. Extract's
+// dispatcher drops headers and provider options and redacts file locations
+// from the state on all four events; decide's passes them through. With
+// recordInputs false the state, questions / fields, referenceDate and provider
+// options are emptied; with recordOutputs false the answers are; isEnabled
+// false emits nothing.
+
+const (
+	tcOpsHeaderSecret  = "tc-ops-header-secret"
+	tcOpsOptionsSecret = "tc-ops-provider-options-secret"
+	tcOpsFileURL       = "https://files.example.test/tc-ops-private.png"
+)
+
+// tcSeq records, in order, the hook names and the typed events.
+type tcSeq struct {
+	telemetry.NoopTelemetryIntegration
+	mu       sync.Mutex
+	hooks    []string
+	dStart   []telemetry.DecideStartEvent
+	dEnd     []telemetry.DecideEndEvent
+	dMStart  []telemetry.DecisionModelCallStartEvent
+	dMEnd    []telemetry.DecisionModelCallEndEvent
+	eStart   []telemetry.ExtractStartEvent
+	eEnd     []telemetry.ExtractEndEvent
+	eMStart  []telemetry.ExtractionModelCallStartEvent
+	eMEnd    []telemetry.ExtractionModelCallEndEvent
+	errs     []telemetry.TelemetryErrorEvent
+	genStart int
+}
+
+func (r *tcSeq) hook(name string) { r.hooks = append(r.hooks, name) }
+
+func (r *tcSeq) OnDecideStart(ctx context.Context, e telemetry.DecideStartEvent) context.Context {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnDecideStart")
+	r.dStart = append(r.dStart, e)
+	return ctx
+}
+func (r *tcSeq) OnDecideEnd(_ context.Context, e telemetry.DecideEndEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnDecideEnd")
+	r.dEnd = append(r.dEnd, e)
+}
+func (r *tcSeq) OnDecisionModelCallStart(_ context.Context, e telemetry.DecisionModelCallStartEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnDecisionModelCallStart")
+	r.dMStart = append(r.dMStart, e)
+}
+func (r *tcSeq) OnDecisionModelCallEnd(_ context.Context, e telemetry.DecisionModelCallEndEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnDecisionModelCallEnd")
+	r.dMEnd = append(r.dMEnd, e)
+}
+func (r *tcSeq) OnExtractStart(ctx context.Context, e telemetry.ExtractStartEvent) context.Context {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnExtractStart")
+	r.eStart = append(r.eStart, e)
+	return ctx
+}
+func (r *tcSeq) OnExtractEnd(_ context.Context, e telemetry.ExtractEndEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnExtractEnd")
+	r.eEnd = append(r.eEnd, e)
+}
+func (r *tcSeq) OnExtractionModelCallStart(_ context.Context, e telemetry.ExtractionModelCallStartEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnExtractionModelCallStart")
+	r.eMStart = append(r.eMStart, e)
+}
+func (r *tcSeq) OnExtractionModelCallEnd(_ context.Context, e telemetry.ExtractionModelCallEndEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnExtractionModelCallEnd")
+	r.eMEnd = append(r.eMEnd, e)
+}
+func (r *tcSeq) OnError(_ context.Context, e telemetry.TelemetryErrorEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hook("OnError")
+	r.errs = append(r.errs, e)
+}
+
+// tcOpsFailure is how a row makes the call fail.
+type tcOpsFailure int
+
+const (
+	tcOpsOK            tcOpsFailure = iota
+	tcOpsModelError                 // the model returns an error
+	tcOpsRefusal                    // the model refuses every question / field
+	tcOpsInvalidAnswer              // the model answers with a wrong type
+	tcOpsDownloadError              // the state download fails (extract, before the model call)
+)
+
+type tcOpsRow struct {
+	name string
+	op   string // "decide" or "extract"
+	fail tcOpsFailure
+	// wantHooks is the TS sequence of hooks.
+	wantHooks []string
+}
+
+func tcOpsRows() []tcOpsRow {
+	dOK := []string{"OnDecideStart", "OnDecisionModelCallStart", "OnDecisionModelCallEnd", "OnDecideEnd"}
+	eOK := []string{"OnExtractStart", "OnExtractionModelCallStart", "OnExtractionModelCallEnd", "OnExtractEnd"}
+	return []tcOpsRow{
+		{"decide success", "decide", tcOpsOK, dOK},
+		{"decide model error", "decide", tcOpsModelError, []string{"OnDecideStart", "OnDecisionModelCallStart", "OnError"}},
+		{"decide refusal", "decide", tcOpsRefusal, []string{"OnDecideStart", "OnDecisionModelCallStart", "OnError"}},
+		{"decide invalid answer", "decide", tcOpsInvalidAnswer, []string{"OnDecideStart", "OnDecisionModelCallStart", "OnError"}},
+		{"extract success", "extract", tcOpsOK, eOK},
+		{"extract model error", "extract", tcOpsModelError, []string{"OnExtractStart", "OnExtractionModelCallStart", "OnError"}},
+		{"extract refusal", "extract", tcOpsRefusal, []string{"OnExtractStart", "OnExtractionModelCallStart", "OnError"}},
+		{"extract invalid answer", "extract", tcOpsInvalidAnswer, []string{"OnExtractStart", "OnExtractionModelCallStart", "OnError"}},
+		{"extract download error", "extract", tcOpsDownloadError, []string{"OnExtractStart", "OnError"}},
+	}
+}
+
+type tcOpsCallbacks struct {
+	userStart, userEnd int
+	userHeaders        map[string]string
+	userState          interface{}
+}
+
+// tcOpsRun runs a row with the options and returns the recorder, the error and
+// what the user callbacks saw.
+func tcOpsRun(t *testing.T, row tcOpsRow, opts *telemetry.Options) (*tcSeq, error, *tcOpsCallbacks) {
+	t.Helper()
+	rec := &tcSeq{}
+	opts.Integrations = []telemetry.TelemetryIntegration{rec}
+	cb := &tcOpsCallbacks{}
+	rc := map[string]interface{}{"apiKey": tcRuntimeSecret, "keep": tcRuntimeKeep}
+	headers := map[string]string{"X-Secret": tcOpsHeaderSecret}
+	po := map[string]interface{}{"p": map[string]interface{}{"k": tcOpsOptionsSecret}}
+	state := []provider.DecisionStatePart{
+		{Type: "text", Text: "hello", ProviderOptions: map[string]interface{}{"p": tcOpsOptionsSecret + "-part"}},
+		{Type: "file", File: &types.FileContent{FileData: types.FileData{Type: types.FileDataTypeURL, URL: tcOpsFileURL, MediaType: "image/png"}, MediaType: "image/png"}},
+	}
+	download := func(_ context.Context, reqs []promptutils.DownloadRequest) ([]*promptutils.DownloadResult, error) {
+		if row.fail == tcOpsDownloadError {
+			return nil, errors.New("download failed")
+		}
+		out := make([]*promptutils.DownloadResult, len(reqs))
+		for i := range reqs {
+			out[i] = &promptutils.DownloadResult{Data: []byte{1, 2, 3}, MediaType: "image/png"}
+		}
+		return out, nil
+	}
+	var err error
+	if row.op == "decide" {
+		p := 0.9
+		answer := provider.DecisionAnswer{Type: "boolean", Probability: &p}
+		switch row.fail {
+		case tcOpsRefusal:
+			answer = provider.DecisionAnswer{Type: "refusal"}
+		case tcOpsInvalidAnswer:
+			answer = provider.DecisionAnswer{Type: "no-such-type"}
+		}
+		model := &tcDecisionModelFixed{fail: row.fail == tcOpsModelError, answer: answer}
+		_, err = ai.ExperimentalDecide(context.Background(), ai.DecideOptions{
+			Model: model, State: state, Telemetry: opts, RuntimeContext: rc, Headers: headers, ProviderOptions: po,
+			ExperimentalDownload: download,
+			Questions:            map[string]provider.DecisionQuestion{"q": {Type: "boolean", Instructions: "Yes?", Criteria: map[string]interface{}{"true": nil, "false": nil}}},
+			OnStart: func(e ai.DecideOnStartEvent) {
+				cb.userStart++
+				cb.userHeaders = e.Headers
+				cb.userState = e.State
+			},
+			OnEnd: func(ai.DecideOnEndEvent) { cb.userEnd++ },
+		})
+	} else {
+		model := &testutil.MockExtractionModel{DoExtractFunc: func(context.Context, provider.ExtractionCallOptions) (*provider.ExtractionResult, error) {
+			switch row.fail {
+			case tcOpsModelError:
+				return nil, errors.New("extract failed")
+			case tcOpsRefusal:
+				return &provider.ExtractionResult{Answers: map[string]provider.ExtractionAnswer{"name": {Type: "refusal"}}}, nil
+			case tcOpsInvalidAnswer:
+				return &provider.ExtractionResult{Answers: map[string]provider.ExtractionAnswer{"name": {Type: "no-such-type"}}}, nil
+			}
+			return &provider.ExtractionResult{Answers: map[string]provider.ExtractionAnswer{"name": {Type: "text", Value: "Ana"}}}, nil
+		}}
+		_, err = ai.ExperimentalExtract(context.Background(), ai.ExtractOptions{
+			Model: model, State: state, Telemetry: opts, RuntimeContext: rc, Headers: headers, ProviderOptions: po,
+			ExperimentalDownload: download, ReferenceDate: "2026-01-02", ReferenceDateSet: true,
+			Fields: map[string]provider.ExtractionField{"name": {Type: "text", Instructions: "Name"}},
+			OnStart: func(e ai.ExtractOnStartEvent) {
+				cb.userStart++
+				cb.userHeaders = e.Headers
+				cb.userState = e.State
+			},
+			OnEnd: func(ai.ExtractOnEndEvent) { cb.userEnd++ },
+		})
+	}
+	return rec, err, cb
+}
+
+// tcDecisionModelFixed returns one fixed answer for question "q".
+type tcDecisionModelFixed struct {
+	fail   bool
+	answer provider.DecisionAnswer
+}
+
+func (tcDecisionModelFixed) SpecificationVersion() string     { return "v4" }
+func (tcDecisionModelFixed) Provider() string                 { return "prov" }
+func (tcDecisionModelFixed) ModelID() string                  { return "mod" }
+func (tcDecisionModelFixed) SupportedQuestionTypes() []string { return []string{"boolean"} }
+func (m *tcDecisionModelFixed) DoDecide(context.Context, provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	if m.fail {
+		return nil, errors.New("decide failed")
+	}
+	return &provider.DecisionResult{Answers: map[string]provider.DecisionAnswer{"q": m.answer}}, nil
+}
+
+// TestBoundaryPaths/telemetry-decide-extract-events: sequence, ids and names.
+func TestBoundaryPathsDecideExtractEvents(t *testing.T) {
+	for _, row := range tcOpsRows() {
+		t.Run(row.name, func(t *testing.T) {
+			rec, err, cb := tcOpsRun(t, row, &telemetry.Options{})
+			if (err != nil) != (row.fail != tcOpsOK) {
+				t.Fatalf("err = %v, want failure = %v", err, row.fail != tcOpsOK)
+			}
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			if !reflect.DeepEqual(rec.hooks, row.wantHooks) {
+				t.Fatalf("hooks = %v, want %v (TS: start, model-call start, model-call end only after validation, end; onError for every failure after start)", rec.hooks, row.wantHooks)
+			}
+			var ids []string
+			op, mop := "ai.decide", "ai.decide.doDecide"
+			if row.op == "extract" {
+				op, mop = "ai.extract", "ai.extract.doExtract"
+			}
+			for _, e := range rec.dStart {
+				ids = append(ids, e.CallID)
+				if e.OperationID != op || e.ModelProvider != "prov" && e.ModelProvider != "" {
+					t.Errorf("decide start: operation %q provider %q", e.OperationID, e.ModelProvider)
+				}
+			}
+			for _, e := range rec.eStart {
+				ids = append(ids, e.CallID)
+				if e.OperationID != op {
+					t.Errorf("extract start: operation %q, want %q", e.OperationID, op)
+				}
+			}
+			for _, e := range rec.dMStart {
+				ids = append(ids, e.CallID)
+				if e.OperationID != mop {
+					t.Errorf("model call start: operation %q, want %q", e.OperationID, mop)
+				}
+			}
+			for _, e := range rec.eMStart {
+				ids = append(ids, e.CallID)
+				if e.OperationID != mop {
+					t.Errorf("model call start: operation %q, want %q", e.OperationID, mop)
+				}
+			}
+			for _, e := range rec.dMEnd {
+				ids = append(ids, e.CallID)
+				if e.OperationID != mop {
+					t.Errorf("model call end: operation %q, want %q", e.OperationID, mop)
+				}
+			}
+			for _, e := range rec.eMEnd {
+				ids = append(ids, e.CallID)
+			}
+			for _, e := range rec.dEnd {
+				ids = append(ids, e.CallID)
+				if e.OperationID != op {
+					t.Errorf("end: operation %q, want %q", e.OperationID, op)
+				}
+			}
+			for _, e := range rec.eEnd {
+				ids = append(ids, e.CallID)
+				if e.OperationID != op {
+					t.Errorf("end: operation %q, want %q", e.OperationID, op)
+				}
+			}
+			for _, e := range rec.errs {
+				ids = append(ids, e.CallID) // TS onError({callId, error})
+				if e.Error == nil {
+					t.Errorf("OnError carries no error")
+				}
+			}
+			if len(ids) == 0 || ids[0] == "" {
+				t.Fatalf("no call id: %v", ids)
+			}
+			for _, id := range ids {
+				if id != ids[0] {
+					t.Errorf("call ids differ across the events of one call: %v", ids)
+					break
+				}
+			}
+			// The user callbacks: onStart always, onEnd only on success.
+			wantEnd := 0
+			if row.fail == tcOpsOK {
+				wantEnd = 1
+			}
+			if cb.userStart != 1 || cb.userEnd != wantEnd {
+				t.Errorf("user callbacks: start %d end %d, want 1 and %d", cb.userStart, cb.userEnd, wantEnd)
+			}
+		})
+	}
+}
+
+// TestBoundaryPaths/telemetry-decide-extract-redaction: what the events carry.
+func TestBoundaryPathsDecideExtractRedaction(t *testing.T) {
+	for _, row := range tcOpsRows() {
+		if row.fail != tcOpsOK && row.fail != tcOpsModelError {
+			continue
+		}
+		t.Run(row.name, func(t *testing.T) {
+			rec, _, cb := tcOpsRun(t, row, &telemetry.Options{})
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			// The user callback gets the unredacted event (TS notify onStart with startEvent).
+			if cb.userHeaders["X-Secret"] != tcOpsHeaderSecret {
+				t.Errorf("the user OnStart callback lost its headers: %v", cb.userHeaders)
+			}
+			if parts, ok := cb.userState.([]provider.DecisionStatePart); !ok || len(parts) != 2 || parts[1].File.FileData.URL != tcOpsFileURL {
+				t.Errorf("the user OnStart callback state was modified: %#v", cb.userState)
+			}
+			var starts []interface{}
+			var all []tcEvent
+			for _, e := range rec.eStart {
+				starts = append(starts, e)
+				all = append(all, tcEvent{"OnExtractStart", tcJSON(e)})
+				if e.Headers != nil || len(e.ProviderOptions) != 0 {
+					t.Errorf("extract start carries headers %v / provider options %v: TS toTelemetryEvent drops both", e.Headers, e.ProviderOptions)
+				}
+			}
+			for _, e := range rec.eEnd {
+				all = append(all, tcEvent{"OnExtractEnd", tcJSON(e)})
+				if e.Headers != nil || len(e.ProviderOptions) != 0 {
+					t.Errorf("extract end carries headers or provider options")
+				}
+			}
+			for _, e := range rec.eMStart {
+				all = append(all, tcEvent{"OnExtractionModelCallStart", tcJSON(e)})
+			}
+			for _, e := range rec.eMEnd {
+				all = append(all, tcEvent{"OnExtractionModelCallEnd", tcJSON(e)})
+			}
+			_ = starts
+			if row.op == "extract" {
+				for _, e := range all {
+					for _, secret := range []string{tcOpsHeaderSecret, tcOpsOptionsSecret, tcOpsFileURL, tcRuntimeSecret, tcRuntimeKeep} {
+						if strings.Contains(e.json, secret) {
+							t.Errorf("%s carries %q:\n%s", e.hook, secret, e.json)
+						}
+					}
+					// The state hook events must still carry the shape: the text part and the redaction marker.
+					if !strings.Contains(e.json, "hello") {
+						t.Errorf("%s lost the text part of the state:\n%s", e.hook, e.json)
+					}
+				}
+				return
+			}
+			// Decide: TS's dispatcher passes headers and provider options through and does not touch the state.
+			for _, e := range rec.dStart {
+				if e.Headers["X-Secret"] != tcOpsHeaderSecret {
+					t.Errorf("decide start lost its headers (TS keeps them): %v", e.Headers)
+				}
+				if len(e.ProviderOptions) == 0 {
+					t.Errorf("decide start lost its provider options (TS keeps them)")
+				}
+				if strings.Contains(tcJSON(e), tcRuntimeSecret) || strings.Contains(tcJSON(e), tcRuntimeKeep) {
+					t.Errorf("decide start carries a runtime value although none is included:\n%s", tcJSON(e))
+				}
+			}
+		})
+	}
+}
+
+// TestBoundaryPaths/telemetry-decide-extract-record: recordInputs / recordOutputs / isEnabled.
+func TestBoundaryPathsDecideExtractRecord(t *testing.T) {
+	no := false
+	for _, op := range []string{"decide", "extract"} {
+		row := tcOpsRow{name: op + " success", op: op}
+		t.Run(op+"/recordInputs false", func(t *testing.T) {
+			rec, _, _ := tcOpsRun(t, row, &telemetry.Options{RecordInputs: &no})
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			if len(rec.hooks) != 4 {
+				t.Fatalf("hooks = %v, want the four lifecycle hooks (recordInputs does not turn events off)", rec.hooks)
+			}
+			var js []string
+			for _, e := range rec.dStart {
+				js = append(js, tcJSON(e))
+				if len(e.ProviderOptions) != 0 {
+					t.Errorf("decide start provider options not emptied: %v", e.ProviderOptions)
+				}
+			}
+			for _, e := range rec.dMStart {
+				js = append(js, tcJSON(e))
+			}
+			for _, e := range rec.eStart {
+				js = append(js, tcJSON(e))
+				if e.ReferenceDate != "" || e.ReferenceDateSet {
+					t.Errorf("extract start referenceDate not cleared: %q", e.ReferenceDate)
+				}
+			}
+			for _, e := range rec.eMStart {
+				js = append(js, tcJSON(e))
+			}
+			for _, j := range js {
+				for _, in := range []string{"hello", "Yes?", "Name", "2026-01-02", tcOpsOptionsSecret} {
+					if strings.Contains(j, in) {
+						t.Errorf("recordInputs=false: event still carries input %q:\n%s", in, j)
+					}
+				}
+			}
+			// outputs are still recorded
+			var out []string
+			for _, e := range rec.dEnd {
+				out = append(out, tcJSON(e))
+			}
+			for _, e := range rec.eEnd {
+				out = append(out, tcJSON(e))
+			}
+			for _, j := range out {
+				if !strings.Contains(j, "Ana") && op == "extract" {
+					t.Errorf("recordInputs=false removed the answers (outputs are still recorded):\n%s", j)
+				}
+			}
+		})
+		t.Run(op+"/recordOutputs false", func(t *testing.T) {
+			rec, _, _ := tcOpsRun(t, row, &telemetry.Options{RecordOutputs: &no})
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			var js []string
+			for _, e := range rec.dEnd {
+				js = append(js, tcJSON(e))
+				if len(e.Answers.(map[string]provider.DecisionAnswer)) != 0 {
+					t.Errorf("decide end answers not emptied: %v", e.Answers)
+				}
+			}
+			for _, e := range rec.dMEnd {
+				js = append(js, tcJSON(e))
+			}
+			for _, e := range rec.eEnd {
+				js = append(js, tcJSON(e))
+			}
+			for _, e := range rec.eMEnd {
+				js = append(js, tcJSON(e))
+			}
+			if len(js) != 2 {
+				t.Fatalf("end events = %d, want 2 (recordOutputs does not turn events off)", len(js))
+			}
+			for _, j := range js {
+				for _, out := range []string{"Ana", "0.9"} {
+					if strings.Contains(j, out) {
+						t.Errorf("recordOutputs=false: event still carries output %q:\n%s", out, j)
+					}
+				}
+			}
+		})
+		// TS filterTelemetryEvent: when inputs or outputs are hidden, the error
+		// of an onError event becomes "AI SDK operation failed" (it may carry either).
+		for _, hide := range []string{"recordInputs", "recordOutputs"} {
+			t.Run(op+"/"+hide+" false/error text", func(t *testing.T) {
+				o := &telemetry.Options{}
+				if hide == "recordInputs" {
+					o.RecordInputs = &no
+				} else {
+					o.RecordOutputs = &no
+				}
+				rec, err, _ := tcOpsRun(t, tcOpsRow{name: op + " model error", op: op, fail: tcOpsModelError}, o)
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				rec.mu.Lock()
+				defer rec.mu.Unlock()
+				if len(rec.errs) != 1 {
+					t.Fatalf("OnError events = %d, want 1", len(rec.errs))
+				}
+				if got := rec.errs[0].Error; got == nil || got.Error() != "AI SDK operation failed" {
+					t.Errorf("OnError error = %v, want \"AI SDK operation failed\" (TS replaces it when inputs or outputs are hidden)", got)
+				}
+			})
+		}
+		t.Run(op+"/isEnabled false", func(t *testing.T) {
+			rec, err, cb := tcOpsRun(t, row, &telemetry.Options{IsEnabled: &no})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			if len(rec.hooks) != 0 {
+				t.Errorf("isEnabled=false: hooks = %v, want none", rec.hooks)
+			}
+			if cb.userStart != 1 || cb.userEnd != 1 {
+				t.Errorf("isEnabled=false must not silence the user callbacks: %d, %d", cb.userStart, cb.userEnd)
+			}
+		})
 	}
 }
