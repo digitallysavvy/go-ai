@@ -3972,9 +3972,36 @@ func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
 	if step.FinishReason == types.FinishReasonInterrupted {
 		return ai.StoppedByModel
 	}
+	// Pending: client calls without a result (a tool result or error part, or
+	// an automatic denial), as TS clientToolOutputs + denied vs clientToolCalls.
+	resolved := map[string]bool{}
+	for _, part := range step.Content {
+		switch p := part.(type) {
+		case types.ToolResultContent:
+			resolved[p.ToolCallID] = true
+		case *types.ToolResultContent:
+			if p != nil {
+				resolved[p.ToolCallID] = true
+			}
+		case types.ToolErrorContent:
+			resolved[p.ToolCallID] = true
+		case *types.ToolErrorContent:
+			if p != nil {
+				resolved[p.ToolCallID] = true
+			}
+		case types.ToolApprovalRequestContent:
+			if p.IsAutomatic {
+				resolved[p.ToolCallID] = true
+			}
+		case *types.ToolApprovalRequestContent:
+			if p != nil && p.IsAutomatic {
+				resolved[p.ToolCallID] = true
+			}
+		}
+	}
 	hasClientCall := false
 	for _, call := range step.ToolCalls {
-		if !call.ProviderExecuted {
+		if !call.ProviderExecuted && !resolved[call.ID] {
 			hasClientCall = true
 			break
 		}

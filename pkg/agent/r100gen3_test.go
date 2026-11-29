@@ -116,3 +116,25 @@ func TestR100gen3LoopStoppedByEndToEnd(t *testing.T) {
 		t.Fatalf("approval: %v stoppedBy = %q executed = %d", err, res.StoppedBy, executed)
 	}
 }
+
+// TS shouldStartNextStep: only client calls without a result are pending. A
+// step whose client call has its result is the model's stop (or an approval),
+// never tool-without-execute.
+func TestR100gen3AgentLoopStoppedByCountsOnlyUnresolvedClientCalls(t *testing.T) {
+	call := types.ToolCall{ID: "c1", ToolName: "tool"}
+	result := types.ToolResultContent{ToolCallID: "c1", ToolName: "tool"}
+	other := types.ToolCall{ID: "c2", ToolName: "tool2"}
+	for _, tc := range []struct {
+		name string
+		step types.StepResult
+		want ai.StoppedBy
+	}{
+		{"resolved call", types.StepResult{FinishReason: types.FinishReasonStop, ToolCalls: []types.ToolCall{call}, Content: []types.ContentPart{result}}, ai.StoppedByModel},
+		{"resolved plus unresolved", types.StepResult{FinishReason: types.FinishReasonToolCalls, ToolCalls: []types.ToolCall{call, other}, Content: []types.ContentPart{result}}, ai.StoppedByToolWithoutExecute},
+		{"auto denied", types.StepResult{FinishReason: types.FinishReasonStop, ToolCalls: []types.ToolCall{call}, Content: []types.ContentPart{types.ToolApprovalRequestContent{ToolCallID: "c1", IsAutomatic: true}}}, ai.StoppedByModel},
+	} {
+		if got := agentLoopStoppedBy(tc.step); got != tc.want {
+			t.Errorf("%s: stoppedBy = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
