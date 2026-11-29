@@ -430,6 +430,17 @@ func (f *fakeServer) handleCommandSubpath(w http.ResponseWriter, r *http.Request
 	}
 	if len(parts) == 1 && r.Method == http.MethodGet {
 		if f.failWait {
+			// With blockLogs the wait fails only once the log request is
+			// held, as in TS where the log read is pending when wait
+			// rejects; otherwise the wait could fail before the log request
+			// is sent and there would be no request left to abort.
+			if f.blockLogs && f.logsStarted != nil {
+				select {
+				case <-f.logsStarted:
+				case <-r.Context().Done():
+					return
+				}
+			}
 			writeAPIError(w, 400, "bad_request", "wait failed")
 			return
 		}
