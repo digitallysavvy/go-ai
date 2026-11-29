@@ -507,9 +507,13 @@ func withoutForeignEmptyText(parts []types.ContentPart) []types.ContentPart {
 		case *types.TextContent:
 			text = p
 		}
-		if text != nil && text.Text == "" && text.ProviderOptions != nil &&
-			text.ProviderOptions["amazonBedrock"] == nil && text.ProviderOptions["bedrock"] == nil {
-			continue
+		if text != nil && text.Text == "" && text.ProviderOptions != nil {
+			// A typed nil namespace is absent like a null one.
+			_, hasAmazon := normalizedNamespace(text.ProviderOptions, "amazonBedrock")
+			_, hasLegacy := normalizedNamespace(text.ProviderOptions, "bedrock")
+			if !hasAmazon && !hasLegacy {
+				continue
+			}
 		}
 		out = append(out, part)
 	}
