@@ -71,7 +71,10 @@ type fakeServer struct {
 	// output and then hold the response open until the request is
 	// cancelled; logsStarted is closed when the first such response has
 	// flushed and logsEnded receives once each held response ends.
-	blockLogs   bool
+	blockLogs bool
+	// failWait makes GET .../cmd/{id} (the wait request) fail with a
+	// non-retryable 400.
+	failWait    bool
 	logsStarted chan struct{}
 	logsEnded   chan struct{}
 
@@ -426,6 +429,10 @@ func (f *fakeServer) handleCommandSubpath(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodGet {
+		if f.failWait {
+			writeAPIError(w, 400, "bad_request", "wait failed")
+			return
+		}
 		exitCode := cmd.exitCode
 		writeJSON(w, 200, commandResponse{Command: commandWire{ID: cmd.id, SessionID: state.sessionID, ExitCode: &exitCode}})
 		return

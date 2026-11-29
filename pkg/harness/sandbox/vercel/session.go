@@ -89,6 +89,11 @@ func (s *Session) runBounded(ctx context.Context, opts providerutils.SandboxProc
 	go func() { defer readers.Done(); _, _ = io.Copy(stderr, proc.Stderr()) }()
 	result, waitErr := proc.Wait()
 	if waitErr != nil {
+		// TS aborts the pending log read in its finally block; the command is
+		// not killed by that (only the caller's abort kills it).
+		if a, ok := proc.(*sandboxProcessAdapter); ok {
+			a.proc.cancelLogs()
+		}
 		// Closing the pipes' producer is the sandbox's job; do not wait on
 		// readers whose stream a failed Wait may leave open.
 		return providerutils.SandboxRunResult{Stdout: stdout.Text(), Stderr: stderr.Text(), ExitCode: -1, StdoutLength: stdout.Length(), StderrLength: stderr.Length()}, waitErr

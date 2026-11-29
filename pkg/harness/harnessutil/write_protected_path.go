@@ -294,8 +294,13 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 		}
 		for _, record := range records {
 			if record.typ == "C" {
-				n, _ := strconv.Atoi(record.flags[0])
-				entryCount += n
+				// TS Number(): an out-of-range or huge count exceeds the limit
+				// (and a sum of two must not wrap negative).
+				n, err := strconv.ParseInt(record.flags[0], 10, 64)
+				if err != nil || n > WriteProtectionScanLimit {
+					return true
+				}
+				entryCount += int(n)
 			}
 		}
 		if entryCount > WriteProtectionScanLimit {
