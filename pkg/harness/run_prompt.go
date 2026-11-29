@@ -2369,8 +2369,12 @@ func (d *turnDriver) handleHostToolCall(raw *ToolCallPart) (awaiting bool, err e
 	}
 
 	decision := ResolveCustomToolApproval(raw.ToolName, d.in.ToolApproval)
+	// A ToolApprovalReasons key present with "" is a given empty reason (TS
+	// `{ type: 'denied', reason: '' }` keeps `reason: ''`); an absent key is
+	// no reason.
+	reasonSet := false
 	if decision.Type == CustomToolApprovalDeny && decision.Reason == "" {
-		decision.Reason = d.in.ToolApprovalReasons[raw.ToolName]
+		decision.Reason, reasonSet = d.in.ToolApprovalReasons[raw.ToolName]
 	}
 	// TS `pendingApprovalsByToolCallId.get(...) ?? (request ? {...} : undefined)`:
 	// a tool call that still has an unanswered pending approval goes through the
@@ -2385,11 +2389,11 @@ func (d *turnDriver) handleHostToolCall(raw *ToolCallPart) (awaiting bool, err e
 			ApprovalID: approvalID, ToolCallID: raw.ToolCallID, ToolCall: call, IsAutomatic: true,
 		})
 		d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeToolApprovalResponse, ToolApprovalResponse: &types.ToolApprovalResponseContent{
-			ApprovalID: approvalID, ToolCallID: raw.ToolCallID, ToolCall: call, Approved: false, Reason: decision.Reason,
+			ApprovalID: approvalID, ToolCallID: raw.ToolCallID, ToolCall: call, Approved: false, Reason: decision.Reason, ReasonSet: reasonSet && decision.Reason == "",
 			// TS enqueueAutomaticApprovalResponse({..., providerExecuted: false}).
 			ProviderExecutedSet: true,
 		}})
-		output := executionDeniedOutput(decision.Reason)
+		output := executionDeniedOutputSet(decision.Reason, reasonSet)
 		// TS publishes the execution start before submitting the denial and
 		// the end right after it, without waiting for the runtime's echo.
 		d.ensureToolExecutionStarted(d.telStepCtx, call)

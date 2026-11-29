@@ -213,7 +213,9 @@ type AgentSettings struct {
 	// ToolApprovalReasons carries the optional `reason` of a ToolApproval
 	// entry (TS `{ type: 'denied', reason }`). The reason of a denied tool is
 	// sent to the model in the execution-denied result and recorded on the
-	// automatic approval response.
+	// automatic approval response. A key present with "" is a given empty
+	// reason (`reason: ""` in the denial output); leave the key out for no
+	// reason.
 	ToolApprovalReasons map[string]string
 
 	// ActiveTools / InactiveTools limit the tools available to the harness

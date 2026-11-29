@@ -185,11 +185,19 @@ func TestR85carryDeniedHostToolOutput(t *testing.T) {
 	const filteredReason = "Tool 'weather' is inactive due to the HarnessAgent tool filtering policy."
 	for _, source := range []string{"configured", "filtered"} {
 		for _, echo := range []bool{false, true} {
-			reasons := []string{"weather disabled", ""}
-			if source == "filtered" {
-				reasons = []string{filteredReason}
+			// A ToolApprovalReasons key present with "" is a given empty
+			// reason (TS `{ type: 'denied', reason: '' }` keeps `reason: ''`);
+			// an absent key is no reason.
+			type reasonCase struct {
+				reason  string
+				present bool
 			}
-			for _, reason := range reasons {
+			reasons := []reasonCase{{"weather disabled", true}, {"", true}, {"", false}}
+			if source == "filtered" {
+				reasons = []reasonCase{{filteredReason, true}}
+			}
+			for _, rc := range reasons {
+				reason := rc.reason
 				t.Run(source, func(t *testing.T) {
 					var executed, converted atomic.Int32
 					weather := types.Tool{
@@ -228,16 +236,28 @@ func TestR85carryDeniedHostToolOutput(t *testing.T) {
 						in.ActiveTools = map[string]types.Tool{}
 					} else {
 						in.ToolApproval = ToolApprovalConfiguration{"weather": ai.ToolApprovalStatusDenied}
-						in.ToolApprovalReasons = map[string]string{"weather": reason}
+						in.ToolApprovalReasons = map[string]string{}
+						if rc.present {
+							in.ToolApprovalReasons["weather"] = reason
+						}
 					}
 					out := runPrompt(context.Background(), in)
-					drainRunPrompt(t, out)
+					chunks := drainRunPrompt(t, out)
 					if err := out.Result.Err(); err != nil {
 						t.Fatalf("turn failed: %v", err)
 					}
+					if source == "configured" {
+						responses := chunksOfType(chunks, provider.ChunkTypeToolApprovalResponse)
+						if len(responses) != 1 || responses[0].ToolApprovalResponse == nil {
+							t.Fatalf("approval responses = %+v, want one", responses)
+						}
+						if r := responses[0].ToolApprovalResponse; r.Reason != reason || r.HasReason() != rc.present {
+							t.Fatalf("approval response reason = %q (HasReason %v), want %q (%v)", r.Reason, r.HasReason(), reason, rc.present)
+						}
+					}
 
 					denial := map[string]any{"type": "execution-denied"}
-					if reason != "" {
+					if rc.present {
 						denial["reason"] = reason
 					}
 					if len(mock.toolResults) != 1 {
@@ -270,7 +290,7 @@ func TestR85carryDeniedHostToolOutput(t *testing.T) {
 						wantOutputs = append(wantOutputs, r85carryJSON(t, denial))
 					}
 					if !reflect.DeepEqual(outputs, wantOutputs) {
-						t.Fatalf("echo=%v reason=%q: response tool outputs = %v, want %v", echo, reason, outputs, wantOutputs)
+						t.Fatalf("echo=%v reason=%q present=%v: response tool outputs = %v, want %v", echo, reason, rc.present, outputs, wantOutputs)
 					}
 				})
 			}
