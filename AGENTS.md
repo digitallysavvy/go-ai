@@ -82,3 +82,24 @@ For docs-site changes, also run `npm ci && npm run build` in `website/`.
 - wazero is pinned at v1.12.0 (code mode's qjs and the fx libfx core share it).
   Bump it only deliberately, with the full `pkg/codemode`, qjs and
   `GOAI_FX_WASM_TEST=1 ./pkg/harness/fx/...` suites (see `.github/dependabot.yml`).
+
+## Mock credentials in tests
+
+Test fixtures that look like credentials must be visibly fake, and must never
+appear as one source literal that matches a provider token pattern (`xoxb-`,
+`ghp_`, `hf_`, `glpat-`, `AIza`, `sk-ant-`, `sk_live_` and the like). Build them
+from a prefix and a body through a test helper, for example
+`r107integFakeSecret("ghp_", "FAKEefghijklmnopqrstuvwxyz0123456789")` in
+`pkg/provider/r106ser_test.go` (one helper per package, comment "Generated
+test fixture, not a credential. Built from parts so that no source literal
+matches a token pattern."). Put FAKE or EXAMPLE in the body wherever the
+assertion allows. Never paste a real key, even an expired one.
+
+Why: GitHub push protection blocks the push of a matching literal, for this
+repo and for every fork, and secret scanners flag it. If a push is blocked, fix
+the commit (rewrite the literal as prefix plus body and amend or rebase it out
+of history). Do not use the bypass link. The one allowed literal is AWS's
+documented example key `AKIAIOSFODNN7EXAMPLE`.
+
+`TestRepoSecretFixtures` in `pkg/providers/secret_fixtures_test.go` fails on a
+single-literal match of those patterns anywhere in the tracked files.
