@@ -74,7 +74,7 @@ func (h *Harness) GetBootstrap(ctx context.Context) (*harness.Bootstrap, error) 
 // ContinueTurnState level, so ValidateLifecycleStateData only checks shape).
 type resumeStateData struct {
 	Bridge                       *bridgeCoords     `json:"bridge,omitempty"`
-	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitempty"`
+	SandboxCredentialEnvironment map[string]string `json:"sandboxCredentialEnvironment,omitzero"`
 	ClaudeSessionID              string            `json:"claudeSessionId,omitempty"`
 }
 
