@@ -59,11 +59,12 @@ func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, value interface
 	key := ajvKey{kind: kind, sch: reflect.ValueOf(sch).Pointer()}
 	switch rv := reflect.ValueOf(value); rv.Kind() {
 	case reflect.Invalid:
-	case reflect.Map, reflect.Slice, reflect.Pointer:
+	case reflect.Map, reflect.Slice:
 		key.ptr, key.n = rv.Pointer(), rv.Len()
-		if rv.Kind() == reflect.Pointer {
-			key.n = 0
-		}
+		key.scalar = rv.Type()
+	case reflect.Pointer:
+		// A pointer has no length (Len panics on it).
+		key.ptr = rv.Pointer()
 		key.scalar = rv.Type()
 	default:
 		if !rv.Type().Comparable() {
