@@ -1,0 +1,123 @@
+package ai
+
+import (
+	"context"
+	"io"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
+)
+
+// r100streamBlockedStream sends a stream start, then blocks in Next until it
+// is closed (viaClose) or its context is cancelled (!viaClose), and counts
+// the Next calls that entered and returned.
+type r100streamBlockedStream struct {
+	ctx      context.Context
+	viaClose bool
+	sent     atomic.Bool
+	closed   chan struct{}
+	once     sync.Once
+	entered  *atomic.Int64
+	returned *atomic.Int64
+}
+
+func (s *r100streamBlockedStream) Next() (*provider.StreamChunk, error) {
+	s.entered.Add(1)
+	defer s.returned.Add(1)
+	if s.sent.CompareAndSwap(false, true) {
+		return &provider.StreamChunk{Type: provider.ChunkTypeStreamStart}, nil
+	}
+	if s.viaClose {
+		<-s.closed
+		return nil, io.EOF
+	}
+	<-s.ctx.Done()
+	return nil, context.Cause(s.ctx)
+}
+
+func (s *r100streamBlockedStream) Err() error { return nil }
+func (s *r100streamBlockedStream) Close() error {
+	s.once.Do(func() { close(s.closed) })
+	return nil
+}
+
+// r100streamAwaitReturned waits until every Next that entered has returned.
+func r100streamAwaitReturned(t *testing.T, entered, returned *atomic.Int64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if e := entered.Load(); e > 0 && returned.Load() == e {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("reader goroutine of the cancelled stream still blocked: entered %d, returned %d", entered.Load(), returned.Load())
+}
+
+// The reader goroutine of a model call a steering interrupt cancelled ends:
+// the cancelled stream is closed and the call's context cancelled, so a Next
+// that waits on either returns. Covers the first step's open and a later
+// step's open.
+func TestR100streamInterruptReaderGoroutineEnds(t *testing.T) {
+	for _, viaClose := range []bool{true, false} {
+		for _, laterStep := range []bool{false, true} {
+			name := "ctx"
+			if viaClose {
+				name = "close"
+			}
+			if laterStep {
+				name += "/later-step"
+			}
+			t.Run(name, func(t *testing.T) {
+				steering := NewSteering()
+				handleCh := make(chan *SteerHandle, 1)
+				var entered, returned atomic.Int64
+				hangAt := 1
+				if laterStep {
+					hangAt = 2
+				}
+				calls := &port2streamCalls{}
+				model := port2streamModel(calls, func(n int, ctx context.Context) (provider.TextStream, error) {
+					switch {
+					case n == hangAt:
+						stream := &r100streamBlockedStream{ctx: ctx, viaClose: viaClose, closed: make(chan struct{}), entered: &entered, returned: &returned}
+						// Interrupt once the reader is blocked in the second Next.
+						go func() {
+							for entered.Load() < 2 {
+								time.Sleep(time.Millisecond)
+							}
+							handleCh <- steering.Steer(port2streamSteerText, WithSteerInterrupt())
+						}()
+						return stream, nil
+					case n == 1:
+						return testutil.NewMockTextStream(port2streamWeatherCall()), nil
+					}
+					return testutil.NewMockTextStream(port2streamTextChunks("done")), nil
+				})
+				tools := []types.Tool{{
+					Name: "weather",
+					Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+						return map[string]interface{}{"temperature": 72}, nil
+					},
+				}}
+				result, err := StreamText(context.Background(), StreamTextOptions{
+					Model: model, Prompt: "hi", Tools: tools,
+					StopWhen: []StopCondition{IsStepCount(3)}, ExperimentalSteering: steering,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				port2streamCollect(t, result)
+				if o := waitOutcome(t, <-handleCh); !o.Delivered {
+					t.Fatalf("outcome = %+v", o)
+				}
+				r100streamAwaitReturned(t, &entered, &returned)
+			})
+		}
+	}
+}
