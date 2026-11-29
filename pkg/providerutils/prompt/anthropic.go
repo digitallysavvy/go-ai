@@ -239,6 +239,13 @@ type AnthropicPromptOptions struct {
 	// (its warnings and betas still apply). nil makes a by-value addition an
 	// UnsupportedFunctionalityError.
 	ConvertInlineTool func(tool types.Tool) (definition map[string]interface{}, warnings []types.Warning, betas []string, err error)
+
+	// KeepMidConversationSystemMessages keeps a system message that follows
+	// other messages in the messages list even when no system message comes
+	// before it, instead of making it the top-level system prompt (TS
+	// keepMidConversationSystemMessages; providerOptions.anthropic
+	// midConversationSystemMessages).
+	KeepMidConversationSystemMessages bool
 }
 
 // AnthropicPrompt is the converted Anthropic Messages API prompt.
@@ -685,7 +692,8 @@ func (c *anthropicConverter) convertSystemBlock(block anthropicBlock, index int,
 		effort := sysOpts["effort"]
 
 		content := make([]map[string]interface{}, 0, 1+len(toolChanges))
-		if text != "" || (len(toolChanges) == 0 && clearAt == nil && effort == nil) {
+		emitsText := text != "" || (len(toolChanges) == 0 && clearAt == nil && effort == nil)
+		if emitsText {
 			textBlock := map[string]interface{}{"type": "text", "text": text}
 			setIfNotNil(textBlock, "cache_control", c.validator.GetCacheControl(msg.ProviderOptions, "system message", true))
 			content = append(content, textBlock)
@@ -733,6 +741,16 @@ func (c *anthropicConverter) convertSystemBlock(block anthropicBlock, index int,
 			})
 			toolChangeCount++
 		}
+		// Without a text block, the message's cache control marks its last
+		// tool change, so the cached prefix ends where this message ends. A
+		// definition with its own cache control already ends the prefix
+		// there, and Anthropic rejects a marker in both places.
+		if !emitsText && len(content) > 0 {
+			lastToolChange := content[len(content)-1]
+			if !anthropicDefinesOwnCacheControl(lastToolChange) {
+				setIfNotNil(lastToolChange, "cache_control", c.validator.GetCacheControl(msg.ProviderOptions, "system message", true))
+			}
+		}
 		// Every change was ignored and nothing else is left to send.
 		if len(content) == 0 && clearAt == nil && effort == nil {
 			continue
@@ -755,7 +773,7 @@ func (c *anthropicConverter) convertSystemBlock(block anthropicBlock, index int,
 		}
 	}
 
-	if index == 0 || (*system == nil && toolChangeCount == 0 && !hasInlineSystemOptions) {
+	if index == 0 || (!c.opts.KeepMidConversationSystemMessages && *system == nil && toolChangeCount == 0 && !hasInlineSystemOptions) {
 		if toolChangeCount > 0 {
 			c.warn("tool changes on the initial system message are not supported by Anthropic. " +
 				"Configure the initial tool set via the tools option instead. " +
@@ -815,6 +833,20 @@ func (c *anthropicConverter) convertSystemBlock(block anthropicBlock, index int,
 		}
 	}
 	return nil
+}
+
+// anthropicDefinesOwnCacheControl reports a tool_addition by value whose
+// definition carries its own non-null cache_control (TS definesOwnCacheControl).
+func anthropicDefinesOwnCacheControl(change map[string]interface{}) bool {
+	if change["type"] != "tool_addition" {
+		return false
+	}
+	tool, _ := change["tool"].(map[string]interface{})
+	if tool == nil || tool["type"] != "tool_definition" {
+		return false
+	}
+	definition, _ := tool["definition"].(map[string]interface{})
+	return definition != nil && definition["cache_control"] != nil
 }
 
 func messageText(msg types.Message) string {

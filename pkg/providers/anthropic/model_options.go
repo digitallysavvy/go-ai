@@ -388,6 +388,16 @@ type ModelOptions struct {
 	// it has no effect on non-streaming calls.
 	IncludePings *bool `json:"includePings,omitempty"`
 
+	// MidConversationSystemMessages keeps a system message that follows user
+	// or assistant messages in the messages array, even when no system
+	// message comes before it (TS midConversationSystemMessages). By default
+	// the first system message becomes the top-level system prompt wherever
+	// it appears, which models without mid-conversation system message
+	// support require. Enable this only for models that support
+	// mid-conversation system messages. Default false; it is not sent on the
+	// wire.
+	MidConversationSystemMessages *bool `json:"midConversationSystemMessages,omitempty"`
+
 	// Metadata to include with the request (TS anthropicLanguageModelOptions.metadata).
 	//
 	// Example:

@@ -130,6 +130,16 @@ func decodeAnthropicCallOptionsAt(raw map[string]interface{}, key string) (*Mode
 	return decodeAnthropicCallOptions(asMap)
 }
 
+// anthropicNonNullableOptionKeys are the top-level keys of the TS
+// anthropicLanguageModelOptions schema (all `.optional()`, none nullish).
+var anthropicNonNullableOptionKeys = []string{
+	"thread", "sendReasoning", "structuredOutputMode", "includePings",
+	"midConversationSystemMessages", "thinking", "disableParallelToolUse",
+	"cacheControl", "metadata", "mcpServers", "container", "toolStreaming",
+	"effort", "taskBudget", "speed", "serviceTier", "inferenceGeo",
+	"fallbacks", "anthropicBeta", "safeguards", "compaction", "contextManagement",
+}
+
 // decodeAnthropicCallOptions decodes a raw providerOptions.<key> map into a
 // *ModelOptions overlay, matching the anthropicLanguageModelOptions zod
 // schema (anthropic-language-model-options.ts). Fields not present in raw
@@ -143,11 +153,13 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 		return nil, nil
 	}
 
-	// TS z.enum(...).optional() rejects null (only absent is unset); the
-	// enum options cannot be null (cr-r88-tools-to-prova 1, TS 8291ccf237).
-	for _, key := range []string{"structuredOutputMode", "effort", "speed", "serviceTier", "inferenceGeo"} {
+	// Every key of anthropicLanguageModelOptions is `.optional()`, never
+	// `.nullish()`: only absent is unset and an explicit null fails the schema
+	// (enum options: cr-r88-tools-to-prova 1, TS 8291ccf237; the other keys
+	// follow the same zod rule, r100 prova).
+	for _, key := range anthropicNonNullableOptionKeys {
 		if v, ok := raw[key]; ok && v == nil {
-			return nil, fmt.Errorf("%s: invalid input, expected a string, received null", key)
+			return nil, fmt.Errorf("%s: invalid input, received null", key)
 		}
 	}
 
@@ -192,7 +204,7 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 			}
 			overlay.Fallbacks = fbs
 		case nil:
-			// fallbacks: null -> treated as not provided.
+			// null is rejected above (z.union(...).optional()).
 		default:
 			return nil, fmt.Errorf(`fallbacks: must be "default" or an array`)
 		}
@@ -462,6 +474,9 @@ func applyModelOptionsOverlay(dst *ModelOptions, overlay *ModelOptions) {
 	}
 	if overlay.IncludePings != nil {
 		dst.IncludePings = overlay.IncludePings
+	}
+	if overlay.MidConversationSystemMessages != nil {
+		dst.MidConversationSystemMessages = overlay.MidConversationSystemMessages
 	}
 	if overlay.Metadata != nil {
 		dst.Metadata = overlay.Metadata
