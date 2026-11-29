@@ -3,6 +3,7 @@ package gemini
 import (
 	"encoding/json"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -49,7 +50,14 @@ func toSchemaMap(schema interface{}) (map[string]interface{}, bool) {
 // A schema.Schema (what ai.GenerateObject passes) is resolved to its JSON
 // Schema first. Raw JSON keeps the key order the caller wrote, like the JS
 // object TS sanitizes, so `properties` stay in order on the wire.
+//
+// A schema value that contains itself is returned as it is: its encoding
+// reports the cycle, where sanitizing it would recurse until the stack
+// overflows.
 func sanitizeResponseJSONSchema(schema interface{}) interface{} {
+	if cycleguard.HasCycle(schema) {
+		return schema
+	}
 	var hint interface{}
 	switch s := schema.(type) {
 	case json.RawMessage:

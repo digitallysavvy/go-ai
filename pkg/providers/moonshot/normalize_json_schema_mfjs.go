@@ -1,8 +1,10 @@
 package moonshot
 
 import (
+	"fmt"
 	"regexp"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -27,7 +29,13 @@ const mfjsRootError = `tool and response schemas must be a JSON Schema object wi
 // normalizeJsonSchemaForMFJS exactly. A map schema gives a map; an ordered
 // schema object (from the schema's JSON text) gives an ordered object whose
 // keys are where the TS object spread and assignments put them.
+//
+// A schema that contains itself (a Go map or slice holding itself) is an
+// error, not a walk until the stack overflows.
 func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
+	if cycleguard.HasCycle(schema) {
+		return nil, fmt.Errorf("JSON schema: %w", cycleguard.ErrCycle)
+	}
 	_, isMap := schema.(map[string]interface{})
 	out, err := normalizeMFJSDefinition(mfjsOrdered(schema), true)
 	if err != nil {

@@ -2,9 +2,9 @@ package telemetry
 
 import (
 	"encoding/base64"
-	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -124,7 +124,16 @@ func (t *legacyV4ToolMessage) object() *jsonorder.Object {
 
 // legacyMergeObjects is TS mergeObjects: a deep merge where overrides win;
 // nil when both are nil.
+//
+// The maps are the caller's providerOptions: a pair of nested maps that
+// contains itself (or is nested past cycleguard.MaxDepth) is not merged
+// further, the override wins there, instead of recursing until the stack
+// overflows.
 func legacyMergeObjects(base, overrides map[string]interface{}) map[string]interface{} {
+	return legacyMergeObjectsPath(base, overrides, cycleguard.New())
+}
+
+func legacyMergeObjectsPath(base, overrides map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -142,8 +151,11 @@ func legacyMergeObjects(base, overrides map[string]interface{}) map[string]inter
 		bm, bok := out[k].(map[string]interface{})
 		om, ook := v.(map[string]interface{})
 		if bok && ook {
-			out[k] = legacyMergeObjects(bm, om)
-			continue
+			if ref, err := path.Enter(om); err == nil {
+				out[k] = legacyMergeObjectsPath(bm, om, path)
+				path.Leave(ref)
+				continue
+			}
 		}
 		out[k] = v
 	}
@@ -356,7 +368,7 @@ func legacyV4ToolError(p types.ToolErrorContent) *jsonorder.Object {
 			text = e.Error()
 		case nil:
 		default:
-			text = fmt.Sprint(e)
+			text = cycleguard.Sprint(e)
 		}
 	}
 	o := jsonorder.New()

@@ -18,6 +18,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -2628,32 +2629,59 @@ func reportMissingApproval(onError func(error) string, approvalID string) {
 }
 
 func cloneUIMessageChunk(in UIMessageChunk) UIMessageChunk {
+	return cloneUIMessageChunkPath(in, cycleguard.New())
+}
+
+// cloneUIMessageChunkPath deep-copies a chunk. A map or slice that contains
+// itself (or is nested past cycleguard.MaxDepth) stays the caller's own value
+// at that point: the copy ends there instead of recursing forever, and the
+// chunk's encoding reports the cycle where it is written out.
+func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessageChunk {
 	if in == nil {
 		return nil
 	}
+	ref, err := path.Enter(in)
+	if err != nil {
+		return in
+	}
+	defer path.Leave(ref)
 	out := make(UIMessageChunk, len(in))
 	for key, value := range in {
-		out[key] = cloneUIValue(value)
+		out[key] = cloneUIValuePath(value, path)
 	}
 	return out
 }
 
 func cloneUIValue(value interface{}) interface{} {
+	return cloneUIValuePath(value, cycleguard.New())
+}
+
+func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 	switch v := value.(type) {
 	case UIMessageChunk:
-		return cloneUIMessageChunk(v)
+		return cloneUIMessageChunkPath(v, path)
 	case map[string]interface{}:
-		return cloneUIMessageChunk(UIMessageChunk(v))
+		return cloneUIMessageChunkPath(UIMessageChunk(v), path)
 	case []UIMessageChunk:
+		ref, err := path.Enter(v)
+		if err != nil {
+			return v
+		}
+		defer path.Leave(ref)
 		out := make([]UIMessageChunk, len(v))
 		for i, item := range v {
-			out[i] = cloneUIMessageChunk(item)
+			out[i] = cloneUIMessageChunkPath(item, path)
 		}
 		return out
 	case []interface{}:
+		ref, err := path.Enter(v)
+		if err != nil {
+			return v
+		}
+		defer path.Leave(ref)
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = cloneUIValue(item)
+			out[i] = cloneUIValuePath(item, path)
 		}
 		return out
 	default:
@@ -2673,9 +2701,17 @@ func asUIMap(value interface{}) (map[string]interface{}, bool) {
 }
 
 func mergeUIMaps(base, incoming map[string]interface{}) map[string]interface{} {
+	return mergeUIMapsPath(base, incoming, cycleguard.New())
+}
+
+// mergeUIMapsPath merges incoming into a copy of base. A nested pair whose
+// incoming object contains itself (or is nested past cycleguard.MaxDepth) is
+// not merged further: the incoming value replaces the base one, kept as the
+// caller's own value, so the merge ends instead of recursing forever.
+func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	out := make(map[string]interface{}, intsafe.AddCap(len(base), len(incoming)))
 	for key, value := range base {
-		out[key] = cloneUIValue(value)
+		out[key] = cloneUIValuePath(value, path)
 	}
 	for key, value := range incoming {
 		if key == "__proto__" || key == "constructor" || key == "prototype" {
@@ -2683,11 +2719,16 @@ func mergeUIMaps(base, incoming map[string]interface{}) map[string]interface{} {
 		}
 		if existing, ok := uiJSONObject(out[key]); ok {
 			if next, ok := uiJSONObject(value); ok {
-				out[key] = mergeUIMaps(existing, next)
+				if ref, err := path.Enter(next); err == nil {
+					out[key] = mergeUIMapsPath(existing, next, path)
+					path.Leave(ref)
+					continue
+				}
+				out[key] = next
 				continue
 			}
 		}
-		out[key] = cloneUIValue(value)
+		out[key] = cloneUIValuePath(value, path)
 	}
 	return out
 }

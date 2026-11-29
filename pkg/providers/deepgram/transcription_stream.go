@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/net/websocket"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -210,7 +211,7 @@ func deepgramJSString(value interface{}) string {
 	case []interface{}:
 		return deepgramQueryStringValue(v)
 	}
-	return fmt.Sprint(value)
+	return cycleguard.Sprint(value)
 }
 
 // rawTranscriptionOptions returns providerOptions["deepgram"] as a JSON

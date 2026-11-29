@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -622,7 +623,20 @@ func typesafeGenerateID() (string, error) {
 }
 
 // jsonStrings collects every string value (not object keys) in a JSON value.
+// ai.Decide rejects a state that contains itself before it gets here; a
+// provider called directly can still be handed one, so the walk ends at a map
+// or slice that is already on its path (cycleguard.Path) instead of recursing
+// until the stack overflows.
 func jsonStrings(value interface{}) []string {
+	return jsonStringsPath(value, cycleguard.New())
+}
+
+func jsonStringsPath(value interface{}, path *cycleguard.Path) []string {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return nil
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case nil, bool, float64, float32, int, int64, json.Number:
 		return nil
@@ -631,13 +645,13 @@ func jsonStrings(value interface{}) []string {
 	case []interface{}:
 		var out []string
 		for _, item := range v {
-			out = append(out, jsonStrings(item)...)
+			out = append(out, jsonStringsPath(item, path)...)
 		}
 		return out
 	case map[string]interface{}:
 		var out []string
 		for _, item := range v {
-			out = append(out, jsonStrings(item)...)
+			out = append(out, jsonStringsPath(item, path)...)
 		}
 		return out
 	default:
@@ -652,7 +666,7 @@ func jsonStrings(value interface{}) []string {
 		}
 		switch generic.(type) {
 		case string, []interface{}, map[string]interface{}:
-			return jsonStrings(generic)
+			return jsonStringsPath(generic, path)
 		}
 		return nil
 	}

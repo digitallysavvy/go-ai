@@ -3,8 +3,8 @@ package responses
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -59,7 +59,7 @@ func openAIToolArgsError(args interface{}, issues string, cause error) error {
 	if b, err := jsonstr.Marshal(args); err == nil {
 		value = string(b)
 	} else {
-		value = fmt.Sprintf("%v", args)
+		value = cycleguard.Sprint(args)
 	}
 	return &providererrors.TypeValidationError{
 		Context: &providererrors.ValidationContext{},

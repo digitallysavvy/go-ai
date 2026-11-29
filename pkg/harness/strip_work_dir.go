@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -62,20 +63,34 @@ func stripString(value, workDir string) string {
 // arbitrary JSON-like value (as produced by encoding/json.Unmarshal into
 // interface{}: map[string]interface{}, []interface{}, string, and other
 // scalar leaves left unchanged).
+//
+// A host tool's output reaches it as the caller built it, so a map or slice
+// that contains itself (or is nested past cycleguard.MaxDepth) is kept as the
+// caller's own value at that point: the copy ends there instead of recursing
+// until the stack overflows, and the part's encoding reports the cycle.
 func stripDeep(value interface{}, workDir string) interface{} {
+	return stripDeepPath(value, workDir, cycleguard.New())
+}
+
+func stripDeepPath(value interface{}, workDir string, path *cycleguard.Path) interface{} {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return value
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case string:
 		return stripString(v, workDir)
 	case []interface{}:
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = stripDeep(item, workDir)
+			out[i] = stripDeepPath(item, workDir, path)
 		}
 		return out
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(v))
 		for k, val := range v {
-			out[k] = stripDeep(val, workDir)
+			out[k] = stripDeepPath(val, workDir, path)
 		}
 		return out
 	case json.RawMessage:
@@ -83,7 +98,7 @@ func stripDeep(value interface{}, workDir string) interface{} {
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return v
 		}
-		return stripDeep(decoded, workDir)
+		return stripDeepPath(decoded, workDir, path)
 	default:
 		return value
 	}

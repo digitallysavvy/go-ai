@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -610,7 +611,7 @@ func deepseekStringifyResult(v interface{}) string {
 	}
 	b, err := jsonstr.Marshal(v)
 	if err != nil {
-		return fmt.Sprintf("%v", v)
+		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }

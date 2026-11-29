@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // appendContainsError mirrors Ajv's contains keyword. minContains and
@@ -165,6 +167,11 @@ func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}
 	if depth > maxRefDepth {
 		return 0, false
 	}
+	leave, ok := w.enter(1, sch, arr)
+	if !ok {
+		return 0, false
+	}
+	defer leave()
 	n := 0
 	if pre, ok := sch["prefixItems"].([]interface{}); ok && len(pre) > n {
 		n = len(pre)
@@ -357,7 +364,7 @@ func (w *ajvWalker) appendDependencyErrors(obj map[string]interface{}, raw inter
 		}
 		names := make([]string, 0, len(list))
 		for _, d := range list {
-			names = append(names, fmt.Sprint(d))
+			names = append(names, cycleguard.Sprint(d))
 		}
 		noun := "properties"
 		if len(list) == 1 {
@@ -420,6 +427,11 @@ func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]in
 	if depth > maxRefDepth {
 		return evaluated, false
 	}
+	leave, ok := w.enter(2, sch, obj)
+	if !ok {
+		return evaluated, false
+	}
+	defer leave()
 	if props, ok := sch["properties"].(map[string]interface{}); ok {
 		for k := range props {
 			if _, present := obj[k]; present {

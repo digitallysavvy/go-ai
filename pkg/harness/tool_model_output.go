@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -192,7 +193,7 @@ func ConvertToolModelOutput(output types.ToolResultOutput) ([]ToolModelOutputCon
 		if s, ok := v.(string); ok {
 			return s
 		}
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 	jsonOf := func(v interface{}) string {
 		b, err := jsstr.Marshal(v)

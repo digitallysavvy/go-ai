@@ -3,6 +3,7 @@ package elevenlabs
 import (
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -18,6 +19,12 @@ import (
 func normalizeProviderOptions(providerOptions map[string]interface{}) map[string]interface{} {
 	if providerOptions == nil {
 		return nil
+	}
+	// Provider options are the caller's own values: one that contains itself
+	// is left as it is (its encoding reports the cycle) instead of being
+	// walked until the stack overflows.
+	if cycleguard.HasCycle(providerOptions) {
+		return providerOptions
 	}
 	out, _ := normalizeOptionValue(providerOptions).(map[string]interface{})
 	if out == nil {

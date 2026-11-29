@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -138,7 +139,7 @@ type jsUndefined struct{}
 
 func hashFingerprintCanonical(value interface{}) (string, error) {
 	var buf bytes.Buffer
-	if err := writeFingerprintCanonical(&buf, value); err != nil {
+	if err := writeFingerprintCanonical(&buf, value, cycleguard.New()); err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(buf.Bytes())
@@ -148,7 +149,15 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 // writeFingerprintCanonical mirrors TS util/canonical-hash.ts canonicalJSON:
 // object keys sorted by UTF-16 code unit order, JSON.stringify string and
 // number formatting, undefined array elements as null.
-func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
+//
+// A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
+// is an error, as encoding/json reports it, not an unbounded recursion.
+func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path) error {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return err
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case jsUndefined:
 		buf.WriteString("undefined")
@@ -185,7 +194,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
 			}
 			writeJSString(buf, k)
 			buf.WriteByte(':')
-			if err := writeFingerprintCanonical(buf, v[k]); err != nil {
+			if err := writeFingerprintCanonical(buf, v[k], path); err != nil {
 				return err
 			}
 		}
@@ -200,7 +209,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
 				buf.WriteString("null")
 				continue
 			}
-			if err := writeFingerprintCanonical(buf, e); err != nil {
+			if err := writeFingerprintCanonical(buf, e, path); err != nil {
 				return err
 			}
 		}
@@ -217,7 +226,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}) error {
 		if err := dec.Decode(&generic); err != nil {
 			return err
 		}
-		return writeFingerprintCanonical(buf, generic)
+		return writeFingerprintCanonical(buf, generic, path)
 	}
 	return nil
 }

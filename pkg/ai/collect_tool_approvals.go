@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -221,7 +222,7 @@ func toolResultFromErrorContent(p types.ToolErrorContent) types.ToolResultConten
 	return types.ToolResultContent{
 		ToolCallID: p.ToolCallID,
 		ToolName:   p.ToolName,
-		Output:     &types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: fmt.Sprint(p.Error)},
+		Output:     &types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: cycleguard.Sprint(p.Error)},
 	}
 }
 

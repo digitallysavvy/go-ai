@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -511,6 +512,12 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 		// is available; the JSON Schema copy here cannot reproduce it.
 		return input, "", nil
 	}
+	// The input is the caller's own value. One that contains itself is not JSON
+	// and never finishes validating (the walk is bounded by depth, not by
+	// the value, so a map holding itself twice would take 2^depth steps).
+	if cycleguard.HasCycle(input) {
+		return nil, "data must not contain a reference cycle", nil
+	}
 	params := def.InputSchema
 	hint := def.inputSchemaHint
 	if params == nil {
@@ -571,7 +578,7 @@ func stripSchemaFormats(v interface{}) interface{} {
 func jsonString(v interface{}) string {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }

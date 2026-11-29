@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
@@ -178,25 +179,43 @@ func orderedArrayResponseSchema(element schema.Schema, minItems, maxItems *int) 
 	return wrapped, err == nil
 }
 
+// cloneSchemaMap deep-copies a JSON schema map. A map or slice that contains
+// itself (or is nested past cycleguard.MaxDepth) is kept as the caller's own
+// value at that point, so the copy ends there instead of recursing forever and
+// the schema's own encoding reports the cycle.
 func cloneSchemaMap(in map[string]interface{}) map[string]interface{} {
+	return cloneSchemaMapPath(in, cycleguard.New())
+}
+
+func cloneSchemaMapPath(in map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	if in == nil {
 		return nil
 	}
+	ref, err := path.Enter(in)
+	if err != nil {
+		return in
+	}
+	defer path.Leave(ref)
 	out := make(map[string]interface{}, len(in))
 	for key, value := range in {
-		out[key] = cloneSchemaValue(value)
+		out[key] = cloneSchemaValue(value, path)
 	}
 	return out
 }
 
-func cloneSchemaValue(value interface{}) interface{} {
+func cloneSchemaValue(value interface{}, path *cycleguard.Path) interface{} {
 	switch v := value.(type) {
 	case map[string]interface{}:
-		return cloneSchemaMap(v)
+		return cloneSchemaMapPath(v, path)
 	case []interface{}:
+		ref, err := path.Enter(v)
+		if err != nil {
+			return v
+		}
+		defer path.Leave(ref)
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = cloneSchemaValue(item)
+			out[i] = cloneSchemaValue(item, path)
 		}
 		return out
 	case []string:

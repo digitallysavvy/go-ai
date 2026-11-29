@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -164,11 +165,24 @@ func perplexityDecisionImage(part provider.DecisionStatePart) (map[string]interf
 // countDecisionImages counts native image_url objects at any depth, rejecting
 // ones that are not PNG, JPEG or WebP base64 data URLs (TS countImages).
 func countDecisionImages(value interface{}) (int, error) {
+	return countDecisionImagesPath(value, cycleguard.New())
+}
+
+// countDecisionImagesPath is countDecisionImages with the containers on the
+// current path tracked. ai.Decide rejects a state that contains itself before
+// it gets here; a provider called directly can still be handed one, which is
+// an argument error here, not a recursion until the stack overflows.
+func countDecisionImagesPath(value interface{}, path *cycleguard.Path) (int, error) {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return 0, providererrors.NewArgumentError("state", "Perplexity Decisions state must not contain a reference cycle.", err)
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case []interface{}:
 		total := 0
 		for _, item := range v {
-			n, err := countDecisionImages(item)
+			n, err := countDecisionImagesPath(item, path)
 			if err != nil {
 				return 0, err
 			}
@@ -190,7 +204,7 @@ func countDecisionImages(value interface{}) (int, error) {
 		}
 		total := 0
 		for _, item := range v {
-			n, err := countDecisionImages(item)
+			n, err := countDecisionImagesPath(item, path)
 			if err != nil {
 				return 0, err
 			}
@@ -204,7 +218,7 @@ func countDecisionImages(value interface{}) (int, error) {
 		// walks its JSON object form (Object.values).
 		switch generic := decisionJSONForm(v).(type) {
 		case []interface{}, map[string]interface{}:
-			return countDecisionImages(generic)
+			return countDecisionImagesPath(generic, path)
 		}
 		return 0, nil
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -138,7 +139,7 @@ func parseVertexGeminiTranscriptionOptionsChecked(providerOptions map[string]int
 		if v, has := raw["mode"]; has {
 			mode, isStr := v.(string)
 			if !isStr || (mode != "SMART" && mode != "VERBATIM") {
-				return out, invalid(key, fmt.Errorf("mode: invalid option %v, expected one of SMART, VERBATIM", v))
+				return out, invalid(key, fmt.Errorf("mode: invalid option %s, expected one of SMART, VERBATIM", cycleguard.Sprint(v)))
 			}
 			out.Mode = mode
 		}

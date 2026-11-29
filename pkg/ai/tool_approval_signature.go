@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // toolApprovalPayloadVersion is the domain-separation prefix of the injective
@@ -136,13 +138,21 @@ func hashCanonical(value interface{}) (string, error) {
 // means strings are NOT HTML-escaped and U+2028/U+2029 are NOT escaped.
 func canonicalJSON(value interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := writeCanonicalJSON(&buf, value); err != nil {
+	if err := writeCanonicalJSON(&buf, value, cycleguard.New()); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
-func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
+// writeCanonicalJSON writes value as canonical JSON. A map or slice that
+// contains itself (or is nested past cycleguard.MaxDepth) is an error, as
+// encoding/json reports it, not an unbounded recursion.
+func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path) error {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return err
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case nil:
 		buf.WriteString("null")
@@ -216,7 +226,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 			}
 			writeJSString(buf, key)
 			buf.WriteByte(':')
-			if err := writeCanonicalJSON(buf, v[key]); err != nil {
+			if err := writeCanonicalJSON(buf, v[key], path); err != nil {
 				return err
 			}
 		}
@@ -228,7 +238,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			if err := writeCanonicalJSON(buf, item); err != nil {
+			if err := writeCanonicalJSON(buf, item, path); err != nil {
 				return err
 			}
 		}
@@ -239,7 +249,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded)
+		return writeCanonicalJSON(buf, decoded, path)
 	default:
 		rv := reflect.ValueOf(value)
 		if (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface || rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice) && rv.IsNil() {
@@ -256,7 +266,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 		if err := json.Unmarshal(data, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded)
+		return writeCanonicalJSON(buf, decoded, path)
 	}
 }
 

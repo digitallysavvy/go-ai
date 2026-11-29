@@ -2,11 +2,11 @@ package fx
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -38,7 +38,7 @@ func jsonValue(value any) json.RawMessage {
 	}
 	data, err := jsstr.Marshal(value)
 	if err != nil {
-		data, _ = jsstr.Marshal(fmt.Sprint(value))
+		data, _ = jsstr.Marshal(cycleguard.Sprint(value))
 	}
 	return data
 }
