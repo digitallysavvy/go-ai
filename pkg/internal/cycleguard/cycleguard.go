@@ -16,6 +16,10 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sort"
+	"strings"
+	"sync"
+	"unicode"
 )
 
 // MaxDepth bounds the nesting of a walk. A value nested deeper is reported as
@@ -208,24 +212,147 @@ var (
 	formatterType     = reflect.TypeOf((*fmt.Formatter)(nil)).Elem()
 )
 
-// jsonWalksField reports whether encoding/json writes the struct field f: an
-// exported field not tagged "-", or an embedded struct (or pointer to a
-// struct) of an unexported type, whose exported fields json promotes.
-func jsonWalksField(f reflect.StructField) bool {
-	if f.Tag.Get("json") == "-" {
+// jsonFields returns the index paths of the struct fields encoding/json
+// writes for a struct of type t, by its own rules (encoding/json typeFields):
+// exported fields not tagged "-", the exported fields of embedded structs
+// promoted level by level, and of several fields with one JSON name only the
+// dominant one (the shallowest; at equal depth the only tagged one; none when
+// that is ambiguous). A shadowed or ambiguous field is not written, so it is
+// not walked: a cycle through it is not one encoding/json would meet.
+func jsonFields(t reflect.Type) [][]int {
+	if f, ok := jsonFieldCache.Load(t); ok {
+		return f.([][]int)
+	}
+	f, _ := jsonFieldCache.LoadOrStore(t, computeJSONFields(t))
+	return f.([][]int)
+}
+
+var jsonFieldCache sync.Map // reflect.Type -> [][]int
+
+type jsonField struct {
+	name   string
+	tagged bool
+	index  []int
+	typ    reflect.Type
+}
+
+func computeJSONFields(t reflect.Type) [][]int {
+	var current []jsonField
+	next := []jsonField{{typ: t}}
+	var count, nextCount map[reflect.Type]int
+	visited := map[reflect.Type]bool{}
+	var fields []jsonField
+	for len(next) > 0 {
+		current, next = next, current[:0]
+		count, nextCount = nextCount, map[reflect.Type]int{}
+		for _, f := range current {
+			if visited[f.typ] {
+				continue
+			}
+			visited[f.typ] = true
+			for i := 0; i < f.typ.NumField(); i++ {
+				sf := f.typ.Field(i)
+				if sf.Anonymous {
+					et := sf.Type
+					if et.Kind() == reflect.Pointer {
+						et = et.Elem()
+					}
+					if !sf.IsExported() && et.Kind() != reflect.Struct {
+						continue
+					}
+				} else if !sf.IsExported() {
+					continue
+				}
+				tag := sf.Tag.Get("json")
+				if tag == "-" {
+					continue
+				}
+				name, _, _ := strings.Cut(tag, ",")
+				if !validJSONTagName(name) {
+					name = ""
+				}
+				index := make([]int, len(f.index)+1)
+				copy(index, f.index)
+				index[len(f.index)] = i
+				ft := sf.Type
+				if ft.Name() == "" && ft.Kind() == reflect.Pointer {
+					ft = ft.Elem()
+				}
+				if name != "" || !sf.Anonymous || ft.Kind() != reflect.Struct {
+					tagged := name != ""
+					if name == "" {
+						name = sf.Name
+					}
+					fields = append(fields, jsonField{name: name, tagged: tagged, index: index, typ: ft})
+					if count[f.typ] > 1 {
+						// The same struct embedded twice at this level: its
+						// fields annihilate each other (two entries).
+						fields = append(fields, fields[len(fields)-1])
+					}
+					continue
+				}
+				nextCount[ft]++
+				if nextCount[ft] == 1 {
+					next = append(next, jsonField{name: ft.Name(), index: index, typ: ft})
+				}
+			}
+		}
+	}
+	sort.Slice(fields, func(i, j int) bool {
+		x := fields
+		if x[i].name != x[j].name {
+			return x[i].name < x[j].name
+		}
+		if len(x[i].index) != len(x[j].index) {
+			return len(x[i].index) < len(x[j].index)
+		}
+		if x[i].tagged != x[j].tagged {
+			return x[i].tagged
+		}
+		return indexLess(x[i].index, x[j].index)
+	})
+	var out [][]int
+	for i := 0; i < len(fields); {
+		j := i + 1
+		for j < len(fields) && fields[j].name == fields[i].name {
+			j++
+		}
+		group := fields[i:j]
+		if len(group) == 1 || len(group[0].index) != len(group[1].index) || group[0].tagged != group[1].tagged {
+			out = append(out, group[0].index)
+		}
+		i = j
+	}
+	sort.Slice(out, func(i, j int) bool { return indexLess(out[i], out[j]) })
+	return out
+}
+
+func indexLess(a, b []int) bool {
+	for k, x := range a {
+		if k >= len(b) {
+			return false
+		}
+		if x != b[k] {
+			return x < b[k]
+		}
+	}
+	return len(a) < len(b)
+}
+
+// validJSONTagName is encoding/json isValidTag: a tag name with other
+// characters is ignored and the Go field name is used.
+func validJSONTagName(s string) bool {
+	if s == "" {
 		return false
 	}
-	if f.IsExported() {
-		return true
+	for _, c := range s {
+		switch {
+		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
+		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
+			return false
+		}
 	}
-	if !f.Anonymous {
-		return false
-	}
-	t := f.Type
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	return t.Kind() == reflect.Struct
+	return true
 }
 
 // leaf reports whether the encoder (json or fmt) hands rv to a method of its
@@ -273,13 +400,24 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		if w.leaf(rv) {
 			return false
 		}
-		t := rv.Type()
-		for i := 0; i < rv.NumField(); i++ {
-			if w.json {
-				if !jsonWalksField(t.Field(i)) {
-					continue
+		if w.json {
+			for _, index := range jsonFields(rv.Type()) {
+				f := rv.Field(index[0])
+				if len(index) > 1 {
+					var err error
+					// A nil embedded pointer on the way: json writes
+					// none of its fields.
+					if f, err = rv.FieldByIndexErr(index); err != nil {
+						continue
+					}
+				}
+				if w.walk(f) {
+					return true
 				}
 			}
+			return false
+		}
+		for i := 0; i < rv.NumField(); i++ {
 			if w.walk(rv.Field(i)) {
 				return true
 			}
