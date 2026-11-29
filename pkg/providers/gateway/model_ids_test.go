@@ -6,7 +6,7 @@ import (
 )
 
 // Expectations below mirror packages/gateway/src/gateway-*-model-settings.ts
-// at ai@7.0.127. Regenerate with `go generate` (see generate.go) and update
+// at 3435be9d27. Regenerate with `go generate` (see generate.go) and update
 // these counts when refreshing to a newer TS release.
 
 func TestGatewayModelIDConstantsMatchSettings(t *testing.T) {
@@ -46,6 +46,7 @@ func TestGatewayModelIDConstantsMatchSettings(t *testing.T) {
 		{"realtime OpenAI", string(GatewayRealtimeModelOpenaiGptRealtime2), "openai/gpt-realtime-2"},
 		{"realtime SpaceXAI", string(GatewayRealtimeModelSpacexaiGrokVoiceThinkFast20), "spacexai/grok-voice-think-fast-2.0"},
 		{"decision", string(GatewayDecisionModelTypesafeAiJev), "typesafe-ai/jev"},
+		{"extraction", string(GatewayExtractionModelScaledownExtract1), "scaledown/extract-1"},
 	}
 
 	for _, tt := range tests {
@@ -76,6 +77,7 @@ func catalogs() map[string][]string {
 	add("transcription", len(GatewayTranscriptionModelIDs), func(i int) string { return string(GatewayTranscriptionModelIDs[i]) })
 	add("realtime", len(GatewayRealtimeModelIDs), func(i int) string { return string(GatewayRealtimeModelIDs[i]) })
 	add("decision", len(GatewayDecisionModelIDs), func(i int) string { return string(GatewayDecisionModelIDs[i]) })
+	add("extraction", len(GatewayExtractionModelIDs), func(i int) string { return string(GatewayExtractionModelIDs[i]) })
 	return out
 }
 
@@ -89,6 +91,7 @@ func TestGatewayModelIDCatalogsExposeAllModelKinds(t *testing.T) {
 		"speech":        24,
 		"transcription": 16,
 		"realtime":      11,
+		"extraction":    1,
 		"decision":      27, // 3435be9d27: + baseten bison-1 / groundhog-1 / nace drex-max-v1.2, - liquid d1-ultra / nace drex-v2.0; 18 at 2ebc78b654; + gemini-decision-1, heygen x2, liquid d1.2 x2, microsoft, modaic, perplexity x2; - liquid/d1
 	}
 	got := catalogs()
