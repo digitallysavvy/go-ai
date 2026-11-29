@@ -3954,28 +3954,40 @@ func agentModelCallRequest(rawURL string) *ai.LanguageModelCallRequest {
 }
 
 // agentLoopStoppedBy says why the legacy loop stopped without a stop condition
-// (TS getPendingToolCallStoppedBy / getModelStoppedBy): an approval request
-// that waits for a user, a client tool call left without a result, or the
-// model.
+// (TS shouldStartNextStep): an interrupted step is the model's; a client tool
+// call left without a result is getPendingToolCallStoppedBy (the model when the
+// step did not finish with stop or tool-calls, else an approval request that
+// waits for a user, else a tool without an Execute function); with no client
+// tool calls it is getModelStoppedBy (an approval request, else the model).
 func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
-	pendingApproval := false
+	if step.FinishReason == types.FinishReasonInterrupted {
+		return ai.StoppedByModel
+	}
+	hasClientCall := false
+	for _, call := range step.ToolCalls {
+		if !call.ProviderExecuted {
+			hasClientCall = true
+			break
+		}
+	}
+	allowed := step.FinishReason == types.FinishReasonToolCalls || step.FinishReason == types.FinishReasonStop
+	if hasClientCall && !allowed {
+		return ai.StoppedByModel
+	}
 	for _, part := range step.Content {
 		switch p := part.(type) {
 		case types.ToolApprovalRequestContent:
-			pendingApproval = pendingApproval || !p.IsAutomatic
+			if !p.IsAutomatic {
+				return ai.StoppedByApproval
+			}
 		case *types.ToolApprovalRequestContent:
-			pendingApproval = pendingApproval || (p != nil && !p.IsAutomatic)
-		}
-	}
-	if pendingApproval {
-		return ai.StoppedByApproval
-	}
-	if step.FinishReason == types.FinishReasonToolCalls || step.FinishReason == types.FinishReasonStop {
-		for _, call := range step.ToolCalls {
-			if !call.ProviderExecuted {
-				return ai.StoppedByToolWithoutExecute
+			if p != nil && !p.IsAutomatic {
+				return ai.StoppedByApproval
 			}
 		}
+	}
+	if hasClientCall {
+		return ai.StoppedByToolWithoutExecute
 	}
 	return ai.StoppedByModel
 }
