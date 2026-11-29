@@ -51,11 +51,11 @@ func TestR102zodaUndeclaredKeyCaseIsPassthrough(t *testing.T) {
 	if opts.Watermark != nil || opts.Draft == nil || !*opts.Draft || opts.Additional["Watermark"] != true {
 		t.Fatalf("video opts = %+v", opts)
 	}
-	img, err := extractImageProviderOptions(map[string]interface{}{"bytedance": map[string]interface{}{"Size": "2K", "size": "1K"}})
+	img, err := extractImageProviderOptions(map[string]interface{}{"bytedance": map[string]interface{}{"Size": "2K", "outputFormat": "png"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if img.Size == nil || *img.Size != "1K" || img.Additional["Size"] != "2K" {
+	if img.Size != nil || img.OutputFormat == nil || *img.OutputFormat != "png" || img.Additional["Size"] != "2K" {
 		t.Fatalf("image opts = %+v", img)
 	}
 }
