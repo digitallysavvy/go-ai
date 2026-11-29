@@ -1416,7 +1416,6 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 		}
 	}
 
-	r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(stepMessages))
 	stepPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{System: stepSystem, Messages: messagesForModel(stepMessages)}, stepAllowSystem, effectiveDownload(opts.ExperimentalDownload), supportedURLChecker(stepModel))
 	if normErr != nil {
 		if stepCancel != nil {
@@ -1426,6 +1425,9 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 		r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, normErr)
 		return
 	}
+	// TS logs the prompt warnings once the conversion succeeded (onStart of
+	// the model call), so a step whose conversion fails logs none.
+	r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(stepMessages))
 	if toolResultsErr := validateStepToolResults(stepPrompt.Messages, opts.Tools); toolResultsErr != nil {
 		if stepCancel != nil {
 			stepCancel()
@@ -2394,9 +2396,13 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 		} else if r.timeout != nil && r.timeout.HasPerStep() {
 			nextStepCtx, nextStepCancel = r.timeout.CreateTimeoutContext(ctx, "step")
 		}
-		// As for the first step: messages a PrepareStep returns may hold
-		// system-role messages (TS convertToLanguageModelPrompt).
-		nextAllowSystem := allowSystemMessages(opts.AllowSystemMessages, opts.AllowSystemInMessages)
+		// TS checks system-role messages only in the call's own prompt or
+		// messages (standardizePrompt, done when the call started); a step's
+		// messages go straight to convertToLanguageModelPrompt. A system
+		// message a PrepareStep returned for an earlier step stays in the
+		// messages of the steps after it (stepMessagesForNextStep), so a later
+		// step accepts system-role messages whatever the option says.
+		nextAllowSystem := true
 		if opts.PrepareStep != nil {
 			initialSystem := r.cbInitialSystem
 			givenInstructions := nextSystem
@@ -2455,7 +2461,6 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			}
 			if prepared.Messages != nil {
 				nextMessages = cloneStepMessages(prepared.Messages)
-				nextAllowSystem = true
 			}
 			nextTools, nextActiveTools = applyPreparedTools(opts.Tools, nextTools, nextActiveTools, prepared)
 			if prepared.ToolChoice.Type != "" {
@@ -2559,7 +2564,6 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			return false
 		}
 		r.stepStartedAt = r.now()
-		r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(nextMessages))
 		nextPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(nextStepCtx, types.Prompt{
 			Messages: messagesForModel(nextMessages),
 			System:   nextSystem,
@@ -2569,6 +2573,8 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			failNextStep(normErr)
 			return false
 		}
+		// Logged once the conversion succeeded, as for the first step.
+		r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(nextMessages))
 		if toolResultsErr := validateStepToolResults(nextPrompt.Messages, opts.Tools); toolResultsErr != nil {
 			nextStepCancel()
 			failNextStep(toolResultsErr)
