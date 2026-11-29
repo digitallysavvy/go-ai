@@ -59,10 +59,10 @@ type WireSuite struct {
 	// every call to throw (validation before HTTP): Go must throw the same
 	// error and send nothing.
 	ReplayNoHTTPErrors bool
-	// rootBase passes the bare server URL as the base URL for Go providers
+	// RootBase passes the bare server URL as the base URL for Go providers
 	// whose default base is the host root (the paths carry the API version).
 	RootBase bool
-	// goPrefix replaces the TS base-URL path prefix for Go providers whose
+	// GoPrefix replaces the TS base-URL path prefix for Go providers whose
 	// default base URL differs from the TS one.
 	GoPrefix func(tsPrefix string) string
 	// GoAdds is a path prefix the Go provider adds itself (see
@@ -668,8 +668,6 @@ func wireErrSummary(e interface{}) string {
 	return fmt.Sprintf("%v: %v", em["name"], em["message"])
 }
 
-// wireErrorDiff compares error messages: Go wraps errors in different ways,
-// so the TS message must appear in the Go error text.
 // wireErrorTextDiff reports a TS error message that the Go error does not
 // contain, whatever TSWIRE_ERRORS says.
 func wireErrorTextDiff(tsErr interface{}, goErr error) []string {
@@ -682,6 +680,8 @@ func wireErrorTextDiff(tsErr interface{}, goErr error) []string {
 	return []string{fmt.Sprintf("error text TS=%q Go=%q", trim(msg), trim(goErr.Error()))}
 }
 
+// wireErrorDiff compares error messages: Go wraps errors in different ways,
+// so the TS message must appear in the Go error text.
 func wireErrorDiff(tsErr interface{}, goErr error) []string {
 	m, _ := tsErr.(map[string]interface{})
 	em, _ := m["$error"].(map[string]interface{})
@@ -748,7 +748,7 @@ func wirePruneWant(m map[string]interface{}) map[string]interface{} {
 	return o
 }
 
-// wirePruneGot drops Go response header keys TS did not record.
+// wirePruneHeaders drops Go response header keys TS did not record.
 func wirePruneHeaders(h map[string]string) map[string]interface{} {
 	o := map[string]interface{}{}
 	for k, v := range h {
@@ -799,7 +799,8 @@ func WireWarnings(ws []types.Warning) interface{} {
 
 func strSlice(v interface{}) []string {
 	var out []string
-	for _, e := range v.([]interface{}) {
+	list, _ := v.([]interface{})
+	for _, e := range list {
 		s, _ := e.(string)
 		out = append(out, s)
 	}

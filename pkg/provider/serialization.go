@@ -510,11 +510,19 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 		return value.String(), true
 	case reflect.Slice, reflect.Array:
 		if value.Type().Elem().Kind() == reflect.Uint8 {
-			return value.Bytes(), true
+			// TS isJSONSerializable rejects a Uint8Array (not a plain
+			// array); raw bytes (credential blobs, files) never travel.
+			return nil, false
 		}
 		items := make([]interface{}, 0, value.Len())
 		for i := 0; i < value.Len(); i++ {
-			item, ok := sanitizeSerializableValue(value.Index(i), "", false)
+			elem := value.Index(i)
+			if isNilValue(elem) {
+				// TS isJSONSerializable accepts null / undefined elements.
+				items = append(items, nil)
+				continue
+			}
+			item, ok := sanitizeSerializableValue(elem, "", false)
 			if !ok {
 				return nil, false
 			}
@@ -530,6 +538,10 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 		for iter.Next() {
 			key := iter.Key().String()
 			if isSensitiveConfigField(key) {
+				continue
+			}
+			if !topLevel && isNilValue(iter.Value()) {
+				out[key] = nil // a nested null is a serializable value in TS
 				continue
 			}
 			item, ok := sanitizeSerializableValue(iter.Value(), key, false)
@@ -566,6 +578,19 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 	default:
 		return nil, false
 	}
+}
+
+// isNilValue reports whether v is an invalid value or a nil interface,
+// pointer, map or slice (a JSON null).
+func isNilValue(v reflect.Value) bool {
+	if !v.IsValid() {
+		return true
+	}
+	switch v.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		return v.IsNil()
+	}
+	return false
 }
 
 func jsonFieldName(field reflect.StructField) string {

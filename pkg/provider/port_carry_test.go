@@ -49,3 +49,24 @@ func TestPortCarryExtractionFieldTypes(t *testing.T) {
 		t.Fatalf("ExtractionFieldTypes = %v", got)
 	}
 }
+
+// TS serializeModelOptions keeps null elements and nested null values
+// (isJSONSerializable accepts null) and rejects a Uint8Array, which is not a
+// plain array (R100 carry-b5).
+func TestR100carryb5SerializableConfigNullsAndBytes(t *testing.T) {
+	got := SerializableConfig(map[string]interface{}{
+		"list":   []interface{}{"a", nil},
+		"nested": map[string]interface{}{"k": nil, "v": "x"},
+		"top":    nil,
+		"blob":   []byte{1, 2, 3},
+		"name":   "n",
+	})
+	b, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"list":["a",null],"name":"n","nested":{"k":null,"v":"x"}}`
+	if string(b) != want {
+		t.Fatalf("config = %s, want %s", b, want)
+	}
+}
