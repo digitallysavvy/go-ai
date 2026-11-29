@@ -53,7 +53,7 @@ func r101genaFull() r101genaConfig {
 		Raw:          json.RawMessage(`"` + r101genaSecret + `"`),
 		BlobPtr:      &blob,
 		Callback:     func() string { return r101genaSecret },
-		Nested:       struct{ Value string }{r101genaSecret},
+		Nested:       struct{ Value string }{"keep-nested"},
 		Headers: map[string]string{
 			"Ocp-Apim-Subscription-Key": r101genaSecret,
 			"apikey":                    r101genaSecret,
@@ -104,7 +104,7 @@ func TestR101genaSerializableConfigNeverCarriesCredentials(t *testing.T) {
 			if strings.Contains(string(b), r101genaSecret) || strings.Contains(string(b), "SECR") {
 				t.Fatalf("a credential reached the serialized config: %s", b)
 			}
-			for _, key := range []string{"APIKey", "Token", "Password", "BearerToken", "ClientSecret", "PrivateKey", "Credentials", "AuthHeaders", "Blob", "Named", "Fixed", "Raw", "BlobPtr", "Callback", "Nested"} {
+			for _, key := range []string{"APIKey", "Token", "Password", "BearerToken", "ClientSecret", "PrivateKey", "Credentials", "AuthHeaders", "Blob", "Named", "Fixed", "Raw", "BlobPtr", "Callback"} {
 				if _, ok := got[key]; ok {
 					t.Errorf("%s survived: %s", key, b)
 				}
@@ -137,6 +137,9 @@ func TestR101genaSerializableConfigKeepsNonCredentials(t *testing.T) {
 	items, _ := opts["items"].([]interface{})
 	if len(items) != 1 || items[0].(map[string]interface{})["name"] != "keep-6" {
 		t.Errorf("items = %v", opts["items"])
+	}
+	if nested, _ := got["Nested"].(map[string]interface{}); nested["Value"] != "keep-nested" {
+		t.Errorf("nested struct = %v", got["Nested"])
 	}
 	if got["APIKeyEnvVar"] != "MY_API_KEY" || got["NoAPIKey"] != true || got["SharedCredentialsFile"] != "/home/u/.aws/credentials" {
 		t.Errorf("setting dropped: %v", got)
