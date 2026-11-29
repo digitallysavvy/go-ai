@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -287,7 +288,7 @@ func stringOpt(opts map[string]interface{}, key string) string {
 	if s, ok := v.(string); ok {
 		return s
 	}
-	return fmt.Sprint(v)
+	return cycleguard.Sprint(v)
 }
 
 // optStringPresent is TS `opts?.[key] != null ? String(opts[key]) :
@@ -303,7 +304,7 @@ func optStringPresent(opts map[string]interface{}, key string) (string, bool) {
 	if s, ok := v.(string); ok {
 		return s, true
 	}
-	return fmt.Sprint(v), true
+	return cycleguard.Sprint(v), true
 }
 
 func asToolResult(part types.ContentPart) (types.ToolResultContent, bool) {
@@ -1081,17 +1082,34 @@ func (c *googleConverter) appendFunctionResponse(parts *[]map[string]interface{}
 // anywhere, recursively. Ports TS convert-to-google-messages.ts
 // containsJSONSchemaReference.
 func containsJSONSchemaReference(value interface{}) bool {
+	return containsJSONSchemaReferenceWith(value, cycleguard.New())
+}
+
+// containsJSONSchemaReferenceWith walks with the containers on the current
+// path. A value that contains itself cannot be searched to its end, so it
+// answers true: the caller then stringifies it, and that reports the cycle.
+func containsJSONSchemaReferenceWith(value interface{}, p *cycleguard.Path) bool {
 	switch v := value.(type) {
 	case []interface{}:
+		ref, err := p.Enter(v)
+		if err != nil {
+			return true
+		}
+		defer p.Leave(ref)
 		for _, item := range v {
-			if containsJSONSchemaReference(item) {
+			if containsJSONSchemaReferenceWith(item, p) {
 				return true
 			}
 		}
 		return false
 	case map[string]interface{}:
+		ref, err := p.Enter(v)
+		if err != nil {
+			return true
+		}
+		defer p.Leave(ref)
 		for key, nested := range v {
-			if key == "$ref" || containsJSONSchemaReference(nested) {
+			if key == "$ref" || containsJSONSchemaReferenceWith(nested, p) {
 				return true
 			}
 		}
@@ -1324,7 +1342,7 @@ func fileBlockToContent(b types.FileContentBlock) types.FileContent {
 func googleJSONText(v interface{}) string {
 	data, err := jsonstr.Marshal(v)
 	if err != nil {
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 	return string(data)
 }

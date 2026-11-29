@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -132,7 +133,7 @@ func parseTranscriptionModelOptionsChecked(providerOptions map[string]interface{
 	if v, present := google["mode"]; present {
 		mode, isStr := v.(string)
 		if !isStr || (mode != "SMART" && mode != "VERBATIM") {
-			return out, invalidGoogleFilesOptions(fmt.Errorf("mode: invalid option %v, expected one of SMART, VERBATIM", v))
+			return out, invalidGoogleFilesOptions(fmt.Errorf("mode: invalid option %s, expected one of SMART, VERBATIM", cycleguard.Sprint(v)))
 		}
 		out.Mode = mode
 	}

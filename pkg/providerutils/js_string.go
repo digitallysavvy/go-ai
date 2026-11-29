@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"math"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // JSString is JavaScript's String(value) for a value decoded from JSON into
@@ -13,6 +15,12 @@ import (
 // where a TS provider passes an unvalidated (`z.any()`) JSON value on and
 // later reads it as a string.
 func JSString(v interface{}) string {
+	return jsString(v, cycleguard.New())
+}
+
+// jsString is JSString with the arrays on the current path: an array that
+// contains itself reads empty at the repeat, as a null element does.
+func jsString(v interface{}, p *cycleguard.Path) string {
 	switch x := v.(type) {
 	case nil:
 		return "null"
@@ -31,10 +39,15 @@ func JSString(v interface{}) string {
 		}
 		return string(x)
 	case []interface{}:
+		ref, err := p.Enter(x)
+		if err != nil {
+			return ""
+		}
+		defer p.Leave(ref)
 		parts := make([]string, len(x))
 		for i, el := range x {
 			if el != nil {
-				parts[i] = JSString(el)
+				parts[i] = jsString(el, p)
 			}
 		}
 		return strings.Join(parts, ",")

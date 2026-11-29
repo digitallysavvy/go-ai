@@ -1,6 +1,10 @@
 package provider
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
 
 // DecisionQuestionsJSON returns questions with typed Go containers in
 // Instructions and Criteria (any slice or array, and any map with string
@@ -11,8 +15,8 @@ import "reflect"
 func DecisionQuestionsJSON(questions map[string]DecisionQuestion) map[string]DecisionQuestion {
 	var out map[string]DecisionQuestion
 	for id, q := range questions {
-		instructions, convertedInstructions := decisionJSONValue(q.Instructions)
-		criteria, convertedCriteria := decisionJSONValue(q.Criteria)
+		instructions, convertedInstructions := decisionJSONValue(q.Instructions, cycleguard.New())
+		criteria, convertedCriteria := decisionJSONValue(q.Criteria, cycleguard.New())
 		if !convertedInstructions && !convertedCriteria {
 			continue
 		}
@@ -37,12 +41,20 @@ func DecisionQuestionsJSON(questions map[string]DecisionQuestion) map[string]Dec
 // map[string]interface{} are kept as they are (same identity, so the cycle
 // check still sees them), as are values with no JSON form here (structs,
 // pointers, []byte), which the checks reject as before.
-func decisionJSONValue(value interface{}) (interface{}, bool) {
+//
+// A container that contains itself is returned as it is (not converted): the
+// cycle check that follows reports it.
+func decisionJSONValue(value interface{}, p *cycleguard.Path) (interface{}, bool) {
 	switch value.(type) {
 	case nil, string, bool, float64, []interface{}, map[string]interface{}, []byte:
 		return value, false
 	}
 	rv := reflect.ValueOf(value)
+	ref, err := p.EnterValue(rv)
+	if err != nil {
+		return value, false
+	}
+	defer p.Leave(ref)
 	switch rv.Kind() {
 	case reflect.Slice, reflect.Array:
 		if rv.Kind() == reflect.Slice && rv.IsNil() {
@@ -50,7 +62,7 @@ func decisionJSONValue(value interface{}) (interface{}, bool) {
 		}
 		out := make([]interface{}, rv.Len())
 		for i := range out {
-			out[i], _ = decisionJSONValue(rv.Index(i).Interface())
+			out[i], _ = decisionJSONValue(rv.Index(i).Interface(), p)
 		}
 		return out, true
 	case reflect.Map:
@@ -63,7 +75,7 @@ func decisionJSONValue(value interface{}) (interface{}, bool) {
 		out := make(map[string]interface{}, rv.Len())
 		iter := rv.MapRange()
 		for iter.Next() {
-			out[iter.Key().String()], _ = decisionJSONValue(iter.Value().Interface())
+			out[iter.Key().String()], _ = decisionJSONValue(iter.Value().Interface(), p)
 		}
 		return out, true
 	case reflect.String:

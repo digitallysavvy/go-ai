@@ -3,6 +3,7 @@ package prompt
 import (
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -111,6 +112,13 @@ func pushDownProviderOptions(part types.ContentPart, base map[string]interface{}
 // their JSON form, as TS merges every plain object (typed-option ruling);
 // the prototype-polluting keys TS skips are skipped.
 func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string]interface{} {
+	return mergeProviderOptionsDeepWith(base, overrides, cycleguard.New())
+}
+
+// mergeProviderOptionsDeepWith is mergeProviderOptionsDeep with the override
+// objects on the current merge path: an override that contains itself is not
+// merged again, it replaces the base value as it is.
+func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -134,8 +142,11 @@ func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string
 		if baseVal, ok := result[k]; ok {
 			if overrideMap, ok1 := optionsObject(v); ok1 {
 				if baseMap, ok2 := optionsObject(baseVal); ok2 {
-					result[k] = mergeProviderOptionsDeep(baseMap, overrideMap)
-					continue
+					if ref, err := path.Enter(overrideMap); err == nil {
+						result[k] = mergeProviderOptionsDeepWith(baseMap, overrideMap, path)
+						path.Leave(ref)
+						continue
+					}
 				}
 			}
 		}

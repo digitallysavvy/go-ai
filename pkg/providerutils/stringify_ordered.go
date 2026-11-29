@@ -1,6 +1,7 @@
 package providerutils
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
@@ -11,21 +12,28 @@ import (
 // (user-supplied options, whose order a Go map cannot carry) follow sorted.
 // HTML characters stay literal like JSON.stringify.
 func StringifyOrdered(v interface{}, orders map[string][]string) string {
-	return jsonorder.Stringify(orderTree(v, "", orders))
+	return jsonorder.Stringify(orderTree(v, "", orders, cycleguard.New()))
 }
 
-func orderTree(v interface{}, path string, orders map[string][]string) interface{} {
+func orderTree(v interface{}, path string, orders map[string][]string, p *cycleguard.Path) interface{} {
+	// A container that contains itself is handed back as it is: jsonorder
+	// writes the repeating member as null.
+	ref, err := p.Enter(v)
+	if err != nil {
+		return v
+	}
+	defer p.Leave(ref)
 	switch x := v.(type) {
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = orderTree(e, path, orders)
+			out[i] = orderTree(e, path, orders, p)
 		}
 		return out
 	case []map[string]interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = orderTree(e, path, orders)
+			out[i] = orderTree(e, path, orders, p)
 		}
 		return out
 	}
@@ -38,7 +46,7 @@ func orderTree(v interface{}, path string, orders map[string][]string) interface
 	for _, k := range orders[path] {
 		if val, ok := m[k]; ok {
 			seen[k] = true
-			obj.Set(k, orderTree(val, joinPath(path, k), orders))
+			obj.Set(k, orderTree(val, joinPath(path, k), orders, p))
 		}
 	}
 	rest := map[string]interface{}{}
@@ -48,7 +56,7 @@ func orderTree(v interface{}, path string, orders map[string][]string) interface
 		}
 	}
 	for _, k := range jsonorder.FromMap(rest).Keys() {
-		obj.Set(k, orderTree(rest[k], joinPath(path, k), orders))
+		obj.Set(k, orderTree(rest[k], joinPath(path, k), orders, p))
 	}
 	return obj
 }
