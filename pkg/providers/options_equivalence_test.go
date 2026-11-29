@@ -57,11 +57,13 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/heygen"
 	"github.com/digitallysavvy/go-ai/pkg/providers/hume"
 	"github.com/digitallysavvy/go-ai/pkg/providers/klingai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/liquid"
 	"github.com/digitallysavvy/go-ai/pkg/providers/lmnt"
 	"github.com/digitallysavvy/go-ai/pkg/providers/luma"
 	"github.com/digitallysavvy/go-ai/pkg/providers/minimax"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openresponses"
+	"github.com/digitallysavvy/go-ai/pkg/providers/parallel"
 	"github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
 	"github.com/digitallysavvy/go-ai/pkg/providers/prodia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
@@ -691,6 +693,13 @@ func optAzure(b string) provider.Provider {
 	return p
 }
 
+func optParallel(b string) provider.Provider {
+	return parallel.New(parallel.Config{APIKey: optKeyName, BaseURL: b})
+}
+func optLiquid(b string) provider.Provider {
+	return liquid.New(liquid.Config{APIKey: optKeyName, BaseURL: b})
+}
+
 func optBedrock(b string) provider.Provider {
 	return bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: b, Region: "us-east-1"})
 }
@@ -918,6 +927,11 @@ func optCases() []optCase {
 			Wrap: func(in interface{}) interface{} {
 				return &elevenlabs.SpeechModelOptions{Streaming: in.(*elevenlabs.StreamingSpeechOptions)}
 			}},
+		// decision models
+		{Type: (*openai.DecisionModelOptions)(nil), Key: "openai", Sink: optKind("decision", "gpt-5.4", optOpenAI)},
+		{Type: (*parallel.DecisionModelOptions)(nil), Key: "parallel", Sink: optKind("decision", "fast", optParallel)},
+		{Type: (*perplexity.DecisionModelOptions)(nil), Key: "perplexity", Sink: optKind("decision", "pplx-decider-v1.3", optPerplexity)},
+		{Type: (*liquid.DecisionModelOptions)(nil), Key: "liquid", Sink: optKind("decision", "lfm2-decision", optLiquid)},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
@@ -1059,6 +1073,24 @@ func optKind(kind, model string, np optNewProvider, mods ...func(call interface{
 					mod(call)
 				}
 				_, err := m.DoGenerate(ctx, call)
+				return err
+			})
+		case "decision":
+			dp, ok := p.(interface {
+				DecisionModel(modelID string) (provider.DecisionModel, error)
+			})
+			if !ok {
+				t.Fatalf("provider %T has no DecisionModel", p)
+			}
+			m, err := dp.DecisionModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoDecide(ctx, provider.DecisionCallOptions{
+					State:           []provider.DecisionStatePart{provider.DecisionTextPart("w8 state")},
+					Questions:       map[string]provider.DecisionQuestion{"q": {Type: "boolean", Instructions: "w8?"}},
+					QuestionOrder:   []string{"q"},
+					ProviderOptions: po,
+				})
 				return err
 			})
 		case "speechstream":
