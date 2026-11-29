@@ -3265,7 +3265,10 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 		}
 		return nil, err
 	}
-	telemetrypkg.FireOnEnd(ctx, workflowRootEndEvent(callID, telemetrySettings, workflowTelemetryRuntimeContext(telemetrySettings, runtimeContext), modelProvider, modelID, result.FinishReason, result.Text, result.Steps, result.Usage))
+	// TS notifyEnd reports the telemetry end only when the run has steps.
+	if len(result.Steps) > 0 {
+		telemetrypkg.FireOnEnd(ctx, workflowRootEndEvent(callID, telemetrySettings, workflowTelemetryRuntimeContext(telemetrySettings, runtimeContext), modelProvider, modelID, result.FinishReason, result.Text, result.Steps, result.Usage))
+	}
 	responseMessages := append([]types.Message(nil), initialResponseMessages...)
 	for _, step := range result.Steps {
 		responseMessages = append(responseMessages, step.Response.Messages...)
@@ -3688,6 +3691,13 @@ func workflowRootEndEvent(callID string, settings *ai.TelemetrySettings, runtime
 		// TS withFinalStepFields `sources: collect('sources')`.
 		e.Sources = append(e.Sources, step.Sources...)
 	}
+	// TS withFinalStepFields spreads the final step first and the event
+	// overrides none of these: warnings, stepNumber, rawFinishReason,
+	// request and response are the final step's, the static / dynamic
+	// splits collect every step, and steps / finalStep are the step
+	// results. The event has no stoppedBy or responseMessages.
+	e.Warnings = final.Warnings
+	e.SetEndFromSteps(steps, nil, "")
 	return e
 }
 

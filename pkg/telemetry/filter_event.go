@@ -297,7 +297,7 @@ func filterStruct(s reflect.Value, hideInputs, hideOutputs bool) {
 		f.Set(reflect.ValueOf(errors.New(filteredErrorText)))
 	}
 
-	for _, key := range []string{"Request", "Response", "Responses"} {
+	for _, key := range []string{"Request", "Response", "Responses", "FinalResponse"} {
 		if f, ok := settableField(s, key); ok {
 			hideMessages := hideOutputs
 			if key == "Request" {

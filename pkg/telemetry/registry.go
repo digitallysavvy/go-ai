@@ -533,6 +533,37 @@ type TelemetryStepFinishEvent struct {
 	// custom integrations see it, and hidden outputs empty it.
 	Sources []types.SourceContent
 
+	// The fields below complete the TS StepResult the step-end event is
+	// (generate-text-events.ts GenerateTextStepEndEvent = StepResult). Fill
+	// them with SetStepResult. Hidden outputs / inputs empty them as TS
+	// filterTelemetryEvent does; Request and Response lose their Body to
+	// the credential redaction and the filter by field name.
+
+	// ModelProvider and ModelID are TS `model.provider` / `model.modelId`.
+	ModelProvider string
+	ModelID       string
+	// RawFinishReason is TS `rawFinishReason` ("" is undefined).
+	RawFinishReason string
+	// ReasoningText is TS `reasoningText` (the reasoning parts' text
+	// concatenated; "" is undefined, as TS asReasoningText returns undefined
+	// for an empty text). Hidden outputs clear it.
+	ReasoningText string
+	// StaticToolCalls / DynamicToolCalls / StaticToolResults /
+	// DynamicToolResults are TS's static / dynamic splits of toolCalls and
+	// toolResults (the successful results only, unlike ToolResults here).
+	StaticToolCalls    []types.ToolCall
+	DynamicToolCalls   []types.ToolCall
+	StaticToolResults  []types.ToolResult
+	DynamicToolResults []types.ToolResult
+	// Warnings are the step's provider warnings (TS `warnings`).
+	Warnings []types.Warning
+	// Request and Response are TS `request` / `response` of the step.
+	Request  types.StepRequest
+	Response types.StepResponse
+	// ExperimentalSteeringMessages are TS `experimental_steeringMessages`.
+	// Hidden inputs empty them.
+	ExperimentalSteeringMessages []types.Message
+
 	// ProviderMetadata holds provider-specific response metadata for this step.
 	ProviderMetadata map[string]interface{}
 
@@ -624,6 +655,38 @@ type TelemetryFinishEvent struct {
 	// formatOutputContent, 71410a4755); when nil it falls back to Text,
 	// ReasoningParts, ToolCalls, ToolResults and Files.
 	Content []types.ContentPart
+	// The fields below complete TS GenerateTextEndEvent for the
+	// generate-shaped root end events (generateText, streamText, the agent
+	// loop, the workflow agent). Fill them with SetEndFromSteps.
+	//
+	// StepNumber is the final step's number (TS `stepNumber`).
+	StepNumber int
+	// RawFinishReason is the final step's raw finish reason.
+	RawFinishReason string
+	// ReasoningText is the final step's reasoning text ("" is undefined).
+	ReasoningText string
+	// StoppedBy is why the tool loop stopped (TS `stoppedBy`: "model",
+	// "stop-condition", "tool-without-execute" or "approval"); "" when the
+	// run does not report it (the workflow agent's end event has none).
+	StoppedBy string
+	// StaticToolCalls / DynamicToolCalls / StaticToolResults /
+	// DynamicToolResults split ToolCalls / ToolResults of all steps.
+	StaticToolCalls    []types.ToolCall
+	DynamicToolCalls   []types.ToolCall
+	StaticToolResults  []types.ToolResult
+	DynamicToolResults []types.ToolResult
+	// ResponseMessages are the response messages of the call (TS
+	// `responseMessages`; the workflow agent's end event has none).
+	ResponseMessages []types.Message
+	// Request is the final step's request metadata (TS `request`).
+	Request types.StepRequest
+	// FinalResponse is the final step's response metadata (TS `response`;
+	// Response holds the speech / transcription response instead).
+	FinalResponse types.StepResponse
+	// Steps are the results of all steps (TS `steps`) and FinalStep the
+	// last one (TS `finalStep`).
+	Steps     []types.StepResult
+	FinalStep *types.StepResult
 	// Object holds the parsed result for ai.generateObject/ai.streamObject,
 	// emitted as ai.response.object (output-gated, JSON-encoded) instead of
 	// ai.response.text/reasoning/toolCalls/files, mirroring TS's

@@ -779,6 +779,9 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 	if len(resumed.ResponseMessages) > 0 {
 		currentMessages = append(currentMessages, resumed.ResponseMessages...)
 	}
+	if lt != nil {
+		lt.initialResponseMessages = resumed.ResponseMessages
+	}
 
 	// Custom data for PrepareCall (persists across steps)
 	var customData interface{}
