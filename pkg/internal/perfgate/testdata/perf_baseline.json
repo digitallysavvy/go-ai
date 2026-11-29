@@ -17,11 +17,11 @@
     "raceAllocs": 4,
     "raceBytes": 352
   },
-  "internal/cycleguard/HasCycleMessages10k": {
-    "allocs": 80277,
-    "bytes": 7571080,
-    "raceAllocs": 80277,
-    "raceBytes": 7571080
+  "internal/cycleguard/HasCycleMessages2k": {
+    "allocs": 16083,
+    "bytes": 1824648,
+    "raceAllocs": 16083,
+    "raceBytes": 1824648
   },
   "internal/cycleguard/HasCycleProps2000": {
     "allocs": 4004,
@@ -30,9 +30,9 @@
     "raceBytes": 64688
   },
   "internal/cycleguard/PathShallowEnterLeave": {
-    "allocs": 1,
-    "bytes": 256,
-    "raceAllocs": 1,
-    "raceBytes": 256
+    "allocs": 100,
+    "bytes": 25600,
+    "raceAllocs": 100,
+    "raceBytes": 25600
   }
 }

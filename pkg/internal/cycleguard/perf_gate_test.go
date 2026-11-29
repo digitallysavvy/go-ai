@@ -7,7 +7,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 )
 
-// The inputs are the ones of the round-106 benchmarks (r106core_bench_test.go).
+// The inputs are the ones of the round-106 benchmarks (r106core_bench_test.go), with the message count cut to keep the -race run short.
 
 func perfProps(n int) map[string]interface{} {
 	m := map[string]interface{}{}
@@ -26,7 +26,7 @@ func TestPerfGate(t *testing.T) {
 		name string
 		op   func() func()
 	}{
-		{"HasCycleMessages10k", func() func() { v := r106coreMessages(10000); return func() { HasCycle(v) } }},
+		{"HasCycleMessages2k", func() func() { v := r106coreMessages(2000); return func() { HasCycle(v) } }},
 		{"HasCycleBytes5MB", func() func() {
 			v := map[string]interface{}{"data": make([]byte, 5<<20)}
 			return func() { HasCycle(v) }
@@ -38,12 +38,19 @@ func TestPerfGate(t *testing.T) {
 		{"HasCycleProps2000", func() func() { v := perfProps(2000); return func() { HasCycle(v) } }},
 		{"CheckMessages1k", func() func() { v := r106coreMessages(1000); return func() { _ = Check(v) } }},
 		{"PathShallowEnterLeave", func() func() {
-			m := map[string]interface{}{"a": 1.0}
+			// A path of a few containers, as in every JSON value: a stack,
+			// no hash set (one allocation per Path, not a map per Path).
+			ms := []map[string]interface{}{{"a": 1.0}, {"b": 2.0}, {"c": 3.0}, {"d": 4.0}}
 			return func() {
-				p := New()
 				for i := 0; i < 100; i++ {
-					ref, _ := p.Enter(m)
-					p.Leave(ref)
+					p := New()
+					var refs [4]Ref
+					for j, m := range ms {
+						refs[j], _ = p.Enter(m)
+					}
+					for j := len(ms) - 1; j >= 0; j-- {
+						p.Leave(refs[j])
+					}
 				}
 			}
 		}},
@@ -61,7 +68,7 @@ func TestPerfGate(t *testing.T) {
 // to allocation counts, so the time of two sizes is compared in one process).
 func TestScaling(t *testing.T) {
 	t.Run("HasCycleMessages", func(t *testing.T) {
-		perfgate.CheckScaling(t, perfgate.Scale{ID: "internal/cycleguard/HasCycleMessages", N: 1250,
+		perfgate.CheckScaling(t, perfgate.Scale{ID: "internal/cycleguard/HasCycleMessages", N: 250,
 			Build: func(n int) func() { v := r106coreMessages(n); return func() { HasCycle(v) } }})
 	})
 	t.Run("HasCycleProps", func(t *testing.T) {

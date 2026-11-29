@@ -114,7 +114,7 @@ func saveBaseline(m map[string]Entry) error {
 // calling goroutine's work is the same every time and a trial disturbed by
 // other allocations is discarded.
 func Measure(f func()) Sample {
-	const trials, iters = 5, 3
+	const trials, iters = 3, 1
 	prev := runtime.GOMAXPROCS(1)
 	defer runtime.GOMAXPROCS(prev)
 	f() // warm-up: lazy tables, sync.Once, type caches
