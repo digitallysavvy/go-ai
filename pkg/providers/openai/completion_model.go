@@ -199,7 +199,7 @@ func (m *CompletionModel) buildCompletionRequest(opts *provider.GenerateOptions,
 		name := m.provider.completionProviderOptionsName()
 		camel := providerutils.ToOpenAICompatibleCamelCase(name)
 		if camel != name {
-			if v, ok := opts.ProviderOptions[name]; ok && v != nil {
+			if v, ok := opts.ProviderOptions[name]; ok && !optionValueAbsent(v) {
 				msg := "Use '" + camel + "' instead."
 				warnings = append(warnings, types.Warning{Type: "deprecated", Setting: "providerOptions key '" + name + "'", Feature: "providerOptions key '" + name + "'", Message: msg, Details: msg})
 			}

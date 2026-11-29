@@ -593,7 +593,7 @@ func ValidateTranscriptionProviderOptions(providerOptions map[string]interface{}
 // InvalidArgumentError("invalid openai provider options").
 func validateTranscriptionProviderOptions(providerOptions map[string]interface{}) error {
 	raw, ok := providerOptions["openai"]
-	if !ok || raw == nil {
+	if !ok || optionValueAbsent(raw) {
 		return nil
 	}
 	fail := func(msg string) error {

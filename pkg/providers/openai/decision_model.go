@@ -372,7 +372,7 @@ func decisionProbabilityKey(raw json.RawMessage) string {
 func parseDecisionProviderOptions(providerOptions map[string]interface{}) (DecisionModelOptions, error) {
 	var out DecisionModelOptions
 	openaiOpts, ok := providerOptions["openai"]
-	if !ok || openaiOpts == nil {
+	if !ok || optionValueAbsent(openaiOpts) {
 		return out, nil
 	}
 	options, ok := providerutils.NormalizeProviderOptionsObject(openaiOpts)

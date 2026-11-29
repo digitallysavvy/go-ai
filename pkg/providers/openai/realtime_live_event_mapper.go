@@ -35,7 +35,7 @@ var openAILiveInputRoles = map[string]bool{"developer": true, "user": true, "ass
 func parseOpenAILiveOptions(providerOptions map[string]interface{}) (openAILiveOptions, error) {
 	var out openAILiveOptions
 	raw, ok := providerOptions["openai"]
-	if !ok || raw == nil {
+	if !ok || optionValueAbsent(raw) {
 		return out, nil
 	}
 	// Read through the JSON form (TS options are JSON values), so Go-typed
@@ -433,7 +433,7 @@ func serializeOpenAILiveClientEvent(event provider.RealtimeClientEvent, modelID 
 		// commentary]).optional() }).parse(providerOptions.openai ?? {}) and
 		// delegationId: z.string().min(1).nullable().
 		channel := "thinking"
-		if raw, present := event.ProviderOptions["openai"]; present && raw != nil {
+		if raw, present := event.ProviderOptions["openai"]; present && !optionValueAbsent(raw) {
 			openaiOpts, ok := providerutils.NormalizeProviderOptionsObject(raw)
 			if !ok {
 				return nil, &providererrors.InvalidArgumentError{Field: "providerOptions.openai", Message: "must be an object"}
