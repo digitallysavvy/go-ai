@@ -10141,7 +10141,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   `access_token`, ...), headers whose name ends in `key` or `sig` or
   contains `auth` or `signature` (for example `Ocp-Apim-Subscription-Key`,
   `x-functions-key`, `X-Authorization`, `X-Amz-Credential`), any value that
-  starts with `Bearer ` or `Basic `, and the user info and credential query
+  is a `Bearer ` or `Basic ` scheme followed by a token, and the user info and credential query
   parameters (`key`, `sig`, `token`, ...) of URL fields such as `BaseURL`.
   It also drops, under any field name: strings that are credentials by shape
   (JWTs, PEM blocks, AWS access key ids, `sk-` / `ghp_` / `xox` / `AIza` /
@@ -10162,7 +10162,10 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   Counts (`budget_tokens`), settings (`APIKeyEnvVar`, `NoAPIKey`,
   `SharedCredentialsFile`) and `Idempotency-Key` / `*-auth-method` headers
   stay. v0.5 kept them; TS serialization drops credentials (rounds 101 and
-  102, security).
+  102, security). Round 104 narrowed the value rules to credentials: ordinary
+  text such as `"Basic plan"`, an `author` field and `?sortkey=` query
+  parameters are kept (see
+  [Serialized configs keep nested settings](#serializable-config-nested)).
 - **Am I affected?** Custom `Headers` with such names, `BaseURL` values with
   embedded credentials, or custom models whose config holds such fields,
   restored from a serialized workflow; string fields that hold a JWT / PEM /
