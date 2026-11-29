@@ -34,7 +34,9 @@ type XAIResponsesProviderOptions struct {
 	ReasoningSummary string `json:"reasoningSummary,omitempty"`
 
 	// ReasoningEffort overrides the top-level opts.Reasoning for the Responses API.
-	// Supports full granularity: "none", "minimal", "low", "medium", "high", "xhigh".
+	// One of "none", "low", "medium", "high", "xhigh" (TS
+	// xaiLanguageModelResponsesOptions.reasoningEffort); any other value,
+	// "minimal" included, is rejected like the equivalent map.
 	ReasoningEffort string `json:"reasoningEffort,omitempty"`
 
 	// Logprobs enables log probability output for generated tokens.
