@@ -233,3 +233,25 @@ func TestR102telEndEventsRedactBodiesAndURLCredentials(t *testing.T) {
 		}
 	}
 }
+
+// The hand-built single-step read (readAllLegacy, the second StreamText end
+// site) puts the step's warnings on the root end event (TS `warnings` is the
+// flat list of every step's), as processStream does.
+func TestR102telLegacyReadEndEventCarriesWarnings(t *testing.T) {
+	rec := &r102telRecorder{}
+	r := &StreamTextResult{
+		stream: testutil.NewMockTextStream([]provider.StreamChunk{
+			{Type: provider.ChunkTypeStreamStart, Warnings: []types.Warning{{Type: "unsupported", Setting: "seed"}}},
+			{Type: provider.ChunkTypeText, Text: "done"},
+			{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
+		}),
+		telemetrySettings: &telemetry.Options{Integrations: []telemetry.TelemetryIntegration{rec}},
+		telemetryCtx:      context.Background(),
+	}
+	if _, err := r.ReadAll(); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.ends) != 1 || len(rec.ends[0].Warnings) != 1 || rec.ends[0].Warnings[0].Setting != "seed" {
+		t.Fatalf("end events = %+v", rec.ends)
+	}
+}

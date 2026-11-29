@@ -1,7 +1,9 @@
 package telemetry
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -95,5 +97,59 @@ func TestR102telSetEndFromStepsCopiesStepsOnce(t *testing.T) {
 	steps[0].StepNumber = 99
 	if e.Steps[0].StepNumber != 0 {
 		t.Error("the event shares the caller's steps slice")
+	}
+}
+
+type r102telTypedBody struct {
+	Model           string                 `json:"model"`
+	ProviderOptions map[string]interface{} `json:"providerOptions"`
+}
+
+// Every shape a raw body can take in the new Request / Response /
+// FinalResponse / Steps / FinalStep fields is redacted for gateway BYOK
+// values: a map, a typed struct, a pointer to one, JSON text as string,
+// []byte and json.RawMessage; and in every one of the five fields.
+func TestR102telBodyShapesAreRedactedInEveryNewField(t *testing.T) {
+	const secret = "r102tel-byok-secret"
+	po := func() map[string]interface{} {
+		return map[string]interface{}{"gateway": map[string]interface{}{"byok": map[string]interface{}{"openai": []interface{}{map[string]interface{}{"apiKey": secret}}}}}
+	}
+	text := `{"model":"m","providerOptions":{"gateway":{"byok":{"openai":[{"apiKey":"` + secret + `"}]}}}}`
+	bodies := map[string]interface{}{
+		"map":     map[string]interface{}{"model": "m", "providerOptions": po()},
+		"struct":  r102telTypedBody{Model: "m", ProviderOptions: po()},
+		"pointer": &r102telTypedBody{Model: "m", ProviderOptions: po()},
+		"string":  text,
+		"bytes":   []byte(text),
+		"raw":     json.RawMessage(text),
+	}
+	for name, body := range bodies {
+		step := types.StepResult{Request: types.StepRequest{Body: body}, Response: types.StepResponse{Body: body}}
+		events := map[string]interface{}{
+			"step end":   TelemetryStepEndEvent{Request: step.Request, Response: step.Response},
+			"root end":   TelemetryFinishEvent{Request: step.Request, FinalResponse: step.Response, Steps: []types.StepResult{step}, FinalStep: &step},
+			"abort":      TelemetryAbortEvent{Steps: []types.StepResult{step}},
+			"root (ptr)": &TelemetryFinishEvent{Request: step.Request, FinalResponse: step.Response, Steps: []types.StepResult{step}, FinalStep: &step},
+		}
+		for evName, ev := range events {
+			var out interface{}
+			switch e := ev.(type) {
+			case TelemetryStepEndEvent:
+				out = FilterEvent(e, nil)
+			case TelemetryFinishEvent:
+				out = FilterEvent(e, nil)
+			case TelemetryAbortEvent:
+				out = FilterEvent(e, nil)
+			case *TelemetryFinishEvent:
+				out = FilterEvent(e, nil)
+			}
+			b, err := json.Marshal(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), secret) {
+				t.Errorf("%s body in %s leaked: %s", name, evName, b)
+			}
+		}
 	}
 }
