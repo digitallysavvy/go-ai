@@ -2,9 +2,12 @@ package telemetry
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -138,6 +141,150 @@ func TestR100carryb2LegacyResponseFiles(t *testing.T) {
 			got, ok := attrValue(spans[0], "ai.response.files")
 			if ok != withFiles || (withFiles && got != want) {
 				t.Errorf("withFiles=%v %s: ai.response.files = %v (present %v)", withFiles, name, got, ok)
+			}
+		}
+	}
+}
+
+type r100carryb2TextPart struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+// TS open-telemetry.test.ts 'creates extraction spans': the exact attribute
+// values of the root span (the state as given, a JSON string) and of the
+// nested span (the normalized parts, response and usage).
+func TestR100carryb2ExtractSpansExactAttributes(t *testing.T) {
+	in, out := int64(12), int64(2)
+	fields := json.RawMessage(`{"invoiceNumber":{"type":"text","instructions":"Invoice number"}}`)
+	answers := json.RawMessage(`{"invoiceNumber":{"type":"text","value":"INV-2041"}}`)
+	rec := portcarrytelSpans(t, OpenTelemetryOptions{ExperimentalExtraction: true}, func(set *Settings, id string) {
+		start := ExtractStartEvent{Settings: set, CallID: id, OperationID: "ai.extract", ModelID: "mock-model-id", ModelProvider: "mock-provider",
+			State: "Invoice INV-2041", Fields: fields, ReferenceDate: "2026-11-18", ReferenceDateSet: true}
+		ctx := FireOnExtractStart(context.Background(), start)
+		FireOnExtractionModelCallStart(ctx, ExtractionModelCallStartEvent{Settings: set, CallID: id, OperationID: "ai.extract.doExtract", ModelID: "mock-model-id", ModelProvider: "mock-provider",
+			State: []r100carryb2TextPart{{Type: "text", Text: "Invoice INV-2041"}}, Fields: fields, ReferenceDate: "2026-11-18", ReferenceDateSet: true})
+		FireOnExtractionModelCallEnd(ctx, ExtractionModelCallEndEvent{ExtractionModelCallStartEvent: ExtractionModelCallStartEvent{Settings: set, CallID: id},
+			Answers: answers, Usage: TelemetryUsage{InputTokens: &in, OutputTokens: &out}, ResponseID: "test-response-id", ResponseModelID: "mock-model-resolved"})
+		FireOnExtractEnd(ctx, ExtractEndEvent{ExtractStartEvent: start, Answers: answers})
+	})
+	spans := findSpans(rec, "extract mock-model-id")
+	if len(spans) != 2 {
+		t.Fatalf("spans = %d", len(spans))
+	}
+	root, child := spans[0], spans[1]
+	if root.Parent().IsValid() {
+		root, child = child, root
+	}
+	check := func(name string, s sdktrace.ReadOnlySpan, want map[string]interface{}) {
+		for k, v := range want {
+			if got, ok := attrValue(s, k); !ok || got != v {
+				t.Errorf("%s %s = %v (present %v), want %v", name, k, got, ok, v)
+			}
+		}
+	}
+	check("root", root, map[string]interface{}{
+		"ai.extraction.fields":        string(fields),
+		"ai.extraction.referenceDate": "2026-11-18",
+		"ai.extraction.state":         `"Invoice INV-2041"`,
+		"ai.extraction.answers":       string(answers),
+		"gen_ai.operation.name":       "extract",
+		"gen_ai.provider.name":        "mock-provider",
+		"gen_ai.request.model":        "mock-model-id",
+	})
+	check("child", child, map[string]interface{}{
+		"ai.extraction.fields":        string(fields),
+		"ai.extraction.referenceDate": "2026-11-18",
+		"ai.extraction.state":         `[{"type":"text","text":"Invoice INV-2041"}]`,
+		"ai.extraction.answers":       string(answers),
+		"gen_ai.response.id":          "test-response-id",
+		"gen_ai.response.model":       "mock-model-resolved",
+		"gen_ai.usage.input_tokens":   int64(12),
+		"gen_ai.usage.output_tokens":  int64(2),
+	})
+	if _, ok := attrValue(root, "gen_ai.usage.input_tokens"); ok {
+		t.Errorf("root span carries usage")
+	}
+}
+
+// TS 'hides extraction inputs when recordInputs is false': state, fields and
+// the reference date are gone from both spans, the answers stay.
+func TestR100carryb2ExtractHidesInputsKeepsAnswers(t *testing.T) {
+	off := false
+	answers := json.RawMessage(`{"invoiceNumber":{"type":"text","value":"INV-2041"}}`)
+	rec := portcarrytelSpans(t, OpenTelemetryOptions{ExperimentalExtraction: true}, func(set *Settings, id string) {
+		set.RecordInputs = &off
+		start := ExtractStartEvent{Settings: set, CallID: id, OperationID: "ai.extract", ModelID: "m", ModelProvider: "p",
+			State: "s", Fields: json.RawMessage(`{"a":1}`), ReferenceDate: "2026-11-18", ReferenceDateSet: true}
+		ctx := FireOnExtractStart(context.Background(), start)
+		FireOnExtractionModelCallStart(ctx, ExtractionModelCallStartEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "p",
+			State: "s", Fields: json.RawMessage(`{"a":1}`), ReferenceDate: "2026-11-18", ReferenceDateSet: true})
+		FireOnExtractionModelCallEnd(ctx, ExtractionModelCallEndEvent{ExtractionModelCallStartEvent: ExtractionModelCallStartEvent{Settings: set, CallID: id}, Answers: answers})
+		FireOnExtractEnd(ctx, ExtractEndEvent{ExtractStartEvent: start, Answers: answers})
+	})
+	spans := findSpans(rec, "extract m")
+	if len(spans) != 2 {
+		t.Fatalf("spans = %d", len(spans))
+	}
+	for _, s := range spans {
+		for _, k := range []string{"ai.extraction.state", "ai.extraction.fields", "ai.extraction.referenceDate"} {
+			if v, ok := attrValue(s, k); ok {
+				t.Errorf("%s recorded with recordInputs=false: %v", k, v)
+			}
+		}
+		if v, _ := attrValue(s, "ai.extraction.answers"); v != string(answers) {
+			t.Errorf("answers = %v", v)
+		}
+	}
+}
+
+// TS 'ends both spans with error status when $name': both extract spans end
+// with an ERROR status carrying the message and one exception event.
+func TestR100carryb2ExtractErrorStatusMessageAndException(t *testing.T) {
+	for _, msg := range []string{
+		"extraction failed",
+		`Extraction model "mock-model-id" from provider "mock-provider" refused field "invoiceNumber".`,
+	} {
+		rec := portcarrytelSpans(t, OpenTelemetryOptions{}, func(set *Settings, id string) {
+			start := ExtractStartEvent{Settings: set, CallID: id, OperationID: "ai.extract", ModelID: "mock-model-id", ModelProvider: "mock-provider"}
+			ctx := FireOnExtractStart(context.Background(), start)
+			FireOnExtractionModelCallStart(ctx, ExtractionModelCallStartEvent{Settings: set, CallID: id, OperationID: "ai.extract.doExtract", ModelID: "mock-model-id", ModelProvider: "mock-provider"})
+			FireOnError(ctx, TelemetryErrorEvent{Settings: set, CallID: id, Error: errors.New(msg)})
+		})
+		spans := findSpans(rec, "extract mock-model-id")
+		if len(spans) != 2 {
+			t.Fatalf("spans = %d", len(spans))
+		}
+		for _, s := range spans {
+			if s.EndTime().IsZero() {
+				t.Errorf("span never ended")
+			}
+			if st := s.Status(); st.Code != codes.Error || st.Description != msg {
+				t.Errorf("status = %+v, want error %q", st, msg)
+			}
+			if n := len(s.Events()); n != 1 || s.Events()[0].Name != "exception" {
+				t.Errorf("events = %d, want one exception", n)
+			}
+		}
+	}
+}
+
+// TS 'keeps file urls and provider metadata out of extraction spans': with
+// providerMetadata enabled, a model's provider metadata is still not recorded.
+func TestR100carryb2ExtractionProviderMetadataNotRecorded(t *testing.T) {
+	rec := portcarrytelSpans(t, OpenTelemetryOptions{ExperimentalExtraction: true, ProviderMetadata: true}, func(set *Settings, id string) {
+		start := ExtractStartEvent{Settings: set, CallID: id, OperationID: "ai.extract", ModelID: "m", ModelProvider: "p"}
+		ctx := FireOnExtractStart(context.Background(), start)
+		FireOnExtractionModelCallStart(ctx, ExtractionModelCallStartEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "p"})
+		FireOnExtractionModelCallEnd(ctx, ExtractionModelCallEndEvent{ExtractionModelCallStartEvent: ExtractionModelCallStartEvent{Settings: set, CallID: id},
+			Answers:          json.RawMessage(`{}`),
+			ProviderMetadata: map[string]interface{}{"scaledown": map[string]interface{}{"ocrText": "secret document text"}}})
+		FireOnExtractEnd(ctx, ExtractEndEvent{ExtractStartEvent: start, Answers: json.RawMessage(`{}`)})
+	})
+	for _, s := range findSpans(rec, "extract m") {
+		for _, kv := range s.Attributes() {
+			if strings.Contains(kv.Value.Emit(), "secret") {
+				t.Errorf("%s leaks provider metadata: %s", kv.Key, kv.Value.Emit())
 			}
 		}
 	}
