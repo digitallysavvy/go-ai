@@ -133,7 +133,7 @@ func CheckMDX(src string, allow map[string]bool, used map[string]bool) []Hit {
 			continue
 		}
 		if m := fenceRe.FindStringSubmatch(ln); m != nil &&
-			!(m[1][0] == '`' && strings.Contains(m[2], "`")) {
+			(m[1][0] != '`' || !strings.Contains(m[2], "`")) {
 			flush()
 			fenceChar, fenceLen = m[1][0], len(m[1])
 			continue
