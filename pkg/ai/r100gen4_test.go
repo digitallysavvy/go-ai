@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -67,5 +68,30 @@ func TestR100gen4StreamModeUsageAddsStepUsageWithoutInventingCounts(t *testing.T
 	}
 	if got.OutputTokens != nil || got.TotalTokens != nil {
 		t.Fatalf("unreported counts must stay nil: out=%v total=%v", got.OutputTokens, got.TotalTokens)
+	}
+}
+
+// CR r100 stream2: TS logs a step's prompt warnings after the prompt
+// conversion succeeded, so a failing conversion logs none.
+func TestR100gen4PromptWarningsNotLoggedWhenConversionFails(t *testing.T) {
+	msg := r86genImageMessage(1)
+	msg.Content = append(msg.Content, types.FileContent{
+		MediaType: "image/png",
+		FileData:  types.FileData{Type: types.FileDataTypeURL, URL: "https://example.com/a.png"},
+	})
+	var got []LogWarningsOptions
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model:    portgenWarnModel(nil),
+		Messages: []types.Message{msg},
+		ExperimentalDownload: func(context.Context, []DownloadRequest) ([]*DownloadResult, error) {
+			return nil, errors.New("download failed")
+		},
+		OnWarning: func(o LogWarningsOptions) { got = append(got, o) },
+	})
+	if err == nil {
+		t.Fatal("expected the conversion to fail")
+	}
+	if len(got) != 0 {
+		t.Fatalf("warnings logged for a failed conversion: %+v", got)
 	}
 }
