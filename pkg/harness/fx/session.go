@@ -1602,16 +1602,15 @@ func (a *activeTurn) onHook(e libfx.HookEvent) {
 // onReceive sees core notifications on the guest goroutine, before the
 // turn queues them (TS onEvent acp.receive).
 func (a *activeTurn) onReceive(method string, params json.RawMessage) {
-	if method != "session/update" {
-		return
-	}
 	var p struct {
 		Update struct {
 			SessionUpdate string `json:"sessionUpdate"`
 			ToolCallID    string `json:"toolCallId"`
-			Name          string `json:"name"`
-			ToolName      string `json:"toolName"`
-			Title         string `json:"title"`
+			// TS `update.name ?? update.toolName ?? update.title ?? 'tool'`
+			// keeps an empty string, hence pointers.
+			Name     *string `json:"name"`
+			ToolName *string `json:"toolName"`
+			Title    *string `json:"title"`
 			Content       *struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
@@ -1625,7 +1624,8 @@ func (a *activeTurn) onReceive(method string, params json.RawMessage) {
 	s := a.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if a.transport != nil {
+	isUpdate := method == "session/update"
+	if a.transport != nil && isUpdate {
 		index := a.transport.requestIndex
 		if index >= 0 && index < len(a.turn.Models) && a.turn.Models[index] != nil && u.Content != nil && u.Content.Text != "" &&
 			(u.SessionUpdate == "agent_thought_chunk" || (u.SessionUpdate == "agent_message_chunk" && !strings.HasPrefix(u.Content.Text, "[context]"))) {
@@ -1635,19 +1635,21 @@ func (a *activeTurn) onReceive(method string, params json.RawMessage) {
 	if u.SessionUpdate == "user_message_chunk" && u.Content != nil && u.Content.Type == "text" {
 		a.recordSteerLocked(u.Content.Text)
 	}
-	if u.SessionUpdate == "tool_call" && u.ToolCallID != "" && !a.seenIdentities[u.ToolCallID] {
+	if isUpdate && u.SessionUpdate == "tool_call" && u.ToolCallID != "" && !a.seenIdentities[u.ToolCallID] {
 		a.seenIdentities[u.ToolCallID] = true
-		a.identities = append(a.identities, toolIdentity{id: u.ToolCallID, name: firstNonEmptyString(u.Name, u.ToolName, u.Title, "tool")})
+		a.identities = append(a.identities, toolIdentity{id: u.ToolCallID, name: firstNonNilString("tool", u.Name, u.ToolName, u.Title)})
 	}
 }
 
-func firstNonEmptyString(values ...string) string {
+// firstNonNilString is the `??` chain: the first present value, even when
+// it is empty, else the fallback.
+func firstNonNilString(fallback string, values ...*string) string {
 	for _, v := range values {
-		if v != "" {
-			return v
+		if v != nil {
+			return *v
 		}
 	}
-	return ""
+	return fallback
 }
 
 // PromptControl.
