@@ -38,7 +38,9 @@
 //     credentials, Authorization, X-Api-Key, Cookie, X-<name>-Key, key / sig in
 //     a header, query or params container). A struct field whose Go name and
 //     JSON name both start with "auth" and differ is judged by its JSON name,
-//     like a map key of that spelling (Auth `json:"authMode"` is kept).
+//     like a map key of that spelling (Auth `json:"authMode"` is kept). A
+//     bool or a number under a credential-looking name (NoAPIKey,
+//     budget_tokens, a numeric field named Secret) is a setting and is kept.
 //  2. A string that as a whole is a known secret shape: a JWT, a provider key
 //     prefix (sk-, AKIA, ghp_, xox*, AIza, glpat-, hf_, ...), a PEM block, or
 //     an auth scheme plus its token (Bearer / Basic / Negotiate / NTLM and one
