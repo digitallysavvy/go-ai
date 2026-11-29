@@ -27,12 +27,14 @@
 package provider
 
 import (
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"math"
 	"net/url"
 	"reflect"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -472,8 +474,11 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 // SerializableConfig returns a JSON-compatible copy of config for workflow
 // boundaries. It mirrors the TypeScript SDK's serializeModelOptions behavior:
 // JSON-serializable values, including static headers, are preserved while
-// functions and other non-serializable values are omitted. Go drops more than
-// TS: credentials never travel (see sanitizeSerializableValue).
+// functions and other non-serializable values are omitted. Nested structs, maps
+// and slices are kept (TS keeps nested plain objects) and filtered with the
+// same rules as the top level; a nested struct holding a function, and
+// standard library or self-marshaling struct types, are dropped. Go drops more
+// than TS: credentials never travel at any depth.
 func SerializableConfig(config interface{}) map[string]interface{} {
 	s := &configSanitizer{visiting: map[configVisit]bool{}}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
@@ -529,8 +534,41 @@ func derefConfigValue(v reflect.Value) (reflect.Value, bool) {
 	}
 }
 
+// derefTrackedConfigValue is derefConfigValue that also marks every pointer on
+// the way as being visited, so a struct that reaches itself through a pointer
+// is dropped instead of followed forever. release must always be called.
+func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.Value, release func(), ok bool) {
+	var marked []configVisit
+	release = func() {
+		for _, k := range marked {
+			delete(s.visiting, k)
+		}
+	}
+	for i := 0; ; i++ {
+		if !v.IsValid() {
+			return v, release, false
+		}
+		if v.Kind() != reflect.Interface && v.Kind() != reflect.Pointer {
+			return v, release, true
+		}
+		if v.IsNil() || i >= maxConfigDerefs {
+			return v, release, false
+		}
+		if v.Kind() == reflect.Pointer {
+			key := configVisit{ptr: v.Pointer(), typ: v.Type(), n: -1}
+			if s.visiting[key] {
+				return v, release, false
+			}
+			s.visiting[key] = true
+			marked = append(marked, key)
+		}
+		v = v.Elem()
+	}
+}
+
 func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
-	value, ok := derefConfigValue(value)
+	value, release, ok := s.derefTrackedConfigValue(value)
+	defer release()
 	if !ok {
 		return nil, false
 	}
@@ -614,30 +652,185 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		}
 		return out, true
 	case reflect.Struct:
-		if !topLevel {
-			return nil, false
-		}
-		out := make(map[string]interface{}, value.NumField())
-		valueType := value.Type()
-		for i := 0; i < value.NumField(); i++ {
-			field := valueType.Field(i)
-			if field.PkgPath != "" {
-				continue
-			}
-			name := jsonFieldName(field)
-			if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) ||
-				isSensitiveValueName(name, value.Field(i), false) || isSensitiveValueName(field.Name, value.Field(i), false) {
-				continue
-			}
-			item, ok := s.sanitize(value.Field(i), name, false)
-			if ok {
-				out[name] = item
-			}
-		}
-		return out, true
+		return s.sanitizeStruct(value, fieldName, topLevel)
 	default:
 		return nil, false
 	}
+}
+
+// sanitizeStruct turns a struct into a map keyed by its JSON field names, with
+// the same name, value and URL rules as every other value. A nested struct is
+// plain data like a TS plain object; one that is not (a standard library type
+// such as http.Client, time.Time or url.URL, a type that marshals itself, a type
+// with no exported fields) is dropped, since its own wire form cannot be
+// filtered here. A nested struct holding a function or channel is dropped as a
+// whole, like a TS plain object with a function member (isJSONSerializable);
+// at the top level such a field is skipped on its own. Any other field that is
+// filtered out (a credential, nil) is skipped on its own.
+func (s *configSanitizer) sanitizeStruct(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
+	if !topLevel {
+		if isOpaqueConfigStruct(value.Type()) || s.depth >= maxConfigDepth {
+			return nil, false
+		}
+		s.depth++
+		defer func() { s.depth-- }()
+	}
+	out := make(map[string]interface{}, value.NumField())
+	if !s.collectStructFields(value, out, isHeaderLikeName(fieldName), topLevel) && !topLevel {
+		return nil, false
+	}
+	return out, true
+}
+
+// collectStructFields adds the serializable fields of value to out. Embedded
+// structs are flattened as encoding/json does, a field of the outer struct
+// winning over one of the embedded struct. It reports false when the struct
+// holds a function or channel.
+func (s *configSanitizer) collectStructFields(value reflect.Value, out map[string]interface{}, headerLike, topLevel bool) bool {
+	clean := true
+	valueType := value.Type()
+	var embedded []int
+	for i := 0; i < value.NumField(); i++ {
+		field := valueType.Field(i)
+		if field.Anonymous && field.Tag.Get("json") == "" {
+			ft := field.Type
+			for ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Struct {
+				embedded = append(embedded, i)
+				continue
+			}
+		}
+		if field.PkgPath != "" {
+			continue
+		}
+		name := jsonFieldName(field)
+		if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) ||
+			isSensitiveValueName(name, value.Field(i), headerLike) || isSensitiveValueName(field.Name, value.Field(i), headerLike) {
+			continue
+		}
+		if holdsConfigBehavior(value.Field(i)) {
+			clean = false
+			continue
+		}
+		if item, ok := s.sanitize(value.Field(i), name, false); ok {
+			out[name] = item
+		}
+	}
+	for _, i := range embedded {
+		field := valueType.Field(i)
+		if isSensitiveConfigField(field.Name) || isSensitiveGenericName(compactConfigName(field.Name)) {
+			continue
+		}
+		fv, release, ok := s.derefTrackedConfigValue(value.Field(i))
+		if !ok || fv.Kind() != reflect.Struct || isOpaqueConfigStruct(fv.Type()) || s.depth >= maxConfigDepth {
+			release()
+			continue
+		}
+		s.depth++
+		inner := make(map[string]interface{}, fv.NumField())
+		if !s.collectStructFields(fv, inner, headerLike, topLevel) {
+			clean = false
+		}
+		s.depth--
+		release()
+		for k, v := range inner {
+			if _, exists := out[k]; !exists {
+				out[k] = v
+			}
+		}
+	}
+	return clean
+}
+
+// holdsConfigBehavior reports whether a field holds a non-nil function or
+// channel (directly or behind pointers and interfaces).
+func holdsConfigBehavior(v reflect.Value) bool {
+	v, ok := derefConfigValue(v)
+	if !ok {
+		return false
+	}
+	switch v.Kind() {
+	case reflect.Func, reflect.Chan, reflect.UnsafePointer:
+		return !v.IsNil()
+	}
+	return false
+}
+
+// isOpaqueConfigStruct reports whether a nested struct type is not plain data:
+// a standard library type, a type with its own JSON / text encoding, or a type
+// without a single exported field.
+func isOpaqueConfigStruct(t reflect.Type) bool {
+	if isStandardLibraryPackage(t.PkgPath()) {
+		return true
+	}
+	pt := reflect.PointerTo(t)
+	if pt.Implements(jsonMarshalerType) || pt.Implements(textMarshalerType) {
+		return true
+	}
+	return !hasExportedConfigField(t, 0)
+}
+
+var (
+	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	textMarshalerType = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
+	mainModulePath    = func() string {
+		if info, ok := debug.ReadBuildInfo(); ok {
+			return info.Main.Path
+		}
+		return ""
+	}()
+)
+
+// isStandardLibraryPackage reports whether an import path belongs to the
+// standard library (no dot in the first element), other than package main and
+// the running module.
+func isStandardLibraryPackage(path string) bool {
+	if path == "" || path == "main" {
+		return false
+	}
+	if mainModulePath != "" && (path == mainModulePath || strings.HasPrefix(path, mainModulePath+"/")) {
+		return false
+	}
+	first, _, _ := strings.Cut(path, "/")
+	return !strings.Contains(first, ".")
+}
+
+// hasExportedConfigField reports whether a struct type has an exported field,
+// directly or through an embedded struct.
+func hasExportedConfigField(t reflect.Type, depth int) bool {
+	if depth > 8 {
+		return false
+	}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if f.Anonymous {
+			ft := f.Type
+			for ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Struct && hasExportedConfigField(ft, depth+1) {
+				return true
+			}
+			continue
+		}
+		if f.PkgPath == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// isHeaderLikeName reports whether a field is called headers, query or params.
+func isHeaderLikeName(fieldName string) bool {
+	c := compactConfigName(fieldName)
+	for _, suffix := range []string{"headers", "header", "query", "querystring", "queryparams", "params", "parameters"} {
+		if strings.HasSuffix(c, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // enter marks a map or slice as being visited and reports false for one that
@@ -686,13 +879,7 @@ func isHeaderLikeMap(t reflect.Type, fieldName string) bool {
 			return true
 		}
 	}
-	c := compactConfigName(fieldName)
-	for _, suffix := range []string{"headers", "header", "query", "querystring", "queryparams", "params", "parameters"} {
-		if strings.HasSuffix(c, suffix) {
-			return true
-		}
-	}
-	return false
+	return isHeaderLikeName(fieldName)
 }
 
 // isNilValue reports whether v is an invalid value or a nil interface,
@@ -759,6 +946,12 @@ func isSensitiveHeaderName(key string) bool {
 		return true
 	}
 	if strings.Contains(normalized, "secret") {
+		return true
+	}
+	// A custom header called X-<something>-Key (x-functions-key) is a
+	// credential wherever the name appears, not only inside a header map.
+	if (strings.HasPrefix(normalized, "x-") || strings.HasPrefix(normalized, "x_")) &&
+		strings.HasSuffix(compactConfigName(normalized), "key") && !strings.Contains(normalized, "idempotency") {
 		return true
 	}
 	return strings.HasSuffix(normalized, "-api-key") || strings.HasSuffix(normalized, "-token")
