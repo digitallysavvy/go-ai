@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -114,6 +115,10 @@ func TestPort2provaExtractsTypedFieldsWithMessagesStructuredOutput(t *testing.T)
 func TestPort2provaSplitsMoreThan16FieldsIntoParallelCalls(t *testing.T) {
 	var mu sync.Mutex
 	var bodies [][]byte
+	// callFields records which field IDs each call carried: the TS split
+	// keeps the field order, so the first 16 fields go in one call and the
+	// 17th in the other (the TS twin asserts the union counts [16, 1]).
+	var callFields [][]string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
@@ -140,10 +145,16 @@ func TestPort2provaSplitsMoreThan16FieldsIntoParallelCalls(t *testing.T) {
 			return
 		}
 		out := map[string]float64{}
+		var ids []string
 		for key, f := range fields.Fields {
 			n, _ := strconv.Atoi(strings.Fields(f.ID)[1])
 			out[key] = float64(n)
+			ids = append(ids, f.ID)
 		}
+		sort.Strings(ids)
+		mu.Lock()
+		callFields = append(callFields, ids)
+		mu.Unlock()
 		text, _ := json.Marshal(out)
 		resp := map[string]interface{}{
 			"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-sonnet-5-5",
@@ -190,6 +201,15 @@ func TestPort2provaSplitsMoreThan16FieldsIntoParallelCalls(t *testing.T) {
 	}
 	if counts[16] != 1 || counts[1] != 1 {
 		t.Fatalf("union counts = %v, want one call of 16 and one of 1", counts)
+	}
+	var first16 []string
+	for i := 0; i < 16; i++ {
+		first16 = append(first16, fmt.Sprintf("price %d", i))
+	}
+	sort.Strings(first16)
+	gotSplit := map[int][]string{len(callFields[0]): callFields[0], len(callFields[1]): callFields[1]}
+	if !reflect.DeepEqual(gotSplit[16], first16) || !reflect.DeepEqual(gotSplit[1], []string{"price 16"}) {
+		t.Fatalf("calls carried %v", callFields)
 	}
 	for _, i := range []int{0, 16} {
 		a := result.Answers[fmt.Sprintf("price %d", i)]

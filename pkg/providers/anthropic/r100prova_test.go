@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -135,6 +136,93 @@ func TestR100provaNullOptionsRejected(t *testing.T) {
 		var ae *providererrors.InvalidArgumentError
 		if !errors.As(err, &ae) || len(s.bodies) != 0 {
 			t.Fatalf("%s: err = %v, requests = %d", key, err, len(s.bodies))
+		}
+	}
+}
+
+// r100provaFamilies is TS unlistedModelFamilies in source order: the first
+// match decides which listed row (or generic row) an unlisted ID uses.
+var r100provaFamilies = []struct {
+	matches func(string) bool
+	row     string // a listed row ID, "legacy" or "unknown"
+}{
+	{func(id string) bool { return strings.Contains(id, "claude-sonnet-5-5") }, "claude-sonnet-5-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-5-5") }, "claude-opus-5-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-haiku-5-5") }, "claude-haiku-5-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-5") }, "claude-opus-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-fable-5-2") }, "claude-fable-5-2"},
+	{func(id string) bool { return strings.Contains(id, "claude-fable-5-1") }, "claude-fable-5-1"},
+	{func(id string) bool { return strings.Contains(id, "claude-fable-5") }, "claude-fable-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-4-8") }, "claude-opus-4-8"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-4-7") }, "claude-opus-4-7"},
+	{func(id string) bool { return strings.Contains(id, "claude-sonnet-5") }, "claude-sonnet-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-sonnet-4-6") }, "claude-sonnet-4-6"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-4-6") }, "claude-opus-4-6"},
+	{func(id string) bool { return strings.Contains(id, "claude-sonnet-4-5") }, "claude-sonnet-4-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-4-5") }, "claude-opus-4-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-haiku-4-5") }, "claude-haiku-4-5"},
+	{func(id string) bool { return strings.Contains(id, "claude-opus-4-1") }, "claude-opus-4-1"},
+	{regexp.MustCompile(`claude-sonnet-4(?:-|@)`).MatchString, "claude-sonnet-4-0"},
+	{regexp.MustCompile(`claude-opus-4(?:-|@)`).MatchString, "claude-opus-4-0"},
+	{func(id string) bool { return strings.Contains(id, "claude-3-haiku") }, "claude-3-haiku-20240307"},
+	{regexp.MustCompile(`claude-(?:instant(?:-|$)|v?2(?:$|[-.:])|3(?:$|[-.]))`).MatchString, "legacy"},
+	{func(id string) bool { return strings.Contains(id, "claude-") }, "unknown"},
+}
+
+// TS getUnlistedModelRow + getAnthropicModelCapabilities, for the IDs that
+// are not listed in the matrix (ruling 13: the predicates of the refactored
+// catalog answer for an unknown ID like the Go family rules). The generic
+// rows are unknownLegacyModel and unknownClaudeModel of the TS catalog.
+func r100provaTSCapabilities(rows map[string]ModelCapabilities, id string) ModelCapabilities {
+	if row, ok := rows[id]; ok {
+		return row
+	}
+	legacy := ModelCapabilities{MaxOutputTokens: 4096}
+	unknown := ModelCapabilities{
+		MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
+		RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsThinkingDisabledAboveHighEffort: true,
+	}
+	for _, family := range r100provaFamilies {
+		if !family.matches(id) {
+			continue
+		}
+		switch family.row {
+		case "legacy":
+			return legacy
+		case "unknown":
+			return unknown
+		}
+		return rows[family.row]
+	}
+	return legacy
+}
+
+func TestR100provaUnlistedModelIDsMatchTheTSFamilies(t *testing.T) {
+	ids, rows := portprovaCatalogRows(t)
+	for _, family := range r100provaFamilies {
+		if family.row != "legacy" && family.row != "unknown" {
+			if _, ok := rows[family.row]; !ok {
+				t.Fatalf("family row %s is not a listed row of the TS catalog", family.row)
+			}
+		}
+	}
+	var corpus []string
+	prefixes := []string{"", "anthropic.", "us.anthropic.", "eu.anthropic.", "global.anthropic.", "vertex/", "claude-"}
+	suffixes := []string{"", "-v1:0", "-v2", "@20250101", "-20260101", "x", "-preview", "-5", ":0"}
+	for _, id := range ids {
+		for _, p := range prefixes {
+			for _, s := range suffixes {
+				corpus = append(corpus, p+id+s)
+			}
+		}
+	}
+	corpus = append(corpus, "claude-v2", "claude-v2.1", "claude-2.0", "claude-2", "claude-2x", "claude-3", "claude-3.5", "claude-3-", "claude-3x",
+		"claude-instant", "claude-instant-1.2", "claude-instantx", "claude-sonnet-4", "claude-sonnet-4@x", "claude-sonnet-4x", "claude-opus-4",
+		"claude-opus-4-10", "claude-opus-4-9", "claude-sonnet-5-9", "claude-haiku-5", "claude-haiku-6", "claude-future", "claude-", "claude",
+		"llama-3", "gpt-5", "", "CLAUDE-OPUS-5", "my-claude-sonnet-4-5-ft", "claude-sonnet-4-5-claude-opus-4-5", "claude-opus-4-1claude-sonnet-5")
+	for _, id := range corpus {
+		if got, want := GetModelCapabilities(id), r100provaTSCapabilities(rows, id); got != want {
+			t.Errorf("%q: GetModelCapabilities = %+v, TS %+v", id, got, want)
 		}
 	}
 }
