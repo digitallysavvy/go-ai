@@ -18,6 +18,9 @@ func TestR94provaReasoningMetadataValidated(t *testing.T) {
 		"non-string signature": {"amazonBedrock": map[string]interface{}{"signature": 5}},
 		"non-object namespace": {"amazonBedrock": "x", "bedrock": map[string]interface{}{"signature": "s"}},
 		"non-string redacted":  {"bedrock": map[string]interface{}{"redactedContent": true}},
+		// z.string().optional(): an explicit null fails (r102 S14).
+		"null redacted data": {"amazonBedrock": map[string]interface{}{"signature": "sig", "redactedData": nil}},
+		"null signature":     {"amazonBedrock": map[string]interface{}{"signature": nil}},
 	} {
 		msgs := []types.Message{
 			{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "q"}}},
@@ -32,12 +35,11 @@ func TestR94provaReasoningMetadataValidated(t *testing.T) {
 		}
 	}
 
-	// An explicit null field is absent (known difference) and a valid
-	// signature is replayed.
+	// A valid signature is replayed.
 	msgs := []types.Message{
 		{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "q"}}},
 		{Role: types.RoleAssistant, Content: []types.ContentPart{
-			types.ReasoningContent{Text: "r", ProviderOptions: map[string]interface{}{"amazonBedrock": map[string]interface{}{"signature": "sig", "redactedData": nil}}},
+			types.ReasoningContent{Text: "r", ProviderOptions: map[string]interface{}{"amazonBedrock": map[string]interface{}{"signature": "sig"}}},
 		}},
 	}
 	_, out, err := convertToBedrockChatMessages(msgs, false)

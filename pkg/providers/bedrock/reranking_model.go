@@ -3,6 +3,7 @@ package bedrock
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -30,6 +31,25 @@ type RerankingOptions struct {
 	NextToken                       *string                `json:"nextToken,omitempty"`
 	AdditionalModelRequestFields    map[string]interface{} `json:"additionalModelRequestFields,omitempty"`
 	AdditionalModelRequestFieldsSet bool                   `json:"-"`
+}
+
+// MarshalJSON writes the options under their TS keys (a typed value put into
+// providerOptions is read through its JSON form). An empty
+// AdditionalModelRequestFields marked as set is written, as the map form
+// sends it.
+func (o RerankingOptions) MarshalJSON() ([]byte, error) {
+	members := map[string]interface{}{}
+	if o.NextToken != nil {
+		members["nextToken"] = *o.NextToken
+	}
+	if o.AdditionalModelRequestFieldsSet || len(o.AdditionalModelRequestFields) > 0 {
+		fields := o.AdditionalModelRequestFields
+		if fields == nil {
+			fields = map[string]interface{}{}
+		}
+		members["additionalModelRequestFields"] = fields
+	}
+	return json.Marshal(members)
 }
 
 // NewRerankingModel creates a new Amazon Bedrock reranking model.

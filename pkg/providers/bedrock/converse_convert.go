@@ -519,8 +519,8 @@ func withoutForeignEmptyText(parts []types.ContentPart) []types.ContentPart {
 // bedrockReasoningMetadata reads the reasoning part's metadata with TS
 // parseProviderOptions(amazonBedrockReasoningMetadataSchema) on amazonBedrock,
 // then bedrock: a non-object namespace, or a signature / redactedData /
-// redactedContent that is not a string, is an InvalidArgumentError (an
-// explicit null is absent, the Bedrock null option known difference).
+// redactedContent that is not a string (an explicit null included: the keys
+// are z.string().optional(), not nullish), is an InvalidArgumentError.
 func bedrockReasoningMetadata(part types.ReasoningContent) (signature string, hasSignature bool, redactedData string, hasRedactedData bool, redactedContent string, hasRedactedContent bool, err error) {
 	signature = part.Signature
 	hasSignature = part.Signature != ""
@@ -531,7 +531,7 @@ func bedrockReasoningMetadata(part types.ReasoningContent) (signature string, ha
 		return
 	}
 	for _, key := range []string{"signature", "redactedData", "redactedContent"} {
-		if v, ok := raw[key]; ok && v != nil {
+		if v, ok := raw[key]; ok {
 			if _, isString := v.(string); !isString {
 				err = invalidProviderOptions(providerName, fmt.Errorf("%s: expected string, received %T", key, v))
 				return
@@ -576,7 +576,7 @@ func bedrockPartOptions(providerOptions map[string]interface{}) (map[string]inte
 
 func bedrockGuardContentFlag(raw map[string]interface{}, providerName string) (bool, error) {
 	v, ok := raw["guardContent"]
-	if !ok || v == nil {
+	if !ok {
 		return false, nil
 	}
 	b, isBool := v.(bool)
@@ -594,7 +594,7 @@ func bedrockTextGuardContentOptions(providerOptions map[string]interface{}) (gua
 	if guard, err = bedrockGuardContentFlag(raw, providerName); err != nil {
 		return false, nil, err
 	}
-	if v, ok := raw["guardContentQualifiers"]; ok && v != nil {
+	if v, ok := raw["guardContentQualifiers"]; ok {
 		qs, isArray := v.([]interface{})
 		if !isArray {
 			if strs, isStrings := v.([]string); isStrings {
@@ -634,7 +634,7 @@ func bedrockCitationsEnabled(providerOptions map[string]interface{}) (bool, erro
 		return false, err
 	}
 	v, ok := raw["citations"]
-	if !ok || v == nil {
+	if !ok {
 		return false, nil
 	}
 	citations, isMap := v.(map[string]interface{})
