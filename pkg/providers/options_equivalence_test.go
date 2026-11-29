@@ -396,6 +396,7 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 	// typed and map forms must agree on every try, and at least one try must
 	// change the request or the error (a validator that rejects the value
 	// also proves the field is read).
+	wrapRoot := func(v interface{}) reflect.Value { return reflect.ValueOf(v) }
 	tries := []reflectfill.Config{{Seed: 1}, {Mode: reflectfill.Adversarial, Seed: 1}, {Mode: reflectfill.Adversarial, Seed: 2}, {Mode: reflectfill.Adversarial, Seed: 3}}
 	effect := map[string]bool{}
 	fields := map[string]reflectfill.Field{}
@@ -422,6 +423,17 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 				if got := runPO(form(typed)); got != gotMap {
 					t.Errorf("%s: field %s (try %d): %s and the map form give different requests.\n  %s: %s\n  map: %s\n%s", key, f.Path, ti, name, name, got, gotMap, repro)
 				}
+			}
+			if ti == 0 {
+				// Class L21 / L27: every nested pointer, map, slice or element
+				// set to typed nil is absent, never null.
+				optEachNestedNil(wrapRoot(typed), func(desc string) {
+					got := runPO(map[string]interface{}{c.Key: typed})
+					want := runPO(map[string]interface{}{c.Key: optPruneNulls(optJSONMap(t, typed))})
+					if got != want {
+						t.Errorf("%s: field %s with nested %s set to typed nil: the typed struct differs from its map form without the nil member (nil must be absent, not null).\n  typed: %s\n  map:   %s\n%s", key, f.Path, desc, got, want, repro)
+					}
+				})
 			}
 			if gotValue != gotTyped {
 				t.Errorf("%s: field %s (try %d): struct value and pointer give different requests.\n  value:   %s\n  pointer: %s\n%s", key, f.Path, ti, gotValue, gotTyped, repro)
@@ -830,4 +842,151 @@ func optSafely(t *testing.T, key string, f func() string) (out string) {
 		}
 	}()
 	return f()
+}
+
+// optPruneNulls drops null members and null elements, the absent form of nil.
+func optPruneNulls(v interface{}) map[string]interface{} {
+	out, _ := optPrune(v).(map[string]interface{})
+	if out == nil {
+		out = map[string]interface{}{}
+	}
+	return out
+}
+
+func optPrune(v interface{}) interface{} {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		m := map[string]interface{}{}
+		for k, e := range x {
+			if e != nil {
+				m[k] = optPrune(e)
+			}
+		}
+		return m
+	case []interface{}:
+		var l []interface{}
+		for _, e := range x {
+			if e != nil {
+				l = append(l, optPrune(e))
+			}
+		}
+		if l == nil {
+			l = []interface{}{}
+		}
+		return l
+	}
+	return v
+}
+
+// optEachNestedNil sets, one at a time, every pointer, map, slice or
+// interface member below the direct fields of the root struct (and every
+// pointer value of a map) to its typed nil, calls fn, and
+// restores it. root is a pointer to a struct.
+func optEachNestedNil(root reflect.Value, fn func(desc string)) {
+	var walk func(v reflect.Value, path string, depth int)
+	nilable := func(k reflect.Kind) bool {
+		return k == reflect.Pointer || k == reflect.Map || k == reflect.Slice || k == reflect.Interface
+	}
+	walk = func(v reflect.Value, path string, depth int) {
+		switch v.Kind() {
+		case reflect.Pointer, reflect.Interface:
+			if !v.IsNil() {
+				walk(v.Elem(), path, depth)
+			}
+		case reflect.Struct:
+			if v.CanAddr() && v.Addr().Type().Implements(reflect.TypeOf((*json.Marshaler)(nil)).Elem()) {
+				return // custom encoding: the member set is the type's own
+			}
+			for i := 0; i < v.NumField(); i++ {
+				f := v.Field(i)
+				if !f.CanSet() || v.Type().Field(i).Tag.Get("json") == "-" {
+					continue
+				}
+				fp := path + "." + v.Type().Field(i).Name
+				if depth >= 1 && nilable(f.Kind()) && !f.IsNil() {
+					old := reflect.New(f.Type()).Elem()
+					old.Set(f)
+					f.Set(reflect.Zero(f.Type()))
+					fn(fp)
+					f.Set(old)
+				}
+				walk(f, fp, depth+1)
+			}
+		case reflect.Slice:
+			for i := 0; i < v.Len(); i++ {
+				e := v.Index(i)
+				// A nil list element is a null element, not an absent member:
+				// providers may reject it, so only walk into the elements.
+				walk(e, fmt.Sprintf("%s[%d]", path, i), depth+1)
+			}
+		case reflect.Map:
+			for _, k := range v.MapKeys() {
+				e := v.MapIndex(k)
+				if e.Kind() == reflect.Pointer && !e.IsNil() {
+					v.SetMapIndex(k, reflect.Zero(e.Type()))
+					fn(fmt.Sprintf("%s[%v]", path, k))
+					v.SetMapIndex(k, e)
+				}
+				walk(e, fmt.Sprintf("%s[%v]", path, k), depth+1)
+			}
+		}
+	}
+	walk(root, "", 0)
+}
+
+// optNilShapes are option structs written the way a caller may write them:
+// no omitempty, nil pointers, maps and nested pointers. A typed nil member is
+// an absent option (classes L21 / L27), so each request must equal the one for
+// the map form without that member.
+type optNilInner struct {
+	BYOK    map[string]*int `json:"byok"`
+	Missing *int            `json:"missing"`
+}
+
+type optNilGateway struct {
+	Only              []string     `json:"only"`
+	ZeroDataRetention *bool        `json:"zeroDataRetention"`
+	Order             []string     `json:"order"`
+	ProviderTimeouts  *optNilInner `json:"providerTimeouts"`
+}
+
+type optNilBedrock struct {
+	Dimensions *int  `json:"dimensions"`
+	Normalize  *bool `json:"normalize"`
+}
+
+// TestOptionStructsNestedTypedNil is the harness for typed nil members that
+// have no omitempty and sit inside nested structs, maps and slices, through a
+// provider that forwards options verbatim (gateway) and one that validates
+// them (bedrock).
+func TestOptionStructsNestedTypedNil(t *testing.T) {
+	ten := 10
+	yes := true
+	cases := []struct {
+		name  string
+		sink  optSink
+		key   string
+		typed interface{}
+		mapp  map[string]interface{}
+	}{
+		{"gateway all nil", optGatewayLanguage, "gateway", &optNilGateway{}, map[string]interface{}{}},
+		{"gateway nil nested pointer", optGatewayLanguage, "gateway",
+			&optNilGateway{ZeroDataRetention: &yes, ProviderTimeouts: &optNilInner{BYOK: map[string]*int{"a": &ten, "b": nil}}},
+			map[string]interface{}{"zeroDataRetention": true, "providerTimeouts": map[string]interface{}{"byok": map[string]interface{}{"a": float64(10)}}}},
+		{"gateway nil map value only", optGatewayLanguage, "gateway",
+			&optNilGateway{ProviderTimeouts: &optNilInner{BYOK: map[string]*int{"b": nil}}},
+			map[string]interface{}{"providerTimeouts": map[string]interface{}{"byok": map[string]interface{}{}}}},
+		{"bedrock nil members", optBedrockEmbed("amazon.titan-embed-text-v2:0"), "bedrock", &optNilBedrock{}, map[string]interface{}{}},
+		{"bedrock one nil member", optBedrockEmbed("amazon.titan-embed-text-v2:0"), "bedrock", &optNilBedrock{Normalize: &yes}, map[string]interface{}{"normalize": true}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := newOptRecorder(t, nil)
+			got := c.sink(t, rec, map[string]interface{}{c.key: c.typed})
+			want := c.sink(t, rec, map[string]interface{}{c.key: c.mapp})
+			if got != want {
+				t.Errorf("%s: typed nil members must be absent, not null.\n  typed: %s\n  map:   %s\nreproduce: go test ./pkg/providers -run 'TestOptionStructsNestedTypedNil/%s' -v", c.name, got, want, strings.ReplaceAll(c.name, " ", "_"))
+			}
+		})
+	}
 }
