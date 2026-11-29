@@ -2,7 +2,12 @@ package vercel
 
 import (
 	"context"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // @vercel/sandbox 3.9.0 Sandbox.getOrCreate tests `!params?.name`: an explicit
@@ -54,5 +59,80 @@ func TestR100toolsaUpdateSendsExplicitZeroTimeoutAndEmptyPorts(t *testing.T) {
 	}
 	if second.Timeout != nil || second.Ports != nil {
 		t.Fatalf("absent timeout/ports were sent: %+v", second)
+	}
+}
+
+// TS vercel-sandbox-session.test.ts "drains capped output to completion ...":
+// the command runs with the working directory and env, and a completed capped
+// run never kills the command, not even when the caller cancels afterwards
+// ("forwards cancellation to waiting and log streaming with a cap").
+func TestR100toolsaBoundedRunForwardsCwdEnvAndNeverKillsOnSuccess(t *testing.T) {
+	f := newFakeServer()
+	defer f.Close()
+	var gotCWD string
+	var gotEnv map[string]string
+	f.CommandFn = func(_, _ string, _ []string, cwd string, env map[string]string) CommandScript {
+		gotCWD, gotEnv = cwd, env
+		return CommandScript{Stdout: "ab", Stderr: "error!", ExitCode: 7}
+	}
+	sbx := newTestSandbox(t, f, "sbx_bounded_cwd")
+	ctx, cancel := context.WithCancel(context.Background())
+	result, err := NewSession(sbx).Run(ctx, providerutils.SandboxProcessOptions{
+		Command: "noisy command; save-results; exit 7", WorkingDirectory: "/work", Env: map[string]string{"NAME": "value"}, MaxOutputLength: 4,
+	})
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ExitCode != 7 || result.Stdout != "ab" || result.Stderr != "erro" || result.StdoutLength != 2 || result.StderrLength != 6 {
+		t.Fatalf("result = %+v", result)
+	}
+	if gotCWD != "/work" || !reflect.DeepEqual(gotEnv, map[string]string{"NAME": "value"}) {
+		t.Fatalf("cwd=%q env=%v", gotCWD, gotEnv)
+	}
+	time.Sleep(100 * time.Millisecond) // a kill after the late cancel would be a POST by now
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.kills != 0 {
+		t.Fatalf("kills = %d, want 0", f.kills)
+	}
+}
+
+// TS "cancels bounded log reads when waiting fails": the pending log request is
+// aborted when the wait rejects, and the wait error is returned (the command is
+// not killed: only the caller's abort kills).
+func TestR100toolsaBoundedRunCancelsLogReadsWhenWaitFails(t *testing.T) {
+	f := newFakeServer()
+	defer f.Close()
+	f.blockLogs = true
+	f.failWait = true
+	f.logsStarted = make(chan struct{})
+	f.logsEnded = make(chan struct{}, 4)
+	f.CommandFn = func(_, _ string, _ []string, _ string, _ map[string]string) CommandScript {
+		return CommandScript{Stdout: "x"}
+	}
+	sbx := newTestSandbox(t, f, "sbx_bounded_waitfail")
+	done := make(chan error, 1)
+	go func() {
+		_, err := NewSession(sbx).Run(context.Background(), providerutils.SandboxProcessOptions{Command: "command", MaxOutputLength: 4})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "wait failed") {
+			t.Fatalf("err = %v, want the wait failure", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after the wait failed")
+	}
+	select {
+	case <-f.logsEnded:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pending log request was not aborted when the wait failed")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.kills != 0 {
+		t.Fatalf("kills = %d, want 0", f.kills)
 	}
 }

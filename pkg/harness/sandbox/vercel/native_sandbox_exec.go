@@ -58,6 +58,9 @@ type RemoteProcess struct {
 
 	logsDone chan struct{}
 	logsErr  error
+	// cancelLogs aborts the log request without touching the command (TS
+	// bounded run: `reads.abort()` in its finally block).
+	cancelLogs context.CancelFunc
 
 	mu       sync.Mutex
 	exitCode int
@@ -94,7 +97,12 @@ func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, c
 	if attachStdin {
 		p.stdin = &commandStdin{ctx: ctx, client: s.client, sessionID: s.sessionID, cmdID: created.ID}
 	}
-	go p.consumeLogs(ctx)
+	logsCtx, cancelLogs := context.WithCancel(ctx)
+	p.cancelLogs = cancelLogs
+	go func() {
+		p.consumeLogs(logsCtx)
+		cancelLogs()
+	}()
 	return p, nil
 }
 
