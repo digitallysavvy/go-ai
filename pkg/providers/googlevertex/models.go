@@ -15,6 +15,8 @@ const (
 	EmbeddingModelTextEmbeddingGeckoMultilingual    = "textembedding-gecko-multilingual"
 	EmbeddingModelTextEmbeddingGeckoMultilingual001 = "textembedding-gecko-multilingual@001"
 	EmbeddingModelTextMultilingualEmbedding002      = "text-multilingual-embedding-002"
+	EmbeddingModelTextEmbedding004                  = "text-embedding-004"
+	EmbeddingModelTextEmbedding005                  = "text-embedding-005"
 )
 
 // Gemini TTS speech model ID constants for Google Vertex AI.
@@ -36,6 +38,7 @@ const (
 // distinguished from Gemini-based transcription in
 // Provider.TranscriptionModel(); see WG-G5 (deferred).
 const (
+	TranscriptionModelChirp2    = "chirp_2"
 	TranscriptionModelChirp3    = "chirp_3"
 	TranscriptionModelTelephony = "telephony"
 )
