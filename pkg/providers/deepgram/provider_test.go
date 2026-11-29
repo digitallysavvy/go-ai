@@ -97,13 +97,13 @@ func TestDoTranscribe_RequestShapeAndResponseMapping(t *testing.T) {
 	defer srv.Close()
 
 	p := New(Config{APIKey: "dg-key", BaseURL: srv.URL})
-	mAny, err := p.TranscriptionModel("")
+	mAny, err := p.TranscriptionModel("nova-2")
 	if err != nil {
 		t.Fatalf("TranscriptionModel: %v", err)
 	}
 	m := mAny.(*TranscriptionModel)
 	if m.ModelID() != "nova-2" {
-		t.Fatalf("default model id = %q, want nova-2", m.ModelID())
+		t.Fatalf("model id = %q, want nova-2", m.ModelID())
 	}
 
 	got, err := m.DoTranscribe(context.Background(), &provider.TranscriptionOptions{
