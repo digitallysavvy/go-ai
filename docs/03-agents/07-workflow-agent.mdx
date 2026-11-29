@@ -122,6 +122,8 @@ The counts are set even when no step reported usage. `Generate` adds the steps' 
 `WorkflowResult.ResponseMessages` holds the messages the run added: first the tool message with the results of any
 approvals the run resumed, then each step's assistant and tool messages. Append them to the input messages for the next turn.
 
+On a stream, `WorkflowStreamResult.ResponseMessages()` returns the same messages, and `WorkflowStreamResult.Messages()` returns the whole conversation after the run (TS `messages`): the prompt the loop started from (instructions, the history with the tool message of resumed approvals, or the prompt as a user message), then every step's assistant and tool messages. Both wait for the stream to finish. `FinishReason()` is the last step's finish reason, or `other` when the run recorded none.
+
 ### Telemetry and runtime context
 
 Workflow telemetry events carry only the runtime context keys you opt in to with

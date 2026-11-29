@@ -72,6 +72,10 @@ An image request inside a batch.
 
 {/* /gen:fields */}
 
+### OpenAI batch file expiry
+
+`ProviderOptions["openai"]` (or `["azure"]` for Azure-hosted OpenAI, falling back to `"openai"`) takes `inputFileExpiresAfter` (default 48 hours) and `outputFileExpiresAfter`, in seconds: integers from 3600 to 2592000. `outputFileExpiresAfter` sends `output_expires_after` so the output and error files expire too; an invalid value fails before the input file is uploaded. Batch status and list results carry `providerMetadata.openai.outputFileId` and `errorFileId` when OpenAI reports them (an empty ID counts as missing) (TS 47c1403ca6).
+
 ## GetBatchStatusOptions
 
 {/* gen:fields ai.GetBatchStatusOptions */}

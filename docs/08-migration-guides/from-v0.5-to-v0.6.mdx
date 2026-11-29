@@ -861,6 +861,18 @@ already, you can skip them.
 | `WorkflowAgent` `PrepareStep` returning instruction messages or `ProviderOptions`; stream `ResponseMessages()` after approvals | Instructions apply to every later streamed step; options merge in Generate; resumed tool message first | silent behavior change | None | [WorkflowAgent PrepareStep and approval resumes](#workflow-preparestep-instructions) |
 | Gateway `GetRealtimeToken` with `openai/gpt-live-1` / `openai/gpt-live-1.1` | Live-bound secret and `/live-model` URL | wire/protocol change | Pass `API: "realtime"` for the old route | [Gateway Live realtime tokens](#gateway-realtime-live-token) |
 | `GetAvailableModels` entries filtered by `ModelType` | `extraction` models are listed | silent behavior change | Filter by `ModelType` | [Gateway extraction models in listings](#gateway-extraction-model-type) |
+| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`) | Rejected with InvalidArgumentError; was treated as absent | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
+| `providerOptions.google` `thinkingConfig` / `safetySettings` / `imageConfig` / `retrievalConfig` with extra keys | Undeclared keys are dropped | wire/protocol change | None | [Google nested option keys](#google-nested-option-keys) |
+| Message text of 401 errors from Gateway `GetAvailableModels` / `GetCredits` / `GetSpendReport` / `GetGenerationInfo` | "No authentication provided" | error text only | Match the error type | [Gateway metadata auth errors](#gateway-metadata-auth-error) |
+| `streaming.NewSSEParser`; SSE events over 64 MiB | Fail with `*streaming.SSEParseError` | silent behavior change | Raise the limit with `WithMaxEventSize` | [SSE event limit](#sse-max-event-size) |
+| `openai.Chat(...)` GPT-6 models with function tools and no `reasoningEffort` | UnsupportedFunctionalityError | silent behavior change | Use `ResponsesModel` | [GPT-6 Chat function tools](#openai-chat-function-tools-gpt6) |
+| `GetLanguageModelCapabilities` for `gpt-6.2-*`, `gpt-5.4*`, `gpt-5.5`, `gpt-5.6*`, `gpt-5-nano`; streaming transcription with `whisper-1` / `gpt-4o(-mini)-transcribe` | Values follow the TS audit; those models stream | silent behavior change | None | [OpenAI catalog audit](#openai-catalog-r100) |
+| `provider.SerializableConfig` with `[]byte` values | Bytes left out; nested nulls kept | silent behavior change | Encode bytes as a string | [Serialized config bytes](#serializable-config-bytes) |
+| MCP `tools/call` results with `"isError": null`; per-request `mcp-protocol-version` / `User-Agent` headers | Decode fails; headers cannot override | silent behavior change | Fix the server | [MCP round 100](#mcp-r100-details) |
+| Claude Code AskUserQuestion answers; host tools called by their bare name | Notes kept; bare names run the host tool | silent behavior change | None | [Claude Code bridge](#claudecode-bridge-r100) |
+| `policy.Shadow` `OnDecision`; `OPAPolicy` with nil `Messages` | Synchronous, in order; evaluated alone | silent behavior change | Keep `OnDecision` fast | [Policy round 100](#policy-r100-details) |
+| GenAI tool-error text; legacy `ai.response.files`; WorkflowAgent root end model | TS error text; base64 data kept; final step's model | silent behavior change | None | [Telemetry round 100](#telemetry-r100-details) |
+| WorkflowAgent approval-resume tool callbacks; `WorkflowStreamResult.FinishReason() == ""` | No system messages; `other` | silent behavior change | None | [WorkflowAgent round 100](#workflow-r100-details) |
 
 ## Compile-time changes {#compile-time-changes}
 
@@ -4359,6 +4371,20 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
+### WorkflowAgent round 100 details {#workflow-r100-details}
+
+- **What changed:** a resumed approved tool's `Execute`,
+  `OnToolExecutionStart` and `OnToolExecutionEnd` get the conversation
+  without system messages, as TS `getToolCallbackMessages`; v0.5 passed the
+  raw conversation. `WorkflowStreamResult.FinishReason()` is `other` when
+  the run recorded no finish reason (a model stream cut before its finish
+  chunk), TS `lastStep?.finishReason ?? 'other'`. New
+  `WorkflowStreamResult.Messages()` returns the whole conversation (round 100).
+- **Am I affected?** Workflow tools or callbacks that read system messages
+  on an approval resume, or code that checks `FinishReason() == ""`.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
 ## UI message streams {#ui-message-streams}
 
 ### UI message streams fail on an out-of-sequence chunk {#ui-out-of-sequence}
@@ -5680,6 +5706,20 @@ compile-time changes.
   telemetry copies (TS b0fccbda62, 83026e8e0f, security).
 - **Am I affected?** Telemetry subscribers that read these spans, errors or
   request bodies.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Telemetry round 100 details {#telemetry-r100-details}
+
+- **What changed:** the GenAI `gen_ai.output.messages` tool-error part
+  writes the error as TS `error.toString()` (`Error: message`, or
+  `<name>: message` for a named error). The legacy `ai.response.files`
+  attribute carries the data of a file given as a provider base64 string
+  (it was `""`). Root end events carry `Sources` (the sources of every step);
+  the WorkflowAgent root end event reports the final step's model and
+  content. A tool approval request with a given empty reason keeps
+  `reason: ""` in the GenAI part (round 100).
+- **Am I affected?** Span processors or tests that match these attributes.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
@@ -9712,6 +9752,109 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
+### Explicit null provider options are rejected (Anthropic, Google) {#null-provider-options-rejected}
+
+- **What changed:** an explicit `nil` value in `providerOptions.anthropic`
+  (or the custom provider key) now fails with `InvalidArgumentError`
+  "invalid anthropic provider options" for every option (`thread`,
+  `sendReasoning`, `includePings`, `thinking`, `disableParallelToolUse`,
+  `cacheControl`, `metadata`, `mcpServers`, `container`, `toolStreaming`,
+  `taskBudget`, `fallbacks`, `anthropicBeta`, `safeguards`, `compaction`,
+  `contextManagement`, and the enum options that already did); v0.5 treated
+  it as absent. The Google language-model options (top level,
+  `thinkingConfig`, `imageConfig`, `imageOutputOptions`, `latLng`) and the
+  Google and Vertex Gemini transcription options reject an explicit `nil`
+  the same way. TS declares these options `.optional()`, not nullish
+  (55d9909f1c sweep, round 100).
+- **Am I affected?** `ProviderOptions` maps with a nil value, for example
+  `"thinking": nil` or `"fallbacks": nil` under `"anthropic"`, or
+  `"thinkingConfig": nil` under `"google"`.
+- **What to do:** No action unless you pass nil values: omit the key instead.
+- **Kind:** silent behavior change
+
+### Google nested provider options drop undeclared keys {#google-nested-option-keys}
+
+- **What changed:** `providerOptions.google` `thinkingConfig`,
+  `safetySettings` items, `imageConfig` (and `imageOutputOptions`) and
+  `retrievalConfig` (and `latLng`) forward only the keys the TS schema
+  declares; v0.5 forwarded any extra key to the API. TS zod object output
+  strips them (round 100).
+- **Am I affected?** Google calls that put keys outside the documented
+  options inside those objects.
+- **What to do:** No action unless you relied on an undeclared key reaching
+  the API.
+- **Kind:** wire/protocol change
+
+### Gateway metadata and report calls report 401 as "No authentication provided" {#gateway-metadata-auth-error}
+
+- **What changed:** `GetAvailableModels`, `GetCredits`, `GetSpendReport`
+  and `GetGenerationInfo` convert failures without an auth method, as TS
+  does: a 401 `authentication_error` reads `AI Gateway authentication
+  failed: No authentication provided.` even when an API key is set (it read
+  `Invalid API key or token`). The error type is unchanged (round 100).
+- **Am I affected?** Code that matches the message of those errors.
+- **What to do:** Match the error type with `errors.As` instead of the text.
+- **Kind:** error text only
+
+### A server-sent event over 64 MiB fails the stream {#sse-max-event-size}
+
+- **What changed:** one server-sent event is limited to 64 MiB (counted in
+  UTF-16 characters, `streaming.DefaultMaxEventSize`), TS aa7cb79b9c; v0.5
+  limited one line to 32 MiB and did not limit an event. The OpenAI and xAI
+  Responses streams and the AI Gateway video stream accept 512 MiB
+  (`streaming.LargeEventMaxSize`). An event over the limit fails the stream
+  with `*streaming.SSEParseError` and closes the body. The LangGraph remote
+  graph reader caps one event at 64 MiB too.
+- **Am I affected?** Streams through `streaming.NewSSEParser` (UI
+  transports, MCP, providers) that carry one event over 64 MiB.
+- **What to do:** No action unless an event is that large; your own readers
+  can raise the limit with `streaming.NewSSEParserWithOptions(r,
+  streaming.WithMaxEventSize(n))`.
+- **Kind:** silent behavior change
+
+### OpenAI Chat function tools on GPT-6 models without a `none` effort fail {#openai-chat-function-tools-gpt6}
+
+- **What changed:** OpenAI Chat Completions models whose catalog row has no
+  `none` reasoning effort and rejects function tools with reasoning
+  (`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-astra`, `gpt-6.2-sol`, ...) fail
+  with `UnsupportedFunctionalityError` ("function tools with <model> in the
+  Chat Completions API; use the Responses API instead") when function tools
+  are sent and no `reasoningEffort` is set. Models with a `none` effort
+  (`gpt-5.4`, `gpt-5.5`, `gpt-6-sol`, ...) get `reasoning_effort: none` as
+  before. TS 2c7a5a018c.
+- **Am I affected?** `openai.Chat(...)` models of the GPT-6 family called
+  with tools.
+- **What to do:** Use the Responses API (`ResponsesModel`).
+- **Kind:** silent behavior change
+
+### OpenAI catalog values follow the TS live API audit {#openai-catalog-r100}
+
+- **What changed:** `GetLanguageModelCapabilities` follows TS 2c7a5a018c:
+  `gpt-6.2-astra` / `gpt-6.2-sol` have no flex processing;
+  `SupportsChatFunctionToolsWithReasoning` is false for GPT-6 models,
+  `gpt-5.5` and `gpt-5.4*`; `SupportsConfigurationUpdate` is true for
+  `gpt-5.6*` (the reasoning effort update is sent); `SupportsPriorityProcessing`
+  is true for `gpt-5-nano` and `gpt-5.4-nano` (`serviceTier: priority` is
+  sent). `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe`
+  stream through the realtime transcription API (`DoStream` worked only for
+  the realtime models).
+- **Am I affected?** OpenAI calls on those model IDs, and code that expects
+  `UnsupportedFunctionalityError` from streaming transcription with them.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Serialized model configs drop byte values {#serializable-config-bytes}
+
+- **What changed:** `provider.SerializableConfig`, which builds the
+  workflow serialization of a model config, leaves out `[]byte` values (TS
+  serialization rejects a `Uint8Array`; raw bytes may hold credentials) and
+  keeps `null` array elements and nested `null` values, which v0.5 dropped
+  with the whole value (round 100).
+- **Am I affected?** Custom models whose serialized config holds byte slices.
+- **What to do:** No action unless a restored model needs those bytes:
+  encode them as a string.
+- **Kind:** silent behavior change
+
 ## MCP {#mcp}
 
 ### MCP OAuth rejects unbound pre-registered confidential credentials {#mcp-oauth-issuer}
@@ -9910,6 +10053,24 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** Custom code on `mcp.HTTPTransport` that reads JSON-RPC
   error responses through `Receive`.
 - **What to do:** Handle the error returned by `Send`.
+- **Kind:** silent behavior change
+
+### MCP tool results and prompts follow the TS schemas {#mcp-r100-details}
+
+- **What changed:** a `tools/call` result with `"isError": null` fails to
+  decode (TS `z.boolean().default(false).optional()` rejects null; v0.5 read
+  false). Prompt contents and messages keep their loose keys
+  (`annotations`, `_meta`, ...) in the new `Extra` field, and list / read
+  results keep `_meta` in `Meta`. A resource `size` with a fractional part no
+  longer fails the whole `resources/list` (it leaves `Size` nil), and a
+  completion `total` such as `5.0` decodes. Per-request headers no longer
+  override `mcp-protocol-version` or replace the SDK user agent. Servers
+  that declare events under `capabilities.extensions["io.modelcontextprotocol/events"]`
+  are accepted (SEP-3415, TS cab85298ef).
+- **Am I affected?** MCP servers that send `isError: null`, or code that
+  sets `mcp-protocol-version` / `User-Agent` per request.
+- **What to do:** No action unless your server sends `isError: null`: fix the
+  server to omit the key or send a boolean.
 - **Kind:** silent behavior change
 
 ## Code mode {#code-mode}
@@ -10634,7 +10795,9 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   count as an answer. `claudecode.Settings.KeepAlive` sets the interval (zero
   is the 20 s default, negative disables). After a failed attach, the bridge
   recorded in `bridge-meta.json` and its children get SIGTERM, then SIGKILL,
-  before the respawn. TS 04a8f3837e, 3334b4d34b, d84bf245a0 (security).
+  before the respawn. A session resumed from v0.5.2 lifecycle state (token
+  coordinates) now also stops the recorded bridge before the respawn. TS
+  04a8f3837e, 3334b4d34b, d84bf245a0, 974e80ec5a (security).
 - **Am I affected?** Proxies that drop WebSocket pings, or custom bridges.
 - **What to do:** No action; set `KeepAlive` to a negative value to disable
   the heartbeat.
@@ -10683,6 +10846,20 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **What to do:** Read the detail in `OnToolExecutionEnd`.
 - **Kind:** silent behavior change
 
+### Claude Code bridge: AskUserQuestion notes and bare host tool names {#claudecode-bridge-r100}
+
+- **What changed:** the embedded Claude Code bridge is resynced to TS
+  3435be9d27 (ai@7.0.184). A free-form answer to an AskUserQuestion keeps
+  the selected options and sends the text as notes (TS 4bd3cb228f). A host
+  tool can be called by its bare name: the call is reported with the host
+  tool name, executed on the host and still subject to `ToolApproval`; there
+  are no aliases for built-in tool names, the pinned SDK catalog,
+  `StructuredOutput` or names starting with `mcp__` (TS 3435be9d27).
+- **Am I affected?** Claude Code harness users that read AskUserQuestion
+  answers or host tool names from the stream.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
 ## Policy {#policy}
 
 ### An OPA HTTP policy response without result is not-applicable {#opa-undefined-result}
@@ -10693,6 +10870,21 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** OPA policies that rely on "no match means deny".
 - **What to do:** return an explicit deny, for example with a Rego `default`
   rule.
+- **Kind:** silent behavior change
+
+### Shadow decisions are reported in order; OPA calls without a messages slice {#policy-r100-details}
+
+- **What changed:** `policy.Shadow` calls `OnDecision` synchronously, in
+  decision order, as TS does; v0.5 ran each callback in its own goroutine,
+  so events could arrive out of order. `policy.OPAPolicy` evaluates a call
+  whose `Messages` slice is nil or has no capacity on its own, without the
+  earlier calls of its response (a slice with capacity keeps its identity;
+  see the known difference "OPAPolicy with a zero-capacity `Messages`
+  slice"). Round 100.
+- **Am I affected?** `OnDecision` callbacks that block or expect to run
+  concurrently; direct `OPAPolicy` calls with nil messages.
+- **What to do:** No action unless `OnDecision` blocks: hand slow work to
+  your own goroutine.
 - **Kind:** silent behavior change
 
 ## Already changed in v0.5.3 {#already-in-v053}
@@ -10768,6 +10960,7 @@ the replacement when convenient. `staticcheck` (SA1019) reports their use.
 | `gateway.EvaluationFallbackCondition`, `EvaluationFallbackAtLeast`, `EvaluationFallbackMaxConditionDepth`, `EvaluationFallbackMaxConditionsPerList`, `EvaluationFallbackMaxQuestionLength` | `DecisionFallbackCondition`, `DecisionFallbackAtLeast`, `DecisionFallbackMaxConditionDepth`, `DecisionFallbackMaxConditionsPerList`, `DecisionFallbackMaxQuestionLength` |
 | `gateway.GatewayEvaluationModelID`, `GatewayEvaluationModelIDs`, `GatewayEvaluationModelLiquidD1`, `GatewayEvaluationModelTypesafeAiJev` | `GatewayDecisionModelID`, `GatewayDecisionModelIDs`, `GatewayDecisionModelLiquidD1`, `GatewayDecisionModelTypesafeAiJev` |
 | 26 `gateway.GatewayLanguageModel*` constants removed from the TS Gateway ID list (for example `GatewayLanguageModelAlibabaQwen3Max`) | Any current Gateway model ID; the old strings still work |
+| `gateway.GatewayLanguageModelAlibabaQwen3MaxThinking`, `GatewayLanguageModelAnthropicClaudeSonnet45Batch`, `GatewayDecisionModelLiquidD1Ultra`, `GatewayDecisionModelNaceAiDrexV20` (round 100, TS ff3b8658ed / c39dedf99d / 3d45b091f3) | Any current Gateway model ID; the old strings still work |
 | `registry.ResolveEvaluationModel`, `(*Registry).ResolveEvaluationModel`, custom provider `EvaluationModels` / `EvaluationModel` | `ResolveDecisionModel`, `DecisionModels` / `DecisionModel` |
 | `telemetry.EvaluateStartEvent`, `EvaluateEndEvent`, `EvaluationModelCallStartEvent`, `EvaluationModelCallEndEvent` | `DecideStartEvent`, `DecideEndEvent`, `DecisionModelCallStartEvent`, `DecisionModelCallEndEvent` |
 | `telemetry.FireOnEvaluate*` / `FireOnEvaluationModelCall*`, and `OnEvaluate*` / `OnEvaluationModelCall*` on `LegacyOpenTelemetry` and `OpenTelemetry` | `FireOnDecide*` / `FireOnDecisionModelCall*`, `OnDecide*` / `OnDecisionModelCall*` |

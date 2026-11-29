@@ -249,6 +249,8 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 
 Cache writes cost more than normal input tokens and cache reads cost much less. See [Anthropic's pricing page](https://www.anthropic.com/pricing) for current multipliers. Cached content is valid for 5 minutes by default.
 
+A system message that has no text block (only `toolChanges`) puts its cache control on its last tool change, unless that change adds a tool by value whose definition carries its own `cache_control`. A system message that follows user or assistant messages is moved to the top-level system prompt by default. Set `ModelOptions.MidConversationSystemMessages` (`providerOptions.anthropic.midConversationSystemMessages: true`) to keep it in place, with its cache control, so its breakpoint caches the messages before it; the provider then sends the `mid-conversation-system-2026-04-07` beta. Enable it only for models that support mid-conversation system messages (TS 55d9909f1c).
+
 ### Thinking (Extended Reasoning)
 
 Claude 4.5 supports extended thinking for complex problems:

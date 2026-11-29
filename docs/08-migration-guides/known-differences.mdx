@@ -5,7 +5,7 @@ description: Behavior that is intentionally different in Go, and features that o
 
 # Known differences from the TypeScript AI SDK
 
-The Go AI SDK tracks the TypeScript AI SDK (`ai@7.0.181` as of v0.6.0) closely, but a
+The Go AI SDK tracks the TypeScript AI SDK (`ai@7.0.184` as of v0.6.0) closely, but a
 few areas are intentionally different, either because the Go runtime has no
 equivalent primitive or because a decision was made to diverge. This page is
 the reference for both.
@@ -661,7 +661,7 @@ Anthropic client-side provider tool calls (bash, memory, text editor, computer) 
 Go skips a user block that converts to no content (TS sends `{role: user, content: []}`), sends a truthy non-object `cachePoint` as `{type: "default"}` (TS sends the raw value), and sends `anthropicBeta` only as `anthropic_beta` (TS also spreads it into the top-level command). Bedrock rejects each TS form (S7: copying TS would send a request the API rejects; review round 89).
 
 ## Bedrock and Anthropic null option values
-Bedrock option validators, and the Bedrock Converse / Anthropic file part option validators, accept an explicit `null` for an optional key, which TS zod `.optional()` rejects (S6: v0.5.2 accepted null values; review round 89). Round 90: Google / Vertex transcription and Google language-model options also treat an explicit `nil` like an absent key, as v0.5.2 did. Round 91: the Anthropic system message options `clearAt`, `effort` and `toolChanges` also accept an explicit `null` (S6). Round 94: Vertex embedding options (googleVertex / vertex / google) also treat an explicit null like an absent key, as v0.5.2 did (S6).
+Bedrock option validators, and the Bedrock Converse / Anthropic file part option validators, accept an explicit `null` for an optional key, which TS zod `.optional()` rejects (S6: v0.5.2 accepted null values; review round 89). (Round 90 recorded the same for Google / Vertex transcription and Google language-model options; round 100 made them reject an explicit `nil` as TS does, see the migration guide.) Round 91: the Anthropic system message options `clearAt`, `effort` and `toolChanges` also accept an explicit `null` (S6). Round 94: Vertex embedding options (googleVertex / vertex / google) also treat an explicit null like an absent key, as v0.5.2 did (S6).
 
 ## Anthropic empty string option fields
 Anthropic `metadata.userId: ""`, `mcpServers[].authorizationToken: ""`, `container.id: ""`, skills `displayTitle: ""` and the batch list `cursor: ""` are omitted; TS sends the empty string (`!= null`) (S1: plain string fields; a presence flag per field is API sprawl; review round 89).
@@ -889,7 +889,7 @@ Fireworks "should handle empty response body": the TS mock serves `new Response(
 Reason: S3 (the recording cannot carry the mock's null body on a 200).
 
 ## Decision and extraction model serialization drops the API key
-The Liquid, ScaleDown and Baseten decision models and the ScaleDown extraction model serialize their base URL and static headers but no API key: the restored model reads `LIQUID_API_KEY`, `SCALEDOWN_API_KEY` or `BASETEN_API_KEY`. The Anthropic, OpenAI and Google extraction models serialize their wrapped language model the same way. TS resolves the provider headers, `Authorization` / `x-api-key` included, into the workflow payload (S2: Go keeps credentials out of serialized state, as for TypeSafe AI and Perplexity; port waves 1 and 2).
+The Liquid, ScaleDown and Baseten decision models, the AssemblyAI speech and transcription models and the ScaleDown extraction model serialize their base URL and static headers but no API key: the restored model reads `LIQUID_API_KEY`, `SCALEDOWN_API_KEY`, `ASSEMBLYAI_API_KEY` or `BASETEN_API_KEY`. The Anthropic, OpenAI and Google extraction models serialize their wrapped language model the same way. TS resolves the provider headers, `Authorization` / `x-api-key` included, into the workflow payload (S2: Go keeps credentials out of serialized state, as for TypeSafe AI and Perplexity; port waves 1 and 2).
 
 ## Gateway BYOK redaction by body shape
 Telemetry copies redact every value under `providerOptions.gateway.byok` (and each batch request's `options.providerOptions.gateway.byok`) in any request body that has that key. TS redacts only bodies the Gateway provider annotates; Go request bodies carry no annotation, so the rule applies by shape, as the existing OpenAI tool rule does (S2; TS 83026e8e0f; port wave 1).
@@ -898,7 +898,7 @@ Telemetry copies redact every value under `providerOptions.gateway.byok` (and ea
 An error that wraps a `DownloadError` reaches telemetry as the redacted `DownloadError` alone (URL `[redacted]`, "Failed to download a file."). TS rebuilds the `DownloadError` inside `cause` / `errors` / `lastError` and keeps the wrapper; Go drops the wrapper because its text can repeat the URL (S2: credential-bearing URLs stay out of telemetry; `errors.As` on the caller's error is unaffected; TS 15bfd6b262; port wave 1).
 
 ## Harness bridge heartbeat settings
-`claudecode.Settings.KeepAlive` and `bridge.ChannelOptions.KeepAlive` are `time.Duration` values where zero is the 20 s default and a negative value disables the heartbeat; TS `keepAliveMs: 0` disables it. Pong frames are not observed separately (`golang.org/x/net/websocket` consumes them), so any inbound bytes reset the unanswered-ping count, which TS also does since 3334b4d34b. Informational: Go API shape, same heartbeat behavior (port wave 1).
+`claudecode.Settings.KeepAlive` and `bridge.ChannelOptions.KeepAlive` are `time.Duration` values where zero is the 20 s default and a negative value disables the heartbeat; TS `keepAliveMs: 0` (or any value that is not positive) disables it, so every TS value has a Go form (round 100: not a behavior difference). Pong frames are not observed separately (`golang.org/x/net/websocket` consumes them), so any inbound bytes reset the unanswered-ping count, which TS also does since 3334b4d34b. Informational: Go API shape, same heartbeat behavior (port wave 1).
 
 ## MCP tools from CreateMCPTools are a slice
 `mcp.CreateMCPTools` returns `[]types.Tool` in definition order, the type `GenerateTextOptions.Tools` takes; TS returns a record keyed by tool name. Informational: Go tool sets are ordered slices everywhere (port wave 1).
@@ -920,6 +920,60 @@ When a steering interrupt cancels a `StreamText` model call, the goroutine readi
 
 ## TS test replays skipped in port wave 2
 The extraction recordings (`doExtract`, re-recorded at `a457990a33`) replay except: the Anthropic test that splits 17 fields into two parallel calls (the calls reach the replay server in either order, which serves the recorded responses in sequence); two ScaleDown extraction tests that set the API key as a setting or in the environment; and the Gateway extraction header test, whose `ai-o11y-*` headers come from the Vercel environment. Informational: test-harness limits, each covered by a Go unit test named in the skip (port wave 2).
+
+## Extraction answers without a `value` key
+A hand-written `provider.ExtractionModel` cannot return an answer without the `value` key. TS rejects an answer whose `value` property is missing (undefined) with an invalid-response error while it accepts `value: null`. `provider.ExtractionAnswer.Value` is an `interface{}` field that always exists, so a nil `Value` is accepted as null and `MarshalJSON` always writes `value`. Model paths that decode JSON (Gateway, the language-model extraction wrapper) still reject a missing key (S1: the typed answer struct cannot represent a missing key without changing the `ExtractionModel` interface; round 100).
+
+## TUI tool approval with an empty title
+An approval request whose `Title` is `""` is shown with the tool name, in the approval prompt and in the tool section. TS `request.title ?? request.toolName` keeps an empty title. Evidence: v0.5.2 `pkg/tui/renderer.go` `formatToolApprovalTitle` (`if title == "" { title = request.ToolName }`) and `renderToolSection` (`nonEmpty(tool.title, tool.toolName)`) (S6; round 100).
+
+## OPAPolicy with a zero-capacity `Messages` slice
+`policy.OPAPolicy` gives the calls of one response an earlier-call pass by keying its state on the identity of the `Messages` slice (TS keys a WeakMap by the array). A nil or zero-capacity slice has no identity in Go (the language spec allows distinct zero-size variables to share an address), so such a call is evaluated alone, without the earlier calls of its response; an empty slice with capacity (`make([]types.Message, 0, 1)`) keeps its identity. Sharing one state between such calls would expose one run's tool names, inputs and denial reasons to another run's policy input. The SDK always passes a real messages slice (S1, with S2 for the rejected alternative; round 100).
+
+## Claude Code `MaxTurns` zero
+`claudecode.Settings.MaxTurns` of 0 means the CLI default and is not sent; TS sends `maxTurns: 0`. Evidence: v0.5.2 `pkg/harness/claudecode/settings.go` (`MaxTurns int`, "Zero means the CLI's default") and `session.go` (`if s.opts.maxTurns > 0`) (S6; round 100).
+
+## WorkflowAgent `AllowSystemInMessages` per call
+`AllowSystemInMessages` is a plain `bool` on `WorkflowAgent`, `WorkflowGenerateOptions` and `WorkflowStreamOptions`, so a call cannot turn an agent-level `true` off (TS `options.allowSystemInMessages ?? this.allowSystemInMessages`). Leave the agent field false and pass the allowance per call. Evidence: v0.5.2 `pkg/workflow/workflow_agent.go:121`, `:197`, `:243` declare the three plain `bool` fields and `:1001` ORs them; `pkg/agent/agent.go:78`, `:279`, `:618` likewise (S6; round 100).
+
+## Vercel Sandbox `SandboxID: ""`
+An empty `CreateSessionOptions.SandboxID` / `ResumeSessionOptions.SandboxID` is treated as unset, so no `name` is sent; TS `liveName != null` sends `name: ""`. Evidence: v0.5.2 `pkg/harness/sandbox/vercel/provider.go:99` declares `SandboxID string` (S6; round 100).
+
+## OpenCode abort reason `""`
+An abort with an empty reason sends no `reason` on the OpenCode abort frame; TS keeps a defined empty reason. The abort reason is a plain `string` in v0.5.2 (S6; round 100). Tool approval reasons keep an empty value through `ToolApprovalSubmission.ReasonSet`.
+
+## MCP resource `size` that is not an integer
+`mcp.MCPResource.Size` is `*int64`: an integer-valued number (`1e3`, `5.0`) is kept, a size with a fractional part (`1.5`) or outside int64 (`1e21`) leaves it nil where TS keeps the number; the resource list no longer fails. Evidence: v0.5.2 `pkg/mcp/types.go:137` declares `Size *int64` (S6; round 100).
+
+## ACP `StartupTimeout` zero
+`acp.Settings.StartupTimeout <= 0` uses the 120 s default; TS `startupTimeoutMs ?? 120000` keeps 0 (a timeout at once). Evidence: v0.5.2 `StartupTimeout time.Duration` with zero as unset (S6; round 100).
+
+## AI Gateway settings: unset vs empty, and serialization
+`gateway.Config.APIKey`, `TeamIDOrSlug`, `BaseURL` and `MetadataCacheRefreshMillis` cannot tell unset from empty or zero (TS `apiKey: ''` skips `AI_GATEWAY_API_KEY` and uses OIDC; `teamIdOrSlug: ''` sends an empty team header; `baseURL: ''` is not replaced; `metadataCacheRefreshMillis: 0` refreshes on every call). `LanguageModel("")`, `EmbeddingModel("")` and `ImageModel("")` return an error where TS accepts an empty ID. A Gateway model serializes a sanitized `Config` and restores a new provider, where TS `serializeModelOptions` throws (its headers are a function). `GatewayResponseError.GenerationID` is a string, so a non-string `generationId` in a malformed error body is ignored. Evidence: v0.5.2 `pkg/providers/gateway/provider.go:122`, `:133`, `:390`, `:406`, `:460-478`, the unchanged `serialization.go`, and the `GenerationID string` field (S6; round 100).
+
+## Gateway Live: setting and option order
+The Gateway Live model reports the first unsupported session setting in the declared order of the Go struct (output modalities, input transcription, output transcription, turn detection, tools) and walks plain provider-option maps in sorted key order; TS follows the caller's object key order. Ordered containers (`providerutils.OrderedMap`, `jsonorder.Object`) keep their order (S1: Go structs and maps carry no insertion order; round 100).
+
+## Google API key header without an API key
+A Google provider with no API key and an `x-goog-api-key` entry in `Config.Headers` sends that header; TS `getHeaders` loads the API key first and throws `LoadAPIKeyError`. Evidence: v0.5.2 `pkg/providers/google/provider.go` (`New` merges `cfg.Headers` over the key header) (S6; round 100).
+
+## Google function call and response `id: ""`
+A tool call or result with an empty ID sends no `id` on the Gemini `functionCall` / `functionResponse`; TS sends `id: ""` for a present empty ID. Evidence: v0.5.2 `pkg/providerutils/prompt/google.go:638`, `:794-795` (`!= ""`) (S6; round 100).
+
+## Google and HeyGen empty-string settings
+An empty `BaseURL`, `APIKey` or model ID of the Google and HeyGen providers is treated as unset; TS keeps a defined empty string (S1: Go string zero value; round 100).
+
+## AssemblyAI and Baseten settings
+`assemblyai.Provider.TranscriptionModel("")` selects `assemblyai-stt-3-7`, and `ModelBest` / `ModelUniversal3Pro` stay as deprecated constants (S6: v0.5.2 contract). Baseten `Config.BaseURL: ""` is treated as unset where TS `??` keeps the empty string (S6: v0.5.2 `string` field). `assemblyai.Config.SpeechBaseURL` is Go-only (S1: no injectable client for the speech host). Informational: Baseten decision warnings for unknown `providerOptions.baseten` keys are listed in sorted order (Go maps have no insertion order), and the AssemblyAI speech model treats caller strings such as `constructor` or `__proto__` as unknown formats and languages, where TS's object lookups return a prototype member (a TS defect, as in "Provider option spellings kept from v0.5"; round 100).
+
+## MCP SSE event limit
+Go's MCP HTTP and SSE transports read events through the shared SSE parser, whose 64 MiB event limit applies to them; TS `@ai-sdk/mcp` has no limit yet (aa7cb79b9c "Future Work"). Reason S2: an unbounded event from an untrusted server would exhaust memory (round 100).
+
+## Claude Code bridge readiness port
+`bridge.ReadBridgeMeta` reads the bridge port as an integer, so a fractional port in the bridge metadata is truncated where TS keeps it. Informational: a real bridge never writes one (round 100).
+
+## WrapMCPTools with an unknown approval status
+A custom approval function behind `policy.WrapMCPTools` that returns a status string outside the typed constants is treated as not applicable (the fallback applies); TS passes it through. Informational: unreachable with the typed `ToolApprovalStatus` constants (round 100).
 
 ## Features that are TypeScript-only (not ported)
 

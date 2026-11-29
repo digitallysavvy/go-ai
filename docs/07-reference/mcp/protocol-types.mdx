@@ -65,6 +65,7 @@ Types in `pkg/mcp` that model the protocol. Most code uses the [client](./client
 | Field | Type | Description |
 | --- | --- | --- |
 | `Events` | `*EventsCapability` | Events advertises support for the experimental events/\* methods. |
+| `Extensions` | `map[string]interface{}` | Extensions holds the server's declared protocol extensions keyed by extension identifier (TS ServerCapabilities.extensions). MCP Events (SEP-3415) is declared under MCPEventsExtensionName. |
 | `Experimental` | `map[string]interface{}` |  |
 | `Logging` | `*LoggingCapability` |  |
 | `Completions` | `*CompletionsCapability` | Completions advertises support for the completion/complete method (hash 68a739a). See (\*MCPClient).Complete. |

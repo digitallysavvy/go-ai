@@ -505,9 +505,13 @@ MCP Apps let a tool attach an interactive HTML resource, served from a `ui://` U
 
 {/* /gen:fields */}
 
+## Loose keys and result metadata
+
+Prompt contents and prompt messages keep the keys the schema does not name (for example `annotations` or `_meta`) in their `Extra` map, which is written back when they are marshaled (TS loose objects). `ListToolsResult`, `ListResourcesResult`, `ListPromptsResult` and `ReadResourceResult` keep the result's `_meta` in `Meta`. A `tools/call` result with `"isError": null` is rejected, as the TS schema does. A resource `size` that is not an integer number with an exact int64 value leaves `MCPResource.Size` nil instead of failing the list.
+
 ## Events (experimental)
 
-Events let a client discover and subscribe to server events delivered by webhook. The API is experimental and may change in any release. Configure it with `MCPClientConfig.ExperimentalEvents`; the server must advertise the `events` capability, otherwise calls return `Server does not support events`.
+Events let a client discover and subscribe to server events delivered by webhook. The API is experimental and may change in any release. Configure it with `MCPClientConfig.ExperimentalEvents`; the server must advertise events, otherwise calls return `Server does not support events`. Since SEP-3415 a server declares them under `capabilities.extensions["io.modelcontextprotocol/events"]` (`mcp.MCPEventsExtensionName`; an absent or `null` entry means unsupported, and `extensions` must be an object); the legacy top-level `events` capability is still accepted. Over the HTTP transport, `events/subscribe`, `events/unsubscribe`, `events/poll` and `events/stream` requests that carry a name also send it as the `Mcp-Name` header. A webhook delivery's `webhook-id` is a per-message ID and need not equal the event ID (TS cab85298ef).
 
 Set exactly one of `Store` or `Adapter`. Setting both makes `Connect` return an error before the transport starts.
 

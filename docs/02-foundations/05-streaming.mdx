@@ -311,6 +311,8 @@ if err := result.Err(); err != nil {
 }
 ```
 
+Server-sent event streams are read through `providerutils/streaming.SSEParser`, which limits one event to 64 MiB (`streaming.DefaultMaxEventSize`, counted in UTF-16 characters, as TS). An event over the limit fails the stream with a `*streaming.SSEParseError` and closes the response body, so a server that never ends an event cannot exhaust memory. The OpenAI and xAI Responses streams and the AI Gateway video stream allow 512 MiB (`streaming.LargeEventMaxSize`). A reader of your own can set its limit with `streaming.NewSSEParserWithOptions(body, streaming.WithMaxEventSize(n))`.
+
 ## Concurrent Streaming
 
 Stream from multiple models concurrently:

@@ -514,6 +514,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **WorkflowAgent timeouts are validated before the first model call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-timeout-validation)
 - **WorkflowAgent port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-port1-details)
 - **WorkflowAgent PrepareStep instructions and approval resumes follow streamText** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-preparestep-instructions)
+- **WorkflowAgent round 100 details: approval-resume tool callbacks without system messages, stream finish reason `other`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#workflow-r100-details)
 
 #### UI message streams
 
@@ -608,6 +609,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Speech and transcription end events carry the model's provider metadata** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#audio-end-event-provider-metadata)
 - **gen_ai.output.messages keeps the order the model produced** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gen-ai-messages-order)
 - **Telemetry port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#telemetry-port1-details)
+- **Telemetry round 100 details: GenAI tool-error text, legacy response files data, root end event sources and WorkflowAgent final-step model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#telemetry-r100-details)
 
 #### Errors
 
@@ -998,6 +1000,14 @@ search for and ends with a checklist for coding agents. Entries marked
 - **AssemblyAI uses assemblyai-stt-3-7** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-stt-3-7)
 - **AssemblyAI SpeechModel returns a model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#assemblyai-speech-model)
 - **Provider port details** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#providers-port1-details)
+- **Anthropic and Google provider options reject an explicit null for every key (TS `.optional()`)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#null-provider-options-rejected)
+- **Google nested provider options forward only the keys the TS schema declares** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#google-nested-option-keys)
+- **Gateway metadata and report calls report 401 as "No authentication provided" like TypeScript** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#gateway-metadata-auth-error)
+- **A single server-sent event over 64 MiB now fails the stream with `*streaming.SSEParseError` (Responses streams and Gateway video: 512 MiB)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#sse-max-event-size)
+- **Chat Completions function tools on GPT-6 models without a `none` effort fail with UnsupportedFunctionalityError; use the Responses API** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#openai-chat-function-tools-gpt6)
+- **OpenAI catalog values follow the TS live API audit; whisper-1 and gpt-4o(-mini)-transcribe stream** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#openai-catalog-r100)
+- **Serialized model configs drop byte values and keep nested nulls** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-bytes)
+- **Four more Gateway model IDs are deprecated; they still compile** (deprecation, still compiles). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#deprecated)
 
 #### MCP
 
@@ -1024,6 +1034,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **MCP, Vercel Sandbox and Prodia round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tools-r98-details)
 - **MCP, Vercel Sandbox and tool-area provider round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tools-r99-details)
 - **MCP HTTP transport rejects a failed POST with a JSON-RPC error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#mcp-failed-post-error)
+- **MCP `isError: null` results are rejected; prompts keep loose keys; per-request headers cannot override the protocol version** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#mcp-r100-details)
 
 #### Code mode
 
@@ -1116,10 +1127,12 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Harness writes to agent config directories need approval** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#write-protected-paths)
 - **The terminal UI shows the input each approval applies to** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tui-approval-input)
 - **Harness port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#harness-port1-details)
+- **Claude Code: a free-form answer to an AskUserQuestion keeps the selected options and sends the text as notes; host tools can be called by their bare name** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#claudecode-bridge-r100)
 
 #### Policy
 
 - **An OPA HTTP policy response without result is not-applicable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#opa-undefined-result)
+- **Shadow policy decisions are reported synchronously, in order; OPA calls without a messages slice are evaluated alone** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#policy-r100-details)
 
 #### Already changed in v0.5.3
 
@@ -2211,6 +2224,7 @@ Notable ones:
 - **DownloadError in telemetry drops the wrapping error** (S2) (port wave 1).
 - **Harness bridge heartbeat settings**: `KeepAlive` is a `time.Duration` (zero = 20 s default, negative = off); informational (port wave 1).
 - **MCP tools from CreateMCPTools are a slice**: informational (port wave 1).
+- **Round 100 known differences**: extraction answers without a `value` key, OPAPolicy with a zero-capacity `Messages` slice, Gateway Live setting and option order, Google and HeyGen empty-string settings (S1); TUI approval with an empty title, Claude Code `MaxTurns` 0, WorkflowAgent per-call `AllowSystemInMessages`, Vercel Sandbox `SandboxID: ""`, OpenCode abort reason `""`, MCP resource `size` that is not an integer, ACP `StartupTimeout` 0, AI Gateway settings unset vs empty and serialization, Google `x-goog-api-key` without an API key, Google function call `id: ""`, AssemblyAI and Baseten settings (S6); MCP SSE event limit (S2); Claude Code bridge readiness port and WrapMCPTools unknown approval status (informational). The AssemblyAI models join "Decision and extraction model serialization drops the API key" (S2); Google option `nil` values are no longer a known difference (rejected as TS) (round 100).
 - **TS test replays skipped in port wave 1**: caller-fetch downloads (Azure, Prodia; S2), random Google batch display names, the fal doubled content-type and `doStatus` without a `submitUrl`, ScaleDown key settings, one Interactions rejects case; informational (port wave 1).
 - **Realtime transcription WebSocket hint**: widened to ElevenLabs, xAI, Vertex Gemini and the AI Gateway (S3) (round 91).
 - **TS test replays skipped in round 91**: the Google Decisions warnings order (Go map order) and the Vertex caller-fetch download tests (DNS protection stays on) (round 91).
