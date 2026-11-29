@@ -18,6 +18,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Outbound transport/control frame discriminators.
@@ -407,6 +408,26 @@ type ToolApprovalResponseCommand struct {
 	ApprovalID string `json:"approvalId"`
 	Approved   bool   `json:"approved"`
 	Reason     string `json:"reason,omitempty"`
+	// ReasonSet marks an empty Reason as given: the frame carries
+	// `"reason":""` (TS `reason: input.reason`, which JSON.stringify keeps
+	// for ""). A non-empty Reason is always sent. DecodeInbound sets it for a
+	// present empty `reason`.
+	ReasonSet bool `json:"-"`
+}
+
+// MarshalJSON writes `reason` when it is non-empty or ReasonSet.
+func (c ToolApprovalResponseCommand) MarshalJSON() ([]byte, error) {
+	type wire struct {
+		ApprovalID string  `json:"approvalId"`
+		Approved   bool    `json:"approved"`
+		Reason     *string `json:"reason,omitempty"`
+	}
+	out := wire{ApprovalID: c.ApprovalID, Approved: c.Approved}
+	if c.Reason != "" || c.ReasonSet {
+		reason := c.Reason
+		out.Reason = &reason
+	}
+	return jsonstr.Marshal(out)
 }
 
 // UserMessageCommand injects a mid-turn user message. MessageID is required
@@ -537,6 +558,10 @@ func DecodeInbound(data []byte) (InboundCommand, error) {
 		if err := validateStartBase(start, fields); err != nil {
 			return nil, err
 		}
+	}
+	if approval, ok := cmd.(*ToolApprovalResponseCommand); ok {
+		_, present := fields["reason"]
+		approval.ReasonSet = present && approval.Reason == ""
 	}
 	return cmd, nil
 }

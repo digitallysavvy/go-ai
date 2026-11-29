@@ -256,7 +256,14 @@ type ToolApprovalSubmission struct {
 	ApprovalID string
 	Approved   bool
 	Reason     string
+	// ReasonSet marks an empty Reason as given (TS `reason: ''`), which the
+	// adapters forward as `"reason":""`. A non-empty Reason is always given.
+	ReasonSet bool
 }
+
+// HasReason reports whether the submission carries a reason, also an empty
+// one (TS `reason !== undefined`).
+func (s ToolApprovalSubmission) HasReason() bool { return s.Reason != "" || s.ReasonSet }
 
 // PromptControl is the bidirectional control surface returned by
 // DoPromptTurn / DoContinueTurn. Mirrors TS `HarnessV1PromptControl`.

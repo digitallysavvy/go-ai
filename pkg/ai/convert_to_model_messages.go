@@ -285,10 +285,12 @@ func convertUIAssistantBlock(ctx context.Context, message UIMessage, block []UIM
 
 			if p.Approval != nil {
 				msg.Content = append(msg.Content, types.ToolApprovalRequestContent{
-					ApprovalID:       p.Approval.ID,
-					ToolCallID:       p.ToolCallID,
-					IsAutomatic:      isTrue(p.Approval.IsAutomatic),
-					Reason:           p.Approval.RequestReason,
+					ApprovalID:  p.Approval.ID,
+					ToolCallID:  p.ToolCallID,
+					IsAutomatic: isTrue(p.Approval.IsAutomatic),
+					Reason:      p.Approval.RequestReason,
+					// TS `requestReason != null`: a given "" is kept.
+					ReasonSet:        p.Approval.hasRequestReason(),
 					InputSchemaInput: p.Approval.InputSchemaInput,
 					// TS forwards inputSchemaInput when the approval has
 					// the own property, a null included.

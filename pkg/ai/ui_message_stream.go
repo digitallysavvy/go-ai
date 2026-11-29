@@ -3909,7 +3909,8 @@ func convertProviderChunkToUIMessageChunks(chunk provider.StreamChunk, opts resu
 		if input := chunk.ToolApprovalRequest.InputSchemaInput; input != nil && !isDeepEqualJSONData(input, chunk.ToolApprovalRequest.ToolCall.Arguments) {
 			part["inputSchemaInput"] = input
 		}
-		if chunk.ToolApprovalRequest.Reason != "" {
+		// TS forwards `reason` when it is not undefined: a given "" is kept.
+		if chunk.ToolApprovalRequest.HasReason() {
 			part["reason"] = chunk.ToolApprovalRequest.Reason
 		}
 		out = append(out, part)

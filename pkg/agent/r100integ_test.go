@@ -62,3 +62,38 @@ func TestR100integLoopEndEventCarriesSourcesOfEveryStep(t *testing.T) {
 		t.Fatalf("end events %d, sources = %+v, want %+v", integ.ends, integ.sources, want)
 	}
 }
+
+// TS: a user-approval result with reason "" puts `reason: ''` on the approval
+// request (the legacy loop matches GenerateText, which sets ReasonSet).
+func TestR100integLoopApprovalRequestKeepsGivenEmptyReason(t *testing.T) {
+	newModel := func() *testutil.MockLanguageModel {
+		return &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return &types.GenerateResult{
+				ToolCalls:    []types.ToolCall{{ID: "a", ToolName: "ask", RawArguments: "{}", Arguments: map[string]interface{}{}}},
+				FinishReason: types.FinishReasonToolCalls,
+			}, nil
+		}}
+	}
+	empty := ""
+	tools := []types.Tool{{Name: "ask",
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) { return "ok", nil }}}
+	approval := types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult {
+		return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval, Reason: &empty}
+	})
+	res, err := NewToolLoopAgent(AgentConfig{Model: newModel(), Tools: tools, MaxSteps: 1, ToolApproval: approval}).GenerateAgent(context.Background(), AgentGenerateOptions{Prompt: "go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range res.Steps[0].Content {
+		if req, ok := p.(types.ToolApprovalRequestContent); ok {
+			found = true
+			if !req.HasReason() || req.Reason != "" {
+				t.Fatalf("request = %+v, want a given empty reason", req)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no approval request in %+v", res.Steps[0].Content)
+	}
+}

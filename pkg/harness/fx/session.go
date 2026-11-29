@@ -1709,7 +1709,8 @@ func (a *activeTurn) SubmitToolResult(ctx context.Context, sub harness.ToolResul
 func (a *activeTurn) SubmitToolApproval(ctx context.Context, approval harness.ToolApprovalSubmission) error {
 	s := a.s
 	ap := fxApproval{Approved: approval.Approved}
-	if approval.Reason != "" {
+	// TS stores `reason: approval.reason`: a given "" is kept.
+	if approval.HasReason() {
 		reason := approval.Reason
 		ap.Reason = &reason
 	}

@@ -32,6 +32,7 @@ type recordedApproval struct {
 	ApprovalID string
 	Approved   bool
 	Reason     string
+	ReasonSet  bool
 }
 
 type mockPromptControl struct {

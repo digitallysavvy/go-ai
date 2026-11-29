@@ -877,6 +877,25 @@ func (t ToolApprovalRequestContent) MarshalJSON() ([]byte, error) {
 	return jsonstr.Marshal(out)
 }
 
+// UnmarshalJSON decodes the part with the default field mapping and marks an
+// empty reason string as given (ReasonSet).
+func (t *ToolApprovalRequestContent) UnmarshalJSON(data []byte) error {
+	type plain ToolApprovalRequestContent
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var reason struct {
+		Reason *string `json:"reason"`
+	}
+	if err := json.Unmarshal(data, &reason); err != nil {
+		return err
+	}
+	*t = ToolApprovalRequestContent(decoded)
+	t.ReasonSet = reason.Reason != nil && *reason.Reason == ""
+	return nil
+}
+
 // ToolApprovalResponseContent indicates that approval was granted or denied.
 type ToolApprovalResponseContent struct {
 	ApprovalID string   `json:"approvalId"`

@@ -2994,7 +2994,7 @@ func (d *turnDriver) processApprovalContinuation(approval PendingToolApproval, c
 
 	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeToolApprovalResponse, ToolApprovalResponse: &types.ToolApprovalResponseContent{
 		ApprovalID: approval.ApprovalID, ToolCallID: approval.ToolCallID, ToolCall: call,
-		Approved: continuation.Approved, Reason: continuation.Reason,
+		Approved: continuation.Approved, Reason: continuation.Reason, ReasonSet: continuation.ReasonSet,
 		// TS: `approval.providerExecuted` when it is defined (true for a
 		// builtin approval, false for a custom one).
 		ProviderExecuted:    approval.ProviderExecuted != nil && *approval.ProviderExecuted,
@@ -3012,7 +3012,7 @@ func (d *turnDriver) processApprovalContinuation(approval PendingToolApproval, c
 		if !ok {
 			return turnOutcomeContinue, fmt.Errorf("Harness '%s' emitted a built-in tool approval request but does not support approval responses.", d.in.Harness.HarnessID()) //nolint:staticcheck // matches TS SDK's exact error text
 		}
-		if err := submitter.SubmitToolApproval(d.ctx, ToolApprovalSubmission{ApprovalID: approval.ApprovalID, Approved: continuation.Approved, Reason: continuation.Reason}); err != nil {
+		if err := submitter.SubmitToolApproval(d.ctx, ToolApprovalSubmission{ApprovalID: approval.ApprovalID, Approved: continuation.Approved, Reason: continuation.Reason, ReasonSet: continuation.Reason == "" && continuation.ReasonSet}); err != nil {
 			return turnOutcomeContinue, err
 		}
 		return turnOutcomeContinue, nil

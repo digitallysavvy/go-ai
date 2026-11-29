@@ -788,7 +788,7 @@ func (c *promptControl) SubmitToolResult(ctx context.Context, result harness.Too
 
 func (c *promptControl) SubmitToolApproval(ctx context.Context, approval harness.ToolApprovalSubmission) error {
 	return c.channel.Send(bridge.ToolApprovalResponseCommand{
-		ApprovalID: approval.ApprovalID, Approved: approval.Approved, Reason: approval.Reason,
+		ApprovalID: approval.ApprovalID, Approved: approval.Approved, Reason: approval.Reason, ReasonSet: approval.ReasonSet,
 	})
 }
 

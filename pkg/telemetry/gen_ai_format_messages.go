@@ -617,7 +617,9 @@ func toolApprovalRequestToSemConv(p types.ToolApprovalRequestContent) semConvPar
 		"approval_id":  p.ApprovalID,
 		"tool_call_id": firstNonEmptyStr(p.ToolCall.ID, p.ToolCallID),
 	}
-	if p.Reason != "" {
+	// TS `reason: part.reason` serializes away only when undefined: a given
+	// "" is kept.
+	if p.HasReason() {
 		part["reason"] = p.Reason
 	}
 	return part

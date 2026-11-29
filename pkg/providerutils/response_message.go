@@ -653,6 +653,7 @@ func responseToolApprovalRequestContent(part types.ToolApprovalRequestContent) t
 		ApprovalID:       part.ApprovalID,
 		ToolCallID:       toolCallID,
 		Reason:           part.Reason,
+		ReasonSet:        part.ReasonSet,
 		Signature:        part.Signature,
 		IsAutomatic:      part.IsAutomatic,
 		InputSchemaInput: inputSchemaInput,

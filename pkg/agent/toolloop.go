@@ -3407,6 +3407,7 @@ func agentToolResultsToContentParts(results []types.ToolResult, secret []byte) [
 			// toolApprovalRequestFromToolResult (pkg/ai/content_parts.go).
 			if result.ApprovalStatus == types.ToolApprovalStatusUserApproval && result.ApprovalReason != nil {
 				approvalRequest.Reason = *result.ApprovalReason
+				approvalRequest.ReasonSet = *result.ApprovalReason == ""
 			}
 			requests = append(requests, approvalRequest)
 			if result.ApprovalStatus == types.ToolApprovalStatusUserApproval {

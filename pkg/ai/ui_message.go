@@ -179,6 +179,16 @@ type ToolUIPartApproval struct {
 	// (TS `approval.reason ?? default` keeps ""). Unexported so the
 	// struct's exported shape is unchanged.
 	reasonSet bool
+	// requestReasonSet records a decoded `"requestReason"` string, an empty
+	// one included (TS `requestReason != null` forwards ""). Unexported so
+	// the struct's exported shape is unchanged.
+	requestReasonSet bool
+}
+
+// hasRequestReason reports whether the approval carries a request reason,
+// including a decoded empty string.
+func (a *ToolUIPartApproval) hasRequestReason() bool {
+	return a != nil && (a.RequestReason != "" || a.requestReasonSet)
 }
 
 // hasReason reports whether the approval carries a response reason,
@@ -844,7 +854,9 @@ func (a ToolUIPartApproval) MarshalJSON() ([]byte, error) {
 	if a.Descriptor != nil {
 		o.field("descriptor", a.Descriptor)
 	}
-	o.str("requestReason", a.RequestReason)
+	if a.hasRequestReason() {
+		o.field("requestReason", a.RequestReason)
+	}
 	if a.hasReason() {
 		o.field("reason", a.Reason)
 	}
@@ -863,7 +875,7 @@ func (a *ToolUIPartApproval) UnmarshalJSON(data []byte) error {
 		ID               string          `json:"id"`
 		Approved         *bool           `json:"approved"`
 		Descriptor       interface{}     `json:"descriptor"`
-		RequestReason    string          `json:"requestReason"`
+		RequestReason    *string         `json:"requestReason"`
 		Reason           *string         `json:"reason"`
 		IsAutomatic      *bool           `json:"isAutomatic"`
 		Signature        string          `json:"signature"`
@@ -873,12 +885,14 @@ func (a *ToolUIPartApproval) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*a = ToolUIPartApproval{
-		ID:            raw.ID,
-		Approved:      raw.Approved,
-		Descriptor:    raw.Descriptor,
-		RequestReason: raw.RequestReason,
-		IsAutomatic:   raw.IsAutomatic,
-		Signature:     raw.Signature,
+		ID:          raw.ID,
+		Approved:    raw.Approved,
+		Descriptor:  raw.Descriptor,
+		IsAutomatic: raw.IsAutomatic,
+		Signature:   raw.Signature,
+	}
+	if raw.RequestReason != nil {
+		a.RequestReason, a.requestReasonSet = *raw.RequestReason, true
 	}
 	if raw.Reason != nil {
 		a.Reason, a.reasonSet = *raw.Reason, true
