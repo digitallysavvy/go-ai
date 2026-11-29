@@ -278,7 +278,7 @@ func isUnsetValue(v reflect.Value) bool {
 // object, and maps and []interface{} cleaned recursively. An untyped nil stays
 // (explicit null).
 func cleanOptionValue(v interface{}) (interface{}, bool) {
-	c := optionCleaner{active: map[uintptr]bool{}}
+	c := optionCleaner{active: map[optionPathKey]bool{}}
 	return c.clean(v, 0)
 }
 
@@ -290,25 +290,35 @@ const maxOptionCleanDepth = 10000
 // on the current path, so a self-referencing value (which json.Marshal
 // rejects with an error) is left as it is instead of recursing forever.
 type optionCleaner struct {
-	active map[uintptr]bool
+	active map[optionPathKey]bool
+}
+
+// optionPathKey identifies a map or slice value on the current path. A
+// sub-slice shares its parent's first element address, so the address alone
+// would report a shorter slice inside its parent as a cycle; the length and
+// the type tell them apart (a real cycle repeats all three).
+type optionPathKey struct {
+	ptr uintptr
+	len int
+	typ reflect.Type
 }
 
 // enter marks the map or slice rv as on the current path. ok is false when it
 // already is (a cycle); leave undoes a successful enter.
-func (c *optionCleaner) enter(rv reflect.Value) (id uintptr, ok bool) {
+func (c *optionCleaner) enter(rv reflect.Value) (id optionPathKey, ok bool) {
 	if (rv.Kind() != reflect.Map && rv.Kind() != reflect.Slice) || rv.Len() == 0 {
-		return 0, true
+		return optionPathKey{}, true
 	}
-	id = rv.Pointer()
+	id = optionPathKey{ptr: rv.Pointer(), len: rv.Len(), typ: rv.Type()}
 	if c.active[id] {
-		return 0, false
+		return optionPathKey{}, false
 	}
 	c.active[id] = true
 	return id, true
 }
 
-func (c *optionCleaner) leave(id uintptr) {
-	if id != 0 {
+func (c *optionCleaner) leave(id optionPathKey) {
+	if id.ptr != 0 {
 		delete(c.active, id)
 	}
 }

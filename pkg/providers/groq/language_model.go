@@ -228,15 +228,20 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 			body["tool_choice"] = groqToolChoice
 		}
 	}
-	compatibleOptions, warnings := providerutils.ResolveOpenAICompatibleProviderOptions("groq", opts.ProviderOptions)
-	warnings = append(topKWarnings, warnings...)
+	// TS reads providerOptions.groq only (groqLanguageModelChatOptions, a
+	// z.object: camelCase keys, unknown keys stripped). The openai-compatible
+	// namespaces, snake_case / kebab-case spellings and textVerbosity are not
+	// Groq options. The schema check already ran in DoGenerate / DoStream;
+	// here the object is only read (typed structs through their JSON form).
+	groqOptions, _ := providerutils.ParseProviderOptions("groq", opts.ProviderOptions, providerutils.OptionSchema{})
+	warnings := topKWarnings
 	// Response format (TS groq-chat-language-model.ts): structuredOutputs and
 	// strictJsonSchema both default to true; a dropped schema is warned about.
 	// TS reports that warning before the reasoning warnings, so it is computed
 	// first.
 	responseFormat, formatWarnings := providerutils.ChatResponseFormat(opts.ResponseFormat, providerutils.ChatResponseFormatOptions{
-		StructuredOutputs:         providerutils.BoolOption(compatibleOptions, "structuredOutputs", true),
-		StrictJSONSchema:          providerutils.BoolOption(compatibleOptions, "strictJsonSchema", true),
+		StructuredOutputs:         providerutils.BoolOption(groqOptions, "structuredOutputs", true),
+		StrictJSONSchema:          providerutils.BoolOption(groqOptions, "strictJsonSchema", true),
 		WarnWhenSchemaUnsupported: true,
 	})
 	if jsonResponseTool == nil {
@@ -249,7 +254,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	// GPT-OSS models always reason, so none rounds to their lowest effort;
 	// other models do not reason, so none gets an "unsupported" warning.
 	// Levels round to the nearest supported effort (low, medium, high).
-	if _, hasExplicitReasoningEffort := providerutils.OpenAICompatibleStringOption(compatibleOptions, "reasoningEffort"); !hasExplicitReasoningEffort && providerutils.IsCustomReasoning(opts.Reasoning) {
+	if _, hasExplicitReasoningEffort := providerutils.OpenAICompatibleStringOption(groqOptions, "reasoningEffort"); !hasExplicitReasoningEffort && providerutils.IsCustomReasoning(opts.Reasoning) {
 		supportsNoneReasoning := m.modelID == "qwen/qwen3.6-27b"
 		alwaysReasons := strings.HasPrefix(m.modelID, "openai/gpt-oss")
 		if *opts.Reasoning == types.ReasoningNone && !supportsNoneReasoning && !alwaysReasons {
@@ -275,18 +280,23 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	if jsonResponseTool == nil && responseFormat != nil {
 		body["response_format"] = responseFormat
 	}
-	providerutils.ApplyOpenAICompatibleCommonRequestOptions(body, compatibleOptions)
+	if effort, ok := providerutils.OpenAICompatibleStringOption(groqOptions, "reasoningEffort"); ok {
+		body["reasoning_effort"] = effort
+	}
+	if user, ok := providerutils.OpenAICompatibleStringOption(groqOptions, "user"); ok {
+		body["user"] = user
+	}
 	// Groq performance service tier: on_demand/flex/auto/performance.
-	if serviceTier, ok := providerutils.OpenAICompatibleStringOption(compatibleOptions, "serviceTier", "service_tier", "service-tier"); ok {
+	if serviceTier, ok := providerutils.OpenAICompatibleStringOption(groqOptions, "serviceTier"); ok {
 		body["service_tier"] = serviceTier
 	}
-	if parallelToolCalls, ok := providerutils.OpenAICompatibleBoolOption(compatibleOptions, "parallelToolCalls", "parallel_tool_calls", "parallel-tool-calls"); ok {
+	if parallelToolCalls, ok := providerutils.OpenAICompatibleBoolOption(groqOptions, "parallelToolCalls"); ok {
 		body["parallel_tool_calls"] = parallelToolCalls
 	}
 	if jsonResponseTool != nil {
 		body["parallel_tool_calls"] = false
 	}
-	if reasoningFormat, ok := providerutils.OpenAICompatibleStringOption(compatibleOptions, "reasoningFormat", "reasoning_format", "reasoning-format"); ok {
+	if reasoningFormat, ok := providerutils.OpenAICompatibleStringOption(groqOptions, "reasoningFormat"); ok {
 		body["reasoning_format"] = reasoningFormat
 	}
 	// TS: warnings: [...warnings, ...toolWarnings].

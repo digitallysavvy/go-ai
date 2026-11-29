@@ -8,8 +8,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// TestR103integDeprecatedOptionSpellingsIgnored: the canonical reasoningEffort and textVerbosity
-// reach the wire; the v0.5 spellings reasoning-effort, text_verbosity, text-verbosity are not read and not warned
+// TestR103integDeprecatedOptionSpellingsIgnored: the canonical reasoningEffort
+// reaches the wire; the v0.5 spellings reasoning-effort, text_verbosity, text-verbosity are not read and not warned
 // about (TS openaiCompatibleLanguageModelChatOptions strips them).
 func TestR103integDeprecatedOptionSpellingsIgnored(t *testing.T) {
 	build := func(po map[string]interface{}) (map[string]interface{}, []types.Warning) {
@@ -17,12 +17,9 @@ func TestR103integDeprecatedOptionSpellingsIgnored(t *testing.T) {
 		opts := &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, ProviderOptions: po}
 		return NewLanguageModel(New(Config{APIKey: "k"}), "llama-3.3-70b-versatile").buildRequestBodyWithWarnings(opts, false)
 	}
-	body, _ := build(map[string]interface{}{"groq": map[string]interface{}{"reasoningEffort": "high", "textVerbosity": "low"}})
+	body, _ := build(map[string]interface{}{"groq": map[string]interface{}{"reasoningEffort": "high"}})
 	if body["reasoning_effort"] != "high" {
 		t.Fatalf("reasoningEffort: reasoning_effort = %v", body["reasoning_effort"])
-	}
-	if body["verbosity"] != "low" {
-		t.Fatalf("textVerbosity: verbosity = %v", body["verbosity"])
 	}
 	body, warnings := build(map[string]interface{}{"groq": map[string]interface{}{"reasoning-effort": "high", "text_verbosity": "low", "text-verbosity": "low"}})
 	if v, ok := body["reasoning_effort"]; ok {
