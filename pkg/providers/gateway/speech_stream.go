@@ -143,7 +143,7 @@ func (m *SpeechModel) DoStreamSpeech(ctx context.Context, opts *provider.SpeechS
 		start.OutputFormat = format
 	}
 	if opts.ProviderOptions != nil {
-		start.ProviderOptions = opts.ProviderOptions
+		start.ProviderOptions = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 	if opts.IncludeRawChunks {
 		raw := true

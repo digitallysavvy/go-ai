@@ -97,7 +97,7 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions) (m
 	}
 
 	if opts.ProviderOptions != nil {
-		body["providerOptions"] = opts.ProviderOptions
+		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
 	// Handle image file for image-to-video generation
@@ -552,6 +552,7 @@ func (m *VideoModel) encodeVideoFile(file *provider.VideoModelV3File) (interface
 // spread, which preserves providerOptions (and any other keys) on the
 // original file object instead of dropping them.
 func addVideoFileProviderOptions(result map[string]interface{}, providerOptions map[string]interface{}) {
+	providerOptions = gatewayWireProviderOptions(providerOptions)
 	if providerOptions != nil {
 		result["providerOptions"] = providerOptions
 	}

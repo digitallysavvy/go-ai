@@ -107,7 +107,7 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 		"mediaType": opts.MimeType,
 	}
 	if opts.ProviderOptions != nil {
-		body["providerOptions"] = opts.ProviderOptions
+		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())

@@ -892,7 +892,7 @@ func (m *LanguageModel) providerOptions(opts *provider.GenerateOptions) map[stri
 	// with the config options like TS values. The options are forwarded as
 	// given (TS getArgs): a gateway.serviceTier does not remove another
 	// provider's tier option; the Gateway applies the override server-side.
-	callerOptions := providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	callerOptions := providerutils.NormalizeOptionsJSON(gatewayWireProviderOptions(opts.ProviderOptions))
 	configGatewayOptions := m.provider.configGatewayProviderOptions()
 	if callerOptions == nil && configGatewayOptions == nil {
 		return nil
@@ -1226,6 +1226,7 @@ func gatewayToolResultContentBlockMap(block types.ToolResultContentBlock) (map[s
 }
 
 func addProviderOptions(result map[string]interface{}, options map[string]interface{}) {
+	options = gatewayWireProviderOptions(options)
 	if len(options) > 0 {
 		result["providerOptions"] = options
 	}
@@ -1302,8 +1303,8 @@ func (m *LanguageModel) buildPromptV4(opts *provider.GenerateOptions) ([]map[str
 	}
 	for _, msg := range opts.Prompt.Messages {
 		message := map[string]interface{}{"role": string(msg.Role)}
-		if len(msg.ProviderOptions) > 0 {
-			message["providerOptions"] = msg.ProviderOptions
+		if msgOptions := gatewayWireProviderOptions(msg.ProviderOptions); len(msgOptions) > 0 {
+			message["providerOptions"] = msgOptions
 		}
 		if msg.Role == types.RoleSystem {
 			var text strings.Builder
