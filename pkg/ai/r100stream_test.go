@@ -87,8 +87,8 @@ func TestR100streamInterruptReaderGoroutineEnds(t *testing.T) {
 				}
 				calls := &port2streamCalls{}
 				model := port2streamModel(calls, func(n int, ctx context.Context) (provider.TextStream, error) {
-					switch {
-					case n == hangAt:
+					switch n {
+					case hangAt:
 						stream := &r100streamBlockedStream{ctx: ctx, viaClose: viaClose, closed: make(chan struct{}), entered: &entered, returned: &returned}
 						// Interrupt once the reader is blocked in the second Next.
 						go func() {
@@ -98,7 +98,7 @@ func TestR100streamInterruptReaderGoroutineEnds(t *testing.T) {
 							handleCh <- steering.Steer(port2streamSteerText, WithSteerInterrupt())
 						}()
 						return stream, nil
-					case n == 1:
+					case 1:
 						return testutil.NewMockTextStream(port2streamWeatherCall()), nil
 					}
 					return testutil.NewMockTextStream(port2streamTextChunks("done")), nil

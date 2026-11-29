@@ -100,9 +100,12 @@ func TestR57StreamTextNextStepPreparationErrorIsAnErrorPart(t *testing.T) {
 			{Role: types.RoleAssistant, Content: []types.ContentPart{types.ToolCallContent{ToolCallID: "9", ToolName: "t"}}},
 		}},
 		// r57 integrator: the other next-step preparation sites.
-		"instructions":      {InstructionMessages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "x"}}}}},
-		"maxOutputTokens":   {MaxOutputTokens: &zero},
-		"prompt conversion": {Messages: []types.Message{{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "s"}}}}},
+		"instructions":    {InstructionMessages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "x"}}}}},
+		"maxOutputTokens": {MaxOutputTokens: &zero},
+		// The prompt conversion site is the "missing tool result" case. A
+		// system message in the PrepareStep messages is not a conversion error:
+		// TS convertToLanguageModelPrompt accepts it, and so do the steps after
+		// it (r100stream_test.go).
 	}
 	for name, step1 := range cases {
 		t.Run(name, func(t *testing.T) { r57NextStepPreparationError(t, step1) })
