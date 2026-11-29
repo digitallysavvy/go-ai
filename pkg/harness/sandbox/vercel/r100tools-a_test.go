@@ -2,11 +2,16 @@ package vercel
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	httpinternal "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -134,5 +139,94 @@ func TestR100toolsaBoundedRunCancelsLogReadsWhenWaitFails(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.kills != 0 {
 		t.Fatalf("kills = %d, want 0", f.kills)
+	}
+}
+
+// r100toolsaCancelAfterBody wraps the transport underneath the API client: when
+// the body of the detached-command POST is closed (the response is fully
+// consumed and Spawn is about to register its kill hook) the caller's context
+// is cancelled. That is TS's "runCommand resolved although the signal aborted
+// during startup" state.
+type r100toolsaCancelAfterBody struct {
+	base   http.RoundTripper
+	cancel context.CancelCauseFunc
+	reason error
+}
+
+type r100toolsaCancelOnClose struct {
+	io.ReadCloser
+	fire func()
+}
+
+func (b r100toolsaCancelOnClose) Close() error {
+	err := b.ReadCloser.Close()
+	b.fire()
+	return err
+}
+
+func (r r100toolsaCancelAfterBody) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.base.RoundTrip(req)
+	if err == nil && req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/cmd") {
+		resp.Body = r100toolsaCancelOnClose{resp.Body, func() { r.cancel(r.reason) }}
+	}
+	return resp, err
+}
+
+// TS "kills capped commands aborted during startup and preserves the reason".
+func TestR100toolsaBoundedRunKillsCommandAbortedDuringStartup(t *testing.T) {
+	f := newFakeServer()
+	defer f.Close()
+	f.CommandFn = func(_, _ string, _ []string, _ string, _ map[string]string) CommandScript {
+		return CommandScript{Stdout: "x"}
+	}
+	sbx := newTestSandbox(t, f, "sbx_bounded_startup_abort")
+	reason := errors.New("cancelled during startup")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+
+	orig := httpinternal.DefaultHTTPClient.Transport
+	httpinternal.DefaultHTTPClient.Transport = r100toolsaCancelAfterBody{base: http.DefaultTransport, cancel: cancel, reason: reason}
+	client := NewAPIClient(f.URL(), Credentials{Token: "tok", TeamID: "team", ProjectID: "proj"})
+	httpinternal.DefaultHTTPClient.Transport = orig
+	sbx.client = client
+
+	_, err := NewSession(sbx).Run(ctx, providerutils.SandboxProcessOptions{Command: "command", MaxOutputLength: 4})
+	if !errors.Is(err, reason) {
+		t.Fatalf("err = %v, want the abort reason", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.mu.Lock()
+		kills := f.kills
+		f.mu.Unlock()
+		if kills == 1 {
+			break
+		}
+		if kills > 1 || time.Now().After(deadline) {
+			t.Fatalf("kills = %d, want exactly 1", kills)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TS "preserves Unicode code units and empty output with a cap" with the lone
+// surrogate: the log line carries "a😀b\ud800" (5 UTF-16 units, cap 2). A Go
+// string cannot hold the lone surrogate \ud800 (it decodes to U+FFFD) nor the
+// half "\ud83d" TS keeps as the 2-unit prefix, so the capped text is "a" (the
+// cut pair is dropped whole) with the full length 5.
+func TestR100toolsaCapKeepsUTF16LengthWithLoneSurrogate(t *testing.T) {
+	var line struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(`{"stream":"stdout","data":"a😀b\ud800"}`), &line); err != nil {
+		t.Fatal(err)
+	}
+	capture, err := providerutils.NewTextOutputCapture(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture.Append(line.Data)
+	if capture.Text() != "a" || capture.Length() != 5 {
+		t.Fatalf("text=%q length=%d, want %q and 5", capture.Text(), capture.Length(), "a")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/bridgeauthkeys"
 )
@@ -402,5 +404,68 @@ func TestR100toolsaAbortSendsAbortAndContinueWaitsForAbortedDrain(t *testing.T) 
 	defer mu.Unlock()
 	if len(continuedEvents) != 0 {
 		t.Fatalf("continued events = %+v, want none", continuedEvents)
+	}
+}
+
+type r100toolsaConn struct {
+	mu     sync.Mutex
+	sent   [][]byte
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *r100toolsaConn) Receive() ([]byte, error) {
+	<-c.closed
+	return nil, io.EOF
+}
+
+func (c *r100toolsaConn) Send(data []byte) error {
+	c.mu.Lock()
+	c.sent = append(c.sent, append([]byte(nil), data...))
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *r100toolsaConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return nil
+}
+
+// TS "continues a turn paused for host input ...": the last frame sent to the
+// bridge is exactly {type, approvalId, approved} for an approval and exactly
+// {type, toolCallId, output} for a tool result. bridgetest records only frame
+// types, so the bytes are read from the channel's connection.
+func TestR100toolsaPausedTurnAnswerFrameBodies(t *testing.T) {
+	conn := &r100toolsaConn{closed: make(chan struct{})}
+	ch := bridge.NewChannel(bridge.ChannelOptions{Connect: func(context.Context) (bridge.Conn, error) { return conn, nil }})
+	if err := ch.Open(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(ch.Close)
+	c := &promptControl{channel: ch, done: make(chan struct{})}
+	if err := c.SubmitToolApproval(context.Background(), harness.ToolApprovalSubmission{ApprovalID: "per-1", Approved: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SubmitToolResult(context.Background(), harness.ToolResultSubmission{ToolCallID: "call-1", Output: map[string]any{"found": true}}); err != nil {
+		t.Fatal(err)
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	var got []map[string]any
+	for _, raw := range conn.sent {
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m["type"] == "tool-approval-response" || m["type"] == "tool-result" {
+			got = append(got, m)
+		}
+	}
+	want := []map[string]any{
+		{"type": "tool-approval-response", "approvalId": "per-1", "approved": true},
+		{"type": "tool-result", "toolCallId": "call-1", "output": map[string]any{"found": true}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("frames = %v, want %v", got, want)
 	}
 }
