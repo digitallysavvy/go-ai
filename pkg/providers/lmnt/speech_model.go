@@ -39,13 +39,13 @@ func (m *SpeechModel) ModelID() string {
 
 // SpeechModelOptions contains LMNT-specific speech provider options.
 type SpeechModelOptions struct {
-	Conversational *bool
-	Length         *float64
-	Seed           *int
-	Speed          *float64
-	Temperature    *float64
-	TopP           *float64
-	SampleRate     *int
+	Conversational *bool    `json:"conversational,omitempty"`
+	Length         *float64 `json:"length,omitempty"`
+	Seed           *int     `json:"seed,omitempty"`
+	Speed          *float64 `json:"speed,omitempty"`
+	Temperature    *float64 `json:"temperature,omitempty"`
+	TopP           *float64 `json:"topP,omitempty"`
+	SampleRate     *int     `json:"sampleRate,omitempty"`
 }
 
 // DoGenerate synthesizes speech from text
@@ -199,7 +199,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) (SpeechMo
 		return SpeechModelOptions{}, false
 	}
 	raw, ok := providerOptions["lmnt"]
-	if !ok {
+	if !ok || raw == nil {
 		return SpeechModelOptions{}, false
 	}
 	switch value := raw.(type) {
@@ -207,13 +207,20 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) (SpeechMo
 		return value, true
 	case *SpeechModelOptions:
 		if value == nil {
-			return SpeechModelOptions{}, true
+			// A typed nil pointer is absent, like null (TS parseProviderOptions
+			// returns undefined and no option or default is applied).
+			return SpeechModelOptions{}, false
 		}
 		return *value, true
 	default:
 		// Maps, typed maps and other literals read through their JSON form,
-		// so every integer and float kind parses (typed-option ruling).
-		m, _ := providerutils.NormalizeOptionsJSON(map[string]interface{}{"lmnt": value})["lmnt"].(map[string]interface{})
+		// so every integer and float kind parses (typed-option ruling). A nil
+		// map or slice (JSON null) is absent, not an empty options object.
+		normalized, present := providerutils.NormalizeOptionsJSON(map[string]interface{}{"lmnt": value})["lmnt"]
+		if !present || normalized == nil {
+			return SpeechModelOptions{}, false
+		}
+		m, _ := normalized.(map[string]interface{})
 		return parseSpeechModelOptionsMap(m), true
 	}
 }
