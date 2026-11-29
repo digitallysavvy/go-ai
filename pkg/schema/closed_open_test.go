@@ -58,7 +58,7 @@ type coRec struct {
 
 type coDoc struct {
 	coBase
-	Name  string             `json:"name"`
+	Name  string             `json:"fullName"`
 	Inner coInner            `json:"inner"`
 	Ptr   *coInner           `json:"ptr"`
 	Items []coInner          `json:"items"`
@@ -69,10 +69,11 @@ type coDoc struct {
 	When  time.Time          `json:"when"`
 }
 
-// coReply is what the model sends: every undeclared key sits next to a declared
-// one. "NAME" comes after "name": encoding/json matches keys ignoring case and
-// the last one wins, so an unstripped "NAME" overwrites the declared value.
-const coReply = `{"extra":1,"id":7,"name":"right",
+// coReply is what the model sends. "fullname" differs from the declared
+// "fullName" only in case and sorts after it (a decoded map is re-marshaled with
+// sorted keys): encoding/json matches keys ignoring case and the last one wins,
+// so an unstripped "fullname" overwrites the declared value in a typed result.
+const coReply = `{"extra":1,"id":7,"fullName":"right",
  "inner":{"v":1,"extra":2},
  "ptr":{"v":2,"extra":3},
  "items":[{"v":3,"extra":4},{"v":4}],
@@ -81,11 +82,11 @@ const coReply = `{"extra":1,"id":7,"name":"right",
  "free":{"k":[1,{"x":2}]},
  "rec":{"name":"r","kids":[{"name":"k1","kids":[{"name":"k2","kids":[],"deep":1}],"mid":2}],"top":3},
  "when":"2026-10-27T01:02:03Z",
- "NAME":"wrong"}`
+ "fullname":"wrong"}`
 
 // coWant is coReply as zod's parse returns it: undeclared keys gone, open
 // members (loose, free) untouched.
-const coWant = `{"id":7,"name":"right",
+const coWant = `{"id":7,"fullName":"right",
  "inner":{"v":1},
  "ptr":{"v":2},
  "items":[{"v":3},{"v":4}],
@@ -454,7 +455,7 @@ func TestSchemaClosedOpenValidate(t *testing.T) {
 		value interface{}
 		ok    bool
 	}{
-		{"missing root name", "name", coDelete{}, false},
+		{"missing root fullName", "fullName", coDelete{}, false},
 		{"missing id (promoted from the embedded struct)", "id", coDelete{}, false},
 		{"missing nested v", "inner.v", coDelete{}, false},
 		{"wrong type nested v", "inner.v", "x", false},
@@ -470,7 +471,7 @@ func TestSchemaClosedOpenValidate(t *testing.T) {
 		{"null loose map is not an object", "loose", nil, false},
 		{"any accepts anything", "free", "text", true},
 		{"extra key in a recursive definition", "rec.kids.0.kids.0.zzz", float64(1), true},
-		{"case variant of a declared key", "Name", "x", true},
+		{"case variant of a declared key", "fullname", "x", true},
 	} {
 		doc := coDecode(t, coReply)
 		coSet(t, doc, c.path, c.value)
