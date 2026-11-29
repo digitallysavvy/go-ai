@@ -527,9 +527,13 @@ func sharedFileCredentials(path, profile string) (awsCredentials, error) {
 	}, nil
 }
 
+// imdsBaseURL is the EC2 instance metadata endpoint (a variable so tests can
+// point it at a local server).
+var imdsBaseURL = "http://169.254.169.254"
+
 func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 	client := &stdhttp.Client{Timeout: 2 * time.Second}
-	tokenReq, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodPut, "http://169.254.169.254/latest/api/token", nil)
+	tokenReq, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodPut, imdsBaseURL+"/latest/api/token", nil)
 	if err != nil {
 		return awsCredentials{}, err
 	}
@@ -543,11 +547,11 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		return awsCredentials{}, err
 	}
 	if tokenResp.StatusCode < 200 || tokenResp.StatusCode >= 300 {
-		return awsCredentials{}, fmt.Errorf("IMDS token request failed with status %d", tokenResp.StatusCode)
+		return awsCredentials{}, imdsStatusError("token", tokenResp, tokenBytes)
 	}
 	token := string(tokenBytes)
 
-	roleReq, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodGet, "http://169.254.169.254/latest/meta-data/iam/security-credentials/", nil)
+	roleReq, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodGet, imdsBaseURL+"/latest/meta-data/iam/security-credentials/", nil)
 	if err != nil {
 		return awsCredentials{}, err
 	}
@@ -561,14 +565,14 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		return awsCredentials{}, err
 	}
 	if roleResp.StatusCode < 200 || roleResp.StatusCode >= 300 {
-		return awsCredentials{}, fmt.Errorf("IMDS role request failed with status %d", roleResp.StatusCode)
+		return awsCredentials{}, imdsStatusError("role", roleResp, roleBytes)
 	}
 	roleName := strings.TrimSpace(string(roleBytes))
 	if roleName == "" {
 		return awsCredentials{}, fmt.Errorf("IMDS returned empty role name")
 	}
 
-	credReq, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodGet, "http://169.254.169.254/latest/meta-data/iam/security-credentials/"+roleName, nil)
+	credReq, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodGet, imdsBaseURL+"/latest/meta-data/iam/security-credentials/"+roleName, nil)
 	if err != nil {
 		return awsCredentials{}, err
 	}
@@ -582,7 +586,7 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		return awsCredentials{}, err
 	}
 	if credResp.StatusCode < 200 || credResp.StatusCode >= 300 {
-		return awsCredentials{}, fmt.Errorf("IMDS credential request failed with status %d", credResp.StatusCode)
+		return awsCredentials{}, imdsStatusError("credential", credResp, credBytes)
 	}
 
 	var payload struct {
@@ -601,6 +605,16 @@ func instanceRoleCredentials(ctx context.Context) (awsCredentials, error) {
 		SessionToken:    payload.Token,
 		Expiration:      exp,
 	}, nil
+}
+
+// imdsStatusError is the typed failure of a non-2xx IMDS response: a
+// *ProviderError carrying the status code, response headers and body, so
+// errors.As reaches them like any other provider HTTP failure. TS has no
+// IMDS credential lookup, so the default APICallError retry rule applies.
+func imdsStatusError(what string, resp *stdhttp.Response, body []byte) error {
+	return providererrors.NewProviderError("bedrock", 0, "",
+		fmt.Sprintf("IMDS %s request failed with status %d", what, resp.StatusCode),
+		internalhttp.StatusErrorFromRaw(resp, body))
 }
 
 func readAndClose(resp *stdhttp.Response) ([]byte, error) {

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gemini"
 )
 
@@ -212,7 +214,14 @@ func (m *GoogleRealtimeModel) DoCreateClientSecret(ctx context.Context, opts pro
 		return provider.ClientSecretResult{}, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return provider.ClientSecretResult{}, fmt.Errorf("Google realtime auth token request failed: %d %s", resp.StatusCode, string(respBody)) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
+		// TS throws a plain Error here (never an APICallError), so it is not
+		// retried; the status, headers and body stay reachable with errors.As.
+		notRetryable := false
+		perr := providererrors.NewProviderError("google", 0, "",
+			fmt.Sprintf("Google realtime auth token request failed: %d %s", resp.StatusCode, string(respBody)),
+			internalhttp.StatusErrorFromRaw(resp, respBody))
+		perr.Retryable = &notRetryable
+		return provider.ClientSecretResult{}, perr
 	}
 	var data struct {
 		Name       string `json:"name"`

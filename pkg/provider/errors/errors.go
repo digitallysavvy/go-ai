@@ -149,6 +149,12 @@ func (e *ProviderError) ResponseHeader(name string) string {
 // condition. Unknown/no-status errors preserve the SDK's historical generic
 // retry behavior, while HTTP responses follow the TypeScript SDK default:
 // rate limits and transient server errors are retryable.
+//
+// Note: status 0 is retryable here (v0.5.2 behavior), but the SDK's own
+// retry loop (pkg/ai) does not retry a status-0 ProviderError unless its
+// Retryable override or its cause says so, like a TS APICallError without a
+// statusCode. Do not use this method to predict the SDK's retries for
+// status 0.
 func (e *ProviderError) IsRetryable() bool {
 	if e == nil {
 		return false
@@ -861,7 +867,13 @@ func NewStreamError(message string, cause error) *StreamError {
 	}
 }
 
-// RateLimitError represents a rate limit error from a provider
+// RateLimitError represents a rate limit error from a provider.
+//
+// Deprecated: the SDK never constructs a RateLimitError, and TS has no such
+// class (it retries on APICallError.isRetryable and reads the retry-after
+// response headers). A provider's 429 is a *ProviderError: test it with
+// errors.As and StatusCode == 429, or IsRateLimitError, and read the wait
+// with ProviderError.ResponseHeader("retry-after").
 type RateLimitError struct {
 	// Provider name
 	Provider string
@@ -890,13 +902,32 @@ func (e *RateLimitError) Unwrap() error {
 	return e.Cause
 }
 
-// IsRateLimitError checks if an error is a RateLimitError
+// IsRateLimitError reports whether err is a rate limit failure: a
+// *RateLimitError, or an HTTP 429 response such as a *ProviderError with
+// StatusCode 429 (what every provider returns for a rate limit) or any error
+// in the chain that exposes a 429 through HTTPStatusDetails. Read the
+// suggested wait with ProviderError.ResponseHeader("retry-after").
 func IsRateLimitError(err error) bool {
 	var rateLimitErr *RateLimitError
-	return errors.As(err, &rateLimitErr)
+	if errors.As(err, &rateLimitErr) {
+		return true
+	}
+	var providerErr *ProviderError
+	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests {
+		return true
+	}
+	var details HTTPStatusDetails
+	if errors.As(err, &details) {
+		code, _, _ := details.HTTPStatusDetails()
+		return code == http.StatusTooManyRequests
+	}
+	return false
 }
 
-// NewRateLimitError creates a new rate limit error
+// NewRateLimitError creates a new rate limit error.
+//
+// Deprecated: see RateLimitError. Return a *ProviderError with StatusCode 429
+// (NewProviderError) so errors.As reaches the status, headers and body.
 func NewRateLimitError(provider, message string, retryAfter *int, cause error) *RateLimitError {
 	return &RateLimitError{
 		Provider:          provider,
