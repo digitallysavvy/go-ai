@@ -46,8 +46,11 @@ type OptionalOPAPolicyOptions struct {
 // first element's address and its length), as TS identifies it by the array.
 // A caller that passes one slice for several responses makes the tool calls of
 // the earlier ones count as earlier calls of the later ones, which can only
-// make a decision more restrictive. An empty messages slice has no identity
-// and is evaluated once.
+// make a decision more restrictive. An empty slice with capacity (for example
+// make([]types.Message, 0, n)) has an identity too. A slice without capacity
+// (nil or []types.Message{}) has none: all of them share one address, so there
+// is no way to tell the responses apart, and a call with such messages is
+// evaluated once, without the earlier-call pass.
 func OPAPolicy(client PolicyClient, opts OPAPolicyOptions) types.GenericToolApprovalFunc {
 	return NewOPAPolicy(client, opts).Func()
 }
@@ -297,12 +300,15 @@ type opaEntry struct {
 // enter registers the call for its response and returns the calls evaluated
 // before it, the channel to wait on (the previous evaluation of the response)
 // and the channel to close when this evaluation is done. An empty messages
-// slice has no identity: nothing is remembered.
+// slice without capacity has no identity: nothing is remembered.
 func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEntry, <-chan struct{}, chan struct{}) {
-	if len(messages) == 0 {
+	// A slice with a backing array has an identity, also an empty one
+	// (messages[:1] addresses its first element); only a slice without
+	// capacity has none (every zero-size allocation shares one address).
+	if cap(messages) == 0 {
 		return nil, nil, nil
 	}
-	key := opaResponseKey{first: weak.Make(&messages[0]), n: len(messages)}
+	key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for k := range s.responses {
