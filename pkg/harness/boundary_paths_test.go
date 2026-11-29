@@ -248,13 +248,28 @@ func bhParseFiles(t *testing.T, dir string) map[string]*ast.File {
 // whole-part result, and no output still contains the directory followed by a
 // path boundary.
 //
-// Other harness boundaries, why they are not tabled here: tool filtering
-// (ResolveToolFiltering) and permission resolution (ResolvePermissionMode,
-// ResolveCustomToolApproval) each have one implementation that every caller
-// reaches through the same function; error formatting (FormatBridgeError,
-// GetHarnessErrorMessage, ErrorValueMessage) is one code path per value kind,
-// covered by the W4 kind matrices; bridge authentication keys and the file
-// reporter are per-adapter and belong to the provider-adapter slices.
+// Other harness boundaries and where they are tabled (a boundary with one
+// enforcing path gets its reason here):
+//   - workspace containment of the remote file tools (six tools): fx/boundary_paths_test.go
+//     (package fx: fx imports this package, so an in-package test cannot reach it);
+//   - home-relative skills and instructions paths (two entries): harnessutil/boundary_paths_test.go;
+//   - bridge authentication: every connection goes through bridge.dial (Dial,
+//     OpenBridgeWebSocket and NewBridgeConnectFunc all end there), so the
+//     enforcement has one implementation; what can differ per adapter is
+//     whether the adapter hands the key to it: TestBoundaryPathsBridgeAuthSites;
+//   - inbound bridge frames: one decoder (bridge.DecodeOutbound, which runs the
+//     secure-JSON check first); the claudecode and acp decoders call it
+//     before their own checks;
+//   - tool filtering (ResolveToolFiltering) and permission resolution
+//     (ResolvePermissionMode, ResolveCustomToolApproval): one implementation
+//     that every caller reaches through the same function;
+//   - bridge sandbox settings (ValidateBridgeSandboxSettings): configuration
+//     validation, called once by each of the five bridge adapters;
+//   - credential masking (MaskSandboxCredentials) and RedactSecrets (libfx
+//     authorizer, in an internal package): one implementation each, applied
+//     to headers and body in one function;
+//   - error formatting (FormatBridgeError, GetHarnessErrorMessage,
+//     ErrorValueMessage): one path per value kind, covered by the W4 kind matrices.
 
 func bhStreamStrip(t *testing.T, workDir string, chunks []string) string {
 	t.Helper()
@@ -557,5 +572,86 @@ func TestBoundaryPathsWorkDirTurns(t *testing.T) {
 				t.Errorf("boundary harness-workdir-strip, path %q: the consumer view still contains the session work directory %q:\n%s", p.name, bhTurnWorkDir, view)
 			}
 		})
+	}
+}
+
+// bhBridgeAdapters: the adapters that run a bridge, and how many connect sites
+// (fresh start, resume) each has. A new connect site or a new adapter fails the
+// test and names the line to change.
+var bhBridgeAdapters = map[string]int{"claudecode": 2, "codex": 2, "opencode": 2, "deepagents": 2, "acp": 2}
+
+// TestBoundaryPathsBridgeAuthSites: every site that connects to a bridge hands
+// the session's private key to bridge.NewBridgeConnectFunc (a site that omits
+// it connects without answering the bridge's challenge), and every adapter
+// hands the public key to the launcher.
+func TestBoundaryPathsBridgeAuthSites(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		dir := e.Name()
+		if !e.IsDir() || dir == "bridge" || dir == "testdata" || dir == "internal" || dir == "bridges" {
+			continue
+		}
+		fset := token.NewFileSet()
+		pkgs := map[string]*ast.File{}
+		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			parsed, err := parser.ParseFile(fset, f, nil, 0)
+			if err != nil {
+				t.Fatalf("parse %s: %v", f, err)
+			}
+			pkgs[f] = parsed
+		}
+		sites, withKey, publicKey := 0, 0, 0
+		for f, file := range pkgs {
+			ast.Inspect(file, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.CallExpr:
+					sel, ok := x.Fun.(*ast.SelectorExpr)
+					if !ok || sel.Sel.Name != "NewBridgeConnectFunc" {
+						return true
+					}
+					sites++
+					found := false
+					for _, arg := range x.Args {
+						if lit, ok := arg.(*ast.CompositeLit); ok {
+							for _, el := range lit.Elts {
+								if kv, ok := el.(*ast.KeyValueExpr); ok {
+									if id, ok := kv.Key.(*ast.Ident); ok && id.Name == "AuthPrivateKey" {
+										found = true
+									}
+								}
+							}
+						}
+					}
+					if found {
+						withKey++
+					} else {
+						t.Errorf("%s:%d: NewBridgeConnectFunc without AuthPrivateKey: this connection never answers the bridge's challenge", f, fset.Position(x.Pos()).Line)
+					}
+				case *ast.KeyValueExpr:
+					if id, ok := x.Key.(*ast.Ident); ok && id.Name == "AuthPublicKey" {
+						publicKey++
+					}
+				}
+				return true
+			})
+		}
+		want, listed := bhBridgeAdapters[dir]
+		switch {
+		case !listed && sites > 0:
+			t.Errorf("pkg/harness/%s has %d bridge connect sites but is not in bhBridgeAdapters: add  %q: %d,", dir, sites, dir, sites)
+		case listed && sites != want:
+			t.Errorf("pkg/harness/%s has %d bridge connect sites, bhBridgeAdapters says %d: update the count after checking the new site passes AuthPrivateKey", dir, sites, want)
+		}
+		if listed && publicKey == 0 {
+			t.Errorf("pkg/harness/%s never passes AuthPublicKey to the launcher: the bridge would start without a key to verify", dir)
+		}
+		_ = withKey
 	}
 }
