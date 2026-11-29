@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -9,7 +10,7 @@ import (
 )
 
 // TS generate-text.ts: `...(toolApprovalStatus.reason != null ? { reason } : {})`
-// keeps `reason: ''` on a user-approval request.
+// keeps `reason: ”` on a user-approval request.
 func TestR100gen4ApprovalRequestKeepsEmptyReason(t *testing.T) {
 	empty, full := "", "why"
 	for _, tc := range []struct {
@@ -39,5 +40,32 @@ func TestR100gen4ApprovalRequestKeepsEmptyReason(t *testing.T) {
 		if tc.json != "" && !strings.Contains(string(b), tc.json) {
 			t.Fatalf("%s: want %s in %s", tc.name, tc.json, b)
 		}
+	}
+}
+
+// decide.ts destructures `providerOptions = {}`: the model gets an empty
+// object when the caller passed none.
+func TestR100gen4DecideDefaultsProviderOptionsToEmptyObject(t *testing.T) {
+	model := stateTestModel()
+	if _, err := ExperimentalDecide(context.Background(), DecideOptions{
+		Model: model, Questions: stateTestQuestions(), State: "x",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(model.calls) != 1 || model.calls[0].ProviderOptions == nil || len(model.calls[0].ProviderOptions) != 0 {
+		t.Fatalf("provider options = %#v, want an empty map", model.calls[0].ProviderOptions)
+	}
+}
+
+// WorkflowAgent stream-mode total: addLanguageModelUsage over the steps, with
+// token details kept and unreported counts nil.
+func TestR100gen4StreamModeUsageAddsStepUsageWithoutInventingCounts(t *testing.T) {
+	in := int64(3)
+	got := streamModeUsage([]types.StepResult{{Usage: types.Usage{InputTokens: &in}}, {Usage: types.Usage{InputTokens: &in}}})
+	if got.InputTokens == nil || *got.InputTokens != 6 {
+		t.Fatalf("input = %v", got.InputTokens)
+	}
+	if got.OutputTokens != nil || got.TotalTokens != nil {
+		t.Fatalf("unreported counts must stay nil: out=%v total=%v", got.OutputTokens, got.TotalTokens)
 	}
 }
