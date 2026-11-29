@@ -229,9 +229,9 @@ func optExceptions(t *testing.T) map[string]map[string]string {
 			t.Fatalf("options_exceptions.tsv:%d: want item<TAB>aspect<TAB>reason (reason not empty), got %q", i+1, line)
 		}
 		switch f[1] {
-		case "struct", "noeffect", "case":
+		case "struct", "noeffect", "case", "literal":
 		default:
-			t.Fatalf("options_exceptions.tsv:%d: aspect %q is not struct|noeffect|case", i+1, f[1])
+			t.Fatalf("options_exceptions.tsv:%d: aspect %q is not struct|noeffect|case|literal", i+1, f[1])
 		}
 		if out[f[0]] == nil {
 			out[f[0]] = map[string]string{}
@@ -313,7 +313,7 @@ func TestOptionStructsRegistered(t *testing.T) {
 			if aspect == "struct" && typeKey != item {
 				t.Errorf("options_exceptions.tsv: %s: aspect struct applies to a whole struct, not a field", item)
 			}
-			if aspect != "struct" && aspect != "case" && typeKey == item {
+			if aspect == "noeffect" && typeKey == item {
 				t.Errorf("options_exceptions.tsv: %s: aspect %s needs a field (<Type>.<Field>)", item, aspect)
 			}
 			if aspect == "noeffect" && !cases[typeKey] {
@@ -422,6 +422,33 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 			for name, form := range c.Forms {
 				if got := runPO(form(typed)); got != gotMap {
 					t.Errorf("%s: field %s (try %d): %s and the map form give different requests.\n  %s: %s\n  map: %s\n%s", key, f.Path, ti, name, name, got, gotMap, repro)
+				}
+			}
+			skipLit := exc[item]["literal"] != "" || exc[key]["literal"] != ""
+			if c.Wrap == nil && !skipLit {
+				// Go-literal map form: the member keeps its Go type ([]string,
+				// []map[string]interface{}, int) instead of its JSON shape (L15 / L22).
+				fv := pv.Elem().FieldByIndex(f.Index)
+				dropped := f.OmitEmpty && fv.IsZero() // omitempty drops it in the JSON form
+				if fv.Kind() == reflect.Pointer && !fv.IsNil() && fv.Elem().Kind() != reflect.Struct {
+					fv = fv.Elem() // a literal says 1.5, not &1.5
+				}
+				switch fv.Kind() { // a literal says "x", not tier("x")
+				case reflect.String:
+					fv = fv.Convert(reflect.TypeOf(""))
+				case reflect.Int:
+					fv = fv.Convert(reflect.TypeOf(0))
+				case reflect.Float64:
+					fv = fv.Convert(reflect.TypeOf(0.0))
+				case reflect.Bool:
+					fv = fv.Convert(reflect.TypeOf(true))
+				}
+				lit := map[string]interface{}{}
+				if !dropped {
+					lit[f.JSONKey] = fv.Interface()
+				}
+				if got := runPO(map[string]interface{}{c.Key: lit}); got != gotMap {
+					t.Errorf("%s: field %s (try %d): a Go-literal map {%q: %T} (or add `<item>\tliteral\treason` to options_exceptions.tsv) and the JSON map form give different requests.\n  literal: %s\n  json:    %s\n%s", key, f.Path, ti, f.JSONKey, lit[f.JSONKey], got, gotMap, repro)
 				}
 			}
 			if ti == 0 {
