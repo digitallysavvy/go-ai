@@ -904,6 +904,13 @@ function toClaudeSkillsOption(skills) {
 	return skills && skills.length > 0 ? "all" : void 0;
 }
 //#endregion
+//#region src/bridge/host-tool-names.ts
+const HOST_TOOL_PREFIX = "mcp__harness-tools__";
+function resolveHostToolName(toolName, toolAliases) {
+	const resolvedName = toolAliases != null && Object.hasOwn(toolAliases, toolName) ? toolAliases[toolName] : toolName;
+	return resolvedName.startsWith("mcp__harness-tools__") ? resolvedName.slice(20) : void 0;
+}
+//#endregion
 //#region src/bridge/create-emit-stream-event.ts
 function createClaudeStreamEventState() {
 	return {
@@ -934,7 +941,6 @@ const UNRECOVERABLE_API_RETRY_STATUSES = /* @__PURE__ */ new Set([
 	403,
 	404
 ]);
-const HOST_TOOL_PREFIX = "mcp__harness-tools__";
 const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
 	"background_tasks_changed",
 	"task_started",
@@ -943,9 +949,9 @@ const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
 	"task_notification"
 ]);
 function isExternalMcpTool(nativeName) {
-	return nativeName.startsWith("mcp__") && !nativeName.startsWith(HOST_TOOL_PREFIX);
+	return nativeName.startsWith("mcp__") && !nativeName.startsWith("mcp__harness-tools__");
 }
-function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, onCompactionBoundary, toCommonName }) {
+function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, onCompactionBoundary, toCommonName, toHostToolName = resolveHostToolName }) {
 	let streamStarted = false;
 	return (msg) => {
 		const type = msg.type;
@@ -1019,7 +1025,8 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
 				message: msg,
 				state,
 				send: emit,
-				toCommonName
+				toCommonName,
+				toHostToolName
 			});
 			return;
 		}
@@ -1034,8 +1041,8 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
 					state.structuredOutputToolUseIds.add(block.id);
 					continue;
 				}
-				if (block.name.startsWith(HOST_TOOL_PREFIX)) {
-					const hostToolName = block.name.slice(20);
+				const hostToolName = toHostToolName(block.name);
+				if (hostToolName !== void 0) {
 					state.pendingStepToolUseIds.add(block.id);
 					state.mcpToolCalls.set(block.id, {
 						toolName: hostToolName,
@@ -1263,7 +1270,7 @@ function formatApiRetryWarning(msg) {
 	if (msg.error) details.push(msg.error);
 	return details.length > 0 ? `Claude Code API retry: ${details.join("; ")}` : "Claude Code API retry";
 }
-function handleStreamEvent({ event, message, state, send, toCommonName }) {
+function handleStreamEvent({ event, message, state, send, toCommonName, toHostToolName }) {
 	if (!event) return;
 	if (event.type === "message_start") {
 		state.modelResponseStreaming = true;
@@ -1327,7 +1334,7 @@ function handleStreamEvent({ event, message, state, send, toCommonName }) {
 			const nativeName = event.content_block.name;
 			if (nativeName === "StructuredOutput") return;
 			if (nativeName === "AskUserQuestion") return;
-			const hostToolName = nativeName.startsWith(HOST_TOOL_PREFIX) ? nativeName.slice(20) : void 0;
+			const hostToolName = toHostToolName(nativeName);
 			const dynamic = isExternalMcpTool(nativeName);
 			partialBlocks.set(index, {
 				id,
@@ -1668,26 +1675,34 @@ function toClaudeCodeQuestionResult(input) {
 		message: `The user ${output.action} the questions.`
 	};
 	const canonicalInput = toHarnessQuestionsInput(input.nativeInput);
+	const annotations = /* @__PURE__ */ new Map();
 	const answers = Object.fromEntries(canonicalInput.questions.flatMap((question, questionIndex) => {
 		const answer = output.answers[question.id];
 		if (answer == null) return [];
 		const nativeQuestion = input.nativeInput.questions[questionIndex];
-		return [[nativeQuestion.question, toClaudeCodeAnswer({
+		const selectedAnswer = toClaudeCodeAnswer({
 			nativeQuestion,
-			optionIds: answer.optionIds,
-			freeform: answer.freeform
-		})]];
+			optionIds: answer.optionIds
+		});
+		if (selectedAnswer !== "" && answer.freeform !== void 0) annotations.set(nativeQuestion.question, {
+			...input.nativeInput.annotations?.[nativeQuestion.question],
+			notes: answer.freeform
+		});
+		return [[nativeQuestion.question, selectedAnswer === "" ? answer.freeform ?? "" : selectedAnswer]];
 	}));
 	return {
 		behavior: "allow",
 		updatedInput: {
 			...input.nativeInput,
-			answers
+			answers,
+			...annotations.size > 0 ? { annotations: {
+				...input.nativeInput.annotations,
+				...Object.fromEntries(annotations)
+			} } : {}
 		}
 	};
 }
 function toClaudeCodeAnswer(input) {
-	if (input.freeform !== void 0) return input.freeform;
 	const labels = input.optionIds.flatMap((optionId) => {
 		const index = positionalIdIndex({
 			id: optionId,
@@ -1826,8 +1841,9 @@ function createPermissionOptions(input) {
 	return {
 		...baseOptions,
 		canUseTool: async (toolName, toolInput, options) => {
-			if (toolName.startsWith("mcp__harness-tools__") || !autoMode && !await needsHostApproval({
+			if (input.toHostToolName(toolName) !== void 0 || !autoMode && !await needsHostApproval({
 				toolName,
+				toHostToolName: input.toHostToolName,
 				toolInput,
 				permissionMode,
 				inactiveNativeTools,
@@ -1960,7 +1976,7 @@ function createGatewayModelOverrides(model, env) {
 	return Object.keys(overrides).length > 0 ? overrides : void 0;
 }
 async function needsHostApproval(input) {
-	if (input.toolName.startsWith("mcp__harness-tools__")) return false;
+	if (input.toHostToolName(input.toolName) !== void 0) return false;
 	if (input.inactiveNativeTools.has(input.toolName) || nativeToolRequiresApproval({
 		nativeName: input.toolName,
 		permissionMode: input.permissionMode
@@ -2055,6 +2071,7 @@ function createApprovalPreToolUseHook(input) {
 			cwd: hookInput.cwd
 		}) : await needsHostApproval({
 			toolName,
+			toHostToolName: input.toHostToolName,
 			toolInput: hookInput.tool_input,
 			cwd: hookInput.cwd,
 			readableSkillRoots: input.readableSkillRoots,
@@ -2091,6 +2108,16 @@ async function runTurn(start, turn) {
 	if (turn.abortSignal.aborted) abortCtl.abort();
 	else turn.abortSignal.addEventListener("abort", onHostAbort, { once: true });
 	const streamEventState = createClaudeStreamEventState();
+	const reservedToolNames = /* @__PURE__ */ new Set([
+		...claudeAgentSdk.BUILTIN_TOOL_NAMES ?? [],
+		...Object.keys(claudeAgentSdk.LEGACY_TOOL_NAME_ALIASES ?? {}),
+		...Object.keys(NATIVE_TOOL_KINDS),
+		...Object.keys(NATIVE_TO_COMMON),
+		...Object.values(PUBLIC_TO_NATIVE),
+		"StructuredOutput"
+	]);
+	const toolAliases = Object.fromEntries((start.tools ?? []).filter((tool) => !reservedToolNames.has(tool.name) && !tool.name.startsWith("mcp__")).map((tool) => [tool.name, `${HOST_TOOL_PREFIX}${tool.name}`]));
+	const toHostToolName = (toolName) => resolveHostToolName(toolName, toolAliases);
 	const mcpServers = { ...start.mcpServers };
 	if (start.tools && start.tools.length > 0) {
 		const server = new mcpModule.McpServer({
@@ -2193,6 +2220,7 @@ async function runTurn(start, turn) {
 	const approvalDecisions = /* @__PURE__ */ new Map();
 	const toolCwds = /* @__PURE__ */ new Map();
 	const permissionOptions = createPermissionOptions({
+		toHostToolName,
 		toolCwds,
 		approvalDecisions,
 		start,
@@ -2219,6 +2247,7 @@ async function runTurn(start, turn) {
 	const modelOverrides = createGatewayModelOverrides(start.model, sdkEnv);
 	const deferredToolUseIds = /* @__PURE__ */ new Set();
 	const approvalPreToolUseHook = createApprovalPreToolUseHook({
+		toHostToolName,
 		toolCwds,
 		readableSkillRoots: start.readableSkillRoots ?? [],
 		additionalDirectories: start.additionalDirectories ?? [],
@@ -2285,6 +2314,7 @@ async function runTurn(start, turn) {
 			...permissionOptions,
 			...Object.keys(settings).length > 0 ? { settings } : {},
 			mcpServers,
+			...Object.keys(toolAliases).length > 0 ? { toolAliases } : {},
 			settingSources: ["user"],
 			cwd: workdir,
 			abortController: abortCtl
@@ -2365,7 +2395,8 @@ async function runTurn(start, turn) {
 		emitWarning: turn.emitWarning,
 		emitTerminalError,
 		onCompactionBoundary: (boundary) => compaction.onBoundary(boundary),
-		toCommonName
+		toCommonName,
+		toHostToolName
 	});
 	async function* messages() {
 		for (;;) {

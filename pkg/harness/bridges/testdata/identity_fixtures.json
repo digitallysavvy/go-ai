@@ -16,7 +16,7 @@
         "command": "./node_modules/.bin/claude --version"
       }
     ],
-    "identity": "d434230eb03079c9"
+    "identity": "3bc95f4f6c4bd774"
   },
   "codex": {
     "harnessId": "codex",
