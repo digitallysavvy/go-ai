@@ -627,7 +627,7 @@ func requestHeaders(opts *provider.GenerateOptions) map[string]string {
 func parseInteractionsProviderOptions(providerOptions map[string]interface{}) (GoogleInteractionsProviderOptions, error) {
 	var out GoogleInteractionsProviderOptions
 	raw, ok := providerOptions["google"]
-	if !ok {
+	if !ok || isNilOption(raw) {
 		return out, nil
 	}
 	// Typed-option ruling: anything but the typed options struct is read in
