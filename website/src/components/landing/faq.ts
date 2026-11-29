@@ -10,8 +10,12 @@ export const FAQ: { q: string; a: string }[] = [
     a: `The Go AI SDK is an open-source Go library for building AI applications and agents. One API covers text generation and streaming, structured output, tool calling, agents, embeddings, image and speech generation, and MCP, across ${PROVIDER_COUNT} model providers.`,
   },
   {
-    q: 'How does it relate to the Vercel AI SDK?',
-    a: 'It is a Go port of the TypeScript AI SDK from Vercel. It keeps the same concepts and names (GenerateText, StreamText, tools, UIMessage) in idiomatic Go and tracks TypeScript releases; the few intentional differences are documented in the migration guides.',
+    q: 'Is it a drop-in replacement for the Vercel AI SDK?',
+    a: 'Yes, for the server side. The Go AI SDK replaces the TypeScript AI SDK from Vercel with the same concepts and names (GenerateText, StreamText, tools, agents, structured output, middleware, UIMessage), the same provider coverage, the same provider wire formats and the same UI message stream protocol, so an existing AI SDK UI frontend using useChat works against a Go backend without frontend changes. It tracks TypeScript releases. Drop-in does not mean zero rewrite: it is Go, not an npm package, so your server code is ported to Go; the intentional differences are listed on the Known differences page in the migration guides.',
+  },
+  {
+    q: 'Is it more efficient to run at scale than a Node.js backend?',
+    a: 'It is built to be. Your backend compiles to one static binary with no Node.js runtime, so containers are small and cold starts are fast. Each stream runs in a goroutine with a small starting stack, so many concurrent streams cost little memory, and goroutines use every CPU core without worker processes or a cluster. The repository ships runnable latency and throughput benchmarks in examples/benchmarks so you can measure your own workload.',
   },
   {
     q: 'Which model providers does it support?',
