@@ -9,6 +9,12 @@ LMNT provides text-to-speech synthesis with voice selection and speed control.
 The current Go provider implements the shared `provider.SpeechModel` interface
 and is used through `ai.GenerateSpeech`.
 
+<Note>
+  The TypeScript AI SDK removed its LMNT package after LMNT shut down. This Go
+  package is kept so existing code compiles; calls fail if the service is
+  unreachable. See [Known differences](../08-migration-guides/known-differences.mdx).
+</Note>
+
 ## Setup
 
 ```go

@@ -119,6 +119,24 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 
 Browser search is available on Groq's GPT-OSS models, for example `openai/gpt-oss-20b` and `openai/gpt-oss-120b`. Known model IDs without browser search (such as the Llama, Qwen and Kimi models) produce an `unsupported` warning (`Browser search is not supported on model <id>.`) and the tool is dropped. Unknown model IDs are sent the tool, and the Groq API decides whether it is supported. `groq.IsBrowserSearchSupportedModel(id)` reports the same check.
 
+### Provider Options
+
+Groq options go under `providerOptions["groq"]` with camelCase keys, as in the TypeScript SDK: `reasoningFormat`, `reasoningEffort`, `parallelToolCalls`, `user`, `structuredOutputs`, `strictJsonSchema` and `serviceTier`.
+
+```go
+result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:  model,
+    Prompt: "Explain Groq LPU technology",
+    ProviderOptions: map[string]interface{}{
+        "groq": map[string]interface{}{
+            "reasoningEffort":   "low",
+            "parallelToolCalls": false,
+            "serviceTier":       "flex",
+        },
+    },
+})
+```
+
 ### JSON Mode
 
 ```go
@@ -230,7 +248,7 @@ func streamChat(ctx context.Context, model provider.LanguageModel, message strin
 ```go
 result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: prompt})
 if err != nil {
-    if strings.Contains(err.Error(), "rate_limit") {
+    if providererrors.IsRateLimitError(err) {
         log.Println("Rate limited - wait before retry")
         time.Sleep(time.Second * 2)
     }
