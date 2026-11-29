@@ -124,3 +124,12 @@ func mapResolution(resolution string) string {
 	}
 	return resolution
 }
+
+// MarshalJSON writes the handled options and then the Additional passthrough
+// members (a handled key wins), so a typed ProviderOptions put into
+// providerOptions["bytedance"] carries Additional exactly as the equivalent
+// map does.
+func (o ProviderOptions) MarshalJSON() ([]byte, error) {
+	type plain ProviderOptions
+	return marshalWithAdditional(plain(o), o.Additional)
+}
