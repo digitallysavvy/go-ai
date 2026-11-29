@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jscase"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"go.opentelemetry.io/otel/attribute"
@@ -135,6 +136,7 @@ func getProviderUsageAttributes(usage map[string]interface{}, prefix string) []a
 	}
 	var attrs []attribute.KeyValue
 	index := map[string]int{}
+	walk := cycleguard.New()
 	var addValue func(v interface{}, path []string)
 	addValue = func(v interface{}, path []string) {
 		if n, ok := usageNumericValue(v); ok {
@@ -150,6 +152,14 @@ func getProviderUsageAttributes(usage map[string]interface{}, prefix string) []a
 			attrs = append(attrs, jsNumberAttr(name, n))
 			return
 		}
+		// The usage is whatever the provider put in its raw usage: a value that
+		// contains itself (or is nested past cycleguard.MaxDepth) has no finite
+		// set of attributes, so the part that would repeat is left out.
+		ref, err := walk.Enter(v)
+		if err != nil {
+			return
+		}
+		defer walk.Leave(ref)
 		keys, get, ok := usageEntries(v)
 		if !ok {
 			return

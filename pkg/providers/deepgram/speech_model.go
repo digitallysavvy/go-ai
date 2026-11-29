@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"math"
@@ -500,7 +501,7 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 		case []interface{}:
 			parts := make([]string, 0, len(tag))
 			for _, t := range tag {
-				parts = append(parts, fmt.Sprint(t))
+				parts = append(parts, cycleguard.Sprint(t))
 			}
 			query.set("tag", strings.Join(parts, ","))
 		case []string:
@@ -511,7 +512,7 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 				query.set("tag", tag)
 			}
 		default:
-			query.set("tag", fmt.Sprint(tag))
+			query.set("tag", cycleguard.Sprint(tag))
 		}
 	}
 }
@@ -586,7 +587,7 @@ func jsStringOf(v interface{}) string {
 			return providerutils.JSNumberString(f)
 		}
 	}
-	return fmt.Sprint(v)
+	return cycleguard.Sprint(v)
 }
 
 // dgQuery is a JS object of query parameters (TS getArgs queryParams): set

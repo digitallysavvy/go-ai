@@ -10,6 +10,7 @@ import (
 
 	playground "github.com/go-playground/validator/v10"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 )
 
@@ -47,6 +48,11 @@ type Schema interface {
 func ApplyDefaults(value interface{}, schema Schema) interface{} {
 	root, ok := ParametersMap(schema)
 	if !ok {
+		return value
+	}
+	// A value that contains itself is returned as it is: applying defaults
+	// would not end.
+	if cycleguard.HasCycle(value) {
 		return value
 	}
 	return applyDefaultsWithRoot(value, root, root, newRefGuard())
@@ -190,6 +196,12 @@ func (v *StructValidator) orderedJSONSchema() []byte {
 // (pkg/ai hoists $defs to the document root for exactly this reason -- see
 // output.go's ResponseFormat and object.go's hoistSchemaDefs).
 func validateJSONSchemaValue(value interface{}, schema map[string]interface{}, path string) error {
+	// The value is the caller's own data (a tool's output, say): one that
+	// contains itself can never finish validating, so it is an error rather
+	// than a recursion that ends in a fatal stack overflow.
+	if cycleguard.HasCycle(value) {
+		return fmt.Errorf("%s: %w", path, cycleguard.ErrCycle)
+	}
 	return validateSchemaValue(value, schema, path, schema, newRefGuard())
 }
 
@@ -549,18 +561,30 @@ func applyDefaultsWithRoot(value interface{}, sch map[string]interface{}, root m
 	return value
 }
 
+// cloneJSONValue deep-copies maps and slices. One that contains itself (or is
+// nested past cycleguard.MaxDepth) is kept as the caller's own value at that
+// point: the copy ends there instead of recursing until the stack overflows.
 func cloneJSONValue(value interface{}) interface{} {
+	return cloneJSONValuePath(value, cycleguard.New())
+}
+
+func cloneJSONValuePath(value interface{}, path *cycleguard.Path) interface{} {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return value
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(v))
 		for key, val := range v {
-			out[key] = cloneJSONValue(val)
+			out[key] = cloneJSONValuePath(val, path)
 		}
 		return out
 	case []interface{}:
 		out := make([]interface{}, len(v))
 		for i, val := range v {
-			out[i] = cloneJSONValue(val)
+			out[i] = cloneJSONValuePath(val, path)
 		}
 		return out
 	default:

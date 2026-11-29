@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jscase"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -605,7 +605,7 @@ func toolErrorText(p types.ToolErrorContent) string {
 		if b, err := jsonstr.Marshal(e); err == nil {
 			return string(b)
 		}
-		return fmt.Sprint(e)
+		return cycleguard.Sprint(e)
 	}
 }
 

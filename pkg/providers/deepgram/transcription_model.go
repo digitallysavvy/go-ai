@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -172,14 +172,14 @@ func deepgramQueryStringValue(value interface{}) string {
 	if items, ok := value.([]interface{}); ok {
 		parts := make([]string, len(items))
 		for i, item := range items {
-			parts[i] = fmt.Sprint(item)
+			parts[i] = cycleguard.Sprint(item)
 		}
 		return strings.Join(parts, ",")
 	}
 	if items, ok := value.([]string); ok {
 		return strings.Join(items, ",")
 	}
-	return fmt.Sprint(value)
+	return cycleguard.Sprint(value)
 }
 
 // DoTranscribe performs speech-to-text transcription

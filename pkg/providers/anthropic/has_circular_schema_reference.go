@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -49,7 +50,14 @@ func genericSchema(schema interface{}) (interface{}, bool) {
 // a tree node whose children reference the node itself. Anthropic's native
 // structured outputs reject such schemas; the JSON response tool accepts
 // them.
+//
+// A schema value that contains itself (a Go map or slice holding itself, not a
+// $ref) counts as circular too: it is never sent natively, and the walk below
+// would not end.
 func hasCircularSchemaReference(root interface{}) bool {
+	if cycleguard.HasCycle(root) {
+		return true
+	}
 	visiting := map[string]bool{}
 	visited := map[string]bool{}
 

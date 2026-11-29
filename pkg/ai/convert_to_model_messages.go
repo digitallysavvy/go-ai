@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -488,7 +489,7 @@ func uiErrorMessage(value interface{}) string {
 	default:
 		data, err := jsonstr.Marshal(v)
 		if err != nil {
-			return fmt.Sprint(v)
+			return cycleguard.Sprint(v)
 		}
 		return string(data)
 	}

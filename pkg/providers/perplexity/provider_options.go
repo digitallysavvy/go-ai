@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -245,7 +246,7 @@ func perplexityAgentPositiveIntField(raw map[string]interface{}, field string) (
 	}
 	f, ok := v.(float64)
 	if !ok || f != math.Trunc(f) || f <= 0 {
-		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a positive integer, got %v", v))
+		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a positive integer, got %s", cycleguard.Sprint(v)))
 	}
 	n := int64(f)
 	return &n, nil
@@ -258,7 +259,7 @@ func perplexityAgentNonnegativeIntField(raw map[string]interface{}, field string
 	}
 	f, ok := v.(float64)
 	if !ok || f != math.Trunc(f) || f < 0 {
-		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a nonnegative integer, got %v", v))
+		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a nonnegative integer, got %s", cycleguard.Sprint(v)))
 	}
 	n := int64(f)
 	return &n, nil

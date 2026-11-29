@@ -1,9 +1,11 @@
 package openai
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -23,7 +25,13 @@ import (
 // It operates on a generic map[string]interface{} JSON Schema representation
 // (Go has no typed JSONSchema7 equivalent) and returns a new, normalized
 // schema (the input is never mutated in place) plus compatibility warnings.
+//
+// A schema that contains itself (a Go map or slice holding itself) is an
+// error, not a walk until the stack overflows.
 func NormalizeOpenAIJSONSchema(schema map[string]interface{}) (map[string]interface{}, []types.Warning, error) {
+	if cycleguard.HasCycle(schema) {
+		return nil, nil, fmt.Errorf("JSON schema: %w", cycleguard.ErrCycle)
+	}
 	var removedPropertyNames, removedLookaroundPattern bool
 
 	normalized, err := normalizeJSONSchemaValueRoot(schema, &removedPropertyNames, &removedLookaroundPattern, true)

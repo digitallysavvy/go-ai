@@ -2,11 +2,11 @@ package harness
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -44,7 +44,7 @@ func FormatBridgeError(value any) string {
 	}
 	raw, err := jsstr.Marshal(value)
 	if err != nil {
-		return fmt.Sprint(value)
+		return cycleguard.Sprint(value)
 	}
 	return string(raw)
 }

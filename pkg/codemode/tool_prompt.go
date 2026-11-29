@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -230,19 +231,32 @@ func renderToolExampleCall(name string, tool types.Tool) string {
 // jsOrderedExample turns the maps of an input example into ordered objects so
 // JSON.stringify's array-index-keys-first enumeration applies; the remaining
 // keys can only be sorted because a Go map keeps no insertion order.
+//
+// An example is caller-built, so a map or slice that contains itself (or is
+// nested past cycleguard.MaxDepth) is cut: the member that would repeat reads
+// null, instead of recursing until the stack overflows.
 func jsOrderedExample(v interface{}) interface{} {
+	return jsOrderedExamplePath(v, cycleguard.New())
+}
+
+func jsOrderedExamplePath(v interface{}, path *cycleguard.Path) interface{} {
+	ref, err := path.Enter(v)
+	if err != nil {
+		return nil
+	}
+	defer path.Leave(ref)
 	switch x := v.(type) {
 	case map[string]interface{}:
 		o := jsonorder.FromMap(x)
 		for _, k := range o.Keys() {
 			val, _ := o.Get(k)
-			o.Set(k, jsOrderedExample(val))
+			o.Set(k, jsOrderedExamplePath(val, path))
 		}
 		return o
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = jsOrderedExample(e)
+			out[i] = jsOrderedExamplePath(e, path)
 		}
 		return out
 	}

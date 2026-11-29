@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -157,7 +158,21 @@ func decode(dec *json.Decoder, depth int) (interface{}, bool) {
 }
 
 // Stringify is JSON.stringify for an ordered tree.
+//
+// The tree may hold values a caller built (FromMap keeps the nested values it
+// is given). A slice or object that contains itself (or is nested past
+// cycleguard.MaxDepth) reads null at the point where it would repeat, instead
+// of recursing until the stack overflows.
 func Stringify(v interface{}) string {
+	return stringify(v, cycleguard.New())
+}
+
+func stringify(v interface{}, path *cycleguard.Path) string {
+	ref, err := path.Enter(v)
+	if err != nil {
+		return "null"
+	}
+	defer path.Leave(ref)
 	switch x := v.(type) {
 	case *Object:
 		var b strings.Builder
@@ -168,7 +183,7 @@ func Stringify(v interface{}) string {
 			}
 			b.WriteString(scalar(k))
 			b.WriteByte(':')
-			b.WriteString(Stringify(x.vals[k]))
+			b.WriteString(stringify(x.vals[k], path))
 		}
 		b.WriteByte('}')
 		return b.String()
@@ -179,7 +194,7 @@ func Stringify(v interface{}) string {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			b.WriteString(Stringify(e))
+			b.WriteString(stringify(e, path))
 		}
 		b.WriteByte(']')
 		return b.String()
@@ -328,18 +343,31 @@ func (o *Object) UnmarshalJSON(data []byte) error {
 // Plain converts an ordered tree to plain Go values: map[string]interface{}
 // for objects, float64 for numbers (as encoding/json decodes them). The order
 // is dropped; use it for validation and for code that needs maps.
+//
+// A slice or object that contains itself (or is nested past
+// cycleguard.MaxDepth) stays the caller's own value at the point where it
+// would repeat, instead of being converted until the stack overflows.
 func Plain(v interface{}) interface{} {
+	return plain(v, cycleguard.New())
+}
+
+func plain(v interface{}, path *cycleguard.Path) interface{} {
+	ref, err := path.Enter(v)
+	if err != nil {
+		return v
+	}
+	defer path.Leave(ref)
 	switch x := v.(type) {
 	case *Object:
 		m := make(map[string]interface{}, len(x.keys))
 		for _, k := range x.keys {
-			m[k] = Plain(x.vals[k])
+			m[k] = plain(x.vals[k], path)
 		}
 		return m
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = Plain(e)
+			out[i] = plain(e, path)
 		}
 		return out
 	case json.Number:

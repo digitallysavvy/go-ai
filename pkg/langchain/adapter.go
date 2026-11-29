@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -1420,7 +1421,7 @@ func formatToolError(v interface{}) string {
 	default:
 		data, err := jsonstr.Marshal(e)
 		if err != nil {
-			return fmt.Sprint(e)
+			return cycleguard.Sprint(e)
 		}
 		return string(data)
 	}
@@ -2277,7 +2278,7 @@ func toolResultContent(result types.ToolResultContent) string {
 		}
 		data, err := jsonstr.Marshal(result.Result)
 		if err != nil {
-			return fmt.Sprint(result.Result)
+			return cycleguard.Sprint(result.Result)
 		}
 		return string(data)
 	}
@@ -2485,6 +2486,11 @@ func toolCallKey(name string, args, hint interface{}) string {
 }
 
 func stableJSONString(v interface{}) string {
+	// A value that contains itself cannot be encoded: "null", as for any
+	// other encoding error, instead of a walk until the stack overflows.
+	if cycleguard.HasCycle(v) {
+		return "null"
+	}
 	normalized := normalizeForStableJSON(v)
 	data, err := jsonstr.Marshal(normalized)
 	if err != nil {

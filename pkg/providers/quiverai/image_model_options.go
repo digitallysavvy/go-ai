@@ -3,6 +3,7 @@ package quiverai
 import (
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -107,7 +108,7 @@ func parseQuiverAIImageModelOptions(raw map[string]interface{}) (*QuiverAIImageM
 	if v, ok := raw["operation"]; ok && v != nil {
 		s, ok := v.(string)
 		if !ok || !quiverOperations[s] {
-			return nil, invalidQuiverArgument("providerOptions.quiverai.operation", fmt.Sprintf("invalid operation %v", v))
+			return nil, invalidQuiverArgument("providerOptions.quiverai.operation", fmt.Sprintf("invalid operation %s", cycleguard.Sprint(v)))
 		}
 		opts.Operation = s
 	}
@@ -123,7 +124,7 @@ func parseQuiverAIImageModelOptions(raw map[string]interface{}) (*QuiverAIImageM
 	if v, ok := raw["reasoningEffort"]; ok && v != nil {
 		s, ok := v.(string)
 		if !ok || !quiverReasoningEfforts[s] {
-			return nil, invalidQuiverArgument("providerOptions.quiverai.reasoningEffort", fmt.Sprintf("invalid reasoningEffort %v", v))
+			return nil, invalidQuiverArgument("providerOptions.quiverai.reasoningEffort", fmt.Sprintf("invalid reasoningEffort %s", cycleguard.Sprint(v)))
 		}
 		opts.ReasoningEffort = s
 	}

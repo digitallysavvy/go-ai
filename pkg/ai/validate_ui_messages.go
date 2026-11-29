@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -339,7 +340,7 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 		// (11323f9894). The UIMessage marshalers write such a number as
 		// null (JSON.stringify, ruling 4), so look for it in the Go value
 		// first.
-		if uiValueHasNonFinite(reflect.ValueOf(v), 0) {
+		if uiValueHasNonFinite(reflect.ValueOf(v), 0, cycleguard.New()) {
 			return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, nil, &providererrors.ValidationContext{})
 		}
 		encoded, err := json.Marshal(v)
@@ -373,16 +374,26 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 // map values, slice and array elements, pointer and interface targets). A
 // field tagged "-" is never encoded, so it holds no JSON value. (An
 // unexported embedded struct's fields fail json.Marshal below instead.)
-func uiValueHasNonFinite(rv reflect.Value, depth int) bool {
+// A map, slice or pointer that is already on the current path is not walked
+// again (a value that contains itself cannot be JSON: json.Marshal reports it
+// as the same invalid-value issue), so a self-referencing value ends the walk
+// in linear time instead of 2^depth steps. A field the JSON encoding skips is
+// not walked, so a back pointer in such a field is not a cycle here.
+func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) bool {
 	if depth > 512 || !rv.IsValid() {
 		return false
 	}
+	ref, err := path.EnterValue(rv)
+	if err != nil {
+		return false
+	}
+	defer path.Leave(ref)
 	switch rv.Kind() {
 	case reflect.Float32, reflect.Float64:
 		f := rv.Float()
 		return math.IsNaN(f) || math.IsInf(f, 0)
 	case reflect.Pointer, reflect.Interface:
-		return !rv.IsNil() && uiValueHasNonFinite(rv.Elem(), depth+1)
+		return !rv.IsNil() && uiValueHasNonFinite(rv.Elem(), depth+1, path)
 	case reflect.Struct:
 		t := rv.Type()
 		for i := 0; i < rv.NumField(); i++ {
@@ -390,14 +401,14 @@ func uiValueHasNonFinite(rv reflect.Value, depth int) bool {
 			if field.Tag.Get("json") == "-" {
 				continue
 			}
-			if field.IsExported() && uiValueHasNonFinite(rv.Field(i), depth+1) {
+			if field.IsExported() && uiValueHasNonFinite(rv.Field(i), depth+1, path) {
 				return true
 			}
 		}
 	case reflect.Map:
 		iter := rv.MapRange()
 		for iter.Next() {
-			if uiValueHasNonFinite(iter.Value(), depth+1) {
+			if uiValueHasNonFinite(iter.Value(), depth+1, path) {
 				return true
 			}
 		}
@@ -406,7 +417,7 @@ func uiValueHasNonFinite(rv reflect.Value, depth int) bool {
 			return false
 		}
 		for i := 0; i < rv.Len(); i++ {
-			if uiValueHasNonFinite(rv.Index(i), depth+1) {
+			if uiValueHasNonFinite(rv.Index(i), depth+1, path) {
 				return true
 			}
 		}

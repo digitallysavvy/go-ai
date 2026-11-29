@@ -17,6 +17,7 @@ import (
 
 	"github.com/rivo/uniseg"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/jsonparser"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -1410,7 +1411,7 @@ func prettyJSON(v interface{}, indent string) string {
 func jsonScalar(v interface{}) string {
 	b, err := jsonstr.Marshal(v)
 	if err != nil {
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }
@@ -1583,7 +1584,7 @@ func formatValue(value interface{}) string {
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(value); err != nil {
-		return fmt.Sprint(value)
+		return cycleguard.Sprint(value)
 	}
 	return strings.TrimSuffix(buf.String(), "\n")
 }

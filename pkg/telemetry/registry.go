@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
@@ -1943,12 +1944,24 @@ type runtimeContextAccumulator struct {
 	attrs []attribute.KeyValue
 	valid []bool
 	index map[string]int
+	path  *cycleguard.Path
 }
 
 func (a *runtimeContextAccumulator) add(key string, value interface{}) {
 	if value == nil {
 		return
 	}
+	// The runtime context is the caller's own value: one that contains
+	// itself (or is nested past cycleguard.MaxDepth) has no finite set of
+	// attributes, so the part that would repeat is left out.
+	if a.path == nil {
+		a.path = cycleguard.New()
+	}
+	ref, err := a.path.Enter(value)
+	if err != nil {
+		return
+	}
+	defer a.path.Leave(ref)
 	if keys, get, ok := runtimeContextObject(value); ok {
 		for _, nestedKey := range keys {
 			a.add(key+"."+nestedKey, get(nestedKey))

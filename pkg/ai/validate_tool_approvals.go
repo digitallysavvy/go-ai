@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -314,7 +315,20 @@ func cloneApprovalArguments(args map[string]interface{}) map[string]interface{} 
 // cloneApprovalJSON deep-copies JSON-like data (TS structuredClone of an
 // approved tool input). Maps and slices of any element type are copied;
 // scalars and other values are returned as they are.
+//
+// A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
+// is kept as the caller's own value at that point: the copy ends there instead
+// of recursing forever, and the value's encoding reports the cycle.
 func cloneApprovalJSON(value interface{}) interface{} {
+	return cloneApprovalJSONPath(value, cycleguard.New())
+}
+
+func cloneApprovalJSONPath(value interface{}, path *cycleguard.Path) interface{} {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return value
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case nil:
 		return nil
@@ -324,7 +338,7 @@ func cloneApprovalJSON(value interface{}) interface{} {
 		}
 		out := make(map[string]interface{}, len(v))
 		for key, item := range v {
-			out[key] = cloneApprovalJSON(item)
+			out[key] = cloneApprovalJSONPath(item, path)
 		}
 		return out
 	case []interface{}:
@@ -333,7 +347,7 @@ func cloneApprovalJSON(value interface{}) interface{} {
 		}
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = cloneApprovalJSON(item)
+			out[i] = cloneApprovalJSONPath(item, path)
 		}
 		return out
 	case string, bool, float64, float32, int, int64, int32, uint, uint64, uint32, json.Number:
@@ -348,7 +362,7 @@ func cloneApprovalJSON(value interface{}) interface{} {
 		out := reflect.MakeMapWithSize(rv.Type(), rv.Len())
 		iter := rv.MapRange()
 		for iter.Next() {
-			out.SetMapIndex(iter.Key(), cloneApprovalElem(iter.Value(), rv.Type().Elem()))
+			out.SetMapIndex(iter.Key(), cloneApprovalElem(iter.Value(), rv.Type().Elem(), path))
 		}
 		return out.Interface()
 	case reflect.Slice:
@@ -357,15 +371,15 @@ func cloneApprovalJSON(value interface{}) interface{} {
 		}
 		out := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
 		for i := 0; i < rv.Len(); i++ {
-			out.Index(i).Set(cloneApprovalElem(rv.Index(i), rv.Type().Elem()))
+			out.Index(i).Set(cloneApprovalElem(rv.Index(i), rv.Type().Elem(), path))
 		}
 		return out.Interface()
 	}
 	return value
 }
 
-func cloneApprovalElem(elem reflect.Value, elemType reflect.Type) reflect.Value {
-	cloned := cloneApprovalJSON(elem.Interface())
+func cloneApprovalElem(elem reflect.Value, elemType reflect.Type, path *cycleguard.Path) reflect.Value {
+	cloned := cloneApprovalJSONPath(elem.Interface(), path)
 	if cloned == nil {
 		return reflect.Zero(elemType)
 	}

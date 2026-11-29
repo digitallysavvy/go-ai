@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,6 +34,51 @@ type ajvWalker struct {
 	root      map[string]interface{}
 	rootHint  interface{}
 	draft2020 bool
+	// active is the set of (schema, value) pairs being evaluated on the
+	// current path. A pair that comes up again before it is done depends on
+	// itself (a "$ref" loop that never consumes the value), which Ajv would
+	// follow until the stack overflows: it adds nothing here. The depth cap
+	// alone does not stop a loop with two branches (2^64 steps).
+	active map[ajvKey]struct{}
+}
+
+// ajvKey identifies a schema applied to a value: the schema's map, the value's
+// container (or the scalar itself) and which walk (errors, evaluated items or
+// evaluated properties) is applying it.
+type ajvKey struct {
+	kind   byte
+	sch    uintptr
+	ptr    uintptr
+	n      int
+	scalar interface{}
+}
+
+// enter marks sch applied to value as active and returns the function that
+// takes it off again; ok is false when the pair is already active.
+func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, value interface{}) (leave func(), ok bool) {
+	key := ajvKey{kind: kind, sch: reflect.ValueOf(sch).Pointer()}
+	switch rv := reflect.ValueOf(value); rv.Kind() {
+	case reflect.Invalid:
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		key.ptr, key.n = rv.Pointer(), rv.Len()
+		if rv.Kind() == reflect.Pointer {
+			key.n = 0
+		}
+		key.scalar = rv.Type()
+	default:
+		if !rv.Type().Comparable() {
+			return func() {}, true
+		}
+		key.scalar = value
+	}
+	if _, on := w.active[key]; on {
+		return nil, false
+	}
+	if w.active == nil {
+		w.active = map[ajvKey]struct{}{}
+	}
+	w.active[key] = struct{}{}
+	return func() { delete(w.active, key) }, true
 }
 
 const maxRefDepth = 64
@@ -175,6 +221,11 @@ func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint i
 	if sch == nil || depth > maxRefDepth {
 		return out
 	}
+	leave, ok := w.enter(0, sch, value)
+	if !ok {
+		return out
+	}
+	defer leave()
 	// Ajv checks a single type inside the keyword group of that type when the
 	// schema has rules for it, and up front otherwise.
 	names := schemaTypeNames(sch)

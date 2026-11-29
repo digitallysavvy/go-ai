@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/middleware"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -621,14 +622,27 @@ func cloneToolEntry(entry ToolEntry) ToolEntry {
 	return entry
 }
 
+// cloneMap copies in and the maps nested in it. A map that contains itself
+// (or is nested past cycleguard.MaxDepth) is kept as the caller's own value at
+// that point: the copy ends there instead of recursing until the stack
+// overflows.
 func cloneMap(in map[string]interface{}) map[string]interface{} {
+	return cloneMapPath(in, cycleguard.New())
+}
+
+func cloneMapPath(in map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	if in == nil {
 		return nil
 	}
+	ref, err := path.Enter(in)
+	if err != nil {
+		return in
+	}
+	defer path.Leave(ref)
 	out := make(map[string]interface{}, len(in))
 	for k, v := range in {
 		if nested, ok := v.(map[string]interface{}); ok {
-			out[k] = cloneMap(nested)
+			out[k] = cloneMapPath(nested, path)
 			continue
 		}
 		out[k] = v

@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // MCPHeaderValueType is the JSON Schema `type` an `x-mcp-header`-annotated
@@ -70,12 +72,21 @@ func GetMCPToolHeaderBindings(inputSchema interface{}) (bindings []MCPToolHeader
 	}
 
 	headerNames := map[string]bool{}
+	walk := cycleguard.New()
 	var visit func(value interface{}, path []string, staticallyReachable bool) error
 	visit = func(value interface{}, path []string, staticallyReachable bool) error {
 		node, ok := value.(map[string]interface{})
 		if !ok {
 			return nil
 		}
+		// The schema is the caller's own map: one that contains itself (or is
+		// nested past cycleguard.MaxDepth) is an error, not a walk until the
+		// stack overflows.
+		ref, enterErr := walk.Enter(node)
+		if enterErr != nil {
+			return fmt.Errorf("inputSchema: %w", enterErr)
+		}
+		defer walk.Leave(ref)
 
 		if rawHeaderName, present := node["x-mcp-header"]; present {
 			if !staticallyReachable || len(path) == 0 {

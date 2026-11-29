@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -436,7 +437,7 @@ func decisionToText(input interface{}) string {
 func decisionJSONText(input interface{}) string {
 	b, err := jsonstr.Marshal(input)
 	if err != nil {
-		return fmt.Sprint(input)
+		return cycleguard.Sprint(input)
 	}
 	return string(b)
 }

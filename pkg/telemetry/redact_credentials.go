@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -592,18 +593,30 @@ func redactProviderOptionsByok(value interface{}) (map[string]interface{}, bool)
 }
 
 // redactByokValue keeps objects and lists and replaces every leaf.
+// A value that contains itself (or is nested past cycleguard.MaxDepth) is
+// replaced by the redaction marker at that point: the copy ends there instead
+// of recursing until the stack overflows, and nothing of it is left readable.
 func redactByokValue(v interface{}) interface{} {
+	return redactByokValuePath(v, cycleguard.New())
+}
+
+func redactByokValuePath(v interface{}, path *cycleguard.Path) interface{} {
+	ref, err := path.Enter(v)
+	if err != nil {
+		return redactedToolValue
+	}
+	defer path.Leave(ref)
 	if list, ok := asToolList(v); ok {
 		out := make([]interface{}, len(list))
 		for i, item := range list {
-			out[i] = redactByokValue(item)
+			out[i] = redactByokValuePath(item, path)
 		}
 		return out
 	}
 	if rec, ok := asToolRecord(v); ok {
 		out := make(map[string]interface{}, len(rec))
 		for k, item := range rec {
-			out[k] = redactByokValue(item)
+			out[k] = redactByokValuePath(item, path)
 		}
 		return out
 	}

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // gatewayValues are the AI Gateway values a provider-authentication profile
@@ -22,12 +24,25 @@ var trailingSlashes = regexp.MustCompile(`/+$`)
 // resolveProfileValue mirrors TS `resolveACPProfileValue`: it resolves the
 // `$source` tokens of a provider-authentication profile against the gateway
 // values.
+//
+// The profile is the caller's own map. A map or slice that contains itself
+// (or is nested past cycleguard.MaxDepth) is kept as it is at that point, and
+// resolveLaunchEnvironment rejects it.
 func resolveProfileValue(value any, gw gatewayValues) any {
+	return resolveProfileValuePath(value, gw, cycleguard.New())
+}
+
+func resolveProfileValuePath(value any, gw gatewayValues, path *cycleguard.Path) any {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return value
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
-			out[i] = resolveProfileValue(item, gw)
+			out[i] = resolveProfileValuePath(item, gw, path)
 		}
 		return out
 	case []string:
@@ -58,7 +73,7 @@ func resolveProfileValue(value any, gw gatewayValues) any {
 		}
 		out := make(map[string]any, len(v))
 		for k, item := range v {
-			out[k] = resolveProfileValue(item, gw)
+			out[k] = resolveProfileValuePath(item, gw, path)
 		}
 		return out
 	}
@@ -89,6 +104,9 @@ func resolveProfileSource(source string, gw gatewayValues) string {
 // AI Gateway profile: the profile resolves to an object whose values become
 // environment variables (non-strings are JSON-encoded).
 func resolveLaunchEnvironment(profile map[string]any, gw gatewayValues) (map[string]string, error) {
+	if cycleguard.HasCycle(profile) {
+		return nil, errors.New("ACP profile data must not contain a reference cycle.") //nolint:staticcheck // matches the other profile errors
+	}
 	resolved, ok := resolveProfileValue(profile, gw).(map[string]any)
 	if !ok {
 		return nil, errors.New("ACP profile data must resolve to an object.") //nolint:staticcheck // matches TS SDK's exact error text
@@ -146,11 +164,25 @@ func providerCredentialEnvironmentVariables(resolved resolvedProviderAuthenticat
 	return names
 }
 
+// containsProviderCredential reports whether the profile value carries the
+// gateway credential. A value that contains itself (or is nested past
+// cycleguard.MaxDepth) is treated as carrying it: the answer decides which
+// variables are kept out of the forwarded environment, so the safe answer when
+// the value cannot be read in full is yes.
 func containsProviderCredential(value any) bool {
+	return containsProviderCredentialPath(value, cycleguard.New())
+}
+
+func containsProviderCredentialPath(value any, path *cycleguard.Path) bool {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return true
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case []any:
 		for _, item := range v {
-			if containsProviderCredential(item) {
+			if containsProviderCredentialPath(item, path) {
 				return true
 			}
 		}
@@ -159,7 +191,7 @@ func containsProviderCredential(value any) bool {
 			return source == "gateway-api-key" || source == "gateway-authorization"
 		}
 		for _, item := range v {
-			if containsProviderCredential(item) {
+			if containsProviderCredentialPath(item, path) {
 				return true
 			}
 		}

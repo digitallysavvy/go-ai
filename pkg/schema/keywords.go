@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // regexCache memoizes compiled "pattern"/"patternProperties" regular
@@ -208,6 +210,11 @@ func validateUniqueItems(rv reflect.Value, n int, path string) error {
 // to float64 first so that, e.g., int(1) and float64(1) (which JSON Schema
 // treats as the equal number 1) produce the same key.
 func canonicalUniqueItemsKey(value interface{}) (string, error) {
+	// The value is the caller's data: one that contains itself is an error,
+	// not a walk until the stack overflows.
+	if cycleguard.HasCycle(value) {
+		return "", cycleguard.ErrCycle
+	}
 	normalized, err := normalizeForCanonicalKey(value)
 	if err != nil {
 		return "", err

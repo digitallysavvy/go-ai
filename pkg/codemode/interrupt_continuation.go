@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -438,7 +439,16 @@ func readToolResultContentInterrupt(p *types.ToolResultContent, sec Continuation
 	return readInterruptValue(p.Result, sec)
 }
 
+// readInterruptValue reads an interrupt from value or from the `value` of a
+// {type: "json" | "text", value} wrapper, however deeply wrapped. The result
+// is a caller's tool output, so a wrapper that contains itself (or is nested
+// past cycleguard.MaxDepth) holds no interrupt: it reads nil instead of
+// recursing until the stack overflows.
 func readInterruptValue(value interface{}, security ContinuationSecurityOptions) *Interrupt {
+	return readInterruptValuePath(value, security, cycleguard.New())
+}
+
+func readInterruptValuePath(value interface{}, security ContinuationSecurityOptions, path *cycleguard.Path) *Interrupt {
 	if interrupt, ok := asInterrupt(value, security); ok {
 		return interrupt
 	}
@@ -454,7 +464,12 @@ func readInterruptValue(value interface{}, security ContinuationSecurityOptions)
 	if !present {
 		return nil
 	}
-	return readInterruptValue(inner, security)
+	ref, err := path.Enter(record)
+	if err != nil {
+		return nil
+	}
+	defer path.Leave(ref)
+	return readInterruptValuePath(inner, security, path)
 }
 
 // UnwrapCodeModeResult classifies result as completed or interrupted via
