@@ -515,7 +515,10 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 	// The input is the caller's own value. One that contains itself is not JSON
 	// and never finishes validating (the walk is bounded by depth, not by
 	// the value, so a map holding itself twice would take 2^depth steps).
-	if cycleguard.HasCycle(input) {
+	if err := cycleguard.Check(input); err != nil {
+		if errors.Is(err, cycleguard.ErrTooDeep) {
+			return nil, "data must not be nested more than 10000 levels deep", nil
+		}
 		return nil, "data must not contain a reference cycle", nil
 	}
 	params := def.InputSchema

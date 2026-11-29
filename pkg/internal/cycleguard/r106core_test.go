@@ -342,3 +342,26 @@ func TestR106coreHasCycleSharedLadderIsLinear(t *testing.T) {
 		t.Fatal("shared map ladder reported as cycle")
 	}
 }
+
+// The reason is reported: a cycle is ErrCycle, a chain past the cap is
+// ErrTooDeep (not a cycle), an ordinary value is nil.
+func TestR106coreCheckNamesTheReason(t *testing.T) {
+	m := map[string]interface{}{"a": 1.0}
+	m["self"] = m
+	if err := Check(m); !errors.Is(err, ErrCycle) {
+		t.Fatalf("cycle: %v", err)
+	}
+	var v interface{} = "x"
+	for i := 0; i < MaxDepth+5; i++ {
+		v = []interface{}{v}
+	}
+	if err := Check(v); !errors.Is(err, ErrTooDeep) || errors.Is(err, ErrCycle) {
+		t.Fatalf("deep chain: %v", err)
+	}
+	if err := Check(map[string]interface{}{"a": []interface{}{1.0}}); err != nil {
+		t.Fatalf("ordinary: %v", err)
+	}
+	if !HasCycle(v) || !HasCycle(m) {
+		t.Fatal("HasCycle must stay true for both")
+	}
+}

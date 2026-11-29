@@ -190,3 +190,14 @@ func TestR106coreValidateSharedAndRecursiveSchema(t *testing.T) {
 		t.Fatal("ApplyDefaults changed a value with no defaults")
 	}
 }
+
+func TestR106coreValidateDeepValueIsNotACycle(t *testing.T) {
+	var v interface{} = "x"
+	for i := 0; i < cycleguard.MaxDepth+5; i++ {
+		v = []interface{}{v}
+	}
+	err := NewSimpleJSONSchema(map[string]interface{}{}).Validator().Validate(v)
+	if !errors.Is(err, cycleguard.ErrTooDeep) || errors.Is(err, cycleguard.ErrCycle) {
+		t.Fatalf("got %v, want ErrTooDeep", err)
+	}
+}

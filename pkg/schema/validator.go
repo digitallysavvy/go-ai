@@ -199,8 +199,8 @@ func validateJSONSchemaValue(value interface{}, schema map[string]interface{}, p
 	// The value is the caller's own data (a tool's output, say): one that
 	// contains itself can never finish validating, so it is an error rather
 	// than a recursion that ends in a fatal stack overflow.
-	if cycleguard.HasCycle(value) {
-		return fmt.Errorf("%s: %w", path, cycleguard.ErrCycle)
+	if err := cycleguard.Check(value); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
 	}
 	return validateSchemaValue(value, schema, path, schema, newRefGuard())
 }

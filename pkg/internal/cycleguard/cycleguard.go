@@ -154,15 +154,31 @@ func (p *Path) Depth() int { return len(p.stack) }
 // is not walked again, so a value shared many times is cheap. Use it before
 // handing a caller's value to code that recurses without a guard of its own.
 func HasCycle(v interface{}) bool {
-	return hasCycle(v, true)
+	return Check(v) != nil
+}
+
+// Check is HasCycle with the reason: ErrCycle when a container contains
+// itself, ErrTooDeep when the value is nested past MaxDepth (not a cycle),
+// nil otherwise.
+func Check(v interface{}) error {
+	_, err := check(v, true)
+	return err
 }
 
 func hasCycle(v interface{}, jsonView bool) bool {
+	_, err := check(v, jsonView)
+	return err != nil
+}
+
+func check(v interface{}, jsonView bool) (bool, error) {
 	if v == nil {
-		return false
+		return false, nil
 	}
 	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, json: jsonView}
-	return w.walk(reflect.ValueOf(v))
+	if w.walk(reflect.ValueOf(v)) {
+		return true, w.err
+	}
+	return false, nil
 }
 
 type cycleWalk struct {
@@ -175,6 +191,8 @@ type cycleWalk struct {
 	// nested is set when the walk entered a container since it was last
 	// cleared: the container being walked reads it after its children.
 	nested bool
+	// err is why the walk stopped: ErrCycle or ErrTooDeep.
+	err error
 }
 
 // smallLeaf is the length up to which a container with no container inside
@@ -291,6 +309,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 	}
 	ref, err := w.path.EnterValue(rv)
 	if err != nil {
+		w.err = err
 		return true
 	}
 	if ref.typ == nil {
