@@ -41,9 +41,18 @@ var fishAudioTranscriptionOptionsSchema = providerutils.OptionSchema{
 }
 
 func validateSpeechOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("fishAudio", providerOptions, fishAudioSpeechOptionsSchema)
+	return parseFishAudioOptions(providerOptions, fishAudioSpeechOptionsSchema)
 }
 
 func validateTranscriptionOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("fishAudio", providerOptions, fishAudioTranscriptionOptionsSchema)
+	return parseFishAudioOptions(providerOptions, fishAudioTranscriptionOptionsSchema)
+}
+
+// parseFishAudioOptions is parseProviderOptions for providerOptions.fishAudio.
+// A typed options struct is validated through its JSON form like a map: its
+// ReferenceID (interface{}), enum-like and ranged fields are not valid by
+// construction. A typed nil pointer reads as null, which is absent.
+func parseFishAudioOptions(providerOptions map[string]interface{}, schema providerutils.OptionSchema) error {
+	_, err := providerutils.ParseProviderOptions("fishAudio", providerutils.NormalizeOptionsJSON(providerOptions), schema)
+	return err
 }

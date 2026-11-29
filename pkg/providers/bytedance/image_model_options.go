@@ -77,8 +77,10 @@ func extractImageProviderOptions(opts map[string]interface{}) (*ImageModelOption
 		return nil, fmt.Errorf("failed to marshal bytedance image provider options: %w", err)
 	}
 
+	// Only the exact declared keys decode into the struct (z.looseObject:
+	// "Size" is an unknown passthrough key, not the size option).
 	var provOpts ImageModelOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := json.Unmarshal(exactKeyJSON(jsonData, handledImageProviderOptionKeys), &provOpts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal bytedance image provider options: %w", err)
 	}
 

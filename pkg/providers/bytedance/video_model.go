@@ -641,6 +641,44 @@ func encodeImage(img *provider.VideoModelV3File) (string, error) {
 	return "", fmt.Errorf("unsupported image type: %s", img.Type)
 }
 
+// handledVideoProviderOptionKeys are the keys ProviderOptions handles (TS
+// HANDLED_PROVIDER_OPTIONS); any other key is passthrough.
+var handledVideoProviderOptionKeys = map[string]bool{
+	"watermark":       true,
+	"generateAudio":   true,
+	"cameraFixed":     true,
+	"returnLastFrame": true,
+	"serviceTier":     true,
+	"draft":           true,
+	"lastFrameImage":  true,
+	"referenceImages": true,
+	"referenceVideos": true,
+	"referenceAudio":  true,
+	"pollIntervalMs":  true,
+	"pollTimeoutMs":   true,
+}
+
+// exactKeyJSON returns the JSON object data reduced to the members whose key
+// is in keys (an exact, case-sensitive match). Data that is not an object is
+// returned as is.
+func exactKeyJSON(data []byte, keys map[string]bool) []byte {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err != nil || members == nil {
+		return data
+	}
+	kept := make(map[string]json.RawMessage, len(keys))
+	for k, v := range members {
+		if keys[k] {
+			kept[k] = v
+		}
+	}
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return data
+	}
+	return out
+}
+
 // extractProviderOptions extracts ByteDance provider options from the generic options map
 func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, error) {
 	if opts == nil {
@@ -663,13 +701,14 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 
 	// TS pollIntervalMs / pollTimeoutMs are numbers: a fractional value is
 	// valid there. Go keeps honoring them (whole milliseconds), so round a
-	// fraction up before the *int decode instead of failing it.
+	// fraction up (and clamp a value past the int range) before the *int
+	// decode instead of failing it.
 	var pollFix map[string]interface{}
 	if json.Unmarshal(jsonData, &pollFix) == nil {
 		changed := false
 		for _, k := range []string{"pollIntervalMs", "pollTimeoutMs"} {
-			if f, ok := pollFix[k].(float64); ok && f != math.Trunc(f) {
-				pollFix[k] = math.Ceil(f)
+			if f, ok := pollFix[k].(float64); ok && (f != math.Trunc(f) || f > math.MaxInt32) {
+				pollFix[k] = math.Min(math.Ceil(f), math.MaxInt32)
 				changed = true
 			}
 		}
@@ -680,8 +719,13 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 		}
 	}
 
+	// z.looseObject declares only the handled keys: "Watermark" is an unknown
+	// passthrough key, not the watermark option (encoding/json would match it
+	// to the field case-insensitively), so decode the exact keys only.
+	decodeData := exactKeyJSON(jsonData, handledVideoProviderOptionKeys)
+
 	var provOpts ProviderOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := json.Unmarshal(decodeData, &provOpts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal bytedance provider options: %w", err)
 	}
 	if provOpts.PollIntervalMs != nil && *provOpts.PollIntervalMs <= 0 {
@@ -697,20 +741,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 		return &provOpts, nil
 	}
 
-	handled := map[string]bool{
-		"watermark":       true,
-		"generateAudio":   true,
-		"cameraFixed":     true,
-		"returnLastFrame": true,
-		"serviceTier":     true,
-		"draft":           true,
-		"lastFrameImage":  true,
-		"referenceImages": true,
-		"referenceVideos": true,
-		"referenceAudio":  true,
-		"pollIntervalMs":  true,
-		"pollTimeoutMs":   true,
-	}
+	handled := handledVideoProviderOptionKeys
 
 	additional := map[string]interface{}{}
 	for k, v := range rawMap {
