@@ -223,6 +223,8 @@ func (m *RealtimeModelLive) SerializeClientEvent(event provider.RealtimeClientEv
 	case "input-audio-append":
 		add("audio", event.Audio)
 	case "context-append":
+		// A typed nil member is a TS undefined: absent, not null.
+		event.ProviderOptions = gatewayWireProviderOptions(event.ProviderOptions)
 		if err := gatewayLiveValidateContextOptions(event.ProviderOptions); err != nil {
 			return nil, err
 		}
@@ -313,6 +315,8 @@ func gatewayLiveBuildSessionConfig(config provider.RealtimeSessionConfig) (provi
 			return config, gatewayLiveUnsupported("AI Gateway Live session setting: " + s.key)
 		}
 	}
+	// A typed nil member is a TS undefined: absent, not null.
+	config.ProviderOptions = gatewayWireProviderOptions(config.ProviderOptions)
 	if err := gatewayLiveValidateSessionProviderOptions(config.ProviderOptions); err != nil {
 		return config, err
 	}

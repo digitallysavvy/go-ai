@@ -19,24 +19,66 @@ func isNilProviderOption(v interface{}) bool {
 
 // gatewayWireProviderOptions returns providerOptions without the members that
 // hold a typed nil pointer or a nil map or slice (absent, like a TS undefined
-// member). The caller's map is not modified; it is returned as is when no
-// member is absent.
+// member), at any depth of nested map[string]interface{} / []interface{}
+// containers. The caller's maps are not modified; a container is returned as
+// is when nothing in it is absent.
 func gatewayWireProviderOptions(providerOptions map[string]interface{}) map[string]interface{} {
-	hasAbsent := false
-	for _, v := range providerOptions {
-		if isNilProviderOption(v) {
-			hasAbsent = true
-			break
-		}
+	if providerOptions == nil {
+		return nil
 	}
-	if !hasAbsent {
-		return providerOptions
-	}
-	out := make(map[string]interface{}, len(providerOptions))
-	for k, v := range providerOptions {
-		if !isNilProviderOption(v) {
-			out[k] = v
+	out, _ := gatewayPruneAbsent(providerOptions)
+	return out.(map[string]interface{})
+}
+
+// gatewayPruneAbsent returns v without absent members (see
+// gatewayWireProviderOptions) and whether anything was removed.
+func gatewayPruneAbsent(v interface{}) (interface{}, bool) {
+	switch c := v.(type) {
+	case map[string]interface{}:
+		var out map[string]interface{}
+		for k, member := range c {
+			if isNilProviderOption(member) {
+				if out == nil {
+					out = copyGatewayMembers(c)
+				}
+				delete(out, k)
+				continue
+			}
+			if pruned, changed := gatewayPruneAbsent(member); changed {
+				if out == nil {
+					out = copyGatewayMembers(c)
+				}
+				out[k] = pruned
+			}
 		}
+		if out == nil {
+			return c, false
+		}
+		return out, true
+	case []interface{}:
+		var out []interface{}
+		for i, element := range c {
+			// A nil element of a list is kept (a JS null); only containers
+			// inside it are cleaned.
+			if pruned, changed := gatewayPruneAbsent(element); changed {
+				if out == nil {
+					out = append([]interface{}(nil), c...)
+				}
+				out[i] = pruned
+			}
+		}
+		if out == nil {
+			return c, false
+		}
+		return out, true
+	}
+	return v, false
+}
+
+func copyGatewayMembers(in map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(in))
+	for k, v := range in {
+		out[k] = v
 	}
 	return out
 }
