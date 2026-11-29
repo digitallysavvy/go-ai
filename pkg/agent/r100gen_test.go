@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
@@ -29,6 +30,37 @@ func TestR100genAgentLoopStoppedByFollowsFinishReason(t *testing.T) {
 	} {
 		if got := agentLoopStoppedBy(tc.step); got != tc.want {
 			t.Errorf("%s: stoppedBy = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// CR r100 stream -> gen, agent path: a system message that step 0's
+// PrepareStep returned stays in the later steps' messages and must not fail them.
+func TestR100genAgentPreparedSystemMessageSurvivesIntoLaterSteps(t *testing.T) {
+	tool := types.Tool{Name: "t", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return "ok", nil
+	}}
+	prepare := func(_ context.Context, o ai.PrepareStepOptions) ai.PrepareStepOptions {
+		if o.StepNumber == 0 {
+			o.Messages = append([]types.Message{{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "rule"}}}}, o.Messages...)
+			return o
+		}
+		return ai.PrepareStepOptions{}
+	}
+	call := types.ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{}, RawArguments: "{}"}
+	for name, run := range map[string]func(a *ToolLoopAgent) error{
+		"Generate": func(a *ToolLoopAgent) error {
+			_, err := a.Generate(context.Background(), AgentGenerateOptions{Prompt: "go"})
+			return err
+		},
+		"GenerateAgent": func(a *ToolLoopAgent) error {
+			_, err := a.GenerateAgent(context.Background(), AgentGenerateOptions{Prompt: "go"})
+			return err
+		},
+	} {
+		a := NewToolLoopAgent(AgentConfig{Model: r52ToolCallModel(call), Tools: []types.Tool{tool}, PrepareStep: prepare})
+		if err := run(a); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

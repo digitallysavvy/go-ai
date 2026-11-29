@@ -9,6 +9,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
 // Unit twins of ai/src/generate-text/steering.test.ts describe('watchInterrupt')
@@ -197,5 +198,37 @@ func TestR100genExtractionListValueAcceptsAnySliceType(t *testing.T) {
 	empty := normalizeExtractionAnswers(map[string]provider.ExtractionAnswer{"n": {Type: provider.ExtractionFieldList, Value: []int64{}}})
 	if empty["n"].Value != nil {
 		t.Errorf("empty typed list value = %#v, want nil", empty["n"].Value)
+	}
+}
+
+// CR r100 stream -> gen: a system message that an earlier PrepareStep returned
+// stays in the messages of later steps and must not fail them (TS checks
+// system messages only in the call's own prompt).
+func TestR100genPreparedSystemMessageSurvivesIntoLaterSteps(t *testing.T) {
+	calls := 0
+	model := &testutil.MockLanguageModel{
+		ToolSupport: true,
+		DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			calls++
+			if calls == 1 {
+				return &types.GenerateResult{FinishReason: types.FinishReasonToolCalls, ToolCalls: []types.ToolCall{{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{}, RawArguments: "{}"}}}, nil
+			}
+			return &types.GenerateResult{Text: "done", FinishReason: types.FinishReasonStop}, nil
+		},
+	}
+	tool := types.Tool{Name: "t", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		return "ok", nil
+	}}
+	_, err := GenerateText(context.Background(), GenerateTextOptions{
+		Model: model, Prompt: "hi", Tools: []types.Tool{tool}, StopWhen: []StopCondition{IsStepCount(3)},
+		PrepareStep: func(ctx context.Context, o PrepareStepOptions) PrepareStepOptions {
+			if o.StepNumber == 0 {
+				return integPort2SystemPrepareStep(ctx, o)
+			}
+			return PrepareStepOptions{}
+		},
+	})
+	if err != nil || calls != 2 {
+		t.Fatalf("err = %v, calls = %d", err, calls)
 	}
 }
