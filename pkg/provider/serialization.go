@@ -23,6 +23,63 @@
 // DeserializeModel/Deserialize<Kind>Model function itself after loading it
 // back -- both are ordinary, explicitly-called functions, not framework
 // plumbing.
+//
+// # What SerializableConfig drops (the spec, fixed in round 105)
+//
+// SerializableConfig keeps what TS serializeModelOptions keeps (JSON-like
+// values, nested structs, maps and slices) minus credentials. The rules fall in
+// three classes, and changes to this file are judged against them, not against
+// new hypothetical placements.
+//
+// GUARANTEED (never serialized, at every depth; a miss is a security defect):
+//
+//  1. A value under a credential-named struct field, JSON tag, map key, header
+//     name or query parameter name (apiKey, token, password, secret,
+//     credentials, Authorization, X-Api-Key, Cookie, X-<name>-Key, key / sig in
+//     a header, query or params container). A struct field whose Go name and
+//     JSON name both start with "auth" and differ is judged by its JSON name,
+//     like a map key of that spelling (Auth `json:"authMode"` is kept).
+//  2. A string that as a whole is a known secret shape: a JWT, a provider key
+//     prefix (sk-, AKIA, ghp_, xox*, AIza, glpat-, hf_, ...), a PEM block, or
+//     an auth scheme plus its token (Bearer / Basic / Negotiate / NTLM and one
+//     token: a word of six or more token characters that is not a plain word,
+//     and any run of 20 or more letters; Digest with response= or username=;
+//     AWS4-HMAC-SHA256 with Credential= or Signature=).
+//  3. User info, or a credential-named query, path or fragment parameter, in
+//     any URL, whole-string or embedded: a scheme URL anywhere in a string, a
+//     URL nested in another or joined to one without a space, a
+//     scheme-relative reference (//user:pw@host, //user@host, any length) and
+//     a relative reference with a credential query (/v1?key=...). The user
+//     info and the parameter are stripped in place; the string is dropped
+//     when such a URL does not parse.
+//
+// BEST EFFORT (defense in depth, no guarantee; a miss is at most low):
+//
+//   - A header line or NAME=value assignment of a credential name inside a
+//     longer free-text string under a neutral name: under the standard
+//     credential headers (Authorization, Proxy-Authorization, X-Api-Key,
+//     Api-Key, X-Goog-Api-Key, Cookie, Set-Cookie) any one- or two-word value
+//     ("Authorization: Token abc", any scheme) and the whole header line (a
+//     Digest line with response= after a comma); under other credential names
+//     one token, a quoted value, or a scheme plus a token.
+//   - The value of a {name, value} pair whose name is a credential (a bare
+//     "key" only for a token-like value).
+//   - A bare user:password@host without a scheme or "//" (a password of three
+//     or more characters; "a:b@c" and "10:30@home" are labels).
+//
+// LOSS (an ordinary value dropped): a value a built-in provider config field
+// holds in documented use (base URLs, model IDs, regions, User-Agent and other
+// non-credential headers, labels) dropped is a medium defect, other ordinary
+// data low. A best-effort rule yields to an ordinary value ("Basic plan",
+// "auth: none", "Password: at least 8 characters", "X-Cache-Key: user
+// profile", "temperature=0.2, auth_mode=x"). A guaranteed rule wins over a
+// loss, and these losses are accepted: a whole string that is a scheme word and
+// one token-like word ("Basic internationalization"); any value under a name
+// that matches a credential pattern (X-Cache-Key, Refresh-Token) in a header
+// map or as a field name. Scope: a flagged list element or nested-map string
+// member drops only itself, a dropped struct field or top-level entry only
+// itself; a container that is not plain data (a function, a cycle, too deep)
+// is dropped whole.
 
 package provider
 
@@ -479,11 +536,14 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 // same rules as the top level; a nested struct holding a function, and
 // standard library or self-marshaling struct types, are dropped. Go drops more
 // than TS: at every depth it never serializes a value under a credential-named
-// field, header, query parameter or map key, a string with a known secret shape
-// (JWT, provider key prefixes, PEM, an Authorization scheme plus its token), or
-// URL user info and credential queries. It is not a general secret scanner:
-// free text is not scanned, so a secret under a harmless name with a harmless
-// shape travels.
+// field, header, query parameter or map key, a string that is a known secret
+// shape (JWT, provider key prefixes, PEM, an auth scheme plus its token), or
+// user info and credential parameters of any URL, whole-string or embedded.
+// Header lines and assignments inside free text are dropped on a best-effort
+// basis only, and an ordinary value wins there: it is not a general secret
+// scanner, so a secret under a harmless name with a harmless shape travels.
+// The full spec (GUARANTEED, BEST EFFORT, LOSS) is in this file's header
+// comment.
 func SerializableConfig(config interface{}) map[string]interface{} {
 	s := &configSanitizer{visiting: map[configVisit]bool{}}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)

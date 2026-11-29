@@ -270,15 +270,45 @@ returns the input unchanged, leaving validation to the original schema.
 
 `providerutils.SerializeModel` returns a JSON-safe map containing `provider`, `modelId`,
 and `config`. Function-valued fields are omitted, and `provider.SerializableConfig`
-filters credentials at every depth: it never serializes a value under a
-credential-named field, header, query parameter or map key; a string with a known
-secret shape (JWT, provider key prefixes, PEM, an Authorization scheme plus its
-token); URL user info or a credential query. It is not a general secret scanner for
-free text: a secret under a harmless name with a harmless shape travels. A flagged
-string element of a list, or string member of a nested map, drops only itself; a
-container that is not plain data (a function, a cycle, too deep) is dropped whole. Use
+filters credentials at every depth. Use
 `providerutils.DeserializeModel(providerID, modelID, config)` after importing the target
 provider package so its deserializer is registered.
+
+### What `SerializableConfig` drops
+
+The rules fall in three classes (fixed since round 105; the same text is the header
+comment of `pkg/provider/serialization.go`).
+
+**Guaranteed** (never serialized, at every depth):
+
+| Rule | Examples |
+|---|---|
+| A value under a credential-named struct field, JSON tag, map key, header name or query parameter name | `APIKey`, `token`, `password`, `clientSecret`, `Authorization`, `X-Api-Key`, `Cookie`, `X-Functions-Key`, `?key=`, `?sig=`. A field whose Go name and JSON name both start with `auth` and differ is judged by its JSON name, like a map key (a field `Auth` tagged `authMode` is kept, as the map key `authMode` is) |
+| A string that as a whole is a known secret shape | a JWT, a provider key prefix (`sk-`, `AKIA`, `ghp_`, `AIza`, ...), a PEM block, an auth scheme plus its token (`Bearer <token>`, `Basic <base64>`; a token is a word of six or more token characters that is not a plain word, or any run of 20 or more letters; Digest with `response=` / `username=`; AWS4 with `Credential=` / `Signature=`) |
+| User info or a credential query, path or fragment parameter in any URL, whole-string or embedded | `https://user:pass@host` (any length), a URL inside prose or a `User-Agent`, a URL nested in another (`?to=https://u:p@b`) or joined without a space, a scheme-relative reference (`//u:p@host`, `//u@host`), a relative reference (`/v1?key=...`). The user info and the parameter are stripped in place; the string is dropped when such a URL does not parse |
+
+**Best effort** (defense in depth, no guarantee): a header line or `NAME=value`
+assignment of a credential name inside a longer free-text string under a neutral name
+(under `Authorization`, `Proxy-Authorization`, `X-Api-Key`, `Api-Key`, `X-Goog-Api-Key`,
+`Cookie`, `Set-Cookie` any one- or two-word value, so `Authorization: Token abc` with any
+scheme, and the whole line, so a Digest line with `response=` after a comma; under other
+credential names one token, a quoted value or a scheme plus a token); the value of a
+`{name, value}` pair with a credential name; a bare `user:password@host` without a scheme
+or `//` (password of three or more characters).
+
+**Loss** (an ordinary value dropped): a best-effort rule yields to ordinary text, so
+`"Basic plan"`, `"auth: none"`, `"Password: at least 8 characters"`,
+`"X-Cache-Key: user profile"`, `"temperature=0.2, auth_mode=x"`, `"10:30@home"`, `a:b@c`
+and prose or a `User-Agent` holding a URL and an e-mail address are kept. Where a
+guaranteed rule and an ordinary value conflict the guarantee wins, and these losses are
+accepted: a whole string that is a scheme word plus one token-like word
+(`"Basic internationalization"`); any value under a name that matches a credential
+pattern (`X-Cache-Key`, `Refresh-Token`) in a header map or as a field name. A flagged
+string element of a list, or string member of a nested map, drops only itself; a
+container that is not plain data (a function, a cycle, too deep) is dropped whole.
+
+It is not a general secret scanner for free text: a secret under a harmless name with a
+harmless shape travels.
 
 `providerutils.SerializeModel`/`DeserializeModel` are convenience wrappers around
 `provider.SerializeModel(provider.LanguageModel) (provider.SerializedModel, error)` and
