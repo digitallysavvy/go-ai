@@ -220,3 +220,46 @@ func TestR100carrybStreamMessagesIsWholeConversation(t *testing.T) {
 		}
 	}
 }
+
+// TS getToolCallbackMessages: an approved tool resumed from history, its start
+// and end callbacks all receive the conversation without system messages (and
+// without a trailing assistant message), as a tool run in the loop does.
+func TestR100carrybResumeToolCallbackMessagesDropSystem(t *testing.T) {
+	model := &wfMockModel{}
+	var execMessages, startMessages, endMessages []types.Message
+	agent, err := NewWorkflowAgent(WorkflowAgent{
+		Model:                 model,
+		AllowSystemInMessages: true,
+		Tools: []types.Tool{{
+			Name:         "getWeather",
+			ToolApproval: true,
+			Execute: func(_ context.Context, _ map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
+				execMessages = opts.Messages
+				return "sunny", nil
+			},
+		}},
+		OnToolExecutionStart: func(_ context.Context, e ai.OnToolCallStartEvent) { startMessages = e.Messages },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages := append([]types.Message{{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "be brief"}}}}, workflowApprovalMessages("")...)
+	stream, err := agent.StreamWithOptions(context.Background(), WorkflowStreamOptions{
+		Messages:           messages,
+		OnToolExecutionEnd: func(_ context.Context, e ai.OnToolCallFinishEvent) { endMessages = e.Messages },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Steps()
+	for name, got := range map[string][]types.Message{"execute": execMessages, "start": startMessages, "end": endMessages} {
+		if len(got) != len(messages)-1 {
+			t.Fatalf("%s messages = %d, want %d without the system message", name, len(got), len(messages)-1)
+		}
+		for _, m := range got {
+			if m.Role == types.RoleSystem {
+				t.Fatalf("%s messages hold a system message", name)
+			}
+		}
+	}
+}

@@ -1447,6 +1447,9 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 	if ctxErr != nil {
 		return nil, &workflowToolContextError{err: ctxErr}
 	}
+	// TS getToolCallbackMessages: tools and callbacks never see system
+	// messages (allowSystemInMessages histories can hold them).
+	callbackMessages := workflowToolCallbackMessages(opts.messages, call.ID)
 	waitWorkflowToolStartGate(ctx, opts.startGate)
 	if opts.onToolStart != nil {
 		opts.onToolStart(ctx, ai.OnToolCallStartEvent{
@@ -1459,7 +1462,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 			// the replacement for Args above.
 			Args:                call.Arguments, //nolint:staticcheck
 			StepNumber:          0,              //nolint:staticcheck
-			Messages:            opts.messages,
+			Messages:            callbackMessages,
 			ExperimentalContext: opts.runtimeContext,
 			RuntimeContext:      opts.runtimeContext,
 			ToolsContext:        opts.toolsContext,
@@ -1488,7 +1491,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 		ToolContext:         toolContext,
 		Metadata:            map[string]interface{}{},
 		ToolMetadata:        call.ToolMetadata,
-		Messages:            opts.messages,
+		Messages:            callbackMessages,
 		ExperimentalSandbox: opts.experimentalSandbox,
 	})
 	toolExecutionMs := time.Since(start).Milliseconds()
@@ -1511,7 +1514,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 			Error:               err,             //nolint:staticcheck
 			DurationMs:          toolExecutionMs, //nolint:staticcheck
 			StepNumber:          0,               //nolint:staticcheck
-			Messages:            opts.messages,
+			Messages:            callbackMessages,
 			ExperimentalContext: opts.runtimeContext,
 			RuntimeContext:      opts.runtimeContext,
 			ToolsContext:        opts.toolsContext,
