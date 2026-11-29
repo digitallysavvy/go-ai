@@ -2742,13 +2742,17 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		settings.runner = runner
 	}
 	// Streaming runs every step through StreamText, which checks each step's
-	// messages (a PrepareStep's included) with this flag. TS WorkflowAgent
-	// checks only the call's prompt (standardizeWorkflowPrompt, done before
-	// the loop starts) and sends every step with allowSystemInMessages true
-	// (do-stream-step.ts), so the loop allows them once that check passed.
+	// messages (a PrepareStep's included) with the call's flag. TS
+	// WorkflowAgent checks only the call's prompt (standardizeWorkflowPrompt,
+	// done before the loop starts) and sends every step with
+	// allowSystemInMessages true (do-stream-step.ts). The loop therefore
+	// allows them only through the call-level flag StreamWithOptions sets
+	// after that check passed; this config keeps the caller's own opt-in,
+	// because PrepareCall starts from it and standardizeWorkflowPrompt reads
+	// the value the hook returns.
 	cfg := agent.AgentConfig{
 		ID: w.ID, Model: w.Model, System: system, InstructionMessages: instructionMessages, Prompt: w.Prompt, Tools: tools, StopWhen: withFinishReasonStop(stopWhen),
-		AllowSystemInMessages: allowSystemInMessages || streaming,
+		AllowSystemInMessages: allowSystemInMessages,
 		CallOptionsSchema:     w.CallOptionsSchema, CallOptions: w.CallOptions, PrepareCall: prepareCall, PrepareStep: stepAdapter,
 		Temperature: callSetting(ovr.Temperature, govr.Temperature, w.Temperature), MaxTokens: callSetting(ovr.MaxTokens, govr.MaxTokens, w.MaxTokens),
 		TopP: callSetting(ovr.TopP, govr.TopP, w.TopP), TopK: callSetting(ovr.TopK, govr.TopK, w.TopK),
@@ -3574,8 +3578,11 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		}
 		telemetrypkg.FireOnEnd(rootCtx, workflowRootEndEvent(callID, telemetrySettings, workflowTelemetryRuntimeContext(telemetrySettings, runtimeContext), modelProvider, modelID, done.FinishReason, done.Text, done.Steps, done.Usage))
 	})
+	// The call's prompt passed standardizeWorkflowPrompt above: from here on
+	// every step goes to the model with allowSystemInMessages true (TS
+	// do-stream-step.ts), so a PrepareStep's system message is accepted.
 	call := agent.AgentStreamOptions{
-		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
+		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
 		OnChunk:               opts.OnChunk,
 		InitialStreamChunks:   prefixChunks,
 		ExperimentalTransform: opts.ExperimentalTransform,
