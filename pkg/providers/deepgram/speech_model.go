@@ -62,10 +62,10 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	var rate struct {
 		SampleRate *float64 `json:"sampleRate"`
 	}
-	if json.Unmarshal(b, &rate) == nil {
+	if unmarshalExactKeys(b, &rate) == nil {
 		opts.sampleRate = rate.SampleRate
 	}
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := unmarshalExactKeys(b, &opts); err != nil {
 		// A field the Go struct can't hold (TS sampleRate is z.number(), the
 		// struct an int) must not drop every other option: encoding/json
 		// leaves the offending field unset and fills the rest.
