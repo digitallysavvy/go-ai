@@ -88,6 +88,9 @@ type optCase struct {
 	Wrap func(inner interface{}) interface{}
 	// Sink drives the provider.
 	Sink optSink
+	// Alt are further sinks (another model, an input image) through which a
+	// field may reach the wire; a field has an effect if any sink shows one.
+	Alt []optSink
 	// Set overrides the ordinary value of a field with one the provider
 	// accepts (a field name from the struct, a value of its Go type).
 	Set map[string]interface{}
@@ -340,9 +343,34 @@ func TestOptionStructsEqualMaps(t *testing.T) {
 }
 
 func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[string]map[string]string) {
+	effect := map[string]bool{}
+	fields := map[string]reflectfill.Field{}
+	for i, sink := range append([]optSink{c.Sink}, c.Alt...) {
+		runOptSink(t, c, st, key, exc, sink, i == 0, effect, fields)
+	}
+	var items []string
+	for item := range fields {
+		items = append(items, item)
+	}
+	sort.Strings(items)
+	repro := fmt.Sprintf("reproduce: go test ./pkg/providers -run 'TestOptionStructsEqualMaps/%s' -v", optSubtestName(key))
+	for _, item := range items {
+		f := fields[item]
+		if exc[item]["noeffect"] == "" && !effect[item] {
+			t.Errorf("%s: field %s (json %q) has no effect on the request or the error for any tried value: the typed struct is ignored, the field has no json tag, or the key is not read. Fix the provider, or add `%s<TAB>noeffect<TAB>reason` to pkg/providers/options_exceptions.tsv\n%s", key, f.Path, f.JSONKey, item, repro)
+		}
+		if exc[item]["noeffect"] != "" && effect[item] {
+			t.Errorf("%s: field %s now has an effect: remove its noeffect row from options_exceptions.tsv", key, f.Path)
+		}
+	}
+}
+
+// runOptSink runs every typed-versus-map check of a case through one sink and
+// records which fields changed the request in effect.
+func runOptSink(t *testing.T, c optCase, st reflect.Type, key string, exc map[string]map[string]string, sink optSink, primary bool, effect map[string]bool, fields map[string]reflectfill.Field) {
 	rec := newOptRecorder(t, c.Reply)
 	runPO := func(po map[string]interface{}) string {
-		return optSafely(t, key, func() string { return c.Sink(t, rec, po) })
+		return optSafely(t, key, func() string { return sink(t, rec, po) })
 	}
 	run := func(v interface{}, hasValue bool) string {
 		po := map[string]interface{}{}
@@ -362,6 +390,7 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 		return inner
 	}
 
+	_ = primary
 	base := run(map[string]interface{}{}, false)
 	if base == "" {
 		t.Fatalf("%s: the sink for %s sent no request and returned no error with no options; fix the sink in optCases", key, key)
@@ -398,8 +427,6 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 	// also proves the field is read).
 	wrapRoot := func(v interface{}) reflect.Value { return reflect.ValueOf(v) }
 	tries := []reflectfill.Config{{Seed: 1}, {Mode: reflectfill.Adversarial, Seed: 1}, {Mode: reflectfill.Adversarial, Seed: 2}, {Mode: reflectfill.Adversarial, Seed: 3}}
-	effect := map[string]bool{}
-	fields := map[string]reflectfill.Field{}
 	for ti, cfg := range tries {
 		reflectfill.Each(st, cfg, func(f reflectfill.Field, p interface{}) {
 			item := key + "." + f.Path
@@ -469,20 +496,6 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 				effect[item] = true
 			}
 		})
-	}
-	var items []string
-	for item := range fields {
-		items = append(items, item)
-	}
-	sort.Strings(items)
-	for _, item := range items {
-		f := fields[item]
-		if exc[item]["noeffect"] == "" && !effect[item] {
-			t.Errorf("%s: field %s (json %q) has no effect on the request or the error for any tried value: the typed struct is ignored, the field has no json tag, or the key is not read. Fix the provider, or add `%s<TAB>noeffect<TAB>reason` to pkg/providers/options_exceptions.tsv\n%s", key, f.Path, f.JSONKey, item, repro)
-		}
-		if exc[item]["noeffect"] != "" && effect[item] {
-			t.Errorf("%s: field %s now has an effect: remove its noeffect row from options_exceptions.tsv", key, f.Path)
-		}
 	}
 }
 
@@ -591,6 +604,9 @@ func optMiniMax(b string) provider.Provider {
 func optTencent(b string) provider.Provider {
 	return tencent.New(tencent.Config{APIKey: optKeyName, BaseURL: b, VodBaseURL: b})
 }
+func optTencentVod(b string) provider.Provider {
+	return tencent.New(tencent.Config{APIKey: optKeyName, BaseURL: b, VodBaseURL: b, SubAppID: "1400000001", SecretID: "w8-id", SecretKey: "w8-secret"})
+}
 func optAlibaba(b string) provider.Provider {
 	return alibaba.New(alibaba.Config{APIKey: optKeyName, BaseURL: b, VideoBaseURL: b, EmbeddingBaseURL: b})
 }
@@ -684,8 +700,10 @@ func optCases() []optCase {
 		// video
 		{Type: (*bfl.VideoModelOptions)(nil), Key: "blackForestLabs", Sink: optKind("video", "flux-3-video", optBFL)},
 		{Type: (*heygen.VideoModelOptions)(nil), Key: "heygen", Sink: optKind("video", "heygen-video-1", optHeyGen)},
-		{Type: (*klingai.ProviderOptions)(nil), Key: "klingai", Sink: optKind("video", "kling-v2.6-t2v", optKling)},
-		{Type: (*tencent.VideoModelOptions)(nil), Key: "tencent", Sink: optKind("video", "kling-video-v3", optTencent)},
+		{Type: (*klingai.ProviderOptions)(nil), Key: "klingai", Sink: optKind("video", "kling-v2.6-t2v", optKling),
+			Alt: []optSink{optKind("video", "kling-v2.6-i2v", optKling, optVideoImage), optKind("video", "kling-v3.0-motion-control", optKling, optVideoImage, optVideoInput)}},
+		{Type: (*tencent.VideoModelOptions)(nil), Key: "tencent", Sink: optKind("video", "kling-video-v3", optTencent),
+			Alt: []optSink{optKind("video", "vod/Kling/3.0", optTencentVod), optKind("video", "vod/Kling/3.0", optTencentVod, optVideoImage)}},
 		{Type: (*minimax.VideoModelOptions)(nil), Key: "minimax", Sink: optKind("video", "MiniMax-H3", optMiniMax)},
 		{Type: (*topaz.VideoModelOptions)(nil), Key: "topaz", Sink: optKind("video", "proteus", optTopaz)},
 		{Type: (*prodia.ProdiaVideoProviderOptions)(nil), Key: "prodia", Sink: optKind("video", "inference.wan2-2.txt2vid.v1", optProdia)},
@@ -751,7 +769,10 @@ type optVideoProvider interface {
 	VideoModel(modelID string) (provider.VideoModelV3, error)
 }
 
-func optKind(kind, model string, np optNewProvider) optSink {
+// optKind builds a sink for one model kind. mods adjust the call options
+// (a *provider.VideoModelV3CallOptions, *provider.ImageGenerateOptions, ...)
+// before the call, to reach a field that needs an input file or a mode.
+func optKind(kind, model string, np optNewProvider, mods ...func(call interface{})) optSink {
 	return func(t *testing.T, rec *optRecorder, po map[string]interface{}) string {
 		t.Helper()
 		p := np(rec.URL())
@@ -780,7 +801,11 @@ func optKind(kind, model string, np optNewProvider) optSink {
 			m, err := p.ImageModel(model)
 			fatal(err)
 			return rec.run(func() error {
-				_, err := m.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "w8 prompt", ProviderOptions: po})
+				call := &provider.ImageGenerateOptions{Prompt: "w8 prompt", ProviderOptions: po}
+				for _, mod := range mods {
+					mod(call)
+				}
+				_, err := m.DoGenerate(ctx, call)
 				return err
 			})
 		case "video":
@@ -791,14 +816,22 @@ func optKind(kind, model string, np optNewProvider) optSink {
 			m, err := vp.VideoModel(model)
 			fatal(err)
 			return rec.run(func() error {
-				_, err := m.DoGenerate(ctx, &provider.VideoModelV3CallOptions{Prompt: "w8 prompt", PromptSet: true, N: 1, ProviderOptions: po})
+				call := &provider.VideoModelV3CallOptions{Prompt: "w8 prompt", PromptSet: true, N: 1, ProviderOptions: po}
+				for _, mod := range mods {
+					mod(call)
+				}
+				_, err := m.DoGenerate(ctx, call)
 				return err
 			})
 		case "speech":
 			m, err := p.SpeechModel(model)
 			fatal(err)
 			return rec.run(func() error {
-				_, err := m.DoGenerate(ctx, &provider.SpeechGenerateOptions{Text: "w8 text", Voice: "w8voice", ProviderOptions: po})
+				call := &provider.SpeechGenerateOptions{Text: "w8 text", Voice: "w8voice", ProviderOptions: po}
+				for _, mod := range mods {
+					mod(call)
+				}
+				_, err := m.DoGenerate(ctx, call)
 				return err
 			})
 		case "transcribe":
@@ -1016,4 +1049,14 @@ func TestOptionStructsNestedTypedNil(t *testing.T) {
 			}
 		})
 	}
+}
+
+// optVideoImage gives a video call an input image (image-to-video).
+func optVideoImage(call interface{}) {
+	call.(*provider.VideoModelV3CallOptions).Image = &provider.VideoModelV3File{Type: "url", URL: "https://example.invalid/i.png"}
+}
+
+// optVideoInput gives a video call an input video (video-to-video, motion control).
+func optVideoInput(call interface{}) {
+	call.(*provider.VideoModelV3CallOptions).InputReferences = []provider.VideoModelV3File{{Type: "url", URL: "https://example.invalid/v.mp4", MediaType: "video/mp4"}}
 }
