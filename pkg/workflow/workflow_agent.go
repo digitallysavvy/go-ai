@@ -531,6 +531,16 @@ func (r *WorkflowStreamResult) ResponseMessages() []types.Message {
 	return out
 }
 
+// FinishReason is the last step's finish reason, or "other" when the run
+// recorded none (TS `lastStep?.finishReason ?? 'other'`), for example a model
+// stream that ended without a finish chunk or output.
+func (r *WorkflowStreamResult) FinishReason() types.FinishReason {
+	if fr := r.StreamTextResult.FinishReason(); fr != "" {
+		return fr
+	}
+	return types.FinishReasonOther
+}
+
 // skipOutput reports whether TS WorkflowAgent's stream mode would not parse
 // the structured output: it parses the last step's text only with an output
 // specification (the call's or the agent's), when the text is non-empty

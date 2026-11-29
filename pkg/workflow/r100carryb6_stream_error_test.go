@@ -74,4 +74,8 @@ func TestR100carryb6IncompleteStreamIsANoOutputError(t *testing.T) {
 	if len(errs) != 1 || errs[0] != st.Err() {
 		t.Fatalf("onError calls = %v, want one with the stream error", errs)
 	}
+	// TS `lastStep?.finishReason ?? 'other'` (cr-r100-carry-b6-to-integrator).
+	if st.FinishReason() != types.FinishReasonOther {
+		t.Fatalf("finish reason = %v, want other", st.FinishReason())
+	}
 }
