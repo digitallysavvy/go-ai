@@ -12,6 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -423,6 +424,11 @@ func toImageURL(part provider.DecisionStatePart) (string, error) {
 	}
 	switch kind {
 	case types.FileDataTypeURL:
+		// TS `part.data.url.toString()`: the URL object's serialization (lower
+		// case host, resolved dot segments, percent-encoding).
+		if href, err := urlnorm.Href(fd.URL); err == nil {
+			return href, nil
+		}
 		return fd.URL, nil
 	case types.FileDataTypeData:
 		resolved := mediaType
