@@ -51,7 +51,7 @@ These callbacks are useful for:
 
 ## Comparison with Legacy Callbacks
 
-The SDK still supports legacy callbacks (OnStepStart, OnStepFinish, OnToolCall, OnToolResult, OnFinish) which work alongside the new LangChain-style callbacks. Use:
+The SDK still supports legacy callbacks (OnStepStart, OnToolCall, OnToolResult, OnFinish) which work alongside the new LangChain-style callbacks. Use:
 
 - **Legacy callbacks** for simple step-based tracking
 - **LangChain callbacks** for detailed lifecycle management and LangChain compatibility

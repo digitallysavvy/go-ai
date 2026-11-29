@@ -7,6 +7,8 @@ description: "Legacy reference for Go AI SDK agent callback support, covering th
 
 The Go AI SDK provides comprehensive callback support for monitoring and controlling agent execution. Callbacks allow you to track progress, log intermediate results, monitor resource usage, and build real-time UI updates.
 
+> **Deprecated:** `AgentConfig.OnStepEnd` and `AgentConfig.OnStepFinish` are deprecated. Use `OnStepEndEvent`, which receives `(ctx, ai.OnStepFinishEvent)`; `e.StepResult()` returns the `types.StepResult`. See [Step-end callbacks](../03-ai-sdk-core/65-event-callbacks.mdx#step-end-callbacks).
+
 ## OnStepFinish Callback
 
 The `OnStepFinish` callback is triggered after each step in a multi-step agent execution. This is particularly useful for:

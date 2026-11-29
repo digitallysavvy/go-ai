@@ -16,6 +16,16 @@ and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v
 
 ### Added
 
+- Typed tools: `ai.NewTool[In, Out]`, `ai.MustNewTool`, `ai.NewStreamingTool`,
+  `ai.MustNewStreamingTool` and `ai.WithToolSchema`. `execute` receives its
+  input decoded into a Go type; the schema is `ai.SchemaFor[In]()`.
+- Stream iterators: `StreamTextResult.TextDeltas` / `AllChunks`, the same on
+  `StreamTextSingleConsumerResult`, `ai.AllElements`,
+  `ai.AllElementsWithOutput`, `ai.AllElementsSingleConsumer`,
+  `ai.StreamChunks` and `ai.StreamTextDeltas`.
+- `ai.StepEndCallback` and `ai.EndCallback` (aliases of the event-shaped
+  callbacks), `OnStepFinishEvent.StepResult()` and
+  `ai.StepEndFromStepResult`.
 - Experimental steering: `ai.NewSteering()` and `ExperimentalSteering` on
   `GenerateText`, `StreamText` and the agent inject messages between steps
   (`StepResult.ExperimentalSteeringMessages`).
@@ -50,6 +60,8 @@ and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v
 
 ### Changed
 
+- `agent.AgentConfig.OnStepEnd` and `OnStepFinish` are deprecated; use
+  `OnStepEndEvent`.
 - Tools in a step run concurrently by default, as TS `Promise.all`. Set
   `ToolCallConcurrency: 1` for sequential execution.
 - Errors are returned as is, without Go-added prefixes; match them with
@@ -82,6 +94,11 @@ The most common ones are below. The
 every change that can need an edit, with a quick-scan table of patterns to
 search for.
 
+- **Struct schemas are closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; a model reply with an extra key fails validation; to accept extra keys pass your own schema.
+- **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
+- **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
+- **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
+- **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
 - `GenerateObjectOptions.MaxRetries` and `StreamObjectOptions.MaxRetries`
   are `*int`; an explicit 0 disables retries.
 - `telemetry.Options.RecordInputs` / `RecordOutputs` are `*bool`, and unset

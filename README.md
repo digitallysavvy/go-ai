@@ -133,39 +133,50 @@ for chunk := range stream.Chunks() {
 }
 ```
 
+To range over text with the error as the second value, use the iterator form:
+
+```go
+for delta, err := range stream.TextDeltas(ctx) {
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Print(delta)
+}
+```
+
+`stream.AllChunks(ctx)` yields every chunk, including tool calls and step
+boundaries. Breaking out of the loop releases the iterator.
+
 ### Generating Structured Data
 
 📖 [Generating structured data](https://goaisdk.com/docs/ai-sdk-core/generating-structured-data)
 
 ```go
-import "github.com/digitallysavvy/go-ai/pkg/schema"
-
 type Recipe struct {
     Name        string   `json:"name"`
     Ingredients []string `json:"ingredients"`
     Steps       []string `json:"steps"`
 }
 
-recipeSchema := schema.NewSimpleJSONSchema(map[string]interface{}{
-    "type": "object",
-    "properties": map[string]interface{}{
-        "name":        map[string]interface{}{"type": "string"},
-        "ingredients": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}},
-        "steps":       map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}},
-    },
-    "required": []string{"name", "ingredients", "steps"},
-})
-
-result, _ := ai.GenerateObject(ctx, ai.GenerateObjectOptions{
+result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Model:  model,
     Prompt: "Generate a lasagna recipe.",
-    Schema: recipeSchema,
+    Output: ai.ObjectOutput[Recipe](ai.ObjectOutputOptions{
+        Schema: ai.SchemaFor[Recipe](),
+        Name:   "recipe",
+    }),
 })
 
-var recipe Recipe
-json.Unmarshal([]byte(result.Text), &recipe)
+recipe := result.Output.(Recipe)
 fmt.Printf("Recipe: %s\n", recipe.Name)
 ```
+
+`ai.SchemaFor[T]()` builds the JSON Schema from the struct: fields are
+required unless they have `omitempty` or `omitzero` or are pointers. For a list,
+use `ai.ArrayOutput[Recipe](ai.ArrayOutputOptions[Recipe]{ElementSchema: ai.SchemaFor[Recipe]()})`;
+`result.Output` is then a `[]Recipe`. Hand-written schemas
+(`schema.NewSimpleJSONSchema(map[string]interface{}{...})`) and
+`GenerateObject` still work.
 
 ### Agents
 
@@ -202,32 +213,51 @@ Extend AI capabilities with custom tools:
 ```go
 import "github.com/digitallysavvy/go-ai/pkg/provider/types"
 
-weatherTool := types.Tool{
-    Name:        "get_weather",
-    Description: "Get current weather for a location",
-    Parameters: map[string]interface{}{
-        "type": "object",
-        "properties": map[string]interface{}{
-            "location": map[string]interface{}{
-                "type":        "string",
-                "description": "City name",
-            },
-        },
-        "required": []string{"location"},
-    },
-    Execute: func(ctx context.Context, params map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
-        location := params["location"].(string)
-        return map[string]interface{}{
-            "temperature": 72,
-            "condition":   "sunny",
-        }, nil
-    },
+type WeatherInput struct {
+    Cities []string `json:"cities"`
+    Unit   string   `json:"unit" validate:"oneof=c f"`
 }
+
+weatherTool := ai.MustNewTool("get_weather", "Get current weather for cities",
+    func(ctx context.Context, in WeatherInput, opts types.ToolExecutionOptions) (map[string]any, error) {
+        out := map[string]any{}
+        for _, city := range in.Cities {
+            out[city] = "21 " + in.Unit
+        }
+        return out, nil
+    })
 
 result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Model:  model,
-    Prompt: "What's the weather in San Francisco?",
+    Prompt: "What's the weather in Oslo and Rome?",
     Tools:  []types.Tool{weatherTool},
+})
+```
+
+`ai.NewTool[In, Out]` derives the input schema from `In` with `ai.SchemaFor`
+and hands `execute` the decoded struct, so `Cities` arrives as a `[]string`.
+`ai.NewTool` returns an error for a bad input type and `ai.MustNewTool`
+panics. A `types.Tool` literal with a hand-written `Parameters` map and a
+`map[string]interface{}` input still works.
+
+### Step-End Callbacks
+
+📖 [Event callbacks](https://goaisdk.com/docs/ai-sdk-core/event-callbacks) · [Agent callbacks](https://goaisdk.com/docs/agents/callbacks)
+
+`ai.StepEndCallback` is one step-end function you can pass to `GenerateText`,
+`StreamText`, the agent, the workflow agent and the harness:
+
+```go
+logStep := ai.StepEndCallback(func(ctx context.Context, e ai.OnStepFinishEvent) {
+    log.Printf("step %d: %s", e.StepNumber, e.FinishReason)
+})
+
+result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:          model,
+    Prompt:         "What's the weather in Oslo?",
+    Tools:          []types.Tool{weatherTool},
+    StopWhen:       []ai.StopCondition{ai.StepCountIs(3)},
+    OnStepEndEvent: logStep,
 })
 ```
 

@@ -100,6 +100,79 @@ func main() {
 }
 ```
 
+## Iterating with range-over-func
+
+`for ... range` over an iterator is the shortest way to read a stream. The error arrives as the second value, and breaking out of the loop releases the resources the loop holds.
+
+```go
+result, err := ai.StreamText(ctx, ai.StreamTextOptions{
+    Model:  model,
+    Prompt: "Tell a story",
+})
+if err != nil {
+    return err
+}
+defer result.Close()
+
+for delta, err := range result.TextDeltas(ctx) {
+    if err != nil {
+        return err
+    }
+    fmt.Print(delta)
+}
+```
+
+| Iterator | Yields | TypeScript equivalent |
+| --- | --- | --- |
+| `result.TextDeltas(ctx)` | `(string, error)`: text deltas only | `textStream` |
+| `result.AllChunks(ctx)` | `(*provider.StreamChunk, error)`: every processed chunk, including tool calls, tool results and step boundaries | `fullStream` |
+| `ai.AllElements(ctx, result, opts)` | `(ai.ElementStreamResult[E], error)`: array elements as they complete | `elementStream` |
+| `ai.AllElementsWithOutput(ctx, result, output)` | The same, with the element type and `MaxItems` taken from an `ArrayOutput` | `elementStream` |
+| `ai.StreamChunks(stream)` | `(*provider.StreamChunk, error)` for any `provider.TextStream` | none |
+| `ai.StreamTextDeltas(stream)` | `(string, error)` for any `provider.TextStream` | none |
+
+These are Go additions with no direct TypeScript counterpart. They expose the same data as the TypeScript async iterables. Check the error on every iteration; after the loop, `result.Err()` still reports a failure of the whole call.
+
+### Cursor, resume, break and cancel
+
+- `AllChunks` and `TextDeltas` read the same shared cursor as `Stream()` and `Chunks()`. They take the cursor when ranging starts. A second loop, or a loop after a partial `Chunks()` read, continues where the last one stopped and does not replay. To read from the start, range over `ai.StreamChunks(result.NewStream())`.
+- Breaking out of a loop releases the iterator only. The cursor stays attached to the result, and the chunk that was in flight goes back to the cursor, so the next loop receives it.
+- Cancelling `ctx` ends the loop with one final `(nil, ctx.Err())`. Closing the result ends the loop too.
+- `ai.StreamChunks(stream)` and `ai.StreamTextDeltas(stream)` own the stream: they call `Close` exactly once when the loop ends, on error or on break. They are single-use. A clean `io.EOF` ends the loop with no error; any other error is yielded once as `(nil, err)`.
+- `AllElements` runs over its own `NewStream()` cursor, so ranging twice replays the elements. A stream error, or a `MaxItems` violation (`*TypeValidationError`), is yielded once. Cancelling `ctx` yields `ctx.Err()` and closes the result, which is the only way to stop waiting for the model while no element is ready.
+
+### Single-consumer results
+
+`ai.StreamTextLowMemory` results keep no chunk history, so the first consumer wins. `result.AllChunks(ctx)` and `result.TextDeltas(ctx)` on a `*StreamTextSingleConsumerResult` claim the stream when ranging starts. A second consumer, or a second loop, gets `ai.ErrStreamAlreadyConsumed` as its first value. `ai.AllElementsSingleConsumer` follows the same rule. Breaking out of the loop or cancelling `ctx` closes the stream and cancels the generation, the same as closing the `Stream()` stream.
+
+```go
+result, err := ai.StreamTextLowMemory(ctx, ai.StreamTextOptions{Model: model, Prompt: "Tell a story"})
+if err != nil {
+    return err
+}
+defer result.Close()
+
+for delta, err := range result.TextDeltas(ctx) {
+    if err != nil {
+        return err
+    }
+    fmt.Print(delta)
+}
+```
+
+### Element streams
+
+```go
+for item, err := range ai.AllElements(ctx, result, ai.ElementStreamOptions[Hero]{
+    ElementSchema: ai.SchemaFor[Hero](),
+}) {
+    if err != nil {
+        return err
+    }
+    fmt.Println(item.Index, item.Element.Name)
+}
+```
+
 ## Streaming with Callbacks
 
 For more control, you can use callbacks to process each chunk:
@@ -282,6 +355,8 @@ for chunk := range result.Chunks() {
 }
 // Channel is closed, loop exits naturally
 ```
+
+For a loop that reports errors inline, use [`TextDeltas` and `AllChunks`](#iterating-with-range-over-func) instead of the channel.
 
 ## Error Handling in Streams
 

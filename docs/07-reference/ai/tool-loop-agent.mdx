@@ -225,8 +225,8 @@ These tables are generated from the `agent.AgentConfig` and `agent.PrepareCallCo
 | `OnLanguageModelCallEnd` | `ai.OnLanguageModelCallEndCallback` | OnLanguageModelCallEnd is called after each provider model response is normalized and parsed, before client-side tool execution. |
 | `ExperimentalOnLanguageModelCallEnd` | `ai.OnLanguageModelCallEndCallback` | ExperimentalOnLanguageModelCallEnd is a deprecated alias for OnLanguageModelCallEnd. Deprecated: use OnLanguageModelCallEnd. |
 | `OnStepStart` | `func(stepNum int)` | Legacy/Basic Callbacks |
-| `OnStepEnd` | `func(step types.StepResult)` |  |
-| `OnStepFinish` | `func(step types.StepResult)` | Deprecated: use OnStepEnd. |
+| `OnStepEnd` | `func(step types.StepResult)` | Deprecated: use OnStepEndEvent. |
+| `OnStepFinish` | `func(step types.StepResult)` | Deprecated: use OnStepEndEvent. |
 | `OnToolCall` | `func(toolCall types.ToolCall)` |  |
 | `OnToolResult` | `func(toolResult types.ToolResult)` |  |
 | `OnFinish` | `func(result *AgentResult)` |  |

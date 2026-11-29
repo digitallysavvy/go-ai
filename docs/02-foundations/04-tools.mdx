@@ -140,23 +140,22 @@ recipeSchema := map[string]interface{}{
 
 ### Using Go Structs
 
-For better type safety, you can generate JSON schemas from Go structs:
+`ai.NewTool` takes the input as a Go struct. The schema is generated from the struct, and `execute` receives the decoded value:
 
 ```go
 type RecipeInput struct {
-    Recipe struct {
-        Name        string `json:"name"`
-        Ingredients []struct {
-            Name   string `json:"name"`
-            Amount string `json:"amount"`
-        } `json:"ingredients"`
-        Steps []string `json:"steps"`
-    } `json:"recipe"`
+    Name        string   `json:"name"`
+    Ingredients []string `json:"ingredients"`
+    Notes       string   `json:"notes,omitempty"`
 }
 
-// Use a JSON schema generation library or manually create the schema
-// from your struct definition
+saveRecipe := ai.MustNewTool("save_recipe", "Save a recipe",
+    func(ctx context.Context, in RecipeInput, opts types.ToolExecutionOptions) (string, error) {
+        return fmt.Sprintf("saved %s with %d ingredients", in.Name, len(in.Ingredients)), nil
+    })
 ```
+
+`Name` and `Ingredients` are required; `Notes` is optional because of `omitempty`. See [Typed tools](../03-ai-sdk-core/15-tools-and-tool-calling.mdx#typed-tools) for streaming tools, `WithToolSchema` and strict mode. Hand-written `Parameters` maps keep working.
 
 ## Multi-Step Tool Calling
 

@@ -12,7 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
-// This example demonstrates how to use the OnStepEnd callback
+// This example demonstrates how to use the OnStepEndEvent callback
 // to track agent execution step by step.
 
 func main() {
@@ -74,7 +74,7 @@ func main() {
 		},
 	}
 
-	// Track agent execution with OnStepFinish
+	// Track agent execution with OnStepEndEvent
 	stepCount := 0
 
 	myAgent := agent.NewToolLoopAgent(agent.AgentConfig{
@@ -85,7 +85,8 @@ func main() {
 			calculatorTool,
 		},
 		StopWhen: []ai.StopCondition{ai.IsStepCount(5)},
-		OnStepEnd: func(step types.StepResult) {
+		OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+			step := e.StepResult()
 			stepCount++
 			fmt.Printf("\n=== Step %d Completed ===\n", stepCount)
 			fmt.Printf("Tool calls: %d\n", len(step.ToolCalls))

@@ -529,8 +529,9 @@ type AgentConfig struct {
 
 	// Legacy/Basic Callbacks
 	OnStepStart func(stepNum int)
-	OnStepEnd   func(step types.StepResult)
-	// Deprecated: use OnStepEnd.
+	// Deprecated: use OnStepEndEvent.
+	OnStepEnd func(step types.StepResult)
+	// Deprecated: use OnStepEndEvent.
 	OnStepFinish func(step types.StepResult)
 	OnToolCall   func(toolCall types.ToolCall)
 	OnToolResult func(toolResult types.ToolResult)

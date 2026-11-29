@@ -60,10 +60,10 @@ func main() {
 | `OnStepError` | `OnStepErrorEvent` | Called instead of `OnStepEnd` when a step that started fails before it produces a step result. |
 | `OnToolExecutionStart` | `OnToolCallStartEvent` | Called when a tool's Execute function is about to run. |
 | `OnToolExecutionEnd` | `OnToolCallFinishEvent` | Called when a tool's Execute function completes or errors. |
-| `OnStepFinishEvent` | `OnStepFinishEvent` | Called when a step (LLM call) completes. |
-| `OnFinishEvent` | `OnFinishEvent` | Called when the entire generation completes (all steps finished). |
+| `OnStepEndEvent` | `OnStepFinishEvent` | Called when a step (LLM call) completes. `OnStepFinishEvent` is a deprecated alias of the field. |
+| `OnEndEvent` | `OnFinishEvent` | Called when the entire generation completes (all steps finished). `OnFinishEvent` is a deprecated alias of the field. |
 
-All six callbacks receive `(ctx context.Context, event <EventType>)` and are panic-safe. They fire in addition to the legacy `OnStepFinish` and `OnFinish` callbacks. `OnToolCallStart` and `OnToolCallFinish` remain as deprecated aliases for `OnToolExecutionStart` and `OnToolExecutionEnd`.
+These callbacks receive `(ctx context.Context, event <EventType>)` and are panic-safe. They fire in addition to the legacy `OnStepFinish` and `OnFinish` callbacks. `OnToolCallStart` and `OnToolCallFinish` remain as deprecated aliases for `OnToolExecutionStart` and `OnToolExecutionEnd`.
 
 ### Embed / EmbedMany
 
@@ -82,6 +82,42 @@ Embed callbacks receive `(event <EventType>)` without a context parameter.
 | `ExperimentalOnFinish` | `RerankOnFinishEvent` | Called after the reranking model returns. |
 
 Rerank callbacks receive `(event <EventType>)` without a context parameter.
+
+## Step-end callbacks
+
+Use `ai.StepEndCallback` when you want one step-end function you can move between entry points. It is `func(context.Context, ai.OnStepFinishEvent)`, the same shape the TypeScript SDK passes to `onStepEnd`. `ai.EndCallback` is the same for the end of the call: `func(context.Context, ai.OnFinishEvent)`. Both are type aliases, so a value assigns to any of the fields below without a conversion.
+
+| Entry point | Event shape (portable) | `StepResult` shape |
+| --- | --- | --- |
+| `ai.GenerateText` | `OnStepEndEvent` | `OnStepEnd` |
+| `ai.StreamText` | `OnStepEndEvent` | `OnStepEnd` |
+| `agent.AgentConfig` | `OnStepEndEvent` | `OnStepEnd` (deprecated, no `ctx`) |
+| `agent.AgentGenerateOptions` | `OnStepEnd` | none |
+| Workflow agent | `OnStepEnd` | none |
+| `harness.Callbacks` | `OnStepEnd` | none |
+
+```go
+logStep := ai.StepEndCallback(func(ctx context.Context, e ai.OnStepFinishEvent) {
+    log.Printf("step %d: %s", e.StepNumber, e.FinishReason)
+})
+
+ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: "Hello", OnStepEndEvent: logStep})
+agent.NewToolLoopAgent(agent.AgentConfig{Model: model, OnStepEndEvent: logStep})
+```
+
+`e.StepResult()` returns the `types.StepResult` for the event's step. `ai.StepEndFromStepResult(fn)` wraps a function written for `types.StepResult` as a `StepEndCallback`; a nil function gives nil. The `StepResult`-shaped `OnStepEnd` on `GenerateText` and `StreamText` (`func(ctx, types.StepResult, userContext)`) is not deprecated. On `GenerateText` and `StreamText`, `e.StepResult()` equals the value passed to the `StepResult`-shaped callback for every step.
+
+```go
+adapted := ai.StepEndFromStepResult(func(ctx context.Context, step types.StepResult) {
+    log.Printf("tool calls: %d", len(step.ToolCalls))
+})
+```
+
+Three rules decide which callbacks run:
+
+1. A deprecated field is ignored when its stable twin is set (for example `OnStepFinishEvent` when `OnStepEndEvent` is set). The deprecated field alone still runs. This holds for `GenerateText`, `StreamText`, `AgentConfig`, `AgentGenerateOptions`, the workflow agent and `WorkflowGenerateOptions`.
+2. The `StepResult`-shaped `OnStepEnd` and the event-shaped `OnStepEndEvent` are separate fields. Both run, the `StepResult`-shaped one first.
+3. Settings-level and per-call callbacks both run, settings first. This holds for agent `Generate` and `Stream` and for the workflow agent.
 
 ## Event reference
 
