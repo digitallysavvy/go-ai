@@ -52,22 +52,29 @@ func TestR100stream3ValidateUIMessagesStructuralErrorsStopAtOneIssue(t *testing.
 }
 
 // TS validate-ui-messages.test.ts 'should reject provider metadata that is %s'
-// and 'should reject tool metadata that is not an object': one issue that
-// names the malformed field (the earlier twin only checked the part path).
-func TestR100stream3ValidateUIMessagesMetadataShapeNamesTheField(t *testing.T) {
+// and 'should reject tool metadata that is not an object': one invalid_type
+// issue whose path ends at the malformed field (zod: "expected record,
+// received <type>").
+func TestR100stream3ValidateUIMessagesMetadataIssuePaths(t *testing.T) {
 	t.Parallel()
-	cases := []struct{ name, part, field string }{
-		{"array provider metadata", `{"type":"text","text":"Hello","providerMetadata":[]}`, "providerMetadata"},
-		{"provider without an object", `{"type":"text","text":"Hello","providerMetadata":{"provider":"value"}}`, "providerMetadata.provider"},
-		{"null provider", `{"type":"text","text":"Hello","providerMetadata":{"provider":null}}`, "providerMetadata.provider"},
-		{"tool metadata array", `{"type":"dynamic-tool","toolName":"foo","toolCallId":"1","state":"input-available","input":{},"toolMetadata":["value"]}`, "toolMetadata"},
+	const rec = ": Invalid input: expected record, received "
+	cases := []struct{ name, part, want string }{
+		{"array provider metadata", `{"type":"text","text":"Hello","providerMetadata":[]}`, "[0].parts[0].providerMetadata" + rec + "array"},
+		{"provider without an object", `{"type":"text","text":"Hello","providerMetadata":{"provider":"value"}}`, "[0].parts[0].providerMetadata.provider" + rec + "string"},
+		{"null provider", `{"type":"text","text":"Hello","providerMetadata":{"provider":null}}`, "[0].parts[0].providerMetadata.provider" + rec + "null"},
+		{"tool metadata array", `{"type":"dynamic-tool","toolName":"foo","toolCallId":"1","state":"input-available","input":{},"toolMetadata":["value"]}`, "[0].parts[0].toolMetadata" + rec + "array"},
+		{"call provider metadata", `{"type":"tool-foo","toolCallId":"1","state":"input-available","input":{},"callProviderMetadata":"x"}`, "[0].parts[0].callProviderMetadata" + rec + "string"},
+		{"result provider metadata", `{"type":"tool-foo","toolCallId":"1","state":"output-available","input":{},"output":1,"resultProviderMetadata":{"p":1}}`, "[0].parts[0].resultProviderMetadata.p" + rec + "number"},
+		{"file provider metadata", `{"type":"file","mediaType":"a/b","url":"u","providerMetadata":[]}`, "[0].parts[0].providerMetadata" + rec + "array"},
+		{"citation source provider metadata", `{"type":"text","text":"x","citations":[{"source":{"type":"source","sourceType":"url","id":"1","url":"u","providerMetadata":{"p":"v"}}}]}`, "[0].parts[0].citations[0].source.providerMetadata.p" + rec + "string"},
+		{"steering part provider metadata", `{"type":"steering-message","id":"s","parts":[{"type":"text","text":"a"},{"type":"text","text":"b","providerMetadata":[]}]}`, "[0].parts[0].parts[1].providerMetadata" + rec + "array"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			issues := r100stream3Issues(t, `[{"id":"1","role":"assistant","parts":[`+tc.part+`]}]`)
-			if !strings.HasPrefix(issues, "[0].parts[0]: ") || !strings.HasSuffix(issues, "expected record for "+tc.field) {
-				t.Fatalf("issues %q, want one issue on [0].parts[0] for %s", issues, tc.field)
+			if issues != tc.want {
+				t.Fatalf("issues %q, want %q", issues, tc.want)
 			}
 		})
 	}
