@@ -475,7 +475,7 @@ search for and ends with a checklist for coding agents. Entries marked
 - **Anthropic advisor tool input is strict** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#advisor-input-strict)
 - **An unset tool-caller entry leaves the tool unaffected** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tool-callers-unset-entry)
 - **MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#tools-r92-details)
-- **Struct schemas are closed** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-closed-objects)
+- **Struct schemas are closed** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-closed-objects)
 - **SchemaFor describes the type as encoding/json reads it** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-encoding-json)
 - **Pointer fields are optional and nullable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-pointer-fields)
 - **Validate rules and descriptions reach the schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#schemafor-validate-tags)
@@ -1519,7 +1519,7 @@ also listed, with a link to their migration entry, under
 - **`OnStartEvent.Messages` holds a `Prompt` string as one user message**
   for `GenerateText` and `StreamText` (v0.5.x: empty), as TS
   `initialPrompt.messages` (review round 66; see the migration guide).
-- **Struct schemas are closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; a model reply with an extra key fails validation; to accept extra keys pass your own schema.
+- **Struct schemas are sent closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; validation still accepts and ignores an extra key in a reply (zod strips it).
 - **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
 - **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
 - **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.

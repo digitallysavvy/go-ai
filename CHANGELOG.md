@@ -97,7 +97,7 @@ The most common ones are below. The
 every change that can need an edit, with a quick-scan table of patterns to
 search for.
 
-- **Struct schemas are closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; a model reply with an extra key fails validation; to accept extra keys pass your own schema.
+- **Struct schemas are sent closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; validation still accepts and ignores an extra key in a reply (zod strips it).
 - **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
 - **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
 - **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.

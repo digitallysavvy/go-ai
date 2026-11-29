@@ -751,8 +751,8 @@ already, you can skip them.
 | `ElementStream`, `ElementStreamWithOutput` | First text block only; restarted by stream retries | silent behavior change | None | [Element streams follow the TS output stage](#element-stream-first-block) |
 | `PrepareStep` / tool message `ProviderOptions` with nil values | nil replaces the base value | silent behavior change | Leave the key out | [A nil provider option override replaces the base value](#provider-options-null-override) |
 | MCP events / input_required, MiniMax video usage, Topaz video key and resolution, Vercel runtime + image, DeepInfra image missing key | TS wire order, error types and checks | wire/protocol change | None | [MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)](#tools-r92-details) |
-| `ai.SchemaFor[T]`, `ObjectOutput[T]`, `ArrayOutput[T]` with a model reply that has an extra key | Every struct object has `additionalProperties: false`; an unknown key fails validation | silent behavior change | Pass your own schema to accept extra keys | [Struct schemas are closed](#schemafor-closed-objects) |
-| Schemas from `ai.SchemaFor[T]()` compared byte for byte; structs with embedded fields, `time.Time`, arrays, maps, `any`, unsigned integers or recursion | The schema follows `encoding/json` for every kind (16 changes) | wire/protocol change | Re-check any stored or golden schema | [SchemaFor describes the type as encoding/json reads it](#schemafor-encoding-json) |
+| Schemas from `ai.SchemaFor[T]()` compared byte for byte | Every struct object has `additionalProperties: false` in the schema the model is sent; validation still accepts and drops unknown keys (as TS zod) | wire/protocol change | No action unless you compare the schema | [Struct schemas are closed](#schemafor-closed-objects) |
+| Schemas from `ai.SchemaFor[T]()` compared byte for byte; structs with embedded fields, `time.Time`, arrays, maps, `any`, unsigned integers or recursion | The schema follows `encoding/json` for every kind (20 changes) | wire/protocol change | Re-check any stored or golden schema | [SchemaFor describes the type as encoding/json reads it](#schemafor-encoding-json) |
 | `*T` struct fields in `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool` input types | A pointer field is not in `required` and accepts `null` | silent behavior change | Add `validate:"required"` to keep a pointer field required | [Pointer fields are optional and nullable](#schemafor-pointer-fields) |
 | `validate:"oneof=..."`, `validate:"min=..."`, `description:"..."` tags on structs passed to `SchemaFor` | Enum, size bounds and descriptions are sent and enforced | silent behavior change | Remove a tag to drop the constraint | [Validate rules and descriptions reach the schema](#schemafor-validate-tags) |
 | `ai.NewTool`, `ai.NewStreamingTool` with `Strict: types.BoolPtr(true)` on OpenAI | The input schema is `SchemaFor[In]()`: closed, required unless `omitempty` / `omitzero` / pointer | wire/protocol change | Give a strict tool only required fields, or pass `ai.WithToolSchema` | [Typed tools use SchemaFor](#typed-tools-schemafor) |
@@ -3449,23 +3449,10 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 
 ### Struct schemas are closed {#schemafor-closed-objects}
 
-- **What changed:** `ai.SchemaFor[T]()`, and so `ObjectOutput[T]`, `ArrayOutput[T]` elements and typed tools, now close every object generated from a struct, at the root, nested, in array items, in `anyOf` branches and in `definitions`. TS closes every object of a Zod schema the same way (`addAdditionalPropertiesToJsonSchema`). A `map[string]T` keeps its value schema, whose own struct objects are closed, and `map[string]any` stays open. v0.5 left struct objects open, so a reply with an unknown key was accepted. Keys that a struct hides with `json:"-"` count as unknown too.
-- **Am I affected?** `SchemaFor`, `ObjectOutput[T]` or `ArrayOutput[T]` where the model may add fields, or code that compares the generated schema byte for byte.
-- **What to do:** to accept extra keys, pass your own schema:
-
-  ```go
-  // v0.5: a reply {"name":"x","extra":1} validated.
-  // v0.6: it fails with an unknown-key validation error.
-  open := schema.NewSimpleJSONSchema(map[string]interface{}{
-  	"type":       "object",
-  	"properties": map[string]interface{}{"name": map[string]interface{}{"type": "string"}},
-  	"required":   []string{"name"},
-  })
-  out := ai.ObjectOutput[Recipe](ai.ObjectOutputOptions{Schema: open})
-  _ = out
-  ```
-
-- **Kind:** silent behavior change
+- **What changed:** `ai.SchemaFor[T]()`, and so `ObjectOutput[T]`, `ArrayOutput[T]` elements and typed tools, now close every object generated from a struct, at the root, nested, in array items, in `anyOf` branches and in `definitions`. TS closes every object of a Zod schema the same way (`addAdditionalPropertiesToJsonSchema`). A `map[string]T` keeps its value schema, whose own struct objects are closed, and `map[string]any` stays open. The model is now told not to send other keys. Validation is as in TS (zod strips unknown keys): a reply with an extra key is still accepted and the key is ignored (dropped before the value is decoded into `T`), so v0.5 behavior is unchanged.
+- **Am I affected?** `SchemaFor`, `ObjectOutput[T]` or `ArrayOutput[T]`, or code that compares the generated schema byte for byte.
+- **What to do:** No action unless you compare the generated schema.
+- **Kind:** wire/protocol change
 
 ### SchemaFor describes the type as encoding/json reads it {#schemafor-encoding-json}
 
@@ -3486,8 +3473,12 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
   14. `chan`, `func` and `complex` fields are no longer properties. v0.5 described them as objects.
   15. An invalid `json` tag name falls back to the Go field name, an ambiguous embedded name is dropped, and the exported fields of an unexported embedded struct are promoted, all as `encoding/json` does. SB.
   16. `json:",string"` numeric and bool fields are strings.
-  17. Every struct object is closed (own entry, [Closed objects](#schemafor-closed-objects)). SB.
+  17. Every struct object is closed in the schema the model is sent (own entry, [Closed objects](#schemafor-closed-objects)).
   18. `ai.NewTool` and `ai.NewStreamingTool` (new in v0.6.0) use `SchemaFor[In]()` (own entry, [Typed tools](#typed-tools-schemafor)).
+  19. `json.Number` fields are `{"type":"number"}`. v0.5 described a string, so a marshalled value failed validation. SB.
+  20. A map whose key type `encoding/json` cannot carry (`map[float64]T`, `map[bool]T`) is left out of the schema like a `chan` field. v0.5 described an open object.
+  21. A named slice, array or map type that contains itself (`type Tree []Tree`, `type Doc map[string]Doc`) is a `definitions` entry with a `$ref`. v0.5 overflowed the stack (a crash).
+  22. A typed tool whose input type decodes itself (own `UnmarshalJSON`) is sent `{"type":"object"}`; `SchemaFor` itself keeps `{}` for it. A typed tool whose `execute` returns a nil pointer has a nil result. Both are new API (no v0.5 caller sees them).
 
   The rule for required fields is one: required unless `omitempty`, `omitzero`, a pointer, or promoted through an embedded pointer. v0.5 already made `omitempty` fields optional. `SchemaFor` keeps a `time.Duration` as an integer (nanoseconds) and `[]byte` as a string. Known limits are listed under [SchemaFor](../03-ai-sdk-core/10-generating-structured-data.mdx#schemafor-helper).
 - **Am I affected?** Code that compares a `SchemaFor` schema to a stored or golden value, tools or outputs whose structs use embedded structs, `time.Time`, arrays, maps, `any`, unsigned integers, `omitzero` or recursion, and models that returned values the old schema rejected or accepted wrongly.

@@ -121,7 +121,7 @@ The model is sent `ai.SchemaFor[In]()`, so the rules in [SchemaFor](./10-generat
 
 - A field is required unless its `json` tag has `omitempty` or `omitzero`, or it is a pointer. `validate:"required"` forces a field to be required.
 - `validate:"oneof=c f"` becomes an enum, and `description:"..."` becomes the field description.
-- Every struct object is closed (`additionalProperties: false`), as the TypeScript SDK does for Zod schemas. A call with an unknown key is an invalid tool call.
+- Every struct object is closed (`additionalProperties: false`), as the TypeScript SDK does for Zod schemas. A call with an unknown key is not invalid: the key is dropped from the call's input, as zod strips it.
 
 Input that fails the schema, or does not decode into `In`, is an invalid tool call, exactly as for an untyped tool: the model sees an `InvalidToolInputError` and tool-call repair works unchanged. `Out` is returned as the tool result without conversion.
 

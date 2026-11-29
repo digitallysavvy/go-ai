@@ -393,7 +393,7 @@ func WithToolSchema(s schema.Schema) ToolOption
 | `MustNewStreamingTool` | `NewStreamingTool` that panics on a construction error. |
 | `WithToolSchema` | Sends `s` and validates against it instead of `SchemaFor[In]()`. The input is still decoded into `In`. |
 
-The input schema is `ai.SchemaFor[In]()`: a field is required unless it has `omitempty` or `omitzero` or is a pointer, `validate:"required"` forces it, and every struct object is closed. A call that fails the schema or does not decode into `In` is an invalid tool call (`InvalidToolInputError`), so tool-call repair works as for an untyped tool. `Out` is the tool result unchanged. Set `Title`, `Strict`, `ToolApproval`, `ToModelOutput` and the other `Tool` fields on the returned value; do not replace `Parameters` or `ValidateInput`.
+The input schema is `ai.SchemaFor[In]()`: a field is required unless it has `omitempty` or `omitzero` or is a pointer, `validate:"required"` forces it, and every struct object is closed. A call that fails the schema or does not decode into `In` is an invalid tool call (`InvalidToolInputError`), so tool-call repair works as for an untyped tool. An unknown key is not a failure: it is dropped from the call's input, as zod strips it. `Out` is the tool result unchanged. Set `Title`, `Strict`, `ToolApproval`, `ToModelOutput` and the other `Tool` fields on the returned value; do not replace `Parameters` or `ValidateInput`.
 
 ## See Also
 
