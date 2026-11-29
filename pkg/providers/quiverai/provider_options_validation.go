@@ -2,6 +2,7 @@ package quiverai
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -64,6 +65,25 @@ var quiveraiImageOptionsSchema = func() providerutils.OptionSchema {
 	}
 }()
 
+// validateImageOptions is TS parseProviderOptions for the image model. The
+// typed QuiverAIImageModelOptions is read through its JSON form (its json tags
+// are the TS option keys), so it is checked like the equivalent map; a nil
+// option value of any kind (typed nil pointer, nil map, nil slice) is absent.
 func validateImageOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("quiverai", providerOptions, quiveraiImageOptionsSchema)
+	if quiverOptionIsNil(providerOptions["quiverai"]) {
+		return nil
+	}
+	_, err := providerutils.ParseProviderOptions("quiverai", providerOptions, quiveraiImageOptionsSchema)
+	return err
+}
+
+func quiverOptionIsNil(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }
