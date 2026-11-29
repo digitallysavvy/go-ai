@@ -13,6 +13,8 @@ TS parity catch-up from `ai@7.0.127` to `ai@7.0.184`, built on v0.5.3 (all
 v0.5.3 fixes are included). See
 [`release_notes/RELEASE_NOTES_V0.6.0.md`](./release_notes/RELEASE_NOTES_V0.6.0.md)
 and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx).
+The LMNT provider (`pkg/providers/lmnt`) is kept unchanged although TS
+removed `@ai-sdk/lmnt` after LMNT shut down.
 
 ### Added
 
@@ -101,6 +103,7 @@ search for.
 - **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
 - **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
 - **Validate rules and descriptions reach the schema.** Enum, size bounds and descriptions are now sent and enforced; remove a tag to drop the constraint.
+- **Old option spellings are not read.** `reasoning-effort`, `text_verbosity` and `text-verbosity` are ignored like in TS; use `reasoningEffort` / `textVerbosity`.
 - **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
 - `GenerateObjectOptions.MaxRetries` and `StreamObjectOptions.MaxRetries`
   are `*int`; an explicit 0 disables retries.

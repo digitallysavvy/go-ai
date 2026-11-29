@@ -894,7 +894,7 @@ already, you can skip them.
 | `json.Unmarshal` into `types.ToolApprovalRequestContent` | Reads the TS `toolCall` object (ID and input kept) | silent behavior change | None | [Approval request round trip](#tool-approval-request-json-round-trip) |
 | `harness.PrepareCallOptions.Tools`; a `PrepareCall` returning `askUserQuestions` | User tools only; the reserved name is rejected | silent behavior change | Return user tools only | [PrepareCall user tools](#harness-preparecall-user-tools) |
 | Claude Code lifecycle state saved by v0.5.x (`bridge.token`) | Rejected; the old bridge process keeps running | wire/protocol change | End v0.5.x sessions before upgrading | [Harness bridges authenticate with a per-session public key](#bridge-public-key-auth) |
-| `provider.SerializableConfig` with nested structs | Kept (credential-filtered); `X-...-Key` names dropped everywhere | silent behavior change | None | [Serialized configs keep nested settings](#serializable-config-nested) |
+| `provider.SerializableConfig` with nested structs | Kept (credential-filtered); `X-...-Key` names, credential-shaped map keys, header / env lines and credential name-value pairs dropped; nil containers absent | silent behavior change | None | [Serialized configs keep nested settings](#serializable-config-nested) |
 | Typed nil pointer / nil map / nil slice as a provider option value | Unset (was rejected, sent as null or defaulted) | silent behavior change | None | [Typed nil options are absent](#typed-nil-provider-options-absent) |
 | Provider option keys in another letter case (`"Quality"`, `"Thinking"`) | Ignored (stripped), as zod does | silent behavior change | Use the documented keys | [Option keys match exactly](#provider-option-keys-exact) |
 | Typed option structs as `ProviderOptions` values (luma, cohere, bedrock, bytedance, quiverai, replicate, lmnt, openresponses, cartesia, elevenlabs, hume, minimax, prodia, revai, topaz, xai) | Read and validated like the map form | silent behavior change | Check the values | [Typed option structs](#typed-option-structs-read) |
@@ -902,6 +902,9 @@ already, you can skip them.
 | Z.ai `user` / `textVerbosity`; Z.AI options under `openaiCompatible` | Not sent / not read | wire/protocol change | Use `userId`; use `providerOptions["zai"]` | [Z.ai options](#zai-user-verbosity-dropped) |
 | Prodia image results read through `result.URL` | No legacy `imageUrl` fallback; missing image part fails | silent behavior change | None | [Prodia imageUrl fallback](#prodia-image-url-fallback-removed) |
 | `deepgram` `TranscriptionModel("")` | No default (`nova-2` no longer chosen) | silent behavior change | Pass a model ID | [Deepgram default model](#deepgram-no-default-model) |
+| `"reasoning-effort"`, `"text_verbosity"`, `"text-verbosity"` provider option keys (Groq: `"reasoning_effort"`) | Not read, no warning | silent behavior change | Use `reasoningEffort` / `textVerbosity` | [Deprecated option spellings](#deprecated-option-spellings-removed) |
+| Extra keys in a Gateway `{model, when}` fallback object or its conditions | Error | silent behavior change | Use only `model` / `when` | [Gateway fallback objects](#gateway-model-fallback-strict) |
+| `klingai.ProviderOptions{Additional: ...}` as a typed option value | `Additional` members sent | wire/protocol change | Remove members you do not want sent | [KlingAI Additional](#klingai-typed-additional) |
 
 ## Compile-time changes {#compile-time-changes}
 
@@ -1565,7 +1568,11 @@ _ = opts
   standardizes the call's own prompt and messages once and converts the step
   messages with `convertToLanguageModelPrompt`; TS `WorkflowAgent` checks the
   call's prompt and sends every step with `allowSystemInMessages: true`
-  (`do-stream-step.ts`). `StreamText` and `ToolLoopAgent.Stream` still fail
+  (`do-stream-step.ts`). A `LanguageModel` or middleware under
+  `WorkflowAgent.Stream` therefore sees `GenerateOptions.AllowSystemInMessages`
+  (and `AllowSystemMessages`) true on every step, where v0.5 passed the
+  caller's flag; under `WorkflowAgent.Generate` it is true on a step whose
+  `PrepareStep` returned `Messages` (round 103). `StreamText` and `ToolLoopAgent.Stream` still fail
   the step unless `AllowSystemInMessages` is set, as in v0.5: TS `streamText`
   runs every step's messages through `standardizePrompt` with the call's
   `allowSystemInMessages` (`streamLanguageModelCall`; round 101). The check
@@ -1573,7 +1580,9 @@ _ = opts
   are user-role only.
 - **Am I affected?** `PrepareStep:` callbacks of `GenerateText`,
   `ToolLoopAgent.Generate` or `WorkflowAgent` that return `Messages`
-  containing `types.RoleSystem` messages and relied on the error.
+  containing `types.RoleSystem` messages and relied on the error; a custom
+  `LanguageModel` or middleware that reads `GenerateOptions.AllowSystemInMessages`
+  under `WorkflowAgent`.
 - **What to do:** No action unless you relied on the error; drop system
   messages in the callback to keep rejecting them.
 - **Kind:** silent behavior change
@@ -2536,7 +2545,8 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
   keeps a struct schema's field order in the serialized `inputSchema` and in
   the tools `ResolveSerializableTools` rebuilds, and a bare `schema.Validator`
   as `Parameters` is serialized with `hasOwnValidator: true` (unless it is a
-  `*schema.JSONSchemaValidator`) (review round 83). `Validate` also checks a decoded value against the schema, so the
+  `*schema.JSONSchemaValidator`) (review round 83); an `ai.SchemaFor[T]()`
+  schema is one of them since round 103. `Validate` also checks a decoded value against the schema, so the
   two agree: `null` for a non-pointer field and a missing
   `jsonschema:"required"` field fail; unknown keys are still ignored, as
   zod strips them (coordinator ruling, review round 82).
@@ -3498,9 +3508,9 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 
 ### Struct schemas are closed {#schemafor-closed-objects}
 
-- **What changed:** `ai.SchemaFor[T]()`, and so `ObjectOutput[T]`, `ArrayOutput[T]` elements and typed tools, now close every object generated from a struct, at the root, nested, in array items, in `anyOf` branches and in `definitions`. TS closes every object of a Zod schema the same way (`addAdditionalPropertiesToJsonSchema`). A `map[string]T` keeps its value schema, whose own struct objects are closed, and `map[string]any` stays open. The model is now told not to send other keys. Validation is as in TS (zod strips unknown keys): a reply with an extra key is still accepted and the key is ignored (dropped before the value is decoded into `T`), so v0.5 behavior is unchanged.
-- **Am I affected?** `SchemaFor`, `ObjectOutput[T]` or `ArrayOutput[T]`, or code that compares the generated schema byte for byte.
-- **What to do:** No action unless you compare the generated schema.
+- **What changed:** `ai.SchemaFor[T]()`, and so `ObjectOutput[T]`, `ArrayOutput[T]` elements and typed tools, now close every object generated from a struct, at the root, nested, in array items, in `anyOf` branches and in `definitions`. TS closes every object of a Zod schema the same way (`addAdditionalPropertiesToJsonSchema`). A `map[string]T` keeps its value schema, whose own struct objects are closed, and `map[string]any` stays open. The model is now told not to send other keys. Validation is as in TS (zod strips unknown keys): a reply with an extra key is still accepted and the key is ignored (dropped before the value is decoded into `T`). The value a `SchemaFor` schema validates has no undeclared keys on every parse path, as zod's parse returns it (round 103). In v0.5 these paths returned the model's object as parsed, undeclared keys included: `GenerateObject` / `StreamObject` objects and array elements (final and partial) with `Schema: ai.SchemaFor[T]()`; the typed `ObjectOutput` / `ArrayOutput` partial output; the parsed input of a plain `types.Tool{Parameters: ai.SchemaFor[T]()}` call (`ToolCall.Arguments`; typed tools from `ai.NewTool` already did this). A key that differs from a declared one only in case (`NAME` for `name`) is dropped too, so it no longer overwrites the declared field. `json.Marshal(ai.SchemaFor[T]())` writes the closed schema the model is sent (providers that copy `tool.Parameters` into the request, such as xAI Responses, the realtime clients and Perplexity, send it), and `workflow.SerializeTools` writes `hasOwnValidator: true` for a `SchemaFor` tool, as TS does for a Zod schema.
+- **Am I affected?** `SchemaFor`, `ObjectOutput[T]` or `ArrayOutput[T]`, or code that compares the generated schema byte for byte; code that reads an undeclared key out of a map result (`result.Object.(map[string]interface{})["extra"]`) or out of `ToolCall.Arguments` with a `SchemaFor` schema.
+- **What to do:** No action unless you compare the generated schema or read undeclared keys: declare the field in `T`, or use a hand-written schema (`schema.NewSimpleJSONSchema`), which keeps unknown keys.
 - **Kind:** wire/protocol change
 
 ### SchemaFor describes the type as encoding/json reads it {#schemafor-encoding-json}
@@ -10206,8 +10216,8 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Serialized configs keep nested settings {#serializable-config-nested}
 
-- **What changed:** `provider.SerializableConfig` (every `Serialize()`) dropped every nested struct. It now keeps nested structs, maps and slices, filtered with the same credential rules as the top level, so `googlevertex.Config.ToolResultDownloads` (TS keeps `downloadToolResultFiles.maxBytes`) and `BatchResultDownloads` (anthropic, gateway, google, openai) travel and are restored. Standard library structs, structs that marshal themselves and a nested struct holding a function are still dropped (round 102).
-- **Am I affected?** code that persists `SerializedModel.Config` and expects no nested keys.
+- **What changed:** `provider.SerializableConfig` (every `Serialize()`) dropped every nested struct. It now keeps nested structs, maps and slices, filtered with the same credential rules as the top level, so `googlevertex.Config.ToolResultDownloads` (TS keeps `downloadToolResultFiles.maxBytes`) and `BatchResultDownloads` (anthropic, gateway, google, openai) travel and are restored. Standard library structs, structs that marshal themselves and a nested struct holding a function are still dropped (round 102). Round 103 also drops: map entries whose key is a credential (a token shape, a URL with user info, a header line); strings that are header lines or assignments of a credential (`"X-Api-Key: v"`, `"API_TOKEN=v"`; a bare `key=` counts only in header, query, parameter and environment lists, so a `"key=value"` label is kept), the value of a name / value pair whose name is a credential, credential query parameters of a relative reference (`"/v1?key=v"`), and scheme-less `user:pass@host`; a nested struct with a function in a list or map member is dropped whole; a typed nil map or slice is absent instead of `{}` / `[]`.
+- **Am I affected?** code that persists `SerializedModel.Config` and expects no nested keys, or reads such strings, keys or empty containers back.
 - **What to do:** No action; older serialized configs still decode.
 - **Kind:** silent behavior change
 
@@ -10220,7 +10230,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Provider option keys match exactly {#provider-option-keys-exact}
 
-- **What changed:** providers that decoded option maps into structs with `encoding/json` also matched a key that differs only in case (`{"openai": {"Quality": "hd"}}` set `quality`). Every provider now matches option keys exactly at every depth, as zod does: a differently cased key is stripped, or passed through where the TS schema is a loose object (AssemblyAI, Cartesia, Deepgram, Anthropic per-call options and context edits, ElevenLabs, Google and Vertex video, Hume, KlingAI nested objects, MiniMax, OpenAI image options and provider tool args, Open Responses, Prodia, xAI, Topaz, Tencent and the Gateway model fallback object) (round 102).
+- **What changed:** providers that decoded option maps into structs with `encoding/json` also matched a key that differs only in case (`{"openai": {"Quality": "hd"}}` set `quality`). Every provider now matches option keys exactly at every depth, as zod does: a differently cased key is stripped, or passed through where the TS schema is a loose object (AssemblyAI, Cartesia, Deepgram, Anthropic per-call options and context edits, ElevenLabs, Google and Vertex video, Hume, KlingAI nested objects, MiniMax, OpenAI image options and provider tool args, Open Responses, Prodia, xAI, Topaz and Tencent) (round 102). The Gateway model fallback object rejects other keys (own entry, [Gateway model fallback objects are strict](#gateway-model-fallback-strict)).
 - **Am I affected?** option keys spelled with other letter case than the documented key.
 - **What to do:** use the documented key spelling.
 - **Kind:** silent behavior change
@@ -10259,6 +10269,32 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** `TranscriptionModel("")` on the Deepgram provider.
 - **What to do:** pass a model ID such as `"nova-2"`.
 - **Kind:** silent behavior change
+
+### Deprecated v0.5 option spellings are not read {#deprecated-option-spellings-removed}
+
+- **What changed:** the OpenAI-compatible chat providers read the v0.5 spellings `reasoning-effort` (as `reasoningEffort`) and `text_verbosity` / `text-verbosity` (as `textVerbosity`) with a `deprecated` warning; Groq also took `reasoning_effort` / `reasoning-effort` as an explicit effort. TS `openaiCompatibleLanguageModelChatOptions` and Groq's schema strip them, so v0.6 no longer reads them and no longer warns: `reasoning_effort` / `verbosity` are not sent from them (Fireworks, Together, GMI Cloud, Ollama, Z.ai and Vertex xAI spread an unknown key into the body under its own name, as TS does). A Groq call with a raw `reasoning_effort` key now maps the top-level `Reasoning` again. Affects Alibaba, Fireworks, GMI Cloud, Groq, Ollama, Together, Z.ai and Vertex xAI (including its deprecated `providerOptions["xai"]` key) (round 103). `providerutils.OpenAICompatibleCommonOptionWarnings` returns nil and is deprecated.
+- **Am I affected?** provider options with the keys `"reasoning-effort"`, `"text_verbosity"` or `"text-verbosity"` (Groq: also `"reasoning_effort"`).
+- **What to do:** use `reasoningEffort` and `textVerbosity`:
+
+  ```go
+  opts := map[string]interface{}{"fireworks": map[string]interface{}{"reasoningEffort": "high", "textVerbosity": "low"}}
+  _ = opts
+  ```
+- **Kind:** silent behavior change
+
+### Gateway model fallback objects are strict {#gateway-model-fallback-strict}
+
+- **What changed:** `json.Unmarshal` into `gateway.GatewayModelFallback` (and so into `GatewayProviderOptions.Models`) ignored keys other than `model` and `when`, and the condition objects ignored undeclared keys. TS `conditionalModelFallbackSchema` and its condition schemas are strict objects, so v0.6 returns an error such as `gateway: unrecognized key "note" in GatewayModelFallback` for any other key, a differently cased `"Model"` included (round 103).
+- **Am I affected?** JSON you decode into `GatewayModelFallback` / `GatewayProviderOptions` with extra keys in a `{model, when}` object or its conditions.
+- **What to do:** remove the extra keys; use exactly `model` and `when`.
+- **Kind:** silent behavior change
+
+### KlingAI typed ProviderOptions sends Additional {#klingai-typed-additional}
+
+- **What changed:** a typed `klingai.ProviderOptions` value ignored its `Additional` map (`json:"-"`), so those members never reached the request. It is now read like the map form: `Additional` members are sent beside the typed keys, and a typed field wins over an `Additional` entry with the same key (TS klingai options are a loose object) (round 103).
+- **Am I affected?** `klingai.ProviderOptions{Additional: ...}` used as a `ProviderOptions` value.
+- **What to do:** No action unless you relied on `Additional` being ignored; remove members you do not want sent.
+- **Kind:** wire/protocol change
 
 ## MCP {#mcp}
 
@@ -11577,6 +11613,8 @@ after upgrading:
   [Embedding usage across EmbedMany batches](./known-differences.mdx).
 - **The legacy OpenTelemetry integration ends open tool spans on error**; TS leaves them unended. See
   [Legacy telemetry tool spans on error](./known-differences.mdx).
+- **LMNT provider kept**: TS removed `@ai-sdk/lmnt`; Go keeps the v0.5.2 package (round 103). See
+  [LMNT provider kept](./known-differences.mdx).
 - **Alibaba keeps the v0.5 provider option spellings** (it reads the
   `openai-compatible` keys and raw snake_case names; Z.ai matches TS). See
   [Provider option spellings kept from v0.5](./known-differences.mdx).
