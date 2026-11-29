@@ -44,6 +44,14 @@ var providerToolsStrippingInput = map[string]bool{
 // that are not objects, schemas without properties and tools with a custom
 // ValidateInput are returned unchanged. value itself is never modified.
 func stripUndeclaredProviderToolInput(tool *types.Tool, value interface{}) interface{} {
+	// A SchemaFor schema is a zod z.object in TS: its parse drops undeclared
+	// keys, so the input a call carries has none (typed tools do it in their
+	// own ValidateInput).
+	if tool != nil && tool.ValidateInput == nil {
+		if sf, ok := tool.Parameters.(*sfSchema); ok {
+			return sfStripUnknown(sf, value)
+		}
+	}
 	if tool == nil || tool.Type != "provider" || tool.ValidateInput != nil || !providerToolsStrippingInput[tool.ProviderID] {
 		return value
 	}

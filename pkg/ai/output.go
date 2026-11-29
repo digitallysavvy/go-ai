@@ -158,6 +158,17 @@ func (s *sfSchema) Validator() schema.Validator {
 	return s.validator
 }
 
+// MarshalJSON writes the closed JSON Schema the model is sent, so a SchemaFor
+// schema used where a JSON Schema is expected (a tool's Parameters put in a
+// request body) serializes as the schema, as the *schema.SimpleJSONSchema it
+// replaced did; {} for a nil or zero sfSchema.
+func (s *sfSchema) MarshalJSON() ([]byte, error) {
+	if s == nil || s.validator == nil {
+		return []byte("{}"), nil
+	}
+	return s.validator.MarshalJSON()
+}
+
 // sfStripUnknown returns v without the keys the schema of a SchemaFor type does
 // not declare, as zod's object parse returns it. A reply is decoded into T by
 // encoding/json, which matches a key to a field ignoring case: an undeclared
@@ -229,6 +240,15 @@ func (v *sfValidator) Validate(data interface{}) error { return v.check.Validate
 
 // JSONSchema returns the closed schema the model is sent.
 func (v *sfValidator) JSONSchema() map[string]interface{} { return v.wire }
+
+// MarshalJSON writes the closed schema the model is sent; {} for a nil
+// validator.
+func (v *sfValidator) MarshalJSON() ([]byte, error) {
+	if v == nil || v.wire == nil {
+		return []byte("{}"), nil
+	}
+	return json.Marshal(v.wire)
+}
 
 var (
 	sfTimeType       = reflect.TypeFor[time.Time]()
@@ -1179,7 +1199,7 @@ func (o *objectOutput[T]) ParsePartialOutput(ctx context.Context, options ParseP
 
 	// Convert to expected type
 	// Note: This does not validate partial results, matching TypeScript behavior
-	partial, err := outputValueAs[T](parseResult.Value)
+	partial, err := outputValueAs[T](sfStripUnknown(o.schema, parseResult.Value))
 	if err != nil {
 		return nil, nil
 	}
@@ -1530,7 +1550,7 @@ func (o *arrayOutput[ELEMENT]) ParsePartialOutput(ctx context.Context, options P
 		}
 
 		// Convert to typed element
-		typedElem, err := outputValueAs[ELEMENT](elemRaw)
+		typedElem, err := outputValueAs[ELEMENT](sfStripUnknown(o.elementSchema, elemRaw))
 		if err != nil {
 			continue
 		}

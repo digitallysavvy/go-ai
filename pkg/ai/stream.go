@@ -5807,10 +5807,6 @@ func (r *StreamTextResult) Close() error {
 	if shared != nil {
 		_ = shared.Close()
 	}
-	var closeErr error
-	if s != nil {
-		closeErr = s.Close()
-	}
 	if r.singleConsumer && r.chunkBuf != nil {
 		// Nobody will read what is left: release a blocked producer.
 		r.chunkBuf.detach()
@@ -5821,7 +5817,14 @@ func (r *StreamTextResult) Close() error {
 	if cancel != nil {
 		cancel()
 	}
-	return closeErr
+	// The provider stream is closed after the generation is cancelled, as it
+	// always was: a TextStream whose Close waits for its reader goroutine,
+	// which only ends when the call's context does, would otherwise never
+	// return.
+	if s == nil {
+		return nil
+	}
+	return s.Close()
 }
 
 // ReadAll returns the complete generated text once streaming (and, for
