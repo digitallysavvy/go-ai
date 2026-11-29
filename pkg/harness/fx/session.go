@@ -1611,7 +1611,7 @@ func (a *activeTurn) onReceive(method string, params json.RawMessage) {
 			Name     *string `json:"name"`
 			ToolName *string `json:"toolName"`
 			Title    *string `json:"title"`
-			Content       *struct {
+			Content  *struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
 			} `json:"content"`
