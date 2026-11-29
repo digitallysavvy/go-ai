@@ -28,6 +28,7 @@ package provider
 
 import (
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 	"sync"
@@ -494,7 +495,7 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 		}
 		value = value.Elem()
 	}
-	if isSensitiveConfigField(fieldName) {
+	if isSensitiveConfigField(fieldName) || isSensitiveValueName(fieldName, value, false) {
 		return nil, false
 	}
 	switch value.Kind() {
@@ -507,7 +508,14 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 	case reflect.Float32, reflect.Float64:
 		return value.Float(), true
 	case reflect.String:
-		return value.String(), true
+		text := value.String()
+		if isCredentialValue(text) {
+			return nil, false
+		}
+		if isURLConfigName(fieldName) {
+			text = stripURLCredentials(text)
+		}
+		return text, true
 	case reflect.Slice, reflect.Array:
 		if value.Type().Elem().Kind() == reflect.Uint8 {
 			// TS isJSONSerializable rejects a Uint8Array (not a plain
@@ -533,11 +541,17 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 		if value.Type().Key().Kind() != reflect.String {
 			return nil, false
 		}
+		// A map of strings (headers, query parameters) is checked with the
+		// header-name rules, and so is any map called headers.
+		headerLike := value.Type().Elem().Kind() == reflect.String || compactConfigName(fieldName) == "headers"
 		out := make(map[string]interface{}, value.Len())
 		iter := value.MapRange()
 		for iter.Next() {
 			key := iter.Key().String()
-			if isSensitiveConfigField(key) {
+			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) {
+				continue
+			}
+			if isCredentialValue(mapStringValue(iter.Value())) {
 				continue
 			}
 			if !topLevel && isNilValue(iter.Value()) {
@@ -566,7 +580,8 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 				continue
 			}
 			name := jsonFieldName(field)
-			if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) {
+			if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) ||
+				isSensitiveValueName(name, value.Field(i), false) || isSensitiveValueName(field.Name, value.Field(i), false) {
 				continue
 			}
 			item, ok := sanitizeSerializableValue(value.Field(i), name, false)
@@ -647,4 +662,128 @@ func isSensitiveHeaderName(key string) bool {
 		return true
 	}
 	return strings.HasSuffix(normalized, "-api-key") || strings.HasSuffix(normalized, "-token")
+}
+
+// compactConfigName lower-cases name and keeps its letters and digits only, so
+// "x-api-key", "X_Api_Key" and "xApiKey" all read "xapikey".
+func compactConfigName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// isSensitiveValueName reports whether a struct field or map key names a
+// credential in any spelling (token, access_token, api_key, apikey,
+// clientSecret, private_key, credentials, Ocp-Apim-Subscription-Key). It
+// applies to values that can hold one (strings, lists, maps, structs); a bool
+// or a number named like a key (NoAPIKey, budget_tokens) is a setting.
+func isSensitiveValueName(name string, v reflect.Value, headerLike bool) bool {
+	for v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) && !v.IsNil() {
+		v = v.Elem()
+	}
+	if !v.IsValid() {
+		return false
+	}
+	switch v.Kind() {
+	case reflect.String, reflect.Slice, reflect.Array, reflect.Map, reflect.Struct, reflect.Interface, reflect.Pointer:
+	default:
+		return false
+	}
+	c := compactConfigName(name)
+	if isSensitiveGenericName(c) {
+		return true
+	}
+	return headerLike && isSensitiveHeaderLikeName(c)
+}
+
+// isSensitiveGenericName reports whether a compacted name is a credential
+// name. Names that only mention a key (APIKeyEnvVar, APIKeyDescription,
+// SharedCredentialsFile) and counts such as budget_tokens are not.
+func isSensitiveGenericName(c string) bool {
+	switch c {
+	case "", "authmethod":
+		return false
+	case "pwd", "pass", "auth":
+		return true
+	}
+	for _, part := range []string{"secret", "password", "passwd", "bearer", "cookie", "privatekey", "accesskey", "authorization"} {
+		if strings.Contains(c, part) {
+			return true
+		}
+	}
+	for _, suffix := range []string{"apikey", "token", "credential", "credentials"} {
+		if strings.HasSuffix(c, suffix) {
+			return true
+		}
+	}
+	return strings.HasPrefix(c, "auth") && !strings.HasSuffix(c, "authmethod")
+}
+
+// isSensitiveHeaderLikeName adds the rules for headers and query parameters:
+// a name ending in "key" (Ocp-Apim-Subscription-Key, x-functions-key, key), a
+// signature (sig, X-Signature) or any auth header (X-Authorization, X-Auth).
+func isSensitiveHeaderLikeName(c string) bool {
+	if c == "" || strings.HasSuffix(c, "idempotencykey") {
+		return false
+	}
+	return strings.HasSuffix(c, "key") || strings.HasSuffix(c, "sig") || strings.Contains(c, "signature") ||
+		(strings.Contains(c, "auth") && !strings.HasSuffix(c, "authmethod"))
+}
+
+// isCredentialValue reports whether a string value is itself an Authorization
+// credential ("Bearer ...", "Basic ..."), whatever its key is called.
+func isCredentialValue(s string) bool {
+	t := strings.ToLower(strings.TrimSpace(s))
+	return strings.HasPrefix(t, "bearer ") || strings.HasPrefix(t, "basic ")
+}
+
+func mapStringValue(v reflect.Value) string {
+	for v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) {
+		if v.IsNil() {
+			return ""
+		}
+		v = v.Elem()
+	}
+	if v.IsValid() && v.Kind() == reflect.String {
+		return v.String()
+	}
+	return ""
+}
+
+// isURLConfigName reports whether a config field holds a URL.
+func isURLConfigName(name string) bool {
+	c := compactConfigName(name)
+	return strings.HasSuffix(c, "url") || strings.HasSuffix(c, "uri") || strings.HasSuffix(c, "endpoint")
+}
+
+// stripURLCredentials removes the user info and the credential query
+// parameters (key, token, sig, api_key and the like) of a URL; any other
+// string is returned unchanged.
+func stripURLCredentials(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "" {
+		return s
+	}
+	changed := u.User != nil
+	u.User = nil
+	if u.RawQuery != "" {
+		query := u.Query()
+		for name := range query {
+			if c := compactConfigName(name); isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c) {
+				query.Del(name)
+				changed = true
+			}
+		}
+		if changed {
+			u.RawQuery = query.Encode()
+		}
+	}
+	if !changed {
+		return s
+	}
+	return u.String()
 }

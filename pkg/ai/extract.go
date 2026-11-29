@@ -28,7 +28,14 @@ type ExtractResponse struct {
 	ModelID   string
 	Headers   map[string]string
 	Body      interface{}
+
+	// IDSet marks ID as reported even when it is "" (TS `response.id` kept
+	// from the model's response). A non-empty ID counts as reported without it.
+	IDSet bool
 }
+
+// HasID reports whether the model reported a response ID, also an empty one.
+func (r ExtractResponse) HasID() bool { return r.ID != "" || r.IDSet }
 
 // ExtractOnStartEvent is passed to ExtractOptions.OnStart when the extract
 // operation begins, before the extraction model is called. Mirrors TS
@@ -358,10 +365,12 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 	response := ExtractResponse{ModelID: model.ModelID(), Timestamp: time.Now()}
 	if result.Response != nil {
 		response.ID = result.Response.ID
+		response.IDSet = result.Response.HasID() && response.ID == ""
 		if !result.Response.Timestamp.IsZero() {
 			response.Timestamp = result.Response.Timestamp
 		}
-		if result.Response.ModelID != "" {
+		// TS `result.response?.modelId ?? model.modelId`: a reported "" is kept.
+		if result.Response.HasModelID() {
 			response.ModelID = result.Response.ModelID
 		}
 		response.Headers = result.Response.Headers

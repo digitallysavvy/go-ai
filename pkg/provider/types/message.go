@@ -1,6 +1,7 @@
 package types
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -877,22 +878,34 @@ func (t ToolApprovalRequestContent) MarshalJSON() ([]byte, error) {
 	return jsonstr.Marshal(out)
 }
 
-// UnmarshalJSON decodes the part with the default field mapping and marks an
-// empty reason string as given (ReasonSet).
+// UnmarshalJSON decodes the part with the default field mapping and restores
+// the presence flags the wire form carries: an empty reason string (ReasonSet)
+// and a JSON null inputSchemaInput (InputSchemaInputSet). Like the default
+// decoder it leaves the part unchanged for a JSON null and keeps the fields
+// the JSON does not mention.
 func (t *ToolApprovalRequestContent) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
 	type plain ToolApprovalRequestContent
-	var decoded plain
+	decoded := plain(*t)
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
-	var reason struct {
-		Reason *string `json:"reason"`
+	var probe struct {
+		Reason           *string         `json:"reason"`
+		InputSchemaInput json.RawMessage `json:"inputSchemaInput"`
 	}
-	if err := json.Unmarshal(data, &reason); err != nil {
+	if err := json.Unmarshal(data, &probe); err != nil {
 		return err
 	}
+	if probe.Reason != nil {
+		decoded.ReasonSet = *probe.Reason == ""
+	}
+	if probe.InputSchemaInput != nil && decoded.InputSchemaInput == nil {
+		decoded.InputSchemaInputSet = true
+	}
 	*t = ToolApprovalRequestContent(decoded)
-	t.ReasonSet = reason.Reason != nil && *reason.Reason == ""
 	return nil
 }
 
