@@ -26,7 +26,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -157,14 +158,10 @@ func TestBoundaryPathsConsumerRegistry(t *testing.T) {
 	for _, e := range bhEntries() {
 		entries[e.name] = true
 	}
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := bhParseFiles(t, ".")
 	found := map[string]string{}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
+	for range 1 {
+		for _, file := range files {
 			for _, decl := range file.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if !ok || fn.Body == nil {
@@ -208,4 +205,27 @@ func TestBoundaryPathsConsumerRegistry(t *testing.T) {
 			t.Errorf("bhConsumers lists %s, which no longer calls a work-directory entry: remove or rename the line", n)
 		}
 	}
+}
+
+// bhParseFiles parses the non-test Go files of dir.
+func bhParseFiles(t *testing.T, dir string) map[string]*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		files[name] = f
+	}
+	return files
 }

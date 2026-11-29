@@ -27,7 +27,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -180,14 +180,14 @@ func coPaths() []coPath {
 			return got.Partial[0]
 		}},
 		{name: "GenerateObject (object)", run: func(t *testing.T, reply string) interface{} {
-			res, err := ai.GenerateObject(ctx, ai.GenerateObjectOptions{Model: coTextModel(reply), Prompt: "p", Schema: ai.SchemaFor[coDoc]()})
+			res, err := ai.GenerateObject(ctx, ai.GenerateObjectOptions{Model: coTextModel(reply), Prompt: "p", Schema: ai.SchemaFor[coDoc]()}) //nolint:staticcheck // the legacy object API is the path under test
 			if err != nil {
 				t.Fatalf("GenerateObject: %v", err)
 			}
 			return res.Object
 		}},
 		{name: "GenerateObject (array elements)", run: func(t *testing.T, reply string) interface{} {
-			res, err := ai.GenerateObject(ctx, ai.GenerateObjectOptions{
+			res, err := ai.GenerateObject(ctx, ai.GenerateObjectOptions{ //nolint:staticcheck // the legacy object API is the path under test
 				Model: coTextModel(`{"elements":[` + reply + `]}`), Prompt: "p", Schema: ai.SchemaFor[coDoc](), OutputMode: ai.ObjectModeArray,
 			})
 			if err != nil || len(res.Array) != 1 {
@@ -196,7 +196,7 @@ func coPaths() []coPath {
 			return res.Array[0]
 		}},
 		{name: "StreamObject final object", run: func(t *testing.T, reply string) interface{} {
-			res, err := ai.StreamObject(ctx, ai.StreamObjectOptions{Model: coTextModel(reply), Prompt: "p", Schema: ai.SchemaFor[coDoc]()})
+			res, err := ai.StreamObject(ctx, ai.StreamObjectOptions{Model: coTextModel(reply), Prompt: "p", Schema: ai.SchemaFor[coDoc]()}) //nolint:staticcheck // the legacy object API is the path under test
 			if err != nil {
 				t.Fatalf("StreamObject: %v", err)
 			}
@@ -206,7 +206,7 @@ func coPaths() []coPath {
 		// as TS streamObject does (array elements are validated, so stripped).
 		{name: "StreamObject last partial object", want: coReply, run: func(t *testing.T, reply string) interface{} {
 			var last interface{}
-			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{
+			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{ //nolint:staticcheck // the legacy object API is the path under test
 				Model: coTextModel(reply), Prompt: "p", Schema: ai.SchemaFor[coDoc](),
 				OnChunk: func(p interface{}) { last = p },
 			})
@@ -216,7 +216,7 @@ func coPaths() []coPath {
 			return last
 		}},
 		{name: "StreamObject array elements", run: func(t *testing.T, reply string) interface{} {
-			res, err := ai.StreamObject(ctx, ai.StreamObjectOptions{
+			res, err := ai.StreamObject(ctx, ai.StreamObjectOptions{ //nolint:staticcheck // the legacy object API is the path under test
 				Model: coTextModel(`{"elements":[` + reply + `]}`), Prompt: "p", Schema: ai.SchemaFor[coDoc](), OutputMode: ai.ObjectModeArray,
 			})
 			if err != nil || len(res.Array) != 1 {
@@ -226,7 +226,7 @@ func coPaths() []coPath {
 		}},
 		{name: "StreamObject array partial elements", run: func(t *testing.T, reply string) interface{} {
 			var last interface{}
-			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{
+			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{ //nolint:staticcheck // the legacy object API is the path under test
 				Model: coTextModel(`{"elements":[` + reply + `,` + reply + `]}`), Prompt: "p", Schema: ai.SchemaFor[coDoc](), OutputMode: ai.ObjectModeArray,
 				OnChunk: func(p interface{}) { last = p },
 			})
@@ -238,7 +238,7 @@ func coPaths() []coPath {
 		}},
 		{name: "StreamObject array partial elements (fallback parser)", run: func(t *testing.T, reply string) interface{} {
 			var last interface{}
-			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{
+			_, err := ai.StreamObject(ctx, ai.StreamObjectOptions{ //nolint:staticcheck // the legacy object API is the path under test
 				Model: coTextModel(`{"other":1,"elements":[` + reply + `,` + reply + `]}`), Prompt: "p", Schema: ai.SchemaFor[coDoc](), OutputMode: ai.ObjectModeArray,
 				OnChunk: func(p interface{}) { last = p },
 			})
@@ -529,7 +529,7 @@ func TestSchemaClosedOpenHandWritten(t *testing.T) {
 		if err := open.Validator().Validate(coDecode(t, reply)); err != nil {
 			t.Errorf("Validate: %v", err)
 		}
-		res, err := ai.GenerateObject(ctx, ai.GenerateObjectOptions{Model: coTextModel(reply), Prompt: "p", Schema: open})
+		res, err := ai.GenerateObject(ctx, ai.GenerateObjectOptions{Model: coTextModel(reply), Prompt: "p", Schema: open}) //nolint:staticcheck // the legacy object API is the path under test
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -636,14 +636,10 @@ var coSites = map[string][]string{
 func coStripSites(t *testing.T) []string {
 	t.Helper()
 	dir := filepath.Join("..", "ai")
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatalf("parse %s: %v", dir, err)
-	}
+	files := coParseFiles(t, dir)
 	var sites []string
-	for _, pkg := range pkgs {
-		for fname, file := range pkg.Files {
+	for range 1 {
+		for fname, file := range files {
 			for _, decl := range file.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if !ok || fn.Body == nil {
@@ -712,4 +708,27 @@ func TestSchemaClosedOpenStripSitesRegistry(t *testing.T) {
 			}
 		}
 	}
+}
+
+// coParseFiles parses the non-test Go files of dir.
+func coParseFiles(t *testing.T, dir string) map[string]*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		files[name] = f
+	}
+	return files
 }

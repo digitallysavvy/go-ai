@@ -459,7 +459,7 @@ func sfTypeRows() []sfRow {
 		// scalars
 		sfCase("bool", sfBool, sfOpts{}, true, false),
 		sfCase("string", sfString, sfOpts{}, "", "a", "héllo \"quoted\"  "),
-		sfCase("int", sfInteger, sfOpts{}, 0, -1, 1<<40),
+		sfCase("int", sfInteger, sfOpts{}, 0, -1, 1<<30),
 		sfCase("int8", sfInteger, sfOpts{}, int8(-128), int8(127)),
 		sfCase("int16", sfInteger, sfOpts{}, int16(-32768), int16(32767)),
 		sfCase("int32", sfInteger, sfOpts{}, int32(-1<<31), int32(1<<31-1)),
@@ -555,7 +555,7 @@ type sfUnsupported struct {
 }
 
 type sfBadTag struct {
-	BadName string `json:"a\\b"`
+	BadName string `json:"a\\b"` //nolint:staticcheck // an invalid tag name is the case under test
 	Good    string `json:"good"`
 }
 

@@ -31,7 +31,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -302,7 +302,7 @@ func tcRun(t *testing.T, p tcPath, s tcSetting, stream bool) *tcRecorder {
 	tc := map[string]interface{}{"t": map[string]interface{}{"token": tcToolsSecret, "keep": tcToolsKeep}}
 	if stream {
 		r, err := ai.StreamText(ctx, ai.StreamTextOptions{Model: model, Prompt: "hi", Telemetry: opts, Tools: tools,
-			StopWhen: []ai.StopCondition{ai.StepCountIs(3)}, RuntimeContext: rc, SensitiveRuntimeContext: s.sensitive, ToolsContext: tc})
+			StopWhen: []ai.StopCondition{ai.IsStepCount(3)}, RuntimeContext: rc, SensitiveRuntimeContext: s.sensitive, ToolsContext: tc})
 		if err != nil {
 			t.Fatalf("StreamText: %v", err)
 		}
@@ -310,7 +310,7 @@ func tcRun(t *testing.T, p tcPath, s tcSetting, stream bool) *tcRecorder {
 	} else {
 		// the error of a failing path is part of the path
 		_, _ = ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: "hi", Telemetry: opts, Tools: tools,
-			StopWhen: []ai.StopCondition{ai.StepCountIs(3)}, RuntimeContext: rc, SensitiveRuntimeContext: s.sensitive, ToolsContext: tc})
+			StopWhen: []ai.StopCondition{ai.IsStepCount(3)}, RuntimeContext: rc, SensitiveRuntimeContext: s.sensitive, ToolsContext: tc})
 	}
 	return rec
 }
@@ -402,15 +402,10 @@ var tcUncovered = map[string]string{
 
 func tcContextEventTypes(t *testing.T) []string {
 	t.Helper()
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := tcParseFiles(t, ".")
 	var out []string
-	for _, pkg := range pkgs {
-		for fname, file := range pkg.Files {
-			_ = filepath.Base(fname)
+	for range 1 {
+		for _, file := range files {
 			for _, decl := range file.Decls {
 				gd, ok := decl.(*ast.GenDecl)
 				if !ok {
@@ -469,4 +464,27 @@ func TestBoundaryPathsEventRegistry(t *testing.T) {
 			t.Errorf("tcEvents lists %s, which no longer carries a context or step results: remove or rename the line", name)
 		}
 	}
+}
+
+// tcParseFiles parses the non-test Go files of dir.
+func tcParseFiles(t *testing.T, dir string) map[string]*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		files[name] = f
+	}
+	return files
 }

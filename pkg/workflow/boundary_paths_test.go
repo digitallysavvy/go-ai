@@ -32,7 +32,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -414,14 +415,10 @@ func bpPausedToolList(t *testing.T) {
 // TestBoundaryPathsEntryRegistry fails when WorkflowAgent has an exported method
 // that takes a message list or prompt and bpEntries (pkg/workflow/boundary_paths_test.go) has no entry.
 func TestBoundaryPathsEntryRegistry(t *testing.T) {
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	files := bpParseFiles(t, ".")
 	var found []string
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
+	for range 1 {
+		for _, file := range files {
 			for _, decl := range file.Decls {
 				fn, ok := decl.(*ast.FuncDecl)
 				if !ok || fn.Recv == nil || !fn.Name.IsExported() || len(fn.Recv.List) != 1 {
@@ -478,4 +475,27 @@ func types2string(e ast.Expr) string {
 		return types2string(x.X) + "." + x.Sel.Name
 	}
 	return ""
+}
+
+// bpParseFiles parses the non-test Go files of dir.
+func bpParseFiles(t *testing.T, dir string) map[string]*ast.File {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		files[name] = f
+	}
+	return files
 }
