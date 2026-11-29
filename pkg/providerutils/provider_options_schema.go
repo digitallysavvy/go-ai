@@ -34,9 +34,9 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 	if !ok || raw == nil {
 		return nil, nil
 	}
-	if rv := reflect.ValueOf(raw); rv.Kind() == reflect.Pointer && rv.IsNil() {
-		// A typed nil pointer (for example (*Options)(nil)) is absent, like
-		// an untyped nil (TS undefined).
+	if isTypedNil(raw) {
+		// A typed nil pointer, map or slice (for example (*Options)(nil))
+		// is absent, like an untyped nil (TS undefined).
 		return nil, nil
 	}
 	obj, isObj := asOptionObject(raw)
@@ -70,31 +70,198 @@ func optionsError(provider string, cause error) error {
 
 func asOptionObject(v interface{}) (map[string]interface{}, bool) {
 	if m, ok := v.(map[string]interface{}); ok {
-		return m, true
+		return withoutTypedNil(m), true
 	}
 	rv := reflect.ValueOf(v)
 	if rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String {
 		out := make(map[string]interface{}, rv.Len())
 		for _, key := range rv.MapKeys() {
-			out[key.String()] = rv.MapIndex(key).Interface()
+			member := rv.MapIndex(key).Interface()
+			if isTypedNil(member) {
+				continue
+			}
+			out[key.String()] = member
 		}
 		return out, true
 	}
 	// A typed option struct (or a pointer to one), such as a provider's
 	// exported *Options type, is read through its JSON form: its json tags
 	// are the TS option keys, so it validates like the TS options object.
-	if rv.Kind() == reflect.Pointer && !rv.IsNil() && rv.Elem().Kind() == reflect.Struct || rv.Kind() == reflect.Struct {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return nil, false
+	// A nil pointer, map or slice field is unset (absent), not null.
+	if m, ok := structOptionObject(v); ok {
+		return m, true
+	}
+	return nil, false
+}
+
+// isTypedNil reports a nil pointer, map, slice, func or chan held in an
+// interface (for example (*Options)(nil)). Go has no undefined: such a value
+// means the option is not set, like TS undefined. An untyped nil stays an
+// explicit null.
+func isTypedNil(v interface{}) bool {
+	if v == nil {
+		return false
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return rv.IsNil()
+	}
+	return false
+}
+
+// withoutTypedNil returns m, or a copy without the members that are typed nil
+// values (absent options).
+func withoutTypedNil(m map[string]interface{}) map[string]interface{} {
+	found := false
+	for _, member := range m {
+		if isTypedNil(member) {
+			found = true
+			break
 		}
-		var out map[string]interface{}
-		if json.Unmarshal(raw, &out) != nil || out == nil {
-			return nil, false
+	}
+	if !found {
+		return m
+	}
+	out := make(map[string]interface{}, len(m))
+	for k, member := range m {
+		if !isTypedNil(member) {
+			out[k] = member
+		}
+	}
+	return out
+}
+
+var jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+
+func marshalsItself(t reflect.Type) bool {
+	return t.Implements(jsonMarshalerType) || reflect.PointerTo(t).Implements(jsonMarshalerType)
+}
+
+// structOptionObject reads a typed option struct (or non-nil pointer to one)
+// through its JSON form, with the keys of nil pointer, map and slice fields
+// removed (an unset field is absent, not null).
+func structOptionObject(v interface{}) (map[string]interface{}, bool) {
+	rv := reflect.ValueOf(v)
+	for rv.Kind() == reflect.Pointer && !rv.IsNil() {
+		rv = rv.Elem()
+	}
+	if rv.Kind() != reflect.Struct {
+		return nil, false
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, false
+	}
+	var out map[string]interface{}
+	if json.Unmarshal(raw, &out) != nil || out == nil {
+		return nil, false
+	}
+	if !marshalsItself(rv.Type()) {
+		pruneNilFields(rv, out)
+	}
+	return out, true
+}
+
+// pruneNilFields deletes from m (the JSON object of struct value rv) the keys
+// of fields holding a nil pointer, map or slice, and recurses into non-nil
+// struct fields.
+func pruneNilFields(rv reflect.Value, m map[string]interface{}) {
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return
+		}
+		rv = rv.Elem()
+	}
+	if rv.Kind() != reflect.Struct {
+		return
+	}
+	t := rv.Type()
+	for i := 0; i < t.NumField(); i++ {
+		sf := t.Field(i)
+		tag := sf.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		name, _, _ := strings.Cut(tag, ",")
+		fv := rv.Field(i)
+		ft := sf.Type
+		if sf.Anonymous && name == "" && (ft.Kind() == reflect.Struct || ft.Kind() == reflect.Pointer && ft.Elem().Kind() == reflect.Struct) {
+			pruneNilFields(fv, m)
+			continue
+		}
+		if !sf.IsExported() {
+			continue
+		}
+		if name == "" {
+			name = sf.Name
+		}
+		switch fv.Kind() {
+		case reflect.Pointer, reflect.Map, reflect.Slice:
+			if fv.IsNil() {
+				if member, present := m[name]; present && member == nil {
+					delete(m, name)
+				}
+				continue
+			}
+		}
+		if fv.Kind() == reflect.Pointer || fv.Kind() == reflect.Struct {
+			if nested, ok := m[name].(map[string]interface{}); ok && !marshalsItself(ft) {
+				pruneNilFields(fv, nested)
+			}
+		}
+	}
+}
+
+// cleanOptionValue returns v with typed nil values dropped (ok false: the
+// value itself is absent), typed option structs replaced by their pruned JSON
+// object, and maps and []interface{} cleaned recursively. An untyped nil stays
+// (explicit null).
+func cleanOptionValue(v interface{}) (interface{}, bool) {
+	if v == nil {
+		return nil, true
+	}
+	if isTypedNil(v) {
+		return nil, false
+	}
+	switch t := v.(type) {
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(t))
+		for k, member := range t {
+			if cleaned, keep := cleanOptionValue(member); keep {
+				out[k] = cleaned
+			}
+		}
+		return out, true
+	case []interface{}:
+		out := make([]interface{}, len(t))
+		for i, member := range t {
+			// An array element cannot be absent: a typed nil is null.
+			out[i], _ = cleanOptionValue(member)
 		}
 		return out, true
 	}
-	return nil, false
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Struct, reflect.Pointer:
+		if m, ok := structOptionObject(v); ok {
+			cleaned, _ := cleanOptionValue(m)
+			return cleaned, true
+		}
+	case reflect.Map:
+		if rv.Type().Key().Kind() == reflect.String {
+			if em := rv.Type().Elem().Kind(); em == reflect.Pointer || em == reflect.Interface || em == reflect.Map || em == reflect.Slice || em == reflect.Struct {
+				out := make(map[string]interface{}, rv.Len())
+				for _, key := range rv.MapKeys() {
+					if cleaned, keep := cleanOptionValue(rv.MapIndex(key).Interface()); keep {
+						out[key.String()] = cleaned
+					}
+				}
+				return out, true
+			}
+		}
+	}
+	return v, true
 }
 
 func describeOptionValue(v interface{}) string {
@@ -549,11 +716,14 @@ func OptObjectWith(schema OptionSchema, required ...string) OptionCheck {
 // JSON-shaped (map) form is validated.
 func ValidateMapProviderOptions(provider string, providerOptions map[string]interface{}, schema OptionSchema) error {
 	raw := providerOptions[provider]
-	if raw == nil {
+	if raw == nil || isTypedNil(raw) {
 		return nil
 	}
 	if rv := reflect.ValueOf(raw); rv.Kind() != reflect.Map {
 		return nil
+	}
+	if cleaned, keep := cleanOptionValue(raw); keep {
+		raw = cleaned
 	}
 	// Nested typed values (structs, typed slices) are valid by construction
 	// and reach the wire through their JSON form, so validate that form.
@@ -578,7 +748,10 @@ func NormalizeOptionsJSON(options map[string]interface{}) map[string]interface{}
 	if options == nil {
 		return nil
 	}
-	encoded, err := json.Marshal(options)
+	// Typed nil pointers, maps and slices (and nil fields of typed option
+	// structs) are absent options, not null: drop them before encoding.
+	cleaned, _ := cleanOptionValue(options)
+	encoded, err := json.Marshal(cleaned)
 	if err != nil {
 		return options
 	}
