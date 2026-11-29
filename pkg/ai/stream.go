@@ -1416,7 +1416,6 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 		}
 	}
 
-	r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(stepMessages))
 	stepPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(stepCtx, types.Prompt{System: stepSystem, Messages: messagesForModel(stepMessages)}, stepAllowSystem, effectiveDownload(opts.ExperimentalDownload), supportedURLChecker(stepModel))
 	if normErr != nil {
 		if stepCancel != nil {
@@ -1426,6 +1425,9 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 		r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, normErr)
 		return
 	}
+	// TS logs the prompt warnings once the conversion succeeded (onStart of
+	// the model call), so a step whose conversion fails logs none.
+	r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(stepMessages))
 	if toolResultsErr := validateStepToolResults(stepPrompt.Messages, opts.Tools); toolResultsErr != nil {
 		if stepCancel != nil {
 			stepCancel()
@@ -2562,7 +2564,6 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			return false
 		}
 		r.stepStartedAt = r.now()
-		r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(nextMessages))
 		nextPrompt, normErr := promptutils.NormalizePromptWithDownloadSupport(nextStepCtx, types.Prompt{
 			Messages: messagesForModel(nextMessages),
 			System:   nextSystem,
@@ -2572,6 +2573,8 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			failNextStep(normErr)
 			return false
 		}
+		// Logged once the conversion succeeded, as for the first step.
+		r.stepPromptWarnings = r.logPromptWarnings(opts.OnWarning, r.promptDeprecations.forStep(nextMessages))
 		if toolResultsErr := validateStepToolResults(nextPrompt.Messages, opts.Tools); toolResultsErr != nil {
 			nextStepCancel()
 			failNextStep(toolResultsErr)
