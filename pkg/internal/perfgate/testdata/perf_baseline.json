@@ -34,5 +34,35 @@
     "bytes": 25600,
     "raceAllocs": 100,
     "raceBytes": 25600
+  },
+  "schema/ApplyDefaultsItems2k": {
+    "allocs": 18039,
+    "bytes": 1301192,
+    "raceAllocs": 18039,
+    "raceBytes": 1301192
+  },
+  "schema/UniqueItems1k": {
+    "allocs": 19030,
+    "bytes": 1189920,
+    "raceAllocs": 19726,
+    "raceBytes": 1238736
+  },
+  "schema/ValidateBigString5MB": {
+    "allocs": 8,
+    "bytes": 408,
+    "raceAllocs": 8,
+    "raceBytes": 408
+  },
+  "schema/ValidateItems2k": {
+    "allocs": 35782,
+    "bytes": 944464,
+    "raceAllocs": 40519,
+    "raceBytes": 1336928
+  },
+  "schema/ValidateProps500": {
+    "allocs": 2005,
+    "bytes": 24496,
+    "raceAllocs": 2005,
+    "raceBytes": 28704
   }
 }
