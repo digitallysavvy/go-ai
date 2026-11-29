@@ -369,8 +369,9 @@ if err := mySchema.Validator().Validate(withDefaults); err != nil {
 
 A `$ref` cycle that never consumes input — for example two schemas that
 reference each other only through `allOf`/`anyOf`/`oneOf`/`not` with no
-concrete `type` in between — now returns a validation error instead of
-overflowing the stack. This applies to both `Validate` and `ApplyDefaults`.
+concrete `type` in between — now returns a validation error from `Validate`
+instead of overflowing the stack. `ApplyDefaults` has no error to return: it
+stops following the loop and returns the data it has.
 A `not`/`anyOf`/`oneOf` branch that simply fails to match its subschema is
 unaffected; only a genuine reference cycle is rejected.
 
