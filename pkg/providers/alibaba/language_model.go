@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -141,7 +141,9 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 
 	// Check for HTTP errors
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		body, _ := io.ReadAll(httpResp.Body)
+		// The error body is read with the shared 2 GiB limit (TS
+		// readResponseWithSizeLimit in the failed-response handler).
+		body, _ := fileutil.ReadResponseWithSizeLimit(httpResp, "", fileutil.DefaultMaxDownloadSize)
 		httpResp.Body.Close() //nolint:errcheck
 		return nil, chatStatusErrorFrom(internalhttp.StatusErrorFromRaw(httpResp, body))
 	}

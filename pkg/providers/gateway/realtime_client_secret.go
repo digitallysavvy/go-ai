@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
-	"io"
-	"net/http"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -78,7 +79,8 @@ func (p *Provider) MintRealtimeClientSecret(ctx context.Context, params MintReal
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	responseBody, err := io.ReadAll(resp.Body)
+	// TS createJsonResponseHandler reads the body with the 2 GiB limit.
+	responseBody, err := fileutil.ReadResponseWithSizeLimit(resp, req.URL.String(), fileutil.DefaultMaxDownloadSize)
 	if err != nil {
 		if isGatewayCallerCancellation(ctx, err) {
 			return nil, err

@@ -1,6 +1,8 @@
 package youcom
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -10,7 +12,7 @@ import (
 // (plain JSON.parse), so a __proto__ key is an ordinary property.
 func TestR97integDecodeKeepsPrototypeKey(t *testing.T) {
 	var v map[string]interface{}
-	if err := decodeYouJSON(strings.NewReader(`{"__proto__":{"a":1},"constructor":{"prototype":{}},"ok":true}`), &v); err != nil {
+	if err := decodeYouJSON(&http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"__proto__":{"a":1},"constructor":{"prototype":{}},"ok":true}`))}, &v); err != nil {
 		t.Fatal(err)
 	}
 	if v["ok"] != true {

@@ -3,9 +3,9 @@ package openai
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/modelcatalog"
@@ -54,7 +54,8 @@ func (r ModelCatalogRefresher) Fetch(ctx context.Context) ([]modelcatalog.ModelI
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	raw, err := io.ReadAll(resp.Body)
+	// Bounded like every other response body (the shared 2 GiB limit).
+	raw, err := fileutil.ReadResponseWithSizeLimit(resp, req.URL.String(), fileutil.DefaultMaxDownloadSize)
 	if err != nil {
 		return nil, err
 	}

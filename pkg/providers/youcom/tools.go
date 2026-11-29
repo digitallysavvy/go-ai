@@ -8,11 +8,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -179,7 +179,7 @@ func executeYouAPI(ctx context.Context, config YouToolsConfig, endpoint endpoint
 	}
 
 	var result interface{}
-	if err := decodeYouJSON(resp.Body, &result); err != nil {
+	if err := decodeYouJSON(resp, &result); err != nil {
 		return nil, err
 	}
 	if err := checkResponseForErrors(result); err != nil {
@@ -507,8 +507,13 @@ var languageValues = []string{
 // then parsed as one JSON text (JSON.parse rejects trailing data). Plain
 // JSON.parse keeps a __proto__ key as an ordinary property (no
 // secureJsonParse).
-func decodeYouJSON(r io.Reader, v interface{}) error {
-	data, err := io.ReadAll(r)
+// The body is read with the shared 2 GiB limit (TS createJsonResponseHandler).
+func decodeYouJSON(resp *http.Response, v interface{}) error {
+	rawURL := ""
+	if resp.Request != nil && resp.Request.URL != nil {
+		rawURL = resp.Request.URL.String()
+	}
+	data, err := fileutil.ReadResponseWithSizeLimit(resp, rawURL, fileutil.DefaultMaxDownloadSize)
 	if err != nil {
 		return err
 	}
@@ -523,7 +528,7 @@ func youAPIHTTPError(endpoint endpointKind, resp *http.Response) error {
 	if endpoint == endpointContents {
 		detail := fmt.Sprintf("Failed to fetch contents. HTTP %d", code)
 		var body map[string]interface{}
-		if err := decodeYouJSON(resp.Body, &body); err == nil {
+		if err := decodeYouJSON(resp, &body); err == nil {
 			if v, ok := body["detail"]; ok {
 				detail = fmt.Sprint(v)
 			}
@@ -549,7 +554,7 @@ func youAPIHTTPError(endpoint endpointKind, resp *http.Response) error {
 		message := "Free tier limit exceeded. Please upgrade to continue."
 		upgradeURL := "https://you.com/platform"
 		var body map[string]interface{}
-		if err := decodeYouJSON(resp.Body, &body); err == nil {
+		if err := decodeYouJSON(resp, &body); err == nil {
 			// JS `body.message || default`: any truthy value is used, and
 			// the template interpolates it with String().
 			if v := body["message"]; providerutils.JSTruthy(v) {
