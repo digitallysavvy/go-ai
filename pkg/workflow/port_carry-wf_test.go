@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
@@ -351,6 +352,10 @@ func TestPortcarrywfStepsReportTheConfiguredModel(t *testing.T) {
 			if s.Model != (types.StepModel{Provider: "mock-provider", ModelID: "mock-model-id"}) {
 				t.Fatalf("%s step %d model = %+v, want mock-provider/mock-model-id", mode, i, s.Model)
 			}
+			// TS asserts the response model ID on the streamed steps only.
+			if mode == "stream" && s.Response.ModelID != "mock-model-id-2026-01-01" {
+				t.Fatalf("%s step %d response modelId = %q, want the response's model ID", mode, i, s.Response.ModelID)
+			}
 		}
 	})
 }
@@ -637,6 +642,10 @@ func TestPortcarrywfInvalidToolCallsStayInTheStepInBothModes(t *testing.T) {
 				}
 				if len(steps[0].ToolCalls) != 1 || steps[0].ToolCalls[0].Invalid != c.wantInvalid {
 					t.Fatalf("%s step tool calls = %+v, want one call with invalid=%v", mode, steps[0].ToolCalls, c.wantInvalid)
+				}
+				// TS: an invalid call is also dynamic; a valid one is not.
+				if steps[0].ToolCalls[0].Dynamic != c.wantInvalid {
+					t.Fatalf("%s step tool call dynamic = %v, want %v", mode, steps[0].ToolCalls[0].Dynamic, c.wantInvalid)
 				}
 				calls := model.GenerateCalls
 				if mode == "stream" {
@@ -1148,4 +1157,125 @@ func TestPortcarrywfDefaultStepLimitWarning(t *testing.T) {
 			t.Fatalf("steps = %d, want 25 and no default-limit warning", len(res.Steps()))
 		}
 	})
+}
+
+// TS bf1dd2a45d ('WorkflowAgent stream chunks > writes the same chunks for ...'):
+// the chunk order of a step with an invalid or valid tool call. Go reports a
+// failed call as a tool-result chunk with an error (there is no tool-error
+// chunk type), so the sequence is compared on the step parts.
+func TestPortcarrywfInvalidToolCallChunkOrder(t *testing.T) {
+	cases := []struct {
+		name      string
+		call      provider.StreamChunk
+		wantError bool
+	}{
+		{"an unknown tool", portcarrywfCall("missing-call", "missing", map[string]interface{}{"city": "London"}), true},
+		{"tool input that fails the schema", portcarrywfCall("weather-call", "weather", map[string]interface{}{"city": 42.0}), true},
+		{"a valid tool call", portcarrywfCall("weather-call", "weather", map[string]interface{}{"city": "London"}), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			model := portcarrywfModel(
+				portcarrywfToolStep(provider.StreamChunk{Type: provider.ChunkTypeText, Text: "Checking the weather."}, c.call),
+				portcarrywfTextStep("It is 18C."),
+			)
+			w, err := NewWorkflowAgent(WorkflowAgent{Model: model, Tools: []types.Tool{portcarrywfWeatherTool(nil)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			var got []string
+			errorResults := 0
+			res, err := w.StreamWithOptions(context.Background(), WorkflowStreamOptions{Prompt: "weather?", OnChunk: func(ch provider.StreamChunk) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch ch.Type {
+				case provider.ChunkTypeText, provider.ChunkTypeToolCall, provider.ChunkTypeToolResult, provider.ChunkTypeStartStep, provider.ChunkTypeFinishStep, provider.ChunkTypeFinish:
+					got = append(got, string(ch.Type))
+				}
+				if ch.Type == provider.ChunkTypeToolResult && ch.ToolResult != nil && ch.ToolResult.Error != nil {
+					errorResults++
+				}
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := res.ReadAll(); err != nil {
+				t.Fatal(err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			want := "start-step,text,tool-call,tool-result,finish-step,start-step,text,finish-step,finish"
+			if have := strings.Join(got, ","); have != want {
+				t.Fatalf("chunks = %s, want %s", have, want)
+			}
+			if wantErrors := map[bool]int{true: 1, false: 0}[c.wantError]; errorResults != wantErrors {
+				t.Fatalf("tool-result chunks with an error = %d, want %d", errorResults, wantErrors)
+			}
+		})
+	}
+}
+
+// TS async-generator-tools 'keeps the result of an async function tool' and
+// 'keeps the result of a synchronous function tool', and the tool message of
+// 'uses the last yielded value as the tool result' / 'throws after yielding':
+// the next request carries one tool message with the result as json, or an
+// error-text for a failed generator.
+func TestPortcarrywfToolMessageOfTheNextRequest(t *testing.T) {
+	cases := []struct {
+		name     string
+		tool     types.Tool
+		wantType types.ToolResultOutputType
+		wantJSON string
+	}{
+		{"last yielded value", portcarrywfGeneratorTool(func(yield func(interface{}, error) bool) {
+			_ = yield(map[string]interface{}{"status": "loading"}, nil) && yield(map[string]interface{}{"temperature": 18}, nil)
+		}), types.ToolResultOutputJSON, `{"temperature":18}`},
+		{"function tool", portcarrywfWeatherTool(nil), types.ToolResultOutputJSON, `{"temperature":18}`},
+		{"generator that fails after yielding", portcarrywfGeneratorTool(func(yield func(interface{}, error) bool) {
+			if yield(map[string]interface{}{"status": "loading"}, nil) {
+				yield(nil, errors.New("boom"))
+			}
+		}), types.ToolResultOutputErrorText, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var model *testutil.MockLanguageModel
+			portcarrywfRunBoth(t, func() WorkflowAgent {
+				model = portcarrywfWeatherSteps()
+				return WorkflowAgent{Model: model, Tools: []types.Tool{c.tool}}
+			}, func(t *testing.T, mode string, steps []types.StepResult) {
+				calls := model.GenerateCalls
+				if mode == "stream" {
+					calls = model.StreamCalls
+				}
+				if len(calls) != 2 {
+					t.Fatalf("%s model calls = %d, want 2", mode, len(calls))
+				}
+				var results []*types.ToolResultOutput
+				for _, m := range calls[1].Prompt.Messages {
+					if m.Role != types.RoleTool {
+						continue
+					}
+					for _, p := range m.Content {
+						if tr, ok := p.(types.ToolResultContent); ok {
+							if tr.ToolCallID != "weather-call" || tr.ToolName != "weather" {
+								t.Fatalf("%s tool message = %+v", mode, tr)
+							}
+							results = append(results, tr.Output)
+						}
+					}
+				}
+				if len(results) != 1 || results[0] == nil || results[0].Type != c.wantType {
+					t.Fatalf("%s tool message outputs = %+v, want one %s", mode, results, c.wantType)
+				}
+				if c.wantJSON != "" {
+					b, _ := json.Marshal(results[0].Value)
+					if string(b) != c.wantJSON {
+						t.Fatalf("%s tool message value = %s, want %s", mode, b, c.wantJSON)
+					}
+				}
+			})
+		})
+	}
 }
