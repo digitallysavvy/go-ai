@@ -232,19 +232,15 @@ func TestBoundaryPaths(t *testing.T) {
 				}
 			}
 			// The keep side: the opt-in and System work on every entry point.
-			t.Run(entry.name+"/opted in", func(t *testing.T) {
-				model := newBPModel()
-				a, err := NewWorkflowAgent(WorkflowAgent{Model: model})
-				if err != nil {
-					t.Fatal(err)
+			for _, hook := range []bool{false, true} {
+				name := entry.name + "/opted in"
+				if hook {
+					name += "/PrepareCall"
 				}
-				if err := entry.run(a, []types.Message{bpSystem("allowed"), bpUser("hi")}, true, ""); err != nil {
-					t.Fatalf("entry %s with AllowSystemInMessages: %v", entry.name, err)
-				}
-				if got := model.seen(); len(got) != 1 || got[0] != "allowed" {
-					t.Fatalf("entry %s: the model saw system text %q, want exactly [allowed]", entry.name, got)
-				}
-			})
+				t.Run(name, func(t *testing.T) {
+					bpOptedIn(t, entry, hook)
+				})
+			}
 			t.Run(entry.name+"/System option", func(t *testing.T) {
 				model := newBPModel()
 				a, err := NewWorkflowAgent(WorkflowAgent{Model: model})
@@ -262,6 +258,30 @@ func TestBoundaryPaths(t *testing.T) {
 	})
 
 	t.Run("workflow-paused-tool-list", bpPausedToolList)
+}
+
+// bpOptedIn: the call opts in to system messages (with or without a PrepareCall
+// hook that leaves the options alone) and the model sees the text exactly once.
+func bpOptedIn(t *testing.T, entry bpEntry, hook bool) {
+	t.Helper()
+	model := newBPModel()
+	cfg := WorkflowAgent{Model: model}
+	if hook {
+		cfg.PrepareCall = func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+			o.Temperature = new(float64)
+			return o, nil
+		}
+	}
+	a, err := NewWorkflowAgent(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := entry.run(a, []types.Message{bpSystem("allowed"), bpUser("hi")}, true, ""); err != nil {
+		t.Fatalf("entry %s with AllowSystemInMessages (PrepareCall hook: %v): %v", entry.name, hook, err)
+	}
+	if got := model.seen(); len(got) != 1 || got[0] != "allowed" {
+		t.Fatalf("entry %s: the model saw system text %q, want exactly [allowed]", entry.name, got)
+	}
 }
 
 // ---- boundary 2: the tool list through every channel ----
