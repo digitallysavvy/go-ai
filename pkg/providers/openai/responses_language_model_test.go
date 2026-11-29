@@ -2485,7 +2485,7 @@ func TestResponsesLanguageModel_ServiceTierFastGatedLikePriority(t *testing.T) {
 		t.Fatalf("service_tier = %v, want fast for a supported model", body["service_tier"])
 	}
 
-	unsupported := NewResponsesLanguageModel(p, "gpt-5-nano")
+	unsupported := NewResponsesLanguageModel(p, "gpt-3.5-turbo") // TS 2c7a5a018c: gpt-5-nano accepts priority now
 	body, _, warnings, err := unsupported.buildRequest(&provider.GenerateOptions{
 		Prompt: types.Prompt{Messages: []types.Message{
 			{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}},

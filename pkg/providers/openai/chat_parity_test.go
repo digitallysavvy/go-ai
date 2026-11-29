@@ -143,14 +143,15 @@ func TestChatServiceTierWarnsWhenUnsupported(t *testing.T) {
 		t.Fatalf("expected unsupported serviceTier warning, got %#v", warnings)
 	}
 
-	// gpt-5-nano has neither priority nor flex (isGptNanoModel).
-	mNano := NewLanguageModel(p, "gpt-5-nano")
+	// gpt-3.5-turbo has neither priority nor flex (TS 2c7a5a018c: gpt-5-nano
+	// accepts the priority tier now).
+	mNano := NewLanguageModel(p, "gpt-3.5-turbo")
 	body, warnings, _ = mNano.buildRequestBodyWithWarnings(&provider.GenerateOptions{
 		Prompt:          types.Prompt{Text: "hi"},
 		ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{"serviceTier": "priority"}},
 	}, false)
 	if _, ok := body["service_tier"]; ok {
-		t.Fatalf("service_tier should be omitted for gpt-5-nano, got %#v", body["service_tier"])
+		t.Fatalf("service_tier should be omitted for gpt-3.5-turbo, got %#v", body["service_tier"])
 	}
 	found = false
 	for _, w := range warnings {
@@ -159,7 +160,7 @@ func TestChatServiceTierWarnsWhenUnsupported(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("expected unsupported serviceTier warning for gpt-5-nano priority, got %#v", warnings)
+		t.Fatalf("expected unsupported serviceTier warning for gpt-3.5-turbo priority, got %#v", warnings)
 	}
 }
 

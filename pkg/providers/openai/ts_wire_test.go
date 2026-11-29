@@ -62,6 +62,10 @@ func TestTSWire(t *testing.T) {
 				cfg.ChatProviderName = m.Provider
 			case strings.HasSuffix(m.Provider, ".completion"):
 				cfg.CompletionProviderName = m.Provider
+			case strings.HasSuffix(m.Provider, ".batch"):
+				// "azure.batch": the provider name picks the batch options
+				// namespace (TS parseBatchProviderOptions).
+				cfg.Name = strings.TrimSuffix(m.Provider, ".batch")
 			}
 			return New(cfg), nil
 		},

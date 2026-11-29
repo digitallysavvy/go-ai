@@ -12,7 +12,7 @@ const (
 )
 
 // transcriptionModelEntry is the Go form of a TS
-// OpenAITranscriptionModelEntry (openai-model-catalog.ts at 30548ee7f9):
+// OpenAITranscriptionModelEntry (openai-model-catalog.ts at 3435be9d27):
 // which endpoints a transcription model supports and the request defaults
 // it needs.
 type transcriptionModelEntry struct {
@@ -38,15 +38,15 @@ type transcriptionModelEntry struct {
 
 var openaiTranscriptionModelEntries = map[string]transcriptionModelEntry{
 	"whisper-1": {
-		rest: transcriptionSupportYes, streaming: transcriptionSupportNo, streamingDelay: transcriptionSupportNo,
+		rest: transcriptionSupportYes, streaming: transcriptionSupportYes, streamingDelay: transcriptionSupportNo,
 		responseFormat: "verbose_json", languageField: "language",
 	},
 	"gpt-4o-mini-transcribe": {
-		rest: transcriptionSupportYes, streaming: transcriptionSupportNo, streamingDelay: transcriptionSupportNo,
+		rest: transcriptionSupportYes, streaming: transcriptionSupportYes, streamingDelay: transcriptionSupportNo,
 		languageField: "language",
 	},
 	"gpt-4o-transcribe": {
-		rest: transcriptionSupportYes, streaming: transcriptionSupportNo, streamingDelay: transcriptionSupportNo,
+		rest: transcriptionSupportYes, streaming: transcriptionSupportYes, streamingDelay: transcriptionSupportNo,
 		languageField: "language",
 	},
 	"gpt-4o-transcribe-diarize": {

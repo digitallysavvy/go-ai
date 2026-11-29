@@ -187,3 +187,21 @@ const (
 	ModelGPT4oMiniRealtimePreview            = "gpt-4o-mini-realtime-preview"
 	ModelGPT4oMiniRealtimePreview_2024_12_17 = "gpt-4o-mini-realtime-preview-2024-12-17"
 )
+
+// DiscontinuedModelIDs lists model IDs the OpenAI API no longer serves
+// (requests fail with a model-not-found error; TS openaiDiscontinuedModelIds,
+// 2c7a5a018c). They stay listed in the catalog so existing model IDs keep
+// working in code, but their capabilities can no longer be verified against
+// the API.
+var DiscontinuedModelIDs = []string{
+	"gpt-5.3-chat-latest",
+	"gpt-5.2-chat-latest",
+	"gpt-5.1-codex-mini",
+	"gpt-5.1-codex",
+	"gpt-5.1-chat-latest",
+	"gpt-5-codex",
+	"gpt-5-chat-latest",
+	"gpt-image-1",
+	"dall-e-3",
+	"dall-e-2",
+}
