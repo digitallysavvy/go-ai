@@ -103,12 +103,8 @@ func (p *Provider) SpeechModel(modelID string) (provider.SpeechModel, error) {
 
 // TranscriptionModel returns a speech-to-text model by ID
 func (p *Provider) TranscriptionModel(modelID string) (provider.TranscriptionModel, error) {
-	if modelID == "" {
-		// TS has no default; "best" is no longer accepted by the API, so an
-		// empty ID selects the flagship model.
-		modelID = ModelAssemblyAISTT37
-	}
-
+	// TS has no default model: an empty ID is sent as given
+	// (`speech_models: [""]`) and the API reports it.
 	return NewTranscriptionModel(p, modelID), nil
 }
 

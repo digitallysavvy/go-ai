@@ -56,7 +56,7 @@ func parseSpeechOptions(providerOptions map[string]interface{}) (*SpeechModelOpt
 		return nil, nil
 	}
 	var opts SpeechModelOptions
-	if json.Unmarshal(encoded, &opts) != nil {
+	if unmarshalExactKeys(encoded, &opts) != nil {
 		return nil, nil
 	}
 	return &opts, nil
