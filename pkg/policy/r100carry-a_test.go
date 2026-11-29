@@ -2,7 +2,6 @@ package policy
 
 import (
 	"testing"
-	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -31,19 +30,19 @@ func TestR100carryaEmptySliceWithCapacityKeepsResponseIdentity(t *testing.T) {
 	}
 }
 
-// A slice without capacity has no identity in Go: every zero-size allocation
-// shares one address, so two unrelated empty slices cannot be told apart.
-// That is why such a call is evaluated once (the documented limit).
-func TestR100carryaZeroCapacitySlicesShareOneAddress(t *testing.T) {
-	a, b := []types.Message{}, make([]types.Message, 0)
-	if unsafe.SliceData(a) != unsafe.SliceData(b) {
-		t.Fatal("zero-size slices no longer share an address: give them an identity like the ones with capacity")
-	}
+// A slice without capacity has no identity in Go: the language spec says
+// pointers to distinct zero-size variables may or may not be equal, so the
+// address of a zero-capacity slice cannot tell two responses apart. Such a call
+// is evaluated once, without the earlier-call pass (the documented limit).
+func TestR100carryaZeroCapacitySliceIsEvaluatedOnce(t *testing.T) {
 	client := &portcarryClient{fn: func(string, any) (any, error) { return map[string]any{"decision": "allow"}, nil }}
 	approve := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
-	portcarryApprove(approve, portcarryCharge("c1", 1), a)
-	portcarryApprove(approve, portcarryCharge("c2", 1), a)
-	if len(client.calls) != 2 {
-		t.Fatalf("evaluations = %d, want 2 (one each, no earlier-call pass)", len(client.calls))
+	for _, messages := range [][]types.Message{nil, {}, make([]types.Message, 0)} {
+		before := len(client.calls)
+		portcarryApprove(approve, portcarryCharge("c1", 1), messages)
+		portcarryApprove(approve, portcarryCharge("c2", 1), messages)
+		if got := len(client.calls) - before; got != 2 {
+			t.Fatalf("evaluations = %d, want 2 (one each, no earlier-call pass)", got)
+		}
 	}
 }
