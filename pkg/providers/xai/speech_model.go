@@ -289,7 +289,7 @@ func extractXAISpeechProviderOptions(providerOptions map[string]interface{}) (XA
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := unmarshalExactKeys(b, &opts); err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
 	if opts.SampleRate != nil && !xaiIntIn(*opts.SampleRate, 8000, 16000, 22050, 24000, 44100, 48000) {

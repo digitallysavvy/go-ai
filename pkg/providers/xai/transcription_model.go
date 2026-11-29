@@ -263,7 +263,7 @@ func extractXAITranscriptionProviderOptions(providerOptions map[string]interface
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := unmarshalExactKeys(b, &opts); err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
 	// TS vadThreshold, streaming and the streaming members are .optional()

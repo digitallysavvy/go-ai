@@ -76,7 +76,7 @@ type XAIResponsesProviderOptions struct {
 	PreviousResponseID string `json:"previousResponseId,omitempty"`
 
 	// Include lists additional output fields to include (e.g., "reasoning.encrypted_content").
-	Include []string `json:"include,omitempty"`
+	Include []string `json:"include,omitzero"`
 
 	// ServiceTier selects the processing tier: "default" or "priority".
 	ServiceTier string `json:"serviceTier,omitempty"`
@@ -380,8 +380,8 @@ func (m *ResponsesLanguageModel) buildRequestBody(opts *provider.GenerateOptions
 	if opts.ProviderOptions != nil {
 		if raw, ok := opts.ProviderOptions["xai"]; ok {
 			if jsonData, err := json.Marshal(raw); err == nil {
-				json.Unmarshal(jsonData, &xaiOpts)    //nolint:errcheck
-				json.Unmarshal(jsonData, &rawXAIOpts) //nolint:errcheck
+				unmarshalExactKeys(jsonData, &xaiOpts) //nolint:errcheck
+				json.Unmarshal(jsonData, &rawXAIOpts)  //nolint:errcheck
 			}
 		}
 	}

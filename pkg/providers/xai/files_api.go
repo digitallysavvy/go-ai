@@ -71,7 +71,7 @@ func extractXAIFilesOptions(providerOptions map[string]interface{}) (xaiFilesOpt
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := unmarshalExactKeys(b, &opts); err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
 	if opts.ExpiresAfter != nil && (*opts.ExpiresAfter < 3600 || *opts.ExpiresAfter > 2_592_000) {

@@ -103,7 +103,7 @@ func extractXAIBatchProviderOptions(providerOptions map[string]interface{}) (xai
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := unmarshalExactKeys(b, &opts); err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}
 	// TS z.number().optional(): a present null is invalid.
