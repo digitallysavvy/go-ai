@@ -886,6 +886,8 @@ func optCases() []optCase {
 		{Type: (*bedrock.ImageModelOptions)(nil), Key: "bedrock", Sink: optKind("image", "amazon.nova-canvas-v1:0", optBedrock),
 			Alt: []optSink{optKind("image", "amazon.nova-canvas-v1:0", optBedrock, optImageData)}},
 		{Type: (*bedrock.RerankingOptions)(nil), Key: "bedrock", Sink: optBedrockRerank},
+		{Type: (*bytedance.ProviderOptions)(nil), Key: "bytedance", Sink: optKind("video", "dreamina-seedance-2-0-260128", optByteDance),
+			Alt: []optSink{optKind("video", "dreamina-seedance-2-0-260128", optByteDance, optVideoImage)}},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
