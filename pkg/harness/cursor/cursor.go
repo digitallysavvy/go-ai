@@ -29,10 +29,10 @@ import (
 // ClientAppName / ClientAppVersion are the ai-sdk client-app identity Cursor
 // requests are made with. ClientAppVersion is TS VERSION, the
 // @ai-sdk/harness-cursor package version at the TS release this SDK tracks
-// (9f7a842ae1); bump it with the harness bridges.
+// (3435be9d27); bump it with the harness bridges.
 const (
 	ClientAppName    = "ai-sdk-harness-cursor"
-	ClientAppVersion = "1.0.108"
+	ClientAppVersion = "1.0.111"
 	HarnessID        = "cursor"
 )
 
