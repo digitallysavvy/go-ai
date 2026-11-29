@@ -65,15 +65,51 @@ func Rounds() int {
 	return 20
 }
 
+// Case names, as they appear in test output and in KnownDefect.
+const (
+	CaseCloseTwice            = "CloseTwice"
+	CaseNextAfterClose        = "NextAfterCloseErrors"
+	CaseCloseInsideLoop       = "CloseInsideLoop"
+	CaseCloseReleasesNext     = "CloseReleasesBlockedNext"
+	CaseConcurrent = "ConcurrentCloseAndNext"
+)
+
+// Option adjusts Run.
+type Option func(map[string]string)
+
+// KnownDefect skips one case with a reason that names the defect id in
+// state/parity/oct_27_2026/reports/cr-th-J.md. The case must be listed there;
+// remove the option when the defect is fixed.
+func KnownDefect(caseName, reason string) Option {
+	return func(m map[string]string) { m[caseName] = reason }
+}
+
 // Run runs the contract for the type named name as subtests of t.
-func Run(t *testing.T, name string, mk Maker) {
+func Run(t *testing.T, name string, mk Maker, opts ...Option) {
 	t.Helper()
+	known := map[string]string{}
+	for _, o := range opts {
+		o(known)
+	}
+	cases := []struct {
+		name string
+		fn   func(*testing.T, string, Maker)
+	}{
+		{CaseCloseTwice, closeTwice},
+		{CaseNextAfterClose, nextAfterClose},
+		{CaseCloseInsideLoop, closeInsideLoop},
+		{CaseCloseReleasesNext, closeReleasesNext},
+		{CaseConcurrent, concurrent},
+	}
 	t.Run(name, func(t *testing.T) {
-		t.Run("CloseTwice", func(t *testing.T) { closeTwice(t, name, mk) })
-		t.Run("NextAfterCloseErrors", func(t *testing.T) { nextAfterClose(t, name, mk) })
-		t.Run("CloseInsideLoop", func(t *testing.T) { closeInsideLoop(t, name, mk) })
-		t.Run("CloseReleasesBlockedNext", func(t *testing.T) { closeReleasesNext(t, name, mk) })
-		t.Run("ConcurrentCloseAndNext", func(t *testing.T) { concurrent(t, name, mk) })
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				if why, ok := known[c.name]; ok {
+					t.Skip("known defect: " + why)
+				}
+				c.fn(t, name, mk)
+			})
+		}
 	})
 }
 
