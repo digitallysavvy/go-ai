@@ -1661,7 +1661,9 @@ func workflowPausedStep(e ai.OnStepFinishEvent, tools []types.Tool) bool {
 		}
 	}
 	for _, tc := range e.ToolCalls {
-		if tc.ProviderExecuted || denied[tc.ID] {
+		// TS pausedToolCalls is built from validToolCalls: an invalid call
+		// is answered with its tool error and the loop goes on.
+		if tc.ProviderExecuted || tc.Invalid || denied[tc.ID] {
 			continue
 		}
 		if t, ok := byName[tc.ToolName]; ok && t.Execute == nil {
