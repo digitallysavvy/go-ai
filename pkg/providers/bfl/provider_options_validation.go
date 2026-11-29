@@ -61,6 +61,9 @@ const bflMaxLatestPixels = 16822272
 // 64..6256, steps to 1..16, and requires paired dimensions within the pixel
 // limit (blackForestLabsLatestImageModelOptionsSchema).
 func validateBFLImageOptions(modelID string, providerOptions map[string]interface{}) error {
+	// Validate the JSON form, so Go-typed values (typed structs, [][2]any
+	// keyframe pairs, typed nil pointers) are checked as their JSON.
+	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
 	switch bflModelAPIFor(modelID) {
 	case bflAPILatest:
 		schema := bflImageOptionsSchemaRange(7, 64, 6256)
@@ -188,6 +191,9 @@ var bflVideoOptionsSchema = providerutils.OptionSchema{
 func intPtr(i int) *int { return &i }
 
 func validateBFLVideoOptions(providerOptions map[string]interface{}) error {
+	// Validate the JSON form, so Go-typed values (typed structs, [][2]any
+	// keyframe pairs, typed nil pointers) are checked as their JSON.
+	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
 	_, err := providerutils.ParseProviderOptions("blackForestLabs", providerOptions, bflVideoOptionsSchema)
 	return err
 }

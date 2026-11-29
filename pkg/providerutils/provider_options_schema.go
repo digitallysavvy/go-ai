@@ -34,6 +34,11 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 	if !ok || raw == nil {
 		return nil, nil
 	}
+	if rv := reflect.ValueOf(raw); rv.Kind() == reflect.Pointer && rv.IsNil() {
+		// A typed nil pointer (for example (*Options)(nil)) is absent, like
+		// an untyped nil (TS undefined).
+		return nil, nil
+	}
 	obj, isObj := asOptionObject(raw)
 	if !isObj {
 		return nil, optionsError(provider, fmt.Errorf("invalid input: expected object, received %s", describeOptionValue(raw)))
