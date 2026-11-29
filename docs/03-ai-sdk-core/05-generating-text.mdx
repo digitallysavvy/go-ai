@@ -631,8 +631,7 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 })
 if err != nil {
     // Check for specific error types
-    var rateLimitErr *providererrors.RateLimitError
-    if errors.As(err, &rateLimitErr) {
+    if providererrors.IsRateLimitError(err) {
         fmt.Println("Rate limit exceeded, retry later")
         return
     }

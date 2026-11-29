@@ -71,10 +71,14 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 
 ## Provider Options
 
-Z.AI-specific options are passed under the `"zai"` `ProviderOptions` key,
-resolved through the same OpenAI-compatible option resolver used by the
-other OpenAI-compatible providers in this SDK (see
-[OpenAI-compatible providers](47-openai-compatible.mdx)).
+Z.AI-specific options (`doSample`, `thinking`, `toolStream`, `requestId`,
+`userId`) are read from the `"zai"` `ProviderOptions` key only, as in
+TypeScript. The shared OpenAI-compatible options (`reasoningEffort` and the
+deprecated `openai-compatible` spellings; see
+[OpenAI-compatible providers](47-openai-compatible.mdx)) go through the same
+resolver as the other OpenAI-compatible providers in this SDK. Z.AI does not
+send the common `user` and `textVerbosity` options, as in TypeScript; use
+`userId` to identify the end user.
 
 ## Workflow Serialization
 

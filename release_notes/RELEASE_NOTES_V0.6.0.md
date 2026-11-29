@@ -4,7 +4,7 @@ Release date: set at tag time.
 
 ## Overview
 
-v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.181`** (TS `a457990a33`; up from
+v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.184`** (TS `3435be9d27`; up from
 `ai@7.0.127` in v0.5.x). It is built on v0.5.3 and includes every fix
 shipped there.
 
@@ -1048,9 +1048,9 @@ search for and ends with a checklist for coding agents. Entries marked
 - **OpenAI catalog values follow the TS live API audit; whisper-1 and gpt-4o(-mini)-transcribe stream** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#openai-catalog-r100)
 - **Serialized model configs drop byte values and keep nested nulls** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-bytes)
 - **Serialized model configs also drop credential-like headers, options, URL credentials and credential-shaped values** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-credentials)
-- **Ollama chat provider options are validated** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#ollama-provider-options-validated)
+- **Ollama chat provider options are validated** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#ollama-provider-options-validated)
 - **Black Forest Labs typed video options take effect** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#bfl-typed-video-options)
-- **Fish Audio and KlingAI typed option structs are validated** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-option-structs-validated)
+- **Fish Audio and KlingAI typed option structs are validated** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-option-structs-validated)
 - **Serialized configs keep nested settings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#serializable-config-nested)
 - **Typed nil provider option values are absent** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#typed-nil-provider-options-absent)
 - **Provider option keys match exactly** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.mdx#provider-option-keys-exact)

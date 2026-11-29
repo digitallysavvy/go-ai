@@ -184,10 +184,9 @@ Comprehensive error types for robust applications:
 ```go
 result, err := ai.GenerateText(ctx, options)
 if err != nil {
-    var rateLimitErr *providererrors.RateLimitError
     var validationErr *providererrors.ValidationError
     switch {
-    case errors.As(err, &rateLimitErr):
+    case providererrors.IsRateLimitError(err):
         // Implement backoff
     case errors.As(err, &validationErr):
         // Handle invalid inputs

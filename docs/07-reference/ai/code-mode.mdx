@@ -138,7 +138,7 @@ queued, so retry it or raise the limit.
 | --- | --- |
 | none (default) | floor(available memory / (`MemoryLimitBytes` + 48 MiB)), at least 1 and at most 32. Each invocation also reserves `MemoryLimitBytes` + 48 MiB against the memory available when the first running invocation started, and is rejected if that does not fit. |
 | `SetMaxWorkers(n)`, n > 0 | n, with no memory reservation. |
-| `SetMaxWorkers(0)` | Unlimited (the v0.5 behavior). TypeScript has no equivalent. |
+| `SetMaxWorkers(0)` or a negative value | Fails with "maxWorkers must be a positive integer.", as TypeScript `experimental_setMaxWorkers(0)` does. |
 | `ResetMaxWorkers()` | Back to the default (TypeScript `experimental_setMaxWorkers(undefined)`). |
 
 Available memory is what Node's `process.availableMemory()` reports: on Linux
@@ -149,7 +149,7 @@ platforms the default is 32.
 <Note>
   Callers upgrading from v0.5.2 had no limit. Code that runs many scripts at
   once can now get `*ConcurrencyError`. Call `codemode.SetMaxWorkers` with a
-  higher value, or 0 for no limit.
+  higher value (a very large `n` is an effectively unlimited cap).
 </Note>
 
 ## TypeScript in model-written code

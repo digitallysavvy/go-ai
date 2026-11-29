@@ -5,7 +5,7 @@ description: "Migration guide for upgrading Go AI SDK apps from v0.5.x to v0.6.0
 
 # Migrate Go AI SDK v0.5.x to v0.6.0
 
-v0.6.0 catches up with the TypeScript AI SDK `ai@7.0.181`. Read this page if
+v0.6.0 catches up with the TypeScript AI SDK `ai@7.0.184`. Read this page if
 you upgrade an application from any v0.5.x release (v0.5.0 to v0.5.3).
 
 Most v0.5.x code compiles unchanged. A few struct fields changed type, and
@@ -752,7 +752,7 @@ already, you can skip them.
 | `PrepareStep` / tool message `ProviderOptions` with nil values | nil replaces the base value | silent behavior change | Leave the key out | [A nil provider option override replaces the base value](#provider-options-null-override) |
 | MCP events / input_required, MiniMax video usage, Topaz video key and resolution, Vercel runtime + image, DeepInfra image missing key | TS wire order, error types and checks | wire/protocol change | None | [MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)](#tools-r92-details) |
 | Schemas from `ai.SchemaFor[T]()` compared byte for byte | Every struct object has `additionalProperties: false` in the schema the model is sent; validation still accepts and drops unknown keys (as TS zod) | wire/protocol change | No action unless you compare the schema | [Struct schemas are closed](#schemafor-closed-objects) |
-| Schemas from `ai.SchemaFor[T]()` compared byte for byte; structs with embedded fields, `time.Time`, arrays, maps, `any`, unsigned integers or recursion | The schema follows `encoding/json` for every kind (20 changes) | wire/protocol change | Re-check any stored or golden schema | [SchemaFor describes the type as encoding/json reads it](#schemafor-encoding-json) |
+| Schemas from `ai.SchemaFor[T]()` compared byte for byte; structs with embedded fields, `time.Time`, arrays, maps, `any`, unsigned integers or recursion | The schema follows `encoding/json` for every kind (19 changes) | wire/protocol change | Re-check any stored or golden schema | [SchemaFor describes the type as encoding/json reads it](#schemafor-encoding-json) |
 | `*T` struct fields in `SchemaFor`, `ObjectOutput[T]`, `ArrayOutput[T]` or `ai.NewTool` input types | A pointer field is not in `required` and accepts `null` | silent behavior change | Add `validate:"required"` to keep a pointer field required | [Pointer fields are optional and nullable](#schemafor-pointer-fields) |
 | `validate:"oneof=..."`, `validate:"min=..."`, `description:"..."` tags on structs passed to `SchemaFor` | Enum, size bounds and descriptions are sent and enforced | silent behavior change | Remove a tag to drop the constraint | [Validate rules and descriptions reach the schema](#schemafor-validate-tags) |
 | `ai.NewTool`, `ai.NewStreamingTool` with `Strict: types.BoolPtr(true)` on OpenAI | The input schema is `SchemaFor[In]()`: closed, required unless `omitempty` / `omitzero` / pointer | wire/protocol change | Give a strict tool only required fields, or pass `ai.WithToolSchema` | [Typed tools use SchemaFor](#typed-tools-schemafor) |
@@ -883,9 +883,9 @@ already, you can skip them.
 | `(*errors.ProviderError).IsRetryable()` with `StatusCode == 0` | False unless `Retryable` is set or the cause is retryable (TS `APICallError`) | silent behavior change | Set `Retryable` on errors you build | [IsRetryable without a status](#provider-error-status-zero-not-retryable) |
 | `errors.IsRateLimitError` | True for a `*ProviderError` with status 429; `RateLimitError` deprecated | silent behavior change | None | [IsRateLimitError and 429](#is-rate-limit-error-status-429) |
 | Error text of Google realtime tokens, Bedrock IMDS lookups, the OpenAI model catalog and the OPA HTTP client | `*ProviderError`: `<provider> provider error (<status>): ...` | error text only | Use `errors.As` | [Typed HTTP failures](#typed-errors-r102) |
-| `ProviderOptions` `"ollama"` with `user`, `reasoningEffort`, `textVerbosity`, `strictJsonSchema` | Wrongly typed values fail before the request | error text only | Pass strings / a bool | [Ollama options validated](#ollama-provider-options-validated) |
+| `ProviderOptions` `"ollama"` with `user`, `reasoningEffort`, `textVerbosity`, `strictJsonSchema` | Wrongly typed values fail before the request | silent behavior change | Pass strings / a bool | [Ollama options validated](#ollama-provider-options-validated) |
 | `bfl.VideoModelOptions` as `providerOptions["blackForestLabs"]` | Read and validated; was ignored | silent behavior change | None | [BFL typed video options](#bfl-typed-video-options) |
-| Typed `fishaudio` / `klingai` option structs with invalid values; option keys in another case | `InvalidArgumentError`; was sent / matched | error text only | Use the documented values | [Typed option structs validated](#typed-option-structs-validated) |
+| Typed `fishaudio` / `klingai` option structs with invalid values; option keys in another case | `InvalidArgumentError`; was sent / matched | silent behavior change | Use the documented values | [Typed option structs validated](#typed-option-structs-validated) |
 | `klingai.MultiShotPrompt{Index: n}` / `klingai.ElementRef{ElementID: n}` with an `int` variable | `float64` fields | compile error | `float64(n)` | [KlingAI float64 fields](#klingai-float64-fields) |
 | `WorkflowStreamOptions{ExperimentalTransform: ...}` | Field removed | compile error | Transform the returned stream | [Workflow transform removed](#workflow-stream-experimental-transform-removed) |
 | `moonshot.GetModelFamily`, `IsKimiModel`, `Family*` | Removed | compile error | Classify model IDs yourself | [Moonshot family helpers](#moonshot-model-family-helpers) |
@@ -10173,7 +10173,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   `reasoningEffort`, `textVerbosity` or `strictJsonSchema`.
 - **What to do:** pass strings (`user`, `reasoningEffort`, `textVerbosity`)
   and a bool (`strictJsonSchema`); `reasoningEffort: nil` stays accepted.
-- **Kind:** error text only
+- **Kind:** silent behavior change
 
 ### Black Forest Labs typed video options take effect {#bfl-typed-video-options}
 
@@ -10202,7 +10202,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   values outside the documented ranges, or option maps whose keys differ in
   case from the documented ones.
 - **What to do:** use the documented values and key spelling.
-- **Kind:** error text only
+- **Kind:** silent behavior change
 
 ### Serialized configs keep nested settings {#serializable-config-nested}
 
