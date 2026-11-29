@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] - Unreleased
 
-TS parity catch-up from `ai@7.0.127` to `ai@7.0.153`, built on v0.5.3 (all
+TS parity catch-up from `ai@7.0.127` to `ai@7.0.184`, built on v0.5.3 (all
 v0.5.3 fixes are included). See
 [`release_notes/RELEASE_NOTES_V0.6.0.md`](./release_notes/RELEASE_NOTES_V0.6.0.md)
 and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx).

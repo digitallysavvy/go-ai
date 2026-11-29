@@ -43,6 +43,7 @@ import (
     "fmt"
     "log"
     "os"
+    "strconv"
     "time"
 
     "github.com/digitallysavvy/go-ai/pkg/ai"
@@ -72,13 +73,13 @@ func generateWithRateLimitHandling(ctx context.Context, model provider.LanguageM
         lastErr = err
 
         // Check if it's a rate limit error
-        var rateLimitErr *providererrors.RateLimitError
-        if errors.As(err, &rateLimitErr) {
-            log.Printf("Rate limit hit for %s", rateLimitErr.Provider)
+        var providerErr *providererrors.ProviderError
+        if providererrors.IsRateLimitError(err) && errors.As(err, &providerErr) {
+            log.Printf("Rate limit hit for %s", providerErr.Provider)
 
             // Use Retry-After header if provided
-            if rateLimitErr.RetryAfterSeconds != nil {
-                waitDuration := time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second
+            if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+                waitDuration := time.Duration(seconds) * time.Second
                 log.Printf("Waiting %v before retry (from Retry-After header)...", waitDuration)
 
                 select {
@@ -638,8 +639,8 @@ func main() {
 Always respect `Retry-After` headers and use exponential backoff:
 
 ```go
-if rateLimitErr.RetryAfterSeconds != nil {
-    time.Sleep(time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second)
+if seconds, err := strconv.Atoi(providerErr.ResponseHeader("retry-after")); err == nil {
+    time.Sleep(time.Duration(seconds) * time.Second)
 } else {
     time.Sleep(time.Duration(1<<uint(attempt)) * time.Second)
 }

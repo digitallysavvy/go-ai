@@ -774,7 +774,7 @@ Go also reports `providerMetadata.xai.cost` (`inputTokensCost`, `outputTokensCos
 When a completed xAI video status response carries a `warnings` array, Go returns each entry as a warning of type `provider-warning`; TS returns `warnings: []`. Reason: a Go superset (extra data a caller can ignore; kept by coordinator decision round 102).
 
 ## OpenAI-compatible namespace for provider options
-Z.AI (`doSample`, `thinking`, `requestId`, `userId`), Fireworks (`thinking`, `reasoningHistory`, `promptCacheKey`, `serviceTier`) and every DeepSeek option are also read from `providerOptions["openai-compatible"]` / `["openaiCompatible"]` merged under the provider key (the provider key wins); TS reads them only from `providerOptions[<name>]`. DeepSeek also emits the deprecated `openai-compatible` key warning, which TS DeepSeek never emits (S6: v0.5.2 behavior; review round 91).
+Fireworks (`thinking`, `reasoningHistory`, `promptCacheKey`, `serviceTier`) and every DeepSeek option are also read from `providerOptions["openai-compatible"]` / `["openaiCompatible"]` merged under the provider key (the provider key wins); TS reads them only from `providerOptions[<name>]`. DeepSeek also emits the deprecated `openai-compatible` key warning, which TS DeepSeek never emits (S6: v0.5.2 behavior; review round 91).
 
 ## Ordered schemas inside provider options
 Provider option values are read through their JSON form (so Go-typed literals work), which sends an ordered schema given inside provider options (a Moonshot dynamic tool `inputSchema`, an OpenAI `textFormat` / `textFormatUpdate` schema) in Go map key order; an `outputSchema` in OpenAI tool options keeps its order (S1; review round 91).

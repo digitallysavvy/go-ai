@@ -233,11 +233,12 @@ if err != nil {
 
 ### Rate Limit Error
 
-Represents a rate limit error from a provider:
+A provider's HTTP 429 response is a `*ProviderError` with `StatusCode` 429, as in the TypeScript SDK (`APICallError`). `IsRateLimitError` reports it, and the suggested wait is in the `retry-after` response header. The `RateLimitError` type is deprecated: no provider returns it.
 
 ```go
 import (
     "errors"
+    "strconv"
     "time"
 
     providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -248,13 +249,13 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Prompt: "Generate text",
 })
 if err != nil {
-    var rateLimitErr *providererrors.RateLimitError
-    if errors.As(err, &rateLimitErr) {
-        fmt.Printf("Rate limit exceeded for %s\n", rateLimitErr.Provider)
+    var providerErr *providererrors.ProviderError
+    if providererrors.IsRateLimitError(err) && errors.As(err, &providerErr) {
+        fmt.Printf("Rate limit exceeded for %s\n", providerErr.Provider)
 
-        if rateLimitErr.RetryAfterSeconds != nil {
-            fmt.Printf("Retry after %d seconds\n", *rateLimitErr.RetryAfterSeconds)
-            time.Sleep(time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second)
+        if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+            fmt.Printf("Retry after %d seconds\n", seconds)
+            time.Sleep(time.Duration(seconds) * time.Second)
             // Retry the request...
         }
         return
@@ -396,6 +397,7 @@ import (
     "fmt"
     "log"
     "os"
+    "strconv"
     "time"
 
     "github.com/digitallysavvy/go-ai/pkg/ai"
@@ -432,13 +434,14 @@ func generateWithRetry(ctx context.Context, model provider.LanguageModel, prompt
         lastErr = err
 
         // Handle different error types
-        var rateLimitErr *providererrors.RateLimitError
-        if errors.As(err, &rateLimitErr) {
+        var providerErr *providererrors.ProviderError
+        if providererrors.IsRateLimitError(err) {
             // Rate limit - respect retry-after if provided
-            if rateLimitErr.RetryAfterSeconds != nil {
-                fmt.Printf("Rate limited, waiting %d seconds...\n", *rateLimitErr.RetryAfterSeconds)
+            errors.As(err, &providerErr)
+            if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+                fmt.Printf("Rate limited, waiting %d seconds...\n", seconds)
                 select {
-                case <-time.After(time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second):
+                case <-time.After(time.Duration(seconds) * time.Second):
                     continue
                 case <-ctx.Done():
                     return nil, ctx.Err()
@@ -447,7 +450,6 @@ func generateWithRetry(ctx context.Context, model provider.LanguageModel, prompt
             continue
         }
 
-        var providerErr *providererrors.ProviderError
         if errors.As(err, &providerErr) {
             // Check if error is retryable (5xx errors)
             if providerErr.StatusCode >= 500 && providerErr.StatusCode < 600 {
@@ -523,8 +525,7 @@ if err != nil {
 Use `errors.As()` and `errors.Is()` to check for specific errors:
 
 ```go
-var rateLimitErr *providererrors.RateLimitError
-if errors.As(err, &rateLimitErr) {
+if providererrors.IsRateLimitError(err) {
     // Handle rate limit specifically
 }
 ```

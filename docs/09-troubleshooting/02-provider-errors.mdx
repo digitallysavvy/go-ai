@@ -421,6 +421,7 @@ import (
     "fmt"
     "log"
     "os"
+    "strconv"
     "time"
 
     "github.com/digitallysavvy/go-ai/pkg/ai"
@@ -445,11 +446,11 @@ func generateWithRateLimit(ctx context.Context, model provider.LanguageModel, pr
     })
 
     if err != nil {
-        var rateLimitErr *providererrors.RateLimitError
-        if errors.As(err, &rateLimitErr) {
+        var providerErr *providererrors.ProviderError
+        if providererrors.IsRateLimitError(err) && errors.As(err, &providerErr) {
             // Wait and retry if rate limited
-            if rateLimitErr.RetryAfterSeconds != nil {
-                waitDuration := time.Duration(*rateLimitErr.RetryAfterSeconds) * time.Second
+            if seconds, convErr := strconv.Atoi(providerErr.ResponseHeader("retry-after")); convErr == nil {
+                waitDuration := time.Duration(seconds) * time.Second
                 log.Printf("Rate limited, waiting %v...", waitDuration)
 
                 select {

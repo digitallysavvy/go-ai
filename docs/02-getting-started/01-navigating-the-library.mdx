@@ -272,10 +272,10 @@ import providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 
 result, err := ai.GenerateText(ctx, options)
 if err != nil {
-    var rateLimitErr *providererrors.RateLimitError
     switch {
-    case errors.As(err, &rateLimitErr):
-        // Wait and retry, respecting rateLimitErr.RetryAfterSeconds if set
+    case providererrors.IsRateLimitError(err):
+        // Wait and retry, respecting the retry-after response header if set
+        // (errors.As to *ProviderError, then ResponseHeader("retry-after"))
     default:
         return err
     }

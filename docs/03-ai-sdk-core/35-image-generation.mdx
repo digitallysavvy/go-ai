@@ -263,10 +263,9 @@ result, err := ai.GenerateImage(ctx, ai.GenerateImageOptions{
 if err != nil {
     // Check for specific error types
     var noImageErr *ai.NoImageGeneratedError
-    var rateLimitErr *providererrors.RateLimitError
     if errors.As(err, &noImageErr) {
         fmt.Println("No image was generated")
-    } else if errors.As(err, &rateLimitErr) {
+    } else if providererrors.IsRateLimitError(err) {
         fmt.Println("Rate limit exceeded")
     } else {
         fmt.Printf("Error: %v\n", err)
