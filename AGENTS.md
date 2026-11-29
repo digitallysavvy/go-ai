@@ -122,6 +122,12 @@ single-literal match of those patterns anywhere in the tracked files.
 - A safety guard (a cycle check, a limit, a sanitizer) ships with a
   differential test on ordinary input that shows the output is unchanged, not
   only the adversarial case.
+- A guard or validator must check the value the code goes on to walk: resolve
+  wrappers (`schema.Schema`, `Validator`, `*schema.OrderedSchema`,
+  `json.RawMessage`, pointers) first, then check, then recurse on the same
+  resolved value. Its test is a table over the input kinds the function accepts
+  (map, slice, pointer, typed nil, each wrapper), run through the public entry
+  point.
 - Never weaken an assertion or raise a deadline to make a test pass.
 
 CI enforces the first rule on pull requests (job "Tests move with code",
