@@ -366,7 +366,7 @@ type openAIFilesUploadOptions struct {
 func parseOpenAIFilesOptions(providerOptions map[string]interface{}) (openAIFilesUploadOptions, error) {
 	var out openAIFilesUploadOptions
 	raw, present := providerOptions["openai"]
-	if !present || raw == nil {
+	if !present || optionValueAbsent(raw) {
 		return out, nil
 	}
 	invalid := func(msg string) error {

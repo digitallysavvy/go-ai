@@ -403,7 +403,7 @@ func openaiBatchOptions(providerName string, providerOptions map[string]interfac
 	}
 	for _, key := range keys {
 		raw, present := providerOptions[key]
-		if !present || raw == nil {
+		if !present || optionValueAbsent(raw) {
 			continue
 		}
 		opts, ok := providerutils.NormalizeProviderOptionsObject(raw)
