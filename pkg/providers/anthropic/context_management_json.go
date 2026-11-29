@@ -193,7 +193,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 					e.Keep = &KeepAllThinking{Value: "all"}
 				} else {
 					var turns KeepRecentThinkingTurns
-					if err := json.Unmarshal(raw2.Keep, &turns); err != nil {
+					if err := unmarshalOptionsExact(raw2.Keep, &turns); err != nil {
 						return err
 					}
 					e.Keep = &turns

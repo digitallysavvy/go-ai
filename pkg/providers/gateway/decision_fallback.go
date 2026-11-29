@@ -7,6 +7,7 @@ import (
 	"math"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -124,7 +125,8 @@ func (f *GatewayModelFallback) UnmarshalJSON(data []byte) error {
 		Model string          `json:"model"`
 		When  json.RawMessage `json:"when"`
 	}
-	if err := json.Unmarshal(data, &wire); err != nil {
+	// Caller input: keys match exactly, as the zod object does.
+	if err := json.Unmarshal(jsonexact.Filter(data, &wire), &wire); err != nil {
 		return fmt.Errorf("gateway: GatewayModelFallback must be a model-ID string or a {model, when} object: %w", err)
 	}
 	if wire.Model == "" {
