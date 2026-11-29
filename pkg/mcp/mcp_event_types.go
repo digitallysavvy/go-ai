@@ -16,6 +16,11 @@ import (
 // TS #22155, #22250, #22325). Events are experimental: the API may change in
 // any release.
 
+// MCPEventsExtensionName is the extension identifier a server declares under
+// capabilities.extensions to advertise MCP Events (SEP-3415; TS
+// MCP_EVENTS_EXTENSION_NAME).
+const MCPEventsExtensionName = "io.modelcontextprotocol/events"
+
 // Nullable represents an optional JSON value that distinguishes "not set"
 // (omitted) from an explicit JSON null, matching the TypeScript
 // `value?: T | null` shape.

@@ -145,7 +145,15 @@ func TestPortToolsCreateMCPToolsPreservesSchemaTitleAnnotationsMeta(t *testing.T
 		t.Fatalf("title = %q", tool.Title)
 	}
 	params := tool.Parameters.(map[string]interface{})
-	if params["additionalProperties"] != false || params["required"] == nil {
+	wantParams := map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"currency": map[string]interface{}{"type": "string", "enum": []interface{}{"USD", "EUR"}},
+		},
+		"required":             []interface{}{"currency"},
+		"additionalProperties": false,
+	}
+	if !reflect.DeepEqual(params, wantParams) {
 		t.Fatalf("params = %#v", params)
 	}
 	wantMeta := map[string]interface{}{
@@ -157,7 +165,11 @@ func TestPortToolsCreateMCPToolsPreservesSchemaTitleAnnotationsMeta(t *testing.T
 	if !reflect.DeepEqual(tool.Metadata, wantMeta) {
 		t.Fatalf("metadata = %#v", tool.Metadata)
 	}
-	if tool.Meta["ui"] == nil || tool.Meta["ai-sdk.dev/webmcp"] == nil {
+	wantToolMeta := map[string]interface{}{
+		"ai-sdk.dev/webmcp": map[string]interface{}{"name": "getCart", "origin": "https://shop.example"},
+		"ui":                map[string]interface{}{"resourceUri": "ui://cart/view.html"},
+	}
+	if !reflect.DeepEqual(tool.Meta, wantToolMeta) {
 		t.Fatalf("meta = %#v", tool.Meta)
 	}
 	fallback, err := CreateMCPTools([]interface{}{map[string]interface{}{"name": "getCart", "inputSchema": map[string]interface{}{"type": "object"}, "annotations": map[string]interface{}{"title": "Fallback title"}}})

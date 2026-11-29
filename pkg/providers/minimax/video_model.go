@@ -446,11 +446,8 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions, mm
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "generateAudio", Details: fmt.Sprintf("The %s API does not expose an audio parameter. The generateAudio option was ignored.", m.modelID)})
 	}
 
-	resSetting, hasResSetting := minimaxModelResolutionSettings[m.modelID]
-	supportedResolutions := []string{"480P", "768P", "2K"}
-	if hasResSetting {
-		supportedResolutions = resSetting.supported
-	}
+	videoRow := minimaxVideoModelRowFor(m.modelID)
+	supportedResolutions := videoRow.resolutions
 	supportedResSet := map[string]bool{}
 	quoted := make([]string, len(supportedResolutions))
 	for i, r := range supportedResolutions {
@@ -500,11 +497,7 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions, mm
 		}
 	}
 	if resolution == "" {
-		if hasResSetting {
-			resolution = resSetting.def
-		} else {
-			resolution = minimaxDefaultResolution
-		}
+		resolution = videoRow.defaultResolution
 	}
 
 	content := []map[string]interface{}{
@@ -561,7 +554,7 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions, mm
 	if mmOpts.ReferenceAudioUrls != nil {
 		referenceAudioURLs = mmOpts.ReferenceAudioUrls
 	}
-	supportsReferences := m.modelID != ModelH3Max
+	supportsReferences := videoRow.references
 
 	if !supportsReferences && len(referenceFiles) > 0 {
 		warnings = append(warnings, types.Warning{
@@ -768,10 +761,7 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions, mm
 		ratio = minimaxDefaultAspectRatio
 	}
 
-	minDurationSeconds := 5
-	if m.modelID == ModelH3 {
-		minDurationSeconds = 4
-	}
+	minDurationSeconds := videoRow.minDurationSeconds
 	var duration interface{} = minimaxDefaultDuration
 	if opts.Duration != nil {
 		raw := *opts.Duration

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -264,7 +265,11 @@ type ClientCapabilities struct {
 // ServerCapabilities represents capabilities of the MCP server
 type ServerCapabilities struct {
 	// Events advertises support for the experimental events/* methods.
-	Events       *EventsCapability      `json:"events,omitempty"`
+	Events *EventsCapability `json:"events,omitempty"`
+	// Extensions holds the server's declared protocol extensions keyed by
+	// extension identifier (TS ServerCapabilities.extensions). MCP Events
+	// (SEP-3415) is declared under MCPEventsExtensionName.
+	Extensions   map[string]interface{} `json:"extensions,omitempty"`
 	Experimental map[string]interface{} `json:"experimental,omitempty"`
 	Logging      *LoggingCapability     `json:"logging,omitempty"`
 	// Completions advertises support for the completion/complete method
@@ -378,6 +383,8 @@ type ListToolsParams struct {
 type ListToolsResult struct {
 	Tools      []MCPTool `json:"tools"`
 	NextCursor string    `json:"nextCursor,omitempty"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
 }
 
 // CallToolParams represents parameters for calling a tool
@@ -433,6 +440,12 @@ func (r *CallToolResult) UnmarshalJSON(data []byte) error {
 	var out callToolResultJSON
 	looseArm := false
 	err := jsonexact.UnmarshalPlain(data, &out)
+	if err == nil && bytes.Equal(bytes.TrimSpace(raw["isError"]), []byte("null")) {
+		// z.boolean().default(false).optional() accepts undefined, not null
+		// (json.Unmarshal would read null into false): only the loose
+		// toolResult arm takes such a result.
+		err = errors.New("isError must be a boolean")
+	}
 	if err == nil {
 		// CallToolResultWithStructuredContentSchema: without content,
 		// structuredContent is z.json(), so a non-finite number in it
@@ -851,6 +864,8 @@ type ListResourcesParams struct {
 type ListResourcesResult struct {
 	Resources  []MCPResource `json:"resources"`
 	NextCursor string        `json:"nextCursor,omitempty"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
 }
 
 // ReadResourceParams represents parameters for reading a resource
@@ -861,6 +876,8 @@ type ReadResourceParams struct {
 // ReadResourceResult represents the result of reading a resource
 type ReadResourceResult struct {
 	Contents []ResourceContent `json:"contents"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
 }
 
 // ResourceContent represents content of a resource
@@ -956,6 +973,8 @@ type ListPromptsParams struct {
 type ListPromptsResult struct {
 	Prompts    []MCPPrompt `json:"prompts"`
 	NextCursor string      `json:"nextCursor,omitempty"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
 }
 
 // GetPromptParams represents parameters for getting a prompt
@@ -987,6 +1006,28 @@ type GetPromptResult struct {
 type PromptMessage struct {
 	Role    string        `json:"role"`
 	Content PromptContent `json:"content"`
+
+	// Extra holds keys the schema does not name (TS looseObject passthrough).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type promptMessageAlias PromptMessage
+
+// UnmarshalJSON keeps the keys PromptMessageSchema (a loose object) passes
+// through.
+func (m *PromptMessage) UnmarshalJSON(data []byte) error {
+	var alias promptMessageAlias
+	if err := jsonexact.UnmarshalPlain(data, &alias); err != nil {
+		return err
+	}
+	*m = PromptMessage(alias)
+	m.Extra = decodeLooseExtra(data, alias)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (m PromptMessage) MarshalJSON() ([]byte, error) {
+	return marshalLoose(promptMessageAlias(m), m.Extra)
 }
 
 // PromptContent represents content in a prompt message
@@ -1000,6 +1041,29 @@ type PromptContent struct {
 	Title       string           `json:"title,omitempty"`
 	Description string           `json:"description,omitempty"`
 	Resource    *ResourceContent `json:"resource,omitempty"`
+
+	// Extra holds keys the schema does not name, such as annotations and _meta
+	// (TS looseObject passthrough).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type promptContentAlias PromptContent
+
+// UnmarshalJSON keeps the keys the content schemas (loose objects) pass
+// through.
+func (p *PromptContent) UnmarshalJSON(data []byte) error {
+	var alias promptContentAlias
+	if err := jsonexact.UnmarshalPlain(data, &alias); err != nil {
+		return err
+	}
+	*p = PromptContent(alias)
+	p.Extra = decodeLooseExtra(data, alias)
+	return nil
+}
+
+// MarshalJSON writes the declared keys, then Extra's other keys.
+func (p PromptContent) MarshalJSON() ([]byte, error) {
+	return marshalLoose(promptContentAlias(p), p.Extra)
 }
 
 // McpProviderMetadata is attached to converted MCP tools and propagated through
@@ -1116,6 +1180,30 @@ type CompleteResultCompletion struct {
 	Values  []string `json:"values"`
 	Total   *int     `json:"total,omitempty"`
 	HasMore bool     `json:"hasMore,omitempty"`
+}
+
+// UnmarshalJSON decodes the payload. TS total is z.number().int(): JSON.parse
+// reads 5.0 and 1e2 as the integers 5 and 100, which a plain decode into *int
+// refuses.
+func (c *CompleteResultCompletion) UnmarshalJSON(data []byte) error {
+	var a struct {
+		Values  []string        `json:"values"`
+		Total   json.RawMessage `json:"total"`
+		HasMore bool            `json:"hasMore"`
+	}
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*c = CompleteResultCompletion{Values: a.Values, HasMore: a.HasMore}
+	if t := bytes.TrimSpace(a.Total); len(t) > 0 && !bytes.Equal(t, []byte("null")) {
+		f, err := strconv.ParseFloat(string(t), 64)
+		if err != nil || f != math.Trunc(f) || math.Abs(f) > 1<<53 {
+			return fmt.Errorf("completion.total must be an integer")
+		}
+		n := int(f)
+		c.Total = &n
+	}
+	return nil
 }
 
 // CompleteResult is the result of a completion/complete request.
