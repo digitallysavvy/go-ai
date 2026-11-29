@@ -29,8 +29,8 @@ import (
 // A schema that contains itself (a Go map or slice holding itself) is an
 // error, not a walk until the stack overflows.
 func NormalizeOpenAIJSONSchema(schema map[string]interface{}) (map[string]interface{}, []types.Warning, error) {
-	if cycleguard.HasCycle(schema) {
-		return nil, nil, fmt.Errorf("JSON schema: %w", cycleguard.ErrCycle)
+	if err := cycleguard.Check(schema); err != nil {
+		return nil, nil, fmt.Errorf("JSON schema: %w", err)
 	}
 	var removedPropertyNames, removedLookaroundPattern bool
 

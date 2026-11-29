@@ -26,8 +26,9 @@ const MaxDepth = 10000
 // ErrCycle reports a map, slice or pointer that contains itself.
 var ErrCycle = errors.New("value contains a reference cycle")
 
-// ErrTooDeep reports a value nested deeper than MaxDepth.
-var ErrTooDeep = errors.New("value is nested too deeply")
+// ErrTooDeep reports a value nested deeper than MaxDepth. It is not a cycle,
+// and its text names the cap so a caller that wraps it does not read as one.
+var ErrTooDeep = errors.New("value is nested more than 10000 levels deep")
 
 // Ref identifies a map, slice or pointer on the current path. A sub-slice
 // shares its parent's first element address, so the address alone would

@@ -949,8 +949,8 @@ func rejectCyclicSettings(settings Settings) error {
 		{"instructionMapping", settings.InstructionMapping},
 		{"outputSchemaMapping", settings.OutputSchemaMapping},
 	} {
-		if cycleguard.HasCycle(c.value) {
-			return fmt.Errorf("ACP %s: %w", c.name, cycleguard.ErrCycle)
+		if err := cycleguard.Check(c.value); err != nil {
+			return fmt.Errorf("ACP %s: %w", c.name, err)
 		}
 	}
 	return nil

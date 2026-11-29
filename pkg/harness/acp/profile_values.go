@@ -104,7 +104,10 @@ func resolveProfileSource(source string, gw gatewayValues) string {
 // AI Gateway profile: the profile resolves to an object whose values become
 // environment variables (non-strings are JSON-encoded).
 func resolveLaunchEnvironment(profile map[string]any, gw gatewayValues) (map[string]string, error) {
-	if cycleguard.HasCycle(profile) {
+	if err := cycleguard.Check(profile); err != nil {
+		if errors.Is(err, cycleguard.ErrTooDeep) {
+			return nil, errors.New("ACP profile data must not be nested more than 10000 levels deep.") //nolint:staticcheck // matches the other profile errors
+		}
 		return nil, errors.New("ACP profile data must not contain a reference cycle.") //nolint:staticcheck // matches the other profile errors
 	}
 	resolved, ok := resolveProfileValue(profile, gw).(map[string]any)

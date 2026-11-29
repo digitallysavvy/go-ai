@@ -33,8 +33,8 @@ const mfjsRootError = `tool and response schemas must be a JSON Schema object wi
 // A schema that contains itself (a Go map or slice holding itself) is an
 // error, not a walk until the stack overflows.
 func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
-	if cycleguard.HasCycle(schema) {
-		return nil, fmt.Errorf("JSON schema: %w", cycleguard.ErrCycle)
+	if err := cycleguard.Check(schema); err != nil {
+		return nil, fmt.Errorf("JSON schema: %w", err)
 	}
 	_, isMap := schema.(map[string]interface{})
 	out, err := normalizeMFJSDefinition(mfjsOrdered(schema), true)
