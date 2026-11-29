@@ -77,9 +77,11 @@ type ChannelOptions struct {
 	// It keeps idle connections alive and terminates an unresponsive socket
 	// after two unanswered pings so reconnection can begin; inbound bytes also
 	// count as a sign of life, so a large frame still transferring on a slow
-	// link is not cut off (TS 3334b4d34b). Zero uses DefaultKeepAlive; a
-	// negative value disables the heartbeat (TS `keepAliveMs: 0`). Connections
-	// without ping support are left unchanged.
+	// link is not cut off (TS 3334b4d34b). TS `keepAliveMs` undefined is zero
+	// here (DefaultKeepAlive); TS 0, a negative number or NaN (TS keeps only a
+	// value greater than 0) is a negative duration here and disables the
+	// heartbeat; a positive N ms is N*time.Millisecond. Connections without
+	// ping support are left unchanged.
 	KeepAlive time.Duration
 	// OnDebug receives connection lifecycle events.
 	OnDebug func(ChannelDebugEvent)

@@ -155,9 +155,13 @@ type Settings struct {
 	// drops.
 	Reconnect bridge.ReconnectOptions
 	// KeepAlive is the WebSocket ping interval (TS `keepAliveMs`, 04a8f3837e).
-	// Zero uses the default of 20s; a negative value disables the heartbeat
-	// (TS `keepAliveMs: 0`). Two unanswered pings with no inbound bytes
-	// terminate the socket and trigger the bounded reconnect.
+	// Mapping from TS: `keepAliveMs` undefined is 0 here (the 20s default);
+	// `keepAliveMs: 0` and any negative or NaN value disable the heartbeat
+	// (TS keeps only a value greater than 0), which is a negative duration
+	// here, for example -1; a positive number of milliseconds N is
+	// N*time.Millisecond. Every TS setting is expressible and behaves the
+	// same. Two unanswered pings with no inbound bytes terminate the socket
+	// and trigger the bounded reconnect.
 	KeepAlive time.Duration
 	// OnDebug is called with bridge connection lifecycle events: reconnect
 	// attempts, successful reconnects, and "reconnect-failed" once the
