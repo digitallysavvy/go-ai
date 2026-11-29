@@ -10,6 +10,7 @@ import (
 	"mime/multipart"
 	stdhttp "net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
@@ -503,14 +504,34 @@ type xaiBatchResultsStream struct {
 	started   bool
 	done      bool
 	err       error
+
+	// closed is set by Close, which may run on another goroutine while Next
+	// pages over HTTP; cancel aborts that in-flight request. The other
+	// fields are only touched by Next.
+	closed atomic.Bool
+	cancel context.CancelFunc
 }
 
 func newXAIBatchResultsStream(ctx context.Context, b *Batch, batchID string, headers map[string]string) *xaiBatchResultsStream {
-	return &xaiBatchResultsStream{ctx: ctx, batch: b, batchID: batchID, headers: headers}
+	ctx, cancel := context.WithCancel(ctx)
+	return &xaiBatchResultsStream{ctx: ctx, cancel: cancel, batch: b, batchID: batchID, headers: headers}
+}
+
+// fail records err unless the caller closed the stream: then the error is the
+// Close itself aborting the request and Next reports the end of the stream.
+func (s *xaiBatchResultsStream) fail(err error) (*provider.BatchV4ItemResult, error) {
+	if s.closed.Load() {
+		return nil, io.EOF
+	}
+	s.err = err
+	return nil, err
 }
 
 func (s *xaiBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 	for {
+		if s.closed.Load() {
+			return nil, io.EOF
+		}
 		if s.idx < len(s.buffer) {
 			item := s.buffer[s.idx]
 			s.idx++
@@ -518,19 +539,20 @@ func (s *xaiBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 			if err != nil {
 				// TS throws from the result generator (image download or
 				// missing image data), which errors the whole stream.
-				s.err = err
 				s.done = true
 				s.buffer, s.idx = nil, 0
-				return nil, err
+				return s.fail(err)
 			}
 			return result, nil
 		}
 		if s.done {
+			if s.cancel != nil {
+				s.cancel()
+			}
 			return nil, io.EOF
 		}
 		if err := s.fetchPage(); err != nil {
-			s.err = err
-			return nil, err
+			return s.fail(err)
 		}
 	}
 }
@@ -568,7 +590,15 @@ func (s *xaiBatchResultsStream) fetchPage() error {
 
 func (s *xaiBatchResultsStream) Err() error { return s.err }
 
-func (s *xaiBatchResultsStream) Close() error { return nil }
+// Close aborts an in-flight page request; Next after Close returns io.EOF.
+// Safe to call concurrently with Next and more than once.
+func (s *xaiBatchResultsStream) Close() error {
+	s.closed.Store(true)
+	if s.cancel != nil {
+		s.cancel()
+	}
+	return nil
+}
 
 // convertBatchResult mirrors TS XaiBatch#convertBatchResult.
 func (b *Batch) convertBatchResult(ctx context.Context, wire xaiBatchResultWire) (*provider.BatchV4ItemResult, error) {
