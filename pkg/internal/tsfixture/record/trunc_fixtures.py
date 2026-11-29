@@ -1,5 +1,8 @@
 import json,sys,os,glob
-MAX=3000; KEEP=300
+# Only fixtures over 1 MB are cut (the google interactions image-output base64
+# files, ~22 MB, incompressible): the TS tests that read them still pass. A
+# smaller fixture is left whole because tests read it back and snapshot it.
+MAX=3000; KEEP=300; MINFILE=1_000_000
 def tr(v):
     if isinstance(v,str):
         return v[:KEEP] if len(v)>MAX else v
@@ -8,7 +11,7 @@ def tr(v):
     return v
 n=0
 for f in glob.glob('packages/*/src/**/__fixtures__/*',recursive=True):
-    if os.path.getsize(f)<20000: continue
+    if os.path.getsize(f)<MINFILE: continue
     raw=open(f).read()
     out=[]
     changed=False
