@@ -190,7 +190,7 @@ var openAIResponsesOptionsSchema = providerutils.OptionSchema{
 // providerOptions.openai when that is absent or null and the name is not
 // "openai" (Azure). Typed option values are valid by construction.
 func validateResponsesProviderOptions(providerOptions map[string]interface{}, providerOptionsName string) error {
-	if raw, ok := providerOptions[providerOptionsName]; (ok && raw != nil) || providerOptionsName == "openai" {
+	if raw, ok := providerOptions[providerOptionsName]; (ok && !optionValueAbsent(raw)) || providerOptionsName == "openai" {
 		return providerutils.ValidateMapProviderOptions(providerOptionsName, providerOptions, openAIResponsesOptionsSchema)
 	}
 	return providerutils.ValidateMapProviderOptions("openai", providerOptions, openAIResponsesOptionsSchema)

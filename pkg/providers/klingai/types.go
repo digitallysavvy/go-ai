@@ -1,5 +1,7 @@
 package klingai
 
+import "encoding/json"
+
 // VideoMode represents the KlingAI video generation mode
 type VideoMode string
 
@@ -193,4 +195,32 @@ type taskStatusResponse struct {
 			} `json:"videos,omitempty"`
 		} `json:"task_result,omitempty"`
 	} `json:"data,omitempty"`
+}
+
+// MarshalJSON writes the TS option keys with Additional spread beside them
+// (the TS schema is a looseObject whose unknown keys pass through to the
+// request), so a typed ProviderOptions put into ProviderOptions["klingai"] is
+// validated and sent like the equivalent map. A key of Additional that names a
+// typed option is ignored: the typed field wins.
+func (o ProviderOptions) MarshalJSON() ([]byte, error) {
+	type plain ProviderOptions
+	b, err := json.Marshal(plain(o))
+	if err != nil || len(o.Additional) == 0 {
+		return b, err
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(b, &members); err != nil {
+		return nil, err
+	}
+	for k, v := range o.Additional {
+		if handledProviderOptionKeys[k] {
+			continue
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		members[k] = raw
+	}
+	return json.Marshal(members)
 }
