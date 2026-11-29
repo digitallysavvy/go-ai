@@ -37,7 +37,7 @@ func TestR100carryaEmptySliceWithCapacityKeepsResponseIdentity(t *testing.T) {
 func TestR100carryaZeroCapacitySlicesShareOneAddress(t *testing.T) {
 	a, b := []types.Message{}, make([]types.Message, 0)
 	if unsafe.SliceData(a) != unsafe.SliceData(b) {
-		t.Skip("this Go version gives zero-size slices distinct addresses")
+		t.Fatal("zero-size slices no longer share an address: give them an identity like the ones with capacity")
 	}
 	client := &portcarryClient{fn: func(string, any) (any, error) { return map[string]any{"decision": "allow"}, nil }}
 	approve := OPAPolicy(client, OPAPolicyOptions{Path: "p"})
