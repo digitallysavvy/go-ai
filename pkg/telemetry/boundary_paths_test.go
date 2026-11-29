@@ -393,10 +393,6 @@ var tcEvents = map[string]string{
 	"TelemetryAbortEvent":      "OnAbort (Steps)",
 }
 
-// tcUncovered lists event types that carry a context but are not produced by a
-// GenerateText / StreamText run; each needs its own path (remaining work).
-var tcUncovered = map[string]string{}
-
 // tcOps are the event types covered by TestBoundaryPathsDecideExtract.
 var tcOps = map[string]string{
 	"DecideStartEvent":  "OnDecideStart (ai.ExperimentalDecide)",
