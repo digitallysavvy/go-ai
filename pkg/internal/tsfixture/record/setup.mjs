@@ -13,7 +13,7 @@ function ser(v, depth = 0, seen = new Set()) {
   if (v instanceof Uint8Array) return { $bytes: Buffer.from(v).toString('base64') };
   if (v instanceof ArrayBuffer) return { $bytes: Buffer.from(v).toString('base64') };
   if (v instanceof URL) return { $url: v.href };
-  if (v instanceof Date) return { $date: v.toISOString() };
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : { $date: v.toISOString() }; // an Invalid Date is null, like JSON.stringify
   if (v instanceof Error) {
     const o = { $error: { name: v.name, message: v.message } };
     for (const k of ['statusCode', 'url', 'responseBody', 'isRetryable', 'data', 'type', 'code', 'param']) if (v[k] !== undefined) o.$error[k] = ser(v[k], depth + 1, seen);
