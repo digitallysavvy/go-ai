@@ -73,7 +73,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 		return nil
 	}
 	var opts SpeechModelOptions
-	if err := json.Unmarshal(b, &opts); err != nil {
+	if err := unmarshalExactKeys(b, &opts); err != nil {
 		return nil
 	}
 	return &opts
