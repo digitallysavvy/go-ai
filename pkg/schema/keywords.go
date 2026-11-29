@@ -211,11 +211,9 @@ func validateUniqueItems(rv reflect.Value, n int, path string) error {
 // treats as the equal number 1) produce the same key.
 func canonicalUniqueItemsKey(value interface{}) (string, error) {
 	// The value is the caller's data: one that contains itself is an error,
-	// not a walk until the stack overflows.
-	if cycleguard.HasCycle(value) {
-		return "", cycleguard.ErrCycle
-	}
-	normalized, err := normalizeForCanonicalKey(value)
+	// not a walk until the stack overflows. The walk keeps its own path
+	// (cost proportional to the element, not a second pass over it).
+	normalized, err := normalizeForCanonicalKey(value, cycleguard.New())
 	if err != nil {
 		return "", err
 	}
@@ -226,7 +224,7 @@ func canonicalUniqueItemsKey(value interface{}) (string, error) {
 	return string(b), nil
 }
 
-func normalizeForCanonicalKey(value interface{}) (interface{}, error) {
+func normalizeForCanonicalKey(value interface{}, path *cycleguard.Path) (interface{}, error) {
 	if f, ok := toFloat64(value); ok {
 		return f, nil
 	}
@@ -234,11 +232,16 @@ func normalizeForCanonicalKey(value interface{}) (interface{}, error) {
 	if !rv.IsValid() {
 		return nil, nil
 	}
+	ref, err := path.EnterValue(rv)
+	if err != nil {
+		return nil, err
+	}
+	defer path.Leave(ref)
 	switch rv.Kind() {
 	case reflect.Slice, reflect.Array:
 		out := make([]interface{}, rv.Len())
 		for i := 0; i < rv.Len(); i++ {
-			normalized, err := normalizeForCanonicalKey(rv.Index(i).Interface())
+			normalized, err := normalizeForCanonicalKey(rv.Index(i).Interface(), path)
 			if err != nil {
 				return nil, err
 			}
@@ -252,7 +255,7 @@ func normalizeForCanonicalKey(value interface{}) (interface{}, error) {
 		out := make(map[string]interface{}, rv.Len())
 		iter := rv.MapRange()
 		for iter.Next() {
-			normalized, err := normalizeForCanonicalKey(iter.Value().Interface())
+			normalized, err := normalizeForCanonicalKey(iter.Value().Interface(), path)
 			if err != nil {
 				return nil, err
 			}
