@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"unicode/utf16"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -142,14 +143,16 @@ func (f *GatewayModelFallback) UnmarshalJSON(data []byte) error {
 	if wire.Model == "" {
 		return errors.New("gateway: GatewayModelFallback.model is required")
 	}
-	result := GatewayModelFallback{Model: wire.Model}
-	if len(wire.When) > 0 && string(wire.When) != "null" {
-		cond, err := unmarshalDecisionFallbackCondition(wire.When)
-		if err != nil {
-			return err
-		}
-		result.When = &cond
+	// TS conditionalModelFallbackSchema: `when` is required (a bare model ID
+	// is the string form), and null is not a condition.
+	if len(wire.When) == 0 || string(wire.When) == "null" {
+		return errors.New(`gateway: GatewayModelFallback.when is required in the {model, when} object form (use a model-ID string for a plain fallback)`)
 	}
+	cond, err := unmarshalDecisionFallbackCondition(wire.When)
+	if err != nil {
+		return err
+	}
+	result := GatewayModelFallback{Model: wire.Model, When: &cond}
 	*f = result
 	return nil
 }
@@ -174,7 +177,10 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		if err := onlyConditionKeys(m, "question", "confidenceBelow"); err != nil {
 			return DecisionFallbackCondition{}, err
 		}
-		question, _ := m["question"].(string)
+		question, err := conditionQuestion(m)
+		if err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		v, ok := toFloat64(m["confidenceBelow"])
 		if !ok {
 			return DecisionFallbackCondition{}, errors.New("gateway: confidenceBelow must be a number")
@@ -185,7 +191,10 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		if err := onlyConditionKeys(m, "question", "probabilityBetween"); err != nil {
 			return DecisionFallbackCondition{}, err
 		}
-		question, _ := m["question"].(string)
+		question, err := conditionQuestion(m)
+		if err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		arr, ok := toInterfaceSlice(m["probabilityBetween"])
 		if !ok || len(arr) != 2 {
 			return DecisionFallbackCondition{}, errors.New("gateway: probabilityBetween must be a two-element array")
@@ -237,11 +246,29 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		if err != nil {
 			return DecisionFallbackCondition{}, err
 		}
+		if countF != math.Trunc(countF) || math.IsInf(countF, 0) || math.IsNaN(countF) || math.Abs(countF) > math.MaxInt32 {
+			return DecisionFallbackCondition{}, errors.New("gateway: atLeast.count must be an integer")
+		}
 		return DecisionFallbackCondition{AtLeast: &DecisionFallbackAtLeast{Count: int(countF), Conditions: list}}, nil
 
 	default:
 		return DecisionFallbackCondition{}, errors.New("gateway: unrecognized decision fallback condition shape")
 	}
+}
+
+// conditionQuestion reads the optional `question` of a direct condition: a
+// present value that is not a string is an error (TS z.string()), not a
+// condition that silently checks every question.
+func conditionQuestion(m map[string]interface{}) (string, error) {
+	raw, present := m["question"]
+	if !present {
+		return "", nil
+	}
+	question, ok := raw.(string)
+	if !ok {
+		return "", errors.New("gateway: condition question must be a string")
+	}
+	return question, nil
 }
 
 // onlyConditionKeys is the strict-object check of the TS condition schemas
@@ -434,7 +461,7 @@ func validateDecisionFallbackCondition(value interface{}, depth int) error {
 		if _, ok := m["atLeast"]; ok {
 			return fmt.Errorf("conditions can be nested at most %d levels deep", DecisionFallbackMaxConditionDepth)
 		}
-		return errors.New("invalid condition")
+		return invalidConditionError(m)
 	}
 
 	switch {
@@ -445,8 +472,27 @@ func validateDecisionFallbackCondition(value interface{}, depth int) error {
 	case hasOnlyKey(m, "atLeast"):
 		return validateAtLeast(m["atLeast"], depth+1)
 	default:
-		return errors.New("invalid condition")
+		return invalidConditionError(m)
 	}
+}
+
+// invalidConditionError names the first key (sorted) that no condition shape
+// declares, as the TS strict condition objects reject it; a condition made of
+// declared keys only is invalid because it mixes shapes or lacks one.
+func invalidConditionError(m map[string]interface{}) error {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		switch k {
+		case "question", "confidenceBelow", "probabilityBetween", "any", "all", "atLeast":
+		default:
+			return fmt.Errorf("unrecognized key %q in decision fallback condition", k)
+		}
+	}
+	return errors.New("invalid condition")
 }
 
 // isDirectCondition mirrors TS directConditionSchema: `question` is

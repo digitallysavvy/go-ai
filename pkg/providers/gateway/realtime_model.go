@@ -228,6 +228,9 @@ func gatewayRealtimeConversationItem(item provider.RealtimeConversationItem) map
 // (`return config`): the session config is already normalized; the Gateway
 // maps it to the upstream provider's session payload server-side.
 func (m *RealtimeModel) BuildSessionConfig(config provider.RealtimeSessionConfig) any {
+	// A typed nil member of the session provider options is a TS undefined:
+	// absent, not null (config is a copy; the caller's map is not modified).
+	config.ProviderOptions = gatewayWireProviderOptions(config.ProviderOptions)
 	return config
 }
 
