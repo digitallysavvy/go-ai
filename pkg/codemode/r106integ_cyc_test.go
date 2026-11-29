@@ -35,7 +35,9 @@ func r106integWithin(t *testing.T, name string, f func()) {
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
-		t.Errorf("%s: did not finish on a map that holds itself twice", name)
+		// The walk cannot be stopped, and a goroutine left spinning would
+		// slow every later test: end the test binary here (failure only).
+		panic(name + ": did not finish on a map that holds itself twice")
 	}
 }
 
