@@ -508,9 +508,20 @@ func rlSortedKeys[V any](m map[string]V) []string {
 
 // ---- the streams registry ----
 
-// TestRegistryStreams fails when a type that has both Next and Close (declared
-// or promoted through an embedded module type) appears in pkg/ without a row in
-// streams.tsv. W10 (stream Close / Next / cancel contract) builds its per-type
+// rlIsStream is the rule for "this type is a stream or iterator with a Close
+// that can race a reader": Next and Close, or Close together with one of the
+// accessors that hand out a stream (Stream, FullStream, NewStream; this is what
+// puts ai.StreamTextResult, whose Close the L33 fix changed, in the table).
+func rlIsStream(methods map[string]bool) bool {
+	if !methods["Close"] {
+		return false
+	}
+	return methods["Next"] || methods["Stream"] || methods["FullStream"] || methods["NewStream"]
+}
+
+// TestRegistryStreams fails when a type that has Close and either Next or a
+// Stream accessor (declared or promoted through an embedded module type) appears
+// in pkg/ without a row in streams.tsv. W10 (stream Close / Next / cancel contract) builds its per-type
 // constructors from this table.
 func TestRegistryStreams(t *testing.T) {
 	mod := rlRepo(t)
@@ -522,7 +533,7 @@ func TestRegistryStreams(t *testing.T) {
 			continue
 		}
 		all, _ := mod.methodSet(ty)
-		if all["Next"] && all["Close"] {
+		if rlIsStream(all) {
 			found[key] = "-"
 			where[key] = fmt.Sprintf("%s:%d", ty.file, ty.line)
 		}
@@ -532,7 +543,7 @@ func TestRegistryStreams(t *testing.T) {
 	}
 	rlCheck(t, mod, rlRegistry{
 		name: "streams", tsv: "streams.tsv", item: "W10",
-		what:  "a type with both Next and Close methods, own or promoted from an embedded type",
+		what:  "a type with Close and Next (or Stream / FullStream / NewStream), own or promoted from an embedded type",
 		found: found, where: where,
 	})
 }

@@ -1,8 +1,10 @@
-# streams (W3b): every type under pkg/ with both Next and Close (own or promoted).
+# streams (W3b): every type under pkg/ with Close and Next (or a Stream / FullStream / NewStream accessor), own or promoted.
 # W10 builds one Close/Next/cancel contract case per row.
 # Columns: key<TAB>sig<TAB>covered_by[<TAB>note]. covered_by: pkg/dir:TestName[,...] | TestName | uncovered:<plan item> | skip:<reason>.
 # Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
 pkg/ai.BatchResultsStream	-	uncovered:W10
+pkg/ai.StreamTextResult	-	pkg/ai:TestR103coreCloseCancelsBeforeClosingTheProviderStream,pkg/ai:TestR102telCloseInsideLoopYieldsNoCancelError,pkg/ai:TestR102iterResultCloseInsideLoopIsNotAnError
+pkg/ai.StreamTextSingleConsumerResult	-	pkg/ai:TestR102iterSingleConsumerBreakWithoutCloseReleasesProvider,pkg/ai:TestR102iterSingleConsumerCloseInsideLoopIsNotAnError
 pkg/ai.alreadyConsumedStream	-	uncovered:W10
 pkg/ai.chunkBufferReader	-	pkg/ai:TestChunkBufferReader_CloseWakesBlockedNext
 pkg/ai.prefixedTextStream	-	pkg/ai:TestR104integPrefixedStreamCloseWhileNextRuns,pkg/ai:TestR105streamPrefixedCloseSkipsPrefixAndDelegates,pkg/ai:TestR105streamPrefixedNoBaseClose
@@ -78,3 +80,4 @@ pkg/testutil.MockTextStream	-	skip:test double
 pkg/tui.StreamRenderSource	-	pkg/tui:TestStreamRenderSourceCloseWhileNextRace
 pkg/tui.transportTextStream	-	uncovered:W10
 pkg/workflow.StreamTextIterator	-	pkg/workflow:TestR106coreIteratorCloseVariants
+pkg/workflow.WorkflowStreamResult	-	uncovered:W10
