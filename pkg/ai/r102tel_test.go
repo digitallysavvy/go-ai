@@ -255,3 +255,24 @@ func TestR102telLegacyReadEndEventCarriesWarnings(t *testing.T) {
 		t.Fatalf("end events = %+v", rec.ends)
 	}
 }
+
+// Close from inside an AllChunks loop ends the loop without an error:
+// Close marks the shared cursor closed before it cancels the generation, so
+// the generation's "context canceled" never reaches the iterator. Repeated
+// because the failure was a race (about 3 runs in 10 before the fix).
+func TestR102telCloseInsideLoopYieldsNoCancelError(t *testing.T) {
+	for i := 0; i < 40; i++ {
+		release := make(chan struct{})
+		res := startIter(t, iterGateModel(release))
+		n := 0
+		for _, err := range res.AllChunks(context.Background()) {
+			if err != nil {
+				t.Fatalf("run %d: %v", i, err)
+			}
+			if n++; n == 2 {
+				_ = res.Close()
+			}
+		}
+		close(release)
+	}
+}

@@ -5788,13 +5788,11 @@ func (r *StreamTextResult) ensureConsumed() error {
 // finishes, so r.stream/r.initialStepCancel are read under the same lock
 // bootstrapAndStream uses to set them (see setStream/setInitialStep).
 func (r *StreamTextResult) Close() error {
-	if r.cancelBootstrap != nil {
-		r.cancelBootstrap()
-	}
-	if r.singleConsumer && r.chunkBuf != nil {
-		// Nobody will read what is left: release a blocked producer.
-		r.chunkBuf.detach()
-	}
+	// Order matters: the result is marked closed and its own stream reader is
+	// closed (readers then report io.EOF) before the generation is cancelled.
+	// Cancelling first let the failing generation close the shared buffer
+	// with "context canceled" before the reader noticed the Close, so one
+	// iterator saw that error.
 	r.mu.Lock()
 	if !r.closedFlag {
 		r.closedFlag = true
@@ -5804,14 +5802,26 @@ func (r *StreamTextResult) Close() error {
 	}
 	cancel := r.initialStepCancel
 	s := r.stream
+	shared := r.chunkBufReader
 	r.mu.Unlock()
+	if shared != nil {
+		_ = shared.Close()
+	}
+	var closeErr error
+	if s != nil {
+		closeErr = s.Close()
+	}
+	if r.singleConsumer && r.chunkBuf != nil {
+		// Nobody will read what is left: release a blocked producer.
+		r.chunkBuf.detach()
+	}
+	if r.cancelBootstrap != nil {
+		r.cancelBootstrap()
+	}
 	if cancel != nil {
 		cancel()
 	}
-	if s == nil {
-		return nil
-	}
-	return s.Close()
+	return closeErr
 }
 
 // ReadAll returns the complete generated text once streaming (and, for
