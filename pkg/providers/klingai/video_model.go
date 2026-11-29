@@ -1207,8 +1207,10 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 		}
 	}
 
+	// Nested objects (cameraControl, config, multiPrompt, ...) are z.object
+	// too: a key that matches a field only case-insensitively is stripped.
 	var provOpts ProviderOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := json.Unmarshal(jsonexact.Filter(jsonData, &provOpts), &provOpts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal provider options: %w", err)
 	}
 
