@@ -197,8 +197,10 @@ func TestMergeCallbacksPrefersToolExecutionNames(t *testing.T) {
 	}
 
 	merged := mergeCallbacks(settings, agentCallbacks{
-		onToolCallStart:  resolveAgentToolExecutionStart(callOpts),
-		onToolCallFinish: resolveAgentToolExecutionEnd(callOpts),
+		onToolCallStart:          resolveAgentToolExecutionStart(callOpts),
+		onToolCallFinish:         resolveAgentToolExecutionEnd(callOpts),
+		deprecatedToolCallStart:  callOpts.OnToolCallStart,
+		deprecatedToolCallFinish: callOpts.OnToolCallFinish,
 	})
 	merged.onToolCallStart(context.Background(), ai.OnToolCallStartEvent{})
 	merged.onToolCallFinish(context.Background(), ai.OnToolCallFinishEvent{})

@@ -40,8 +40,15 @@ type agentCallbacks struct {
 	onStepStart      func(ctx context.Context, e ai.OnStepStartEvent)
 	onToolCallStart  func(ctx context.Context, e ai.OnToolCallStartEvent)
 	onToolCallFinish func(ctx context.Context, e ai.OnToolCallFinishEvent)
-	onStepFinish     func(ctx context.Context, e ai.OnStepFinishEvent)
-	onFinish         func(ctx context.Context, e ai.OnFinishEvent)
+	// deprecatedToolCallStart / deprecatedToolCallFinish are the call's
+	// deprecated OnToolCallStart / OnToolCallFinish. mergeCallbacks uses them
+	// only when neither the call's stable callback nor the settings'
+	// callback is set (TS drops experimental_onToolCallStart/Finish when the
+	// merged stable callback exists).
+	deprecatedToolCallStart  func(ctx context.Context, e ai.OnToolCallStartEvent)
+	deprecatedToolCallFinish func(ctx context.Context, e ai.OnToolCallFinishEvent)
+	onStepFinish             func(ctx context.Context, e ai.OnStepFinishEvent)
+	onFinish                 func(ctx context.Context, e ai.OnFinishEvent)
 	// withoutCallMetadata leaves the call's provider metadata off executed
 	// client tool results (WorkflowAgent.Generate: TS WorkflowAgent's
 	// executeTool builds results without providerOptions, while TS core
@@ -103,11 +110,25 @@ func mergeCallbacks(settings AgentConfig, callOpts agentCallbacks) agentCallback
 	if settingsEnd == nil {
 		settingsEnd = settings.OnFinishEvent
 	}
+	// TS ToolLoopAgent passes mergeCallbacks(settings.onToolExecutionStart,
+	// call.onToolExecutionStart) as the stable callback, so generateText's
+	// `onToolExecutionStart ?? experimental_onToolCallStart` never reaches the
+	// call's deprecated alias once a stable callback exists. Mirror that: the
+	// call's deprecated callback fires only when no stable one is set at
+	// either level.
+	callToolStart := callOpts.onToolCallStart
+	if callToolStart == nil && settingsToolStart == nil {
+		callToolStart = callOpts.deprecatedToolCallStart
+	}
+	callToolFinish := callOpts.onToolCallFinish
+	if callToolFinish == nil && settingsToolFinish == nil {
+		callToolFinish = callOpts.deprecatedToolCallFinish
+	}
 	return agentCallbacks{
 		onStart:          mergeListener(settings.OnStart, callOpts.onStart),
 		onStepStart:      mergeListener(settings.OnStepStartEvent, callOpts.onStepStart),
-		onToolCallStart:  mergeListener(settingsToolStart, callOpts.onToolCallStart),
-		onToolCallFinish: mergeListener(settingsToolFinish, callOpts.onToolCallFinish),
+		onToolCallStart:  mergeListener(settingsToolStart, callToolStart),
+		onToolCallFinish: mergeListener(settingsToolFinish, callToolFinish),
 		onStepFinish:     mergeListener(settingsStepEnd, callOpts.onStepFinish),
 		onFinish:         mergeListener(settingsEnd, callOpts.onFinish),
 		// The call's tool-result switches pass through unchanged.
@@ -139,18 +160,18 @@ func resolveAgentBasicOnStepEnd(config AgentConfig) func(types.StepResult) {
 	return config.OnStepFinish
 }
 
+// resolveAgentToolExecutionStart returns the call's stable
+// OnToolExecutionStart only; the deprecated OnToolCallStart travels separately
+// (agentCallbacks.deprecatedToolCallStart) and is dropped by mergeCallbacks
+// when a stable callback is set at either level.
 func resolveAgentToolExecutionStart(opts AgentGenerateOptions) func(context.Context, ai.OnToolCallStartEvent) {
-	if opts.OnToolExecutionStart != nil {
-		return opts.OnToolExecutionStart
-	}
-	return opts.OnToolCallStart
+	return opts.OnToolExecutionStart
 }
 
+// resolveAgentToolExecutionEnd is the OnToolExecutionEnd counterpart of
+// resolveAgentToolExecutionStart.
 func resolveAgentToolExecutionEnd(opts AgentGenerateOptions) func(context.Context, ai.OnToolCallFinishEvent) {
-	if opts.OnToolExecutionEnd != nil {
-		return opts.OnToolExecutionEnd
-	}
-	return opts.OnToolCallFinish
+	return opts.OnToolExecutionEnd
 }
 
 // mergeListener returns a single listener that calls both a and b in order.
@@ -355,12 +376,14 @@ func (a *ToolLoopAgent) Generate(ctx context.Context, opts AgentGenerateOptions)
 		return nil, validateAgentPromptOptions(opts.Prompt, opts.Messages)
 	}
 	cbs := mergeCallbacks(config, agentCallbacks{
-		onStart:          opts.OnStart,
-		onStepStart:      opts.OnStepStart,
-		onToolCallStart:  resolveAgentToolExecutionStart(opts),
-		onToolCallFinish: resolveAgentToolExecutionEnd(opts),
-		onStepFinish:     resolveAgentOnStepEnd(opts),
-		onFinish:         resolveAgentOnEnd(opts),
+		onStart:                  opts.OnStart,
+		onStepStart:              opts.OnStepStart,
+		onToolCallStart:          resolveAgentToolExecutionStart(opts),
+		onToolCallFinish:         resolveAgentToolExecutionEnd(opts),
+		deprecatedToolCallStart:  opts.OnToolCallStart,
+		deprecatedToolCallFinish: opts.OnToolCallFinish,
+		onStepFinish:             resolveAgentOnStepEnd(opts),
+		onFinish:                 resolveAgentOnEnd(opts),
 	})
 	result, genErr := ai.GenerateText(ctx, ai.GenerateTextOptions{
 		Model:                          callConfig.Model,
@@ -450,12 +473,14 @@ func (a *ToolLoopAgent) GenerateAgent(ctx context.Context, opts AgentGenerateOpt
 		ctx = withLoopPromptString(ctx, opts.Prompt)
 	}
 	cbs := agentCallbacks{
-		onStart:          opts.OnStart,
-		onStepStart:      opts.OnStepStart,
-		onToolCallStart:  resolveAgentToolExecutionStart(opts),
-		onToolCallFinish: resolveAgentToolExecutionEnd(opts),
-		onStepFinish:     resolveAgentOnStepEnd(opts),
-		onFinish:         resolveAgentOnEnd(opts),
+		onStart:                  opts.OnStart,
+		onStepStart:              opts.OnStepStart,
+		onToolCallStart:          resolveAgentToolExecutionStart(opts),
+		onToolCallFinish:         resolveAgentToolExecutionEnd(opts),
+		deprecatedToolCallStart:  opts.OnToolCallStart,
+		deprecatedToolCallFinish: opts.OnToolCallFinish,
+		onStepFinish:             resolveAgentOnStepEnd(opts),
+		onFinish:                 resolveAgentOnEnd(opts),
 	}
 	return callAgent.executeWithMessages(ctx, messages, cbs)
 }
@@ -492,12 +517,14 @@ func (a *ToolLoopAgent) Stream(ctx context.Context, opts AgentStreamOptions) (*a
 		return nil, err
 	}
 	cbs := mergeCallbacks(config, agentCallbacks{
-		onStart:          opts.OnStart,
-		onStepStart:      opts.OnStepStart,
-		onToolCallStart:  resolveAgentToolExecutionStart(opts.AgentGenerateOptions),
-		onToolCallFinish: resolveAgentToolExecutionEnd(opts.AgentGenerateOptions),
-		onStepFinish:     resolveAgentOnStepEnd(opts.AgentGenerateOptions),
-		onFinish:         resolveAgentOnEnd(opts.AgentGenerateOptions),
+		onStart:                  opts.OnStart,
+		onStepStart:              opts.OnStepStart,
+		onToolCallStart:          resolveAgentToolExecutionStart(opts.AgentGenerateOptions),
+		onToolCallFinish:         resolveAgentToolExecutionEnd(opts.AgentGenerateOptions),
+		deprecatedToolCallStart:  opts.OnToolCallStart,
+		deprecatedToolCallFinish: opts.OnToolCallFinish,
+		onStepFinish:             resolveAgentOnStepEnd(opts.AgentGenerateOptions),
+		onFinish:                 resolveAgentOnEnd(opts.AgentGenerateOptions),
 	})
 	streamOpts := ai.StreamTextOptions{
 		Model:                          callConfig.Model,

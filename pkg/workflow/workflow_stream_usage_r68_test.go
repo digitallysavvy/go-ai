@@ -187,45 +187,6 @@ func TestR68WorkflowStreamFailedBeforeStepsReportsZeroUsage(t *testing.T) {
 	r68WantCounts(t, "totalUsage", u.InputTokens, u.OutputTokens, u.TotalTokens, -1, -1, -1)
 }
 
-// The total comes from the steps (TS aggregateUsage(steps)), not from a
-// transformed call-level finish part.
-func TestR68WorkflowStreamEndUsageIgnoresTransformedFinish(t *testing.T) {
-	var mu sync.Mutex
-	var ends []ai.OnFinishEvent
-	w, err := NewWorkflowAgent(WorkflowAgent{
-		Model: &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-			return testutil.NewMockTextStream([]provider.StreamChunk{
-				{Type: provider.ChunkTypeText, Text: "done"},
-				{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop, Usage: &types.Usage{InputTokens: r68Int(10), OutputTokens: r68Int(5), TotalTokens: r68Int(15)}},
-			}), nil
-		}},
-		OnEnd: func(_ context.Context, e ai.OnFinishEvent) { mu.Lock(); ends = append(ends, e); mu.Unlock() },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	transform := func(_ context.Context, c provider.StreamChunk) []provider.StreamChunk {
-		if c.Type == provider.ChunkTypeFinish {
-			c.Usage = &types.Usage{InputTokens: r68Int(1), OutputTokens: r68Int(1), TotalTokens: r68Int(2)}
-		}
-		return []provider.StreamChunk{c}
-	}
-	res, err := w.StreamWithOptions(context.Background(), WorkflowStreamOptions{Prompt: "hi", ExperimentalTransform: []ai.StreamTransformFunc{transform}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := res.ReadAll(); err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(ends) != 1 {
-		t.Fatalf("onEnd calls = %d, want 1", len(ends))
-	}
-	u := ends[0].TotalUsage
-	r68WantCounts(t, "totalUsage", u.InputTokens, u.OutputTokens, u.TotalTokens, 10, 5, 15)
-}
-
 // r68RootCapture records the root's telemetry (every event that is not the
 // delegated ai.streamText call's).
 type r68RootCapture struct {

@@ -149,8 +149,8 @@ func TestSetMaxWorkers_OverridesDefault(t *testing.T) {
 	}
 	release()
 
-	// 0 is unlimited (kept from v0.5.2).
-	if err := SetMaxWorkers(0); err != nil {
+	// 0 is rejected (TS); a large n is the way to a high cap.
+	if err := SetMaxWorkers(1000); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 40; i++ {
