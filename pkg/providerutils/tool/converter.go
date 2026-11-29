@@ -131,9 +131,21 @@ func SanitizeAnthropicSchema(in interface{}) interface{} {
 // only containers that can send it into infinite recursion; the fields of a
 // caller's own schema type are never read and may link back to a parent.
 func plainSchemaHasCycle(v interface{}, p *cycleguard.Path) bool {
-	switch v.(type) {
+	switch o := v.(type) {
 	case map[string]interface{}, []interface{}:
+	case *schema.OrderedSchema:
+		// Sanitized through its plain JSON Schema map when it cannot be
+		// marshaled (a cycle inside it).
+		if o != nil {
+			return plainSchemaHasCycle(o.JSONSchema(), p)
+		}
+		return false
 	default:
+		// A schema.Schema / Validator is sanitized through the map it
+		// returns, which the caller built and may contain itself.
+		if m, ok, _ := resolveParameters(v); ok {
+			return plainSchemaHasCycle(m, p)
+		}
 		return false
 	}
 	ref, err := p.Enter(v)
