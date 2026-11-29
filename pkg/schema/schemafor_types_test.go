@@ -26,7 +26,8 @@ package schema_test
 //
 // An unbounded recursion on a recursive type is a fatal stack overflow (the
 // Go runtime kills the test binary; the trace names the SchemaFor frames and
-// this file's row). Run the single row to see which type.
+// this file's row). Run with -v: the last "=== RUN TestSchemaForTypeTable/<row>"
+// line before the "fatal error" names the type.
 //
 // To add a type: add a sfCase[T](...) line to sfTypeRows. TestSchemaForTypeTableCoversKinds
 // fails when a reflect.Kind has no row, and says which line to add.
