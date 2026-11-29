@@ -27,9 +27,10 @@ const redactedToolValue = "[redacted]"
 //   - Request / Response: the Body (redactBody);
 //   - Steps / FinalStep: the same, per step.
 //
-// TS also visits error / cause / errors / lastError for the
-// requestBodyValues of an APICallError; no Go error carries a request body,
-// so there is nothing to redact there.
+// TS also visits error / cause / errors / lastError: for the
+// requestBodyValues of an APICallError (no Go error carries a request body,
+// so nothing to redact there) and for a DownloadError, whose URL can carry
+// credentials (redactErrorValue).
 //
 // Values are copied only along the changed path; event itself is never
 // modified.

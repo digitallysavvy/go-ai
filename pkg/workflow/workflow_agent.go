@@ -2895,7 +2895,6 @@ func withFinishReasonStop(conditions []ai.StopCondition) []ai.StopCondition {
 	return append(out, conditions...)
 }
 
-// effectiveToolApproval is TS `options.toolApproval ?? this.toolApproval`.
 // effectiveRefineToolInput is the call's experimental_refineToolInput, else the
 // agent's. The same refiners run when an approved call is revalidated on resume
 // (TS 9307549d51: the approved input is the refined input).
@@ -2910,6 +2909,7 @@ func (w *WorkflowAgent) effectiveRefineToolInput(ovr WorkflowStreamOptions, govr
 	return refine
 }
 
+// effectiveToolApproval is TS `options.toolApproval ?? this.toolApproval`.
 func (w *WorkflowAgent) effectiveToolApproval(ovr WorkflowStreamOptions, govr WorkflowGenerateOptions) types.ToolApprovalConfig {
 	if ovr.ToolApproval != nil {
 		return ovr.ToolApproval
