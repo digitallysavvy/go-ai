@@ -91,6 +91,10 @@ type optCase struct {
 	// Set overrides the ordinary value of a field with one the provider
 	// accepts (a field name from the struct, a value of its Go type).
 	Set map[string]interface{}
+	// Forms are other public routes from the typed value to provider options
+	// (for example a ToProviderOptions method); each must give the request
+	// of the map form.
+	Forms map[string]func(typed interface{}) map[string]interface{}
 	// Reply answers requests the sink needs to get past (upload, create job);
 	// nil answers every request with a 400.
 	Reply func(r *http.Request, body []byte) (status int, contentType string, resp string)
@@ -340,12 +344,15 @@ func TestOptionStructsEqualMaps(t *testing.T) {
 
 func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[string]map[string]string) {
 	rec := newOptRecorder(t, c.Reply)
+	runPO := func(po map[string]interface{}) string {
+		return optSafely(t, key, func() string { return c.Sink(t, rec, po) })
+	}
 	run := func(v interface{}, hasValue bool) string {
 		po := map[string]interface{}{}
 		if hasValue {
 			po[c.Key] = v
 		}
-		return c.Sink(t, rec, po)
+		return runPO(po)
 	}
 	// The baseline is an empty, non-nil provider options map: a provider that
 	// forwards the whole map (gateway) distinguishes it from a nil one, which
@@ -413,6 +420,11 @@ func runOptCase(t *testing.T, c optCase, st reflect.Type, key string, exc map[st
 			gotTyped, gotValue, gotMap := run(typed, true), run(optValueOf(typed), true), run(mapped, true)
 			if gotTyped != gotMap {
 				t.Errorf("%s: field %s (json %q, try %d): typed struct and map form give different requests.\n  typed: %s\n  map:   %s\n%s", key, f.Path, f.JSONKey, ti, gotTyped, gotMap, repro)
+			}
+			for name, form := range c.Forms {
+				if got := runPO(form(typed)); got != gotMap {
+					t.Errorf("%s: field %s (try %d): %s and the map form give different requests.\n  %s: %s\n  map: %s\n%s", key, f.Path, ti, name, name, got, gotMap, repro)
+				}
 			}
 			if gotValue != gotTyped {
 				t.Errorf("%s: field %s (try %d): struct value and pointer give different requests.\n  value:   %s\n  pointer: %s\n%s", key, f.Path, ti, gotValue, gotTyped, repro)
@@ -680,7 +692,12 @@ func optCases() []optCase {
 			// the filler cannot build a ContextManagementEdit interface value
 			Set: map[string]interface{}{"ContextManagement": &anthropic.ContextManagement{Edits: []anthropic.ContextManagementEdit{&anthropic.ClearToolUsesEdit{}}}}},
 		{Type: (*alibaba.AlibabaEmbeddingModelOptions)(nil), Key: "alibaba", Sink: optKind("embed", "text-embedding-v4", optAlibaba)},
-		{Type: (*gateway.GatewayProviderOptions)(nil), Key: "gateway", Sink: optGatewayLanguage},
+		{Type: (*gateway.GatewayProviderOptions)(nil), Key: "gateway", Sink: optGatewayLanguage,
+			Forms: map[string]func(interface{}) map[string]interface{}{
+				"ToProviderOptions": func(v interface{}) map[string]interface{} {
+					return v.(*gateway.GatewayProviderOptions).ToProviderOptions()
+				},
+			}},
 	}
 }
 
@@ -803,4 +820,17 @@ func optClampInts(v reflect.Value) {
 			}
 		}
 	}
+}
+
+// optSafely turns a panic in the provider into a test error that names the
+// struct, so one panicking case does not hide the others.
+func optSafely(t *testing.T, key string, f func() string) (out string) {
+	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("%s: the provider panicked on this option value: %v (class C2: a guard that fails on an input kind)", key, r)
+			out = "PANIC"
+		}
+	}()
+	return f()
 }
