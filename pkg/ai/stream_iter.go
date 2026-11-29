@@ -27,7 +27,8 @@ var errNilStream = errors.New("ai: nil stream")
 // error. Any other error from Next is yielded once as (nil, err) and ends the
 // loop. The iterator takes ownership of the stream: Close is called exactly
 // once when the loop ends, whether it ran to the end, hit an error, or the
-// caller left it early with break or return. No goroutine is started.
+// caller left it early with break, return or a panic. An error returned by
+// Close is discarded. No goroutine is started.
 //
 // The returned iterator is single-use, like the stream it wraps: ranging over
 // it a second time reads whatever the (already closed) stream returns.
@@ -99,6 +100,9 @@ func textDeltas(chunks iter.Seq2[*provider.StreamChunk, error]) iter.Seq2[string
 // On a result built by StreamText, no goroutine outlives the loop.
 func (r *StreamTextResult) AllChunks(ctx context.Context) iter.Seq2[*provider.StreamChunk, error] {
 	return func(yield func(*provider.StreamChunk, error) bool) {
+		// A local copy: the iterator value may be ranged by several
+		// goroutines, which must not write the captured ctx.
+		ctx := ctx
 		if ctx == nil {
 			ctx = context.Background()
 		}
@@ -194,6 +198,7 @@ func (r *StreamTextResult) rangeSharedCursor(ctx context.Context, stream provide
 // The producer waits for the loop (backpressure), so range it promptly.
 func (s *StreamTextSingleConsumerResult) AllChunks(ctx context.Context) iter.Seq2[*provider.StreamChunk, error] {
 	return func(yield func(*provider.StreamChunk, error) bool) {
+		ctx := ctx // local copy, see StreamTextResult.AllChunks
 		if ctx == nil {
 			ctx = context.Background()
 		}
@@ -265,13 +270,37 @@ func AllElementsWithOutput[ELEMENT any](ctx context.Context, result *StreamTextR
 // claims the stream when ranging starts: if another accessor already did, the
 // only element is (zero, ErrStreamAlreadyConsumed), as for
 // ElementStreamSingleConsumer.
+//
+// The claim is the only consumer, so leaving the loop early (break, return, a
+// panic in the body), an error and a cancelled ctx close the result: the
+// generation is cancelled and the provider connection released, as for
+// AllChunks. A loop that ran to the end leaves the result as it is.
 func AllElementsSingleConsumer[ELEMENT any](ctx context.Context, s *StreamTextSingleConsumerResult, opts ElementStreamOptions[ELEMENT]) iter.Seq2[ElementStreamResult[ELEMENT], error] {
 	return func(yield func(ElementStreamResult[ELEMENT], error) bool) {
 		if err := s.claim(); err != nil {
 			yield(ElementStreamResult[ELEMENT]{}, err)
 			return
 		}
-		AllElements[ELEMENT](ctx, s.r, opts)(yield)
+		// ranToEnd stays false on a panic in the loop body (the assignment
+		// below is never reached) as well as on break and on an error.
+		ranToEnd := false
+		defer func() {
+			if !ranToEnd {
+				_ = s.r.Close()
+			}
+		}()
+		clean := true
+		AllElements[ELEMENT](ctx, s.r, opts)(func(e ElementStreamResult[ELEMENT], err error) bool {
+			if err != nil {
+				clean = false
+			}
+			if !yield(e, err) {
+				clean = false
+				return false
+			}
+			return true
+		})
+		ranToEnd = clean
 	}
 }
 
@@ -280,6 +309,7 @@ func AllElementsSingleConsumer[ELEMENT any](ctx context.Context, s *StreamTextSi
 func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, run func(emit func(ElementStreamResult[ELEMENT]) bool) error) iter.Seq2[ElementStreamResult[ELEMENT], error] {
 	return func(yield func(ElementStreamResult[ELEMENT], error) bool) {
 		var zero ElementStreamResult[ELEMENT]
+		ctx := ctx // local copy, see StreamTextResult.AllChunks
 		if ctx == nil {
 			ctx = context.Background()
 		}
