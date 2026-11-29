@@ -45,12 +45,14 @@ type ExtractStartEvent struct {
 	// ai.extraction.fields.
 	Fields interface{}
 	// ReferenceDate is the YYYY-MM-DD date anchoring relative dates, or "".
-	ReferenceDate   string
-	MaxOutputTokens *int
-	Reasoning       *types.ReasoningLevel
-	MaxRetries      int
-	Headers         map[string]string
-	ProviderOptions map[string]interface{}
+	ReferenceDate string
+	// ReferenceDateSet marks ReferenceDate as given when it is "".
+	ReferenceDateSet bool
+	MaxOutputTokens  *int
+	Reasoning        *types.ReasoningLevel
+	MaxRetries       int
+	Headers          map[string]string
+	ProviderOptions  map[string]interface{}
 
 	// AIVersion is the version of the Go AI SDK that emitted the event. The
 	// Fire* helpers set it, overwriting any caller value.
@@ -86,6 +88,8 @@ type ExtractionModelCallStartEvent struct {
 	State         interface{}
 	Fields        interface{}
 	ReferenceDate string
+	// ReferenceDateSet marks ReferenceDate as given when it is "".
+	ReferenceDateSet bool
 
 	// AIVersion is the version of the Go AI SDK that emitted the event.
 	AIVersion string
@@ -104,7 +108,11 @@ type ExtractionModelCallEndEvent struct {
 	// and resolved model ID (gen_ai.response.id / gen_ai.response.model).
 	ResponseID      string
 	ResponseModelID string
-	Response        interface{}
+	// ResponseIDSet and ResponseModelIDSet mark the ID as reported even when
+	// it is "" (TS keeps `response.id` when defined; only absent is omitted).
+	ResponseIDSet      bool
+	ResponseModelIDSet bool
+	Response           interface{}
 
 	// AIVersion is the version of the Go AI SDK that emitted the event.
 	AIVersion string
@@ -309,7 +317,7 @@ func isNonDataURLString(s string) bool {
 // OpenTelemetry (GenAI semconv): extract spans
 // ---------------------------------------------------------------------------
 
-func (i OpenTelemetry) extractionInputAttrs(settings *Settings, state, fields interface{}, referenceDate string) []attribute.KeyValue {
+func (i OpenTelemetry) extractionInputAttrs(settings *Settings, state, fields interface{}, referenceDate string, referenceDateSet bool) []attribute.KeyValue {
 	if !i.opts.ExperimentalExtraction || !settings.ShouldRecordInputs() {
 		return nil
 	}
@@ -320,7 +328,7 @@ func (i OpenTelemetry) extractionInputAttrs(settings *Settings, state, fields in
 	if attr, ok := jsonAttr("ai.extraction.fields", fields); ok {
 		attrs = append(attrs, attr)
 	}
-	if referenceDate != "" {
+	if referenceDate != "" || referenceDateSet {
 		attrs = append(attrs, attribute.String("ai.extraction.referenceDate", referenceDate))
 	}
 	return attrs
@@ -358,7 +366,7 @@ func (i OpenTelemetry) OnExtractStart(ctx context.Context, e ExtractStartEvent) 
 		baseSupp = append(baseSupp, headerAttributes(e.Headers)...)
 	}
 	span.SetAttributes(baseSupp...)
-	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.ReferenceDate)...)
+	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.ReferenceDate, e.ReferenceDateSet)...)
 	if e.CallID != "" {
 		st := genAIState(i.stateKey(e.CallID))
 		st.mu.Lock()
@@ -409,7 +417,7 @@ func (i OpenTelemetry) OnExtractionModelCallStart(ctx context.Context, e Extract
 		attribute.String("gen_ai.request.model", e.ModelID),
 	)
 	span.SetAttributes(genAIBaseSupplemental(i.stateKey(e.CallID))...)
-	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.ReferenceDate)...)
+	span.SetAttributes(i.extractionInputAttrs(e.Settings, e.State, e.Fields, e.ReferenceDate, e.ReferenceDateSet)...)
 	if e.CallID != "" {
 		genAICallSpans.Store(genAISpanKey("extraction", i.stateKey(e.CallID)), otelSpanEntry{span: span})
 	}
@@ -426,10 +434,10 @@ func (i OpenTelemetry) OnExtractionModelCallEnd(_ context.Context, e ExtractionM
 	if !ok || !entry.span.IsRecording() {
 		return
 	}
-	if e.ResponseID != "" {
+	if e.ResponseID != "" || e.ResponseIDSet {
 		entry.span.SetAttributes(attribute.String("gen_ai.response.id", e.ResponseID))
 	}
-	if e.ResponseModelID != "" {
+	if e.ResponseModelID != "" || e.ResponseModelIDSet {
 		entry.span.SetAttributes(attribute.String("gen_ai.response.model", e.ResponseModelID))
 	}
 	if e.Usage.InputTokens != nil {

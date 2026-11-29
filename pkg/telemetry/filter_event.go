@@ -250,7 +250,7 @@ func filterStruct(s reflect.Value, hideInputs, hideOutputs bool) {
 		if f, ok := settableField(s, "Fields"); ok {
 			f.Set(emptyObjectLike(f, false))
 		}
-		clearFields(s, "ReferenceDate")
+		clearFields(s, "ReferenceDate", "ReferenceDateSet")
 		if isSpeech {
 			clearFields(s, "Text")
 		}

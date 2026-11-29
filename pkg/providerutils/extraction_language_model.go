@@ -329,7 +329,7 @@ func (e *ExtractionLanguageModel) extractGroup(ctx context.Context, entries []ex
 	}
 
 	header := OrderedMap{Keys: []string{"fields"}, Vals: map[string]interface{}{"fields": descriptions}}
-	if opts.ReferenceDate != "" {
+	if opts.HasReferenceDate() {
 		header.Keys = append(header.Keys, "referenceDate")
 		header.Vals["referenceDate"] = opts.ReferenceDate
 	}
