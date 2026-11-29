@@ -152,9 +152,19 @@ func init() {
 			// Speech-to-text and Cloud TTS use fixed Google hosts: send every
 			// request to the replay server, keeping the path.
 			client := &http.Client{Transport: hostRewriter{host: u.Host, scheme: u.Scheme}}
+			if m.Cls == "AnthropicLanguageModel" && m.Provider == "anthropic.messages" {
+				// The Vertex structured-output tests also run a plain
+				// createAnthropic model (POST /v1/messages) for comparison.
+				return wireSuites["anthropic"].Provider(b, m)
+			}
 			if m.Cls == "AnthropicLanguageModel" {
-				return vertexanthropic.New(vertexanthropic.Options{Project: "test-project", Location: "us-east5", BaseURL: b, HTTPClient: client,
-					AuthToken: func(context.Context) (string, error) { return "test-token", nil }, Headers: wireHeaders(m)}), nil
+				opts := vertexanthropic.Options{Project: "test-project", Location: "us-east5", BaseURL: b, HTTPClient: client,
+					AuthToken: func(context.Context) (string, error) { return "test-token", nil }, Headers: wireHeaders(m)}
+				// TS createGoogleVertexAnthropic({ supportsNativeStructuredOutput }).
+				if v, ok := m.Config["supportsNativeStructuredOutput"].(bool); ok {
+					opts.SupportsNativeStructuredOutput = v
+				}
+				return vertexanthropic.New(opts), nil
 			}
 			token := "test-oauth-token"
 			if strings.Contains(m.Cls, "Interactions") { // the Vertex Interactions tests' fetch token

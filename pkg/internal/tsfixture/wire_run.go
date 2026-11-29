@@ -1211,6 +1211,9 @@ func wireLanguage(ctx context.Context, s WireSuite, m provider.LanguageModel, c 
 		"warnings":         WireWarnings(res.Warnings),
 		"providerMetadata": res.ProviderMetadata,
 	}
+	if res.StructuredOutputText != nil { // TS result.structuredOutputText
+		out["structuredOutputText"] = *res.StructuredOutputText
+	}
 	if res.RawRequest != nil {
 		out["request"] = map[string]interface{}{"body": res.RawRequest}
 	}
