@@ -2,12 +2,14 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // TS GatewayFetchMetadata (getAvailableModels, getCredits), getSpendReport and
@@ -83,6 +85,44 @@ func TestR100provg2ServerConnectionURLErrorBeforeCredentialError(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "authentication") {
 			t.Errorf("%s: got the credential error %v, TS throws the URL error first", name, err)
+		}
+	}
+}
+
+// TS gateway-decision-model.test.ts 'forwards reasoning when supplied: %s'
+// (every level) and 'should include o11y headers'.
+func TestR100provg2DecisionForwardsEveryReasoningLevelAndO11yHeaders(t *testing.T) {
+	t.Setenv("VERCEL_DEPLOYMENT_ID", "deployment-1")
+	t.Setenv("VERCEL_ENV", "production")
+	t.Setenv("VERCEL_REGION", "iad1")
+	var gotBody map[string]interface{}
+	var gotHeaders http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeaders = r.Header.Clone()
+		gotBody = nil
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"answers": {}}`))
+	}))
+	defer srv.Close()
+	p, err := New(Config{APIKey: "k", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, _ := p.DecisionModel("m")
+	q := map[string]provider.DecisionQuestion{"q": {Type: "boolean", Instructions: "i"}}
+	for _, level := range []string{"provider-default", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
+		l := types.ReasoningLevel(level)
+		if _, err := model.DoDecide(context.Background(), provider.DecisionCallOptions{State: "s", Questions: q, Reasoning: &l}); err != nil {
+			t.Fatalf("%s: %v", level, err)
+		}
+		if gotBody["reasoning"] != level {
+			t.Errorf("reasoning %s: body %v", level, gotBody)
+		}
+	}
+	for header, want := range map[string]string{"ai-o11y-deployment-id": "deployment-1", "ai-o11y-environment": "production", "ai-o11y-region": "iad1"} {
+		if got := gotHeaders.Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
 		}
 	}
 }
