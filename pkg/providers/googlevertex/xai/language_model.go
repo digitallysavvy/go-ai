@@ -210,7 +210,6 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	warnings = append(warnings, applyDeprecatedXaiOptions(compatibleOptions, opts.ProviderOptions)...)
 	// topK is warned about in checkUnsupportedOptions.
 	_ = providerutils.ApplyOpenAICompatibleCallSettings(body, opts.FrequencyPenalty, opts.PresencePenalty, opts.Seed, nil, "googleVertex", opts.ProviderOptions)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(compatibleOptions)...)
 	responseFormat, _ := providerutils.ChatResponseFormat(opts.ResponseFormat, providerutils.ChatResponseFormatOptions{
 		StructuredOutputs:         true,
 		StrictJSONSchema:          providerutils.BoolOption(compatibleOptions, "strictJsonSchema", true),
@@ -236,10 +235,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 
 // deprecatedXaiOptionKeys are the chat option fields that v0.5.2 read from
 // providerOptions["xai"].
-var deprecatedXaiOptionKeys = []string{
-	"user", "reasoningEffort", "reasoning_effort", "reasoning-effort",
-	"textVerbosity", "text_verbosity", "text-verbosity",
-}
+// The v0.5 spellings reasoning_effort, reasoning-effort, text_verbosity and
+// text-verbosity are not read (TS strips them from the chat options).
+var deprecatedXaiOptionKeys = []string{"user", "reasoningEffort", "textVerbosity"}
 
 // applyDeprecatedXaiOptions keeps the Go-only providerOptions["xai"] key
 // working for v0.5.2 callers. TS reads only googleVertex (and openaiCompatible),

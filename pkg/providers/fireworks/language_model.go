@@ -243,7 +243,6 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	// strictJsonSchema (default true) from the fireworks provider options.
 	fireworksOptions, optionWarnings := providerutils.ResolveOpenAICompatibleProviderOptions("fireworks", opts.ProviderOptions)
 	warnings = append(warnings, optionWarnings...)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(fireworksOptions)...)
 	// Fireworks' transformRequestBody consumes thinking, reasoningHistory,
 	// promptCacheKey and serviceTier itself; every other unknown provider
 	// option is spread into the body like the shared TS chat model does.
@@ -252,7 +251,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	if user, ok := providerutils.OpenAICompatibleStringOption(fireworksOptions, "user"); ok {
 		body["user"] = user
 	}
-	if verbosity, ok := providerutils.OpenAICompatibleStringOption(fireworksOptions, "textVerbosity", "text_verbosity", "text-verbosity"); ok {
+	if verbosity, ok := providerutils.OpenAICompatibleStringOption(fireworksOptions, "textVerbosity"); ok {
 		body["verbosity"] = verbosity
 	}
 	if format, _ := providerutils.ChatResponseFormat(opts.ResponseFormat, providerutils.ChatResponseFormatOptions{

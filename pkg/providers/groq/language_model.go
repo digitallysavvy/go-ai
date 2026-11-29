@@ -230,7 +230,6 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	}
 	compatibleOptions, warnings := providerutils.ResolveOpenAICompatibleProviderOptions("groq", opts.ProviderOptions)
 	warnings = append(topKWarnings, warnings...)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(compatibleOptions)...)
 	// Response format (TS groq-chat-language-model.ts): structuredOutputs and
 	// strictJsonSchema both default to true; a dropped schema is warned about.
 	// TS reports that warning before the reasoning warnings, so it is computed
@@ -250,7 +249,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	// GPT-OSS models always reason, so none rounds to their lowest effort;
 	// other models do not reason, so none gets an "unsupported" warning.
 	// Levels round to the nearest supported effort (low, medium, high).
-	if _, hasExplicitReasoningEffort := providerutils.OpenAICompatibleStringOption(compatibleOptions, "reasoningEffort", "reasoning_effort", "reasoning-effort"); !hasExplicitReasoningEffort && providerutils.IsCustomReasoning(opts.Reasoning) {
+	if _, hasExplicitReasoningEffort := providerutils.OpenAICompatibleStringOption(compatibleOptions, "reasoningEffort"); !hasExplicitReasoningEffort && providerutils.IsCustomReasoning(opts.Reasoning) {
 		supportsNoneReasoning := m.modelID == "qwen/qwen3.6-27b"
 		alwaysReasons := strings.HasPrefix(m.modelID, "openai/gpt-oss")
 		if *opts.Reasoning == types.ReasoningNone && !supportsNoneReasoning && !alwaysReasons {

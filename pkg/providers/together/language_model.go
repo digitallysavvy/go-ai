@@ -240,7 +240,6 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	compatibleOptions, warnings := providerutils.ResolveOpenAICompatibleProviderOptions("together", opts.ProviderOptions)
 	warnings = append(warnings, providerutils.ApplyOpenAICompatibleCallSettings(body, opts.FrequencyPenalty, opts.PresencePenalty, opts.Seed, opts.TopK, "togetherai", opts.ProviderOptions)...)
 	mergeTogetherAIProviderOptions(compatibleOptions, opts.ProviderOptions)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(compatibleOptions)...)
 	// Response format (TS openai-compatible chat model with
 	// supportsStructuredOutputs = getModelStructuredOutputSupport(modelId)):
 	// only structured-output models get json_schema; others fall back to

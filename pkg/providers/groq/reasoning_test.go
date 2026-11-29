@@ -117,16 +117,14 @@ func TestGroqDeprecatedOpenAICompatibleProviderOptionsWarning(t *testing.T) {
 	}
 	body, warnings := model.buildRequestBodyWithWarnings(opts, false)
 
-	if body["reasoning_effort"] != "medium" {
-		t.Errorf("expected deprecated reasoning-effort to be accepted, got %v", body["reasoning_effort"])
+	// reasoning-effort is not an option since round 103 (TS strips it).
+	if v, ok := body["reasoning_effort"]; ok {
+		t.Errorf("reasoning-effort must not be read, got %v", v)
 	}
-	if len(warnings) != 2 {
-		t.Fatalf("expected two deprecation warnings, got %#v", warnings)
+	if len(warnings) != 1 {
+		t.Fatalf("expected one deprecation warning, got %#v", warnings)
 	}
 	if warnings[0].Type != "deprecated" || warnings[0].Feature != "providerOptions key 'openai-compatible'" {
 		t.Fatalf("unexpected warning: %#v", warnings[0])
-	}
-	if warnings[1].Type != "deprecated" || warnings[1].Feature != "provider option key 'reasoning-effort'" {
-		t.Fatalf("unexpected option warning: %#v", warnings[1])
 	}
 }

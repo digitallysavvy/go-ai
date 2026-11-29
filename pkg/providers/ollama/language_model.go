@@ -181,7 +181,6 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// come last.
 	compatibleOptions, warnings := providerutils.ResolveOpenAICompatibleProviderOptions("ollama", opts.ProviderOptions)
 	warnings = append(warnings, providerutils.ApplyOpenAICompatibleCallSettings(body, opts.FrequencyPenalty, opts.PresencePenalty, opts.Seed, opts.TopK, "ollama", opts.ProviderOptions)...)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(compatibleOptions)...)
 	// "json" is not a Chat Completions response_format type: json becomes
 	// json_object, or json_schema when a schema is given.
 	responseFormat, formatWarnings := providerutils.ChatResponseFormat(opts.ResponseFormat, providerutils.ChatResponseFormatOptions{

@@ -177,7 +177,6 @@ func (m *LanguageModel) buildRequestBodyChecked(opts *provider.GenerateOptions, 
 	}
 
 	alibabaOpts, warnings := providerutils.ResolveOpenAICompatibleProviderOptions("alibaba", opts.ProviderOptions)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(alibabaOpts)...)
 	warnings = append(warnings, providerutils.DeprecatedOpenAICompatibleOptionWarnings(alibabaOpts, map[string]string{
 		"enable-thinking":     "enableThinking",
 		"enable_thinking":     "enableThinking",

@@ -122,9 +122,9 @@ func OpenAICompatibleIntOption(options map[string]interface{}, keys ...string) (
 // OpenAICompatibleReasoningEffortOption reads the reasoningEffort provider
 // option like TS openai-compatible (5006d83c4e: `reasoningEffort:
 // z.string().nullish()`): a string, or an explicit null (returned as a nil
-// value with ok=true, sent as "reasoning_effort": null). The deprecated
-// v0.5 spelling reasoning-effort is accepted as a string. A raw
-// reasoning_effort is not an option: it is a request body passthrough (TS
+// value with ok=true, sent as "reasoning_effort": null). The v0.5 spelling
+// reasoning-effort is not read (TS strips it; it is spread into the body
+// under its own name like any other unknown key). A raw reasoning_effort is not an option: it is a request body passthrough (TS
 // 5006d83c4e), sent by ApplyOpenAICompatibleCallSettings and overwritten
 // only when the effort resolves.
 func OpenAICompatibleReasoningEffortOption(options map[string]interface{}) (interface{}, bool) {
@@ -135,9 +135,6 @@ func OpenAICompatibleReasoningEffortOption(options map[string]interface{}) (inte
 		case string:
 			return v, true
 		}
-	}
-	if v, ok := OpenAICompatibleStringOption(options, "reasoning-effort"); ok {
-		return v, true
 	}
 	return nil, false
 }
@@ -175,7 +172,7 @@ func ApplyOpenAICompatibleCommonRequestOptions(body map[string]interface{}, opti
 	if reasoningEffort, ok := OpenAICompatibleReasoningEffortOption(options); ok {
 		body["reasoning_effort"] = reasoningEffort
 	}
-	if textVerbosity, ok := OpenAICompatibleStringOption(options, "textVerbosity", "text_verbosity", "text-verbosity"); ok {
+	if textVerbosity, ok := OpenAICompatibleStringOption(options, "textVerbosity"); ok {
 		body["verbosity"] = textVerbosity
 	}
 	if user, ok := OpenAICompatibleStringOption(options, "user"); ok {
@@ -238,12 +235,13 @@ func ApplyOpenAICompatibleCallSettings(body map[string]interface{}, frequencyPen
 	return warnings
 }
 
+// OpenAICompatibleCommonOptionWarnings returns nil. It warned about the v0.5
+// spellings reasoning-effort, text-verbosity and text_verbosity, which are
+// no longer read (TS strips them from the chat options).
+//
+// Deprecated: there are no deprecated common option spellings left.
 func OpenAICompatibleCommonOptionWarnings(options map[string]interface{}) []types.Warning {
-	return DeprecatedOpenAICompatibleOptionWarnings(options, map[string]string{
-		"reasoning-effort": "reasoningEffort",
-		"text-verbosity":   "textVerbosity",
-		"text_verbosity":   "textVerbosity",
-	})
+	return nil
 }
 
 // DeprecatedOpenAICompatibleOptionWarnings returns a deprecation warning for

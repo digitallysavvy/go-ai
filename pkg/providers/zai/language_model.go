@@ -229,7 +229,6 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// Shared chat model order: option warnings, topK, responseFormat, tool
 	// warnings; then the Z.AI wrapper's own.
 	warnings := append([]types.Warning(nil), resolveWarnings...)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(compatibleOptions)...)
 	if opts.TopK != nil {
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "topK"})
 	}

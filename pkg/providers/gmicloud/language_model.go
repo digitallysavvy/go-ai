@@ -242,7 +242,6 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// strictJsonSchema) apply, resolved from providerOptions.gmicloud.
 	compatibleOptions, warnings := providerutils.ResolveOpenAICompatibleProviderOptions("gmicloud", opts.ProviderOptions)
 	warnings = append(warnings, providerutils.ApplyOpenAICompatibleCallSettings(body, nil, nil, nil, opts.TopK, "gmicloud", opts.ProviderOptions)...)
-	warnings = append(warnings, providerutils.OpenAICompatibleCommonOptionWarnings(compatibleOptions)...)
 
 	responseFormat, formatWarnings := providerutils.ChatResponseFormat(opts.ResponseFormat, providerutils.ChatResponseFormatOptions{
 		StructuredOutputs:         false,
