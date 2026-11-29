@@ -1610,12 +1610,12 @@ func mergeStepFinish(a, b StepFinishCallback) StepFinishCallback { return mergeS
 // (only its telemetry step end); generate calls it for that step too
 // (workflow-agent.ts 2977-2981, "Preserve the public callback behavior on
 // the paused-tool path").
-func publicStepEnd(cb StepFinishCallback, streaming bool, tools []types.Tool) StepFinishCallback {
+func publicStepEnd(cb StepFinishCallback, streaming bool, tools []types.Tool, stepTools *workflowStepTools) StepFinishCallback {
 	if cb == nil || !streaming {
 		return cb
 	}
 	return func(ctx context.Context, e ai.OnStepFinishEvent) {
-		if workflowPausedStep(e, tools) {
+		if workflowPausedStep(e, stepTools.get(tools)) {
 			return
 		}
 		cb(ctx, e)
@@ -1750,7 +1750,42 @@ func mergeAbort(a, b AbortCallback) AbortCallback {
 // needs to see and may override on the returned LanguageModelCallOptions
 // (TS prepareCall setting parity: d56638a stopWhen/activeTools/download,
 // 419adc7 maxRetries/abortSignal, b666f57 initial instructions/messages).
+// workflowStepTools records the tools the step being run goes to the model
+// with: PrepareCall, the call's active tools and a PrepareStep may all change
+// them, and TS decides which calls pause the loop from that set (`stepTools`
+// of workflow-agent.ts). The loop runs one step at a time, and a step's end
+// callback runs before the next step is prepared.
+type workflowStepTools struct {
+	mu    sync.Mutex
+	tools []types.Tool
+	set   bool
+}
+
+func (s *workflowStepTools) put(tools []types.Tool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.tools, s.set = tools, true
+	s.mu.Unlock()
+}
+
+// get returns the recorded tools, or fallback when no step was prepared.
+func (s *workflowStepTools) get(fallback []types.Tool) []types.Tool {
+	if s == nil {
+		return fallback
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.set {
+		return fallback
+	}
+	return s.tools
+}
+
 type prepareCallContext struct {
+	// stepTools records each step's effective tools (streaming only).
+	stepTools           *workflowStepTools
 	activeTools         []string
 	stopWhen            []ai.StopCondition
 	download            ai.DownloadFunction
@@ -2081,6 +2116,7 @@ func (w *WorkflowAgent) makePrepareCall(pctx prepareCallContext, stepsInline boo
 		if effectiveActive != nil {
 			c.Tools = ai.FilterActiveTools(c.Tools, effectiveActive)
 		}
+		pctx.stepTools.put(c.Tools)
 		return c
 	}, r
 }
@@ -2383,6 +2419,7 @@ func (w *WorkflowAgent) makePrepareStep(pctx prepareCallContext, allTools []type
 		if mutated.ActiveTools != nil && !sameStrings(mutated.ActiveTools, activeTools) {
 			o.Tools = ai.FilterActiveTools(allTools, mutated.ActiveTools)
 		}
+		pctx.stepTools.put(o.Tools)
 		return o
 	}
 }
@@ -2675,7 +2712,9 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 			inner(ctx, e)
 		}
 	}
+	stepTools := &workflowStepTools{}
 	pctx := prepareCallContext{
+		stepTools:           stepTools,
 		prepareStep:         prepareStep,
 		activeTools:         activeTools,
 		stopWhen:            stopWhen,
@@ -2742,13 +2781,17 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		settings.runner = runner
 	}
 	// Streaming runs every step through StreamText, which checks each step's
-	// messages (a PrepareStep's included) with this flag. TS WorkflowAgent
-	// checks only the call's prompt (standardizeWorkflowPrompt, done before
-	// the loop starts) and sends every step with allowSystemInMessages true
-	// (do-stream-step.ts), so the loop allows them once that check passed.
+	// messages (a PrepareStep's included) with the call's flag. TS
+	// WorkflowAgent checks only the call's prompt (standardizeWorkflowPrompt,
+	// done before the loop starts) and sends every step with
+	// allowSystemInMessages true (do-stream-step.ts). The loop therefore
+	// allows them only through the call-level flag StreamWithOptions sets
+	// after that check passed; this config keeps the caller's own opt-in,
+	// because PrepareCall starts from it and standardizeWorkflowPrompt reads
+	// the value the hook returns.
 	cfg := agent.AgentConfig{
 		ID: w.ID, Model: w.Model, System: system, InstructionMessages: instructionMessages, Prompt: w.Prompt, Tools: tools, StopWhen: withFinishReasonStop(stopWhen),
-		AllowSystemInMessages: allowSystemInMessages || streaming,
+		AllowSystemInMessages: allowSystemInMessages,
 		CallOptionsSchema:     w.CallOptionsSchema, CallOptions: w.CallOptions, PrepareCall: prepareCall, PrepareStep: stepAdapter,
 		Temperature: callSetting(ovr.Temperature, govr.Temperature, w.Temperature), MaxTokens: callSetting(ovr.MaxTokens, govr.MaxTokens, w.MaxTokens),
 		TopP: callSetting(ovr.TopP, govr.TopP, w.TopP), TopK: callSetting(ovr.TopK, govr.TopK, w.TopK),
@@ -2776,7 +2819,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		OnStepStartEvent:               onStepStart,
 		OnToolExecutionStart:           workflowToolStartMessages(mergeToolStart(w.OnToolExecutionStart, mergeToolStart(govr.OnToolExecutionStart, ovr.OnToolExecutionStart))),
 		OnToolExecutionEnd:             workflowToolEndMessages(mergeToolEnd(w.OnToolExecutionEnd, mergeToolEnd(govr.OnToolExecutionEnd, ovr.OnToolExecutionEnd))),
-		OnStepEndEvent:                 publicStepEnd(mergeStepFinish(resolveStepEnd(w.OnStepEnd, w.OnStepFinish), mergeStepFinish(resolveStepEnd(govr.OnStepEnd, govr.OnStepFinish), resolveStepEnd(ovr.OnStepEnd, ovr.OnStepFinish))), streaming, tools),
+		OnStepEndEvent:                 publicStepEnd(mergeStepFinish(resolveStepEnd(w.OnStepEnd, w.OnStepFinish), mergeStepFinish(resolveStepEnd(govr.OnStepEnd, govr.OnStepFinish), resolveStepEnd(ovr.OnStepEnd, ovr.OnStepFinish))), streaming, tools, stepTools),
 		OnEndEvent:                     onEnd,
 	}
 	return agent.NewToolLoopAgent(cfg), &earlyPrepare{cfg: cfg, runner: runner, callConcurrencySet: callConcurrencySet, endBase: endBase, finalMessages: finalMessages, stepSettings: settings}
@@ -3574,8 +3617,11 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		}
 		telemetrypkg.FireOnEnd(rootCtx, workflowRootEndEvent(callID, telemetrySettings, workflowTelemetryRuntimeContext(telemetrySettings, runtimeContext), modelProvider, modelID, done.FinishReason, done.Text, done.Steps, done.Usage))
 	})
+	// The call's prompt passed standardizeWorkflowPrompt above: from here on
+	// every step goes to the model with allowSystemInMessages true (TS
+	// do-stream-step.ts), so a PrepareStep's system message is accepted.
 	call := agent.AgentStreamOptions{
-		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
+		AgentGenerateOptions:  agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
 		OnChunk:               opts.OnChunk,
 		InitialStreamChunks:   prefixChunks,
 		ExperimentalTransform: opts.ExperimentalTransform,
