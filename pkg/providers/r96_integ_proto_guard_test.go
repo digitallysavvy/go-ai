@@ -72,6 +72,7 @@ var r97integResponseJSONDecodes = map[string]struct {
 	"pkg/providerutils/chunk_schema.go|unmarshalChunkNumbers":               {2, "the shared decode of UnmarshalChunk (prototype check before it) and UnmarshalChunkPlain"},
 	"pkg/mcp/safe_json.go|unmarshalServerJSON":                              {1, "after checkServerJSON, which applies the prototype check when TS secure-parses"},
 	"pkg/mcp/jsonrpc.go|parseJSONRPCErrorObject":                            {1, "error.data of a validated message object (no parse in TS; the transport checked where TS runs parseJSONRPCMessage)"},
+	"pkg/mcp/loose_types.go|decodeTolerant":                                 {5, "re-decodes members of a message the transport already parsed with the TS check (unmarshalServerJSON / checkServerJSON); TS ResultSchema.parse on the parsed object (round 101 mcp)"},
 	"pkg/mcp/oauth.go|DiscoverOAuthProtectedResourceMetadata":               {1, "oauth.ts:605 await response.json()"},
 	"pkg/mcp/oauth.go|DiscoverAuthorizationServerMetadata":                  {1, "oauth.ts:754 / 759 await response.json()"},
 	"pkg/mcp/oauth_schema.go|decodeOAuthFields":                             {1, "oauth.ts:1106 / 1211 / 1274 await response.json() (tokens, client registration)"},
