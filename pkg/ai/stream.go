@@ -2394,9 +2394,13 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 		} else if r.timeout != nil && r.timeout.HasPerStep() {
 			nextStepCtx, nextStepCancel = r.timeout.CreateTimeoutContext(ctx, "step")
 		}
-		// As for the first step: messages a PrepareStep returns may hold
-		// system-role messages (TS convertToLanguageModelPrompt).
-		nextAllowSystem := allowSystemMessages(opts.AllowSystemMessages, opts.AllowSystemInMessages)
+		// TS checks system-role messages only in the call's own prompt or
+		// messages (standardizePrompt, done when the call started); a step's
+		// messages go straight to convertToLanguageModelPrompt. A system
+		// message a PrepareStep returned for an earlier step stays in the
+		// messages of the steps after it (stepMessagesForNextStep), so a later
+		// step accepts system-role messages whatever the option says.
+		nextAllowSystem := true
 		if opts.PrepareStep != nil {
 			initialSystem := r.cbInitialSystem
 			givenInstructions := nextSystem
@@ -2455,7 +2459,6 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			}
 			if prepared.Messages != nil {
 				nextMessages = cloneStepMessages(prepared.Messages)
-				nextAllowSystem = true
 			}
 			nextTools, nextActiveTools = applyPreparedTools(opts.Tools, nextTools, nextActiveTools, prepared)
 			if prepared.ToolChoice.Type != "" {

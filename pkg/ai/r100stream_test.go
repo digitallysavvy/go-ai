@@ -121,3 +121,42 @@ func TestR100streamInterruptReaderGoroutineEnds(t *testing.T) {
 		}
 	}
 }
+
+// A system message a PrepareStep returned for one step stays in the messages
+// of the steps after it (TS stepMessagesForNextStep = [...stepMessages,
+// ...response messages]); the later steps accept it without
+// allowSystemInMessages, as TS's convertToLanguageModelPrompt only checks the
+// call's own prompt.
+func TestR100streamPreparedSystemMessageSurvivesIntoLaterSteps(t *testing.T) {
+	calls := &port2streamCalls{}
+	model := port2streamModel(calls, func(n int, ctx context.Context) (provider.TextStream, error) {
+		if n == 1 {
+			return testutil.NewMockTextStream(port2streamWeatherCall()), nil
+		}
+		return testutil.NewMockTextStream(port2streamTextChunks("done")), nil
+	})
+	tools := []types.Tool{{
+		Name: "weather",
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return map[string]interface{}{"temperature": 72}, nil
+		},
+	}}
+	result, err := StreamText(context.Background(), StreamTextOptions{
+		Model: model, Prompt: "hi", Tools: tools, StopWhen: []StopCondition{IsStepCount(3)},
+		PrepareStep: func(ctx context.Context, o PrepareStepOptions) PrepareStepOptions {
+			if o.StepNumber == 0 {
+				return integPort2SystemPrepareStep(ctx, o)
+			}
+			return PrepareStepOptions{}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := result.ConsumeStream(); err != nil {
+		t.Fatalf("ConsumeStream: %v", err)
+	}
+	if calls.len() != 2 || !integPort2PromptHasSystem(calls.opts[1], "prepared system rule") {
+		t.Fatalf("calls = %d, second call prompt: %+v", calls.len(), calls.opts)
+	}
+}
