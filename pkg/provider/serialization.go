@@ -1228,7 +1228,7 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 	}
 	c := compactConfigName(fieldName)
 	if isURLConfigName(fieldName) || strings.Contains(text, "://") {
-		cleaned, ok := stripURLCredentials(text)
+		cleaned, ok := stripConfigURLs(text)
 		if !ok {
 			return nil, false
 		}
@@ -1456,7 +1456,7 @@ func jsonHasSecret(v interface{}, strDepth, depth int) bool {
 			return true
 		}
 		if strings.Contains(x, "://") {
-			cleaned, ok := stripURLCredentials(x)
+			cleaned, ok := stripConfigURLs(x)
 			return !ok || cleaned != x
 		}
 	}
@@ -1510,6 +1510,48 @@ func stripQueryCredentials(q string) (string, bool) {
 		return q, false
 	}
 	return strings.Join(kept, "&"), true
+}
+
+// embeddedURLPattern finds a URL inside a longer string (prose, a User-Agent
+// value): a scheme followed by "://" and the characters up to the next space.
+var embeddedURLPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://\S*`)
+
+// stripConfigURLs applies stripURLCredentials to a string that is one URL,
+// and to each URL embedded in any other string: "see https://example.com or
+// mail team@example.com" keeps its text, while "docs: https://user:pass@host"
+// still loses the user info (the whole string is dropped when an embedded URL
+// cannot be parsed but carries user info, or a word is scheme-less
+// user:password@host).
+func stripConfigURLs(text string) (string, bool) {
+	matches := embeddedURLPattern.FindAllStringIndex(text, -1)
+	if len(matches) == 0 || (len(matches) == 1 && matches[0][0] == 0 && matches[0][1] == len(text)) {
+		return stripURLCredentials(text)
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range matches {
+		start, end := m[0], m[1]
+		// Sentence punctuation after a URL is not part of it.
+		for end > start && strings.ContainsRune(")]}>\"',;.!?", rune(text[end-1])) {
+			end--
+		}
+		cleaned, ok := stripURLCredentials(text[start:end])
+		if !ok {
+			return "", false
+		}
+		b.WriteString(text[last:start])
+		b.WriteString(cleaned)
+		last = end
+	}
+	b.WriteString(text[last:])
+	if strings.Contains(text, "@") {
+		for _, word := range strings.Fields(text) {
+			if isSchemeLessUserInfo(strings.Trim(word, "()[]{}<>\"',;.!?")) {
+				return "", false
+			}
+		}
+	}
+	return b.String(), true
 }
 
 // stripURLCredentials removes the user info, the credential query parameters
