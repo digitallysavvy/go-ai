@@ -211,6 +211,35 @@ type MCPEvent struct {
 	// envelope carried a cursor field at all (it may be an explicit null).
 	Cursor    *string `json:"cursor,omitempty"`
 	HasCursor bool    `json:"-"`
+	// Extra holds the envelope's other members (TS MCPEventSchema is a loose
+	// object, so they pass through); json.Marshal writes them back.
+	Extra map[string]interface{} `json:"-"`
+}
+
+// mcpEventKnownKeys are the members MCPEventSchema declares.
+var mcpEventKnownKeys = map[string]bool{"eventId": true, "name": true, "timestamp": true, "data": true, "cursor": true}
+
+// MarshalJSON writes the envelope with its Extra members and an explicit
+// null cursor when the decoded envelope had one.
+func (e MCPEvent) MarshalJSON() ([]byte, error) {
+	type wire struct {
+		EventID   string                 `json:"eventId"`
+		Name      string                 `json:"name"`
+		Timestamp string                 `json:"timestamp"`
+		Data      map[string]interface{} `json:"data"`
+		Cursor    json.RawMessage        `json:"cursor,omitempty"`
+	}
+	w := wire{EventID: e.EventID, Name: e.Name, Timestamp: e.Timestamp, Data: e.Data}
+	if e.Cursor != nil {
+		c, err := jsonstr.Marshal(*e.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		w.Cursor = c
+	} else if e.HasCursor {
+		w.Cursor = json.RawMessage("null")
+	}
+	return marshalLoose(w, e.Extra)
 }
 
 // UnmarshalJSON validates the envelope the way TS MCPEventSchema does.
@@ -240,6 +269,19 @@ func (e *MCPEvent) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(c, &out.Cursor); err != nil {
 			return fmt.Errorf("invalid MCP event: cursor must be a string")
 		}
+	}
+	for k, v := range raw {
+		if mcpEventKnownKeys[k] {
+			continue
+		}
+		var val interface{}
+		if err := unmarshalPlainJSON(v, &val); err != nil {
+			return fmt.Errorf("invalid MCP event: %w", err)
+		}
+		if out.Extra == nil {
+			out.Extra = make(map[string]interface{})
+		}
+		out.Extra[k] = val
 	}
 	*e = out
 	return nil
