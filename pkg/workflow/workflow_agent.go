@@ -2042,6 +2042,12 @@ func (w *WorkflowAgent) makePrepareCall(pctx prepareCallContext, stepsInline boo
 			c.Model = opts.Model
 		}
 		c.System, c.AllowSystemInMessages, c.Messages, c.Tools, c.ToolChoice, c.CallOptions = opts.System, opts.AllowSystemInMessages, opts.Messages, opts.Tools, opts.ToolChoice, opts.CallOptions
+		if !stepsInline {
+			// Streaming: see makeAgent. The call's prompt was checked by
+			// standardizeWorkflowPrompt; every step goes to the model with
+			// allowSystemInMessages true (TS do-stream-step.ts).
+			c.AllowSystemInMessages = true
+		}
 		if opts.ToolOrder != nil {
 			c.ToolOrder = opts.ToolOrder
 		}
@@ -2735,9 +2741,14 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	if settings != nil {
 		settings.runner = runner
 	}
+	// Streaming runs every step through StreamText, which checks each step's
+	// messages (a PrepareStep's included) with this flag. TS WorkflowAgent
+	// checks only the call's prompt (standardizeWorkflowPrompt, done before
+	// the loop starts) and sends every step with allowSystemInMessages true
+	// (do-stream-step.ts), so the loop allows them once that check passed.
 	cfg := agent.AgentConfig{
 		ID: w.ID, Model: w.Model, System: system, InstructionMessages: instructionMessages, Prompt: w.Prompt, Tools: tools, StopWhen: withFinishReasonStop(stopWhen),
-		AllowSystemInMessages: allowSystemInMessages,
+		AllowSystemInMessages: allowSystemInMessages || streaming,
 		CallOptionsSchema:     w.CallOptionsSchema, CallOptions: w.CallOptions, PrepareCall: prepareCall, PrepareStep: stepAdapter,
 		Temperature: callSetting(ovr.Temperature, govr.Temperature, w.Temperature), MaxTokens: callSetting(ovr.MaxTokens, govr.MaxTokens, w.MaxTokens),
 		TopP: callSetting(ovr.TopP, govr.TopP, w.TopP), TopK: callSetting(ovr.TopK, govr.TopK, w.TopK),
