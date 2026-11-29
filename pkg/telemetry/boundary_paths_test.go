@@ -395,9 +395,12 @@ var tcEvents = map[string]string{
 
 // tcUncovered lists event types that carry a context but are not produced by a
 // GenerateText / StreamText run; each needs its own path (remaining work).
-var tcUncovered = map[string]string{
-	"DecideStartEvent":  "ai.Decide start event: runtime context; no tcPath yet",
-	"ExtractStartEvent": "ai.Extract start event: runtime context; no tcPath yet",
+var tcUncovered = map[string]string{}
+
+// tcOps are the event types covered by TestBoundaryPathsDecideExtract.
+var tcOps = map[string]string{
+	"DecideStartEvent":  "OnDecideStart (ai.ExperimentalDecide)",
+	"ExtractStartEvent": "OnExtractStart (ai.ExperimentalExtract)",
 }
 
 func tcContextEventTypes(t *testing.T) []string {
@@ -447,16 +450,16 @@ func TestBoundaryPathsEventRegistry(t *testing.T) {
 	found := map[string]bool{}
 	for _, name := range tcContextEventTypes(t) {
 		found[name] = true
-		if _, ok := tcUncovered[name]; ok {
+		if _, ok := tcOps[name]; ok {
 			continue
 		}
 		if _, ok := tcEvents[name]; !ok {
 			t.Errorf("telemetry.%s carries a runtime / tools context or step results but is not in tcEvents (pkg/telemetry/boundary_paths_test.go): add  %q: \"<hook that receives it>\",  and make sure tcRecorder records that hook and a tcPath fires it", name, name)
 		}
 	}
-	for name := range tcUncovered {
+	for name := range tcOps {
 		if !found[name] {
-			t.Errorf("tcUncovered lists %s, which no longer carries a context or step results: remove the line", name)
+			t.Errorf("tcOps lists %s, which no longer carries a context or step results: remove the line", name)
 		}
 	}
 	for name := range tcEvents {
@@ -487,4 +490,126 @@ func tcParseFiles(t *testing.T, dir string) map[string]*ast.File {
 		files[name] = f
 	}
 	return files
+}
+
+// ---- Decide / Extract: the runtime-context boundary on their start and end events ----
+
+// tcOpsRecorder records every event of the Decide / Extract hooks and the
+// shared error hook.
+type tcOpsRecorder struct {
+	telemetry.NoopTelemetryIntegration
+	mu     sync.Mutex
+	events []tcEvent
+}
+
+func (r *tcOpsRecorder) add(hook string, e interface{}) {
+	s := tcJSON(e)
+	r.mu.Lock()
+	r.events = append(r.events, tcEvent{hook, s})
+	r.mu.Unlock()
+}
+
+func (r *tcOpsRecorder) OnDecideStart(ctx context.Context, e telemetry.DecideStartEvent) context.Context {
+	r.add("OnDecideStart", e)
+	return ctx
+}
+func (r *tcOpsRecorder) OnDecideEnd(_ context.Context, e telemetry.DecideEndEvent) {
+	r.add("OnDecideEnd", e)
+}
+func (r *tcOpsRecorder) OnExtractStart(ctx context.Context, e telemetry.ExtractStartEvent) context.Context {
+	r.add("OnExtractStart", e)
+	return ctx
+}
+func (r *tcOpsRecorder) OnExtractEnd(_ context.Context, e telemetry.ExtractEndEvent) {
+	r.add("OnExtractEnd", e)
+}
+func (r *tcOpsRecorder) OnError(_ context.Context, e telemetry.TelemetryErrorEvent) {
+	r.add("OnError", e)
+}
+
+type tcDecisionModel struct{ fail bool }
+
+func (tcDecisionModel) SpecificationVersion() string     { return "v4" }
+func (tcDecisionModel) Provider() string                 { return "prov" }
+func (tcDecisionModel) ModelID() string                  { return "mod" }
+func (tcDecisionModel) SupportedQuestionTypes() []string { return []string{"boolean"} }
+func (m tcDecisionModel) DoDecide(context.Context, provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	if m.fail {
+		return nil, errors.New("decide failed")
+	}
+	p := 0.9
+	return &provider.DecisionResult{Answers: map[string]provider.DecisionAnswer{"q": {Type: "boolean", Probability: &p}}}, nil
+}
+
+// TestBoundaryPaths/telemetry-decide-extract-contexts: ai.ExperimentalDecide and
+// ai.ExperimentalExtract x {success, model error} x the three settings. The
+// start and end events carry the runtime context filtered by the include list,
+// and nothing when SensitiveRuntimeContext is not available (they have no such
+// option: the include list alone is the boundary).
+func TestBoundaryPathsDecideExtract(t *testing.T) {
+	rc := map[string]interface{}{"apiKey": tcRuntimeSecret, "keep": tcRuntimeKeep}
+	for _, op := range []string{"decide", "extract"} {
+		for _, fail := range []bool{false, true} {
+			for _, s := range tcSettings()[:2] { // nothing included, keys included
+				name := op + "/success/" + s.name
+				if fail {
+					name = op + "/model error/" + s.name
+				}
+				t.Run(name, func(t *testing.T) {
+					rec := &tcOpsRecorder{}
+					opts := s.options()
+					opts.Integrations = []telemetry.TelemetryIntegration{rec}
+					var err error
+					if op == "decide" {
+						_, err = ai.ExperimentalDecide(context.Background(), ai.DecideOptions{
+							Model: tcDecisionModel{fail: fail}, State: "hello", Telemetry: opts, RuntimeContext: rc,
+							Questions: map[string]provider.DecisionQuestion{"q": {Type: "boolean", Instructions: "Yes?", Criteria: map[string]interface{}{"true": nil, "false": nil}}},
+						})
+					} else {
+						model := &testutil.MockExtractionModel{DoExtractFunc: func(context.Context, provider.ExtractionCallOptions) (*provider.ExtractionResult, error) {
+							if fail {
+								return nil, errors.New("extract failed")
+							}
+							return &provider.ExtractionResult{Answers: map[string]provider.ExtractionAnswer{"name": {Type: "text", Value: "Ana"}}}, nil
+						}}
+						_, err = ai.ExperimentalExtract(context.Background(), ai.ExtractOptions{
+							Model: model, State: "hello", Telemetry: opts, RuntimeContext: rc,
+							Fields: map[string]provider.ExtractionField{"name": {Type: "text", Instructions: "Name"}},
+						})
+					}
+					if (err != nil) != fail {
+						t.Fatalf("%s: err = %v, want failure = %v", op, err, fail)
+					}
+					want := map[string]bool{"OnDecideStart": op == "decide", "OnExtractStart": op == "extract"}
+					if !fail {
+						want["OnDecideEnd"], want["OnExtractEnd"] = op == "decide", op == "extract"
+					}
+					got := map[string]bool{}
+					rec.mu.Lock()
+					defer rec.mu.Unlock()
+					keep := 0
+					for _, e := range rec.events {
+						got[e.hook] = true
+						if strings.Contains(e.json, tcRuntimeSecret) {
+							t.Errorf("%s (%s): %s carries the runtime secret:\n%s", op, s.name, e.hook, e.json)
+						}
+						if strings.Contains(e.json, tcRuntimeKeep) {
+							keep++
+							if !s.wantRuntimeKeep {
+								t.Errorf("%s (%s): %s carries a runtime value that is not included:\n%s", op, s.name, e.hook, e.json)
+							}
+						}
+					}
+					for h, w := range want {
+						if w && !got[h] {
+							t.Errorf("%s (%s): hook %s never fired (got %v): the row tests nothing", op, s.name, h, got)
+						}
+					}
+					if s.wantRuntimeKeep && keep == 0 {
+						t.Errorf("%s (%s): the included runtime value reached no event", op, s.name)
+					}
+				})
+			}
+		}
+	}
 }
