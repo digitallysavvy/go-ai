@@ -68,6 +68,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/prodia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
 	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
@@ -700,6 +701,10 @@ func optLiquid(b string) provider.Provider {
 	return liquid.New(liquid.Config{APIKey: optKeyName, BaseURL: b})
 }
 
+func optScaleDown(b string) provider.Provider {
+	return scaledown.New(scaledown.Config{APIKey: optKeyName, BaseURL: b})
+}
+
 func optBedrock(b string) provider.Provider {
 	return bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: b, Region: "us-east-1"})
 }
@@ -931,7 +936,9 @@ func optCases() []optCase {
 		{Type: (*openai.DecisionModelOptions)(nil), Key: "openai", Sink: optKind("decision", "gpt-5.4", optOpenAI)},
 		{Type: (*parallel.DecisionModelOptions)(nil), Key: "parallel", Sink: optKind("decision", "fast", optParallel)},
 		{Type: (*perplexity.DecisionModelOptions)(nil), Key: "perplexity", Sink: optKind("decision", "pplx-decider-v1.3", optPerplexity)},
-		{Type: (*liquid.DecisionModelOptions)(nil), Key: "liquid", Sink: optKind("decision", "lfm2-decision", optLiquid)},
+		{Type: (*liquid.DecisionModelOptions)(nil), Key: "liquid", Sink: optKind("decision", "d1.2", optLiquid)},
+		{Type: (*scaledown.ExtractionModelOptions)(nil), Key: "scaledown", Sink: optKind("extract", "extract-1", optScaleDown)},
+		{Type: (*prodia.ProdiaLanguageProviderOptions)(nil), Key: "prodia", Sink: optKind("language", "inference.nano-banana.img2img.v2", optProdia)},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
@@ -1089,6 +1096,22 @@ func optKind(kind, model string, np optNewProvider, mods ...func(call interface{
 					State:           []provider.DecisionStatePart{provider.DecisionTextPart("w8 state")},
 					Questions:       map[string]provider.DecisionQuestion{"q": {Type: "boolean", Instructions: "w8?"}},
 					QuestionOrder:   []string{"q"},
+					ProviderOptions: po,
+				})
+				return err
+			})
+		case "extract":
+			ep, ok := p.(provider.ExtractionModelProvider)
+			if !ok {
+				t.Fatalf("provider %T has no ExtractionModel", p)
+			}
+			m, err := ep.ExtractionModel(model)
+			fatal(err)
+			return rec.run(func() error {
+				_, err := m.DoExtract(ctx, provider.ExtractionCallOptions{
+					State:           []provider.DecisionStatePart{provider.DecisionTextPart("w8 state")},
+					Fields:          map[string]provider.ExtractionField{"f": {Type: "text"}},
+					FieldOrder:      []string{"f"},
 					ProviderOptions: po,
 				})
 				return err
