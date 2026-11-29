@@ -42,12 +42,9 @@ var r94integDirectDecodes = map[string]struct {
 	"anthropic/tools/web_search_20260209.go|ParseWebSearchResults":            {1, "public helper on the SDK-built tool result"},
 	"anthropic/tools/web_search_20260318.go|ParseWebSearch20260318Results":    {1, "public helper on the SDK-built tool result"},
 	"bfl/video_model.go|*VideoModel.DoGenerate":                               {1, "operation reference the SDK built"},
-	"deepgram/speech_model.go|extractSpeechModelOptions":                      {1, "caller option sampleRate (keys filtered inline with jsonexact.Filter; the guard counts the direct call)"},
-	"gateway/decision_fallback.go|*GatewayModelFallback.UnmarshalJSON":        {1, "caller option (model fallback; keys filtered inline with jsonexact.Filter, round 102)"},
 	"heygen/video_model.go|*VideoModel.DoGenerate":                            {1, "operation reference the SDK built"},
 	"minimax/video_model.go|*VideoModel.DoGenerate":                           {1, "operation reference the SDK built"},
 	"minimax/video_model.go|*VideoModel.getStatus":                            {1, "operation reference the SDK built"},
-	"mistral/conversation_inputs.go|convertToMistralConversationInputs":       {1, "prompt tool-call input"},
 	"topaz/video_model.go|*VideoModel.DoGenerate":                             {1, "operation reference the SDK built"},
 	"topaz/video_model.go|*VideoModel.DoStatus":                               {1, "operation reference the SDK built"},
 	"pkg/harness/sandbox/vercel/types.go|*createSandboxRequest.UnmarshalJSON": {1, "request body the SDK built (TemplateName presence; read back by the test sandbox server)"},
@@ -372,7 +369,11 @@ func TestR94integProviderResponsesDecodeCaseExact(t *testing.T) {
 					switch kind {
 					case callJSON:
 						if i, ok := paramOf(call.Args[argIdx]); ok {
-							local = append(local, r95integFlow{fn: fnObj.FullName(), param: i, lenient: true})
+							if r103integInlineFiltered(info, call) {
+								local = append(local, r95integFlow{fn: fnObj.FullName(), param: i, exact: true})
+							} else {
+								local = append(local, r95integFlow{fn: fnObj.FullName(), param: i, lenient: true})
+							}
 						}
 					case callExact:
 						if i, ok := paramOf(call.Args[argIdx]); ok {
@@ -451,7 +452,11 @@ func TestR94integProviderResponsesDecodeCaseExact(t *testing.T) {
 					var lenientTargets, exactTargets []ast.Expr
 					switch kind {
 					case callJSON:
-						lenientTargets = append(lenientTargets, call.Args[argIdx])
+						if r103integInlineFiltered(info, call) {
+							exactTargets = append(exactTargets, call.Args[argIdx])
+						} else {
+							lenientTargets = append(lenientTargets, call.Args[argIdx])
+						}
 					case callExact:
 						exactTargets = append(exactTargets, call.Args[argIdx])
 					case callFunc:
@@ -512,4 +517,29 @@ func TestR94integProviderResponsesDecodeCaseExact(t *testing.T) {
 	if len(problems) > 0 {
 		t.Fatalf("case-exact response decoding guard:\n%s", strings.Join(problems, "\n"))
 	}
+}
+
+// r103integInlineFiltered reports json.Unmarshal(jsonexact.Filter(data, T), T)
+// (the caller has already classified call as an encoding/json-style decode):
+// the bytes were filtered for the same target, so the decode is exact. A
+// Filter for a different target (Filter(data, &a) into &b) stays lenient.
+func r103integInlineFiltered(info *types.Info, call *ast.CallExpr) bool {
+	if len(call.Args) != 2 {
+		return false
+	}
+	inner, ok := ast.Unparen(call.Args[0]).(*ast.CallExpr)
+	if !ok || len(inner.Args) != 2 {
+		return false
+	}
+	var obj *types.Func
+	switch fun := ast.Unparen(inner.Fun).(type) {
+	case *ast.SelectorExpr:
+		obj, _ = info.Uses[fun.Sel].(*types.Func)
+	case *ast.Ident:
+		obj, _ = info.Uses[fun].(*types.Func)
+	}
+	if obj == nil || obj.Pkg() == nil || !strings.HasSuffix(obj.Pkg().Path(), "/internal/jsonexact") || obj.Name() != "Filter" {
+		return false
+	}
+	return types.ExprString(ast.Unparen(inner.Args[1])) == types.ExprString(ast.Unparen(call.Args[1]))
 }
