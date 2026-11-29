@@ -112,13 +112,13 @@ func pushDownProviderOptions(part types.ContentPart, base map[string]interface{}
 // their JSON form, as TS merges every plain object (typed-option ruling);
 // the prototype-polluting keys TS skips are skipped.
 func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string]interface{} {
-	return mergeProviderOptionsDeepWith(base, overrides, cycleguard.New())
+	return mergeProviderOptionsDeepWith(base, overrides, make([]mergeFrame, 0, 8))
 }
 
 // mergeProviderOptionsDeepWith is mergeProviderOptionsDeep with the override
 // objects on the current merge path: an override that contains itself is not
 // merged again, it replaces the base value as it is.
-func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
+func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path []mergeFrame) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -142,9 +142,8 @@ func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path *
 		if baseVal, ok := result[k]; ok {
 			if overrideMap, ok1 := optionsObject(v); ok1 {
 				if baseMap, ok2 := optionsObject(baseVal); ok2 {
-					if ref, err := path.Enter(overrideMap); err == nil {
-						result[k] = mergeProviderOptionsDeepWith(baseMap, overrideMap, path)
-						path.Leave(ref)
+					if frame, _ := newMergeFrame(overrideMap); !onMergePath(path, frame) && len(path) < cycleguard.MaxDepth {
+						result[k] = mergeProviderOptionsDeepWith(baseMap, overrideMap, append(path, frame))
 						continue
 					}
 				}
@@ -189,4 +188,34 @@ func optionsObject(v interface{}) (map[string]interface{}, bool) {
 // returns the result without mutating either input.
 func MergeProviderOptions(base, overrides map[string]interface{}) map[string]interface{} {
 	return mergeProviderOptionsDeep(base, overrides)
+}
+
+// mergeFrame identifies an override object on the current merge path (its
+// address and length, as cycleguard.Ref does for a map). The path is a short
+// slice scanned linearly: a merge runs on every request over many small
+// objects, where a hash set costs more than the scan.
+type mergeFrame struct {
+	ptr uintptr
+	n   int
+}
+
+// newMergeFrame returns the frame of m; an empty map has none (it cannot
+// contain itself) and the zero frame is never on the path.
+func newMergeFrame(m map[string]interface{}) (mergeFrame, bool) {
+	if len(m) == 0 {
+		return mergeFrame{}, false
+	}
+	return mergeFrame{ptr: reflect.ValueOf(m).Pointer(), n: len(m)}, true
+}
+
+func onMergePath(path []mergeFrame, f mergeFrame) bool {
+	if f.n == 0 {
+		return false
+	}
+	for _, p := range path {
+		if p == f {
+			return true
+		}
+	}
+	return false
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"regexp"
 	"slices"
 	"sort"
@@ -345,6 +346,9 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 	settings := h.settings
 	if opts.BuiltinToolFiltering != nil {
 		return nil, unsupported(settings.HarnessID, "ACP built-in tool filtering is not available in this initial ACP v1 implementation.")
+	}
+	if err := rejectCyclicSettings(settings); err != nil {
+		return nil, err
 	}
 	permissionMode := opts.PermissionMode
 	if permissionMode == "" {
@@ -922,6 +926,32 @@ func validateWriteProtectedPath(entry string) error {
 	}
 	if invalid {
 		return fmt.Errorf("ACP writeProtectedPaths entries must be relative paths inside the working directory without \".\" or \"..\" segments; received %s.", jsonString(entry)) //nolint:staticcheck // matches TS SDK's exact error text
+	}
+	return nil
+}
+
+// rejectCyclicSettings returns an error for a setting that contains itself.
+// The identity digests and the turn-start fingerprint canonically encode
+// these values, and that encoding panics on a cycle; a start fails with an
+// error instead, before any of them is computed.
+func rejectCyclicSettings(settings Settings) error {
+	for _, c := range []struct {
+		name  string
+		value any
+	}{
+		{"providerAuthentication", settings.ProviderAuthentication},
+		{"clientCapabilities", settings.ClientCapabilities},
+		{"mcpServers", settings.MCPServers},
+		{"sessionMeta", settings.SessionMeta},
+		{"authentication", settings.Authentication},
+		{"permissionModeMapping", settings.PermissionModeMapping},
+		{"modelMapping", settings.ModelMapping},
+		{"instructionMapping", settings.InstructionMapping},
+		{"outputSchemaMapping", settings.OutputSchemaMapping},
+	} {
+		if cycleguard.HasCycle(c.value) {
+			return fmt.Errorf("ACP %s: %w", c.name, cycleguard.ErrCycle)
+		}
 	}
 	return nil
 }
