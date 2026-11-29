@@ -1,6 +1,10 @@
 package revai
 
-import "github.com/digitallysavvy/go-ai/pkg/providerutils"
+import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
 
 // revaiOptionsSchema is revaiTranscriptionModelOptionsSchema
 // (revai-transcription-model-options.ts).
@@ -57,8 +61,26 @@ var revaiOptionsSchema = func() providerutils.OptionSchema {
 	}
 }()
 
-// validateOptions is TS parseProviderOptions with the revai schema; typed
-// option structs are valid by construction.
+// validateOptions is TS parseProviderOptions with the revai schema. A typed
+// TranscriptionModelOptions is read through its JSON form, so it is checked
+// like the equivalent map; a nil option value of any kind is absent.
 func validateOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("revai", providerOptions, revaiOptionsSchema)
+	if revaiOptionIsNil(providerOptions["revai"]) {
+		return nil
+	}
+	_, err := providerutils.ParseProviderOptions("revai", providerOptions, revaiOptionsSchema)
+	return err
+}
+
+// revaiOptionIsNil reports whether a provider option value is nil, typed or
+// not (typed nil pointer, nil map, nil slice): TS undefined.
+func revaiOptionIsNil(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }

@@ -99,7 +99,7 @@ func extractOptions(providerOptions map[string]interface{}) map[string]interface
 		return nil
 	}
 	raw, ok := providerOptions["revai"]
-	if !ok || raw == nil {
+	if !ok || revaiOptionIsNil(raw) {
 		return nil
 	}
 
