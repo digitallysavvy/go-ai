@@ -161,7 +161,7 @@ func parseVideoOptions(providerOptions map[string]interface{}) (*parsedVideoOpti
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(encoded, &opts); err != nil {
+	if err := unmarshalExactKeys(encoded, &opts); err != nil {
 		return nil, err
 	}
 	present := map[string]bool{}
