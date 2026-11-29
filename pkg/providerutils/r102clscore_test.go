@@ -190,3 +190,19 @@ func TestR102clscoreReasoningEffortTypedNil(t *testing.T) {
 		t.Fatalf("resolved = %v", resolved)
 	}
 }
+
+func TestR102clscoreResolveTypedNilNoWarning(t *testing.T) {
+	var nilPtr *r102clscoreOpts
+	opts := map[string]interface{}{"openai-compatible": nilPtr, "my-prov": []string(nil), "myProv": map[string]string(nil)}
+	resolved, warnings := ResolveOpenAICompatibleProviderOptions("my-prov", opts)
+	if len(resolved) != 0 || len(warnings) != 0 {
+		t.Fatalf("resolved %v, warnings %v", resolved, warnings)
+	}
+	if got := ResolveOpenAICompatibleMetadataKey("my-prov", opts); got != "my-prov" {
+		t.Fatalf("metadata key = %q", got)
+	}
+	_, warnings = ResolveOpenAICompatibleProviderOptions("my-prov", map[string]interface{}{"my-prov": map[string]interface{}{"a": 1}})
+	if len(warnings) != 1 {
+		t.Fatalf("present key lost its warning: %v", warnings)
+	}
+}
