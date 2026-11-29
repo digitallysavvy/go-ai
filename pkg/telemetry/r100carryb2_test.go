@@ -284,8 +284,8 @@ func TestR100carryb2ExtractionProviderMetadataNotRecorded(t *testing.T) {
 	})
 	for _, s := range findSpans(rec, "extract m") {
 		for _, kv := range s.Attributes() {
-			if strings.Contains(kv.Value.Emit(), "secret") {
-				t.Errorf("%s leaks provider metadata: %s", kv.Key, kv.Value.Emit())
+			if strings.Contains(kv.Value.String(), "secret") {
+				t.Errorf("%s leaks provider metadata: %s", kv.Key, kv.Value.String())
 			}
 		}
 	}
