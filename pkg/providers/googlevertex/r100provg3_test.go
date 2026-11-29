@@ -14,3 +14,15 @@ func TestR100provg3CatalogIDConstants(t *testing.T) {
 		}
 	}
 }
+
+func TestR100provg3TranscriptionNilOptionValuesRejected(t *testing.T) {
+	for _, key := range []string{"languageCodes", "customVocabulary", "wordTimestamp", "diarization", "mode"} {
+		_, err := parseVertexGeminiTranscriptionOptionsChecked(map[string]interface{}{"vertex": map[string]interface{}{key: nil}})
+		if err == nil {
+			t.Errorf("%s: nil accepted", key)
+		}
+	}
+	if _, err := parseVertexGeminiTranscriptionOptionsChecked(map[string]interface{}{"vertex": map[string]interface{}{}}); err != nil {
+		t.Error(err)
+	}
+}

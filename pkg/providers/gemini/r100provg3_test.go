@@ -97,3 +97,22 @@ func TestR100provg3EmptyFinishReasonIsPresent(t *testing.T) {
 		t.Errorf("stream finish = %+v", finish)
 	}
 }
+
+// zod `.optional()` rejects null: a key present with a nil value fails, an
+// absent key stays unset.
+func TestR100provg3NilOptionValuesRejected(t *testing.T) {
+	for name, opts := range map[string]map[string]interface{}{
+		"top level":      {"cachedContent": nil},
+		"thinkingConfig": {"thinkingConfig": map[string]interface{}{"thinkingBudget": nil}},
+		"imageConfig":    {"imageConfig": map[string]interface{}{"aspectRatio": nil}},
+		"imageOutput":    {"imageConfig": map[string]interface{}{"imageOutputOptions": map[string]interface{}{"mimeType": nil}}},
+		"latLng":         {"retrievalConfig": map[string]interface{}{"latLng": map[string]interface{}{"latitude": nil, "longitude": 1.0}}},
+	} {
+		if err := checkLanguageModelOptions(opts); err == nil {
+			t.Errorf("%s: nil value accepted", name)
+		}
+	}
+	if err := checkLanguageModelOptions(map[string]interface{}{"thinkingConfig": map[string]interface{}{}}); err != nil {
+		t.Errorf("absent keys: %v", err)
+	}
+}
