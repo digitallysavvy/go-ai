@@ -91,8 +91,6 @@ func TestR100carryaZeroCapacityConcurrentRunsDoNotShare(t *testing.T) {
 	}
 }
 
-func r100carryaInt(i int) string { return fmt.Sprint(i) }
-
 // ---- TS opa-policy.test.ts: tool call IDs that repeat (0b8cbfadb8) ----
 
 // 'counts earlier tool calls when a response repeats a completed response'.
