@@ -739,7 +739,8 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 		}
 		name := jsonFieldName(field)
 		if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) ||
-			isSensitiveValueName(name, value.Field(i), headerLike) || isSensitiveValueName(field.Name, value.Field(i), headerLike) {
+			isSensitiveValueName(name, value.Field(i), headerLike) ||
+			(!authTagDecides(field.Name, name) && isSensitiveValueName(field.Name, value.Field(i), headerLike)) {
 			continue
 		}
 		if holdsConfigBehavior(value.Field(i)) {
@@ -784,6 +785,14 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 	}
 	dropCredentialPairValues(out)
 	return clean
+}
+
+// authTagDecides reports whether the json name of a field settles the auth
+// rules: both the Go name and the json name start with "auth" and differ (Go
+// Auth, json "authMode"), so the json name, which is what a map key of the same
+// spelling is judged by, already said whether it is a credential.
+func authTagDecides(goName, jsonName string) bool {
+	return goName != jsonName && strings.HasPrefix(compactConfigName(goName), "auth") && strings.HasPrefix(compactConfigName(jsonName), "auth")
 }
 
 // holdsConfigBehavior reports whether a field holds a non-nil function or
@@ -1092,7 +1101,7 @@ func isSensitiveGenericName(c string) bool {
 		}
 	}
 	if strings.HasSuffix(c, "key") {
-		for _, qualifier := range []string{"subscription", "license", "licence", "encryption", "signing", "master", "shared", "client", "account", "service", "appkey"} {
+		for _, qualifier := range []string{"subscription", "license", "licence", "encryption", "signing", "master", "shared", "client", "account", "service", "appkey", "function", "host", "admin"} {
 			if strings.Contains(c, qualifier) {
 				return true
 			}
@@ -1189,10 +1198,16 @@ var (
 	plainWordPattern       = regexp.MustCompile(`^(?:[A-Za-z][a-z]*|[A-Z]+)$`)
 )
 
+// maxPlainWordLength is the longest run of letters that is still a word
+// ("subscription", "international"); a longer one ("Bearer " followed by 32
+// lower-case letters) is a token.
+const maxPlainWordLength = 19
+
 // plausibleCredentialToken reports whether s looks like a token: one word of
 // at least six token characters that is not a plain word ("plan", "optional").
 func plausibleCredentialToken(s string) bool {
-	return len(s) >= 6 && credentialTokenCharset.MatchString(s) && !plainWordPattern.MatchString(s)
+	return len(s) >= 6 && credentialTokenCharset.MatchString(s) &&
+		(len(s) > maxPlainWordLength || !plainWordPattern.MatchString(s))
 }
 
 // credentialValuePatterns match secrets that are recognizable by their shape:
@@ -1260,9 +1275,10 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 }
 
 // schemeLessUserInfoPattern matches "user:password@host" without a scheme (a
-// proxy or database address); an address without a colon in the user part
-// (an e-mail address) does not match.
-var schemeLessUserInfoPattern = regexp.MustCompile(`^[^\s:/@]+:([^\s/@]+)@[^\s@]+$`)
+// proxy or database address) or "//user:password@host" (a scheme-relative
+// URL); an address without a colon in the user part (an e-mail address) does
+// not match.
+var schemeLessUserInfoPattern = regexp.MustCompile(`^(?://)?[^\s:/@]+:([^\s/@]+)@[^\s@]+$`)
 
 // isSchemeLessUserInfo reports whether text is user:password@host with a
 // password of at least three characters; "10:30@home" and "a:b@c" are labels.
@@ -1282,9 +1298,12 @@ var neutralAssignmentValues = map[string]bool{"none": true, "null": true, "nil":
 
 // isCredentialAssignmentValue reports whether the value of a credential-named
 // header line or assignment holds a credential: one token, a quoted string, or
-// an Authorization scheme with its token. Prose ("at least 8 characters") and
-// a neutral word ("none") do not.
-func isCredentialAssignmentValue(v string) bool {
+// an Authorization scheme with its token ("Bearer abc", "Token abc", "Key
+// abc"). Prose ("at least 8 characters") and a neutral word ("none") do not.
+// headerName is set when the name is a real credential header (Authorization,
+// X-Api-Key, Cookie): there a value of one or two words is a credential
+// whatever the scheme or the token length.
+func isCredentialAssignmentValue(v string, headerName bool) bool {
 	v = strings.TrimSpace(v)
 	if neutralAssignmentValues[strings.ToLower(strings.Trim(v, `"'.,`))] {
 		return false
@@ -1295,7 +1314,16 @@ func isCredentialAssignmentValue(v string) bool {
 	if !strings.ContainsAny(v, " \t") {
 		return true
 	}
-	return isCredentialValue(v)
+	if isCredentialValue(v) {
+		return true
+	}
+	words := strings.Fields(v)
+	if len(words) == 2 {
+		// A scheme and its token whatever the scheme is (Deepgram "Token",
+		// fal "Key", "Bot", "OAuth").
+		return headerName || (!strings.Contains(words[1], "://") && plausibleCredentialToken(words[1]))
+	}
+	return false
 }
 
 // isCredentialLabel reports whether a header, variable or parameter name
@@ -1334,10 +1362,18 @@ func hasCredentialAssignment(text string, bareKey bool) bool {
 	if !strings.ContainsAny(text, ":=") {
 		return false
 	}
+	// A header line named like a real credential header holds its whole line as
+	// the value: Authorization: Digest realm="r", response="..." has its
+	// credential parts after a comma.
+	for _, line := range strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(line); m != nil && isSensitiveHeaderName(m[1]) && isCredentialAssignmentValue(m[2], true) {
+			return true
+		}
+	}
 	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
 		return r == '\n' || r == '\r' || r == ';' || r == '&' || r == ','
 	}) {
-		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) && isCredentialAssignmentValue(m[2]) {
+		if m := credentialAssignmentPattern.FindStringSubmatch(part); m != nil && isCredentialLabel(m[1], bareKey) && isCredentialAssignmentValue(m[2], isSensitiveHeaderName(m[1])) {
 			return true
 		}
 	}
@@ -1356,6 +1392,7 @@ func configKeyIsSafe(key string) bool {
 // environment or tag entries).
 func dropCredentialPairValues(out map[string]interface{}) {
 	credential, bare := false, false
+	credentialName := ""
 	for k, v := range out {
 		switch compactConfigName(k) {
 		case "name", "key", "header", "headername", "param", "paramname", "variable", "env", "envname", "field":
@@ -1366,7 +1403,7 @@ func dropCredentialPairValues(out map[string]interface{}) {
 			if compactConfigName(str) == "key" {
 				bare = true
 			} else if isCredentialLabel(str, false) {
-				credential = true
+				credential, credentialName = true, str
 			}
 		}
 	}
@@ -1376,7 +1413,7 @@ func dropCredentialPairValues(out map[string]interface{}) {
 	for k, v := range out {
 		switch compactConfigName(k) {
 		case "value", "val", "values", "headervalue", "paramvalue", "envvalue", "variablevalue":
-			if credential && pairValueIsCredential(v) || bare && pairValueLooksLikeToken(v) {
+			if credential && pairValueIsCredential(v, credentialName) || bare && pairValueLooksLikeToken(v) {
 				delete(out, k)
 			}
 		}
@@ -1385,9 +1422,9 @@ func dropCredentialPairValues(out map[string]interface{}) {
 
 // pairValueIsCredential: the value of a pair named like a credential. A string
 // follows the assignment rule; any other value is dropped.
-func pairValueIsCredential(v interface{}) bool {
+func pairValueIsCredential(v interface{}, name string) bool {
 	if str, ok := v.(string); ok {
-		return isCredentialAssignmentValue(str)
+		return isCredentialAssignmentValue(str, isSensitiveHeaderName(name))
 	}
 	return true
 }
@@ -1521,16 +1558,25 @@ func stripQueryCredentials(q string) (string, bool) {
 // value): a scheme followed by "://" and the characters up to the next space.
 var embeddedURLPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://\S*`)
 
+// schemePrefixPattern finds the start of a URL: a scheme and "://".
+var schemePrefixPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://`)
+
 // stripConfigURLs applies stripURLCredentials to a string that is one URL,
 // and to each URL embedded in any other string: "see https://example.com or
 // mail team@example.com" keeps its text, while "docs: https://user:pass@host"
 // still loses the user info (the whole string is dropped when an embedded URL
 // cannot be parsed but carries user info, or a word is scheme-less
-// user:password@host).
+// user:password@host). A URL inside another ("https://a/r?to=https://u:p@b")
+// or several URLs joined without a space ("https://a,https://u:p@b") are
+// checked one by one as well.
 func stripConfigURLs(text string) (string, bool) {
 	matches := embeddedURLPattern.FindAllStringIndex(text, -1)
 	if len(matches) == 0 || (len(matches) == 1 && matches[0][0] == 0 && matches[0][1] == len(text)) {
-		return stripURLCredentials(text)
+		cleaned, ok := stripURLCredentials(text)
+		if !ok {
+			return "", false
+		}
+		return stripNestedURLs(cleaned)
 	}
 	var b strings.Builder
 	last := 0
@@ -1556,6 +1602,44 @@ func stripConfigURLs(text string) (string, bool) {
 			}
 		}
 	}
+	return stripNestedURLs(b.String())
+}
+
+// stripNestedURLs checks every URL of a string that holds more than one scheme
+// and "://", each cut at the next scheme or at white space: the URL found by
+// stripConfigURLs reaches to the next space, so a second URL inside it (a
+// redirect parameter, a comma-joined list) was not looked at.
+func stripNestedURLs(text string) (string, bool) {
+	starts := schemePrefixPattern.FindAllStringIndex(text, -1)
+	if len(starts) < 2 {
+		return text, true
+	}
+	var b strings.Builder
+	last := 0
+	for i, m := range starts {
+		limit := len(text)
+		if i+1 < len(starts) {
+			limit = starts[i+1][0]
+		}
+		end := m[1]
+		if j := strings.IndexAny(text[end:limit], " \t\r\n\f"); j >= 0 {
+			end += j
+		} else {
+			end = limit
+		}
+		start := m[0]
+		for end > start && strings.ContainsRune(")]}>\"',;.!?", rune(text[end-1])) {
+			end--
+		}
+		cleaned, ok := stripURLCredentials(text[start:end])
+		if !ok {
+			return "", false
+		}
+		b.WriteString(text[last:start])
+		b.WriteString(cleaned)
+		last = end
+	}
+	b.WriteString(text[last:])
 	return b.String(), true
 }
 
