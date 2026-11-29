@@ -80,6 +80,34 @@ type MCPEventDefinition struct {
 	InputSchema interface{} `json:"inputSchema"`
 	// PayloadSchema is a JSON Schema (object or boolean) for event data.
 	PayloadSchema interface{} `json:"payloadSchema"`
+
+	// Extra holds the definition's other members (TS MCPEventDefinitionSchema
+	// is a loose object, so they pass through); json.Marshal writes them back.
+	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (a null description; see presentEmpty).
+	wirePresent string
+}
+
+type mcpEventDefinitionAlias MCPEventDefinition
+
+// UnmarshalJSON decodes the definition and keeps the members it does not
+// declare in Extra.
+func (d *MCPEventDefinition) UnmarshalJSON(data []byte) error {
+	var a mcpEventDefinitionAlias
+	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
+		return err
+	}
+	*d = MCPEventDefinition(a)
+	d.Extra = decodeLooseExtra(data, a)
+	d.wirePresent = presentEmpty(data, a)
+	return nil
+}
+
+// MarshalJSON writes the declared members, then Extra's other members.
+func (d MCPEventDefinition) MarshalJSON() ([]byte, error) {
+	return marshalLoose(mcpEventDefinitionAlias(d), d.Extra)
 }
 
 func (d MCPEventDefinition) validate() error {
@@ -110,12 +138,25 @@ func (d MCPEventDefinition) validate() error {
 type ListEventsResult struct {
 	Events     []MCPEventDefinition `json:"events"`
 	NextCursor *string              `json:"nextCursor,omitempty"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
+
+	// wirePresent records the members the wire object carried with a value
+	// omitempty drops (see presentEmpty).
+	wirePresent string
 }
 
-// UnmarshalJSON validates the event definitions.
+type listEventsResultAlias ListEventsResult
+
+// UnmarshalJSON validates the event definitions and keeps the members the
+// schema does not declare in Extra.
 func (r *ListEventsResult) UnmarshalJSON(data []byte) error {
-	type alias ListEventsResult
-	var a alias
+	var a listEventsResultAlias
 	if err := jsonexact.UnmarshalPlain(data, &a); err != nil {
 		return err
 	}
@@ -128,7 +169,14 @@ func (r *ListEventsResult) UnmarshalJSON(data []byte) error {
 		}
 	}
 	*r = ListEventsResult(a)
+	r.Extra = decodeLooseExtra(data, a)
+	r.wirePresent = presentEmpty(data, a)
 	return nil
+}
+
+// MarshalJSON writes the declared members, then Extra's other members.
+func (r ListEventsResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(listEventsResultAlias(r), r.Extra)
 }
 
 // SubscribeEventResult is the result of `events/subscribe`
@@ -141,6 +189,20 @@ type SubscribeEventResult struct {
 	// Cursor is nil when the server returned no cursor.
 	Cursor    *string `json:"cursor"`
 	Truncated bool    `json:"truncated"`
+	// Meta is the result's `_meta` (TS ResultSchema).
+	Meta map[string]interface{} `json:"_meta,omitempty"`
+	// ResultType is the result's `resultType` (TS ResultSchema).
+	ResultType string `json:"resultType,omitempty"`
+	// Extra holds keys the schema does not name (TS ResultSchema is a loose
+	// object).
+	Extra map[string]interface{} `json:"-"`
+}
+
+type subscribeEventResultAlias SubscribeEventResult
+
+// MarshalJSON writes the declared members, then Extra's other members.
+func (r SubscribeEventResult) MarshalJSON() ([]byte, error) {
+	return marshalLoose(subscribeEventResultAlias(r), r.Extra)
 }
 
 // UnmarshalJSON validates the result the way TS SubscribeEventResultSchema
@@ -173,6 +235,19 @@ func (r *SubscribeEventResult) UnmarshalJSON(data []byte) error {
 	if err := unmarshalNonNullJSON(raw["truncated"], &out.Truncated); err != nil {
 		return fmt.Errorf("invalid events/subscribe result: truncated must be a boolean")
 	}
+	// ResultSchema: _meta is an object and resultType a string (null fails
+	// z.optional); every other member passes through.
+	if m, ok := raw["_meta"]; ok {
+		if !isJSONObject(m) || jsonexact.UnmarshalPlain(m, &out.Meta) != nil {
+			return fmt.Errorf("invalid events/subscribe result: _meta must be an object")
+		}
+	}
+	if t, ok := raw["resultType"]; ok {
+		if !isJSONString(t) || jsonexact.UnmarshalPlain(t, &out.ResultType) != nil {
+			return fmt.Errorf("invalid events/subscribe result: resultType must be a string")
+		}
+	}
+	out.Extra = decodeLooseExtra(data, subscribeEventResultAlias{})
 	*r = out
 	return nil
 }
@@ -294,6 +369,22 @@ type MCPEventGap struct {
 	Cursor string `json:"cursor"`
 	// Truncated is always true for a gap.
 	Truncated bool `json:"truncated"`
+
+	// extraJSON holds the JSON of the members the schema does not name (TS
+	// MCPEventControlSchema is a loose object); read it with Extra(). A string
+	// keeps the type comparable.
+	extraJSON string
+}
+
+// Extra returns the members the gap message carried beyond type, cursor and
+// truncated (TS looseObject passthrough); json.Marshal writes them back.
+func (g MCPEventGap) Extra() map[string]interface{} { return decodeLooseExtraJSON(g.extraJSON) }
+
+type mcpEventGapAlias MCPEventGap
+
+// MarshalJSON writes the declared members, then the extra members.
+func (g MCPEventGap) MarshalJSON() ([]byte, error) {
+	return marshalLoose(mcpEventGapAlias(g), g.Extra())
 }
 
 // MCPEventTerminationError is the JSON-RPC style error in a termination.
@@ -301,6 +392,27 @@ type MCPEventTerminationError struct {
 	Code    int         `json:"code"`
 	Message string      `json:"message"`
 	Data    interface{} `json:"data,omitempty"`
+
+	// extraJSON holds the JSON of the members the schema does not name (TS
+	// z.looseObject); read it with Extra(). A string keeps the type
+	// comparable.
+	extraJSON string
+	// wirePresent records a data member the wire carried as null (TS
+	// `data: z.unknown().nullish()`; see presentEmpty).
+	wirePresent string
+}
+
+// Extra returns the members the error carried beyond code, message and data
+// (TS looseObject passthrough); json.Marshal writes them back.
+func (e MCPEventTerminationError) Extra() map[string]interface{} {
+	return decodeLooseExtraJSON(e.extraJSON)
+}
+
+type mcpEventTerminationErrorAlias MCPEventTerminationError
+
+// MarshalJSON writes the declared members, then the extra members.
+func (e MCPEventTerminationError) MarshalJSON() ([]byte, error) {
+	return marshalLoose(mcpEventTerminationErrorAlias(e), e.Extra())
 }
 
 // MCPEventTermination is a signed control message ending the subscription
@@ -308,6 +420,23 @@ type MCPEventTerminationError struct {
 type MCPEventTermination struct {
 	Type  string                   `json:"type"`
 	Error MCPEventTerminationError `json:"error"`
+
+	// extraJSON holds the JSON of the members the schema does not name (TS
+	// looseObject); read it with Extra(). A string keeps the type comparable.
+	extraJSON string
+}
+
+// Extra returns the members the termination message carried beyond type and
+// error (TS looseObject passthrough); json.Marshal writes them back.
+func (t MCPEventTermination) Extra() map[string]interface{} {
+	return decodeLooseExtraJSON(t.extraJSON)
+}
+
+type mcpEventTerminationAlias MCPEventTermination
+
+// MarshalJSON writes the declared members, then the extra members.
+func (t MCPEventTermination) MarshalJSON() ([]byte, error) {
+	return marshalLoose(mcpEventTerminationAlias(t), t.Extra())
 }
 
 // parseMCPEventControl validates a control message (an object with a `type`
@@ -324,7 +453,7 @@ func parseMCPEventControl(raw map[string]json.RawMessage) (*MCPEventGap, *MCPEve
 		if err := unmarshalNonNullJSON(raw["cursor"], &cursor); err != nil {
 			return nil, nil, fmt.Errorf("invalid MCP event control: gap cursor must be a string")
 		}
-		return &MCPEventGap{Type: "gap", Cursor: cursor, Truncated: true}, nil, nil
+		return &MCPEventGap{Type: "gap", Cursor: cursor, Truncated: true, extraJSON: looseExtraRawMap(raw, MCPEventGap{})}, nil, nil
 	case "terminated":
 		var errObj map[string]json.RawMessage
 		if err := json.Unmarshal(raw["error"], &errObj); err != nil || errObj == nil {
@@ -335,7 +464,7 @@ func parseMCPEventControl(raw map[string]json.RawMessage) (*MCPEventGap, *MCPEve
 		var code float64
 		rawCode := bytes.TrimSpace(errObj["code"])
 		if len(rawCode) == 0 || rawCode[0] == 'n' || json.Unmarshal(rawCode, &code) != nil ||
-			code != math.Trunc(code) || math.Abs(code) > 1<<53-1 {
+			code != math.Trunc(code) || math.Abs(code) > 1<<53-1 || float64(int(code)) != code {
 			return nil, nil, fmt.Errorf("invalid MCP event control: error code must be an integer")
 		}
 		codeInt := int64(code)
@@ -343,12 +472,14 @@ func parseMCPEventControl(raw map[string]json.RawMessage) (*MCPEventGap, *MCPEve
 		if err := unmarshalNonNullJSON(errObj["message"], &message); err != nil {
 			return nil, nil, fmt.Errorf("invalid MCP event control: error message must be a string")
 		}
-		term := &MCPEventTermination{Type: "terminated", Error: MCPEventTerminationError{Code: int(codeInt), Message: message}}
+		term := &MCPEventTermination{Type: "terminated", Error: MCPEventTerminationError{Code: int(codeInt), Message: message}, extraJSON: looseExtraRawMap(raw, MCPEventTermination{})}
 		if d, ok := errObj["data"]; ok {
 			if err := jsonexact.Unmarshal(d, &term.Error.Data); err != nil {
 				return nil, nil, err
 			}
 		}
+		term.Error.extraJSON = looseExtraRawMap(errObj, MCPEventTerminationError{})
+		term.Error.wirePresent = presentEmptyRaw(errObj, term.Error)
 		return nil, term, nil
 	default:
 		return nil, nil, fmt.Errorf("invalid MCP event control type %q", typ)

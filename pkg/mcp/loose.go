@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"reflect"
 	"sort"
 	"strings"
@@ -69,22 +70,72 @@ func decodeLooseExtra(data []byte, known interface{}) map[string]interface{} {
 	return extra
 }
 
-// marshalLoose encodes base (a struct value) and appends the extra keys that
-// base does not declare, in sorted order.
+// marshalLoose encodes base (a struct value) and appends the members the
+// declared fields did not write: the Extra keys that base does not declare
+// (sorted), and the members the decoded wire object carried with a value an
+// omitempty field drops (see presentEmpty).
 func marshalLoose(base interface{}, extra map[string]interface{}) ([]byte, error) {
-	out, err := jsonstr.Marshal(base)
-	if err != nil || len(extra) == 0 {
+	return marshalLooseWith(base, extra, false)
+}
+
+// marshalLooseWith is marshalLoose; with keepNamed it also writes an Extra
+// member named like a declared field when the declared field wrote nothing (a
+// member decodeTolerant moved out of its typed field).
+func marshalLooseWith(base interface{}, extra map[string]interface{}, keepNamed bool) ([]byte, error) {
+	// The Extra field is `json:"-"`, but a non-finite number in it would
+	// still make jsonstr.Marshal's null rewrite miscount the numbers it
+	// replaced: encode the declared fields without it.
+	out, err := jsonstr.Marshal(withoutExtra(base))
+	if err != nil {
 		return out, err
 	}
-	names := jsonFieldNames(reflect.TypeOf(base))
-	keys := make([]string, 0, len(extra))
-	for k := range extra {
-		if !names[k] {
-			keys = append(keys, k)
+	rv := reflect.ValueOf(base)
+	present := wirePresentTokens(rv)
+	if len(extra) == 0 && len(present) == 0 {
+		return out, nil
+	}
+	names := jsonFieldNames(rv.Type())
+	var written map[string]json.RawMessage
+	if keepNamed || len(present) > 0 {
+		if json.Unmarshal(out, &written) != nil {
+			written = nil
 		}
 	}
-	if len(keys) == 0 {
+	more := map[string][]byte{}
+	for k, v := range extra {
+		if names[k] {
+			if _, ok := written[k]; !keepNamed || written == nil || ok {
+				continue
+			}
+		}
+		vb, err := jsonstr.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		more[k] = vb
+	}
+	for _, tok := range present {
+		if _, ok := written[tok.name]; ok || written == nil {
+			continue
+		}
+		if _, ok := more[tok.name]; ok {
+			continue
+		}
+		vb := []byte("null")
+		if !tok.null {
+			f := rv.FieldByIndex(tok.index)
+			if vb, err = jsonstr.Marshal(f.Interface()); err != nil {
+				return nil, err
+			}
+		}
+		more[tok.name] = vb
+	}
+	if len(more) == 0 {
 		return out, nil
+	}
+	keys := make([]string, 0, len(more))
+	for k := range more {
+		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	var buf bytes.Buffer
@@ -92,21 +143,159 @@ func marshalLoose(base interface{}, extra map[string]interface{}) ([]byte, error
 	buf.Write(body)
 	needComma := len(bytes.TrimSpace(body)) > 1
 	for _, k := range keys {
-		kb, _ := jsonstr.Marshal(k)
-		vb, err := jsonstr.Marshal(extra[k])
-		if err != nil {
-			return nil, err
-		}
+		kb, _ := jsonstr.Marshal(k) //nolint:errcheck // strings always encode
 		if needComma {
 			buf.WriteByte(',')
 		}
 		needComma = true
 		buf.Write(kb)
 		buf.WriteByte(':')
-		buf.Write(vb)
+		buf.Write(more[k])
 	}
 	buf.WriteByte('}')
 	return buf.Bytes(), nil
+}
+
+// withoutExtra returns base with its Extra map (a struct field tagged
+// `json:"-"`) cleared, or base itself when it has none.
+func withoutExtra(base interface{}) interface{} {
+	rv := reflect.ValueOf(base)
+	if rv.Kind() != reflect.Struct {
+		return base
+	}
+	f, ok := rv.Type().FieldByName("Extra")
+	if !ok || f.Type.Kind() != reflect.Map || f.Tag.Get("json") != "-" {
+		return base
+	}
+	cp := reflect.New(rv.Type()).Elem()
+	cp.Set(rv)
+	cp.FieldByIndex(f.Index).Set(reflect.Zero(f.Type))
+	return cp.Interface()
+}
+
+// wirePresentField is the hidden string field of a loose type that records,
+// as written by presentEmpty, the members its wire object carried with a value
+// the omitempty field drops.
+const wirePresentField = "wirePresent"
+
+type wirePresentToken struct {
+	name  string
+	null  bool
+	index []int
+}
+
+// presentEmpty returns what a loose type records in its wirePresent field:
+// the wire names of the omitempty fields of the struct type of decoded whose
+// member the JSON object data carried with a value that omitempty drops (an
+// empty string, array or object, false, 0), or with null. TS keeps those
+// members (`title: ""`, `_meta: {}`, `required: false`, `description: null`);
+// without this, encoding the decoded value would drop them. A null member of a
+// field that cannot hold null is recorded as "name=null". The names are
+// sorted and joined with ",".
+func presentEmpty(data []byte, decoded interface{}) string {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return ""
+	}
+	return presentEmptyRaw(raw, decoded)
+}
+
+func presentEmptyRaw(raw map[string]json.RawMessage, decoded interface{}) string {
+	v := reflect.ValueOf(decoded)
+	for v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct || len(raw) == 0 {
+		return ""
+	}
+	t := v.Type()
+	var tokens []string
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" || name == "-" || !strings.Contains(","+opts+",", ",omitempty,") {
+			continue
+		}
+		rawVal, ok := raw[name]
+		if !ok {
+			continue
+		}
+		fv := v.Field(i)
+		isNull := bytes.Equal(bytes.TrimSpace(rawVal), []byte("null"))
+		switch {
+		case isNull && !canBeNil(fv.Kind()):
+			tokens = append(tokens, name+"=null")
+		case isEmptyJSONValue(fv):
+			tokens = append(tokens, name)
+		}
+	}
+	sort.Strings(tokens)
+	return strings.Join(tokens, ",")
+}
+
+func canBeNil(k reflect.Kind) bool {
+	switch k {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice:
+		return true
+	}
+	return false
+}
+
+// isEmptyJSONValue is encoding/json's isEmptyValue: what omitempty drops.
+func isEmptyJSONValue(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
+		return v.Len() == 0
+	case reflect.Bool:
+		return !v.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int() == 0
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return v.Uint() == 0
+	case reflect.Float32, reflect.Float64:
+		return v.Float() == 0
+	case reflect.Interface, reflect.Pointer:
+		return v.IsNil()
+	}
+	return false
+}
+
+// wirePresentTokens reads the wirePresent field of the struct value rv, with
+// the field index of each recorded name.
+func wirePresentTokens(rv reflect.Value) []wirePresentToken {
+	if rv.Kind() != reflect.Struct {
+		return nil
+	}
+	pf, ok := rv.Type().FieldByName(wirePresentField)
+	if !ok || pf.Type.Kind() != reflect.String {
+		return nil
+	}
+	recorded := rv.FieldByIndex(pf.Index).String()
+	if recorded == "" {
+		return nil
+	}
+	byName := map[string][]int{}
+	t := rv.Type()
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
+			byName[name] = f.Index
+		}
+	}
+	var out []wirePresentToken
+	for _, tok := range strings.Split(recorded, ",") {
+		name, isNull := strings.CutSuffix(tok, "=null")
+		if idx, ok := byName[name]; ok {
+			out = append(out, wirePresentToken{name: name, null: isNull, index: idx})
+		}
+	}
+	return out
 }
 
 // looseExtraRaw is the JSON object of the members decodeLooseExtra returns,
@@ -119,6 +308,11 @@ func looseExtraRaw(data []byte, known interface{}) string {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return ""
 	}
+	return looseExtraRawMap(raw, known)
+}
+
+// looseExtraRawMap is looseExtraRaw for an object already split into members.
+func looseExtraRawMap(raw map[string]json.RawMessage, known interface{}) string {
 	names := jsonFieldNames(reflect.TypeOf(known))
 	keys := make([]string, 0, len(raw))
 	for k := range raw {
@@ -154,4 +348,38 @@ func decodeLooseExtraJSON(s string) map[string]interface{} {
 	// Member by member, as decodeLooseExtra: one value that does not decode
 	// does not hide the others.
 	return decodeLooseExtra([]byte(s), struct{}{})
+}
+
+// marshalKeepingInfinity is jsonstr.Marshal for a decoded generic value (maps,
+// slices and scalars from an interface{} decode) that writes +-Inf, which a
+// number beyond the double range decodes to (JSON.parse reads Infinity), as the
+// literal 1e999 / -1e999 instead of null, so that decoding the text again (as
+// Extra() does) gives the Infinity back.
+func marshalKeepingInfinity(v interface{}) ([]byte, error) {
+	return jsonstr.Marshal(infinityAsNumber(v))
+}
+
+func infinityAsNumber(v interface{}) interface{} {
+	switch x := v.(type) {
+	case float64:
+		switch {
+		case math.IsInf(x, 1):
+			return json.Number("1e999")
+		case math.IsInf(x, -1):
+			return json.Number("-1e999")
+		}
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(x))
+		for k, e := range x {
+			out[k] = infinityAsNumber(e)
+		}
+		return out
+	case []interface{}:
+		out := make([]interface{}, len(x))
+		for i, e := range x {
+			out[i] = infinityAsNumber(e)
+		}
+		return out
+	}
+	return v
 }
