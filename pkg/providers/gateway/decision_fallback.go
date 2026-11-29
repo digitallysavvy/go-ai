@@ -129,6 +129,16 @@ func (f *GatewayModelFallback) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(jsonexact.Filter(data, &wire), &wire); err != nil {
 		return fmt.Errorf("gateway: GatewayModelFallback must be a model-ID string or a {model, when} object: %w", err)
 	}
+	// TS conditionalModelFallbackSchema is a strict { model, when } object:
+	// any other key (a wrong-case "Model" included) is an error, not dropped.
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(data, &members); err == nil {
+		for k := range members {
+			if k != "model" && k != "when" {
+				return fmt.Errorf("gateway: unrecognized key %q in GatewayModelFallback", k)
+			}
+		}
+	}
 	if wire.Model == "" {
 		return errors.New("gateway: GatewayModelFallback.model is required")
 	}
@@ -161,6 +171,9 @@ func unmarshalDecisionFallbackCondition(data []byte) (DecisionFallbackCondition,
 func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbackCondition, error) {
 	switch {
 	case m["confidenceBelow"] != nil:
+		if err := onlyConditionKeys(m, "question", "confidenceBelow"); err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		question, _ := m["question"].(string)
 		v, ok := toFloat64(m["confidenceBelow"])
 		if !ok {
@@ -169,6 +182,9 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		return DecisionFallbackCondition{Question: question, ConfidenceBelow: &v}, nil
 
 	case m["probabilityBetween"] != nil:
+		if err := onlyConditionKeys(m, "question", "probabilityBetween"); err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		question, _ := m["question"].(string)
 		arr, ok := toInterfaceSlice(m["probabilityBetween"])
 		if !ok || len(arr) != 2 {
@@ -183,6 +199,9 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		return DecisionFallbackCondition{Question: question, ProbabilityBetween: &pb}, nil
 
 	case m["any"] != nil:
+		if err := onlyConditionKeys(m, "any"); err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		list, err := decisionFallbackConditionListFromValue(m["any"])
 		if err != nil {
 			return DecisionFallbackCondition{}, err
@@ -190,6 +209,9 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		return DecisionFallbackCondition{Any: list}, nil
 
 	case m["all"] != nil:
+		if err := onlyConditionKeys(m, "all"); err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		list, err := decisionFallbackConditionListFromValue(m["all"])
 		if err != nil {
 			return DecisionFallbackCondition{}, err
@@ -197,9 +219,15 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 		return DecisionFallbackCondition{All: list}, nil
 
 	case m["atLeast"] != nil:
+		if err := onlyConditionKeys(m, "atLeast"); err != nil {
+			return DecisionFallbackCondition{}, err
+		}
 		atLeast, ok := m["atLeast"].(map[string]interface{})
 		if !ok {
 			return DecisionFallbackCondition{}, errors.New("gateway: atLeast must be an object")
+		}
+		if err := onlyConditionKeys(atLeast, "count", "conditions"); err != nil {
+			return DecisionFallbackCondition{}, err
 		}
 		countF, ok := toFloat64(atLeast["count"])
 		if !ok {
@@ -214,6 +242,25 @@ func decisionFallbackConditionFromMap(m map[string]interface{}) (DecisionFallbac
 	default:
 		return DecisionFallbackCondition{}, errors.New("gateway: unrecognized decision fallback condition shape")
 	}
+}
+
+// onlyConditionKeys is the strict-object check of the TS condition schemas
+// (z.catchall(..., z.never())): a key outside allowed is an error, as is a
+// condition that mixes shapes.
+func onlyConditionKeys(m map[string]interface{}, allowed ...string) error {
+	for k := range m {
+		ok := false
+		for _, a := range allowed {
+			if k == a {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return fmt.Errorf("gateway: unrecognized key %q in decision fallback condition", k)
+		}
+	}
+	return nil
 }
 
 func decisionFallbackConditionListFromValue(v interface{}) ([]DecisionFallbackCondition, error) {

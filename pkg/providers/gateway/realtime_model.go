@@ -153,8 +153,8 @@ func (m *RealtimeModel) SerializeClientEvent(event provider.RealtimeClientEvent)
 		} else {
 			out["delegationId"] = nil
 		}
-		if len(event.ProviderOptions) > 0 {
-			out["providerOptions"] = event.ProviderOptions
+		if options := gatewayWireProviderOptions(event.ProviderOptions); len(options) > 0 {
+			out["providerOptions"] = options
 		}
 	default:
 		// TS returns the event itself (`return event`), so an event type
@@ -191,8 +191,8 @@ func (m *RealtimeModel) SerializeClientEvent(event provider.RealtimeClientEvent)
 		if event.DelegationID != nil {
 			out["delegationId"] = *event.DelegationID
 		}
-		if len(event.ProviderOptions) > 0 {
-			out["providerOptions"] = event.ProviderOptions
+		if options := gatewayWireProviderOptions(event.ProviderOptions); len(options) > 0 {
+			out["providerOptions"] = options
 		}
 	}
 	// TS returns the event itself, so an optional eventId rides along.

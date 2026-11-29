@@ -109,6 +109,14 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVertexVide
 	if err != nil {
 		return nil, nil, invalidVertexVideoOptions(err)
 	}
+	// z.array(z.object(...)): a null element is not an object.
+	if refs, isList := rawMap["referenceImages"].([]interface{}); isList {
+		for i, ref := range refs {
+			if ref == nil {
+				return nil, nil, invalidVertexVideoOptions(fmt.Errorf("referenceImages[%d]: expected object, received null", i))
+			}
+		}
+	}
 	var provOpts GoogleVertexVideoModelOptions
 	if err := json.Unmarshal(exactData, &provOpts); err != nil {
 		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to unmarshal googleVertex video provider options: %w", err))
@@ -586,6 +594,9 @@ func (m *VideoModel) getPollOptions(providerOpts map[string]interface{}) polling
 // the core 5000 / 600000 defaults), which TS ignores; Go keeps honoring them
 // (v0.5.2 contract, S6).
 func (m *VideoModel) VideoStartStatusPollDefaults(providerOptions map[string]interface{}) (intervalMs, timeoutMs int) {
+	// Typed-option ruling: Go-typed literals are read in their JSON form (the
+	// same as google's VideoStartStatusPollDefaults and getPollOptions).
+	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
 	raw := providerOptions["googleVertex"]
 	if isNilOption(raw) {
 		raw = providerOptions["vertex"]
