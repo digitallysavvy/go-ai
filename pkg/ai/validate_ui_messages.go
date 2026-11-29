@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"sort"
 	"strings"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -521,7 +522,11 @@ func uiMessagesStructureIssue(raw interface{}) *uiSchemaIssue {
 				return &uiSchemaIssue{path: fmt.Sprintf("%s.parts[%d].%s", path, j, key), message: msg}
 			}
 			if msg := uiPartIssue(rawPart); msg != "" {
-				return &uiSchemaIssue{path: fmt.Sprintf("%s.parts[%d]", path, j), message: msg}
+				partPath := fmt.Sprintf("%s.parts[%d]", path, j)
+				if fieldPath, fieldMsg, ok := splitUIPathIssue(msg); ok {
+					return &uiSchemaIssue{path: partPath + "." + fieldPath, message: fieldMsg}
+				}
+				return &uiSchemaIssue{path: partPath, message: msg}
 			}
 		}
 		if role != "assistant" && len(parts) == 0 {
@@ -660,6 +665,9 @@ func steeringPartsIssue(part map[string]interface{}) string {
 			return fmt.Sprintf("Invalid input: expected object for parts[%d]", i)
 		}
 		if issue := steeringNestedPartIssue(nested); issue != "" {
+			if _, _, ok := splitUIPathIssue(issue); ok {
+				return prefixUIPathIssue(fmt.Sprintf("parts[%d]", i), issue)
+			}
 			return fmt.Sprintf("parts[%d]: %s", i, issue)
 		}
 	}
@@ -769,6 +777,9 @@ func citationsIssue(part map[string]interface{}) string {
 			return `Invalid option: expected one of "url"|"document" for ` + prefix + "source.sourceType"
 		}
 		if msg != "" {
+			if _, _, ok := splitUIPathIssue(msg); ok {
+				return prefixUIPathIssue(fmt.Sprintf("citations[%d].source", i), msg)
+			}
 			return strings.Replace(msg, " for ", " for "+prefix+"source.", 1)
 		}
 		for _, key := range []string{"startIndex", "endIndex"} {
@@ -975,10 +986,58 @@ func optionalBool(obj map[string]interface{}, key string) string {
 	return ""
 }
 
+// uiPathSep delimits the field path of an issue that TS reports below the
+// part (the path of the zod issue after the part's own path). Issues without
+// it are reported on the part, with the field named in the text.
+const uiPathSep = "\x00"
+
+func uiPathIssue(path, msg string) string { return uiPathSep + path + uiPathSep + msg }
+
+// splitUIPathIssue returns the field path and text of an issue made by
+// uiPathIssue.
+func splitUIPathIssue(issue string) (path, msg string, ok bool) {
+	rest, found := strings.CutPrefix(issue, uiPathSep)
+	if !found {
+		return "", "", false
+	}
+	path, msg, ok = strings.Cut(rest, uiPathSep)
+	return path, msg, ok
+}
+
+// prefixUIPathIssue puts prefix in front of the field path of a path issue.
+func prefixUIPathIssue(prefix, issue string) string {
+	path, msg, ok := splitUIPathIssue(issue)
+	if !ok {
+		return issue
+	}
+	return uiPathIssue(prefix+"."+path, msg)
+}
+
+// uiReceivedType is zod's "received" word for a decoded JSON value.
+func uiReceivedType(v interface{}) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case []interface{}:
+		return "array"
+	case string:
+		return "string"
+	case bool:
+		return "boolean"
+	case float64:
+		return "number"
+	}
+	return "unknown"
+}
+
+func uiExpectedRecordIssue(path string, v interface{}) string {
+	return uiPathIssue(path, "Invalid input: expected record, received "+uiReceivedType(v))
+}
+
 func optionalJSONRecord(obj map[string]interface{}, key string) string {
 	if v, exists := obj[key]; exists {
 		if _, ok := v.(map[string]interface{}); !ok {
-			return fmt.Sprintf("Invalid input: expected record for %s", key)
+			return uiExpectedRecordIssue(key, v)
 		}
 	}
 	return ""
@@ -992,11 +1051,18 @@ func optionalProviderMetadata(obj map[string]interface{}, key string) string {
 	}
 	m, ok := v.(map[string]interface{})
 	if !ok {
-		return fmt.Sprintf("Invalid input: expected record for %s", key)
+		return uiExpectedRecordIssue(key, v)
 	}
-	for provider, value := range m {
-		if _, ok := value.(map[string]interface{}); !ok {
-			return fmt.Sprintf("Invalid input: expected record for %s.%s", key, provider)
+	// Go map order is random; zod reports the first key in input order, which
+	// is unavailable here, so report the smallest key for a stable result.
+	providers := make([]string, 0, len(m))
+	for provider := range m {
+		providers = append(providers, provider)
+	}
+	sort.Strings(providers)
+	for _, provider := range providers {
+		if _, ok := m[provider].(map[string]interface{}); !ok {
+			return uiExpectedRecordIssue(key+"."+provider, m[provider])
 		}
 	}
 	return ""
