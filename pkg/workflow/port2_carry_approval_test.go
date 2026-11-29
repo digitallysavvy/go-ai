@@ -984,8 +984,8 @@ func TestPort2carryApprovalHistoryAcrossSteps(t *testing.T) {
 				}
 			}
 		}
-		if len(results) != 1 || results[0].ToolName != "attest" || results[0].Output == nil || results[0].Output.Value != "attested" && results[0].Output.Value != "executed" {
-			t.Fatalf("approval messages tool results = %+v, want the attest result", results)
+		if len(results) != 1 || results[0].ToolName != "attest" || results[0].Output == nil || results[0].Output.Type != types.ToolResultOutputText || results[0].Output.Value != "executed" {
+			t.Fatalf("approval messages tool results = %+v, want the attest result (the fixture tool returns executed where TS returns attested)", results)
 		}
 		second := run.model.reqs[1].Prompt
 		hasSystem := second.System != ""
