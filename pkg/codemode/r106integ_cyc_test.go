@@ -1,7 +1,6 @@
 package codemode
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -40,17 +39,7 @@ func r106integWithin(t *testing.T, name string, f func()) {
 	}
 }
 
-// r106integNamesCycle fails unless err reports the reference cycle (not the
-// depth cap, which is what a walk without the active path would hit).
-func r106integNamesCycle(t *testing.T, name string, err error) {
-	t.Helper()
-	if err == nil || !strings.Contains(err.Error(), "reference cycle") || strings.Contains(err.Error(), "10000 levels") {
-		t.Errorf("%s: err = %v, want the reference cycle named", name, err)
-	}
-}
-
 func TestR106integCycleTrackingPinned(t *testing.T) {
-	_ = strings.Contains
 	r106integWithin(t, "jsOrderedExample", func() { jsOrderedExample(r106integSelfTwice()) })
 	r106integWithin(t, "jsOrderedExampleSlice", func() { jsOrderedExample(r106integSliceTwice()) })
 	r106integWithin(t, "renderToolExampleCall", func() {

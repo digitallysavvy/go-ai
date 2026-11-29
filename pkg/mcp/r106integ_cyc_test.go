@@ -17,13 +17,6 @@ func r106integSelfTwice() map[string]interface{} {
 	return m
 }
 
-// r106integSliceTwice is the same for a slice: it holds itself twice.
-func r106integSliceTwice() []interface{} {
-	s := make([]interface{}, 2)
-	s[0], s[1] = s, s
-	return s
-}
-
 func r106integWithin(t *testing.T, name string, f func()) {
 	t.Helper()
 	done := make(chan struct{})

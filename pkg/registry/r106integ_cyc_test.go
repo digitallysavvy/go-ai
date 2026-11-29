@@ -1,7 +1,6 @@
 package registry
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -15,13 +14,6 @@ func r106integSelfTwice() map[string]interface{} {
 	m["a"] = m
 	m["b"] = m
 	return m
-}
-
-// r106integSliceTwice is the same for a slice: it holds itself twice.
-func r106integSliceTwice() []interface{} {
-	s := make([]interface{}, 2)
-	s[0], s[1] = s, s
-	return s
 }
 
 func r106integWithin(t *testing.T, name string, f func()) {
@@ -38,16 +30,6 @@ func r106integWithin(t *testing.T, name string, f func()) {
 	}
 }
 
-// r106integNamesCycle fails unless err reports the reference cycle (not the
-// depth cap, which is what a walk without the active path would hit).
-func r106integNamesCycle(t *testing.T, name string, err error) {
-	t.Helper()
-	if err == nil || !strings.Contains(err.Error(), "reference cycle") || strings.Contains(err.Error(), "10000 levels") {
-		t.Errorf("%s: err = %v, want the reference cycle named", name, err)
-	}
-}
-
 func TestR106integCycleTrackingPinned(t *testing.T) {
-	_ = strings.Contains
 	r106integWithin(t, "cloneToolEntry", func() { _ = cloneToolEntry(ToolEntry{ProviderMetadata: r106integSelfTwice()}) })
 }
