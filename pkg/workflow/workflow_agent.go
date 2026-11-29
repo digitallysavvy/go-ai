@@ -3593,6 +3593,17 @@ func workflowRootEndEvent(callID string, settings *ai.TelemetrySettings, runtime
 		return e
 	}
 	final := steps[len(steps)-1]
+	// TS withFinalStepFields spreads the final step first: the event's model
+	// is that step's (a prepareStep model override included) and its content
+	// is the final step's content only, which the GenAI root span formats as
+	// gen_ai.output.messages (never nil, so no all-steps fallback applies).
+	if final.Model.Provider != "" || final.Model.ModelID != "" {
+		e.ModelProvider, e.ModelID = final.Model.Provider, final.Model.ModelID
+	}
+	e.Content = final.Content
+	if e.Content == nil {
+		e.Content = []types.ContentPart{}
+	}
 	e.Reasoning = telemetrypkg.JoinReasoning(final.Reasoning)
 	e.ReasoningParts = final.Reasoning
 	e.ProviderMetadata = final.ProviderMetadata
