@@ -38,6 +38,10 @@ func isHiddenToolError(err error) bool {
 // The caller's event is never modified; application callbacks and results
 // keep their full content.
 //
+// The runtime and tools context of each step in Steps / FinalStep keep only
+// the keys Options.IncludeRuntimeContext / IncludeToolsContext list (TS
+// restrictStepResult), whatever the recording flags.
+//
 // Known provider credentials are then redacted in the copy (TS
 // redactTelemetryCredentials, see redactCredentials), whatever the flags.
 //
@@ -67,6 +71,9 @@ func isHiddenToolError(err error) bool {
 // Fields that are nil stay nil. RuntimeContext, ToolsContext and Headers
 // have their own inclusion policy and are left alone.
 func FilterEvent[E any](event E, settings *Options) E {
+	// TS createRestrictedTelemetryDispatcher: the contexts of the steps an
+	// event carries hold only the included keys.
+	event = restrictEventStepContexts(event, settings)
 	hideInputs := !settings.ShouldRecordInputs()
 	hideOutputs := !settings.ShouldRecordOutputs()
 	if hideInputs || hideOutputs {

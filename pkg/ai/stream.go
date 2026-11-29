@@ -2166,7 +2166,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 			Settings: r.telemetrySettings,
 			CallID:   r.cbCallID,
 			Reason:   reason,
-			Steps:    append([]types.StepResult(nil), allSteps...),
+			Steps:    telemetry.RestrictStepContexts(allSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
 		})
 		abortChunk := provider.StreamChunk{Type: provider.ChunkTypeAbort}
 		if reason != nil {
@@ -5134,6 +5134,9 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 	finishEvent.SetAggregatesFromSteps(stepsForEvent, responseMessagesWithInitial(r.initialResponseMessages, stepsForEvent))
 	Notify(ctx, finishEvent, r.cbOnEndEvent)
 	endTelemetry.SetEndFromSteps(stepsForEvent, finishEvent.ResponseMessages, string(r.stoppedBy))
+	if r.cbSensitiveRuntimeCtx {
+		endTelemetry.HideStepRuntimeContext()
+	}
 	r.fireRootEnd(r.telemetryCtx, endTelemetry)
 }
 
@@ -5878,7 +5881,7 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 					Settings: r.telemetrySettings,
 					CallID:   r.cbCallID,
 					Reason:   abortReason(ctx, err),
-					Steps:    append([]types.StepResult(nil), r.cbSteps...),
+					Steps:    telemetry.RestrictStepContexts(r.cbSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
 				})
 			}
 			return "", err
@@ -6241,6 +6244,9 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 	finishEvent.SetAggregatesFromSteps(finishEvent.Steps, responseMessagesWithInitial(r.initialResponseMessages, finishEvent.Steps))
 	Notify(ctx, finishEvent, r.cbOnEndEvent)
 	endTelemetry.SetEndFromSteps(finishEvent.Steps, finishEvent.ResponseMessages, string(r.stoppedBy))
+	if r.cbSensitiveRuntimeCtx {
+		endTelemetry.HideStepRuntimeContext()
+	}
 	r.fireRootEnd(r.telemetryCtx, endTelemetry)
 
 	return r.text, nil
