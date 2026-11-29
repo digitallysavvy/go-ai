@@ -56,11 +56,11 @@ type EmbeddingOptions struct {
 	// Only available for v3.0 and newer models (embed-english-v3.0, embed-multilingual-v3.0, etc.)
 	// Embed v4.0 supports 256, 512, 1024, and 1536 (default).
 	// Embed v5.0 Pro and Fast also support 768 and 2048 (default).
-	OutputDimension *OutputDimension
+	OutputDimension *OutputDimension `json:"outputDimension,omitempty"`
 
 	// EmbeddingType selects the format of the returned embedding. Defaults to
 	// "float". Can also be set per call via providerOptions.cohere.embeddingType.
-	EmbeddingType EmbeddingType
+	EmbeddingType EmbeddingType `json:"embeddingType,omitempty"`
 
 	// InputType specifies the type of input for optimization
 	// - "search_document": For embeddings stored in a vector database
@@ -68,14 +68,14 @@ type EmbeddingOptions struct {
 	// - "classification": For embeddings passed through a text classifier
 	// - "clustering": For embeddings used in clustering algorithms
 	// Default: "search_query"
-	InputType InputType
+	InputType InputType `json:"inputType,omitempty"`
 
 	// Truncate specifies how to handle inputs longer than the maximum token length
 	// - "NONE": Return an error if input exceeds max length
 	// - "START": Discard the start of the input
 	// - "END": Discard the end of the input
 	// Default: "END"
-	Truncate TruncateMode
+	Truncate TruncateMode `json:"truncate,omitempty"`
 }
 
 // Validate validates the embedding options
