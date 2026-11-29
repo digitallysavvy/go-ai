@@ -1304,7 +1304,7 @@ func newXAIResponsesStream(r io.ReadCloser, includeRawChunks ...bool) *xaiRespon
 	emitRaw := len(includeRawChunks) > 0 && includeRawChunks[0]
 	return &xaiResponsesStream{
 		reader:           r,
-		parser:           streaming.NewSSEParser(r),
+		parser:           streaming.NewSSEParserWithOptions(r, streaming.WithMaxEventSize(streaming.LargeEventMaxSize)),
 		toolAccum:        make(map[int]*xaiResponsesToolAccum),
 		itemTypes:        make(map[int]string),
 		activeReasoning:  make(map[string]struct{}),

@@ -164,7 +164,11 @@ func TestGetLanguageModelCapabilitiesGpt6AndLater(t *testing.T) {
 		modelID string
 		want    bool
 	}{
-		{"gpt-5.6", false},
+		{"gpt-5.5", false},
+		{"gpt-5.6", true},
+		{"gpt-5.6-luna", true},
+		{"gpt-5.6-sol", true},
+		{"gpt-5.6-terra", true},
 		{"gpt-6-astra", true},
 		{"gpt-6.1", true},
 		{"gpt-99", true},
@@ -283,7 +287,8 @@ func TestGetLanguageModelCapabilitiesSupportsPriorityProcessing(t *testing.T) {
 		{"o99", true},
 		{"gpt-4.1", true},
 		{"gpt-5", true},
-		{"gpt-5.4-nano", false},
+		{"gpt-5-nano", true},
+		{"gpt-5.4-nano", true},
 		{"gpt-5.99", true},
 		{"gpt-6-astra", true},
 		{"gpt-99", true},

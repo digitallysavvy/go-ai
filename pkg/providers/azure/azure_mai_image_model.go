@@ -31,22 +31,12 @@ const (
 	azureMaiImageDefaultPixels = 1024 * 1024
 )
 
-// azureMaiImageModels are the lowercase model IDs served by the MAI image
-// API, mirroring TS maiImageModels.
-var azureMaiImageModels = map[string]bool{
-	"mai-image-2.5":       true,
-	"mai-image-2.5-flash": true,
-	"mai-image-2.5-pro":   true,
-	"mai-image-2.6":       true,
-	"mai-image-2.6-flash": true,
-	"mai-image-2.7":       true,
-	"mai-image-2.7-flash": true,
-}
-
 // isMAIImageModel reports whether modelID is served by the MAI image API
-// (case-insensitive), mirroring TS isMAIImageModel.
+// (case-insensitive), mirroring TS isMAIImageModel
+// (getAzureModelEntry(modelId)?.requestConfig?.image?.api === 'mai').
 func isMAIImageModel(modelID string) bool {
-	return azureMaiImageModels[providerutils.JSToLower(modelID)]
+	row, ok := getAzureModelEntry(modelID)
+	return ok && row.kind == azureKindMAIImage
 }
 
 // AzureImageModelOptions is the parsed providerOptions.azure for azure.Image,

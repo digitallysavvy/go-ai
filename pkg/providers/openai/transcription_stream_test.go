@@ -187,7 +187,9 @@ func TestTranscriptionModel_BaseWSHeadersCarryUserAgentTag(t *testing.T) {
 
 func TestTranscriptionModel_DoStream_RejectsNonRealtimeModel(t *testing.T) {
 	p := New(Config{APIKey: "test-key"})
-	model := NewTranscriptionModel(p, "whisper-1")
+	// TS 2c7a5a018c: whisper-1, gpt-4o-transcribe and gpt-4o-mini-transcribe
+	// stream now; the diarize model does not.
+	model := NewTranscriptionModel(p, "gpt-4o-transcribe-diarize")
 	_, err := model.DoStream(context.Background(), &provider.TranscriptionStreamOptions{
 		Audio:            newChanTestAudioStream(),
 		InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"},

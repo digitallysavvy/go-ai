@@ -89,7 +89,7 @@ func prepareMoonshotTools(tools []types.Tool, toolChoice types.ToolChoice, hasTo
 	case types.ToolChoiceNone:
 		return moonshotTools, "none", warnings, nil
 	case types.ToolChoiceRequired:
-		if modelID == "kimi-k2.6" || modelID == "kimi-k2.7-code" || modelID == "kimi-k2.7-code-highspeed" {
+		if !getLanguageModelRow(modelID).requiredToolChoice {
 			details := `Moonshot AI rejects required tool choice for this model. The setting has been omitted; use "auto" or select a specific tool instead.`
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",

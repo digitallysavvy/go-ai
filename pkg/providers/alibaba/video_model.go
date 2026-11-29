@@ -64,13 +64,7 @@ func (m *VideoModel) MaxVideosPerCall() *int {
 // for ids that name their mode (wan2.6/wan2.7); wan3 ships a single
 // all-in-one id, so its mode comes from the media the request carries.
 func (m *VideoModel) detectMode() string {
-	if strings.Contains(m.modelID, "-i2v") {
-		return "i2v"
-	}
-	if strings.Contains(m.modelID, "-r2v") {
-		return "r2v"
-	}
-	return "t2v"
+	return getVideoModelRow(m.modelID).mode
 }
 
 // alibabaVideoProtocol selects the request shape by model id:
@@ -346,7 +340,7 @@ func (m *VideoModel) buildRequest(opts *provider.VideoModelV3CallOptions) *aliba
 	}
 
 	startImage := alibabaResolveStartImage(opts)
-	protocol := detectAlibabaVideoProtocol(m.modelID)
+	protocol := getVideoModelRow(m.modelID).protocol
 	wan27 := protocol == alibabaProtocolWan27
 	wan3 := protocol == alibabaProtocolWan3
 	tieredProtocol := wan27 || wan3

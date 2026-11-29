@@ -459,6 +459,14 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	} else {
 		requiresNoReasoningEffort := !capabilities.SupportsChatFunctionToolsWithReasoning &&
 			providerReasoningEffort == nil && chatHasFunctionTool(opts.Tools)
+		if requiresNoReasoningEffort && capabilities.SupportedReasoningEfforts != nil &&
+			!chatEffortListContains(capabilities.SupportedReasoningEfforts, "none") {
+			// TS 2c7a5a018c: "none" is not an effort of the model, so function
+			// tools cannot be sent in Chat Completions at all.
+			return nil, nil, &providererrors.UnsupportedFunctionalityError{
+				Functionality: "function tools with " + m.modelID + " in the Chat Completions API; use the Responses API instead",
+			}
+		}
 		if requiresNoReasoningEffort {
 			if providerutils.IsCustomReasoning(opts.Reasoning) && *opts.Reasoning != types.ReasoningNone {
 				warnings = append(warnings, types.Warning{
@@ -2377,4 +2385,14 @@ func newOpenAIToolCallTracker() *streaming.StreamingToolCallTracker {
 	t := streaming.NewStreamingToolCallTracker()
 	t.SetTypeValidation(streaming.TypeValidationIfPresent)
 	return t
+}
+
+// chatEffortListContains reports whether efforts lists effort.
+func chatEffortListContains(efforts []string, effort string) bool {
+	for _, e := range efforts {
+		if e == effort {
+			return true
+		}
+	}
+	return false
 }

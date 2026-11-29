@@ -100,10 +100,11 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 		})
 	}
 
-	inputFileExpiresAfterSeconds, err := openaiBatchInputFileExpiresAfter(b.provider.Name(), opts.ProviderOptions)
+	batchOptions, err := openaiBatchOptions(b.provider.Name(), opts.ProviderOptions)
 	if err != nil {
 		return nil, err
 	}
+	inputFileExpiresAfterSeconds := batchOptions.input
 
 	var fileParts bytes.Buffer
 	for _, req := range opts.Requests {
@@ -150,17 +151,21 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 		return nil, err
 	}
 
+	createBody := map[string]interface{}{
+		"input_file_id":     uploadedFile.ID,
+		"endpoint":          openaiBatchEndpoint,
+		"completion_window": "24h",
+	}
+	if batchOptions.outputSet {
+		createBody["output_expires_after"] = map[string]interface{}{"anchor": "created_at", "seconds": batchOptions.output}
+	}
 	var batchResp openAIBatchResponseWire
 	if err := b.provider.client.DoJSON(ctx, internalhttp.Request{
 		ValidateResponse: providerutils.MediaResponseValidator(b.Provider(), providerutils.SchemaOpenAIBatch),
 		Method:           http.MethodPost,
 		Path:             "/batches",
-		Body: map[string]interface{}{
-			"input_file_id":     uploadedFile.ID,
-			"endpoint":          openaiBatchEndpoint,
-			"completion_window": "24h",
-		},
-		Headers: opts.Headers,
+		Body:             createBody,
+		Headers:          opts.Headers,
 	}, &batchResp); err != nil {
 		return nil, b.handleError(err)
 	}
@@ -228,7 +233,7 @@ func (b *Batch) DoGetBatchStatus(ctx context.Context, opts provider.BatchV4Opera
 	if err != nil {
 		return nil, err
 	}
-	status := batch.toStatus()
+	status := batch.toStatusWithFileMetadata()
 	return &status, nil
 }
 
@@ -272,7 +277,7 @@ func (b *Batch) DoListBatches(ctx context.Context, opts provider.BatchV4ListOpti
 
 	batches := make([]provider.BatchV4ListItem, 0, len(resp.Data))
 	for _, item := range resp.Data {
-		batches = append(batches, provider.BatchV4ListItem{BatchV4Status: item.toStatus(), BatchID: item.ID})
+		batches = append(batches, provider.BatchV4ListItem{BatchV4Status: item.toStatusWithFileMetadata(), BatchID: item.ID})
 	}
 	result := &provider.BatchV4ListResult{Batches: batches}
 	if resp.HasMore && resp.LastID != nil {
@@ -366,12 +371,32 @@ func validateOpenAISingleModel(requests []provider.BatchV4Request) error {
 	return nil
 }
 
+// openaiBatchFileExpiry holds the batch-level expiry options.
+type openaiBatchFileExpiry struct {
+	// input is inputFileExpiresAfter in seconds (default 48 hours).
+	input int
+	// output is outputFileExpiresAfter in seconds, valid when outputSet.
+	output    int
+	outputSet bool
+}
+
 // openaiBatchInputFileExpiresAfter extracts
-// providerOptions.<name>.inputFileExpiresAfter, defaulting to 48 hours. Like
-// TS parseBatchProviderOptions it reads "azure" first for Azure-hosted OpenAI
-// (falling back to "openai"), only "openai" otherwise, and rejects values that
-// are not integers between 3600 and 2592000.
+// providerOptions.<name>.inputFileExpiresAfter, defaulting to 48 hours.
 func openaiBatchInputFileExpiresAfter(providerName string, providerOptions map[string]interface{}) (int, error) {
+	o, err := openaiBatchOptions(providerName, providerOptions)
+	if err != nil {
+		return 0, err
+	}
+	return o.input, nil
+}
+
+// openaiBatchOptions parses the batch provider options. Like TS
+// parseBatchProviderOptions it reads "azure" first for Azure-hosted OpenAI
+// (falling back to "openai"), only "openai" otherwise, and rejects expiry
+// values that are not integers between 3600 and 2592000
+// (inputFileExpiresAfter; outputFileExpiresAfter, TS 47c1403ca6).
+func openaiBatchOptions(providerName string, providerOptions map[string]interface{}) (openaiBatchFileExpiry, error) {
+	out := openaiBatchFileExpiry{input: openaiBatchInputFileDefaultExpiresAfterSeconds}
 	keys := []string{"openai"}
 	if strings.Contains(providerName, "azure") {
 		keys = []string{"azure", "openai"}
@@ -383,33 +408,49 @@ func openaiBatchInputFileExpiresAfter(providerName string, providerOptions map[s
 		}
 		opts, ok := providerutils.NormalizeProviderOptionsObject(raw)
 		if !ok {
-			return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("expected an object"))
+			return out, invalidOpenAIBatchOptions(key, fmt.Errorf("expected an object"))
 		}
-		v, present := opts["inputFileExpiresAfter"]
-		if !present {
-			return openaiBatchInputFileDefaultExpiresAfterSeconds, nil
+		if v, present := opts["inputFileExpiresAfter"]; present {
+			n, err := openaiBatchExpirySeconds(key, "inputFileExpiresAfter", v)
+			if err != nil {
+				return out, err
+			}
+			out.input = n
 		}
-		if v == nil {
-			// TS z.number().optional(): a present null is invalid.
-			return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("inputFileExpiresAfter must be a number"))
+		if v, present := opts["outputFileExpiresAfter"]; present {
+			n, err := openaiBatchExpirySeconds(key, "outputFileExpiresAfter", v)
+			if err != nil {
+				return out, err
+			}
+			out.output, out.outputSet = n, true
 		}
-		var n float64
-		switch x := v.(type) {
-		case float64:
-			n = x
-		case int:
-			n = float64(x)
-		case int64:
-			n = float64(x)
-		default:
-			return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("inputFileExpiresAfter must be a number"))
-		}
-		if n != math.Trunc(n) || n < 3600 || n > 2_592_000 {
-			return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("inputFileExpiresAfter must be an integer between 3600 and 2592000"))
-		}
-		return int(n), nil
+		return out, nil
 	}
-	return openaiBatchInputFileDefaultExpiresAfterSeconds, nil
+	return out, nil
+}
+
+// openaiBatchExpirySeconds validates one expiry option (TS
+// z.number().int().min(3600).max(2_592_000).optional()).
+func openaiBatchExpirySeconds(key, name string, v interface{}) (int, error) {
+	if v == nil {
+		// TS z.number().optional(): a present null is invalid.
+		return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("%s must be a number", name))
+	}
+	var n float64
+	switch x := v.(type) {
+	case float64:
+		n = x
+	case int:
+		n = float64(x)
+	case int64:
+		n = float64(x)
+	default:
+		return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("%s must be a number", name))
+	}
+	if n != math.Trunc(n) || n < 3600 || n > 2_592_000 {
+		return 0, invalidOpenAIBatchOptions(key, fmt.Errorf("%s must be an integer between 3600 and 2592000", name))
+	}
+	return int(n), nil
 }
 
 func invalidOpenAIBatchOptions(key string, cause error) error {
@@ -474,6 +515,25 @@ func (r openAIBatchResponseWire) toStatus() provider.BatchV4Status {
 	}
 	if t := unixSecondsToTime(r.ExpiresAt); t != nil {
 		status.ExpiresAt, _ = jsdate.ISOString(*t)
+	}
+	return status
+}
+
+// toStatusWithFileMetadata is TS convertOpenAIBatchStatusWithFileMetadata:
+// status and list results carry the output and error file ids under
+// providerMetadata.openai; an empty string counts as missing, and with
+// neither id providerMetadata is omitted. Start results use toStatus.
+func (r openAIBatchResponseWire) toStatusWithFileMetadata() provider.BatchV4Status {
+	status := r.toStatus()
+	meta := map[string]interface{}{}
+	if r.OutputFileID != nil && *r.OutputFileID != "" {
+		meta["outputFileId"] = *r.OutputFileID
+	}
+	if r.ErrorFileID != nil && *r.ErrorFileID != "" {
+		meta["errorFileId"] = *r.ErrorFileID
+	}
+	if len(meta) > 0 {
+		status.ProviderMetadata = map[string]interface{}{"openai": meta}
 	}
 	return status
 }

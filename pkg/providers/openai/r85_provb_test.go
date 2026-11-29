@@ -172,7 +172,8 @@ func TestR85provbStreamingTranscriptionModels(t *testing.T) {
 		"gpt-realtime-whisper": true, "gpt-realtime-whisper-2026-01-01": true,
 		"gpt-live-transcribe": true, "gpt-live-transcribe-2026-10-01": true,
 		"gpt-transcribe": true, "gpt-transcribe-2026-10-01": true,
-		"whisper-1": false, "gpt-4o-transcribe": false, "custom": false, "gpt-transcriber": false,
+		"whisper-1": true, "gpt-4o-transcribe": true, "gpt-4o-mini-transcribe": true, "gpt-4o-transcribe-diarize": false,
+		"custom": false, "gpt-transcriber": false,
 	} {
 		if got := SupportsStreamingTranscription(id); got != want {
 			t.Errorf("SupportsStreamingTranscription(%q) = %v, want %v", id, got, want)

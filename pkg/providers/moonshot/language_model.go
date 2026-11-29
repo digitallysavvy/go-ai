@@ -171,7 +171,8 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "seed"})
 	}
 
-	supportsSampling := !IsKimiModel(m.modelID)
+	modelRow := getLanguageModelRow(m.modelID)
+	supportsSampling := modelRow.sampling
 	if !supportsSampling && opts.Temperature != nil {
 		warnings = append(warnings, moonshotFixedSamplingWarning("temperature", m.modelID))
 	}
@@ -190,7 +191,6 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		return nil, nil, err
 	}
 
-	modelFamily := GetModelFamily(m.modelID)
 	requestedThinking := modelOpts.Thinking
 	requestedReasoningEffort := modelOpts.ReasoningEffort
 	preserveReasoning := modelOpts.ReasoningHistory == "preserved"
@@ -226,8 +226,8 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		})
 	}
 
-	switch modelFamily {
-	case FamilyKimiK3:
+	switch modelRow.reasoning {
+	case reasoningControlEffort:
 		if requestedThinking != nil {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
@@ -243,7 +243,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		}
 		reasoningEffort, _ = providerutils.MapReasoningToProviderEffort(opts.Reasoning, moonshotEffortMap, providerEffort, &warnings)
 
-	case FamilyKimiK27:
+	case reasoningControlThinkingAlwaysOn:
 		warnUnsupportedReasoningEffort()
 		switch {
 		case requestedThinking != nil && requestedThinking.Type == "disabled":
@@ -263,7 +263,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 			thinkingBody = map[string]interface{}{"type": "enabled"}
 		}
 
-	case FamilyKimiK26:
+	case reasoningControlThinkingWithHistory:
 		warnUnsupportedReasoningEffort()
 		thinkingType := moonshotThinkingTypeFromReasoning(requestedThinking, opts.Reasoning)
 		if thinkingType != "" || preserveReasoning {
@@ -278,7 +278,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 			thinkingBody = body
 		}
 
-	case FamilyKimiK25:
+	case reasoningControlThinking:
 		warnUnsupportedReasoningEffort()
 		thinkingType := moonshotThinkingTypeFromReasoning(requestedThinking, opts.Reasoning)
 		if thinkingType != "" {
@@ -288,7 +288,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 			preservedUnsupportedWarning()
 		}
 
-	case FamilyMoonshotV1:
+	case reasoningControlNone:
 		warnUnsupportedReasoningEffort()
 		if requestedThinking != nil {
 			warnings = append(warnings, types.Warning{
@@ -308,7 +308,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 			preservedUnsupportedWarning()
 		}
 
-	case FamilyUnknown:
+	case reasoningControlUnknown:
 		// The capabilities of unknown models are not known, so reasoning
 		// "none" is sent as disabled thinking and the API decides (TS
 		// 61a315e333).
