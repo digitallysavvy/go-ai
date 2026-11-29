@@ -258,6 +258,48 @@ func TestBoundaryPaths(t *testing.T) {
 		}
 	})
 
+	// The other half of the boundary: a system message the AGENT puts in a later
+	// step (PrepareStep) is not caller input; every streamed and generated step
+	// sends it (TS do-stream-step.ts sends each step with allowSystemInMessages true).
+	t.Run("workflow-system-messages/agent-added in a later step", func(t *testing.T) {
+		for _, stream := range []bool{false, true} {
+			mode := "generate"
+			if stream {
+				mode = "stream"
+			}
+			t.Run(mode, func(t *testing.T) {
+				model := newBPModel(types.ToolCall{ID: "c1", ToolName: "lookup", Arguments: map[string]interface{}{}})
+				a, err := NewWorkflowAgent(WorkflowAgent{Model: model, Tools: []types.Tool{{Name: "lookup", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return "ok", nil
+				}}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				prep := func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+					if o.StepNumber == 1 {
+						o.Messages = append([]types.Message{bpSystem("step system")}, o.Messages...)
+					}
+					return o, nil
+				}
+				if stream {
+					st, err := a.StreamWithOptions(context.Background(), WorkflowStreamOptions{Prompt: "hi", PrepareStep: prep})
+					if err != nil {
+						t.Fatal(err)
+					}
+					_ = st.ConsumeStream()
+					if err := st.Err(); err != nil {
+						t.Fatalf("a PrepareStep system message was rejected on a streamed step: %v", err)
+					}
+				} else if _, err := a.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: "hi", PrepareStep: prep}); err != nil {
+					t.Fatalf("a PrepareStep system message was rejected on a generated step: %v", err)
+				}
+				if got := model.seen(); len(got) != 2 || got[0] != "" || got[1] != "step system" {
+					t.Fatalf("system text per model call = %q, want [\"\" \"step system\"]", got)
+				}
+			})
+		}
+	})
+
 	t.Run("workflow-paused-tool-list", bpPausedToolList)
 }
 
