@@ -41,12 +41,24 @@
 //     like a map key of that spelling (Auth `json:"authMode"` is kept). A
 //     bool or a number under a credential-looking name (NoAPIKey,
 //     budget_tokens, a numeric field named Secret) is a setting and is kept.
-//  2. A string that as a whole is a known secret shape: a JWT, a provider key
-//     prefix (sk-, AKIA, ghp_, xox*, AIza, glpat-, hf_, ...), a PEM block, or
-//     an auth scheme plus its token (Bearer / Basic / Negotiate / NTLM and one
-//     token: a word of six or more token characters that is not a plain word,
-//     and any run of 20 or more letters; Digest with response= or username=;
-//     AWS4-HMAC-SHA256 with Credential= or Signature=).
+//  2. A string that as a whole is a known secret shape, from this closed
+//     list (credentialValuePatterns, isCredentialValue): a JWT (eyJ and two
+//     more dot-separated base64url segments); an AWS access key id (AKIA,
+//     ASIA, AGPA, AIDA, AROA, ANPA, ANVA or APKA and 16 upper-case letters or
+//     digits); sk- and 20 or more token characters (OpenAI, Anthropic
+//     sk-ant-); sk_, rk_ or pk_, then live_ or test_, and 10 or more letters
+//     or digits (Stripe); ghp_, gho_, ghu_, ghs_ or ghr_ and 30 or more, or
+//     github_pat_ and 30 or more (GitHub); xoxa-, xoxb-, xoxp-, xoxr- or
+//     xoxs- and 10 or more (Slack); AIza and 35 (Google API key); glpat- and
+//     20 or more (GitLab); hf_ and 30 or more (Hugging Face); a PEM block
+//     (-----BEGIN ); or an auth scheme plus its token (Bearer / Basic /
+//     Negotiate / NTLM and one token: a word of six or more token characters
+//     that is not a plain word, and any run of 20 or more letters; Digest with
+//     response= or username=; AWS4-HMAC-SHA256 with Credential= or
+//     Signature=). Keys of other providers (for example gsk_, fw_, vck_, r8_,
+//     xai-, pplx-) are not recognised by shape, because several collide with
+//     model IDs, and are dropped by the field / header / key name rule (class
+//     1), which is where built-in configs hold them.
 //  3. User info, or a credential-named query, path or fragment parameter, in
 //     any URL, whole-string or embedded: a scheme URL anywhere in a string, a
 //     URL nested in another or joined to one without a space, a
