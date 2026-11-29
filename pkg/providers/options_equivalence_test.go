@@ -691,6 +691,22 @@ func optAzure(b string) provider.Provider {
 	return p
 }
 
+func optBedrock(b string) provider.Provider {
+	return bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: b, Region: "us-east-1"})
+}
+
+func optBedrockRerank(t *testing.T, rec *optRecorder, po map[string]interface{}) string {
+	p := bedrock.New(bedrock.Config{APIKey: optKeyName, BaseURL: rec.URL(), Region: "us-east-1"})
+	m, err := p.RerankingModel("amazon.rerank-v1:0")
+	if err != nil {
+		t.Fatalf("bedrock RerankingModel: %v", err)
+	}
+	return rec.run(func() error {
+		_, err := m.DoRerank(context.Background(), &provider.RerankOptions{Query: "q", Documents: []string{"a", "b"}, ProviderOptions: po})
+		return err
+	})
+}
+
 func optOpenResponses(b string) provider.Provider {
 	return openresponses.New(openresponses.Config{Name: "openresponses", APIKey: optKeyName, BaseURL: b + "/v1/responses"})
 }
@@ -864,6 +880,12 @@ func optCases() []optCase {
 			Wrap: func(in interface{}) interface{} {
 				return &azure.AzureTranscriptionModelOptions{AzureSpeechTranscriptionOptions: azure.AzureSpeechTranscriptionOptions{PhraseList: in.(*azure.AzurePhraseListOptions)}}
 			}},
+		// Bedrock: language, image and reranking read these under "bedrock"
+		{Type: (*bedrock.ModelOptions)(nil), Key: "bedrock", Sink: optKind("language", "amazon.nova-pro-v1:0", optBedrock),
+			Alt: []optSink{optKind("language", "anthropic.claude-sonnet-4-5-20250929-v1:0", optBedrock), optKind("language", "anthropic.claude-sonnet-4-5-20250929-v1:0", optBedrock, optJSONFormat, optTool)}},
+		{Type: (*bedrock.ImageModelOptions)(nil), Key: "bedrock", Sink: optKind("image", "amazon.nova-canvas-v1:0", optBedrock),
+			Alt: []optSink{optKind("image", "amazon.nova-canvas-v1:0", optBedrock, optImageData)}},
+		{Type: (*bedrock.RerankingOptions)(nil), Key: "bedrock", Sink: optBedrockRerank},
 		// second batch
 		{Type: (*openresponses.OpenResponsesProviderOptions)(nil), Key: "openresponses", Sink: optKind("language", "m", optOpenResponses),
 			Alt: []optSink{optKind("language", "m", optOpenResponses, optJSONFormat, optTool)},
