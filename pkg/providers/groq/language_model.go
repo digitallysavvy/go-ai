@@ -234,6 +234,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	// Groq options. The schema check already ran in DoGenerate / DoStream;
 	// here the object is only read (typed structs through their JSON form).
 	groqOptions, _ := providerutils.ParseProviderOptions("groq", opts.ProviderOptions, providerutils.OptionSchema{})
+	// The schema check accepts a named string / bool type (kind-based, like a
+	// JSON string); read in JSON form so such a value reaches the wire too.
+	groqOptions = providerutils.NormalizeOptionsJSON(groqOptions)
 	warnings := topKWarnings
 	// Response format (TS groq-chat-language-model.ts): structuredOutputs and
 	// strictJsonSchema both default to true; a dropped schema is warned about.
@@ -249,7 +252,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 	}
 	// Map top-level Reasoning to Groq reasoning_effort (TS 61a315e333). An
 	// explicit providerOptions.groq.reasoningEffort always wins (applied below
-	// via ApplyOpenAICompatibleCommonRequestOptions, which runs after this).
+	// where the options are written, after this).
 	// none → "none" for qwen/qwen3.6-27b (the only model that accepts it);
 	// GPT-OSS models always reason, so none rounds to their lowest effort;
 	// other models do not reason, so none gets an "unsupported" warning.
