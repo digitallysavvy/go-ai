@@ -50,7 +50,11 @@ type EndCallback = func(ctx context.Context, e OnFinishEvent)
 // set from Response.Messages as the agent loops do. Response headers come
 // from Response.Headers, not the deprecated ResponseHeaders field.
 //
-// The slices and maps are shared with the event, not copied.
+// The slices, maps and interface values are shared with the event, not
+// copied, and the event shares them with the call's own step result: the
+// StepResult-shaped OnStepEnd callback gets the same backing arrays today. A
+// callback must treat them as read-only; copy before modifying, or a later
+// step, the result's Steps and the other callbacks see the change.
 func (e OnStepFinishEvent) StepResult() types.StepResult {
 	return types.StepResult{
 		CallID:                       e.CallID,
