@@ -19,8 +19,8 @@ func TestPortProvcModelPoliciesOnUnknownIDs(t *testing.T) {
 		{"", "", false},
 		{"solaria-1", "solaria-1", false},
 		{"solaria-3", "solaria-3", false},
-		{"solaria-4", "solaria-4", false}, // unknown solaria-*: sent, like TS
-		{"future-model", "", true},        // S6: TS sends it; Go does not
+		{"solaria-4", "solaria-4", false},       // unknown solaria-*: sent, like TS
+		{"future-model", "future-model", false}, // any ID but default is sent, like TS
 	}
 	for _, tc := range cases {
 		m := &TranscriptionModel{provider: New(Config{APIKey: "k"}), modelID: tc.id}
