@@ -27,9 +27,12 @@
 package provider
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -469,9 +472,11 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 // SerializableConfig returns a JSON-compatible copy of config for workflow
 // boundaries. It mirrors the TypeScript SDK's serializeModelOptions behavior:
 // JSON-serializable values, including static headers, are preserved while
-// functions and other non-serializable values are omitted.
+// functions and other non-serializable values are omitted. Go drops more than
+// TS: credentials never travel (see sanitizeSerializableValue).
 func SerializableConfig(config interface{}) map[string]interface{} {
-	sanitized, ok := sanitizeSerializableValue(reflect.ValueOf(config), "", true)
+	s := &configSanitizer{visiting: map[configVisit]bool{}}
+	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
 	if !ok || sanitized == nil {
 		return nil
 	}
@@ -485,15 +490,49 @@ func SerializableConfig(config interface{}) map[string]interface{} {
 	return out
 }
 
-func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
-	if !value.IsValid() {
-		return nil, false
-	}
-	for value.Kind() == reflect.Interface || value.Kind() == reflect.Pointer {
-		if value.IsNil() {
-			return nil, false
+const (
+	// maxConfigDepth bounds the nesting of a serialized config; a deeper (or
+	// cyclic) value is dropped instead of overflowing the stack.
+	maxConfigDepth = 64
+	// maxConfigDerefs bounds a chain of pointers / interfaces (a pointer to
+	// an interface holding itself never ends).
+	maxConfigDerefs = 64
+)
+
+// configVisit identifies a map or slice on the current path, to detect a value
+// that contains itself.
+type configVisit struct {
+	ptr uintptr
+	typ reflect.Type
+	n   int
+}
+
+type configSanitizer struct {
+	visiting map[configVisit]bool
+	depth    int
+}
+
+// derefConfigValue unwraps pointers and interfaces. ok is false for a nil or
+// an endless chain.
+func derefConfigValue(v reflect.Value) (reflect.Value, bool) {
+	for i := 0; ; i++ {
+		if !v.IsValid() {
+			return v, false
 		}
-		value = value.Elem()
+		if v.Kind() != reflect.Interface && v.Kind() != reflect.Pointer {
+			return v, true
+		}
+		if v.IsNil() || i >= maxConfigDerefs {
+			return v, false
+		}
+		v = v.Elem()
+	}
+}
+
+func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
+	value, ok := derefConfigValue(value)
+	if !ok {
+		return nil, false
 	}
 	if isSensitiveConfigField(fieldName) || isSensitiveValueName(fieldName, value, false) {
 		return nil, false
@@ -506,22 +545,23 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return value.Uint(), true
 	case reflect.Float32, reflect.Float64:
-		return value.Float(), true
-	case reflect.String:
-		text := value.String()
-		if isCredentialValue(text) {
+		f := value.Float()
+		if math.IsNaN(f) || math.IsInf(f, 0) {
 			return nil, false
 		}
-		if isURLConfigName(fieldName) {
-			text = stripURLCredentials(text)
-		}
-		return text, true
+		return f, true
+	case reflect.String:
+		return sanitizeConfigString(value.String(), fieldName)
 	case reflect.Slice, reflect.Array:
 		if value.Type().Elem().Kind() == reflect.Uint8 {
 			// TS isJSONSerializable rejects a Uint8Array (not a plain
 			// array); raw bytes (credential blobs, files) never travel.
 			return nil, false
 		}
+		if !s.enter(value) {
+			return nil, false
+		}
+		defer s.leave(value)
 		items := make([]interface{}, 0, value.Len())
 		for i := 0; i < value.Len(); i++ {
 			elem := value.Index(i)
@@ -530,7 +570,7 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 				items = append(items, nil)
 				continue
 			}
-			item, ok := sanitizeSerializableValue(elem, "", false)
+			item, ok := s.sanitize(elem, "", false)
 			if !ok {
 				return nil, false
 			}
@@ -541,9 +581,14 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 		if value.Type().Key().Kind() != reflect.String {
 			return nil, false
 		}
-		// A map of strings (headers, query parameters) is checked with the
-		// header-name rules, and so is any map called headers.
-		headerLike := value.Type().Elem().Kind() == reflect.String || compactConfigName(fieldName) == "headers"
+		if !s.enter(value) {
+			return nil, false
+		}
+		defer s.leave(value)
+		// A map of strings (headers, query parameters, http.Header) is
+		// checked with the header-name rules, and so is any map called
+		// headers, query or params.
+		headerLike := isHeaderLikeMap(value.Type(), fieldName)
 		out := make(map[string]interface{}, value.Len())
 		iter := value.MapRange()
 		for iter.Next() {
@@ -558,7 +603,7 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 				out[key] = nil // a nested null is a serializable value in TS
 				continue
 			}
-			item, ok := sanitizeSerializableValue(iter.Value(), key, false)
+			item, ok := s.sanitize(iter.Value(), key, false)
 			if !ok {
 				if topLevel {
 					continue
@@ -584,7 +629,7 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 				isSensitiveValueName(name, value.Field(i), false) || isSensitiveValueName(field.Name, value.Field(i), false) {
 				continue
 			}
-			item, ok := sanitizeSerializableValue(value.Field(i), name, false)
+			item, ok := s.sanitize(value.Field(i), name, false)
 			if ok {
 				out[name] = item
 			}
@@ -593,6 +638,61 @@ func sanitizeSerializableValue(value reflect.Value, fieldName string, topLevel b
 	default:
 		return nil, false
 	}
+}
+
+// enter marks a map or slice as being visited and reports false for one that
+// is already on the path (a cycle) or too deep.
+func (s *configSanitizer) enter(v reflect.Value) bool {
+	if s.depth >= maxConfigDepth {
+		return false
+	}
+	if v.Kind() == reflect.Array {
+		s.depth++
+		return true
+	}
+	if v.IsNil() {
+		s.depth++
+		return true
+	}
+	key := configVisit{ptr: v.Pointer(), typ: v.Type(), n: v.Len()}
+	if s.visiting[key] {
+		return false
+	}
+	s.visiting[key] = true
+	s.depth++
+	return true
+}
+
+func (s *configSanitizer) leave(v reflect.Value) {
+	s.depth--
+	if v.Kind() != reflect.Array && !v.IsNil() {
+		delete(s.visiting, configVisit{ptr: v.Pointer(), typ: v.Type(), n: v.Len()})
+	}
+}
+
+// isHeaderLikeMap reports whether the keys of a map are header or query
+// parameter names: a map of strings (or of string lists, like http.Header) or
+// a field called headers, query or params.
+func isHeaderLikeMap(t reflect.Type, fieldName string) bool {
+	elem := t.Elem()
+	for elem.Kind() == reflect.Pointer {
+		elem = elem.Elem()
+	}
+	switch elem.Kind() {
+	case reflect.String:
+		return true
+	case reflect.Slice, reflect.Array:
+		if elem.Elem().Kind() == reflect.String {
+			return true
+		}
+	}
+	c := compactConfigName(fieldName)
+	for _, suffix := range []string{"headers", "header", "query", "querystring", "queryparams", "params", "parameters"} {
+		if strings.HasSuffix(c, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // isNilValue reports whether v is an invalid value or a nil interface,
@@ -682,10 +782,11 @@ func compactConfigName(name string) string {
 // applies to values that can hold one (strings, lists, maps, structs); a bool
 // or a number named like a key (NoAPIKey, budget_tokens) is a setting.
 func isSensitiveValueName(name string, v reflect.Value, headerLike bool) bool {
-	for v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) && !v.IsNil() {
-		v = v.Elem()
-	}
-	if !v.IsValid() {
+	v, ok := derefConfigValue(v)
+	if !ok {
+		if v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) && !v.IsNil() {
+			return true // an endless pointer chain is never kept
+		}
 		return false
 	}
 	switch v.Kind() {
@@ -705,22 +806,31 @@ func isSensitiveValueName(name string, v reflect.Value, headerLike bool) bool {
 // SharedCredentialsFile) and counts such as budget_tokens are not.
 func isSensitiveGenericName(c string) bool {
 	switch c {
-	case "", "authmethod":
+	case "", "authmethod", "authtype", "authscheme", "author", "authors":
 		return false
-	case "pwd", "pass", "auth":
+	case "pwd", "pass", "auth", "jwt", "sig":
 		return true
 	}
-	for _, part := range []string{"secret", "password", "passwd", "bearer", "cookie", "privatekey", "accesskey", "authorization"} {
+	for _, part := range []string{"secret", "password", "passwd", "passphrase", "bearer", "cookie", "privatekey", "accesskey", "authorization"} {
 		if strings.Contains(c, part) {
 			return true
 		}
 	}
-	for _, suffix := range []string{"apikey", "token", "credential", "credentials"} {
+	for _, suffix := range []string{"apikey", "apikeys", "token", "credential", "credentials", "signature", "jwt",
+		"accesstokens", "authtokens", "refreshtokens", "idtokens", "sessiontokens"} {
 		if strings.HasSuffix(c, suffix) {
 			return true
 		}
 	}
-	return strings.HasPrefix(c, "auth") && !strings.HasSuffix(c, "authmethod")
+	if strings.HasSuffix(c, "key") {
+		for _, qualifier := range []string{"subscription", "license", "licence", "encryption", "signing", "master", "shared", "client", "account", "service", "appkey"} {
+			if strings.Contains(c, qualifier) {
+				return true
+			}
+		}
+	}
+	return strings.HasPrefix(c, "auth") && !strings.HasPrefix(c, "author") &&
+		!strings.HasSuffix(c, "authmethod") && !strings.HasSuffix(c, "authtype") && !strings.HasSuffix(c, "authscheme")
 }
 
 // isSensitiveHeaderLikeName adds the rules for headers and query parameters:
@@ -741,14 +851,119 @@ func isCredentialValue(s string) bool {
 	return strings.HasPrefix(t, "bearer ") || strings.HasPrefix(t, "basic ")
 }
 
-func mapStringValue(v reflect.Value) string {
-	for v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) {
-		if v.IsNil() {
-			return ""
-		}
-		v = v.Elem()
+// credentialValuePatterns match secrets that are recognizable by their shape:
+// JWTs, AWS access key ids, and the token prefixes of common providers (OpenAI
+// and Anthropic sk-, Stripe, GitHub, Slack, Google API keys, GitLab, Hugging
+// Face).
+var credentialValuePatterns = regexp.MustCompile(
+	`(?:^|[^A-Za-z0-9_-])(?:` +
+		`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*` +
+		`|(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|APKA)[A-Z0-9]{16}` +
+		`|sk-[A-Za-z0-9_-]{20,}` +
+		`|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}` +
+		`|gh[pousr]_[A-Za-z0-9]{30,}` +
+		`|github_pat_[A-Za-z0-9_]{30,}` +
+		`|xox[abprs]-[A-Za-z0-9-]{10,}` +
+		`|AIza[0-9A-Za-z_-]{35}` +
+		`|glpat-[A-Za-z0-9_-]{20,}` +
+		`|hf_[A-Za-z0-9]{30,}` +
+		`)`)
+
+// looksLikeSecretValue reports whether a string is itself a credential: an
+// Authorization value, a PEM block, or a token with a recognizable shape.
+func looksLikeSecretValue(s string) bool {
+	if isCredentialValue(s) {
+		return true
 	}
-	if v.IsValid() && v.Kind() == reflect.String {
+	if strings.Contains(s, "-----BEGIN ") {
+		return true
+	}
+	return credentialValuePatterns.MatchString(s)
+}
+
+// sanitizeConfigString drops a string that holds a credential and strips
+// credentials from URLs and query strings inside the others.
+func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
+	if configStringHasSecret(text, 0) {
+		return nil, false
+	}
+	c := compactConfigName(fieldName)
+	if isURLConfigName(fieldName) || strings.Contains(text, "://") {
+		cleaned, ok := stripURLCredentials(text)
+		if !ok {
+			return nil, false
+		}
+		text = cleaned
+	}
+	if strings.HasSuffix(c, "query") || strings.HasSuffix(c, "querystring") || strings.HasSuffix(c, "queryparams") {
+		text, _ = stripQueryCredentials(text)
+	}
+	return text, true
+}
+
+// configStringHasSecret reports whether a string is a credential by shape or
+// is encoded JSON (an object or list) that holds one.
+func configStringHasSecret(s string, depth int) bool {
+	if looksLikeSecretValue(s) {
+		return true
+	}
+	t := strings.TrimSpace(s)
+	if len(t) < 2 || (t[0] != '{' && t[0] != '[') {
+		return false
+	}
+	if depth >= 4 {
+		return true
+	}
+	var decoded interface{}
+	if err := json.Unmarshal([]byte(t), &decoded); err != nil {
+		return false
+	}
+	return jsonHasSecret(decoded, depth+1, 0)
+}
+
+// jsonHasSecret walks decoded JSON: a credential-named key with a value that
+// can hold one, or a credential-shaped / URL-with-credentials string.
+func jsonHasSecret(v interface{}, strDepth, depth int) bool {
+	if depth >= maxConfigDepth {
+		return true
+	}
+	switch x := v.(type) {
+	case map[string]interface{}:
+		for k, e := range x {
+			switch e.(type) {
+			case bool, float64, nil:
+			default:
+				c := compactConfigName(k)
+				if isSensitiveConfigField(k) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c) {
+					return true
+				}
+			}
+			if jsonHasSecret(e, strDepth, depth+1) {
+				return true
+			}
+		}
+	case []interface{}:
+		for _, e := range x {
+			if jsonHasSecret(e, strDepth, depth+1) {
+				return true
+			}
+		}
+	case string:
+		if configStringHasSecret(x, strDepth) {
+			return true
+		}
+		if strings.Contains(x, "://") {
+			cleaned, ok := stripURLCredentials(x)
+			return !ok || cleaned != x
+		}
+	}
+	return false
+}
+
+// mapStringValue returns the string a map value holds, or "".
+func mapStringValue(v reflect.Value) string {
+	v, ok := derefConfigValue(v)
+	if ok && v.Kind() == reflect.String {
 		return v.String()
 	}
 	return ""
@@ -760,30 +975,86 @@ func isURLConfigName(name string) bool {
 	return strings.HasSuffix(c, "url") || strings.HasSuffix(c, "uri") || strings.HasSuffix(c, "endpoint")
 }
 
-// stripURLCredentials removes the user info and the credential query
-// parameters (key, token, sig, api_key and the like) of a URL; any other
-// string is returned unchanged.
-func stripURLCredentials(s string) string {
+// isCredentialParamName reports whether a query or fragment parameter name is a
+// credential (key, token, sig, api_key, X-Amz-Signature and the like).
+func isCredentialParamName(name string) bool {
+	if unescaped, err := url.QueryUnescape(name); err == nil {
+		name = unescaped
+	}
+	c := compactConfigName(name)
+	return isSensitiveConfigField(name) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c)
+}
+
+// stripQueryCredentials removes the credential parameters of a query string.
+// Parameters are split on both "&" and ";" (net/url drops ";" pairs silently,
+// so its parsed form must not be used to decide).
+func stripQueryCredentials(q string) (string, bool) {
+	parts := strings.FieldsFunc(q, func(r rune) bool { return r == '&' || r == ';' })
+	kept := make([]string, 0, len(parts))
+	changed := false
+	for _, part := range parts {
+		name, value, _ := strings.Cut(part, "=")
+		if unescaped, err := url.QueryUnescape(value); err == nil {
+			value = unescaped
+		}
+		if isCredentialParamName(name) || looksLikeSecretValue(value) {
+			changed = true
+			continue
+		}
+		kept = append(kept, part)
+	}
+	if !changed {
+		return q, false
+	}
+	return strings.Join(kept, "&"), true
+}
+
+// stripURLCredentials removes the user info, the credential query parameters
+// and a credential fragment (an OAuth "#access_token=") of a URL; a string that
+// is not a URL is returned unchanged. ok is false for a string that cannot be
+// parsed but carries user info.
+func stripURLCredentials(s string) (string, bool) {
 	u, err := url.Parse(s)
-	if err != nil || u.Scheme == "" {
-		return s
+	if err != nil {
+		if strings.Contains(s, "@") {
+			return "", false
+		}
+		return s, true
 	}
 	changed := u.User != nil
 	u.User = nil
-	if u.RawQuery != "" {
-		query := u.Query()
-		for name := range query {
-			if c := compactConfigName(name); isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c) {
-				query.Del(name)
-				changed = true
+	if strings.Contains(u.Path, ";") {
+		// Path parameters ("/v1;token=abc").
+		pathChanged := false
+		segments := strings.Split(u.Path, "/")
+		for i, segment := range segments {
+			head, params, found := strings.Cut(segment, ";")
+			if !found {
+				continue
+			}
+			if kept, c := stripQueryCredentials(params); c {
+				if kept != "" {
+					head += ";" + kept
+				}
+				segments[i], pathChanged = head, true
 			}
 		}
-		if changed {
-			u.RawQuery = query.Encode()
+		if pathChanged {
+			u.Path, u.RawPath, changed = strings.Join(segments, "/"), "", true
+		}
+	}
+	if u.RawQuery != "" {
+		if q, c := stripQueryCredentials(u.RawQuery); c {
+			u.RawQuery, changed = q, true
+		}
+	}
+	if strings.Contains(u.Fragment, "=") {
+		if f, c := stripQueryCredentials(u.Fragment); c {
+			u.Fragment, u.RawFragment, changed = f, "", true
 		}
 	}
 	if !changed {
-		return s
+		return s, true
 	}
-	return u.String()
+	return u.String(), true
 }

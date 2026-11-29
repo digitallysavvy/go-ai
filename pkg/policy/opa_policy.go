@@ -361,30 +361,134 @@ func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEnt
 	return entry, prev, mine
 }
 
-// cloneToolInput deep-copies the JSON-shaped parts (maps and slices) of a tool
-// input; other values are shared. A nil map stays nil.
+// cloneToolInput deep-copies a tool input: maps, slices, arrays, pointers and
+// the exported fields of structs, at any depth, so the copy shares no mutable
+// memory with the original (strings are immutable and shared; functions and
+// channels are shared; unexported struct fields are copied shallowly). A value
+// that contains itself is copied once and keeps its shape. A nil map stays nil.
 func cloneToolInput(in map[string]interface{}) map[string]interface{} {
 	if in == nil {
 		return nil
 	}
-	out := make(map[string]interface{}, len(in))
-	for k, v := range in {
-		out[k] = cloneToolValue(v)
-	}
-	return out
+	c := &toolCloner{memo: map[toolCloneKey]reflect.Value{}}
+	return c.value(in).(map[string]interface{})
 }
 
-func cloneToolValue(v interface{}) interface{} {
+type toolCloneKey struct {
+	ptr uintptr
+	typ reflect.Type
+	n   int
+}
+
+type toolCloner struct {
+	memo map[toolCloneKey]reflect.Value
+}
+
+// value copies a value held in an interface. The JSON shapes (what a decoded
+// tool call carries) take the fast path.
+func (c *toolCloner) value(v interface{}) interface{} {
 	switch x := v.(type) {
+	case nil, string, bool, float64, float32, int, int64, int32, uint, uint64, uint32, json.Number:
+		return v
 	case map[string]interface{}:
-		return cloneToolInput(x)
+		if x == nil {
+			return x
+		}
+		key := toolCloneKey{ptr: reflect.ValueOf(x).Pointer(), typ: reflect.TypeOf(x)}
+		if done, ok := c.memo[key]; ok {
+			return done.Interface()
+		}
+		out := make(map[string]interface{}, len(x))
+		c.memo[key] = reflect.ValueOf(out)
+		for k, e := range x {
+			out[k] = c.value(e)
+		}
+		return out
 	case []interface{}:
 		if x == nil {
 			return x
 		}
+		key := toolCloneKey{ptr: reflect.ValueOf(x).Pointer(), typ: reflect.TypeOf(x), n: len(x)}
+		if done, ok := c.memo[key]; ok {
+			return done.Interface()
+		}
 		out := make([]interface{}, len(x))
+		c.memo[key] = reflect.ValueOf(out)
 		for i, e := range x {
-			out[i] = cloneToolValue(e)
+			out[i] = c.value(e)
+		}
+		return out
+	}
+	return c.reflected(reflect.ValueOf(v)).Interface()
+}
+
+func (c *toolCloner) reflected(v reflect.Value) reflect.Value {
+	switch v.Kind() {
+	case reflect.Interface:
+		if v.IsNil() {
+			return v
+		}
+		out := reflect.New(v.Type()).Elem()
+		out.Set(c.reflected(v.Elem()))
+		return out
+	case reflect.Pointer:
+		if v.IsNil() {
+			return v
+		}
+		key := toolCloneKey{ptr: v.Pointer(), typ: v.Type()}
+		if done, ok := c.memo[key]; ok {
+			return done
+		}
+		out := reflect.New(v.Type().Elem())
+		c.memo[key] = out
+		out.Elem().Set(c.reflected(v.Elem()))
+		return out
+	case reflect.Map:
+		if v.IsNil() {
+			return v
+		}
+		key := toolCloneKey{ptr: v.Pointer(), typ: v.Type()}
+		if done, ok := c.memo[key]; ok {
+			return done
+		}
+		out := reflect.MakeMapWithSize(v.Type(), v.Len())
+		c.memo[key] = out
+		iter := v.MapRange()
+		for iter.Next() {
+			out.SetMapIndex(iter.Key(), c.reflected(iter.Value()))
+		}
+		return out
+	case reflect.Slice:
+		if v.IsNil() {
+			return v
+		}
+		key := toolCloneKey{ptr: v.Pointer(), typ: v.Type(), n: v.Len()}
+		if done, ok := c.memo[key]; ok {
+			return done
+		}
+		out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		c.memo[key] = out
+		if k := v.Type().Elem().Kind(); k >= reflect.Bool && k <= reflect.Complex128 {
+			reflect.Copy(out, v) // numbers and booleans: one copy
+			return out
+		}
+		for i := 0; i < v.Len(); i++ {
+			out.Index(i).Set(c.reflected(v.Index(i)))
+		}
+		return out
+	case reflect.Array:
+		out := reflect.New(v.Type()).Elem()
+		for i := 0; i < v.Len(); i++ {
+			out.Index(i).Set(c.reflected(v.Index(i)))
+		}
+		return out
+	case reflect.Struct:
+		out := reflect.New(v.Type()).Elem()
+		out.Set(v)
+		for i := 0; i < v.NumField(); i++ {
+			if f := out.Field(i); f.CanSet() {
+				f.Set(c.reflected(v.Field(i)))
+			}
 		}
 		return out
 	default:
