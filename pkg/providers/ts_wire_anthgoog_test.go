@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture/anthropictools"
@@ -26,15 +27,35 @@ func init() {
 		LanguageResults: true,
 		Skip: map[string]string{
 			"splits more than 16 fields into parallel calls under the union parameter limit": "the two extraction calls run in parallel and reach the replay server in either order, which serves the recorded responses in sequence; replayed natively by anthropic TestPort2provaSplitsMoreThan16FieldsIntoParallelCalls (port wave 2)",
-			"~should not strip temperature":                                                "the TS test passes topK 0.1; Go TopK is an int",
-			"AnthropicLanguageModel > doGenerate > should send the model id and settings":  "the TS test passes topK 0.1; Go TopK is an int",
-			"~when transformRequestBody is provided":                                       "the transform is code in the TS test; Go has Config.TransformRequestBody",
-			"~starts a batch from prepared requests and combines batch and inferred betas": "provider-level headers are not captured in the batch recording config",
-			"~forwards operation headers and the abort signal while retrieving results":    "provider-level headers are not captured in the batch recording config",
-			"~authToken option >": "the TS tests pass authToken as a function or promise (and provider-level headers), which the recording does not carry; Go Config.AuthTokenFunc is covered by TestR85provaAnthropicAuthTokenFunc",
+			"~should not strip temperature":                                                                                   "the TS test passes topK 0.1; Go TopK is an int",
+			"AnthropicLanguageModel > doGenerate > should send the model id and settings":                                     "the TS test passes topK 0.1; Go TopK is an int",
+			"~when transformRequestBody is provided":                                                                          "the transform is code in the TS test; Go has Config.TransformRequestBody",
+			"~starts a batch from prepared requests and combines batch and inferred betas":                                    "provider-level headers are not captured in the batch recording config",
+			"~forwards operation headers and the abort signal while retrieving results":                                       "provider-level headers are not captured in the batch recording config",
+			"anthropic provider - authentication > authToken option > gets a fresh token for each stream with the same model": "the TS test never reads its empty event-stream body; the recorder's read of it ends in a JS 'Controller is already closed' TypeError. The per-stream tokens are replayed by the generate twin and by TestR85provaAnthropicAuthTokenFunc",
 		},
 		Provider: func(b string, m tsfixture.WireModel) (provider.Provider, error) {
 			cfg := anthropic.Config{APIKey: wireAPIKey(m), BaseURL: b, Headers: wireHeaders(m)}
+			// A TS authToken supplier that returns a fresh token per call
+			// (the recording keeps each request's Authorization header):
+			// replay the tokens in order through AuthTokenFunc.
+			if tokens := wireBearerTokens(m.RequestAuth); len(tokens) > 1 {
+				for k := range cfg.Headers {
+					if strings.EqualFold(k, "authorization") {
+						delete(cfg.Headers, k)
+					}
+				}
+				var mu sync.Mutex
+				next := 0
+				cfg.APIKey = ""
+				cfg.AuthTokenFunc = func(context.Context) (string, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					tok := tokens[min(next, len(tokens)-1)]
+					next++
+					return tok, nil
+				}
+			}
 			if name, _, _ := strings.Cut(m.Provider, "."); name != "" && name != "anthropic" {
 				cfg.Name = name
 			}
@@ -190,6 +211,26 @@ func init() {
 			return p.LanguageModel(id)
 		},
 	}
+}
+
+// wireBearerTokens returns the bearer tokens of the recorded requests, in
+// order, when they are not all the same (a TS token supplier called once per
+// request); otherwise nil.
+func wireBearerTokens(auth []string) []string {
+	var tokens []string
+	distinct := map[string]bool{}
+	for _, a := range auth {
+		tok, ok := strings.CutPrefix(a, "Bearer ")
+		if !ok {
+			return nil
+		}
+		tokens = append(tokens, tok)
+		distinct[tok] = true
+	}
+	if len(distinct) < 2 {
+		return nil
+	}
+	return tokens
 }
 
 // hostRewriter sends every request to one host, keeping the path and query.

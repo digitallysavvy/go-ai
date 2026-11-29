@@ -25,7 +25,7 @@ func TestTSWire(t *testing.T) {
 	if len(files) == 0 {
 		t.Skip("no recordings")
 	}
-	r85provbSkipIfStaleRecording(t, "../testdata/tswire/openai.jsonl.gz", "should send language and vocabulary hints for gpt-transcribe")
+	r85provbSkipIfStaleRecording(t, files, "should send language and vocabulary hints for gpt-transcribe")
 	suite := tsfixture.WireSuite{
 		ProviderTool: tsProviderTool,
 		BatchPrefix:  "/v1", // batch objects carry no URL config in the recording
@@ -97,22 +97,28 @@ func TestTSWire(t *testing.T) {
 // which the older recording does not have. The 30548ee7f9 recording is in
 // state/parity/oct_27_2026/reports/r85-provb-tswire/; once it replaces the
 // committed one, marker is found and the replay runs.
-func r85provbSkipIfStaleRecording(t *testing.T, path, marker string) {
+func r85provbSkipIfStaleRecording(t *testing.T, paths []string, marker string) {
 	t.Helper()
-	f, err := os.Open(path)
-	if err != nil {
-		return
+	// The openai recording is split per TS test file (openai__<file>*.jsonl.gz,
+	// round 101): the marker must be in one of them.
+	for _, path := range paths {
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatalf("open %s: %v", path, err)
+		}
+		zr, err := gzip.NewReader(f)
+		if err != nil {
+			_ = f.Close()
+			t.Fatalf("gzip %s: %v", path, err)
+		}
+		data, err := io.ReadAll(zr)
+		_ = f.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if bytes.Contains(data, []byte(marker)) {
+			return
+		}
 	}
-	defer func() { _ = f.Close() }()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		return
-	}
-	data, err := io.ReadAll(zr)
-	if err != nil {
-		return
-	}
-	if !bytes.Contains(data, []byte(marker)) {
-		t.Skipf("%s predates TS 30548ee7f9 (no %q); replace it with the r85 recording", path, marker)
-	}
+	t.Skipf("the openai recordings predate TS 30548ee7f9 (no %q); replace them with a current recording", marker)
 }
