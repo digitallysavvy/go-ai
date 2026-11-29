@@ -62,7 +62,7 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 	}
 
 	// Typed-option ruling: a Go-typed gateway entry is read in its JSON form.
-	idempotencyKey, forwardedProviderOptions := extractGatewayBatchIdempotencyKey(providerutils.NormalizeOptionsJSON(opts.ProviderOptions))
+	idempotencyKey, forwardedProviderOptions := extractGatewayBatchIdempotencyKey(providerutils.NormalizeOptionsJSON(gatewayWireProviderOptions(opts.ProviderOptions)))
 
 	// TS combineHeaders(config, options.headers, {ai-model-id}, o11y, idempotency-key)
 	headers := gatewayRequestHeaders(ctx, opts.Headers, map[string]string{"ai-model-id": modelID})

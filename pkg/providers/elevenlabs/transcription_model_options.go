@@ -3,9 +3,11 @@ package elevenlabs
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"unicode/utf16"
 
 	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // TranscriptionModelOptions contains ElevenLabs-specific transcription
@@ -109,7 +111,7 @@ func extractTranscriptionOptions(providerOptions map[string]interface{}) (opts *
 	if providerOptions == nil {
 		return nil, false, false
 	}
-	raw, ok := providerOptions["elevenlabs"]
+	rawMap, ok := transcriptionOptionsObject(providerOptions)
 	if !ok {
 		return nil, false, false
 	}
@@ -117,20 +119,18 @@ func extractTranscriptionOptions(providerOptions map[string]interface{}) (opts *
 	opts = &TranscriptionModelOptions{}
 	// explicitNull: zod `.nullish().default(x)` applies x only to a missing
 	// key; an explicit null stays null, and TS then skips the field.
-	explicitNull := func(string) bool { return false }
-	if rawMap, ok := raw.(map[string]interface{}); ok {
-		if v, ok := rawMap["streaming"]; ok && v != nil {
-			hasStreaming = true
-		}
-		explicitNull = func(key string) bool {
-			v, present := rawMap[key]
-			return present && v == nil
-		}
+	explicitNull := func(key string) bool {
+		v, present := rawMap[key]
+		return present && v == nil
 	}
-	if raw != nil {
-		if b, err := json.Marshal(raw); err == nil {
-			_ = json.Unmarshal(b, opts)
-		}
+	if v, ok := rawMap["streaming"]; ok && v != nil {
+		hasStreaming = true
+	}
+	// z.object strips a key it does not declare; encoding/json would match
+	// "LanguageCode" or "NUMSPEAKERS" case-insensitively, so keep only the
+	// exact keys, at the top level and inside streaming.
+	if b, err := json.Marshal(exactTranscriptionKeys(rawMap)); err == nil {
+		_ = json.Unmarshal(b, opts)
 	}
 
 	// Apply schema defaults (zod .default()), matching TS parseProviderOptions.
@@ -156,8 +156,11 @@ func extractTranscriptionOptions(providerOptions map[string]interface{}) (opts *
 // elevenLabsTranscriptionModelOptionsSchema (map form): a violation is an
 // InvalidArgumentError("invalid elevenlabs provider options").
 func validateTranscriptionOptions(providerOptions map[string]interface{}) error {
-	raw, ok := providerOptions["elevenlabs"].(map[string]interface{})
+	raw, ok := transcriptionOptionsObject(providerOptions)
 	if !ok {
+		if v := providerOptions["elevenlabs"]; !isAbsentOption(v) {
+			return providerrors.NewArgumentError("providerOptions", "invalid elevenlabs provider options", errors.New("invalid input: expected object"))
+		}
 		return nil
 	}
 	fail := func(msg string) error {
@@ -255,4 +258,54 @@ func validateTranscriptionOptions(providerOptions map[string]interface{}) error 
 		}
 	}
 	return nil
+}
+
+var elevenLabsTranscriptionTopKeys = []string{"languageCode", "tagAudioEvents", "numSpeakers", "timestampsGranularity", "diarize", "fileFormat", "sourceUrl", "streaming"}
+
+var elevenLabsTranscriptionStreamingKeys = []string{"commitStrategy", "enableLogging", "filterBackgroundAudio", "includeLanguageDetection", "includeTimestamps", "keyterms", "minSilenceDurationMs", "minSpeechDurationMs", "noVerbatim", "previousText", "secondaryLanguages", "vadSilenceThresholdSecs", "vadThreshold"}
+
+// isAbsentOption reports whether an option value is undefined for TS: nil,
+// a typed nil pointer, or a nil map or slice.
+func isAbsentOption(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
+}
+
+// transcriptionOptionsObject returns providerOptions["elevenlabs"] as a JSON
+// object (a typed option struct is read through its json tags, the TS keys).
+// ok is false when the value is absent (nil, typed nil pointer, nil map) or
+// not an object.
+func transcriptionOptionsObject(providerOptions map[string]interface{}) (map[string]interface{}, bool) {
+	raw, present := providerOptions["elevenlabs"]
+	if !present || isAbsentOption(raw) {
+		return nil, false
+	}
+	return providerutils.NormalizeProviderOptionsObject(raw)
+}
+
+// exactTranscriptionKeys keeps only the declared members of the options
+// object and of its streaming object (exact, case-sensitive keys).
+func exactTranscriptionKeys(m map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(m))
+	for _, k := range elevenLabsTranscriptionTopKeys {
+		if v, ok := m[k]; ok {
+			out[k] = v
+		}
+	}
+	if st, ok := out["streaming"].(map[string]interface{}); ok {
+		kept := make(map[string]interface{}, len(st))
+		for _, k := range elevenLabsTranscriptionStreamingKeys {
+			if v, ok := st[k]; ok {
+				kept[k] = v
+			}
+		}
+		out["streaming"] = kept
+	}
+	return out
 }

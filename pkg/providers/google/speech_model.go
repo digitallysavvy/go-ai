@@ -436,7 +436,7 @@ func (m *SpeechModel) extractProviderOptions(providerOptions map[string]interfac
 	}
 	for _, key := range m.cfg.ProviderOptionsKeys {
 		raw, ok := providerOptions[key]
-		if !ok || raw == nil {
+		if !ok || isNilOption(raw) {
 			continue
 		}
 		opts, err := parseGoogleSpeechOptions(raw)

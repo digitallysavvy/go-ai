@@ -83,13 +83,14 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVertexVide
 	}
 	// TS parseProviderOptions returns undefined for a null/absent entry, so
 	// a nil "googleVertex" value falls through to the legacy "vertex" key.
+	// A typed nil pointer or a nil map or slice is absent as well.
 	raw := opts["googleVertex"]
 	key := "googleVertex"
-	if raw == nil {
+	if isNilOption(raw) {
 		raw = opts["vertex"]
 		key = "vertex"
 	}
-	if raw == nil {
+	if isNilOption(raw) {
 		return nil, nil, nil
 	}
 	invalidVertexVideoOptions := func(cause error) error { return invalidVertexVideoOptionsFor(key, cause) }
@@ -97,13 +98,20 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVertexVide
 	if err != nil {
 		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to marshal googleVertex video provider options: %w", err))
 	}
-	var provOpts GoogleVertexVideoModelOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
-		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to unmarshal googleVertex video provider options: %w", err))
-	}
 	var rawMap map[string]interface{}
 	if err := json.Unmarshal(jsonData, &rawMap); err != nil {
 		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to unmarshal googleVertex video provider options map: %w", err))
+	}
+	// zod matches keys exactly (and strips the declared objects' unknown
+	// keys): encoding/json would apply "PersonGeneration" or a nested
+	// "GcsUri" case-insensitively, so decode only the exact keys.
+	exactData, err := json.Marshal(exactVideoOptionKeys(rawMap, []string{"personGeneration", "negativePrompt", "generateAudio", "gcsOutputDirectory"}))
+	if err != nil {
+		return nil, nil, invalidVertexVideoOptions(err)
+	}
+	var provOpts GoogleVertexVideoModelOptions
+	if err := json.Unmarshal(exactData, &provOpts); err != nil {
+		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to unmarshal googleVertex video provider options: %w", err))
 	}
 	// TS googleVertexVideoModelOptionsSchema: personGeneration is an enum and
 	// the poll settings are positive numbers.
@@ -579,7 +587,7 @@ func (m *VideoModel) getPollOptions(providerOpts map[string]interface{}) polling
 // (v0.5.2 contract, S6).
 func (m *VideoModel) VideoStartStatusPollDefaults(providerOptions map[string]interface{}) (intervalMs, timeoutMs int) {
 	raw := providerOptions["googleVertex"]
-	if raw == nil {
+	if isNilOption(raw) {
 		raw = providerOptions["vertex"]
 	}
 	opts, _ := raw.(map[string]interface{})
@@ -684,6 +692,42 @@ func zodStrip(v interface{}, shape zodShape) interface{} {
 			}
 		}
 		out.Set(f.key, x)
+	}
+	return out
+}
+
+// exactVideoOptionKeys keeps the members of a video options object whose key
+// is exactly one of scalarKeys, plus referenceImages with each element reduced
+// to its exact bytesBase64Encoded and gcsUri members.
+func exactVideoOptionKeys(m map[string]interface{}, scalarKeys []string) map[string]interface{} {
+	out := make(map[string]interface{}, len(scalarKeys)+1)
+	for _, k := range scalarKeys {
+		if v, ok := m[k]; ok {
+			out[k] = v
+		}
+	}
+	if refs, ok := m["referenceImages"]; ok {
+		list, isList := refs.([]interface{})
+		if !isList {
+			out["referenceImages"] = refs
+			return out
+		}
+		kept := make([]interface{}, len(list))
+		for i, item := range list {
+			obj, isObj := item.(map[string]interface{})
+			if !isObj {
+				kept[i] = item
+				continue
+			}
+			ref := make(map[string]interface{}, 2)
+			for _, k := range []string{"bytesBase64Encoded", "gcsUri"} {
+				if v, ok := obj[k]; ok {
+					ref[k] = v
+				}
+			}
+			kept[i] = ref
+		}
+		out["referenceImages"] = kept
 	}
 	return out
 }

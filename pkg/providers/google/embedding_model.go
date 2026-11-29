@@ -130,7 +130,7 @@ func (m *EmbeddingModel) TransformEmbeddingProviderOptions(_ context.Context, in
 
 func transformGoogleEmbeddingProviderOptions(input provider.EmbeddingProviderOptionsTransformInput) (map[string]interface{}, error) {
 	raw, ok := input.ProviderOptions["google"]
-	if !ok || raw == nil {
+	if !ok || isNilOption(raw) {
 		return input.ProviderOptions, nil
 	}
 	checkLength := func(n int) error {
@@ -486,7 +486,7 @@ func parseEmbeddingProviderOptionsRaw(opts *provider.EmbedModelOptions) (GoogleE
 		return GoogleEmbeddingProviderOptions{}, nil
 	}
 	raw, ok := opts.ProviderOptions["google"]
-	if !ok || raw == nil {
+	if !ok || isNilOption(raw) {
 		return GoogleEmbeddingProviderOptions{}, nil
 	}
 	switch v := raw.(type) {

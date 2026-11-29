@@ -12,7 +12,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -132,16 +131,6 @@ func copyPresent(body, m map[string]interface{}, to, from string) {
 	}
 }
 
-// gladiaModelSent reports whether a model ID goes into the request body.
-// Coordinator ruling (round 88, S6): "" and "default" are omitted (the
-// Gladia default model), solaria-* IDs are sent as TS does, and any other ID
-// keeps the v0.5.2 behavior (not sent) with an unsupported warning, because
-// v0.5.2 documented that the model ID is not sent and its examples passed
-// IDs Gladia rejects.
-func gladiaModelSent(modelID string) bool {
-	return strings.HasPrefix(modelID, "solaria-")
-}
-
 // gladiaEffectiveModelID is the model ID TS uses: gladia.transcription()
 // with no ID is 'default'; Go's "" means the same.
 func gladiaEffectiveModelID(modelID string) string {
@@ -159,16 +148,10 @@ func (m *TranscriptionModel) getArgs(g map[string]interface{}) (map[string]inter
 	warnings := []types.Warning{}
 	modelID := gladiaEffectiveModelID(m.modelID)
 
+	// TS sends every model ID except the "default" placeholder
+	// (modelPolicies[default].omitModel); an unknown ID is sent as is.
 	if modelID != "default" {
-		if gladiaModelSent(modelID) {
-			body["model"] = modelID
-		} else {
-			warnings = append(warnings, types.Warning{
-				Type:    "unsupported",
-				Feature: "modelId",
-				Details: fmt.Sprintf("The model ID %q is not sent to Gladia; only solaria-* model IDs are forwarded, so the Gladia default model is used.", modelID),
-			})
-		}
+		body["model"] = modelID
 	}
 
 	if g != nil {

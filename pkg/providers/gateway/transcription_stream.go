@@ -63,7 +63,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		"inputAudioFormat": transcriptionAudioFormatWire(opts.InputAudioFormat),
 	}
 	if opts.ProviderOptions != nil {
-		startFrame["providerOptions"] = opts.ProviderOptions
+		startFrame["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 	if opts.IncludeRawChunks {
 		startFrame["includeRawChunks"] = true

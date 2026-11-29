@@ -101,9 +101,9 @@ func parseSpeechTranslationModelOptionsChecked(providerOptions map[string]interf
 	if !isMap {
 		return out, invalidGoogleFilesOptions(fmt.Errorf("google: expected object, received %T", raw))
 	}
-	// An explicit null is treated like an absent key, as v0.5.2 did (known
-	// difference "Bedrock and Anthropic null option values", S6).
-	if v, present := google["echoTargetLanguage"]; present && v != nil {
+	// echoTargetLanguage is z.boolean().optional(): an explicit null fails
+	// (zod accepts undefined, not null).
+	if v, present := google["echoTargetLanguage"]; present {
 		b, isBool := v.(bool)
 		if !isBool {
 			return out, invalidGoogleFilesOptions(fmt.Errorf("echoTargetLanguage: expected boolean, received %T", v))

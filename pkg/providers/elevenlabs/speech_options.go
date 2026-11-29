@@ -10,26 +10,26 @@ import (
 // ai.GenerateSpeech.
 type StreamingSpeechOptions struct {
 	// AutoMode lets the server choose when to generate (text-to-speech only).
-	AutoMode *bool
+	AutoMode *bool `json:"autoMode,omitempty"`
 	// ChunkLengthSchedule is the generation chunk length schedule, each entry
 	// 50 to 500 (text-to-speech only).
-	ChunkLengthSchedule []float64
+	ChunkLengthSchedule []float64 `json:"chunkLengthSchedule,omitzero"`
 	// EnableSSMLParsing enables SSML parsing (text-to-speech only).
-	EnableSSMLParsing *bool
+	EnableSSMLParsing *bool `json:"enableSsmlParsing,omitempty"`
 	// InactivityTimeout is the server inactivity timeout in seconds, 1 to 180
 	// (text-to-speech only). Setting it turns off the SDK's keepalives.
-	InactivityTimeout *int
+	InactivityTimeout *int `json:"inactivityTimeout,omitempty"`
 	// OutputFormat is a native ElevenLabs output_format (for example
 	// mp3_44100_192), overriding the call's output format.
-	OutputFormat string
+	OutputFormat string `json:"outputFormat,omitzero"`
 	// SyncAlignment requests character alignment with the audio.
-	SyncAlignment *bool
+	SyncAlignment *bool `json:"syncAlignment,omitempty"`
 }
 
 // DialogueVoiceSettings are the voice settings Text-to-Dialogue streaming
 // accepts.
 type DialogueVoiceSettings struct {
-	Stability *float64
+	Stability *float64 `json:"stability,omitempty"`
 }
 
 // DialogueOptions turn streaming speech into Text-to-Dialogue
@@ -38,8 +38,8 @@ type DialogueVoiceSettings struct {
 // be one of Voices.
 type DialogueOptions struct {
 	// Voices lists the voice IDs of the dialogue (1 to 10).
-	Voices        []string
-	VoiceSettings *DialogueVoiceSettings
+	Voices        []string               `json:"voices"`
+	VoiceSettings *DialogueVoiceSettings `json:"voiceSettings,omitempty"`
 }
 
 func dialogueOptionsCheck() providerutils.OptionCheck {
@@ -69,8 +69,8 @@ func parseDialogueOptions(raw map[string]interface{}) *DialogueOptions {
 // DialogueInput is one line of a multi-voice dialogue for ai.GenerateSpeech
 // (providerOptions.elevenlabs.inputs).
 type DialogueInput struct {
-	Text    string
-	VoiceID string
+	Text    string `json:"text"`
+	VoiceID string `json:"voiceId"`
 }
 
 func dialogueInputsCheck() providerutils.OptionCheck {

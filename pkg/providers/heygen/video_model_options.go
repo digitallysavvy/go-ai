@@ -116,7 +116,8 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) (*VideoModel
 	}
 	// A typed nil pointer is an absent option, like undefined in TS (it used
 	// to panic in validateVideoModelOptions).
-	if rv := reflect.ValueOf(raw); rv.Kind() == reflect.Pointer && rv.IsNil() {
+	// A nil map or slice is absent too.
+	if rv := reflect.ValueOf(raw); (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice) && rv.IsNil() {
 		return nil, nil
 	}
 	if _, isMap := raw.(map[string]interface{}); !isMap {

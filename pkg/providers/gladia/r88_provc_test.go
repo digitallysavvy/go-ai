@@ -329,9 +329,9 @@ func TestR88provcGladiaV2Options(t *testing.T) {
 	})
 }
 
-// TS c8875b71a3 model selection, under the coordinator ruling (round 88,
-// S6): "" / "default" omitted, solaria-* sent, any other ID not sent with an
-// unsupported warning. Response.ModelID reports the ID.
+// TS c8875b71a3 model selection: "" / "default" omitted, every other ID sent
+// as is (round 102: the round 88 v0.5.2 exception for non-solaria IDs is
+// gone). Response.ModelID reports the ID.
 func TestR88provcGladiaModelID(t *testing.T) {
 	for _, tc := range []struct {
 		id, wantModel, wantResponse string
@@ -341,7 +341,7 @@ func TestR88provcGladiaModelID(t *testing.T) {
 		{"default", "", "default", false},
 		{"solaria-1", "solaria-1", "solaria-1", false},
 		{ModelSolaria3, "solaria-3", "solaria-3", false},
-		{"whisper-v3", "", "whisper-v3", true},
+		{"whisper-v3", "whisper-v3", "whisper-v3", false},
 	} {
 		g, srv := r88provcNewGladia(t, nil)
 		opts := map[string]interface{}{"languageConfig": map[string]interface{}{"languages": []string{"fr"}}}

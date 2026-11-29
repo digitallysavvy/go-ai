@@ -60,7 +60,7 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 	if err != nil {
 		return nil, err
 	}
-	if gatewayOptions, ok := opts.ProviderOptions["gateway"]; ok {
+	if gatewayOptions, ok := opts.ProviderOptions["gateway"]; ok && !isNilProviderOption(gatewayOptions) {
 		if err := validateGatewayDecisionProviderOptions(gatewayOptions); err != nil {
 			return nil, err
 		}
@@ -79,7 +79,7 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 	// TS `...(validatedProviderOptions ? {providerOptions} : {})`: a
 	// caller's empty map is truthy and is sent as {}.
 	if opts.ProviderOptions != nil {
-		body["providerOptions"] = opts.ProviderOptions
+		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())
@@ -300,8 +300,8 @@ func encodeGatewayState(parts []provider.DecisionStatePart, modelType string, al
 			if part.File.Filename != "" {
 				wire["filename"] = part.File.Filename
 			}
-			if len(part.File.ProviderOptions) > 0 {
-				wire["providerOptions"] = part.File.ProviderOptions
+			if fileOptions := gatewayWireProviderOptions(part.File.ProviderOptions); len(fileOptions) > 0 {
+				wire["providerOptions"] = fileOptions
 			}
 			out = append(out, wire)
 		default:
@@ -326,8 +326,8 @@ func gatewayReferenceFilePart(f *types.FileContent) map[string]interface{} {
 	if f.Filename != "" {
 		wire["filename"] = f.Filename
 	}
-	if len(f.ProviderOptions) > 0 {
-		wire["providerOptions"] = f.ProviderOptions
+	if fileOptions := gatewayWireProviderOptions(f.ProviderOptions); len(fileOptions) > 0 {
+		wire["providerOptions"] = fileOptions
 	}
 	return wire
 }
