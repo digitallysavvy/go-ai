@@ -72,12 +72,14 @@ type OPAApproval struct {
 // approvalFallbackCarrier is how WrapMCPTools hands its fallback to a plain
 // approval function. A Go func value carries no hidden property the way TS's
 // symbol-keyed hook does, so the fallback travels in the unexported hidden
-// value of the call's options (types.ToolApprovalOptions.WithHidden): only
-// the functions OPAPolicy and Shadow return read it, and they clear it before
-// anything else (the policy input, a custom ToInput, the wrapped approval of
-// a Shadow that is not OPA) gets the options. The type is unexported, so no
-// other package can forge a fallback, and a custom approval function sees no
-// extra ToolsContext key.
+// value of the call's options (types.ToolApprovalOptions.WithHidden). Only the
+// function OPAPolicy returns reads it, and it clears it before anything else
+// (the policy input, a custom ToInput) gets the options. A Shadow, or a custom
+// approval function, passes the options on unchanged, so the carrier reaches
+// an OPA policy that it wraps and applies the fallback to every evaluation, as
+// the TS hook does through shadow. The type is unexported, so no other package
+// can forge or read a fallback, and a custom approval function sees no extra
+// ToolsContext key.
 type approvalFallbackCarrier struct{ fallback types.ToolApprovalStatus }
 
 // withApprovalFallback returns args carrying fallback; the caller's
