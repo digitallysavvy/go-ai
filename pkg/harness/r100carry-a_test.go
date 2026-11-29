@@ -19,7 +19,7 @@ import (
 // echoes back (the submission's own error flag), like TS streamEchoedHostToolResult,
 // and returns the stream chunks, the UI message chunks, the host-side tool
 // error seen by OnToolExecutionEnd and the result.
-func r100carryaEchoRun(t *testing.T, tool types.Tool, toolsContext map[string]interface{}) (chunks []provider.StreamChunk, ui []ai.UIMessageChunk, endErr error, out *runPromptOutput) {
+func r100carryaEchoRun(t *testing.T, tool types.Tool, toolsContext map[string]interface{}) (ui []ai.UIMessageChunk, out *runPromptOutput, endErr error) {
 	t.Helper()
 	tools := map[string]types.Tool{tool.Name: tool}
 	mock := newScriptedHarness(
@@ -56,7 +56,7 @@ func r100carryaEchoRun(t *testing.T, tool types.Tool, toolsContext map[string]in
 	<-out.Done
 	mu.Lock()
 	defer mu.Unlock()
-	return nil, ui, endErr, out
+	return ui, out, endErr
 }
 
 func r100carryaToolOutputs(ui []ai.UIMessageChunk) []ai.UIMessageChunk {
@@ -80,7 +80,7 @@ func TestR100carryaFailedHostToolUIStreamAndResult(t *testing.T) {
 			return nil, &portcarryharSecretErr{APIKey: "host-secret"}
 		},
 	}
-	_, ui, endErr, out := r100carryaEchoRun(t, tool, nil)
+	ui, out, endErr := r100carryaEchoRun(t, tool, nil)
 	var secret *portcarryharSecretErr
 	if !errors.As(endErr, &secret) {
 		t.Fatalf("OnToolExecutionEnd error = %v, want the thrown error", endErr)
@@ -106,7 +106,7 @@ func TestR100carryaFailedHostToolUIStreamAndResult(t *testing.T) {
 func TestR100carryaEchoedContextValidationFailureKeepsContextOut(t *testing.T) {
 	executed := false
 	tool := portcarryharContextTool(&executed)
-	_, ui, endErr, out := r100carryaEchoRun(t, tool, map[string]interface{}{"lookup": map[string]interface{}{"userId": 123, "apiKey": "host-secret"}})
+	ui, out, endErr := r100carryaEchoRun(t, tool, map[string]interface{}{"lookup": map[string]interface{}{"userId": 123, "apiKey": "host-secret"}})
 	if executed {
 		t.Fatal("the tool ran despite the invalid context")
 	}

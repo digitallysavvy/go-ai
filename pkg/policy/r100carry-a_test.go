@@ -69,16 +69,6 @@ func r100carryaInt(i int) string { return fmt.Sprint(i) }
 
 // ---- TS opa-policy.test.ts: tool call IDs that repeat (0b8cbfadb8) ----
 
-func r100carryaAssertBudget(t *testing.T, conversation []types.Message) {
-	t.Helper()
-	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
-	a := portcarryApprove(approval, portcarryCharge("call-0", 60), conversation)
-	b := portcarryApprove(approval, portcarryCharge("call-1", 60), conversation)
-	if portcarryStatus(a) != "approved/" || portcarryStatus(b) != "denied/conversation budget exceeded" {
-		t.Fatalf("decisions %v %v", a, b)
-	}
-}
-
 // 'counts earlier tool calls when a response repeats a completed response'.
 func TestR100carryaRepeatedCompletedResponseCountsEarlierCalls(t *testing.T) {
 	approval := OPAPolicy(portcarryBudget(100, false), OPAPolicyOptions{Path: "p"})
