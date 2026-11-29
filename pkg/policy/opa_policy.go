@@ -47,10 +47,12 @@ type OptionalOPAPolicyOptions struct {
 // A caller that passes one slice for several responses makes the tool calls of
 // the earlier ones count as earlier calls of the later ones, which can only
 // make a decision more restrictive. An empty slice with capacity (for example
-// make([]types.Message, 0, n)) has an identity too. A slice without capacity
-// (nil or []types.Message{}) has none: all of them share one address, so there
-// is no way to tell the responses apart, and a call with such messages is
-// evaluated once, without the earlier-call pass.
+// make([]types.Message, 0, n)) has an identity too. Slices without capacity
+// (nil, []types.Message{}) have none, because Go does not guarantee distinct
+// addresses for zero-size allocations; TS gives every empty array its own
+// identity. All calls with such a slice therefore share one response (the last
+// 1024 tool calls are remembered), which, like a reused slice, can only make a
+// decision more restrictive.
 func OPAPolicy(client PolicyClient, opts OPAPolicyOptions) types.GenericToolApprovalFunc {
 	return NewOPAPolicy(client, opts).Func()
 }
@@ -288,6 +290,19 @@ type opaResponseKey struct {
 type opaState struct {
 	mu        sync.Mutex
 	responses map[opaResponseKey]*opaResponse
+	// anonymous is the one response that all calls with a slice without a
+	// backing array share (see enter).
+	anonymous *opaResponse
+}
+
+// opaAnonymousLimit bounds the tool calls the anonymous response remembers, so
+// callers that pass empty messages for ever cannot grow it without limit.
+const opaAnonymousLimit = 1024
+
+func newOPAResponse() *opaResponse {
+	done := make(chan struct{})
+	close(done)
+	return &opaResponse{last: done}
 }
 
 func newOPAState() *opaState { return &opaState{responses: map[opaResponseKey]*opaResponse{}} }
@@ -300,32 +315,44 @@ type opaEntry struct {
 // enter registers the call for its response and returns the calls evaluated
 // before it, the channel to wait on (the previous evaluation of the response)
 // and the channel to close when this evaluation is done. An empty messages
-// slice without capacity has no identity: nothing is remembered.
+// slice without capacity has no identity: all of them share one response.
 func (s *opaState) enter(messages []types.Message, call types.ToolCall) (*opaEntry, <-chan struct{}, chan struct{}) {
-	// A slice with a backing array has an identity, also an empty one
-	// (messages[:1] addresses its first element); only a slice without
-	// capacity has none (every zero-size allocation shares one address).
-	if cap(messages) == 0 {
-		return nil, nil, nil
-	}
-	key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for k := range s.responses {
-		if k.first.Value() == nil {
-			delete(s.responses, k)
+	var resp *opaResponse
+	if cap(messages) == 0 {
+		// A slice with a backing array has an identity, also an empty one
+		// (messages[:1] addresses its first element). A slice without one (nil
+		// or []types.Message{}) has none: the language does not guarantee
+		// distinct addresses for zero-size allocations. TS gives every empty
+		// array its own identity, so a Go caller cannot tell its responses
+		// apart through such a slice. All of them share one response instead:
+		// the tool calls of other responses can then count as earlier calls,
+		// which, as for one slice reused across responses, can only make a
+		// decision more restrictive.
+		if s.anonymous == nil {
+			s.anonymous = newOPAResponse()
 		}
-	}
-	resp := s.responses[key]
-	if resp == nil {
-		done := make(chan struct{})
-		close(done)
-		resp = &opaResponse{last: done}
-		s.responses[key] = resp
+		resp = s.anonymous
+	} else {
+		key := opaResponseKey{first: weak.Make(&messages[:1][0]), n: len(messages)}
+		for k := range s.responses {
+			if k.first.Value() == nil {
+				delete(s.responses, k)
+			}
+		}
+		resp = s.responses[key]
+		if resp == nil {
+			resp = newOPAResponse()
+			s.responses[key] = resp
+		}
 	}
 	entry := &opaEntry{earlier: append([]*opaEvaluated(nil), resp.toolCalls...)}
 	entry.current = &opaEvaluated{id: call.ID, name: call.ToolName, input: call.Arguments}
 	resp.toolCalls = append(resp.toolCalls, entry.current)
+	if resp == s.anonymous && len(resp.toolCalls) > opaAnonymousLimit {
+		resp.toolCalls = append([]*opaEvaluated(nil), resp.toolCalls[len(resp.toolCalls)-opaAnonymousLimit:]...)
+	}
 	prev := resp.last
 	mine := make(chan struct{})
 	resp.last = mine
