@@ -534,11 +534,15 @@ func TestPortcarrywfValidateTimeoutAcceptsTheTimerBounds(t *testing.T) {
 	max := time.Duration(workflowMaxTimeoutMs) * time.Millisecond
 	zero := time.Duration(0)
 	negative := -250 * time.Millisecond
+	negativeFraction := -250500 * time.Microsecond
+	fraction := 100500 * time.Microsecond
 	for name, cfg := range map[string]*ai.TimeoutConfig{
-		"zero total":     {Total: &zero},
-		"max everything": {Total: &max, PerStep: &max, FirstChunk: &max, PerChunk: &max},
-		"zero others":    {PerStep: &zero, FirstChunk: &zero, PerChunk: &zero},
-		"negative total": {Total: &negative},
+		"fractional total":          {Total: &fraction},
+		"negative fractional total": {Total: &negativeFraction},
+		"zero total":                {Total: &zero},
+		"max everything":            {Total: &max, PerStep: &max, FirstChunk: &max, PerChunk: &max},
+		"zero others":               {PerStep: &zero, FirstChunk: &zero, PerChunk: &zero},
+		"negative total":            {Total: &negative},
 	} {
 		if err := validateWorkflowTimeout(cfg); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -555,5 +559,18 @@ func TestPortcarrywfValidateTimeoutAcceptsTheTimerBounds(t *testing.T) {
 		if err := validateWorkflowTimeout(cfg); err == nil {
 			t.Fatalf("%s: want an InvalidArgumentError", name)
 		}
+	}
+}
+
+// TS f1de9cb61f ('accepts a fractional total timeout in stream()'): a total of
+// 100.5 ms is a valid timeout that ends a quiet stream as an abort.
+func TestPortcarrywfFractionalTotalTimeoutEndsAQuietStream(t *testing.T) {
+	fraction := 100500 * time.Microsecond
+	model := portcarrywfScheduledStreamModel(func(int) []portcarrywfSegment {
+		return []portcarrywfSegment{{chunks: []provider.StreamChunk{portcarrywfTextStart("text-1")}}}
+	}, true)
+	run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{Total: &fraction}, 0, nil)
+	if len(run.steps) != 0 || run.aborts != 1 || run.errs != 0 || run.elapsed > 1500*time.Millisecond {
+		t.Fatalf("steps/aborts/errors/elapsed = %d/%d/%d/%v, want 0/1/0 and a prompt end", len(run.steps), run.aborts, run.errs, run.elapsed)
 	}
 }
