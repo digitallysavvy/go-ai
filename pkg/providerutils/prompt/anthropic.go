@@ -1986,30 +1986,12 @@ func (c *anthropicConverter) convertReasoning(content *[]map[string]interface{},
 // present signature/redactedData that is not a string (null included), is an
 // InvalidArgumentError. A typed Go map is read through its JSON form.
 func anthropicReasoningOptions(options map[string]interface{}) (map[string]interface{}, error) {
-	raw, ok := options["anthropic"]
-	if !ok || raw == nil {
-		return nil, nil
-	}
-	invalid := func(format string, args ...interface{}) error {
-		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", fmt.Errorf(format, args...))
-	}
-	opts, isObject := raw.(map[string]interface{})
-	if !isObject {
-		if encoded, err := json.Marshal(raw); err == nil {
-			_ = json.Unmarshal(encoded, &opts)
-		}
-		if opts == nil {
-			return nil, invalid("invalid input: expected object")
-		}
-	}
-	for _, key := range []string{"signature", "redactedData"} {
-		if v, present := opts[key]; present {
-			if _, isString := v.(string); !isString {
-				return nil, invalid("%s: invalid input, expected string", key)
-			}
-		}
-	}
-	return opts, nil
+	// ParseProviderOptions reads typed values through their JSON form and
+	// treats a typed nil (pointer, map, slice) as absent, like TS undefined.
+	return providerutils.ParseProviderOptions("anthropic", options, providerutils.OptionSchema{
+		"signature":    providerutils.OptString,
+		"redactedData": providerutils.OptString,
+	})
 }
 
 func (c *anthropicConverter) convertToolCall(content *[]map[string]interface{}, part anthropicToolCall, cacheControl interface{}, mcpToolUseIDs map[string]bool) {
