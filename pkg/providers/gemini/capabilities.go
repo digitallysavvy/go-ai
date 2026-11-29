@@ -17,11 +17,13 @@ type ModelCapabilities struct {
 }
 
 var (
-	gemini1ModelPattern       = regexp.MustCompile(`(?i)(^|[/.])gemini-1(?:[.-]|$)`)
-	gemini2ModelPattern       = regexp.MustCompile(`(?i)(^|[/.])gemini-2(?:[.-]|$)`)
-	gemini25ModelPattern      = regexp.MustCompile(`(?i)(^|[/.])gemini-2\.5(?:[.-]|$)`)
-	geminiModelPattern        = regexp.MustCompile(`(?i)(^|[/.])gemini-`)
-	geminiProLegacyPattern    = regexp.MustCompile(`(?i)(^|[/.])gemini-pro(?:-vision)?$`)
+	gemini1ModelPattern  = regexp.MustCompile(`(?i)(^|[/.])gemini-1(?:[.-]|$)`)
+	gemini2ModelPattern  = regexp.MustCompile(`(?i)(^|[/.])gemini-2(?:[.-]|$)`)
+	gemini25ModelPattern = regexp.MustCompile(`(?i)(^|[/.])gemini-2\.5(?:[.-]|$)`)
+	geminiModelPattern   = regexp.MustCompile(`(?i)(^|[/.])gemini-`)
+	// Go's (?i) folds s with U+017F, a JS /i regexp without the u flag does
+	// not, so every s of a pattern is written (?-i:[sS]).
+	geminiProLegacyPattern    = regexp.MustCompile(`(?i)(^|[/.])gemini-pro(?:-vi(?-i:[sS])ion)?$`)
 	geminiRoboticsER15Pattern = regexp.MustCompile(`(?i)(^|[/.])gemini-robotic(?-i:[sS])-er-1\.5(?:[.-]|$)`)
 	// Go regexp has no negative lookahead; the "-lite" exclusion is handled in
 	// code on the rest of the name (a JS `.` stops at a line terminator, so the

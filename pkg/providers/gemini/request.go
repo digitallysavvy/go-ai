@@ -7,6 +7,7 @@ import (
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
@@ -56,10 +57,13 @@ func (m *LanguageModel) providerOptionsNames() []string {
 
 // getProviderOptsNamed returns the first matching provider options map from
 // GenerateOptions.ProviderOptions using the configured key precedence order,
-// plus the key it was found under (for error messages).
-func (m *LanguageModel) getProviderOptsNamed(opts *provider.GenerateOptions) (map[string]interface{}, string) {
+// plus the key it was found under (for error messages). A present namespace
+// that is not an object fails like zod (TS resolveProviderOptions with
+// resolution "first": a non-null value is parsed, a non-object is an
+// InvalidArgumentError, and the later namespaces are not consulted).
+func (m *LanguageModel) getProviderOptsNamed(opts *provider.GenerateOptions) (map[string]interface{}, string, error) {
 	if opts == nil || opts.ProviderOptions == nil {
-		return nil, ""
+		return nil, "", nil
 	}
 	// Typed-option ruling: read the namespace through its JSON form, so Go-typed
 	// literals (map[string]string, []map[string]string, typed numbers) have the
@@ -69,11 +73,18 @@ func (m *LanguageModel) getProviderOptsNamed(opts *provider.GenerateOptions) (ma
 		if !present || raw == nil {
 			continue
 		}
-		if v, ok := providerutils.NormalizeOptionsJSON(map[string]interface{}{key: raw})[key].(map[string]interface{}); ok {
-			return v, key
+		normalized := providerutils.NormalizeOptionsJSON(map[string]interface{}{key: raw})[key]
+		if normalized == nil {
+			continue
 		}
+		v, ok := normalized.(map[string]interface{})
+		if !ok {
+			return nil, key, providererrors.NewArgumentError("providerOptions", fmt.Sprintf("invalid %s provider options", key),
+				fmt.Errorf("expected object, received %T", normalized))
+		}
+		return v, key, nil
 	}
-	return nil, ""
+	return nil, "", nil
 }
 
 func otherWarning(message string) types.Warning {
@@ -95,7 +106,10 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 	headers := map[string]string{}
 	warnings := []types.Warning{}
 	isVertex := m.isVertex()
-	provOpts, optsName := m.getProviderOptsNamed(opts)
+	provOpts, optsName, optsErr := m.getProviderOptsNamed(opts)
+	if optsErr != nil {
+		return nil, nil, nil, optsErr
+	}
 	if provOpts != nil {
 		if err := validateLanguageModelOptions(optsName, provOpts); err != nil {
 			return nil, nil, nil, err

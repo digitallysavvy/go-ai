@@ -93,6 +93,10 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 			return fmt.Errorf("responseModalities: expected array, received %T", v)
 		}
 		for i, e := range list {
+			if e == nil {
+				// z.enum rejects null; enumValue treats nil as an absent optional.
+				return fmt.Errorf("responseModalities[%d]: invalid option <nil>, expected one of [TEXT IMAGE AUDIO]", i)
+			}
 			if err := enumValue(fmt.Sprintf("responseModalities[%d]", i), e, "TEXT", "IMAGE", "AUDIO"); err != nil {
 				return err
 			}
