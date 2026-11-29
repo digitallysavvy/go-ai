@@ -570,7 +570,18 @@ func toolErrorText(p types.ToolErrorContent) string {
 	case string:
 		return e
 	case error:
-		return e.Error()
+		// TS getErrorMessage(Error) is error.toString(): "<name>: <message>",
+		// the name being "Error" unless the error carries its own (the same
+		// structural interfaces as providerutils.ToolErrorText, which this
+		// package cannot import).
+		if text, ok := e.(interface{ ToolErrorText() string }); ok {
+			return text.ToolErrorText()
+		}
+		name := "Error"
+		if named, ok := e.(interface{ ErrorName() string }); ok {
+			name = named.ErrorName()
+		}
+		return name + ": " + e.Error()
 	case nil:
 		return "unknown error"
 	default:
