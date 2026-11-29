@@ -9,6 +9,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -2775,19 +2776,35 @@ func anthropicNamespace(options map[string]interface{}, name string) map[string]
 // anthropicJSONShaped reports whether v holds only the values encoding/json
 // decodes into interface{} (so a JSON round trip would not change it).
 func anthropicJSONShaped(v interface{}) bool {
+	return anthropicJSONShapedWith(v, cycleguard.New())
+}
+
+// anthropicJSONShapedWith walks with the containers on the current path: one
+// that contains itself cannot be walked, so it is not JSON-shaped.
+func anthropicJSONShapedWith(v interface{}, p *cycleguard.Path) bool {
 	switch x := v.(type) {
 	case nil, string, bool, float64:
 		return true
 	case map[string]interface{}:
+		ref, err := p.Enter(x)
+		if err != nil {
+			return false
+		}
+		defer p.Leave(ref)
 		for _, e := range x {
-			if !anthropicJSONShaped(e) {
+			if !anthropicJSONShapedWith(e, p) {
 				return false
 			}
 		}
 		return true
 	case []interface{}:
+		ref, err := p.Enter(x)
+		if err != nil {
+			return false
+		}
+		defer p.Leave(ref)
 		for _, e := range x {
-			if !anthropicJSONShaped(e) {
+			if !anthropicJSONShapedWith(e, p) {
 				return false
 			}
 		}
@@ -2837,7 +2854,7 @@ func stringValue(v interface{}) string {
 func jsonStringify(v interface{}) string {
 	data, err := jsonstr.Marshal(v)
 	if err != nil {
-		return fmt.Sprintf("%v", v)
+		return cycleguard.Sprint(v)
 	}
 	return string(data)
 }

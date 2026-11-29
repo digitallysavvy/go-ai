@@ -95,6 +95,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -1506,7 +1507,7 @@ func dropCredentialPairValues(out map[string]interface{}) {
 	for k, v := range out {
 		switch compactConfigName(k) {
 		case "value", "val", "values", "headervalue", "paramvalue", "envvalue", "variablevalue":
-			if credential && pairValueIsCredential(v, credentialName) || bare && pairValueLooksLikeToken(v) {
+			if credential && pairValueIsCredential(v, credentialName) || bare && pairValueLooksLikeToken(v, cycleguard.New()) {
 				delete(out, k)
 			}
 		}
@@ -1525,13 +1526,20 @@ func pairValueIsCredential(v interface{}, name string) bool {
 // pairValueLooksLikeToken: the value of a pair named just "key" is dropped when
 // it is a token (one word of eight or more characters, or one with digits or
 // symbols); {name: "key", value: "id"} is a setting.
-func pairValueLooksLikeToken(v interface{}) bool {
+func pairValueLooksLikeToken(v interface{}, p *cycleguard.Path) bool {
 	switch x := v.(type) {
 	case string:
 		return !strings.ContainsAny(x, " \t\r\n") && x != "" && (len(x) >= 8 || !plainWordPattern.MatchString(x))
 	case []interface{}:
+		// A list that cannot be read in full (it contains itself) counts
+		// as a token: the safe answer for a redaction rule.
+		ref, err := p.Enter(x)
+		if err != nil {
+			return true
+		}
+		defer p.Leave(ref)
 		for _, e := range x {
-			if pairValueLooksLikeToken(e) {
+			if pairValueLooksLikeToken(e, p) {
 				return true
 			}
 		}

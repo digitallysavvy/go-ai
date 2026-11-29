@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -115,6 +116,15 @@ func ToAnthropicFormat(tools []types.Tool) []map[string]interface{} {
 // wire, like the JS object TS sanitizes, so `properties` stay in the order the
 // caller wrote them.
 func SanitizeAnthropicSchema(in interface{}) interface{} {
+	// A schema that contains itself cannot be sanitized: it is handed back
+	// as it is, and the request encoding reports the cycle.
+	if cycleguard.HasCycle(in) {
+		return in
+	}
+	return sanitizeAnthropicSchema(in)
+}
+
+func sanitizeAnthropicSchema(in interface{}) interface{} {
 	switch v := in.(type) {
 	case map[string]interface{}:
 		return sanitizeAnthropicSchemaMap(v)
@@ -135,14 +145,14 @@ func SanitizeAnthropicSchema(in interface{}) interface{} {
 	case []interface{}:
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = SanitizeAnthropicSchema(item)
+			out[i] = sanitizeAnthropicSchema(item)
 		}
 		return out
 	default:
 		if ordered, ok := orderedStructSchema(in); ok {
 			// A struct schema: sanitized in its field order, as TS
 			// sanitizes the zod JSON schema object in its key order.
-			return SanitizeAnthropicSchema(ordered)
+			return sanitizeAnthropicSchema(ordered)
 		}
 		resolved, ok, none := resolveParameters(in)
 		if ok {
@@ -174,7 +184,7 @@ func sanitizeAnthropicRawSchema(raw []byte) interface{} {
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return json.RawMessage(raw)
 	}
-	return jsonorder.Hinted{V: SanitizeAnthropicSchema(withOrderedConstraintValues(decoded, hint)), Hint: anthropicSanitizedHint(decoded, hint)}
+	return jsonorder.Hinted{V: sanitizeAnthropicSchema(withOrderedConstraintValues(decoded, hint)), Hint: anthropicSanitizedHint(decoded, hint)}
 }
 
 // anthropicOrderedConstraintValue is an object or array constraint value of a
@@ -253,7 +263,7 @@ func withOrderedConstraintValues(node, hint interface{}) interface{} {
 	return node
 }
 
-// anthropicSanitizedHint is the key order of SanitizeAnthropicSchema(in): the
+// anthropicSanitizedHint is the key order of sanitizeAnthropicSchema(in): the
 // TS sanitizer's insertion order for each schema node (sanitize-json-schema.ts
 // sanitizeSchema), with properties, definitions and $defs entries and
 // verbatim values (default, const, enum, required) in the input's order
@@ -392,7 +402,7 @@ func sanitizeAnthropicSchemaMap(schema map[string]interface{}) map[string]interf
 
 	if items, ok := schema["items"]; ok && items != nil {
 		// TS schema.items != null: a JSON null items is dropped.
-		out["items"] = SanitizeAnthropicSchema(items)
+		out["items"] = sanitizeAnthropicSchema(items)
 	}
 
 	if format, ok := schema["format"].(string); ok && supportedAnthropicStringFormat(format) {
@@ -443,7 +453,7 @@ func sanitizeAnthropicSchemaDefinitions(value interface{}) (map[string]interface
 	}
 	out := make(map[string]interface{}, len(in))
 	for name, definition := range in {
-		out[name] = SanitizeAnthropicSchema(definition)
+		out[name] = sanitizeAnthropicSchema(definition)
 	}
 	return out, true
 }
@@ -455,7 +465,7 @@ func sanitizeAnthropicSchemaList(value interface{}) ([]interface{}, bool) {
 	}
 	out := make([]interface{}, len(in))
 	for i, definition := range in {
-		out[i] = SanitizeAnthropicSchema(definition)
+		out[i] = sanitizeAnthropicSchema(definition)
 	}
 	return out, true
 }
@@ -512,7 +522,7 @@ func formatAnthropicConstraintValue(value interface{}) string {
 	}
 	data, err := jsonstr.Marshal(value)
 	if err != nil {
-		return fmt.Sprint(value)
+		return cycleguard.Sprint(value)
 	}
 	return string(data)
 }

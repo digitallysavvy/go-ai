@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -154,6 +155,13 @@ func mergeGenerateOptions(defaults, overrides *provider.GenerateOptions) *provid
 // arrays and primitives) is replaced outright by the overrides value. This
 // mirrors TS's util/merge-objects.ts.
 func deepMergeProviderOptions(base, overrides map[string]interface{}) map[string]interface{} {
+	return deepMergeProviderOptionsWith(base, overrides, cycleguard.New())
+}
+
+// deepMergeProviderOptionsWith is deepMergeProviderOptions with the override
+// objects on the current merge path: an override that contains itself is not
+// merged again, it replaces the base value as it is.
+func deepMergeProviderOptionsWith(base, overrides map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -179,8 +187,11 @@ func deepMergeProviderOptions(base, overrides map[string]interface{}) map[string
 			// ...) merge like the plain objects TS sees.
 			if overrideMap, ok := providerOptionsObject(v); ok {
 				if baseMap, ok := providerOptionsObject(baseVal); ok {
-					result[k] = deepMergeProviderOptions(baseMap, overrideMap)
-					continue
+					if ref, err := path.Enter(overrideMap); err == nil {
+						result[k] = deepMergeProviderOptionsWith(baseMap, overrideMap, path)
+						path.Leave(ref)
+						continue
+					}
 				}
 			}
 		}

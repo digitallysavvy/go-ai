@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -756,7 +757,7 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 			isNum = false
 		}
 		if !isNum || n <= 0 {
-			return fmt.Errorf("google.interactions: pollingTimeoutMs: expected a positive integer, received %v", x)
+			return fmt.Errorf("google.interactions: pollingTimeoutMs: expected a positive integer, received %s", cycleguard.Sprint(x))
 		}
 	}
 	if x, ok := v["responseModalities"]; ok && x != nil {
@@ -841,7 +842,7 @@ func checkInteractionsResponseFormatEntry(i int, e map[string]interface{}) error
 		if s, isStr := x.(string); isStr && containsString(allowed, s) {
 			return nil
 		}
-		return fmt.Errorf("google.interactions: responseFormat[%d].%s: invalid option %v", i, key, x)
+		return fmt.Errorf("google.interactions: responseFormat[%d].%s: invalid option %s", i, key, cycleguard.Sprint(x))
 	}
 	str := func(key string) error {
 		if x, ok := e[key]; ok && x != nil {
@@ -1034,7 +1035,7 @@ func interactionsOptionEnum(path string, v interface{}, values ...string) error 
 	if s, ok := v.(string); ok && containsString(values, s) {
 		return nil
 	}
-	return fmt.Errorf("google.interactions: %s %v is not supported", path, v)
+	return fmt.Errorf("google.interactions: %s %s is not supported", path, cycleguard.Sprint(v))
 }
 
 // dropNilValues is TS pruneUndefined: only nil values are dropped.

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -257,7 +258,7 @@ func googleDecisionText(v interface{}) string {
 	}
 	b, err := jsonstr.Marshal(v)
 	if err != nil {
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }
@@ -290,7 +291,7 @@ func googleDecisionInput(parts []provider.DecisionStatePart) ([]interface{}, err
 func googleDecisionJSONText(v interface{}) string {
 	b, err := jsonstr.Marshal(v)
 	if err != nil {
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }
