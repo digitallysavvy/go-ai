@@ -269,7 +269,14 @@ returns the input unchanged, leaving validation to the original schema.
 ## Provider Serialization
 
 `providerutils.SerializeModel` returns a JSON-safe map containing `provider`, `modelId`,
-and `config`. Provider auth fields and function-valued fields are omitted. Use
+and `config`. Function-valued fields are omitted, and `provider.SerializableConfig`
+filters credentials at every depth: it never serializes a value under a
+credential-named field, header, query parameter or map key; a string with a known
+secret shape (JWT, provider key prefixes, PEM, an Authorization scheme plus its
+token); URL user info or a credential query. It is not a general secret scanner for
+free text: a secret under a harmless name with a harmless shape travels. A flagged
+string element of a list, or string member of a nested map, drops only itself; a
+container that is not plain data (a function, a cycle, too deep) is dropped whole. Use
 `providerutils.DeserializeModel(providerID, modelID, config)` after importing the target
 provider package so its deserializer is registered.
 

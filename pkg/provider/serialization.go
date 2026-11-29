@@ -478,7 +478,12 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 // and slices are kept (TS keeps nested plain objects) and filtered with the
 // same rules as the top level; a nested struct holding a function, and
 // standard library or self-marshaling struct types, are dropped. Go drops more
-// than TS: credentials never travel at any depth.
+// than TS: at every depth it never serializes a value under a credential-named
+// field, header, query parameter or map key, a string with a known secret shape
+// (JWT, provider key prefixes, PEM, an Authorization scheme plus its token), or
+// URL user info and credential queries. It is not a general secret scanner:
+// free text is not scanned, so a secret under a harmless name with a harmless
+// shape travels.
 func SerializableConfig(config interface{}) map[string]interface{} {
 	s := &configSanitizer{visiting: map[configVisit]bool{}}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
