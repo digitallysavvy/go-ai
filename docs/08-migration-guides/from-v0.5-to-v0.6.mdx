@@ -751,7 +751,7 @@ already, you can skip them.
 | `ElementStream`, `ElementStreamWithOutput` | First text block only; restarted by stream retries | silent behavior change | None | [Element streams follow the TS output stage](#element-stream-first-block) |
 | `PrepareStep` / tool message `ProviderOptions` with nil values | nil replaces the base value | silent behavior change | Leave the key out | [A nil provider option override replaces the base value](#provider-options-null-override) |
 | MCP events / input_required, MiniMax video usage, Topaz video key and resolution, Vercel runtime + image, DeepInfra image missing key | TS wire order, error types and checks | wire/protocol change | None | [MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)](#tools-r92-details) |
-| WorkflowAgent stream `OnStepEnd` | Not called for a step that pauses on a client tool or approval | silent behavior change | Use telemetry or OnEnd | [WorkflowAgent stream skips OnStepEnd for a paused step](#workflow-stream-paused-step-end) |
+| WorkflowAgent stream `OnStepEnd` | Not called for a step that pauses on a client tool or a user approval (still called for automatic approvals and invalid calls) | silent behavior change | Use telemetry or OnEnd | [WorkflowAgent stream skips OnStepEnd for a paused step](#workflow-stream-paused-step-end) |
 | `telemetry.GetBaseAttributes` | Skips credential headers in any case | silent behavior change | None | [GetBaseAttributes skips credential headers in any case](#telemetry-base-attributes-credential-headers) |
 | `ai.response.toolCalls`, `ai.toolCall.args`, `gen_ai.tool.call.arguments` | Model key order | silent behavior change | Compare parsed JSON | [Telemetry tool-call inputs keep the model's key order](#telemetry-tool-input-key-order) |
 | `TelemetryFinishEvent.ProviderMetadata` of speech / transcribe; `ai.response.providerMetadata` `"{}"` | The model's own value; nil when none | silent behavior change | Treat nil as none | [Speech and transcription end events carry the model's provider metadata](#audio-end-event-provider-metadata) |
@@ -856,21 +856,22 @@ already, you can skip them.
 | `pkg/tui` approval prompts and tool sections | Input always shown; Cf escaped; no markdown | silent behavior change | Update snapshots | [The terminal UI shows the input each approval applies to](#tui-approval-input) |
 | HarnessAgent tool-context validation failure text | "Tool context validation failed." | silent behavior change | Read `OnToolExecutionEnd` | [Harness port details](#harness-port1-details) |
 | `types.ToolApprovalOptions{` (unkeyed literal) | Struct gained an unexported field | compile error | Use keyed fields | [ToolApprovalOptions literals](#tool-approval-options-literals) |
-| `PrepareStep:` returning `Messages` with a system-role message, without `AllowSystemInMessages` | Accepted and sent; was an InvalidPromptError | silent behavior change | Filter system messages in the callback to keep the error | [PrepareStep system messages](#preparestep-system-messages) |
+| `PrepareStep:` of `GenerateText` / `ToolLoopAgent.Generate` / `WorkflowAgent` returning `Messages` with a system-role message, without `AllowSystemInMessages` | Accepted and sent; was an InvalidPromptError (`StreamText` unchanged) | silent behavior change | Filter system messages in the callback to keep the error | [PrepareStep system messages](#preparestep-system-messages) |
 | `ExperimentalDecide` / `ExperimentalEvaluate` without `ProviderOptions`; `DecideOnStartEvent.ProviderOptions` | Empty map, not nil; the gateway sends `"providerOptions":{}` | wire/protocol change | None | [Decide provider options default](#decide-empty-provider-options) |
 | `WorkflowAgent` `PrepareStep` returning instruction messages or `ProviderOptions`; stream `ResponseMessages()` after approvals | Instructions apply to every later streamed step; options merge in Generate; resumed tool message first | silent behavior change | None | [WorkflowAgent PrepareStep and approval resumes](#workflow-preparestep-instructions) |
 | Gateway `GetRealtimeToken` with `openai/gpt-live-1` / `openai/gpt-live-1.1` | Live-bound secret and `/live-model` URL | wire/protocol change | Pass `API: "realtime"` for the old route | [Gateway Live realtime tokens](#gateway-realtime-live-token) |
 | `GetAvailableModels` entries filtered by `ModelType` | `extraction` models are listed | silent behavior change | Filter by `ModelType` | [Gateway extraction models in listings](#gateway-extraction-model-type) |
-| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`) | Rejected with InvalidArgumentError; was treated as absent | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
+| `ProviderOptions` with a nil value under `"anthropic"` or `"google"` (for example `"thinking": nil`, nested `"budgetTokens": nil`, a nil `responseModalities` element), or a non-object `google` value | Rejected with InvalidArgumentError; was treated as absent or ignored | silent behavior change | Omit the key | [Explicit null provider options](#null-provider-options-rejected) |
 | `providerOptions.google` `thinkingConfig` / `safetySettings` / `imageConfig` / `retrievalConfig` with extra keys | Undeclared keys are dropped | wire/protocol change | None | [Google nested option keys](#google-nested-option-keys) |
 | Message text of 401 errors from Gateway `GetAvailableModels` / `GetCredits` / `GetSpendReport` / `GetGenerationInfo` | "No authentication provided" | error text only | Match the error type | [Gateway metadata auth errors](#gateway-metadata-auth-error) |
 | `streaming.NewSSEParser`; SSE events over 64 MiB | Fail with `*streaming.SSEParseError` | silent behavior change | Raise the limit with `WithMaxEventSize` | [SSE event limit](#sse-max-event-size) |
 | `openai.Chat(...)` GPT-6 models with function tools and no `reasoningEffort` | UnsupportedFunctionalityError | silent behavior change | Use `ResponsesModel` | [GPT-6 Chat function tools](#openai-chat-function-tools-gpt6) |
 | `GetLanguageModelCapabilities` for `gpt-6.2-*`, `gpt-5.4*`, `gpt-5.5`, `gpt-5.6*`, `gpt-5-nano`; streaming transcription with `whisper-1` / `gpt-4o(-mini)-transcribe` | Values follow the TS audit; those models stream | silent behavior change | None | [OpenAI catalog audit](#openai-catalog-r100) |
 | `provider.SerializableConfig` with `[]byte` values | Bytes left out; nested nulls kept | silent behavior change | Encode bytes as a string | [Serialized config bytes](#serializable-config-bytes) |
-| MCP `tools/call` results with `"isError": null`; per-request `mcp-protocol-version` / `User-Agent` headers | Decode fails; headers cannot override | silent behavior change | Fix the server | [MCP round 100](#mcp-r100-details) |
+| `provider.SerializableConfig` / `Serialize()` with credential-like fields, map keys, headers, `Bearer` / `Basic` values or URL credentials | Dropped from the serialized config | silent behavior change | Set them again on the restored provider | [Serialized config credentials](#serializable-config-credentials) |
+| MCP `tools/call` results with `"isError": null`; per-request `mcp-protocol-version` / `User-Agent` headers; `ListTools` / `ListPrompts` / `ListResources` / `Complete` results and `MCPEvent` | Decode fails; headers cannot override; results keep `resultType`, `_meta` and other keys, and mistyped loose members no longer fail | silent behavior change | Fix the server | [MCP round 100](#mcp-r100-details) |
 | Claude Code AskUserQuestion answers; host tools called by their bare name | Notes kept; bare names run the host tool | silent behavior change | None | [Claude Code bridge](#claudecode-bridge-r100) |
-| `policy.Shadow` `OnDecision`; `OPAPolicy` with nil `Messages` | Synchronous, in order; evaluated alone | silent behavior change | Keep `OnDecision` fast | [Policy round 100](#policy-r100-details) |
+| `policy.Shadow` `OnDecision`; `OPAPolicy` with nil `Messages` | In order, one at a time; event input is a copy; evaluated alone | silent behavior change | Keep `OnDecision` fast | [Policy round 100](#policy-r100-details) |
 | GenAI tool-error text; legacy `ai.response.files`; WorkflowAgent root end model | TS error text; base64 data kept; final step's model | silent behavior change | None | [Telemetry round 100](#telemetry-r100-details) |
 | WorkflowAgent approval-resume tool callbacks; `WorkflowStreamResult.FinishReason() == ""` | No system messages; `other` | silent behavior change | None | [WorkflowAgent round 100](#workflow-r100-details) |
 
@@ -1502,15 +1503,22 @@ _ = opts
 
 ### PrepareStep messages may contain system messages {#preparestep-system-messages}
 
-- **What changed:** `GenerateText`, `StreamText`, `ToolLoopAgent` and
-  `WorkflowAgent` accept system-role messages in the `Messages` a
-  `PrepareStep` returns and send them to the model. v0.5 failed the step with
-  "System messages are not allowed in the prompt or messages fields" unless
-  `AllowSystemInMessages` was set. TS checks only the call's own prompt and
-  messages (`standardizePrompt`); prepareStep output goes straight to
-  `convertToLanguageModelPrompt`. The check on the caller's `Prompt` /
-  `Messages` is unchanged, and steering messages are user-role only.
-- **Am I affected?** `PrepareStep:` callbacks that return `Messages`
+- **What changed:** `GenerateText`, `ToolLoopAgent.Generate` and
+  `WorkflowAgent` (generate and stream) accept system-role messages in the
+  `Messages` a `PrepareStep` returns and send them to the model. v0.5 failed
+  the step with "System messages are not allowed in the prompt or messages
+  fields" unless `AllowSystemInMessages` was set. TS `generateText`
+  standardizes the call's own prompt and messages once and converts the step
+  messages with `convertToLanguageModelPrompt`; TS `WorkflowAgent` checks the
+  call's prompt and sends every step with `allowSystemInMessages: true`
+  (`do-stream-step.ts`). `StreamText` and `ToolLoopAgent.Stream` still fail
+  the step unless `AllowSystemInMessages` is set, as in v0.5: TS `streamText`
+  runs every step's messages through `standardizePrompt` with the call's
+  `allowSystemInMessages` (`streamLanguageModelCall`; round 101). The check
+  on the caller's `Prompt` / `Messages` is unchanged, and steering messages
+  are user-role only.
+- **Am I affected?** `PrepareStep:` callbacks of `GenerateText`,
+  `ToolLoopAgent.Generate` or `WorkflowAgent` that return `Messages`
   containing `types.RoleSystem` messages and relied on the error.
 - **What to do:** No action unless you relied on the error; drop system
   messages in the callback to keep rejecting them.
@@ -4269,7 +4277,7 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
 
 ### WorkflowAgent stream skips OnStepEnd for a paused step {#workflow-stream-paused-step-end}
 
-- **What changed:** In `StreamWithOptions`, `OnStepEnd` / `OnStepFinish` ran for the step that stops the run on a client-side tool (no `Execute`) or a tool approval. v0.6 skips it there in stream mode, as TS workflow-agent.ts; generate mode still calls it, and telemetry still records the step end (review round 92).
+- **What changed:** In `StreamWithOptions`, `OnStepEnd` / `OnStepFinish` ran for the step that stops the run on a client-side tool (no `Execute`) or a tool approval. v0.6 skips it there in stream mode, as TS workflow-agent.ts; generate mode still calls it, and telemetry still records the step end (review round 92). Only a step that really pauses is skipped (TS paused tool calls): a user-approval request, a provider-executed approval request, or a valid call to a tool without `Execute` that was not denied. A step whose approvals were decided automatically (approved or denied), a denied tool without `Execute` and an invalid tool call keep `OnStepEnd`, since the run continues (round 101).
 - **Am I affected?** WorkflowAgent stream callers counting `OnStepEnd` calls or reading the paused step from it.
 - **What to do:** Read the paused step from the stream result's `Steps()` or from `OnEnd`.
 - **Kind:** silent behavior change
@@ -9765,10 +9773,24 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   `thinkingConfig`, `imageConfig`, `imageOutputOptions`, `latLng`) and the
   Google and Vertex Gemini transcription options reject an explicit `nil`
   the same way. TS declares these options `.optional()`, not nullish
-  (55d9909f1c sweep, round 100).
+  (55d9909f1c sweep, round 100). The same rule applies one level down: a nil
+  value for a nested `.optional()` key (`thinking.budgetTokens`,
+  `cacheControl.ttl`, `metadata.userId`, `container.id`,
+  `taskBudget.remaining`, fallback and context-management keys, nil items in
+  `anthropicBeta` / `fallbacks` / `safeguards`), for the Anthropic
+  system-message options (`clearAt`, `effort`, `toolChanges`) and file-part
+  options (`containerUpload`, `citations`, `title`, `context`), and for a nil
+  element of Google `responseModalities`, fails with InvalidArgumentError. A
+  non-object value for `providerOptions.google` / `vertex` / `googleVertex`
+  (a string, number or array) now fails with InvalidArgumentError instead of
+  being ignored (round 101). Keys TS declares `.nullish()`
+  (`mcpServers[].authorizationToken`, `toolConfiguration`, Google
+  Interactions) still accept nil.
 - **Am I affected?** `ProviderOptions` maps with a nil value, for example
-  `"thinking": nil` or `"fallbacks": nil` under `"anthropic"`, or
-  `"thinkingConfig": nil` under `"google"`.
+  `"thinking": nil` or `"fallbacks": nil` under `"anthropic"`,
+  `"thinkingConfig": nil` under `"google"`, nested nil values such as
+  `"thinking": map[string]any{"type": "enabled", "budgetTokens": nil}`, or a
+  non-map `"google"` value.
 - **What to do:** No action unless you pass nil values: omit the key instead.
 - **Kind:** silent behavior change
 
@@ -9853,6 +9875,28 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** Custom models whose serialized config holds byte slices.
 - **What to do:** No action unless a restored model needs those bytes:
   encode them as a string.
+- **Kind:** silent behavior change
+
+### Serialized model configs drop more credential-like values {#serializable-config-credentials}
+
+- **What changed:** `provider.SerializableConfig` (every model's
+  `Serialize()`, used by workflow serialization) now also drops struct
+  fields and map keys named like a credential in any spelling (`Token`,
+  `Password`, `ClientSecret`, `PrivateKey`, `Credentials`, `api_key`,
+  `access_token`, ...), headers whose name ends in `key` or `sig` or
+  contains `auth` or `signature` (for example `Ocp-Apim-Subscription-Key`,
+  `x-functions-key`, `X-Authorization`, `X-Amz-Credential`), any value that
+  starts with `Bearer ` or `Basic `, and the user info and credential query
+  parameters (`key`, `sig`, `token`, ...) of URL fields such as `BaseURL`.
+  Counts (`budget_tokens`), settings (`APIKeyEnvVar`, `NoAPIKey`,
+  `SharedCredentialsFile`) and `Idempotency-Key` / `*-auth-method` headers
+  stay. v0.5 kept them; TS serialization drops credentials (round 101,
+  security).
+- **Am I affected?** Custom `Headers` with such names, `BaseURL` values with
+  embedded credentials, or custom models whose config holds such fields,
+  restored from a serialized workflow.
+- **What to do:** No action: set the credentials again on the restored
+  provider.
 - **Kind:** silent behavior change
 
 ## MCP {#mcp}
@@ -10062,8 +10106,21 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   false). Prompt contents and messages keep their loose keys
   (`annotations`, `_meta`, ...) in the new `Extra` field, and list / read
   results keep `_meta` in `Meta`. A resource `size` with a fractional part no
-  longer fails the whole `resources/list` (it leaves `Size` nil), and a
-  completion `total` such as `5.0` decodes. Per-request headers no longer
+  longer fails the whole `resources/list`: `Size` stays nil and the number is
+  in `Extra["size"]` (and written back by `json.Marshal`). A `size` outside
+  the double range (`1e400`) fails the list, like TS `z.number()`. A
+  completion `total` such as `5.0` decodes. Every `resources`, `prompts`,
+  `tools`, `completion/complete`, `initialize` and `server/discover` result
+  now carries `ResultType` and `Extra` (and `Meta` on `CompleteResult` /
+  `InitializeResult`), like the TS result objects (loose `ResultSchema`);
+  `Extra` also holds `_meta`, `metadata`, `template`, `title` and similar
+  members of a resource, template, prompt or content block whose value has
+  another type than the Go field (it used to fail the whole call), and
+  `json.Marshal` writes them back. `CompleteResultCompletion` and the
+  `ServerInfo` of a `server/discover` result keep their loose keys. An
+  `MCPEvent` webhook envelope keeps its undeclared members in the new `Extra`
+  field and an explicit `"cursor": null`, and `json.Marshal` writes both
+  back (TS `MCPEventSchema` is a loose object; round 101). Per-request headers no longer
   override `mcp-protocol-version` or replace the SDK user agent. Servers
   that declare events under `capabilities.extensions["io.modelcontextprotocol/events"]`
   are accepted (SEP-3415, TS cab85298ef).
@@ -10874,9 +10931,16 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Shadow decisions are reported in order; OPA calls without a messages slice {#policy-r100-details}
 
-- **What changed:** `policy.Shadow` calls `OnDecision` synchronously, in
-  decision order, as TS does; v0.5 ran each callback in its own goroutine,
-  so events could arrive out of order. `policy.OPAPolicy` evaluates a call
+- **What changed:** `policy.Shadow` delivers `OnDecision` events in decision
+  order, one at a time, from one goroutine per Shadow (TS calls `onDecision`
+  in decision order without awaiting it); v0.5 ran each callback in its own
+  goroutine, so events could arrive out of order. `OnDecision` must not
+  block: a slow callback delays the later events of that Shadow (see the
+  known difference "Shadow `OnDecision` delivery"). The event's
+  `ToolCall.Input` is a copy of the tool input (maps and slices copied
+  deep), so a logger that reads it no longer races with a tool that writes
+  its arguments, and a logger that writes it no longer changes what the
+  tool runs with; TS passes the same object (round 101). `policy.OPAPolicy` evaluates a call
   whose `Messages` slice is nil or has no capacity on its own, without the
   earlier calls of its response (a slice with capacity keeps its identity;
   see the known difference "OPAPolicy with a zero-capacity `Messages`

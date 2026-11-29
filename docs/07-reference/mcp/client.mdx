@@ -409,6 +409,8 @@ A server can change a tool definition after you reviewed it. Use `ai.Fingerprint
 | `Description` | `string` |  |
 | `Messages` | `[]PromptMessage` |  |
 | `Metadata` | `map[string]interface{}` |  |
+| `ResultType` | `string` | ResultType is the result's `resultType` (TS ResultSchema). |
+| `Extra` | `map[string]interface{}` | Extra holds keys the schema does not name (TS ResultSchema is a loose object). |
 
 {/* /gen:fields */}
 
@@ -433,6 +435,8 @@ A server can change a tool definition after you reviewed it. Use `ai.Fingerprint
 | --- | --- | --- |
 | `Completion` | `CompleteResultCompletion` |  |
 | `ResultType` | `string` |  |
+| `Meta` | `map[string]interface{}` | Meta is the result's `_meta` (TS ResultSchema). |
+| `Extra` | `map[string]interface{}` | Extra holds keys the schema does not name (TS ResultSchema is a loose object). |
 
 {/* /gen:fields */}
 

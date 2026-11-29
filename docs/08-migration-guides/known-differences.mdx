@@ -975,6 +975,27 @@ Go's MCP HTTP and SSE transports read events through the shared SSE parser, whos
 ## WrapMCPTools with an unknown approval status
 A custom approval function behind `policy.WrapMCPTools` that returns a status string outside the typed constants is treated as not applicable (the fallback applies); TS passes it through. Informational: unreachable with the typed `ToolApprovalStatus` constants (round 100).
 
+## Shadow `OnDecision` delivery
+`policy.Shadow` delivers `OnDecision` events from one goroutine per Shadow, one at a time and in decision order, so a callback that blocks holds back the later events of that Shadow (and the pending events queue up while it blocks). TS starts every `onDecision` call at once without awaiting it, so one slow promise does not hold the others. Enforcement is unaffected: the decision returns at once and no tool call waits for the callback. `OnDecision` must not block; hand slow work to your own goroutine (S1: Go has no synchronous prefix of an async call, so ordered delivery needs a serial queue; round 101).
+
+## MCP `false` flags are not written back
+A `false` flag a server sends in an MCP capability (`listChanged`, `subscribe`), a prompt argument (`required`) or a completion (`hasMore`) is not written back by `json.Marshal`; TS keeps `false`. The fields are v0.5.2 exported `bool` fields with `omitempty` (`pkg/mcp/types.go` in v0.5.2, lines 156, 200, 211, 216-217, 222 and 820), so they cannot tell `false` from absent (S6; round 101).
+
+## SSE event limit checked per line
+The shared SSE parser checks the event size limit after every line, across reads. TS eventsource-parser checks it at the end of each fed chunk, so an over-limit event that arrives whole in one network chunk passes in TS and fails in Go, while a split one fails in both. Events completed before the failing line are still delivered in Go (S2: stricter, never looser; round 101).
+
+## WorkflowAgent stream error part without an error
+A WorkflowAgent stream error part whose error is nil (TS `undefined`, `null` or `false`) still fails the run, calls `OnError` once and runs `OnEnd`, but `Err()` and the `OnError` argument are a non-nil placeholder error; TS keeps the undefined value (S1: a Go `error` cannot be present and absent at once; round 101).
+
+## Google embedding parts with empty strings
+Google embedding content parts reject an empty `mimeType`, `data` or `fileUri`: typed `ImageEmbeddingPart` / `FileDataEmbeddingPart` and map parts (`inlineData` / `fileData`) fail with "cannot be empty" / "requires mimeType and data"; TS `z.string()` accepts `""` and sends it (S6: v0.5.2 behavior of the typed embedding API, `pkg/providers/google/embedding_model.go` in v0.5.2, lines 385-414, 608 and 616; round 101).
+
+## Tool approval request JSON round trip
+`json.Marshal` of a `ToolApprovalRequestContent` writes the TS `toolCall` shape (`toolCallId`, `toolName`, `input`) and leaves out `toolCallId` when the tool call is set; `json.Unmarshal` reads `toolCall` with the `types.ToolCall` field tags, so a round trip loses the tool call ID and input. v0.5.2 had the same `MarshalJSON` and default decoding (`pkg/provider/types/message.go` in v0.5.2, lines 662-712) (S6; round 101).
+
+## Moonshot model family helpers
+`moonshot.GetModelFamily`, `IsKimiModel` and the `Family*` constants stay as exported v0.5.2 API although no SDK code reads them any more (TS removed `getMoonshotAIModelFamily`; capabilities come from the model catalog). Informational (round 101).
+
 ## Features that are TypeScript-only (not ported)
 
 - **OpenAI Live over WebRTC** — the browser transport for OpenAI's realtime

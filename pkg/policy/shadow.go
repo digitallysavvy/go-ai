@@ -11,7 +11,12 @@ import (
 
 // ShadowOptions configures Shadow.
 type ShadowOptions struct {
-	Enforce    bool
+	Enforce bool
+	// OnDecision receives every decision, in decision order, on a goroutine
+	// of its own (one per Shadow), off the tool call's path. OnDecision must
+	// not block: a slow callback delays the later events of that Shadow (the
+	// decisions themselves are not delayed). The event's ToolCall.Input is a
+	// copy of the tool arguments.
 	OnDecision func(PolicyDecisionEvent)
 }
 

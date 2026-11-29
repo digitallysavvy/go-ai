@@ -285,6 +285,7 @@ File parts of `State` that point to a URL are downloaded before the model call, 
 | `ModelID` | `string` |  |
 | `Headers` | `map[string]string` |  |
 | `Body` | `interface{}` |  |
+| `IDSet` | `bool` | IDSet marks ID as reported even when it is "" (TS `response.id` kept from the model's response). A non-empty ID counts as reported without it. |
 
 {/* /gen:fields */}
 
