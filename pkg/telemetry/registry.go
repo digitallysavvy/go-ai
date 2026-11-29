@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -595,6 +594,11 @@ type TelemetryFinishEvent struct {
 	// Files holds any model-generated output files (e.g. images, audio).
 	// Integrations should check Settings.ShouldRecordOutputs() before recording file data.
 	Files []types.GeneratedFileContent
+	// Sources are the sources of all steps, in order (TS
+	// GenerateTextEndEvent.sources). The bundled OpenTelemetry integrations
+	// write no attribute from it (TS reads none); custom integrations see it,
+	// and hidden outputs empty it (TS filterTelemetryEvent `sources: []`).
+	Sources []types.SourceContent
 	// ToolResults and ReasoningParts feed the GenAI integration's root-span
 	// gen_ai.output.messages (TS onGenerateEnd): the tool results of every
 	// step and the reasoning parts of the final step.
@@ -2557,7 +2561,7 @@ func legacyFilesJSON(files []types.GeneratedFileContent) (string, bool) {
 	}
 	entries := make([]fileEntry, len(files))
 	for i, f := range files {
-		entries[i] = fileEntry{Type: "file", MediaType: f.MediaType, Data: base64.StdEncoding.EncodeToString(f.Data)}
+		entries[i] = fileEntry{Type: "file", MediaType: f.MediaType, Data: generatedFileBase64(f)}
 	}
 	b, err := jsonstr.Marshal(entries)
 	if err != nil {

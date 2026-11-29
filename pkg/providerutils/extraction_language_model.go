@@ -329,7 +329,7 @@ func (e *ExtractionLanguageModel) extractGroup(ctx context.Context, entries []ex
 	}
 
 	header := OrderedMap{Keys: []string{"fields"}, Vals: map[string]interface{}{"fields": descriptions}}
-	if opts.ReferenceDate != "" {
+	if opts.HasReferenceDate() {
 		header.Keys = append(header.Keys, "referenceDate")
 		header.Vals["referenceDate"] = opts.ReferenceDate
 	}
@@ -345,7 +345,8 @@ func (e *ExtractionLanguageModel) extractGroup(ctx context.Context, entries []ex
 	for _, part := range stateParts {
 		switch part.Type {
 		case "text":
-			userContent = append(userContent, types.TextContent{Text: part.Text})
+			// TS passes the state part itself, providerOptions included.
+			userContent = append(userContent, types.TextContent{Text: part.Text, ProviderOptions: part.ProviderOptions})
 		case "json":
 			encoded, merr := jsonstr.Marshal(part.Value)
 			if merr != nil {

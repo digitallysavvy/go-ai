@@ -44,7 +44,7 @@ func wireExtract(ctx context.Context, m provider.ExtractionModel, arg map[string
 		FieldOrder:      c.RawFieldOrder(),
 	}
 	if v, ok := arg["referenceDate"].(string); ok {
-		opts.ReferenceDate = v
+		opts.ReferenceDate, opts.ReferenceDateSet = v, true
 	}
 	if v, ok := arg["maxOutputTokens"].(float64); ok {
 		n := int(v)

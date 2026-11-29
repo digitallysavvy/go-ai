@@ -210,8 +210,13 @@ type ExtractionCallOptions struct {
 	FieldOrder []string
 
 	// ReferenceDate is a YYYY-MM-DD date that anchors relative dates and
-	// dates without a year. Empty means unset.
+	// dates without a year. Empty means unset unless ReferenceDateSet.
 	ReferenceDate string
+
+	// ReferenceDateSet marks ReferenceDate as given even when it is "" (TS
+	// `referenceDate != null`: an empty string is a value the model sees).
+	// A non-empty ReferenceDate counts as given without it.
+	ReferenceDateSet bool
 
 	// MaxOutputTokens is the maximum number of output tokens for models that
 	// support it (an integer >= 1; nil means unset).
@@ -222,6 +227,12 @@ type ExtractionCallOptions struct {
 
 	Headers         map[string]string
 	ProviderOptions map[string]interface{}
+}
+
+// HasReferenceDate reports whether the call carries a reference date (TS
+// `referenceDate != null`).
+func (o ExtractionCallOptions) HasReferenceDate() bool {
+	return o.ReferenceDate != "" || o.ReferenceDateSet
 }
 
 // FieldIDs returns the field IDs of the call in FieldOrder, then the

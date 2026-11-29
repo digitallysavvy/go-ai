@@ -195,6 +195,18 @@ func formatSystemInstructions(system string) []semConvPart {
 	return []semConvPart{{"type": "text", "content": system}}
 }
 
+// extractSystemFromPrompt is the text of the first system message of a
+// language model prompt, mirroring TS extractSystemFromPrompt; false when
+// there is none (TS undefined).
+func extractSystemFromPrompt(prompt []types.Message) (string, bool) {
+	for _, m := range prompt {
+		if m.Role == types.RoleSystem {
+			return systemMessageText(m), true
+		}
+	}
+	return "", false
+}
+
 // FormatSystemInstructions converts a system string to the
 // gen_ai.system_instructions SemConv format ([{type: "text", content}]),
 // mirroring TS's exported formatSystemInstructions(string). An empty string
@@ -536,19 +548,24 @@ func mapFinishReasonSemConv(reason string) string {
 	}
 }
 
-func generatedFileToSemConv(f types.GeneratedFileContent) semConvPart {
-	mediaType := f.MediaType
-	content := ""
+// generatedFileBase64 is TS `file.base64` for a generated file: the base64
+// text the provider gave, else the bytes encoded, else "".
+func generatedFileBase64(f types.GeneratedFileContent) string {
 	switch {
 	case f.FileData.Type == types.FileDataTypeData && f.FileData.DataString != "":
-		content = f.FileData.DataString
+		return f.FileData.DataString
 	case f.FileData.Type == types.FileDataTypeData && len(f.FileData.Data) > 0:
-		content = base64.StdEncoding.EncodeToString(f.FileData.Data)
+		return base64.StdEncoding.EncodeToString(f.FileData.Data)
 	case len(f.Data) > 0:
-		content = base64.StdEncoding.EncodeToString(f.Data)
+		return base64.StdEncoding.EncodeToString(f.Data)
 	}
+	return ""
+}
+
+func generatedFileToSemConv(f types.GeneratedFileContent) semConvPart {
+	mediaType := f.MediaType
 	// TS formatOutputMessages: `mime_type: file.mediaType`, as given.
-	return semConvPart{"type": "blob", "modality": modalityForMediaType(mediaType), "mime_type": mediaType, "content": content}
+	return semConvPart{"type": "blob", "modality": modalityForMediaType(mediaType), "mime_type": mediaType, "content": generatedFileBase64(f)}
 }
 
 // fileLikeToSemConv is TS convertFileDataToSemConv for a Go file-shaped
@@ -570,7 +587,18 @@ func toolErrorText(p types.ToolErrorContent) string {
 	case string:
 		return e
 	case error:
-		return e.Error()
+		// TS getErrorMessage(Error) is error.toString(): "<name>: <message>",
+		// the name being "Error" unless the error carries its own (the same
+		// structural interfaces as providerutils.ToolErrorText, which this
+		// package cannot import).
+		if text, ok := e.(interface{ ToolErrorText() string }); ok {
+			return text.ToolErrorText()
+		}
+		name := "Error"
+		if named, ok := e.(interface{ ErrorName() string }); ok {
+			name = named.ErrorName()
+		}
+		return name + ": " + e.Error()
 	case nil:
 		return "unknown error"
 	default:
