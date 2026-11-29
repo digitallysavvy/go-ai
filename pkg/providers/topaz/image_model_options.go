@@ -78,7 +78,7 @@ func parseImageModelOptions(providerOptions map[string]interface{}) *ImageModelO
 		return nil
 	}
 	raw, ok := providerOptions["topaz"]
-	if !ok || raw == nil {
+	if !ok || raw == nil || topazOptionIsNil(raw) {
 		return nil
 	}
 	data, err := json.Marshal(raw)
@@ -86,7 +86,7 @@ func parseImageModelOptions(providerOptions map[string]interface{}) *ImageModelO
 		return nil
 	}
 	var opts ImageModelOptions
-	if err := json.Unmarshal(data, &opts); err != nil {
+	if err := unmarshalExactKeys(data, &opts); err != nil {
 		return nil
 	}
 	return &opts

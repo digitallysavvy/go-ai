@@ -1112,7 +1112,7 @@ func parseVideoProviderOptions(opts map[string]interface{}) (*XAIVideoProviderOp
 	}
 
 	var provOpts XAIVideoProviderOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := unmarshalExactKeys(jsonData, &provOpts); err != nil {
 		return nil, nil, fmt.Errorf("failed to unmarshal provider options: %w", err)
 	}
 

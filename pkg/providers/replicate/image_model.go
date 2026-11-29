@@ -61,10 +61,10 @@ func (m *ImageModel) ModelID() string {
 type ReplicateImagePollOptions struct {
 	// PollIntervalMillis is the delay between poll attempts when a prediction
 	// exceeds the synchronous "Prefer: wait" duration. Defaults to 500ms.
-	PollIntervalMillis *int
+	PollIntervalMillis *int `json:"pollIntervalMillis,omitempty"`
 	// MaxPollAttempts is the maximum number of poll attempts before giving up.
 	// Defaults to 240.
-	MaxPollAttempts *int
+	MaxPollAttempts *int `json:"maxPollAttempts,omitempty"`
 }
 
 const (

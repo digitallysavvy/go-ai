@@ -8,9 +8,9 @@ import (
 )
 
 // TS transformZaiRequestBody forwards an empty thinking object
-// (`thinking !== undefined`). TS drops user and verbosity, but v0.5.2 sent
-// them, so Go keeps forwarding them (Known difference, compat).
-func TestZaiRequestBodyKeepsUserVerbosityAndEmptyThinking(t *testing.T) {
+// (`thinking !== undefined`) and drops user and verbosity
+// (round 102 S12; v0.5.2 forwarded them).
+func TestZaiRequestBodyDropsUserVerbosityAndKeepsEmptyThinking(t *testing.T) {
 	m := NewLanguageModel(New(Config{APIKey: "k"}), "glm-5.3")
 	body, _, err := m.buildRequestBody(&provider.GenerateOptions{
 		Prompt: types.Prompt{Text: "hi"},
@@ -22,8 +22,10 @@ func TestZaiRequestBodyKeepsUserVerbosityAndEmptyThinking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if body["user"] != "u-1" || body["verbosity"] != "low" {
-		t.Errorf("user = %#v, verbosity = %#v; want the v0.5.2 forwarding u-1/low", body["user"], body["verbosity"])
+	for _, k := range []string{"user", "verbosity", "textVerbosity"} {
+		if v, ok := body[k]; ok {
+			t.Errorf("body[%q] = %#v, want it dropped like TS transformZaiRequestBody", k, v)
+		}
 	}
 	if th, ok := body["thinking"].(map[string]interface{}); !ok || len(th) != 0 {
 		t.Errorf("thinking = %#v, want {}", body["thinking"])

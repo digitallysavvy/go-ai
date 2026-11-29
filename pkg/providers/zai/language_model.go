@@ -251,12 +251,17 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	if isCustomReasoning(opts.Reasoning) {
 		body["reasoning_effort"] = string(*opts.Reasoning)
 	}
-	providerutils.ApplyOpenAICompatibleCommonRequestOptions(body, compatibleOptions)
-	// TS transformZaiRequestBody drops user and verbosity. v0.5.2 forwarded
-	// them (providerOptions.zai/openaiCompatible user and textVerbosity), so
-	// they are still sent for existing Go callers (Known difference).
+	if reasoningEffort, ok := providerutils.OpenAICompatibleReasoningEffortOption(compatibleOptions); ok {
+		body["reasoning_effort"] = reasoningEffort
+	}
+	// TS transformZaiRequestBody drops user and verbosity (providerOptions
+	// user and textVerbosity), so neither is sent.
 
-	zaiOpts, err := decodeZaiOptions(compatibleOptions)
+	// TS zaiOptions come from providerOptions.zai only (parseProviderOptions
+	// with provider "zai"); the deprecated openai-compatible keys feed just
+	// the shared reasoningEffort / user / textVerbosity options above.
+	zaiOnly, _ := providerutils.NormalizeProviderOptionsObject(opts.ProviderOptions["zai"])
+	zaiOpts, err := decodeZaiOptions(zaiOnly)
 	if err != nil {
 		return nil, nil, err
 	}

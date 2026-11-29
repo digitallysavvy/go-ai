@@ -476,7 +476,7 @@ func extractImageProviderOptions(opts map[string]interface{}) (*XAIImageProvider
 	}
 
 	var provOpts XAIImageProviderOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := unmarshalExactKeys(jsonData, &provOpts); err != nil {
 		return nil, invalid(fmt.Errorf("failed to unmarshal provider options: %w", err))
 	}
 	// TS xaiImageModelOptions members are .optional() (not nullish): a

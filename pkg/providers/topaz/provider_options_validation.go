@@ -1,6 +1,10 @@
 package topaz
 
-import "github.com/digitallysavvy/go-ai/pkg/providerutils"
+import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
 
 func intRange(min, max int) providerutils.OptionCheck { return providerutils.OptInt(&min, &max) }
 
@@ -79,10 +83,33 @@ var topazVideoOptionsSchema = func() providerutils.OptionSchema {
 	}
 }()
 
+// The typed ImageModelOptions / VideoModelOptions are read through their JSON
+// form, so they are checked like the equivalent map (ParseProviderOptions).
+// A nil option value of any kind (typed nil pointer, nil map, nil slice) is
+// absent, like TS undefined.
 func validateImageOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("topaz", providerOptions, topazImageOptionsSchema)
+	if topazOptionIsNil(providerOptions["topaz"]) {
+		return nil
+	}
+	_, err := providerutils.ParseProviderOptions("topaz", providerOptions, topazImageOptionsSchema)
+	return err
 }
 
 func validateVideoOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("topaz", providerOptions, topazVideoOptionsSchema)
+	if topazOptionIsNil(providerOptions["topaz"]) {
+		return nil
+	}
+	_, err := providerutils.ParseProviderOptions("topaz", providerOptions, topazVideoOptionsSchema)
+	return err
+}
+
+func topazOptionIsNil(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }

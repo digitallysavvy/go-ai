@@ -1,6 +1,10 @@
 package xai
 
-import "github.com/digitallysavvy/go-ai/pkg/providerutils"
+import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
 
 // xaiResponsesOptionsSchema is xaiLanguageModelResponsesOptions
 // (xai-responses-language-model-options.ts).
@@ -27,8 +31,26 @@ var xaiResponsesOptionsSchema = func() providerutils.OptionSchema {
 }()
 
 // validateResponsesOptions is TS parseProviderOptions({provider: 'xai',
-// schema: xaiLanguageModelResponsesOptions}); typed option structs are valid
-// by construction.
+// schema: xaiLanguageModelResponsesOptions}). A typed XAIResponsesProviderOptions
+// is read through its JSON form and checked like the equivalent map (a typed
+// struct can hold an out-of-range topLogprobs or minP too).
 func validateResponsesOptions(providerOptions map[string]interface{}) error {
-	return providerutils.ValidateMapProviderOptions("xai", providerOptions, xaiResponsesOptionsSchema)
+	if xaiOptionIsNil(providerOptions["xai"]) {
+		return nil // an untyped or typed nil (pointer, map, slice) is absent, like undefined
+	}
+	_, err := providerutils.ParseProviderOptions("xai", providerOptions, xaiResponsesOptionsSchema)
+	return err
+}
+
+// xaiOptionIsNil reports whether a provider option value is nil, typed or not.
+func xaiOptionIsNil(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }
