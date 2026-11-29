@@ -17,7 +17,7 @@ func TestR102clsbHeyGenTypedNilOptions(t *testing.T) {
 			}()
 			got, err = parseVideoModelOptions(map[string]interface{}{"heygen": v})
 		}()
-		if (err != nil || got != nil) {
+		if err != nil || got != nil {
 			t.Errorf("case %d: got %+v, %v; want absent", i, got, err)
 		}
 	}
