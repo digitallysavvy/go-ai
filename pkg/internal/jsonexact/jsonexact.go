@@ -428,8 +428,9 @@ func filterObject(data []byte, depth int, field func(string) (reflect.Type, bool
 }
 
 // Unmarshal is json.Unmarshal with case-exact keys (Filter first). Use it for
-// provider response bodies and frames; user-supplied input (provider
-// options) keeps json.Unmarshal's case-insensitive matching (v0.5.2). A
+// provider response bodies and frames. Provider options decoded into option
+// structs are exact-key too (round 102: providers run Filter before their
+// option decode, as zod strips a differently cased key). A
 // number beyond the double range reads as +-Inf in an interface position,
 // as JSON.parse reads it (Decode), for struct, map and interface{} targets.
 // A payload with a forbidden prototype key fails first with the TS
