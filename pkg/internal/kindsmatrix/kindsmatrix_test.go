@@ -1,0 +1,124 @@
+package kindsmatrix
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+)
+
+func deepCopy(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = deepCopy(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = deepCopy(e)
+		}
+		return out
+	}
+	return v
+}
+
+func fixtures() map[string]any {
+	return map[string]any{
+		"nested": map[string]any{"a": map[string]any{"b": []any{"c"}}, "s": []any{"x", map[string]any{"k": 1}}},
+		"flat":   map[string]any{"a": "b", "c": 1.5},
+		"slice":  []any{[]any{"a"}, "b"},
+	}
+}
+
+func TestCloneCheckPassesADeepCopy(t *testing.T) {
+	c := Clone{Row: "test.deep", Fixtures: fixtures, Copy: deepCopy}
+	if p := c.Problems(); len(p) > 0 {
+		t.Fatalf("a deep copy reported problems: %v", p)
+	}
+}
+
+func TestCloneCheckCatchesSharing(t *testing.T) {
+	shallow := func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[k] = e
+			}
+			return out
+		case []any:
+			return append([]any(nil), x...)
+		}
+		return v
+	}
+	c := Clone{Row: "test.shallow", Fixtures: fixtures, Copy: shallow}
+	p := strings.Join(c.Problems(), "\n")
+	for _, want := range []string{"shares", "mutating the copy changed the original", "mutating the original changed the copy"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("a one-level copy at depth 0 did not report %q:\n%s", want, p)
+		}
+	}
+	// the same copy is correct for what it says it copies: one level
+	if p := (Clone{Row: "test.shallow1", Fixtures: func() map[string]any { return map[string]any{"flat": fixtures()["flat"], "slice": []any{"a", "b"}} }, Copy: shallow, Depth: 1}).Problems(); len(p) > 0 {
+		t.Errorf("one-level copy at Depth 1 reported %v", p)
+	}
+	// returning the source itself
+	same := Clone{Row: "test.same", Fixtures: fixtures, Copy: func(v any) any { return v }}
+	if len(same.Problems()) == 0 {
+		t.Error("returning the source was not caught")
+	}
+	// a copy that drops a key
+	drop := Clone{Row: "test.drop", Fixtures: fixtures, Copy: func(v any) any {
+		if m, ok := deepCopy(v).(map[string]any); ok {
+			for k := range m {
+				delete(m, k)
+				break
+			}
+			return m
+		}
+		return deepCopy(v)
+	}}
+	if len(drop.Problems()) == 0 {
+		t.Error("a copy that differs from the source was not caught")
+	}
+}
+
+func TestAnyFixturesAreIndependentAndEqual(t *testing.T) {
+	a, b := AnyFixtures(), AnyFixtures()
+	if len(a) == 0 || !reflect.DeepEqual(a, b) {
+		t.Fatal("AnyFixtures must return equal values on every call")
+	}
+	mutate(a["map-nested"], 0)
+	if reflect.DeepEqual(a, b) {
+		t.Fatal("mutate changed nothing")
+	}
+	if !reflect.DeepEqual(AnyFixtures(), b) {
+		t.Fatal("AnyFixtures returned shared state")
+	}
+}
+
+func TestGoldenPathSurvivesCaseInsensitiveFileSystems(t *testing.T) {
+	if goldenPath("x.Plain") == goldenPath("x.plain") || strings.ToLower(goldenPath("x.Plain")) == strings.ToLower(goldenPath("x.plain")) {
+		t.Fatal("entries that differ only in case need different file names")
+	}
+}
+
+func TestErrorOnCycle(t *testing.T) {
+	cyc := adversarial.Kind{Name: "c", Group: "map", Cyclic: true}
+	if err := ErrorOnCycle("")(cyc, adversarial.Outcome{}); err == nil {
+		t.Error("a cyclic kind without an error passed")
+	}
+	if err := ErrorOnCycle("")(cyc, adversarial.Outcome{Err: "x"}); err != nil {
+		t.Error(err)
+	}
+	if err := ErrorOnCycle("", "map")(cyc, adversarial.Outcome{}); err != nil {
+		t.Error("a leaf group must be exempt")
+	}
+	if err := ErrorOnCycleIn("", "slice")(cyc, adversarial.Outcome{}); err != nil {
+		t.Error("a group the entry does not read must be exempt")
+	}
+}

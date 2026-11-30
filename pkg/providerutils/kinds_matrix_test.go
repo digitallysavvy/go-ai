@@ -23,7 +23,9 @@ func init() {
 	})
 	adversarial.Register(adversarial.Entry{
 		Name: "providerutils.orderTree",
-		Call: func(v any) (any, error) { return StringifyOrdered(map[string]any{"v": v, "a": 1}, map[string][]string{"": {"v", "a"}, "v": {"a"}}), nil },
+		Call: func(v any) (any, error) {
+			return StringifyOrdered(map[string]any{"v": v, "a": 1}, map[string][]string{"": {"v", "a"}, "v": {"a"}}), nil
+		},
 	})
 	// A self-referencing option value is left as it is (json.Marshal reports it).
 	adversarial.Register(adversarial.Entry{

@@ -22,6 +22,19 @@ type Clone struct {
 	// Normalizes says the copy is allowed to differ from the source in content
 	// (it drops nil, converts types ...); the aliasing checks still run.
 	Normalizes bool
+	// Depth is the number of container levels (map, slice, pointer) the
+	// function copies: 1 for a copy of the top level whose values are shared
+	// on purpose, 2 for options maps copied one level down, 0 for every
+	// level. A container below Depth is neither mutated nor checked.
+	Depth int
+	// Mutate, when set, replaces the generic mutation for a type whose state
+	// is unexported (the fixture is mutated through its own methods).
+	Mutate func(v any)
+	// Show, when set, renders a value for comparison (default: JSON).
+	Show func(v any) string
+	// Skip maps a fixture name to the reason it is not checked. Use it only
+	// for a known defect: "known defect: <id>, see <report>".
+	Skip map[string]string
 }
 
 // CheckClones is the body of TestCloneNoAliasing.
@@ -29,16 +42,32 @@ func CheckClones(t *testing.T, clones []Clone) {
 	t.Helper()
 	for _, c := range clones {
 		t.Run(c.Row, func(t *testing.T) {
-			names := sortedKeys(c.Fixtures())
-			if len(names) == 0 {
-				t.Fatalf("%s: no fixture", c.Row)
+			for name, why := range c.Skip {
+				t.Logf("%s: fixture %q skipped: %s", c.Row, name, why)
 			}
-			for _, name := range names {
-				fix := func() any { return c.Fixtures()[name] }
-				checkOne(t, c, name, fix)
+			for _, p := range c.Problems() {
+				t.Error(p)
 			}
 		})
 	}
+}
+
+// Problems runs the checks on every fixture and returns one message per
+// violation (an empty fixture list is a violation).
+func (c Clone) Problems() []string {
+	var out []string
+	names := sortedKeys(c.Fixtures())
+	if len(names) == 0 {
+		return []string{c.Row + ": no fixture"}
+	}
+	for _, name := range names {
+		if _, skip := c.Skip[name]; skip {
+			continue
+		}
+		fix := func() any { return c.Fixtures()[name] }
+		out = append(out, c.checkOne(name, fix)...)
+	}
+	return out
 }
 
 func sortedKeys(m map[string]any) []string {
@@ -50,30 +79,47 @@ func sortedKeys(m map[string]any) []string {
 	return out
 }
 
-func checkOne(t *testing.T, c Clone, name string, fix func() any) {
-	t.Helper()
+func (c Clone) checkOne(name string, fix func() any) []string {
+	var out []string
+	addf := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	// 1. the copy is equal and shares no container with the source.
 	src, want := fix(), fix()
 	cp := c.Copy(src)
 	if !c.Normalizes && !reflect.DeepEqual(cp, want) {
-		t.Errorf("%s, fixture %q: the copy differs from the source\n  copy: %s\n  want: %s", c.Row, name, show(cp), show(want))
+		addf("%s, fixture %q: the copy differs from the source\n  copy: %s\n  want: %s", c.Row, name, c.show(cp), c.show(want))
 	}
-	if path := sharedContainer(src, cp); path != "" {
-		t.Errorf("%s, fixture %q: the copy shares %s with the source (same address)", c.Row, name, path)
+	if path := sharedContainer(src, cp, c.Depth); path != "" {
+		addf("%s, fixture %q: the copy shares %s with the source (same address)", c.Row, name, path)
 	}
 	// 2. mutating the copy never changes the source.
-	mutate(cp)
+	c.mutate(cp)
 	if !reflect.DeepEqual(src, want) {
-		t.Errorf("%s, fixture %q: mutating the copy changed the original\n  now:  %s\n  want: %s", c.Row, name, show(src), show(want))
+		addf("%s, fixture %q: mutating the copy changed the original\n  now:  %s\n  want: %s", c.Row, name, c.show(src), c.show(want))
 	}
 	// 3. mutating the source never changes the copy.
 	src2 := fix()
 	cp2 := c.Copy(src2)
-	snapshot := show(cp2)
-	mutate(src2)
-	if show(cp2) != snapshot {
-		t.Errorf("%s, fixture %q: mutating the original changed the copy\n  before: %s\n  after:  %s", c.Row, name, snapshot, show(cp2))
+	snapshot := c.show(cp2)
+	c.mutate(src2)
+	if c.show(cp2) != snapshot {
+		addf("%s, fixture %q: mutating the original changed the copy\n  before: %s\n  after:  %s", c.Row, name, snapshot, c.show(cp2))
 	}
+	return out
+}
+
+func (c Clone) show(v any) string {
+	if c.Show != nil {
+		return c.Show(v)
+	}
+	return show(v)
+}
+
+func (c Clone) mutate(v any) {
+	if c.Mutate != nil {
+		c.Mutate(v)
+		return
+	}
+	mutate(v, c.Depth)
 }
 
 func show(v any) string {
@@ -85,18 +131,28 @@ func show(v any) string {
 
 // mutate changes every reachable leaf, map and slice element of v in place and
 // adds a key to every string-keyed map.
-func mutate(v any) {
+func mutate(v any, limit int) {
 	if v == nil {
 		return
 	}
 	p := reflect.New(reflect.TypeOf(v))
 	p.Elem().Set(reflect.ValueOf(v))
-	mutateValue(p.Elem(), 0)
+	mutateValue(p.Elem(), 0, 0, limit)
 }
 
-func mutateValue(v reflect.Value, depth int) {
+// mutateValue: depth bounds the recursion, level counts the containers
+// entered so far, limit (when positive) is the number of container levels to
+// reach.
+func mutateValue(v reflect.Value, depth, level, limit int) {
 	if depth > 64 {
 		return
+	}
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Map, reflect.Slice:
+		if limit > 0 && level >= limit {
+			return
+		}
+		level++
 	}
 	switch v.Kind() {
 	case reflect.Interface:
@@ -106,13 +162,13 @@ func mutateValue(v reflect.Value, depth int) {
 		e := v.Elem()
 		n := reflect.New(e.Type()).Elem()
 		n.Set(e)
-		mutateValue(n, depth+1)
+		mutateValue(n, depth+1, level, limit)
 		if v.CanSet() {
 			v.Set(n)
 		}
 	case reflect.Ptr:
 		if !v.IsNil() {
-			mutateValue(v.Elem(), depth+1)
+			mutateValue(v.Elem(), depth+1, level, limit)
 		}
 	case reflect.Map:
 		if v.IsNil() {
@@ -121,7 +177,7 @@ func mutateValue(v reflect.Value, depth int) {
 		for _, k := range v.MapKeys() {
 			n := reflect.New(v.Type().Elem()).Elem()
 			n.Set(v.MapIndex(k))
-			mutateValue(n, depth+1)
+			mutateValue(n, depth+1, level, limit)
 			v.SetMapIndex(k, n)
 		}
 		if v.Type().Key().Kind() == reflect.String {
@@ -129,12 +185,12 @@ func mutateValue(v reflect.Value, depth int) {
 		}
 	case reflect.Slice, reflect.Array:
 		for i := 0; i < v.Len(); i++ {
-			mutateValue(v.Index(i), depth+1)
+			mutateValue(v.Index(i), depth+1, level, limit)
 		}
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
 			if v.Field(i).CanSet() {
-				mutateValue(v.Field(i), depth+1)
+				mutateValue(v.Field(i), depth+1, level, limit)
 			}
 		}
 	case reflect.String:
@@ -168,11 +224,11 @@ type addr struct {
 
 // sharedContainer returns a description of the first map, non-empty slice or
 // pointer reachable from both a and b ("" when they share none).
-func sharedContainer(a, b any) string {
+func sharedContainer(a, b any, limit int) string {
 	set := map[addr]string{}
-	collect(reflect.ValueOf(a), "src", set, true, 0)
+	collect(reflect.ValueOf(a), "src", set, 0, 0, limit)
 	other := map[addr]string{}
-	collect(reflect.ValueOf(b), "copy", other, true, 0)
+	collect(reflect.ValueOf(b), "copy", other, 0, 0, limit)
 	var keys []string
 	hits := map[string]string{}
 	for k, where := range other {
@@ -188,21 +244,28 @@ func sharedContainer(a, b any) string {
 	return hits[keys[0]]
 }
 
-func collect(v reflect.Value, path string, into map[addr]string, _ bool, depth int) {
+func collect(v reflect.Value, path string, into map[addr]string, depth, level, limit int) {
 	if !v.IsValid() || depth > 64 {
 		return
 	}
 	switch v.Kind() {
+	case reflect.Ptr, reflect.Map, reflect.Slice:
+		if limit > 0 && level >= limit {
+			return
+		}
+		level++
+	}
+	switch v.Kind() {
 	case reflect.Interface:
 		if !v.IsNil() {
-			collect(v.Elem(), path, into, true, depth+1)
+			collect(v.Elem(), path, into, depth+1, level, limit)
 		}
 	case reflect.Ptr:
 		if v.IsNil() {
 			return
 		}
 		into[addr{reflect.Ptr, v.Pointer(), v.Type()}] = path
-		collect(v.Elem(), path+"*", into, true, depth+1)
+		collect(v.Elem(), path+"*", into, depth+1, level, limit)
 	case reflect.Map:
 		if v.IsNil() {
 			return
@@ -210,7 +273,7 @@ func collect(v reflect.Value, path string, into map[addr]string, _ bool, depth i
 		into[addr{reflect.Map, v.Pointer(), v.Type()}] = path
 		it := v.MapRange()
 		for it.Next() {
-			collect(it.Value(), fmt.Sprintf("%s[%v]", path, it.Key()), into, true, depth+1)
+			collect(it.Value(), fmt.Sprintf("%s[%v]", path, it.Key()), into, depth+1, level, limit)
 		}
 	case reflect.Slice:
 		if v.Len() == 0 {
@@ -218,15 +281,15 @@ func collect(v reflect.Value, path string, into map[addr]string, _ bool, depth i
 		}
 		into[addr{reflect.Slice, v.Pointer(), v.Type()}] = path
 		for i := 0; i < v.Len(); i++ {
-			collect(v.Index(i), fmt.Sprintf("%s[%d]", path, i), into, true, depth+1)
+			collect(v.Index(i), fmt.Sprintf("%s[%d]", path, i), into, depth+1, level, limit)
 		}
 	case reflect.Array:
 		for i := 0; i < v.Len(); i++ {
-			collect(v.Index(i), fmt.Sprintf("%s[%d]", path, i), into, true, depth+1)
+			collect(v.Index(i), fmt.Sprintf("%s[%d]", path, i), into, depth+1, level, limit)
 		}
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
-			collect(v.Field(i), path+"."+v.Type().Field(i).Name, into, true, depth+1)
+			collect(v.Field(i), path+"."+v.Type().Field(i).Name, into, depth+1, level, limit)
 		}
 	}
 }
@@ -260,4 +323,16 @@ func AnyFixtures() map[string]any {
 		"map-ptr-value":      map[string]any{"p": &node{Name: "p", Meta: map[string]any{"z": "z"}}},
 		"empty-containers":   map[string]any{"m": map[string]any{}, "s": []any{}, "n": nil},
 	}
+}
+
+// MapAnyFixtures is AnyFixtures reduced to the map[string]any values, for a
+// copier whose parameter is map[string]any.
+func MapAnyFixtures() map[string]any {
+	out := map[string]any{}
+	for k, v := range AnyFixtures() {
+		if _, ok := v.(map[string]any); ok {
+			out[k] = v
+		}
+	}
+	return out
 }

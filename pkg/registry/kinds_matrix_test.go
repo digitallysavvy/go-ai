@@ -28,3 +28,19 @@ var references = map[string]string{
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
 func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
+
+// cloneMapPath copies the maps nested at any depth; a slice or any other
+// container below is shared (documented: "copies in and the maps nested in
+// it"; cr-th-H2.md O2), so the fixtures hold maps and scalars.
+func TestCloneNoAliasing(t *testing.T) {
+	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+		Row: "pkg/registry.cloneMapPath",
+		Fixtures: func() map[string]any {
+			return map[string]any{
+				"maps-nested": map[string]any{"a": map[string]any{"b": map[string]any{"c": "d", "n": 1.5}}, "s": "x"},
+				"maps-wide":   map[string]any{"m1": map[string]any{"k": 1.0}, "m2": map[string]any{}, "z": nil},
+			}
+		},
+		Copy: func(src any) any { return cloneMapPath(src.(map[string]any), cycleguard.New()) },
+	}})
+}
