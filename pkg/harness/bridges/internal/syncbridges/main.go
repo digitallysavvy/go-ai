@@ -35,8 +35,8 @@
 //	go run ./pkg/harness/bridges/internal/syncbridges \
 //	  -ts-dir /path/to/ai \
 //	  -out pkg/harness/bridges \
-//	  -tag ai@7.0.184 \
-//	  -commit 3435be9d27
+//	  -tag ai@7.0.185 \
+//	  -commit a94c76e688
 package main
 
 import (
@@ -149,8 +149,8 @@ type manifestFile = map[string]any
 
 // Defaults must match the tsTag/tsCommit recorded in VERSIONS.json.
 const (
-	defaultTag    = "ai@7.0.184"
-	defaultCommit = "3435be9d27"
+	defaultTag    = "ai@7.0.185"
+	defaultCommit = "a94c76e688"
 )
 
 func main() {

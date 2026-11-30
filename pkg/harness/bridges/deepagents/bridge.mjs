@@ -2,7 +2,7 @@ import { createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
 import path, { dirname } from "node:path";
 import { argv, env, pid, stdout } from "node:process";
 import { rgPath } from "@vscode/ripgrep";
-import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { WebSocketServer } from "ws";
 import { Buffer as Buffer$1 } from "node:buffer";
@@ -96,17 +96,44 @@ var HarnessBridgeCapabilityUnsupportedError = class extends Error {
 function assertWriteProtectedPathEntries(entries) {
 	for (const entry of entries) if (typeof entry !== "string" || entry.length === 0 || path.posix.isAbsolute(entry) || entry.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) throw new TypeError(`Write-protected path entries must be relative paths without empty, "." or ".." segments; received ${JSON.stringify(entry)}.`);
 }
-function isInsideWriteProtectionPath({ parent, candidate }) {
-	const relative = path.posix.relative(parent, candidate);
-	return relative === "" || relative !== ".." && !relative.startsWith("../") && !path.posix.isAbsolute(relative);
+function isInsideWriteProtectionPath({ parent, candidate, pathIdentities }) {
+	const parentSegments = path.posix.normalize(parent).split("/").filter(Boolean);
+	const candidateSegments = path.posix.normalize(candidate).split("/").filter(Boolean);
+	if (parentSegments.length > candidateSegments.length) return false;
+	let parentPrefix = "";
+	let candidatePrefix = "";
+	for (let index = 0; index < parentSegments.length; index++) {
+		const parentSegment = parentSegments[index];
+		const candidateSegment = candidateSegments[index];
+		parentPrefix += `/${parentSegment}`;
+		candidatePrefix += `/${candidateSegment}`;
+		if (parentSegment === candidateSegment) continue;
+		if (pathIdentities != null) {
+			const parentIdentity = pathIdentities.get(parentPrefix);
+			const candidateIdentity = pathIdentities.get(candidatePrefix);
+			if (parentIdentity === void 0 || candidateIdentity === void 0) return true;
+			if (parentIdentity !== null && candidateIdentity !== null) {
+				if (parentIdentity !== candidateIdentity) return false;
+				continue;
+			}
+		}
+		if (isAsciiSegment(parentSegment) && isAsciiSegment(candidateSegment) && parentSegment.toLowerCase() !== candidateSegment.toLowerCase()) return false;
+	}
+	return true;
 }
-function matchesWriteProtectedPath({ targets, protectedPaths, anyProtectedPathExists }) {
+function isAsciiSegment(segment) {
+	for (const character of segment) if (character.charCodeAt(0) > 127) return false;
+	return true;
+}
+function matchesWriteProtectedPath({ targets, protectedPaths, anyProtectedPathExists, pathIdentities }) {
 	return targets.some((target) => protectedPaths.some((protectedPath) => isInsideWriteProtectionPath({
 		parent: protectedPath,
-		candidate: target.path
+		candidate: target.path,
+		pathIdentities
 	}) || isInsideWriteProtectionPath({
 		parent: target.path,
-		candidate: protectedPath
+		candidate: protectedPath,
+		pathIdentities
 	})) || anyProtectedPathExists && target.isMultiLinkFile);
 }
 /**
@@ -130,6 +157,9 @@ function matchesWriteProtectedPath({ targets, protectedPaths, anyProtectedPathEx
 * written through an unprotected alias. While any protected path exists,
 * writes to files with more than one link match too. Any resolution failure,
 * including dangling or looping symlinks, reports the write as protected.
+* Existing path components are compared by filesystem identity. Missing names
+* are matched conservatively, including ASCII case variants and ambiguous
+* Unicode spellings, even on case-sensitive filesystems.
 */
 async function isWriteProtectedPath({ workDir, cwd = workDir, paths, writeProtectedPaths }) {
 	assertWriteProtectedPathEntries(writeProtectedPaths);
@@ -155,9 +185,28 @@ async function isWriteProtectedPath({ workDir, cwd = workDir, paths, writeProtec
 				});
 			}
 		}
+		const protectedPaths = [...writeProtectedPaths.map((entry) => path.posix.join(canonicalWorkDir, entry)), ...protection.paths];
+		const pathIdentities = /* @__PURE__ */ new Map();
+		for (const filePath of [...protectedPaths, ...targets.map((target) => target.path)]) {
+			let prefix = filePath;
+			while (!pathIdentities.has(prefix)) {
+				try {
+					const stats = await stat(prefix, { bigint: true });
+					if (stats.ino === 0n) return true;
+					pathIdentities.set(prefix, `${stats.dev}:${stats.ino}`);
+				} catch (error) {
+					if (error == null || typeof error !== "object" || !("code" in error) || error.code !== "ENOENT") throw error;
+					pathIdentities.set(prefix, null);
+				}
+				const parent = path.posix.dirname(prefix);
+				if (parent === prefix) break;
+				prefix = parent;
+			}
+		}
 		return matchesWriteProtectedPath({
 			targets,
-			protectedPaths: [...writeProtectedPaths.map((entry) => path.posix.join(canonicalWorkDir, entry)), ...protection.paths],
+			protectedPaths,
+			pathIdentities,
 			anyProtectedPathExists: protection.anyRootExists
 		});
 	} catch {

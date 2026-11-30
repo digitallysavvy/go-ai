@@ -16,7 +16,7 @@
         "command": "./node_modules/.bin/claude --version"
       }
     ],
-    "identity": "3bc95f4f6c4bd774"
+    "identity": "1fbb4c91ada644a9"
   },
   "codex": {
     "harnessId": "codex",
@@ -52,7 +52,7 @@
         "command": "./node_modules/.bin/opencode --version"
       }
     ],
-    "identity": "ea84dc8cd266e793"
+    "identity": "f6ee68c8cdbd0af4"
   },
   "deepagents": {
     "harnessId": "deepagents",
@@ -67,6 +67,6 @@
         "command": "pnpm install --frozen-lockfile --store-dir .pnpm-store"
       }
     ],
-    "identity": "0bc57186dafcb995"
+    "identity": "feaeeae6d69cfbf8"
   }
 }
