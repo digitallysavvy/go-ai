@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"net/url"
 	"strconv"
@@ -264,7 +265,7 @@ func speechOptionPresent(providerOptions map[string]interface{}, key string) boo
 	if !ok || raw == nil {
 		return false
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return false
 	}

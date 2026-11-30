@@ -67,7 +67,7 @@ func extractOptions(providerOptions map[string]interface{}) *TranscriptionModelO
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}
@@ -258,7 +258,7 @@ func rawProviderOptions(providerOptions map[string]interface{}) map[string]inter
 	raw, _ := providerOptions["assemblyai"].(map[string]interface{})
 	if raw == nil {
 		if v, ok := providerOptions["assemblyai"]; ok && v != nil {
-			b, err := json.Marshal(v)
+			b, err := jsonstr.StdMarshalRecovering(v)
 			if err == nil {
 				_ = json.Unmarshal(b, &raw)
 			}
@@ -295,6 +295,9 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 	// A cyclic option member is an error before any request (v0.5.2
 	// skipped it and sent the request).
 	if err := providerutils.CheckOptionCycle("assemblyai", opts.ProviderOptions["assemblyai"]); err != nil {
+		return nil, err
+	}
+	if err := checkOptionsEncodable(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
 	// TS doGenerate: a streaming model fails before any request.

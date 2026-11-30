@@ -130,6 +130,9 @@ var assemblyaiOptionOrder = []string{
 // assemblyaiTranscriptionModelOptionsSchema: a mistyped option is an
 // InvalidArgumentError.
 func validateOptions(providerOptions map[string]interface{}) error {
+	if err := checkOptionsEncodable(providerOptions); err != nil {
+		return err
+	}
 	_, err := providerutils.ParseProviderOptions("assemblyai", providerOptions, assemblyaiOptionsSchema)
 	return err
 }

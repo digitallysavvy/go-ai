@@ -3,6 +3,7 @@ package assemblyai
 import (
 	"encoding/json"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -48,11 +49,14 @@ func parseSpeechOptions(providerOptions map[string]interface{}) (*SpeechModelOpt
 	if p, ok := raw.(*SpeechModelOptions); ok && p == nil {
 		return nil, nil
 	}
+	if err := checkOptionsEncodable(providerOptions); err != nil {
+		return nil, err
+	}
 	obj, err := providerutils.ParseProviderOptions("assemblyai", providerOptions, assemblyaiSpeechOptionsSchema)
 	if err != nil || obj == nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(obj)
+	encoded, err := jsonstr.StdMarshalRecovering(obj)
 	if err != nil {
 		return nil, nil
 	}
