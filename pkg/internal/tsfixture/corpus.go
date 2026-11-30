@@ -153,7 +153,7 @@ func scanSuite(path string) (out []RecordedConfig, err error) {
 	}
 	suite := Suite(path)
 	pos := 0
-	ls, le, test := -1, -1, ""
+	le, test := -1, ""
 	for {
 		i := bytes.Index(data[pos:], modelMarker)
 		if i < 0 {
@@ -164,7 +164,7 @@ func scanSuite(path string) (out []RecordedConfig, err error) {
 		// the test name of the line this call belongs to (lines are walked
 		// forward once, so a long line with many calls costs one scan)
 		for i >= le {
-			ls = le + 1
+			ls := le + 1
 			le = len(data)
 			if nl := bytes.IndexByte(data[ls:], '\n'); nl >= 0 {
 				le = ls + nl

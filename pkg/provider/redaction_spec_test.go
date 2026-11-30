@@ -202,7 +202,7 @@ func identOK(s string) bool {
 		return false
 	}
 	for i, r := range s {
-		if !(r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || i > 0 && r >= '0' && r <= '9') {
+		if r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (i == 0 || r < '0' || r > '9') {
 			return false
 		}
 	}
@@ -637,7 +637,6 @@ type rsCase struct {
 	value  interface{}
 	parts  []string
 	want   interface{} // keep / strip: exact value at the place
-	note   string
 }
 
 func rsDirectCases() []rsCase {
@@ -911,8 +910,6 @@ func TestRedactionShapeCases(t *testing.T) {
 
 // ---------------------------------------------------- cross product test
 
-type rsFailure struct{ rule, msg string }
-
 // rsRun checks one placement of one secret / name.
 type rsRunner struct {
 	t        *testing.T
@@ -940,7 +937,7 @@ func (r *rsRunner) neighbourExpected(k rsKind, h rsHolder, w rsWrap, parent stri
 }
 
 func (r *rsRunner) place(rule string, k rsKind, h rsHolder, w rsWrap, name, parent, secretValue string, parts []string, byName bool, ctl bool) {
-	if len(h.only) > 0 && !h.only[k.name] && !(h.only["key"] && k.name == "string") {
+	if len(h.only) > 0 && !h.only[k.name] && (!h.only["key"] || k.name != "string") {
 		return
 	}
 	if h.name == "map-key" && k.name != "string" {
@@ -1302,7 +1299,6 @@ type rsSelf struct {
 }
 
 func TestRedactionStructuralDrops(t *testing.T) {
-	type textM struct{ V string }
 	for _, tc := range []struct {
 		label string
 		v     interface{}
