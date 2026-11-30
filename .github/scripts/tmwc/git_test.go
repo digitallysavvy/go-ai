@@ -114,7 +114,7 @@ func TestOffendersFromGit(t *testing.T) {
 			c.edit(r)
 			head := r.commit("fix: change")
 			got := findOffenders(base, head)
-			if !reflect.DeepEqual(got, c.flags) && !(len(got) == 0 && len(c.flags) == 0) {
+			if !reflect.DeepEqual(got, c.flags) && (len(got) != 0 || len(c.flags) != 0) {
 				t.Errorf("offenders = %v, want %v", got, c.flags)
 			}
 		})
