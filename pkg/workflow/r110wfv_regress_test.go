@@ -83,17 +83,40 @@ func r110wfvNest(depth int, leaf interface{}) interface{} {
 // nested more than 64 levels below a recursive schema was not checked, and an
 // invalid input was ACCEPTED (8486637f4: valid for depth 100; v0.5.2 rejected
 // it). A validation decision failing open: high.
+//
+// Under -race a slow runner can take more than the matrix's 1 s per-case
+// watchdog for the deepest inputs (CI ci/r110: depth 9990 over 1 s, about
+// 0.4 s locally under -race). There the depths over 1000 are run without the
+// watchdog (the test binary's -timeout still ends a real hang), and a
+// same-run cost ratio shows the walk stays linear in the depth: 9990 levels
+// may cost at most 30x what 1000 levels cost (10x the input).
 func TestR110wfvDeepDataIsValidated(t *testing.T) {
+	validate := func(d int, in interface{}) string {
+		if !r110wfvRace || d <= 1000 {
+			return r110wfvValidate(r110wfvRecursive(), in)
+		}
+		res := r110wfvCurrent(r110wfvRecursive(), in)
+		if res.class == "valid" {
+			return ""
+		}
+		return strings.TrimPrefix(res.text, "workflow: invalid input for t: ")
+	}
+	cost := map[int]time.Duration{}
 	for _, d := range []int{63, 64, 65, 100, 1000, 5000, 9990} {
 		bad := r110wfvNest(d, map[string]interface{}{"x": 1})
-		got := r110wfvValidate(r110wfvRecursive(), bad)
+		start := time.Now()
+		got := validate(d, bad)
+		cost[d] = time.Since(start)
 		want := "data" + strings.Repeat("/x", d+1) + " must be object"
 		if got != want {
 			t.Errorf("depth %d: got %.120q..., want %.120q...", d, got, want)
 		}
-		if got := r110wfvValidate(r110wfvRecursive(), r110wfvNest(d, map[string]interface{}{})); got != "" {
+		if got := validate(d, r110wfvNest(d, map[string]interface{}{})); got != "" {
 			t.Errorf("depth %d valid input: got %.200q", d, got)
 		}
+	}
+	if base := cost[1000]; base > 0 && cost[9990] > 30*base && cost[9990] > 100*time.Millisecond {
+		t.Errorf("depth 9990 cost %v, over 30x depth 1000 (%v): the walk is not linear in the depth", cost[9990], base)
 	}
 }
 
