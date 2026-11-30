@@ -23,12 +23,11 @@ func TestR110provfix3CyclicOption(t *testing.T) {
 	}))
 	defer srv.Close()
 	u := srv.URL
-	var p provider.Provider
 	pp, err := googlevertex.New(googlevertex.Config{APIKey: "k", Project: "p", Location: "us-central1", BaseURL: u})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p = pp
+	var p provider.Provider = pp
 	cyc := func() map[string]interface{} {
 		m := map[string]interface{}{"x": 1}
 		m["self"] = m

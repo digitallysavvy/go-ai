@@ -22,8 +22,7 @@ func TestR110provfix3CyclicOption(t *testing.T) {
 	}))
 	defer srv.Close()
 	u := srv.URL
-	var p provider.Provider
-	p = elevenlabs.New(elevenlabs.Config{APIKey: "k", BaseURL: u})
+	var p provider.Provider = elevenlabs.New(elevenlabs.Config{APIKey: "k", BaseURL: u})
 	cyc := func() map[string]interface{} {
 		m := map[string]interface{}{"x": 1}
 		m["self"] = m

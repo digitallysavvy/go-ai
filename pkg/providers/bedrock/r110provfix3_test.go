@@ -22,8 +22,7 @@ func TestR110provfix3CyclicOption(t *testing.T) {
 	}))
 	defer srv.Close()
 	u := srv.URL
-	var p provider.Provider
-	p = bedrock.New(bedrock.Config{APIKey: "k", Region: "us-east-1", BaseURL: u})
+	var p provider.Provider = bedrock.New(bedrock.Config{APIKey: "k", Region: "us-east-1", BaseURL: u})
 	cyc := func() map[string]interface{} {
 		m := map[string]interface{}{"x": 1}
 		m["self"] = m

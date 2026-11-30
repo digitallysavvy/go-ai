@@ -22,8 +22,7 @@ func TestR110provfix3CyclicOption(t *testing.T) {
 	}))
 	defer srv.Close()
 	u := srv.URL
-	var p provider.Provider
-	p = scaledown.New(scaledown.Config{APIKey: "k", BaseURL: u})
+	var p provider.Provider = scaledown.New(scaledown.Config{APIKey: "k", BaseURL: u})
 	cyc := func() map[string]interface{} {
 		m := map[string]interface{}{"x": 1}
 		m["self"] = m

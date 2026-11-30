@@ -23,12 +23,11 @@ func TestR110provfix3CyclicOption(t *testing.T) {
 	}))
 	defer srv.Close()
 	u := srv.URL
-	var p provider.Provider
 	pp, err := anthropicaws.New(anthropicaws.Config{APIKey: "k", Region: "us-east-1", WorkspaceID: "w", BaseURL: u})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p = pp
+	var p provider.Provider = pp
 	cyc := func() map[string]interface{} {
 		m := map[string]interface{}{"x": 1}
 		m["self"] = m
