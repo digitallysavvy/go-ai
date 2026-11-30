@@ -83,6 +83,7 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	reqBody, warnings, err := m.buildRequestBodyWithWarnings(opts, false)
 	if err != nil {
 		return nil, err
@@ -130,6 +131,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	reqBody, warnings, err := m.buildRequestBodyWithWarnings(opts, true)
 	if err != nil {
 		return nil, err

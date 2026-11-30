@@ -48,6 +48,7 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 }
 
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	prepared, warnings, err := prepareQuiverAICall(opts)
 	if err != nil {
 		return nil, err
@@ -61,6 +62,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 }
 
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	prepared, warnings, err := prepareQuiverAICall(opts)
 	if err != nil {
 		return nil, err

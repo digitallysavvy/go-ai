@@ -63,6 +63,7 @@ func (m *LanguageModel) SupportsImageInput() bool {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// TS OpenAICompatibleChatLanguageModel getArgs parses (and so validates)
 	// the provider options before anything else.
 	if err := providerutils.ValidateOpenAICompatibleChatOptions(opts.ProviderOptions, "ollama"); err != nil {
@@ -104,6 +105,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// TS OpenAICompatibleChatLanguageModel getArgs parses (and so validates)
 	// the provider options before anything else.
 	if err := providerutils.ValidateOpenAICompatibleChatOptions(opts.ProviderOptions, "ollama"); err != nil {

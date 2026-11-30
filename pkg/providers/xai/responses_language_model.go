@@ -117,6 +117,7 @@ func (m *ResponsesLanguageModel) SupportsImageInput() bool { return true }
 
 // DoGenerate performs non-streaming generation via POST /v1/responses.
 func (m *ResponsesLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	warnings := xaiResponsesWarnings(opts)
 
 	body, bodyWarnings, err := m.buildRequestBody(opts, false)
@@ -319,6 +320,7 @@ func xaiResponsesCreatedAt(data []byte, event bool) (time.Time, bool) {
 
 // DoStream performs streaming generation via POST /v1/responses with stream=true.
 func (m *ResponsesLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	warnings := xaiResponsesWarnings(opts)
 	body, bodyWarnings, err := m.buildRequestBody(opts, true)
 	warnings = append(warnings, bodyWarnings...)

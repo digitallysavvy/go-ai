@@ -133,3 +133,43 @@ func BoolOption(options map[string]interface{}, key string, def bool) bool {
 	}
 	return def
 }
+
+// WithoutTypedNilSchemas returns opts with every typed nil schema value taken
+// out: a typed nil pointer or map on ResponseFormat.Schema (for example
+// (*schema.JSONSchemaValidator)(nil)) or on a tool's Parameters is no schema,
+// like an absent one, so the request is built exactly as it is for a nil
+// field instead of carrying "schema": null. Language models call it first in
+// DoGenerate and DoStream. The caller's options are never modified: when
+// nothing needs to change opts itself is returned, otherwise a copy.
+func WithoutTypedNilSchemas(opts *provider.GenerateOptions) *provider.GenerateOptions {
+	if opts == nil {
+		return nil
+	}
+	rfNil := opts.ResponseFormat != nil && isTypedNil(opts.ResponseFormat.Schema)
+	toolNil := false
+	for i := range opts.Tools {
+		if isTypedNil(opts.Tools[i].Parameters) {
+			toolNil = true
+			break
+		}
+	}
+	if !rfNil && !toolNil {
+		return opts
+	}
+	out := *opts
+	if rfNil {
+		rf := *opts.ResponseFormat
+		rf.Schema = nil
+		out.ResponseFormat = &rf
+	}
+	if toolNil {
+		out.Tools = make([]types.Tool, len(opts.Tools))
+		copy(out.Tools, opts.Tools)
+		for i := range out.Tools {
+			if isTypedNil(out.Tools[i].Parameters) {
+				out.Tools[i].Parameters = nil
+			}
+		}
+	}
+	return &out
+}

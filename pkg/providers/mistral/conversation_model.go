@@ -313,6 +313,7 @@ type conversationResponse struct {
 }
 
 func (m *ConversationLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
@@ -403,6 +404,7 @@ func (m *ConversationLanguageModel) DoGenerate(ctx context.Context, opts *provid
 }
 
 func (m *ConversationLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts

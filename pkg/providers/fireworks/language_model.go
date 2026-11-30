@@ -65,6 +65,7 @@ func (m *LanguageModel) SupportsImageInput() bool {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	reqBody, warnings, err := m.PrepareRequest(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -158,6 +159,7 @@ func (m *LanguageModel) convertGenerateResponse(response fireworksResponse, body
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	if err := providerutils.ValidateOpenAICompatibleChatOptions(opts.ProviderOptions, "fireworks"); err != nil {
 		return nil, err
 	}

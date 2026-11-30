@@ -6,6 +6,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // LanguageModel implements the provider.LanguageModel interface for DeepInfra
@@ -28,6 +29,7 @@ func (m *LanguageModel) Provider() string {
 
 // DoGenerate performs non-streaming text generation with token usage fixes
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Call parent implementation
 	result, err := m.LanguageModel.DoGenerate(ctx, opts)
 	if err != nil {
