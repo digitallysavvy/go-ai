@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 type r110provfix2CycStruct struct {
@@ -82,5 +83,36 @@ func TestR110provfix2CheckOptionCycleOrdinary(t *testing.T) {
 		if err := CheckOptionCycle("p", v); err != nil {
 			t.Fatalf("CheckOptionCycle(%#v) = %v", v, err)
 		}
+	}
+}
+
+type r110provfix2P *r110provfix2P
+
+// isUnsetValue unwraps an interface once: reflect never yields an interface
+// holding an interface, so `type P *P` and a *any holding itself cannot loop it.
+// Established through the public entry points, with a time bound.
+func TestR110provfix2OptionCleaningEndsOnSelfReferencingValues(t *testing.T) {
+	var p r110provfix2P
+	p = r110provfix2P(&p)
+	var q interface{}
+	q = &q
+	vals := map[string]interface{}{"typePP": p, "ptrToAny": &q, "inMap": map[string]interface{}{"a": p, "b": &q}, "inSlice": []interface{}{p, &q}}
+	for name, v := range vals {
+		t.Run(name, func(t *testing.T) {
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = NormalizeOptionsJSON(map[string]interface{}{"p": v})
+				_, _ = NormalizeProviderOptionsObject(v)
+				_, _ = ParseProviderOptions("p", map[string]interface{}{"p": v}, OptionSchema{})
+				_ = ValidateMapProviderOptions("p", map[string]interface{}{"p": v}, OptionSchema{})
+				_ = isUnsetValue(reflect.ValueOf(map[string]interface{}{"k": v}).MapIndex(reflect.ValueOf("k")))
+			}()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("option handling did not end")
+			}
+		})
 	}
 }
