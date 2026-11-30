@@ -2,12 +2,16 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sort"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
 type r110coreNilJS struct{}
@@ -126,3 +130,69 @@ func TestR110coreNewToolNoSchemaIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// GenerateObject, StreamObject and the object / array outputs give the
+// "schema is required" argument error for every Schema form IsNoneValue calls
+// no schema (a wrapper around NewJSONSchema(nil), a zero StructValidator, a
+// custom Schema whose Validator is nil), and do not panic for a Schema whose
+// validator reports a nil JSON Schema (present).
+func TestR110coreObjectEntryPointsEveryNoSchemaForm(t *testing.T) {
+	model := &testutil.MockLanguageModel{
+		DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+			return &types.GenerateResult{Text: "{}", FinishReason: types.FinishReasonStop}, nil
+		},
+		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+			return testutil.NewMockTextStream([]provider.StreamChunk{
+				{Type: provider.ChunkTypeText, Text: "{}"},
+				{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
+			}), nil
+		},
+	}
+	none := map[string]schema.Schema{
+		"simple nil map":     schema.NewSimpleJSONSchema(nil),
+		"simple zero struct": schema.NewSimpleStructSchema(nil),
+		"custom nil":         r110coreNilValidatorSchema{},
+	}
+	for name, s := range none {
+		for _, mode := range []ObjectOutputMode{ObjectModeObject, ObjectModeArray} {
+			for entry, call := range map[string]func() error{
+				"GenerateObject": func() error {
+					_, err := GenerateObject(context.Background(), GenerateObjectOptions{Model: model, Prompt: "x", Schema: s, OutputMode: mode})
+					return err
+				},
+				"StreamObject": func() error {
+					_, err := StreamObject(context.Background(), StreamObjectOptions{Model: model, Prompt: "x", Schema: s, OutputMode: mode})
+					return err
+				},
+			} {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							t.Errorf("%s %s %s panicked: %v", entry, name, mode, r)
+						}
+					}()
+					var inv *providererrors.InvalidArgumentError
+					if err := call(); !errors.As(err, &inv) || inv.Field != "schema" {
+						t.Errorf("%s %s %s: err = %v, want InvalidArgumentError on schema", entry, name, mode, err)
+					}
+				}()
+			}
+		}
+	}
+	// Present: a validator whose JSON Schema is nil is still a schema.
+	for _, mode := range []ObjectOutputMode{ObjectModeObject, ObjectModeArray} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("GenerateObject with a nil-JSONSchema validator, %s, panicked: %v", mode, r)
+				}
+			}()
+			_, _ = GenerateObject(context.Background(), GenerateObjectOptions{Model: model, Prompt: "x", Schema: r110coreNilJSSchema{}, OutputMode: mode})
+			_, _ = StreamObject(context.Background(), StreamObjectOptions{Model: model, Prompt: "x", Schema: r110coreNilJSSchema{}, OutputMode: mode})
+		}()
+	}
+}
+
+type r110coreNilValidatorSchema struct{}
+
+func (r110coreNilValidatorSchema) Validator() schema.Validator { return nil }
