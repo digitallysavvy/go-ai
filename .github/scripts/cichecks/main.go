@@ -6,6 +6,7 @@
 //	go run ./.github/scripts/cichecks fuzzplan matrix <s> <min>    find Fuzz targets, print the shard matrix (M5)
 //	go run ./.github/scripts/cichecks fuzzplan run <i> <n> <s>     fuzz one shard's targets (M5)
 //	go run ./.github/scripts/cichecks benchcmp <base> <head> [required...]  benchmark medians, head against base (nightly)
+//	go run ./.github/scripts/cichecks changedcov <base> <head> <coverage.out>  changed-line coverage report (M2)
 //
 // Exit status: 0 ok, 1 the check found a problem, 2 the check could not run.
 // Every check also writes a Markdown report to $GITHUB_STEP_SUMMARY when set.
@@ -22,13 +23,14 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: cichecks appendonly|fuzzplan|benchcmp ...")
+		fmt.Fprintln(os.Stderr, "usage: cichecks appendonly|fuzzplan|benchcmp|changedcov ...")
 		os.Exit(2)
 	}
 	cmds := map[string]func([]string) (int, error){
 		"appendonly": runAppendOnly,
 		"fuzzplan":   runFuzzPlan,
 		"benchcmp":   runBenchCmp,
+		"changedcov": runChangedCov,
 	}
 	run, ok := cmds[os.Args[1]]
 	if !ok {
@@ -58,6 +60,12 @@ func gitIn(dir string, args ...string) (string, error) {
 }
 
 func git(args ...string) (string, error) { return gitIn("", args...) }
+
+// execOutput runs a program and returns its stdout.
+func execOutput(name string, args ...string) (string, error) {
+	out, err := exec.Command(name, args...).Output()
+	return string(out), err
+}
 
 // summary appends Markdown to the job summary when running in Actions.
 func summary(md string) {

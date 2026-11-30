@@ -222,6 +222,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          # Full history: the changed-line coverage step diffs against the base commit.
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -260,6 +263,19 @@ jobs:
             echo
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Report only (M2): coverage of the lines this pull request adds to
+      # non-test Go files under pkg/, per package, in the job summary. It never
+      # fails (the step is continue-on-error and the program exits 0); the data
+      # is for choosing a threshold later. Only a package's own tests count
+      # (no -coverpkg), so code exercised mostly by other packages' tests
+      # reads low. Logic and tests: .github/scripts/cichecks (changedcov).
+      - name: Changed-line coverage (report only)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" HEAD sdk.cov
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
