@@ -35,6 +35,24 @@
     "raceAllocs": 100,
     "raceBytes": 25600
   },
+  "middleware/DeepMergeOneProviderOneKey": {
+    "allocs": 4,
+    "bytes": 672,
+    "raceAllocs": 4,
+    "raceBytes": 672
+  },
+  "middleware/DeepMergeRealistic": {
+    "allocs": 26,
+    "bytes": 4344,
+    "raceAllocs": 26,
+    "raceBytes": 4344
+  },
+  "middleware/DeepMergeSmall": {
+    "allocs": 6,
+    "bytes": 1008,
+    "raceAllocs": 6,
+    "raceBytes": 1008
+  },
   "schema/ApplyDefaultsItems2k": {
     "allocs": 18039,
     "bytes": 1301192,

@@ -201,8 +201,8 @@ func Check(t *testing.T, id string, f func()) {
 	if wantA == 0 && wantB == 0 && (got.Allocs != 0 || got.Bytes != 0) {
 		t.Fatalf("perfgate %s: the baseline has no numbers for the %s. Run `%s -perfgate.update` in that mode. Measured %.0f allocs, %.0f bytes per op.", id, mode(), repro, got.Allocs, got.Bytes)
 	}
-	if got.Allocs > wantA*Factor+2 {
-		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f (limit x%.1f = %.0f). The path got more expensive: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, Factor, wantA*Factor+2, repro)
+	if got.Allocs > wantA*Factor {
+		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f (limit x%.1f = %.0f). The path got more expensive: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, Factor, wantA*Factor, repro)
 	}
 	if got.Bytes > wantB*Factor+1024 {
 		t.Errorf("perfgate %s (%s): %.0f bytes per op, baseline %.0f (limit x%.1f = %.0f). The path allocates more memory: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Bytes, wantB, Factor, wantB*Factor+1024, repro)
@@ -307,4 +307,19 @@ func minTime(f func()) float64 {
 		best = 1
 	}
 	return best
+}
+
+// CheckRelative fails when op is more than max times slower than ref, the
+// unguarded reference implementation the guard was added to (round 106's
+// rule: more than 2x is a defect). Both are timed in the same process, one
+// after the other, as the minimum of several samples, so a loaded machine slows
+// both; this is for the costs allocation counts cannot see (a hash set whose
+// map is allocated once per call but touched at every step).
+func CheckRelative(t *testing.T, id string, op, ref func(), max float64) {
+	t.Helper()
+	r := minTime(op) / minTime(ref)
+	if r > max {
+		t.Errorf("perfgate relative %s (%s): %.2fx the reference implementation, bound %.1fx. A guard added to the path costs more than it may: look for a map or a second walk per call. Reproduce: go test ./pkg/%s -run 'TestPerfGate' -count=1 -v", id, mode(), r, max, packageOf(id))
+	}
+	t.Logf("perfgate relative %s: %.2fx (bound %.1fx)", id, r, max)
 }
