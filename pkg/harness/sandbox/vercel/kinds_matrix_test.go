@@ -7,10 +7,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/kindsmatrix"
 )
 
-// The matchers below hold pointers (Path, Key, Value) that the clones share with
-// the source: known defect TH-H2-2 (cr-th-H2.md), so those fixtures are skipped
-// by name and the flat ones run.
-const sharedMatcherDefect = "known defect: TH-H2-2, see cr-th-H2.md"
+// The matchers below hold pointers (Path, Key, Value); the clones copy them
+// (TH-H2-2, fixed in round 110 provfix2), so the pointer fixtures run too.
 
 func matrixPolicyMatch(pointers bool) *PolicyRuleMatch {
 	m := &PolicyRuleMatch{Method: []string{"GET", "POST"}}
@@ -36,7 +34,6 @@ func matrixTransformation(pointers bool) harness.RequestTransformation {
 }
 
 func TestCloneNoAliasing(t *testing.T) {
-	skipPointers := map[string]string{"pointer-matchers": sharedMatcherDefect}
 	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		{
 			// an empty slice becomes nil (omitted on the wire either way)
@@ -50,7 +47,6 @@ func TestCloneNoAliasing(t *testing.T) {
 			Fixtures: func() map[string]any {
 				return map[string]any{"plain": matrixPolicyMatch(false), "pointer-matchers": matrixPolicyMatch(true), "empty": &PolicyRuleMatch{}}
 			},
-			Skip: skipPointers,
 			Copy: func(src any) any { return clonePolicyRuleMatch(src.(*PolicyRuleMatch)) },
 		},
 		{
@@ -61,7 +57,6 @@ func TestCloneNoAliasing(t *testing.T) {
 					"pointer-matchers": []forwardRule{{host: "h", match: matrixPolicyMatch(true), forwardURL: "u"}},
 				}
 			},
-			Skip: skipPointers,
 			Copy: func(src any) any { return cloneForwardRules(src.([]forwardRule)) },
 		},
 		{
@@ -69,7 +64,6 @@ func TestCloneNoAliasing(t *testing.T) {
 			Fixtures: func() map[string]any {
 				return map[string]any{"plain": matrixTransformation(false), "pointer-matchers": matrixTransformation(true)}
 			},
-			Skip: skipPointers,
 			Copy: func(src any) any { return cloneRequestTransformation(src.(harness.RequestTransformation)) },
 		},
 		{
@@ -80,7 +74,6 @@ func TestCloneNoAliasing(t *testing.T) {
 					"pointer-matchers": []harness.RequestTransformation{matrixTransformation(true)},
 				}
 			},
-			Skip: skipPointers,
 			Copy: func(src any) any { return cloneRequestTransformations(src.([]harness.RequestTransformation)) },
 		},
 	})
