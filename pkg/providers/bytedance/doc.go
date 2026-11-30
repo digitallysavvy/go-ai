@@ -1,5 +1,6 @@
-// Package bytedance is the provider for ByteDance models on the Volcengine Ark
-// platform: Seedance video generation and image generation.
+// Package bytedance is the provider for ByteDance models on BytePlus ModelArk
+// (the default base URL is ark.ap-southeast.bytepluses.com): Seedance video
+// generation and image generation.
 //
 // Create the provider, then ask it for a model and pass the model to
 // ai.GenerateVideo:

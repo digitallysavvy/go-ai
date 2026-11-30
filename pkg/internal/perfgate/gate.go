@@ -6,7 +6,8 @@
 //
 //  1. Check: allocations and bytes per operation of a hot path stay within
 //     a small margin of the checked-in baseline (testdata/perf_baseline.json):
-//     allocLimit (baseline + 1 or 2%) and byteLimit (x1.25). Both are counted
+//     allocLimit (plain: baseline + max(1, 2%); -race: + max(2, 6%)) and
+//     byteLimit (plain: x1.25 + 256; -race: x1.5 + 1024). Both are counted
 //     by the runtime, so they do not depend on load. The minimum of several
 //     runs is used.
 //  2. CheckScaling: the cost at Factor*n over the cost at n stays under a
