@@ -5,6 +5,7 @@
 //	go run ./.github/scripts/cichecks appendonly <base> <head>     spec tables and seeds are append-only (M9)
 //	go run ./.github/scripts/cichecks fuzzplan matrix <s> <min>    find Fuzz targets, print the shard matrix (M5)
 //	go run ./.github/scripts/cichecks fuzzplan run <i> <n> <s>     fuzz one shard's targets (M5)
+//	go run ./.github/scripts/cichecks benchcmp <base> <head> [required...]  benchmark medians, head against base (nightly)
 //
 // Exit status: 0 ok, 1 the check found a problem, 2 the check could not run.
 // Every check also writes a Markdown report to $GITHUB_STEP_SUMMARY when set.
@@ -21,12 +22,13 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: cichecks appendonly|fuzzplan ...")
+		fmt.Fprintln(os.Stderr, "usage: cichecks appendonly|fuzzplan|benchcmp ...")
 		os.Exit(2)
 	}
 	cmds := map[string]func([]string) (int, error){
 		"appendonly": runAppendOnly,
 		"fuzzplan":   runFuzzPlan,
+		"benchcmp":   runBenchCmp,
 	}
 	run, ok := cmds[os.Args[1]]
 	if !ok {

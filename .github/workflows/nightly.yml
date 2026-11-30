@@ -1,0 +1,242 @@
+name: Nightly
+
+# Checks that are too slow or too noisy for a pull request:
+#   - fuzz: every Fuzz target for 60 s (the pull request job runs 10 s);
+#   - bench: the benchmarks the perf review left to a nightly run, on the base
+#     and on the head with -count=10, medians compared, fail above 2x
+#     (.github/scripts/cichecks benchcmp; no benchstat is installed);
+#   - full-gate: every test of the CI gate, run twice (-count=2), to catch
+#     order and state dependence a single run hides.
+# A failing job fails the run; no issue is opened (that would need
+# issues: write). Run it by hand on any branch with "Run workflow".
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Ref the benchmarks are compared against (default: main; a scheduled run compares main with main as it was 24 hours ago)'
+        required: false
+        default: 'main'
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Keep in step with ci.yml (the shards and wire groups are shared scripts).
+  SHARDS: '5'
+  WIRE_GROUPS: '4'
+  TEST_TIMEOUT: '80m'
+  FUZZ_SECONDS: '60'
+  FUZZ_BUDGET_MIN: '30'
+
+jobs:
+  fuzz-plan:
+    name: Fuzz targets
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: List the fuzz targets
+        id: plan
+        run: go run ./.github/scripts/cichecks fuzzplan matrix "$FUZZ_SECONDS" "$FUZZ_BUDGET_MIN"
+
+  fuzz:
+    name: Fuzz (shard ${{ matrix.shard }})
+    needs: fuzz-plan
+    if: needs.fuzz-plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.fuzz-plan.outputs.shards) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Fuzz this shard's targets
+        run: go run ./.github/scripts/cichecks fuzzplan run "${{ matrix.shard }}" "${{ strategy.job-total }}" "$FUZZ_SECONDS"
+
+      - name: Collect failing inputs
+        if: failure()
+        run: |
+          mkdir -p fuzz-failures
+          git ls-files --others --exclude-standard -- '*/testdata/fuzz/*' | while read -r f; do
+            mkdir -p "fuzz-failures/$(dirname "$f")"
+            cp "$f" "fuzz-failures/$f"
+          done
+
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures-shard-${{ matrix.shard }}
+          path: fuzz-failures
+          if-no-files-found: ignore
+          retention-days: 30
+
+  bench:
+    name: Benchmarks, head against base
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # package list and -bench pattern: the benchmarks named in the perf review
+      # ("Left to the nightly job"); a benchmark that stops running fails the
+      # comparison (required keys below).
+      BENCH_PKGS: ./pkg/middleware ./pkg/providerutils/prompt ./pkg/internal/cycleguard
+      BENCH_RE: 'R107rtDeepMerge/new|R107rtMergeDeep/new|R106coreHasCycleMessages10k|R106coreHasCycleProps2000'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Pick the base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_BASE: ${{ inputs.base }}
+        run: |
+          set -e
+          if [ "$EVENT" = schedule ]; then
+            base=$(git rev-list -1 --before='24 hours ago' origin/main)
+          else
+            base=$(git rev-parse "origin/${INPUT_BASE:-main}" 2>/dev/null || git rev-parse "${INPUT_BASE:-main}")
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "base $base, head $(git rev-parse HEAD)"
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+
+      # Five rounds of -count=2 on each side, alternating, so a noisy period of
+      # the runner hits both sides; ten samples each. A base that predates a
+      # benchmark (or does not build) leaves that benchmark without a base: it
+      # is reported as new, not compared.
+      - name: Run the benchmarks
+        run: |
+          : > "$RUNNER_TEMP/base.txt"
+          : > "$RUNNER_TEMP/head.txt"
+          for round in 1 2 3 4 5; do
+            (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench "$BENCH_RE" -count 2 $BENCH_PKGS >> "$RUNNER_TEMP/base.txt" 2>&1) || echo "base round $round: go test failed (see base.txt)"
+            go test -run '^$' -bench "$BENCH_RE" -count 2 $BENCH_PKGS >> "$RUNNER_TEMP/head.txt" 2>&1
+          done
+
+      - name: Compare the medians
+        run: |
+          m=$(go list -m)
+          go run ./.github/scripts/cichecks benchcmp "$RUNNER_TEMP/base.txt" "$RUNNER_TEMP/head.txt" \
+            "$m/pkg/middleware.BenchmarkR107rtDeepMerge/new" \
+            "$m/pkg/providerutils/prompt.BenchmarkR107rtMergeDeep/new" \
+            "$m/pkg/internal/cycleguard.BenchmarkR106coreHasCycleMessages10k" \
+            "$m/pkg/internal/cycleguard.BenchmarkR106coreHasCycleProps2000"
+
+      - name: Upload the raw results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-results
+          path: |
+            ${{ runner.temp }}/base.txt
+            ${{ runner.temp }}/head.txt
+          retention-days: 30
+
+  # The whole test gate of ci.yml (race tests of every package, pkg/providers
+  # split as there), with -count=2.
+  full-gate:
+    name: Full gate x2 (${{ matrix.name }})
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: shard-0, kind: shard, index: 0}
+          - {name: shard-1, kind: shard, index: 1}
+          - {name: shard-2, kind: shard, index: 2}
+          - {name: shard-3, kind: shard, index: 3}
+          - {name: shard-4, kind: shard, index: 4}
+          - {name: providers-rest, kind: rest, index: 0}
+          - {name: wire-0, kind: wire, index: 0}
+          - {name: wire-1, kind: wire, index: 1}
+          - {name: wire-2, kind: wire, index: 2}
+          - {name: wire-3, kind: wire, index: 3}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Read the fx-core.wasm pin
+        id: fxpin
+        run: |
+          pin=pkg/harness/fx/internal/libfx/pin_gen.go
+          version=$(sed -n 's/^[[:space:]]*Version *= *"\([^"]*\)"/\1/p' "$pin")
+          sha256=$(sed -n 's/^[[:space:]]*WasmSHA256 *= *"\([0-9a-f]*\)"/\1/p' "$pin")
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || ! printf '%s' "$sha256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "could not read the fx-core.wasm pin from $pin" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Cache fx-core.wasm
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-ai/fx/${{ steps.fxpin.outputs.version }}/fx-core.wasm
+          key: fx-wasm-${{ runner.os }}-${{ steps.fxpin.outputs.sha256 }}
+
+      - name: Run the tests twice
+        env:
+          GOAI_FX_WASM_TEST: '1'
+          KIND: ${{ matrix.kind }}
+          INDEX: ${{ matrix.index }}
+        run: |
+          case "$KIND" in
+            shard)
+              go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "$INDEX" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
+              xargs go test -race -count=2 -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
+              ;;
+            rest)
+              go test -race -count=2 -timeout "$TEST_TIMEOUT" -skip '^TestTSWire$' ./pkg/providers
+              ;;
+            wire)
+              TSWIRE_PKG="$(.github/scripts/wire-groups.sh "$INDEX" "$WIRE_GROUPS")" go test -race -count=2 -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
+              ;;
+          esac
