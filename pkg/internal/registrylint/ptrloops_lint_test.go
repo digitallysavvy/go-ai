@@ -339,7 +339,9 @@ func TestPtrLoopsAreBoundedOrListed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
+	rlRequireAtLeast(t, "ptrloops", "pointer-dereference loop", len(loops), 1)
 	rows := ptrloopsReadTable(t)
+	rlRequireAtLeast(t, "ptrloops table "+ptrloopsTable, "row", len(rows), 1)
 	listed := map[string]int{}
 	for _, r := range rows {
 		listed[r.file+"\t"+r.fn]++

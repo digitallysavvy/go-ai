@@ -647,7 +647,9 @@ func walkersSuggest(s *walkersScan, key string) string {
 // Every recursive function over a caller value has a row.
 func TestWalkersRegistryListsEveryWalker(t *testing.T) {
 	s := walkersRepo(t)
+	rlRequireAtLeast(t, "walkers", "recursive walker", len(s.walkers), 1)
 	rows := walkersReadTable(t)
+	rlRequireAtLeast(t, "walkers table "+walkersTable, "row", len(rows), 1)
 	listed := map[string]bool{}
 	for _, r := range rows {
 		if listed[r.key] {

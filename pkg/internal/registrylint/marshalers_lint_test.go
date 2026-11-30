@@ -42,9 +42,7 @@ func TestRegistryMarshalers(t *testing.T) {
 		found[key] = sig
 		where[key] = fmt.Sprintf("%s:%d", ty.file, ty.line)
 	}
-	if len(found) == 0 {
-		t.Fatal("registrylint/marshalers: the scan found no MarshalJSON / UnmarshalJSON type; the scanner is broken")
-	}
+	rlRequireAtLeast(t, "marshalers", "MarshalJSON / UnmarshalJSON type", len(found), 1)
 	rlCheck(t, mod, rlRegistry{
 		name: "marshalers", tsv: "marshalers.tsv", item: "W11c",
 		what:  "a type in a public package with MarshalJSON or UnmarshalJSON (own or promoted)",

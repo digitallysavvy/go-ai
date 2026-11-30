@@ -48,9 +48,7 @@ func TestRegistryProviders(t *testing.T) {
 		found[root+name] = sig
 		where[root+name] = fmt.Sprintf("%s%s/", root, name)
 	}
-	if len(found) < 10 {
-		t.Fatalf("registrylint/providers: the scan found only %d provider directories; the scanner is broken", len(found))
-	}
+	rlRequireAtLeast(t, "providers", "provider directory", len(found), 10)
 	rlCheck(t, mod, rlRegistry{
 		name: "providers", tsv: "providers.tsv", item: "W5",
 		what:  "a directory directly below pkg/providers with production Go files",

@@ -29,9 +29,7 @@ func TestRegistryOptions(t *testing.T) {
 		found[key] = "-"
 		where[key] = fmt.Sprintf("%s:%d", ty.file, ty.line)
 	}
-	if len(found) == 0 {
-		t.Fatal("registrylint/options: the scan found no *Options struct under pkg/providers; the scanner is broken")
-	}
+	rlRequireAtLeast(t, "options", "*Options struct under pkg/providers", len(found), 1)
 	rlCheck(t, mod, rlRegistry{
 		name: "options", tsv: "options.tsv", item: "W8",
 		what:  "an exported struct type named *Options under pkg/providers",
