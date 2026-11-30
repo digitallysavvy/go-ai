@@ -110,6 +110,16 @@ func (m *TranscriptionModel) buildRequestBody(opts *provider.TranscriptionOption
 		})
 	}
 
+	// TS: providerOptions.assemblyai.streaming has no effect on a
+	// pre-recorded call.
+	if v, present := rawOpts["streaming"]; present && v != nil {
+		warnings = append(warnings, types.Warning{
+			Type:    "unsupported",
+			Feature: "providerOptions.assemblyai.streaming",
+			Details: "AssemblyAI pre-recorded transcription does not support streaming options.",
+		})
+	}
+
 	// The shared TranscriptionOptions.Language field maps to language_code;
 	// provider-specific languageCode (if set) takes precedence.
 	if opts.Language != "" {
@@ -281,6 +291,10 @@ func setOptional[T any](body map[string]interface{}, key string, value *T) {
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
 	if opts == nil {
 		opts = &provider.TranscriptionOptions{}
+	}
+	// TS doGenerate: a streaming model fails before any request.
+	if isStreamingModelID(m.modelID) {
+		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: "non-streaming transcription with " + m.modelID}
 	}
 	// TS: currentDate is taken before the upload.
 	currentDate := time.Now()

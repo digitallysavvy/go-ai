@@ -22,6 +22,10 @@ type Provider struct {
 // https://tts.us.assemblyai.com).
 const DefaultSpeechBaseURL = "https://tts.us.assemblyai.com"
 
+// DefaultStreamingBaseURL is the AssemblyAI streaming transcription host (TS
+// provider `url` maps the path /v3/ws to wss://streaming.assemblyai.com/v3/ws).
+const DefaultStreamingBaseURL = "wss://streaming.assemblyai.com"
+
 // Config contains configuration for the AssemblyAI provider
 type Config struct {
 	// APIKey is the AssemblyAI API key
@@ -35,6 +39,17 @@ type Config struct {
 	// setting; it exists so the speech host can be redirected, for example
 	// in tests.
 	SpeechBaseURL string
+
+	// StreamingBaseURL is the base URL of the AssemblyAI streaming
+	// transcription API (optional, default wss://streaming.assemblyai.com;
+	// the WebSocket path /v3/ws is appended). TS has no such setting; it
+	// exists so the streaming host can be redirected, for example in tests.
+	// The API key travels in the Authorization header of the handshake, so
+	// the scheme must be wss (https is read as wss); ws (and http) is
+	// accepted only for localhost and loopback addresses, and a URL with user
+	// info is rejected. DoStream reports an unacceptable value as an
+	// InvalidArgumentError that does not repeat the URL.
+	StreamingBaseURL string
 
 	// Headers are custom HTTP headers sent with every request (TS provider
 	// settings `headers`).
@@ -73,6 +88,15 @@ func New(cfg Config) *Provider {
 		client:       newClient(baseURL),
 		speechClient: newClient(speechBaseURL),
 	}
+}
+
+// streamingBaseURL returns the configured streaming base URL without a
+// trailing slash, or the default.
+func (p *Provider) streamingBaseURL() string {
+	if u := providerutils.WithoutTrailingSlash(p.config.StreamingBaseURL); u != "" {
+		return u
+	}
+	return DefaultStreamingBaseURL
 }
 
 // Name returns the provider name
