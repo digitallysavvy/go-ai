@@ -1111,13 +1111,16 @@ type objectOutput[T any] struct {
 //	})
 func ObjectOutput[T any](opts ObjectOutputOptions) Output[T, T] {
 	return &objectOutput[T]{
-		schema:      opts.Schema,
+		schema:      schemaOrNil(opts.Schema),
 		name:        opts.Name,
 		description: opts.Description,
 	}
 }
 
 func (o *objectOutput[T]) ResponseFormat(ctx context.Context) (*provider.ResponseFormat, error) {
+	if o.schema == nil {
+		return nil, requiredSchemaError("Schema is required for object output.")
+	}
 	var jsonSchema interface{} = o.schema.Validator().JSONSchema()
 	if ordered, ok := o.schema.(*schema.OrderedSchema); ok && ordered != nil {
 		// Its source key order, as generateObject sends it
@@ -1146,6 +1149,9 @@ func (o *objectOutput[T]) ResponseFormat(ctx context.Context) (*provider.Respons
 
 func (o *objectOutput[T]) ParseCompleteOutput(ctx context.Context, options ParseCompleteOutputOptions) (T, error) {
 	var zero T
+	if o.schema == nil {
+		return zero, requiredSchemaError("Schema is required for object output.")
+	}
 
 	// Parse JSON
 	var result interface{}
@@ -1191,6 +1197,9 @@ func (o *objectOutput[T]) ParseCompleteOutput(ctx context.Context, options Parse
 }
 
 func (o *objectOutput[T]) ParsePartialOutput(ctx context.Context, options ParsePartialOutputOptions) (*PartialOutput[T], error) {
+	if o.schema == nil {
+		return nil, nil
+	}
 	// Try to parse as partial JSON
 	parseResult := jsonparser.ParsePartialJSON(options.Text)
 	if parseResult.State == jsonparser.ParseStateFailed || parseResult.State == jsonparser.ParseStateUndefinedInput {
@@ -1293,7 +1302,7 @@ type arrayOutput[ELEMENT any] struct {
 //	}
 func ArrayOutput[ELEMENT any](opts ArrayOutputOptions[ELEMENT]) Output[[]ELEMENT, []ELEMENT] {
 	o := &arrayOutput[ELEMENT]{
-		elementSchema: opts.ElementSchema,
+		elementSchema: schemaOrNil(opts.ElementSchema),
 		name:          opts.Name,
 		description:   opts.Description,
 		minItems:      opts.MinItems,
@@ -1348,6 +1357,9 @@ func arrayLengthValidationError(length int, minItems, maxItems *int) error {
 func (o *arrayOutput[ELEMENT]) ResponseFormat(ctx context.Context) (*provider.ResponseFormat, error) {
 	if o.constructErr != nil {
 		return nil, o.constructErr
+	}
+	if o.elementSchema == nil {
+		return nil, requiredSchemaError("Element schema is required for array output.")
 	}
 
 	elementJSONSchema := cloneSchemaMap(o.elementSchema.Validator().JSONSchema())
@@ -1417,6 +1429,9 @@ func (o *arrayOutput[ELEMENT]) ResponseFormat(ctx context.Context) (*provider.Re
 }
 
 func (o *arrayOutput[ELEMENT]) ParseCompleteOutput(ctx context.Context, options ParseCompleteOutputOptions) ([]ELEMENT, error) {
+	if o.elementSchema == nil {
+		return nil, requiredSchemaError("Element schema is required for array output.")
+	}
 	var outerValue interface{}
 	if err := securejson.Unmarshal([]byte(options.Text), &outerValue); err != nil {
 		return nil, &NoObjectGeneratedError{
@@ -1511,6 +1526,9 @@ func (o *arrayOutput[ELEMENT]) ParseCompleteOutput(ctx context.Context, options 
 }
 
 func (o *arrayOutput[ELEMENT]) ParsePartialOutput(ctx context.Context, options ParsePartialOutputOptions) (*PartialOutput[[]ELEMENT], error) {
+	if o.elementSchema == nil {
+		return nil, nil
+	}
 	// Try to parse as partial JSON
 	parseResult := jsonparser.ParsePartialJSON(options.Text)
 	if parseResult.State == jsonparser.ParseStateFailed || parseResult.State == jsonparser.ParseStateUndefinedInput {

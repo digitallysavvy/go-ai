@@ -71,7 +71,7 @@ type ElementStreamOptions[ELEMENT any] struct {
 //	}
 func ElementStream[ELEMENT any](result *StreamTextResult, opts ElementStreamOptions[ELEMENT]) <-chan ElementStreamResult[ELEMENT] {
 	ch := make(chan ElementStreamResult[ELEMENT], 10)
-	arr := &arrayOutput[ELEMENT]{elementSchema: opts.ElementSchema, maxItems: opts.MaxItems}
+	arr := &arrayOutput[ELEMENT]{elementSchema: schemaOrNil(opts.ElementSchema), maxItems: opts.MaxItems}
 
 	go func() {
 		defer close(ch)
