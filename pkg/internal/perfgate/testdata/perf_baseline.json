@@ -1,4 +1,52 @@
 {
+  "ai/CanonicalBig5MB": {
+    "allocs": 22,
+    "bytes": 16777496,
+    "raceAllocs": 39,
+    "raceBytes": 33554584
+  },
+  "ai/CanonicalHistory2k": {
+    "allocs": 24016,
+    "bytes": 1228520,
+    "raceAllocs": 24028,
+    "raceBytes": 1752680
+  },
+  "ai/CloneApprovalBig5MB": {
+    "allocs": 3,
+    "bytes": 592,
+    "raceAllocs": 3,
+    "raceBytes": 592
+  },
+  "ai/CloneChunkSmall": {
+    "allocs": 13,
+    "bytes": 2272,
+    "raceAllocs": 13,
+    "raceBytes": 2272
+  },
+  "ai/CloneChunk_data": {
+    "allocs": 10,
+    "bytes": 1360,
+    "raceAllocs": 10,
+    "raceBytes": 1360
+  },
+  "ai/CloneChunk_textDelta": {
+    "allocs": 11,
+    "bytes": 1648,
+    "raceAllocs": 11,
+    "raceBytes": 1648
+  },
+  "ai/CloneSchema500": {
+    "allocs": 1007,
+    "bytes": 209640,
+    "raceAllocs": 1007,
+    "raceBytes": 209640
+  },
+  "ai/CloneUIHistory2k": {
+    "allocs": 28005,
+    "bytes": 3041096,
+    "raceAllocs": 28005,
+    "raceBytes": 3041096
+  },
   "internal/cycleguard/CheckMessages1k": {
     "allocs": 8050,
     "bytes": 909576,
