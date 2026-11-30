@@ -320,7 +320,7 @@ func TestR110s3SpeechStreamCloseWhileParkedReleasesEverything(t *testing.T) {
 
 // r110s3Fail opens a stream, lets the server do something to it, and returns
 // the stream's terminal error.
-func r110s3Fail(t *testing.T, do func(*testing.T, *r110s3Conn)) (error, *deepgramSpeechStream) {
+func r110s3Fail(t *testing.T, do func(*testing.T, *r110s3Conn)) (*deepgramSpeechStream, error) {
 	t.Helper()
 	s, c, _ := r110s3Live(t, r110s3NewServer(t))
 	do(t, c)
@@ -332,24 +332,24 @@ func r110s3Fail(t *testing.T, do func(*testing.T, *r110s3Conn)) (error, *deepgra
 		t.Fatalf("Err = %v, Next = %v", s.Err(), err)
 	}
 	_ = s.Close()
-	return err, s
+	return s, err
 }
 
 func TestR110s3SpeechStreamPeerCloseAndFailures(t *testing.T) {
 	t.Run("normal close before the totals", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.closeFrame(t, 1000, "") })
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.closeFrame(t, 1000, "") })
 		if err.Error() != "Deepgram speech stream closed before completion (1000)." {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("abnormal close (connection dropped)", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.hangup() })
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.hangup() })
 		if !strings.HasPrefix(err.Error(), "Deepgram speech stream ") {
 			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("oversize frame", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) {
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) {
 			// A binary frame header that claims 64 MiB: the limit is hit on
 			// the header, the payload is never needed.
 			if werr := c.write([]byte{0x82, 127, 0, 0, 0, 0, 4, 0, 0, 0}); werr != nil {
@@ -361,21 +361,21 @@ func TestR110s3SpeechStreamPeerCloseAndFailures(t *testing.T) {
 		}
 	})
 	t.Run("malformed JSON text frame", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.textRaw(t, `{"type":`) })
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.textRaw(t, `{"type":`) })
 		var parse *providererrors.JSONParseError
 		if !errors.As(err, &parse) {
 			t.Fatalf("err = %T %v", err, err)
 		}
 	})
 	t.Run("event of the wrong shape", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.textRaw(t, `{"type":5}`) })
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.textRaw(t, `{"type":5}`) })
 		var invalid *providererrors.ValidationError
 		if !errors.As(err, &invalid) {
 			t.Fatalf("err = %T %v", err, err)
 		}
 	})
 	t.Run("server error without a description", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) {
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) {
 			c.message(t, map[string]interface{}{"type": "Error", "code": "DATA-0001"})
 		})
 		if err.Error() != "Deepgram speech stream error: DATA-0001" {
@@ -383,7 +383,7 @@ func TestR110s3SpeechStreamPeerCloseAndFailures(t *testing.T) {
 		}
 	})
 	t.Run("server error without a description or code", func(t *testing.T) {
-		err, _ := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.message(t, map[string]interface{}{"type": "Error"}) })
+		_, err := r110s3Fail(t, func(t *testing.T, c *r110s3Conn) { c.message(t, map[string]interface{}{"type": "Error"}) })
 		if err.Error() != "Deepgram speech stream error: unknown error" {
 			t.Fatalf("err = %v", err)
 		}
@@ -392,10 +392,7 @@ func TestR110s3SpeechStreamPeerCloseAndFailures(t *testing.T) {
 		s, c, _ := r110s3Live(t, r110s3NewServer(t))
 		c.binary(t, []byte{1})
 		c.message(t, map[string]interface{}{"type": "Error", "description": "boom"})
-		for {
-			if s.Err() != nil {
-				break
-			}
+		for s.Err() == nil {
 			runtime.Gosched()
 		}
 		if p, err := s.Next(); p != nil || err == nil || err.Error() != "Deepgram speech stream error: boom" {
