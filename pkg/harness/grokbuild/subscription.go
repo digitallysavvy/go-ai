@@ -388,14 +388,7 @@ func decodeRawObject(data []byte) ([]string, map[string]json.RawMessage, error) 
 }
 
 func persistAuthRecords(path string, data []byte) error {
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return harnessutil.WritePrivateFile(path, data)
 }
 
 // envHas mirrors TS `env.X != null`: a variable that is set to the empty

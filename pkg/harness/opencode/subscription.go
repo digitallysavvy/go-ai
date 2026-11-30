@@ -745,22 +745,12 @@ func readAuthStore(providerID string, env map[string]string, homeDirectoryOverri
 // reader never observes a partial file, with owner-only permissions
 // throughout (the file holds live OAuth credentials).
 func writeAuthStore(authPath string, value any) error {
-	if err := os.MkdirAll(filepath.Dir(authPath), 0o755); err != nil {
-		return err
-	}
-	temporaryPath := fmt.Sprintf("%s.%d.tmp", authPath, os.Getpid())
 	data, err := jsstr.MarshalIndent(value)
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	if err := os.WriteFile(temporaryPath, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Chmod(temporaryPath, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(temporaryPath, authPath)
+	return harnessutil.WritePrivateFile(authPath, data)
 }
 
 // openCodeAuthKeyOrder is the key order TS writes a refreshed auth store in:

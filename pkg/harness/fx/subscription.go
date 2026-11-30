@@ -290,14 +290,7 @@ func readSubscription(ctx context.Context, provider subscriptionProvider, fxDire
 
 func persistCredential(path string, cred *Credential) error {
 	data := []byte(credentialFileContent(cred.AccessToken, cred.RefreshToken, cred.ExpiresAt, cred.AccountID))
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return harnessutil.WritePrivateFile(path, data)
 }
 
 // credentialFileContent renders `JSON.stringify({version, access_token,
