@@ -89,6 +89,16 @@ type WireSuite struct {
 	// the recording carries the response as text chunks (binary frames
 	// recorded as text); a response recorded as a binary body is replayed.
 	SkipStream string
+	// AbortAfter lists tests (by name) whose TS test aborts the call's signal
+	// after the TS test's server has answered that many requests; the
+	// recording does not carry the signal. The replay cancels the Go call's
+	// context at the same point and requires the call to fail because of it
+	// (not because of the call timeout), so the call neither waits out the
+	// timeout nor passes on an unrelated error.
+	AbortAfter map[string]int
+	// ExactError lists tests (by name) whose Go error text must contain the
+	// TS error message (other tests only need an error; see TSWIRE_ERRORS).
+	ExactError map[string]bool
 	// SkipModel returns a reason to skip a test that calls a model this suite
 	// does not replay (for example a model another suite covers).
 	SkipModel func(m WireModel) string
@@ -270,9 +280,26 @@ func runWireTest(t *testing.T, pkg string, s WireSuite, w WireTest) {
 		if len(s.ProviderOptionsKeyAlias) > 0 {
 			c.Args, _ = wireRenameKeysOf(c.Args, "providerOptions", s.ProviderOptionsKeyAlias).([]interface{})
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), wireCallTimeout())
+		base, abort := context.WithCancel(context.Background())
+		timeout := wireCallTimeout()
+		abortAt, aborts := s.AbortAfter[w.Test]
+		if aborts {
+			timeout = wireAbortTimeout
+			srv.OnServed(func(n int) {
+				if n == abortAt {
+					time.AfterFunc(wireAbortDelay, abort)
+				}
+			})
+		}
+		ctx, cancel := context.WithTimeout(base, timeout)
 		got, err := RunWireCall(ctx, srv, s, p, kind, c)
+		if aborts {
+			for _, d := range wireAbortDiff(ctx, err, abortAt) {
+				diffs = append(diffs, fmt.Sprintf("call %d (%s): %s", i, c.Method, d))
+			}
+		}
 		cancel()
+		abort()
 		if err != nil && (strings.Contains(err.Error(), "illegal base64 data") ||
 			strings.Contains(err.Error(), "The string to be decoded is not correctly encoded.") ||
 			strings.Contains(err.Error(), "Invalid character")) {
@@ -289,6 +316,9 @@ func runWireTest(t *testing.T, pkg string, s WireSuite, w WireTest) {
 		if why, ok := s.SkipResults[w.Test]; ok && len(ds) > 0 && c.Error == nil && err == nil {
 			t.Logf("call %d (%s): result not compared: %s", i, c.Method, why)
 			ds = nil
+		}
+		if s.ExactError[w.Test] && c.Error != nil && err != nil {
+			ds = append(ds, wireErrorTextDiff(c.Error, err)...)
 		}
 		if len(w.HTTP) == 0 && len(ds) == 0 && err != nil {
 			// A replayed no-HTTP error case (ReplayNoHTTPErrors) is pure Go
@@ -1629,6 +1659,34 @@ func wireBatch(ctx context.Context, s WireSuite, b provider.BatchV4, c WireCall)
 		return map[string]interface{}{"providerMetadata": res.ProviderMetadata}, nil
 	}
 	return map[string]interface{}{"skip": "batch method " + c.Method}, errWireSkip
+}
+
+// wireAbortTimeout bounds a replayed call that is aborted by the replay (see
+// WireSuite.AbortAfter): it returns as soon as the abort reaches it, so this
+// only guards against a call that ignores its context.
+const wireAbortTimeout = 30 * time.Second
+
+// wireAbortDelay is how long after the answer to the abort point's request the
+// replay cancels the call's context: long enough for the Go client to read
+// the answer and reach the wait the TS test aborted in (instead of the
+// cancel landing while it reads the answer). The check passes on either side
+// of that point; the delay only makes the abort land in the wait, where the
+// behaviour under test is.
+const wireAbortDelay = 50 * time.Millisecond
+
+// wireAbortDiff checks that a call aborted by the replay ended because of the
+// abort: it failed, with an error wrapping context.Canceled, and its context
+// was cancelled rather than timed out.
+func wireAbortDiff(ctx context.Context, err error, after int) []string {
+	switch {
+	case err == nil:
+		return []string{fmt.Sprintf("aborted after %d requests but the call returned a result", after)}
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return []string{fmt.Sprintf("aborted after %d requests but the call kept going until the %v timeout: %v", after, wireAbortTimeout, err)}
+	case !errors.Is(err, context.Canceled):
+		return []string{fmt.Sprintf("aborted after %d requests but the call failed with an error that is not context.Canceled: %v", after, err)}
+	}
+	return nil
 }
 
 // wireCallTimeout bounds one replayed call. It only guards against a hung

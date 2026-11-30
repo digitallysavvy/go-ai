@@ -18,6 +18,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/zai"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/tsfixture"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -76,6 +77,13 @@ func simple(f func(base, key string, h map[string]string) provider.Provider) pf 
 	return func(base string, m tsfixture.WireModel) (provider.Provider, error) {
 		return f(base, wireAPIKey(m), wireHeaders(m)), nil
 	}
+}
+
+// wireMillis reads a millisecond setting of the recorded TS model config as a
+// duration (zero when the config does not set it).
+func wireMillis(m tsfixture.WireModel, key string) time.Duration {
+	ms, _ := m.Config[key].(float64)
+	return time.Duration(ms * float64(time.Millisecond))
 }
 
 // wireHeaders returns the provider-level headers the TS test configured
@@ -193,7 +201,9 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	})},
 	"topaz": {Skip: map[string]string{
 		"TopazImageModel > doGenerate > throws when polling exceeds the timeout": "the number of status polls before the 1ms timeout is timing dependent (TS polls twice, Go once); both then cancel the job and fail with the same message",
-	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
+		// The TS test aborts its signal when the first status poll (request 2 after the
+		// submit) is answered; the job is then cancelled with the third request.
+	}, AbortAfter: map[string]int{"TopazImageModel > doGenerate > cancels the job when the caller aborts while polling": 2}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return topaz.New(topaz.Config{APIKey: k, BaseURL: b, Headers: h, VideoPollIntervalMillis: 1, VideoPollTimeoutMillis: 5000})
 	})},
 	"xai": {LanguageResults: true, ProviderTool: xaiProviderTool, BatchPrefix: "/v1", Skip: map[string]string{
@@ -232,9 +242,20 @@ var wireSuites = map[string]tsfixture.WireSuite{
 	})},
 	"gladia": {GoPrefix: func(string) string { return "/v2" }, Skip: map[string]string{
 		"polling > stops before the first poll when the signal is already aborted": "the TS test's fetch ignores the aborted signal so the upload succeeds; a Go call with a cancelled context fails at the upload",
-	}, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
-		return gladia.New(gladia.Config{APIKey: k, BaseURL: b, Headers: h})
-	})},
+		// The TS test aborts its signal once the first status poll has been answered
+		// (upload, create job, poll: 3 requests) while the call waits 600000 ms for the next.
+	}, AbortAfter: map[string]int{"polling > cancels the wait between polls when the signal is aborted": 3},
+		ExactError: map[string]bool{
+			"polling > throws TranscriptionJobPollingTimedOut after the configured pollTimeoutMs": true,
+			"polling > keeps polling settings through workflow serialization":                     true,
+		},
+		// The TS model is built with the polling settings the test sets (pollIntervalMs,
+		// pollTimeoutMs in the recorded config); without them the Go provider would poll every
+		// second for ten minutes in the cases that pin the timeout.
+		Provider: func(base string, m tsfixture.WireModel) (provider.Provider, error) {
+			return gladia.New(gladia.Config{APIKey: wireAPIKey(m), BaseURL: base, Headers: wireHeaders(m),
+				PollInterval: wireMillis(m, "pollIntervalMs"), PollTimeout: wireMillis(m, "pollTimeoutMs")}), nil
+		}},
 	"groq": {LanguageResults: true, GoPrefix: func(string) string { return "/openai" }, Provider: simple(func(b, k string, h map[string]string) provider.Provider {
 		return groq.New(groq.Config{APIKey: k, BaseURL: b, Headers: h})
 	})},
