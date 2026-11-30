@@ -87,6 +87,26 @@ func collectActionableErrors(value interface{}, sch map[string]interface{}, hint
 		// repeats one issue thousands of times): report the backstop alone.
 		return []string{path + " is too deeply nested or too complex to validate"}
 	}
+	return ajvBoundIssues(out)
+}
+
+// ajvMaxIssueBytes bounds the issue text of one call. Ajv reports every
+// violation (allErrors) with its full instance path, so data nested n levels
+// deep that fails at every level gives n issues of up to n segments: 100 MB
+// of text for a 10000-level input of 60 KB. The issues past the bound are
+// counted, not listed.
+const ajvMaxIssueBytes = 1 << 20
+
+// ajvBoundIssues keeps the leading issues whose text fits in
+// ajvMaxIssueBytes and replaces the rest by "and <n> more issues".
+func ajvBoundIssues(out []string) []string {
+	total := 0
+	for i, s := range out {
+		total += len(s) + 2
+		if total > ajvMaxIssueBytes && i > 0 {
+			return append(out[:i:i], fmt.Sprintf("and %d more issues", len(out)-i))
+		}
+	}
 	return out
 }
 
@@ -377,7 +397,7 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 		var out map[string]interface{}
 		for k, e := range t {
 			if st.track {
-				st.segs = append(st.segs, escapeInstancePathKey(k))
+				st.segs = append(st.segs, ajvEscapeKey(k))
 			}
 			ne, changed, err := st.view(e)
 			if st.track {
@@ -475,7 +495,7 @@ func (st *ajvViewState) viewCoercedKeys(t map[string]interface{}) (interface{}, 
 	for _, k := range keys {
 		ck := ajvCoerceUTF8(k)
 		if st.track {
-			st.segs = append(st.segs, escapeInstancePathKey(ck))
+			st.segs = append(st.segs, ajvEscapeKey(ck))
 		}
 		ne, _, err := st.view(t[k])
 		if st.track {
@@ -1058,4 +1078,16 @@ func isSchema(v interface{}) bool {
 		return true
 	}
 	return false
+}
+
+// ajvPointerEscaper escapes a property name for a JSON pointer ("~" -> "~0",
+// "/" -> "~1"), as Ajv's instancePath does; built once (escapeInstancePathKey
+// builds a Replacer per call, which was half the walk's time).
+var ajvPointerEscaper = strings.NewReplacer("~", "~0", "/", "~1")
+
+func ajvEscapeKey(k string) string {
+	if strings.IndexByte(k, '~') < 0 && strings.IndexByte(k, '/') < 0 {
+		return k
+	}
+	return ajvPointerEscaper.Replace(k)
 }

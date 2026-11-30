@@ -305,14 +305,14 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 		}
 	case map[string]interface{}:
 		for _, k := range extra {
-			out = w.errors(obj[k], add, hintChild(hint, "additionalProperties"), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errors(obj[k], add, hintChild(hint, "additionalProperties"), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	out = w.appendDependencyErrors(obj, sch["dependencies"], hintChild(hint, "dependencies"), "dependencies", path, out, depth)
 	propsHint := hintChild(hint, "properties")
 	for _, k := range orderedKeys(props, propsHint) {
 		if child, exists := obj[k]; exists {
-			out = w.errorsAny(child, props[k], hintChild(propsHint, k), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errorsAny(child, props[k], hintChild(propsHint, k), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	for i, p := range patternKeys {
@@ -327,7 +327,7 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			out = w.errorsAny(obj[k], patternSchemas[p], hintChild(hintChild(hint, "patternProperties"), p), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errorsAny(obj[k], patternSchemas[p], hintChild(hintChild(hint, "patternProperties"), p), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	if w.draft2020 {
@@ -415,7 +415,7 @@ func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}
 				out = append(out, path+" must NOT have unevaluated properties")
 			}
 		case map[string]interface{}:
-			out = w.errors(obj[k], u, hintChild(hint, "unevaluatedProperties"), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errors(obj[k], u, hintChild(hint, "unevaluatedProperties"), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	return out
