@@ -87,6 +87,11 @@ func resolveGroqTranscriptionOptions(providerOptions map[string]interface{}) gro
 
 // DoTranscribe performs batch speech-to-text transcription.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("groq", opts.ProviderOptions["groq"]); err != nil {
+			return nil, err
+		}
+	}
 	return m.generate(ctx, groqTranscribeInput{
 		bytesOpts:       opts,
 		providerOptions: opts.ProviderOptions,

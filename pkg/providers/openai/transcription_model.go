@@ -53,6 +53,11 @@ func (m *TranscriptionModel) ModelID() string {
 
 // DoTranscribe performs speech-to-text transcription
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts != nil {
+		if err := m.provider.checkOptionCycle(opts.ProviderOptions, "openai"); err != nil {
+			return nil, err
+		}
+	}
 	if IsRealtimeTranscriptionModelID(m.modelID) {
 		return nil, &providererrors.UnsupportedFunctionalityError{
 			Functionality: fmt.Sprintf("non-streaming transcription with %s", m.modelID),

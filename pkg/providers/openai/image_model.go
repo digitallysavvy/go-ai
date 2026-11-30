@@ -168,6 +168,11 @@ func boolPtr(b bool) *bool {
 
 // DoGenerate performs image generation
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts != nil {
+		if err := m.provider.checkOptionCycle(opts.ProviderOptions, "openai"); err != nil {
+			return nil, err
+		}
+	}
 	if opts == nil {
 		opts = &provider.ImageGenerateOptions{}
 	}

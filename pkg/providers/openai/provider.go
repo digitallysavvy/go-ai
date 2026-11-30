@@ -69,6 +69,12 @@ type Config struct {
 	// Defaults to "openai".
 	Name string
 
+	// OptionsName is the providerOptions key of an OpenAI-compatible host
+	// built on this provider (for example "vercel"). Its models fail a call
+	// whose options under that key contain a reference cycle, before any
+	// request. The key is not otherwise read.
+	OptionsName string `json:"-"`
+
 	// BaseURL is the base URL for the OpenAI API (default: https://api.openai.com/v1)
 	BaseURL string
 
