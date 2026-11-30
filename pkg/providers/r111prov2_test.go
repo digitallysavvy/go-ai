@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"runtime"
 	"sort"
 	"strings"
@@ -477,5 +478,54 @@ func TestR111prov2WebSocketEntriesCheckOptionsBeforeDial(t *testing.T) {
 	if path := os.Getenv("R111_WS_TSV"); path != "" {
 		sort.Strings(rows)
 		_ = os.WriteFile(path, []byte("provider\tkind\tmodel\tkey\tcyclic option result\trequests\terror\n"+strings.Join(rows, "\n")+"\n"), 0o644)
+	}
+}
+
+// A realtime model builds a session config from provider options and returns
+// it (the setup frame is encoded where the session is opened, outside these
+// packages): a cyclic option must not crash or hang the builder.
+func TestR111prov2RealtimeBuildersSurviveCyclicOptions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs every provider")
+	}
+	var rows []string
+	for _, dir := range []string{"openai", "xai", "google", "mistral", "cartesia", "gateway", "vercel"} {
+		srv := newConfServer(confOK)
+		p, err := confBuild(dir, srv.URL, nil)
+		if err != nil {
+			srv.Stop()
+			continue
+		}
+		rv := reflect.ValueOf(p).MethodByName("RealtimeModel")
+		if !rv.IsValid() {
+			srv.Stop()
+			continue
+		}
+		for _, key := range []string{dir, "openai", "google", "xai", "tools", "generationConfig", "mistral", "gateway", "cartesia"} {
+			cyc := map[string]interface{}{"x": 1}
+			cyc["self"] = cyc
+			out := rv.Call([]reflect.Value{reflect.ValueOf("m")})
+			m, _ := out[0].Interface().(provider.Experimental_RealtimeModelV4)
+			if m == nil {
+				break
+			}
+			pnc, hang := confGuard("BuildSessionConfig", 8*time.Second, func() {
+				_ = m.BuildSessionConfig(provider.RealtimeSessionConfig{ProviderOptions: map[string]interface{}{key: cyc}})
+			})
+			res := "ok"
+			if pnc != "" {
+				res = "PANIC " + confShort(pnc)
+				t.Errorf("%s realtime key %q: %s", dir, key, res)
+			} else if hang != "" {
+				res = "HANG"
+				t.Errorf("%s realtime key %q: %s", dir, key, res)
+			}
+			rows = append(rows, fmt.Sprintf("%s\trealtime\tBuildSessionConfig\t%s\t%s", dir, key, res))
+		}
+		srv.Stop()
+	}
+	if path := os.Getenv("R111_RT_TSV"); path != "" {
+		sort.Strings(rows)
+		_ = os.WriteFile(path, []byte("provider\tkind\tentry\tkey\tcyclic option result\n"+strings.Join(rows, "\n")+"\n"), 0o644)
 	}
 }
