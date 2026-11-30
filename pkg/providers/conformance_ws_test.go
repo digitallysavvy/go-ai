@@ -126,7 +126,7 @@ func (a *confWSAudio) Next(ctx context.Context) ([]byte, error) {
 		default:
 		}
 		a.n.Add(1)
-		return make([]byte, 64*1024), nil
+		return make([]byte, 512*1024), nil
 	}
 	if a.n.Add(1) > 3 {
 		return nil, io.EOF
@@ -456,8 +456,8 @@ var _ = []interface{}{json.Marshal, http.StatusOK}
 // or a skip line fails TestConformanceWSRegistry.
 var confWSEntries = []confWSEntry{
 	{Dir: "assemblyai", Name: "assemblyai", Kind: "transcription", Method: "doStream", ModelID: "assemblyai-stt-3-7-realtime", Family: "assemblyai", ProviderKey: "assemblyai", Impl: "TranscriptionModel", Typed: assemblyai.TranscriptionModelOptions{}},
-	{Dir: "azure", Name: "azure-mai", Kind: "transcription", Method: "doStream", ModelID: "mai-transcribe-2-streaming", Family: "silent", ProviderKey: "azure", Impl: "azureTranscriptionDispatchModel,AzureMaiTranscriptionModel", Typed: azure.AzureTranscriptionModelOptions{}},
-	{Dir: "azure", Name: "azure-openai", Kind: "transcription", Method: "doStream", ModelID: "gpt-4o-transcribe", Family: "silent", ProviderKey: "azure", Impl: "TranscriptionModel", Typed: azure.AzureTranscriptionModelOptions{}},
+	{Dir: "azure", Name: "azure-mai", Kind: "transcription", Method: "doStream", ModelID: "mai-transcribe-2-streaming", Family: "realtime-session", ProviderKey: "azure", Impl: "azureTranscriptionDispatchModel,AzureMaiTranscriptionModel", Typed: azure.AzureTranscriptionModelOptions{}},
+	{Dir: "azure", Name: "azure-openai", Kind: "transcription", Method: "doStream", ModelID: "gpt-4o-transcribe", Family: "realtime-session", ProviderKey: "azure", Impl: "TranscriptionModel", Typed: azure.AzureTranscriptionModelOptions{}},
 	{Dir: "cartesia", Name: "cartesia", Kind: "transcription", Method: "doStream", ModelID: "ink-2", Family: "cartesia", ProviderKey: "cartesia", Impl: "TranscriptionModel", Typed: cartesia.TranscriptionModelOptions{}},
 	{Dir: "deepgram", Name: "deepgram", Kind: "transcription", Method: "doStream", ModelID: "nova-3", Family: "silent", ProviderKey: "deepgram", Impl: "TranscriptionModel", Typed: deepgram.TranscriptionModelOptions{}},
 	{Dir: "deepgram", Name: "deepgram-flux", Kind: "transcription", Method: "doStream", ModelID: "flux-general-en", Family: "silent", ProviderKey: "deepgram", Impl: "TranscriptionModel", Typed: deepgram.TranscriptionModelOptions{}},
@@ -466,10 +466,10 @@ var confWSEntries = []confWSEntry{
 	{Dir: "elevenlabs", Name: "elevenlabs", Kind: "speech", Method: "doStreamSpeech", ModelID: "eleven_flash_v2_5", Family: "silent", ProviderKey: "elevenlabs", Impl: "SpeechModel", Typed: elevenlabs.SpeechModelOptions{}},
 	{Dir: "gateway", Name: "gateway", Kind: "transcription", Method: "doStream", ModelID: "openai/gpt-4o-transcribe", Family: "silent", ProviderKey: "gateway", Impl: "TranscriptionModel"},
 	{Dir: "gateway", Name: "gateway", Kind: "speech", Method: "doStreamSpeech", ModelID: "elevenlabs/eleven_flash_v2_5", Family: "silent", ProviderKey: "gateway", Impl: "SpeechModel"},
-	{Dir: "google", Name: "google", Kind: "transcription", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "silent", ProviderKey: "google", Impl: "TranscriptionModel"},
-	{Dir: "google", Name: "google", Kind: "speechTranslation", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "silent", ProviderKey: "google", Impl: "SpeechTranslationModel"},
+	{Dir: "google", Name: "google", Kind: "transcription", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "google", ProviderKey: "google", Impl: "TranscriptionModel"},
+	{Dir: "google", Name: "google", Kind: "speechTranslation", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "google", ProviderKey: "google", Impl: "SpeechTranslationModel"},
 	{Dir: "googlevertex", Name: "googlevertex", Kind: "transcription", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "silent", ProviderKey: "vertex", Impl: "GeminiTranscriptionModel"},
-	{Dir: "mistral", Name: "mistral", Kind: "transcription", Method: "doStream", ModelID: "voxtral-mini-transcribe-realtime-2602", Family: "silent", ProviderKey: "mistral", Impl: "TranscriptionModel"},
+	{Dir: "mistral", Name: "mistral", Kind: "transcription", Method: "doStream", ModelID: "voxtral-mini-transcribe-realtime-2602", Family: "realtime-session", ProviderKey: "mistral", Impl: "TranscriptionModel"},
 	{Dir: "openai", Name: "openai", Kind: "transcription", Method: "doStream", ModelID: "gpt-4o-transcribe", Family: "silent", ProviderKey: "openai", Impl: "TranscriptionModel"},
 	{Dir: "openai", Name: "openai", Kind: "speechTranslation", Method: "doStream", ModelID: "gpt-realtime-translate", Rate: 24000, Family: "silent", ProviderKey: "openai", Impl: "SpeechTranslationModel"},
 	{Dir: "xai", Name: "xai", Kind: "transcription", Method: "doStream", ModelID: "grok-stt", Family: "xai", ProviderKey: "xai", Impl: "TranscriptionModel", Typed: xai.XAITranscriptionProviderOptions{}},
@@ -582,7 +582,7 @@ func (r *confWSRun) waitWriterBlocked() bool {
 	stable := 0
 	for time.Now().Before(deadline) {
 		n := r.call.audio.n.Load()
-		if n == last && n > 2 {
+		if n == last && n >= 1 {
 			stable++
 			if stable >= 40 {
 				return true
@@ -1058,7 +1058,8 @@ func confWSLifecycleVariants() []confWSVariant {
 				return
 			}
 			if !r.waitWriterBlocked() {
-				return // the client kept writing into the buffers: nothing to prove
+				r.w.errorf("VACUOUS: the audio source was pulled %d times and never went quiet: the client either never writes (waits for a server message the canned family does not send) or keeps buffering; the cell proves nothing", r.call.audio.n.Load())
+				return
 			}
 			_ = r.closeStream()
 			r.waitEnded("Close while a write is blocked behind a server that stopped reading")
@@ -1069,6 +1070,7 @@ func confWSLifecycleVariants() []confWSVariant {
 				return
 			}
 			if !r.waitWriterBlocked() {
+				r.w.errorf("VACUOUS: the audio source was pulled %d times and never went quiet: the client either never writes (waits for a server message the canned family does not send) or keeps buffering; the cell proves nothing", r.call.audio.n.Load())
 				return
 			}
 			r.cancel()
@@ -1099,6 +1101,9 @@ func confWSLifecycleVariants() []confWSVariant {
 // subtests, each with its own canned server and a quiet audio source.
 func confWSContractTest(t *testing.T, e confWSEntry) {
 	t.Helper()
+	if os.Getenv("STREAMCONTRACT_N") == "" {
+		t.Setenv("STREAMCONTRACT_N", "3") // the live-socket rounds are heavy; CI sets its own
+	}
 	before := confWSSDKGoroutines()
 	streamcontract.Run(t, e.Name+"/"+e.Kind, func(t *testing.T) streamcontract.Subject {
 		w := &confWSState{}
@@ -1233,32 +1238,55 @@ func TestConformanceWS(t *testing.T) {
 		}
 	}
 	cells, skipped := 0, 0
+	var axes []string
+	for _, v := range variants {
+		if len(axes) == 0 || axes[len(axes)-1] != v.Axis {
+			axes = append(axes, v.Axis)
+		}
+	}
+	var names []string
+	byName := map[string][]confWSEntry{}
 	for _, e := range confWSEntries {
-		e := e
-		t.Run(e.Name, func(t *testing.T) {
-			t.Run(e.Kind, func(t *testing.T) {
-				t.Run(e.Method, func(t *testing.T) {
-					for _, v := range variants {
-						v := v
-						id := strings.Join([]string{e.Name, e.Kind, e.Method, v.Axis, v.Name}, "/")
-						cells++
-						reason := confWSSkipReason(skips, id)
-						if reason != "" {
-							skipped++
+		if _, ok := byName[e.Name]; !ok {
+			names = append(names, e.Name)
+		}
+		byName[e.Name] = append(byName[e.Name], e)
+	}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			for _, e := range byName[name] {
+				e := e
+				t.Run(e.Kind, func(t *testing.T) {
+					t.Run(e.Method, func(t *testing.T) {
+						for _, axis := range axes {
+							t.Run(axis, func(t *testing.T) {
+								for _, v := range variants {
+									if v.Axis != axis {
+										continue
+									}
+									v := v
+									id := strings.Join([]string{e.Name, e.Kind, e.Method, v.Axis, v.Name}, "/")
+									cells++
+									reason := confWSSkipReason(skips, id)
+									if reason != "" {
+										skipped++
+									}
+									t.Run(v.Name, func(t *testing.T) {
+										if reason != "" && !runSkipped {
+											t.Skip(reason)
+										}
+										if v.Run == nil {
+											confWSContractTest(t, e)
+											return
+										}
+										confWSCell(t, func(w *confWSState) { v.Run(w, e) })
+									})
+								}
+							})
 						}
-						t.Run(v.Axis+"/"+v.Name, func(t *testing.T) {
-							if reason != "" && !runSkipped {
-								t.Skip(reason)
-							}
-							if v.Run == nil {
-								confWSContractTest(t, e)
-								return
-							}
-							confWSCell(t, func(w *confWSState) { v.Run(w, e) })
-						})
-					}
+					})
 				})
-			})
+			}
 		})
 	}
 	t.Logf("WS conformance: %d entries, %d cells, %d skipped", len(confWSEntries), cells, skipped)

@@ -52,6 +52,9 @@ type confWSFamily struct {
 	greet []string
 	// reply returns text frames to send after a client text frame.
 	reply func(text string) []string
+	// readyFrames is how many client text frames the noRead mode still reads
+	// (and replies to) before it stops: the setup handshake of the family.
+	readyFrames int
 	// http answers a non-upgrade request (token endpoints); nil = 404.
 	http func(path string) (status int, body string)
 }
@@ -206,11 +209,12 @@ func (s *confWSServer) serve(c net.Conn) {
 	for _, g := range s.fam.greet {
 		writeWSFrame(c, 0x1, []byte(g))
 	}
-	if s.mode == wsNoRead {
-		<-s.done // never read again; the cell's Close ends this
-		return
-	}
+	ready := 0
 	for {
+		if s.mode == wsNoRead && ready >= s.fam.readyFrames {
+			<-s.done // the family's setup is answered: never read again; the cell's Close ends this
+			return
+		}
 		op, payload, err := readWSFrame(br)
 		if err != nil {
 			return
@@ -223,6 +227,7 @@ func (s *confWSServer) serve(c net.Conn) {
 		case 0x9:
 			writeWSFrame(c, 0xA, payload)
 		case 0x1:
+			ready++
 			if s.fam.reply != nil {
 				for _, r := range s.fam.reply(string(payload)) {
 					writeWSFrame(c, 0x1, []byte(r))
@@ -309,6 +314,21 @@ var confWSFamilies = map[string]confWSFamily{
 	"assemblyai": {name: "assemblyai", greet: []string{`{"type":"Begin","id":"conf","expires_at":0}`}},
 	// xai: transcript.created first.
 	"xai": {name: "xai", greet: []string{`{"type":"transcript.created"}`}},
+	// OpenAI-style realtime sessions (mistral, azure MAI): session.created first,
+	// session.updated after the client's session.update.
+	"realtime-session": {name: "realtime-session", readyFrames: 1, greet: []string{`{"type":"session.created","session":{"id":"conf"}}`}, reply: func(text string) []string {
+		if strings.Contains(text, `"session.update"`) {
+			return []string{`{"type":"session.updated","session":{"id":"conf"}}`}
+		}
+		return nil
+	}},
+	// google live: setupComplete after the client's setup message.
+	"google": {name: "google", readyFrames: 1, reply: func(text string) []string {
+		if strings.Contains(text, `"setup"`) {
+			return []string{`{"setupComplete":{}}`}
+		}
+		return nil
+	}},
 	// cartesia: POST /access-token before the socket.
 	"cartesia": {name: "cartesia", http: func(path string) (int, string) {
 		if strings.HasSuffix(path, "/access-token") {
