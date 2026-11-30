@@ -261,7 +261,8 @@ pkg/registry.cloneMapPath	guarded:cycleguard.Path+Enter	registry.cloneMapPath	pk
 pkg/schema.ApplyDefaults	guarded:cycleguard.HasCycle	schema.ApplyDefaults	pkg/schema:FuzzApplyDefaults,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:48
 pkg/schema.OrderedParameters	decoded:one-hop type unwrapping (r105 class a)	-	pkg/schema:TestR105cycNoStackOverflow	pkg/schema/parameters.go:70
 pkg/schema.ParametersMap	decoded:one-hop type unwrapping (r105 class a)	-	pkg/schema:TestR105cycNoStackOverflow	pkg/schema/parameters.go:15
-pkg/schema.applyDefaultsWithRoot	bounded:enter	schema.ApplyDefaults	pkg/schema:FuzzApplyDefaults,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:481
+pkg/schema.applyDefaultsWithRoot	via:pkg/schema.applyDefaultsChanged=enter	schema.ApplyDefaults	pkg/schema:FuzzApplyDefaults,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:481
+pkg/schema.applyDefaultsChanged	bounded:enter	schema.ApplyDefaults	pkg/schema:FuzzApplyDefaults,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds,pkg/schema:TestR110corefixApplyDefaultsKeepsValuesWithoutDefaults	pkg/schema/validator.go:605
 pkg/schema.canonicalUniqueItemsKey	guarded:cycleguard.New	schema.canonicalUniqueItemsKey	pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/keywords.go:212
 pkg/schema.cloneJSONValue	guarded:cycleguard.New	schema.cloneJSONValue	pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:567
 pkg/schema.cloneJSONValuePath	guarded:cycleguard.Path+Enter	schema.cloneJSONValuePath	pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:571
@@ -336,7 +337,8 @@ pkg/internal/jsonrt.marker.walkField	decoded:test harness walking the generated 
 pkg/internal/jsonrt.setDisc	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:769
 pkg/schema.StructValidator.Validate	guarded:cycleguard.HasCycle	-	pkg/schema:TestR110coreSelfPointerTypeEnds,pkg/schema:TestR110coreStructValidateOrdinaryInput	pkg/schema/validator.go:105
 pkg/schema.validateDecodedIntoStruct	guarded:cycleguard.HasSelfPointerType	-	pkg/schema:TestR110coreSelfPointerTypeEnds	pkg/schema/validator.go:144
-pkg/workflow.MarshalSchema	guarded:cycleguard.Check	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:22
+pkg/workflow.MarshalSchema	via:pkg/workflow.marshalSchema=cycleViaType	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:22
 pkg/workflow.cycleViaType	guarded:cycleguard.ErrCycle	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:48
 pkg/workflow.marshalPanicPath	bounded:maxMarshalPanicPathDepth	-	pkg/workflow:TestR110corefixResolvedValidatorMarshalerPanicIsAnError	pkg/workflow/serializable_schema.go:564
 pkg/workflow.marshalPanicPath.try	bounded:maxMarshalPanicPathDepth	-	pkg/workflow:TestR110corefixResolvedValidatorMarshalerPanicIsAnError	pkg/workflow/serializable_schema.go:575
+pkg/workflow.marshalSchema	guarded:cycleViaType	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:28

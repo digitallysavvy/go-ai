@@ -29,10 +29,6 @@ func TestR110corefixResolvedValidatorMarshalerPanicIsAnError(t *testing.T) {
 	if got, err := tools[0].ValidateInput(in); err != nil || got == nil {
 		t.Fatalf("ordinary input: %v, %v", got, err)
 	}
-	// helpers used by messages survive a panicking marshaler
-	if jsonString(r110corefixPanicMarshaler{}) == "" || jsonEqual(r110corefixPanicMarshaler{}, r110corefixPanicMarshaler{}) {
-		t.Error("jsonString / jsonEqual of a panicking marshaler")
-	}
 }
 
 func TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput(t *testing.T) {

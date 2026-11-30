@@ -20,13 +20,20 @@ import (
 
 // MarshalSchema converts any JSON-serializable schema into a map.
 func MarshalSchema(schema interface{}) (map[string]interface{}, error) {
+	return marshalSchema(schema, true)
+}
+
+// marshalSchema is MarshalSchema; checkCycle false skips the cycle search (the
+// input validator runs on every tool call, and a cyclic schema ends in the
+// same error from json.Marshal, only slower).
+func marshalSchema(schema interface{}, checkCycle bool) (map[string]interface{}, error) {
 	if schema == nil {
 		return nil, nil
 	}
 	// A schema that contains itself costs json.Marshal about 250 ms before its
 	// own detector (1000 levels) gives up: find the cycle first and return the
 	// error json.Marshal ends with.
-	if errors.Is(cycleguard.Check(schema), cycleguard.ErrCycle) {
+	if checkCycle {
 		if via := cycleViaType(reflect.ValueOf(schema), cycleguard.New()); via != "" {
 			return nil, &json.UnsupportedValueError{Value: reflect.ValueOf(schema), Str: "encountered a cycle via " + via}
 		}
@@ -675,7 +682,7 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 	// Formats are annotations here, not assertions, and unknown keywords and
 	// formats never reject a schema (TS #22080 validates with Ajv
 	// validateFormats: false).
-	normalized, err := MarshalSchema(params) // normalizes []string etc. to JSON shapes
+	normalized, err := marshalSchema(params, false) // normalizes []string etc. to JSON shapes
 	if err != nil {
 		return nil, "", fmt.Errorf("workflow: invalid schema for %s: %w", def.Name, err)
 	}
@@ -720,25 +727,18 @@ func stripSchemaFormats(v interface{}) interface{} {
 	}
 }
 
-// jsonString is the JSON text of v for messages and comparisons; a value
-// whose marshaler panics reads as its Go type.
+// jsonString and jsonEqual do not recover a panicking MarshalJSON: the
+// validator calls them through ajvJSONString / ajvJSONEqual, which do, and the
+// input itself is checked by jsonValueOf before any of them runs.
 func jsonString(v interface{}) string {
-	b, panicked := marshalRecovering(v)
-	if panicked {
-		return fmt.Sprintf("%T", v)
-	}
-	if b == nil {
+	b, err := json.Marshal(v)
+	if err != nil {
 		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }
 
 func jsonEqual(a, b interface{}) bool {
-	_, pa := marshalRecovering(a)
-	_, pb := marshalRecovering(b)
-	if pa || pb {
-		return false // a value that cannot be encoded equals nothing
-	}
 	return jsonString(a) == jsonString(b)
 }
 

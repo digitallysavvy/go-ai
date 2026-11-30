@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -510,8 +511,84 @@ func isSchemaMap(v interface{}) bool {
 // allOf/anyOf/oneOf/not at all, so those never recurse here) leaves value
 // unchanged rather than recursing forever.
 func applyDefaultsWithRoot(value interface{}, sch map[string]interface{}, root map[string]interface{}, guard *refGuard) interface{} {
+	out, _ := applyDefaultsChanged(value, sch, root, guard)
+	return out
+}
+
+var (
+	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	textMarshalerType = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
+)
+
+// encodesItself reports whether v chooses its own JSON form (a json.Marshaler
+// or encoding.TextMarshaler such as time.Time): defaults never reach inside it.
+func encodesItself(v interface{}) bool {
+	switch v.(type) {
+	case map[string]interface{}, []interface{}, string, float64, bool, nil:
+		return false
+	}
+	t := reflect.TypeOf(v)
+	if t == nil {
+		return false
+	}
+	for _, m := range []reflect.Type{jsonMarshalerType, textMarshalerType} {
+		if t.Implements(m) || reflect.PointerTo(t).Implements(m) {
+			return true
+		}
+	}
+	return false
+}
+
+// maxDefaultsDerefs bounds the pointer levels followed to an object.
+const maxDefaultsDerefs = 64
+
+// defaultsObject returns value as the object defaults are applied to: a
+// map[string]interface{} itself; a typed string-keyed map as a copy; a struct
+// as its JSON form (tags, omitempty). ok is false for a value that is not an
+// object, is nil, or encodes itself.
+func defaultsObject(value interface{}) (map[string]interface{}, bool) {
+	if m, ok := value.(map[string]interface{}); ok {
+		return m, m != nil
+	}
+	if encodesItself(value) {
+		return nil, false
+	}
+	rv := reflect.ValueOf(value)
+	for n := 0; rv.IsValid() && rv.Kind() == reflect.Pointer && n < maxDefaultsDerefs; n++ {
+		if rv.IsNil() {
+			return nil, false
+		}
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() {
+		return nil, false
+	}
+	switch rv.Kind() {
+	case reflect.Map:
+		if rv.IsNil() {
+			return nil, false
+		}
+		return asMap(rv.Interface())
+	case reflect.Struct:
+		b, err := json.Marshal(rv.Interface())
+		if err != nil {
+			return nil, false
+		}
+		var out map[string]interface{}
+		if json.Unmarshal(b, &out) != nil || out == nil {
+			return nil, false
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// applyDefaultsChanged is applyDefaultsWithRoot that also reports whether a
+// default was applied anywhere below value. When none was, value itself is
+// returned (never a copy): a value without a default passes through unchanged.
+func applyDefaultsChanged(value interface{}, sch map[string]interface{}, root map[string]interface{}, guard *refGuard) (interface{}, bool) {
 	if sch == nil {
-		return value
+		return value, false
 	}
 	if guard == nil {
 		guard = newRefGuard()
@@ -519,77 +596,103 @@ func applyDefaultsWithRoot(value interface{}, sch map[string]interface{}, root m
 
 	if refVal, ok := sch["$ref"].(string); ok && refVal != "" {
 		if !guard.enter(refVal) {
-			return value
+			return value, false
 		}
-		result := value
+		result, changed := value, false
 		if resolved, err := resolveRefChain(root, refVal); err == nil && resolved != nil {
-			result = applyDefaultsWithRoot(value, resolved, root, guard)
+			result, changed = applyDefaultsChanged(value, resolved, root, guard)
 		}
 		guard.leave(refVal)
-		return result
+		return result, changed
 	}
 
 	if props, ok := sch["properties"].(map[string]interface{}); ok {
-		obj, ok := asMap(value)
+		obj, ok := defaultsObject(value)
 		if !ok {
-			return value
+			return value, false
 		}
 		out := make(map[string]interface{}, intsafe.AddCap(len(obj), len(props)))
 		for k, v := range obj {
 			out[k] = v
 		}
+		changed := false
 		for key, rawPropSchema := range props {
 			propSchema, ok := rawPropSchema.(map[string]interface{})
 			if !ok {
 				continue
 			}
 			if existing, exists := out[key]; exists {
-				out[key] = applyDefaultsWithRoot(existing, propSchema, root, newRefGuard())
+				v, c := applyDefaultsChanged(existing, propSchema, root, newRefGuard())
+				if c {
+					out[key], changed = v, true
+				}
 				continue
 			}
 			if def, ok := schemaDefault(propSchema, root); ok {
-				out[key] = cloneJSONValue(def)
+				out[key], changed = cloneJSONValue(def), true
 			}
 		}
-		return out
+		if !changed {
+			if _, plain := value.(map[string]interface{}); !plain {
+				// a struct, pointer or typed map is handed on as the JSON
+				// object it encodes to (the elements are kept): the
+				// validators that follow read objects, not Go structs
+				return out, true
+			}
+			return value, false
+		}
+		return out, true
 	}
 
 	if prefixItems, ok := interfaceSlice(sch["prefixItems"]); ok && len(prefixItems) > 0 {
 		rv := reflect.ValueOf(value)
-		if rv.IsValid() && (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array) {
+		if rv.IsValid() && (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array) && !encodesItself(value) {
 			restSchema, _ := sch["items"].(map[string]interface{})
 			out := make([]interface{}, rv.Len())
+			changed := false
 			for i := 0; i < rv.Len(); i++ {
 				elem := rv.Index(i).Interface()
+				out[i] = elem
+				var sub map[string]interface{}
 				switch {
 				case i < len(prefixItems):
-					if sub, ok := prefixItems[i].(map[string]interface{}); ok {
-						out[i] = applyDefaultsWithRoot(elem, sub, root, newRefGuard())
-					} else {
-						out[i] = elem
-					}
+					sub, _ = prefixItems[i].(map[string]interface{})
 				case restSchema != nil:
-					out[i] = applyDefaultsWithRoot(elem, restSchema, root, newRefGuard())
-				default:
-					out[i] = elem
+					sub = restSchema
+				}
+				if sub != nil {
+					if v, c := applyDefaultsChanged(elem, sub, root, newRefGuard()); c {
+						out[i], changed = v, true
+					}
 				}
 			}
-			return out
+			if !changed {
+				return value, false
+			}
+			return out, true
 		}
 	}
 
 	if items, ok := sch["items"].(map[string]interface{}); ok {
 		rv := reflect.ValueOf(value)
-		if rv.IsValid() && (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array) {
+		if rv.IsValid() && (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array) && !encodesItself(value) {
 			out := make([]interface{}, rv.Len())
+			changed := false
 			for i := 0; i < rv.Len(); i++ {
-				out[i] = applyDefaultsWithRoot(rv.Index(i).Interface(), items, root, newRefGuard())
+				elem := rv.Index(i).Interface()
+				out[i] = elem
+				if v, c := applyDefaultsChanged(elem, items, root, newRefGuard()); c {
+					out[i], changed = v, true
+				}
 			}
-			return out
+			if !changed {
+				return value, false
+			}
+			return out, true
 		}
 	}
 
-	return value
+	return value, false
 }
 
 // cloneJSONValue deep-copies maps and slices. One that contains itself (or is
