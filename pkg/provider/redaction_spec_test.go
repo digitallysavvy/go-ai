@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"reflect"
@@ -591,6 +592,10 @@ func rsShapeSecrets() []shapeSecret {
 	add("G2.scheme-token", "Bearer "+jwt, false, jwtParts...)
 	add("G2.scheme-token", "Bearer "+redactFake("zqmkfakevaluelowercase", "letters"), false, "zqmkfakevaluelowercaseletters")
 	add("G2.scheme-digest", redactFake(`Digest username="u", realm="r", nonce="n", response="ZQMKfake`, `resp0123456789"`), false, "ZQMKfakeresp0123456789")
+	add("G2.scheme-digest", redactFake(`Digest username="ZQMKuser`, `name99"`), false, "ZQMKusername99")
+	add("G2.scheme-digest", redactFake(`Digest response="ZQMKresp`, `onse99"`), false, "ZQMKresponse99")
+	add("G2.scheme-aws4", redactFake("AWS4-HMAC-SHA256 Credential=AKIDZQMKONLY/20150830/us-east-1/iam/aws4_request"), false, "AKIDZQMKONLY")
+	add("G2.scheme-aws4", redactFake("AWS4-HMAC-SHA256 Signature=ZQMKonlysig", "0123456789"), false, "ZQMKonlysig0123456789")
 	add("G2.scheme-aws4", redactFake("AWS4-HMAC-SHA256 Credential=AKIDZQMKEXAMPLE/20150830/us-east-1/iam/aws4_request, SignedHeaders=host, Signature=ZQMKfake", "sig0123456789"), false,
 		"AKIDZQMKEXAMPLE", "ZQMKfakesig0123456789")
 	add("G2.json-text", redactFake(`{"note":"`, jwt, `"}`), false, jwtParts...)
@@ -1344,3 +1349,36 @@ func TestRedactionStructuralDrops(t *testing.T) {
 }
 
 func reflectNow() interface{} { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
+
+// L10 dedicated: a standard-library struct with exported fields, a struct chain
+// deeper than 64, and a nested struct whose list holds a function.
+type rsChain struct {
+	Next *rsChain
+	V    string
+}
+
+func TestRedactionStructuralDrops2(t *testing.T) {
+	// L10.opaque-struct: http.Cookie has exported fields but is not plain data.
+	d, raw, esc := rsSerialize(map[string]interface{}{"v": http.Cookie{Name: "s", Value: redactMarker}, "note": "neighbour"})
+	if strings.Contains(raw, redactMarker) || strings.Contains(esc, redactMarker) || d["note"] != "neighbour" {
+		t.Errorf("L10.opaque-struct: http.Cookie must be dropped, neighbour kept: %s", raw)
+	}
+	// L10.depth-cycle: 80 nested structs are dropped whole.
+	var head *rsChain
+	for i := 0; i < 80; i++ {
+		head = &rsChain{Next: head, V: redactMarker}
+	}
+	d, raw, _ = rsSerialize(map[string]interface{}{"v": head, "note": "neighbour"})
+	if n := strings.Count(raw, `"Next"`); n > maxConfigDepth+1 || d["note"] != "neighbour" {
+		t.Errorf("L10.depth-cycle: 80 nested structs must be cut at depth %d (found %d levels), neighbour kept: %.200s", maxConfigDepth, n, raw)
+	}
+	// L10.func-chan: a nested struct whose list holds a function is dropped whole.
+	type holder struct {
+		Fs []interface{}
+		S  string
+	}
+	d, raw, _ = rsSerialize(map[string]interface{}{"v": holder{Fs: []interface{}{func() {}}, S: "ordinary"}, "note": "neighbour"})
+	if _, ok := d["v"]; ok || d["note"] != "neighbour" {
+		t.Errorf("L10.func-chan: a nested struct holding a function must be dropped whole: %s", raw)
+	}
+}
