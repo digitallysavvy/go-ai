@@ -51,6 +51,15 @@ type ColdSessionState struct {
 	PermissionModeMapping    *PermissionModeMapping  `json:"permissionModeMapping,omitempty"`
 }
 
+// MarshalJSON writes a nil Tools or BuiltinTools as an empty array (see
+// ColdSessionState.MarshalJSON).
+func (c TurnStartConfig) MarshalJSON() ([]byte, error) {
+	type plain TurnStartConfig
+	c.Tools = nonNilToolSpecs(c.Tools)
+	c.BuiltinTools = nonNilBuiltinTools(c.BuiltinTools)
+	return json.Marshal(plain(c))
+}
+
 // UnmarshalJSON applies the zod `.default([])` of `tools` and `builtinTools`
 // (acpTurnStartConfigSchema), so a persisted configuration without them is
 // re-sent to the bridge with empty arrays rather than null.
@@ -64,6 +73,16 @@ func (c *TurnStartConfig) UnmarshalJSON(data []byte) error {
 	c.Tools = nonNilToolSpecs(c.Tools)
 	c.BuiltinTools = nonNilBuiltinTools(c.BuiltinTools)
 	return nil
+}
+
+// MarshalJSON writes a nil Tools or BuiltinTools as an empty array (the TS
+// type is an array, and UnmarshalJSON reads a missing one as empty), so a
+// value reads back the way it was written.
+func (c ColdSessionState) MarshalJSON() ([]byte, error) {
+	type plain ColdSessionState
+	c.Tools = nonNilToolSpecs(c.Tools)
+	c.BuiltinTools = nonNilBuiltinTools(c.BuiltinTools)
+	return json.Marshal(plain(c))
 }
 
 // UnmarshalJSON applies the zod `.default([])` of `tools` and `builtinTools`

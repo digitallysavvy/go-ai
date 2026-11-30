@@ -18,7 +18,7 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/mcp.EventsCapability", Type: reflect.TypeFor[EventsCapability]()},
 		{Key: "pkg/mcp.LoggingCapability", Type: reflect.TypeFor[LoggingCapability]()},
 		{Key: "pkg/mcp.MCPAppToolMeta", Type: reflect.TypeFor[MCPAppToolMeta](), OneWay: "marshal-only (sig M): wire shape is emitted, the default decoder does not read it back"},
-		{Key: "pkg/mcp.MCPEvent", Type: reflect.TypeFor[MCPEvent](), NoZero: "the decoder requires a non-empty id (MCP events spec)", Required: []string{"EventID", "Name", "Timestamp"}, Known: map[string]string{"field Data absent": "D2 (low): a nil Data marshals as \"data\":null, which the decoder rejects (data must be an object)"}, Fix: func(v any) {
+		{Key: "pkg/mcp.MCPEvent", Type: reflect.TypeFor[MCPEvent](), NoZero: "the decoder requires a non-empty id (MCP events spec)", Required: []string{"EventID", "Name", "Timestamp"}, Normalised: map[string]string{"Data": "a nil Data is written as {} (data is a required object)", "HasCursor": "HasCursor marks a decoded cursor member; a Cursor set without it is written and reads back marked"}, Fix: func(v any) {
 			if e := v.(*MCPEvent); e.Timestamp != "" {
 				e.Timestamp = "2026-01-02T03:04:05Z"
 			}

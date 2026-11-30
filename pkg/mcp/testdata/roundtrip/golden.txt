@@ -38,7 +38,7 @@ unknown: dropped
 keycase: exact
 == pkg/mcp.MCPEvent
 json: {"eventId":"sample eventid","name":"sample name","timestamp":"2026-01-02T03:04:05Z","data":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"cursor":"sample cursor","key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
-goequal: normalised fields HasCursor
+goequal: normalised fields Data,HasCursor
 unmarked: HasCursor
 unknown: kept
 keycase: exact
