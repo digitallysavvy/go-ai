@@ -113,6 +113,30 @@
     "raceAllocs": 376,
     "raceBytes": 9992
   },
+  "providers/openai/NormalizeOpenAIJSONSchema500": {
+    "allocs": 4028,
+    "bytes": 350384,
+    "raceAllocs": 4028,
+    "raceBytes": 350384
+  },
+  "providerutils/tool/SanitizeAnthropicSchema500": {
+    "allocs": 9508,
+    "bytes": 1173880,
+    "raceAllocs": 10016,
+    "raceBytes": 1202264
+  },
+  "providerutils/tool/ToAnthropicFormat50Tools": {
+    "allocs": 8101,
+    "bytes": 982816,
+    "raceAllocs": 8489,
+    "raceBytes": 1004640
+  },
+  "providerutils/tool/ToOpenAIFormat50Tools": {
+    "allocs": 301,
+    "bytes": 35616,
+    "raceAllocs": 301,
+    "raceBytes": 35616
+  },
   "schema/ApplyDefaultsItems2k": {
     "allocs": 18039,
     "bytes": 1301192,
@@ -142,5 +166,17 @@
     "bytes": 24496,
     "raceAllocs": 2005,
     "raceBytes": 28704
+  },
+  "workflow/ValidateSerializableToolInput1k": {
+    "allocs": 54968,
+    "bytes": 15177816,
+    "raceAllocs": 61427,
+    "raceBytes": 15768528
+  },
+  "workflow/ValidateSerializableToolInputSmall": {
+    "allocs": 328,
+    "bytes": 68416,
+    "raceAllocs": 337,
+    "raceBytes": 69520
   }
 }
