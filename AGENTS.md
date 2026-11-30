@@ -131,11 +131,22 @@ single-literal match of those patterns anywhere in the tracked files.
 - Never weaken an assertion or raise a deadline to make a test pass.
 
 CI enforces the first rule on pull requests (job "Tests move with code",
-`.github/scripts/tests-move-with-code.go`): it fails when a non-test `.go` file
-under `pkg/` changes in a package with no `_test.go` change in that package.
-`doc.go`, generated files, and comment-only or gofmt-only changes do not count.
-If the test lives in another package, or none is needed, add a
-`Tests-Not-Needed: <reason>` line to a commit message (or the
-`tests-not-needed` PR label, then re-run the job) and give the reason. One such
-line in any commit of the pull request exempts every package of it, so name the
-package in the reason.
+`.github/scripts/tmwc`): it fails when a non-test `.go` file under `pkg/`
+changes in a package with no `_test.go` change in that package. `doc.go`,
+generated files, and comment-only or gofmt-only changes do not count. If the
+test lives in another package, or none is needed, add a
+`Tests-Not-Needed(pkg/path): <reason>` line to a commit message of the pull
+request, naming the package and giving the reason (several packages:
+`Tests-Not-Needed(pkg/a, pkg/b): <reason>`). It exempts only the packages it
+names; a bare `Tests-Not-Needed:` without a package is an error. The
+`tests-not-needed` PR label exempts the whole pull request (re-run the job
+after labelling) and is listed as a warning in the job summary, so prefer the
+per-package line.
+
+- A row removed from `pkg/internal/registrylint/*.tsv`, `pkg/providers/options_exceptions.tsv`,
+  `testdata/fuzz` or a golden directory fails the "Append-only tables" job unless a
+  commit says `Spec-Change(<file>): <reason>`. Adding rows and files is always allowed.
+- A fix commit may carry `Regression-Test: <package path>.<TestName>`; the report-only job
+  "Regression tests fail without the fix" reverts the commit's non-test files and requires
+  that test to fail (`Regression-Test-Compile: <why>` for a test that cannot build without
+  a new helper), then to pass with the fix.
