@@ -243,7 +243,7 @@ gh run watch                       # pick the run, or: gh run list --branch ci/<
 
 A newer push to the same `ci/` branch cancels the older run. Delete the scratch branch when the run is done: `git push origin --delete ci/<name>`. `ci/**` runs never deploy the docs site.
 
-Pull requests also run a check that non-test Go code under `pkg/` does not change in a package without a `_test.go` change in the same package (see `AGENTS.md`, "Tests move with code"). To override it, add a `Tests-Not-Needed: <reason>` line to a commit message, or the `tests-not-needed` label (then re-run the job).
+Pull requests also run a check that non-test Go code under `pkg/` does not change in a package without a `_test.go` change in the same package (see `AGENTS.md`, "Tests move with code"). To override it, add a `Tests-Not-Needed: <reason>` line to a commit message, or the `tests-not-needed` label (then re-run the job). One such line in any commit of the pull request exempts every package of it, so name the package in the reason.
 
 ### Testing Guidelines
 

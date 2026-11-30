@@ -326,9 +326,9 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Bedrock Mantle never reads OPENAI_API_KEY {#mantle-no-openai-key}
 
-- **What changed:** Bedrock Mantle builds its models on the OpenAI client. In v0.5 that client loaded `OPENAI_API_KEY` when no Mantle bearer token was set and put it in the `Authorization` header of the request before the SigV4 transport replaced it with the signature (the key never reached the wire, but a custom `HTTPClient` transport saw it). v0.6 builds the client with no key: the Mantle transport (bearer token, `APIKeyFunc` or SigV4) owns authentication, as TS `createBedrockMantle`, which reads no OpenAI setting. A call with no bearer token and no AWS credentials now fails before the request with Mantle's AWS error (`AWS SigV4 authentication requires AWS credentials ...`, TS text); v0.5 sent that request unsigned (review round 108).
-- **Am I affected?** `mantle.CreateBedrockMantle` with a custom `HTTPClient` transport that read the pre-signing `Authorization` header, or Mantle calls made with no AWS credentials and no bearer token.
-- **What to do:** No action unless you relied on `OPENAI_API_KEY` reaching a Mantle transport; give Mantle AWS credentials, a `CredentialProvider` or a bearer token.
+- **What changed:** Bedrock Mantle builds its models on the OpenAI client. In v0.5 that client loaded `OPENAI_API_KEY` when no Mantle bearer token was set and put it in the `Authorization` header of the request before the SigV4 transport replaced it with the signature (the key never reached the wire or a custom `HTTPClient` transport, which sits behind the signing transport). v0.6 builds the client with no key: the Mantle transport (bearer token, `APIKeyFunc` or SigV4) owns authentication, as TS `createBedrockMantle`, which reads no OpenAI setting. A call with no bearer token and no AWS credentials now fails before the request with Mantle's AWS error (`AWS SigV4 authentication requires AWS credentials ...`, TS text); v0.5 sent that request signed with an empty access key (review round 108).
+- **Am I affected?** `mantle.CreateBedrockMantle` calls made with no AWS credentials and no bearer token.
+- **What to do:** Give Mantle AWS credentials, a `CredentialProvider` or a bearer token; setting `OPENAI_API_KEY` has no effect on Mantle.
 - **Kind:** silent behavior change
 
 ### Claude on Vertex reads the legacy vertex options key {#anthropic-vertex-legacy-key}
