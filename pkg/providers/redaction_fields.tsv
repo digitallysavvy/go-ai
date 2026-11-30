@@ -245,6 +245,7 @@ openai	CompatErrorStructure	omitted	func field
 openai	SupportsStructuredOutputs	survive	
 openai	SupportsMultiPartToolContent	survive	
 openai	IncludeUsage	survive	
+openai	OmitStreamUsage	survive	
 openai	UserAgentName	survive	
 openai	TransformRequestBody	omitted	func field
 openai	TransformRequestBodyWithWarnings	omitted	func field
