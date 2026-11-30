@@ -107,6 +107,9 @@ func tagToolDescription(tool types.Tool) map[string]interface{} {
 // identically. An unresolvable schema type is a hard error rather than a
 // silent "{}" digest, since that would defeat MCP rug-pull detection.
 func fingerprintInputSchema(parameters interface{}) (interface{}, error) {
+	if schema.IsNoneValue(parameters) {
+		parameters = nil
+	}
 	switch p := parameters.(type) {
 	case nil:
 		return map[string]interface{}{

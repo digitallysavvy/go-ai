@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // jsNumberSentinel prefixes the string that stands in for a number beyond
@@ -32,6 +34,10 @@ func Decode(data []byte, v interface{}) error {
 
 // decodeJS is Decode without the prototype check.
 func decodeJS(data []byte, v interface{}) error {
+	// encoding/json never returns from a decode into `type P *P`.
+	if cycleguard.HasSelfPointerType(reflect.TypeOf(v)) {
+		return errors.New("jsonexact: cannot decode into a type that holds a self-referencing pointer type")
+	}
 	err := json.Unmarshal(data, v)
 	if err == nil || !isOverflowError(err) {
 		return err

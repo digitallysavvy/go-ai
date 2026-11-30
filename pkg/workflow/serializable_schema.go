@@ -20,8 +20,23 @@ import (
 
 // MarshalSchema converts any JSON-serializable schema into a map.
 func MarshalSchema(schema interface{}) (map[string]interface{}, error) {
+	return marshalSchema(schema, true)
+}
+
+// marshalSchema is MarshalSchema; checkCycle false skips the cycle search (the
+// input validator runs on every tool call, and a cyclic schema ends in the
+// same error from json.Marshal, only slower).
+func marshalSchema(schema interface{}, checkCycle bool) (map[string]interface{}, error) {
 	if schema == nil {
 		return nil, nil
+	}
+	// A schema that contains itself costs json.Marshal about 250 ms before its
+	// own detector (1000 levels) gives up: find the cycle first and return the
+	// error json.Marshal ends with.
+	if checkCycle {
+		if via := cycleViaType(reflect.ValueOf(schema), cycleguard.New()); via != "" {
+			return nil, &json.UnsupportedValueError{Value: reflect.ValueOf(schema), Str: "encountered a cycle via " + via}
+		}
 	}
 	data, err := json.Marshal(schema)
 	if err != nil {
@@ -32,6 +47,63 @@ func MarshalSchema(schema interface{}) (map[string]interface{}, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// cycleViaType returns the type of the first map, slice or pointer found to
+// contain itself ("" when none is seen): the type json.Marshal names in
+// "encountered a cycle via T".
+func cycleViaType(rv reflect.Value, path *cycleguard.Path) string {
+	if !rv.IsValid() {
+		return ""
+	}
+	switch rv.Kind() {
+	case reflect.Interface:
+		if rv.IsNil() {
+			return ""
+		}
+		return cycleViaType(rv.Elem(), path)
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		ref, err := path.EnterValue(rv)
+		if err != nil {
+			if errors.Is(err, cycleguard.ErrCycle) {
+				return rv.Type().String()
+			}
+			return ""
+		}
+		defer path.Leave(ref)
+		switch rv.Kind() {
+		case reflect.Map:
+			it := rv.MapRange()
+			for it.Next() {
+				if t := cycleViaType(it.Value(), path); t != "" {
+					return t
+				}
+			}
+		case reflect.Slice:
+			for i := 0; i < rv.Len(); i++ {
+				if t := cycleViaType(rv.Index(i), path); t != "" {
+					return t
+				}
+			}
+		default:
+			return cycleViaType(rv.Elem(), path)
+		}
+	case reflect.Array:
+		for i := 0; i < rv.Len(); i++ {
+			if t := cycleViaType(rv.Index(i), path); t != "" {
+				return t
+			}
+		}
+	case reflect.Struct:
+		for i := 0; i < rv.NumField(); i++ {
+			if rv.Type().Field(i).IsExported() {
+				if t := cycleViaType(rv.Field(i), path); t != "" {
+					return t
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // UnmarshalSchema reconstructs schema as generic JSON value.
@@ -160,6 +232,9 @@ func parseOrderHint(raw []byte) interface{} {
 // toolParametersHint is the key order of a tool's Parameters when it carries
 // one (jsonorder.Hinted from an MCP server, or an *schema.OrderedSchema).
 func toolParametersHint(tool types.Tool) interface{} {
+	if schema.IsNoneValue(tool.Parameters) {
+		return parseOrderHint(nil)
+	}
 	if o, ok := tool.ParameterKeyOrder.(*jsonorder.Object); ok && o != nil {
 		if _, isMap := tool.Parameters.(map[string]interface{}); isMap {
 			return o
@@ -295,6 +370,9 @@ func SerializeToolSetWithOptions(ctx context.Context, tools []types.Tool, opts S
 // that is no schema (a typed nil, or a zero value without a validator) is no
 // input schema (TS asSchema(undefined)).
 func serializeToolParameters(parameters interface{}) (map[string]interface{}, bool, error) {
+	if schema.IsNoneValue(parameters) {
+		return nil, false, nil
+	}
 	switch s := parameters.(type) {
 	case *schema.OrderedSchema:
 		if s == nil {
@@ -438,7 +516,11 @@ func serializableInputValidator(providerTool bool, def SerializableToolDef, tool
 		// Ajv sees JSON values; a Go caller's input may hold typed slices and
 		// maps ([]string, map[string]string), so validate its JSON form. The
 		// input itself is returned unchanged.
-		_, issues, err := validateSerializableInputWith(validated, jsonValueOf(input), false)
+		view, err := jsonValueOf(input)
+		if err != nil {
+			return nil, fmt.Errorf("tool %q: %w", toolName, err)
+		}
+		_, issues, err := validateSerializableInputWith(validated, view, false)
 		if err != nil {
 			return nil, err
 		}
@@ -450,17 +532,84 @@ func serializableInputValidator(providerTool bool, def SerializableToolDef, tool
 }
 
 // jsonValueOf returns v as the generic JSON value it encodes to (maps,
-// []interface{}, float64, ...), or v itself when it does not round-trip.
-func jsonValueOf(v interface{}) interface{} {
+// []interface{}, float64, ...), or v itself when it does not round-trip. A
+// value whose MarshalJSON (or MarshalText) panics is an error naming the path
+// of the value instead of a crash.
+func jsonValueOf(v interface{}) (out interface{}, err error) {
+	b, panicked := marshalRecovering(v)
+	if panicked {
+		return nil, fmt.Errorf("input is not serializable: MarshalJSON or MarshalText panicked at %s", marshalPanicPath(v, "input", 0))
+	}
+	if b == nil {
+		return v, nil
+	}
+	if json.Unmarshal(b, &out) != nil {
+		return v, nil
+	}
+	return out, nil
+}
+
+// marshalRecovering is json.Marshal that reports a panicking marshaler; b is
+// nil when the value does not encode.
+func marshalRecovering(v interface{}) (b []byte, panicked bool) {
+	defer func() {
+		if recover() != nil {
+			b, panicked = nil, true
+		}
+	}()
 	b, err := json.Marshal(v)
 	if err != nil {
-		return v
+		return nil, false
 	}
-	var out interface{}
-	if json.Unmarshal(b, &out) != nil {
-		return v
+	return b, false
+}
+
+const maxMarshalPanicPathDepth = 64
+
+// marshalPanicPath finds the path of the value whose marshaler panics: the
+// deepest map, slice or struct member that still panics when encoded alone.
+func marshalPanicPath(v interface{}, path string, depth int) string {
+	if depth >= maxMarshalPanicPathDepth {
+		return path
 	}
-	return out
+	rv := reflect.ValueOf(v)
+	for n := 0; rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) && !rv.IsNil() && n < maxMarshalPanicPathDepth; n++ {
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() {
+		return path
+	}
+	try := func(child reflect.Value, name string) (string, bool) {
+		if !child.CanInterface() {
+			return "", false
+		}
+		if _, p := marshalRecovering(child.Interface()); p {
+			return marshalPanicPath(child.Interface(), name, depth+1), true
+		}
+		return "", false
+	}
+	switch rv.Kind() {
+	case reflect.Map:
+		it := rv.MapRange()
+		for it.Next() {
+			if p, ok := try(it.Value(), fmt.Sprintf("%s.%v", path, it.Key())); ok {
+				return p
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < rv.Len(); i++ {
+			if p, ok := try(rv.Index(i), fmt.Sprintf("%s[%d]", path, i)); ok {
+				return p
+			}
+		}
+	case reflect.Struct:
+		for i := 0; i < rv.NumField(); i++ {
+			if p, ok := try(rv.Field(i), path+"."+rv.Type().Field(i).Name); ok {
+				return p
+			}
+		}
+	}
+	return path
 }
 
 // ValidateSerializableToolInput validates a tool input against its serialized
@@ -533,7 +682,7 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 	// Formats are annotations here, not assertions, and unknown keywords and
 	// formats never reject a schema (TS #22080 validates with Ajv
 	// validateFormats: false).
-	normalized, err := MarshalSchema(params) // normalizes []string etc. to JSON shapes
+	normalized, err := marshalSchema(params, false) // normalizes []string etc. to JSON shapes
 	if err != nil {
 		return nil, "", fmt.Errorf("workflow: invalid schema for %s: %w", def.Name, err)
 	}
@@ -578,6 +727,9 @@ func stripSchemaFormats(v interface{}) interface{} {
 	}
 }
 
+// jsonString and jsonEqual do not recover a panicking MarshalJSON: the
+// validator calls them through ajvJSONString / ajvJSONEqual, which do, and the
+// input itself is checked by jsonValueOf before any of them runs.
 func jsonString(v interface{}) string {
 	b, err := json.Marshal(v)
 	if err != nil {

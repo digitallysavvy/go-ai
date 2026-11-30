@@ -276,16 +276,13 @@ func validateUIToolInput(ctx context.Context, tool *types.Tool, toolPart *ToolUI
 }
 
 func schemaValidatorFor(s interface{}) schema.Validator {
+	if schema.IsNoneValue(s) {
+		return nil
+	}
 	switch v := s.(type) {
 	case schema.Schema:
-		if v == nil {
-			return nil
-		}
 		return v.Validator()
 	case map[string]interface{}:
-		if v == nil {
-			return nil
-		}
 		return schema.NewSimpleJSONSchema(v).Validator()
 	}
 	return nil

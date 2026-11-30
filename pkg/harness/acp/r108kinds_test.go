@@ -24,16 +24,27 @@ func TestR108kindsRejectCyclicSettingsAcceptsEveryKind(t *testing.T) {
 	}
 	r108kindsRun(t, "rejectCyclicSettings", 600, func(v interface{}) interface{} {
 		m := map[string]any{"a": v, "b": v, "c": []any{v}}
+		// settings no digest encodes as they are: every acyclic value passes
 		err := rejectCyclicSettings(Settings{
 			ProviderAuthentication: &ProviderAuthentication{GatewayEnv: m},
 			ClientCapabilities:     m,
-			MCPServers:             m,
-			SessionMeta:            m,
-			Authentication:         &Authentication{MethodID: "m", Meta: m, ClientCapabilities: m},
-			PermissionModeMapping:  &PermissionModeMapping{AllowReads: target(v), AllowEdits: target(m), AllowAll: target([]any{v, v})},
 		})
 		if err != nil {
 			t.Errorf("acyclic %T: %v", v, err)
+		}
+		// settings a digest encodes: an acyclic value passes unless JSON cannot
+		// encode it (a func, chan or complex number panicked the digest)
+		_, encErr := encodeNoEscape(m)
+		_, encErrT := encodeNoEscape(target(m).Value)
+		_, encErrA := encodeNoEscape([]any{v, v})
+		err = rejectCyclicSettings(Settings{
+			MCPServers:            m,
+			SessionMeta:           m,
+			Authentication:        &Authentication{MethodID: "m", Meta: m, ClientCapabilities: m},
+			PermissionModeMapping: &PermissionModeMapping{AllowReads: target(v), AllowEdits: target(m), AllowAll: target([]any{v, v})},
+		})
+		if (err != nil) != (encErr != nil || encErrT != nil || encErrA != nil) {
+			t.Errorf("acyclic %T: rejected=%v but encoding error=%v", v, err, encErr)
 		}
 		return r108kindsRender(err)
 	})

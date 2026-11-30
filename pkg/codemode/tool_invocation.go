@@ -918,6 +918,9 @@ func applyToolInputDefaults(input map[string]interface{}, validator schema.Valid
 // or nil when the tool has no JSON schema. Mirrors
 // pkg/ai/tool_call_pipeline.go's toolCallInputValidator.
 func toolInputValidator(tool types.Tool) schema.Validator {
+	if schema.IsNoneValue(tool.Parameters) {
+		return nil
+	}
 	if isHintedParameters(tool.Parameters) {
 		if m, ok := schema.ParametersMap(tool.Parameters); ok && len(m) > 0 {
 			return schema.NewJSONSchema(m)

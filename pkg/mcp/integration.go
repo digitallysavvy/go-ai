@@ -259,16 +259,13 @@ func normalizeAutomaticMCPInputSchema(input map[string]interface{}) map[string]i
 // schema (TS asSchema(undefined)). Maps and other values become a JSON Schema
 // map.
 func explicitMCPInputSchema(value interface{}) (interface{}, error) {
+	if schema.IsNoneValue(value) {
+		return nil, nil
+	}
 	switch v := value.(type) {
 	case schema.Schema:
-		if isNilMCPSchemaValue(v) || isNilMCPSchemaValue(v.Validator()) {
-			return nil, nil
-		}
 		return v, nil
 	case schema.Validator:
-		if isNilMCPSchemaValue(v) {
-			return nil, nil
-		}
 		return v, nil
 	}
 	m, err := normalizeMCPInputSchema(value)
@@ -276,19 +273,6 @@ func explicitMCPInputSchema(value interface{}) (interface{}, error) {
 		return nil, err
 	}
 	return m, nil
-}
-
-// isNilMCPSchemaValue reports a nil interface or a typed nil pointer or map.
-func isNilMCPSchemaValue(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	rv := reflect.ValueOf(v)
-	switch rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Interface, reflect.Func, reflect.Slice, reflect.Chan:
-		return rv.IsNil()
-	}
-	return false
 }
 
 func normalizeMCPInputSchema(value interface{}) (map[string]interface{}, error) {
@@ -311,9 +295,12 @@ func normalizeMCPInputSchema(value interface{}) (map[string]interface{}, error) 
 }
 
 func normalizeMCPOutputSchema(value interface{}) (schema.Schema, error) {
-	switch v := value.(type) {
-	case nil:
+	// No schema (nil, a typed nil, a wrapper without a validator, a nil map)
+	// is no output schema: the tool returns its result as it is.
+	if schema.IsNoneValue(value) {
 		return nil, nil
+	}
+	switch v := value.(type) {
 	case schema.Schema:
 		return v, nil
 	case map[string]interface{}:
@@ -424,8 +411,9 @@ func convertMCPContentToModelOutputBlock(part ToolResultContent) types.ToolResul
 // the same rules as typed content; unknown parts keep their JSON text.
 func genericMCPContentBlocks(result interface{}) ([]types.ToolResultContentBlock, bool) {
 	rv := reflect.ValueOf(result)
-	for rv.IsValid() && rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
+	for n := 0; rv.IsValid() && rv.Kind() == reflect.Pointer; n++ {
+		// A chain longer than maxPointerChain (type P *P) is not a result.
+		if rv.IsNil() || n >= maxPointerChain {
 			return nil, false
 		}
 		rv = rv.Elem()
@@ -617,3 +605,7 @@ func CreateSSEMCPClient(url string, oauth *OAuthConfig) (*MCPClient, error) {
 
 	return CreateMCPClient(config, transport)
 }
+
+// maxPointerChain bounds a loop that dereferences a caller value: a pointer
+// chain longer than this (type P *P) is not followed.
+const maxPointerChain = 1000

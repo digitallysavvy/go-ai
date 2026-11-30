@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "schema.Validate",
+ "kinds": {
+  "ordinary-object": {
+   "out": "{\"asSchema\":\"\",\"value\":\"\"}"
+  },
+  "ordinary-schema": {
+   "out": "{\"asSchema\":\"$.tags: uniqueItems: duplicate item at index 1\",\"value\":\"\"}"
+  }
+ }
+}

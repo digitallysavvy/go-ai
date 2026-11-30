@@ -47,8 +47,13 @@ func Filter(data []byte, target interface{}) []byte {
 
 const maxDepth = 10000
 
+// maxDerefs bounds the pointer levels deref follows: a type that points to
+// itself (type P *P) ends as a pointer type, which no caller treats as a
+// struct, slice or map.
+const maxDerefs = 1000
+
 func deref(t reflect.Type) reflect.Type {
-	for t.Kind() == reflect.Pointer {
+	for n := 0; t.Kind() == reflect.Pointer && n < maxDerefs; n++ {
 		t = t.Elem()
 	}
 	return t

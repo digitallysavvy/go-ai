@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "providerutils/tool.SanitizeAnthropicSchema",
+ "kinds": {
+  "ordinary-object": {
+   "out": "{}"
+  },
+  "ordinary-schema": {
+   "out": "{\"$defs\":{\"item\":{\"additionalProperties\":false,\"properties\":{\"id\":{\"type\":\"integer\"}},\"type\":\"object\"}},\"additionalProperties\":false,\"properties\":{\"item\":{\"$ref\":\"#/$defs/item\"},\"kind\":{\"enum\":[\"a\",\"b\"]},\"name\":{\"default\":\"x\",\"type\":\"string\"},\"tags\":{\"description\":\"unique items: true.\",\"items\":{\"type\":\"string\"},\"type\":\"array\"}},\"required\":[\"name\"],\"type\":\"object\"}"
+  }
+ }
+}

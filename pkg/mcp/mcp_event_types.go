@@ -305,6 +305,10 @@ func (e MCPEvent) MarshalJSON() ([]byte, error) {
 		Cursor    json.RawMessage        `json:"cursor,omitempty"`
 	}
 	w := wire{EventID: e.EventID, Name: e.Name, Timestamp: e.Timestamp, Data: e.Data}
+	if w.Data == nil {
+		// data is a required object (TS MCPEventSchema); null would not read back
+		w.Data = map[string]interface{}{}
+	}
 	if e.Cursor != nil {
 		c, err := jsonstr.Marshal(*e.Cursor)
 		if err != nil {

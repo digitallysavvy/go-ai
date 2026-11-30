@@ -256,10 +256,17 @@ type tsToken struct {
 // literals, and line/block comments so TypeScript-syntax detection never
 // looks inside them.
 func tokenizeTS(src string) []tsToken {
+	return tokenizeTSWithMemo(src, &regexFailMemo{})
+}
+
+// tokenizeTSWithMemo is tokenizeTS with the scan state given by the caller: a
+// memo with a nesting limit (see regexFailMemo.limitTemplateDepth) lets the
+// caller bound the template nesting the scan follows and ask afterwards
+// whether it was exceeded.
+func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 	runes := []rune(src)
 	n := len(runes)
 	var tokens []tsToken
-	regexMemo := &regexFailMemo{}
 	// prevSignificant is the kind/text of the last non-space/non-comment
 	// token, used to disambiguate a leading `/` as a regex literal (as
 	// opposed to division) the same way real JS lexers do.
@@ -395,6 +402,18 @@ func scanStringLiteral(runes []rune, i int) int {
 // quote inside a nested string/template cannot prematurely close the
 // interpolation or the outer template.
 func scanTemplateLiteral(runes []rune, i int, memo *regexFailMemo) int {
+	if memo.limitTemplateDepth {
+		// A caller-bounded scan: a template nested deeper than the limit
+		// ends the scan at the end of the input (the caller reads
+		// templateDepthExceeded), so a deep nesting is followed no further
+		// than the limit.
+		memo.templateDepth++
+		defer func() { memo.templateDepth-- }()
+		if memo.templateDepth > memo.maxTemplateDepth {
+			memo.templateDepthExceeded = true
+			return len(runes)
+		}
+	}
 	n := len(runes)
 	j := i + 1
 	for j < n {
@@ -511,8 +530,18 @@ func isLineTerminator(r rune) bool {
 // deterministic, so a later scan that reaches one of them fails too; without
 // this, a long line of unterminated `/[` candidates rescanned to the end of the
 // line at every `/` (quadratic time on a source of the default size limit).
+//
+// It also carries an optional bound on template-literal nesting, for the
+// dynamic-import check (assertNoDynamicImport): with limitTemplateDepth a
+// template nested deeper than maxTemplateDepth ends the scan and sets
+// templateDepthExceeded. The zero value is unbounded.
 type regexFailMemo struct {
 	seen [2][]bool
+
+	limitTemplateDepth    bool
+	maxTemplateDepth      int
+	templateDepth         int
+	templateDepthExceeded bool
 }
 
 func (m *regexFailMemo) visit(j int, inClass bool, n int) (alreadyFailed bool) {

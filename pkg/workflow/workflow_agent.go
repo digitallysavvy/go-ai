@@ -754,7 +754,10 @@ func workflowTelemetryRuntimeContext(settings *ai.TelemetrySettings, runtimeCont
 		return out
 	}
 	rv := reflect.ValueOf(runtimeContext)
-	for rv.Kind() == reflect.Pointer && !rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer && !rv.IsNil(); n++ {
+		if n >= maxPointerChain { // type P *P: not a map
+			return out
+		}
 		rv = rv.Elem()
 	}
 	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {
@@ -3728,3 +3731,7 @@ func validateWorkflowToolResults(messages []types.Message, tools []types.Tool) e
 	}
 	return promptutils.ValidateToolResults(messages, providerTools...)
 }
+
+// maxPointerChain bounds a loop that dereferences a caller value: a pointer
+// chain longer than this (type P *P) is not followed.
+const maxPointerChain = 1000

@@ -1,0 +1,24 @@
+== pkg/providers/gateway.gatewayStreamErrorPayload
+json: {"message":"sample message","type":"sample type","code":{"sample":"value"},"statusCode":7,"isRetryable":true}
+goequal: normalised fields Code
+unmarked: Code,IsRetryable
+unknown: dropped
+keycase: exact
+== pkg/providers/gateway.rawContentList
+json: [{"sample":"value"},{"sample":"value"}]
+goequal: yes
+unmarked: (value)
+unknown: n/a (not an object)
+keycase: n/a
+== pkg/providers/gateway.v4FinishReason
+json: {"Unified":"sample unified","Raw":"sample raw"}
+goequal: one-way (decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder)
+wire[0]: "stop" => {"Unified":"stop","Raw":"stop"} (err=<nil>)
+wire[1]: {"unified":"stop","raw":"end_turn"} => {"Unified":"stop","Raw":"end_turn"} (err=<nil>)
+unknown: dropped
+keycase: exact
+== pkg/providers/gateway.v4Usage
+json: {}
+goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: n/a

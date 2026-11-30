@@ -1,0 +1,5 @@
+== pkg/providers/anthropic.anthropicStopDetails
+json: {"type":"sample type","category":"sample category","explanation":"sample explanation","recommended_model":"sample recommendedmodel"}
+goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: exact

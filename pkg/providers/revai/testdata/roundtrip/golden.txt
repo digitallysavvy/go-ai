@@ -1,0 +1,8 @@
+== pkg/providers/revai.revaiNullableString
+json: {"Str":"sample str","Null":true,"Set":true}
+goequal: one-way (decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder)
+unmarked: Null,Set
+wire[0]: "abc" => {"Str":"abc","Null":false,"Set":true} (err=<nil>)
+wire[1]: null => {"Str":"","Null":true,"Set":false} (err=<nil>)
+unknown: error
+keycase: rejected

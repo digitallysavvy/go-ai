@@ -1013,6 +1013,9 @@ func streamResultToGenerateResult(r *ai.StreamTextResult) *ai.GenerateTextResult
 // its JSON Schema map. A bare schema.Validator contributes its JSONSchema().
 // nil means no schema.
 func toolSpecInputSchema(t types.Tool) any {
+	if jsonschema.IsNoneValue(t.Parameters) {
+		return nil
+	}
 	if ordered, ok := jsonschema.OrderedToolParameters(t.Parameters, t.ParameterKeyOrder); ok {
 		return ordered
 	}

@@ -331,13 +331,18 @@ func (a *ToolLoopAgent) loopTelemetrySettings() *ai.TelemetrySettings {
 	return a.config.ExperimentalTelemetry //nolint:staticcheck // deprecated alias, Telemetry wins
 }
 
+// maxContextPointerChain bounds the pointer levels followed to a context map.
+const maxContextPointerChain = 1000
+
 func telemetryContextMap(include map[string]bool, v interface{}) map[string]interface{} {
 	out := map[string]interface{}{}
 	if len(include) == 0 || v == nil {
 		return out
 	}
 	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Pointer && !rv.IsNil() {
+	// a pointer that points to itself (type P *P) is not a map: stop after
+	// maxContextPointerChain levels instead of looping forever
+	for n := 0; rv.Kind() == reflect.Pointer && !rv.IsNil() && n < maxContextPointerChain; n++ {
 		rv = rv.Elem()
 	}
 	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {

@@ -307,6 +307,9 @@ const orderKey = "\x00go-ai:order"
 // jsonorder.Hinted) or from keyOrder (Tool.ParameterKeyOrder); any other
 // schema has no order and falls back to sorted keys.
 func toJSONSchemaMap(v interface{}, keyOrder interface{}) (jsonSchemaMap, bool) {
+	if schema.IsNoneValue(v) {
+		return nil, false
+	}
 	var raw []byte
 	var err error
 	switch s := v.(type) {

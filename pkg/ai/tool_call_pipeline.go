@@ -543,7 +543,7 @@ func toolCallInputText(call types.ToolCall) string {
 // and dynamic without a client tool error. Provider tools without Parameters
 // are not validated.
 func toolCallInputValidator(tool *types.Tool) schema.Validator {
-	if tool == nil {
+	if tool == nil || schema.IsNoneValue(tool.Parameters) {
 		return nil
 	}
 	if isHintedParameters(tool.Parameters) {
@@ -608,6 +608,9 @@ func applyToolCallInputDefaults(args map[string]interface{}, validator schema.Va
 // Schema whose Validator is nil) is no schema, as when the call is parsed
 // (toolCallInputValidator): TS asSchema(undefined).jsonSchema.
 func toolInputJSONSchema(tool *types.Tool) map[string]interface{} {
+	if schema.IsNoneValue(tool.Parameters) {
+		return emptyToolInputJSONSchema()
+	}
 	if isHintedParameters(tool.Parameters) {
 		if m, ok := schema.ParametersMap(tool.Parameters); ok {
 			return m

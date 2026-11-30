@@ -1,0 +1,13 @@
+== pkg/providers/heygen.VideoAsset
+json: {"type":"sample type","url":"sample url","assetId":"sample assetid","mediaType":"sample mediatype","data":"sample data"}
+goequal: one-way (decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder)
+wire[0]: {"type":"url","url":"https://example.test/a.png"} => {"type":"url","url":"https://example.test/a.png"} (err=<nil>)
+wire[1]: {"type":"asset_id","assetId":"a1"} => {"type":"asset_id","assetId":"a1"} (err=<nil>)
+wire[2]: {"type":"base64","mediaType":"image/png","data":"YWJj"} => {"type":"base64","mediaType":"image/png","data":"YWJj"} (err=<nil>)
+unknown: dropped
+keycase: exact
+== pkg/providers/heygen.heygenNumber
+json: 1.5
+goequal: yes
+unknown: n/a (not an object)
+keycase: n/a

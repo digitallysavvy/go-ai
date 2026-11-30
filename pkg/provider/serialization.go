@@ -809,10 +809,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 	for i := 0; i < value.NumField(); i++ {
 		field := valueType.Field(i)
 		if field.Anonymous && field.Tag.Get("json") == "" {
-			ft := field.Type
-			for ft.Kind() == reflect.Pointer {
-				ft = ft.Elem()
-			}
+			ft := configElemType(field.Type)
 			if ft.Kind() == reflect.Struct {
 				embedded = append(embedded, i)
 				continue
@@ -941,10 +938,7 @@ func hasExportedConfigField(t reflect.Type, depth int) bool {
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
 		if f.Anonymous {
-			ft := f.Type
-			for ft.Kind() == reflect.Pointer {
-				ft = ft.Elem()
-			}
+			ft := configElemType(f.Type)
 			if ft.Kind() == reflect.Struct && hasExportedConfigField(ft, depth+1) {
 				return true
 			}
@@ -1018,16 +1012,23 @@ func headerKindOfName(fieldName string) headerKind {
 	return notHeaders
 }
 
+// configElemType follows a chain of pointer types to the type at its end. A
+// chain longer than maxConfigDerefs (type P *P) stops with the pointer type, which
+// is none of the kinds the callers look for.
+func configElemType(t reflect.Type) reflect.Type {
+	for n := 0; t.Kind() == reflect.Pointer && n < maxConfigDerefs; n++ {
+		t = t.Elem()
+	}
+	return t
+}
+
 // headerKindOfMap classifies the keys of a map: a field called headers, query
 // or params, or a map of strings (or of string lists, like http.Header).
 func headerKindOfMap(t reflect.Type, fieldName string) headerKind {
 	if isHeaderLikeName(fieldName) {
 		return declaredHeaders
 	}
-	elem := t.Elem()
-	for elem.Kind() == reflect.Pointer {
-		elem = elem.Elem()
-	}
+	elem := configElemType(t.Elem())
 	switch elem.Kind() {
 	case reflect.String:
 		return stringMap

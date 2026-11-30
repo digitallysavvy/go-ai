@@ -83,6 +83,11 @@ func (b *structSchemaBuilder) build() *jsonorder.Object {
 	} else {
 		body = b.typeSchema(b.root, fieldTags{})
 	}
+	if body == nil {
+		// A root type JSON cannot carry (a func, a chan, type P *P): no
+		// constraint.
+		body = jsonorder.New()
+	}
 	for _, k := range body.Keys() {
 		val, _ := body.Get(k)
 		out.Set(k, val)
@@ -109,12 +114,23 @@ var (
 	textUnmarshalerType = reflect.TypeOf((*encoding.TextUnmarshaler)(nil)).Elem()
 )
 
+// derefType removes the pointer levels of t. A pointer type that points to
+// itself (type P *P) is returned still a pointer after maxPointerChain
+// levels, so the loop ends; every caller then reads a kind that is no struct
+// and no scalar.
 func derefType(t reflect.Type) reflect.Type {
-	for t != nil && t.Kind() == reflect.Pointer {
+	for n := 0; t != nil && t.Kind() == reflect.Pointer; n++ {
+		if n >= maxPointerChain {
+			return t
+		}
 		t = t.Elem()
 	}
 	return t
 }
+
+// maxPointerChain bounds a loop that dereferences a caller-provided type or
+// value (1000 levels, the bound of the other packages).
+const maxPointerChain = 1000
 
 // isSpecialType reports a type encoding/json reads with its own decoder, so
 // its fields are not the JSON shape.
