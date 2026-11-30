@@ -419,6 +419,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
+### Code mode type stripping rejects an unbalanced closing bracket {#codemode-strip-unbalanced-close}
+
+- **What changed:** the TypeScript type stripper accepted a script that closes a bracket it never opened and leaves another open (`} (`, `}[`); Node's `stripTypeScriptTypes`, which TS `run` uses, rejects it, and the script then runs unstripped. v0.6 does the same: the stripper returns the source unchanged and the sandbox reports the syntax error; a lone `}` no longer reaches an internal "TypeScript type stripper panicked" error (review round 109).
+- **Am I affected?** Code mode scripts with unbalanced brackets; code matching the stripper's error text.
+- **What to do:** No action.
+- **Kind:** error text only
+
 ### Code mode script errors keep their own text {#codemode-error-text}
 
 - **What changed:** A script error whose text contained "context canceled" was reported as a timeout or abort, and a function or symbol result failed with `invalid JSON payload`. v0.6 keeps the script's own error and fails such a result with the guest `SyntaxError`, as TS run-code-mode.ts (review round 91).
@@ -552,6 +559,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** no action unless you opt in. If you do, update
   `BuiltinToolFiltering` lists and tool-name checks, and finish or drop open
   sessions before you switch.
+- **Kind:** silent behavior change
+
+### Harness credential files are written atomically; new auth directories are 0700 {#harness-credential-file-writes}
+
+- **What changed:** the host-side credential writers of the claudecode, codex, opencode, grokbuild and fx adapters wrote `<path>.<pid>.tmp` with `os.WriteFile` (following a symlink planted at that name), then chmod and rename, and created a missing auth directory with mode 0755. v0.6 writes through a random, exclusively created temp file (mode 0600 from creation) in the target's directory, fsyncs and renames it, removes it on any error, and creates a missing auth directory with mode 0700 (an existing directory keeps its mode). TS keeps the predictable temp name; Go is stricter on purpose (known difference "Harness credential files", review round 109).
+- **Am I affected?** Tooling that expects `<auth file>.<pid>.tmp`, or a group- or world-readable auth directory that the SDK creates (`~/.claude`, `~/.codex`, `~/.local/share/opencode`, the grok and fx credential directories).
+- **What to do:** No action unless you need another directory mode; create the directory yourself first.
 - **Kind:** silent behavior change
 
 ### ACP host tools are resolved by the adapter {#acp-host-tool-resolver}

@@ -128,6 +128,13 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action unless you match the old decode-error text.
 - **Kind:** silent behavior change
 
+### Open Responses sends an empty tool schema {#openresponses-empty-tool-schema}
+
+- **What changed:** a function tool whose schema is the empty object `{}` was sent without `parameters` (an empty map was dropped). TS sends `parameters: tool.inputSchema`, so v0.6 sends `"parameters":{}`; only a tool without a schema omits it. Applies to Open Responses and QuiverAI Responses (review round 109).
+- **Am I affected?** `openresponses.FunctionTool`, tools with `Parameters: map[string]interface{}{}` on an Open Responses or QuiverAI model; servers that reject `"parameters":{}`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
 ### Open Responses events and responses decode like TS {#openresponses-lenient-decode}
 
 - **What changed:** v0.5 failed an Open Responses stream event (an error part) or the whole DoGenerate call when a field had an unexpected JSON type (for example a numeric `delta` or `status`, a string `sequence_number`). v0.6 decodes leniently like TS (`z.any()` events, an unvalidated generate body): string fields read as JS `String(value)`, `type` matches only as a string, other mismatched fields read as zero, and a non-object `item` / `error` / `response` is empty. An absent or null `delta` appended to accumulated tool arguments adds `"undefined"` / `"null"`, as JS string concatenation does in TS (review round 87b).

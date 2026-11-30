@@ -521,6 +521,7 @@ and to the pages that hold the entries. Entries marked
 - **WorkflowAgent stream opens one telemetry root** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-stream-single-telemetry-root)
 - **WorkflowAgent hook fields left nil keep their value** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-prepare-hook-nil-fields)
 - **Rebuilt workflow tools validate their input like TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-resolved-tool-input-errors)
+- **Workflow input validation ends a $ref loop that consumes nothing** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-ref-loop-no-error)
 - **WorkflowAgent client tool results carry no provider metadata** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-client-tool-result-metadata)
 - **WorkflowAgent stream runs tool input callbacks after the model step** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-stream-tool-input-callbacks)
 - **WorkflowAgent tools see the conversation prompt** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-tool-messages-conversation-prompt)
@@ -847,6 +848,7 @@ and to the pages that hold the entries. Entries marked
 - **A raw verbosity provider option is sent to OpenAI-compatible hosts when textVerbosity is unset** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-compatible-raw-verbosity)
 - **Open Responses errors keep numeric codes and empty codes / reasons like TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openresponses-error-fields)
 - **Open Responses events and responses with unexpected field types decode like TS instead of failing** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openresponses-lenient-decode)
+- **Open Responses sends an empty tool schema** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openresponses-empty-tool-schema)
 - **AI Gateway stream parts and generate bodies with unexpected field types decode like TS instead of failing** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-lenient-decode)
 - **Stream error codes: Moonshot and xAI keep an empty code, Open Responses reports none when absent** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#stream-error-empty-code)
 - **Open Responses custom tools send an empty description** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openresponses-custom-tool-empty-description)
@@ -1116,6 +1118,7 @@ and to the pages that hold the entries. Entries marked
 - **Code mode honors Tool.ValidateInput** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-validate-input)
 - **GetCodeModeInterrupt reads Go generate results** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-interrupt-go-results)
 - **Code mode script errors keep their own text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-error-text)
+- **Code mode type stripping rejects an unbalanced closing bracket** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-strip-unbalanced-close)
 
 #### Harness, ACP and fx
 
@@ -1129,6 +1132,7 @@ and to the pages that hold the entries. Entries marked
 - **Harness continuations accept pointer content parts** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-continuation-pointer-parts)
 - **Harness tool specs send a tool's input schema in its key order (ToolSpec.InputSchema may be an *schema.OrderedSchema)** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-tool-spec-schema-order)
 - **ACP sessions need ResolveHostToolCall and IsMcpToolCall; acp.LegacyResolveHostToolCall keeps the v0.5 matching** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-host-tool-resolver)
+- **Harness credential files are written atomically; new auth directories are 0700** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-credential-file-writes)
 - **A harness without a bootstrap recipe sets up its sandbox on the first sandbox operation, as TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-deferred-sandbox-setup)
 - **Denied host tool results carry the execution-denied model output, as TS** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-denied-tool-result)
 - **Harness tool calls carry nativeToolName in their provider metadata, as TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-native-tool-name-metadata)

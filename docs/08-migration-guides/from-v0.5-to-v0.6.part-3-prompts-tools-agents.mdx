@@ -1835,6 +1835,13 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
   `o.ActiveTools = []string{}`.
 - **Kind:** silent behavior change
 
+#### Workflow input validation ends a $ref loop that consumes nothing {#workflow-ref-loop-no-error}
+
+- **What changed:** `workflow.ValidateSerializableToolInput` (and workflow tool input validation) answered a schema whose `$ref` loops back to itself without consuming input (for example `allOf` with two `$ref`s to the same definition) with the error `$ref: circular reference "#/definitions/<name>" without consuming input`. v0.6 treats a repeated (schema, value) pair as a loop that adds no constraint and validates the rest, so such a schema accepts any value its other keywords accept, for every kind of value: maps, slices, structs, arrays, NaN, funcs (review rounds 108 and 109; earlier v0.6 builds hung for a NaN, a func or a struct holding a map).
+- **Am I affected?** Workflow tool schemas with `$ref` cycles through `allOf` / `anyOf` / `oneOf`; code that matches the "circular reference" error text.
+- **What to do:** No action unless you relied on the error; remove the loop from the schema.
+- **Kind:** silent behavior change
+
 #### Rebuilt workflow tools validate their input like TS {#workflow-resolved-tool-input-errors}
 
 - **What changed:** v0.5: core validated a tool from
