@@ -1,11 +1,19 @@
+== pkg/provider.DecisionStatePart
+json: {"type":"text","text":"sample text","providerOptions":{"k":"v"}}
+goequal: one-way (telemetry shape (TS state part): no decoder, a file part is written as data / mediaType)
+unmarked: Type
+unknown: dropped
+keycase: insensitive
 == pkg/provider.ExtractionAnswer
-json: {"type":"sample type","value":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"guess":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"pNull":1.5,"confidence":1.5,"source":{"type":"sample type","part":7},"items":[{"confidence":1.5,"source":{"type":"sample type","part":7}},{"confidence":1.5,"source":{"type":"sample type","part":7}}]}
-goequal: normalised fields Items,Source
+json: {"type":"text","value":"v","guess":"g","pNull":1.5,"confidence":1.5,"source":{"type":"text","part":7,"start":7,"end":7},"items":[{"confidence":1.5,"source":{"type":"text","part":7,"start":7,"end":7}},{"confidence":1.5,"source":{"type":"text","part":7,"start":7,"end":7}}]}
+goequal: one-way (marshal-only (sig M): the answer is built by models and serialized to telemetry, nothing decodes it)
+unmarked: Type
 unknown: dropped
 keycase: insensitive
 == pkg/provider.ExtractionSource
-json: {"type":"sample type","part":7}
-goequal: normalised fields End,Start
+json: {"type":"text","part":7,"start":7,"end":7}
+goequal: yes
+unmarked: Type
 unknown: dropped
 keycase: insensitive
 == pkg/provider.RealtimeUsage

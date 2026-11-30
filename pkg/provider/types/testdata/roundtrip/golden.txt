@@ -1,7 +1,66 @@
+== pkg/provider/types.CustomContent
+json: {"type":"custom","kind":"sample kind","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: yes
+unmarked: ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.CustomContentBlock
+json: {"type":"custom","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.EmbeddingUsage
+json: {"tokens":1.5,"inputTokens":7,"totalTokens":7}
+goequal: normalised fields Reported
+unmarked: Reported
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.FileContent
+json: {"type":"file","fileData":{"type":"sample type","data":"sample datastring","url":"sample url","reference":{"key-a":"sample a","key-b":"sample b"},"text":"sample text"},"data":"YWJj","mimeType":"sample mimetype","mediaType":"sample mediatype","filename":"sample filename","url":"sample url","reference":"sample reference","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: one-way (OPEN(L2): the filler builds an invalid legacy / tagged mix (Data, URL, Reference, Text, FileData and MediaType / MimeType all set) and the decoder rejects it; needs a Make per representation (cr-th-L2.md, open list))
+unmarked: Data,ProviderMetadata
+unknown: error
+keycase: rejected
+== pkg/provider/types.FileContentBlock
+json: {"type":"file","data":{"type":"sample type","data":"sample datastring","url":"sample url","reference":{"key-a":"sample a","key-b":"sample b"},"text":"sample text"},"mediaType":"sample mediatype","filename":"sample filename","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: one-way (OPEN(L2): the filler builds an invalid legacy / tagged mix (Data, URL, Reference, Text, FileData and MediaType / MimeType all set) and the decoder rejects it; needs a Make per representation (cr-th-L2.md, open list))
+unmarked: Data
+unknown: error
+keycase: rejected
+== pkg/provider/types.FileData
+json: {"type":"data","data":"sample datastring"}
+goequal: one-way (marshal-only (sig M): DataString (json:"-") and Data both feed the data member, which reads back as Data bytes)
+unmarked: Type,Data,Stream
+unknown: error
+keycase: rejected
 == pkg/provider/types.GeneratedFileContent
 json: {"type":"file","mediaType":"sample mediatype","data":{"type":"url","url":"sample url"},"providerMetadata":{"sample":"value"},"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
 goequal: normalised fields Data,FileData
 unmarked: Data,ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ImageContent
+json: {"type":"image","image":"YWJj","mimeType":"sample mimetype","url":"sample url","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unmarked: Image
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ImageContentBlock
+json: {"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"sample mediatype","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: one-way (OPEN(L2): written as a tagged file part (type file, data object) which the default decoder reads into the []byte Data field and rejects; needs a Make plus a decoder-shaped WireIn (cr-th-L2.md, open list))
+unmarked: Data
+unknown: error
+keycase: rejected
+== pkg/provider/types.RawToolResultContentBlock
+json: {"key-a":{"sample":"value"},"key-b":{"sample":"value"},"type":"sample type"}
+goequal: normalised fields Fields
+unmarked: Fields
+unknown: kept
+keycase: exact
+== pkg/provider/types.ReasoningContent
+json: {"type":"reasoning","text":"sample text","signature":"sample signature","redacted_data":"sample redacteddata","encrypted_content":"sample encryptedcontent","providerMetadata":{"sample":"value"},"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unmarked: ProviderMetadata
 unknown: dropped
 keycase: insensitive
 == pkg/provider/types.ReasoningFileContent
@@ -22,15 +81,50 @@ goequal: normalised fields Warnings
 unmarked: Audio
 unknown: dropped
 keycase: insensitive
+== pkg/provider/types.TextContent
+json: {"type":"text","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"citations":[{"source":{"type":"source","sourceType":"sample sourcetype","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}},"startIndex":7,"endIndex":7,"citedText":"sample citedtext"},{"source":{"type":"source","sourceType":"sample sourcetype","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}},"startIndex":7,"endIndex":7,"citedText":"sample citedtext"}]}
+goequal: yes
+unmarked: ProviderMetadata
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.TextContentBlock
+json: {"type":"text","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolApprovalRequestContent
+json: {"type":"tool-approval-request","approvalId":"sample approvalid","toolCall":{"type":"tool-call","toolCallId":"sample id","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"thoughtSignature":"sample thoughtsignature"},"reason":"sample reason","signature":"sample signature","isAutomatic":true,"inputSchemaInput":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised fields InputSchemaInputSet,ReasonSet,ToolCall,ToolCallID
+unmarked: IsAutomatic,ReasonSet,InputSchemaInputSet
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolApprovalResponseContent
+json: {"type":"tool-approval-response","approvalId":"sample approvalid","toolCall":{"type":"tool-call","toolCallId":"sample id","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"thoughtSignature":"sample thoughtsignature"},"approved":true,"reason":"sample reason","providerExecuted":true}
+goequal: skipped (known defect)
+unmarked: Approved,ProviderExecuted,ProviderExecutedSet,ReasonSet
+unknown: dropped
+keycase: exact
 == pkg/provider/types.ToolCallContent
 json: {"type":"tool-call","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"thoughtSignature":"sample thoughtsignature"}
 goequal: one-way (marshal-only: input is emitted as parsed JSON, no UnmarshalJSON (sig M))
 unmarked: ProviderExecuted,ProviderMetadata,Dynamic,Invalid
 unknown: error
 keycase: rejected
+== pkg/provider/types.ToolErrorContent
+json: {"type":"tool-error","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"errorText":"sample errortext","providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true}
+goequal: yes
+unmarked: ProviderExecuted,ProviderMetadata,Dynamic,Err
+unknown: dropped
+keycase: insensitive
 == pkg/provider/types.ToolResultContent
 json: {"type":"tool-result","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"result":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"error":"sample error","isError":true,"output":{"type":"text","value":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"reason":"sample reason","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"preliminary":true}
 goequal: normalised fields Output
 unmarked: IsError,ProviderExecuted,ProviderMetadata,Dynamic,Preliminary
+unknown: dropped
+keycase: insensitive
+== pkg/provider/types.ToolResultOutput
+json: {"type":"sample type","value":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"reason":"sample reason","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: one-way (OPEN(L2): Content is a slice of the ToolResultContentBlock interface, which the filler leaves nil; needs a Make per output type (cr-th-L2.md, open list))
+unmarked: Content,ReasonSet
 unknown: dropped
 keycase: insensitive
