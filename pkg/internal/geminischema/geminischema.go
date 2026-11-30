@@ -118,7 +118,7 @@ func response(fields ...zodlite.Field) zodlite.Node {
 			fl("urlContextMetadata", zNullish(zObj(fl("urlMetadata", zNullish(zArr(zObj(fl("retrievedUrl", zStr), fl("urlRetrievalStatus", zStr)))))))),
 		)))),
 		fl("usageMetadata", zNullish(zUsage)),
-		fl("promptFeedback", zNullish(zObj(fl("blockReason", zNullish(zStr)), fl("safetyRatings", zNullish(zArr(zSafety)))))),
+		fl("promptFeedback", zNullish(zObj(fl("blockReason", zNullish(zStr)), fl("blockReasonMessage", zNullish(zStr)), fl("safetyRatings", zNullish(zArr(zSafety)))))),
 	)...)
 }
 

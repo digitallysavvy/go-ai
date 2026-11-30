@@ -243,16 +243,35 @@ func TestLargeFrames(t *testing.T) {
 // (google-language-model.ts:2083-2089 and 2139-2145), so a non-string value
 // fails validation there.
 func TestPromptFeedbackBlockReasonMessageIsValidated(t *testing.T) {
-	const in = `{"promptFeedback":{"blockReason":"SAFETY","blockReasonMessage":5}}`
-	if ValidationMessage(in) == "" || GenerateValidationMessage(in) == "" {
-		t.Skip("known defect: PKGTESTS-1, see cr-r110-pkgtests.md")
+	// PKGTESTS-1 (low, round 110): TS chunkSchema / responseSchema declare
+	// promptFeedback.blockReasonMessage: z.string().nullish()
+	// (google-language-model.ts 2086, 2142); a non-string is rejected like the
+	// other mistyped promptFeedback members.
+	for _, c := range []struct{ in, sibling string }{
+		{`{"promptFeedback":{"blockReasonMessage":5}}`, `{"promptFeedback":{"blockReason":5}}`},
+		{`{"promptFeedback":{"blockReasonMessage":true}}`, `{"promptFeedback":{"blockReason":true}}`},
+		{`{"promptFeedback":{"blockReasonMessage":{}}}`, `{"promptFeedback":{"blockReason":{}}}`},
+	} {
+		for name, f := range map[string]func(string) string{"chunk": ValidationMessage, "generate": GenerateValidationMessage} {
+			got := f(c.in)
+			if got == "" || !strings.Contains(got, "blockReasonMessage") {
+				t.Fatalf("%s %s: got %q, want a type error naming blockReasonMessage", name, c.in, got)
+			}
+			// same wording as a mistyped sibling member
+			if want := strings.ReplaceAll(f(c.sibling), "blockReason", "blockReasonMessage"); got != want {
+				t.Fatalf("%s %s: %q, want %q", name, c.in, got, want)
+			}
+		}
 	}
+	// ordinary values decode as before
 	for _, ok := range []string{
 		`{"promptFeedback":{"blockReasonMessage":"text"}}`,
 		`{"promptFeedback":{"blockReasonMessage":null}}`,
+		`{"promptFeedback":{"blockReason":"SAFETY"}}`,
+		`{"promptFeedback":{}}`,
 	} {
-		if got := ValidationMessage(ok); got != "" {
-			t.Fatalf("%s rejected: %q", ok, got)
+		if got, got2 := ValidationMessage(ok), GenerateValidationMessage(ok); got != "" || got2 != "" {
+			t.Fatalf("%s rejected: %q / %q", ok, got, got2)
 		}
 	}
 }
