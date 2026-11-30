@@ -371,6 +371,19 @@ type WireServer struct {
 	mu   sync.Mutex
 	used []int
 	Got  []GotRequest
+
+	served   int
+	onServed func(n int)
+}
+
+// OnServed registers f to run after each request has been answered, with the
+// number of requests answered so far (the one just answered included). A
+// replay uses it to abort the caller's context at the point where the TS test
+// aborted its signal.
+func (s *WireServer) OnServed(f func(n int)) {
+	s.mu.Lock()
+	s.onServed = f
+	s.mu.Unlock()
 }
 
 // NewWireServer starts a server replaying w.HTTP.
@@ -398,6 +411,15 @@ func (s *WireServer) rewrite(str string) string {
 }
 
 func (s *WireServer) handle(w http.ResponseWriter, r *http.Request) {
+	defer func() {
+		s.mu.Lock()
+		s.served++
+		n, f := s.served, s.onServed
+		s.mu.Unlock()
+		if f != nil {
+			f(n)
+		}
+	}()
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	idx := -1

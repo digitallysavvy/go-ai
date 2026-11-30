@@ -243,7 +243,16 @@ gh run watch                       # pick the run, or: gh run list --branch ci/<
 
 A newer push to the same `ci/` branch cancels the older run. Delete the scratch branch when the run is done: `git push origin --delete ci/<name>`. `ci/**` runs never deploy the docs site.
 
-Pull requests also run a check that non-test Go code under `pkg/` does not change in a package without a `_test.go` change in the same package (see `AGENTS.md`, "Tests move with code"). To override it, add a `Tests-Not-Needed: <reason>` line to a commit message, or the `tests-not-needed` label (then re-run the job). One such line in any commit of the pull request exempts every package of it, so name the package in the reason.
+Pull requests also run a check that non-test Go code under `pkg/` does not change in a package without a `_test.go` change in the same package (see `AGENTS.md`, "Tests move with code"). To override it for one package, add a `Tests-Not-Needed(pkg/path): <reason>` line to a commit message of the pull request (several packages: `Tests-Not-Needed(pkg/a, pkg/b): <reason>`); a bare `Tests-Not-Needed:` without a package is an error. The `tests-not-needed` label exempts the whole pull request, is listed as a warning in the job summary, and needs a re-run of the job after labelling. The check's logic and its unit tests are in `.github/scripts/tmwc`.
+
+Other pull request checks, all in `.github/workflows/ci.yml` with their logic and unit tests in `.github/scripts/cichecks` (`go test ./.github/scripts/...`, job "CI scripts"):
+
+- **Append-only tables** (in the gate): a row removed from `pkg/internal/registrylint/*.tsv` or `pkg/providers/options_exceptions.tsv` (rows are keyed by the first column, so filling in a later column is fine), or a deleted or changed line in a `testdata/fuzz` or golden directory, fails the job. A ruled change is allowed with `Spec-Change(<file>): <reason>` in a commit message (a directory ending in `/` covers a corpus; a bare `Spec-Change:` is an error).
+- **Fuzz** (in the gate): every `Fuzz*` function found by `go test -list` runs for 10 s, in shards of at most 6 minutes. With none, the jobs are skipped. A failing input is written to `testdata/fuzz/<Fuzz>/` and uploaded as an artifact; commit it with the fix.
+- **Changed-line coverage** (report only): the Coverage job lists, per package, how many of the lines the pull request adds under `pkg/` the tests ran. It never fails.
+- **Regression tests fail without the fix** (report only): a commit with `Regression-Test: <package path>.<TestName>` has its non-test files put back to the parent's version and the test run; it must fail, and pass again with the fix. A build error needs `Regression-Test-Compile: <why>`. The table is in the job summary.
+
+The `Nightly` workflow (also "Run workflow" on any branch) fuzzes each target for 60 s, compares the medians of four benchmarks on the head against the base (`-count=10`, fails above 2x), and runs the whole test gate with `-count=2`. A failing job fails the run; it opens no issue.
 
 ### Testing Guidelines
 

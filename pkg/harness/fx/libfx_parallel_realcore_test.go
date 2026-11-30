@@ -3,6 +3,11 @@ package fx
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -311,10 +316,68 @@ func TestLibfxRealCoreLegacyStateFirstCallOnly(t *testing.T) {
 	}
 }
 
+// modelBody serves the model fixture the way a network body does. With a nil
+// hold the last Read returns the end of the stream together with the last
+// data; otherwise the stream stays open after its data until the request's
+// context ends (the connection drops when the turn is suspended).
+type modelBody struct {
+	data []byte
+	hold context.Context
+}
+
+func (b *modelBody) Read(p []byte) (int, error) {
+	if len(b.data) == 0 {
+		if b.hold != nil {
+			<-b.hold.Done()
+			return 0, b.hold.Err()
+		}
+		return 0, io.EOF
+	}
+	n := copy(p, b.data)
+	b.data = b.data[n:]
+	if len(b.data) == 0 && b.hold == nil {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func (b *modelBody) Close() error { return nil }
+
+func readGatewayFixture(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "gateway-1.sse.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 // TestLibfxRealCoreParsedOutputColdReplay mirrors TS "maps parsed gateway
 // output and usage without repeating text on cold replay".
+//
+// The turn is suspended at its first text delta. The continuation replays
+// the recorded model response without a new request only when the record is
+// complete, and the host marks a record complete only after it has read the
+// end of the stream (transport.pump: a Read that finds the turn suspended
+// returns before the next Read can see the end). The fixture is therefore
+// served with its end in the same Read as its last data: the host then
+// completes the record before it hands the first frame to the core, and the
+// suspend at the first text delta cannot come first. Served the plain way
+// (data, then end in a second Read) the test was a race between the pump's
+// second Read and the core's parse, emit and the test's suspend; on a loaded
+// runner the suspend won once, the continuation asked the model again, this
+// gateway refused, and the core reported HostStreamFailed (CI run
+// 46335361378, attempt 1). TestLibfxRealCoreParsedOutputColdReplayTruncatedRecord
+// pins the other outcome on purpose.
 func TestLibfxRealCoreParsedOutputColdReplay(t *testing.T) {
-	gw := &gatewayServer{t: t, fixtures: []string{"gateway-1.sse.txt"}}
+	data := readGatewayFixture(t)
+	gw := &gatewayServer{t: t}
+	gw.respond = func(req *http.Request, body string, index int) (*http.Response, error) {
+		if index > 0 {
+			return nil, fmt.Errorf("model request %d: the cold continuation asked the model again instead of replaying the record", index+1)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: &modelBody{data: data}, Request: req}, nil
+	}
 	h := newRealHarness(t, gw, Settings{})
 	sb := newFakeSandbox()
 	ctx := context.Background()
@@ -355,7 +418,7 @@ func TestLibfxRealCoreParsedOutputColdReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := waitDone(t, continued); err != nil {
-		t.Fatalf("continued: %v", err)
+		t.Fatalf("continued: %v (model requests %d, before the suspend %d; error parts %+v)", err, gw.postCount(), requests, after.ofType(harness.PartTypeError))
 	}
 	if n := gw.postCount(); n != requests {
 		t.Errorf("cold replay fetched: %d -> %d posts", requests, n)
@@ -383,5 +446,73 @@ func TestLibfxRealCoreParsedOutputColdReplay(t *testing.T) {
 	}
 	if f.TotalUsage.InputTokens.Total == nil || *f.TotalUsage.InputTokens.Total <= 0 {
 		t.Errorf("total usage = %+v", f.TotalUsage)
+	}
+}
+
+// TestLibfxRealCoreParsedOutputColdReplayTruncatedRecord suspends at the first
+// text delta while the model response has not yet reached its end (the stream
+// stays open until the suspend cancels the request, so this does not depend
+// on timing). The record is then incomplete and is never replayed: as in TS,
+// the continuation asks the model again and the turn finishes on the new
+// response. This is the outcome TestLibfxRealCoreParsedOutputColdReplay avoids.
+func TestLibfxRealCoreParsedOutputColdReplayTruncatedRecord(t *testing.T) {
+	data := readGatewayFixture(t)
+	gw := &gatewayServer{t: t}
+	gw.respond = func(req *http.Request, body string, index int) (*http.Response, error) {
+		b := &modelBody{data: data}
+		if index == 0 {
+			b.hold = req.Context()
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: b, Request: req}, nil
+	}
+	h := newRealHarness(t, gw, Settings{})
+	sb := newFakeSandbox()
+	ctx := context.Background()
+	start := startOpts(sb, "truncated-gateway")
+	start.BuiltinToolFiltering = &harness.BuiltinToolFiltering{Mode: harness.BuiltinToolFilteringAllow}
+	opts := harness.TurnSettings{Model: "anthropic/claude-haiku-4-5"}
+	session, err := h.DoStart(ctx, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.DoDestroy(ctx) //nolint:errcheck
+	suspended := make(chan (<-chan *harness.ContinueTurnState), 1)
+	var once sync.Once
+	before := &partLog{}
+	before.on = func(p harness.StreamPart) {
+		if p.PartType() == harness.PartTypeTextDelta {
+			once.Do(func() { suspended <- suspendFromEmit(t, session) })
+		}
+	}
+	control, err := session.DoPromptTurn(ctx, harness.PromptTurnOptions{TurnSettings: opts, Prompt: harness.TextPrompt("Reply."), Emit: before.emit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	continueFrom := <-<-suspended
+	_ = waitDone(t, control)
+	if continueFrom == nil {
+		t.Fatal("no continuation")
+	}
+	if n := gw.postCount(); n != 1 {
+		t.Fatalf("posts before the continuation = %d, want 1", n)
+	}
+	resumed, err := h.DoStart(ctx, harness.StartOptions{SandboxSession: sb, SessionID: start.SessionID, SessionWorkDir: start.SessionWorkDir, BuiltinToolFiltering: start.BuiltinToolFiltering, ContinueFrom: continueFrom})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resumed.DoDestroy(ctx) //nolint:errcheck
+	after := &partLog{}
+	continued, err := resumed.DoContinueTurn(ctx, harness.ContinueTurnOptions{TurnSettings: opts, Emit: after.emit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := waitDone(t, continued); err != nil {
+		t.Fatalf("continued: %v (error parts %+v)", err, after.ofType(harness.PartTypeError))
+	}
+	if n := gw.postCount(); n != 2 {
+		t.Errorf("posts = %d, want 2: a truncated record is not replayed, the model is asked again", n)
+	}
+	if n := len(after.ofType(harness.PartTypeFinish)); n != 1 {
+		t.Errorf("finish parts = %d, want 1", n)
 	}
 }

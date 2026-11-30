@@ -32,6 +32,9 @@ env:
   WIRE_GROUPS: '4'
   # Passed to every go test run; under the jobs' timeout-minutes.
   TEST_TIMEOUT: '40m'
+  # Fuzz job: seconds per target, and the longest a shard may run (minutes).
+  FUZZ_SECONDS: '10'
+  FUZZ_BUDGET_MIN: '6'
 
 jobs:
   # Proves the splits: every package from `go list ./...` is in exactly one
@@ -219,6 +222,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          # Full history: the changed-line coverage step diffs against the base commit.
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -257,6 +263,19 @@ jobs:
             echo
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Report only (M2): coverage of the lines this pull request adds to
+      # non-test Go files under pkg/, per package, in the job summary. It never
+      # fails (the step is continue-on-error and the program exits 0); the data
+      # is for choosing a threshold later. Only a package's own tests count
+      # (no -coverpkg), so code exercised mostly by other packages' tests
+      # reads low. Logic and tests: .github/scripts/cichecks (changedcov).
+      - name: Changed-line coverage (report only)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" HEAD sdk.cov
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
@@ -377,8 +396,9 @@ jobs:
 
   # Pull requests only: non-test Go code under pkg/ may not change in a package
   # without a _test.go change in the same package. Override with a
-  # "Tests-Not-Needed: <reason>" line in a commit message, or the PR label
-  # tests-not-needed (add the label, then re-run this job). See AGENTS.md.
+  # "Tests-Not-Needed(pkg/path): <reason>" line in a commit message (per
+  # package), or the PR label tests-not-needed (PR-wide, shown as a warning;
+  # add the label, then re-run this job). See AGENTS.md.
   tests-move-with-code:
     name: Tests move with code
     if: github.event_name == 'pull_request'
@@ -402,13 +422,166 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          if ! go run .github/scripts/tests-move-with-code.go "$BASE_SHA" "$HEAD_SHA" > offenders.txt; then
-            echo "These packages changed non-test Go code without a _test.go change in the same package:" >&2
-            cat offenders.txt >&2
-            echo "Add a test that fails without the change, or override: a 'Tests-Not-Needed: <reason>' line in a commit message, or the 'tests-not-needed' PR label (then re-run this job)." >&2
+          # Stdout lists the offending packages; the report (offenders, bare
+          # trailers, exemptions, label warning) goes to stderr and to the job summary.
+          if ! go run ./.github/scripts/tmwc "$BASE_SHA" "$HEAD_SHA" > offenders.txt; then
+            echo "Fix: add a test in the package that fails without the change, or name the package in a commit message: 'Tests-Not-Needed(pkg/path): <reason>' (a bare 'Tests-Not-Needed:' is an error). The 'tests-not-needed' PR label exempts the whole PR and shows as a warning (re-run the job after labelling)." >&2
             exit 1
           fi
           cat offenders.txt
+
+  # Unit tests of the CI scripts themselves (.github/scripts/*, Go packages in
+  # directories the ./... pattern does not match).
+  ci-scripts:
+    name: CI scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet and test the scripts
+        run: |
+          go vet ./.github/scripts/...
+          go test -race ./.github/scripts/...
+
+  # Pull requests only (M9): the spec tables (pkg/internal/registrylint/*.tsv,
+  # pkg/providers/options_exceptions.tsv) and the seeds (testdata/fuzz, golden
+  # files) only grow. A deleted file or row, or a row whose first column
+  # disappears, fails unless a commit of the pull request says
+  # "Spec-Change(<file>): <reason>". Logic and tests: .github/scripts/cichecks.
+  append-only-tables:
+    name: Append-only tables
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Reject removed rows and files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./.github/scripts/cichecks appendonly "$BASE_SHA" "$HEAD_SHA"
+
+  # Fuzz targets (M5), pull requests and ci/** scratch branches: every Fuzz
+  # function found by `go test -list` runs for FUZZ_SECONDS, one target per go
+  # test invocation (a Go requirement), in shards of at most FUZZ_BUDGET_MIN
+  # minutes. With no Fuzz function the plan is empty and fuzz is skipped, which
+  # the gate counts as passed; new targets are picked up with no change here.
+  # A failing input is written to testdata/fuzz of its package and uploaded as
+  # an artifact: commit it with the fix (append-only, see above). Logic and
+  # tests: .github/scripts/cichecks (fuzzplan).
+  fuzz-plan:
+    name: Fuzz targets
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/ci/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: List the fuzz targets
+        id: plan
+        run: go run ./.github/scripts/cichecks fuzzplan matrix "$FUZZ_SECONDS" "$FUZZ_BUDGET_MIN"
+
+  fuzz:
+    name: Fuzz (shard ${{ matrix.shard }})
+    needs: fuzz-plan
+    if: needs.fuzz-plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.fuzz-plan.outputs.shards) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Fuzz this shard's targets
+        run: go run ./.github/scripts/cichecks fuzzplan run "${{ matrix.shard }}" "${{ strategy.job-total }}" "$FUZZ_SECONDS"
+
+      - name: Collect failing inputs
+        if: failure()
+        run: |
+          mkdir -p fuzz-failures
+          git ls-files --others --exclude-standard -- '*/testdata/fuzz/*' | while read -r f; do
+            mkdir -p "fuzz-failures/$(dirname "$f")"
+            cp "$f" "fuzz-failures/$f"
+          done
+
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures-shard-${{ matrix.shard }}
+          path: fuzz-failures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Pull requests only, REPORT ONLY (M7): for each commit with a
+  # "Regression-Test: <package path>.<TestName>" trailer, put the commit's
+  # non-test files back to the parent's version and run that test, which must
+  # fail (an assertion, a panic or a timeout; a build error needs
+  # "Regression-Test-Compile: <why>"); with the fix it must pass. The table is in
+  # the job summary. Not in `gate` yet: continue-on-error keeps a finding from
+  # failing the run. Move it into the gate once a few rounds of trailers
+  # have shown it has no false positives. Logic and tests:
+  # .github/scripts/cichecks (revertrun).
+  revert-and-run:
+    name: Regression tests fail without the fix (report only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Revert each fix and run its regression test
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./.github/scripts/cichecks revertrun "$BASE_SHA" "$HEAD_SHA"
 
   # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
   # code, or a floor) is not added yet; a separate analysis is evaluating it.
@@ -422,7 +595,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code]
+    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
