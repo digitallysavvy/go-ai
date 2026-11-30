@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"strings"
@@ -1022,7 +1023,7 @@ func convertStructuredToolResultOutput(output types.ToolResultOutput, warnings *
 		if value, ok := output.Value.(string); ok {
 			return value, nil
 		}
-		return fmt.Sprintf("%v", output.Value), nil
+		return cycleguard.Sprint(output.Value), nil
 	case types.ToolResultOutputExecutionDenied:
 		return output.ReasonOr("Tool call execution denied."), nil
 	case types.ToolResultOutputJSON:
