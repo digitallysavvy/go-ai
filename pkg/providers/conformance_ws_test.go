@@ -1155,8 +1155,8 @@ type confWSSkipLine struct {
 }
 
 // confWSLoadSkips reads conformance_ws_skip.tsv: glob<TAB>reason, the glob over
-// provider/kind/method/axis/variant (* matches one segment's text, a line with
-// fewer segments matches every cell below it).
+// provider/kind/method/axis/variant (a segment may list alternatives with |, * matches
+// one segment's text, a trailing * matches every cell below it).
 func confWSLoadSkips(tb testing.TB) []*confWSSkipLine {
 	b, err := os.ReadFile("conformance_ws_skip.tsv")
 	if err != nil {
@@ -1185,7 +1185,13 @@ func confWSGlobMatch(glob, id string) bool {
 		if g == "*" && i == len(gs)-1 {
 			return true
 		}
-		if ok, _ := path.Match(g, is[i]); !ok {
+		ok := false
+		for _, alt := range strings.Split(g, "|") {
+			if m, _ := path.Match(alt, is[i]); m {
+				ok = true
+			}
+		}
+		if !ok {
 			return false
 		}
 	}
