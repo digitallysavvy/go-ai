@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,6 +50,15 @@ func (s *Server) Close() {
 	}
 	s.mu.Unlock()
 	s.ts.Close()
+}
+
+// Send writes msg as a text frame to every accepted connection.
+func (s *Server) Send(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.conns {
+		_, _ = c.Write(TextFrame(msg))
+	}
 }
 
 // TextFrame is an unmasked server-to-client text frame.
@@ -117,10 +127,17 @@ func Silent(t *testing.T, greeting ...string) *Server { return serve(t, true, gr
 type Watcher struct {
 	big  chan struct{}
 	once sync.Once
+	// entered is the start time (UnixNano) of the Write in progress, 0 when
+	// none; seq numbers the writes so one long write is told from many short.
+	entered atomic.Int64
+	seq     atomic.Int64
 }
 
 // BigWrite is the size from which a Write cannot complete against a deaf peer.
 const BigWrite = 16 << 20
+
+// StuckFor is how long one Write call must stay unreturned to count as blocked.
+const StuckFor = 400 * time.Millisecond
 
 type watchedConn struct {
 	net.Conn
@@ -131,6 +148,9 @@ func (c *watchedConn) Write(b []byte) (int, error) {
 	if len(b) >= BigWrite {
 		c.w.once.Do(func() { close(c.w.big) })
 	}
+	c.w.seq.Add(1)
+	c.w.entered.Store(time.Now().UnixNano())
+	defer c.w.entered.Store(0)
 	return c.Conn.Write(b)
 }
 
@@ -147,10 +167,31 @@ func Watch(t *testing.T) *Watcher {
 // buffers has been entered, that is, is blocked on the deaf peer.
 func (w *Watcher) WaitBlocked(t *testing.T) {
 	t.Helper()
-	select {
-	case <-w.big:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the audio write was never entered")
+	// Providers that cut the audio into small messages never enter a write
+	// that cannot fit: for them a single Write call that has not returned
+	// for StuckFor is the blocked write (the peer reads nothing, so the
+	// call can only be waiting on a full socket buffer).
+	deadline := time.After(30 * time.Second)
+	var seq, since int64
+	for {
+		select {
+		case <-w.big:
+			return
+		case <-deadline:
+			t.Fatal("the audio write was never entered")
+		case <-time.After(10 * time.Millisecond):
+		}
+		start := w.entered.Load()
+		if start == 0 {
+			continue
+		}
+		if cur := w.seq.Load(); cur != seq || since != start {
+			seq, since = cur, start
+			continue
+		}
+		if time.Since(time.Unix(0, start)) >= StuckFor {
+			return
+		}
 	}
 }
 
@@ -190,7 +231,7 @@ type Stream struct {
 // Open starts a stream against base with audio; cancel aborts it.
 type Open func(ctx context.Context, base string, audio provider.AudioStream) (Stream, error)
 
-func within(t *testing.T, what string, f func()) {
+func Within(t *testing.T, what string, f func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() { defer close(done); f() }()
@@ -201,9 +242,9 @@ func within(t *testing.T, what string, f func()) {
 	}
 }
 
-// consume reads parts like a real consumer does (a stream may hold back its
+// Consume reads parts like a real consumer does (a stream may hold back its
 // setup until its first part is taken) and reports when Next fails.
-func consume(s Stream) <-chan struct{} {
+func Consume(s Stream) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -213,7 +254,8 @@ func consume(s Stream) <-chan struct{} {
 	return done
 }
 
-func ended(t *testing.T, what string, done <-chan struct{}) {
+// Ended fails the test unless done is closed within Bound.
+func Ended(t *testing.T, what string, done <-chan struct{}) {
 	t.Helper()
 	select {
 	case <-done:
@@ -252,16 +294,16 @@ func Blocked(t *testing.T, open Open, greeting ...string) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			done := consume(s)
+			done := Consume(s)
 			w.WaitBlocked(t)
 			switch mode {
 			case "close":
-				within(t, "Close behind a blocked write", func() { _ = s.Close() })
-				ended(t, "Next after Close", done)
+				Within(t, "Close behind a blocked write", func() { _ = s.Close() })
+				Ended(t, "Next after Close", done)
 			case "cancel":
 				cancel()
-				ended(t, "Next after the abort", done)
-				within(t, "Close after the abort", func() { _ = s.Close() })
+				Ended(t, "Next after the abort", done)
+				Within(t, "Close after the abort", func() { _ = s.Close() })
 			}
 			srv.Close()
 			Settled(t, base)
@@ -282,7 +324,7 @@ func SilentPeer(t *testing.T, open Open, greeting ...string) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			done := consume(s)
+			done := Consume(s)
 			select {
 			case <-srv.Accepted:
 			case <-time.After(30 * time.Second):
@@ -290,12 +332,12 @@ func SilentPeer(t *testing.T, open Open, greeting ...string) {
 			}
 			switch mode {
 			case "close":
-				within(t, "Close", func() { _ = s.Close() })
-				ended(t, "Next after Close", done)
+				Within(t, "Close", func() { _ = s.Close() })
+				Ended(t, "Next after Close", done)
 			case "cancel":
 				cancel()
-				ended(t, "Next after the abort", done)
-				within(t, "Close after the abort", func() { _ = s.Close() })
+				Ended(t, "Next after the abort", done)
+				Within(t, "Close after the abort", func() { _ = s.Close() })
 			}
 			srv.Close()
 			Settled(t, base)
