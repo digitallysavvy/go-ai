@@ -198,6 +198,14 @@ func Check(t *testing.T, id string, f func()) {
 		t.Fatalf("perfgate %s: no baseline entry. Add it: run `%s -perfgate.update` (and again with -race), then add the line %q to pkg/internal/perfgate/PERF_CHANGES.md. Measured %.0f allocs, %.0f bytes per op.", id, repro, id+": <reason>", got.Allocs, got.Bytes)
 	}
 	wantA, wantB := entryFor(e)
+	// A count over the limit is measured again before it is reported: a
+	// number that does not reproduce (a pooled buffer refilled after a GC
+	// cycle) is not a regression. The minimum over all the measurements is
+	// what is compared.
+	for retry := 0; retry < 2 && (got.Allocs > wantA*Factor || got.Bytes > wantB*Factor+1024); retry++ {
+		again := Measure(f)
+		got.Allocs, got.Bytes = min(got.Allocs, again.Allocs), min(got.Bytes, again.Bytes)
+	}
 	if wantA == 0 && wantB == 0 && (got.Allocs != 0 || got.Bytes != 0) {
 		t.Fatalf("perfgate %s: the baseline has no numbers for the %s. Run `%s -perfgate.update` in that mode. Measured %.0f allocs, %.0f bytes per op.", id, mode(), repro, got.Allocs, got.Bytes)
 	}

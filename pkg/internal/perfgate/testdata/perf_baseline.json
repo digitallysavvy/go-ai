@@ -101,6 +101,18 @@
     "raceAllocs": 6,
     "raceBytes": 1008
   },
+  "provider/SerializableConfig200": {
+    "allocs": 71219,
+    "bytes": 1394848,
+    "raceAllocs": 73178,
+    "raceBytes": 10514488
+  },
+  "provider/SerializableConfigSmall": {
+    "allocs": 375,
+    "bytes": 7960,
+    "raceAllocs": 376,
+    "raceBytes": 9992
+  },
   "schema/ApplyDefaultsItems2k": {
     "allocs": 18039,
     "bytes": 1301192,
