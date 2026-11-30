@@ -31,7 +31,7 @@ func TestR111port2StreamingBoundsExhaustive(t *testing.T) {
 		"languageCodes":       {{[]interface{}{}, true}, {[]interface{}{"en"}, true}, {[]interface{}{""}, true}, {[]interface{}{nil}, false}, {nil, true}},
 		"languageDetection":   {{true, true}, {nil, true}, {"true", false}},
 		"maxSpeakers":         {{1, true}, {10, true}, {0, false}, {11, false}, {1.5, false}, {nil, true}},
-		"maxTurnSilence": {{0, true}, {1, true}, {-1, false}, {0.5, false}, {1<<53 - 1, true}, {1 << 53, false}, // zod .int() accepts safe integers only
+		"maxTurnSilence": {{0, true}, {1, true}, {-1, false}, {0.5, false}, {float64(1<<53 - 1), true}, {float64(1 << 53), false}, // zod .int() accepts safe integers only
 			{nan, false}, {-inf, false}, {nil, true}},
 		"minTurnSilence":        {{0, true}, {-1, false}, {0.5, false}, {nil, true}},
 		"mode":                  {{"balanced", true}, {"manual", true}, {"max_accuracy", true}, {"min_latency", true}, {"Balanced", false}, {nil, true}},

@@ -20,7 +20,7 @@ func TestR111port2DeepgramOptionBoundsExhaustive(t *testing.T) {
 	nan, inf := math.NaN(), math.Inf(1)
 	streaming := map[string][]c{
 		"interimResults":    {{true, true}, {false, true}, {nil, false}, {"true", false}, {1, false}},
-		"endpointing":       {{0, true}, {10, true}, {false, true}, {-1, false}, {0.5, false}, {true, false}, {"10", false}, {nil, false}, {nan, false}, {1<<53 - 1, true}, {1 << 53, false}},
+		"endpointing":       {{0, true}, {10, true}, {false, true}, {-1, false}, {0.5, false}, {true, false}, {"10", false}, {nil, false}, {nan, false}, {float64(1<<53 - 1), true}, {float64(1 << 53), false}},
 		"channels":          {{1, true}, {2, true}, {0, false}, {-1, false}, {1.5, false}, {2.0, true}, {nil, false}},
 		"multichannel":      {{true, true}, {nil, false}, {"x", false}},
 		"vadEvents":         {{true, true}, {nil, false}, {0, false}},
