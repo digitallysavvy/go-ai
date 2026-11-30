@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // TestStripTypeScriptAnnotations_BracketTable drives adversarial and
@@ -102,21 +103,22 @@ func TestStripTypeScriptAnnotations_BracketTable(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "panicked") {
 				t.Fatalf("stripper panicked on %q: %v", tc.src, err)
 			}
-			if !tc.wantErr && !strings.ContainsAny(tc.src, "\xff\xc3") && out != tc.src {
+			if !tc.wantErr && utf8.ValidString(tc.src) && out != tc.src {
 				t.Fatalf("plain input %q changed to %q", tc.src, out)
 			}
 			// The unchecked core must not panic either (the fuzz target calls it).
-			if _, _, p := callUnchecked(tc.src); p != nil {
+			if p := uncheckedPanic(tc.src); p != nil {
 				t.Fatalf("unchecked core panicked on %q: %v", tc.src, p)
 			}
 		})
 	}
 }
 
-func callUnchecked(src string) (out string, err error, p interface{}) {
+// uncheckedPanic returns what the unchecked core panics with, or nil.
+func uncheckedPanic(src string) (p interface{}) {
 	defer func() { p = recover() }()
-	out, err = stripTypeScriptAnnotationsUnchecked(src)
-	return
+	_, _ = stripTypeScriptAnnotationsUnchecked(src)
+	return nil
 }
 
 // TestStripTypeScriptAnnotations_LoneCloseBraceErrors pins the exact crash of
