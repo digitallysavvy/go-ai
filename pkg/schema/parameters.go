@@ -37,7 +37,7 @@ func ParametersMap(p interface{}) (map[string]interface{}, bool) {
 		}
 		return ParametersMap(*v)
 	case Schema:
-		if isNilValue(v) {
+		if IsNoneValue(v) {
 			return nil, false
 		}
 		if val := v.Validator(); !isNilValue(val) {
@@ -66,12 +66,49 @@ func isNilValue(v interface{}) bool {
 // IsNone reports whether s is no schema: a nil interface, a typed nil
 // pointer, or a wrapper that holds no validator (a zero *SimpleJSONSchema).
 // Validator() of such a value is nil or the nil value itself, so calling a
-// method on what it returns must be guarded by this check.
+// method on what it returns must be guarded by this check. It is IsNoneValue
+// for a Schema.
 func IsNone(s Schema) bool {
-	if isNilValue(s) {
+	return IsNoneValue(s)
+}
+
+// IsNoneValue is the one definition of "no schema" for a schema value as
+// callers pass it (a Schema, a Validator, a JSON Schema map: for example a
+// ResponseFormat.Schema or a tool's Parameters). It is true for
+//
+//   - a nil interface, or a typed nil pointer, map, slice, func, chan or
+//     interface (a nil *SimpleJSONSchema, a nil map[string]interface{});
+//   - a Schema whose Validator() is nil (a zero *SimpleJSONSchema or
+//     *SimpleStructSchema);
+//   - a *JSONSchemaValidator that holds no schema map (a zero value, or
+//     NewJSONSchema(nil)), alone or inside a *SimpleJSONSchema;
+//   - a *StructValidator that describes no struct type (a zero value), alone
+//     or inside a *SimpleStructSchema.
+//
+// A zero *OrderedSchema is not "no schema": it is the empty schema {} (see
+// OrderedSchema.Validate and MarshalJSON). An empty, non-nil map is the
+// empty schema {} as well. Validators of other types are judged only by
+// the nil checks above.
+func IsNoneValue(v interface{}) bool {
+	if isNilValue(v) {
 		return true
 	}
-	return isNilValue(s.Validator())
+	if _, self := v.(*OrderedSchema); !self {
+		if s, ok := v.(Schema); ok {
+			val := s.Validator()
+			if isNilValue(val) {
+				return true
+			}
+			v = val
+		}
+	}
+	switch x := v.(type) {
+	case *JSONSchemaValidator:
+		return x.schema == nil
+	case *StructValidator:
+		return x.targetType == nil
+	}
+	return false
 }
 
 // OrderedParameters converts a jsonorder.Hinted Parameters value, or a

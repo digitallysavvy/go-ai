@@ -26,6 +26,14 @@ func r109provTypedNilForms() map[string]interface{} {
 		"nilSimpleStruct": (*schema.SimpleStructSchema)(nil),
 		"nilOrdered":      (*schema.OrderedSchema)(nil),
 		"nilMap":          map[string]interface{}(nil),
+		// Zero wrappers (round-109 integrator: one predicate, schema.IsNoneValue):
+		// a wrapper that holds no validator, no schema map or no struct type is
+		// no schema too.
+		"zeroSimple":       &schema.SimpleJSONSchema{},
+		"zeroSimpleStruct": &schema.SimpleStructSchema{},
+		"zeroValidator":    &schema.JSONSchemaValidator{},
+		"simpleNilMap":     schema.NewSimpleJSONSchema(nil),
+		"zeroStruct":       &schema.StructValidator{},
 	}
 }
 
@@ -99,6 +107,15 @@ func TestR109provTypedNilSchemaBodyEqualsNoSchema(t *testing.T) {
 						if strings.Join(got, "\n") != strings.Join(want, "\n") {
 							t.Errorf("%s %s %s: body differs from no schema\n got: %.400s\nwant: %.400s", method, sh.name, n, strings.Join(got, "|"), strings.Join(want, "|"))
 						}
+					}
+					// A zero *schema.OrderedSchema is the empty schema {} (its
+					// documented meaning, pinned by TestR109coreIsNone): it must
+					// build the same request as an empty schema map, never
+					// "schema": null.
+					wantEmpty, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(map[string]interface{}{}) })
+					gotOrdered, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(&schema.OrderedSchema{}) })
+					if strings.Join(gotOrdered, "\n") != strings.Join(wantEmpty, "\n") {
+						t.Errorf("%s %s zeroOrdered: body differs from an empty schema map\n got: %.400s\nwant: %.400s", method, sh.name, strings.Join(gotOrdered, "|"), strings.Join(wantEmpty, "|"))
 					}
 				}
 			}

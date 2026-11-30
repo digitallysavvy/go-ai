@@ -5,7 +5,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
-	"reflect"
 )
 
 // ChatResponseFormatOptions configures ChatResponseFormat.
@@ -87,29 +86,46 @@ func ChatResponseFormat(rf *provider.ResponseFormat, opts ChatResponseFormatOpti
 
 // ResponseFormatJSONSchema resolves a ResponseFormat.Schema value (a JSON
 // Schema map or a schema.Schema implementation) to a JSON-serializable JSON
-// Schema. It returns nil when no schema is set.
+// Schema. It returns nil when no schema is set: every value
+// schema.IsNoneValue reports as no schema (a typed nil wrapper or map, a zero
+// wrapper) is nil here, so callers that test the result against nil build the
+// no-schema request.
 func ResponseFormatJSONSchema(value interface{}) interface{} {
 	type jsonSchemaProvider interface {
 		JSONSchema() map[string]interface{}
 	}
-	switch s := value.(type) {
-	case nil:
+	if schema.IsNoneValue(value) {
 		return nil
+	}
+	switch s := value.(type) {
 	case map[string]interface{}:
 		return s
-	case jsonSchemaProvider:
-		if rv := reflect.ValueOf(s); rv.Kind() == reflect.Pointer && rv.IsNil() {
-			// A typed nil pointer is no schema; its methods must not be called.
-			return nil
+	case *schema.OrderedSchema:
+		// A zero OrderedSchema is the empty schema {} (its MarshalJSON and
+		// Validate); its JSONSchema map is nil.
+		if m := s.JSONSchema(); m != nil {
+			return m
 		}
-		return s.JSONSchema()
+		return map[string]interface{}{}
+	case jsonSchemaProvider:
+		return jsonSchemaOrNil(s.JSONSchema())
 	case schema.Schema:
 		// schema.Schema implementations expose the JSON Schema via their validator.
 		if p, ok := s.Validator().(jsonSchemaProvider); ok {
-			return p.JSONSchema()
+			return jsonSchemaOrNil(p.JSONSchema())
 		}
 	}
 	return value
+}
+
+// jsonSchemaOrNil returns an untyped nil for a nil map, so that a validator
+// holding no schema map never comes back as a non-nil interface (which would
+// be sent as "schema": null).
+func jsonSchemaOrNil(m map[string]interface{}) interface{} {
+	if m == nil {
+		return nil
+	}
+	return m
 }
 
 // ResponseFormatJSONSchemaOrdered is ResponseFormatJSONSchema for call sites
@@ -134,10 +150,11 @@ func BoolOption(options map[string]interface{}, key string, def bool) bool {
 	return def
 }
 
-// WithoutTypedNilSchemas returns opts with every typed nil schema value taken
-// out: a typed nil pointer or map on ResponseFormat.Schema (for example
-// (*schema.JSONSchemaValidator)(nil)) or on a tool's Parameters is no schema,
-// like an absent one, so the request is built exactly as it is for a nil
+// WithoutTypedNilSchemas returns opts with every schema value that is no
+// schema taken out: a value schema.IsNoneValue reports (a typed nil pointer or
+// map such as (*schema.JSONSchemaValidator)(nil), or a zero wrapper such as
+// &schema.SimpleJSONSchema{}) on ResponseFormat.Schema or on a tool's
+// Parameters is no schema, like an absent one, so the request is built exactly as it is for a nil
 // field instead of carrying "schema": null. Language models call it first in
 // DoGenerate and DoStream. The caller's options are never modified: when
 // nothing needs to change opts itself is returned, otherwise a copy.
@@ -145,10 +162,10 @@ func WithoutTypedNilSchemas(opts *provider.GenerateOptions) *provider.GenerateOp
 	if opts == nil {
 		return nil
 	}
-	rfNil := opts.ResponseFormat != nil && isTypedNil(opts.ResponseFormat.Schema)
+	rfNil := opts.ResponseFormat != nil && opts.ResponseFormat.Schema != nil && schema.IsNoneValue(opts.ResponseFormat.Schema)
 	toolNil := false
 	for i := range opts.Tools {
-		if isTypedNil(opts.Tools[i].Parameters) {
+		if opts.Tools[i].Parameters != nil && schema.IsNoneValue(opts.Tools[i].Parameters) {
 			toolNil = true
 			break
 		}
@@ -166,7 +183,7 @@ func WithoutTypedNilSchemas(opts *provider.GenerateOptions) *provider.GenerateOp
 		out.Tools = make([]types.Tool, len(opts.Tools))
 		copy(out.Tools, opts.Tools)
 		for i := range out.Tools {
-			if isTypedNil(out.Tools[i].Parameters) {
+			if schema.IsNoneValue(out.Tools[i].Parameters) {
 				out.Tools[i].Parameters = nil
 			}
 		}
