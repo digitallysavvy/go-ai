@@ -68,13 +68,20 @@ func NewJSONSchema(schema map[string]interface{}) *JSONSchemaValidator {
 	return &JSONSchemaValidator{schema: schema}
 }
 
-// Validate validates data against the JSON Schema
+// Validate validates data against the JSON Schema. A nil validator is no
+// schema and accepts any value.
 func (v *JSONSchemaValidator) Validate(data interface{}) error {
+	if v == nil {
+		return nil
+	}
 	return validateJSONSchemaValue(data, v.schema, "$")
 }
 
-// JSONSchema returns the JSON Schema
+// JSONSchema returns the JSON Schema; nil for a nil validator (no schema).
 func (v *JSONSchemaValidator) JSONSchema() map[string]interface{} {
+	if v == nil {
+		return nil
+	}
 	return v.schema
 }
 
