@@ -28,9 +28,7 @@ func TestRegistryClones(t *testing.T) {
 		found[fn.key] = "-"
 		where[fn.key] = fmt.Sprintf("%s:%d", fn.file, fn.line)
 	}
-	if len(found) == 0 {
-		t.Fatal("registrylint/clones: the scan found no clone function; the scanner or rlCloneName is broken")
-	}
+	rlRequireAtLeast(t, "clones", "clone function (the scanner or rlCloneName is broken)", len(found), 1)
 	rlCheck(t, mod, rlRegistry{
 		name: "clones", tsv: "clones.tsv", item: "W4",
 		what:  "a function or method whose name matches the clone / deep-copy rule (rlCloneName in clones_lint_test.go)",

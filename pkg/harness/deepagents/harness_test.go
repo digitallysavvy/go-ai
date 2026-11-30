@@ -469,7 +469,9 @@ func TestDoStartPassesMCPServers(t *testing.T) {
 func TestSuspendResolvesTurnCleanly(t *testing.T) {
 	const token = "suspend-token"
 	release := make(chan struct{})
+	started := make(chan struct{}) // closed once the bridge has the turn: no sleep orders the test after it
 	srv := newServer(t, token, func(turn *bridgetest.Turn, _ map[string]any) {
+		close(started)
 		turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "partial"})
 		<-release
 	})
@@ -486,7 +488,11 @@ func TestSuspendResolvesTurnCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DoPromptTurn: %v", err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-started:
+	case <-time.After(30 * time.Second): // hang guard only
+		t.Fatal("the bridge never received the turn")
+	}
 
 	state, err := sess.DoSuspendTurn(context.Background())
 	if err != nil {
@@ -512,7 +518,9 @@ func TestSuspendResolvesTurnCleanly(t *testing.T) {
 // settle the turn with an error, not silently swallow it.
 func TestPromptTurnRejectsOnNonSuspendedClose(t *testing.T) {
 	const token = "drop-token"
+	started := make(chan struct{}) // closed once the bridge has the turn: no sleep orders the test after it
 	srv := newServer(t, token, func(turn *bridgetest.Turn, _ map[string]any) {
+		close(started)
 		turn.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "partial"})
 		// Never finishes; the test drops the connection instead.
 	})
@@ -530,14 +538,21 @@ func TestPromptTurnRejectsOnNonSuspendedClose(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DoPromptTurn: %v", err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-started:
+	case <-time.After(30 * time.Second): // hang guard only
+		t.Fatal("the bridge never received the turn")
+	}
 
 	// Drop the active connection, then close the server itself so a
 	// reconnect attempt can never succeed; the channel exhausts its (tiny)
 	// reconnect budget and closes with reason "reconnect failed", not
 	// "suspended".
-	srv.DropActive()
+	// The listener closes FIRST: httptest.Close does not close hijacked
+	// WebSocket connections, so a reconnect that won the race against Close
+	// would leave its socket up and the turn would never settle.
 	srv.Close()
+	srv.DropActive()
 
 	select {
 	case <-control.Done():

@@ -113,6 +113,16 @@ func commitsIn(base, head string) ([]Commit, error) {
 	return out, nil
 }
 
+// requireRange fails a PR check whose commit range holds no commit: the
+// checkout lost the PR's commits (a shallow clone, a wrong base), and a check of
+// nothing must not report "no violations".
+func requireRange(n int, base, head string) error {
+	if n == 0 {
+		return fmt.Errorf("the range %s..%s holds no commit: the checkout does not contain the pull request's commits (fetch-depth: 0?), so nothing was checked", base, head)
+	}
+	return nil
+}
+
 // Trailer is one "Key(arg): reason" line of a commit message.
 type Trailer struct {
 	Arg    string // text in the parentheses, "" when there are none

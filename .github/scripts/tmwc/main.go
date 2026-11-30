@@ -59,6 +59,15 @@ func legacyBare(sha string) bool {
 	return err == nil
 }
 
+// requireRange fails a check whose commit range holds no commit (the checkout
+// lost the PR's commits); a check of nothing must not report "no offenders".
+func requireRange(n int, base, head string) error {
+	if n == 0 {
+		return fmt.Errorf("the range %s..%s holds no commit: the checkout does not contain the pull request's commits (fetch-depth: 0?), so nothing was checked", base, head)
+	}
+	return nil
+}
+
 // readCommits lists the commits of base..head with their full messages.
 func readCommits(base, head string) ([]Commit, error) {
 	raw, err := git("log", "--format=%H%x00%s%x00%B%x1e", base+".."+head)
@@ -88,6 +97,9 @@ func main() {
 	}
 	commits, err := readCommits(base, head)
 	if err != nil {
+		die(err)
+	}
+	if err := requireRange(len(commits), base, head); err != nil {
 		die(err)
 	}
 

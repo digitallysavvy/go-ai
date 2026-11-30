@@ -15,12 +15,27 @@ import (
 type debugRecorder struct {
 	mu     sync.Mutex
 	events []string
+	// failed is closed by the first reconnect-failed event, so a test waits
+	// on the event itself instead of polling for it.
+	failed     chan struct{}
+	failedOnce sync.Once
 }
+
+func newDebugRecorder() *debugRecorder { return &debugRecorder{failed: make(chan struct{})} }
 
 func (r *debugRecorder) record(ev bridge.ChannelDebugEvent) {
 	r.mu.Lock()
 	r.events = append(r.events, ev.Event)
 	r.mu.Unlock()
+	if ev.Event == bridge.DebugReconnectFailed {
+		r.failedOnce.Do(func() { close(r.failed) })
+	}
+}
+
+func (r *debugRecorder) snapshot() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.events...)
 }
 
 func (r *debugRecorder) has(name string) bool {
@@ -32,17 +47,6 @@ func (r *debugRecorder) has(name string) bool {
 		}
 	}
 	return false
-}
-
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
 }
 
 // TS #24065: `onDebug` is forwarded to both the fresh and the attached
@@ -66,7 +70,7 @@ func TestSettingsOnDebug_ForwardedToFreshAndAttachedChannels(t *testing.T) {
 			sandbox := newTestSandbox(srv)
 			wireSpawn(sandbox)
 
-			rec := &debugRecorder{}
+			rec := newDebugRecorder()
 			newHarness := func(onDebug func(bridge.ChannelDebugEvent)) *claudecode.Harness {
 				h, err := claudecode.New(claudecode.Settings{
 					StartupTimeout: 2 * time.Second,
@@ -112,9 +116,22 @@ func TestSettingsOnDebug_ForwardedToFreshAndAttachedChannels(t *testing.T) {
 
 			// The bridge goes away for good: reconnect attempts fail and the
 			// channel reports `reconnect-failed` to the callback.
-			srv.DropActive()
+			//
+			// Order matters: the listener goes first, then the live
+			// connection drops. Dropping first lets the channel reconnect to
+			// the still-listening server before Close runs; httptest.Close
+			// does not close hijacked WebSocket connections, so that second
+			// connection would live on and `reconnect-failed` never comes
+			// (the CI flake of runs 46455765214 / 46458537756).
 			srv.Close()
-			waitFor(t, "reconnect-failed", func() bool { return rec.has(bridge.DebugReconnectFailed) })
+			srv.DropActive()
+			// The failure event is deterministic once the listener is gone;
+			// the generous bound only turns a hang into a failure.
+			select {
+			case <-rec.failed:
+			case <-time.After(30 * time.Second):
+				t.Fatalf("timed out waiting for reconnect-failed (events %v)", rec.snapshot())
+			}
 			if !rec.has(bridge.DebugReconnectAttempt) {
 				t.Error("no reconnect-attempt reported")
 			}

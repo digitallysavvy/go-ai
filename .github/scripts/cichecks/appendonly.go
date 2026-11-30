@@ -203,6 +203,9 @@ func runAppendOnly(args []string) (int, error) {
 	if err != nil {
 		return 2, err
 	}
+	if err := requireRange(len(commits), base, head); err != nil {
+		return 2, err
+	}
 	mb, err := git("merge-base", base, head)
 	if err != nil {
 		return 2, err

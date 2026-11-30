@@ -73,11 +73,7 @@ func init() {
 	adversarial.Register(adversarial.Entry{
 		Name:    "telemetry.runtimeContextAccumulator.add",
 		OnCycle: adversarial.CycleTerminates,
-		Skip: map[string]string{
-			"deep-chain-map-10k": slowDeepWhy,
-			"deep-chain-map-20k": slowDeepWhy,
-			"deep-chain-ptr-10k": slowDeepWhy,
-		},
+		Skip:    accumulatorSkip(raceBuild),
 		Call: func(v any) (any, error) {
 			acc := &runtimeContextAccumulator{index: map[string]int{}}
 			acc.add("ai.settings.context", v)
@@ -85,6 +81,18 @@ func init() {
 			return acc.attrs, nil
 		},
 	})
+}
+
+// accumulatorSkip: the accumulator runs on every deep kind (termination on the
+// 10k and 20k chains is what the matrix is for; its output is long, not
+// unbounded: 0.6 s each without -race). Under -race the pointer chain alone
+// (1.4 s plain, 7 s race at load 70, against the 10 s bound) is left to the
+// plain run (release.yml `go test ./...`), the way fuzzkit defers heavy seeds.
+func accumulatorSkip(race bool) map[string]string {
+	if !race {
+		return nil
+	}
+	return map[string]string{"deep-chain-ptr-10k": "race: 5x slower under -race, runs in the plain go test (release.yml); the map chains run here"}
 }
 
 // selfPointer is a pointer type that points to itself (type P *P).
@@ -129,4 +137,16 @@ func TestCloneNoAliasing(t *testing.T) {
 		// one level: the values are shared on purpose
 		{Row: "pkg/telemetry.copyRecord", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: func(v any) any { return copyRecord(v.(map[string]any)) }},
 	})
+}
+
+// The accumulator keeps the two long map chains in every build and defers only
+// the pointer chain under -race; with no race it defers nothing.
+func TestAccumulatorSkipOnlyDefersThePointerChainUnderRace(t *testing.T) {
+	if got := accumulatorSkip(false); len(got) != 0 {
+		t.Fatalf("plain build defers %v, want nothing", got)
+	}
+	got := accumulatorSkip(true)
+	if _, ok := got["deep-chain-ptr-10k"]; !ok || len(got) != 1 {
+		t.Fatalf("race build defers %v, want only deep-chain-ptr-10k", got)
+	}
 }

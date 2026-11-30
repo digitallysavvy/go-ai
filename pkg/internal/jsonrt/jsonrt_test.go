@@ -86,3 +86,58 @@ func TestR111rtfixMarkerNumberingStable(t *testing.T) {
 		}
 	}
 }
+
+type goldenRec struct{ msgs []string }
+
+func (r *goldenRec) Helper()        {}
+func (r *goldenRec) Fatal(a ...any) { r.msgs = append(r.msgs, fmt.Sprint(a...)); panic("fatal") }
+func (r *goldenRec) Fatalf(f string, a ...any) {
+	r.msgs = append(r.msgs, fmt.Sprintf(f, a...))
+	panic("fatal")
+}
+func (r *goldenRec) Errorf(f string, a ...any) { r.msgs = append(r.msgs, fmt.Sprintf(f, a...)) }
+func (r *goldenRec) failed(f func(t goldenT)) (failed bool) {
+	defer func() {
+		if recover() != nil {
+			failed = true
+		}
+		failed = failed || len(r.msgs) > 0
+	}()
+	f(r)
+	return false
+}
+
+// Vacuity (R111): no case, a missing golden and an empty golden all fail.
+func TestVacuityNoCasesMissingOrEmptyGoldenFail(t *testing.T) {
+	if err := requireCases(nil); err == nil {
+		t.Fatal("no case passed")
+	}
+	if err := requireCases([]Case{{Key: "p.T"}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	got := map[string]string{"p.T": "{}\n"}
+	if !(&goldenRec{}).failed(func(g goldenT) { compareGolden(g, filepath.Join(dir, "absent.txt"), got) }) {
+		t.Fatal("a missing golden passed")
+	}
+	empty := filepath.Join(dir, "empty.txt")
+	if err := os.WriteFile(empty, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !(&goldenRec{}).failed(func(g goldenT) { compareGolden(g, empty, got) }) {
+		t.Fatal("an empty golden passed")
+	}
+	if !(&goldenRec{}).failed(func(g goldenT) { compareGolden(g, empty, map[string]string{}) }) {
+		t.Fatal("an empty golden and no case passed")
+	}
+	ok := filepath.Join(dir, "ok.txt")
+	if err := os.WriteFile(ok, []byte("== p.T\n{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if (&goldenRec{}).failed(func(g goldenT) { compareGolden(g, ok, got) }) {
+		t.Fatal("a matching golden failed")
+	}
+	if !(&goldenRec{}).failed(func(g goldenT) { compareGolden(g, ok, map[string]string{"p.T": "{\"x\":1}\n"}) }) {
+		t.Fatal("a differing golden passed")
+	}
+}

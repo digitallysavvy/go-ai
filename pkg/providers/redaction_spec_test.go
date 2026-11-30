@@ -141,10 +141,19 @@ func fieldMarker(dir, field string) string {
 
 type fieldRow struct{ dir, field, class, note string }
 
-func loadFieldRows(t testing.TB) map[string]fieldRow {
+func loadFieldRows(t testing.TB) map[string]fieldRow { return parseFieldRows(t, redactionFieldsTSV) }
+
+// parseFieldRows reads the table; a table with no row fails (every field of
+// every config would then be unjudged or judged against nothing).
+func parseFieldRows(t testing.TB, src string) map[string]fieldRow {
 	t.Helper()
 	rows := map[string]fieldRow{}
-	for _, line := range strings.Split(redactionFieldsTSV, "\n") {
+	defer func() {
+		if len(rows) == 0 {
+			t.Fatalf("redaction_fields.tsv holds no row: the field table is empty or did not parse")
+		}
+	}()
+	for _, line := range strings.Split(src, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "dir\t") {
 			continue
 		}

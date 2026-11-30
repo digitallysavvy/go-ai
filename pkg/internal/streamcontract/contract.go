@@ -125,9 +125,19 @@ func Run(t *testing.T, name string, mk Maker, opts ...Option) {
 	})
 }
 
-func fresh(t *testing.T, mk Maker) Subject {
+// built calls the Maker and fails the case when the Subject cannot be driven.
+func built(t *testing.T, mk Maker) Subject {
 	t.Helper()
 	s := mk(t)
+	if s.Next == nil || s.Close == nil {
+		t.Fatalf("the Maker built a Subject with Next set: %v, Close set: %v; both are required, or no case would touch the stream", s.Next != nil, s.Close != nil)
+	}
+	return s
+}
+
+func fresh(t *testing.T, mk Maker) Subject {
+	t.Helper()
+	s := built(t, mk)
 	t.Cleanup(func() { release(s) })
 	return s
 }
@@ -227,7 +237,7 @@ func closeReleasesNext(t *testing.T, name string, mk Maker) {
 
 func concurrent(t *testing.T, name string, mk Maker) {
 	for i := 0; i < Rounds(); i++ {
-		s := mk(t)
+		s := built(t, mk)
 		var wg sync.WaitGroup
 		nexts := make(chan struct{})
 		wg.Add(3)

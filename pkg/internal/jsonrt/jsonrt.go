@@ -106,6 +106,9 @@ type Case struct {
 // marshalers.tsv that name this test (pkgDir:TestJSONRoundTripAllTypes) agree.
 func Run(t *testing.T, pkgDir string, cases []Case) {
 	t.Helper()
+	if err := requireCases(cases); err != nil {
+		t.Fatal(err)
+	}
 	root := repoRoot(t)
 	checkRows(t, root, pkgDir, cases)
 	golden := filepath.Join("testdata", "roundtrip", "golden.txt")
@@ -121,6 +124,14 @@ func Run(t *testing.T, pkgDir string, cases []Case) {
 		})
 	}
 	compareGolden(t, golden, got)
+}
+
+// requireCases: a round trip over no case passes for nothing.
+func requireCases(cases []Case) error {
+	if len(cases) == 0 {
+		return fmt.Errorf("jsonrt: no round-trip case registered in this package: the table of cases is empty")
+	}
+	return nil
 }
 
 func shortName(key string) string { return key[strings.LastIndex(key, ".")+1:] }
@@ -542,7 +553,15 @@ func swapCase(s string) string {
 	return s
 }
 
-func compareGolden(t *testing.T, path string, got map[string]string) {
+// goldenT is the part of *testing.T compareGolden uses (the self-tests pass a recorder).
+type goldenT interface {
+	Helper()
+	Fatal(args ...any)
+	Fatalf(format string, args ...any)
+	Errorf(format string, args ...any)
+}
+
+func compareGolden(t goldenT, path string, got map[string]string) {
 	t.Helper()
 	keys := make([]string, 0, len(got))
 	for k := range got {
@@ -565,6 +584,9 @@ func compareGolden(t *testing.T, path string, got map[string]string) {
 	want, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("golden %s missing: run with JSONRT_UPDATE=1 to create it and review the file: %v", path, err)
+	}
+	if len(want) == 0 || len(got) == 0 {
+		t.Fatalf("golden %s holds %d byte(s) for %d case(s): a comparison of nothing proves nothing", path, len(want), len(got))
 	}
 	if string(want) != sb.String() {
 		t.Errorf("golden %s differs (a marshaler, an unknown-member rule or key-case rule changed). If intended, rerun with JSONRT_UPDATE=1 and review the diff.\n%s", path, firstDiff(string(want), sb.String()))

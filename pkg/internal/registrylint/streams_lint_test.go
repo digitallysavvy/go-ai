@@ -368,6 +368,18 @@ type rlRow struct {
 	cols []string
 }
 
+// rlRequireAtLeast fails a lint whose scan or table came back with fewer than
+// min items: a scanner that finds nothing (zero packages parsed, a renamed
+// pattern, a table that parsed to nothing) must not pass for "nothing is
+// missing". Every registry lint calls it before comparing; vacuity_lint_test.go
+// proves it fails on zero.
+func rlRequireAtLeast(t rlT, name, what string, n, min int) {
+	t.Helper()
+	if n < min {
+		t.Fatalf("registrylint/%s: found %d %s(s), want at least %d: the scan or the table read is empty or broken, so the lint compared nothing", name, n, what, min)
+	}
+}
+
 func rlReadTSV(t rlT, name string) []rlRow {
 	t.Helper()
 	src, err := os.ReadFile(name)
@@ -405,6 +417,7 @@ type rlRegistry struct {
 func rlCheck(t rlT, mod *rlModule, reg rlRegistry) {
 	t.Helper()
 	rows := rlReadTSV(t, reg.tsv)
+	rlRequireAtLeast(t, reg.name+" table "+reg.tsv, "row", len(rows), 1)
 	listed := map[string]rlRow{}
 	covered, uncovered, skipped := 0, 0, 0
 	byItem := map[string]int{}
@@ -538,9 +551,7 @@ func TestRegistryStreams(t *testing.T) {
 			where[key] = fmt.Sprintf("%s:%d", ty.file, ty.line)
 		}
 	}
-	if len(found) == 0 {
-		t.Fatal("registrylint/streams: the scan found no type with Next and Close; the scanner is broken")
-	}
+	rlRequireAtLeast(t, "streams", "type with Next and Close", len(found), 1)
 	rlCheck(t, mod, rlRegistry{
 		name: "streams", tsv: "streams.tsv", item: "W10",
 		what:  "a type with Close and Next (or Stream / FullStream / NewStream), own or promoted from an embedded type",

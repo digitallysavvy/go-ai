@@ -1,6 +1,8 @@
 package kindsmatrix
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -150,5 +152,34 @@ func TestGoldenDetectsAChangedOutcome(t *testing.T) {
 	}
 	if p := goldenProblems(other, rep("1"), "4f4eb4625x", false); len(p) != 1 {
 		t.Fatalf("a bad references value was not reported: %v", p)
+	}
+}
+
+// Vacuity (R111): no entry, an empty golden and a run with no outcome fail.
+func TestVacuityMatrixOfNothingFails(t *testing.T) {
+	if _, err := entryNames(nil); err == nil {
+		t.Fatal("a package with no entry passed")
+	}
+	if _, err := entryNames([]adversarial.Entry{{Name: "selftest/only"}}); err == nil {
+		t.Fatal("a package with only selftest entries passed")
+	}
+	if names, err := entryNames([]adversarial.Entry{{Name: "selftest/a"}, {Name: "p.F"}}); err != nil || len(names) != 1 {
+		t.Fatalf("names %v, err %v", names, err)
+	}
+	t.Chdir(t.TempDir())
+	e := adversarial.Entry{Name: "x.F", Kinds: []string{"ordinary-object"}}
+	path := goldenPath(e.Name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"reference":"`+ReferenceCommit+`","entry":"x.F","kinds":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rep := &adversarial.Report{Outcomes: map[string]adversarial.Outcome{"ordinary-object": {Out: "1"}}}
+	if p := goldenProblems(e, rep, ReferenceCommit, false); len(p) == 0 {
+		t.Fatal("an empty golden passed")
+	}
+	if p := goldenProblems(e, &adversarial.Report{Outcomes: map[string]adversarial.Outcome{}}, ReferenceCommit, false); len(p) == 0 {
+		t.Fatal("a run with no outcome passed")
 	}
 }

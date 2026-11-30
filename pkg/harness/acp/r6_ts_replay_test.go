@@ -267,21 +267,16 @@ func TestTSReplay_CancelledTurnRejectsWhenConnectionFails(t *testing.T) {
 	t.Cleanup(func() { _ = sess.DoDestroy(context.Background()) })
 	ctx, cancel := context.WithCancelCause(context.Background())
 	abortErr := errors.New("cancel before disconnect")
-	var mu sync.Mutex
-	var types []string
-	c, err := sess.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("p"), Emit: func(p harness.StreamPart) {
-		mu.Lock()
-		types = append(types, string(p.PartType()))
-		mu.Unlock()
-	}})
+	record, getParts := partTypeRecorder()
+	c, err := sess.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("p"), Emit: record})
 	if err != nil {
 		t.Fatal(err)
 	}
 	turn := <-started
 	cancel(abortErr)
 	turn.Emit(map[string]any{"type": "reasoning-start", "id": "partial"})
-	time.Sleep(50 * time.Millisecond)
-	srv.Close() // stop accepting, so every reconnect attempt fails
+	waitForParts(t, getParts, 1) // the part is delivered before the connection drops
+	srv.Close()                  // stop accepting, so every reconnect attempt fails
 	srv.DropActive()
 	select {
 	case <-c.Done():
@@ -291,9 +286,7 @@ func TestTSReplay_CancelledTurnRejectsWhenConnectionFails(t *testing.T) {
 	if !errors.Is(c.Err(), abortErr) {
 		t.Fatalf("Err = %v, want the abort reason", c.Err())
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(types) != 2 || types[0] != "reasoning-start" || types[1] != "reasoning-end" {
+	if types := getParts(); len(types) != 2 || types[0] != "reasoning-start" || types[1] != "reasoning-end" {
 		t.Fatalf("parts = %v, want [reasoning-start reasoning-end]", types)
 	}
 }
