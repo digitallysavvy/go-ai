@@ -30,6 +30,13 @@ This page is part 5 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 - **Kind:** silent behavior change
 
+#### A typed nil schema is no schema {#typed-nil-schema-no-schema}
+
+- **What changed:** a typed nil schema value (for example `var v *schema.JSONSchemaValidator` passed as `ResponseFormat.Schema` or a tool schema) panicked with a nil pointer dereference on several providers (OpenAI and the providers sharing its response-format code in v0.5.2; Google, Vertex and Anthropic in earlier v0.6 builds). v0.6 treats a typed nil pointer of every `pkg/schema` wrapper type as no schema: JSON mode without a schema, as an untyped nil already was. The wrapper methods (`JSONSchema`, `Validate`, `Validator`, `MarshalJSON`) no longer panic on a nil receiver: they report no schema, accept any value and write `{}` (review round 108).
+- **Am I affected?** Code that passes a nil `*schema.JSONSchemaValidator`, `*schema.StructValidator`, `*schema.SimpleJSONSchema`, `*schema.SimpleStructSchema` or `*schema.OrderedSchema` as a schema.
+- **What to do:** No action; pass a real schema if you meant to constrain the output.
+- **Kind:** silent behavior change
+
 #### Responses and stream chunks are validated {#response-validation}
 
 - **What changed:** about 25 more providers reject a 2xx body that does not

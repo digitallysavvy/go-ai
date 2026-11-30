@@ -324,6 +324,7 @@ and to the pages that hold the entries. Entries marked
 - **StreamText keeps the request body only when asked** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-request-body)
 - **The StreamText full stream drops the Go-only markers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-full-stream-markers)
 - **Truncated streams finish with interrupted** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#truncated-streams-interrupted)
+- **Close stops every stream, also before the first Next** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-close-stops-next)
 - **A caller cancellation is not a TimeoutError** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-cancel-not-timeout)
 - **A cancel during tool-call repair returns the abort reason** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#repair-abort-reason)
 - **The per-step timeout starts before PrepareStep** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#step-timeout-before-preparestep)
@@ -689,6 +690,7 @@ and to the pages that hold the entries. Entries marked
 #### Providers
 
 - **Provider IDs follow TS config.provider** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#provider-ids)
+- **A typed nil schema is no schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#typed-nil-schema-no-schema)
 - **Responses and stream chunks are validated** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#response-validation)
 - **Invalid provider options fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#provider-options-validation)
 - **Anthropic, Bedrock and Google content is in response order** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#result-content-order)
@@ -870,6 +872,7 @@ and to the pages that hold the entries. Entries marked
 - **Cerebras queueThreshold is a validated header** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cerebras-queue-threshold)
 - **Anthropic computer toolset member calls are checked** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-toolset-member-guard)
 - **Vertex Anthropic, Bedrock Anthropic, Mantle and Anthropic AWS send credentials only to their endpoint** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-credential-redirects)
+- **Bedrock Mantle never reads OPENAI_API_KEY** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#mantle-no-openai-key)
 - **Claude on Vertex reads the legacy vertex options key** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-vertex-legacy-key)
 - **Anthropic serviceTier follows the provider's allowed values** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-service-tier)
 - **Anthropic MCP connectors are disabled when a tool choice falls back** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-mcp-restricted-choice)

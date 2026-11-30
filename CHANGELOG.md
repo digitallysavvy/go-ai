@@ -127,6 +127,8 @@ search for.
   `*providererrors.ProviderError`.
 - Wrapper providers (Baseten, Cerebras, DeepInfra, Fireworks, Together,
   Vercel, Vertex MaaS, Azure delegates) read only their own API key.
+- Bedrock Mantle never reads `OPENAI_API_KEY`; a call with neither AWS
+  credentials nor a bearer token fails with Mantle's AWS credentials error.
 - A failed harness `DoSuspendTurn` after a `StopWhen` condition fails the
   turn.
 - `StreamText` exposes the provider request body only with
@@ -153,6 +155,10 @@ search for.
 - Stability no longer panics on nil options; Bedrock picks up rotated AWS
   credentials without a restart.
 - The SDK reports version 0.6.0 in `User-Agent` and telemetry.
+- `Close` stops every provider stream (`Next` returns `io.EOF`), including
+  OpenAI / xAI / Google batch results and `ai.SimulateReadableStream`.
+- A typed nil `pkg/schema` wrapper used as a schema is no schema instead of a
+  nil pointer panic.
 
 ### Security
 

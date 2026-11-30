@@ -324,6 +324,13 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Point `BaseURL` at the final origin.
 - **Kind:** silent behavior change
 
+### Bedrock Mantle never reads OPENAI_API_KEY {#mantle-no-openai-key}
+
+- **What changed:** Bedrock Mantle builds its models on the OpenAI client. In v0.5 that client loaded `OPENAI_API_KEY` when no Mantle bearer token was set and put it in the `Authorization` header of the request before the SigV4 transport replaced it with the signature (the key never reached the wire, but a custom `HTTPClient` transport saw it). v0.6 builds the client with no key: the Mantle transport (bearer token, `APIKeyFunc` or SigV4) owns authentication, as TS `createBedrockMantle`, which reads no OpenAI setting. A call with no bearer token and no AWS credentials now fails before the request with Mantle's AWS error (`AWS SigV4 authentication requires AWS credentials ...`, TS text); v0.5 sent that request unsigned (review round 108).
+- **Am I affected?** `mantle.CreateBedrockMantle` with a custom `HTTPClient` transport that read the pre-signing `Authorization` header, or Mantle calls made with no AWS credentials and no bearer token.
+- **What to do:** No action unless you relied on `OPENAI_API_KEY` reaching a Mantle transport; give Mantle AWS credentials, a `CredentialProvider` or a bearer token.
+- **Kind:** silent behavior change
+
 ### Claude on Vertex reads the legacy vertex options key {#anthropic-vertex-legacy-key}
 
 - **What changed:** Claude on Vertex read only `providerOptions.googleVertex` (and `anthropic`). v0.6 also reads `providerOptions.vertex` when `googleVertex` is absent; only `googleVertex` counts as the custom key for metadata (TS 6400cf8b88, review round 88).
