@@ -210,6 +210,8 @@ Set `experimental_streamingImageDecoding: true` under `providerOptions.gateway` 
 
 `gateway.NewTranscriptionModel` transcribes audio through the Gateway's `/transcription-model` endpoint. When a request asks for xAI speaker diarization (`providerOptions` `"xai"` or `"spacexai"` with `"diarize": true`) on a `spacexai/` or `xai/` model, but the Gateway response contains no `speaker` metadata, the result carries an `unsupported` warning (`providerOptions.xai.diarize`: "AI Gateway does not currently expose xAI speaker diarization metadata."). When speaker data is present in the response (for example in `ProviderMetadata["xai"]["words"]`), no warning is added.
 
+Model IDs for the speech and transcription catalogs are typed constants in `model_ids.go` (`gateway.GatewaySpeechModelID`, `gateway.GatewayTranscriptionModelID`). The AssemblyAI models of the Gateway catalog at TS a94c76e688 are `gateway.GatewaySpeechModelAssemblyaiTts1` (`assemblyai/tts-1`), `gateway.GatewayTranscriptionModelAssemblyaiStt37` (`assemblyai/stt-3.7`) and `gateway.GatewayTranscriptionModelAssemblyaiUniversal2` (`assemblyai/universal-2`). Any other ID string the Gateway accepts works as well.
+
 ## Streaming speech (experimental)
 
 `gateway.NewSpeechModel` also implements `provider.SpeechStreamer`, so it works with `ai.ExperimentalStreamSpeech`. Text is streamed to the Gateway's `/speech-model` WebSocket (subprotocol `ai-gateway-speech.v1`) and audio streams back. The WebSocket URL is built from the provider's configured base URL, so credentials are sent only to that host.

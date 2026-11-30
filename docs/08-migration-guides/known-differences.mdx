@@ -983,6 +983,24 @@ An extraction model built over a language model (`providerutils` extraction lang
 ## Harness credential files
 The host-side credential writers of the coding-agent harnesses (claudecode, codex, opencode, grokbuild, fx) write through a random, exclusively created temp file (`os.CreateTemp`, mode 0600 from creation) in the target's directory, fsync it and rename it over the target; a missing auth directory is created with mode 0700, and the temp file is removed on any error. TS writes `<path>.<pid>.tmp`, creates missing directories with the default mode (umask) and chmods after the write. Go is stricter on purpose: a predictable temp name lets a local process that can write the auth directory plant a symlink there and receive the refreshed token (security, S2; round 109).
 
+## Unencodable tool-call arguments and tool results
+A tool-call argument or tool-result value that `encoding/json` cannot encode (a reference cycle, a func or channel member, a `MarshalJSON` that fails or panics) is an error naming the message index, the tool call id and the part, with no request sent, on every language model (`messages[2]: the tool result output value (json) of tool call "c1" (tool "t") cannot be encoded as JSON, ...`). TS writes a cyclic value as the text `[Circular]` in the OpenAI, OpenAI-compatible, Anthropic, Google, Bedrock, Cohere, Groq, Mistral, DeepSeek and OpenAI Responses converters (`stringifyWithBigIntAndCycles`), throws a `TypeError` in the Alibaba, Moonshot, DeepSeek Responses, Google Interactions and Open Responses converters (`JSON.stringify`), and omits a function member everywhere. Go has no `[Circular]` text and reports a func member instead of omitting it. NaN and infinities are `null`, as in `JSON.stringify` (S3: a Go func or channel has no JSON form, and ruling 2 of round 110 makes an unencodable caller value an error; round 111).
+
+## Function and channel members of provider options
+A func or channel member under `providerOptions.<provider>` that the provider does not read is not part of the request, as TS `JSON.stringify` omits a function (coordinator ruling, round 111). A member the provider reads and cannot encode fails the call with `invalid <provider> provider options`, and `providerutils.ValidateMapProviderOptions` reports it as `providerOptions.<provider> cannot be encoded as JSON`. Deepgram and AssemblyAI read their whole option object as one JSON value, so there any member that cannot be encoded, read or not, fails the call before the request or dial. A reference cycle under the provider key is an error on every model kind, read or not (see the migration entry `#unencodable-request-value-error`).
+
+## Object prototype names as option values
+AssemblyAI speech `language` and `outputFormat` values such as `"constructor"`, `"__proto__"`, `"toString"` or `"hasOwnProperty"` find a member of the JavaScript object prototype in TS (a plain-object lookup), with no defined result. Go looks them up in Go maps: they get the ordinary unsupported-value warning, the language is left out of the body and the format falls back to mp3 (S3: a Go map has no prototype; round 111).
+
+## AssemblyAI streaming base URL check
+`assemblyai.Config.StreamingBaseURL` is checked where TS has no check: only `wss` is accepted (`https` is read as `wss`), `ws` and `http` only for localhost and loopback addresses, a URL with userinfo is rejected, and the error never repeats the URL (S7: the URL receives the API key; round 110). Deepgram has no such check: its streaming URL follows `Config.BaseURL`, like its HTTP requests, and like every provider base URL it is not restricted: the API key goes to whatever host it names, unencrypted over `http://` or `ws://`.
+
+## Deepgram Nova channel index
+A Deepgram Nova streaming result whose `channel_index[0]` is not an integer is truncated to an `int` in `ChannelIndex`; TS keeps the number. Deepgram sends integers (S1: the Go field is an `int`; round 111).
+
+## WebSocket closing handshake deadline
+Every streaming transcription, speech and speech-translation model and every realtime session sets a 2 s write deadline before it sends the close frame (status 1000) and closes the socket, so a server that stopped reading cannot hold `Close`, a context cancellation or the end of a stream behind a blocked write. TS closes a native WebSocket without a deadline; the event loop never blocks on it. Callers see only a bounded wait (S3; round 111).
+
 ## Features that are TypeScript-only (not ported)
 
 - **OpenAI Live over WebRTC** — the browser transport for OpenAI's realtime

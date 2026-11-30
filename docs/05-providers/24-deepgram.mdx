@@ -36,6 +36,12 @@ if err != nil {
 }
 ```
 
+`Config.BaseURL` (default `https://api.deepgram.com`) sets the host for both
+the HTTP requests and the WebSocket streams. It has no scheme or host
+restriction, as for every provider: the API key is sent to whatever host it
+names, and an `http://` or `ws://` base URL sends the key unencrypted over the
+network. Point it only at a host you trust, over `https://`.
+
 ## Transcribe Audio
 
 ```go
@@ -285,7 +291,9 @@ defer audio.Close()
 - **Backpressure.** The stream keeps a queue bounded by 1 MiB. While 1 MiB or
   more of audio is queued it stops submitting text, and while 1 MiB or more of
   audio and metadata is queued it stops reading the socket, until the consumer
-  calls `Next` again. Retained audio is at most the budget plus the audio of
+  calls `Next` again. The 1 MiB budget counts each queued part as its
+  payload plus 256 bytes, so many tiny frames cannot hold more memory than the
+  budget names (a one-byte frame costs 257). Retained audio is at most the budget plus the audio of
   text already submitted plus one frame being read. Call `Close` (or cancel
   the context) to release the socket.
 
@@ -321,3 +329,13 @@ for the mechanism.
   parameters; `AudioBase64` is decoded; an empty `channels` array is an empty
   result.
 - **Warnings** escape control characters in caller values.
+
+## November 30 2026 review (round 111)
+
+- **Closing a stream.** `Close`, or cancelling the context, returns promptly
+  even while an audio or text write is blocked on a server that stopped
+  reading: the close frame is sent with a 2 s write deadline. `Err()` is nil
+  after your own clean `Close`.
+- **Provider options** that cannot be encoded as JSON (a `MarshalJSON` that
+  fails or panics, a func, a reference cycle) fail the call before any request
+  or dial.
