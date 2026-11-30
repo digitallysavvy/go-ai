@@ -128,6 +128,7 @@ adv/cyclic-map	prefix/type-object	valid
 adv/cyclic-map	prefix/type-string	invalid
 adv/cyclic-map	prop/allOf	invalid
 adv/cyclic-map	prop/anyOf	valid
+adv/cyclic-map	prop/arr-anyof-addl	invalid
 adv/cyclic-map	prop/arr-items	invalid
 adv/cyclic-map	prop/arr-prefix	valid
 adv/cyclic-map	prop/const	overflow
@@ -159,6 +160,7 @@ adv/cyclic-map	prop/type-string	invalid
 adv/cyclic-map	prop/type-union	invalid
 adv/cyclic-map	root/allOf	invalid
 adv/cyclic-map	root/anyOf	valid
+adv/cyclic-map	root/arr-anyof-addl	invalid
 adv/cyclic-map	root/arr-items	invalid
 adv/cyclic-map	root/arr-prefix	valid
 adv/cyclic-map	root/const	overflow
@@ -206,6 +208,7 @@ adv/cyclic-map	unevalprops/type-object	valid
 adv/cyclic-map	unevalprops/type-string	valid
 adv/cyclic-map-deep	root/allOf	invalid
 adv/cyclic-map-deep	root/anyOf	valid
+adv/cyclic-map-deep	root/arr-anyof-addl	invalid
 adv/cyclic-map-deep	root/arr-items	invalid
 adv/cyclic-map-deep	root/arr-prefix	valid
 adv/cyclic-map-deep	root/const	overflow
@@ -235,6 +238,7 @@ adv/cyclic-map-deep	root/type-string	invalid
 adv/cyclic-map-deep	root/type-union	invalid
 adv/cyclic-map-in-map	root/allOf	invalid
 adv/cyclic-map-in-map	root/anyOf	valid
+adv/cyclic-map-in-map	root/arr-anyof-addl	invalid
 adv/cyclic-map-in-map	root/arr-items	invalid
 adv/cyclic-map-in-map	root/arr-prefix	valid
 adv/cyclic-map-in-map	root/const	overflow
@@ -264,6 +268,7 @@ adv/cyclic-map-in-map	root/type-string	invalid
 adv/cyclic-map-in-map	root/type-union	invalid
 adv/cyclic-map-in-slice	root/allOf	invalid
 adv/cyclic-map-in-slice	root/anyOf	valid
+adv/cyclic-map-in-slice	root/arr-anyof-addl	invalid
 adv/cyclic-map-in-slice	root/arr-items	overflow
 adv/cyclic-map-in-slice	root/arr-prefix	invalid
 adv/cyclic-map-in-slice	root/const	overflow
@@ -293,6 +298,7 @@ adv/cyclic-map-in-slice	root/type-string	invalid
 adv/cyclic-map-in-slice	root/type-union	invalid
 adv/cyclic-map-mutual	root/allOf	invalid
 adv/cyclic-map-mutual	root/anyOf	valid
+adv/cyclic-map-mutual	root/arr-anyof-addl	invalid
 adv/cyclic-map-mutual	root/arr-items	invalid
 adv/cyclic-map-mutual	root/arr-prefix	valid
 adv/cyclic-map-mutual	root/const	overflow
@@ -322,6 +328,7 @@ adv/cyclic-map-mutual	root/type-string	invalid
 adv/cyclic-map-mutual	root/type-union	invalid
 adv/cyclic-map-two-branch	root/allOf	invalid
 adv/cyclic-map-two-branch	root/anyOf	valid
+adv/cyclic-map-two-branch	root/arr-anyof-addl	invalid
 adv/cyclic-map-two-branch	root/arr-items	invalid
 adv/cyclic-map-two-branch	root/arr-prefix	valid
 adv/cyclic-map-two-branch	root/const	overflow
@@ -351,6 +358,7 @@ adv/cyclic-map-two-branch	root/type-string	invalid
 adv/cyclic-map-two-branch	root/type-union	invalid
 adv/cyclic-map-via-slice	root/allOf	invalid
 adv/cyclic-map-via-slice	root/anyOf	valid
+adv/cyclic-map-via-slice	root/arr-anyof-addl	invalid
 adv/cyclic-map-via-slice	root/arr-items	invalid
 adv/cyclic-map-via-slice	root/arr-prefix	valid
 adv/cyclic-map-via-slice	root/const	overflow
@@ -380,6 +388,7 @@ adv/cyclic-map-via-slice	root/type-string	invalid
 adv/cyclic-map-via-slice	root/type-union	invalid
 adv/cyclic-schema-additional-properties	root/allOf	invalid
 adv/cyclic-schema-additional-properties	root/anyOf	valid
+adv/cyclic-schema-additional-properties	root/arr-anyof-addl	invalid
 adv/cyclic-schema-additional-properties	root/arr-items	invalid
 adv/cyclic-schema-additional-properties	root/arr-prefix	valid
 adv/cyclic-schema-additional-properties	root/const	overflow
@@ -409,6 +418,7 @@ adv/cyclic-schema-additional-properties	root/type-string	invalid
 adv/cyclic-schema-additional-properties	root/type-union	invalid
 adv/cyclic-schema-anyof	root/allOf	invalid
 adv/cyclic-schema-anyof	root/anyOf	valid
+adv/cyclic-schema-anyof	root/arr-anyof-addl	invalid
 adv/cyclic-schema-anyof	root/arr-items	invalid
 adv/cyclic-schema-anyof	root/arr-prefix	valid
 adv/cyclic-schema-anyof	root/const	overflow
@@ -438,6 +448,7 @@ adv/cyclic-schema-anyof	root/type-string	invalid
 adv/cyclic-schema-anyof	root/type-union	invalid
 adv/cyclic-schema-defs	root/allOf	invalid
 adv/cyclic-schema-defs	root/anyOf	valid
+adv/cyclic-schema-defs	root/arr-anyof-addl	invalid
 adv/cyclic-schema-defs	root/arr-items	invalid
 adv/cyclic-schema-defs	root/arr-prefix	valid
 adv/cyclic-schema-defs	root/const	overflow
@@ -467,6 +478,7 @@ adv/cyclic-schema-defs	root/type-string	invalid
 adv/cyclic-schema-defs	root/type-union	invalid
 adv/cyclic-schema-items	root/allOf	invalid
 adv/cyclic-schema-items	root/anyOf	valid
+adv/cyclic-schema-items	root/arr-anyof-addl	invalid
 adv/cyclic-schema-items	root/arr-items	invalid
 adv/cyclic-schema-items	root/arr-prefix	valid
 adv/cyclic-schema-items	root/const	overflow
@@ -496,6 +508,7 @@ adv/cyclic-schema-items	root/type-string	invalid
 adv/cyclic-schema-items	root/type-union	invalid
 adv/cyclic-schema-properties	root/allOf	invalid
 adv/cyclic-schema-properties	root/anyOf	valid
+adv/cyclic-schema-properties	root/arr-anyof-addl	invalid
 adv/cyclic-schema-properties	root/arr-items	invalid
 adv/cyclic-schema-properties	root/arr-prefix	valid
 adv/cyclic-schema-properties	root/const	overflow
@@ -525,6 +538,7 @@ adv/cyclic-schema-properties	root/type-string	invalid
 adv/cyclic-schema-properties	root/type-union	invalid
 adv/cyclic-slice	root/allOf	invalid
 adv/cyclic-slice	root/anyOf	valid
+adv/cyclic-slice	root/arr-anyof-addl	invalid
 adv/cyclic-slice	root/arr-items	overflow
 adv/cyclic-slice	root/arr-prefix	invalid
 adv/cyclic-slice	root/const	overflow
@@ -554,6 +568,7 @@ adv/cyclic-slice	root/type-string	invalid
 adv/cyclic-slice	root/type-union	invalid
 adv/embedded-exported-ptr-cyclic	root/allOf	invalid
 adv/embedded-exported-ptr-cyclic	root/anyOf	valid
+adv/embedded-exported-ptr-cyclic	root/arr-anyof-addl	invalid
 adv/embedded-exported-ptr-cyclic	root/arr-items	invalid
 adv/embedded-exported-ptr-cyclic	root/arr-prefix	valid
 adv/embedded-exported-ptr-cyclic	root/const	invalid
@@ -583,6 +598,7 @@ adv/embedded-exported-ptr-cyclic	root/type-string	invalid
 adv/embedded-exported-ptr-cyclic	root/type-union	invalid
 adv/embedded-unexported-ptr-cyclic	root/allOf	invalid
 adv/embedded-unexported-ptr-cyclic	root/anyOf	valid
+adv/embedded-unexported-ptr-cyclic	root/arr-anyof-addl	invalid
 adv/embedded-unexported-ptr-cyclic	root/arr-items	invalid
 adv/embedded-unexported-ptr-cyclic	root/arr-prefix	valid
 adv/embedded-unexported-ptr-cyclic	root/const	invalid
@@ -612,6 +628,7 @@ adv/embedded-unexported-ptr-cyclic	root/type-string	invalid
 adv/embedded-unexported-ptr-cyclic	root/type-union	invalid
 adv/embedded-unexported-value-cyclic	root/allOf	invalid
 adv/embedded-unexported-value-cyclic	root/anyOf	valid
+adv/embedded-unexported-value-cyclic	root/arr-anyof-addl	invalid
 adv/embedded-unexported-value-cyclic	root/arr-items	invalid
 adv/embedded-unexported-value-cyclic	root/arr-prefix	valid
 adv/embedded-unexported-value-cyclic	root/const	invalid
@@ -752,6 +769,7 @@ adv/marshaler-hides-cycle	prefix/type-object	valid
 adv/marshaler-hides-cycle	prefix/type-string	invalid
 adv/marshaler-hides-cycle	prop/allOf	invalid
 adv/marshaler-hides-cycle	prop/anyOf	valid
+adv/marshaler-hides-cycle	prop/arr-anyof-addl	invalid
 adv/marshaler-hides-cycle	prop/arr-items	invalid
 adv/marshaler-hides-cycle	prop/arr-prefix	valid
 adv/marshaler-hides-cycle	prop/const	overflow
@@ -783,6 +801,7 @@ adv/marshaler-hides-cycle	prop/type-string	invalid
 adv/marshaler-hides-cycle	prop/type-union	invalid
 adv/marshaler-hides-cycle	root/allOf	invalid
 adv/marshaler-hides-cycle	root/anyOf	valid
+adv/marshaler-hides-cycle	root/arr-anyof-addl	invalid
 adv/marshaler-hides-cycle	root/arr-items	invalid
 adv/marshaler-hides-cycle	root/arr-prefix	valid
 adv/marshaler-hides-cycle	root/const	overflow
@@ -830,6 +849,7 @@ adv/marshaler-hides-cycle	unevalprops/type-object	valid
 adv/marshaler-hides-cycle	unevalprops/type-string	valid
 adv/marshaler-in-map-hides-cycle	root/allOf	invalid
 adv/marshaler-in-map-hides-cycle	root/anyOf	valid
+adv/marshaler-in-map-hides-cycle	root/arr-anyof-addl	invalid
 adv/marshaler-in-map-hides-cycle	root/arr-items	invalid
 adv/marshaler-in-map-hides-cycle	root/arr-prefix	valid
 adv/marshaler-in-map-hides-cycle	root/const	invalid
@@ -859,6 +879,7 @@ adv/marshaler-in-map-hides-cycle	root/type-string	invalid
 adv/marshaler-in-map-hides-cycle	root/type-union	invalid
 adv/marshaler-in-slice-hides-cycle	root/allOf	invalid
 adv/marshaler-in-slice-hides-cycle	root/anyOf	valid
+adv/marshaler-in-slice-hides-cycle	root/arr-anyof-addl	invalid
 adv/marshaler-in-slice-hides-cycle	root/arr-items	invalid
 adv/marshaler-in-slice-hides-cycle	root/arr-prefix	invalid
 adv/marshaler-in-slice-hides-cycle	root/const	overflow
@@ -888,6 +909,7 @@ adv/marshaler-in-slice-hides-cycle	root/type-string	invalid
 adv/marshaler-in-slice-hides-cycle	root/type-union	invalid
 adv/marshaler-ptr-hides-cycle	root/allOf	invalid
 adv/marshaler-ptr-hides-cycle	root/anyOf	valid
+adv/marshaler-ptr-hides-cycle	root/arr-anyof-addl	invalid
 adv/marshaler-ptr-hides-cycle	root/arr-items	invalid
 adv/marshaler-ptr-hides-cycle	root/arr-prefix	valid
 adv/marshaler-ptr-hides-cycle	root/const	overflow
@@ -917,6 +939,7 @@ adv/marshaler-ptr-hides-cycle	root/type-string	invalid
 adv/marshaler-ptr-hides-cycle	root/type-union	invalid
 adv/named-self-pointer	root/allOf	invalid
 adv/named-self-pointer	root/anyOf	invalid
+adv/named-self-pointer	root/arr-anyof-addl	invalid
 adv/named-self-pointer	root/arr-items	invalid
 adv/named-self-pointer	root/arr-prefix	valid
 adv/named-self-pointer	root/const	invalid
@@ -962,8 +985,10 @@ adv/ordinary-object	go/enum-cyclic-value@prop	overflow
 adv/ordinary-object	go/enum-cyclic-value@root	overflow
 adv/ordinary-object	loop/dag-doubling-24@root	hang
 adv/ordinary-object	loop/dag-doubling-60@root	hang
+adv/ordinary-object	loop/dag-doubling-data-22@root	valid
 adv/pointer-to-cyclic-map	root/allOf	invalid
 adv/pointer-to-cyclic-map	root/anyOf	valid
+adv/pointer-to-cyclic-map	root/arr-anyof-addl	invalid
 adv/pointer-to-cyclic-map	root/arr-items	invalid
 adv/pointer-to-cyclic-map	root/arr-prefix	valid
 adv/pointer-to-cyclic-map	root/const	overflow
@@ -993,6 +1018,7 @@ adv/pointer-to-cyclic-map	root/type-string	invalid
 adv/pointer-to-cyclic-map	root/type-union	invalid
 adv/pointer-to-cyclic-slice	root/allOf	invalid
 adv/pointer-to-cyclic-slice	root/anyOf	invalid
+adv/pointer-to-cyclic-slice	root/arr-anyof-addl	invalid
 adv/pointer-to-cyclic-slice	root/arr-items	invalid
 adv/pointer-to-cyclic-slice	root/arr-prefix	valid
 adv/pointer-to-cyclic-slice	root/const	overflow
@@ -1133,6 +1159,7 @@ adv/self-pointer	prefix/type-object	invalid
 adv/self-pointer	prefix/type-string	invalid
 adv/self-pointer	prop/allOf	invalid
 adv/self-pointer	prop/anyOf	invalid
+adv/self-pointer	prop/arr-anyof-addl	invalid
 adv/self-pointer	prop/arr-items	invalid
 adv/self-pointer	prop/arr-prefix	valid
 adv/self-pointer	prop/const	invalid
@@ -1164,6 +1191,7 @@ adv/self-pointer	prop/type-string	invalid
 adv/self-pointer	prop/type-union	invalid
 adv/self-pointer	root/allOf	invalid
 adv/self-pointer	root/anyOf	invalid
+adv/self-pointer	root/arr-anyof-addl	invalid
 adv/self-pointer	root/arr-items	invalid
 adv/self-pointer	root/arr-prefix	valid
 adv/self-pointer	root/const	invalid
@@ -1211,6 +1239,7 @@ adv/self-pointer	unevalprops/type-object	valid
 adv/self-pointer	unevalprops/type-string	valid
 adv/struct-back-pointer	root/allOf	invalid
 adv/struct-back-pointer	root/anyOf	valid
+adv/struct-back-pointer	root/arr-anyof-addl	invalid
 adv/struct-back-pointer	root/arr-items	invalid
 adv/struct-back-pointer	root/arr-prefix	valid
 adv/struct-back-pointer	root/const	invalid
@@ -1240,6 +1269,7 @@ adv/struct-back-pointer	root/type-string	invalid
 adv/struct-back-pointer	root/type-union	invalid
 adv/struct-cycle-through-meta	root/allOf	invalid
 adv/struct-cycle-through-meta	root/anyOf	valid
+adv/struct-cycle-through-meta	root/arr-anyof-addl	invalid
 adv/struct-cycle-through-meta	root/arr-items	invalid
 adv/struct-cycle-through-meta	root/arr-prefix	valid
 adv/struct-cycle-through-meta	root/const	invalid
@@ -1269,6 +1299,7 @@ adv/struct-cycle-through-meta	root/type-string	invalid
 adv/struct-cycle-through-meta	root/type-union	invalid
 adv/struct-two-nodes	root/allOf	invalid
 adv/struct-two-nodes	root/anyOf	valid
+adv/struct-two-nodes	root/arr-anyof-addl	invalid
 adv/struct-two-nodes	root/arr-items	invalid
 adv/struct-two-nodes	root/arr-prefix	valid
 adv/struct-two-nodes	root/const	invalid
@@ -1409,6 +1440,7 @@ cyclic-map-three-places	prefix/type-object	valid
 cyclic-map-three-places	prefix/type-string	invalid
 cyclic-map-three-places	prop/allOf	valid
 cyclic-map-three-places	prop/anyOf	invalid
+cyclic-map-three-places	prop/arr-anyof-addl	invalid
 cyclic-map-three-places	prop/arr-items	invalid
 cyclic-map-three-places	prop/arr-prefix	valid
 cyclic-map-three-places	prop/const	overflow
@@ -1440,6 +1472,7 @@ cyclic-map-three-places	prop/type-string	invalid
 cyclic-map-three-places	prop/type-union	invalid
 cyclic-map-three-places	root/allOf	valid
 cyclic-map-three-places	root/anyOf	invalid
+cyclic-map-three-places	root/arr-anyof-addl	invalid
 cyclic-map-three-places	root/arr-items	invalid
 cyclic-map-three-places	root/arr-prefix	valid
 cyclic-map-three-places	root/const	overflow
@@ -1487,6 +1520,7 @@ cyclic-map-three-places	unevalprops/type-object	valid
 cyclic-map-three-places	unevalprops/type-string	valid
 cyclic-slice-in-struct	root/allOf	invalid
 cyclic-slice-in-struct	root/anyOf	valid
+cyclic-slice-in-struct	root/arr-anyof-addl	invalid
 cyclic-slice-in-struct	root/arr-items	invalid
 cyclic-slice-in-struct	root/arr-prefix	valid
 cyclic-slice-in-struct	root/const	overflow
@@ -1514,6 +1548,7 @@ cyclic-slice-in-struct	root/type-number	invalid
 cyclic-slice-in-struct	root/type-object	valid
 cyclic-slice-in-struct	root/type-string	invalid
 cyclic-slice-in-struct	root/type-union	invalid
+deep-chain-any-70	loop/dag-doubling-data-22@root	invalid
 nil	go/const-cyclic-value@prop	overflow
 nil	go/const-cyclic-value@root	overflow
 nil	go/cyclic-$defs@prop	error
@@ -1534,6 +1569,7 @@ nil	loop/dag-doubling-24@root	invalid
 nil	loop/dag-doubling-60@root	invalid
 self-ptrptr	root/allOf	invalid
 self-ptrptr	root/anyOf	invalid
+self-ptrptr	root/arr-anyof-addl	invalid
 self-ptrptr	root/arr-items	invalid
 self-ptrptr	root/arr-prefix	valid
 self-ptrptr	root/const	invalid
@@ -1674,6 +1710,7 @@ self-struct-cycle	prefix/type-object	valid
 self-struct-cycle	prefix/type-string	invalid
 self-struct-cycle	prop/allOf	invalid
 self-struct-cycle	prop/anyOf	valid
+self-struct-cycle	prop/arr-anyof-addl	invalid
 self-struct-cycle	prop/arr-items	invalid
 self-struct-cycle	prop/arr-prefix	valid
 self-struct-cycle	prop/const	invalid
@@ -1705,6 +1742,7 @@ self-struct-cycle	prop/type-string	invalid
 self-struct-cycle	prop/type-union	invalid
 self-struct-cycle	root/allOf	invalid
 self-struct-cycle	root/anyOf	valid
+self-struct-cycle	root/arr-anyof-addl	invalid
 self-struct-cycle	root/arr-items	invalid
 self-struct-cycle	root/arr-prefix	valid
 self-struct-cycle	root/const	invalid
@@ -1770,6 +1808,7 @@ string-a	loop/dag-doubling-24@root	invalid
 string-a	loop/dag-doubling-60@root	invalid
 unhashable-array-cycle	root/allOf	invalid
 unhashable-array-cycle	root/anyOf	valid
+unhashable-array-cycle	root/arr-anyof-addl	invalid
 unhashable-array-cycle	root/arr-items	overflow
 unhashable-array-cycle	root/arr-prefix	invalid
 unhashable-array-cycle	root/const	overflow

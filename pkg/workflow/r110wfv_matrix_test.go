@@ -341,6 +341,10 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 	if d > r110wfvCaseBound {
 		return r110wfvOutcome{fail: fmt.Sprintf("current took %v", d)}
 	}
+	if strings.Contains(cur.text, "too complex to validate") && cur.text != r110wfvPrefix+"data is too deeply nested or too complex to validate" {
+		// r111wfv: the backstop is reported alone, never after a partial walk.
+		return r110wfvOutcome{fail: "backstop issue not alone: " + cur.text[:min(len(cur.text), 200)]}
+	}
 	unsafe := c.kind.cyclic || c.shape.cyclic || c.shape.explosive
 	if unsafe {
 		key := c.kind.name + "\t" + c.shape.name
@@ -367,7 +371,9 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 			// output (a leaf for cycleguard); any verdict, no crash.
 			return r110wfvOutcome{rule: "hides-cycle"}
 		case c.shape.explosive:
-			if cur.class == "invalid" && strings.HasSuffix(cur.text, "too deeply nested or too complex to validate") || cur.class == oc {
+			tooComplex := strings.Contains(cur.text, "too complex to validate")
+			// The backstop is reported alone (r111wfv: never appended to a partial walk).
+			if tooComplex && cur.text == r110wfvPrefix+"data is too deeply nested or too complex to validate" || !tooComplex && cur.class == oc {
 				return r110wfvOutcome{rule: "explosive"}
 			}
 			return r110wfvOutcome{fail: fmt.Sprintf("exponential schema: current %s %q, v0.5.2 %s", cur.class, cur.text, oc)}
@@ -393,6 +399,15 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 	jv, panicked := r110wfvJSONView(c.kind.build())
 	if panicked && cur.class == "invalid" && strings.Contains(cur.text, "must be JSON-encodable (encoding ") {
 		return r110wfvOutcome{rule: "marshal-panic"}
+	}
+	// r111wfv: a value encoding/json cannot encode (an error, a func, a chan,
+	// NaN, an unsupported map key), in the defaulted input, is the issue
+	// "<path> must be JSON-encodable" (round-110 ruling 2), whatever v0.5.2 did.
+	if r111wfvUnencodable(sch(), c.shape.place(c.kind.build())) {
+		if cur.class == "invalid" && strings.Contains(cur.text, "must be JSON-encodable (encoding ") {
+			return r110wfvOutcome{rule: "unencodable"}
+		}
+		return r110wfvOutcome{fail: fmt.Sprintf("unencodable input: current %s %q, want a \"must be JSON-encodable\" issue", cur.class, cur.text)}
 	}
 	// (schema.ApplyDefaults may have replaced the marshaler by a map of its
 	// fields first, as v0.5.2 did: then the rules below apply.)

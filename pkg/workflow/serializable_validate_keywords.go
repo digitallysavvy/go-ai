@@ -164,10 +164,12 @@ func (w *ajvWalker) appendUnevaluatedItemsErrors(arr []interface{}, sch map[stri
 // evaluatedItems reports how many leading items the schema evaluated, or that
 // it evaluated all of them. top skips the schema's own unevaluatedItems.
 func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}, depth int, nested bool) (int, bool) {
-	if w.spend(depth) {
+	saved, stop := w.visit(arr, depth)
+	defer w.back(saved)
+	if stop {
 		return 0, false
 	}
-	leave, ok := w.enter(1, sch, arr)
+	leave, ok := w.enter(1, sch, depth)
 	if !ok {
 		return 0, false
 	}
@@ -303,14 +305,14 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 		}
 	case map[string]interface{}:
 		for _, k := range extra {
-			out = w.errors(obj[k], add, hintChild(hint, "additionalProperties"), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errors(obj[k], add, hintChild(hint, "additionalProperties"), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	out = w.appendDependencyErrors(obj, sch["dependencies"], hintChild(hint, "dependencies"), "dependencies", path, out, depth)
 	propsHint := hintChild(hint, "properties")
 	for _, k := range orderedKeys(props, propsHint) {
 		if child, exists := obj[k]; exists {
-			out = w.errorsAny(child, props[k], hintChild(propsHint, k), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errorsAny(child, props[k], hintChild(propsHint, k), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	for i, p := range patternKeys {
@@ -325,7 +327,7 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			out = w.errorsAny(obj[k], patternSchemas[p], hintChild(hintChild(hint, "patternProperties"), p), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errorsAny(obj[k], patternSchemas[p], hintChild(hintChild(hint, "patternProperties"), p), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	if w.draft2020 {
@@ -413,7 +415,7 @@ func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}
 				out = append(out, path+" must NOT have unevaluated properties")
 			}
 		case map[string]interface{}:
-			out = w.errors(obj[k], u, hintChild(hint, "unevaluatedProperties"), path+"/"+escapeInstancePathKey(k), out, depth+1)
+			out = w.errors(obj[k], u, hintChild(hint, "unevaluatedProperties"), path+"/"+ajvEscapeKey(k), out, depth+1)
 		}
 	}
 	return out
@@ -424,10 +426,12 @@ func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}
 // at the top level only.
 func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]interface{}, depth int, nested bool) (map[string]bool, bool) {
 	evaluated := map[string]bool{}
-	if w.spend(depth) {
+	saved, stop := w.visit(obj, depth)
+	defer w.back(saved)
+	if stop {
 		return evaluated, false
 	}
-	leave, ok := w.enter(2, sch, obj)
+	leave, ok := w.enter(2, sch, depth)
 	if !ok {
 		return evaluated, false
 	}
@@ -501,7 +505,11 @@ func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]in
 		}
 	}
 	if ds, ok := sch["dependentSchemas"].(map[string]interface{}); ok {
-		for prop, sub := range ds {
+		// In key order: the result does not depend on the order, but which
+		// subschemas are walked before an early return does, and the memo
+		// (storeMemo) needs a walk that is a function of its inputs.
+		for _, prop := range orderedKeys(ds, nil) {
+			sub := ds[prop]
 			if _, present := obj[prop]; !present {
 				continue
 			}
