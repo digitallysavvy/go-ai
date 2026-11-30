@@ -1,0 +1,149 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "false"
+  },
+  "bytes-small": {
+   "out": "false"
+  },
+  "chan": {
+   "out": "false"
+  },
+  "deep-chain-map-10k": {
+   "out": "false"
+  },
+  "deep-chain-map-20k": {
+   "out": "false"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "false"
+  },
+  "deep-chain-slice-10k": {
+   "out": "false"
+  },
+  "embedded-exported-ptr": {
+   "out": "false"
+  },
+  "embedded-nil-ptr": {
+   "out": "false"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "false"
+  },
+  "embedded-unexported-ptr": {
+   "out": "false"
+  },
+  "func": {
+   "out": "false"
+  },
+  "func-in-map": {
+   "out": "false"
+  },
+  "json-number": {
+   "out": "false"
+  },
+  "json-number-invalid": {
+   "out": "false"
+  },
+  "map-int-key": {
+   "out": "false"
+  },
+  "marshaler-acyclic": {
+   "out": "false"
+  },
+  "named-string": {
+   "out": "false"
+  },
+  "named-string-map-key": {
+   "out": "false"
+  },
+  "nan": {
+   "out": "true"
+  },
+  "nan-in-map": {
+   "out": "true"
+  },
+  "ordinary-object": {
+   "out": "false"
+  },
+  "ordinary-schema": {
+   "out": "false"
+  },
+  "pointer-in-map": {
+   "out": "false"
+  },
+  "pointer-in-slice": {
+   "out": "false"
+  },
+  "pointer-to-map": {
+   "out": "false"
+  },
+  "pointer-to-pointer": {
+   "out": "false"
+  },
+  "pointer-to-slice": {
+   "out": "false"
+  },
+  "pointer-to-struct": {
+   "out": "false"
+  },
+  "raw-message": {
+   "out": "false"
+  },
+  "raw-message-invalid": {
+   "out": "false"
+  },
+  "ref-loop-schema": {
+   "out": "false"
+  },
+  "ref-self-schema": {
+   "out": "false"
+  },
+  "shared-dag-ladder-14": {
+   "out": "false"
+  },
+  "shared-map-twice": {
+   "out": "false"
+  },
+  "shared-pointer-twice": {
+   "out": "false"
+  },
+  "shared-slice-twice": {
+   "out": "false"
+  },
+  "shared-sub-slice": {
+   "out": "false"
+  },
+  "struct-value": {
+   "out": "false"
+  },
+  "typed-nil-in-map": {
+   "out": "false"
+  },
+  "typed-nil-in-slice": {
+   "out": "false"
+  },
+  "typed-nil-in-struct": {
+   "out": "false"
+  },
+  "typed-nil-map": {
+   "out": "false"
+  },
+  "typed-nil-marshaler": {
+   "out": "false"
+  },
+  "typed-nil-pointer": {
+   "out": "false"
+  },
+  "typed-nil-slice": {
+   "out": "false"
+  },
+  "untyped-nil": {
+   "out": "false"
+  },
+  "wide-map-10k": {
+   "out": "false"
+  }
+ }
+}

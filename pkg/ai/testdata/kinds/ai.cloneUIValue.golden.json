@@ -1,0 +1,147 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "{\"b\":\"aGVsbG8=\"}"
+  },
+  "bytes-small": {
+   "out": "\"aGVsbG8=\""
+  },
+  "chan": {
+   "out": "(unmarshalable chan int)"
+  },
+  "deep-chain-map-10k": {
+   "out": "sha256:e668f4fe34f0a4fab59699ee7844ce39bc2e5e7fe552e488dd631550e8d4b367 len:178885"
+  },
+  "deep-chain-map-20k": {
+   "out": "sha256:fd8fcc45fb667a556567b03d60e61eed358ce7e205112ab728a0fe46dfaeeae9 len:368885"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "sha256:ac4157740b374fc677d77264cbcc52b8c8121d6b244083535effa88eb86d22d0 len:440007"
+  },
+  "deep-chain-slice-10k": {
+   "out": "sha256:28abe929fc8571c29238e350204fbded73dbe90bdfc771d0ed8ef6f24f34861a len:68893"
+  },
+  "embedded-exported-ptr": {
+   "out": "{\"Label\":\"i\",\"Back\":null,\"N\":1}"
+  },
+  "embedded-nil-ptr": {
+   "out": "{\"N\":1}"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "{\"N\":1}"
+  },
+  "embedded-unexported-ptr": {
+   "out": "{\"Label\":\"i\",\"Back\":null,\"N\":1}"
+  },
+  "func": {
+   "out": "(unmarshalable func())"
+  },
+  "func-in-map": {
+   "out": "(unmarshalable ai.UIMessageChunk)"
+  },
+  "json-number": {
+   "out": "{\"n\":12.5}"
+  },
+  "json-number-invalid": {
+   "out": "(unmarshalable json.Number)"
+  },
+  "map-int-key": {
+   "out": "{\"1\":\"a\"}"
+  },
+  "marshaler-acyclic": {
+   "out": "{\"a\":1}"
+  },
+  "named-string": {
+   "out": "\"x\""
+  },
+  "named-string-map-key": {
+   "out": "{\"k\":1}"
+  },
+  "nan": {
+   "out": "(unmarshalable float64)"
+  },
+  "nan-in-map": {
+   "out": "(unmarshalable ai.UIMessageChunk)"
+  },
+  "ordinary-object": {
+   "out": "{\"count\":3,\"list\":[1,\"two\",{\"three\":3}],\"name\":\"x\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Name\":\"n\",\"Next\":null,\"Kids\":[\"k\"],\"Meta\":null},\"none\":null,\"ok\":true,\"ratio\":0.5}"
+  },
+  "ordinary-schema": {
+   "out": "{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"integer\"}},\"type\":\"object\"}},\"properties\":{\"item\":{\"$ref\":\"#/$defs/item\"},\"kind\":{\"enum\":[\"a\",\"b\"]},\"name\":{\"default\":\"x\",\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true}},\"required\":[\"name\"],\"type\":\"object\"}"
+  },
+  "pointer-in-map": {
+   "out": "{\"p\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}}"
+  },
+  "pointer-in-slice": {
+   "out": "[{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}]"
+  },
+  "pointer-to-map": {
+   "out": "{\"a\":1}"
+  },
+  "pointer-to-pointer": {
+   "out": "{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}"
+  },
+  "pointer-to-slice": {
+   "out": "[1,2]"
+  },
+  "pointer-to-struct": {
+   "out": "{\"Name\":\"p\",\"Next\":{\"Name\":\"q\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Kids\":null,\"Meta\":null}"
+  },
+  "raw-message": {
+   "out": "{\"a\":[1,2,{\"b\":null}]}"
+  },
+  "raw-message-invalid": {
+   "out": "(unmarshalable json.RawMessage)"
+  },
+  "ref-loop-schema": {
+   "out": "{\"$defs\":{\"a\":{\"$ref\":\"#/$defs/b\"},\"b\":{\"$ref\":\"#/$defs/a\"}},\"$ref\":\"#/$defs/a\"}"
+  },
+  "ref-self-schema": {
+   "out": "{\"$ref\":\"#\"}"
+  },
+  "shared-dag-ladder-14": {
+   "out": "sha256:7c1cb66c7a40bbfbebde19d446d3c04790f317954dd74d8b87b8045c9cae4208 len:344053"
+  },
+  "shared-map-twice": {
+   "out": "{\"x\":{\"a\":1},\"y\":{\"a\":1}}"
+  },
+  "shared-pointer-twice": {
+   "out": "[{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null},{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null}]"
+  },
+  "shared-slice-twice": {
+   "out": "[[1],[1]]"
+  },
+  "shared-sub-slice": {
+   "out": "[[1,2,3],[1,2]]"
+  },
+  "struct-value": {
+   "out": "{\"Name\":\"v\",\"Next\":null,\"Kids\":[1],\"Meta\":{\"a\":1}}"
+  },
+  "typed-nil-in-map": {
+   "out": "{\"i\":null,\"m\":null,\"p\":null,\"s\":[]}"
+  },
+  "typed-nil-in-slice": {
+   "out": "[null,null,null]"
+  },
+  "typed-nil-in-struct": {
+   "out": "{\"Name\":\"n\",\"Next\":null,\"Kids\":null,\"Meta\":null}"
+  },
+  "typed-nil-map": {
+   "out": "null"
+  },
+  "typed-nil-marshaler": {
+   "out": "null"
+  },
+  "typed-nil-pointer": {
+   "out": "null"
+  },
+  "typed-nil-slice": {
+   "out": "[]"
+  },
+  "untyped-nil": {},
+  "wide-map-10k": {
+   "out": "sha256:5d1a7aaec9ead10a2ebe6edff3a56c93334347a9ff9a2a1860866b8fffb4ae5e len:138891"
+  }
+ }
+}

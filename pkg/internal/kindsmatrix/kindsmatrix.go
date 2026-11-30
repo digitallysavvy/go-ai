@@ -193,34 +193,53 @@ func CloneNoAliasing(t *testing.T, name string, clone func(v any) any, accept fu
 			t.Logf("%s: kind %q skipped: %s", name, k.Name, why)
 			continue
 		}
-		t.Run(k.Name, func(t *testing.T) {
-			orig := k.Build()
-			before, err := json.Marshal(orig)
-			if err != nil {
-				t.Skipf("kind does not marshal: %v", err)
-			}
-			cp := func() (c any) {
-				defer func() {
-					if r := recover(); r != nil {
-						t.Fatalf("%s panicked on kind %q: %v", name, k.Name, r)
-					}
-				}()
-				return clone(orig)
-			}()
-			scribble(reflect.ValueOf(&cp).Elem(), map[visit]bool{}, 0)
-			after, err := json.Marshal(orig)
-			if err != nil {
-				t.Fatalf("%s: the original no longer marshals after the copy was changed (%v): the copy shares structure with it (kind %q)", name, err, k.Name)
-			}
-			if string(before) != string(after) {
-				t.Errorf("%s: changing the copy changed the original (kind %q): the copy aliases a map, slice or pointer of the source.\n  before: %.300s\n  after:  %.300s", name, k.Name, before, after)
-			}
-		})
+		t.Run(k.Name, func(t *testing.T) { checkAlias(t, name, k.Name, k.Build(), clone, deepLimit) })
 	}
 	if ran == 0 {
 		t.Errorf("%s: no kind accepted; the accept predicate filters everything", name)
 	}
 }
+
+// CloneNoAliasingValue is CloneNoAliasing for one caller-built value (a typed
+// message slice filled by reflectfill, for example).
+func CloneNoAliasingValue(t *testing.T, name string, build func() any, clone func(v any) any) {
+	t.Helper()
+	checkAlias(t, name, "value", build(), clone, deepLimit)
+}
+
+func checkAlias(t *testing.T, name, kind string, orig any, clone func(v any) any, limit int) {
+	t.Helper()
+	before, err := json.Marshal(orig)
+	if err != nil {
+		t.Skipf("kind does not marshal: %v", err)
+	}
+	cp := func() (c any) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("%s panicked on kind %q: %v", name, kind, r)
+			}
+		}()
+		return clone(orig)
+	}()
+	scribble(reflect.ValueOf(&cp).Elem(), map[visit]bool{}, 0, limit)
+	after, err := json.Marshal(orig)
+	if err != nil {
+		t.Fatalf("%s: the original no longer marshals after the copy was changed (%v): the copy shares structure with it (kind %q)", name, err, kind)
+	}
+	if string(before) != string(after) {
+		t.Errorf("%s: changing the copy changed the original (kind %q): the copy aliases a map, slice or pointer of the source.\n  before: %.300s\n  after:  %.300s", name, kind, before, after)
+	}
+}
+
+// CloneNoAliasingShallow is CloneNoAliasingValue for a clone that documents a
+// one-level copy (a defensive copy of a slice or map header): only the
+// outermost container of the copy is changed.
+func CloneNoAliasingShallow(t *testing.T, name string, build func() any, clone func(v any) any) {
+	t.Helper()
+	checkAlias(t, name, "value", build(), clone, 0)
+}
+
+const deepLimit = 2000
 
 // JSONDecoded reports whether v is built only from nil, bool, string, numbers,
 // map[string]any and []any: the shapes json.Unmarshal into any produces.
@@ -246,20 +265,54 @@ func JSONDecoded(v any) bool {
 	return false
 }
 
+// MapsAndSlices reports whether v is built only from maps, slices and scalar
+// values (any element type): no struct, pointer, func or chan anywhere. It is
+// the accept predicate for a clone that copies maps and slices of any element
+// type and returns every other value as it is.
+func MapsAndSlices(v any) bool { return mapsAndSlices(reflect.ValueOf(v), 0) }
+
+func mapsAndSlices(rv reflect.Value, depth int) bool {
+	if !rv.IsValid() || depth > 100000 {
+		return true
+	}
+	switch rv.Kind() {
+	case reflect.Interface:
+		return rv.IsNil() || mapsAndSlices(rv.Elem(), depth+1)
+	case reflect.Map:
+		it := rv.MapRange()
+		for it.Next() {
+			if !mapsAndSlices(it.Key(), depth+1) || !mapsAndSlices(it.Value(), depth+1) {
+				return false
+			}
+		}
+		return true
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < rv.Len(); i++ {
+			if !mapsAndSlices(rv.Index(i), depth+1) {
+				return false
+			}
+		}
+		return true
+	case reflect.Struct, reflect.Pointer, reflect.Func, reflect.Chan, reflect.UnsafePointer:
+		return false
+	}
+	return true
+}
+
 type visit struct {
 	p uintptr
 	t reflect.Type
 }
 
 // scribble mutates, in place, every map, slice and pointee reachable from v.
-func scribble(v reflect.Value, seen map[visit]bool, depth int) {
-	if depth > 2000 || !v.IsValid() {
+func scribble(v reflect.Value, seen map[visit]bool, depth, limit int) {
+	if depth > limit || !v.IsValid() {
 		return
 	}
 	switch v.Kind() {
 	case reflect.Interface:
 		if !v.IsNil() {
-			scribble(v.Elem(), seen, depth+1)
+			scribble(v.Elem(), seen, depth, limit)
 		}
 	case reflect.Pointer:
 		if v.IsNil() {
@@ -270,7 +323,7 @@ func scribble(v reflect.Value, seen map[visit]bool, depth int) {
 			return
 		}
 		seen[key] = true
-		scribble(v.Elem(), seen, depth+1)
+		scribble(v.Elem(), seen, depth+1, limit)
 		if v.Elem().CanSet() {
 			v.Elem().Set(reflect.Zero(v.Elem().Type()))
 		}
@@ -289,7 +342,7 @@ func scribble(v reflect.Value, seen map[visit]bool, depth int) {
 			// stored back (reference values share their target either way).
 			cp := reflect.New(ev.Type()).Elem()
 			cp.Set(ev)
-			scribble(cp, seen, depth+1)
+			scribble(cp, seen, depth+1, limit)
 			v.SetMapIndex(k, cp)
 		}
 		for _, k := range v.MapKeys() {
@@ -305,7 +358,7 @@ func scribble(v reflect.Value, seen map[visit]bool, depth int) {
 		}
 		seen[key] = true
 		for i := 0; i < v.Len(); i++ {
-			scribble(v.Index(i), seen, depth+1)
+			scribble(v.Index(i), seen, depth+1, limit)
 			if v.Index(i).CanSet() {
 				v.Index(i).Set(reflect.Zero(v.Index(i).Type()))
 			}
@@ -313,12 +366,12 @@ func scribble(v reflect.Value, seen map[visit]bool, depth int) {
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
 			if v.Type().Field(i).IsExported() {
-				scribble(v.Field(i), seen, depth+1)
+				scribble(v.Field(i), seen, depth+1, limit)
 			}
 		}
 	case reflect.Array:
 		for i := 0; i < v.Len(); i++ {
-			scribble(v.Index(i), seen, depth+1)
+			scribble(v.Index(i), seen, depth+1, limit)
 		}
 	}
 }
