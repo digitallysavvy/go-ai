@@ -59,11 +59,10 @@ goequal: yes
 unknown: dropped
 keycase: exact
 == pkg/harness.Prompt
-json: "sample text"
-goequal: yes
-unmarked: Message
-unknown: n/a (not an object)
-keycase: n/a
+json: {"role":"sample role","content":[{"type":"text","text":"t"}],"tool_calls":[{"id":"sample id","toolName":"sample toolname","title":"sample title","inputEncoding":"sample inputencoding","arguments":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"thoughtSignature":"sample thoughtsignature","dynamic":true,"invalid":true},{"id":"sample id","toolName":"sample toolname","title":"sample title","inputEncoding":"sample inputencoding","arguments":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"thoughtSignature":"sample thoughtsignature","dynamic":true,"invalid":true}],"name":"sample name","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Message
+unknown: dropped
+keycase: insensitive
 == pkg/harness.PromptTurnOptions
 json: {"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}
 goequal: normalised fields Prompt,ResponseFormat,Skills,Tools

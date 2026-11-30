@@ -37,9 +37,13 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		}},
 		{Key: "pkg/harness.ErrorPart", Type: reflect.TypeFor[ErrorPart](), Normalised: map[string]string{"(unexported state)": "errorText / errorTextFor cache the wire key order and are set only by the decoder"}},
 		{Key: "pkg/harness.Prompt", Type: reflect.TypeFor[Prompt](), Fix: func(v any) {
-			// the message form cannot be read back (CR-3, TestPromptMessageFormRoundTrip)
-			v.(*Prompt).Message = nil
-		}},
+			// Text and Message are alternatives: Marshal writes the message when set
+			p := v.(*Prompt)
+			if p.Message != nil {
+				p.Text = ""
+				p.Message.Content = []types.ContentPart{types.TextContent{Text: "t"}}
+			}
+		}, NotSerialized: map[string]string{"Text": "Text and Message are alternatives: the message wins when set"}, Alternatives: map[string]string{"Message": "Text and Message are alternatives; the message form writes the Message tool_calls wire shape (id / arguments)"}, Normalised: map[string]string{"Message": "Message.ToolCalls: RawArguments / ProviderExecutedSet are alternate views of the arguments / providerExecuted members and are not read back"}},
 		{Key: "pkg/harness.Question", Type: reflect.TypeFor[Question](), Fix: func(v any) { fixFreeForm(v.(*Question).AllowFreeForm) }},
 	})
 }
@@ -54,11 +58,9 @@ func fixFreeForm(v any) {
 	}
 }
 
-// TestPromptMessageFormRoundTrip pins CR-3 (cr-th-L2.md): a Prompt holding a
-// user message is written but cannot be decoded, because types.Message has no
-// decoder for its ContentPart interface slice. The test skips while the defect
-// stands and fails when it is fixed (remove the skip then).
-func TestPromptMessageFormRoundTrip(t *testing.T) {
+// TestR111rtfixPromptMessageFormRoundTrip: a Prompt holding a user message
+// decodes from its own marshaled form (CR-3: types.Message had no decoder).
+func TestR111rtfixPromptMessageFormRoundTrip(t *testing.T) {
 	p := Prompt{Message: &types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}}}
 	b, err := json.Marshal(p)
 	if err != nil {
@@ -66,7 +68,9 @@ func TestPromptMessageFormRoundTrip(t *testing.T) {
 	}
 	var q Prompt
 	if err := json.Unmarshal(b, &q); err != nil {
-		t.Skipf("known defect CR-3, see cr-th-L2.md: Unmarshal(Marshal(Prompt{Message})) fails: %v", err)
+		t.Fatalf("Unmarshal(Marshal(Prompt{Message})) fails: %v", err)
 	}
-	t.Errorf("CR-3 is fixed (decoded %+v): turn this test into a real round-trip assertion and drop the Fix in the Prompt case", q)
+	if q.Message == nil || q.Message.Role != types.RoleUser || len(q.Message.Content) != 1 || q.Message.Content[0].(types.TextContent).Text != "hi" {
+		t.Fatalf("decoded %+v", q)
+	}
 }
