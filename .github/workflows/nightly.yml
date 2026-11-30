@@ -6,7 +6,12 @@ name: Nightly
 #     and on the head with -count=10, medians compared, fail above 2x
 #     (.github/scripts/cichecks benchcmp; no benchstat is installed);
 #   - full-gate: every test of the CI gate, run twice (-count=2), to catch
-#     order and state dependence a single run hides.
+#     order and state dependence a single run hides;
+#   - mutate: about 150 targeted mutants (operator flips, removed guards,
+#     off-by-one bounds) of the cycle guard, the redaction rules, the
+#     sanitizers, CheckOptionCycle and the workflow validator budget, each run
+#     against the tests named for it (.github/scripts/mutate); a mutant that
+#     survives fails the job.
 # A failing job fails the run; no issue is opened (that would need
 # issues: write). Run it by hand on any branch with "Run workflow".
 on:
@@ -240,3 +245,35 @@ jobs:
               TSWIRE_PKG="$(.github/scripts/wire-groups.sh "$INDEX" "$WIRE_GROUPS")" go test -race -count=2 -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
               ;;
           esac
+
+  mutate:
+    name: Mutation (${{ matrix.name }})
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: cycleguard, only: 'pkg/internal/cycleguard/'}
+          - {name: redaction, only: 'pkg/provider/'}
+          - {name: sanitizers, only: 'pkg/providers/'}
+          - {name: options-and-tool-schema, only: 'pkg/providerutils/'}
+          - {name: workflow, only: 'pkg/workflow/'}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the mutants
+        env:
+          ONLY: ${{ matrix.only }}
+        run: go run ./.github/scripts/mutate run -only "$ONLY"
