@@ -3,6 +3,7 @@ package cartesia
 import (
 	"encoding/json"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -81,7 +82,7 @@ func extractTranscriptionModelOptions(providerOptions map[string]interface{}) *T
 	if opts, ok := raw.(*TranscriptionModelOptions); ok {
 		return opts
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}

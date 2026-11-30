@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -152,7 +153,7 @@ func parseLabels(raw interface{}) map[string]string {
 		return out
 	}
 	out := map[string]string{}
-	if encoded, err := json.Marshal(raw); err == nil {
+	if encoded, err := jsonstr.StdMarshalRecovering(raw); err == nil {
 		_ = json.Unmarshal(encoded, &out)
 	}
 	return out

@@ -28,18 +28,12 @@ func (e *MarshalPanicError) Error() string {
 	return "a marshaler method panicked: " + e.Text
 }
 
-// MarshalRecovering is Marshal that returns a panic raised by a value's own
-// MarshalJSON / MarshalText method as a *MarshalPanicError. encoding/json runs
-// nothing but the encoded values' methods and its own code, so the recover
-// covers exactly the caller's methods; nothing else in the SDK runs inside
-// it.
-func MarshalRecovering(v interface{}) ([]byte, error) {
-	return recovering(Marshal, v)
-}
-
-// StdMarshalRecovering is MarshalRecovering for encoding/json.Marshal itself
-// (HTML escaping, a NaN is an error): the form the option walkers read typed
-// option values through.
+// StdMarshalRecovering is json.Marshal that returns a panic raised by a value's
+// own MarshalJSON / MarshalText method as a *MarshalPanicError. encoding/json
+// runs nothing but the encoded values' methods and its own code, so the
+// recover covers exactly the caller's methods. It is the form of Marshal for
+// the option walkers, which read typed option values through encoding/json
+// (HTML escaping, a NaN is an error).
 func StdMarshalRecovering(v interface{}) ([]byte, error) {
 	return recovering(json.Marshal, v)
 }
@@ -68,7 +62,14 @@ func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []b
 // written as null, as JSON.stringify writes it, where json.Marshal fails the
 // whole value with an UnsupportedValueError. A negative-zero float is
 // written as 0, as JSON.stringify writes -0.
+//
+// A panic raised by a value's own MarshalJSON / MarshalText method is returned
+// as a *MarshalPanicError, never raised to the caller.
 func Marshal(v interface{}) ([]byte, error) {
+	return recovering(marshalNullable, v)
+}
+
+func marshalNullable(v interface{}) ([]byte, error) {
 	b, err := marshal(v)
 	if err == nil {
 		return b, nil

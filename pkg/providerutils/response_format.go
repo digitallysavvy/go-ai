@@ -227,7 +227,7 @@ func CheckResponseFormatSchema(opts *provider.GenerateOptions) error {
 	if resolved == nil {
 		return nil
 	}
-	if _, err := jsonstr.MarshalRecovering(resolved); err != nil {
+	if _, err := jsonstr.Marshal(resolved); err != nil {
 		var unsupported *json.UnsupportedValueError
 		if errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
 			return providererrors.NewArgumentError("responseFormat.schema", "responseFormat.schema must not contain a reference cycle.", err)

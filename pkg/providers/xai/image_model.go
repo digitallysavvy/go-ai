@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"time"
 
@@ -470,7 +471,7 @@ func extractImageProviderOptions(opts map[string]interface{}) (*XAIImageProvider
 	}
 
 	// Convert to JSON and back to struct
-	jsonData, err := json.Marshal(xaiOpts)
+	jsonData, err := jsonstr.StdMarshalRecovering(xaiOpts)
 	if err != nil {
 		return nil, invalid(fmt.Errorf("failed to marshal provider options: %w", err))
 	}

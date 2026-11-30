@@ -80,7 +80,7 @@ func orderTreeChecked(v interface{}, path string, orders map[string][]string, p 
 		return obj
 	}
 	// Any other value is written by the encoder as one piece: it must encode.
-	if _, err := jsonstr.MarshalRecovering(v); err != nil {
+	if _, err := jsonstr.Marshal(v); err != nil {
 		*bad = fmt.Errorf("request body %s: %w", pathLabel(path), err)
 		return nil
 	}

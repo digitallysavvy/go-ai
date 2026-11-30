@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"strings"
 	"time"
@@ -94,7 +95,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVertexVide
 		return nil, nil, nil
 	}
 	invalidVertexVideoOptions := func(cause error) error { return invalidVertexVideoOptionsFor(key, cause) }
-	jsonData, err := json.Marshal(raw)
+	jsonData, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to marshal googleVertex video provider options: %w", err))
 	}

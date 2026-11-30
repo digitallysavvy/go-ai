@@ -77,7 +77,7 @@ func extractLanguageProviderOptions(opts *provider.GenerateOptions) *ProdiaLangu
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}

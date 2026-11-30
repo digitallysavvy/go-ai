@@ -2,8 +2,8 @@ package xai
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"time"
 
@@ -289,7 +289,7 @@ func extractXAISpeechProviderOptions(providerOptions map[string]interface{}) (XA
 	if !ok || raw == nil {
 		return opts, nil
 	}
-	b, err := json.Marshal(raw) // caller options: a non-finite number is invalid (zod), not null
+	b, err := jsonstr.StdMarshalRecovering(raw) // caller options: a non-finite number is invalid (zod), not null
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}

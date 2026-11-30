@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -38,7 +39,7 @@ func deserializeModel(serialized provider.SerializedModel) (provider.LanguageMod
 	var opts *ModelOptions
 	if raw, ok := serialized.Config["modelOptions"]; ok {
 		opts = &ModelOptions{}
-		data, _ := json.Marshal(raw)
+		data, _ := jsonstr.StdMarshalRecovering(raw)
 		_ = json.Unmarshal(data, opts)
 	}
 	return New(cfg).LanguageModelWithOptions(serialized.ModelID, opts)

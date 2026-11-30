@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	stdhttp "net/http"
 	"sort"
@@ -694,7 +695,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	}
 
 	// Convert to JSON and back to get proper typed struct
-	jsonData, err := json.Marshal(bdOpts)
+	jsonData, err := jsonstr.StdMarshalRecovering(bdOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal bytedance provider options: %w", err)
 	}

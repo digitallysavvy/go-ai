@@ -3,6 +3,7 @@ package bytedance
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ImageModelOptions contains ByteDance-specific options for image generation
@@ -72,7 +73,7 @@ func extractImageProviderOptions(opts map[string]interface{}) (*ImageModelOption
 		return nil, err
 	}
 
-	jsonData, err := json.Marshal(bdOpts)
+	jsonData, err := jsonstr.StdMarshalRecovering(bdOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal bytedance image provider options: %w", err)
 	}

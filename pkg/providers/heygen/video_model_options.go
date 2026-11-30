@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 	"strings"
 
@@ -142,7 +143,7 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) (*VideoModel
 			}
 		}
 	}
-	data, err := json.Marshal(raw)
+	data, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil, invalidOptions(err.Error())
 	}

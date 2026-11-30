@@ -2,6 +2,7 @@ package fishaudio
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -101,7 +102,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	if opts, ok := raw.(*SpeechModelOptions); ok {
 		return opts
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}
@@ -130,7 +131,7 @@ func extractTranscriptionModelOptions(providerOptions map[string]interface{}) *T
 	if opts, ok := raw.(*TranscriptionModelOptions); ok {
 		return opts
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}

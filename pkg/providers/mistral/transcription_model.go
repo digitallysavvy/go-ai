@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
 	"mime/multipart"
@@ -340,7 +341,7 @@ func parseMistralTranscriptionOptions(providerOptions map[string]interface{}) (*
 	if !ok || raw == nil {
 		return nil, nil
 	}
-	encoded, err := json.Marshal(raw)
+	encoded, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil, fmt.Errorf("invalid mistral provider options: %w", err)
 	}
