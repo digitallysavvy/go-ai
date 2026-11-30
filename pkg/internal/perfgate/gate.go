@@ -5,9 +5,10 @@
 // shared and noisy. It asserts two things instead:
 //
 //  1. Check: allocations and bytes per operation of a hot path stay within
-//     Factor (1.5) of the checked-in baseline (testdata/perf_baseline.json).
-//     Both are counted by the runtime, so they do not depend on load. The
-//     minimum of several runs is used.
+//     a small margin of the checked-in baseline (testdata/perf_baseline.json):
+//     allocLimit (baseline + 1 or 2%) and byteLimit (x1.25). Both are counted
+//     by the runtime, so they do not depend on load. The minimum of several
+//     runs is used.
 //  2. CheckScaling: the cost at Factor*n over the cost at n stays under a
 //     bound. For a linear path the ratio is about 8 (Factor 8) and the bound
 //     is 14; a path that went quadratic gives about 64. A path that must not
@@ -50,12 +51,11 @@ import (
 	"time"
 )
 
-// Factor is how far above the baseline allocations and bytes may go.
-const Factor = 1.5
-
 // DefaultMaxRatio is the bound of the cost at 8n over the cost at n for a
 // path that is linear (about 8) and must not be quadratic (about 64).
 const DefaultMaxRatio = 14
+
+var spread = flag.Int("perfgate.spread", 0, "measure each Check case this many times and log the run-to-run spread instead of asserting")
 
 var update = flag.Bool("perfgate.update", false, "rewrite the perfgate baseline entries measured by this run (see PERF_CHANGES.md)")
 
@@ -164,12 +164,27 @@ func setEntry(e *Entry, s Sample) {
 }
 
 // Check runs the operation f and fails when its allocations or bytes per call
-// exceed the baseline entry id by more than Factor, or fall under half of it
+// exceed the baseline entry id (allocLimit, byteLimit), or fall under 70% of it
 // (the baseline is then stale and hides the next regression). id is
 // "<package path under pkg/>/<Case>"; the case name must appear in that
 // package's perf_gate_test.go.
-func Check(t *testing.T, id string, f func()) {
+func Check(t *testing.T, id string, f func(), opts ...Option) {
 	t.Helper()
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+	if *spread > 0 {
+		lo, hi := Measure(f), Sample{}
+		hi = lo
+		for i := 1; i < *spread; i++ {
+			m := Measure(f)
+			lo.Allocs, lo.Bytes = min(lo.Allocs, m.Allocs), min(lo.Bytes, m.Bytes)
+			hi.Allocs, hi.Bytes = max(hi.Allocs, m.Allocs), max(hi.Bytes, m.Bytes)
+		}
+		t.Logf("SPREAD %s %s allocs %.0f..%.0f bytes %.0f..%.0f", id, mode(), lo.Allocs, hi.Allocs, lo.Bytes, hi.Bytes)
+		return
+	}
 	got := Measure(f)
 	pkg := id
 	if i := lastSlash(id); i >= 0 {
@@ -201,26 +216,62 @@ func Check(t *testing.T, id string, f func()) {
 		t.Fatalf("perfgate %s: no baseline entry. Add it: run `%s -perfgate.update` (and again with -race), then add the line %q to pkg/internal/perfgate/PERF_CHANGES.md. Measured %.0f allocs, %.0f bytes per op.", id, repro, id+": <reason>", got.Allocs, got.Bytes)
 	}
 	wantA, wantB := entryFor(e)
+	limA, limB := allocLimit(wantA), byteLimit(wantB)
+	skipBytes := RaceEnabled && o.raceBytesUnstable != ""
 	// A count over the limit is measured again before it is reported: a
 	// number that does not reproduce (a pooled buffer refilled after a GC
 	// cycle) is not a regression. The minimum over all the measurements is
 	// what is compared.
-	for retry := 0; retry < 2 && (got.Allocs > wantA*Factor || got.Bytes > wantB*Factor+1024); retry++ {
+	for retry := 0; retry < 2 && (got.Allocs > limA || (!skipBytes && got.Bytes > limB)); retry++ {
 		again := Measure(f)
 		got.Allocs, got.Bytes = min(got.Allocs, again.Allocs), min(got.Bytes, again.Bytes)
 	}
 	if wantA == 0 && wantB == 0 && (got.Allocs != 0 || got.Bytes != 0) {
 		t.Fatalf("perfgate %s: the baseline has no numbers for the %s. Run `%s -perfgate.update` in that mode. Measured %.0f allocs, %.0f bytes per op.", id, mode(), repro, got.Allocs, got.Bytes)
 	}
-	if got.Allocs > wantA*Factor {
-		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f (limit x%.1f = %.0f). The path got more expensive: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, Factor, wantA*Factor, repro)
+	if got.Allocs > limA {
+		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f (limit %.0f). The path got more expensive: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, limA, repro)
 	}
-	if got.Bytes > wantB*Factor+1024 {
-		t.Errorf("perfgate %s (%s): %.0f bytes per op, baseline %.0f (limit x%.1f = %.0f). The path allocates more memory: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Bytes, wantB, Factor, wantB*Factor+1024, repro)
+	if !skipBytes && got.Bytes > limB {
+		t.Errorf("perfgate %s (%s): %.0f bytes per op, baseline %.0f (limit %.0f). The path allocates more memory: find the new work, or, if it is deliberate, refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Bytes, wantB, limB, repro)
 	}
-	if wantA >= 20 && got.Allocs < wantA/2 {
+	if wantA >= 20 && got.Allocs < wantA*0.7 {
 		t.Errorf("perfgate %s (%s): %.0f allocs per op, baseline %.0f: the baseline is stale (a cheaper path hides the next regression). Refresh with `%s -perfgate.update` and explain it in PERF_CHANGES.md.", id, mode(), got.Allocs, wantA, repro)
 	}
+}
+
+// Option adjusts one Check case.
+type Option func(*options)
+
+type options struct{ raceBytesUnstable string }
+
+// RaceBytesUnstable skips the bytes assertion under the race detector for a
+// case whose bytes per op vary there between runs (spread measured with
+// -perfgate.spread=20); reason says what was measured.
+func RaceBytesUnstable(reason string) Option {
+	return func(o *options) { o.raceBytesUnstable = reason }
+}
+
+// allocLimit is the most allocations per op a case may make. The count of a
+// fixed input in one goroutine is deterministic (spread 0 over 20 runs in the
+// plain build), so the slack is 1 allocation or 2%. Under the race detector
+// the count drifts up to about 6% between runs on the small, lock-heavy cases
+// (measured), so the slack is 2 allocations or 6%.
+func allocLimit(base float64) float64 {
+	if RaceEnabled {
+		return base + max(2, base*0.06)
+	}
+	return base + max(1, base*0.02)
+}
+
+// byteLimit is the most bytes per op: plain-build bytes vary by under 0.01%
+// (measured), the limit leaves 25% for other Go versions and platforms; under
+// the race detector it is 50%.
+func byteLimit(base float64) float64 {
+	if RaceEnabled {
+		return base*1.5 + 1024
+	}
+	return base*1.25 + 256
 }
 
 func lastSlash(s string) int {

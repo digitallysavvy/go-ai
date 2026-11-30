@@ -65,11 +65,11 @@
     "raceAllocs": 4,
     "raceBytes": 352
   },
-  "internal/cycleguard/HasCycleMessages2k": {
-    "allocs": 16083,
-    "bytes": 1824648,
-    "raceAllocs": 16083,
-    "raceBytes": 1824648
+  "internal/cycleguard/HasCycleMessages10k": {
+    "allocs": 80277,
+    "bytes": 7571080,
+    "raceAllocs": 80277,
+    "raceBytes": 7571080
   },
   "internal/cycleguard/HasCycleProps2000": {
     "allocs": 4004,
@@ -82,6 +82,12 @@
     "bytes": 25600,
     "raceAllocs": 100,
     "raceBytes": 25600
+  },
+  "middleware/DeepMergeDeep": {
+    "allocs": 66,
+    "bytes": 11520,
+    "raceAllocs": 66,
+    "raceBytes": 11520
   },
   "middleware/DeepMergeOneProviderOneKey": {
     "allocs": 4,
@@ -104,14 +110,14 @@
   "provider/SerializableConfig200": {
     "allocs": 71219,
     "bytes": 1394848,
-    "raceAllocs": 73178,
-    "raceBytes": 10514488
+    "raceAllocs": 73172,
+    "raceBytes": 10440792
   },
   "provider/SerializableConfigSmall": {
     "allocs": 375,
     "bytes": 7960,
-    "raceAllocs": 376,
-    "raceBytes": 9992
+    "raceAllocs": 380,
+    "raceBytes": 10264
   },
   "providers/openai/NormalizeOpenAIJSONSchema500": {
     "allocs": 4028,
@@ -122,14 +128,14 @@
   "providerutils/tool/SanitizeAnthropicSchema500": {
     "allocs": 9508,
     "bytes": 1173880,
-    "raceAllocs": 10016,
-    "raceBytes": 1202264
+    "raceAllocs": 9978,
+    "raceBytes": 1200480
   },
   "providerutils/tool/ToAnthropicFormat50Tools": {
     "allocs": 8101,
     "bytes": 982816,
-    "raceAllocs": 8489,
-    "raceBytes": 1004640
+    "raceAllocs": 8472,
+    "raceBytes": 1003848
   },
   "providerutils/tool/ToOpenAIFormat50Tools": {
     "allocs": 301,
@@ -143,11 +149,29 @@
     "raceAllocs": 18039,
     "raceBytes": 1301192
   },
+  "schema/ApplyDefaultsProps2000": {
+    "allocs": 12,
+    "bytes": 164128,
+    "raceAllocs": 12,
+    "raceBytes": 164128
+  },
   "schema/UniqueItems1k": {
     "allocs": 19030,
     "bytes": 1189920,
-    "raceAllocs": 19726,
-    "raceBytes": 1238736
+    "raceAllocs": 19747,
+    "raceBytes": 1239968
+  },
+  "schema/UniqueItemsFlatMaps1k": {
+    "allocs": 12010,
+    "bytes": 813736,
+    "raceAllocs": 12730,
+    "raceBytes": 865560
+  },
+  "schema/UniqueItemsNumbers1k": {
+    "allocs": 3000,
+    "bytes": 79256,
+    "raceAllocs": 3968,
+    "raceBytes": 149624
   },
   "schema/ValidateBigString5MB": {
     "allocs": 8,
@@ -158,25 +182,25 @@
   "schema/ValidateItems2k": {
     "allocs": 35782,
     "bytes": 944464,
-    "raceAllocs": 40519,
-    "raceBytes": 1336928
+    "raceAllocs": 40430,
+    "raceBytes": 1332144
   },
   "schema/ValidateProps500": {
     "allocs": 2005,
-    "bytes": 24496,
+    "bytes": 24512,
     "raceAllocs": 2005,
     "raceBytes": 28704
   },
   "workflow/ValidateSerializableToolInput1k": {
     "allocs": 54968,
     "bytes": 15177816,
-    "raceAllocs": 61427,
-    "raceBytes": 15768528
+    "raceAllocs": 61394,
+    "raceBytes": 15764808
   },
   "workflow/ValidateSerializableToolInputSmall": {
     "allocs": 328,
     "bytes": 68416,
-    "raceAllocs": 337,
-    "raceBytes": 69520
+    "raceAllocs": 340,
+    "raceBytes": 69776
   }
 }

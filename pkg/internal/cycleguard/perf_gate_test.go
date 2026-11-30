@@ -7,7 +7,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 )
 
-// The inputs are the ones of the round-106 benchmarks (r106core_bench_test.go), with the message count cut to keep the -race run short.
+// The inputs are the ones of the round-106 benchmarks (r106core_bench_test.go).
 
 func perfProps(n int) map[string]interface{} {
 	m := map[string]interface{}{}
@@ -26,7 +26,7 @@ func TestPerfGate(t *testing.T) {
 		name string
 		op   func() func()
 	}{
-		{"HasCycleMessages2k", func() func() { v := r106coreMessages(2000); return func() { HasCycle(v) } }},
+		{"HasCycleMessages10k", func() func() { v := r106coreMessages(10000); return func() { HasCycle(v) } }},
 		{"HasCycleBytes5MB", func() func() {
 			v := map[string]interface{}{"data": make([]byte, 5<<20)}
 			return func() { HasCycle(v) }
@@ -83,7 +83,7 @@ func TestScaling(t *testing.T) {
 			}})
 	})
 	t.Run("HasCycleScalarBytesIsConstant", func(t *testing.T) {
-		perfgate.CheckScaling(t, perfgate.Scale{ID: "internal/cycleguard/HasCycleScalarBytesIsConstant", N: 1 << 17, Time: true, Max: 3,
+		perfgate.CheckScaling(t, perfgate.Scale{ID: "internal/cycleguard/HasCycleScalarBytesIsConstant", N: 655360, Time: true, Max: 3,
 			Build: func(n int) func() {
 				v := map[string]interface{}{"data": make([]byte, n)}
 				return func() { HasCycle(v) }

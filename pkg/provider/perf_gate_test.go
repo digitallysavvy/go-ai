@@ -28,11 +28,11 @@ func perfConfigs(n int) map[string]interface{} {
 func TestPerfGate(t *testing.T) {
 	t.Run("SerializableConfig200", func(t *testing.T) {
 		cfg := perfConfigs(200)
-		perfgate.Check(t, "provider/SerializableConfig200", func() { _ = SerializableConfig(cfg) })
+		perfgate.Check(t, "provider/SerializableConfig200", func() { _ = SerializableConfig(cfg) }, perfgate.RaceBytesUnstable("bytes per op drift 11% over 20 runs under -race"))
 	})
 	t.Run("SerializableConfigSmall", func(t *testing.T) {
 		cfg := perfConfigs(1)
-		perfgate.Check(t, "provider/SerializableConfigSmall", func() { _ = SerializableConfig(cfg) })
+		perfgate.Check(t, "provider/SerializableConfigSmall", func() { _ = SerializableConfig(cfg) }, perfgate.RaceBytesUnstable("bytes per op 10 KB to 84 KB over 20 runs under -race"))
 	})
 }
 

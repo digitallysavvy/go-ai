@@ -23,9 +23,10 @@ ai/CloneUIHistory2k: initial baseline at b615cfe40 (W7), measured from the round
 internal/cycleguard/CheckMessages1k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 internal/cycleguard/HasCycleBytes5MB: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 internal/cycleguard/HasCycleFloats100k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
-internal/cycleguard/HasCycleMessages2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/HasCycleMessages10k: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
 internal/cycleguard/HasCycleProps2000: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 internal/cycleguard/PathShallowEnterLeave: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+middleware/DeepMergeDeep: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
 middleware/DeepMergeOneProviderOneKey: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 middleware/DeepMergeRealistic: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 middleware/DeepMergeSmall: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
@@ -36,7 +37,10 @@ providerutils/tool/SanitizeAnthropicSchema500: initial baseline at b615cfe40 (W7
 providerutils/tool/ToAnthropicFormat50Tools: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 providerutils/tool/ToOpenAIFormat50Tools: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 schema/ApplyDefaultsItems2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/ApplyDefaultsProps2000: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
 schema/UniqueItems1k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/UniqueItemsFlatMaps1k: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
+schema/UniqueItemsNumbers1k: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
 schema/ValidateBigString5MB: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 schema/ValidateItems2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 schema/ValidateProps500: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs

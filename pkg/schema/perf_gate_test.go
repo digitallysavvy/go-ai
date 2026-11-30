@@ -68,6 +68,32 @@ func TestPerfGate(t *testing.T) {
 			data := map[string]interface{}{"data": strings.Repeat("QUJD", 5<<20/4)}
 			return func() { _ = v.Validate(data) }
 		}},
+		{"ApplyDefaultsProps2000", func() func() {
+			// A 2,000-property schema whose properties carry defaults.
+			props := map[string]interface{}{}
+			for i := 0; i < 2000; i++ {
+				props[fmt.Sprint("p", i)] = map[string]interface{}{"type": "string", "default": "d"}
+			}
+			s := NewSimpleJSONSchema(map[string]interface{}{"type": "object", "properties": props})
+			data := map[string]interface{}{}
+			return func() { ApplyDefaults(data, s) }
+		}},
+		{"UniqueItemsNumbers1k", func() func() {
+			v := NewSimpleJSONSchema(map[string]interface{}{"type": "array", "uniqueItems": true}).Validator()
+			items := make([]interface{}, 1000)
+			for i := range items {
+				items[i] = float64(i)
+			}
+			return func() { _ = v.Validate(items) }
+		}},
+		{"UniqueItemsFlatMaps1k", func() func() {
+			v := NewSimpleJSONSchema(map[string]interface{}{"type": "array", "uniqueItems": true}).Validator()
+			items := make([]interface{}, 1000)
+			for i := range items {
+				items[i] = map[string]interface{}{"a": float64(i)}
+			}
+			return func() { _ = v.Validate(items) }
+		}},
 		{"UniqueItems1k", func() func() {
 			v := NewSimpleJSONSchema(map[string]interface{}{"type": "array", "uniqueItems": true}).Validator()
 			items := perfUnique(1000)
