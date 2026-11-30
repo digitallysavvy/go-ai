@@ -48,7 +48,8 @@ var deepgramSpeechStreamAfterFunc = func(d time.Duration, f func()) (stop func()
 
 // deepgramSpeechStreamTestHook, when set, is told when the stream parks the
 // reader ("reader-parked") or the text sender ("text-paused") on the byte
-// budget. A stream reads it once when it is created. Tests only.
+// budget, and after each keepalive (re)schedule ("keepalive:armed" or
+// "keepalive:off"). A stream reads it once when it is created. Tests only.
 var deepgramSpeechStreamTestHook func(event string)
 
 // The /v2/speak WebSocket emits raw (non-containerized) audio only.
@@ -554,25 +555,34 @@ func (s *deepgramSpeechStream) send(message map[string]interface{}) error {
 // of the turn and stops once Close is sent.
 func (s *deepgramSpeechStream) scheduleKeepAlive() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.stopKeepAlive != nil {
 		s.stopKeepAlive()
 		s.stopKeepAlive = nil
 	}
-	if s.finished || s.closeSent || s.ctx.Err() != nil {
+	armed := !s.finished && !s.closeSent && s.ctx.Err() == nil
+	if armed {
+		s.stopKeepAlive = s.after(deepgramSpeechStreamKeepAlive, s.keepAliveFired)
+	}
+	s.mu.Unlock()
+	if s.hook != nil {
+		if armed {
+			s.hook("keepalive:armed")
+		} else {
+			s.hook("keepalive:off")
+		}
+	}
+}
+
+func (s *deepgramSpeechStream) keepAliveFired() {
+	s.mu.Lock()
+	off := s.finished || s.closeSent
+	s.mu.Unlock()
+	if off {
 		return
 	}
-	s.stopKeepAlive = s.after(deepgramSpeechStreamKeepAlive, func() {
-		s.mu.Lock()
-		off := s.finished || s.closeSent
-		s.mu.Unlock()
-		if off {
-			return
-		}
-		if err := s.send(map[string]interface{}{"type": "Configure"}); err != nil && s.ctx.Err() == nil {
-			s.fail(err)
-		}
-	})
+	if err := s.send(map[string]interface{}{"type": "Configure"}); err != nil && s.ctx.Err() == nil {
+		s.fail(err)
+	}
 }
 
 func (s *deepgramSpeechStream) stopTimer() {
