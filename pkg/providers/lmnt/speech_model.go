@@ -50,6 +50,11 @@ type SpeechModelOptions struct {
 
 // DoGenerate synthesizes speech from text
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("lmnt", opts.ProviderOptions["lmnt"]); err != nil {
+			return nil, err
+		}
+	}
 	if opts == nil {
 		opts = &provider.SpeechGenerateOptions{}
 	}

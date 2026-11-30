@@ -657,6 +657,7 @@ func (p *Provider) SpeechModel(modelID string) (provider.SpeechModel, error) {
 		ProviderName:        "google.vertex.speech",
 		MetadataKey:         "google",
 		ProviderOptionsKeys: []string{"googleVertex", "vertex", "google"},
+		OptionCycleKeys:     []string{"googlevertex"},
 		GeneratePath: func(id string) string {
 			return fmt.Sprintf("/models/%s:generateContent", id)
 		},

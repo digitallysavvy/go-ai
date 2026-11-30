@@ -237,6 +237,11 @@ type transcriptionResponse struct {
 // DoTranscribe transcribes audio via the Interactions API
 // (POST /interactions), matching TS GoogleTranscriptionModel.doGenerate.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+			return nil, err
+		}
+	}
 	if isLiveTranscriptionModelID(m.modelID) {
 		return nil, providererrors.NewArgumentError("modelId", fmt.Sprintf(
 			"Model '%s' only supports streaming transcription. Use ai.ExperimentalStreamTranscribe, or a unary model such as '%s'.",

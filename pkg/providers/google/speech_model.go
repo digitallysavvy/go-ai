@@ -33,8 +33,11 @@ type SpeechModelConfig struct {
 	ProviderName        string
 	MetadataKey         string
 	ProviderOptionsKeys []string
-	GeneratePath        func(modelID string) string
-	Client              *internalhttp.Client
+	// OptionCycleKeys are further providerOptions keys that fail a call when
+	// their value holds a reference cycle (the keys are not otherwise read).
+	OptionCycleKeys []string
+	GeneratePath    func(modelID string) string
+	Client          *internalhttp.Client
 
 	// Kind is an optional discriminator embedded in the serialized model's
 	// Config["kind"] field, distinguishing this Gemini TTS model from a
@@ -96,6 +99,15 @@ func (m *SpeechModel) ModelID() string              { return m.modelID }
 
 // DoGenerate synthesizes speech using Gemini :generateContent with AUDIO output.
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts != nil {
+		for _, keys := range [][]string{m.cfg.ProviderOptionsKeys, m.cfg.OptionCycleKeys} {
+			for _, key := range keys {
+				if err := providerutils.CheckOptionCycle(key, opts.ProviderOptions[key]); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	if opts == nil {
 		opts = &provider.SpeechGenerateOptions{}
 	}

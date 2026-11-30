@@ -64,6 +64,9 @@ func toText(value interface{}) (string, error) {
 
 // DoDecide decides every question against the same state in one request.
 func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	if err := providerutils.CheckOptionCycle("scaledown", opts.ProviderOptions["scaledown"]); err != nil {
+		return nil, err
+	}
 	// Typed Go containers in Instructions / Criteria take their JSON form
 	// (TS providers always receive JSON).
 	opts.Questions = provider.DecisionQuestionsJSON(opts.Questions)

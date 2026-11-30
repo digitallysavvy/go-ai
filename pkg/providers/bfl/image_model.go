@@ -94,6 +94,14 @@ func boolPtr(b bool) *bool {
 
 // DoGenerate performs image generation
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("blackForestLabs", opts.ProviderOptions["blackForestLabs"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("bfl", opts.ProviderOptions["bfl"]); err != nil {
+			return nil, err
+		}
+	}
 	if opts == nil {
 		opts = &provider.ImageGenerateOptions{}
 	}

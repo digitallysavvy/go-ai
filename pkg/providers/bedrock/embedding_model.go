@@ -113,6 +113,14 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 // The embeddings are returned as the response carries them, without
 // comparing their number with the values (embed/embedMany check that).
 func (m *EmbeddingModel) embedValues(ctx context.Context, values []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("amazonBedrock", opts.ProviderOptions["amazonBedrock"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("bedrock", opts.ProviderOptions["bedrock"]); err != nil {
+			return nil, err
+		}
+	}
 	embeddingOptions := m.options
 	if opts != nil {
 		// Go-typed option literals are read through their JSON form.

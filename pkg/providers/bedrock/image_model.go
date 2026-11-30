@@ -77,6 +77,14 @@ func (m *ImageModel) SupportsMaskInputs() *bool {
 
 // DoGenerate performs image generation
 func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerateOptions) (*types.ImageResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("amazonBedrock", opts.ProviderOptions["amazonBedrock"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("bedrock", opts.ProviderOptions["bedrock"]); err != nil {
+			return nil, err
+		}
+	}
 	reqBody, warnings, err := m.buildRequestBody(opts)
 	if err != nil {
 		return nil, err

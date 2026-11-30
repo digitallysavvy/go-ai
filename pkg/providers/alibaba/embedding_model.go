@@ -61,6 +61,11 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany embeds multiple text values in one DashScope request.
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("alibaba", opts.ProviderOptions["alibaba"]); err != nil {
+			return nil, err
+		}
+	}
 	if len(inputs) > alibabaMaxEmbeddingsPerCall {
 		return nil, &providererrors.TooManyEmbeddingValuesForCallError{
 			Provider:             m.Provider(),

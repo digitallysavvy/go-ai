@@ -86,6 +86,18 @@ func (m *LanguageModel) resolveCallOptions(opts *provider.GenerateOptions) (*Mod
 
 	providerOptionsName := m.providerOptionsName()
 
+	// A cyclic member fails with the cycle error before any decode or request.
+	optionKeys := []string{"anthropic"}
+	if providerOptionsName != "anthropic" {
+		optionKeys = append(optionKeys, providerOptionsName)
+		optionKeys = append(optionKeys, legacyProviderOptionsNames[providerOptionsName]...)
+	}
+	for _, key := range optionKeys {
+		if err := providerutils.CheckOptionCycle(key, opts.ProviderOptions[key]); err != nil {
+			return nil, false, err
+		}
+	}
+
 	canonicalOverlay, err := decodeAnthropicCallOptionsAt(opts.ProviderOptions, "anthropic")
 	if err != nil {
 		return nil, false, providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", err)

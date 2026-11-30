@@ -55,6 +55,9 @@ func (m *DecisionModel) SupportedQuestionTypes() []string {
 
 // DoDecide decides every question against the same state in one request.
 func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	if err := providerutils.CheckOptionCycle("heygen", opts.ProviderOptions["heygen"]); err != nil {
+		return nil, err
+	}
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	opts.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
 	// Typed Go containers in Instructions / Criteria take their JSON form.

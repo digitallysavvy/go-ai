@@ -486,6 +486,14 @@ func (m *VideoModel) buildVideoArgs(opts *provider.VideoModelV3CallOptions) (map
 // DoStart submits a FLUX 3 video generation request and returns an opaque
 // operation reference (TS BlackForestLabsVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("blackForestLabs", opts.ProviderOptions["blackForestLabs"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("bfl", opts.ProviderOptions["bfl"]); err != nil {
+			return nil, err
+		}
+	}
 	// TS: the response timestamp is taken before the request is sent.
 	currentDate := time.Now()
 	body, warnings, err := m.buildVideoArgs(&opts.VideoModelV3CallOptions)

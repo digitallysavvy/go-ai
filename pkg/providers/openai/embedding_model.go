@@ -95,6 +95,11 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := m.provider.checkOptionCycle(opts.ProviderOptions, "openai"); err != nil {
+			return nil, err
+		}
+	}
 	// TS OpenAICompatibleEmbeddingModel parses provider options before the
 	// too-many-values check; OpenAIEmbeddingModel checks the count first.
 	validate := func() error {

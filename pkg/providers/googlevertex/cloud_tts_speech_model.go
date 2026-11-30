@@ -84,6 +84,20 @@ func chirp3HDVoiceName(voice, language string) (voiceName, languageCode string) 
 // DoGenerate synthesizes speech via the Cloud Text-to-Speech
 // text:synthesize endpoint.
 func (m *CloudTTSSpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("googleVertex", opts.ProviderOptions["googleVertex"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("vertex", opts.ProviderOptions["vertex"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("googlevertex", opts.ProviderOptions["googlevertex"]); err != nil {
+			return nil, err
+		}
+	}
 	currentDate := time.Now()
 	var warnings []types.Warning
 

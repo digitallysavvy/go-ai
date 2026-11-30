@@ -87,6 +87,14 @@ var azureEmbeddingOptionsSchema = providerutils.OptionSchema{
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("azure", opts.ProviderOptions["azure"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("openai", opts.ProviderOptions["openai"]); err != nil {
+			return nil, err
+		}
+	}
 	if len(inputs) > m.MaxEmbeddingsPerCall() {
 		return nil, &providererrors.TooManyEmbeddingValuesForCallError{
 			Provider:             m.Provider(),

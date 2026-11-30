@@ -50,6 +50,11 @@ func (m *TranscriptionModel) ModelID() string { return m.modelID }
 
 // DoTranscribe performs batch speech-to-text transcription.
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("elevenlabs", opts.ProviderOptions["elevenlabs"]); err != nil {
+			return nil, err
+		}
+	}
 	if m.modelID == ModelScribeV2Realtime {
 		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: fmt.Sprintf("non-streaming transcription with %s", m.modelID)}
 	}
