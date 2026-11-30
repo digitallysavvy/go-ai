@@ -80,13 +80,24 @@ type chunkChannelStream struct {
 	// by the driver goroutine.
 	asyncMu sync.Mutex
 	closed  bool
+
+	// done is closed by the consumer's Close (which may run on another
+	// goroutine): Next then returns io.EOF and a producer blocked on a full
+	// channel is released and drops its chunk.
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 func newChunkChannelStream() *chunkChannelStream {
-	return &chunkChannelStream{ch: make(chan provider.StreamChunk, 32)}
+	return &chunkChannelStream{ch: make(chan provider.StreamChunk, 32), done: make(chan struct{})}
 }
 
-func (s *chunkChannelStream) push(c provider.StreamChunk) { s.ch <- c }
+func (s *chunkChannelStream) push(c provider.StreamChunk) {
+	select {
+	case s.ch <- c:
+	case <-s.done:
+	}
+}
 
 func (s *chunkChannelStream) closeOK() {
 	s.asyncMu.Lock()
@@ -107,6 +118,7 @@ func (s *chunkChannelStream) pushAsync(ctx context.Context, c provider.StreamChu
 	select {
 	case s.ch <- c:
 	case <-ctx.Done():
+	case <-s.done:
 	}
 }
 
@@ -236,8 +248,29 @@ func (d *turnDriver) settleFailure(err error) {
 	d.fail(err)
 }
 
+func (s *chunkChannelStream) isDone() bool {
+	select {
+	case <-s.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *chunkChannelStream) Next() (*provider.StreamChunk, error) {
-	c, ok := <-s.ch
+	if s.isDone() {
+		return nil, io.EOF
+	}
+	var c provider.StreamChunk
+	var ok bool
+	select {
+	case c, ok = <-s.ch:
+	case <-s.done:
+		return nil, io.EOF
+	}
+	if ok && s.isDone() {
+		return nil, io.EOF
+	}
 	if !ok {
 		if s.err != nil {
 			return nil, s.err
@@ -247,8 +280,16 @@ func (s *chunkChannelStream) Next() (*provider.StreamChunk, error) {
 	return &c, nil
 }
 
-func (s *chunkChannelStream) Err() error   { return s.err }
-func (s *chunkChannelStream) Close() error { return nil }
+func (s *chunkChannelStream) Err() error { return s.err }
+
+// Close ends the consumer side: Next returns io.EOF from now on and releases
+// a blocked Next. The driver goroutine still owns closing the channel
+// (closeOK); StreamTextResult.Close cancels the driver before it closes the
+// stream. Safe to call concurrently with Next and more than once.
+func (s *chunkChannelStream) Close() error {
+	s.closeOnce.Do(func() { close(s.done) })
+	return nil
+}
 
 // runPromptInput is the input of runPrompt. Mirrors TS `runPrompt`'s input
 // object.

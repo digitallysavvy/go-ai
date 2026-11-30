@@ -1,9 +1,12 @@
 package xai
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 
-	"context"
 	"github.com/digitallysavvy/go-ai/pkg/internal/streamcontract"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -28,7 +31,23 @@ func TestStreamCloseContract(t *testing.T) {
 	streamcontract.Run(t, "xaiBatchResultsStream", func(t *testing.T) streamcontract.Subject {
 		s := &xaiBatchResultsStream{ctx: context.Background(), batch: NewBatch(New(Config{APIKey: "k"})), buffer: make([]xaiBatchResultWire, 50), done: true}
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Finite: true}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D1, see cr-th-J.md: Close is a no-op"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D1, see cr-th-J.md: Close is a no-op"))
+	})
+	streamcontract.Run(t, "xaiBatchResultsStream_pageFetch", func(t *testing.T) streamcontract.Subject {
+		// A server that sends the page's headers and then goes quiet, so Next
+		// blocks fetching the first page of results.
+		hold := make(chan struct{})
+		var once sync.Once
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			select {
+			case <-hold:
+			case <-r.Context().Done():
+			}
+		}))
+		s := newXAIBatchResultsStream(context.Background(), NewBatch(New(Config{APIKey: "k", BaseURL: srv.URL})), "batch_1", nil)
+		release := func() { once.Do(func() { close(hold); srv.Close() }) }
+		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Release: release}
+	})
 }

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -985,6 +986,8 @@ type googleBatchInlineResultsStream struct {
 	batch   *Batch
 	results []googleBatchInlinedResponseWire
 	idx     int
+	// closed is set by Close, which may run on another goroutine.
+	closed atomic.Bool
 }
 
 func newGoogleBatchInlineResultsStream(b *Batch, results []googleBatchInlinedResponseWire) *googleBatchInlineResultsStream {
@@ -992,7 +995,7 @@ func newGoogleBatchInlineResultsStream(b *Batch, results []googleBatchInlinedRes
 }
 
 func (s *googleBatchInlineResultsStream) Next() (*provider.BatchV4ItemResult, error) {
-	if s.idx >= len(s.results) {
+	if s.closed.Load() || s.idx >= len(s.results) {
 		return nil, io.EOF
 	}
 	r := s.results[s.idx]
@@ -1000,8 +1003,11 @@ func (s *googleBatchInlineResultsStream) Next() (*provider.BatchV4ItemResult, er
 	return s.batch.convertGoogleBatchResultLine(r.Metadata.Key, r.Response, r.Error), nil
 }
 
-func (s *googleBatchInlineResultsStream) Err() error   { return nil }
-func (s *googleBatchInlineResultsStream) Close() error { return nil }
+func (s *googleBatchInlineResultsStream) Err() error { return nil }
+func (s *googleBatchInlineResultsStream) Close() error {
+	s.closed.Store(true)
+	return nil
+}
 
 // googleBatchResultLineWire is one line of a downloaded responses file.
 type googleBatchResultLineWire struct {

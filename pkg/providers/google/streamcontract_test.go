@@ -33,16 +33,12 @@ func TestStreamCloseContract(t *testing.T) {
 	streamcontract.Run(t, "googleBatchInlineResultsStream", func(t *testing.T) streamcontract.Subject {
 		s := &googleBatchInlineResultsStream{batch: &Batch{}, results: make([]googleBatchInlinedResponseWire, 50)}
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Finite: true}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D1, see cr-th-J.md: Close is a no-op"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D1, see cr-th-J.md: Close is a no-op"))
+	})
 	streamcontract.Run(t, "sliceTextStream", func(t *testing.T) streamcontract.Subject {
 		s := &sliceTextStream{chunks: make([]*provider.StreamChunk, 50)}
 		for i := range s.chunks {
 			s.chunks[i] = &provider.StreamChunk{}
 		}
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Finite: true}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D1, see cr-th-J.md: Close is a no-op"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D1, see cr-th-J.md: Close is a no-op"))
+	})
 }

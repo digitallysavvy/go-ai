@@ -16,9 +16,7 @@ func TestStreamCloseContract(t *testing.T) {
 		body, _, release := streamcontract.PipeBody()
 		s := &perplexityAgentStream{reader: body, parser: streaming.NewSSEParser(body)}
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Release: release}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D2, see cr-th-J.md: first Next returns stream-start after Close"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D2, see cr-th-J.md: first Next returns stream-start after Close"))
+	})
 	streamcontract.Run(t, "perplexityAgentStream_afterStart", func(t *testing.T) streamcontract.Subject {
 		body, _, release := streamcontract.PipeBody()
 		s := &perplexityAgentStream{reader: body, parser: streaming.NewSSEParser(body)}

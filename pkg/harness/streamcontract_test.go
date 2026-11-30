@@ -19,7 +19,11 @@ func TestStreamCloseContract(t *testing.T) {
 		}
 		s.closeOK()
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Finite: true}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D1, see cr-th-J.md: Close is a no-op"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D1, see cr-th-J.md: Close is a no-op"))
+	})
+	streamcontract.Run(t, "chunkChannelStream_blocked", func(t *testing.T) streamcontract.Subject {
+		// Nothing is pushed and the driver has not finished: Next blocks on the
+		// empty channel until Close releases it.
+		s := newChunkChannelStream()
+		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Release: s.closeOK}
+	})
 }

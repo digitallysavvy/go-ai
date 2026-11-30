@@ -17,7 +17,5 @@ func TestStreamCloseContract(t *testing.T) {
 		body, _, release := streamcontract.PipeBody()
 		s := &quiverAIStream{inner: streaming.NewOpenAICompatStream(body, func(string) types.FinishReason { return types.FinishReasonStop })}
 		return streamcontract.Subject{Next: func() error { _, err := s.Next(); return err }, Close: s.Close, Err: s.Err, Release: release}
-	},
-		streamcontract.KnownDefect(streamcontract.CaseNextAfterClose, "th-J-D2, see cr-th-J.md: first Next returns stream-start after Close"),
-		streamcontract.KnownDefect(streamcontract.CaseCloseInsideLoop, "th-J-D2, see cr-th-J.md: first Next returns stream-start after Close"))
+	})
 }

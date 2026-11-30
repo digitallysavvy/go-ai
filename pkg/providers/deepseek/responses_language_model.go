@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -709,6 +710,9 @@ type deepseekResponsesStream struct {
 	finished bool
 	err      error
 	pending  []*provider.StreamChunk
+	// closed is set by Close, which may run on another goroutine while Next
+	// is consuming the stream; everything else is touched only by Next.
+	closed atomic.Bool
 
 	finishReason    types.FinishReason
 	rawFinishReason string
@@ -727,7 +731,10 @@ type deepseekResponsesStream struct {
 func (s *deepseekResponsesStream) RequestBody() interface{} { return s.requestBody }
 
 // Close implements provider.TextStream.
-func (s *deepseekResponsesStream) Close() error { return s.reader.Close() }
+func (s *deepseekResponsesStream) Close() error {
+	s.closed.Store(true)
+	return s.reader.Close()
+}
 
 // Err implements provider.TextStream.
 func (s *deepseekResponsesStream) Err() error {
@@ -741,6 +748,9 @@ func (s *deepseekResponsesStream) push(c *provider.StreamChunk) { s.pending = ap
 
 // Next implements provider.TextStream.
 func (s *deepseekResponsesStream) Next() (*provider.StreamChunk, error) {
+	if s.closed.Load() {
+		return nil, io.EOF
+	}
 	if !s.started {
 		s.started = true
 		return &provider.StreamChunk{Type: provider.ChunkTypeStreamStart, Warnings: s.warnings}, nil
