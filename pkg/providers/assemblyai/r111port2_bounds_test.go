@@ -74,3 +74,37 @@ func TestR111port2StreamingBoundsExhaustive(t *testing.T) {
 		}
 	}
 }
+
+// assemblyaiSpeechModelOptionsSchema: enums and number literals, all
+// `.optional()` (so null is rejected), through the map and the typed form.
+func TestR111port2SpeechOptionBounds(t *testing.T) {
+	type c struct {
+		v  interface{}
+		ok bool
+	}
+	table := map[string][]c{
+		"encoding":   {{"pcm_s16le", true}, {"pcm_mulaw", true}, {"pcm_alaw", true}, {"mp3", true}, {"MP3", false}, {"wav", false}, {"", false}, {nil, false}, {1, false}},
+		"container":  {{"raw", true}, {"wav", true}, {"RAW", false}, {"", false}, {nil, false}},
+		"sampleRate": {{8000, true}, {16000, true}, {22050, true}, {24000, true}, {44100, true}, {48000, true}, {22051, false}, {0, false}, {8000.5, false}, {16000.0, true}, {"8000", false}, {nil, false}, {-8000, false}},
+		"bitRate":    {{32000, true}, {48000, true}, {64000, true}, {96000, true}, {128000, true}, {31999, false}, {128001, false}, {0, false}, {"32000", false}, {nil, false}},
+	}
+	for key, cases := range table {
+		for _, tc := range cases {
+			_, err := parseSpeechOptions(map[string]interface{}{"assemblyai": map[string]interface{}{key: tc.v}})
+			if (err == nil) != tc.ok {
+				t.Errorf("%s=%v: err = %v, want ok=%v", key, tc.v, err, tc.ok)
+			}
+		}
+	}
+	bad := 22051
+	_, mapErr := parseSpeechOptions(map[string]interface{}{"assemblyai": map[string]interface{}{"sampleRate": bad}})
+	_, typedErr := parseSpeechOptions(map[string]interface{}{"assemblyai": &SpeechModelOptions{SampleRate: &bad}})
+	if mapErr == nil || typedErr == nil || mapErr.Error() != typedErr.Error() {
+		t.Errorf("sampleRate typed %v, map %v", typedErr, mapErr)
+	}
+	_, typedErr = parseSpeechOptions(map[string]interface{}{"assemblyai": &SpeechModelOptions{Encoding: "wav"}})
+	_, mapErr = parseSpeechOptions(map[string]interface{}{"assemblyai": map[string]interface{}{"encoding": "wav"}})
+	if mapErr == nil || typedErr == nil || mapErr.Error() != typedErr.Error() {
+		t.Errorf("encoding typed %v, map %v", typedErr, mapErr)
+	}
+}
