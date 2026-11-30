@@ -25,10 +25,6 @@ func init() {
 	// met a number beyond the double range.
 	adversarial.Register(adversarial.Entry{
 		Name: "internal/jsonexact.sentinelWalk.value",
-		Skip: map[string]string{
-			// encoding/json's own decode loops on `type P *P` before the walk starts: v0.5.2 hangs the same way (cr-th-H2.md TH-H2-1, low)
-			"named-self-pointer": "known defect: TH-H2-1, see cr-th-H2.md",
-		},
 		Call: func(v any) (any, error) {
 			return nil, Decode([]byte(`{"a":1e999,"b":[1e999,{"c":-1e999}]}`), v)
 		},
