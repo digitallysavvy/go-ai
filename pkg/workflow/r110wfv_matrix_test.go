@@ -1,15 +1,18 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -374,7 +377,7 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 			return r110wfvOutcome{fail: fmt.Sprintf("cyclic input: current %s %q, want the cycle issue", cur.class, cur.text)}
 		}
 	}
-	if strings.Contains(c.kind.name, "20k") && cur.class == "invalid" && strings.HasSuffix(cur.text, "data must not be nested more than 10000 levels deep") {
+	if cur.class == "invalid" && strings.HasSuffix(cur.text, "data must not be nested more than 10000 levels deep") && errors.Is(cycleguard.Check(c.shape.place(c.kind.build())), cycleguard.ErrTooDeep) {
 		// #self-referencing-values-error: deeper than cycleguard.MaxDepth.
 		return r110wfvOutcome{rule: "too-deep"}
 	}
@@ -425,6 +428,9 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 	if (oldJ.class == cur.class && cur.class != "invalid") || r110wfvWording(oldJ, cur) || refLoop(oldJ) {
 		return r110wfvOutcome{rule: "json-view"}
 	}
+	if r110wfvUniqueTypedSkip(c.shape.name, old, cur, p) {
+		return r110wfvOutcome{rule: "ts-parity"}
+	}
 	if r := r110wfvExactRow(c, old.class, cur.class); r != nil {
 		return r110wfvOutcome{rule: "row:" + r.class}
 	}
@@ -432,9 +438,17 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 }
 
 func r110wfvLoadSkipped(t *testing.T) map[string]string {
+	out, err := r110wfvReadSkippedFile()
+	if err != nil {
+		t.Fatalf("r110wfv: %v (R110WFV_CONFIRM=write confirms the cells v0.5.2 cannot run)", err)
+	}
+	return out
+}
+
+func r110wfvReadSkippedFile() (map[string]string, error) {
 	b, err := os.ReadFile("testdata/v052_skipped_cells.tsv")
 	if err != nil {
-		t.Fatalf("r110wfv: %v (run with R110WFV_CONFIRM=1 to confirm the cells v0.5.2 cannot run)", err)
+		return nil, err
 	}
 	out := map[string]string{}
 	for _, line := range strings.Split(string(b), "\n") {
@@ -443,11 +457,11 @@ func r110wfvLoadSkipped(t *testing.T) map[string]string {
 		}
 		c := strings.Split(line, "\t")
 		if len(c) != 3 {
-			t.Fatalf("r110wfv: v052_skipped_cells.tsv: bad line %q", line)
+			return nil, fmt.Errorf("v052_skipped_cells.tsv: bad line %q", line)
 		}
 		out[c[0]+"\t"+c[1]] = c[2]
 	}
-	return out
+	return out, nil
 }
 
 func TestR110wfvMatrixAgainstV052(t *testing.T) {
@@ -548,4 +562,39 @@ func r110wfvExactRow(c r110wfvCase, oldClass, curClass string) *r110wfvRow {
 	}
 	r.used = true
 	return r
+}
+
+var r110wfvDupIndex = regexp.MustCompile(`uniqueItems: duplicate item at index (\d+)`)
+
+// r110wfvUniqueTypedSkip is the sem/uniqueItems-typed rule: under the
+// arr-items leaf (items of type string, uniqueItems), v0.5.2 reported a
+// duplicate whose item is not a string, which Ajv's typed fast path skips
+// (the items keyword reports it): the current issues have that item's type
+// error and no duplicate issue.
+func r110wfvUniqueTypedSkip(shape string, old, cur r110wfvResult, p interface{}) bool {
+	if old.class != "invalid" || cur.class != "invalid" || strings.Contains(cur.text, "duplicate items") {
+		return false
+	}
+	base := ""
+	switch shape {
+	case "root/arr-items":
+	case "prop/arr-items":
+		m, _ := r110wfvObj(p)
+		p, base = m["x"], "/x"
+	default:
+		return false
+	}
+	arr, _ := p.([]interface{})
+	mt := r110wfvDupIndex.FindStringSubmatch(old.text)
+	if mt == nil {
+		return false
+	}
+	i, _ := strconv.Atoi(mt[1])
+	if i >= len(arr) {
+		return false
+	}
+	if _, isStr := arr[i].(string); isStr {
+		return false
+	}
+	return r110wfvCurPaths(cur.text)[fmt.Sprintf("data%s/%d", base, i)]
 }
