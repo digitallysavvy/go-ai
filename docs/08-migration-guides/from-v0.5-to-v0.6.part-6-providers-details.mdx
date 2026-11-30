@@ -130,7 +130,7 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Open Responses sends an empty tool schema {#openresponses-empty-tool-schema}
 
-- **What changed:** a function tool whose schema is the empty object `{}` was sent without `parameters` (an empty map was dropped). TS sends `parameters: tool.inputSchema`, so v0.6 sends `"parameters":{}`; only a tool without a schema omits it. Applies to Open Responses and QuiverAI Responses (review round 109).
+- **What changed:** a function tool whose schema is the empty object `{}` was sent without `parameters` (an empty map was dropped). TS sends `parameters: tool.inputSchema`, so v0.6 sends `"parameters":{}`; only an `openresponses.FunctionTool` with nil `Parameters` omits it (a `types.Tool` without `Parameters` is sent the no-argument schema on these models, see [Tool without Parameters](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-without-parameters-schema)). Applies to Open Responses and QuiverAI Responses (review round 109).
 - **Am I affected?** `openresponses.FunctionTool`, tools with `Parameters: map[string]interface{}{}` on an Open Responses or QuiverAI model; servers that reject `"parameters":{}`.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
