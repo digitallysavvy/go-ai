@@ -4,7 +4,7 @@ Release date: set at tag time.
 
 ## Overview
 
-v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.185`** (TS `0ebc3a9c35`; up from
+v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.185` (a94c76e688)** (ai@7.0.185 plus two unreleased commits; up from
 `ai@7.0.127` in v0.5.x). It is built on v0.5.3 and includes every fix
 shipped there.
 
@@ -2366,5 +2366,5 @@ Notable ones:
 
 ---
 
-**TS SDK parity target:** `ai@7.0.153`
+**TS SDK parity target:** `ai@7.0.185` (a94c76e688)
 **Base tag:** `v0.5.3`
