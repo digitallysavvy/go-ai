@@ -1,0 +1,50 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     "hello"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     "hello",
+     "world"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "rerank/rerank/plain": [
+  {
+   "method": "POST",
+   "path": "/rerank",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "documents": [
+     "a",
+     "b"
+    ],
+    "model": "m",
+    "query": "q"
+   }
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/generation/m/text-to-image",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "height": 512,
+    "samples": 1,
+    "text_prompts": [
+     {
+      "text": "a cat",
+      "weight": 1
+     }
+    ],
+    "width": 512
+   }
+  }
+ ]
+}

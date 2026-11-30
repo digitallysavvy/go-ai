@@ -1,0 +1,12 @@
+{
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/upload",
+   "headers": {
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF....WAVEfmt \r\n--BOUNDARY--\r\n"
+  }
+ ]
+}

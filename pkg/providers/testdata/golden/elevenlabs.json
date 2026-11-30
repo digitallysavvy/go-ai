@@ -1,0 +1,28 @@
+{
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/text-to-speech/v",
+   "query": [
+    "output_format=mp3_44100_128"
+   ],
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "model_id": "m",
+    "text": "hello"
+   }
+  }
+ ],
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/speech-to-text",
+   "headers": {
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"model_id\"\r\n\r\nm\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF....WAVEfmt \r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"diarize\"\r\n\r\ntrue\r\n--BOUNDARY--\r\n"
+  }
+ ]
+}
