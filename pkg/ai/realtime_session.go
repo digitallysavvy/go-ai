@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 	"golang.org/x/net/websocket"
 )
@@ -118,6 +120,9 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 	}
 
 	if err := checkRealtimeConnection(model, opts); err != nil {
+		return nil, err
+	}
+	if err := checkRealtimeSessionOptions(opts.SessionConfig); err != nil {
 		return nil, err
 	}
 
@@ -582,6 +587,29 @@ func (c *xNetWebSocketConn) ReceiveFrame(ctx context.Context) ([]byte, bool, err
 // client-secret-websocket explicitly before it connects with a client secret
 // (the legacy default does not count). It runs before any client secret is
 // minted or socket dialed.
+// checkRealtimeSessionOptions rejects a session provider option that contains
+// itself before anything is dialed or requested: the session config is sent
+// as the first frame after the dial, so without this check the socket (or the
+// client-secret request) reached the server first and the cycle failed, or was
+// dropped, only afterwards. Every key is checked, in sorted order, with the
+// same CheckOptionCycle the HTTP model kinds call.
+func checkRealtimeSessionOptions(config *provider.RealtimeSessionConfig) error {
+	if config == nil || len(config.ProviderOptions) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(config.ProviderOptions))
+	for k := range config.ProviderOptions {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if err := providerutils.CheckOptionCycle(k, config.ProviderOptions[k]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func checkRealtimeConnection(model provider.Experimental_RealtimeModelV4, opts RealtimeSessionOptions) error {
 	connection := RealtimeConnectionClientSecretWebSocket
 	if _, ok := model.(provider.RealtimeServerWebSocketConfigProvider); opts.Intent != "" || ok {
