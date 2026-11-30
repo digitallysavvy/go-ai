@@ -59,9 +59,9 @@ var Targets = []Target{
 	},
 	{
 		File:  "pkg/workflow/serializable_validate.go",
-		Funcs: []string{"ajvWalker.spend"},
+		Funcs: []string{"ajvWalker.visit"},
 		Tests: []string{"./pkg/workflow"},
-		Why:   "workflow validator step budget and depth backstop",
+		Why:   "workflow validator step budget, run cap and depth backstop (spend became visit in r111 wfv)",
 		Max:   5,
 	},
 	{
