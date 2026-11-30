@@ -3,7 +3,6 @@ package fx
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -433,25 +432,7 @@ func fileStore(path string) credentialStore {
 			return parseCredentialDocument(text), nil
 		},
 		write: func(_ context.Context, value *jsonorder.Object) error {
-			var b [16]byte
-			_, _ = rand.Read(b[:])
-			tmp := path + "." + hex.EncodeToString(b[:]) + ".tmp"
-			defer os.Remove(tmp) //nolint:errcheck
-			f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-			if err != nil {
-				return err
-			}
-			if _, err := f.Write(credentialDocumentText(value)); err != nil {
-				_ = f.Close()
-				return err
-			}
-			if err := f.Close(); err != nil {
-				return err
-			}
-			if err := os.Chmod(tmp, 0o600); err != nil {
-				return err
-			}
-			return os.Rename(tmp, path)
+			return harnessutil.WritePrivateFile(path, credentialDocumentText(value))
 		},
 	}
 }
