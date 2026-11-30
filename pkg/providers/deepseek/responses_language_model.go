@@ -210,6 +210,9 @@ func (m *ResponsesLanguageModel) getArgs(opts *provider.GenerateOptions) (map[st
 
 // DoGenerate is TS doGenerate.
 func (m *ResponsesLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	body, warnings, webSearchToolName, err := m.getArgs(opts)
 	if err != nil {
@@ -326,6 +329,9 @@ func (m *ResponsesLanguageModel) DoGenerate(ctx context.Context, opts *provider.
 
 // DoStream is TS doStream.
 func (m *ResponsesLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	body, warnings, webSearchToolName, err := m.getArgs(opts)
 	if err != nil {

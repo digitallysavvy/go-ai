@@ -326,7 +326,11 @@ func buildMultipartJobRequest(jobBody interface{}, inputData []byte, inputMIME s
 	}
 	// TS JSON.stringify(body): insertion key order, no HTML escaping and no
 	// trailing newline (json.Encoder adds one and escapes <, > and &).
-	if _, err := jobPart.Write([]byte(providerutils.StringifyOrdered(jobBody, prodiaJobBodyOrder))); err != nil {
+	jobText, err := providerutils.StringifyOrderedErr(jobBody, prodiaJobBodyOrder)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := jobPart.Write([]byte(jobText)); err != nil {
 		return nil, "", fmt.Errorf("failed to encode job body: %w", err)
 	}
 

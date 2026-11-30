@@ -2,6 +2,7 @@ package providerutils
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -881,7 +882,13 @@ func ValidateMapProviderOptions(provider string, providerOptions map[string]inte
 	// and reach the wire through their JSON form, so validate that form.
 	encoded, err := json.Marshal(raw)
 	if err != nil {
-		return nil
+		// A cyclic or unencodable value never reaches the wire as a silent
+		// cut: the call fails before a request is built.
+		var unsupported *json.UnsupportedValueError
+		if errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
+			return providererrors.NewArgumentError("providerOptions."+provider, "providerOptions."+provider+" must not contain a reference cycle.", err)
+		}
+		return providererrors.NewArgumentError("providerOptions."+provider, "providerOptions."+provider+" cannot be encoded as JSON: "+err.Error(), err)
 	}
 	var normalized interface{}
 	if json.Unmarshal(encoded, &normalized) != nil {

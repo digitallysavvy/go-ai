@@ -448,7 +448,11 @@ func xaiSerializeClientEvent(event provider.RealtimeClientEvent, buildSession fu
 		return nil, nil
 	}
 	// TS JSON.stringify of the event object literal: its key order.
-	return json.RawMessage(providerutils.StringifyOrdered(out, xaiRealtimeClientEventOrder)), nil
+	frame, err := providerutils.StringifyOrderedErr(out, xaiRealtimeClientEventOrder)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(frame), nil
 }
 
 // xaiRealtimeClientEventOrder is the key order of TS
@@ -507,7 +511,7 @@ func xaiTurnDetectionMap(td *provider.RealtimeTurnDetection) map[string]interfac
 func xaiRealtimeTools(tools []provider.RealtimeToolDefinition) []map[string]interface{} {
 	out := make([]map[string]interface{}, 0, len(tools))
 	for _, tool := range tools {
-		t := map[string]interface{}{"type": "function", "name": tool.Name, "parameters": tool.Parameters}
+		t := map[string]interface{}{"type": "function", "name": tool.Name, "parameters": providerutils.ToolParametersOrEmptyObject(tool.Parameters)}
 		if tool.Type != "" {
 			t["type"] = tool.Type
 		}

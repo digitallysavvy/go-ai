@@ -198,9 +198,13 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 	if err != nil {
 		return nil, err
 	}
+	orderedBody, err := providerutils.StringifyOrderedErr(body, minimaxImageBodyOrder)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := m.prov.imageClient.Do(ctx, internalhttp.Request{
 		Method: stdhttp.MethodPost, Path: path, Headers: headers,
-		Body: bytes.NewBufferString(providerutils.StringifyOrdered(body, minimaxImageBodyOrder)),
+		Body: bytes.NewBufferString(orderedBody),
 	})
 	if err != nil {
 		return nil, internalhttp.UnwrapFetchRejection(err)

@@ -59,6 +59,9 @@ func (m *CompletionModel) SupportsStructuredOutput() bool { return false }
 func (m *CompletionModel) SupportsImageInput() bool { return false }
 
 func (m *CompletionModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	opts = normalizedGenerateOptions(opts)
 	body, warnings, err := m.buildCompletionRequest(opts, false)
@@ -100,6 +103,9 @@ func (m *CompletionModel) DoGenerate(ctx context.Context, opts *provider.Generat
 }
 
 func (m *CompletionModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	opts = normalizedGenerateOptions(opts)
 	body, warnings, err := m.buildCompletionRequest(opts, true)

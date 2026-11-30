@@ -178,7 +178,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	if err != nil {
 		return nil, err
 	}
-	requestBytes := []byte(providerutils.StringifyOrdered(requestBody, cartesiaSpeechBodyOrder))
+	orderedBody, err := providerutils.StringifyOrderedErr(requestBody, cartesiaSpeechBodyOrder)
+	if err != nil {
+		return nil, err
+	}
+	requestBytes := []byte(orderedBody)
 
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodPost,

@@ -184,7 +184,7 @@ func (m *CloudTTSSpeechModel) DoGenerate(ctx context.Context, opts *provider.Spe
 
 	// TS JSON.stringify(requestBody): literal key order, HTML characters
 	// left unescaped.
-	reqBodyJSON := providerutils.StringifyOrdered(map[string]interface{}{
+	orderedBody, err := providerutils.StringifyOrderedErr(map[string]interface{}{
 		"input":       reqBody.Vals["input"],
 		"voice":       reqBody.Vals["voice"],
 		"audioConfig": reqBody.Vals["audioConfig"],
@@ -193,6 +193,10 @@ func (m *CloudTTSSpeechModel) DoGenerate(ctx context.Context, opts *provider.Spe
 		"voice":       {"languageCode", "name"},
 		"audioConfig": {"audioEncoding", "speakingRate"},
 	})
+	if err != nil {
+		return nil, err
+	}
+	reqBodyJSON := orderedBody
 
 	return &types.SpeechResult{
 		Audio:    audio,

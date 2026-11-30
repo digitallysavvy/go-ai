@@ -147,12 +147,16 @@ func (m *ProdiaVideoModel) DoGenerate(ctx context.Context, opts *provider.VideoM
 		respBodyBytes, respHeaders, reqErr = postMultipartToProdia(ctx, client, buf, contentType, "multipart/form-data; video/mp4", opts.Headers)
 	} else {
 		// txt2vid: JSON request.
+		orderedBody, err := providerutils.StringifyOrderedErr(body, prodiaJobBodyOrder)
+		if err != nil {
+			return nil, err
+		}
 		resp, err := m.prov.client.Do(ctx, internalhttp.Request{
 			Method: "POST",
 			Path:   "/job",
 			// TS postToApi content JSON.stringify(body): {type, config:
 			// {prompt, seed, resolution}} in that key order.
-			Body:    bytes.NewBufferString(providerutils.StringifyOrdered(body, prodiaJobBodyOrder)),
+			Body:    bytes.NewBufferString(orderedBody),
 			Query:   map[string]string{"price": "true"},
 			Headers: internalhttp.MergeHeaders(opts.Headers, map[string]string{"Accept": "multipart/form-data; video/mp4", "Content-Type": "application/json"}),
 		})

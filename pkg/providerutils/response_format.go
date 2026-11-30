@@ -2,8 +2,14 @@ package providerutils
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -189,4 +195,44 @@ func WithoutTypedNilSchemas(opts *provider.GenerateOptions) *provider.GenerateOp
 		}
 	}
 	return &out
+}
+
+// ToolParametersOrEmptyObject is the schema member of a function tool for the
+// providers that send it as given: a tool that takes no arguments leaves
+// Parameters nil (or holds no schema, schema.IsNoneValue), and the member must
+// then be the empty object schema {"type":"object","properties":{}} (the nil
+// form gemini, bedrock, gateway and openai chat already send), never JSON
+// null, which no provider API accepts as a schema. Any other value is returned
+// unchanged; each call returns a new map.
+func ToolParametersOrEmptyObject(parameters interface{}) interface{} {
+	if schema.IsNoneValue(parameters) {
+		return map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}
+	}
+	return parameters
+}
+
+// CheckResponseFormatSchema reports a JSON response format whose schema cannot
+// be encoded as JSON: a map or slice that contains itself, or a value such as
+// a channel or function. Every language model calls it before it builds a
+// request, so the call fails with an error and sends nothing, whether the
+// provider puts the schema on the wire or only into a prompt instruction.
+// An absent schema (nil, typed nil, zero wrapper) and a response format that
+// is not JSON have nothing to check. The error names the option
+// (responseFormat.schema) and, for a cycle, says "reference cycle".
+func CheckResponseFormatSchema(opts *provider.GenerateOptions) error {
+	if opts == nil || !IsJSONResponseFormat(opts.ResponseFormat) {
+		return nil
+	}
+	resolved := ResponseFormatJSONSchemaOrdered(opts.ResponseFormat.Schema)
+	if resolved == nil {
+		return nil
+	}
+	if _, err := jsonstr.Marshal(resolved); err != nil {
+		var unsupported *json.UnsupportedValueError
+		if errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
+			return providererrors.NewArgumentError("responseFormat.schema", "responseFormat.schema must not contain a reference cycle.", err)
+		}
+		return providererrors.NewArgumentError("responseFormat.schema", fmt.Sprintf("responseFormat.schema cannot be encoded as JSON: %v", err), err)
+	}
+	return nil
 }

@@ -1,0 +1,381 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/model/m/invoke",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "inputText": "hello"
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/model/m/invoke",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "inputText": "hello"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/model/m/invoke",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "inputText": "world"
+   }
+  }
+ ],
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/model/m/invoke",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "imageGenerationConfig": {
+     "height": 512,
+     "numberOfImages": 1,
+     "width": 512
+    },
+    "taskType": "TEXT_IMAGE",
+    "textToImageParams": {
+     "text": "a cat"
+    }
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": []
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": [],
+    "toolConfig": {
+     "toolChoice": {
+      "any": {}
+     },
+     "tools": [
+      {
+       "toolSpec": {
+        "description": "Respond with a JSON object.",
+        "inputSchema": {
+         "json": {
+          "properties": {
+           "a": {
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "name": "json"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "inferenceConfig": {
+     "maxTokens": 64,
+     "stopSequences": [
+      "END"
+     ],
+     "temperature": 0.5,
+     "topP": 0.9
+    },
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": []
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": [],
+    "toolConfig": {
+     "tools": [
+      {
+       "toolSpec": {
+        "description": "d",
+        "inputSchema": {
+         "json": {
+          "properties": {
+           "a": {
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "name": "lookup"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse-stream",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": []
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse-stream",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": [],
+    "toolConfig": {
+     "toolChoice": {
+      "any": {}
+     },
+     "tools": [
+      {
+       "toolSpec": {
+        "description": "Respond with a JSON object.",
+        "inputSchema": {
+         "json": {
+          "properties": {
+           "a": {
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "name": "json"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse-stream",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "inferenceConfig": {
+     "maxTokens": 64,
+     "stopSequences": [
+      "END"
+     ],
+     "temperature": 0.5,
+     "topP": 0.9
+    },
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": []
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/model/m/converse-stream",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "system": [],
+    "toolConfig": {
+     "tools": [
+      {
+       "toolSpec": {
+        "description": "d",
+        "inputSchema": {
+         "json": {
+          "properties": {
+           "a": {
+            "type": "string"
+           }
+          },
+          "type": "object"
+         }
+        },
+        "name": "lookup"
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "rerank/rerank/plain": [
+  {
+   "method": "POST",
+   "path": "/rerank",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "queries": [
+     {
+      "textQuery": {
+       "text": "q"
+      },
+      "type": "TEXT"
+     }
+    ],
+    "rerankingConfiguration": {
+     "bedrockRerankingConfiguration": {
+      "modelConfiguration": {
+       "modelArn": "arn:aws:bedrock:us-east-1::foundation-model/m"
+      }
+     },
+     "type": "BEDROCK_RERANKING_MODEL"
+    },
+    "sources": [
+     {
+      "inlineDocumentSource": {
+       "textDocument": {
+        "text": "a"
+       },
+       "type": "TEXT"
+      },
+      "type": "INLINE"
+     },
+     {
+      "inlineDocumentSource": {
+       "textDocument": {
+        "text": "b"
+       },
+       "type": "TEXT"
+      },
+      "type": "INLINE"
+     }
+    ]
+   }
+  }
+ ]
+}

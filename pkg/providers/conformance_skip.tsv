@@ -1,0 +1,23 @@
+# W5 conformance matrix skips: glob<TAB>reason. Glob: provider/kind/method/axis/variant, * matches anything.
+# A provider-level line `<dir>/*` skips a provider that has no constructor cells (reason required).
+# A known defect: reason starts `known defect:` and cites state/parity/oct_27_2026/reports/cr-th-I.md.
+gemini/*	shared Google/Vertex implementation, no provider constructor (cells run through google and googlevertex)
+youcom/*	You.com tool factories (an MCP client), construct no models
+prodia/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
+replicate/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
+gateway/decision/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/decision/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/embedding/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/embedding/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/image/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/image/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/language/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/language/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/rerank/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/rerank/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/speech/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/speech/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/transcription/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/transcription/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})
+gateway/video/*/C-options/typedNilPtr	not a defect: TS JSON.stringify of providerOptions {gateway: undefined} is {"providerOptions":{}}; the gateway forwards the caller map (empty map sends {}) and TestOptionStructsEqualMaps pins a typed nil member equal to an empty map
+gateway/video/*/C-options/typedNilMapValue	not a defect: same as typedNilPtr (the member is dropped, the caller map stays {})

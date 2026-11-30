@@ -191,7 +191,11 @@ func (m *GoogleRealtimeModel) DoCreateClientSecret(ctx context.Context, opts pro
 	// newSessionExpireTime, then the setup in buildGoogleSessionConfig order.
 	orders := googleRealtimeSetupOrders("bidiGenerateContentSetup")
 	orders[""] = []string{"uses", "expireTime", "newSessionExpireTime", "bidiGenerateContentSetup"}
-	payload := []byte(providerutils.StringifyOrdered(body, orders))
+	payloadText, err := providerutils.StringifyOrderedErr(body, orders)
+	if err != nil {
+		return provider.ClientSecretResult{}, err
+	}
+	payload := []byte(payloadText)
 	authTokenURL, err := googleAuthTokenURL(m.provider.config.BaseURL, apiKey)
 	if err != nil {
 		return provider.ClientSecretResult{}, err
@@ -847,7 +851,11 @@ func (m *googleRealtimeEventMapper) serializeClientEvent(event provider.Realtime
 		}
 		setup := (&GoogleRealtimeModel{modelID: modelID}).BuildSessionConfig(event.Config)
 		// TS JSON.stringify keeps the buildGoogleSessionConfig key order.
-		return json.RawMessage(providerutils.StringifyOrdered(map[string]interface{}{"setup": setup}, googleRealtimeSetupOrders("setup"))), nil
+		frame, err := providerutils.StringifyOrderedErr(map[string]interface{}{"setup": setup}, googleRealtimeSetupOrders("setup"))
+		if err != nil {
+			return nil, err
+		}
+		return json.RawMessage(frame), nil
 	case "input-audio-commit":
 		out = map[string]interface{}{"realtimeInput": map[string]interface{}{"audioStreamEnd": true}}
 	case "input-audio-append":

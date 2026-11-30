@@ -2,6 +2,7 @@ package xai
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -476,7 +477,7 @@ func convertXAIResponsesTool(t types.Tool) interface{} {
 		m := map[string]interface{}{
 			"type":       "function",
 			"name":       t.Name,
-			"parameters": t.Parameters,
+			"parameters": providerutils.ToolParametersOrEmptyObject(t.Parameters),
 		}
 		// TS `description: tool.description`: an unset description is
 		// undefined and left out of the request.

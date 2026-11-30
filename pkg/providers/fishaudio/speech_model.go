@@ -51,7 +51,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	currentDate := time.Now()
 	requestBody, warnings := m.buildRequestBody(opts)
 
-	requestBytes := []byte(providerutils.StringifyOrdered(requestBody, fishSpeechBodyOrder))
+	orderedBody, err := providerutils.StringifyOrderedErr(requestBody, fishSpeechBodyOrder)
+	if err != nil {
+		return nil, err
+	}
+	requestBytes := []byte(orderedBody)
 
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method: http.MethodPost,

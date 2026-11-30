@@ -223,12 +223,16 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 	callCtx, cancel := mergeAbortContext(ctx, opts.AbortSignal)
 	defer cancel()
 
+	orderedBody, err := providerutils.StringifyOrderedErr(body, topazExpressBodyOrder)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := m.prov.presetClient.Do(callCtx, internalhttp.Request{
 		Method: http.MethodPost,
 		Path:   "/video/express",
 		// TS JSON.stringify of the express body literal: the key order of
 		// source, output (buildOutput) and the filter, not sorted keys.
-		Body:    bytes.NewBufferString(providerutils.StringifyOrdered(body, topazExpressBodyOrder)),
+		Body:    bytes.NewBufferString(orderedBody),
 		Headers: headers,
 	})
 	if err != nil {

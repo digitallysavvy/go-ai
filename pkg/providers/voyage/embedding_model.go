@@ -93,15 +93,19 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 			TotalTokens float64 `json:"total_tokens"`
 		} `json:"usage,omitempty"`
 	}
+	orderedBody, err := providerutils.StringifyOrderedErr(reqBody, map[string][]string{
+		"": {"input", "model", "input_type", "truncation", "output_dimension", "output_dtype"},
+	})
+	if err != nil {
+		return nil, err
+	}
 	httpResp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaVoyageEmbedding),
 		Method:           http.MethodPost,
 		Path:             "/embeddings",
 		// TS JSON.stringify({input, model, input_type, truncation,
 		// output_dimension, output_dtype}): that key order, not sorted keys.
-		Body: bytes.NewBufferString(providerutils.StringifyOrdered(reqBody, map[string][]string{
-			"": {"input", "model", "input_type", "truncation", "output_dimension", "output_dtype"},
-		})),
+		Body:    bytes.NewBufferString(orderedBody),
 		Headers: optsHeaders(opts),
 	}, &response)
 	if err != nil {

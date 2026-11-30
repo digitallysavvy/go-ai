@@ -244,10 +244,14 @@ func (m *OpenAIRealtimeModel) DoCreateClientSecret(ctx context.Context, opts pro
 		bodyMap["expires_after"] = map[string]interface{}{"anchor": "created_at", "seconds": *opts.ExpiresAfterSeconds}
 	}
 	// TS JSON.stringify({session, expires_after: {anchor, seconds}}).
-	body := []byte(providerutils.StringifyOrdered(bodyMap, withOrderPrefix(map[string][]string{
+	bodyText, err := providerutils.StringifyOrderedErr(bodyMap, withOrderPrefix(map[string][]string{
 		"":              {"session", "expires_after"},
 		"expires_after": {"anchor", "seconds"},
-	}, "session", openAIRealtimeSessionOrder)))
+	}, "session", openAIRealtimeSessionOrder))
+	if err != nil {
+		return provider.ClientSecretResult{}, err
+	}
+	body := []byte(bodyText)
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
 		Path:    "/realtime/client_secrets",
@@ -432,7 +436,7 @@ func turnDetectionMap(td *provider.RealtimeTurnDetection, openaiNames bool) map[
 func realtimeTools(tools []provider.RealtimeToolDefinition) []map[string]interface{} {
 	out := make([]map[string]interface{}, 0, len(tools))
 	for _, tool := range tools {
-		t := map[string]interface{}{"type": "function", "name": tool.Name, "parameters": tool.Parameters}
+		t := map[string]interface{}{"type": "function", "name": tool.Name, "parameters": providerutils.ToolParametersOrEmptyObject(tool.Parameters)}
 		if tool.Type != "" {
 			t["type"] = tool.Type
 		}
@@ -689,7 +693,11 @@ func serializeOpenAICompatibleRealtimeClientEvent(event provider.RealtimeClientE
 		return nil, nil
 	}
 	// TS JSON.stringify of the event object literal: its key order.
-	return json.RawMessage(providerutils.StringifyOrdered(out, openAIRealtimeClientEventOrder)), nil
+	frame, err := providerutils.StringifyOrderedErr(out, openAIRealtimeClientEventOrder)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(frame), nil
 }
 
 // openAIRealtimeSessionOrder is the key order of TS buildOpenAISessionConfig's

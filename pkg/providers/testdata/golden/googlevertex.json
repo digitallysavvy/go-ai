@@ -1,0 +1,337 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/models/m:predict",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "instances": [
+     {
+      "content": "hello"
+     }
+    ],
+    "parameters": {}
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/models/m:predict",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "instances": [
+     {
+      "content": "hello"
+     },
+     {
+      "content": "world"
+     }
+    ],
+    "parameters": {}
+   }
+  }
+ ],
+ "image/generate/plain": null,
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/models/m:generateContent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {}
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/models/m:generateContent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "responseJsonSchema": {
+      "properties": {
+       "a": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "responseMimeType": "application/json"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/models/m:generateContent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "maxOutputTokens": 64,
+     "seed": 7,
+     "stopSequences": [
+      "END"
+     ],
+     "temperature": 0.5,
+     "topP": 0.9
+    }
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/models/m:generateContent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {},
+    "tools": [
+     {
+      "functionDeclarations": [
+       {
+        "description": "d",
+        "name": "lookup",
+        "parametersJsonSchema": {
+         "properties": {
+          "a": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/models/m:streamGenerateContent",
+   "query": [
+    "alt=sse"
+   ],
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {}
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/models/m:streamGenerateContent",
+   "query": [
+    "alt=sse"
+   ],
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "responseJsonSchema": {
+      "properties": {
+       "a": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "responseMimeType": "application/json"
+    }
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/models/m:streamGenerateContent",
+   "query": [
+    "alt=sse"
+   ],
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "maxOutputTokens": 64,
+     "seed": 7,
+     "stopSequences": [
+      "END"
+     ],
+     "temperature": 0.5,
+     "topP": 0.9
+    }
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/models/m:streamGenerateContent",
+   "query": [
+    "alt=sse"
+   ],
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {},
+    "tools": [
+     {
+      "functionDeclarations": [
+       {
+        "description": "d",
+        "name": "lookup",
+        "parametersJsonSchema": {
+         "properties": {
+          "a": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/models/m:generateContent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "contents": [
+     {
+      "parts": [
+       {
+        "text": "hello"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "generationConfig": {
+     "responseModalities": [
+      "AUDIO"
+     ],
+     "speechConfig": {
+      "voiceConfig": {
+       "prebuiltVoiceConfig": {
+        "voiceName": "v"
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

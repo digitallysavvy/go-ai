@@ -55,7 +55,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	currentDate := time.Now()
 	// TS sends and reports JSON.stringify(requestBody): the body literal's
 	// key order, HTML characters literal.
-	requestText := providerutils.StringifyOrdered(reqBody, openAISpeechBodyOrder)
+	orderedBody, err := providerutils.StringifyOrderedErr(reqBody, openAISpeechBodyOrder)
+	if err != nil {
+		return nil, err
+	}
+	requestText := orderedBody
 
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodPost,

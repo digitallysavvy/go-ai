@@ -1,0 +1,26 @@
+{
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/tts",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "format": "mp3",
+    "reference_id": "v",
+    "text": "hello"
+   }
+  }
+ ],
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/asr",
+   "headers": {
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF....WAVEfmt \r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"ignore_timestamps\"\r\n\r\nfalse\r\n--BOUNDARY--\r\n"
+  }
+ ]
+}

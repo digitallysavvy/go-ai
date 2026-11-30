@@ -189,6 +189,13 @@ type Config struct {
 	// usage.
 	IncludeUsage bool
 
+	// OmitStreamUsage stops a native-mode (not OpenAICompatible) Chat
+	// Completions model from sending stream_options.include_usage, for a
+	// wrapper whose API or TS counterpart never sent it (vercel). It has no
+	// effect on an OpenAICompatible wrapper, which sends it only with
+	// IncludeUsage.
+	OmitStreamUsage bool
+
 	// UserAgentName selects the `ai-sdk-<name>/VERSION` User-Agent tag this
 	// provider construction adds (version.ProviderUserAgent). Every wrapper
 	// provider whose TS counterpart is its own distinct npm package (and

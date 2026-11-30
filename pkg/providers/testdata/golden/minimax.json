@@ -1,0 +1,302 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/images/generations",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "model": "m",
+    "n": 1,
+    "prompt": "a cat",
+    "response_format": "url",
+    "size": "512x512"
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 4096,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 4096,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "tool_choice": {
+     "disable_parallel_tool_use": true,
+     "type": "any"
+    },
+    "tools": [
+     {
+      "description": "Respond with a JSON object.",
+      "input_schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "name": "json"
+     }
+    ]
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stop_sequences": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 4096,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "tools": [
+     {
+      "description": "d",
+      "input_schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "name": "lookup"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "accept": "text/event-stream",
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 4096,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "accept": "text/event-stream",
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 4096,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "tool_choice": {
+     "disable_parallel_tool_use": true,
+     "type": "any"
+    },
+    "tools": [
+     {
+      "description": "Respond with a JSON object.",
+      "eager_input_streaming": true,
+      "input_schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "name": "json"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "accept": "text/event-stream",
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stop_sequences": [
+     "END"
+    ],
+    "stream": true,
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/messages",
+   "headers": {
+    "accept": "text/event-stream",
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 4096,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "tools": [
+     {
+      "description": "d",
+      "eager_input_streaming": true,
+      "input_schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "name": "lookup"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,342 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/embedding-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "values": [
+     "hello"
+    ]
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/embedding-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "values": [
+     "hello",
+     "world"
+    ]
+   }
+  }
+ ],
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/image-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "n": 1,
+    "prompt": "a cat",
+    "size": "512x512"
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ]
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "responseFormat": {
+     "name": "out",
+     "schema": {
+      "properties": {
+       "a": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "json"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "maxOutputTokens": 64,
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "seed": 7,
+    "stopSequences": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "topP": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "tools": [
+     {
+      "description": "d",
+      "inputSchema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "name": "lookup",
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "includeRawChunks": false,
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "includeRawChunks": false,
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "responseFormat": {
+     "name": "out",
+     "schema": {
+      "properties": {
+       "a": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "type": "json"
+    }
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "includeRawChunks": false,
+    "maxOutputTokens": 64,
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "seed": 7,
+    "stopSequences": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "topP": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/language-model",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "includeRawChunks": false,
+    "prompt": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "tools": [
+     {
+      "description": "d",
+      "inputSchema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "name": "lookup",
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "rerank/rerank/plain": [
+  {
+   "method": "POST",
+   "path": "/reranking-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "documents": {
+     "type": "text",
+     "values": [
+      "a",
+      "b"
+     ]
+    },
+    "query": "q"
+   }
+  }
+ ],
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/speech-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "text": "hello",
+    "voice": "v"
+   }
+  }
+ ],
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/transcription-model",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "audio": "UklGRi4uLi5XQVZFZm10IA==",
+    "mediaType": "audio/wav"
+   }
+  }
+ ]
+}

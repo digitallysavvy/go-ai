@@ -29,6 +29,9 @@ func (m *LanguageModel) Provider() string {
 
 // DoGenerate performs non-streaming text generation with token usage fixes
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Call parent implementation
 	result, err := m.LanguageModel.DoGenerate(ctx, opts)

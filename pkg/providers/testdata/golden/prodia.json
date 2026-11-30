@@ -1,0 +1,135 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data; image/png",
+    "content-type": "application/json"
+   },
+   "body": {
+    "config": {
+     "height": 512,
+     "prompt": "a cat",
+     "width": 512
+    },
+    "type": "m"
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/job",
+   "query": [
+    "price=true"
+   ],
+   "headers": {
+    "accept": "multipart/form-data",
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"job\"; filename=\"job.json\"\r\nContent-Type: application/json\r\n\r\n{\"type\":\"m\",\"config\":{\"prompt\":\"hello\",\"include_messages\":true}}\r\n--BOUNDARY--\r\n"
+  }
+ ]
+}

@@ -1,0 +1,287 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding_format": "float",
+    "input": [
+     "hello"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding_format": "float",
+    "input": [
+     "hello",
+     "world"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/images/generations",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "height": 512,
+    "model": "m",
+    "prompt": "a cat",
+    "response_format": "base64",
+    "width": 512
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "type": "json_object"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "seed": 7,
+    "stop": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    }
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "type": "json_object"
+    },
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    }
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "seed": 7,
+    "stop": [
+     "END"
+    ],
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    },
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": "hello",
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "stream_options": {
+     "include_usage": true
+    },
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "rerank/rerank/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/rerank",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "documents": [
+     "a",
+     "b"
+    ],
+    "model": "m",
+    "query": "q",
+    "return_documents": false
+   }
+  }
+ ]
+}

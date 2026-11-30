@@ -122,6 +122,9 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	opts = normalizedGenerateOptions(opts)
 	// Build request body
@@ -250,6 +253,9 @@ func (m *LanguageModel) convertGenerateResponse(ctx context.Context, response op
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	inner, warnings, err := m.openChatStream(ctx, opts)
 	if err != nil {
@@ -354,7 +360,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		body["stream"] = true
 		// TS OpenAIChatLanguageModel always asks for usage; the
 		// OpenAI-compatible model only when config.includeUsage is set.
-		if !m.provider.config.OpenAICompatible || m.provider.config.IncludeUsage {
+		if (!m.provider.config.OpenAICompatible && !m.provider.config.OmitStreamUsage) || (m.provider.config.OpenAICompatible && m.provider.config.IncludeUsage) {
 			body["stream_options"] = map[string]interface{}{"include_usage": true}
 		}
 	}

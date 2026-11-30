@@ -132,12 +132,16 @@ func (m *ImageModel) doGenerate(ctx context.Context, opts *provider.ImageGenerat
 	}
 
 	client := m.provider.imageClient(m.baseURL)
+	orderedBody, err := providerutils.StringifyOrderedErr(body, map[string][]string{"": {"prompt", "num_images", "aspect_ratio", "width", "height", "seed"}})
+	if err != nil {
+		return nil, err
+	}
 	resp, err := client.Do(ctx, internalhttp.Request{
 		Method: http.MethodPost,
 		Path:   "/" + m.modelID,
 		// TS JSON.stringify({prompt, num_images, aspect_ratio, width, height,
 		// seed, ...options}): that key order, not sorted keys.
-		Body:    bytes.NewBufferString(providerutils.StringifyOrdered(body, map[string][]string{"": {"prompt", "num_images", "aspect_ratio", "width", "height", "seed"}})),
+		Body:    bytes.NewBufferString(orderedBody),
 		Headers: opts.Headers,
 	})
 	if err != nil {
