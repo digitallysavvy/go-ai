@@ -100,10 +100,10 @@ unknown: dropped
 keycase: insensitive
 == pkg/provider/types.ToolApprovalResponseContent
 json: {"type":"tool-approval-response","approvalId":"sample approvalid","toolCall":{"type":"tool-call","toolCallId":"sample id","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"thoughtSignature":"sample thoughtsignature"},"approved":true,"reason":"sample reason","providerExecuted":true}
-goequal: skipped (known defect)
+goequal: normalised fields ProviderExecutedSet,ReasonSet,ToolCall,ToolCallID
 unmarked: Approved,ProviderExecuted,ProviderExecutedSet,ReasonSet
 unknown: dropped
-keycase: exact
+keycase: insensitive
 == pkg/provider/types.ToolCallContent
 json: {"type":"tool-call","toolCallId":"sample toolcallid","toolName":"sample toolname","title":"sample title","input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"dynamic":true,"invalid":true,"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"thoughtSignature":"sample thoughtsignature"}
 goequal: one-way (marshal-only: input is emitted as parsed JSON, no UnmarshalJSON (sig M))
