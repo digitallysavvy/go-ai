@@ -167,3 +167,56 @@ func TestR110integStreamingCallsReadTheKeyFromTheEnvironment(t *testing.T) {
 		})
 	}
 }
+
+// TestR110integUnreadOptionKeyStillIgnored: provfix3 checks for cycles under
+// option keys named after the provider directory that no reader consumes
+// (bfl reads blackForestLabs, together reads togetherai, fishaudio reads
+// fishAudio, moonshot reads moonshotai, googlevertex reads vertex /
+// googleVertex). An ORDINARY value under such a key must still be ignored
+// exactly as before: the same requests (method, URI, body) and the same
+// error outcome as no options at all.
+func TestR110integUnreadOptionKeyStillIgnored(t *testing.T) {
+	cases := []struct{ dir, kind, method string }{
+		{"bfl", "image", "generate"},
+		{"together", "language", "generate"},
+		{"together", "embedding", "embed"},
+		{"fishaudio", "speech", "generate"},
+		{"moonshot", "language", "generate"},
+		{"googlevertex", "language", "generate"},
+	}
+	dump := func(o confOut) string {
+		var b strings.Builder
+		for _, r := range o.reqs {
+			b.WriteString(r.Method + " " + r.URI + " " + string(r.Body) + "\n")
+		}
+		return b.String()
+	}
+	for _, c := range cases {
+		t.Run(c.dir+"/"+c.kind, func(t *testing.T) {
+			cell := confCell{Kind: c.kind, Method: c.method}
+			base := confExecute(c.dir, cell, confCall{kind: c.kind, method: c.method})
+			if base.pnc != "" || base.hang != "" || len(base.reqs) == 0 {
+				t.Fatalf("baseline: panic %q hang %q requests %d err %v", base.pnc, base.hang, len(base.reqs), base.err)
+			}
+			for _, v := range []interface{}{
+				map[string]interface{}{"foo": "x", "n": 1.5, "list": []interface{}{"a", map[string]interface{}{"b": true}}},
+				map[string]interface{}{},
+			} {
+				got := confExecute(c.dir, cell, confCall{kind: c.kind, method: c.method, po: map[string]interface{}{c.dir: v}})
+				if (got.err == nil) != (base.err == nil) {
+					t.Errorf("%v: err = %v, without options %v", v, got.err, base.err)
+				}
+				if a, b := dump(base), dump(got); a != b {
+					t.Errorf("%v: requests differ from no options\n without: %s\n with:    %s", v, a, b)
+				}
+			}
+			// The unread key is still checked for a cycle (provfix3 rule).
+			m := map[string]interface{}{"x": 1}
+			m["self"] = m
+			cyc := confExecute(c.dir, cell, confCall{kind: c.kind, method: c.method, po: map[string]interface{}{c.dir: m}})
+			if cyc.err == nil || !strings.Contains(cyc.err.Error(), "reference cycle") || len(cyc.reqs) != 0 {
+				t.Errorf("cyclic value under %q: err %v, %d requests", c.dir, cyc.err, len(cyc.reqs))
+			}
+		})
+	}
+}

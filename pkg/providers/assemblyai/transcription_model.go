@@ -292,6 +292,11 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 	if opts == nil {
 		opts = &provider.TranscriptionOptions{}
 	}
+	// A cyclic option member is an error before any request (v0.5.2
+	// skipped it and sent the request).
+	if err := providerutils.CheckOptionCycle("assemblyai", opts.ProviderOptions["assemblyai"]); err != nil {
+		return nil, err
+	}
 	// TS doGenerate: a streaming model fails before any request.
 	if isStreamingModelID(m.modelID) {
 		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: "non-streaming transcription with " + m.modelID}

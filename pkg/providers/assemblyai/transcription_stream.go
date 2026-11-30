@@ -234,6 +234,9 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	}
 	timestamp := time.Now()
 
+	if err := providerutils.CheckOptionCycle("assemblyai", opts.ProviderOptions["assemblyai"]); err != nil {
+		return nil, err
+	}
 	if err := validateOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
