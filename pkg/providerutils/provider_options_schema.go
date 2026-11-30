@@ -94,6 +94,10 @@ func asOptionObject(v interface{}) (map[string]interface{}, bool) {
 	return nil, false
 }
 
+// maxOptionPointerChain bounds the pointers followed in a row: a pointer type
+// that points at itself (type P *P; p = &p) would otherwise loop forever.
+const maxOptionPointerChain = 1000
+
 // isTypedNil reports a nil pointer, map, slice, func or chan held in an
 // interface (for example (*Options)(nil)). Go has no undefined: such a value
 // means the option is not set, like TS undefined. An untyped nil stays an
@@ -143,7 +147,10 @@ func marshalsItself(t reflect.Type) bool {
 // removed (an unset field is absent, not null).
 func structOptionObject(v interface{}) (map[string]interface{}, bool) {
 	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Pointer && !rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer && !rv.IsNil(); n++ {
+		if n >= maxOptionPointerChain {
+			return nil, false
+		}
 		rv = rv.Elem()
 	}
 	if rv.Kind() != reflect.Struct {
@@ -167,8 +174,8 @@ func structOptionObject(v interface{}) (map[string]interface{}, bool) {
 // of fields holding a nil pointer, map or slice, and recurses into non-nil
 // struct fields.
 func pruneNilFields(rv reflect.Value, m map[string]interface{}) {
-	for rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer; n++ {
+		if rv.IsNil() || n >= maxOptionPointerChain {
 			return
 		}
 		rv = rv.Elem()
@@ -213,8 +220,8 @@ func pruneNilFields(rv reflect.Value, m map[string]interface{}) {
 // interfaces, slices, arrays and string-keyed maps (an array element cannot be
 // absent, so a nil element stays null).
 func pruneNilValue(rv reflect.Value, j interface{}) {
-	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
-		if rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; n++ {
+		if rv.IsNil() || n >= maxOptionPointerChain {
 			return
 		}
 		if marshalsItself(rv.Type()) {

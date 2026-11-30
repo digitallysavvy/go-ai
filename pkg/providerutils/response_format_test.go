@@ -64,3 +64,11 @@ func TestChatResponseFormat(t *testing.T) {
 		})
 	}
 }
+
+// A typed nil schema pointer is no schema: its JSONSchema method must not be
+// called (it dereferences the receiver).
+func TestR108provResponseFormatJSONSchemaTypedNilValidator(t *testing.T) {
+	if got := ResponseFormatJSONSchema((*schema.JSONSchemaValidator)(nil)); got != nil {
+		t.Fatalf("got %v, want nil", got)
+	}
+}

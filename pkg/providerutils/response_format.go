@@ -5,6 +5,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
+	"reflect"
 )
 
 // ChatResponseFormatOptions configures ChatResponseFormat.
@@ -97,6 +98,10 @@ func ResponseFormatJSONSchema(value interface{}) interface{} {
 	case map[string]interface{}:
 		return s
 	case jsonSchemaProvider:
+		if rv := reflect.ValueOf(s); rv.Kind() == reflect.Pointer && rv.IsNil() {
+			// A typed nil pointer is no schema; its methods must not be called.
+			return nil
+		}
 		return s.JSONSchema()
 	case schema.Schema:
 		// schema.Schema implementations expose the JSON Schema via their validator.

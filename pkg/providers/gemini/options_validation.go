@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"math"
 	"reflect"
 
@@ -264,7 +265,7 @@ func enumValue(field string, v interface{}, allowed ...string) error {
 			}
 		}
 	}
-	return fmt.Errorf("%s: invalid option %v, expected one of %v", field, v, allowed)
+	return fmt.Errorf("%s: invalid option %s, expected one of %v", field, cycleguard.Sprint(v), allowed)
 }
 
 func boolField(field string, v interface{}) error {

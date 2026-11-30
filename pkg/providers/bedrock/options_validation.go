@@ -3,6 +3,7 @@ package bedrock
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"math"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -122,7 +123,7 @@ func checkEnum(m map[string]interface{}, key string, allowed ...string) error {
 			}
 		}
 	}
-	return fmt.Errorf("%s: invalid option %v, expected one of %v", key, v, allowed)
+	return fmt.Errorf("%s: invalid option %s, expected one of %v", key, cycleguard.Sprint(v), allowed)
 }
 
 func checkStringArray(key string, v interface{}) error {
@@ -298,5 +299,5 @@ func checkNumberLiteral(m map[string]interface{}, key string, allowed ...float64
 			}
 		}
 	}
-	return fmt.Errorf("%s: invalid option %v, expected one of %v", key, v, allowed)
+	return fmt.Errorf("%s: invalid option %s, expected one of %v", key, cycleguard.Sprint(v), allowed)
 }
