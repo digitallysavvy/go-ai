@@ -111,7 +111,7 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 
 	warnIfUIMessagesHaveDeprecatedRawInput(messages)
 
-	if opts.MetadataSchema != nil {
+	if !schema.IsNone(opts.MetadataSchema) {
 		for i := range messages {
 			message := &messages[i]
 			// TS's validateTypes performs a zod/standard-schema .parse(),
@@ -139,7 +139,7 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 				dataName := dataPart.DataName()
 				field := fmt.Sprintf("messages[%d].parts[%d].data", msgIdx, partIdx)
 				dataSchema := opts.DataSchemas[dataName]
-				if dataSchema == nil {
+				if schema.IsNone(dataSchema) {
 					return fail(uiValidationError(dataPart.Data, fmt.Errorf("No data schema found for data part %s", dataName), field, dataName, dataPart.ID)) //nolint:staticcheck // matches TS SDK's exact error text
 				}
 				// Apply defaults before validating (see the metadata

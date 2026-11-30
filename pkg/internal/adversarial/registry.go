@@ -113,6 +113,39 @@ func (e Entry) KindsFor() []Kind {
 	return out
 }
 
+// validate reports an entry that would run no kind, or names a kind or group
+// that does not exist: such an entry passed every check without calling the
+// function (a misspelled kind name is filtered out, not rejected). It runs
+// when the entry is run, not at Register, because a package's own kinds may
+// register after its entries.
+func (e Entry) validate() error {
+	groups := map[string]bool{}
+	for _, k := range AllKinds() {
+		groups[k.Group] = true
+	}
+	for _, kn := range e.Kinds {
+		if _, ok := KindByName(kn); !ok {
+			return fmt.Errorf("adversarial: entry %q lists kind %q, which is not registered", e.Name, kn)
+		}
+	}
+	if len(e.Kinds) == 0 {
+		for _, g := range e.Groups {
+			if !groups[g] {
+				return fmt.Errorf("adversarial: entry %q lists group %q, which has no registered kind", e.Name, g)
+			}
+		}
+	}
+	for kn := range e.Skip {
+		if _, ok := KindByName(kn); !ok {
+			return fmt.Errorf("adversarial: entry %q skips kind %q, which is not registered", e.Name, kn)
+		}
+	}
+	if len(e.KindsFor()) == 0 {
+		return fmt.Errorf("adversarial: entry %q runs no kind (its kinds or groups are all heavy without IncludeHeavy)", e.Name)
+	}
+	return nil
+}
+
 func contains(ss []string, s string) bool {
 	for _, x := range ss {
 		if x == s {

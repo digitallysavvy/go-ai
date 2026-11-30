@@ -2587,7 +2587,7 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 		if ctxValue, ok := d.in.ToolsContext[raw.ToolName]; ok {
 			toolCtx = ctxValue
 		}
-		if tool.ContextSchema != nil {
+		if !schema.IsNone(tool.ContextSchema) {
 			// Apply schema defaults before validating (matching
 			// pkg/agent/toolloop.go's validateAgentToolContext and
 			// pkg/ai/tool_approval.go's identical check): a context

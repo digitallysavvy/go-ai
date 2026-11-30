@@ -43,7 +43,7 @@ type ajvWalker struct {
 }
 
 // ajvKey identifies a schema applied to a value: the schema's map, the value's
-// container (or the scalar itself) and which walk (errors, evaluated items or
+// container (a leaf has no identity of its own) and which walk (errors, evaluated items or
 // evaluated properties) is applying it.
 type ajvKey struct {
 	kind   byte
@@ -62,25 +62,14 @@ func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, value interface
 	case reflect.Map, reflect.Slice:
 		key.ptr, key.n = rv.Pointer(), rv.Len()
 		key.scalar = rv.Type()
-	case reflect.Pointer:
-		// A pointer has no length (Len panics on it).
-		key.ptr = rv.Pointer()
-		key.scalar = rv.Type()
-	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
-		reflect.Float32, reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.String,
-		reflect.Chan, reflect.UnsafePointer:
-		key.scalar = value
 	default:
-		// An array or struct is a valid map key only when everything it
-		// holds is hashable: one with an interface element that holds a
-		// map, slice or func still reports Comparable and then panics when
-		// it is hashed. Such a value is not tracked (a pair that repeats on
-		// it ends at maxRefDepth, as before the guard).
-		if !rv.Type().Comparable() || !hashable(value) {
-			return func() {}, true
-		}
-		key.scalar = value
+		// Everything else is a leaf: the walk only descends into
+		// []interface{} and map[string]interface{}, so a leaf has no
+		// children and the same schema applied to a leaf again before it is
+		// done is a loop whatever the leaf holds (and no value of any kind
+		// is hashed: a float NaN is never equal to itself, and a func or a
+		// struct holding a map or slice cannot be a map key, which left a
+		// two-branch "$ref" loop to run to maxRefDepth).
 	}
 	if _, on := w.active[key]; on {
 		return nil, false
@@ -90,18 +79,6 @@ func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, value interface
 	}
 	w.active[key] = struct{}{}
 	return func() { delete(w.active, key) }, true
-}
-
-// hashable reports whether v can be a map key: a comparable type can still
-// hold an unhashable dynamic value (an interface field with a map in it).
-func hashable(v interface{}) (ok bool) {
-	defer func() {
-		if recover() != nil {
-			ok = false
-		}
-	}()
-	_ = map[interface{}]struct{}{v: {}}
-	return true
 }
 
 const maxRefDepth = 64

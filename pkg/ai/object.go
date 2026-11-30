@@ -923,6 +923,8 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	// A typed nil or empty schema wrapper is no schema.
+	opts.Schema = schemaOrNil(opts.Schema)
 	opts.ExperimentalTelemetry = effectiveTelemetrySettings(opts.Telemetry, opts.ExperimentalTelemetry)
 	// The object callback events published on the diagnostic channel are
 	// filtered by these settings (TS 8da48db187).
@@ -1908,6 +1910,8 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	// A typed nil or empty schema wrapper is no schema.
+	opts.Schema = schemaOrNil(opts.Schema)
 	opts.ExperimentalTelemetry = effectiveTelemetrySettings(opts.Telemetry, opts.ExperimentalTelemetry)
 	// The object callback events published on the diagnostic channel are
 	// filtered by these settings (TS 8da48db187).
