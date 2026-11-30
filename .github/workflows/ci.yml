@@ -432,6 +432,34 @@ jobs:
           go vet ./.github/scripts/...
           go test -race ./.github/scripts/...
 
+  # Pull requests only (M9): the spec tables (pkg/internal/registrylint/*.tsv,
+  # pkg/providers/options_exceptions.tsv) and the seeds (testdata/fuzz, golden
+  # files) only grow. A deleted file or row, or a row whose first column
+  # disappears, fails unless a commit of the pull request says
+  # "Spec-Change(<file>): <reason>". Logic and tests: .github/scripts/cichecks.
+  append-only-tables:
+    name: Append-only tables
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Reject removed rows and files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./.github/scripts/cichecks appendonly "$BASE_SHA" "$HEAD_SHA"
+
   # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
   # code, or a floor) is not added yet; a separate analysis is evaluating it.
   # Add it here and to the `needs` of `gate`. The `coverage` job above only
@@ -444,7 +472,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts]
+    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
