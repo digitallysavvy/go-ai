@@ -360,7 +360,7 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		body["stream"] = true
 		// TS OpenAIChatLanguageModel always asks for usage; the
 		// OpenAI-compatible model only when config.includeUsage is set.
-		if !m.provider.config.OpenAICompatible || m.provider.config.IncludeUsage {
+		if (!m.provider.config.OpenAICompatible && !m.provider.config.OmitStreamUsage) || (m.provider.config.OpenAICompatible && m.provider.config.IncludeUsage) {
 			body["stream_options"] = map[string]interface{}{"include_usage": true}
 		}
 	}

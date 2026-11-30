@@ -177,3 +177,23 @@ func TestChatGenerateMetadataReasoningSourcesAndToolID(t *testing.T) {
 		t.Errorf("compat sources=%d reasoning=%d", sources, reasoning)
 	}
 }
+
+func TestR110provfixChatStreamOmitStreamUsageNative(t *testing.T) {
+	sse := "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"a\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+	for _, tc := range []struct {
+		name string
+		cfg  Config
+		want bool
+	}{
+		{"native", Config{}, true},
+		{"nativeOmit", Config{OmitStreamUsage: true}, false},
+		{"compat", Config{OpenAICompatible: true}, false},
+		{"compatInclude", Config{OpenAICompatible: true, IncludeUsage: true}, true},
+		{"compatIncludeOmitIgnored", Config{OpenAICompatible: true, IncludeUsage: true, OmitStreamUsage: true}, true},
+	} {
+		_, body := collectChat(t, sse, tc.cfg)
+		if _, got := body["stream_options"]; got != tc.want {
+			t.Errorf("%s: stream_options sent = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

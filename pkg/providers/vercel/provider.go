@@ -35,6 +35,8 @@ func New(cfg Config) *Provider {
 		APIKeyDescription: "Vercel",
 		BaseURL:           baseURL,
 		UserAgentName:     "vercel",
+		// The v0.5.3 wire and TS @ai-sdk/vercel send no stream_options.
+		OmitStreamUsage: true,
 	})
 
 	return &Provider{

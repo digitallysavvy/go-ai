@@ -175,10 +175,7 @@
      }
     ],
     "model": "m",
-    "stream": true,
-    "stream_options": {
-     "include_usage": true
-    }
+    "stream": true
    }
   }
  ],
@@ -213,10 +210,7 @@
      },
      "type": "json_schema"
     },
-    "stream": true,
-    "stream_options": {
-     "include_usage": true
-    }
+    "stream": true
    }
   }
  ],
@@ -242,9 +236,6 @@
      "END"
     ],
     "stream": true,
-    "stream_options": {
-     "include_usage": true
-    },
     "temperature": 0.5,
     "top_p": 0.9
    }
@@ -267,9 +258,6 @@
     ],
     "model": "m",
     "stream": true,
-    "stream_options": {
-     "include_usage": true
-    },
     "tools": [
      {
       "function": {
