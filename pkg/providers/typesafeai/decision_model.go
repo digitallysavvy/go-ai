@@ -57,6 +57,12 @@ func (m *DecisionModel) SupportedQuestionTypes() []string {
 // AI's /systemone endpoint. Boolean questions are sent as TypeSafe's native
 // "noul" type and mapped back to "boolean" answers on the way out.
 func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	if err := providerutils.CheckOptionCycle("typesafe", opts.ProviderOptions["typesafe"]); err != nil {
+		return nil, err
+	}
+	if err := providerutils.CheckOptionCycle("typesafeai", opts.ProviderOptions["typesafeai"]); err != nil {
+		return nil, err
+	}
 	// Typed Go containers in Instructions / Criteria take their JSON form
 	// (TS providers always receive JSON).
 	opts.Questions = provider.DecisionQuestionsJSON(opts.Questions)

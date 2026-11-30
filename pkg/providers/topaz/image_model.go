@@ -68,7 +68,10 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 	currentDate := time.Now()
 	var warnings []types.Warning
 
-	topazOpts := parseImageModelOptions(opts.ProviderOptions)
+	topazOpts, err := parseImageModelOptionsErr(opts.ProviderOptions)
+	if err != nil {
+		return nil, err
+	}
 	addImageUnsupportedWarnings(opts, &warnings)
 
 	formData, contentType, err := m.buildFormData(opts, topazOpts, &warnings)

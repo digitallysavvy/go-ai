@@ -146,7 +146,10 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 	currentDate := time.Now()
 	var warnings []types.Warning
 
-	topazOpts := parseVideoModelOptions(opts.ProviderOptions)
+	topazOpts, err := parseVideoModelOptionsErr(opts.ProviderOptions)
+	if err != nil {
+		return nil, err
+	}
 	// TS resolves the provider headers (loadApiKey) right after the options,
 	// before the input checks, and reuses them for the create and the cancel.
 	authHeaders, err := m.prov.authHeaders(ctx)

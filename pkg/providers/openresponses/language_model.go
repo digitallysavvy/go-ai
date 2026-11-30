@@ -123,6 +123,9 @@ func (m *LanguageModel) SupportedURLs() map[string][]string {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := m.checkOptionCycles(opts); err != nil {
+		return nil, err
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -214,6 +217,9 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := m.checkOptionCycles(opts); err != nil {
+		return nil, err
+	}
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
@@ -2327,4 +2333,19 @@ func openResponsesHasSystemMessage(messages []types.Message) bool {
 		}
 	}
 	return false
+}
+
+// checkOptionCycles fails a call whose provider options hold a reference cycle
+// under a key this model reads, before any option parsing or request: the
+// option readers would otherwise skip the cyclic member.
+func (m *LanguageModel) checkOptionCycles(opts *provider.GenerateOptions) error {
+	if opts == nil || len(opts.ProviderOptions) == 0 {
+		return nil
+	}
+	for _, key := range append(openResponsesProviderKeys(m.providerName()), "openresponses") {
+		if err := providerutils.CheckOptionCycle(key, opts.ProviderOptions[key]); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -110,6 +110,20 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany performs embedding for multiple text inputs in a single batch call.
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("googleVertex", opts.ProviderOptions["googleVertex"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("vertex", opts.ProviderOptions["vertex"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("googlevertex", opts.ProviderOptions["googlevertex"]); err != nil {
+			return nil, err
+		}
+	}
 	if len(inputs) == 0 {
 		return &types.EmbeddingsResult{Embeddings: [][]float64{}, Usage: types.EmbeddingUsage{}}, nil
 	}

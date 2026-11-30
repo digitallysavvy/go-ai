@@ -349,6 +349,17 @@ type vertexVideoOperation struct {
 // predictLongRunning endpoint and returns an opaque operation reference (TS
 // GoogleVertexVideoModel#doStart).
 func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("googleVertex", opts.ProviderOptions["googleVertex"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("vertex", opts.ProviderOptions["vertex"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("googlevertex", opts.ProviderOptions["googlevertex"]); err != nil {
+			return nil, err
+		}
+	}
 	currentDate := time.Now()
 	callOpts := &opts.VideoModelV3CallOptions
 

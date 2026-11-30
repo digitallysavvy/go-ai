@@ -196,6 +196,11 @@ func (m *EmbeddingModel) SupportsParallelCalls() bool {
 
 // DoEmbed performs embedding for a single input
 func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provider.EmbedModelOptions) (*types.EmbeddingResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+			return nil, err
+		}
+	}
 	googleOpts, err := parseEmbeddingProviderOptions(opts)
 	if err != nil {
 		return nil, err
@@ -245,6 +250,11 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+			return nil, err
+		}
+	}
 	googleOpts, err := parseEmbeddingProviderOptions(opts)
 	if err != nil {
 		return nil, err

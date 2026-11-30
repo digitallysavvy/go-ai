@@ -58,6 +58,9 @@ func (m *DecisionModel) DoEvaluate(ctx context.Context, opts provider.DecisionCa
 
 // DoDecide decides every question against the same state in one request.
 func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCallOptions) (*provider.DecisionResult, error) {
+	if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+		return nil, err
+	}
 	// TS abortSignal?.throwIfAborted() before any work (signal.reason).
 	if err := context.Cause(ctx); err != nil {
 		return nil, err

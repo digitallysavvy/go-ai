@@ -77,6 +77,14 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 
 // DoEmbedMany performs embedding for multiple inputs in a batch
 func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts *provider.EmbedModelOptions) (*types.EmbeddingsResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("togetherai", opts.ProviderOptions["togetherai"]); err != nil {
+			return nil, err
+		}
+		if err := providerutils.CheckOptionCycle("together", opts.ProviderOptions["together"]); err != nil {
+			return nil, err
+		}
+	}
 	// TS OpenAICompatibleEmbeddingModel parses provider options before the
 	// too-many-values check.
 	if opts != nil {
