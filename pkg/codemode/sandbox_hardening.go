@@ -1,6 +1,7 @@
 package codemode
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -286,7 +287,25 @@ func installRuntimeHardening(jsCtx *qjs.Context) error {
 //     only an implementation cost to do so correctly (full parser-level
 //     object-literal-context tracking) that isn't justified here.
 func assertNoDynamicImport(js string) error {
-	tokens := tokenizeTS(js)
+	_, err := assertNoDynamicImportWithin(js, maxDynamicImportTemplateDepth)
+	return err
+}
+
+// maxDynamicImportTemplateDepth bounds how deeply template-literal
+// interpolations may nest in a script assertNoDynamicImport accepts. Each
+// nested interpolation is checked as a script of its own, so the work is
+// (nesting depth) x (source size): 18 KB of well-formed nesting 3,000 deep
+// took 1.2 s and 100 KB took minutes, before the script's CPU budget starts.
+// Real code nests two or three levels; 32 keeps the work within 32 passes
+// over the source whatever its shape.
+const maxDynamicImportTemplateDepth = 32
+
+// assertNoDynamicImportWithin is assertNoDynamicImport for a source in which
+// templates may nest at most depthLeft levels deep. tooDeep is true when the
+// error is the nesting limit, not an import call.
+func assertNoDynamicImportWithin(js string, depthLeft int) (tooDeep bool, err error) {
+	memo := &regexFailMemo{limitTemplateDepth: true, maxTemplateDepth: depthLeft}
+	tokens := tokenizeTSWithMemo(js, memo)
 	var prevSignificant *tsToken
 	offset := 0
 	for i := range tokens {
@@ -298,14 +317,19 @@ func assertNoDynamicImport(js string) error {
 		if tok.kind == "ident" && tok.text == "import" &&
 			!isMemberAccessDot(prevSignificant) &&
 			nextSignificantIsOpenParen(tokens, i+1) {
-			return dynamicImportError(offset)
+			return false, dynamicImportError(offset)
 		}
 		// A template literal is one "string" token, but its ${...}
 		// interpolations are code: check each one as a script of its own.
-		if tok.kind == "string" && strings.HasPrefix(tok.text, "`") {
+		// (When the nesting limit was hit the scan stopped at it: this token
+		// is the rest of the input and is not read again.)
+		if tok.kind == "string" && !memo.templateDepthExceeded && strings.HasPrefix(tok.text, "`") {
 			for _, body := range templateInterpolations(tok.text) {
-				if err := assertNoDynamicImport(body); err != nil {
-					return dynamicImportError(offset)
+				if deep, nested := assertNoDynamicImportWithin(body, depthLeft-1); nested != nil {
+					if deep {
+						return true, nested
+					}
+					return false, dynamicImportError(offset)
 				}
 			}
 		}
@@ -315,12 +339,17 @@ func assertNoDynamicImport(js string) error {
 		// contains import(. A genuine regex with that text is rejected too,
 		// which is an acceptable false positive.
 		if tok.kind == "regex" && regexDynamicImport.MatchString(tok.text) {
-			return dynamicImportError(offset)
+			return false, dynamicImportError(offset)
 		}
 		prevSignificant = tok
 		offset += len(tok.text)
 	}
-	return nil
+	// An import call before the nesting limit is the error of the call; the
+	// scan stopped at the limit, so what follows it is not read.
+	if memo.templateDepthExceeded {
+		return true, templateNestingError(0)
+	}
+	return false, nil
 }
 
 // isMemberAccessDot reports whether prev is the `.` or `?.` token
@@ -427,6 +456,13 @@ func (w *cappedConsoleWriter) Write(p []byte) (int, error) {
 // engine also accepts U+00A0, U+FEFF, the Unicode spaces and the line
 // terminators between import and "("), and a block comment may span lines.
 var regexDynamicImport = regexp.MustCompile(`\bimport` + providerutils.JSRegexpSpace + `*(?:/\*(?s:.)*?\*/` + providerutils.JSRegexpSpace + `*)*\(`)
+
+func templateNestingError(offset int) error {
+	return NewUnsupportedSyntaxError(
+		fmt.Sprintf("Code mode does not support template literals nested more than %d levels deep; flatten the script.", maxDynamicImportTemplateDepth),
+		map[string]interface{}{"offset": offset},
+	)
+}
 
 func dynamicImportError(offset int) error {
 	return NewUnsupportedSyntaxError(
