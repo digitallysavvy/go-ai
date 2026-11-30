@@ -141,31 +141,56 @@ func TestR110coreTemplateNestingBound(t *testing.T) {
 	}
 }
 
-// 1 MB of nested templates, closed and unterminated, is checked in well under
-// a second (before the bound: 18 KB took 1.2 s, 100 KB minutes).
+// The dynamic-import check is linear on nested templates (before the bound:
+// 18 KB took 1.2 s, 100 KB minutes). Load-independent form (it failed once on
+// a wall-clock bound under load): every cost is the fastest of three runs,
+// compared with costs measured in the same run.
+//   - Quadrupling an adversarial input at most multiplies the cost by 8
+//     (linear: 4; the quadratic checker: 16 or more).
+//   - 1 MB of adversarial nesting costs at most 64 times an ordinary 1 MB
+//     program with shallow templates (the bound allows at most 32 passes).
+//
+// Both sides of each ratio are measured back to back, so machine load
+// scales both.
 func TestR110coreTemplateCostIsLinear(t *testing.T) {
-	for name, src := range map[string]string{
-		"unterminated": strings.Repeat("`${", 1<<20/3),
-		"closed":       r110coreNested(1<<20/8, "1"),
-		"mixed":        strings.Repeat("`a${`b${x+", 1<<20/10),
-	} {
-		start := time.Now()
-		err := assertNoDynamicImport(src)
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("%s: %d bytes took %v", name, len(src), d)
+	best := func(src string, wantErr bool) time.Duration {
+		var min time.Duration
+		for i := 0; i < 3; i++ {
+			start := time.Now()
+			err := assertNoDynamicImport(src)
+			d := time.Since(start)
+			if (err != nil) != wantErr {
+				t.Fatalf("%d bytes: err = %v, want error %v", len(src), err, wantErr)
+			}
+			if i == 0 || d < min {
+				min = d
+			}
 		}
-		if err == nil {
-			t.Errorf("%s: accepted", name)
+		if min <= 0 {
+			min = time.Microsecond
+		}
+		return min
+	}
+	const mb = 1 << 20
+	flat := func(n int) string { return strings.Repeat("const t = `a${b}c${`d${e}`}`;\n", n/32) }
+	shapes := map[string]func(n int) string{
+		"unterminated": func(n int) string { return strings.Repeat("`${", n/3) },
+		"closed":       func(n int) string { return r110coreNested(n/8, "1") },
+		"mixed":        func(n int) string { return strings.Repeat("`a${`b${x+", n/10) },
+	}
+	for name, gen := range shapes {
+		small, large := best(gen(mb/4), true), best(gen(mb), true)
+		if r := float64(large) / float64(small); r > 8 {
+			t.Errorf("%s: 4x the input took %.1fx the time (%v -> %v); linear is 4x", name, r, small, large)
+		}
+		base := best(flat(mb), false)
+		if r := float64(large) / float64(base); r > 64 {
+			t.Errorf("%s: 1 MB took %.1fx an ordinary 1 MB program (%v vs %v); the 32-level bound allows 32 passes", name, r, large, base)
 		}
 	}
-	// An ordinary 1 MB program (flat, with shallow templates) is not slower.
-	flat := strings.Repeat("const t = `a${b}c${`d${e}`}`;\n", 1<<20/32)
-	start := time.Now()
-	if err := assertNoDynamicImport(flat); err != nil {
-		t.Fatal(err)
-	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("flat program: %d bytes took %v", len(flat), d)
+	// An ordinary program is linear too.
+	if small, large := best(flat(mb/4), false), best(flat(mb), false); float64(large)/float64(small) > 8 {
+		t.Errorf("flat program: 4x the input took %.1fx the time (%v -> %v)", float64(large)/float64(small), small, large)
 	}
 }
 
