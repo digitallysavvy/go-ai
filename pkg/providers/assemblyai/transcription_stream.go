@@ -680,11 +680,15 @@ func (s *assemblyAITranscriptionStream) pumpAudio(conn *websocket.Conn, cfg asse
 		}
 	}
 	send := func(bytes []byte, audioBytes int) bool {
+		// Counted before the write, as TS counts right after the synchronous
+		// socket.send: the server's answer to this frame can reach the read
+		// loop before this goroutine runs again, and the finish part then
+		// reports a duration that includes the frame.
+		s.audioBytesSent.Add(int64(audioBytes))
 		if err := websocket.Message.Send(conn, bytes); err != nil {
 			report(err)
 			return false
 		}
-		s.audioBytesSent.Add(int64(audioBytes))
 		return true
 	}
 

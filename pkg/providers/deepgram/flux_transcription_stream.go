@@ -635,13 +635,16 @@ func (s *fluxTranscriptionStream) pumpAudio(conn *websocket.Conn, timer fluxKeep
 		if len(chunk) == 0 {
 			continue
 		}
+		// Counted before the write (TS counts right after the synchronous
+		// socket.send): the server's answer can be handled before this
+		// goroutine runs again.
+		s.sentBytes.Add(int64(len(chunk)))
 		if err := wsutil.Send(s.Context(), conn, chunk); err != nil {
 			if s.Context().Err() == nil {
 				wsutil.ReportError(s.Context(), errCh, err)
 			}
 			return
 		}
-		s.sentBytes.Add(int64(len(chunk)))
 		timer.Reset(fluxKeepaliveInterval)
 	}
 	if s.finished.Load() {
