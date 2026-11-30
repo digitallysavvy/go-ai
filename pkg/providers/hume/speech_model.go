@@ -45,7 +45,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 		return nil, err
 	}
 	requestBody, warnings := m.buildRequestBody(opts)
-	requestBytes := []byte(providerutils.StringifyOrdered(requestBody, humeSpeechBodyOrder))
+	orderedBody, err := providerutils.StringifyOrderedErr(requestBody, humeSpeechBodyOrder)
+	if err != nil {
+		return nil, err
+	}
+	requestBytes := []byte(orderedBody)
 
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodPost,

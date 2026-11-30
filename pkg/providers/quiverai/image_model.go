@@ -97,13 +97,17 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		return nil, err
 	}
 	var response svgGenerationResponse
+	orderedBody, err := providerutils.StringifyOrderedErr(body, quiverBodyOrder(operation))
+	if err != nil {
+		return nil, err
+	}
 	resp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaQuiverSVG),
 		Method:           http.MethodPost,
 		Path:             operationPath(operation),
 		// TS postJsonToApi JSON.stringify(body): the keys in the order of the
 		// TS body literal of each operation.
-		Body:    bytes.NewBufferString(providerutils.StringifyOrdered(body, quiverBodyOrder(operation))),
+		Body:    bytes.NewBufferString(orderedBody),
 		Headers: opts.Headers,
 	}, &response)
 	if err != nil {

@@ -128,13 +128,17 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 
 	reqBody := m.buildRequestBody(opts, provOpts)
 
+	orderedBody, err := providerutils.StringifyOrderedErr(reqBody, prodiaJobBodyOrder)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := m.prov.client.Do(ctx, internalhttp.Request{
 		Method: "POST",
 		Path:   "/job",
 		// TS postToApi content JSON.stringify(body) in the getArgs key
 		// order, and headers {...combined, Accept, 'Content-Type'}: the
 		// fixed Accept wins over a call header.
-		Body:    bytes.NewBufferString(providerutils.StringifyOrdered(reqBody, prodiaJobBodyOrder)),
+		Body:    bytes.NewBufferString(orderedBody),
 		Query:   m.buildQuery(),
 		Headers: internalhttp.MergeHeaders(opts.Headers, map[string]string{"Accept": "multipart/form-data; image/png", "Content-Type": "application/json"}),
 	})

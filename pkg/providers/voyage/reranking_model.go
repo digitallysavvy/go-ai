@@ -61,15 +61,19 @@ func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOpti
 			RelevanceScore float64 `json:"relevance_score"`
 		} `json:"data"`
 	}
+	orderedBody, err := providerutils.StringifyOrderedErr(reqBody, map[string][]string{
+		"": {"query", "documents", "model", "top_k", "return_documents", "truncation"},
+	})
+	if err != nil {
+		return nil, err
+	}
 	httpResp, err := m.provider.client.DoJSONResponse(ctx, internalhttp.Request{
 		ValidateResponse: providerutils.MediaResponseValidator(m.Provider(), providerutils.SchemaVoyageRerank),
 		Method:           http.MethodPost,
 		Path:             "/rerank",
 		// TS JSON.stringify({query, documents, model, top_k, return_documents,
 		// truncation}): that key order, not sorted keys.
-		Body: bytes.NewBufferString(providerutils.StringifyOrdered(reqBody, map[string][]string{
-			"": {"query", "documents", "model", "top_k", "return_documents", "truncation"},
-		})),
+		Body:    bytes.NewBufferString(orderedBody),
 		Headers: opts.Headers,
 	}, &response)
 	if err != nil {

@@ -153,7 +153,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 		// the HTTP status text.
 		return nil, handleTranscriptionError(resp.StatusError(resp.Body))
 	}
-	requestBytes := []byte(providerutils.StringifyOrdered(req.body, req.bodyOrder))
+	orderedBody, err := providerutils.StringifyOrderedErr(req.body, req.bodyOrder)
+	if err != nil {
+		return nil, err
+	}
+	requestBytes := []byte(orderedBody)
 
 	metadata := map[string]interface{}{}
 	if format, ok := req.query["output_format"]; ok {

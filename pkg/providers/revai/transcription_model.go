@@ -268,7 +268,10 @@ func (m *TranscriptionModel) buildMultipartBody(opts *provider.TranscriptionOpti
 	}
 	// TS JSON.stringify(transcriptionModelOptions): transcriber, then the
 	// options in formDataConfig order (r91 provc-07).
-	configJSON := providerutils.StringifyOrdered(config, map[string][]string{"": append([]string{"transcriber"}, revaiConfigKeys...)})
+	configJSON, err := providerutils.StringifyOrderedErr(config, map[string][]string{"": append([]string{"transcriber"}, revaiConfigKeys...)})
+	if err != nil {
+		return nil, "", err
+	}
 	if err := providerutils.WriteFormDataField(writer, "config", configJSON); err != nil {
 		return nil, "", err
 	}

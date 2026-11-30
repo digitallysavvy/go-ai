@@ -96,8 +96,8 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions) (m
 		body["generateAudio"] = *opts.GenerateAudio
 	}
 
-	if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
-		body["providerOptions"] = wire
+	if opts.ProviderOptions != nil {
+		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
 	// Handle image file for image-to-video generation

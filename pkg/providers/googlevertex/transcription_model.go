@@ -101,11 +101,15 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 	}
 	// TS JSON.stringify(requestBody): the literal's key order, no HTML
 	// escaping.
-	payload := []byte(providerutils.StringifyOrdered(body, map[string][]string{
+	orderedBody, err := providerutils.StringifyOrderedErr(body, map[string][]string{
 		"":                {"config", "content"},
 		"config":          {"model", "languageCodes", "autoDecodingConfig", "features"},
 		"config.features": {"enableWordTimeOffsets", "enableAutomaticPunctuation"},
-	}))
+	})
+	if err != nil {
+		return nil, err
+	}
+	payload := []byte(orderedBody)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, vertexSpeechRecognizeURL(m.provider.project(), region), bytes.NewReader(payload))
 	if err != nil {

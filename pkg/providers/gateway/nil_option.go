@@ -27,14 +27,8 @@ func gatewayWireProviderOptions(providerOptions map[string]interface{}) map[stri
 		return nil
 	}
 	p := gatewayPruner{active: map[gatewayPathKey]bool{}}
-	out, changed := p.prune(providerOptions, 0)
-	wire := out.(map[string]interface{})
-	// Members that were all absent options leave nothing: the call carries no
-	// providerOptions, like an omitted map. A caller's own empty map stays {}.
-	if changed && len(wire) == 0 {
-		return nil
-	}
-	return wire
+	out, _ := p.prune(providerOptions, 0)
+	return out.(map[string]interface{})
 }
 
 // gatewayMaxPruneDepth bounds the walk; a deeper value is left as it is

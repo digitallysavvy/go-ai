@@ -58,10 +58,14 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 
 	// TS postToApi content: JSON.stringify(requestBody), the body literal's
 	// key order (mistral-speech-model.ts:158).
+	orderedBody, err := providerutils.StringifyOrderedErr(reqBody, map[string][]string{"": mistralSpeechBodyKeys})
+	if err != nil {
+		return nil, err
+	}
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:  http.MethodPost,
 		Path:    "/v1/audio/speech",
-		Body:    []byte(providerutils.StringifyOrdered(reqBody, map[string][]string{"": mistralSpeechBodyKeys})),
+		Body:    []byte(orderedBody),
 		Headers: opts.Headers,
 	})
 	if err != nil {
@@ -99,7 +103,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 
 	// TS request.body is JSON.stringify(requestBodyValues): the literal's key
 	// order, not Go's sorted map order, and HTML characters stay literal.
-	requestBytes := []byte(providerutils.StringifyOrdered(redactedSpeechRequestBody(reqBody), map[string][]string{"": mistralSpeechBodyKeys}))
+	redactedBody, err := providerutils.StringifyOrderedErr(redactedSpeechRequestBody(reqBody), map[string][]string{"": mistralSpeechBodyKeys})
+	if err != nil {
+		return nil, err
+	}
+	requestBytes := []byte(redactedBody)
 
 	return &types.SpeechResult{
 		Audio:    audio,

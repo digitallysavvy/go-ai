@@ -448,7 +448,11 @@ func xaiSerializeClientEvent(event provider.RealtimeClientEvent, buildSession fu
 		return nil, nil
 	}
 	// TS JSON.stringify of the event object literal: its key order.
-	return json.RawMessage(providerutils.StringifyOrdered(out, xaiRealtimeClientEventOrder)), nil
+	frame, err := providerutils.StringifyOrderedErr(out, xaiRealtimeClientEventOrder)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(frame), nil
 }
 
 // xaiRealtimeClientEventOrder is the key order of TS

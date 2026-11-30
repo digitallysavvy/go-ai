@@ -98,13 +98,17 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 	if err != nil {
 		return nil, err
 	}
+	orderedBody, err := providerutils.StringifyOrderedErr(body, minimaxVideoBodyOrder)
+	if err != nil {
+		return nil, err
+	}
 	submitResp, err := m.prov.videoClient.Do(ctx, internalhttp.Request{
 		Method:  "POST",
 		Path:    "/v2/video_generation",
 		Headers: submitHeaders,
 		// TS postJsonToApi JSON.stringify({...body, callback_url}): the getArgs
 		// key order, not sorted map keys.
-		Body: bytes.NewBufferString(providerutils.StringifyOrdered(body, minimaxVideoBodyOrder)),
+		Body: bytes.NewBufferString(orderedBody),
 	})
 	if err != nil {
 		// TS postJsonToApi: a transport failure is the retryable APICallError

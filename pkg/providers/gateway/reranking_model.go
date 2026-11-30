@@ -50,8 +50,8 @@ func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOpti
 	if opts.TopN != nil {
 		body["topN"] = *opts.TopN
 	}
-	if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
-		body["providerOptions"] = wire
+	if opts.ProviderOptions != nil {
+		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())

@@ -470,7 +470,11 @@ func serializeOpenAILiveClientEvent(event provider.RealtimeClientEvent, modelID 
 		out[k] = v
 	}
 	// TS JSON.stringify of the event object literal: its key order.
-	return json.RawMessage(providerutils.StringifyOrdered(out, openAILiveClientEventOrder)), nil
+	frame, err := providerutils.StringifyOrderedErr(out, openAILiveClientEventOrder)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(frame), nil
 }
 
 // openAILiveClientEventOrder is the key order of TS

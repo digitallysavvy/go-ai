@@ -51,8 +51,8 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	if opts.Language != "" {
 		body["language"] = opts.Language
 	}
-	if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
-		body["providerOptions"] = wire
+	if opts.ProviderOptions != nil {
+		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())
