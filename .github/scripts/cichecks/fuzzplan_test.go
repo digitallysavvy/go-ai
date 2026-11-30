@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -158,5 +159,55 @@ func TestNoFuzzTargetsToday(t *testing.T) {
 	n := ShardCount(len(targets), 10, FuzzOverheadSeconds, 5)
 	if (len(targets) == 0) != (n == 0) {
 		t.Errorf("%d targets, %d shards", len(targets), n)
+	}
+}
+
+// The Fuzz job replays the seed corpus of every target: each target runs as
+// its own `go test -run '^$' -fuzz '^Name$'` (seeds are replayed before the
+// mutation starts; "gathering baseline coverage: N/N completed" counts them),
+// without -race, so nothing fuzzkit defers under the race detector is skipped
+// there. The workflows must not turn -race (or any GOFLAGS) on for it.
+func TestFuzzJobRunsEveryTargetWithItsSeedCorpusAndNoRace(t *testing.T) {
+	for _, tg := range []FuzzTarget{{"github.com/x/p", "FuzzA"}, {"github.com/x/q", "FuzzB_c"}} {
+		args := fuzzArgs(tg, 10)
+		joined := " " + strings.Join(args, " ") + " "
+		for _, bad := range []string{" -race ", " -short ", " -skip ", " -run=", " -shuffle "} {
+			if strings.Contains(joined, bad) {
+				t.Errorf("fuzz command line %v contains %q", args, bad)
+			}
+		}
+		var fuzzFlag, runFlag string
+		for i, a := range args {
+			if a == "-fuzz" {
+				fuzzFlag = args[i+1]
+			}
+			if a == "-run" {
+				runFlag = args[i+1]
+			}
+		}
+		if fuzzFlag != "^"+tg.Name+"$" {
+			t.Errorf("-fuzz = %q, want exactly this target", fuzzFlag)
+		}
+		if runFlag != "^$" {
+			t.Errorf("-run = %q: no other test may run in the Fuzz job (the seed replay is the fuzz run itself)", runFlag)
+		}
+	}
+	for _, wf := range []string{"ci.yml", "nightly.yml"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "workflows", wf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			code := strings.TrimSpace(line)
+			if strings.HasPrefix(code, "#") {
+				continue
+			}
+			if strings.Contains(code, "GOFLAGS") {
+				t.Errorf("%s:%d sets GOFLAGS: %s", wf, i+1, code)
+			}
+			if strings.Contains(code, "fuzzplan") && strings.Contains(code, "-race") {
+				t.Errorf("%s:%d runs the Fuzz plan with -race: %s", wf, i+1, code)
+			}
+		}
 	}
 }
