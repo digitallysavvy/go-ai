@@ -52,3 +52,5 @@ internal/cycleguard/HasCycleSmallMapsx100: added so the defect lands at >= 1.3x 
 middleware/DeepMergeOneProviderOneKeyx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
 middleware/DeepMergeSmallx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
 schema/UniqueItemsStrings1k: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+workflow/ValidateSerializableToolInput1k: rebaselined after round 110 wfv (cf2a214ac: JSON view of the input, panic-safe encoding, step budget) merged with corefix: allocs -1.8%, bytes +0.1% (race +0.1%); wfv CR-3 benchmarks: OrdinaryNested 1.2-1.5x and ArrayOfStructs10k 1.1x of 4f4eb4625, under the 2x rule
+workflow/ValidateSerializableToolInputSmall: rebaselined with the entry above (round 110 wfv): allocs 328 -> 327, bytes +0.5% (race allocs 340 -> 344, bytes +1.2%)

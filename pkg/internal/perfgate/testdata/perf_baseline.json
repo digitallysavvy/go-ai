@@ -228,15 +228,15 @@
     "raceBytes": 28704
   },
   "workflow/ValidateSerializableToolInput1k": {
-    "allocs": 54968,
-    "bytes": 15177816,
-    "raceAllocs": 61394,
-    "raceBytes": 15764808
+    "allocs": 53972,
+    "bytes": 15194272,
+    "raceAllocs": 60447,
+    "raceBytes": 15786864
   },
   "workflow/ValidateSerializableToolInputSmall": {
-    "allocs": 328,
-    "bytes": 68416,
-    "raceAllocs": 340,
-    "raceBytes": 69776
+    "allocs": 327,
+    "bytes": 68784,
+    "raceAllocs": 344,
+    "raceBytes": 70624
   }
 }
