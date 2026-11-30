@@ -1,0 +1,5 @@
+== pkg/schema.StructValidator
+json: {"type":"object"}
+goequal: yes
+unknown: dropped
+keycase: insensitive

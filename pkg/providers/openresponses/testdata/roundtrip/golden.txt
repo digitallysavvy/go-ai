@@ -1,0 +1,47 @@
+== pkg/providers/openresponses.Annotation
+json: {"type":"sample type","url":"sample url","start_index":7,"end_index":7,"title":"sample title"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.CustomToolCallItem
+json: {"type":"sample type","id":"sample id","call_id":"sample callid","name":"sample name","input":"sample input"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.FunctionCallItem
+json: {"type":"sample type","call_id":"sample callid","name":"sample name","arguments":"sample arguments","namespace":"sample namespace","id":"sample id","status":"sample status"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.FunctionTool
+json: {"type":"sample type","name":"sample name","description":"sample description","parameters":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"strict":true}
+goequal: yes
+unmarked: Strict
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.MessageItem
+json: {"type":"sample type","role":"sample role","content":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"id":"sample id","status":"sample status"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.OpenResponsesProviderOptions
+json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"reasoningEffort":"sample reasoningeffort","reasoningSummary":"sample reasoningsummary","strictJsonSchema":true,"textVerbosity":"sample textverbosity"}
+goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: ReasoningSummarySet,StrictJSONSchema
+unknown: dropped
+keycase: exact
+== pkg/providers/openresponses.OutputTextContent
+json: {"type":"sample type","text":"sample text","annotations":[{"type":"sample type","url":"sample url","start_index":7,"end_index":7,"title":"sample title"},{"type":"sample type","url":"sample url","start_index":7,"end_index":7,"title":"sample title"}],"logprobs":[{"count":2,"flag":true,"list":["a","b"],"sample":"value"},{"count":2,"flag":true,"list":["a","b"],"sample":"value"}]}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.ReasoningInputItem
+json: {"type":"sample type","summary":[{"type":"sample type","text":"sample text"},{"type":"sample type","text":"sample text"}],"id":"sample id","content":[{"type":"sample type","text":"sample text"},{"type":"sample type","text":"sample text"}],"encrypted_content":"sample encryptedcontent"}
+goequal: normalised fields Summary
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openresponses.ResponseError
+json: {"code":"sample code","message":"sample message","status_code":7}
+goequal: yes
+unknown: dropped
+keycase: exact
