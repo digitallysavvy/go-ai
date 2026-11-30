@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/url"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,7 +27,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
-	"github.com/digitallysavvy/go-ai/pkg/version"
 )
 
 // deepgramKeepAliveInterval is how often a KeepAlive message goes out while
@@ -65,6 +63,7 @@ var deepgramStreamingOptionParams = []struct{ option, param string }{
 	{"utterances", ""},
 	{"uttSplit", ""},
 	{"fillerWords", "filler_words"},
+	{"mipOptOut", "mip_opt_out"},
 }
 
 // deepgramStreamingParams is the TS `streamingMappings` table in schema
@@ -76,11 +75,16 @@ var deepgramStreamingParams = []struct{ option, param string }{
 	{"multichannel", "multichannel"},
 	{"vadEvents", "vad_events"},
 	{"utteranceEndMs", "utterance_end_ms"},
+	// The Flux turn options have no /v1/listen parameter (an empty param
+	// warns): TS streamingMappings has no entry for them.
+	{"eotThreshold", ""},
+	{"eagerEotThreshold", ""},
+	{"eotTimeoutMs", ""},
+	{"languageHints", ""},
 }
 
-var deepgramAuthorizationPattern = regexp.MustCompile(`(?i)^(Token|Bearer) (\S+)$`)
-
-// DoStream transcribes live audio over Deepgram's /v1/listen WebSocket,
+// DoStream transcribes live audio over Deepgram's /v1/listen WebSocket (Nova
+// models) or, for flux* model IDs, the turn-based /v2/listen WebSocket,
 // mirroring TS streamDeepgramTranscription (5b89b2560c). The credential
 // travels as the subprotocols [scheme, token] (and the handshake headers),
 // never in the URL.
@@ -88,8 +92,10 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	if opts == nil {
 		opts = &provider.TranscriptionStreamOptions{}
 	}
-	if strings.HasPrefix(m.modelID, "flux") {
-		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: "Deepgram Flux streaming transcription (/v2/listen)"}
+	// TS 743e15b5f5: Flux models stream over the turn-based /v2/listen
+	// WebSocket (flux_transcription_stream.go).
+	if isFluxTranscriptionModelID(m.modelID) {
+		return m.doStreamFlux(ctx, opts)
 	}
 	encoding, ok := deepgramStreamingEncodings[opts.InputAudioFormat.Type]
 	if !ok || opts.InputAudioFormat.Rate == nil || *opts.InputAudioFormat.Rate <= 0 {
@@ -176,7 +182,7 @@ func deepgramStreamingURL(baseURL, modelID, encoding string, rate int, rawOpts m
 			}
 			*warnings = append(*warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: "providerOptions.deepgram." + o.option,
+				Feature: "providerOptions.deepgram." + sanitizeWarningText(o.option),
 				Details: "This option is not supported for Deepgram streaming transcription.",
 			})
 			continue
@@ -191,9 +197,19 @@ func deepgramStreamingURL(baseURL, modelID, encoding string, rate int, rawOpts m
 	}
 	streaming, _ := rawOpts["streaming"].(map[string]interface{})
 	for _, o := range deepgramStreamingParams {
-		if value, present := streaming[o.option]; present && value != nil {
-			q.Set(o.param, deepgramJSString(value))
+		value, present := streaming[o.option]
+		if !present || value == nil {
+			continue
 		}
+		if o.param == "" {
+			*warnings = append(*warnings, types.Warning{
+				Type:    "unsupported",
+				Feature: "providerOptions.deepgram.streaming." + sanitizeWarningText(o.option),
+				Details: "This option is only supported by Deepgram Flux models (/v2/listen).",
+			})
+			continue
+		}
+		q.Set(o.param, deepgramJSString(value))
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
@@ -231,36 +247,6 @@ func rawTranscriptionOptions(providerOptions map[string]interface{}) map[string]
 		return nil
 	}
 	return m
-}
-
-// streamingHandshake resolves the TS handshake headers (provider headers,
-// then call headers, names lower-cased) and the credential subprotocols
-// [scheme, token] from the authorization header, which must use the Token
-// or Bearer scheme.
-func (m *TranscriptionModel) streamingHandshake(callHeaders map[string]string) (map[string]string, []string, error) {
-	cfg := m.provider.config
-	auth, err := providerutils.RequestAuthHeader(cfg.Headers, cfg.APIKey, "DEEPGRAM_API_KEY", "Deepgram", "Authorization", "Token ")
-	if err != nil {
-		return nil, nil, err
-	}
-	providerHeaders := version.WithUserAgentSuffix(internalhttp.MergeHeaders(auth, cfg.Headers), version.ProviderUserAgent("deepgram"))
-	headers := map[string]string{}
-	for _, source := range []map[string]string{providerHeaders, callHeaders} {
-		for name, value := range source {
-			headers[strings.ToLower(name)] = value
-		}
-	}
-	authorization, hasAuthorization := headers["authorization"]
-	if !hasAuthorization {
-		return headers, nil, nil
-	}
-	// TS new Headers(...).get('authorization') normalizes the value: leading
-	// and trailing HTTP whitespace (tab, LF, CR, space) is removed.
-	credentials := deepgramAuthorizationPattern.FindStringSubmatch(strings.Trim(authorization, "\t\n\r "))
-	if credentials == nil {
-		return nil, nil, providererrors.NewArgumentError("headers", "Deepgram streaming authorization must use the Token or Bearer scheme.", nil)
-	}
-	return headers, []string{strings.ToLower(credentials[1]), credentials[2]}, nil
 }
 
 type deepgramStreamConfig struct {

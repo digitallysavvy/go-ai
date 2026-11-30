@@ -3,7 +3,6 @@ package deepgram
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"sort"
 	"strconv"
@@ -11,10 +10,11 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
-	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -71,18 +71,21 @@ func extractTranscriptionOptions(providerOptions map[string]interface{}) *Transc
 
 // buildQueryParams builds the /v1/listen query parameters, mirroring
 // DeepgramTranscriptionModel.getArgs.
-func (m *TranscriptionModel) buildQueryParams(opts *provider.TranscriptionOptions) map[string]string {
-	query := map[string]string{"model": m.modelID}
+//
+// A list option (redact) is several values of one key: Deepgram takes them as
+// repeated parameters (redact=pci&redact=ssn), not comma-joined (TS 29dc37561d).
+func (m *TranscriptionModel) buildQueryParams(opts *provider.TranscriptionOptions) map[string][]string {
+	query := map[string][]string{"model": {m.modelID}}
 	dgOpts := extractTranscriptionOptions(opts.ProviderOptions)
 	rawOpts, _ := providerutils.NormalizeOptionsJSON(opts.ProviderOptions)["deepgram"].(map[string]interface{})
 
 	// Shared Language/Timestamps options (Go's provider-agnostic surface).
 	if opts.Language != "" {
-		query["language"] = opts.Language
+		query["language"] = []string{opts.Language}
 	}
 	if opts.Timestamps {
-		query["punctuate"] = "true"
-		query["utterances"] = "true"
+		query["punctuate"] = []string{"true"}
+		query["utterances"] = []string{"true"}
 	}
 
 	if dgOpts != nil {
@@ -94,22 +97,25 @@ func (m *TranscriptionModel) buildQueryParams(opts *provider.TranscriptionOption
 		setQueryBool(query, "filler_words", dgOpts.FillerWords)
 		setQueryBool(query, "intents", dgOpts.Intents)
 		setQueryString(query, rawOpts, "keyterm", "keyterm", dgOpts.Keyterm)
+		setQueryBool(query, "mip_opt_out", dgOpts.MipOptOut)
 		setQueryBool(query, "paragraphs", dgOpts.Paragraphs)
 		setQueryBool(query, "punctuate", dgOpts.Punctuate)
 		if dgOpts.Redact != nil {
-			query["redact"] = deepgramQueryStringValue(dgOpts.Redact)
+			// TS: an array appends each entry as its own parameter (an empty
+			// array sends none), anything else is String(value).
+			query["redact"] = deepgramQueryValues(dgOpts.Redact)
 		}
 		setQueryString(query, rawOpts, "replace", "replace", dgOpts.Replace)
 		setQueryString(query, rawOpts, "search", "search", dgOpts.Search)
 		setQueryBool(query, "sentiment", dgOpts.Sentiment)
 		setQueryBool(query, "smart_format", dgOpts.SmartFormat)
 		if dgOpts.Summarize != nil {
-			query["summarize"] = deepgramQueryStringValue(dgOpts.Summarize)
+			query["summarize"] = []string{deepgramQueryStringValue(dgOpts.Summarize)}
 		}
 		setQueryBool(query, "topics", dgOpts.Topics)
 		setQueryBool(query, "utterances", dgOpts.Utterances)
 		if dgOpts.UttSplit != nil {
-			query["utt_split"] = providerutils.JSNumberString(*dgOpts.UttSplit)
+			query["utt_split"] = []string{providerutils.JSNumberString(*dgOpts.UttSplit)}
 		}
 	}
 
@@ -119,18 +125,20 @@ func (m *TranscriptionModel) buildQueryParams(opts *provider.TranscriptionOption
 // transcriptionQueryOrder is the TS getArgs body key order.
 var transcriptionQueryOrder = []string{
 	"model", "detect_entities", "detect_language", "diarize", "filler_words", "intents",
-	"keyterm", "language", "paragraphs", "punctuate", "redact", "replace", "search",
+	"keyterm", "language", "mip_opt_out", "paragraphs", "punctuate", "redact", "replace", "search",
 	"sentiment", "smart_format", "summarize", "topics", "utterances", "utt_split",
 }
 
 // transcriptionSearchParams orders the /v1/listen query like TS; a key
 // outside the TS body (none today) follows in sorted order.
-func transcriptionSearchParams(query map[string]string) *internalhttp.SearchParams {
+func transcriptionSearchParams(query map[string][]string) *internalhttp.SearchParams {
 	p := internalhttp.NewSearchParams()
 	seen := make(map[string]bool, len(query))
 	for _, k := range transcriptionQueryOrder {
-		if v, ok := query[k]; ok {
-			p.Append(k, v)
+		if values, ok := query[k]; ok {
+			for _, v := range values {
+				p.Append(k, v)
+			}
 			seen[k] = true
 		}
 	}
@@ -142,25 +150,43 @@ func transcriptionSearchParams(query map[string]string) *internalhttp.SearchPara
 	}
 	sort.Strings(rest)
 	for _, k := range rest {
-		p.Append(k, query[k])
+		for _, v := range query[k] {
+			p.Append(k, v)
+		}
 	}
 	return p
 }
 
 // setQueryString sets query[key] to the string option when it is present in
 // the raw provider options, including "" (TS keeps any non-undefined value).
-func setQueryString(query map[string]string, raw map[string]interface{}, key, option, typed string) {
+func setQueryString(query map[string][]string, raw map[string]interface{}, key, option, typed string) {
 	if v, ok := raw[option].(string); ok {
-		query[key] = v
+		query[key] = []string{v}
 	} else if typed != "" {
-		query[key] = typed // typed options struct (no raw map): "" is indistinguishable from unset
+		query[key] = []string{typed} // typed options struct (no raw map): "" is indistinguishable from unset
 	}
 }
 
-func setQueryBool(query map[string]string, key string, value *bool) {
+func setQueryBool(query map[string][]string, key string, value *bool) {
 	if value != nil {
-		query[key] = strconv.FormatBool(*value)
+		query[key] = []string{strconv.FormatBool(*value)}
 	}
+}
+
+// deepgramQueryValues is the TS `Array.isArray(value) ? value : [value]` loop
+// over String(entry): an array gives one value per entry, anything else one.
+func deepgramQueryValues(value interface{}) []string {
+	switch items := value.(type) {
+	case []interface{}:
+		parts := make([]string, len(items))
+		for i, item := range items {
+			parts[i] = cycleguard.Sprint(item)
+		}
+		return parts
+	case []string:
+		return append([]string{}, items...)
+	}
+	return []string{cycleguard.Sprint(value)}
 }
 
 // deepgramQueryStringValue mirrors TS's `String(value)` coercion used when
@@ -184,6 +210,14 @@ func deepgramQueryStringValue(value interface{}) string {
 
 // DoTranscribe performs speech-to-text transcription
 func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
+	// TS 743e15b5f5: Flux models are streaming-only (/v2/listen); the check
+	// comes before anything else, so no request is made.
+	if isFluxTranscriptionModelID(m.modelID) {
+		return nil, &providererrors.UnsupportedFunctionalityError{
+			Functionality: "non-streaming transcription with " + m.modelID,
+			Message:       "Deepgram " + m.modelID + " is a streaming-only model; use ExperimentalStreamTranscribe instead.",
+		}
+	}
 	if opts != nil {
 		if err := validateTranscriptionOptions(opts.ProviderOptions); err != nil {
 			return nil, err
@@ -195,13 +229,17 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 	// TS: currentDate is taken before the request is sent.
 	currentDate := time.Now()
 	query := m.buildQueryParams(opts)
+	// TS 0e37b9792e: the listen endpoint takes the raw file, so a base64
+	// string audio is decoded (a malformed string fails before any request).
+	audio, err := transcriptionContent(opts)
+	if err != nil {
+		return nil, err
+	}
 
 	req := internalhttp.Request{
 		Method: http.MethodPost,
 		Path:   "/v1/listen",
-		// TS postToApi body.content is options.audio: the bytes, or a base64
-		// string audio as given.
-		Body: transcriptionContent(opts),
+		Body:   audio,
 		Headers: internalhttp.MergeHeaders(opts.Headers, map[string]string{
 			"Content-Type": opts.MimeType,
 		}),
@@ -234,9 +272,6 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 }
 
 func (m *TranscriptionModel) convertResponse(response deepgramTranscriptionResponse, httpResp *internalhttp.Response, currentDate time.Time) (*types.TranscriptionResult, error) {
-	if err := deepgramSegmentsAccessError(httpResp.Body); err != nil {
-		return nil, err
-	}
 	var (
 		text     string
 		segments []types.TranscriptionTimestamp
@@ -291,31 +326,6 @@ func (m *TranscriptionModel) convertResponse(response deepgramTranscriptionRespo
 	return result, nil
 }
 
-// deepgramSegmentsAccessError is the TypeError TS doGenerate throws when it
-// maps the segments: `response.results?.channels[0].alternatives[0].words`
-// reads past an empty channels or alternatives array when results is
-// present, so the call fails. Results that are null or absent give no
-// segments.
-func deepgramSegmentsAccessError(body []byte) error {
-	var raw struct {
-		Results *struct {
-			Channels []struct {
-				Alternatives []json.RawMessage `json:"alternatives"`
-			} `json:"channels"`
-		} `json:"results"`
-	}
-	if len(body) == 0 || jsonexact.Unmarshal([]byte(textdecode.UTF8(body)), &raw) != nil || raw.Results == nil {
-		return nil
-	}
-	if len(raw.Results.Channels) == 0 {
-		return errors.New("Cannot read properties of undefined (reading 'alternatives')") //nolint:staticcheck // TS V8 TypeError text
-	}
-	if len(raw.Results.Channels[0].Alternatives) == 0 {
-		return errors.New("Cannot read properties of undefined (reading 'words')") //nolint:staticcheck // TS V8 TypeError text
-	}
-	return nil
-}
-
 func durationValue(duration *float64) float64 {
 	if duration == nil {
 		return 0
@@ -344,11 +354,12 @@ type deepgramTranscriptionResponse struct {
 	} `json:"results"`
 }
 
-// transcriptionContent is TS options.audio as the request content: the audio
-// bytes, or a base64 string audio sent as that string.
-func transcriptionContent(opts *provider.TranscriptionOptions) []byte {
+// transcriptionContent is the request content: the audio bytes, or the decoded
+// bytes of a base64 string audio (convertBase64ToUint8Array, so base64url and
+// unpadded input decode and a malformed string is the atob error).
+func transcriptionContent(opts *provider.TranscriptionOptions) ([]byte, error) {
 	if len(opts.Audio) == 0 && opts.AudioBase64 != "" {
-		return []byte(opts.AudioBase64)
+		return fileutil.ConvertBase64ToBytes(opts.AudioBase64)
 	}
-	return opts.Audio
+	return opts.Audio, nil
 }

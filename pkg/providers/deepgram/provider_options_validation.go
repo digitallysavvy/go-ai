@@ -50,8 +50,10 @@ var deepgramSpeechOptionsSchema = providerutils.OptionSchema{
 	"sampleRate":     nullNum,
 	"callback":       providerutils.OptNullable(providerutils.OptURL(false)),
 	"callbackMethod": providerutils.OptNullable(providerutils.OptEnum("POST", "PUT")),
-	"mipOptOut":      nullBool,
-	"tag":            providerutils.OptNullable(optStringOrStringArray),
+	// TS z.number().int().min(-2).max(2).nullish().
+	"expressivity": providerutils.OptNullable(providerutils.OptInt(intPtr(-2), intPtr(2))),
+	"mipOptOut":    nullBool,
+	"tag":          providerutils.OptNullable(optStringOrStringArray),
 }
 
 // deepgramTranscriptionOptionsSchema is deepgramTranscriptionModelOptionsSchema.
@@ -74,6 +76,7 @@ var deepgramTranscriptionOptionsSchema = providerutils.OptionSchema{
 	"utterances":     nullBool,
 	"uttSplit":       nullNum,
 	"fillerWords":    nullBool,
+	"mipOptOut":      nullBool,
 	// TS 5b89b2560c: streaming members are .optional() (null rejected).
 	"streaming": providerutils.OptObject(providerutils.OptionSchema{
 		"interimResults": providerutils.OptBool,
@@ -82,6 +85,11 @@ var deepgramTranscriptionOptionsSchema = providerutils.OptionSchema{
 		"multichannel":   providerutils.OptBool,
 		"vadEvents":      providerutils.OptBool,
 		"utteranceEndMs": providerutils.OptInt(intPtr(1000), nil),
+		// Flux (TS 743e15b5f5).
+		"eotThreshold":      providerutils.OptRange(0.5, 1),
+		"eagerEotThreshold": providerutils.OptRange(0.3, 0.9),
+		"eotTimeoutMs":      providerutils.OptInt(intPtr(500), intPtr(60000)),
+		"languageHints":     providerutils.OptArray(providerutils.OptStringLen(1, -1), 0, -1),
 	}),
 }
 

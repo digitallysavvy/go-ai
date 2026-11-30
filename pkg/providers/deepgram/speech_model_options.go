@@ -34,6 +34,12 @@ type SpeechModelOptions struct {
 	// ignored with an unsupported warning.
 	CallbackMethod string `json:"callbackMethod,omitempty"`
 
+	// Expressivity is the Flux TTS only (beta) delivery register, an integer
+	// from -2 (calm) to 2 (animated); 0 is the voice's tuned delivery. It is
+	// sent as expressivity on Flux models and ignored with a warning on Aura
+	// ones.
+	Expressivity *int `json:"expressivity,omitempty"`
+
 	// MipOptOut opts out requests from the Deepgram Model Improvement Program.
 	MipOptOut *bool `json:"mipOptOut,omitempty"`
 

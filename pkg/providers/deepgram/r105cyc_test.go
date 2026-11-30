@@ -36,14 +36,16 @@ func r105cycSlice() []interface{} {
 
 var r105cycProbes = map[string]func(){
 	"applyDeepgramSpeechOptions": func() {
-		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: []interface{}{r105cycMap2()}}, &[]types.Warning{})
+		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: []interface{}{r105cycMap2()}}, &[]types.Warning{}, "aura-2-thalia-en")
 	},
 	"applyDeepgramSpeechOptionsTag": func() {
-		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: r105cycMap2()}, &[]types.Warning{})
+		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: r105cycMap2()}, &[]types.Warning{}, "aura-2-thalia-en")
 	},
 	"deepgramJSString":         func() { _ = deepgramJSString(r105cycMap2()) },
 	"deepgramJSStringSlice":    func() { _ = deepgramJSString(r105cycSlice()) },
 	"deepgramQueryStringValue": func() { _ = deepgramQueryStringValue([]interface{}{r105cycMap()}) },
+	"deepgramQueryValues":      func() { _ = deepgramQueryValues([]interface{}{r105cycMap()}) },
+	"deepgramQueryValuesBare":  func() { _ = deepgramQueryValues(r105cycMap2()) },
 }
 
 // TestR105cycProbeChild runs one probe in a child process (see
