@@ -81,6 +81,12 @@ func serve(t *testing.T, reads bool, greeting []string) *Server {
 	accepted := make(chan struct{}, 4)
 	s := &Server{Accepted: accepted}
 	s.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			// A provider that first fetches a short-lived token over HTTP.
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"token":"t"}`))
+			return
+		}
 		h := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec
 		conn, rw, err := w.(http.Hijacker).Hijack()
 		if err != nil {
@@ -228,8 +234,47 @@ type Stream struct {
 	Close func() error
 }
 
-// Open starts a stream against base with audio; cancel aborts it.
-type Open func(ctx context.Context, base string, audio provider.AudioStream) (Stream, error)
+// Source is the input a scenario feeds a stream: Audio for transcription and
+// translation streams, Text for speech streams.
+type Source struct {
+	Audio provider.AudioStream
+	Text  provider.SpeechTextStream
+}
+
+// EndlessText is a speech text source of BigWrite-sized parts that never ends.
+type EndlessText struct{ part provider.SpeechStreamTextPart }
+
+// NewEndlessText returns the source.
+func NewEndlessText() *EndlessText {
+	return &EndlessText{part: provider.SpeechStreamTextPart{Text: strings.Repeat("x", BigWrite+(1<<20))}}
+}
+
+// Next implements provider.SpeechTextStream.
+func (a *EndlessText) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	p := a.part
+	return &p, nil
+}
+
+// Cancel implements provider.SpeechTextStream.
+func (a *EndlessText) Cancel(error) {}
+
+// IdleText is a speech text source with nothing to give until ctx ends.
+type IdleText struct{}
+
+// Next implements provider.SpeechTextStream.
+func (IdleText) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// Cancel implements provider.SpeechTextStream.
+func (IdleText) Cancel(error) {}
+
+// Open starts a stream against base with src; cancel aborts it.
+type Open func(ctx context.Context, base string, src Source) (Stream, error)
 
 func Within(t *testing.T, what string, f func()) {
 	t.Helper()
@@ -290,7 +335,7 @@ func Blocked(t *testing.T, open Open, greeting ...string) {
 			w := Watch(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			s, err := open(ctx, srv.URL, NewEndless())
+			s, err := open(ctx, srv.URL, Source{Audio: NewEndless(), Text: NewEndlessText()})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -320,7 +365,7 @@ func SilentPeer(t *testing.T, open Open, greeting ...string) {
 			srv := Silent(t, greeting...)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			s, err := open(ctx, srv.URL, Idle{})
+			s, err := open(ctx, srv.URL, Source{Audio: Idle{}, Text: IdleText{}})
 			if err != nil {
 				t.Fatal(err)
 			}

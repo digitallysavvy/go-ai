@@ -12,8 +12,8 @@ import (
 // hold Close, a ctx abort or Next of the Live streams (round 111).
 func TestR111wscloseGoogleTranscription(t *testing.T) {
 	rate := 16000
-	open := func(ctx context.Context, base string, audio provider.AudioStream) (wstest.Stream, error) {
-		r, err := newLiveTestModel(t, base).DoStream(ctx, &provider.TranscriptionStreamOptions{Audio: audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}})
+	open := func(ctx context.Context, base string, src wstest.Source) (wstest.Stream, error) {
+		r, err := newLiveTestModel(t, base).DoStream(ctx, &provider.TranscriptionStreamOptions{Audio: src.Audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}})
 		if err != nil {
 			return wstest.Stream{}, err
 		}
@@ -25,8 +25,8 @@ func TestR111wscloseGoogleTranscription(t *testing.T) {
 
 func TestR111wscloseGoogleSpeechTranslation(t *testing.T) {
 	rate := 16000
-	open := func(ctx context.Context, base string, audio provider.AudioStream) (wstest.Stream, error) {
-		r, err := newSpeechTranslationTestModel(t, base, 0).DoStream(ctx, &provider.SpeechTranslationStreamOptions{Audio: audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}, TargetLanguage: "es"})
+	open := func(ctx context.Context, base string, src wstest.Source) (wstest.Stream, error) {
+		r, err := newSpeechTranslationTestModel(t, base, 0).DoStream(ctx, &provider.SpeechTranslationStreamOptions{Audio: src.Audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}, TargetLanguage: "es"})
 		if err != nil {
 			return wstest.Stream{}, err
 		}

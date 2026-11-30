@@ -13,9 +13,9 @@ import (
 // hold Close, a ctx abort or Next of the stream (round 111).
 func TestR111wscloseMistralTranscription(t *testing.T) {
 	rate := 16000
-	open := func(ctx context.Context, base string, audio provider.AudioStream) (wstest.Stream, error) {
+	open := func(ctx context.Context, base string, src wstest.Source) (wstest.Stream, error) {
 		m := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: base + "/v1"}), ModelVoxtralMiniTranscribeRealtime3)
-		r, err := m.DoStream(ctx, &provider.TranscriptionStreamOptions{Audio: audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}})
+		r, err := m.DoStream(ctx, &provider.TranscriptionStreamOptions{Audio: src.Audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate}})
 		if err != nil {
 			return wstest.Stream{}, err
 		}
