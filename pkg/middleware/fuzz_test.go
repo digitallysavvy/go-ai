@@ -12,8 +12,8 @@ func FuzzDeepMergeProviderOptions(f *testing.F) {
 	fuzzkit.Target(f, adversarial.Entry{
 		Name: "middleware.deepMergeProviderOptionsWith",
 		Call: func(v any) (any, error) {
-			m := map[string]any{"a": v}
-			return deepMergeProviderOptions(map[string]any{"a": map[string]any{"b": 1}}, m), nil
+			// base and override hold the same value, so the merge follows every member of both
+			return deepMergeProviderOptions(map[string]any{"a": v}, map[string]any{"a": v}), nil
 		},
 	}, fuzzkit.Options{
 		Skip: map[string]string{

@@ -3,21 +3,21 @@
 # Rows are append-only: a deleted row needs an owner ruling (Spec-Change). Later slices (W4 kind matrices) take entry names from column 3.
 pkg/agent.sameValue	decoded:SDK-built values compared one hop at a time (r105 class a)	-	-	pkg/agent/loop_telemetry.go:130
 pkg/ai.canonicalJSON	guarded:cycleguard.New	ai.canonicalJSON	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/tool_approval_signature.go:139
-pkg/ai.cloneApprovalElem	guarded:cycleguard.Path	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_tool_approvals.go:381
+pkg/ai.cloneApprovalElem	guarded:cycleguard.Path+Enter	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_tool_approvals.go:381
 pkg/ai.cloneApprovalJSON	guarded:cycleguard.New	ai.cloneApprovalJSON	pkg/ai:FuzzCloneApprovalJSON,pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_tool_approvals.go:322
-pkg/ai.cloneApprovalJSONPath	guarded:cycleguard.Path	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_tool_approvals.go:326
+pkg/ai.cloneApprovalJSONPath	guarded:cycleguard.Path+Enter	ai.cloneApprovalElem	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_tool_approvals.go:326
 pkg/ai.cloneSchemaMap	guarded:cycleguard.New	ai.cloneSchemaMap	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/object.go:186
-pkg/ai.cloneSchemaMapPath	guarded:cycleguard.Path	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/object.go:190
-pkg/ai.cloneSchemaValue	guarded:cycleguard.Path	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/object.go:206
+pkg/ai.cloneSchemaMapPath	guarded:cycleguard.Path+Enter	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/object.go:190
+pkg/ai.cloneSchemaValue	guarded:cycleguard.Path+Enter	ai.cloneSchemaMapPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/object.go:206
 pkg/ai.cloneUIMessageChunk	guarded:cycleguard.New	ai.cloneUIMessageChunk	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2631
-pkg/ai.cloneUIMessageChunkPath	guarded:cycleguard.Path	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2639
+pkg/ai.cloneUIMessageChunkPath	guarded:cycleguard.Path+Enter	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2639
 pkg/ai.cloneUIValue	guarded:cycleguard.New	ai.cloneUIValue	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2655
-pkg/ai.cloneUIValuePath	guarded:cycleguard.Path	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2659
+pkg/ai.cloneUIValuePath	guarded:cycleguard.Path+Enter	ai.cloneUIMessageChunkPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2659
 pkg/ai.hashFingerprintCanonical	guarded:cycleguard.New	ai.hashFingerprintCanonical	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/tool_fingerprint.go:140
 pkg/ai.isJSONCompatible	via:pkg/ai.serializableDecisionJSON=ancestors	ai.serializableDecisionJSON	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/decide.go:530
 pkg/ai.jsSpreadUIValue	decoded:one-hop unwrapping, not a deep value walk (r105 class a)	-	pkg/ai:TestR105cycNoStackOverflow	pkg/ai/ui_message_stream.go:2158
 pkg/ai.mergeUIMaps	guarded:cycleguard.New	ai.mergeUIMaps	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2703
-pkg/ai.mergeUIMapsPath	guarded:cycleguard.Path	ai.mergeUIMapsPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2711
+pkg/ai.mergeUIMapsPath	guarded:cycleguard.Path+Enter	ai.mergeUIMapsPath	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/ui_message_stream.go:2711
 pkg/ai.normalizeToolApprovalResult	decoded:one-hop unwrapping, not a deep value walk (r105 class a)	-	pkg/ai:TestR105cycNoStackOverflow	pkg/ai/tool_approval.go:36
 pkg/ai.serializableDecisionJSON	bounded:ancestors	ai.serializableDecisionJSON	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/decide.go:579
 pkg/ai.sfBuilder.defName	typed:structured-output schema builder over Go types	-	pkg/ai:TestR105cycNoStackOverflow	pkg/ai/output.go:936
@@ -28,18 +28,18 @@ pkg/ai.sfStrip	decoded:decoded model JSON (json.Unmarshal result)	-	pkg/ai:TestR
 pkg/ai.toolResultFromErrorContent	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/ai/collect_tool_approvals.go:221
 pkg/ai.uiErrorMessage	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/ai/convert_to_model_messages.go:481
 pkg/ai.uiMessagesToJSONValue	guarded:cycleguard.New	ai.uiMessagesToJSONValue	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_ui_messages.go:327
-pkg/ai.uiValueHasNonFinite	guarded:cycleguard.Path	ai.uiValueHasNonFinite	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_ui_messages.go:382
-pkg/ai.writeCanonicalJSON	guarded:cycleguard.Path	ai.writeCanonicalJSON	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/tool_approval_signature.go:150
-pkg/ai.writeFingerprintCanonical	guarded:cycleguard.Path	ai.writeFingerprintCanonical	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/tool_fingerprint.go:155
+pkg/ai.uiValueHasNonFinite	guarded:cycleguard.Path+EnterValue	ai.uiValueHasNonFinite	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/validate_ui_messages.go:382
+pkg/ai.writeCanonicalJSON	guarded:cycleguard.Path+Enter	ai.writeCanonicalJSON	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/tool_approval_signature.go:150
+pkg/ai.writeFingerprintCanonical	guarded:cycleguard.Path+Enter	ai.writeFingerprintCanonical	pkg/ai:TestR105cycNoStackOverflow,pending:W4	pkg/ai/tool_fingerprint.go:155
 pkg/codemode.arrayType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:568
 pkg/codemode.convertSchemaNode	decoded:converts a decoded JSON Schema to an ordered tree; the schema is a decoded document (r105 class b, depth bound in schemaToTypeInner)	-	pkg/codemode:TestR105cycNoStackOverflow	pkg/codemode/tool_prompt.go:363
 pkg/codemode.jsCompatibleValue	bounded:ancestors	codemode.jsCompatibleValue	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/serialization.go:111
 pkg/codemode.jsOrderedExample	guarded:cycleguard.New	codemode.jsOrderedExample	pkg/codemode:FuzzJSOrderedExample,pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:238
-pkg/codemode.jsOrderedExamplePath	guarded:cycleguard.Path	codemode.jsOrderedExamplePath	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:242
+pkg/codemode.jsOrderedExamplePath	guarded:cycleguard.Path+Enter	codemode.jsOrderedExamplePath	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:242
 pkg/codemode.mapSchemaToType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:507
 pkg/codemode.objectType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:515
 pkg/codemode.readInterruptValue	guarded:cycleguard.New	codemode.readInterruptValue	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/interrupt_continuation.go:447
-pkg/codemode.readInterruptValuePath	guarded:cycleguard.Path	codemode.readInterruptValuePath	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/interrupt_continuation.go:451
+pkg/codemode.readInterruptValuePath	guarded:cycleguard.Path+Enter	codemode.readInterruptValuePath	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/interrupt_continuation.go:451
 pkg/codemode.sampleFromSchemaInner	bounded:depth+maxSchemaDepth	codemode.sampleFromSchemaInner	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:595
 pkg/codemode.schemaToTypeInner	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pending:W4	pkg/codemode/tool_prompt.go:436
 pkg/codemode.writeCanonical	decoded:runs on the result of jsonstr.Marshal, which returns the cycle error first (r105 class a)	-	pkg/codemode:TestR105cycNoStackOverflow	pkg/codemode/continuation.go:260
@@ -48,14 +48,14 @@ pkg/harness.ConvertToolModelOutput.textOf	guarded:cycleguard.Sprint	-	pkg/intern
 pkg/harness.FormatBridgeError	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/harness/bridge_error_log.go:18
 pkg/harness.hasNonFinite	bounded:depth	harness.hasNonFinite	pkg/harness:TestR105cycNoStackOverflow,pending:W4	pkg/harness/stream_part.go:661
 pkg/harness.stripDeep	guarded:cycleguard.New	harness.stripDeep	pkg/harness:FuzzStripDeep,pkg/harness:TestR105cycNoStackOverflow,pending:W4	pkg/harness/strip_work_dir.go:71
-pkg/harness.stripDeepPath	guarded:cycleguard.Path	harness.stripDeepPath	pkg/harness:TestR105cycNoStackOverflow,pending:W4	pkg/harness/strip_work_dir.go:75
+pkg/harness.stripDeepPath	guarded:cycleguard.Path+Enter	harness.stripDeepPath	pkg/harness:TestR105cycNoStackOverflow,pending:W4	pkg/harness/strip_work_dir.go:75
 pkg/harness.validateLifecycleStateData	typed:lifecycle state validator, recursion over a Go type	-	pkg/harness:TestR105cycNoStackOverflow	pkg/harness/agent.go:466
 pkg/harness/acp.containsProviderCredential	guarded:cycleguard.New	harness/acp.containsProviderCredential	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:175
-pkg/harness/acp.containsProviderCredentialPath	guarded:cycleguard.Path	harness/acp.containsProviderCredentialPath	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:179
+pkg/harness/acp.containsProviderCredentialPath	guarded:cycleguard.Path+Enter	harness/acp.containsProviderCredentialPath	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:179
 pkg/harness/acp.rejectCyclicSettings	guarded:cycleguard.Check	harness/acp.rejectCyclicSettings	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/harness.go:937
 pkg/harness/acp.resolveLaunchEnvironment	guarded:cycleguard.Check	harness/acp.resolveLaunchEnvironment	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:106
 pkg/harness/acp.resolveProfileValue	guarded:cycleguard.New	harness/acp.resolveProfileValue	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:31
-pkg/harness/acp.resolveProfileValuePath	guarded:cycleguard.Path	harness/acp.resolveProfileValuePath	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:35
+pkg/harness/acp.resolveProfileValuePath	guarded:cycleguard.Path+Enter	harness/acp.resolveProfileValuePath	pkg/harness/acp:TestR105cycNoStackOverflow,pending:W4	pkg/harness/acp/profile_values.go:35
 pkg/harness/acp.writeSortedJSON	decoded:JSON round trip / decoded value (r105 class a)	-	pkg/harness/acp:TestR105cycNoStackOverflow	pkg/harness/acp/implementation.go:326
 pkg/harness/codex.writeJSCanonicalJSON	decoded:JSON round trip / decoded value (r105 class a)	-	-	pkg/harness/codex/session.go:565
 pkg/harness/fx.jsonValue	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/harness/fx/tools.go:24
@@ -73,10 +73,10 @@ pkg/internal/jsonorder.isCyclic.walk	bounded:onPath	internal/jsonorder.isCyclic.
 pkg/internal/jsonorder.nullNonFiniteDepth	bounded:depth	internal/jsonorder.nullNonFiniteDepth	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/jsonorder.go:466
 pkg/internal/jsonorder.nullNonFiniteReflect	bounded:depth	internal/jsonorder.nullNonFiniteDepth	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/jsonorder.go:507
 pkg/internal/jsonorder.nullSentinels	via:pkg/internal/jsonorder.isCyclic.walk=onPath	internal/jsonorder.isCyclic	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/nonfinite_struct.go:68
-pkg/internal/jsonorder.plain	guarded:cycleguard.Path	internal/jsonorder.plain	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/jsonorder.go:354
+pkg/internal/jsonorder.plain	guarded:cycleguard.Path+Enter	internal/jsonorder.plain	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/jsonorder.go:354
 pkg/internal/jsonorder.reorder	bounded:seen	internal/jsonorder.reorder	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/hinted.go:34
 pkg/internal/jsonorder.replaceNonFinite	bounded:depth	internal/jsonorder.replaceNonFinite	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/nonfinite_struct.go:98
-pkg/internal/jsonorder.stringify	guarded:cycleguard.Path	internal/jsonorder.stringify	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/jsonorder.go:170
+pkg/internal/jsonorder.stringify	guarded:cycleguard.Path+Enter	internal/jsonorder.stringify	pkg/internal/jsonorder:TestR105cycNoStackOverflow,pending:W4	pkg/internal/jsonorder/jsonorder.go:170
 pkg/internal/third_party/qjs.GetGoTypeName	skip:vendored QuickJS bridge; reached only through codemode, whose jsCompatibleValue rejects cycles first	-	-	pkg/internal/third_party/qjs/utils.go:30
 pkg/internal/third_party/qjs.Tracker.GoArrayToJs	skip:vendored QuickJS bridge; reached only through codemode, whose jsCompatibleValue rejects cycles first	-	-	pkg/internal/third_party/qjs/gotojs.go:90
 pkg/internal/third_party/qjs.Tracker.GoMapToJs	skip:vendored QuickJS bridge; reached only through codemode, whose jsCompatibleValue rejects cycles first	-	-	pkg/internal/third_party/qjs/gotojs.go:96
@@ -146,10 +146,10 @@ pkg/provider.DecisionQuestionsJSON	guarded:cycleguard.New	provider.DecisionQuest
 pkg/provider.configSanitizer.collectStructFields	bounded:enter	provider.SerializableConfig	pkg/provider:FuzzSerializableConfig,pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:803
 pkg/provider.configSanitizer.sanitize	bounded:enter	provider.SerializableConfig	pkg/provider:FuzzSerializableConfig,pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:659
 pkg/provider.configSanitizer.sanitizeStruct	bounded:enter	provider.SerializableConfig	pkg/provider:FuzzSerializableConfig,pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:784
-pkg/provider.decisionJSONValue	guarded:cycleguard.Path	provider.decisionJSONValue	pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/decision_questions_json.go:47
+pkg/provider.decisionJSONValue	guarded:cycleguard.Path+EnterValue	provider.decisionJSONValue	pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/decision_questions_json.go:47
 pkg/provider.dropCredentialPairValues	guarded:cycleguard.New	provider.dropCredentialPairValues	pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:1508
 pkg/provider.jsonHasSecret	bounded:depth+maxConfigDepth	provider.SerializableConfig	pkg/provider:FuzzSerializableConfig,pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:1593
-pkg/provider.pairValueLooksLikeToken	guarded:cycleguard.Path	provider.pairValueLooksLikeToken	pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:1550
+pkg/provider.pairValueLooksLikeToken	guarded:cycleguard.Path+Enter	provider.pairValueLooksLikeToken	pkg/provider:TestR105cycbNoStackOverflow,pending:W4	pkg/provider/serialization.go:1550
 pkg/providers/anthropic.collectLocalRefs	via:pkg/providers/anthropic.hasCircularSchemaReference=cycleguard.HasCycle	providers/anthropic.hasCircularSchemaReference	pkg/providers/anthropic:TestR105cycNoStackOverflow,pending:W4	pkg/providers/anthropic/has_circular_schema_reference.go:92
 pkg/providers/anthropic.hasCircularSchemaReference	guarded:cycleguard.HasCycle	providers/anthropic.hasCircularSchemaReference	pkg/providers/anthropic:TestR105cycNoStackOverflow,pending:W4	pkg/providers/anthropic/has_circular_schema_reference.go:57
 pkg/providers/anthropic.nativeSOStats	bounded:seen	providers/anthropic.nativeSOStats	pkg/providers/anthropic:TestR105cycNoStackOverflow,pending:W4	pkg/providers/anthropic/supports_native_structured_output_schema.go:48
@@ -211,21 +211,21 @@ pkg/providers/openai/responses.mcpAllowedTools	typed:typed config, the self-call
 pkg/providers/openai/responses.mcpRequireApproval	typed:typed config, the self-call re-wraps a pointer one hop (r105 class a)	-	pkg/providers/openai/responses:TestR105cycNoStackOverflow	pkg/providers/openai/responses/prepare_tools.go:483
 pkg/providers/openai/responses.openAIToolArgsError	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/providers/openai/responses/tool_args_validation.go:57
 pkg/providers/perplexity.countDecisionImages	guarded:cycleguard.New	providers/perplexity.countDecisionImages	pkg/providers/perplexity:TestR105cycNoStackOverflow,pending:W4	pkg/providers/perplexity/decision_state.go:168
-pkg/providers/perplexity.countDecisionImagesPath	guarded:cycleguard.Path	providers/perplexity.countDecisionImagesPath	pkg/providers/perplexity:TestR105cycNoStackOverflow,pending:W4	pkg/providers/perplexity/decision_state.go:176
+pkg/providers/perplexity.countDecisionImagesPath	guarded:cycleguard.Path+Enter	providers/perplexity.countDecisionImagesPath	pkg/providers/perplexity:TestR105cycNoStackOverflow,pending:W4	pkg/providers/perplexity/decision_state.go:176
 pkg/providers/perplexity.perplexityAgentNonnegativeIntField	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/providers/perplexity/provider_options.go:255
 pkg/providers/perplexity.perplexityAgentPositiveIntField	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/providers/perplexity/provider_options.go:242
 pkg/providers/quiverai.parseQuiverAIImageModelOptions	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/providers/quiverai/image_model_options.go:102
 pkg/providers/topaz.topazStrip	decoded:decoded server JSON (r105 class a)	-	-	pkg/providers/topaz/errors.go:209
 pkg/providers/typesafeai.jsonStrings	guarded:cycleguard.New	providers/typesafeai.jsonStrings	pkg/providers/typesafeai:TestR105cycNoStackOverflow,pending:W4	pkg/providers/typesafeai/decision_model.go:630
-pkg/providers/typesafeai.jsonStringsPath	guarded:cycleguard.Path	providers/typesafeai.jsonStringsPath	pkg/providers/typesafeai:TestR105cycNoStackOverflow,pending:W4	pkg/providers/typesafeai/decision_model.go:634
+pkg/providers/typesafeai.jsonStringsPath	guarded:cycleguard.Path+Enter	providers/typesafeai.jsonStringsPath	pkg/providers/typesafeai:TestR105cycNoStackOverflow,pending:W4	pkg/providers/typesafeai/decision_model.go:634
 pkg/providers/voyage.toVoyageDocuments	decoded:typed document list, one-hop re-wrap (r105 class a)	-	-	pkg/providers/voyage/reranking_model.go:95
 pkg/providerutils.CoerceInt	decoded:decoded JSON / one-hop numeric coercion (r105 cyc3 re-check class a)	-	pkg/providerutils:TestR105cycbNoStackOverflow	pkg/providerutils/numeric.go:38
 pkg/providerutils.JSString	guarded:cycleguard.New	providerutils.JSString	pkg/providerutils:FuzzJSString,pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/js_string.go:17
 pkg/providerutils.StringifyOrdered	guarded:cycleguard.New	providerutils.StringifyOrdered	pkg/providerutils:FuzzStringifyOrdered,pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/stringify_ordered.go:14
 pkg/providerutils.jsNumberTree	decoded:decoded JSON / one-hop numeric coercion (r105 cyc3 re-check class a)	-	pkg/providerutils:TestR105cycbNoStackOverflow	pkg/providerutils/chunk_schema.go:556
-pkg/providerutils.jsString	guarded:cycleguard.Path	providerutils.jsString	pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/js_string.go:23
+pkg/providerutils.jsString	guarded:cycleguard.Path+Enter	providerutils.jsString	pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/js_string.go:23
 pkg/providerutils.optionCleaner.clean	bounded:enter	providerutils.optionCleaner.clean	pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/provider_options_schema.go:326
-pkg/providerutils.orderTree	guarded:cycleguard.Path	providerutils.orderTree	pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/stringify_ordered.go:18
+pkg/providerutils.orderTree	guarded:cycleguard.Path+Enter	providerutils.orderTree	pkg/providerutils:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/stringify_ordered.go:18
 pkg/providerutils.pruneNilFields	skip:known defect TH-A-3 (type P *P pointer chain hangs the nil pruner; fixed by 63acc9598 on oct27-r108-prov), see cr-th-G.md; un-skip after that merge	providerutils.NormalizeOptionsJSON	pkg/providerutils:FuzzNormalizeOptionsJSON,pkg/providerutils:TestR105cycbNoStackOverflow	pkg/providerutils/provider_options_schema.go:169
 pkg/providerutils.pruneNilValue	skip:known defect TH-A-3 (type P *P pointer chain hangs the nil pruner; fixed by 63acc9598 on oct27-r108-prov), see cr-th-G.md; un-skip after that merge	providerutils.NormalizeOptionsJSON	pkg/providerutils:FuzzNormalizeOptionsJSON,pkg/providerutils:TestR105cycbNoStackOverflow	pkg/providerutils/provider_options_schema.go:215
 pkg/providerutils.truncateNumbersUnder	decoded:decoded JSON / one-hop numeric coercion (r105 cyc3 re-check class a)	-	pkg/providerutils:TestR105cycbNoStackOverflow	pkg/providerutils/chunk_schema.go:638
@@ -257,15 +257,15 @@ pkg/providerutils/tool.sanitizeAnthropicSchemaList	via:pkg/providerutils/tool.Sa
 pkg/providerutils/tool.sanitizeAnthropicSchemaMap	via:pkg/providerutils/tool.SanitizeAnthropicSchema=cycleguard.New	providerutils/tool.SanitizeAnthropicSchema	pkg/providerutils/tool:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/tool/converter.go:412
 pkg/providerutils/tool.withOrderedConstraintValues	via:pkg/providerutils/tool.SanitizeAnthropicSchema=cycleguard.New	providerutils/tool.SanitizeAnthropicSchema	pkg/providerutils/tool:TestR105cycbNoStackOverflow,pending:W4	pkg/providerutils/tool/converter.go:252
 pkg/registry.cloneMap	guarded:cycleguard.New	registry.cloneMap	pkg/registry:TestR105cycNoStackOverflow,pending:W4	pkg/registry/registry.go:629
-pkg/registry.cloneMapPath	guarded:cycleguard.Path	registry.cloneMapPath	pkg/registry:TestR105cycNoStackOverflow,pending:W4	pkg/registry/registry.go:633
+pkg/registry.cloneMapPath	guarded:cycleguard.Path+Enter	registry.cloneMapPath	pkg/registry:TestR105cycNoStackOverflow,pending:W4	pkg/registry/registry.go:633
 pkg/schema.ApplyDefaults	guarded:cycleguard.HasCycle	schema.ApplyDefaults	pkg/schema:FuzzApplyDefaults,pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/validator.go:48
 pkg/schema.OrderedParameters	decoded:one-hop type unwrapping (r105 class a)	-	pkg/schema:TestR105cycNoStackOverflow	pkg/schema/parameters.go:70
 pkg/schema.ParametersMap	decoded:one-hop type unwrapping (r105 class a)	-	pkg/schema:TestR105cycNoStackOverflow	pkg/schema/parameters.go:15
 pkg/schema.applyDefaultsWithRoot	bounded:enter	schema.ApplyDefaults	pkg/schema:FuzzApplyDefaults,pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/validator.go:481
 pkg/schema.canonicalUniqueItemsKey	guarded:cycleguard.New	schema.canonicalUniqueItemsKey	pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/keywords.go:212
 pkg/schema.cloneJSONValue	guarded:cycleguard.New	schema.cloneJSONValue	pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/validator.go:567
-pkg/schema.cloneJSONValuePath	guarded:cycleguard.Path	schema.cloneJSONValuePath	pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/validator.go:571
-pkg/schema.normalizeForCanonicalKey	guarded:cycleguard.Path	schema.normalizeForCanonicalKey	pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/keywords.go:227
+pkg/schema.cloneJSONValuePath	guarded:cycleguard.Path+Enter	schema.cloneJSONValuePath	pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/validator.go:571
+pkg/schema.normalizeForCanonicalKey	guarded:cycleguard.Path+EnterValue	schema.normalizeForCanonicalKey	pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/keywords.go:227
 pkg/schema.schemaDefault	decoded:$ref chain resolver with its own seen set (r105 class b)	-	pkg/schema:TestR105cycNoStackOverflow	pkg/schema/refs.go:96
 pkg/schema.validateAnySchema	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/keywords.go:440
 pkg/schema.validateArrayConstraints	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pending:W4	pkg/schema/keywords.go:133
@@ -282,12 +282,12 @@ pkg/telemetry.filterStruct	decoded:SDK-built events and one-hop type unwrapping 
 pkg/telemetry.getProviderUsageAttributes	guarded:cycleguard.New	telemetry.getProviderUsageAttributes	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/provider_usage_attributes.go:133
 pkg/telemetry.getProviderUsageAttributes.addValue	bounded:seen	telemetry.getProviderUsageAttributes.addValue	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/provider_usage_attributes.go:141
 pkg/telemetry.legacyMergeObjects	guarded:cycleguard.New	telemetry.legacyMergeObjects	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/legacy_prompt_messages.go:132
-pkg/telemetry.legacyMergeObjectsPath	guarded:cycleguard.Path	telemetry.legacyMergeObjectsPath	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/legacy_prompt_messages.go:136
+pkg/telemetry.legacyMergeObjectsPath	guarded:cycleguard.Path+Enter	telemetry.legacyMergeObjectsPath	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/legacy_prompt_messages.go:136
 pkg/telemetry.legacyV4ToolError	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/telemetry/legacy_prompt_messages.go:361
 pkg/telemetry.redactAnyValue	decoded:SDK-built events and one-hop type unwrapping (r105 class a); credential rules are covered by the redaction spec table	-	pkg/telemetry:TestR105cycNoStackOverflow	pkg/telemetry/redact_credentials.go:48
 pkg/telemetry.redactBody	decoded:SDK-built events and one-hop type unwrapping (r105 class a); credential rules are covered by the redaction spec table	-	pkg/telemetry:TestR105cycNoStackOverflow	pkg/telemetry/redact_credentials.go:476
 pkg/telemetry.redactByokValue	guarded:cycleguard.New	telemetry.redactByokValue	pkg/telemetry:FuzzRedactByokValue,pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/redact_credentials.go:599
-pkg/telemetry.redactByokValuePath	guarded:cycleguard.Path	telemetry.redactByokValuePath	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/redact_credentials.go:603
+pkg/telemetry.redactByokValuePath	guarded:cycleguard.Path+Enter	telemetry.redactByokValuePath	pkg/telemetry:TestR105cycNoStackOverflow,pending:W4	pkg/telemetry/redact_credentials.go:603
 pkg/telemetry.redactMetadataValue	decoded:SDK-built events and one-hop type unwrapping (r105 class a); credential rules are covered by the redaction spec table	-	pkg/telemetry:TestR105cycNoStackOverflow	pkg/telemetry/redact_credentials.go:147
 pkg/telemetry.redactStepsValue	decoded:SDK-built events and one-hop type unwrapping (r105 class a); credential rules are covered by the redaction spec table	-	pkg/telemetry:TestR105cycNoStackOverflow	pkg/telemetry/redact_credentials.go:122
 pkg/telemetry.redactStructValue	decoded:SDK-built events and one-hop type unwrapping (r105 class a); credential rules are covered by the redaction spec table	-	pkg/telemetry:TestR105cycNoStackOverflow	pkg/telemetry/redact_credentials.go:78
