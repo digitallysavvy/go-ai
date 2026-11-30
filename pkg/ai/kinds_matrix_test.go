@@ -24,16 +24,6 @@ func asMap(v any) map[string]any {
 	return map[string]any{"v": v}
 }
 
-// deepMergeSkip: merging two values nested thousands of levels deep takes
-// quadratic time (each level clones the rest of the chain): 4000 levels take 14 s
-// at HEAD, 3.6 s on v0.5.2 (same shape, about 4x slower now). Low (exotic depth);
-// the kinds stay out of the matrix until fixed.
-var deepMergeSkip = map[string]string{
-	"deep-chain-map-10k": "known defect: TH-H1-2, see cr-th-H1.md (quadratic merge of deeply nested maps)",
-	"deep-chain-map-20k": "known defect: TH-H1-2, see cr-th-H1.md (quadratic merge of deeply nested maps)",
-	"deep-chain-ptr-10k": "known defect: TH-H1-2, see cr-th-H1.md (a struct chain is JSON-decoded to a deep map, then merged quadratically)",
-}
-
 func init() {
 	adversarial.Register(adversarial.Entry{
 		Name:    "ai.canonicalJSON",
@@ -112,7 +102,6 @@ func init() {
 	adversarial.Register(adversarial.Entry{
 		Name:    "ai.mergeUIMaps",
 		OnCycle: adversarial.CycleTerminates,
-		Skip:    deepMergeSkip,
 		Call: func(v any) (any, error) {
 			return []any{mergeUIMaps(map[string]any{"k": v}, map[string]any{"k": v}), mergeUIMaps(asMap(v), asMap(v))}, nil
 		},
@@ -120,7 +109,6 @@ func init() {
 	adversarial.Register(adversarial.Entry{
 		Name:    "ai.mergeUIMapsPath",
 		OnCycle: adversarial.CycleTerminates,
-		Skip:    deepMergeSkip,
 		Call: func(v any) (any, error) {
 			return mergeUIMapsPath(map[string]any{"k": v}, map[string]any{"k": map[string]any{"x": v}}, cycleguard.New()), nil
 		},

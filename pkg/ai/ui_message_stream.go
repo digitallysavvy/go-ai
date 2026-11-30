@@ -2704,6 +2704,23 @@ func mergeUIMaps(base, incoming map[string]interface{}) map[string]interface{} {
 	return mergeUIMapsPath(base, incoming, cycleguard.New())
 }
 
+// mergesIntoObject reports whether incoming holds an object under key and the
+// base value is an object too (the pair mergeUIMapsPath merges recursively).
+func mergesIntoObject(key string, base interface{}, incoming map[string]interface{}) bool {
+	if key == "__proto__" || key == "constructor" || key == "prototype" {
+		return false
+	}
+	if _, ok := uiJSONObject(base); !ok {
+		return false
+	}
+	in, ok := incoming[key]
+	if !ok {
+		return false
+	}
+	_, ok = uiJSONObject(in)
+	return ok
+}
+
 // mergeUIMapsPath merges incoming into a copy of base. A nested pair whose
 // incoming object contains itself (or is nested past cycleguard.MaxDepth) is
 // not merged further: the incoming value replaces the base one, kept as the
@@ -2711,13 +2728,18 @@ func mergeUIMaps(base, incoming map[string]interface{}) map[string]interface{} {
 func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	out := make(map[string]interface{}, intsafe.AddCap(len(base), len(incoming)))
 	for key, value := range base {
+		// An object that the incoming side merges into is read from base
+		// below; cloning it here as well made a deep chain quadratic.
+		if mergesIntoObject(key, value, incoming) {
+			continue
+		}
 		out[key] = cloneUIValuePath(value, path)
 	}
 	for key, value := range incoming {
 		if key == "__proto__" || key == "constructor" || key == "prototype" {
 			continue
 		}
-		if existing, ok := uiJSONObject(out[key]); ok {
+		if existing, ok := uiJSONObject(base[key]); ok {
 			if next, ok := uiJSONObject(value); ok {
 				if ref, err := path.Enter(next); err == nil {
 					out[key] = mergeUIMapsPath(existing, next, path)
