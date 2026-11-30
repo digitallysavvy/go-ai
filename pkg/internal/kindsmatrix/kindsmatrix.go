@@ -96,15 +96,9 @@ type golden struct {
 func Run(t *testing.T, references map[string]string) {
 	t.Helper()
 	update := os.Getenv("KINDS_GOLDEN_UPDATE") != ""
-	var names []string
-	for _, e := range adversarial.Entries() {
-		if strings.HasPrefix(e.Name, "selftest/") {
-			continue
-		}
-		names = append(names, e.Name)
-	}
-	if len(names) == 0 {
-		t.Fatal("no adversarial entry registered in this package")
+	names, err := entryNames(adversarial.Entries())
+	if err != nil {
+		t.Fatal(err)
 	}
 	for name := range references {
 		if _, ok := adversarial.Lookup(name); !ok {
@@ -128,6 +122,23 @@ func Run(t *testing.T, references map[string]string) {
 			checkGolden(t, e, rep, ref, update)
 		})
 	}
+}
+
+// entryNames lists the entries a package's matrix runs (the selftest/ entries
+// are the harness's own). No entry is an error: a matrix over nothing passes
+// for nothing.
+func entryNames(entries []adversarial.Entry) ([]string, error) {
+	var names []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name, "selftest/") {
+			continue
+		}
+		names = append(names, e.Name)
+	}
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no adversarial entry registered in this package")
+	}
+	return names, nil
 }
 
 func ordinaryOutcomes(e adversarial.Entry, rep *adversarial.Report) map[string]adversarial.Outcome {
@@ -192,6 +203,10 @@ func goldenProblems(e adversarial.Entry, rep *adversarial.Report, ref string, up
 	var g golden
 	if err := json.Unmarshal(raw, &g); err != nil {
 		addf("%s: %s: %v", e.Name, path, err)
+		return out
+	}
+	if len(g.Kinds) == 0 || len(got) == 0 {
+		addf("%s: the golden holds %d kind(s) and %d kind(s) ran: a comparison of nothing proves nothing", e.Name, len(g.Kinds), len(got))
 		return out
 	}
 	var kinds []string
