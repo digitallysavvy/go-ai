@@ -132,7 +132,7 @@ func (s *confWSServer) acceptLoop() {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			s.serve(c)
 		}()
 	}

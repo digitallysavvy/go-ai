@@ -73,9 +73,6 @@ func (e confWSEntry) rate() int {
 	return 16000
 }
 
-// confWSKinds are the kinds of entries, in cell order.
-var confWSKinds = []string{"transcription", "speech", "speechTranslation"}
-
 // confWSStream is the common view of the three stream part types.
 type confWSStream struct {
 	next  func() (interface{}, error)
@@ -449,8 +446,6 @@ func confWSDump(before map[string]string) string {
 	}
 	return strings.Join(out, "\n--\n")
 }
-
-var _ = []interface{}{json.Marshal, http.StatusOK}
 
 // confWSEntries lists every streaming model entry point of pkg/providers. A new
 // DoStream / DoStreamSpeech (or realtime model) that is not covered by an entry
