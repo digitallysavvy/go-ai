@@ -265,12 +265,15 @@ func sfImplements(t, iface reflect.Type) bool {
 	return t.Implements(iface) || reflect.PointerTo(t).Implements(iface)
 }
 
+// maxSFDerefs bounds the pointer levels sfDeref removes.
+const maxSFDerefs = 64
+
 // sfDeref removes every pointer level from t. A pointer type that points to
 // itself (type P *P) is returned still a pointer after a bounded number of
 // levels; callers treat that as a type JSON cannot carry.
 func sfDeref(t reflect.Type) reflect.Type {
 	for i := 0; t != nil && t.Kind() == reflect.Pointer; i++ {
-		if i >= 64 {
+		if i >= maxSFDerefs {
 			return t
 		}
 		t = t.Elem()

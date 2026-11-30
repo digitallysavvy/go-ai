@@ -1,0 +1,20 @@
+# Pointer-dereference loops that carry no bound (ptrloops_lint_test.go).
+# Columns: file<TAB>function<TAB>reason it can never receive a caller-provided type or value.
+# A row whose loop is bounded later (or removed) is stale and fails the lint: delete it with a Spec-Change trailer.
+pkg/harness/harnessutil/lifecycle.go	jsonFieldNames	dst is the decode target that json.Unmarshal receives first; encoding/json itself never returns for `type P *P`, so this loop is never reached with such a type (r110 core, section 1.2)
+pkg/harness/harnessutil/lifecycle.go	requiredBridgeKeys	same as jsonFieldNames: dst has already been through json.Unmarshal
+pkg/internal/reflectfill/fill.go	Each	test infrastructure: walks the types of the SDK's own registered structs, never a caller type
+pkg/internal/reflectfill/fill.go	Fields	test infrastructure: walks the types of the SDK's own registered structs, never a caller type
+pkg/mcp/loose.go	jsonFieldNames	t is one of the SDK's own loose struct types (callers are the generated loose decoders); no caller type reaches it
+pkg/mcp/loose.go	presentEmptyRaw	decoded is the SDK's own loose struct passed by decodeTolerant; no caller value reaches it
+pkg/mcp/loose_types.go	decodeTolerant	dst is one of the SDK's own loose struct types; no caller type reaches it
+# Pending: loops in pkg/providers and pkg/providerutils, which the corefix slice does not own. They are reachable
+# (exactKeysFilter takes the Go type of a provider response / options struct; isUnsetValue a caller option value);
+# the provider fix agent bounds them (cr-r110-corefix-to-integrator.md) and deletes these rows in the same commit.
+pkg/providers/tencent/exactkeys.go	exactKeysFields	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)
+pkg/providers/tencent/exactkeys.go	exactKeysFilter	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)
+pkg/providers/topaz/exactkeys.go	exactKeysFields	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)
+pkg/providers/topaz/exactkeys.go	exactKeysFilter	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)
+pkg/providers/xai/exactkeys.go	exactKeysFields	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)
+pkg/providers/xai/exactkeys.go	exactKeysFilter	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)
+pkg/providerutils/provider_options_schema.go	isUnsetValue	PENDING: unbounded, to be bounded by the provider fix (cr-r110-corefix-to-integrator.md)

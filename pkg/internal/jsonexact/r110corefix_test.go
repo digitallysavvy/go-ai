@@ -1,6 +1,7 @@
 package jsonexact
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -35,5 +36,23 @@ func TestR110corefixDecodeOrdinaryTarget(t *testing.T) {
 	}
 	if err := Decode([]byte(`{"a":1,"b":1e999}`), &got); err != nil || got.A == nil || *got.A != 1 {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestR110corefixDerefEnds(t *testing.T) {
+	done := make(chan reflect.Kind, 2)
+	go func() { done <- deref(reflect.TypeFor[r110corefixP]()).Kind() }()
+	go func() { done <- deref(reflect.TypeFor[***int]()).Kind() }()
+	kinds := map[reflect.Kind]bool{}
+	for i := 0; i < 2; i++ {
+		select {
+		case k := <-done:
+			kinds[k] = true
+		case <-time.After(5 * time.Second):
+			t.Fatal("deref did not return within 5 s (hang)")
+		}
+	}
+	if !kinds[reflect.Pointer] || !kinds[reflect.Int] {
+		t.Errorf("kinds %v, want pointer (self chain) and int", kinds)
 	}
 }
