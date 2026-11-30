@@ -193,7 +193,7 @@ func (w *ajvWalker) visit(value interface{}, depth int) (saved ajvSaved, stop bo
 	// A leaf has no children, so a step from a leaf stays on it; a step
 	// between containers stays on the value only when it is the same
 	// container (a child equal to its parent would be a cycle).
-	data := !(id == w.cur || id.leaf && w.cur.leaf)
+	data := id != w.cur && (!id.leaf || !w.cur.leaf)
 	if data {
 		saved = ajvSaved{set: true, cur: w.cur, run: w.run}
 		w.cur, w.run = id, 0
@@ -1154,14 +1154,12 @@ func isSchema(v interface{}) bool {
 	return false
 }
 
-// ajvPointerEscaper escapes a property name for a JSON pointer ("~" -> "~0",
-// "/" -> "~1"), as Ajv's instancePath does; built once (escapeInstancePathKey
-// builds a Replacer per call, which was half the walk's time).
-var ajvPointerEscaper = strings.NewReplacer("~", "~0", "/", "~1")
-
+// ajvEscapeKey is escapeInstancePathKey with a fast path for a key without
+// "~" or "/" (escapeInstancePathKey builds a Replacer per call, which was
+// half the walk's time on object-heavy input).
 func ajvEscapeKey(k string) string {
 	if strings.IndexByte(k, '~') < 0 && strings.IndexByte(k, '/') < 0 {
 		return k
 	}
-	return ajvPointerEscaper.Replace(k)
+	return escapeInstancePathKey(k)
 }
