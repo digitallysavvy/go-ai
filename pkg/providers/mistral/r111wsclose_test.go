@@ -40,9 +40,11 @@ func TestR111wscloseMistralDoneWhileAudioWriteBlocked(t *testing.T) {
 	}
 	done := wstest.Consume(wstest.Stream{Next: func() error { _, err := r.Stream.Next(); return err }, Close: r.Stream.Close})
 	w.WaitBlocked(t)
-	srv.Send(`{"type":"transcription.done"}`)
+	srv.Send(`{"type":"transcription.done","text":""}`)
 	wstest.Ended(t, "Next after transcription.done", done)
-	wstest.Within(t, "Close", func() { _ = r.Stream.Close() })
+	// The run goroutine ends by itself after the close frame (nobody called
+	// Close): the frame write is bounded, so no goroutine stays behind it.
 	srv.Close()
 	wstest.Settled(t, base)
+	wstest.Within(t, "Close", func() { _ = r.Stream.Close() })
 }
