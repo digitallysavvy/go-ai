@@ -21,7 +21,7 @@ func r102clsaSpeechQuery(t *testing.T, value interface{}) map[string]string {
 	return q.vals
 }
 
-func r102clsaTranscriptionQuery(t *testing.T, value interface{}) map[string]string {
+func r102clsaTranscriptionQuery(t *testing.T, value interface{}) map[string][]string {
 	t.Helper()
 	m := NewTranscriptionModel(New(Config{APIKey: "k"}), "nova-3")
 	opts := &provider.TranscriptionOptions{Audio: []byte("a"), MimeType: "audio/wav"}
@@ -66,7 +66,7 @@ func TestR102clsaKeysAreCaseSensitive(t *testing.T) {
 	if _, ok := q["smart_format"]; ok {
 		t.Errorf("SmartFormat reached the query: %v", q)
 	}
-	if q["punctuate"] != "true" {
+	if !reflect.DeepEqual(q["punctuate"], []string{"true"}) {
 		t.Errorf("exact key lost: %v", q)
 	}
 	sq := r102clsaSpeechQuery(t, map[string]interface{}{"Encoding": "mulaw", "SampleRate": 8000, "container": "wav"})
@@ -80,7 +80,7 @@ func TestR102clsaTypedStructEqualsMap(t *testing.T) {
 	yes := true
 	typed := r102clsaTranscriptionQuery(t, &TranscriptionModelOptions{Diarize: &yes, Language: "en", Keyterm: "x"})
 	mapped := r102clsaTranscriptionQuery(t, map[string]interface{}{"diarize": true, "language": "en", "keyterm": "x"})
-	if !reflect.DeepEqual(typed, mapped) || typed["diarize"] != "true" {
+	if !reflect.DeepEqual(typed, mapped) || !reflect.DeepEqual(typed["diarize"], []string{"true"}) {
 		t.Fatalf("typed %v\nmap   %v", typed, mapped)
 	}
 	rate := 16000

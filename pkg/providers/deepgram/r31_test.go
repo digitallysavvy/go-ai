@@ -25,11 +25,11 @@ func TestSpeechRequestBodyKeepsHTMLCharacters(t *testing.T) {
 // TS `if (deepgramOptions.tag)`: an empty string is falsy, an empty array is not.
 func TestSpeechEmptyStringTagIsSkipped(t *testing.T) {
 	query := newDGQuery()
-	applyDeepgramSpeechOptions(query, &SpeechModelOptions{Tag: ""}, new([]types.Warning))
+	applyDeepgramSpeechOptions(query, &SpeechModelOptions{Tag: ""}, new([]types.Warning), "aura-2-thalia-en")
 	if _, ok := query.vals["tag"]; ok {
 		t.Fatalf("query = %v", query)
 	}
-	applyDeepgramSpeechOptions(query, &SpeechModelOptions{Tag: []interface{}{}}, new([]types.Warning))
+	applyDeepgramSpeechOptions(query, &SpeechModelOptions{Tag: []interface{}{}}, new([]types.Warning), "aura-2-thalia-en")
 	if v, ok := query.vals["tag"]; !ok || v != "" {
 		t.Fatalf("query = %v", query)
 	}

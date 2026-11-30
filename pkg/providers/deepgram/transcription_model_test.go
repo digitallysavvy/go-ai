@@ -2,6 +2,7 @@ package deepgram
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -11,8 +12,9 @@ import (
 
 // TestDeepgramRedactArraySerialization guards against a Go fmt.Sprint
 // formatting of a []interface{} ("[a b]") leaking into the redact query
-// param; TS's `String(value)` on a JS array joins elements with commas, no
-// brackets or spaces (deepgram-transcription-model.ts:88-94).
+// param. TS 29dc37561d: each entry is its own query value (the wire has
+// redact=pci&redact=ssn); the old comma-joined "pci,ssn" is rejected by
+// Deepgram with a 400.
 func TestDeepgramRedactArraySerialization(t *testing.T) {
 	m := NewTranscriptionModel(New(Config{APIKey: "k"}), "nova-2")
 	query := m.buildQueryParams(&provider.TranscriptionOptions{
@@ -22,8 +24,8 @@ func TestDeepgramRedactArraySerialization(t *testing.T) {
 			},
 		},
 	})
-	if query["redact"] != "pci,ssn" {
-		t.Fatalf("redact = %q, want %q", query["redact"], "pci,ssn")
+	if !reflect.DeepEqual(query["redact"], []string{"pci", "ssn"}) {
+		t.Fatalf("redact = %q, want [pci ssn]", query["redact"])
 	}
 }
 

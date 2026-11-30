@@ -58,9 +58,15 @@ type TranscriptionModelOptions struct {
 	// FillerWords includes filler words (um, uh, etc.) in the transcript.
 	FillerWords *bool `json:"fillerWords,omitempty"`
 
-	// Streaming holds options for live transcription over the /v1/listen
-	// WebSocket (TranscriptionModel.DoStream). DoTranscribe ignores it with
-	// an unsupported warning.
+	// MipOptOut opts requests out of the Deepgram Model Improvement Program
+	// (sent as mip_opt_out; nil leaves it out).
+	MipOptOut *bool `json:"mipOptOut,omitempty"`
+
+	// Streaming holds options for live transcription (TranscriptionModel.
+	// DoStream): Nova models use the /v1/listen WebSocket and Flux models the
+	// turn-based /v2/listen WebSocket; each option applies to one of the two
+	// and is ignored with a warning on the other. DoTranscribe ignores it
+	// with an unsupported warning.
 	Streaming *StreamingOptions `json:"streaming,omitempty"`
 }
 
@@ -88,4 +94,22 @@ type StreamingOptions struct {
 	// UtteranceEndMs is the silence duration in milliseconds (at least
 	// 1000) before an utterance-end event.
 	UtteranceEndMs *int `json:"utteranceEndMs,omitempty"`
+
+	// EotThreshold is the Flux confidence required to end a turn (0.5 to 1,
+	// Deepgram default 0.7).
+	EotThreshold *float64 `json:"eotThreshold,omitempty"`
+
+	// EagerEotThreshold is the Flux confidence required for an early
+	// EagerEndOfTurn event (0.3 to 0.9). It enables the EagerEndOfTurn and
+	// TurnResumed events.
+	EagerEotThreshold *float64 `json:"eagerEotThreshold,omitempty"`
+
+	// EotTimeoutMs is the Flux silence in milliseconds (an integer, 500 to
+	// 60000) that forces the end of a turn.
+	EotTimeoutMs *int `json:"eotTimeoutMs,omitempty"`
+
+	// LanguageHints are language codes (each non-empty) that bias detection
+	// for Flux Multilingual (flux-general-multi). Without hints the language
+	// is auto-detected. A nil or empty slice sends no hint.
+	LanguageHints []string `json:"languageHints,omitempty"`
 }

@@ -22,13 +22,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// voiceFamilyIDs are bare model family IDs that compose the upstream model ID
-// from the voice and language call options (`<family>-<voice>-<language>`,
-// e.g. `aura-2-thalia-en`). Full voice IDs pass through unchanged.
-var voiceFamilyIDs = map[string]bool{"aura": true, "aura-2": true}
-
 // SpeechModel implements the provider.SpeechModel interface for Deepgram
-// text-to-speech (POST /v1/speak).
+// text-to-speech (POST /v1/speak for Aura, POST /v2/speak for the Flux IDs
+// `flux` and `flux-*`).
 type SpeechModel struct {
 	provider *Provider
 	modelID  string
@@ -97,7 +93,7 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	requestBody := map[string]interface{}{"text": opts.Text}
 	resp, err := m.provider.client.Do(ctx, internalhttp.Request{
 		Method:       http.MethodPost,
-		Path:         "/v1/speak",
+		Path:         speechPath(m.modelID),
 		Body:         requestBody,
 		SearchParams: queryParams.searchParams(),
 		Headers:      opts.Headers,
@@ -158,25 +154,9 @@ func (m *SpeechModel) buildArgs(opts *provider.SpeechGenerateOptions) (*dgQuery,
 
 	// Compose the upstream model ID from voice/language when a bare voice
 	// family ID is used; full voice IDs pass through.
-	upstreamModelID := m.modelID
-	if voiceFamilyIDs[m.modelID] {
-		trimmedVoice := providerutils.JSTrim(opts.Voice)
-		if trimmedVoice == "" {
-			return nil, nil, fmt.Errorf("Deepgram speech model \"%s\" requires a `voice` to be set (e.g. voice: 'thalia').", m.modelID) //nolint:staticcheck // matches TS SDK's exact error text
-		}
-		language := opts.Language
-		if language == "auto" {
-			warnings = append(warnings, types.Warning{
-				Type:    "compatibility",
-				Feature: "language",
-				Details: `Deepgram TTS models do not support automatic language detection. Language "en" was used instead.`,
-			})
-		}
-		lang := "en"
-		if language != "" && language != "auto" {
-			lang = language
-		}
-		upstreamModelID = fmt.Sprintf("%s-%s-%s", m.modelID, trimmedVoice, lang)
+	upstreamModelID, err := composeSpeechModelID(m.modelID, opts.Voice, opts.Language, &warnings)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// TS queryParams is a JS object: keys keep their insertion order on the
@@ -189,32 +169,25 @@ func (m *SpeechModel) buildArgs(opts *provider.SpeechGenerateOptions) (*dgQuery,
 	if outputFormat == "" {
 		outputFormat = "mp3"
 	}
-	applyOutputFormat(query, outputFormat)
+	isFlux := isFluxSpeechModelID(m.modelID)
+	applyOutputFormat(query, outputFormat, isFlux)
 
 	if dgOpts != nil {
-		applyDeepgramSpeechOptions(query, dgOpts, &warnings)
+		applyDeepgramSpeechOptions(query, dgOpts, &warnings, m.modelID)
 	}
 
 	// Voice parameter is only meaningful for bare voice-family IDs, where it
 	// composes the upstream model. A full voice model ID cannot honor it.
-	if upstreamModelID == m.modelID && opts.Voice != "" && opts.Voice != m.modelID {
-		warnings = append(warnings, types.Warning{
-			Type:    "unsupported",
-			Feature: "voice",
-			Details: fmt.Sprintf(`Deepgram TTS models embed the voice in the model ID. The voice parameter "%s" was ignored. Use the model ID to select a voice (e.g., "aura-2-helena-en").`, opts.Voice),
-		})
+	if w := ignoredVoiceWarning(m.modelID, upstreamModelID, opts.Voice); w != nil {
+		warnings = append(warnings, *w)
 	}
 
 	if opts.Speed != nil {
 		query.set("speed", providerutils.JSNumberString(*opts.Speed))
 	}
 
-	if upstreamModelID == m.modelID && opts.Language != "" {
-		warnings = append(warnings, types.Warning{
-			Type:    "unsupported",
-			Feature: "language",
-			Details: fmt.Sprintf(`Deepgram TTS models are language-specific via the model ID. Language parameter "%s" was ignored. Select a model with the appropriate language suffix (e.g., "-en" for English).`, opts.Language),
-		})
+	if w := ignoredLanguageWarning(m.modelID, upstreamModelID, opts.Language); w != nil {
+		warnings = append(warnings, *w)
 	}
 
 	if opts.Instructions != "" {
@@ -231,7 +204,7 @@ func (m *SpeechModel) buildArgs(opts *provider.SpeechGenerateOptions) (*dgQuery,
 // applyOutputFormat maps the shared outputFormat option to Deepgram's
 // encoding/container/sample_rate/bit_rate query parameters.
 // https://developers.deepgram.com/docs/tts-media-output-settings#audio-format-combinations
-func applyOutputFormat(query *dgQuery, outputFormat string) {
+func applyOutputFormat(query *dgQuery, outputFormat string, isFlux bool) {
 	formatLower := providerutils.JSToLower(outputFormat)
 
 	type mapped struct {
@@ -284,7 +257,7 @@ func applyOutputFormat(query *dgQuery, outputFormat string) {
 		}
 		if sampleRateErr == nil {
 			validRates := map[string][]float64{
-				"linear16": {8000, 16000, 24000, 32000, 48000},
+				"linear16": linear16SampleRates(isFlux),
 				"mulaw":    {8000, 16000},
 				"alaw":     {8000, 16000},
 				"flac":     {8000, 16000, 22050, 32000, 48000},
@@ -335,10 +308,37 @@ func inRates(rates []float64, v float64) bool {
 	return false
 }
 
+// linear16SampleRates are the linear16 output rates: Flux TTS adds 44100
+// (https://developers.deepgram.com/docs/flux-tts/batch#query-parameters).
+func linear16SampleRates(isFlux bool) []float64 {
+	if isFlux {
+		return []float64{8000, 16000, 24000, 32000, 44100, 48000}
+	}
+	return []float64{8000, 16000, 24000, 32000, 48000}
+}
+
+// mp3BitRates are the mp3 output bit rates: Flux TTS accepts 8000 to 48000.
+func mp3BitRates(isFlux bool) []float64 {
+	if isFlux {
+		return []float64{8000, 16000, 24000, 32000, 40000, 48000}
+	}
+	return []float64{32000, 48000}
+}
+
+// joinRates is JS rates.join(', ') for the warning text.
+func joinRates(rates []float64) string {
+	parts := make([]string, len(rates))
+	for i, r := range rates {
+		parts[i] = providerutils.JSNumberString(r)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // applyDeepgramSpeechOptions applies provider-specific TTS options, mapping
 // camelCase fields to Deepgram's snake_case query params and validating
 // combinations per Deepgram's spec.
-func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnings *[]types.Warning) {
+func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnings *[]types.Warning, modelID string) {
+	isFlux := isFluxSpeechModelID(modelID)
 	if opts.Encoding != "" {
 		newEncoding := providerutils.JSToLower(opts.Encoding)
 		query.set("encoding", newEncoding)
@@ -351,7 +351,7 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 					*warnings = append(*warnings, types.Warning{
 						Type:    "unsupported",
 						Feature: "providerOptions",
-						Details: fmt.Sprintf(`Encoding "%s" only supports containers "wav" or "none". Container "%s" was ignored.`, newEncoding, opts.Container),
+						Details: fmt.Sprintf(`Encoding "%s" only supports containers "wav" or "none". Container "%s" was ignored.`, sanitizeWarningText(newEncoding), sanitizeWarningText(opts.Container)),
 					})
 				} else {
 					query.set("container", container)
@@ -362,7 +362,7 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 				*warnings = append(*warnings, types.Warning{
 					Type:    "unsupported",
 					Feature: "providerOptions",
-					Details: fmt.Sprintf(`Encoding "%s" does not support container parameter. Container "%s" was ignored.`, newEncoding, opts.Container),
+					Details: fmt.Sprintf(`Encoding "%s" does not support container parameter. Container "%s" was ignored.`, sanitizeWarningText(newEncoding), sanitizeWarningText(opts.Container)),
 				})
 				query.del("container")
 			}
@@ -434,14 +434,14 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 		}
 		switch encoding {
 		case "linear16":
-			if !inRates(8000, 16000, 24000, 32000, 48000) {
-				unsupported(fmt.Sprintf(`Encoding "linear16" only supports sample rates: 8000, 16000, 24000, 32000, 48000. Sample rate %s was ignored.`, rateStr))
+			if linearRates := linear16SampleRates(isFlux); !inRates(linearRates...) {
+				unsupported(fmt.Sprintf(`Encoding "linear16" only supports sample rates: %s. Sample rate %s was ignored.`, joinRates(linearRates), rateStr))
 			} else {
 				query.set("sample_rate", rateStr)
 			}
 		case "mulaw", "alaw":
 			if !inRates(8000, 16000) {
-				unsupported(fmt.Sprintf(`Encoding "%s" only supports sample rates: 8000, 16000. Sample rate %s was ignored.`, encoding, rateStr))
+				unsupported(fmt.Sprintf(`Encoding "%s" only supports sample rates: 8000, 16000. Sample rate %s was ignored.`, sanitizeWarningText(encoding), rateStr))
 			} else {
 				query.set("sample_rate", rateStr)
 			}
@@ -452,7 +452,7 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 				query.set("sample_rate", rateStr)
 			}
 		case "mp3", "opus", "aac":
-			unsupported(fmt.Sprintf(`Encoding "%s" has a fixed sample rate and does not support sample_rate parameter. Sample rate %s was ignored.`, encoding, rateStr))
+			unsupported(fmt.Sprintf(`Encoding "%s" has a fixed sample rate and does not support sample_rate parameter. Sample rate %s was ignored.`, sanitizeWarningText(encoding), rateStr))
 		default:
 			query.set("sample_rate", rateStr)
 		}
@@ -469,30 +469,41 @@ func applyDeepgramSpeechOptions(query *dgQuery, opts *SpeechModelOptions, warnin
 		}
 		switch encoding {
 		case "mp3":
-			if bitRateNum != 32000 && bitRateNum != 48000 {
-				*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "mp3" only supports bit rates: 32000, 48000. Bit rate %s was ignored.`, bitRateStr)})
+			if mp3Rates := mp3BitRates(isFlux); !inRates(mp3Rates, bitRateNum) {
+				*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "mp3" only supports bit rates: %s. Bit rate %s was ignored.`, joinRates(mp3Rates), sanitizeWarningText(bitRateStr))})
 			} else {
 				query.set("bit_rate", bitRateStr)
 			}
 		case "opus":
 			if bitRateNum < 4000 || bitRateNum > 650000 {
-				*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "opus" supports bit rates between 4000 and 650000. Bit rate %s was ignored.`, bitRateStr)})
+				*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "opus" supports bit rates between 4000 and 650000. Bit rate %s was ignored.`, sanitizeWarningText(bitRateStr))})
 			} else {
 				query.set("bit_rate", bitRateStr)
 			}
 		case "aac":
 			if bitRateNum < 4000 || bitRateNum > 192000 {
-				*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "aac" supports bit rates between 4000 and 192000. Bit rate %s was ignored.`, bitRateStr)})
+				*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "aac" supports bit rates between 4000 and 192000. Bit rate %s was ignored.`, sanitizeWarningText(bitRateStr))})
 			} else {
 				query.set("bit_rate", bitRateStr)
 			}
 		case "linear16", "mulaw", "alaw", "flac":
-			*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "%s" does not support bit_rate parameter. Bit rate %s was ignored.`, encoding, bitRateStr)})
+			*warnings = append(*warnings, types.Warning{Type: "unsupported", Feature: "providerOptions", Details: fmt.Sprintf(`Encoding "%s" does not support bit_rate parameter. Bit rate %s was ignored.`, sanitizeWarningText(encoding), sanitizeWarningText(bitRateStr))})
 		default:
 			query.set("bit_rate", bitRateStr)
 		}
 	}
 
+	if opts.Expressivity != nil {
+		if isFlux {
+			query.set("expressivity", strconv.Itoa(*opts.Expressivity))
+		} else {
+			*warnings = append(*warnings, types.Warning{
+				Type:    "unsupported",
+				Feature: "providerOptions.deepgram.expressivity",
+				Details: fmt.Sprintf(`Expressivity is only supported by Flux TTS models and was ignored for "%s".`, sanitizeWarningText(modelID)),
+			})
+		}
+	}
 	if opts.MipOptOut != nil {
 		query.set("mip_opt_out", strconv.FormatBool(*opts.MipOptOut))
 	}

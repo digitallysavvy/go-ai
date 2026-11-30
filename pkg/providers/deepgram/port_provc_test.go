@@ -13,10 +13,10 @@ import (
 // predicates moved into the catalog; unknown IDs must behave as before.
 func TestPortProvcVoiceFamilyPredicateOnUnknownIDs(t *testing.T) {
 	for id, want := range map[string]bool{
-		"aura": true, "aura-2": true,
-		"aura-2-thalia-en": false, "aura-3": false, "future-voice": false, "": false,
+		"aura": true, "aura-2": true, "flux": true,
+		"aura-2-thalia-en": false, "flux-haley-en": false, "aura-3": false, "future-voice": false, "": false,
 	} {
-		if got := voiceFamilyIDs[id]; got != want {
+		if got := isSpeechVoiceFamilyID(id); got != want {
 			t.Errorf("voice family %q = %v, want %v", id, got, want)
 		}
 	}

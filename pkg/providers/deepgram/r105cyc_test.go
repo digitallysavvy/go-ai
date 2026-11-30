@@ -36,10 +36,10 @@ func r105cycSlice() []interface{} {
 
 var r105cycProbes = map[string]func(){
 	"applyDeepgramSpeechOptions": func() {
-		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: []interface{}{r105cycMap2()}}, &[]types.Warning{})
+		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: []interface{}{r105cycMap2()}}, &[]types.Warning{}, "aura-2-thalia-en")
 	},
 	"applyDeepgramSpeechOptionsTag": func() {
-		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: r105cycMap2()}, &[]types.Warning{})
+		applyDeepgramSpeechOptions(&dgQuery{}, &SpeechModelOptions{Tag: r105cycMap2()}, &[]types.Warning{}, "aura-2-thalia-en")
 	},
 	"deepgramJSString":         func() { _ = deepgramJSString(r105cycMap2()) },
 	"deepgramJSStringSlice":    func() { _ = deepgramJSString(r105cycSlice()) },

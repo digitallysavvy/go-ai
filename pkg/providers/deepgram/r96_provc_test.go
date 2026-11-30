@@ -11,10 +11,11 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// TestR96provcBase64AudioSentAsGiven: TS postToApi sends options.audio as
-// the request content, so a base64 string audio goes out as that string.
-// Before, Go sent an empty body when only AudioBase64 was set.
-func TestR96provcBase64AudioSentAsGiven(t *testing.T) {
+// TestR96provcBase64AudioSentDecoded: round 96 pinned "a base64 string audio
+// goes out as that string" (before, Go sent an empty body). TS 0e37b9792e
+// decodes it (convertBase64ToUint8Array) because /v1/listen takes the raw
+// file; round 110 reversed the pin: the decoded bytes are the body.
+func TestR96provcBase64AudioSentDecoded(t *testing.T) {
 	var mu sync.Mutex
 	var sent string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,8 +33,8 @@ func TestR96provcBase64AudioSentAsGiven(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if sent != "QUJD" {
-		t.Fatalf("sent %q, want the base64 string as given", sent)
+	if sent != "ABC" {
+		t.Fatalf("sent %q, want the decoded bytes", sent)
 	}
 }
 

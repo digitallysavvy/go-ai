@@ -42,7 +42,7 @@ func TestR33_NonNumericBitRateMatchesNaNSemantics(t *testing.T) {
 // parseInt of a huge digit run is a finite double in JS, not NaN.
 func TestR33_HugeSampleRateInFormatSuffix(t *testing.T) {
 	q := newDGQuery()
-	applyOutputFormat(q, "wav_99999999999999999999")
+	applyOutputFormat(q, "wav_99999999999999999999", false)
 	if q.vals["sample_rate"] != "100000000000000000000" || !strings.Contains(q.vals["container"], "wav") {
 		t.Fatalf("query=%v", q)
 	}
@@ -102,11 +102,11 @@ func TestR33_TranscriptionQueryEmptyStringsAndJSNumber(t *testing.T) {
 		"deepgram": map[string]interface{}{"language": "", "keyterm": "", "search": "", "replace": "", "uttSplit": 1e-7},
 	}})
 	for _, k := range []string{"language", "keyterm", "search", "replace"} {
-		if v, ok := q[k]; !ok || v != "" {
+		if v, ok := q[k]; !ok || len(v) != 1 || v[0] != "" {
 			t.Errorf("%s = %q (present %v)", k, v, ok)
 		}
 	}
-	if q["utt_split"] != "1e-7" {
+	if len(q["utt_split"]) != 1 || q["utt_split"][0] != "1e-7" {
 		t.Errorf("utt_split = %q", q["utt_split"])
 	}
 }

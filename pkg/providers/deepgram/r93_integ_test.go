@@ -9,21 +9,25 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-// TestR93integEmptyChannelsFailTheCall: TS maps the segments with
-// `response.results?.channels[0].alternatives[0].words`, so a present
-// results object with no channel (or a channel with no alternative) throws
-// a TypeError and the call fails. Null or absent results give empty text
-// and segments (main ruling, round 93: no S3 known difference).
-func TestR93integEmptyChannelsFailTheCall(t *testing.T) {
+// TestR93integEmptyChannelsGiveAnEmptyResult: round 93 mirrored the TypeError
+// TS threw for `results.channels: []` (a failed call). TS 29dc37561d removed
+// it: audio without samples gives text "", segments [], no language, the
+// reported duration and usage {seconds: 0}. Round 110 reversed the Go ruling
+// (migration #deepgram-empty-channels-error is removed: the net behavior
+// against v0.5.2 is unchanged).
+func TestR93integEmptyChannelsGiveAnEmptyResult(t *testing.T) {
 	for _, tc := range []struct {
-		body, wantErr string
+		name, body string
+		wantSecs   *float64
 	}{
-		{`{"results":{"channels":[]}}`, "Cannot read properties of undefined (reading 'alternatives')"},
-		{`{"results":{"channels":[{"alternatives":[]}]}}`, "Cannot read properties of undefined (reading 'words')"},
-		{"\xEF\xBB\xBF" + `{"results":{"channels":[]}}`, "Cannot read properties of undefined (reading 'alternatives')"},
-		{`{"results":null}`, ""},
-		{`{}`, ""},
-		{`{"results":{"channels":[{"alternatives":[{"transcript":"hi","words":[]}]}]}}`, ""},
+		{"empty channels", `{"results":{"channels":[]}}`, nil},
+		{"empty alternatives", `{"results":{"channels":[{"alternatives":[]}]}}`, nil},
+		{"bom empty channels", "\xEF\xBB\xBF" + `{"results":{"channels":[]}}`, nil},
+		{"null results", `{"results":null}`, nil},
+		{"no results", `{}`, nil},
+		{"no words", `{"results":{"channels":[{"alternatives":[{"transcript":"","words":[]}]}]}}`, nil},
+		// deepgram-transcription-empty-audio.json (TS 29dc37561d).
+		{"empty audio fixture", `{"metadata":{"transaction_key":"deprecated","request_id":"0","sha256":"0","created":"2026-11-29T00:00:00.000Z","duration":0,"channels":0},"results":{"channels":[]}}`, f64(0)},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -32,14 +36,21 @@ func TestR93integEmptyChannelsFailTheCall(t *testing.T) {
 		m, _ := New(Config{APIKey: "k", BaseURL: srv.URL}).TranscriptionModel("nova-2")
 		res, err := m.DoTranscribe(context.Background(), &provider.TranscriptionOptions{Audio: []byte("a"), MimeType: "audio/wav"})
 		srv.Close()
-		if tc.wantErr != "" {
-			if err == nil || err.Error() != tc.wantErr {
-				t.Errorf("%s: err = %v, want %q", tc.body, err, tc.wantErr)
-			}
+		if err != nil || res == nil {
+			t.Errorf("%s: err = %v", tc.name, err)
 			continue
 		}
-		if err != nil || res == nil {
-			t.Errorf("%s: err = %v", tc.body, err)
+		if res.Text != "" || res.Segments == nil || len(res.Segments) != 0 || res.Language != "" {
+			t.Errorf("%s: result = %+v", tc.name, res)
+		}
+		if tc.wantSecs != nil {
+			if res.DurationInSeconds == nil || *res.DurationInSeconds != *tc.wantSecs || res.ProviderUsage["seconds"] != *tc.wantSecs || res.Usage.DurationSeconds != *tc.wantSecs {
+				t.Errorf("%s: duration %v usage %v / %v", tc.name, res.DurationInSeconds, res.ProviderUsage, res.Usage)
+			}
+		} else if res.ProviderUsage != nil {
+			t.Errorf("%s: usage = %v, want none without a duration", tc.name, res.ProviderUsage)
 		}
 	}
 }
+
+func f64(v float64) *float64 { return &v }
