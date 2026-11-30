@@ -8,7 +8,58 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
+
+// maxPanicText bounds the panic value quoted in a MarshalPanicError.
+const maxPanicText = 200
+
+// MarshalPanicError is the error of a value whose own MarshalJSON or
+// MarshalText method panicked while it was being encoded.
+type MarshalPanicError struct {
+	// Text is the panic value, printed through cycleguard.Sprint and cut to
+	// a bounded length.
+	Text string
+}
+
+func (e *MarshalPanicError) Error() string {
+	return "a marshaler method panicked: " + e.Text
+}
+
+// MarshalRecovering is Marshal that returns a panic raised by a value's own
+// MarshalJSON / MarshalText method as a *MarshalPanicError. encoding/json runs
+// nothing but the encoded values' methods and its own code, so the recover
+// covers exactly the caller's methods; nothing else in the SDK runs inside
+// it.
+func MarshalRecovering(v interface{}) ([]byte, error) {
+	return recovering(Marshal, v)
+}
+
+// StdMarshalRecovering is MarshalRecovering for encoding/json.Marshal itself
+// (HTML escaping, a NaN is an error): the form the option walkers read typed
+// option values through.
+func StdMarshalRecovering(v interface{}) ([]byte, error) {
+	return recovering(json.Marshal, v)
+}
+
+func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			t := cycleguard.Sprint(r)
+			if len(t) > maxPanicText {
+				t = t[:maxPanicText]
+				for !utf8.ValidString(t) {
+					t = t[:len(t)-1]
+				}
+				t += "..."
+			}
+			b, err = nil, &MarshalPanicError{Text: t}
+		}
+	}()
+	return marshal(v)
+}
 
 // Marshal is json.Marshal without HTML escaping and without a trailing
 // newline. U+2028 and U+2029 are written as is, like JSON.stringify (Go's

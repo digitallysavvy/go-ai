@@ -219,14 +219,7 @@ func ToolParametersOrEmptyObject(parameters interface{}) interface{} {
 // An absent schema (nil, typed nil, zero wrapper) and a response format that
 // is not JSON have nothing to check. The error names the option
 // (responseFormat.schema) and, for a cycle, says "reference cycle".
-func CheckResponseFormatSchema(opts *provider.GenerateOptions) (err error) {
-	// A marshaler that panics is a value that cannot be encoded: an error, not
-	// a crash, and no request.
-	defer func() {
-		if r := recover(); r != nil {
-			err = providererrors.NewArgumentError("responseFormat.schema", fmt.Sprintf("responseFormat.schema cannot be encoded as JSON: a marshaler panicked (%T)", r), nil)
-		}
-	}()
+func CheckResponseFormatSchema(opts *provider.GenerateOptions) error {
 	if opts == nil || !IsJSONResponseFormat(opts.ResponseFormat) {
 		return nil
 	}
@@ -234,7 +227,7 @@ func CheckResponseFormatSchema(opts *provider.GenerateOptions) (err error) {
 	if resolved == nil {
 		return nil
 	}
-	if _, err := jsonstr.Marshal(resolved); err != nil {
+	if _, err := jsonstr.MarshalRecovering(resolved); err != nil {
 		var unsupported *json.UnsupportedValueError
 		if errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
 			return providererrors.NewArgumentError("responseFormat.schema", "responseFormat.schema must not contain a reference cycle.", err)

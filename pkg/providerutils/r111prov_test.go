@@ -33,8 +33,11 @@ func TestR111provPanickingMarshalerDoesNotCrashOptionWalkers(t *testing.T) {
 			_ = NormalizeOptionsJSON(map[string]interface{}{"p": v})
 			_, _ = ParseProviderOptions("p", po, nil)
 			err := ValidateMapProviderOptions("p", po, nil)
-			if err != nil && strings.Contains(err.Error(), "secret") {
-				t.Fatalf("panic value leaked into the error: %v", err)
+			if name == "top" || name == "topptr" {
+				return // not a map: nothing to validate
+			}
+			if err == nil || !strings.Contains(err.Error(), "providerOptions.p") || !strings.Contains(err.Error(), "marshaler method panicked") || !strings.Contains(err.Error(), "secret") {
+				t.Fatalf("want an error naming the option path, the panic and its value: %v", err)
 			}
 		})
 	}
@@ -86,6 +89,38 @@ func TestR111provResponseSchemaAndOrderedBodyEncodability(t *testing.T) {
 		}
 		if _, err := StringifyOrderedErr(map[string]interface{}{"schema": v}, nil); err == nil {
 			t.Errorf("%s: StringifyOrderedErr accepted a panicking marshaler", name)
+		}
+	}
+}
+
+type r111provLong struct{}
+
+func (r111provLong) MarshalJSON() ([]byte, error) { panic(strings.Repeat("x", 100000)) }
+
+type r111provCyclicPanic struct{}
+
+func (r111provCyclicPanic) MarshalJSON() ([]byte, error) {
+	m := map[string]interface{}{}
+	m["self"] = m
+	panic(m)
+}
+
+// The error of a panicking marshaler says the method panicked and quotes the
+// panic value, bounded, and a self-referencing panic value does not recurse.
+func TestR111provMarshalPanicTextIsBounded(t *testing.T) {
+	for name, v := range map[string]interface{}{"long": r111provLong{}, "cyclic": r111provCyclicPanic{}} {
+		_, err := StringifyOrderedErr(map[string]interface{}{"k": v}, nil)
+		if err == nil || !strings.Contains(err.Error(), "marshaler method panicked") {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(err.Error()) > 600 {
+			t.Errorf("%s: error text not bounded: %d bytes", name, len(err.Error()))
+		}
+		if name == "cyclic" && !strings.Contains(err.Error(), "circular") {
+			t.Errorf("cyclic panic value not printed through cycleguard: %v", err)
+		}
+		if name == "long" && !strings.Contains(err.Error(), "xxx") {
+			t.Errorf("panic value missing: %v", err)
 		}
 	}
 }

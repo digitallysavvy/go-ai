@@ -14,6 +14,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // OptionCheck validates one provider-option value, the way a zod schema member
@@ -460,13 +461,8 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 // MarshalJSON / MarshalText as an error. The option walkers marshal typed
 // option values only to read them; a marshaler that panics on a member the
 // call never sends must not crash the call (v0.5.2 never marshaled it).
-func marshalRecovering(v interface{}) (b []byte, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			b, err = nil, fmt.Errorf("a marshaler panicked (%T)", r)
-		}
-	}()
-	return json.Marshal(v)
+func marshalRecovering(v interface{}) ([]byte, error) {
+	return jsonstr.StdMarshalRecovering(v)
 }
 
 // isCycleMarshalError reports the json.Marshal error of a value that
