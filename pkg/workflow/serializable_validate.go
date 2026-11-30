@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"reflect"
 	"sort"
@@ -287,13 +288,14 @@ type ajvEncodeError struct {
 	at       string // instance path below the root, "" or "/a/0"
 	v        interface{}
 	panicked bool
+	panicMsg string // ajvPanicText of the panic value
 }
 
 func (e *ajvEncodeError) Error() string { return e.issue("data") }
 
 func (e *ajvEncodeError) issue(root string) string {
 	if e.panicked {
-		return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T panicked)", root, e.at, e.v)
+		return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T panicked: %s)", root, e.at, e.v, e.panicMsg)
 	}
 	return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T failed)", root, e.at, e.v)
 }
@@ -304,6 +306,13 @@ func (st *ajvViewState) encodeError(v interface{}, panicked bool) error {
 		at = "/" + strings.Join(st.segs, "/")
 	}
 	return &ajvEncodeError{at: at, v: v, panicked: panicked}
+}
+
+// panicError reports a caller marshaler that panicked with pv.
+func (st *ajvViewState) panicError(v, pv interface{}) error {
+	e := st.encodeError(v, true).(*ajvEncodeError)
+	e.panicMsg = ajvPanicText(pv)
+	return e
 }
 
 // ajvCount returns the number of values in a generic JSON value (the output of
@@ -376,7 +385,7 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 		}
 		return v, false, nil
 	case json.Number:
-		if _, ok, _ := ajvMarshal(t); !ok {
+		if _, ok, _, _ := ajvMarshal(t); !ok {
 			return nil, false, st.encodeError(v, false) // not a JSON number
 		}
 		return v, false, nil
@@ -453,9 +462,12 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 		}
 		return v, false, nil
 	}
-	b, ok, panicked := ajvMarshal(v)
+	b, ok, pv, panicked := ajvMarshal(v)
+	if panicked {
+		return nil, false, st.panicError(v, pv)
+	}
 	if !ok {
-		return nil, false, st.encodeError(v, panicked)
+		return nil, false, st.encodeError(v, false)
 	}
 	var out interface{}
 	if err := json.Unmarshal(b, &out); err != nil {
@@ -511,21 +523,82 @@ func (st *ajvViewState) viewCoercedKeys(t map[string]interface{}) (interface{}, 
 
 // ajvMarshal is json.Marshal that reports a panicking MarshalJSON (or
 // MarshalText) instead of crashing; ok is false for a value that does not
-// encode (a func, a chan, NaN, a MarshalJSON error).
-func ajvMarshal(v interface{}) (b []byte, ok, panicked bool) {
+// encode (a func, a chan, NaN, a MarshalJSON error), and pv is the panic
+// value when one panicked (the rule: ajvCallerPanic).
+func ajvMarshal(v interface{}) (b []byte, ok bool, pv interface{}, panicked bool) {
 	defer func() {
-		if recover() != nil {
-			b, ok, panicked = nil, false, true
+		if p := recover(); p != nil {
+			b, ok, pv, panicked = nil, false, ajvCallerPanic(p), true
 		}
 	}()
 	b, err := json.Marshal(v)
-	return b, err == nil, false
+	return b, err == nil, nil, false
 }
 
-// ajvJSONString is jsonString that survives a panicking MarshalJSON.
+// ajvCallerPanic is the one recover rule of this file, shared by ajvMarshal,
+// ajvJSONString and ajvJSONEqual. Each defers it around a call that runs only
+// encoding/json and the caller's MarshalJSON / MarshalText methods
+// (json.Marshal, or jsonString / jsonEqual, which are json.Marshal), and
+// encoding/json recovers its own internal panics: so a panic seen there was
+// raised by the caller's code, even a runtime.Error (a nil dereference inside
+// a MarshalJSON method), and is a fault of that value, reported as an issue at
+// its path. Two things are never converted:
+//   - http.ErrAbortHandler (also wrapped) is re-panicked: it is net/http's
+//     sentinel for aborting a handler, not a property of the input;
+//   - a panic in the walker's own code (the view, the walk, the keywords) is
+//     outside every recovered call and propagates as a crash: it is never
+//     reported as an issue about the caller's input.
+func ajvCallerPanic(p interface{}) interface{} {
+	if e, ok := p.(error); ok && errors.Is(e, http.ErrAbortHandler) {
+		panic(p)
+	}
+	return p
+}
+
+// ajvMaxPanicText bounds the panic text an issue quotes.
+const ajvMaxPanicText = 120
+
+// ajvPanicText is the bounded text of a caller's panic value for an issue: a
+// string or an error's message, a bool or a number; any other value (a map, a
+// struct, a self-referencing value) by its type only, never printed with %v.
+// The text is cut at ajvMaxPanicText bytes.
+func ajvPanicText(p interface{}) (s string) {
+	defer func() {
+		if r := recover(); r != nil {
+			ajvCallerPanic(r)
+			s = fmt.Sprintf("a %T", p) // its Error method panicked too
+		}
+	}()
+	switch t := p.(type) {
+	case string:
+		s = strconv.Quote(ajvCut(t))
+	case error:
+		s = strconv.Quote(ajvCut(t.Error()))
+	case bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		s = fmt.Sprint(t)
+	default:
+		s = fmt.Sprintf("a %T", p)
+	}
+	return s
+}
+
+func ajvCut(s string) string {
+	if len(s) <= ajvMaxPanicText {
+		return s
+	}
+	cut := ajvMaxPanicText
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
+}
+
+// ajvJSONString is jsonString that survives a panicking MarshalJSON
+// (ajvCallerPanic).
 func ajvJSONString(v interface{}) (s string) {
 	defer func() {
-		if recover() != nil {
+		if p := recover(); p != nil {
+			ajvCallerPanic(p)
 			s = fmt.Sprintf("%T", v)
 		}
 	}()
@@ -582,7 +655,8 @@ func ajvJSONEqual(a, b interface{}) (eq bool) {
 		return false
 	}
 	defer func() {
-		if recover() != nil {
+		if p := recover(); p != nil {
+			ajvCallerPanic(p)
 			eq = false
 		}
 	}()

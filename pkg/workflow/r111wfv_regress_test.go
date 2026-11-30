@@ -104,7 +104,7 @@ func TestR111wfvUnencodableIsAnIssue(t *testing.T) {
 				if p.name == "struct" {
 					typ = "workflow.r111wfvHolder"
 				}
-				want := fmt.Sprintf("%s must be JSON-encodable (encoding %s %s)", p.path, typ, verb)
+				want := fmt.Sprintf("%s must be JSON-encodable (encoding %s %s", p.path, typ, verb)
 				if !strings.Contains(got, want) {
 					t.Errorf("%s at %s, schema %s: got %q, want an issue %q", v.name, p.name, sn, got, want)
 				}
