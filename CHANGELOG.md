@@ -55,7 +55,8 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - Models: Claude Haiku 5.5, `gemini-4-argon` (long-decode continuation),
   `gemini-nano-banana-2.1`, MiniMax M3.1, `kimi-k3.1-pro`, Mistral Voxtral 3
   and GLM 5.3 reasoning, `grok-imagine-image-2.0`, BFL flux-3, Azure
-  MAI-Image; regenerated AI Gateway catalog.
+  MAI-Image; regenerated AI Gateway catalog (incl. `assemblyai/tts-1`,
+  `assemblyai/stt-3.7`, `assemblyai/universal-2`).
 - `ai.StreamTextLowMemory`, `ToolCallConcurrency`,
   `types.FinishReasonInterrupted`, `ToolResultContent.IsError`,
   `StreamTextResult.NewStream()`, `codemode.ResetMaxWorkers()`.
@@ -102,6 +103,10 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `call-` plus 24; approval IDs come from `InternalOptions.GenerateID`.
 - Code mode runs on wazero v1.12.0 and compiles QuickJS once per process
   (faster startup).
+- Dependencies: OpenTelemetry 1.46.0 -> 1.47.0, golang.org/x/{net 0.62.0, sys 0.49.0, text 0.43.0, crypto 0.58.0}, chi 5.5.0, fiber/v2 2.52.16.
+- Harness bridges resynced to TS a94c76e688 (adapter versions acp 1.0.137,
+  claudecode 1.0.201, codex 1.0.199, deepagents 1.0.197, githubcopilot 1.0.94,
+  grokbuild 1.0.136, opencode 1.0.200).
 
 ### Breaking
 
@@ -196,6 +201,34 @@ search for.
   Deepgram / AssemblyAI warnings escape control characters in caller values.
 - Vercel streams no longer send `stream_options` (as v0.5.3).
 - Gemini response validation checks `promptFeedback.blockReasonMessage`.
+- WebSocket streams (17 streaming transcription, speech and speech-translation
+  streams) and realtime sessions: `Close` and a context cancellation no longer
+  hang behind a write blocked on a server that stopped reading (2 s close
+  deadline); `Err()` is nil after the consumer's own clean `Close`.
+- An unencodable tool-call argument or tool result is an error naming the
+  tool call id (was sent as an empty string); a panicking `MarshalJSON` in
+  provider options, schemas, request bodies, tool parts, workflow schemas, code
+  mode and MCP is an error, never a crash.
+- A cyclic provider option fails before the dial on every streaming and
+  realtime entry point; Deepgram / AssemblyAI options that cannot be encoded
+  fail before any request.
+- `json.Unmarshal` into `types.Message`, `harness.HistoryMessage`,
+  `harness.Prompt`, `ToolCallContent`, `ImageContentBlock` works;
+  `ToolApprovalResponseContent` keeps its tool call; `mcp.ListEventsResult{}`
+  writes `"events":[]`.
+- Values nested more than 10,000 levels are an error saying so ("nested more
+  than 10000 levels deep"), never a silent skip; new
+  `schema.ApplyDefaultsErr`. v0.5.2 handled deeper values.
+- The struct-tag and JSON Schema validators check for cycles only in what
+  they walk (a 10,001-node chain is not "a reference to itself");
+  `workflow.MarshalSchema` no longer reports `json:"-"` back pointers as a cycle.
+- Workflow input validation: unencodable input is an issue (also with no
+  schema), numbers compare as JSON numbers, invalid UTF-8 is validated as
+  sent, issue text is capped at 1 MiB, a per-value subschema cap of 20,000,
+  and a doubling `$ref` graph through a property validates in linear time.
+- Mistral realtime sends an empty object schema for a tool with nil
+  `Parameters`; OpenAI-compatible PDF file parts are sent as a `file_data` data
+  URL with a filename (TS).
 
 ### Security
 
@@ -218,6 +251,22 @@ search for.
   directories are created 0700 (were `<path>.<pid>.tmp`; opencode made 0755, the
   others none), so a
   planted symlink can no longer receive a refreshed token.
+- Harness: protected-path checks compare filesystem identity (TS
+  0f4f233358), in the Go sandbox guard and in the vendored acp / claudecode /
+  opencode / deepagents bridges (and the adapters that reuse the acp bridge);
+  a case or Unicode variant of a protected path no longer bypasses approval.
+  Unreleased in v0.5.2 (no write protection there). Verified by running the
+  bundled guard under node against the old bundles (bypassed) and the new
+  ones (protected) on a case-insensitive volume; no adapter was run end to end
+  as a live process, GitHub Copilot / Grok Build / Cursor are covered only
+  through the acp bundle, and Windows and case-sensitive volumes were not run.
+  Codex accepts only `allow-all`, where no path is write-protected. As
+  upstream, a path swapped for a symlink between the check and the write is
+  not caught.
+- Dependencies: chi 5.5.0 includes the fix for GHSA-j6qf-3m9c-vwj3
+  (`ClientIPFrom*` middleware; chi is used by `examples/chi-server` only);
+  fiber/v2 2.52.16 hardens CORS wildcard origins (`examples/fiber-server`
+  only; fiber/v2 is deprecated upstream).
 - Also includes every v0.5.3 security fix.
 
 ## [0.5.3] - 2026-10-27

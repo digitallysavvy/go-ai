@@ -25,6 +25,10 @@
 //	  --filter=@ai-sdk/harness-deepagents \
 //	  --filter=@ai-sdk/harness-acp
 //
+// Use the pnpm version named by the checkout's packageManager field, and make
+// the `pnpm` on PATH that same version: turbo spawns `pnpm` from PATH, so a
+// different PATH pnpm fails or builds with the wrong tool.
+//
 // githubcopilot and grokbuild have no bridge entry of their own (they reuse
 // ACP's at bootstrap-recipe assembly time in host code); this tool copies
 // their src/bridge/{package.json,pnpm-lock.yaml,pnpm-workspace.yaml} directly
