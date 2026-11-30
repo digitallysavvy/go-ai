@@ -88,8 +88,8 @@ func TestGatewayModelIDCatalogsExposeAllModelKinds(t *testing.T) {
 		"image":         44, // 3435be9d27 adds recraft/recraft-v4.1-flash-v2
 		"video":         37,
 		"reranking":     9,
-		"speech":        24,
-		"transcription": 16,
+		"speech":        25, // a94c76e688 adds assemblyai/tts-1
+		"transcription": 18, // a94c76e688 adds assemblyai/stt-3.7, assemblyai/universal-2
 		"realtime":      11,
 		"extraction":    1,
 		"decision":      27, // 3435be9d27: + baseten bison-1 / groundhog-1 / nace drex-max-v1.2, - liquid d1-ultra / nace drex-v2.0; 18 at 2ebc78b654; + gemini-decision-1, heygen x2, liquid d1.2 x2, microsoft, modaic, perplexity x2; - liquid/d1
@@ -97,7 +97,7 @@ func TestGatewayModelIDCatalogsExposeAllModelKinds(t *testing.T) {
 	got := catalogs()
 	for kind, n := range want {
 		if len(got[kind]) != n {
-			t.Errorf("%s catalog length = %d, want %d (TS 3435be9d27)", kind, len(got[kind]), n)
+			t.Errorf("%s catalog length = %d, want %d (TS a94c76e688)", kind, len(got[kind]), n)
 		}
 	}
 }

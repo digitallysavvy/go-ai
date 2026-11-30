@@ -490,6 +490,7 @@ const (
 
 // GatewaySpeechModelID constants mirror the "speech" list of gateway-model-catalog.ts.
 const (
+	GatewaySpeechModelAssemblyaiTts1                   GatewaySpeechModelID = "assemblyai/tts-1"
 	GatewaySpeechModelElevenlabsElevenFlashV2          GatewaySpeechModelID = "elevenlabs/eleven-flash-v2"
 	GatewaySpeechModelElevenlabsElevenFlashV25         GatewaySpeechModelID = "elevenlabs/eleven-flash-v2.5"
 	GatewaySpeechModelElevenlabsElevenMultilingualV2   GatewaySpeechModelID = "elevenlabs/eleven-multilingual-v2"
@@ -518,6 +519,8 @@ const (
 
 // GatewayTranscriptionModelID constants mirror the "transcription" list of gateway-model-catalog.ts.
 const (
+	GatewayTranscriptionModelAssemblyaiStt37                  GatewayTranscriptionModelID = "assemblyai/stt-3.7"
+	GatewayTranscriptionModelAssemblyaiUniversal2             GatewayTranscriptionModelID = "assemblyai/universal-2"
 	GatewayTranscriptionModelElevenlabsScribeV2               GatewayTranscriptionModelID = "elevenlabs/scribe-v2"
 	GatewayTranscriptionModelElevenlabsScribeV2Realtime       GatewayTranscriptionModelID = "elevenlabs/scribe-v2-realtime"
 	GatewayTranscriptionModelFishAudioTranscribe1             GatewayTranscriptionModelID = "fish-audio/transcribe-1"
@@ -1049,6 +1052,7 @@ var GatewayRerankingModelIDs = []GatewayRerankingModelID{
 
 // GatewaySpeechModelIDs lists the suggested gateway speech model IDs from gateway-model-catalog.ts.
 var GatewaySpeechModelIDs = []GatewaySpeechModelID{
+	GatewaySpeechModelAssemblyaiTts1,
 	GatewaySpeechModelElevenlabsElevenFlashV2,
 	GatewaySpeechModelElevenlabsElevenFlashV25,
 	GatewaySpeechModelElevenlabsElevenMultilingualV2,
@@ -1077,6 +1081,8 @@ var GatewaySpeechModelIDs = []GatewaySpeechModelID{
 
 // GatewayTranscriptionModelIDs lists the suggested gateway transcription model IDs from gateway-model-catalog.ts.
 var GatewayTranscriptionModelIDs = []GatewayTranscriptionModelID{
+	GatewayTranscriptionModelAssemblyaiStt37,
+	GatewayTranscriptionModelAssemblyaiUniversal2,
 	GatewayTranscriptionModelElevenlabsScribeV2,
 	GatewayTranscriptionModelElevenlabsScribeV2Realtime,
 	GatewayTranscriptionModelFishAudioTranscribe1,
