@@ -495,6 +495,9 @@ Several providers offer speech synthesis models:
 | **LMNT** | `aurora` | Various | English |
 | **LMNT** | `blizzard` | Various | English |
 | **Hume** | `default` | Expressive | English |
+| **Deepgram** | `flux` | Flux voices (`flux-<voice>-<language>`, e.g. `flux-haley-en`); also streaming | Per voice |
+| **Deepgram** | `aura-2` | Aura voices (e.g. `aura-2-thalia-en`) | Multiple |
+| **AssemblyAI** | `assemblyai-tts-1` | `aai-*` voices | Multiple |
 
 ### Example with Different Providers
 
@@ -591,7 +594,8 @@ if err := validateTextLength(text, 4096); err != nil {
 incrementally, such as the output of a language model, and streams audio back
 as it is generated. The model must implement the optional
 `provider.SpeechStreamer` interface; the existing `provider.SpeechModel`
-interface is unchanged. ElevenLabs and the AI Gateway support it.
+interface is unchanged. ElevenLabs, the AI Gateway and Deepgram (Flux voices,
+see [Deepgram](../05-providers/24-deepgram.mdx#streaming-speech-flux)) support it.
 
 ```go
 deltas := make(chan string)

@@ -1,13 +1,14 @@
 ---
 title: AssemblyAI Provider
-description: "Setup guide for AssemblyAI transcription in the Go AI SDK, covering the provider.TranscriptionModel interface, timestamps, supported models, and usage."
+description: "Setup guide for AssemblyAI in the Go AI SDK: batch and streaming transcription, timestamps, models, streaming options, text-to-speech, and serialization."
 ---
 
 # AssemblyAI Provider
 
-AssemblyAI provides speech-to-text transcription models. The current Go provider
-implements the shared `provider.TranscriptionModel` interface and is used
-through `ai.Transcribe`.
+AssemblyAI provides speech-to-text and text-to-speech models. The Go provider
+implements `provider.TranscriptionModel` (batch through `ai.Transcribe`,
+streaming through `ai.ExperimentalStreamTranscribe`) and
+`provider.SpeechModel`.
 
 ## Setup
 
@@ -108,14 +109,111 @@ for _, segment := range result.Segments {
 | `assemblyai.ModelAssemblyAISTT37` | `assemblyai-stt-3-7` | Flagship transcription model |
 | `assemblyai.ModelUniversal35Pro` | `universal-3-5-pro` | Deprecated by AssemblyAI; returns a deprecation warning pointing to `assemblyai-stt-3-7` |
 | `assemblyai.ModelUniversal2` | `universal-2` | Supported; returns a warning suggesting `assemblyai-stt-3-7` |
+| `assemblyai.ModelAssemblyAISTT37Realtime` | `assemblyai-stt-3-7-realtime` | Streaming only |
+| `assemblyai.ModelAssemblyAISTT37RealtimeAgent` | `assemblyai-stt-3-7-realtime-agent` | Streaming only, tuned for voice agents |
+| `assemblyai.ModelUniversal36Pro` | `universal-3-6-pro` | Streaming only; previous generation, returns a warning naming the replacements |
 | `assemblyai.SpeechModelTTS1` | `assemblyai-tts-1` | Text-to-speech (`SpeechModel`) |
 
-Every model ID, including any other string, is sent through `speech_models`.
+Every batch model ID, including any other string, is sent through `speech_models`.
+`DoTranscribe` (and so `ai.Transcribe`) with one of the three streaming IDs
+fails before any request with an `UnsupportedFunctionalityError`
+("non-streaming transcription with `<id>`"), and `DoStream` with any other ID
+fails with "streaming transcription with `<id>`".
 There is no default model, as in TypeScript: `TranscriptionModel("")` sends
 `speech_models: [""]` and AssemblyAI rejects it, so pass a model ID.
 
 `TranscriptionOptions.AudioBase64` is decoded before the upload; a malformed
 base64 string fails before any request.
+
+## Streaming Transcription
+
+`ai.ExperimentalStreamTranscribe` with a streaming model sends audio to
+AssemblyAI's `/v3/ws` WebSocket (`wss://streaming.assemblyai.com` by default;
+`Config.StreamingBaseURL` overrides the host: `wss`, or `ws` / `http` on a
+loopback host only, no user info). The API key goes in the `Authorization`
+header of the handshake, never in the URL.
+
+```go
+liveModel, err := provider.TranscriptionModel(assemblyai.ModelAssemblyAISTT37Realtime)
+if err != nil {
+    log.Fatal(err)
+}
+
+rate := 16000
+stream, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+    Model:            liveModel,
+    Audio:            ai.NewChannelAudioStream(chunks, nil), // chunks: <-chan []byte of 16-bit PCM
+    InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate},
+    ProviderOptions: map[string]interface{}{
+        "assemblyai": &assemblyai.TranscriptionModelOptions{
+            Streaming: &assemblyai.StreamingOptions{
+                SpeakerLabels: boolPtr(true),
+            },
+        },
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+text, err := stream.Text() // waits for the stream to finish
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(text)
+```
+
+- **Input.** `audio/pcm` (16-bit little-endian, `pcm_s16le`, default 16000 Hz)
+  or `audio/pcmu` (`pcm_mulaw`, default 8000 Hz), at an integer rate from 8000
+  to 96000 Hz; anything else is an `InvalidArgumentError`. Audio is regrouped
+  into 20 to 100 ms frames on sample boundaries; the last frame is padded with
+  silence (not counted in the duration). `Terminate` is sent at the end of the
+  input and, best effort, on cancel or error.
+- **Events.** `Begin` gives `stream-start` (session ID); a `Turn` gives a
+  `transcript-partial`, or one `transcript-final` per turn when it ends
+  (empty text skipped, word times in seconds, provider metadata
+  `assemblyai.speakerLabel`); `Termination` gives `finish` (finals joined by a
+  space, segments, language, duration from the audio sent, `usage`
+  `{audio_duration_seconds, session_duration_seconds}` when reported). An
+  inactivity-timeout error (code 3006) ends the session normally; any other
+  error, or a close before termination, fails the stream.
+- **Warnings.** Every pre-recorded provider option set on a streaming call is
+  not sent and gives an `unsupported` warning ("use
+  providerOptions.assemblyai.streaming"); unknown option names are never
+  echoed. `providerOptions.assemblyai.streaming` on a batch call warns too.
+
+### Streaming Options
+
+`assemblyai.StreamingOptions` under `providerOptions.assemblyai.streaming`,
+sent as query parameters in this order:
+
+| Option | Type | Query parameter | Bounds |
+|---|---|---|---|
+| `agentContext` | string | `agent_context` | up to 1750 characters |
+| `domain` | string | `domain` | enum |
+| `filterProfanity` | bool | `filter_profanity` | |
+| `inactivityTimeout` | int | `inactivity_timeout` | 5 to 3600 |
+| `includePartialTurns` | bool | `include_partial_turns` | |
+| `interruptionDelay` | int | `interruption_delay` | 0 to 1000 |
+| `keytermsPrompt` | []string | `keyterms_prompt` (JSON) | up to 100 |
+| `languageCodes` | []string | `language_codes` (JSON) | |
+| `languageDetection` | bool | `language_detection` | |
+| `maxSpeakers` | int | `max_speakers` | 1 to 10 |
+| `maxTurnSilence` | int | `max_turn_silence` | |
+| `minTurnSilence` | int | `min_turn_silence` | |
+| `mode` | string | `mode` | enum |
+| `previousContextNTurns` | int | `previous_context_n_turns` | 0 to 100 |
+| `prompt` | string | `prompt` | up to 1750 characters |
+| `redactPii` | bool | `redact_pii` | |
+| `redactPiiPolicies` | []string | `redact_pii_policies` (JSON) | |
+| `redactPiiSub` | string | `redact_pii_sub` | enum |
+| `speakerLabels` | bool | `speaker_labels` | |
+| `vadThreshold` | float64 | `vad_threshold` | 0 to 1 |
+| `voiceFocus` | string | `voice_focus` | enum |
+| `voiceFocusThreshold` | float64 | `voice_focus_threshold` | 0 to 1 |
+
+The list fields have no `omitempty`: a non-nil empty list is sent as `[]`,
+like the map form; nil is absent.
 
 ## Text-to-Speech
 
@@ -125,7 +223,8 @@ The output format maps to an encoding (`mp3` by default, `wav`, `pcm`, `mulaw`,
 `alaw`); `ProviderOptions["assemblyai"]` (`assemblyai.SpeechModelOptions`)
 sets `encoding`, `container`, `sampleRate` and `bitRate` and overrides it.
 Unsupported settings (speed other than 1, instructions, an unsupported
-language) produce warnings.
+language) produce warnings; a caller value quoted in a warning (output
+format, language) has its control characters escaped as `\uXXXX`.
 
 ```go
 speechModel, err := provider.SpeechModel(assemblyai.SpeechModelTTS1)
@@ -146,7 +245,7 @@ _ = speech
 
 ## Workflow Serialization
 
-AssemblyAI transcription models can cross a workflow boundary with
+AssemblyAI transcription models (with `Config.StreamingBaseURL`) can cross a workflow boundary with
 `provider.SerializeTranscriptionModel` / `DeserializeTranscriptionModel`. See
 [Provider Serialization](../03-agents/07-workflow-agent.mdx#provider-serialization)
 for the mechanism.
@@ -160,3 +259,11 @@ for the mechanism.
 ## November 8 2026 catch-up
 
 - **Errors.** A flat `{"error": "..."}` body gives that message.
+
+## November 30 2026 catch-up (ai@7.0.185)
+
+- **Streaming transcription** for `assemblyai-stt-3-7-realtime`,
+  `assemblyai-stt-3-7-realtime-agent` and `universal-3-6-pro`
+  (`DoStream`, `StreamingOptions`, `Config.StreamingBaseURL`).
+- **Warnings** escape control characters in caller values and never echo
+  unknown option names.
