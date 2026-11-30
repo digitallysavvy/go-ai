@@ -543,10 +543,24 @@ func selfPointerWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
 		return selfPointerWalk(t.Elem(), seen)
 	case reflect.Struct:
 		for i := 0; i < t.NumField(); i++ {
-			if f := t.Field(i); f.IsExported() && selfPointerWalk(f.Type, seen) {
+			f := t.Field(i)
+			// encoding/json also reads the exported fields of an embedded
+			// unexported struct type.
+			if !f.IsExported() && !(f.Anonymous && derefStruct(f.Type)) {
+				continue
+			}
+			if selfPointerWalk(f.Type, seen) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// derefStruct reports whether t is a struct or a (short) pointer to one.
+func derefStruct(t reflect.Type) bool {
+	for n := 0; t.Kind() == reflect.Pointer && n < maxPointerChain; n++ {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct
 }
