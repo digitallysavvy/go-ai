@@ -41,6 +41,25 @@ func TestPerfGate(t *testing.T) {
 		over := map[string]interface{}{"openai": map[string]interface{}{"b": 2.0}}
 		perfgate.Check(t, "middleware/DeepMergeOneProviderOneKey", func() { _ = deepMergeProviderOptions(base, over) })
 	})
+	t.Run("DeepMergeOneProviderOneKeyx100", func(t *testing.T) {
+		// A request merges many small option objects (one per message).
+		base := map[string]interface{}{"openai": map[string]interface{}{"a": 1.0}}
+		over := map[string]interface{}{"openai": map[string]interface{}{"b": 2.0}}
+		perfgate.Check(t, "middleware/DeepMergeOneProviderOneKeyx100", func() {
+			for i := 0; i < 100; i++ {
+				_ = deepMergeProviderOptions(base, over)
+			}
+		})
+	})
+	t.Run("DeepMergeSmallx100", func(t *testing.T) {
+		base := map[string]interface{}{"openai": map[string]interface{}{"a": 1.0, "n": map[string]interface{}{"x": 1.0}}}
+		over := map[string]interface{}{"openai": map[string]interface{}{"b": 2.0, "n": map[string]interface{}{"y": 2.0}}}
+		perfgate.Check(t, "middleware/DeepMergeSmallx100", func() {
+			for i := 0; i < 100; i++ {
+				_ = deepMergeProviderOptions(base, over)
+			}
+		})
+	})
 	t.Run("DeepMergeDeep", func(t *testing.T) {
 		// A chain of 30 nested override objects, each with one key on each side.
 		chain := func(key string) map[string]interface{} {

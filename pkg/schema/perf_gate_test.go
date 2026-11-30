@@ -86,6 +86,14 @@ func TestPerfGate(t *testing.T) {
 			}
 			return func() { _ = v.Validate(items) }
 		}},
+		{"UniqueItemsStrings1k", func() func() {
+			v := NewSimpleJSONSchema(map[string]interface{}{"type": "array", "uniqueItems": true}).Validator()
+			items := make([]interface{}, 1000)
+			for i := range items {
+				items[i] = fmt.Sprint("item-", i)
+			}
+			return func() { _ = v.Validate(items) }
+		}},
 		{"UniqueItemsFlatMaps1k", func() func() {
 			v := NewSimpleJSONSchema(map[string]interface{}{"type": "array", "uniqueItems": true}).Validator()
 			items := make([]interface{}, 1000)

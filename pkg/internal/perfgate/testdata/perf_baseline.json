@@ -59,11 +59,23 @@
     "raceAllocs": 4,
     "raceBytes": 352
   },
+  "internal/cycleguard/HasCycleBytes5MBx50": {
+    "allocs": 200,
+    "bytes": 17600,
+    "raceAllocs": 200,
+    "raceBytes": 17600
+  },
   "internal/cycleguard/HasCycleFloats100k": {
     "allocs": 4,
     "bytes": 352,
     "raceAllocs": 4,
     "raceBytes": 352
+  },
+  "internal/cycleguard/HasCycleFloats100kx50": {
+    "allocs": 200,
+    "bytes": 17600,
+    "raceAllocs": 200,
+    "raceBytes": 17600
   },
   "internal/cycleguard/HasCycleMessages10k": {
     "allocs": 80277,
@@ -76,6 +88,12 @@
     "bytes": 64688,
     "raceAllocs": 4004,
     "raceBytes": 64688
+  },
+  "internal/cycleguard/HasCycleSmallMapsx100": {
+    "allocs": 700,
+    "bytes": 73600,
+    "raceAllocs": 700,
+    "raceBytes": 73600
   },
   "internal/cycleguard/PathShallowEnterLeave": {
     "allocs": 100,
@@ -95,6 +113,12 @@
     "raceAllocs": 4,
     "raceBytes": 672
   },
+  "middleware/DeepMergeOneProviderOneKeyx100": {
+    "allocs": 400,
+    "bytes": 67200,
+    "raceAllocs": 400,
+    "raceBytes": 67200
+  },
   "middleware/DeepMergeRealistic": {
     "allocs": 26,
     "bytes": 4344,
@@ -106,6 +130,12 @@
     "bytes": 1008,
     "raceAllocs": 6,
     "raceBytes": 1008
+  },
+  "middleware/DeepMergeSmallx100": {
+    "allocs": 600,
+    "bytes": 100800,
+    "raceAllocs": 600,
+    "raceBytes": 100800
   },
   "provider/SerializableConfig200": {
     "allocs": 71219,
@@ -158,20 +188,26 @@
   "schema/UniqueItems1k": {
     "allocs": 19030,
     "bytes": 1189920,
-    "raceAllocs": 19747,
-    "raceBytes": 1239968
+    "raceAllocs": 19779,
+    "raceBytes": 1241864
   },
   "schema/UniqueItemsFlatMaps1k": {
     "allocs": 12010,
     "bytes": 813736,
-    "raceAllocs": 12730,
-    "raceBytes": 865560
+    "raceAllocs": 12687,
+    "raceBytes": 863056
   },
   "schema/UniqueItemsNumbers1k": {
     "allocs": 3000,
     "bytes": 79256,
-    "raceAllocs": 3968,
-    "raceBytes": 149624
+    "raceAllocs": 3960,
+    "raceBytes": 149240
+  },
+  "schema/UniqueItemsStrings1k": {
+    "allocs": 2011,
+    "bytes": 87176,
+    "raceAllocs": 3194,
+    "raceBytes": 136600
   },
   "schema/ValidateBigString5MB": {
     "allocs": 8,
@@ -182,12 +218,12 @@
   "schema/ValidateItems2k": {
     "allocs": 35782,
     "bytes": 944464,
-    "raceAllocs": 40430,
-    "raceBytes": 1332144
+    "raceAllocs": 40488,
+    "raceBytes": 1334664
   },
   "schema/ValidateProps500": {
     "allocs": 2005,
-    "bytes": 24512,
+    "bytes": 24480,
     "raceAllocs": 2005,
     "raceBytes": 28704
   },

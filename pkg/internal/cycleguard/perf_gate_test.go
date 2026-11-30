@@ -31,6 +31,31 @@ func TestPerfGate(t *testing.T) {
 			v := map[string]interface{}{"data": make([]byte, 5<<20)}
 			return func() { HasCycle(v) }
 		}},
+		{"HasCycleBytes5MBx50", func() func() {
+			// 50 requests' worth: a fixed per-call cost shows against the count.
+			v := map[string]interface{}{"data": make([]byte, 5<<20)}
+			return func() {
+				for i := 0; i < 50; i++ {
+					HasCycle(v)
+				}
+			}
+		}},
+		{"HasCycleFloats100kx50", func() func() {
+			v := map[string]interface{}{"embedding": make([]float64, 100000)}
+			return func() {
+				for i := 0; i < 50; i++ {
+					HasCycle(v)
+				}
+			}
+		}},
+		{"HasCycleSmallMapsx100", func() func() {
+			v := map[string]interface{}{"a": map[string]interface{}{"b": map[string]interface{}{"c": 1.0}}}
+			return func() {
+				for i := 0; i < 100; i++ {
+					HasCycle(v)
+				}
+			}
+		}},
 		{"HasCycleFloats100k", func() func() {
 			v := map[string]interface{}{"embedding": make([]float64, 100000)}
 			return func() { HasCycle(v) }

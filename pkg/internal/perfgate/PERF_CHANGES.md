@@ -46,3 +46,9 @@ schema/ValidateItems2k: initial baseline at b615cfe40 (W7), measured from the ro
 schema/ValidateProps500: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 workflow/ValidateSerializableToolInput1k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
 workflow/ValidateSerializableToolInputSmall: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/HasCycleBytes5MBx50: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+internal/cycleguard/HasCycleFloats100kx50: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+internal/cycleguard/HasCycleSmallMapsx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+middleware/DeepMergeOneProviderOneKeyx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+middleware/DeepMergeSmallx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+schema/UniqueItemsStrings1k: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
