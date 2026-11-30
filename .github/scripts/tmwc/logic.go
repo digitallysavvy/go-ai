@@ -116,17 +116,32 @@ func ParseTrailers(c Commit) (ex []Exemption, bare []BareTrailer) {
 	return ex, bare
 }
 
-// trailerBlock returns the last paragraph of a commit message, where git
-// keeps trailers (git interpret-trailers). A line of the body that happens to
-// start with "Tests-Not-Needed:" (prose describing the rule, as in the commit
-// that introduced it) is not a trailer.
+// trailerBlock returns the trailer block of a commit message as git reads it
+// (git interpret-trailers): the last paragraph, when every line of it is a
+// "Key: value" trailer (Key may carry a "(...)" argument here) or a
+// continuation line that starts with white space. Otherwise the message has
+// no trailers: a body line that happens to start with "Tests-Not-Needed:"
+// (prose describing the rule, as in the commit that introduced it) is not a
+// trailer.
 func trailerBlock(msg string) string {
 	msg = strings.TrimRight(strings.ReplaceAll(msg, "\r\n", "\n"), " \t\n")
-	if i := strings.LastIndex(msg, "\n\n"); i >= 0 {
-		return msg[i+2:]
+	i := strings.LastIndex(msg, "\n\n")
+	if i < 0 {
+		return "" // the subject alone has no trailers
 	}
-	return msg
+	block := msg[i+2:]
+	for _, line := range strings.Split(block, "\n") {
+		if line != "" && (line[0] == ' ' || line[0] == '\t') {
+			continue
+		}
+		if !trailerLineRE.MatchString(line) {
+			return ""
+		}
+	}
+	return block
 }
+
+var trailerLineRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*(\([^)]*\))?[ \t]*:`)
 
 // Result is the outcome of the check.
 type Result struct {

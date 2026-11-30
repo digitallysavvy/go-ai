@@ -106,9 +106,18 @@ func TestTrailersComeFromTheLastParagraph(t *testing.T) {
 	if ex, bare := ParseTrailers(prose); len(ex) != 0 || len(bare) != 0 {
 		t.Errorf("prose counted as trailers: %v %v", ex, bare)
 	}
+	// The real message of 0b45fff83: the prose is the last paragraph.
+	prose2 := Commit{SHA: "0b45fff83bbbb", Message: "ci: tests-move-with-code override is per package\n\nTests-Not-Needed(pkg/path): <reason> exempts only the named package; a bare\nTests-Not-Needed: line is an error; the PR label stays PR-wide but is listed as\na warning in the job summary.\n"}
+	if ex, bare := ParseTrailers(prose2); len(ex) != 0 || len(bare) != 0 {
+		t.Errorf("prose paragraph counted as trailers: %v %v", ex, bare)
+	}
 	real := Commit{SHA: "c64fd0c85aaaa", Message: "ai: subject\n\nBody.\n\nTests-Not-Needed(pkg/ai): dead code\nTests-Not-Needed: bare\n"}
 	ex, bare := ParseTrailers(real)
 	if len(ex) != 1 || ex[0].Pkg != "pkg/ai" || len(bare) != 1 {
 		t.Errorf("trailer block: %v %v", ex, bare)
+	}
+	cont := Commit{SHA: "c64fd0c85bbbb", Message: "s\n\nb\n\nSigned-off-by: x\nTests-Not-Needed(pkg/a, pkg/b): long\n  reason\n"}
+	if ex, _ := ParseTrailers(cont); len(ex) != 2 {
+		t.Errorf("trailer block with another trailer and a continuation: %v", ex)
 	}
 }
