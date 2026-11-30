@@ -178,11 +178,16 @@ func (b *builder) marshalerValue(depth int) any {
 	// marshaler makes encoding/json recurse through MarshalJSON forever (each
 	// nested json.Marshal restarts its own cycle counter), which overflows in
 	// encoding/json itself. So the held value may only point at its own
-	// ancestors.
-	saved := b.path
-	b.path = nil
+	// ancestors: the outer path is hidden, and so are the outer finished
+	// values, since a shared value may hold a back edge to an outer ancestor
+	// (fuzz input "1(100(78X8XC0022ebB" shared such a map into the marshaler:
+	// a cycle through MarshalJSON, CI ci/r110 FuzzStableJSONString). The
+	// values finished inside stay shareable outside (their back edges reach
+	// only ancestors inside the marshaler, which are finished by then).
+	savedPath, savedMade := b.path, b.made
+	b.path, b.made = nil, nil
 	h := HiddenCycle{V: b.value(depth + 1)}
-	b.path = saved
+	b.path, b.made = savedPath, append(savedMade, b.made...)
 	if b.c.intn(2) == 0 {
 		return &PtrHiddenCycle{V: h.V}
 	}
