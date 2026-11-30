@@ -59,6 +59,22 @@ func legacyBare(sha string) bool {
 	return err == nil
 }
 
+// readCommits lists the commits of base..head with their full messages.
+func readCommits(base, head string) ([]Commit, error) {
+	raw, err := git("log", "--format=%H%x00%s%x00%B%x1e", base+".."+head)
+	if err != nil {
+		return nil, err
+	}
+	var commits []Commit
+	for _, rec := range strings.Split(raw, "\x1e") {
+		f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x00", 3)
+		if len(f) == 3 {
+			commits = append(commits, Commit{f[0], f[1], f[2]})
+		}
+	}
+	return commits, nil
+}
+
 func main() {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "usage: go run ./.github/scripts/tmwc <base> <head>")
@@ -70,16 +86,9 @@ func main() {
 	if raw := os.Getenv("PR_LABELS"); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &labels)
 	}
-	raw, err := git("log", "--format=%H%x00%s%x00%B%x1e", base+".."+head)
+	commits, err := readCommits(base, head)
 	if err != nil {
 		die(err)
-	}
-	var commits []Commit
-	for _, rec := range strings.Split(raw, "\x1e") {
-		f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x00", 3)
-		if len(f) == 3 {
-			commits = append(commits, Commit{f[0], f[1], f[2]})
-		}
 	}
 
 	offenders := findOffenders(base, head)
