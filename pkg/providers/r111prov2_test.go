@@ -433,10 +433,6 @@ func TestR111prov2WebSocketEntriesCheckOptionsBeforeDial(t *testing.T) {
 	}
 	var rows []string
 	for _, e := range r111prov2WSEntries() {
-		if e.dir == "deepgram" || e.dir == "assemblyai" {
-			// another owner's package: the rows are measured and listed in the
-			// CR, not asserted here.
-		}
 		ctl := r111prov2WSCall(e, nil)
 		ctlMsg := "dialed"
 		if ctl.reqs == 0 && e.dir == "googlevertex" {
