@@ -62,6 +62,7 @@ func (m *CompletionModel) DoGenerate(ctx context.Context, opts *provider.Generat
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: completion requests send no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	opts = normalizedGenerateOptions(opts)
 	body, warnings, err := m.buildCompletionRequest(opts, false)
@@ -106,6 +107,7 @@ func (m *CompletionModel) DoStream(ctx context.Context, opts *provider.GenerateO
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: completion requests send no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	opts = normalizedGenerateOptions(opts)
 	body, warnings, err := m.buildCompletionRequest(opts, true)

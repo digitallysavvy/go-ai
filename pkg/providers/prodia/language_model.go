@@ -94,6 +94,7 @@ func (m *ProdiaLanguageModel) DoGenerate(ctx context.Context, opts *provider.Gen
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: this model sends no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	if err := validateLanguageOptions(opts.ProviderOptions); err != nil {
 		return nil, err
@@ -247,6 +248,7 @@ func (m *ProdiaLanguageModel) DoStream(ctx context.Context, opts *provider.Gener
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: this model sends no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	gr, err := m.DoGenerate(ctx, opts)
 	if err != nil {
