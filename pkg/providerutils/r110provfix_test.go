@@ -57,3 +57,17 @@ func TestR110provfixCheckResponseFormatSchema(t *testing.T) {
 		t.Fatalf("shared acyclic schema: %v", err)
 	}
 }
+
+func TestR110provfixValidateMapProviderOptionsRejectsCycle(t *testing.T) {
+	cyc := map[string]interface{}{"x": 1}
+	cyc["self"] = cyc
+	for name, v := range map[string]interface{}{"top": cyc, "nested": map[string]interface{}{"k": []interface{}{cyc}}, "chan": map[string]interface{}{"k": make(chan int)}} {
+		err := ValidateMapProviderOptions("p", map[string]interface{}{"p": v}, OptionSchema{})
+		if err == nil || !strings.Contains(err.Error(), "providerOptions.p") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if err := ValidateMapProviderOptions("p", map[string]interface{}{"p": map[string]interface{}{"a": 1}}, OptionSchema{}); err != nil {
+		t.Errorf("ordinary: %v", err)
+	}
+}

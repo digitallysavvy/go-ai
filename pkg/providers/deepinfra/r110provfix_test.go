@@ -19,7 +19,7 @@ func TestR110provfixImageCyclicOptionIsAnErrorAndSendsNothing(t *testing.T) {
 	defer srv.Close()
 	cyc := map[string]interface{}{"x": 1}
 	cyc["self"] = cyc
-	for name, v := range map[string]interface{}{"cyclic": cyc, "chan": make(chan int), "func": func() {}} {
+	for name, v := range map[string]interface{}{"cyclic": cyc, "chanInMap": map[string]interface{}{"k": make(chan int)}, "cyclicNested": map[string]interface{}{"k": []interface{}{cyc}}} {
 		im, err := New(Config{APIKey: "k", BaseURL: srv.URL}).ImageModel("m")
 		if err != nil {
 			t.Fatal(err)
