@@ -16,6 +16,8 @@
 package fuzzkit
 
 import (
+	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -128,6 +130,10 @@ func Target(f *testing.F, e adversarial.Entry, o Options) {
 			}
 		}
 		kd := adversarial.Kind{Name: label, Group: "fuzz", Cyclic: cyc, JSON: adversarial.VerdictOK, Build: func() any { return v }}
+		if testing.Verbose() {
+			// A fatal stack overflow cannot be recovered: with -v the last line names the kind.
+			fmt.Fprintf(os.Stderr, "fuzzkit: %s on kind %q (input %q)\n", e.Name, label, data)
+		}
 		done := make(chan adversarial.Outcome, 1)
 		go func() { done <- adversarial.Invoke(e, kd) }()
 		select {
