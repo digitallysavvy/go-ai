@@ -11,10 +11,12 @@ var privateFileOps = struct {
 	write  func(f *os.File, data []byte) error
 	sync   func(f *os.File) error
 	rename func(from, to string) error
+	close  func(f *os.File) error
 }{
 	write:  func(f *os.File, data []byte) error { _, err := f.Write(data); return err },
 	sync:   func(f *os.File) error { return f.Sync() },
 	rename: os.Rename,
+	close:  func(f *os.File) error { return f.Close() },
 }
 
 // WritePrivateFile atomically replaces path with data for host-side
@@ -59,7 +61,7 @@ func WritePrivateFile(path string, data []byte) (err error) {
 		return err
 	}
 	closed = true
-	if err = f.Close(); err != nil {
+	if err = privateFileOps.close(f); err != nil {
 		return err
 	}
 	return privateFileOps.rename(tmp, path)
