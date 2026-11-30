@@ -119,15 +119,44 @@ func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string
 // objects on the current merge path: an override that contains itself is not
 // merged again, it replaces the base value as it is.
 func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path []mergeFrame) map[string]interface{} {
-	// The frames on the path are also kept in a set, so the cycle check costs
-	// O(1) per level instead of a scan of the path (a 10,000-level chain was
-	// 5e7 frame comparisons, over the 10 s kind-matrix bound under -race on CI
-	// ci/r110).
+	// A short path is scanned; from mergeSetFrom frames on, the frames are
+	// also counted in a set, so the cycle check costs O(1) per level instead
+	// of a scan of the path (a 10,000-level chain was 5e7 frame comparisons,
+	// over the 10 s kind-matrix bound under -race on CI ci/r110). Ordinary
+	// options never reach the set and allocate nothing more.
+	return mergeProviderOptionsDeepWithSet(base, overrides, path, mergeSetFor(path))
+}
+
+// mergeSetFrom is the path length from which the frames are kept in a set.
+const mergeSetFrom = 32
+
+// mergeSetFor returns the frame set of a path that long, else nil.
+func mergeSetFor(path []mergeFrame) map[mergeFrame]int {
+	if len(path) < mergeSetFrom {
+		return nil
+	}
 	on := make(map[mergeFrame]int, len(path))
 	for _, f := range path {
 		on[f]++
 	}
-	return mergeProviderOptionsDeepWithSet(base, overrides, path, on)
+	return on
+}
+
+// onMergePath reports whether f is on the path (on is the path's frame set
+// once it exists).
+func onMergePath(path []mergeFrame, on map[mergeFrame]int, f mergeFrame) bool {
+	if f.n == 0 {
+		return false
+	}
+	if on != nil {
+		return on[f] > 0
+	}
+	for _, p := range path {
+		if p == f {
+			return true
+		}
+	}
+	return false
 }
 
 func mergeProviderOptionsDeepWithSet(base, overrides map[string]interface{}, path []mergeFrame, on map[mergeFrame]int) map[string]interface{} {
@@ -154,14 +183,15 @@ func mergeProviderOptionsDeepWithSet(base, overrides map[string]interface{}, pat
 		if baseVal, ok := result[k]; ok {
 			if overrideMap, ok1 := optionsObject(v); ok1 {
 				if baseMap, ok2 := optionsObject(baseVal); ok2 {
-					if frame, _ := newMergeFrame(overrideMap); (frame.n == 0 || on[frame] == 0) && len(path) < cycleguard.MaxDepth {
-						if frame.n != 0 {
-							on[frame]++
+					if frame, _ := newMergeFrame(overrideMap); !onMergePath(path, on, frame) && len(path) < cycleguard.MaxDepth {
+						next := append(path, frame)
+						if on == nil {
+							result[k] = mergeProviderOptionsDeepWithSet(baseMap, overrideMap, next, mergeSetFor(next))
+							continue
 						}
-						result[k] = mergeProviderOptionsDeepWithSet(baseMap, overrideMap, append(path, frame), on)
-						if frame.n != 0 {
-							on[frame]--
-						}
+						on[frame]++
+						result[k] = mergeProviderOptionsDeepWithSet(baseMap, overrideMap, next, on)
+						on[frame]--
 						continue
 					}
 				}
