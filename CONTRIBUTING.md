@@ -265,6 +265,94 @@ The `Nightly` workflow (also "Run workflow" on any branch) fuzzes each target fo
 - Mock external dependencies using the `testutil` package
 - Aim for high test coverage, especially for core functionality
 
+### Repository test harnesses: what to do when one fails
+
+Several tests guard the whole repository, not one function. They fail on a new
+provider, option struct, walker, stream, `Config` field or request body until you
+add one row or line, and each failure message prints the line to add. Run the
+test named below, copy the printed lines, replace the placeholder, and write
+the test the row names. Rows in `pkg/internal/registrylint/*.tsv`,
+`pkg/providers/options_exceptions.tsv`, `testdata/fuzz` and golden directories
+are append-only: removing one needs a `Spec-Change(<file>): <reason>` trailer
+(see "Append-only tables" under "Running the full CI gate").
+
+- **Registry tables** (`go test ./pkg/internal/registrylint -v`). One test per
+  table: `TestRegistryStreams` (a type with `Close` and `Next`),
+  `TestRegistryOptions` (an exported `*Options` struct under `pkg/providers`),
+  `TestRegistryMarshalers` (a type with `MarshalJSON` / `UnmarshalJSON`),
+  `TestRegistryClones` (a clone function), `TestRegistryProviders` (a directory
+  under `pkg/providers`). Failure: `registrylint/<name>: N item(s) found in the
+  code are not in pkg/internal/registrylint/<table>.tsv`, then the lines to add,
+  each `key<TAB>sig<TAB>covered_by[<TAB>note]`. `covered_by` is
+  `pkg/dir:TestName[,...]`, `uncovered:<plan item>` (only with a reason in the
+  PR) or `skip:<reason>`. A row naming a test that does not exist fails with
+  `names test "X", but no func X exists in ...`; a changed signature fails with
+  `has sig "...", the code now says "..."`: update the `sig` column after
+  checking the covering test still exercises the new shape. A new provider also
+  needs `TestRegistryProviderCount` to agree: the website list
+  `website/src/components/landing/providers.ts` and every "N providers" figure in
+  the README and the pages listed in `rlProviderCountDocs`
+  (`providers_count_lint_test.go`) must state the new count.
+- **Walkers and pointer loops** (`TestWalkersRegistryListsEveryWalker`,
+  `TestWalkersRowsAreWellFormed`, `TestPtrLoopsAreBoundedOrListed`). A new
+  recursive function over caller values needs a cycle guard
+  (`pkg/internal/cycleguard`), one row in `walkers.tsv`
+  (`key<TAB>class<TAB>entry<TAB>covered_by[<TAB>note]`; `class` is `kind:detail`
+  with `kind` one of `guarded`, `bounded`, `via`, `decoded`, `typed`, `skip`) and
+  an `adversarial.Register(adversarial.Entry{Name: "<pkg>.<Func>", ...})` in the
+  package's `kinds_matrix_test.go` (copy `pkg/schema/kinds_matrix_test.go`); the
+  matrix runs the function over every hostile value kind in a child process.
+  A pointer-dereference `for` loop needs a bound (a counter compared with a max
+  constant, or a cycleguard call before the loop) or a row in `ptrloops.tsv`
+  (`file<TAB>function<TAB>reason it never receives a caller type`).
+- **Provider conformance** (`TestConformanceRegistry`, `TestConformance`). Every
+  directory in `providers.tsv` needs constructor cells: add
+  `"<dir>": <dir>.New,` to `confProviderCtors` in
+  `pkg/providers/conformance_ctors_test.go` (and its import), or add
+  `<dir>/*<TAB>reason` to `pkg/providers/conformance_skip.tsv`. The matrix then
+  sends every model kind a set of hostile options, schemas and headers.
+- **Golden request bodies** (`TestConformanceGolden`). The request (method,
+  path, query, selected headers, canonical JSON body) of an ordinary call of
+  each model kind is frozen in `pkg/providers/testdata/golden/<provider>.json`
+  and `golden.lock`. Failure: `request changed: <provider>/<cell>` with the new
+  and golden record, or `new golden cell ...`. If the change is intended, add a
+  line `<provider>/<cell>@<first 12 hex of the new hash>: <reason>` to
+  `pkg/providers/testdata/golden/GOLDEN_CHANGES.md` (the failure prints it), run
+  `go test ./pkg/providers -run TestConformanceGolden -update`, commit the
+  regenerated files, and add a migration entry when a v0.5.2 caller can see the
+  new body. A wire change that matches TS needs the same line.
+- **Config serialization** (`TestRedactionConfigTypesComplete`,
+  `TestBuiltInConfigFieldsSurvive`). A provider package that calls
+  `provider.SerializableConfig` needs `"<dir>": reflect.TypeOf(<pkg>.Config{})`
+  in `redactionConfigTypes` (`pkg/providers/redaction_spec_test.go`) and one row
+  per `Config` field in `pkg/providers/redaction_fields.tsv`
+  (`dir<TAB>field<TAB>class<TAB>note`; `class` is `survive`, `credential` for a
+  field whose name is credential-like, or `omitted` with the reason in `note`).
+  The failure prints the row to add; a credential-like name classed `survive`
+  fails on purpose.
+- **Warning text** (`warnscan`, used by the Deepgram and AssemblyAI packages in
+  `r110integ_warnscan_test.go`). Every string field of a `types.Warning` built in
+  those packages must be a constant, a number, or pass through the package's
+  sanitizer (`sanitizeWarningText`), so a caller value cannot forge a log line.
+  Failure: `<file:line>: warning field <Field> holds <expr> (at ...), which is
+  neither constant nor passed through the sanitizer`. Wrap the value in the
+  sanitizer. A new provider that quotes a caller value in a warning adds the same
+  test with its own sanitizer name.
+- **JSON round trip and stream contract** (`TestJSONRoundTripAllTypes`,
+  `TestStreamCloseContract`). A type listed in `marshalers.tsv` names the test
+  that proves `Unmarshal(Marshal(x)) == x` and that unknown members survive: add
+  `{Key: "pkg/<dir>.<Type>", Type: reflect.TypeFor[<Type>]()}` to the
+  `jsonrt.Run` table of the package's `jsonroundtrip_test.go` or
+  `roundtrip_test.go` (for example `pkg/ai/jsonroundtrip_test.go`). A stream type
+  listed in `streams.tsv` is covered by the `TestStreamCloseContract` table in
+  the package's `streamcontract_test.go` (one `streamcontract.Subject` per type;
+  `Close` is safe to call more than once, releases a blocked `Next`, and `Next`
+  after `Close` returns an error; reproduce one with
+  `go test -race -run 'StreamCloseContract/<type>' ./pkg/<dir>/`).
+- **Option structs equal their map form** (`TestOptionStructsEqualMaps` and
+  the rows of `options.tsv`): a typed options struct, a typed nil member and a
+  map must produce the same request; add the new struct to the table.
+
 ### Code Style Guidelines
 
 - Follow standard Go formatting (`go fmt`)
