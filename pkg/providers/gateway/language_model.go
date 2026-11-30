@@ -1226,9 +1226,13 @@ func gatewayToolResultContentBlockMap(block types.ToolResultContentBlock) (map[s
 		addProviderOptions(result, b.ProviderOptions)
 		return result, nil
 	case types.CustomContentBlock:
+		customOptions := gatewayWireProviderOptions(b.ProviderOptions)
+		if customOptions == nil && b.ProviderOptions != nil {
+			customOptions = map[string]interface{}{} // every member was an absent option
+		}
 		return map[string]interface{}{
 			"type":            "custom",
-			"providerOptions": gatewayWireProviderOptions(b.ProviderOptions),
+			"providerOptions": customOptions,
 		}, nil
 	default:
 		return nil, fmt.Errorf("unsupported tool result content block type: %s", block.ToolResultContentType())

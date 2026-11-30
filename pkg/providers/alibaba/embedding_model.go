@@ -200,8 +200,8 @@ func extractAlibabaEmbeddingOptions(opts *provider.EmbedModelOptions) (AlibabaEm
 		}
 		return wrapAlibabaEmbeddingOptionsValidation(validateAlibabaEmbeddingOptions(*v))
 	default:
-		// A nil map (of any type) is an absent option, like a nil pointer.
-		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Map && rv.IsNil() {
+		// A nil map or a nil pointer (of any type) is an absent option.
+		if rv := reflect.ValueOf(v); (rv.Kind() == reflect.Map || rv.Kind() == reflect.Pointer) && rv.IsNil() {
 			return AlibabaEmbeddingModelOptions{}, nil
 		}
 		// Any other value is read through its JSON form (TS options are JSON

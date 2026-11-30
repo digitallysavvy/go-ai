@@ -58,8 +58,10 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 	if opts != nil && opts.Dimensions != nil {
 		body["dimensions"] = *opts.Dimensions
 	}
-	if opts != nil && opts.ProviderOptions != nil {
-		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
+	if opts != nil {
+		if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
+			body["providerOptions"] = wire
+		}
 	}
 
 	var callHeaders map[string]string
@@ -104,8 +106,10 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 	if opts != nil && opts.Dimensions != nil {
 		body["dimensions"] = *opts.Dimensions
 	}
-	if opts != nil && opts.ProviderOptions != nil {
-		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
+	if opts != nil {
+		if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
+			body["providerOptions"] = wire
+		}
 	}
 
 	var callHeaders map[string]string

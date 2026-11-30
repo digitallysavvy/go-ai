@@ -81,8 +81,8 @@ func (m *ExtractionModel) DoExtract(ctx context.Context, opts provider.Extractio
 	}
 	// TS `...(providerOptions ? {providerOptions} : {})`: a caller's empty
 	// map is truthy and is sent as {}.
-	if opts.ProviderOptions != nil {
-		body.Vals["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
+	if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
+		body.Vals["providerOptions"] = wire
 	}
 
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())

@@ -78,8 +78,8 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 	}
 	// TS `...(validatedProviderOptions ? {providerOptions} : {})`: a
 	// caller's empty map is truthy and is sent as {}.
-	if opts.ProviderOptions != nil {
-		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
+	if wire := gatewayWireProviderOptions(opts.ProviderOptions); wire != nil {
+		body["providerOptions"] = wire
 	}
 
 	headers := gatewayRequestHeaders(ctx, opts.Headers, m.getModelConfigHeaders())

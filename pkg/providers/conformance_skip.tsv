@@ -3,26 +3,7 @@
 # A known defect: reason starts `known defect:` and cites state/parity/oct_27_2026/reports/cr-th-I.md.
 gemini/*	shared Google/Vertex implementation, no provider constructor (cells run through google and googlevertex)
 youcom/*	You.com tool factories (an MCP client), construct no models
-alibaba/embedding/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-bfl/image/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-bfl/image/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 deepinfra/image/*/C-options/cyclicMap	known defect: D4, see state/parity/oct_27_2026/reports/cr-th-I.md
 deepinfra/image/*/C-options/cyclicNested	known defect: D4, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/decision/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/decision/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/embedding/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/embedding/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/image/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/image/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/language/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/language/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/rerank/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/rerank/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/speech/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/speech/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/transcription/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/transcription/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/video/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gateway/video/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 prodia/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
 replicate/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
