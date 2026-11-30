@@ -427,7 +427,7 @@ func (s *googleLiveTranscriptionStream) run(cfg googleLiveTranscriptionStreamCon
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	// Setup is sent (and stream-start emitted) before waiting on a consumer
 	// to start reading, mirroring TS onOpen where controller.enqueue does not

@@ -220,7 +220,7 @@ func (s *gatewayTranscriptionStream) run(cfg gatewayTranscriptionStreamConfig) {
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	// TS JSON.stringify(startFrame): type, inputAudioFormat, providerOptions,
 	// includeRawChunks (the audio format as the caller's {type, rate}).

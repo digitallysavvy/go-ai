@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 
@@ -85,7 +86,7 @@ func (s *Session[T]) Close() error {
 		s.cancel()
 		s.connMu.Lock()
 		if s.conn != nil {
-			_ = s.conn.Close()
+			_ = CloseConn(s.conn)
 		}
 		s.connMu.Unlock()
 	})
@@ -96,7 +97,10 @@ func (s *Session[T]) Close() error {
 // set (later calls are no-ops), mirroring every provider's former setErr.
 func (s *Session[T]) SetErr(err error) {
 	s.mu.Lock()
-	if s.err == nil {
+	// The consumer's own Close cancels the session context: that cancel is
+	// not a failure of the stream (stream contract: Err is nil after a clean
+	// consumer Close). A caller's ctx cancel before Close stays an error.
+	if s.err == nil && !(s.closed && errors.Is(err, context.Canceled)) {
 		s.err = err
 	}
 	s.mu.Unlock()
@@ -145,7 +149,7 @@ func (s *Session[T]) SetConn(conn *websocket.Conn) {
 	closed := s.ctx.Err() != nil
 	s.connMu.Unlock()
 	if closed && conn != nil {
-		_ = conn.Close()
+		_ = CloseConn(conn)
 	}
 }
 

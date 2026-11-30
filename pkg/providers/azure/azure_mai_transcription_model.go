@@ -205,7 +205,7 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 		return

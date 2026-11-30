@@ -65,7 +65,7 @@ func (s *openAIRealtimeSpeechTranslationStream) run(cfg openAIRealtimeSpeechTran
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	// Send the session update and start pumping audio before emitting
 	// stream-start: setup must not wait for a consumer to be reading yet

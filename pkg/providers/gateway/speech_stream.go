@@ -248,7 +248,7 @@ func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 	conn.MaxPayloadBytes = maxSpeechServerFrameBytes
 
 	startPayload, err := jsonstr.Marshal(cfg.startFrame) // TS JSON.stringify(startFrame)

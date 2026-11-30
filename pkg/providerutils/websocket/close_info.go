@@ -192,3 +192,20 @@ func CloseNormal(conn *websocket.Conn) {
 	_ = conn.WriteClose(1000)
 	_ = conn.Close()
 }
+
+// CloseConn closes conn (x/net Close: a normal-closure frame, then the
+// socket) without waiting forever on a blocked writer. Conn.Close takes the
+// frame write lock, which a data write stuck on a peer that stopped reading
+// holds, and closes the socket only after the frame is written, so a plain
+// Close waits behind that write for as long as the peer stays silent. The
+// write deadline is set first: it ends the blocked write, so Close returns
+// within CloseTimeout and always reaches the socket close. A healthy peer
+// sees the same bytes as before. Safe to call more than once and
+// concurrently with writes (net.Conn deadlines are concurrency-safe).
+func CloseConn(conn *websocket.Conn) error {
+	if conn == nil {
+		return nil
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(CloseTimeout))
+	return conn.Close()
+}

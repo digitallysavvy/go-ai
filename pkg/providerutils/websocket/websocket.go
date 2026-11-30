@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -94,8 +95,12 @@ func Dial(ctx context.Context, rawURL string, opts DialOptions) (*websocket.Conn
 	}
 
 	var conn *websocket.Conn
-	if opts.WrapConn != nil {
-		conn, err = dialWrapped(ctx, wsConfig, opts.WrapConn)
+	if opts.WrapConn != nil || dialConnHook.Load() != nil {
+		wrap := opts.WrapConn
+		if wrap == nil {
+			wrap = func(c net.Conn) net.Conn { return c }
+		}
+		conn, err = dialWrapped(ctx, wsConfig, wrap)
 	} else {
 		conn, err = wsConfig.DialContext(ctx)
 	}
@@ -286,6 +291,22 @@ func IsCleanClose(err error) bool {
 	return errors.Is(err, io.EOF)
 }
 
+// dialConnHook, when set, wraps every dialed connection (tests only).
+var dialConnHook atomic.Pointer[func(net.Conn) net.Conn]
+
+// SetDialConnHookForTest makes every later Dial wrap its connection with
+// hook (nil clears it) and returns the function that restores the previous
+// hook. It lets a provider test watch the socket Write calls of a stream it
+// cannot reach the connection of. Not for production use.
+func SetDialConnHookForTest(hook func(net.Conn) net.Conn) (restore func()) {
+	var next *func(net.Conn) net.Conn
+	if hook != nil {
+		next = &hook
+	}
+	prev := dialConnHook.Swap(next)
+	return func() { dialConnHook.Store(prev) }
+}
+
 // dialWrapped mirrors websocket.Config.DialContext, but hands the raw
 // connection to wrap before the handshake. Errors are *websocket.DialError,
 // like DialContext's.
@@ -321,6 +342,9 @@ func dialWrapped(ctx context.Context, config *websocket.Config, wrap func(net.Co
 		return nil, &websocket.DialError{Config: config, Err: err}
 	}
 	client := wrap(raw)
+	if h := dialConnHook.Load(); h != nil {
+		client = (*h)(client)
+	}
 
 	var ws *websocket.Conn
 	var wsErr error

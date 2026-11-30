@@ -343,7 +343,7 @@ func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptio
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	audioErrCh := make(chan error, 1)
 	configured, sending := false, false
@@ -468,7 +468,7 @@ func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptio
 				}
 				s.Emit(mistralRealtimeFinishPart(event))
 				cancelAudio(nil)
-				_ = conn.WriteClose(1000)
+				wsutil.CloseNormal(conn)
 				return
 
 			case "error":
