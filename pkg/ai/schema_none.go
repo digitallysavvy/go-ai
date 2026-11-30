@@ -1,8 +1,6 @@
 package ai
 
 import (
-	"reflect"
-
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
@@ -13,15 +11,7 @@ import (
 // object and output entry points call Validator() on the value they hold, and
 // a nil Validator() has no methods to call.
 func schemaOrNil(s schema.Schema) schema.Schema {
-	if s == nil {
-		return nil
-	}
-	if rv := reflect.ValueOf(s); rv.Kind() == reflect.Pointer && rv.IsNil() {
-		return nil
-	}
-	if v := s.Validator(); v == nil {
-		return nil
-	} else if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && rv.IsNil() {
+	if schema.IsNone(s) {
 		return nil
 	}
 	return s

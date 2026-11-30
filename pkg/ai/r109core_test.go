@@ -100,3 +100,22 @@ func TestR109coreOutputsWithoutSchemaReportRequiredSchema(t *testing.T) {
 		t.Fatalf("ObjectOutput with a schema: %v, %v", rf, err)
 	}
 }
+
+// A typed nil or empty schema wrapper as a tool's ContextSchema or the UI
+// message MetadataSchema is no schema: the value passes unchanged.
+func TestR109coreNoSchemaWrapperAsContextAndMetadataSchema(t *testing.T) {
+	for name, s := range r109coreNoSchemas() {
+		r109coreRequireNoPanic(t, "validateToolContext "+name, func() {
+			got, err := validateToolContext(&types.Tool{ContextSchema: s}, "t", map[string]any{"a": 1})
+			if err != nil || got == nil {
+				t.Errorf("validateToolContext %s = %v, %v; want the value unchanged", name, got, err)
+			}
+		})
+		r109coreRequireNoPanic(t, "ValidateUIMessages "+name, func() {
+			msgs := []map[string]any{{"id": "m1", "role": "user", "parts": []any{map[string]any{"type": "text", "text": "hi"}}, "metadata": map[string]any{"k": 1}}}
+			if _, err := ValidateUIMessages(context.Background(), ValidateUIMessagesOptions{Messages: msgs, MetadataSchema: s}); err != nil {
+				t.Errorf("ValidateUIMessages %s: %v", name, err)
+			}
+		})
+	}
+}

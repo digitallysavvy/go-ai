@@ -63,6 +63,17 @@ func isNilValue(v interface{}) bool {
 	return false
 }
 
+// IsNone reports whether s is no schema: a nil interface, a typed nil
+// pointer, or a wrapper that holds no validator (a zero *SimpleJSONSchema).
+// Validator() of such a value is nil or the nil value itself, so calling a
+// method on what it returns must be guarded by this check.
+func IsNone(s Schema) bool {
+	if isNilValue(s) {
+		return true
+	}
+	return isNilValue(s.Validator())
+}
+
 // OrderedParameters converts a jsonorder.Hinted Parameters value, or a
 // struct schema (*SimpleStructSchema, *StructValidator; its fields in
 // declaration order), to an *OrderedSchema, which every provider already

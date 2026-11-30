@@ -250,7 +250,7 @@ func normalizePerToolApprovalValue(
 // unchanged. A schema failure is a ValidationError carrying the field
 // "tool context" and the tool name.
 func validateToolContext(tool *types.Tool, toolName string, ctxValue interface{}) (interface{}, error) {
-	if tool == nil || tool.ContextSchema == nil {
+	if tool == nil || schema.IsNone(tool.ContextSchema) {
 		return ctxValue, nil
 	}
 	normalized := schema.ApplyDefaults(ctxValue, tool.ContextSchema)

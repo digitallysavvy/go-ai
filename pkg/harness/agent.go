@@ -1047,7 +1047,7 @@ func toolSpecInputSchema(t types.Tool) any {
 // schema's defaults are applied and the result validated. A failure is a
 // *ValidationError with context field "options".
 func validateHarnessCallOptions(callOptionsSchema jsonschema.Schema, callOptions interface{}) (interface{}, error) {
-	if callOptionsSchema == nil || callOptions == nil {
+	if jsonschema.IsNone(callOptionsSchema) || callOptions == nil {
 		return callOptions, nil
 	}
 	// Go-typed values (a struct, map[string]string, int64) are validated as
