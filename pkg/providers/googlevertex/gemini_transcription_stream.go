@@ -360,6 +360,20 @@ func (s *geminiLiveTranscriptionStream) run(cfg geminiLiveTranscriptionStreamCon
 		cfg.audio.Cancel(err)
 	}
 
+	// A setup value that cannot be encoded fails the stream before the
+	// connection is opened: no frame is sent.
+	// TS JSON.stringify({ setup }): model, then inputAudioTranscription
+	// (buildAudioTranscriptionConfig order).
+	payloadStr, payloadErr := providerutils.StringifyOrderedErr(map[string]interface{}{"setup": cfg.setup}, map[string][]string{
+		"setup":                         {"model", "inputAudioTranscription", "realtimeInputConfig"},
+		"setup.inputAudioTranscription": {"languageCodes", "customVocabulary", "wordTimestamp", "diarization", "mode"},
+	})
+	if payloadErr != nil {
+		fail(payloadErr)
+		return
+	}
+	payload := []byte(payloadStr)
+
 	// CloseInfo reads the close frame's code and reason off the raw
 	// connection (TS ws close event).
 	closeInfo := &wsutil.CloseInfo{}
@@ -372,12 +386,6 @@ func (s *geminiLiveTranscriptionStream) run(cfg geminiLiveTranscriptionStreamCon
 	s.SetConn(conn)
 	defer conn.Close() //nolint:errcheck
 
-	// TS JSON.stringify({ setup }): model, then inputAudioTranscription
-	// (buildAudioTranscriptionConfig order).
-	payload := []byte(providerutils.StringifyOrdered(map[string]interface{}{"setup": cfg.setup}, map[string][]string{
-		"setup":                         {"model", "inputAudioTranscription", "realtimeInputConfig"},
-		"setup.inputAudioTranscription": {"languageCodes", "customVocabulary", "wordTimestamp", "diarization", "mode"},
-	}))
 	streamStart := provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}
 	if err := s.send(conn, payload); err != nil {
 		// TS onOpen enqueues stream-start before it sends the setup, so a

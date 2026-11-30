@@ -213,7 +213,10 @@ func newElevenLabsSpeechStream(parentCtx context.Context, cfg speechStreamConfig
 // inactivity timeout. No keepalive follows the end of input.
 func (s *elevenLabsSpeechStream) send(conn *websocket.Conn, cfg speechStreamConfig, errCh chan<- error, message map[string]interface{}) error {
 	// TS JSON.stringify keeps the object literal key order of each frame.
-	data := providerutils.StringifyOrdered(message, elevenLabsSpeechFrameOrder)
+	data, err := providerutils.StringifyOrderedErr(message, elevenLabsSpeechFrameOrder)
+	if err != nil {
+		return err
+	}
 	s.writes.Lock()
 	defer s.writes.Unlock()
 	if err := wsutil.Send(s.Context(), conn, data); err != nil {

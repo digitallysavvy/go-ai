@@ -618,17 +618,34 @@ func cloneRequestTransformation(t harness.RequestTransformation) harness.Request
 		headers[k] = v
 	}
 	match := harness.RequestTransformationMatch{
-		Host:   t.Match.Host,
-		Path:   t.Match.Path,
-		Method: cloneStringSlice(t.Match.Method),
-	}
-	if t.Match.QueryString != nil {
-		match.QueryString = append([]harness.KeyValueMatcher(nil), t.Match.QueryString...)
-	}
-	if t.Match.Headers != nil {
-		match.Headers = append([]harness.KeyValueMatcher(nil), t.Match.Headers...)
+		Host:        t.Match.Host,
+		Path:        cloneStringMatcher(t.Match.Path),
+		Method:      cloneStringSlice(t.Match.Method),
+		QueryString: cloneKeyValueMatchers(t.Match.QueryString),
+		Headers:     cloneKeyValueMatchers(t.Match.Headers),
 	}
 	return harness.RequestTransformation{Match: match, Transform: harness.RequestTransformationTransform{Headers: headers}}
+}
+
+// cloneStringMatcher copies the pointed-to matcher: a clone must not share it
+// with its source.
+func cloneStringMatcher(m *harness.StringMatcher) *harness.StringMatcher {
+	if m == nil {
+		return nil
+	}
+	c := *m
+	return &c
+}
+
+func cloneKeyValueMatchers(in []harness.KeyValueMatcher) []harness.KeyValueMatcher {
+	if len(in) == 0 { // as append([]T(nil), in...): an empty slice clones to nil
+		return nil
+	}
+	out := make([]harness.KeyValueMatcher, len(in))
+	for i, m := range in {
+		out[i] = harness.KeyValueMatcher{Key: cloneStringMatcher(m.Key), Value: cloneStringMatcher(m.Value)}
+	}
+	return out
 }
 
 func cloneForwardRules(in []forwardRule) []forwardRule {

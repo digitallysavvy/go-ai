@@ -73,7 +73,10 @@ func (s *openAIRealtimeSpeechTranslationStream) run(cfg openAIRealtimeSpeechTran
 	// reader before the socket send and sendAudio() call that follow it).
 	streamStart := provider.SpeechTranslationStreamPart{Type: provider.SpeechTranslationStreamPartTypeStreamStart, Warnings: cfg.warnings}
 	// TS JSON.stringify(sessionUpdate): the object literal's key order.
-	err = s.send(conn, []byte(providerutils.StringifyOrdered(cfg.sessionUpdate, openAIRealtimeSpeechTranslationSessionOrder)))
+	frame, err := providerutils.StringifyOrderedErr(cfg.sessionUpdate, openAIRealtimeSpeechTranslationSessionOrder)
+	if err == nil {
+		err = s.send(conn, []byte(frame))
+	}
 	if err != nil {
 		// TS onOpen enqueues stream-start before it serializes and sends
 		// the session update, so a failure errors the stream after that

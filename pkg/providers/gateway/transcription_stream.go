@@ -198,6 +198,17 @@ func (s *gatewayTranscriptionStream) run(cfg gatewayTranscriptionStreamConfig) {
 		cfg.audio.Cancel(err)
 	}
 
+	// A start frame that cannot be encoded fails the stream before the
+	// connection is opened: no frame is sent.
+	startPayload, err := providerutils.StringifyOrderedErr(cfg.startFrame, map[string][]string{
+		"":                 {"type", "inputAudioFormat", "providerOptions", "includeRawChunks"},
+		"inputAudioFormat": {"type", "rate"},
+	})
+	if err != nil {
+		fail(err)
+		return
+	}
+
 	conn, err := s.dial(cfg.url, cfg.protocols, cfg.headers)
 	if err != nil {
 		fail(gatewayDialError(s.Context(), "Connection error on AI Gateway transcription stream", err))
@@ -208,10 +219,6 @@ func (s *gatewayTranscriptionStream) run(cfg gatewayTranscriptionStreamConfig) {
 
 	// TS JSON.stringify(startFrame): type, inputAudioFormat, providerOptions,
 	// includeRawChunks (the audio format as the caller's {type, rate}).
-	startPayload := providerutils.StringifyOrdered(cfg.startFrame, map[string][]string{
-		"":                 {"type", "inputAudioFormat", "providerOptions", "includeRawChunks"},
-		"inputAudioFormat": {"type", "rate"},
-	})
 	if err := s.sendText(conn, startPayload); err != nil {
 		fail(err)
 		return

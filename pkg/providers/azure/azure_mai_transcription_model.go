@@ -339,7 +339,10 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 			case "session.created":
 				// TS socket.send(JSON.stringify(sessionUpdate)): a failure
 				// to serialize or send fails the stream.
-				sendErr := s.send(conn, []byte(providerutils.StringifyOrdered(cfg.sessionUpdate, azureMaiSessionOrder)))
+				frame, sendErr := providerutils.StringifyOrderedErr(cfg.sessionUpdate, azureMaiSessionOrder)
+				if sendErr == nil {
+					sendErr = s.send(conn, []byte(frame))
+				}
 				if sendErr != nil {
 					fail(sendErr)
 					return

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -39,6 +40,9 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 		// A typed nil pointer, map or slice (for example (*Options)(nil))
 		// is absent, like an untyped nil (TS undefined).
 		return nil, nil
+	}
+	if err := CheckOptionCycle(provider, raw); err != nil {
+		return nil, err
 	}
 	obj, isObj := asOptionObject(raw)
 	if !isObj {
@@ -299,6 +303,38 @@ const maxOptionCleanDepth = 10000
 // rejects with an error) is left as it is instead of recursing forever.
 type optionCleaner struct {
 	active map[optionPathKey]bool
+	// path is the keys and indexes from the walk's root to the value being
+	// cleaned; cycle is that path at the first self-reference met ("" at the
+	// root), cycled whether one was met. The cleaner still leaves a cyclic
+	// value as it is: json.Marshal reports it, and checkOptionCycle turns it
+	// into an error naming the path.
+	path   []string
+	cycle  string
+	cycled bool
+}
+
+// recordCycle remembers the path of the first self-reference.
+func (c *optionCleaner) recordCycle() {
+	if c.cycled {
+		return
+	}
+	c.cycled = true
+	var b strings.Builder
+	for i, seg := range c.path {
+		if i > 0 && !strings.HasPrefix(seg, "[") {
+			b.WriteByte('.')
+		}
+		b.WriteString(seg)
+	}
+	c.cycle = b.String()
+}
+
+// descend runs clean on a member under key (an object key, or an array index
+// written "[i]") with the key on the path.
+func (c *optionCleaner) descend(key string, member interface{}, depth int) (interface{}, bool) {
+	c.path = append(c.path, key)
+	defer func() { c.path = c.path[:len(c.path)-1] }()
+	return c.clean(member, depth+1)
 }
 
 // optionPathKey identifies a map or slice value on the current path. A
@@ -345,12 +381,13 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 	case map[string]interface{}:
 		id, ok := c.enter(reflect.ValueOf(t))
 		if !ok {
+			c.recordCycle()
 			return v, true
 		}
 		defer c.leave(id)
 		out := make(map[string]interface{}, len(t))
 		for k, member := range t {
-			if cleaned, keep := c.clean(member, depth+1); keep {
+			if cleaned, keep := c.descend(k, member, depth); keep {
 				out[k] = cleaned
 			}
 		}
@@ -358,13 +395,14 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 	case []interface{}:
 		id, ok := c.enter(reflect.ValueOf(t))
 		if !ok {
+			c.recordCycle()
 			return v, true
 		}
 		defer c.leave(id)
 		out := make([]interface{}, len(t))
 		for i, member := range t {
 			// An array element cannot be absent: a typed nil is null.
-			out[i], _ = c.clean(member, depth+1)
+			out[i], _ = c.descend("["+strconv.Itoa(i)+"]", member, depth)
 		}
 		return out, true
 	}
@@ -375,12 +413,13 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 		if em := rv.Type().Elem().Kind(); (em == reflect.Struct || em == reflect.Pointer || em == reflect.Interface || em == reflect.Map || em == reflect.Slice || em == reflect.Array) && !marshalsItself(rv.Type()) {
 			id, ok := c.enter(rv)
 			if !ok {
+				c.recordCycle()
 				return v, true
 			}
 			defer c.leave(id)
 			out := make([]interface{}, rv.Len())
 			for i := range out {
-				out[i], _ = c.clean(rv.Index(i).Interface(), depth+1)
+				out[i], _ = c.descend("["+strconv.Itoa(i)+"]", rv.Index(i).Interface(), depth)
 			}
 			return out, true
 		}
@@ -390,17 +429,23 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 			cleaned, _ := c.clean(m, depth+1)
 			return cleaned, true
 		}
+		if rv.Kind() == reflect.Struct || !rv.IsNil() {
+			if _, err := json.Marshal(v); isCycleMarshalError(err) {
+				c.recordCycle()
+			}
+		}
 	case reflect.Map:
 		if rv.Type().Key().Kind() == reflect.String {
 			if em := rv.Type().Elem().Kind(); em == reflect.Pointer || em == reflect.Interface || em == reflect.Map || em == reflect.Slice || em == reflect.Struct {
 				id, ok := c.enter(rv)
 				if !ok {
+					c.recordCycle()
 					return v, true
 				}
 				defer c.leave(id)
 				out := make(map[string]interface{}, rv.Len())
 				for _, key := range rv.MapKeys() {
-					if cleaned, keep := c.clean(rv.MapIndex(key).Interface(), depth+1); keep {
+					if cleaned, keep := c.descend(key.String(), rv.MapIndex(key).Interface(), depth); keep {
 						out[key.String()] = cleaned
 					}
 				}
@@ -409,6 +454,34 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 		}
 	}
 	return v, true
+}
+
+// isCycleMarshalError reports the json.Marshal error of a value that
+// contains itself.
+func isCycleMarshalError(err error) bool {
+	var unsupported *json.UnsupportedValueError
+	return errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle")
+}
+
+// CheckOptionCycle returns an ArgumentError naming the option path and "reference
+// cycle" when a provider option value (the value under providerOptions[provider],
+// or a part of it) contains itself through a map, slice, pointer or typed struct;
+// nil otherwise. A cyclic member must fail the call before a request is built:
+// the option readers would otherwise skip it and send the request without it.
+func CheckOptionCycle(provider string, raw interface{}) error {
+	if raw == nil {
+		return nil
+	}
+	c := optionCleaner{active: map[optionPathKey]bool{}}
+	c.clean(raw, 0)
+	if !c.cycled {
+		return nil
+	}
+	where := "providerOptions." + provider
+	if c.cycle != "" {
+		where += "." + c.cycle
+	}
+	return providererrors.NewArgumentError("providerOptions."+provider, where+" must not contain a reference cycle.", nil)
 }
 
 func describeOptionValue(v interface{}) string {
@@ -874,6 +947,9 @@ func ValidateMapProviderOptions(provider string, providerOptions map[string]inte
 	}
 	if rv := reflect.ValueOf(raw); rv.Kind() != reflect.Map {
 		return nil
+	}
+	if err := CheckOptionCycle(provider, raw); err != nil {
+		return err
 	}
 	if cleaned, keep := cleanOptionValue(raw); keep {
 		raw = cleaned

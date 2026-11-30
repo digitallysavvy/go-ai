@@ -284,17 +284,34 @@ func clonePolicyRuleMatch(m *PolicyRuleMatch) *PolicyRuleMatch {
 	if m == nil {
 		return nil
 	}
-	clone := &PolicyRuleMatch{Path: m.Path}
+	clone := &PolicyRuleMatch{Path: clonePolicyRuleMatcher(m.Path)}
 	if m.Method != nil {
 		clone.Method = append([]string(nil), m.Method...)
 	}
-	if m.QueryString != nil {
-		clone.QueryString = append([]PolicyKeyValueMatcher(nil), m.QueryString...)
-	}
-	if m.Headers != nil {
-		clone.Headers = append([]PolicyKeyValueMatcher(nil), m.Headers...)
-	}
+	clone.QueryString = clonePolicyKeyValueMatchers(m.QueryString)
+	clone.Headers = clonePolicyKeyValueMatchers(m.Headers)
 	return clone
+}
+
+// clonePolicyRuleMatcher copies the pointed-to matcher: a clone must not share
+// it with its source.
+func clonePolicyRuleMatcher(m *PolicyRuleMatcher) *PolicyRuleMatcher {
+	if m == nil {
+		return nil
+	}
+	c := *m
+	return &c
+}
+
+func clonePolicyKeyValueMatchers(in []PolicyKeyValueMatcher) []PolicyKeyValueMatcher {
+	if len(in) == 0 { // as append([]T(nil), in...): an empty slice clones to nil
+		return nil
+	}
+	out := make([]PolicyKeyValueMatcher, len(in))
+	for i, m := range in {
+		out[i] = PolicyKeyValueMatcher{Key: clonePolicyRuleMatcher(m.Key), Value: clonePolicyRuleMatcher(m.Value)}
+	}
+	return out
 }
 
 func cloneStringSlice(s []string) []string {
