@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"unicode/utf8"
 
@@ -28,6 +29,10 @@ func (e *MarshalPanicError) Error() string {
 	return "a marshaler method panicked: " + e.Text
 }
 
+// Unwrap makes errors.Is(err, cycleguard.ErrMarshalPanic) true, the one
+// sentinel every recovering encoder of the SDK reports.
+func (e *MarshalPanicError) Unwrap() error { return cycleguard.ErrMarshalPanic }
+
 // StdMarshalRecovering is json.Marshal that returns a panic raised by a value's
 // own MarshalJSON / MarshalText method as a *MarshalPanicError. encoding/json
 // runs nothing but the encoded values' methods and its own code, so the
@@ -41,6 +46,9 @@ func StdMarshalRecovering(v interface{}) ([]byte, error) {
 func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
+			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
+				panic(r)
+			}
 			t := cycleguard.Sprint(r)
 			if len(t) > maxPanicText {
 				t = t[:maxPanicText]
@@ -64,7 +72,8 @@ func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []b
 // written as 0, as JSON.stringify writes -0.
 //
 // A panic raised by a value's own MarshalJSON / MarshalText method is returned
-// as a *MarshalPanicError, never raised to the caller.
+// as a *MarshalPanicError, never raised to the caller, except
+// http.ErrAbortHandler, which is re-panicked.
 func Marshal(v interface{}) ([]byte, error) {
 	return recovering(marshalNullable, v)
 }
