@@ -1,0 +1,300 @@
+package adversarial
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime/debug"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// DefaultChildTest is the test function a package must define for the runner
+// to re-execute: func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }.
+const DefaultChildTest = "TestAdversarialChild"
+
+// cycleStack is the stack limit for a cyclic kind in the child.
+const cycleStack = 64 << 20
+
+const (
+	envEntry   = "ADVERSARIAL_ENTRY"
+	envKinds   = "ADVERSARIAL_KINDS"
+	envTimeout = "ADVERSARIAL_PERKIND_MS"
+	marker     = "ADVERSARIAL|"
+)
+
+// RunOptions tunes Run and Matrix. The zero value is usable.
+type RunOptions struct {
+	// ChildTest is the name of the child test function (default DefaultChildTest).
+	ChildTest string
+	// PerKind is the safety-net timeout for one call in the child (default 10 s;
+	// it must be generous, it only turns a hang into an attributed failure).
+	PerKind time.Duration
+	// Overall bounds one child process (default 2 minutes).
+	Overall time.Duration
+	// Only restricts Matrix to these entry names (default all).
+	Only []string
+	// AllowEmpty lets Matrix pass with no registered entry.
+	AllowEmpty bool
+}
+
+func (o RunOptions) withDefaults() RunOptions {
+	if o.ChildTest == "" {
+		o.ChildTest = DefaultChildTest
+	}
+	if o.PerKind <= 0 {
+		o.PerKind = 10 * time.Second
+	}
+	if o.Overall <= 0 {
+		o.Overall = 2 * time.Minute
+	}
+	return o
+}
+
+// Crash is a child that died on one kind.
+type Crash struct {
+	Kind   string
+	Reason string // "stack overflow", "timeout", "out of memory", "deadlock", "exit"
+	Tail   string // last lines of the child's output
+}
+
+// Report is the result of running one entry over its kinds.
+type Report struct {
+	Entry    string
+	Outcomes map[string]Outcome
+	Crashes  []Crash
+	Skipped  map[string]string // kind -> reason from Entry.Skip
+}
+
+// Canonical returns stable bytes (one line per kind, sorted by name) for a
+// golden file: the outcome of each completed kind and a crash marker.
+func (r *Report) Canonical() []byte {
+	lines := map[string]string{}
+	for k, o := range r.Outcomes {
+		b, _ := json.Marshal(o)
+		lines[k] = string(b)
+	}
+	for _, c := range r.Crashes {
+		lines[c.Kind] = "CRASH " + c.Reason
+	}
+	names := make([]string, 0, len(lines))
+	for k := range lines {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	var buf bytes.Buffer
+	for _, k := range names {
+		fmt.Fprintf(&buf, "%s\t%s\n", k, lines[k])
+	}
+	return buf.Bytes()
+}
+
+// RunChild is the body of the child test. Without the runner's environment it
+// skips, so it is harmless in a normal run.
+func RunChild(t *testing.T) {
+	name := os.Getenv(envEntry)
+	if name == "" {
+		t.Skip("child of adversarial.Run; not a test on its own")
+	}
+	e, ok := Lookup(name)
+	if !ok {
+		t.Fatalf("entry %q is not registered in this test binary", name)
+	}
+	// A cyclic kind overflows whatever the limit is, so cap it low (the child
+	// ends in milliseconds). Any other kind runs with the production limit: a
+	// legal 10,000-level value needs far more than 8 MB in a reflection walk.
+	prodStack := debug.SetMaxStack(cycleStack)
+	perKind := 10 * time.Second
+	if ms, err := strconv.Atoi(os.Getenv(envTimeout)); err == nil && ms > 0 {
+		perKind = time.Duration(ms) * time.Millisecond
+	}
+	for _, kn := range strings.Split(os.Getenv(envKinds), ",") {
+		if kn == "" {
+			continue
+		}
+		kd, ok := KindByName(kn)
+		if !ok {
+			t.Fatalf("%v: %q", ErrUnknownKind, kn)
+		}
+		if kd.Cyclic {
+			debug.SetMaxStack(cycleStack)
+		} else {
+			debug.SetMaxStack(prodStack)
+		}
+		_, _ = fmt.Fprintf(os.Stdout, "%sBEGIN|%s\n", marker, kn)
+		done := make(chan Outcome, 1)
+		go func() { done <- Invoke(e, kd) }()
+		select {
+		case o := <-done:
+			b, _ := json.Marshal(o)
+			_, _ = fmt.Fprintf(os.Stdout, "%sEND|%s|%s\n", marker, kn, b)
+		case <-time.After(perKind):
+			_, _ = fmt.Fprintf(os.Stdout, "%sTIMEOUT|%s\n", marker, kn)
+			os.Exit(3)
+		}
+	}
+}
+
+// Run runs the entry over its kinds in child processes, restarting after a
+// crash so every kind gets an outcome or an attributed crash.
+func Run(e Entry, opts RunOptions) (*Report, error) {
+	opts = opts.withDefaults()
+	rep := &Report{Entry: e.Name, Outcomes: map[string]Outcome{}, Skipped: map[string]string{}}
+	var todo []string
+	for _, k := range e.KindsFor() {
+		if why, skip := e.Skip[k.Name]; skip {
+			rep.Skipped[k.Name] = why
+			continue
+		}
+		todo = append(todo, k.Name)
+	}
+	for len(todo) > 0 {
+		done, crash, err := runChild(e.Name, todo, opts)
+		if err != nil {
+			return rep, err
+		}
+		for kn, o := range done {
+			rep.Outcomes[kn] = o
+		}
+		rest := todo[:0:0]
+		for _, kn := range todo {
+			if _, ok := done[kn]; ok {
+				continue
+			}
+			if crash != nil && kn == crash.Kind {
+				continue
+			}
+			rest = append(rest, kn)
+		}
+		if crash != nil {
+			rep.Crashes = append(rep.Crashes, *crash)
+		} else if len(rest) > 0 {
+			return rep, fmt.Errorf("adversarial: child for %q finished without running kinds %v and without a crash; is %s defined in this package (func %s(t *testing.T) { adversarial.RunChild(t) })?", e.Name, rest, opts.ChildTest, opts.ChildTest)
+		}
+		todo = rest
+	}
+	return rep, nil
+}
+
+func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome, *Crash, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), opts.Overall)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+opts.ChildTest+"$", "-test.count=1")
+	cmd.Env = append(os.Environ(),
+		envEntry+"="+entry,
+		envKinds+"="+strings.Join(kinds, ","),
+		envTimeout+"="+strconv.Itoa(int(opts.PerKind/time.Millisecond)),
+	)
+	cmd.Stdin = nil
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	runErr := cmd.Run()
+	out := buf.String()
+
+	done := map[string]Outcome{}
+	last, lastEnded, timedOut := "", true, ""
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if !strings.HasPrefix(line, marker) {
+			continue
+		}
+		f := strings.SplitN(strings.TrimPrefix(line, marker), "|", 3)
+		switch f[0] {
+		case "BEGIN":
+			last, lastEnded = f[1], false
+		case "END":
+			var o Outcome
+			if len(f) == 3 && json.Unmarshal([]byte(f[2]), &o) == nil {
+				done[f[1]] = o
+				lastEnded = true
+			}
+		case "TIMEOUT":
+			timedOut = f[1]
+		}
+	}
+	if runErr == nil || lastEnded {
+		if ctx.Err() != nil {
+			return done, nil, fmt.Errorf("adversarial: child for %q exceeded the overall limit %v", entry, opts.Overall)
+		}
+		return done, nil, nil
+	}
+	reason := "exit"
+	switch {
+	case timedOut != "":
+		reason = "timeout"
+	case strings.Contains(out, "stack overflow") || strings.Contains(out, "goroutine stack exceeds"):
+		reason = "stack overflow"
+	case strings.Contains(out, "out of memory"):
+		reason = "out of memory"
+	case strings.Contains(out, "all goroutines are asleep"):
+		reason = "deadlock"
+	case ctx.Err() != nil:
+		reason = "overall limit"
+	}
+	return done, &Crash{Kind: last, Reason: reason, Tail: tail(out, 1500)}, nil
+}
+
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return "..." + s[len(s)-n:]
+}
+
+// Check applies the entry's policy to a report and fails t for every crash and
+// every violated outcome, each message naming the entry and the kind.
+func Check(t testing.TB, e Entry, rep *Report) {
+	t.Helper()
+	for _, c := range rep.Crashes {
+		t.Errorf("%s: child died (%s) on kind %q; the value is adversarial.KindByName(%q).Build()\n  output tail:\n%s", e.Name, c.Reason, c.Kind, c.Kind, c.Tail)
+	}
+	for _, k := range e.KindsFor() {
+		if why, ok := rep.Skipped[k.Name]; ok {
+			t.Logf("%s: kind %q skipped: %s", e.Name, k.Name, why)
+			continue
+		}
+		o, ok := rep.Outcomes[k.Name]
+		if !ok {
+			continue // crashed; already reported
+		}
+		if err := Verify(e, k, o); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// Matrix runs every registered entry (or opts.Only) as a parallel subtest:
+// Run, then Check. It fails when no entry is registered.
+func Matrix(t *testing.T, opts RunOptions) {
+	t.Helper()
+	opts = opts.withDefaults()
+	es := Entries()
+	if len(opts.Only) > 0 {
+		var sel []Entry
+		for _, e := range es {
+			if contains(opts.Only, e.Name) {
+				sel = append(sel, e)
+			}
+		}
+		es = sel
+	}
+	if len(es) == 0 && !opts.AllowEmpty {
+		t.Fatal("no adversarial entry registered in this package; add adversarial.Register(adversarial.Entry{Name: \"<pkg>.<func>\", ...}) in an init function of a _test.go file")
+	}
+	for _, e := range es {
+		t.Run(e.Name, func(t *testing.T) {
+			t.Parallel()
+			rep, err := Run(e, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			Check(t, e, rep)
+		})
+	}
+}
