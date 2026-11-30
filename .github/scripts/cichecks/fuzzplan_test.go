@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 )
 
@@ -29,19 +30,60 @@ func TestParseFuzzList(t *testing.T) {
 }
 
 func TestShardCount(t *testing.T) {
-	for _, tc := range []struct{ targets, secs, budget, want int }{
-		{0, 10, 6, 0},   // nothing to run: no shard, the job is skipped
-		{1, 10, 6, 1},   // 36 targets of 10 s fit in 6 minutes
-		{36, 10, 6, 1},  //
-		{37, 10, 6, 2},  // one more than the budget: shard
-		{72, 10, 6, 2},  //
-		{73, 10, 6, 3},  //
-		{25, 60, 30, 1}, // nightly: 30 targets of 60 s per 30 minutes
-		{31, 60, 30, 2},
-		{5, 600, 6, 5}, // a target longer than the budget gets its own shard
+	for _, tc := range []struct{ targets, secs, over, budget, want int }{
+		{0, 10, 20, 5, 0},   // nothing to run: no shard, the job is skipped
+		{1, 10, 20, 5, 1},   // 10 targets of 30 s fit in 5 minutes
+		{10, 10, 20, 5, 1},  //
+		{11, 10, 20, 5, 2},  // one more than the budget: shard
+		{30, 10, 20, 5, 3},  // the r109 plan: 3 shards of 5 min, not one of 10
+		{31, 10, 20, 5, 4},  //
+		{22, 60, 20, 30, 1}, // nightly: 22 targets of 80 s per 30 minutes
+		{23, 60, 20, 30, 2},
+		{5, 600, 20, 6, 5}, // a target longer than the budget gets its own shard
+		{3, 10, 0, 6, 1},   // no overhead: the old plan
 	} {
-		if got := ShardCount(tc.targets, tc.secs, tc.budget); got != tc.want {
-			t.Errorf("ShardCount(%d, %d, %d) = %d, want %d", tc.targets, tc.secs, tc.budget, got, tc.want)
+		if got := ShardCount(tc.targets, tc.secs, tc.over, tc.budget); got != tc.want {
+			t.Errorf("ShardCount(%d, %d, %d, %d) = %d, want %d", tc.targets, tc.secs, tc.over, tc.budget, got, tc.want)
+		}
+	}
+}
+
+// TestPlanPartitionsAndStaysInBudget is the proof for any number of targets:
+// the shards of ShardCount hold every target exactly once and no shard's
+// planned time (seconds + overhead per target) exceeds the budget. The
+// overhead makes the plan scale with discovery, not with a list.
+func TestPlanPartitionsAndStaysInBudget(t *testing.T) {
+	for _, cfg := range []struct{ secs, budget int }{{10, 5}, {10, 6}, {60, 30}} {
+		for n := 0; n <= 200; n++ {
+			var targets []FuzzTarget
+			for i := 0; i < n; i++ {
+				targets = append(targets, FuzzTarget{Pkg: "p" + strconv.Itoa(i%7), Name: "Fuzz" + strconv.Itoa(i)})
+			}
+			shards := ShardCount(n, cfg.secs, FuzzOverheadSeconds, cfg.budget)
+			if (n == 0) != (shards == 0) {
+				t.Fatalf("%d targets, %d shards", n, shards)
+			}
+			seen := map[FuzzTarget]int{}
+			for i := 0; i < shards; i++ {
+				mine := ShardOf(targets, i, shards)
+				if got := len(mine) * (cfg.secs + FuzzOverheadSeconds); got > cfg.budget*60 {
+					t.Fatalf("%d targets at %ds: shard %d of %d plans %d s, budget %d s", n, cfg.secs, i, shards, got, cfg.budget*60)
+				}
+				for _, tg := range mine {
+					seen[tg]++
+				}
+			}
+			if len(seen) != n {
+				t.Fatalf("%d targets: shards cover %d", n, len(seen))
+			}
+			for tg, c := range seen {
+				if c != 1 {
+					t.Fatalf("%v is in %d shards", tg, c)
+				}
+			}
+			if ShardSeconds(n, shards, cfg.secs, FuzzOverheadSeconds) > cfg.budget*60 {
+				t.Fatalf("ShardSeconds over budget for %d targets", n)
+			}
 		}
 	}
 }
@@ -113,7 +155,7 @@ func TestNoFuzzTargetsToday(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := ShardCount(len(targets), 10, 6)
+	n := ShardCount(len(targets), 10, FuzzOverheadSeconds, 5)
 	if (len(targets) == 0) != (n == 0) {
 		t.Errorf("%d targets, %d shards", len(targets), n)
 	}

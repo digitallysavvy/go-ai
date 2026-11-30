@@ -34,7 +34,7 @@ env:
   TEST_TIMEOUT: '40m'
   # Fuzz job: seconds per target, and the longest a shard may run (minutes).
   FUZZ_SECONDS: '10'
-  FUZZ_BUDGET_MIN: '6'
+  FUZZ_BUDGET_MIN: '5'
 
 jobs:
   # Proves the splits: every package from `go list ./...` is in exactly one
@@ -482,7 +482,8 @@ jobs:
   # Fuzz targets (M5), pull requests and ci/** scratch branches: every Fuzz
   # function found by `go test -list` runs for FUZZ_SECONDS, one target per go
   # test invocation (a Go requirement), in shards of at most FUZZ_BUDGET_MIN
-  # minutes. With no Fuzz function the plan is empty and fuzz is skipped, which
+  # minutes of planned time (FUZZ_SECONDS + 20 s of instrumented build per
+  # target, see FuzzOverheadSeconds). With no Fuzz function the plan is empty and fuzz is skipped, which
   # the gate counts as passed; new targets are picked up with no change here.
   # A failing input is written to testdata/fuzz of its package and uploaded as
   # an artifact: commit it with the fix (append-only, see above). Logic and
