@@ -28,11 +28,11 @@ unmarked: Data
 unknown: dropped
 keycase: insensitive
 == pkg/provider/types.FileData
-json: {"type":"data","data":"sample datastring"}
-goequal: one-way (marshal-only (sig M): DataString (json:"-") and Data both feed the data member, which reads back as Data bytes)
-unmarked: Type,Data,Stream
-unknown: error
-keycase: rejected
+json: {"type":"data","data":"YWJj"}
+goequal: yes
+unmarked: Type,Data,Reference,Stream
+unknown: dropped
+keycase: insensitive
 == pkg/provider/types.GeneratedFileContent
 json: {"type":"file","mediaType":"sample mediatype","data":{"type":"url","url":"sample url"},"providerMetadata":{"sample":"value"},"providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
 goequal: normalised fields Data,FileData

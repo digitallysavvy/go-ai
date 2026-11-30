@@ -6,7 +6,7 @@ unknown: dropped
 keycase: insensitive
 == pkg/harness/bridge.ToolApprovalResponseCommand
 json: {"approvalId":"sample approvalid","approved":true,"reason":"sample reason"}
-goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+goequal: one-way (outbound command (host to bridge process): the decoder is DecodeInbound, which sets ReasonSet for an empty reason; plain json.Unmarshal drops that flag)
 unmarked: Approved,ReasonSet
 unknown: dropped
 keycase: insensitive
