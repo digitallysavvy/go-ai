@@ -24,7 +24,14 @@ func StringifyOrdered(v interface{}, orders map[string][]string) string {
 // channel, a function) is an error naming the key path, never a hole or a
 // null in the body. StringifyOrdered keeps its text for a value that is only
 // displayed.
-func StringifyOrderedErr(v interface{}, orders map[string][]string) (string, error) {
+func StringifyOrderedErr(v interface{}, orders map[string][]string) (out string, err error) {
+	// A marshaler that panics is a value that cannot be encoded: an error, not
+	// a crash, and no request.
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = "", fmt.Errorf("request body cannot be encoded as JSON: a marshaler panicked (%T)", r)
+		}
+	}()
 	var bad error
 	tree := orderTreeChecked(v, "", orders, cycleguard.New(), &bad)
 	if bad != nil {
