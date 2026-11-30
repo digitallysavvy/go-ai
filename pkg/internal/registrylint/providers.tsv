@@ -1,6 +1,8 @@
 # providers (W3b): every directory directly below pkg/providers. sig: sorted Do* model methods. note: group=<sibling family>.
 # W5 conformance matrix and sibling parity take their provider list from here.
 # Columns: key<TAB>sig<TAB>covered_by[<TAB>note]. covered_by: pkg/dir:TestName[,...] | TestName | uncovered:<plan item> | skip:<reason>.
+# count=no:<reason> in the note marks a directory that is not a provider in the published count (TestRegistryProviderCount);
+# every other row is one of the providers on the website list and in the docs' stated number.
 # Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
 pkg/providers/alibaba	DoEmbed,DoEmbedMany,DoGenerate,DoStart,DoStatus,DoStream	TestTSWire
 pkg/providers/anthropic	DoCancelBatch,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream	TestTSWire	group=anthropic-family
@@ -22,7 +24,7 @@ pkg/providers/fal	DoGenerate,DoStart,DoStatus,DoTranscribe	uncovered:W5
 pkg/providers/fireworks	DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestTSWire
 pkg/providers/fishaudio	DoGenerate,DoTranscribe	TestTSWire
 pkg/providers/gateway	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoExtract,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoRerank,DoStart,DoStartBatch,DoStatus,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire
-pkg/providers/gemini	DoGenerate,DoStream	uncovered:W5
+pkg/providers/gemini	DoGenerate,DoStream	uncovered:W5	count=no:shared Google / Vertex implementation, no provider constructor
 pkg/providers/gladia	DoTranscribe	TestTSWire
 pkg/providers/gmicloud	DoGenerate,DoStream	TestTSWire
 pkg/providers/google	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEmbedParts,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStart,DoStartBatch,DoStatus,DoStream,DoTranscribe	TestTSWire	group=gemini
@@ -56,5 +58,5 @@ pkg/providers/typesafeai	DoDecide,DoEvaluate	TestTSWire
 pkg/providers/vercel	-	uncovered:W5
 pkg/providers/voyage	DoEmbed,DoEmbedMany,DoRerank	TestTSWire
 pkg/providers/xai	DoCancelBatch,DoCreateClientSecret,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStart,DoStartBatch,DoStatus,DoStream,DoTranscribe	TestTSWire
-pkg/providers/youcom	-	uncovered:W5
+pkg/providers/youcom	-	uncovered:W5	count=no:You.com tool factories (an MCP client), construct no models
 pkg/providers/zai	DoGenerate,DoStream	TestTSWire
