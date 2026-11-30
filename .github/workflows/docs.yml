@@ -69,6 +69,11 @@ jobs:
       - name: Validate docs links
         run: go run docs/scripts/validate-links.go -docs=docs/
 
+      - name: Check MDX safety
+        run: |
+          go run docs/scripts/mdx-safety.go -docs=docs/
+          go test docs/scripts/mdx-safety.go docs/scripts/mdx_safety_test.go
+
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
