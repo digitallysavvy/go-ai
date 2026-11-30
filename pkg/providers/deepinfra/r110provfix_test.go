@@ -10,7 +10,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-func TestR110provfixImageUnencodableOptionIsAnErrorAndSendsNothing(t *testing.T) {
+func TestR110provfixImageCyclicOptionIsAnErrorAndSendsNothing(t *testing.T) {
 	var hits int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&hits, 1)
