@@ -537,8 +537,9 @@ func runWriteProtectionScript(ctx context.Context, sandbox providerutils.Sandbox
 		flags := fields[:flagCount]
 		if typ == "I" {
 			// 0 0 0 (no identity) or 1 <device digits> <inode digits, no leading 0>.
-			if !(flags[0] == "0" && flags[1] == "0" && flags[2] == "0") &&
-				!(flags[0] == "1" && writeProtectionDigits.MatchString(flags[1]) && writeProtectionInode.MatchString(flags[2])) {
+			absent := flags[0] == "0" && flags[1] == "0" && flags[2] == "0"
+			present := flags[0] == "1" && writeProtectionDigits.MatchString(flags[1]) && writeProtectionInode.MatchString(flags[2])
+			if !absent && !present {
 				return nil
 			}
 		} else {
