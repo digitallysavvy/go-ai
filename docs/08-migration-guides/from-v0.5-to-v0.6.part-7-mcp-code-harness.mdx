@@ -23,6 +23,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `OAuthAuthorizationServerInformationStore`.
 - **Kind:** silent behavior change
 
+### MCP ListEventsResult writes an empty events list {#mcp-list-events-empty-array}
+
+- **What changed:** `json.Marshal` of a zero `mcp.ListEventsResult` (nil `Events`) wrote `{"events":null}`; it now writes `{"events":[]}`, as the TS schema expects (review round 111).
+- **Am I affected?** Code that serves or stores `ListEventsResult` values and compares the JSON.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
 ### MCP clients have no default request timeout {#mcp-no-default-timeout}
 
 - **What changed:** `MCPClientConfig.RequestTimeoutMS` and the transports'
@@ -1021,7 +1028,12 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   Build (`.grok`) and GitHub Copilot (`.github/mcp.json` and others), libfx
   (`.agents/skills`, `.fx`), and the bridge-backed adapters (OpenCode,
   DeepAgents, Codex, Claude Code) through the resynced bridges. TS
-  6f9d73fd19, 71bef690f9, 7acc5a3f92 (security).
+  6f9d73fd19, 71bef690f9, 7acc5a3f92 (security). The check compares paths by
+  filesystem identity (device and inode) where the path exists, so a case or
+  Unicode variant of a protected path (`.CLAUDE/settings.json`) also needs
+  approval; a name that does not exist yet matches unless it is a different
+  ASCII name, and a failed identity check needs approval (TS 0f4f233358,
+  review round 111). See the adapter notes in the harness reference.
 - **Am I affected?** Harness sessions under `allow-edits` that write those
   directories without prompting.
 - **What to do:** Expect approval prompts for those writes, or use
@@ -1443,3 +1455,7 @@ after upgrading:
   [LangChain content blocks in plain JSON](./known-differences.mdx).
 - **LangGraph values with malformed fields**: A numeric LangGraph tool call id, name or args is sent as text; TS forwards chunks the client schema rejects (round 97). See
   [LangGraph values with malformed fields](./known-differences.mdx).
+- **Unencodable tool-call arguments and tool results**: Go returns an error where TS writes a cycle as `[Circular]` (OpenAI family) or omits a function member (round 111). See
+  [Unencodable tool-call arguments and tool results](./known-differences.mdx).
+- **Object prototype names as option values**: AssemblyAI speech `language` / `outputFormat` set to `"constructor"` or `"__proto__"` get the ordinary unsupported warning in Go; TS finds a prototype member (round 111). See
+  [Object prototype names as option values](./known-differences.mdx).

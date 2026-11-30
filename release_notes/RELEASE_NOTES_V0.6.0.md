@@ -411,6 +411,9 @@ and to the pages that hold the entries. Entries marked
 - **Self-referencing pointer types end instead of hanging** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#self-pointer-types)
 - **`schema.ApplyDefaults` keeps JSON leaves and returns unchanged values as given** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#schema-apply-defaults-json-form)
 - **`schema.Validate` reports a schema that nests itself without end** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#schema-validate-deep-self-nesting)
+- **Values nested more than 10,000 levels are an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#depth-limit-10000)
+- **WebSocket streams close without waiting for a blocked write; Err() is nil after your own Close** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#websocket-close-blocked-write)
+- **A panicking MarshalJSON is an error, not a crash** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#marshaler-panic-error)
 
 #### Prompts and validation
 
@@ -438,6 +441,7 @@ and to the pages that hold the entries. Entries marked
 - **A data URL in the data file variant reports the TS text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#data-variant-data-url-text)
 - **Legacy image-data and file-data tool results keep their media type** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#legacy-tool-result-media-type)
 - **A nil provider option override replaces the base value** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#provider-options-null-override)
+- **Workflow schema serialization: panicking marshalers are an error, json:"-" fields are not a cycle** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-marshal-schema-errors)
 
 #### Tools
 
@@ -558,6 +562,7 @@ and to the pages that hold the entries. Entries marked
 - **A deprecated per-call tool callback is ignored when a stable one is set** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#agent-deprecated-per-call-tool-callbacks)
 - **Tool approval requests keep their tool call across a JSON round trip** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-approval-request-json-round-trip)
 - **`ValidateSerializableToolInput` validates the JSON form of the input** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-serializable-input-json-form)
+- **Messages, harness history and approval responses decode from JSON** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#message-json-decode)
 
 #### UI message streams
 
@@ -1102,6 +1107,8 @@ and to the pages that hold the entries. Entries marked
 - **Replicate image: unversioned model IDs use the models predictions endpoint** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#replicate-image-models-endpoint)
 - **Stability honours Size** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#stability-size-honoured)
 - **Transcription multipart parts: model first, xAI sends model** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#transcription-multipart-order)
+- **Unencodable tool-call arguments and tool results are an error naming the tool call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#unencodable-tool-part-error)
+- **OpenAI-compatible providers send PDF file parts as data URLs; other documents fail** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#openai-compatible-file-parts)
 
 #### MCP
 
@@ -1129,6 +1136,7 @@ and to the pages that hold the entries. Entries marked
 - **MCP, Vercel Sandbox and tool-area provider round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r99-details)
 - **MCP HTTP transport rejects a failed POST with a JSON-RPC error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-failed-post-error)
 - **MCP `isError: null` results are rejected; prompts keep loose keys; per-request headers cannot override the protocol version; MCP results keep `resultType`, `_meta` and loose keys in `ResultType` / `Meta` / `Extra`; loose members of another type no longer fail the call; MCP Events results, definitions and control messages keep `resultType`, `_meta` and loose members; empty members a server sent are written back; `completion.total` must be a safe integer** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-r100-details)
+- **MCP ListEventsResult writes an empty events list** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-list-events-empty-array)
 
 #### Code mode
 
