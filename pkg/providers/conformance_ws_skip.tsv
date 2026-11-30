@@ -1,6 +1,5 @@
 # W5 WebSocket kinds skips: glob<TAB>reason. Glob over provider/kind/method/axis/variant; a trailing * matches everything below.
 # A stale line (matches no cell) fails TestConformanceWS. A known defect: reason starts `known defect:` and cites state/parity/oct_27_2026/reports/cr-th-WS.md.
-googlevertex/*	no test seam: the Vertex live URL is wss://{location}-aiplatform.googleapis.com, built from an unexported origin (Provider.liveWebSocketOrigin); a cell would dial the real host. Covered in package by gemini_transcription_stream_test.go; the entry stays so the registry sees it
 cartesia/transcription/doStream/C-options/unencodableChan|unencodableFunc	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect
 elevenlabs/speech/doStreamSpeech/C-options/unencodableChan|unencodableFunc	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect
 elevenlabs/transcription/doStream/C-options/unencodableChan|unencodableFunc	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect
@@ -9,3 +8,4 @@ google/transcription/doStream/C-options/unencodableChan|unencodableFunc	coordina
 openai/speechTranslation/doStream/C-options/unencodableChan|unencodableFunc	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect
 openai/transcription/doStream/C-options/unencodableChan|unencodableFunc	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect
 google/realtime/connect/C-options/unencodableSessionOptions	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect (the cyclic case is an error before the dial: WS-6 fixed in ConnectRealtime)
+googlevertex/transcription/doStream/C-options/unencodableChan|unencodableFunc	coordinator ruling (documented): function / channel members under an option key are omitted, as TS JSON.stringify omits functions; not a defect

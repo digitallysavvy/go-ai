@@ -39,12 +39,14 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/streamcontract"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providers/assemblyai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/azure"
 	"github.com/digitallysavvy/go-ai/pkg/providers/cartesia"
 	"github.com/digitallysavvy/go-ai/pkg/providers/deepgram"
 	"github.com/digitallysavvy/go-ai/pkg/providers/elevenlabs"
+	"github.com/digitallysavvy/go-ai/pkg/providers/googlevertex"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
 )
 
@@ -253,6 +255,11 @@ func confWSInvoke(ctx context.Context, e confWSEntry, m interface{}, in confWSIn
 // confWSModel builds provider and model of one entry against base.
 func confWSModel(e confWSEntry, base string, hdr map[string]string) (interface{}, error) {
 	p, err := confBuild(e.Dir, base, hdr)
+	if e.Dir == "googlevertex" {
+		// Vertex Live transcription refuses Express Mode API keys (the key
+		// confBuild sets); it authenticates with an OAuth access token.
+		p, err = googlevertex.New(googlevertex.Config{Project: "conf-project", Location: "us-central1", AccessToken: confSecret(), BaseURL: base, Headers: hdr})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -464,7 +471,7 @@ var confWSEntries = []confWSEntry{
 	{Dir: "gateway", Name: "gateway", Kind: "speech", Method: "doStreamSpeech", ModelID: "elevenlabs/eleven_flash_v2_5", Family: "silent", ProviderKey: "gateway", Impl: "SpeechModel"},
 	{Dir: "google", Name: "google", Kind: "transcription", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "google", ProviderKey: "google", Impl: "TranscriptionModel"},
 	{Dir: "google", Name: "google", Kind: "speechTranslation", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "google", ProviderKey: "google", Impl: "SpeechTranslationModel"},
-	{Dir: "googlevertex", Name: "googlevertex", Kind: "transcription", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "silent", ProviderKey: "vertex", Impl: "GeminiTranscriptionModel"},
+	{Dir: "googlevertex", Name: "googlevertex", Kind: "transcription", Method: "doStream", ModelID: "gemini-live-2.5-flash-preview", Family: "google", ProviderKey: "vertex", Impl: "GeminiTranscriptionModel"},
 	{Dir: "mistral", Name: "mistral", Kind: "transcription", Method: "doStream", ModelID: "voxtral-mini-transcribe-realtime-2602", Family: "realtime-session", ProviderKey: "mistral", Impl: "TranscriptionModel"},
 	{Dir: "openai", Name: "openai", Kind: "transcription", Method: "doStream", ModelID: "gpt-4o-transcribe", Family: "silent", ProviderKey: "openai", Impl: "TranscriptionModel"},
 	{Dir: "openai", Name: "openai", Kind: "speechTranslation", Method: "doStream", ModelID: "gpt-realtime-translate", Rate: 24000, Family: "silent", ProviderKey: "openai", Impl: "SpeechTranslationModel"},
@@ -1223,6 +1230,15 @@ func TestConformanceWS(t *testing.T) {
 	skips := confWSLoadSkips(t)
 	runSkipped := os.Getenv("CONFWS_RUN_SKIPPED") != ""
 	variants := confWSAllVariants()
+	// The Vertex Live origin is built from the location, not Config.BaseURL;
+	// point it at the cell's own server (pkg/internal/testseam, nil in
+	// production).
+	defer testseam.SetVertexLiveOrigin(func(base string) string {
+		if rest, ok := strings.CutPrefix(base, "http://"); ok {
+			return "ws://" + strings.SplitN(rest, "/", 2)[0]
+		}
+		return ""
+	})()
 	// mark skip lines that match a cell
 	for _, e := range confWSEntries {
 		for _, v := range variants {

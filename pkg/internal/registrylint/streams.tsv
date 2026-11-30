@@ -45,7 +45,7 @@ pkg/providers/google.googleLiveSpeechTranslationStream	-	pkg/providers/google:Te
 pkg/providers/google.googleLiveTranscriptionStream	-	pkg/providers/google:TestStreamCloseContract,pkg/providers:TestConformanceWS
 pkg/providers/google.interactionsStream	-	pkg/providers/google:TestR104integInteractionsCloseStopsReconnect
 pkg/providers/google.sliceTextStream	-	pkg/providers/google:TestStreamCloseContract
-pkg/providers/googlevertex.geminiLiveTranscriptionStream	-	pkg/providers/googlevertex:TestStreamCloseContract
+pkg/providers/googlevertex.geminiLiveTranscriptionStream	-	pkg/providers/googlevertex:TestStreamCloseContract,pkg/providers:TestConformanceWS
 pkg/providers/googlevertex/xai.vertexXaiStream	-	pkg/providers/googlevertex/xai:TestStreamCloseContract
 pkg/providers/groq.groqStream	-	pkg/providers/groq:TestStreamCloseContract
 pkg/providers/huggingface.hfStream	-	pkg/providers/huggingface:TestR104integCloseWhileNextRuns,pkg/providers/huggingface:TestR105streamCloseUnblocksBlockedNext

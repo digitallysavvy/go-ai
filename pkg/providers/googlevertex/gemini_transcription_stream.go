@@ -16,6 +16,7 @@ import (
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -50,7 +51,9 @@ const audioEndToleranceMs = 250
 // not move the Live WebSocket, so the OAuth bearer token is never sent to a
 // baseURL proxy host over the socket.
 //
-// p.liveWebSocketOrigin (unexported, tests only) replaces the
+// p.liveWebSocketOrigin (unexported, tests only) or the internal
+// testseam.VertexLiveOrigin hook (the pkg/providers conformance matrix, which
+// cannot reach the unexported field) replaces the
 // "wss://{vertexHost}" origin; TS instead injects a mock WebSocket
 // constructor via config.webSocket, a DI point Go's wsutil.Dial has no
 // equivalent for.
@@ -60,6 +63,9 @@ const audioEndToleranceMs = 250
 // for a location that does not make a valid host.
 func geminiLiveWebSocketURL(p *Provider, location string) (string, error) {
 	origin := p.liveWebSocketOrigin
+	if origin == "" {
+		origin = testseam.VertexLiveOrigin(p.config.BaseURL)
+	}
 	if origin == "" {
 		origin = "wss://" + vertexHost(location)
 	}
