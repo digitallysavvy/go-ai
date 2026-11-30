@@ -145,44 +145,54 @@ func ordinaryOutcomes(e adversarial.Entry, rep *adversarial.Report) map[string]a
 
 func checkGolden(t *testing.T, e adversarial.Entry, rep *adversarial.Report, ref string, update bool) {
 	t.Helper()
+	for _, p := range goldenProblems(e, rep, ref, update) {
+		t.Error(p)
+	}
+}
+
+// goldenProblems compares (or, with update, writes) the golden of one entry and
+// returns one message per problem.
+func goldenProblems(e adversarial.Entry, rep *adversarial.Report, ref string, update bool) []string {
+	var out []string
+	addf := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
 	got := ordinaryOutcomes(e, rep)
 	path := goldenPath(e.Name)
 	hasRef := ref == ReferenceCommit
 	if !hasRef && !strings.HasPrefix(ref, "none: ") {
-		t.Errorf("%s: references value %q must be %q or \"none: <why>\"", e.Name, ref, ReferenceCommit)
-		return
+		addf("%s: references value %q must be %q or \"none: <why>\"", e.Name, ref, ReferenceCommit)
+		return out
 	}
 	if update {
 		if !hasRef {
-			return
+			return nil
 		}
 		b, err := json.MarshalIndent(golden{Reference: ReferenceCommit, Entry: e.Name, Kinds: got}, "", " ")
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(path), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(path, append(b, '\n'), 0o644)
+		}
 		if err != nil {
-			t.Fatal(err)
+			addf("%s: writing %s: %v", e.Name, path, err)
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
+		return out
 	}
 	raw, err := os.ReadFile(path)
 	if !hasRef {
 		if err == nil {
-			t.Errorf("%s: %s exists but references says %q; delete the file or fix the line", e.Name, path, ref)
+			addf("%s: %s exists but references says %q; delete the file or fix the line", e.Name, path, ref)
 		}
-		return
+		return out
 	}
 	if err != nil {
-		t.Errorf("%s: reference golden %s missing (%v); regenerate on a %s export with KINDS_GOLDEN_UPDATE=1 or mark the entry \"none: <why>\"", e.Name, path, err, ReferenceCommit)
-		return
+		addf("%s: reference golden %s missing (%v); regenerate on a %s export with KINDS_GOLDEN_UPDATE=1 or mark the entry \"none: <why>\"", e.Name, path, err, ReferenceCommit)
+		return out
 	}
 	var g golden
 	if err := json.Unmarshal(raw, &g); err != nil {
-		t.Errorf("%s: %s: %v", e.Name, path, err)
-		return
+		addf("%s: %s: %v", e.Name, path, err)
+		return out
 	}
 	var kinds []string
 	for k := range g.Kinds {
@@ -190,20 +200,27 @@ func checkGolden(t *testing.T, e adversarial.Entry, rep *adversarial.Report, ref
 	}
 	sort.Strings(kinds)
 	for _, k := range kinds {
-		want, have := g.Kinds[k], got[k]
-		if _, ran := got[k]; !ran {
-			t.Errorf("%s: golden kind %q did not run (kind removed or crashed)", e.Name, k)
+		want := g.Kinds[k]
+		have, ran := got[k]
+		if !ran {
+			addf("%s: golden kind %q did not run (kind removed or crashed)", e.Name, k)
 			continue
 		}
 		if want != have {
-			t.Errorf("%s: kind %q differs from the %s reference\n  reference: %+v\n  now:       %+v\n  (an intended behavior change needs a Spec-Change trailer and a regenerated golden)", e.Name, k, g.Reference, want, have)
+			addf("%s: kind %q differs from the %s reference\n  reference: %+v\n  now:       %+v\n  (an intended behavior change needs a Spec-Change trailer and a regenerated golden)", e.Name, k, g.Reference, want, have)
 		}
 	}
+	var extra []string
 	for k := range got {
 		if _, ok := g.Kinds[k]; !ok {
-			t.Errorf("%s: ordinary kind %q has no golden outcome; regenerate the golden on the %s export", e.Name, k, ReferenceCommit)
+			extra = append(extra, k)
 		}
 	}
+	sort.Strings(extra)
+	for _, k := range extra {
+		addf("%s: ordinary kind %q has no golden outcome; regenerate the golden on the %s export", e.Name, k, ReferenceCommit)
+	}
+	return out
 }
 
 // ErrorOnCycle returns an Entry.Check that requires a non-nil error (carrying

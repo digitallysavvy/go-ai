@@ -26,3 +26,13 @@ var references = map[string]string{
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
 func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
+
+// L03: a tool input copy shares no map, slice or pointer with the original
+// (cloneToolInput copies maps, slices, arrays, pointers and exported fields at any depth).
+func TestCloneNoAliasing(t *testing.T) {
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
+		Row:      "pkg/policy.cloneToolInput",
+		Fixtures: kindsmatrix.MapAnyFixtures,
+		Copy:     func(src any) any { return cloneToolInput(src.(map[string]any)) },
+	}})
+}

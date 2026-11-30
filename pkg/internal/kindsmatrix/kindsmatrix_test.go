@@ -122,3 +122,33 @@ func TestErrorOnCycle(t *testing.T) {
 		t.Error("a group the entry does not read must be exempt")
 	}
 }
+
+func TestGoldenDetectsAChangedOutcome(t *testing.T) {
+	t.Chdir(t.TempDir())
+	e := adversarial.Entry{Name: "x.F", Kinds: []string{"ordinary-object"}}
+	rep := func(out string) *adversarial.Report {
+		return &adversarial.Report{Outcomes: map[string]adversarial.Outcome{"ordinary-object": {Out: out}}}
+	}
+	if p := goldenProblems(e, rep("1"), ReferenceCommit, true); len(p) != 0 {
+		t.Fatalf("writing the golden: %v", p)
+	}
+	if p := goldenProblems(e, rep("1"), ReferenceCommit, false); len(p) != 0 {
+		t.Fatalf("an unchanged outcome reported %v", p)
+	}
+	if p := goldenProblems(e, rep("2"), ReferenceCommit, false); len(p) != 1 || !strings.Contains(p[0], "differs") {
+		t.Fatalf("a changed outcome was not reported: %v", p)
+	}
+	if p := goldenProblems(e, &adversarial.Report{Outcomes: map[string]adversarial.Outcome{}}, ReferenceCommit, false); len(p) != 1 {
+		t.Fatalf("a kind that did not run was not reported: %v", p)
+	}
+	if p := goldenProblems(e, rep("1"), "none: new", false); len(p) != 1 || !strings.Contains(p[0], "exists but") {
+		t.Fatalf("a stale golden was not reported: %v", p)
+	}
+	other := adversarial.Entry{Name: "x.G", Kinds: []string{"ordinary-object"}}
+	if p := goldenProblems(other, rep("1"), ReferenceCommit, false); len(p) != 1 || !strings.Contains(p[0], "missing") {
+		t.Fatalf("a missing golden was not reported: %v", p)
+	}
+	if p := goldenProblems(other, rep("1"), "4f4eb4625x", false); len(p) != 1 {
+		t.Fatalf("a bad references value was not reported: %v", p)
+	}
+}
