@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -33,7 +34,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/reflectfill"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -155,18 +158,44 @@ func newOptRecorder(t *testing.T, reply func(r *http.Request, body []byte) (int,
 func (r *optRecorder) URL() string { return r.srv.URL }
 
 // run clears the recording, runs f and returns requests plus the error.
+//
+// A call that never reached the server because the machine ran out of
+// ephemeral ports (EADDRNOTAVAIL, "can't assign requested address") is run
+// again after a pause: the harness makes thousands of loopback connections, and
+// with other test binaries on the machine holding the port range in TIME_WAIT
+// (macOS keeps a closed port for 30 s), a case failed with that dial error and
+// passed on rerun. The error says nothing about the provider; every other
+// outcome is returned on the first try. The WebSocket providers report a failed
+// dial as one fixed text with the cause dropped (TS error text), so for them any
+// "WebSocket error" with no request seen is rerun, a few times only.
 func (r *optRecorder) run(f func() error) string {
-	r.mu.Lock()
-	r.reqs = nil
-	r.mu.Unlock()
-	err := f()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := strings.Join(r.reqs, "\n")
-	if err != nil {
-		out += "\nERR " + strings.ReplaceAll(err.Error(), r.srv.URL, "BASE")
+	for attempt := 1; ; attempt++ {
+		r.mu.Lock()
+		r.reqs = nil
+		r.mu.Unlock()
+		err := f()
+		r.mu.Lock()
+		out := strings.Join(r.reqs, "\n")
+		sent := len(r.reqs)
+		r.mu.Unlock()
+		if err != nil && sent == 0 && attempt < optPortRetries && optDialMayHaveFailed(err) {
+			time.Sleep(min(time.Duration(attempt)*250*time.Millisecond, 2*time.Second))
+			continue
+		}
+		if err != nil {
+			out += "\nERR " + strings.ReplaceAll(err.Error(), r.srv.URL, "BASE")
+		}
+		return out
 	}
-	return out
+}
+
+// optPortRetries bounds the reruns of a call that could not get a local port.
+const optPortRetries = 30
+
+func optDialMayHaveFailed(err error) bool {
+	msg := err.Error()
+	return errors.Is(err, syscall.EADDRNOTAVAIL) || strings.Contains(msg, "can't assign requested address") ||
+		strings.Contains(msg, "cannot assign requested address") || strings.Contains(msg, "WebSocket error")
 }
 
 // optCanonBody normalizes a body: JSON is re-marshaled (sorted keys),
