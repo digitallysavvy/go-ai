@@ -1176,7 +1176,10 @@ func PortedMain(m *testing.M, marks ...map[string]string) int {
 	if code != 0 {
 		return code
 	}
-	for _, name := range []string{"test.run", "test.skip"} {
+	// A partial run checks nothing: a -run / -skip filter, a -list of names
+	// (the CI fuzz plan lists the Fuzz targets with go test -list, which runs
+	// no test) or a -fuzz run.
+	for _, name := range []string{"test.run", "test.skip", "test.list", "test.fuzz"} {
 		if f := flag.Lookup(name); f != nil && f.Value.String() != "" {
 			return code
 		}
