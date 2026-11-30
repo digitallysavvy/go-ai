@@ -698,6 +698,14 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 		hint = def.parametersHint
 	}
 	if params == nil {
+		// No schema accepts any JSON value, but a value that cannot be sent
+		// is still an issue (round-110 ruling 2), as under every schema.
+		if _, _, err := ajvInputView(input); err != nil {
+			var ee *ajvEncodeError
+			if errors.As(err, &ee) {
+				return nil, ee.issue("data"), nil
+			}
+		}
 		return input, "", nil
 	}
 	// Formats are annotations here, not assertions, and unknown keywords and
@@ -765,8 +773,12 @@ func jsonEqual(a, b interface{}) bool {
 
 // escapeInstancePathKey escapes a property name for a JSON pointer, as Ajv's
 // instancePath does.
+// instancePathKeyEscaper is built once: a Replacer per call was half the
+// walker's CPU on object-heavy input (cr-r111-wfv CR-2).
+var instancePathKeyEscaper = strings.NewReplacer("~", "~0", "/", "~1")
+
 func escapeInstancePathKey(k string) string {
-	return strings.NewReplacer("~", "~0", "/", "~1").Replace(k)
+	return instancePathKeyEscaper.Replace(k)
 }
 
 func jsonNumber(v interface{}) (float64, bool) {

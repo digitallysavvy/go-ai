@@ -31,9 +31,11 @@ func r111wfvReference(sch map[string]interface{}, input interface{}) (res r110wf
 		return r110wfvResult{class: "invalid", text: r110wfvPrefix + "data must not contain a reference cycle"}, false
 	}
 	if sch == nil {
-		// No schema: ValidateSerializableToolInput returns the input without
-		// looking at it past the cycle check (serializable_schema.go, not
-		// this slice: cr-r111-wfv-to-integrator CR-1).
+		// No schema: any value that encodes is valid; one that does not is
+		// the "must be JSON-encodable" issue (cr-r111-wfv CR-1).
+		if _, ok := r111wfvMarshal(input); !ok {
+			return r110wfvResult{class: "invalid"}, true
+		}
 		return r110wfvResult{class: "valid"}, false
 	}
 	norm, err := marshalSchema(sch, false)
@@ -121,8 +123,12 @@ func r111wfvEncodeDefaulted(norm map[string]interface{}, input interface{}) ([]b
 // r111wfvUnencodable reports whether the reference finds the defaulted input
 // unencodable (the check alone, without the reference's validation run).
 func r111wfvUnencodable(sch map[string]interface{}, input interface{}) bool {
-	if sch == nil || cycleguard.Check(input) != nil {
+	if cycleguard.Check(input) != nil {
 		return false
+	}
+	if sch == nil {
+		_, ok := r111wfvMarshal(input)
+		return !ok
 	}
 	norm, err := marshalSchema(sch, false)
 	if err != nil {
