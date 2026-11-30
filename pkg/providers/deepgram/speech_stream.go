@@ -293,6 +293,7 @@ type deepgramSpeechStream struct {
 	head        int
 	queuedBytes int
 	audioBytes  int
+	peakQueued  int           // largest queuedBytes seen: a diagnostic the memory-bound tests read
 	changed     chan struct{} // closed and replaced on every state change
 	finished    bool          // terminal: finish queued, or failed, or closed
 	closed      bool
@@ -424,6 +425,7 @@ func (s *deepgramSpeechStream) push(part provider.SpeechStreamPart, weight int, 
 	}
 	s.queue = append(s.queue, deepgramSpeechStreamItem{part: part, weight: weight, audio: audio})
 	s.queuedBytes += weight
+	s.peakQueued = max(s.peakQueued, s.queuedBytes)
 	if audio {
 		s.audioBytes += weight
 	}
