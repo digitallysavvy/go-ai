@@ -32,7 +32,7 @@ func NewToolLoopAgent(config AgentConfig) *ToolLoopAgent
 | Temperature | *float64 | Sampling temperature |
 | MaxTokens | *int | Maximum tokens per generation |
 | ToolChoice | types.ToolChoice | Controls how the model may call tools |
-| ProviderOptions | map[string]interface{} | Provider-specific options |
+| ProviderOptions | `map[string]interface{}` | Provider-specific options |
 | Skills | *SkillRegistry | Reusable agent behaviors, registered with `AddSkill` |
 | Subagents | *SubagentRegistry | Specialized agents that can be delegated to |
 | PrepareCall | func(ctx, PrepareCallConfig) PrepareCallConfig | Called before each generation step to adjust settings dynamically |
@@ -73,7 +73,7 @@ func (a *ToolLoopAgent) Version() string
 | Field | Type | Description |
 |-------|------|-------------|
 | Text | string | Agent's final text output |
-| Output | interface{} | Final output: the final text parsed with the output strategy, or the final text (a string) when none is configured; nil after a tool-calls finish or an empty non-stop finish |
+| Output | `interface{}` | Final output: the final text parsed with the output strategy, or the final text (a string) when none is configured; nil after a tool-calls finish or an empty non-stop finish |
 | Steps | []types.StepResult | All steps in the loop |
 | ToolResults | []types.ToolResult | All tool results from execution |
 | FinishReason | types.FinishReason | Final finish reason |

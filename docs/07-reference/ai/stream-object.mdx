@@ -34,9 +34,9 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 | FrequencyPenalty | *float64 | No | Frequency penalty (-2.0 to 2.0) |
 | PresencePenalty | *float64 | No | Presence penalty (-2.0 to 2.0) |
 | Seed | *int | No | Random seed for reproducibility |
-| OnChunk | func(interface{}) | No | Called for each partial object |
+| OnChunk | `func(interface{})` | No | Called for each partial object |
 | OnFinish | func | No | Called when generation completes |
-| ExperimentalContext | interface{} | No | User-defined context |
+| ExperimentalContext | `interface{}` | No | User-defined context |
 
 ## Return Value
 
@@ -44,7 +44,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 
 | Field | Type | Description |
 |-------|------|-------------|
-| Object | interface{} | Final generated object |
+| Object | `interface{}` | Final generated object |
 | Text | string | Raw JSON text |
 | FinishReason | types.FinishReason | Why generation finished |
 | Usage | types.Usage | Token usage information |

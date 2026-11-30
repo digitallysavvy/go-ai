@@ -37,7 +37,7 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 | PresencePenalty | *float64 | No | Presence penalty (-2.0 to 2.0) |
 | Seed | *int | No | Random seed for reproducibility |
 | OnFinish | func | No | Called when generation completes |
-| ExperimentalContext | interface{} | No | User-defined context |
+| ExperimentalContext | `interface{}` | No | User-defined context |
 
 ## Return Value
 
@@ -45,8 +45,8 @@ func GenerateObject(ctx context.Context, opts GenerateObjectOptions) (*GenerateO
 
 | Field | Type | Description |
 |-------|------|-------------|
-| Object | interface{} | Generated object (for object/no-schema modes) |
-| Array | []interface{} | Generated array (for array mode) |
+| Object | `interface{}` | Generated object (for object/no-schema modes) |
+| Array | `[]interface{}` | Generated array (for array mode) |
 | EnumValue | string | Selected enum value (for enum mode) |
 | Text | string | Raw JSON text |
 | FinishReason | types.FinishReason | Why generation finished |
