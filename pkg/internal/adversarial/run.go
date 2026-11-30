@@ -159,6 +159,9 @@ func Run(e Entry, opts RunOptions) (*Report, error) {
 		}
 		todo = append(todo, k.Name)
 	}
+	if len(todo) == 0 {
+		return rep, fmt.Errorf("adversarial: entry %q runs no kind (every kind is skipped or the kind set is empty): a matrix of nothing proves nothing", e.Name)
+	}
 	for len(todo) > 0 {
 		done, crash, err := runChild(e.Name, todo, opts)
 		if err != nil {

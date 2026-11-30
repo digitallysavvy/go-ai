@@ -86,6 +86,16 @@ func confLoadSkips(tb testing.TB) []*confSkipLine {
 	return out
 }
 
+// confRanNothing is the "did the matrix do any work" check: every provider
+// constructor yields at least one cell, so fewer cells than constructors means
+// an empty registry, a table that parsed to nothing or a child that ran nothing.
+func confRanNothing(cells, ctors int) string {
+	if cells < ctors || cells == 0 {
+		return fmt.Sprintf("conformance ran %d cells for %d provider constructors: the matrix ran (almost) nothing", cells, ctors)
+	}
+	return ""
+}
+
 func confSkipReason(skips []*confSkipLine, id string) string {
 	for _, s := range skips {
 		if s.re.MatchString(id) {
@@ -317,8 +327,8 @@ func TestConformance(t *testing.T) {
 		}
 		// A matrix that ran no cell (an empty providers.tsv, a registry that
 		// failed to parse) must not pass: every constructor yields cells.
-		if total < len(confProviderCtors) {
-			t.Errorf("conformance ran %d cells for %d provider constructors: the matrix ran (almost) nothing", total, len(confProviderCtors))
+		if msg := confRanNothing(total, len(confProviderCtors)); msg != "" {
+			t.Error(msg)
 		}
 		t.Logf("conformance cells: %d", total)
 	})
