@@ -85,6 +85,8 @@ type liveTranscriptionTestServer struct {
 
 	mu       sync.Mutex
 	received []map[string]interface{}
+	// raw holds each frame's text as sent (key order included).
+	raw []string
 
 	toSend    chan interface{}
 	closeConn chan struct{}
@@ -120,6 +122,7 @@ func newLiveTranscriptionTestServer(t *testing.T) *liveTranscriptionTestServer {
 			}
 			s.mu.Lock()
 			s.received = append(s.received, decoded)
+			s.raw = append(s.raw, raw)
 			s.mu.Unlock()
 		}
 	}
@@ -135,6 +138,12 @@ func (s *liveTranscriptionTestServer) close() {
 
 func (s *liveTranscriptionTestServer) closeConnection() {
 	close(s.closeConn)
+}
+
+func (s *liveTranscriptionTestServer) rawFrames() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.raw...)
 }
 
 func (s *liveTranscriptionTestServer) all() []map[string]interface{} {

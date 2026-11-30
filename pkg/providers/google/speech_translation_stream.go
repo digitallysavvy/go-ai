@@ -244,6 +244,21 @@ func (s *googleLiveSpeechTranslationStream) run(cfg googleLiveSpeechTranslationS
 		cfg.audio.Cancel(err)
 	}
 
+	// A setup value that cannot be encoded fails the stream before the
+	// connection is opened: no frame is sent.
+	// TS JSON.stringify({ setup }) in buildGoogleLiveSpeechTranslationSetup
+	// key order.
+	payloadStr, payloadErr := providerutils.StringifyOrderedErr(map[string]interface{}{"setup": cfg.setup}, map[string][]string{
+		"setup":                  {"model", "generationConfig", "inputAudioTranscription", "outputAudioTranscription"},
+		"setup.generationConfig": {"responseModalities", "translationConfig"},
+		"setup.generationConfig.translationConfig": {"targetLanguageCode", "echoTargetLanguage"},
+	})
+	if payloadErr != nil {
+		fail(payloadErr)
+		return
+	}
+	payload := []byte(payloadStr)
+
 	// CloseInfo reads the close frame's code and reason off the raw
 	// connection (TS ws close event).
 	closeInfo := &wsutil.CloseInfo{}
@@ -255,13 +270,6 @@ func (s *googleLiveSpeechTranslationStream) run(cfg googleLiveSpeechTranslationS
 	s.SetConn(conn)
 	defer conn.Close() //nolint:errcheck
 
-	// TS JSON.stringify({ setup }) in buildGoogleLiveSpeechTranslationSetup
-	// key order.
-	payload := []byte(providerutils.StringifyOrdered(map[string]interface{}{"setup": cfg.setup}, map[string][]string{
-		"setup":                  {"model", "generationConfig", "inputAudioTranscription", "outputAudioTranscription"},
-		"setup.generationConfig": {"responseModalities", "translationConfig"},
-		"setup.generationConfig.translationConfig": {"targetLanguageCode", "echoTargetLanguage"},
-	}))
 	// Setup is sent (and stream-start emitted) before waiting on a consumer
 	// to start reading, mirroring TS onOpen where controller.enqueue does not
 	// block on a reader before the socket send that follows it.

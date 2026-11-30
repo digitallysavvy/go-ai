@@ -387,7 +387,10 @@ func (s *openAIRealtimeTranscriptionStream) run(cfg OpenAIRealtimeTranscriptionS
 	// reader before the socket send and sendAudio() call that follow it).
 	streamStart := provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.Warnings}
 	// TS JSON.stringify(sessionUpdate): the object literal's key order.
-	err = s.send(conn, []byte(providerutils.StringifyOrdered(cfg.SessionUpdate, openAIRealtimeTranscriptionSessionOrder)))
+	frame, err := providerutils.StringifyOrderedErr(cfg.SessionUpdate, openAIRealtimeTranscriptionSessionOrder)
+	if err == nil {
+		err = s.send(conn, []byte(frame))
+	}
 	if err != nil {
 		// TS onOpen enqueues stream-start before it serializes and sends
 		// the session update, so a failure errors the stream after that
