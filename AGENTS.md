@@ -136,4 +136,6 @@ under `pkg/` changes in a package with no `_test.go` change in that package.
 `doc.go`, generated files, and comment-only or gofmt-only changes do not count.
 If the test lives in another package, or none is needed, add a
 `Tests-Not-Needed: <reason>` line to a commit message (or the
-`tests-not-needed` PR label, then re-run the job) and give the reason.
+`tests-not-needed` PR label, then re-run the job) and give the reason. One such
+line in any commit of the pull request exempts every package of it, so name the
+package in the reason.
