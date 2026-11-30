@@ -12,13 +12,6 @@ import (
 // and credential-pair walkers of walkers.tsv ("provider.<name>") over every
 // adversarial value kind, in a child process (see kindsmatrix).
 
-func asMap(v any) map[string]any {
-	if m, ok := v.(map[string]any); ok {
-		return m
-	}
-	return map[string]any{"v": v}
-}
-
 func init() {
 	adversarial.Register(adversarial.Entry{
 		Name:    "provider.SerializableConfig",
@@ -76,12 +69,17 @@ func TestSelfReferencingPointerTypes(t *testing.T) {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{}
+var references = map[string]string{
+	"provider.SerializableConfig":       kindsmatrix.ReferenceCommit,
+	"provider.DecisionQuestionsJSON":    kindsmatrix.ReferenceCommit,
+	"provider.decisionJSONValue":        kindsmatrix.ReferenceCommit,
+	"provider.dropCredentialPairValues": kindsmatrix.ReferenceCommit,
+	"provider.pairValueLooksLikeToken":  kindsmatrix.ReferenceCommit,
+}
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
 // pkg/provider has no clone or copy function in clones.tsv.
 func TestCloneNoAliasing(t *testing.T) {
-	t.Log("no clone / copy function of pkg/provider is listed in pkg/internal/registrylint/clones.tsv")
+	kindsmatrix.CheckCopies(t, nil)
 }

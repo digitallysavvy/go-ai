@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "codemode.arrayType",
+ "kinds": {
+  "ordinary-object": {
+   "out": "[\"unknown[]\",\"{}\",[\"unknown\",\"unknown[]\"],\"unknown\"]"
+  },
+  "ordinary-schema": {
+   "out": "[\"Array\\u003c{ item?: unknown; kind?: \\\"a\\\" | \\\"b\\\"; name: string; tags?: string[]; }\\u003e\",\"{ item?: { id?: number; }; kind?: \\\"a\\\" | \\\"b\\\"; name: string; tags?: string[]; }\",[\"{ item?: { id?: number; }; kind?: \\\"a\\\" | \\\"b\\\"; name: string; tags?: string[]; }\",\"Array\\u003c{ item?: unknown; kind?: \\\"a\\\" | \\\"b\\\"; name: string; tags?: string[]; }\\u003e\"],\"{ item?: { id?: number; }; kind?: \\\"a\\\" | \\\"b\\\"; name: string; tags?: string[]; }\"]"
+  }
+ }
+}

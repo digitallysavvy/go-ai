@@ -51,7 +51,8 @@ func init() {
 		Name:    "schema.Validate",
 		OnCycle: adversarial.CycleTerminates,
 		Skip: map[string]string{
-			"cyclic-schema-anyof": "known defect: TH-H1-1, see cr-th-H1.md (a schema whose anyOf holds itself: validation does not end; same on v0.5.2)",
+			"cyclic-schema-anyof":   "known defect: TH-H1-1, see cr-th-H1.md (a schema whose anyOf holds itself: validation does not end; same on v0.5.2)",
+			"km-cyclic-enum-schema": "known defect: TH-H1-6, see cr-th-H1.md (a schema whose enum member holds itself: fatal stack overflow; same on v0.5.2)",
 		},
 		Call: func(v any) (any, error) {
 			out := map[string]any{"value": errText(NewJSONSchema(matrixSchema()).Validate(v))}
@@ -74,7 +75,7 @@ func init() {
 		// struct or marshaler is a leaf for the normalizer and the
 		// json.Marshal in canonicalUniqueItemsKey reports its cycle.
 		OnCycle: adversarial.CycleTerminates,
-		Check:   kindsmatrix.ErrorOnGroups(adversarial.GroupMap, adversarial.GroupSlice),
+		Check:   kindsmatrix.ErrorOnCycleIn("", adversarial.GroupMap, adversarial.GroupSlice),
 		Call: func(v any) (any, error) {
 			return normalizeForCanonicalKey(v, cycleguard.New())
 		},
@@ -112,28 +113,27 @@ func TestSelfReferencingPointerTypes(t *testing.T) {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{
-	"schema.Validate":                 {"deep-chain-map-20k": depthCap},
-	"schema.ApplyDefaults":            {"deep-chain-map-20k": depthCap},
-	"schema.normalizeForCanonicalKey": {"deep-chain-map-20k": depthCap},
-	"schema.canonicalUniqueItemsKey":  {"deep-chain-map-20k": depthCap},
+var references = map[string]string{
+	"schema.ApplyDefaults":            kindsmatrix.ReferenceCommit,
+	"schema.Validate":                 kindsmatrix.ReferenceCommit,
+	"schema.canonicalUniqueItemsKey":  kindsmatrix.ReferenceCommit,
+	"schema.normalizeForCanonicalKey": kindsmatrix.ReferenceCommit,
+	"schema.cloneJSONValue":           kindsmatrix.ReferenceCommit,
+	"schema.cloneJSONValuePath":       "none: Path variant added in round 105 (cloneJSONValue is the reference)",
 }
 
-// depthCap: since the round-105 cycle guard a value nested more than
-// cycleguard.MaxDepth (10000) levels is an error / cut, where 4f4eb4625 walked
-// it to any depth. Intended (documented on the walkers).
-const depthCap = "intended: nesting past cycleguard.MaxDepth (10000) is cut or reported since the r105 guard"
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
+// jsonFixtures are the values a JSON copier accepts (maps and slices of any).
+func jsonFixtures() map[string]any {
+	all := kindsmatrix.AnyFixtures()
+	return map[string]any{"map-nested": all["map-nested"], "slice-of-maps": all["slice-of-maps"], "empty-containers": all["empty-containers"]}
+}
 
-// Every clone / copy function of the package (clones.tsv rows pkg/schema.*):
-// changing the copy never changes the original.
+// Every clone / copy function of the package (clones.tsv rows pkg/schema.*).
 func TestCloneNoAliasing(t *testing.T) {
-	for name, fn := range map[string]func(any) any{
-		"cloneJSONValue":     cloneJSONValue,
-		"cloneJSONValuePath": func(v any) any { return cloneJSONValuePath(v, cycleguard.New()) },
-	} {
-		t.Run(name, func(t *testing.T) { kindsmatrix.AliasCheck(t, "schema."+name, fn, kindsmatrix.JSONDecoded, kindsmatrix.PastMaxDepth) })
-	}
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
+		{Row: "pkg/schema.cloneJSONValue", Fixtures: jsonFixtures, Copy: cloneJSONValue},
+		{Row: "pkg/schema.cloneJSONValuePath", Fixtures: jsonFixtures, Copy: func(v any) any { return cloneJSONValuePath(v, cycleguard.New()) }},
+	})
 }

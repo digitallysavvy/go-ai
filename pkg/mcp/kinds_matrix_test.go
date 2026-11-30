@@ -43,7 +43,7 @@ func init() {
 		// depth limit with an error; pointers, structs and marshalers are
 		// not JSON values and are not walked
 		OnCycle: adversarial.CycleTerminates,
-		Check:   kindsmatrix.ErrorOnGroups(adversarial.GroupMap, adversarial.GroupSlice),
+		Check:   kindsmatrix.ErrorOnCycleIn("", adversarial.GroupMap, adversarial.GroupSlice),
 		Call: func(v any) (any, error) {
 			fields := 0
 			err := rejectUnsafeJSONWalk(v, 1, defaultJSONMaxDepth, defaultJSONMaxFields, &fields, true)
@@ -72,29 +72,26 @@ func TestSelfReferencingPointerLoops(t *testing.T) {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{}
+var references = map[string]string{
+	"mcp.GetMCPToolHeaderBindings":       kindsmatrix.ReferenceCommit,
+	"mcp.GetMCPToolHeaderBindings.visit": kindsmatrix.ReferenceCommit,
+	"mcp.rejectUnsafeJSONWalk":           kindsmatrix.ReferenceCommit,
+}
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
-// Every clone / copy function of the package (clones.tsv rows pkg/mcp.*):
-// changing the copy never changes the original. copyMap and copyRawFields copy
-// one level (copyRawFields also the bytes); cloneJSONMap is a JSON round trip.
+// Every clone / copy function of the package (clones.tsv rows pkg/mcp.*).
 func TestCloneNoAliasing(t *testing.T) {
-	t.Run("cloneJSONMap", func(t *testing.T) {
-		// Past the safe-JSON depth limit the JSON round trip fails and
-		// cloneJSONMap returns the source map itself (documented fallback).
-		beyondDepth := "returns its source past the safe-JSON depth limit (fallback by design)"
-		kindsmatrix.AliasCheck(t, "mcp.cloneJSONMap", func(v any) any { return cloneJSONMap(asSchema(v)) }, nil, map[string]string{
-			"deep-chain-map-10k": beyondDepth, "deep-chain-map-20k": beyondDepth, "deep-chain-ptr-10k": beyondDepth, "deep-chain-slice-10k": beyondDepth,
-		})
-	})
-	t.Run("copyMap", func(t *testing.T) {
-		kindsmatrix.AliasCheckShallow(t, "mcp.copyMap", func() any { return map[string]any{"a": 1.0, "b": map[string]any{"c": 1.0}} }, func(v any) any { return copyMap(v.(map[string]any)) })
-	})
-	t.Run("copyRawFields", func(t *testing.T) {
-		kindsmatrix.AliasCheck(t, "mcp.copyRawFields", func(v any) any {
-			return copyRawFields(map[string]json.RawMessage{"a": json.RawMessage(`{"x":1}`), "b": json.RawMessage(`[1,2]`)})
-		}, nil, nil)
+	jsonMaps := func() map[string]any {
+		all := kindsmatrix.AnyFixtures()
+		return map[string]any{"map-nested": all["map-nested"], "empty-containers": all["empty-containers"]}
+	}
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
+		// a JSON round trip: numbers and containers come back in decoded form
+		{Row: "pkg/mcp.cloneJSONMap", Fixtures: jsonMaps, Normalizes: true, Copy: func(v any) any { return cloneJSONMap(v.(map[string]any)) }},
+		{Row: "pkg/mcp.copyMap", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: func(v any) any { return copyMap(v.(map[string]any)) }},
+		{Row: "pkg/mcp.copyRawFields", Fixtures: func() map[string]any {
+			return map[string]any{"raw": map[string]json.RawMessage{"a": json.RawMessage(`{"x":1}`), "b": json.RawMessage(`[1,2]`)}}
+		}, Copy: func(v any) any { return copyRawFields(v.(map[string]json.RawMessage)) }},
 	})
 }

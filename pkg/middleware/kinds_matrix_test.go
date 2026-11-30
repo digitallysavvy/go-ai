@@ -33,12 +33,13 @@ func init() {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{}
+var references = map[string]string{
+	"middleware.deepMergeProviderOptionsWith": kindsmatrix.ReferenceCommit,
+}
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
 // pkg/middleware has no clone or copy function in clones.tsv.
 func TestCloneNoAliasing(t *testing.T) {
-	t.Log("no clone / copy function of pkg/middleware is listed in pkg/internal/registrylint/clones.tsv")
+	kindsmatrix.CheckCopies(t, nil)
 }

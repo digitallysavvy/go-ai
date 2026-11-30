@@ -146,62 +146,82 @@ func init() {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{
-	"ai.canonicalJSON":             {"deep-chain-map-20k": depthCap, "deep-chain-ptr-10k": depthCap},
-	"ai.hashFingerprintCanonical":  {"deep-chain-map-20k": depthCap, "deep-chain-ptr-10k": depthCap},
-	"ai.writeCanonicalJSON":        {"deep-chain-map-20k": depthCap, "deep-chain-ptr-10k": depthCap},
-	"ai.writeFingerprintCanonical": {"deep-chain-map-20k": depthCap, "deep-chain-ptr-10k": depthCap},
+var references = map[string]string{
+	"ai.canonicalJSON":             kindsmatrix.ReferenceCommit,
+	"ai.hashFingerprintCanonical":  kindsmatrix.ReferenceCommit,
+	"ai.writeCanonicalJSON":        kindsmatrix.ReferenceCommit,
+	"ai.writeFingerprintCanonical": kindsmatrix.ReferenceCommit,
+	"ai.cloneApprovalJSON":         kindsmatrix.ReferenceCommit,
+	"ai.cloneApprovalElem":         kindsmatrix.ReferenceCommit,
+	"ai.cloneSchemaMap":            kindsmatrix.ReferenceCommit,
+	"ai.cloneSchemaMapPath":        "none: Path variant added in round 105 (cloneSchemaMap is the reference)",
+	"ai.cloneUIMessageChunk":       kindsmatrix.ReferenceCommit,
+	"ai.cloneUIMessageChunkPath":   "none: Path variant added in round 105 (cloneUIMessageChunk is the reference)",
+	"ai.cloneUIValue":              kindsmatrix.ReferenceCommit,
+	"ai.mergeUIMaps":               kindsmatrix.ReferenceCommit,
+	"ai.mergeUIMapsPath":           "none: Path variant added in round 105 (mergeUIMaps is the reference)",
+	"ai.serializableDecisionJSON":  kindsmatrix.ReferenceCommit,
+	"ai.uiMessagesToJSONValue":     kindsmatrix.ReferenceCommit,
+	"ai.uiValueHasNonFinite":       kindsmatrix.ReferenceCommit,
 }
 
-// depthCap: since the round-105 cycle guard a value nested more than
-// cycleguard.MaxDepth (10000) levels is an error, where 4f4eb4625 encoded it
-// at any depth (a pointer chain of 10k nodes counts two levels per node).
-const depthCap = "intended: nesting past cycleguard.MaxDepth (10000) is reported since the r105 guard"
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
-
-// Every clone / copy function of the package (clones.tsv rows pkg/ai.*):
-// changing the copy never changes the original.
+// Every clone / copy function of the package (clones.tsv rows pkg/ai.*).
 func TestCloneNoAliasing(t *testing.T) {
-	deep := map[string]struct {
-		fn     func(any) any
-		accept func(any) bool
-	}{
-		"cloneApprovalJSON":      {func(v any) any { return cloneApprovalJSON(v) }, kindsmatrix.MapsAndSlices},
-		"cloneApprovalJSONPath":  {func(v any) any { return cloneApprovalJSONPath(v, cycleguard.New()) }, kindsmatrix.MapsAndSlices},
-		"cloneApprovalArguments": {func(v any) any { return cloneApprovalArguments(asMap(v)) }, kindsmatrix.MapsAndSlices},
-		"cloneApprovalElem": {func(v any) any {
-			elems := []any{v}
-			return cloneApprovalElem(reflect.ValueOf(elems).Index(0), reflect.TypeOf(elems).Elem(), cycleguard.New()).Interface()
-		}, kindsmatrix.MapsAndSlices},
-		"cloneSchemaMap":          {func(v any) any { return cloneSchemaMap(asMap(v)) }, kindsmatrix.JSONDecoded},
-		"cloneSchemaMapPath":      {func(v any) any { return cloneSchemaMapPath(asMap(v), cycleguard.New()) }, kindsmatrix.JSONDecoded},
-		"cloneSchemaValue":        {func(v any) any { return cloneSchemaValue(v, cycleguard.New()) }, kindsmatrix.JSONDecoded},
-		"cloneUIMessageChunk":     {func(v any) any { return cloneUIMessageChunk(UIMessageChunk(asMap(v))) }, kindsmatrix.JSONDecoded},
-		"cloneUIMessageChunkPath": {func(v any) any { return cloneUIMessageChunkPath(UIMessageChunk(asMap(v)), cycleguard.New()) }, kindsmatrix.JSONDecoded},
-		"cloneUIValue":            {func(v any) any { return cloneUIValue(v) }, kindsmatrix.JSONDecoded},
-		"cloneUIValuePath":        {func(v any) any { return cloneUIValuePath(v, cycleguard.New()) }, kindsmatrix.JSONDecoded},
+	// maps and slices of any element type are copied, everything else is returned as it is
+	approval := func() map[string]any {
+		all := kindsmatrix.AnyFixtures()
+		out := map[string]any{}
+		for _, n := range []string{"map-nested", "map-with-slices", "map-string-string", "map-string-strings", "slice-of-maps", "bytes", "bytes-in-map", "empty-containers"} {
+			out[n] = all[n]
+		}
+		return out
 	}
-	for name, c := range deep {
-		t.Run(name, func(t *testing.T) { kindsmatrix.AliasCheck(t, "ai."+name, c.fn, c.accept, kindsmatrix.PastMaxDepth) })
+	// JSON-shaped values: map[string]any and []any
+	jsonShaped := func() map[string]any {
+		all := kindsmatrix.AnyFixtures()
+		return map[string]any{"map-nested": all["map-nested"], "slice-of-maps": all["slice-of-maps"], "empty-containers": all["empty-containers"]}
 	}
-
-	// One-level copies by design (the doc says "defensive copy" of the slice or
-	// map header): changing the copy's own elements / keys must not reach the source.
-	msgs := func() any {
-		return []types.Message{
+	jsonMaps := func() map[string]any {
+		all := kindsmatrix.AnyFixtures()
+		return map[string]any{"map-nested": all["map-nested"], "empty-containers": all["empty-containers"]}
+	}
+	asMapArg := func(f func(map[string]any) map[string]any) func(any) any {
+		return func(v any) any { return f(v.(map[string]any)) }
+	}
+	messages := func() map[string]any {
+		return map[string]any{"messages": []types.Message{
 			{Role: types.RoleSystem, Content: []types.ContentPart{types.TextContent{Text: "a"}}, ProviderOptions: map[string]any{"k": "v"}},
 			{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "b"}}},
-		}
+		}}
 	}
-	t.Run("cloneInstructionMessages", func(t *testing.T) {
-		kindsmatrix.AliasCheckShallow(t, "ai.cloneInstructionMessages", msgs, func(v any) any { return cloneInstructionMessages(v.([]types.Message)) })
-	})
-	t.Run("cloneStepMessages", func(t *testing.T) {
-		kindsmatrix.AliasCheckShallow(t, "ai.cloneStepMessages", msgs, func(v any) any { return cloneStepMessages(v.([]types.Message)) })
-	})
-	t.Run("cloneStringAnyMap", func(t *testing.T) {
-		kindsmatrix.AliasCheckShallow(t, "ai.cloneStringAnyMap", func() any { return map[string]any{"a": 1.0, "b": "x"} }, func(v any) any { return cloneStringAnyMap(v.(map[string]any)) })
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
+		{Row: "pkg/ai.cloneApprovalJSON", Fixtures: approval, Copy: func(v any) any { return cloneApprovalJSON(v) }},
+		{Row: "pkg/ai.cloneApprovalJSONPath", Fixtures: approval, Copy: func(v any) any { return cloneApprovalJSONPath(v, cycleguard.New()) }},
+		{Row: "pkg/ai.cloneApprovalArguments", Fixtures: kindsmatrix.MapAnyFixtures, Copy: asMapArg(cloneApprovalArguments), Skip: map[string]string{
+			"map-ptr-value": "a pointer value is returned as it is (documented: only maps and slices are copied)",
+		}},
+		{Row: "pkg/ai.cloneApprovalElem", Fixtures: approval, Copy: func(v any) any {
+			elems := []any{v}
+			return cloneApprovalElem(reflect.ValueOf(elems).Index(0), reflect.TypeOf(elems).Elem(), cycleguard.New()).Interface()
+		}},
+		{Row: "pkg/ai.cloneSchemaMap", Fixtures: jsonMaps, Copy: asMapArg(cloneSchemaMap)},
+		{Row: "pkg/ai.cloneSchemaMapPath", Fixtures: jsonMaps, Copy: func(v any) any { return cloneSchemaMapPath(v.(map[string]any), cycleguard.New()) }},
+		{Row: "pkg/ai.cloneSchemaValue", Fixtures: jsonShaped, Copy: func(v any) any { return cloneSchemaValue(v, cycleguard.New()) }},
+		{Row: "pkg/ai.cloneUIMessageChunk", Normalizes: true, Fixtures: jsonMaps, Copy: func(v any) any { return cloneUIMessageChunk(UIMessageChunk(v.(map[string]any))) }},
+		{Row: "pkg/ai.cloneUIMessageChunkPath", Normalizes: true, Fixtures: jsonMaps, Copy: func(v any) any {
+			return cloneUIMessageChunkPath(UIMessageChunk(v.(map[string]any)), cycleguard.New())
+		}},
+		{Row: "pkg/ai.cloneUIValue", Normalizes: true, Fixtures: jsonShaped, Copy: func(v any) any { return cloneUIValue(v) }},
+		{Row: "pkg/ai.cloneUIValuePath", Normalizes: true, Fixtures: jsonShaped, Copy: func(v any) any { return cloneUIValuePath(v, cycleguard.New()) }},
+		// one-level copies by design: the slice / map header is copied, the values are shared on purpose
+		{Row: "pkg/ai.cloneInstructionMessages", Fixtures: messages, Depth: 1, Copy: func(v any) any {
+			return cloneInstructionMessages(v.([]types.Message))
+		}},
+		{Row: "pkg/ai.cloneStepMessages", Fixtures: messages, Depth: 1, Copy: func(v any) any {
+			return cloneStepMessages(v.([]types.Message))
+		}},
+		{Row: "pkg/ai.cloneStringAnyMap", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: asMapArg(cloneStringAnyMap)},
 	})
 }

@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "providerutils.JSString",
+ "kinds": {
+  "ordinary-object": {
+   "out": "\"[object Object]\""
+  },
+  "ordinary-schema": {
+   "out": "\"[object Object]\""
+  }
+ }
+}

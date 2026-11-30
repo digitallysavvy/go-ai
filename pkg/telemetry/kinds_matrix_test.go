@@ -118,15 +118,22 @@ func TestSelfReferencingPointerLoops(t *testing.T) {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{}
+var references = map[string]string{
+	"telemetry.getProviderUsageAttributes":          kindsmatrix.ReferenceCommit,
+	"telemetry.getProviderUsageAttributes.addValue": kindsmatrix.ReferenceCommit,
+	"telemetry.legacyMergeObjects":                  kindsmatrix.ReferenceCommit,
+	"telemetry.legacyMergeObjectsPath":              "none: Path variant added in round 105 (legacyMergeObjects is the reference)",
+	"telemetry.redactByokValue":                     kindsmatrix.ReferenceCommit,
+	"telemetry.redactByokValuePath":                 "none: Path variant added in round 105 (redactByokValue is the reference)",
+	"telemetry.runtimeContextAccumulator.add":       kindsmatrix.ReferenceCommit,
+}
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
-// Every clone / copy function of the package (clones.tsv rows pkg/telemetry.*):
-// changing the copy never changes the original. copyRecord copies one level.
+// Every clone / copy function of the package (clones.tsv rows pkg/telemetry.*).
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.AliasCheckShallow(t, "telemetry.copyRecord", func() any {
-		return map[string]any{"a": 1.0, "b": "x", "c": map[string]any{"d": 1.0}}
-	}, func(v any) any { return copyRecord(v.(map[string]any)) })
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
+		// one level: the values are shared on purpose
+		{Row: "pkg/telemetry.copyRecord", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: func(v any) any { return copyRecord(v.(map[string]any)) }},
+	})
 }

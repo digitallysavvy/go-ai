@@ -52,7 +52,7 @@ func init() {
 		// maps and slices that hold themselves are an error; a pointer or
 		// marshaler is a leaf here and the jsonstr.Marshal that follows reports it
 		OnCycle: adversarial.CycleTerminates,
-		Check:   kindsmatrix.ErrorOnGroups(adversarial.GroupMap, adversarial.GroupSlice),
+		Check:   kindsmatrix.ErrorOnCycleIn("", adversarial.GroupMap, adversarial.GroupSlice),
 		Call: func(v any) (any, error) {
 			return jsCompatibleValue(v, map[uintptr]bool{})
 		},
@@ -101,13 +101,19 @@ func TestSelfReferencingPointerLoops(t *testing.T) {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-// kindsDiffs lists acyclic kinds whose outcome differs from the 4f4eb4625 golden on purpose.
-var kindsDiffs = kindsmatrix.Diffs{}
+var references = map[string]string{
+	"codemode.arrayType":              kindsmatrix.ReferenceCommit,
+	"codemode.sampleFromSchemaInner":  kindsmatrix.ReferenceCommit,
+	"codemode.jsCompatibleValue":      kindsmatrix.ReferenceCommit,
+	"codemode.jsOrderedExample":       kindsmatrix.ReferenceCommit,
+	"codemode.jsOrderedExamplePath":   "none: Path variant added in round 105 (jsOrderedExample is the reference)",
+	"codemode.readInterruptValue":     kindsmatrix.ReferenceCommit,
+	"codemode.readInterruptValuePath": "none: Path variant added in round 105 (readInterruptValue is the reference)",
+}
 
-func TestAdversarialKinds(t *testing.T) { kindsmatrix.Matrix(t, kindsDiffs) }
+func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
-// pkg/codemode has no clone or copy function in clones.tsv; the test keeps the
-// W4 pair uniform and fails when one appears: add it to the table below.
+// pkg/codemode has no clone or copy function in clones.tsv.
 func TestCloneNoAliasing(t *testing.T) {
-	t.Log("no clone / copy function of pkg/codemode is listed in pkg/internal/registrylint/clones.tsv")
+	kindsmatrix.CheckCopies(t, nil)
 }
