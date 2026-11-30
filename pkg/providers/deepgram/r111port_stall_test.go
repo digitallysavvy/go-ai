@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // r111portDeaf is a WebSocket server that completes the handshake and then
@@ -163,5 +164,21 @@ func TestR111portSpeechCleanCloseBehindBlockedWrite(t *testing.T) {
 	case <-done:
 	case <-time.After(15 * time.Second):
 		t.Fatal("Next/Close still blocked 15 s after the server ended the session")
+	}
+}
+
+// URLSearchParams serialization (application/x-www-form-urlencoded): only
+// ASCII alphanumerics and *-._ stay, a space is +, every other byte is %XX
+// (upper-case hex). The expected strings are the WHATWG results, not Go's.
+func TestR111portFluxQueryEncodingIsURLSearchParams(t *testing.T) {
+	warnings := []types.Warning{}
+	got, err := fluxStreamingURL("https://api.deepgram.com", "flux-general-en", fluxEncodings["audio/pcm"], 16000,
+		map[string]interface{}{"keyterm": "a~b!c(d)'e*f é&=#+%\x00/? 😀"}, &warnings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "wss://api.deepgram.com/v2/listen?model=flux-general-en&encoding=linear16&sample_rate=16000&keyterm=a%7Eb%21c%28d%29%27e*f+%C3%A9%26%3D%23%2B%25%00%2F%3F%C2%A0%F0%9F%98%80"
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }

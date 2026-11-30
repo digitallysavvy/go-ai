@@ -141,6 +141,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		modelID:          m.modelID,
 		timestamp:        timestamp,
 		language:         language,
+		keepAlive:        deepgramKeepAliveInterval, // read on the caller's goroutine
 	})
 
 	return &provider.TranscriptionStreamResult{
@@ -259,6 +260,7 @@ type deepgramStreamConfig struct {
 	modelID          string
 	timestamp        time.Time
 	language         string
+	keepAlive        time.Duration
 }
 
 // deepgramTranscriptionStream implements provider.TranscriptionStream over
@@ -316,7 +318,7 @@ func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
 	// consumer that has not read stream-start yet does not hold up the audio.
 	errCh := make(chan error, 2)
 	inputEndedCh := make(chan struct{})
-	go s.keepAlive(conn, errCh, inputEndedCh)
+	go s.keepAlive(conn, cfg.keepAlive, errCh, inputEndedCh)
 	go s.pumpAudio(conn, cfg.audio, errCh, inputEndedCh)
 
 	if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
@@ -530,8 +532,8 @@ func (s *deepgramTranscriptionStream) handleEvent(text string, cfg deepgramStrea
 
 // keepAlive sends {"type":"KeepAlive"} every deepgramKeepAliveInterval until
 // the input ends or the stream finishes.
-func (s *deepgramTranscriptionStream) keepAlive(conn *websocket.Conn, errCh chan<- error, inputEnded <-chan struct{}) {
-	ticker := time.NewTicker(deepgramKeepAliveInterval)
+func (s *deepgramTranscriptionStream) keepAlive(conn *websocket.Conn, interval time.Duration, errCh chan<- error, inputEnded <-chan struct{}) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
