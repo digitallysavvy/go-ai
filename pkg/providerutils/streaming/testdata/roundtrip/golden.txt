@@ -16,3 +16,8 @@ goequal: normalised fields Value
 unmarked: Present
 unknown: n/a (not an object)
 keycase: n/a
+== pkg/providerutils/streaming.openAICompatStreamUsage
+json: {"prompt_tokens":7,"completion_tokens":7,"total_tokens":7,"prompt_tokens_details":{"cached_tokens":7},"completion_tokens_details":{"reasoning_tokens":7,"accepted_prediction_tokens":7,"rejected_prediction_tokens":7}}
+goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: exact

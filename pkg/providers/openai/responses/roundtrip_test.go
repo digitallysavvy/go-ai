@@ -16,5 +16,6 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/providers/openai/responses.ResponsesAPIUsage", Type: reflect.TypeFor[ResponsesAPIUsage](), NotSerialized: map[string]string{"Raw": "json:\"-\": raw wire map kept for pass-through"}},
 		{Key: "pkg/providers/openai/responses.ShellNetworkPolicy", Type: reflect.TypeFor[ShellNetworkPolicy]()},
 		{Key: "pkg/providers/openai/responses.ShellToolDefEnvironment", Type: reflect.TypeFor[ShellToolDefEnvironment]()},
+		{Key: "pkg/providers/openai/responses.TextAnnotation", Type: reflect.TypeFor[TextAnnotation]()},
 	})
 }

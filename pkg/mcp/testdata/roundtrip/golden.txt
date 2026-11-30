@@ -140,7 +140,7 @@ goequal: yes
 unknown: dropped
 keycase: insensitive
 == pkg/mcp.MCPMessage
-json: {"jsonrpc":"sample jsonrpc","id":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"params":{"sample":"value"},"error":{"code":7,"message":"sample message","data":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+json: {"jsonrpc":"sample jsonrpc","id":"id1","params":{"sample":"value"},"error":{"code":7,"message":"sample message","data":"d"}}
 goequal: yes
 unmarked: Method,Params,Result
 unknown: dropped

@@ -1,5 +1,38 @@
+== pkg/providers/anthropic.ClearThinkingEdit
+json: {"type":"sample type"}
+goequal: yes
+unmarked: Keep
+unknown: dropped
+keycase: insensitive
+== pkg/providers/anthropic.ContextManagement
+json: {"edits":[{"type":"clear_tool_uses_20250919"},{"type":"clear_thinking_20251015"}]}
+goequal: normalised fields Edits
+unmarked: Edits
+unknown: dropped
+keycase: exact
+== pkg/providers/anthropic.ContextManagementResponse
+json: {"applied_edits":[null,null]}
+goequal: one-way (decode-only wire type (sig U): the default encoder writes Go field names (or an invalid interface element), so the wire documents in WireIn pin the decoder)
+unmarked: AppliedEdits
+wire[0]: {"applied_edits":[{"type":"clear_thinking_20251015","cleared_thinking_turns":1,"cleared_input_tokens":2}]} => {"applied_edits":[{"type":"clear_thinking_20251015","cleared_thinking_turns":1,"cleared_input_tokens":2}]} (err=<nil>)
+unknown: dropped
+keycase: exact
+== pkg/providers/anthropic.anthropicContent
+json: {"type":"sample type","text":"sample text","id":"sample id","name":"sample name","from":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"to":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"input":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"thinking":"sample thinking","signature":"sample signature","data":"sample data","citations":[{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"toolset_name":"sample toolsetname","caller":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"server_name":"sample servername","tool_use_id":"sample tooluseid","content":{"sample":"value"},"is_error":true,"file_id":"sample fileid"}
+goequal: one-way (decode-only wire type (sig U): the default encoder writes Go field names (or an invalid interface element), so the wire documents in WireIn pin the decoder)
+unmarked: RawInput,HasSignature,Content,IsError
+wire[0]: {"type":"text","text":"hi"} => {"type":"text","text":"hi"} (err=<nil>)
+unknown: dropped
+keycase: exact
 == pkg/providers/anthropic.anthropicStopDetails
 json: {"type":"sample type","category":"sample category","explanation":"sample explanation","recommended_model":"sample recommendedmodel"}
 goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: exact
+== pkg/providers/anthropic.anthropicUsage
+json: {"input_tokens":7,"output_tokens":7,"cache_creation_input_tokens":7,"cache_read_input_tokens":7,"context_management":{"applied_edits":[null,null]},"iterations":[{"type":"sample type","model":"sample model","input_tokens":7,"output_tokens":7,"cache_creation_input_tokens":7,"cache_read_input_tokens":7},{"type":"sample type","model":"sample model","input_tokens":7,"output_tokens":7,"cache_creation_input_tokens":7,"cache_read_input_tokens":7}],"output_tokens_details":{"thinking_tokens":7}}
+goequal: one-way (decode-only wire type (sig U): the default encoder writes Go field names (or an invalid interface element), so the wire documents in WireIn pin the decoder)
+unmarked: ContextManagement
+wire[0]: {"input_tokens":1,"output_tokens":2} => {"input_tokens":1,"output_tokens":2} (err=<nil>)
 unknown: dropped
 keycase: exact

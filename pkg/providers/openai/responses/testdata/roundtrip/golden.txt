@@ -25,3 +25,8 @@ json: {"type":"sample type","file_ids":["sample fileids[0]","sample fileids[1]"]
 goequal: yes
 unknown: dropped
 keycase: insensitive
+== pkg/providers/openai/responses.TextAnnotation
+json: {"type":"sample type","start_index":7,"end_index":7,"url":"sample url","title":"sample title","file_id":"sample fileid","filename":"sample filename","index":7,"container_id":"sample containerid"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
