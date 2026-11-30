@@ -1,0 +1,154 @@
+---
+title: Claude Platform on AWS Provider
+description: "Setup and usage guide for Claude Platform on AWS (Anthropic Messages API hosted in AWS) with SigV4 or API key authentication in the Go AI SDK."
+---
+
+# Claude Platform on AWS Provider
+
+The `anthropicaws` provider calls the Anthropic Messages API hosted inside your AWS environment ([Claude Platform on AWS](https://aws.amazon.com/)). Anthropic operates the stack, so the API surface and features match the first-party [Anthropic provider](03-anthropic.mdx): streaming, prompt caching, tool use, computer use, Agent Skills and `anthropic-beta` headers. The provider wraps the Anthropic language model, Files API, Skills API and tool factories, and replaces authentication with an `x-api-key` header or AWS SigV4 signing.
+
+This differs from [Amazon Bedrock](06-bedrock.mdx): requests use Anthropic's Messages API directly, not Bedrock's `Converse` / `InvokeModel`.
+
+Only language models are supported. `EmbeddingModel`, `ImageModel`, `SpeechModel`, `TranscriptionModel` and `RerankingModel` return a `NoSuchModelError`.
+
+## Setup
+
+### Installation
+
+```go
+import (
+    "github.com/digitallysavvy/go-ai/pkg/ai"
+    "github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
+    "github.com/digitallysavvy/go-ai/pkg/providers/anthropicaws"
+)
+```
+
+### Prerequisites
+
+Your AWS account must be subscribed to Claude Platform on AWS through the AWS Marketplace, and outbound web identity federation must be enabled on the account (a one-time step):
+
+```bash
+aws iam enable-outbound-web-identity-federation
+```
+
+You also need your workspace ID, found in the Claude Console under **Workspaces**.
+
+### Configuration
+
+```go
+provider, err := anthropicaws.New(anthropicaws.Config{
+    Region:      "us-west-2",
+    WorkspaceID: os.Getenv("ANTHROPIC_AWS_WORKSPACE_ID"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+`anthropicaws.Config` accepts:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `Region` | `string` | AWS region of the endpoint. Falls back to `AWS_REGION`. Required unless `BaseURL` is set; it must be a single DNS label (letters, digits, hyphens). |
+| `WorkspaceID` | `string` | Anthropic workspace ID, sent as `anthropic-workspace-id`. Falls back to `ANTHROPIC_AWS_WORKSPACE_ID`. Required. |
+| `APIKey` | `string` | Key for `x-api-key` authentication. Falls back to `ANTHROPIC_AWS_API_KEY`, read when the provider is created. When set, it is used instead of SigV4. |
+| `APIKeyFunc` | `providerutils.APIKeyFunc` | Resolves the key before each request. Must return a non-empty key, wins over the environment and SigV4, and cannot be combined with `APIKey`. |
+| `AccessKeyID`, `SecretAccessKey`, `SessionToken` | `string` | AWS credentials for SigV4. Fall back to `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, read on each request. |
+| `CredentialProvider` | `anthropicaws.CredentialProvider` | Returns AWS credentials on each request. Overrides the static credential fields. |
+| `BaseURL` | `string` | Endpoint override. Defaults to `https://aws-external-anthropic.{region}.api.aws/v1`; a trailing slash is removed. |
+| `Headers` | `map[string]string` | Additional headers added to every request. |
+| `HTTPClient` | `*http.Client` | The underlying HTTP client. |
+| `GenerateID` | `func() string` | Creates the IDs of generated sources. Defaults to a random ID. |
+
+`anthropicaws.CreateAnthropicAws(cfg)` is an alias for `anthropicaws.New(cfg)`.
+
+### Authentication
+
+With an API key (local development, scripts):
+
+```go
+provider, err := anthropicaws.New(anthropicaws.Config{
+    Region:      "us-west-2",
+    WorkspaceID: os.Getenv("ANTHROPIC_AWS_WORKSPACE_ID"),
+    APIKey:      os.Getenv("ANTHROPIC_AWS_API_KEY"),
+})
+```
+
+With SigV4 (recommended for production; integrates with IAM policies, roles and auditing). When no API key is set, requests are signed for the `aws-external-anthropic` service. The key or signature goes only to requests for the endpoint's origin.
+
+```go
+provider, err := anthropicaws.New(anthropicaws.Config{
+    Region:      "us-west-2",
+    WorkspaceID: os.Getenv("ANTHROPIC_AWS_WORKSPACE_ID"),
+    CredentialProvider: func(ctx context.Context) (anthropicaws.Credentials, error) {
+        return anthropicaws.Credentials{
+            AccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
+            SecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
+            SessionToken:    os.Getenv("AWS_SESSION_TOKEN"),
+        }, nil
+    },
+})
+```
+
+```bash
+export AWS_REGION=us-west-2
+export ANTHROPIC_AWS_WORKSPACE_ID=wrkspc_...
+export ANTHROPIC_AWS_API_KEY=...   # or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+```
+
+Your IAM principal needs the `AnthropicInferenceAccess` managed policy at minimum (`AnthropicFullAccess` grants everything; `AnthropicReadOnlyAccess` is not enough for inference).
+
+## Language Models
+
+Model IDs are the first-party Anthropic IDs; use the constants of the `anthropic` package (see [Available Models](03-anthropic.mdx#available-models)).
+
+```go
+model, err := provider.LanguageModel(anthropic.ClaudeSonnet5_5)
+if err != nil {
+    log.Fatal(err)
+}
+
+result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:  model,
+    Prompt: "Invent a new holiday and describe its traditions.",
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+fmt.Println(result.Text)
+```
+
+`provider.LanguageModelWithOptions(id, *anthropic.ModelOptions)` sets construction-time defaults, as on the Anthropic provider. `provider.Files()` and `provider.Skills()` return the Files and Skills APIs, signed or keyed the same way.
+
+## Provider Options
+
+Language model options are the Anthropic ones (thinking, effort, cache control, MCP servers, containers and Agent Skills, fallbacks, `anthropicBeta`, message threads, and so on). See [Anthropic](03-anthropic.mdx) for the full list. Pass them under `ProviderOptions["anthropic"]`; the model also reads `ProviderOptions["anthropic-aws"]`, which wins field by field.
+
+```go
+result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:  model,
+    Prompt: "Summarize the plot of Hamlet in two sentences.",
+    ProviderOptions: map[string]interface{}{
+        "anthropic": map[string]interface{}{
+            "thinking": map[string]interface{}{"type": "enabled", "budgetTokens": 4096},
+        },
+    },
+})
+```
+
+Message threads (`providerOptions.anthropic.thread`) add the required beta header automatically. With SigV4, sign every request of a thread with credentials of the same IAM role or user that created it.
+
+## Known Differences
+
+`anthropicaws.New` returns a `LoadSettingError` when the workspace ID is missing, or when neither `BaseURL` nor a region is set. TS `createAnthropicAws` throws later (when a model is created or a request is made). See [Known differences](../08-migration-guides/known-differences.mdx).
+
+## Workflow Serialization
+
+Claude Platform on AWS language models can cross a workflow boundary (provider ID `anthropic-aws.messages`). Credentials are not serialized; a restored model reads `ANTHROPIC_AWS_API_KEY` (API key mode only: for SigV4, build a new provider). See [Provider Serialization](../03-agents/07-workflow-agent.mdx#provider-serialization) for the mechanism.
+
+## See Also
+
+- [Anthropic provider](03-anthropic.mdx)
+- [Amazon Bedrock provider](06-bedrock.mdx)
+- [API Reference: GenerateText](../07-reference/ai/generate-text.mdx)
