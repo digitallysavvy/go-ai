@@ -223,8 +223,12 @@ func revalidateApprovedInput(ctx context.Context, approval CollectedToolApproval
 		// defaults.
 		original := value
 		// Audited provider tools strip undeclared keys (TS zod z.object).
-		value = applyDefaultsForValidator(stripUndeclaredProviderToolInput(tool, value), validator)
-		if err := validator.Validate(value); err != nil {
+		var err error
+		value, err = applyDefaultsForValidator(stripUndeclaredProviderToolInput(tool, value), validator)
+		if err == nil {
+			err = validator.Validate(value)
+		}
+		if err != nil {
 			return approvalInputTypeValidationError(call, original, err)
 		}
 	}

@@ -2593,8 +2593,11 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 			// pkg/ai/tool_approval.go's identical check): a context
 			// field missing a schema default must not fail validation,
 			// and the tool sees the defaulted value.
-			normalizedToolCtx := schema.ApplyDefaults(toolCtx, tool.ContextSchema)
-			if err := tool.ContextSchema.Validator().Validate(normalizedToolCtx); err != nil {
+			normalizedToolCtx, err := schema.ApplyDefaultsErr(toolCtx, tool.ContextSchema)
+			if err == nil {
+				err = tool.ContextSchema.Validator().Validate(normalizedToolCtx)
+			}
+			if err != nil {
 				// Context is host-only and can contain credentials: the detailed
 				// error stays in the host-facing outcome and is never sent to
 				// the runtime/model. The turn continues with a tool error (TS

@@ -119,8 +119,11 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 			// field missing a default must not fail validation, and the
 			// defaulted value (not the raw one) is what the caller
 			// receives. Apply defaults before validating, not after.
-			defaulted := schema.ApplyDefaults(message.Metadata, opts.MetadataSchema)
-			if err := opts.MetadataSchema.Validator().Validate(defaulted); err != nil {
+			defaulted, err := schema.ApplyDefaultsErr(message.Metadata, opts.MetadataSchema)
+			if err == nil {
+				err = opts.MetadataSchema.Validator().Validate(defaulted)
+			}
+			if err != nil {
 				return fail(uiValidationError(message.Metadata, err, fmt.Sprintf("messages[%d].metadata", i), "", message.ID))
 			}
 			message.Metadata = defaulted
@@ -145,8 +148,11 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 				// Apply defaults before validating (see the metadata
 				// handling above for why): a missing field with a default
 				// must not fail validation.
-				defaultedData := schema.ApplyDefaults(dataPart.Data, dataSchema)
-				if err := dataSchema.Validator().Validate(defaultedData); err != nil {
+				defaultedData, err := schema.ApplyDefaultsErr(dataPart.Data, dataSchema)
+				if err == nil {
+					err = dataSchema.Validator().Validate(defaultedData)
+				}
+				if err != nil {
 					return fail(uiValidationError(dataPart.Data, err, field, dataName, dataPart.ID))
 				}
 				dataPart.Data = defaultedData
@@ -205,7 +211,11 @@ func safeValidateUIMessagesInternal(ctx context.Context, opts ValidateUIMessages
 					// not fail validation. Mirrors TS, which does not
 					// reassign toolPart.output with the defaulted value
 					// either (validateTypes's result here is discarded).
-					if err := validator.Validate(applyDefaultsForValidator(toolPart.Output, validator)); err != nil {
+					defaultedOutput, err := applyDefaultsForValidator(toolPart.Output, validator)
+					if err == nil {
+						err = validator.Validate(defaultedOutput)
+					}
+					if err != nil {
 						return fail(uiValidationError(toolPart.Output, err, fmt.Sprintf("messages[%d].parts[%d].output", msgIdx, partIdx), toolName, toolPart.ToolCallID))
 					}
 				}
@@ -242,8 +252,11 @@ func validateUIToolInput(ctx context.Context, tool *types.Tool, toolPart *ToolUI
 		// must not fail validation, and the defaulted value is what gets
 		// parsed on.
 		// Audited provider tools strip undeclared keys (TS zod z.object).
-		defaulted := applyDefaultsForValidator(stripUndeclaredProviderToolInput(tool, value), validator)
-		if err := validator.Validate(defaulted); err != nil {
+		defaulted, err := applyDefaultsForValidator(stripUndeclaredProviderToolInput(tool, value), validator)
+		if err == nil {
+			err = validator.Validate(defaulted)
+		}
+		if err != nil {
 			return uiValidationError(value, err, field, toolName, toolPart.ToolCallID)
 		}
 		parsed = defaulted
@@ -291,12 +304,14 @@ func schemaValidatorFor(s interface{}) schema.Validator {
 // applyDefaultsForValidator fills any JSON-Schema "default" values missing
 // from value using validator's schema, mirroring the zod/standard-schema
 // .parse() step TS's validateTypes performs (see SafeValidateUIMessages's
-// metadata handling for the full rationale). It never mutates value.
-func applyDefaultsForValidator(value interface{}, validator schema.Validator) interface{} {
+// metadata handling for the full rationale). It never mutates value. A value
+// nested more than 10,000 levels deep (or cyclic) is an error, not a value
+// silently left without its defaults.
+func applyDefaultsForValidator(value interface{}, validator schema.Validator) (interface{}, error) {
 	if validator == nil {
-		return value
+		return value, nil
 	}
-	return schema.ApplyDefaults(value, schema.NewSimpleJSONSchema(validator.JSONSchema()))
+	return schema.ApplyDefaultsErr(value, schema.NewSimpleJSONSchema(validator.JSONSchema()))
 }
 
 func uiValidationError(value interface{}, cause error, field, entityName, entityID string) error {

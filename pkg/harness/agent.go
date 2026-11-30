@@ -1062,8 +1062,11 @@ func validateHarnessCallOptions(callOptionsSchema jsonschema.Schema, callOptions
 			value = plain
 		}
 	}
-	defaulted := jsonschema.ApplyDefaults(value, callOptionsSchema)
-	if err := callOptionsSchema.Validator().Validate(defaulted); err != nil {
+	defaulted, err := jsonschema.ApplyDefaultsErr(value, callOptionsSchema)
+	if err == nil {
+		err = callOptionsSchema.Validator().Validate(defaulted)
+	}
+	if err != nil {
 		return nil, providererrors.NewValidationErrorWithContext(callOptions, err.Error(), err,
 			&providererrors.ValidationContext{Field: "options"})
 	}

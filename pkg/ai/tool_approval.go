@@ -253,8 +253,11 @@ func validateToolContext(tool *types.Tool, toolName string, ctxValue interface{}
 	if tool == nil || schema.IsNone(tool.ContextSchema) {
 		return ctxValue, nil
 	}
-	normalized := schema.ApplyDefaults(ctxValue, tool.ContextSchema)
-	if err := tool.ContextSchema.Validator().Validate(normalized); err != nil {
+	normalized, err := schema.ApplyDefaultsErr(ctxValue, tool.ContextSchema)
+	if err == nil {
+		err = tool.ContextSchema.Validator().Validate(normalized)
+	}
+	if err != nil {
 		return nil, providererrors.NewValidationErrorWithContext(
 			normalized,
 			fmt.Sprintf("invalid tool context for %s: %v", toolName, err),

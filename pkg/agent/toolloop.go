@@ -1851,8 +1851,11 @@ func validateAgentCallOptions(callOptionsSchema schema.Schema, callOptions inter
 	if callOptionsSchema == nil || callOptions == nil {
 		return callOptions, nil
 	}
-	defaulted := schema.ApplyDefaults(callOptions, callOptionsSchema)
-	if err := callOptionsSchema.Validator().Validate(defaulted); err != nil {
+	defaulted, err := schema.ApplyDefaultsErr(callOptions, callOptionsSchema)
+	if err == nil {
+		err = callOptionsSchema.Validator().Validate(defaulted)
+	}
+	if err != nil {
 		// TS validateTypes throws TypeValidationError with context
 		// {field: 'options'}. The cause chain keeps the *InvalidArgumentError
 		// v0.5.2 returned, so errors.As on either type matches.
