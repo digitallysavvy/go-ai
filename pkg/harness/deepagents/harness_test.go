@@ -536,8 +536,11 @@ func TestPromptTurnRejectsOnNonSuspendedClose(t *testing.T) {
 	// reconnect attempt can never succeed; the channel exhausts its (tiny)
 	// reconnect budget and closes with reason "reconnect failed", not
 	// "suspended".
-	srv.DropActive()
+	// The listener closes FIRST: httptest.Close does not close hijacked
+	// WebSocket connections, so a reconnect that won the race against Close
+	// would leave its socket up and the turn would never settle.
 	srv.Close()
+	srv.DropActive()
 
 	select {
 	case <-control.Done():
