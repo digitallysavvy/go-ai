@@ -77,14 +77,36 @@ var fileMu sync.Mutex
 
 // BaselinePath is the checked-in baseline file.
 func BaselinePath() string {
-	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "testdata", "perf_baseline.json")
+	return filepath.Join(packageDir(), "testdata", "perf_baseline.json")
 }
 
 // ChangesPath is the log every baseline change must be explained in.
 func ChangesPath() string {
+	return filepath.Join(packageDir(), "PERF_CHANGES.md")
+}
+
+// packageDir is the directory of this package on disk. The source path the
+// compiler recorded is used when it exists; under -trimpath it is the import
+// path ("github.com/digitallysavvy/go-ai/pkg/internal/perfgate/gate.go"), so
+// the directory is found from the module root above the test's working
+// directory (go test runs in the package directory).
+func packageDir() string {
 	_, file, _, _ := runtime.Caller(0)
-	return filepath.Join(filepath.Dir(file), "PERF_CHANGES.md")
+	dir := filepath.Dir(file)
+	if st, err := os.Stat(dir); err == nil && st.IsDir() && filepath.IsAbs(dir) {
+		return dir
+	}
+	if wd, err := os.Getwd(); err == nil {
+		for d := wd; ; d = filepath.Dir(d) {
+			if _, err := os.Stat(filepath.Join(d, "go.mod")); err == nil {
+				return filepath.Join(d, "pkg", "internal", "perfgate")
+			}
+			if filepath.Dir(d) == d {
+				break
+			}
+		}
+	}
+	return dir
 }
 
 // LoadBaseline reads the baseline file.

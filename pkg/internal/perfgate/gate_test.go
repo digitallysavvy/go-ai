@@ -148,3 +148,15 @@ func TestBaselineEntriesAreUsedAndComplete(t *testing.T) {
 		}
 	}
 }
+
+// The baseline is found whether or not the build records absolute source
+// paths (-trimpath records the import path): a missing file would read as
+// an empty baseline and every case would fail with "no baseline entry".
+func TestBaselineFileIsFound(t *testing.T) {
+	if _, err := os.Stat(BaselinePath()); err != nil {
+		t.Fatalf("baseline not found at %s: %v", BaselinePath(), err)
+	}
+	if _, err := os.Stat(ChangesPath()); err != nil {
+		t.Fatalf("PERF_CHANGES.md not found at %s: %v", ChangesPath(), err)
+	}
+}
