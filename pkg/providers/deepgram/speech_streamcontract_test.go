@@ -235,7 +235,8 @@ func TestR110s3SpeechStreamIdleConsumerMemoryIsBounded(t *testing.T) {
 	s.mu.Lock()
 	queued, peak := s.queuedBytes, s.peakQueued
 	s.mu.Unlock()
-	if queued >= deepgramSpeechStreamBudget+frame || peak >= deepgramSpeechStreamBudget+frame {
+	// One more frame, with its per-part overhead, can cross the budget.
+	if queued >= deepgramSpeechStreamBudget+frame+deepgramSpeechStreamPartOverhead || peak >= deepgramSpeechStreamBudget+frame+deepgramSpeechStreamPartOverhead {
 		t.Fatalf("queued %d, peak %d, want under budget %d + frame %d", queued, peak, deepgramSpeechStreamBudget, frame)
 	}
 	if queued < deepgramSpeechStreamBudget {

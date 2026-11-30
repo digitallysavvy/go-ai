@@ -53,6 +53,10 @@ var deepgramSpeechStreamAfterFunc = func(d time.Duration, f func()) (stop func()
 // "keepalive:off"). A stream reads it once when it is created. Tests only.
 var deepgramSpeechStreamTestHook func(event string)
 
+// deepgramSpeechStreamPartOverhead is the weight, in budget bytes, that every
+// queued part adds to its payload size (about what a part costs in memory).
+const deepgramSpeechStreamPartOverhead = 256
+
 // The /v2/speak WebSocket emits raw (non-containerized) audio only.
 var deepgramSpeechStreamFormats = map[string]struct {
 	encoding    string
@@ -447,6 +451,10 @@ func (s *deepgramSpeechStream) clearQueueLocked() {
 
 // push queues a part; false when the stream is already terminal.
 func (s *deepgramSpeechStream) push(part provider.SpeechStreamPart, weight int, audio bool) bool {
+	// Every queued part costs memory beyond its payload (the part, its audio
+	// format copy, the queue slot): count it, or a server sending one-byte
+	// frames fills the budget with a million parts (hundreds of MiB).
+	weight += deepgramSpeechStreamPartOverhead
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.finished {
