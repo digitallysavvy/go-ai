@@ -41,3 +41,45 @@ func TestR111core2DeepChainIsNotCircular(t *testing.T) {
 		t.Errorf("cyclic Sprint = %q", s)
 	}
 }
+
+type r111core2SelfP *r111core2SelfP
+
+type r111core2Holder struct {
+	F r111core2SelfP
+}
+
+type r111core2Node struct {
+	Name string
+	Next *r111core2Node
+	Kids []*r111core2Node
+}
+
+func TestR111core2CheckValidate(t *testing.T) {
+	var p r111core2SelfP
+	p = &p
+	if err := CheckValidate(&r111core2Holder{F: p}); err != ErrCycle {
+		t.Errorf("type P *P holder: %v", err)
+	}
+	if err := CheckValidate(nil); err != nil {
+		t.Error(err)
+	}
+	// ordinary input: a list, a tree, a shared node, a non-struct
+	shared := &r111core2Node{Name: "s"}
+	ok := &r111core2Node{Name: "a", Next: shared, Kids: []*r111core2Node{shared, shared}}
+	for _, v := range []interface{}{ok, *ok, map[string]interface{}{"a": 1}, []int{1}, "x", 3} {
+		if err := CheckValidate(v); err != nil {
+			t.Errorf("%T: %v", v, err)
+		}
+	}
+	// a cycle through a pointer field is found; through an undived slice not
+	a := &r111core2Node{Name: "a"}
+	a.Next = a
+	if err := CheckValidate(a); err != ErrCycle {
+		t.Errorf("pointer cycle: %v", err)
+	}
+	b := &r111core2Node{Name: "b"}
+	b.Kids = []*r111core2Node{b}
+	if err := CheckValidate(b); err != nil {
+		t.Errorf("undived slice cycle: %v", err)
+	}
+}

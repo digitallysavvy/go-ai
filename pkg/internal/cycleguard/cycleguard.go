@@ -175,6 +175,30 @@ func Check(v interface{}) error {
 	return err
 }
 
+// CheckValidate is Check for a value handed to go-playground/validator's
+// Struct, which walks other fields than encoding/json: every exported field
+// (and every embedded one) whatever its json tag, not a field tagged
+// validate:"-", through pointers and interfaces, and into a slice, array or
+// map only where the field's tag says dive. A marshaler is not a leaf there.
+// A cycle encoding/json never meets (a `json:"-"` parent pointer) is found,
+// and one the validator never follows (a cycle through a slice with no dive)
+// is not reported.
+func CheckValidate(v interface{}) error {
+	if v == nil {
+		return nil
+	}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, tags: true}
+	rv := reflect.ValueOf(v)
+	// Struct on anything but a struct or a pointer to one returns at once.
+	if k := rv.Kind(); k != reflect.Struct && k != reflect.Pointer {
+		return nil
+	}
+	if w.walk(rv) {
+		return w.err
+	}
+	return nil
+}
+
 func hasCycle(v interface{}, jsonView bool) bool {
 	_, err := check(v, jsonView)
 	return err != nil
@@ -198,6 +222,10 @@ type cycleWalk struct {
 	// only, marshalers are leaves); otherwise it is the fmt view (every
 	// field, Error / String / Format methods are leaves).
 	json bool
+	// tags selects the view of go-playground/validator: struct fields by
+	// their validate tag (not the json one), no marshaler leaves; see
+	// CheckValidate. json is false in it.
+	tags bool
 	// nested is set when the walk entered a container since it was last
 	// cleared: the container being walked reads it after its children.
 	nested bool
@@ -367,6 +395,9 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 		return false
 	}
 	t := rv.Type()
+	if w.tags {
+		return false
+	}
 	if w.json {
 		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
 			return true
@@ -380,6 +411,42 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 		return false
 	}
 	return t.Implements(errorType) || t.Implements(stringerType) || t.Implements(formatterType)
+}
+
+// walkTagged walks the fields of struct rv the way go-playground/validator
+// does.
+func (w *cycleWalk) walkTagged(rv reflect.Value) bool {
+	t := rv.Type()
+	for i := 0; i < t.NumField(); i++ {
+		sf := t.Field(i)
+		if !sf.Anonymous && sf.PkgPath != "" {
+			continue
+		}
+		tag := sf.Tag.Get("validate")
+		if tag == "-" {
+			continue
+		}
+		f := rv.Field(i)
+		inner := f
+		// Bounded: a pointer type that points to itself (type P *P) has
+		// no end; such a value is walked as it is and found by the path.
+		for n := 0; n < maxPointerChain && (inner.Kind() == reflect.Pointer || inner.Kind() == reflect.Interface); n++ {
+			if inner.IsNil() {
+				break
+			}
+			inner = inner.Elem()
+		}
+		switch inner.Kind() {
+		case reflect.Map, reflect.Slice, reflect.Array:
+			if !strings.Contains(tag, "dive") {
+				continue
+			}
+		}
+		if w.walk(f) {
+			return true
+		}
+	}
+	return false
 }
 
 // scalarKind reports whether a value of kind k holds no map, slice, pointer
@@ -421,6 +488,9 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 				}
 			}
 			return false
+		}
+		if w.tags {
+			return w.walkTagged(rv)
 		}
 		for i := 0; i < rv.NumField(); i++ {
 			if w.walk(rv.Field(i)) {

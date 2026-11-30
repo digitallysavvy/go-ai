@@ -65,6 +65,7 @@ pkg/internal/adversarial.builder.nodeValue	skip:test-harness value generator, bu
 pkg/internal/adversarial.builder.sliceValue	skip:test-harness value generator, builds its own values under a budget	-	-	pkg/internal/adversarial/gen.go:142
 pkg/internal/adversarial.builder.value	skip:test-harness value generator, builds its own values under a budget	-	-	pkg/internal/adversarial/gen.go:89
 pkg/internal/cycleguard.cycleWalk.walk	bounded:path	internal/cycleguard.cycleWalk.walk	pkg/internal/cycleguard:TestAdversarialKinds	pkg/internal/cycleguard/cycleguard.go:392
+pkg/internal/cycleguard.cycleWalk.walkTagged	bounded:path	internal/cycleguard.cycleWalk.walk	pkg/internal/cycleguard:TestR111core2CheckValidate	pkg/internal/cycleguard/cycleguard.go:421
 pkg/internal/jsonexact.forbiddenPrototype	bounded:depth+maxDepth	internal/jsonexact.forbiddenPrototype	pkg/internal/jsonexact:TestAdversarialKinds	pkg/internal/jsonexact/prototype.go:38
 pkg/internal/jsonexact.sentinelWalk.value	bounded:seen	internal/jsonexact.sentinelWalk.value	pkg/internal/jsonexact:TestAdversarialKinds	pkg/internal/jsonexact/jsnumber.go:183
 pkg/internal/jsonorder.Plain	guarded:cycleguard.New	internal/jsonorder.Plain	pkg/internal/jsonorder:FuzzPlain,pkg/internal/jsonorder:TestR105cycNoStackOverflow,pkg/internal/jsonorder:TestAdversarialKinds	pkg/internal/jsonorder/jsonorder.go:350
@@ -335,7 +336,7 @@ pkg/internal/jsonexact.decodeJS	guarded:cycleguard.HasSelfPointerType	internal/j
 pkg/internal/jsonrt.marker.walk	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:705
 pkg/internal/jsonrt.marker.walkField	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:692
 pkg/internal/jsonrt.setDisc	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:769
-pkg/schema.StructValidator.Validate	guarded:cycleguard.HasCycle	-	pkg/schema:TestR110coreSelfPointerTypeEnds,pkg/schema:TestR110coreStructValidateOrdinaryInput	pkg/schema/validator.go:105
+pkg/schema.StructValidator.Validate	guarded:cycleguard.CheckValidate	-	pkg/schema:TestR110coreSelfPointerTypeEnds,pkg/schema:TestR110coreStructValidateOrdinaryInput,pkg/schema:TestR111core2StructValidateWalksWhatPlaygroundWalks	pkg/schema/validator.go:105
 pkg/schema.validateDecodedIntoStruct	guarded:cycleguard.HasSelfPointerType	-	pkg/schema:TestR110coreSelfPointerTypeEnds	pkg/schema/validator.go:144
 pkg/workflow.MarshalSchema	via:pkg/workflow.marshalSchema=cycleViaType	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:22
 pkg/workflow.cycleViaType	guarded:cycleguard.ErrCycle	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:48

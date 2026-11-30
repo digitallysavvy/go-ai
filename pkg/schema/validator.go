@@ -134,8 +134,11 @@ func (v *StructValidator) Validate(data interface{}) error {
 		}
 	}
 	// Only a cycle: a finite value nested past cycleguard.MaxDepth (a linked
-	// list of more than 10,000 nodes) is validated as it was.
-	if errors.Is(cycleguard.Check(data), cycleguard.ErrCycle) {
+	// list of more than 10,000 nodes) is validated as it was. The check walks
+	// what the struct validator walks (validate tags, not json tags): a
+	// `json:"-"` parent pointer is a cycle for it, a slice it does not dive
+	// into is not.
+	if errors.Is(cycleguard.CheckValidate(data), cycleguard.ErrCycle) {
 		// The struct validator follows pointers for ever.
 		return fmt.Errorf("$: value contains a reference to itself")
 	}
