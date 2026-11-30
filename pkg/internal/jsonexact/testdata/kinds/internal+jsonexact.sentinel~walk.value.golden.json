@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "internal/jsonexact.sentinelWalk.value",
+ "kinds": {
+  "ordinary-object": {
+   "err": "json: Unmarshal(non-pointer map[string]interface {})"
+  },
+  "ordinary-schema": {
+   "err": "json: Unmarshal(non-pointer map[string]interface {})"
+  }
+ }
+}
