@@ -1,6 +1,7 @@
 package providers_test
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -47,5 +48,40 @@ func TestR110provToolOutputSchemaNoneEqualsNil(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestR110provErrorTextOrdinaryValuesEqualPercentV: the option errors that
+// round 109 moved from %v to cycleguard.Sprint name an ordinary rejected value
+// exactly as %v printed it at d4aff43a1 (error text is caller-visible).
+func TestR110provErrorTextOrdinaryValuesEqualPercentV(t *testing.T) {
+	vals := []interface{}{"bogus", 42, 1.5, true, []interface{}{"a", 1}, map[string]interface{}{"k": "v"}, []string{"x"}}
+	var n int64
+	srv := r108provServer(&n, nil)
+	defer srv.Close()
+	for _, c := range r109provCases() {
+		// Only perplexity puts the value in the returned text (bedrock wraps
+		// it in a fixed message); tool-result fallbacks run after a JSON
+		// encode failure only, never for ordinary values.
+		if c.key != "perplexity" {
+			continue
+		}
+		for _, v := range vals {
+			lm, err := r108provModel(c.key, srv.URL)
+			if err != nil || lm == nil {
+				t.Skipf("no model %s: %v", c.key, err)
+			}
+			gerr := r108provRun(lm, "generate", c.opts(v))
+			if gerr == nil {
+				continue // a value this option accepts (the string / number forms of some options)
+			}
+			want := fmt.Sprintf("%v", v)
+			if !strings.Contains(gerr.Error(), want) {
+				// Options that reject the type before printing it name nothing.
+				if strings.Contains(gerr.Error(), "invalid") || strings.Contains(gerr.Error(), "expected") {
+					t.Errorf("%s/%s with %#v: error %.200q does not contain %%v text %q", c.key, c.name, v, gerr.Error(), want)
+				}
+			}
+		}
 	}
 }
