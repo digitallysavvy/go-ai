@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"mime/multipart"
 	stdhttp "net/http"
@@ -100,7 +101,7 @@ func extractXAIBatchProviderOptions(providerOptions map[string]interface{}) (xai
 	if !ok || raw == nil {
 		return opts, nil
 	}
-	b, err := json.Marshal(raw) // caller options: a non-finite number is invalid (zod), not null
+	b, err := jsonstr.StdMarshalRecovering(raw) // caller options: a non-finite number is invalid (zod), not null
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}

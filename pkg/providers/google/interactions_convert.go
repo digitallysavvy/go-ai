@@ -31,6 +31,9 @@ import (
 //     reasoning, tool-calls, and processing_call/processing_result custom
 //     parts each become their own top-level step (see convertAssistantSteps).
 func (m *InteractionsLanguageModel) convertPrompt(p types.Prompt, opts GoogleInteractionsProviderOptions) ([]map[string]interface{}, string, []types.Warning, error) {
+	if err := providerutils.CheckToolPartsEncodable(p.Messages); err != nil {
+		return nil, "", nil, err
+	}
 	warnings := make([]types.Warning, 0)
 	messages := p.Messages
 	if len(messages) == 0 && p.Text != "" {

@@ -327,6 +327,9 @@ func (c *anthropicConverter) toProviderToolName(name string) string {
 //     become inline system messages (mid-conversation system beta);
 //   - cache_control is read from part and message provider options.
 func ConvertToAnthropicPrompt(messages []types.Message, opts AnthropicPromptOptions) (*AnthropicPrompt, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, err
+	}
 	c := &anthropicConverter{
 		opts:      opts,
 		validator: opts.CacheControlValidator,

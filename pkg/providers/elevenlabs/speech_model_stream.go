@@ -57,7 +57,11 @@ func (m *SpeechModel) startStream(ctx context.Context, opts *provider.SpeechStre
 	if opts.ProviderOptions != nil {
 		// Go-typed option literals are read through their JSON form.
 		normalized := *opts
-		normalized.ProviderOptions = normalizeProviderOptions(opts.ProviderOptions)
+		var normErr error
+		normalized.ProviderOptions, normErr = normalizeProviderOptionsErr(opts.ProviderOptions)
+		if normErr != nil {
+			return nil, normErr
+		}
 		opts = &normalized
 	}
 	if err := validateSpeechProviderOptions(opts.ProviderOptions); err != nil {

@@ -121,7 +121,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 		// Go-typed option literals are read through their JSON form, once,
 		// before validation (the caller's options are not modified).
 		normalized := *opts
-		normalized.ProviderOptions = normalizeProviderOptions(opts.ProviderOptions)
+		var normErr error
+		normalized.ProviderOptions, normErr = normalizeProviderOptionsErr(opts.ProviderOptions)
+		if normErr != nil {
+			return nil, normErr
+		}
 		opts = &normalized
 	}
 	if err := validateSpeechProviderOptions(opts.ProviderOptions); err != nil {

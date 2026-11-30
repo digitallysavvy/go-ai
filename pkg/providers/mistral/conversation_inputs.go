@@ -16,6 +16,9 @@ import (
 // convertToMistralConversationInputs converts a prompt to Conversations API
 // inputs and instructions, mirroring TS convertToMistralConversationInputs.
 func convertToMistralConversationInputs(messages []types.Message, names conversationToolNames) (inputs []map[string]interface{}, instructions string, err error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, "", err
+	}
 	inputs = []map[string]interface{}{}
 	var instructionParts []string
 	executions := map[string]bool{}

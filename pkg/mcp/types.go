@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -100,7 +101,7 @@ func (m MCPMessage) MarshalJSON() ([]byte, error) {
 			set("error", m.Error)
 		}
 	}
-	return obj.MarshalJSON()
+	return cycleguard.CatchMarshal("mcp: encoding MCPMessage", obj.MarshalJSON)
 }
 
 // MCPError represents an error in the MCP protocol

@@ -106,11 +106,17 @@ func optEndpointing(path string, v interface{}) error {
 // validateSpeechOptions / validateTranscriptionOptions are parseProviderOptions
 // with the TS option schemas: a mistyped option is an InvalidArgumentError.
 func validateSpeechOptions(providerOptions map[string]interface{}) error {
+	if err := checkOptionsEncodable(providerOptions); err != nil {
+		return err
+	}
 	_, err := providerutils.ParseProviderOptions("deepgram", providerOptions, deepgramSpeechOptionsSchema)
 	return err
 }
 
 func validateTranscriptionOptions(providerOptions map[string]interface{}) error {
+	if err := checkOptionsEncodable(providerOptions); err != nil {
+		return err
+	}
 	_, err := providerutils.ParseProviderOptions("deepgram", providerOptions, deepgramTranscriptionOptionsSchema)
 	return err
 }

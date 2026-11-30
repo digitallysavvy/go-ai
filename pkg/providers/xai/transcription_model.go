@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -259,7 +260,7 @@ func extractXAITranscriptionProviderOptions(providerOptions map[string]interface
 	if !ok || raw == nil {
 		return opts, nil
 	}
-	b, err := json.Marshal(raw) // caller options: a non-finite number is invalid (zod), not null
+	b, err := jsonstr.StdMarshalRecovering(raw) // caller options: a non-finite number is invalid (zod), not null
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}

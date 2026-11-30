@@ -8,6 +8,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/http"
 	"strconv"
@@ -52,7 +53,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}

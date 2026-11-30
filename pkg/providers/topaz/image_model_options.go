@@ -1,7 +1,7 @@
 package topaz
 
 import (
-	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
@@ -85,7 +85,7 @@ func parseImageModelOptionsErr(providerOptions map[string]interface{}) (*ImageMo
 	if !ok || raw == nil || topazOptionIsNil(raw) {
 		return nil, nil
 	}
-	data, err := json.Marshal(raw)
+	data, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		// A value JSON cannot hold (a cycle, a channel, a function, NaN) must
 		// not drop the whole options object: the call fails before any request.

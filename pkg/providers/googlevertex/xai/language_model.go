@@ -73,6 +73,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: the helper this path reaches already tests schema.IsNoneValue, so the body is the same with or without the guard (kept as defence).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// TS openai-compatible getArgs parses the openai-compatible,
 	// openaiCompatible and googleVertex options before converting the
@@ -119,6 +120,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: the helper this path reaches already tests schema.IsNoneValue, so the body is the same with or without the guard (kept as defence).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// TS openai-compatible getArgs parses the openai-compatible,
 	// openaiCompatible and googleVertex options before converting the

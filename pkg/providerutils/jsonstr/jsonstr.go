@@ -8,7 +8,52 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
+
+// maxPanicText bounds the panic value quoted in a MarshalPanicError.
+const maxPanicText = 200
+
+// MarshalPanicError is the error of a value whose own MarshalJSON or
+// MarshalText method panicked while it was being encoded.
+type MarshalPanicError struct {
+	// Text is the panic value, printed through cycleguard.Sprint and cut to
+	// a bounded length.
+	Text string
+}
+
+func (e *MarshalPanicError) Error() string {
+	return "a marshaler method panicked: " + e.Text
+}
+
+// StdMarshalRecovering is json.Marshal that returns a panic raised by a value's
+// own MarshalJSON / MarshalText method as a *MarshalPanicError. encoding/json
+// runs nothing but the encoded values' methods and its own code, so the
+// recover covers exactly the caller's methods. It is the form of Marshal for
+// the option walkers, which read typed option values through encoding/json
+// (HTML escaping, a NaN is an error).
+func StdMarshalRecovering(v interface{}) ([]byte, error) {
+	return recovering(json.Marshal, v)
+}
+
+func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			t := cycleguard.Sprint(r)
+			if len(t) > maxPanicText {
+				t = t[:maxPanicText]
+				for !utf8.ValidString(t) {
+					t = t[:len(t)-1]
+				}
+				t += "..."
+			}
+			b, err = nil, &MarshalPanicError{Text: t}
+		}
+	}()
+	return marshal(v)
+}
 
 // Marshal is json.Marshal without HTML escaping and without a trailing
 // newline. U+2028 and U+2029 are written as is, like JSON.stringify (Go's
@@ -17,7 +62,14 @@ import (
 // written as null, as JSON.stringify writes it, where json.Marshal fails the
 // whole value with an UnsupportedValueError. A negative-zero float is
 // written as 0, as JSON.stringify writes -0.
+//
+// A panic raised by a value's own MarshalJSON / MarshalText method is returned
+// as a *MarshalPanicError, never raised to the caller.
 func Marshal(v interface{}) ([]byte, error) {
+	return recovering(marshalNullable, v)
+}
+
+func marshalNullable(v interface{}) ([]byte, error) {
 	b, err := marshal(v)
 	if err == nil {
 		return b, nil

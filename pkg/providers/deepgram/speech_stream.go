@@ -2,8 +2,10 @@ package deepgram
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"net/url"
 	"strconv"
@@ -51,6 +53,10 @@ var deepgramSpeechStreamAfterFunc = func(d time.Duration, f func()) (stop func()
 // budget, and after each keepalive (re)schedule ("keepalive:armed" or
 // "keepalive:off"). A stream reads it once when it is created. Tests only.
 var deepgramSpeechStreamTestHook func(event string)
+
+// deepgramSpeechStreamPartOverhead is the weight, in budget bytes, that every
+// queued part adds to its payload size (about what a part costs in memory).
+const deepgramSpeechStreamPartOverhead = 256
 
 // The /v2/speak WebSocket emits raw (non-containerized) audio only.
 var deepgramSpeechStreamFormats = map[string]struct {
@@ -158,8 +164,8 @@ func (m *SpeechModel) startSpeechStream(ctx context.Context, opts *provider.Spee
 		key string
 		set bool
 	}{
-		{"encoding", dgOpts.Encoding != ""},
-		{"container", dgOpts.Container != ""},
+		{"encoding", dgOpts.Encoding != "" || speechOptionPresent(opts.ProviderOptions, "encoding")},
+		{"container", dgOpts.Container != "" || speechOptionPresent(opts.ProviderOptions, "container")},
 		{"sampleRate", dgOpts.SampleRate != nil || dgOpts.sampleRate != nil},
 		{"bitRate", dgOpts.BitRate != nil},
 		{"callbackMethod", dgOpts.CallbackMethod != ""},
@@ -248,6 +254,27 @@ func (m *SpeechModel) startSpeechStream(ctx context.Context, opts *provider.Spee
 		RequestBody: wsURL,
 		Response:    &provider.SpeechStreamResponseMetadata{Timestamp: timestamp, ModelID: m.modelID},
 	}, nil
+}
+
+// speechOptionPresent reports whether providerOptions.deepgram holds key with a
+// non-null value in its JSON form, so an empty string counts like TS
+// `deepgramOptions?.[key] != null` (the typed struct's omitempty makes "" absent
+// there, which is the nil-is-absent rule of the typed form).
+func speechOptionPresent(providerOptions map[string]interface{}, key string) bool {
+	raw, ok := providerOptions["deepgram"]
+	if !ok || raw == nil {
+		return false
+	}
+	b, err := jsonstr.StdMarshalRecovering(raw)
+	if err != nil {
+		return false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	v, present := m[key]
+	return present && string(v) != "null"
 }
 
 type deepgramSpeechStreamConfig struct {
@@ -354,6 +381,13 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 			s.mu.Unlock()
 			return nil, io.EOF
 		}
+		if !s.finished && s.ctx.Err() != nil {
+			// An abort drops the queued parts (TS controller.error): do not
+			// hand one out in the window before the run goroutine sees it.
+			s.mu.Unlock()
+			s.fail(context.Cause(s.ctx))
+			continue
+		}
 		if s.head < len(s.queue) {
 			item := s.queue[s.head]
 			s.queue[s.head] = deepgramSpeechStreamItem{}
@@ -418,6 +452,10 @@ func (s *deepgramSpeechStream) clearQueueLocked() {
 
 // push queues a part; false when the stream is already terminal.
 func (s *deepgramSpeechStream) push(part provider.SpeechStreamPart, weight int, audio bool) bool {
+	// Every queued part costs memory beyond its payload (the part, its audio
+	// format copy, the queue slot): count it, or a server sending one-byte
+	// frames fills the budget with a million parts (hundreds of MiB).
+	weight += deepgramSpeechStreamPartOverhead
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.finished {
@@ -514,6 +552,7 @@ func (s *deepgramSpeechStream) closeConn(clean bool) {
 	}
 	s.connClose.Do(func() {
 		if clean {
+			_ = conn.SetWriteDeadline(time.Now().Add(wsutil.CloseTimeout))
 			_ = conn.WriteClose(1000)
 		} else {
 			_ = conn.SetDeadline(time.Unix(1, 0))

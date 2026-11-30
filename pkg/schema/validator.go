@@ -46,17 +46,31 @@ type Schema interface {
 // original value unchanged, while object properties and array items are handled
 // recursively. This mirrors TypeScript schema parsers that can normalize context
 // before callbacks receive it.
+//
+// A value that contains itself, or is nested more than 10,000 levels deep, is
+// returned as it is, with no defaults applied and no error. A caller that must
+// know uses ApplyDefaultsErr.
 func ApplyDefaults(value interface{}, schema Schema) interface{} {
+	out, err := ApplyDefaultsErr(value, schema)
+	if err != nil {
+		return value
+	}
+	return out
+}
+
+// ApplyDefaultsErr is ApplyDefaults that reports a value it cannot walk: an
+// error saying the value is nested more than 10,000 levels deep (not a cycle:
+// the value is acyclic), or that it contains a reference cycle. The value is
+// not changed in either case.
+func ApplyDefaultsErr(value interface{}, schema Schema) (interface{}, error) {
 	root, ok := ParametersMap(schema)
 	if !ok {
-		return value
+		return value, nil
 	}
-	// A value that contains itself is returned as it is: applying defaults
-	// would not end.
-	if cycleguard.HasCycle(value) {
-		return value
+	if err := cycleguard.Check(value); err != nil {
+		return value, fmt.Errorf("cannot apply schema defaults: %w", err)
 	}
-	return applyDefaultsWithRoot(value, root, root, newRefGuard())
+	return applyDefaultsWithRoot(value, root, root, newRefGuard()), nil
 }
 
 // JSONSchemaValidator validates using JSON Schema
@@ -133,7 +147,12 @@ func (v *StructValidator) Validate(data interface{}) error {
 			return validateJSONSchemaValue(data, v.schemas().check, "$")
 		}
 	}
-	if cycleguard.HasCycle(data) {
+	// Only a cycle: a finite value nested past cycleguard.MaxDepth (a linked
+	// list of more than 10,000 nodes) is validated as it was. The check walks
+	// what the struct validator walks (validate tags, not json tags): a
+	// `json:"-"` parent pointer is a cycle for it, a slice it does not dive
+	// into is not.
+	if errors.Is(cycleguard.CheckValidate(data), cycleguard.ErrCycle) {
 		// The struct validator follows pointers for ever.
 		return fmt.Errorf("$: value contains a reference to itself")
 	}
@@ -215,8 +234,11 @@ func (v *StructValidator) orderedJSONSchema() []byte {
 func validateJSONSchemaValue(value interface{}, schema map[string]interface{}, path string) error {
 	// The value is the caller's own data (a tool's output, say): one that
 	// contains itself can never finish validating, so it is an error rather
-	// than a recursion that ends in a fatal stack overflow.
-	if err := cycleguard.Check(value); err != nil {
+	// than a recursion that ends in a fatal stack overflow. The check walks
+	// what the validator walks: maps, slices and pointers, not the fields of a
+	// struct (a leaf here) and not past a marshaler (a map type with its own
+	// MarshalJSON is read as a map).
+	if err := cycleguard.CheckContainers(value); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return validateSchemaValue(value, schema, path, schema, newRefGuard())

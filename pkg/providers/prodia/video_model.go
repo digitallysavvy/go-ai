@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"strings"
 	"time"
@@ -75,7 +76,7 @@ func extractVideoProviderOptions(opts *provider.VideoModelV3CallOptions) *Prodia
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}

@@ -112,6 +112,12 @@ func (m *SpeechModel) DoStreamSpeech(ctx context.Context, opts *provider.SpeechS
 	if opts == nil || opts.Text == nil {
 		return nil, errors.New("speech stream requires a text stream")
 	}
+	// An unencodable option fails the call before the credentials are
+	// resolved and before the socket is dialed.
+	if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+		opts.Text.Cancel(err)
+		return nil, err
+	}
 	token, authMethod, err := m.provider.authResolver(ctx)
 	if err != nil {
 		opts.Text.Cancel(err)

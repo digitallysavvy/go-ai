@@ -3,9 +3,9 @@ package xai
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
 	stdhttp "net/http"
@@ -67,7 +67,7 @@ func extractXAIFilesOptions(providerOptions map[string]interface{}) (xaiFilesOpt
 			}
 		}
 	}
-	b, err := json.Marshal(raw) // caller options: a non-finite number is invalid (zod), not null
+	b, err := jsonstr.StdMarshalRecovering(raw) // caller options: a non-finite number is invalid (zod), not null
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}

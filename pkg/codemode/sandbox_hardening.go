@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -291,6 +292,11 @@ func assertNoDynamicImport(js string) error {
 	return err
 }
 
+// dynamicImportSteps is a test hook: when set, assertNoDynamicImportWithin adds
+// the bytes it scans and the tokens it reads, the work that grows with
+// nesting. It is nil in production (one nil check per call).
+var dynamicImportSteps atomic.Pointer[atomic.Int64]
+
 // maxDynamicImportTemplateDepth bounds how deeply template-literal
 // interpolations may nest in a script assertNoDynamicImport accepts. Each
 // nested interpolation is checked as a script of its own, so the work is
@@ -306,6 +312,9 @@ const maxDynamicImportTemplateDepth = 32
 func assertNoDynamicImportWithin(js string, depthLeft int) (tooDeep bool, err error) {
 	memo := &regexFailMemo{limitTemplateDepth: true, maxTemplateDepth: depthLeft}
 	tokens := tokenizeTSWithMemo(js, memo)
+	if c := dynamicImportSteps.Load(); c != nil {
+		c.Add(int64(len(js) + len(tokens)))
+	}
 	var prevSignificant *tsToken
 	offset := 0
 	for i := range tokens {

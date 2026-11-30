@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"reflect"
 	"strings"
@@ -1095,7 +1096,7 @@ func interactionsEnvironment(raw interface{}) interface{} {
 	case map[string]interface{}:
 		env = v
 	default:
-		b, err := json.Marshal(raw)
+		b, err := jsonstr.StdMarshalRecovering(raw)
 		if err != nil || json.Unmarshal(b, &env) != nil {
 			return raw
 		}

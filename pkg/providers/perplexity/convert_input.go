@@ -24,6 +24,9 @@ import (
 
 // convertToPerplexityInput mirrors TS convertToPerplexityInput(prompt).
 func convertToPerplexityInput(messages []types.Message) ([]map[string]interface{}, []types.Warning, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, nil, err
+	}
 	input := make([]map[string]interface{}, 0, len(messages))
 	var warnings []types.Warning
 

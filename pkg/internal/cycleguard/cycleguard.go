@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"sort"
 	"strings"
@@ -158,6 +159,11 @@ func (p *Path) Depth() int { return len(p.stack) }
 // MarshalText is a leaf). A container already walked without finding a cycle
 // is not walked again, so a value shared many times is cheap. Use it before
 // handing a caller's value to code that recurses without a guard of its own.
+//
+// Trap: true also means "nested past MaxDepth", which is not a cycle (an
+// acyclic linked list of 10,001 nodes). A caller that tells its own caller
+// the value "contains a reference to itself" must use Check and
+// errors.Is(err, ErrCycle) instead; HasCycle is for "do not walk this".
 func HasCycle(v interface{}) bool {
 	return Check(v) != nil
 }
@@ -168,6 +174,46 @@ func HasCycle(v interface{}) bool {
 func Check(v interface{}) error {
 	_, err := check(v, true)
 	return err
+}
+
+// CheckValidate is Check for a value handed to go-playground/validator's
+// Struct, which walks other fields than encoding/json: every exported field
+// (and every embedded one) whatever its json tag, not a field tagged
+// validate:"-", through pointers and interfaces, and into a slice, array or
+// map only where the field's tag says dive. A marshaler is not a leaf there.
+// A cycle encoding/json never meets (a `json:"-"` parent pointer) is found,
+// and one the validator never follows (a cycle through a slice with no dive)
+// is not reported.
+func CheckValidate(v interface{}) error {
+	if v == nil {
+		return nil
+	}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, tags: true}
+	rv := reflect.ValueOf(v)
+	// Struct on anything but a struct or a pointer to one returns at once.
+	if k := rv.Kind(); k != reflect.Struct && k != reflect.Pointer {
+		return nil
+	}
+	if w.walk(rv) {
+		return w.err
+	}
+	return nil
+}
+
+// CheckContainers is Check for a walker that reads a value as maps, slices,
+// arrays and pointers only and never looks inside a struct (the JSON Schema
+// validator: a struct value is a leaf for it). A cycle through a struct field
+// is not one it meets, and a map or slice type with its own MarshalJSON is
+// walked, not skipped.
+func CheckContainers(v interface{}) error {
+	if v == nil {
+		return nil
+	}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, plain: true}
+	if w.walk(reflect.ValueOf(v)) {
+		return w.err
+	}
+	return nil
 }
 
 func hasCycle(v interface{}, jsonView bool) bool {
@@ -193,6 +239,14 @@ type cycleWalk struct {
 	// only, marshalers are leaves); otherwise it is the fmt view (every
 	// field, Error / String / Format methods are leaves).
 	json bool
+	// tags selects the view of go-playground/validator: struct fields by
+	// their validate tag (not the json one), no marshaler leaves; see
+	// CheckValidate. json is false in it.
+	tags bool
+	// plain selects the view of a walker that follows maps, slices, arrays,
+	// pointers and interfaces and takes a struct as a leaf; see
+	// CheckContainers.
+	plain bool
 	// nested is set when the walk entered a container since it was last
 	// cleared: the container being walked reads it after its children.
 	nested bool
@@ -362,6 +416,9 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 		return false
 	}
 	t := rv.Type()
+	if w.tags || w.plain {
+		return false
+	}
 	if w.json {
 		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
 			return true
@@ -375,6 +432,42 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 		return false
 	}
 	return t.Implements(errorType) || t.Implements(stringerType) || t.Implements(formatterType)
+}
+
+// walkTagged walks the fields of struct rv the way go-playground/validator
+// does.
+func (w *cycleWalk) walkTagged(rv reflect.Value) bool {
+	t := rv.Type()
+	for i := 0; i < t.NumField(); i++ {
+		sf := t.Field(i)
+		if !sf.Anonymous && sf.PkgPath != "" {
+			continue
+		}
+		tag := sf.Tag.Get("validate")
+		if tag == "-" {
+			continue
+		}
+		f := rv.Field(i)
+		inner := f
+		// Bounded: a pointer type that points to itself (type P *P) has
+		// no end; such a value is walked as it is and found by the path.
+		for n := 0; n < maxPointerChain && (inner.Kind() == reflect.Pointer || inner.Kind() == reflect.Interface); n++ {
+			if inner.IsNil() {
+				break
+			}
+			inner = inner.Elem()
+		}
+		switch inner.Kind() {
+		case reflect.Map, reflect.Slice, reflect.Array:
+			if !strings.Contains(tag, "dive") {
+				continue
+			}
+		}
+		if w.walk(f) {
+			return true
+		}
+	}
+	return false
 }
 
 // scalarKind reports whether a value of kind k holds no map, slice, pointer
@@ -397,7 +490,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		}
 		return w.walk(rv.Elem())
 	case reflect.Struct:
-		if w.leaf(rv) {
+		if w.leaf(rv) || w.plain {
 			return false
 		}
 		if w.json {
@@ -416,6 +509,9 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 				}
 			}
 			return false
+		}
+		if w.tags {
+			return w.walkTagged(rv)
 		}
 		for i := 0; i < rv.NumField(); i++ {
 			if w.walk(rv.Field(i)) {
@@ -498,7 +594,12 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 // that contains itself without end until the stack overflows, so such a value
 // reads "[circular <type>]" instead.
 func Sprint(v interface{}) string {
-	if hasCycle(v, false) {
+	if _, err := check(v, false); err != nil {
+		if errors.Is(err, ErrTooDeep) {
+			// Not a cycle as far as the walk could tell: it stopped at
+			// MaxDepth. fmt could still not be trusted to end.
+			return fmt.Sprintf("[%T nested more than %d levels deep]", v, MaxDepth)
+		}
 		return fmt.Sprintf("[circular %T]", v)
 	}
 	return fmt.Sprint(v)
@@ -543,10 +644,45 @@ func selfPointerWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
 		return selfPointerWalk(t.Elem(), seen)
 	case reflect.Struct:
 		for i := 0; i < t.NumField(); i++ {
-			if f := t.Field(i); f.IsExported() && selfPointerWalk(f.Type, seen) {
+			f := t.Field(i)
+			// encoding/json also reads the exported fields of an embedded
+			// unexported struct type.
+			if !f.IsExported() && (!f.Anonymous || !derefStruct(f.Type)) {
+				continue
+			}
+			if selfPointerWalk(f.Type, seen) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// derefStruct reports whether t is a struct or a (short) pointer to one.
+func derefStruct(t reflect.Type) bool {
+	for n := 0; t.Kind() == reflect.Pointer && n < maxPointerChain; n++ {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct
+}
+
+// ErrMarshalPanic is wrapped by the error CatchMarshal returns for a marshaler
+// that panicked.
+var ErrMarshalPanic = errors.New("MarshalJSON or MarshalText panicked")
+
+// CatchMarshal runs an encoder over a caller's value (fn) and turns a panic of
+// the caller's own MarshalJSON / MarshalText into an error that says so and
+// names what (the call or value being written). The panic http.ErrAbortHandler
+// is how a handler ends its request on purpose: it is not a failure of the
+// value and goes on.
+func CatchMarshal(what string, fn func() ([]byte, error)) (b []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
+				panic(r)
+			}
+			b, err = nil, fmt.Errorf("%s: %w: %v", what, ErrMarshalPanic, r)
+		}
+	}()
+	return fn()
 }

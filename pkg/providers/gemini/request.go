@@ -287,7 +287,11 @@ func (m *LanguageModel) buildRequest(ctx context.Context, opts *provider.Generat
 			structuredOutputs = so
 		}
 		if structuredOutputs {
-			genConfig["responseJsonSchema"] = sanitizeResponseJSONSchema(opts.ResponseFormat.Schema)
+			sanitized, err := sanitizeResponseJSONSchemaErr(opts.ResponseFormat.Schema)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			genConfig["responseJsonSchema"] = sanitized
 		}
 	}
 	if v, ok := provOpts["audioTimestamp"].(bool); ok && v {

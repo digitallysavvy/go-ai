@@ -705,6 +705,9 @@ func groupIntoBedrockBlocks(messages []types.Message) []bedrockMessageBlock {
 // convertToBedrockChatMessages ports TS
 // convert-to-amazon-bedrock-chat-messages.ts#convertToAmazonBedrockChatMessages.
 func convertToBedrockChatMessages(messages []types.Message, isMistral bool) (system []map[string]interface{}, out []map[string]interface{}, err error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, nil, err
+	}
 	blocks := groupIntoBedrockBlocks(messages)
 
 	documentCounter := 0

@@ -286,6 +286,10 @@ type fluxTranscriptionStream struct {
 	finished   atomic.Bool
 	inputEnded atomic.Bool
 	sentBytes  atomic.Int64
+
+	// closeMu orders the keepalive's silence frame against the end of the
+	// input: TS is single-threaded, so no audio frame follows CloseStream.
+	closeMu sync.Mutex
 }
 
 // fluxTurn is TS FluxTurn.
@@ -386,8 +390,7 @@ func (s *fluxTranscriptionStream) run(cfg fluxStreamConfig) {
 	}
 	s.SetConn(conn)
 	defer func() {
-		_ = conn.WriteClose(1000)
-		_ = conn.Close()
+		wsutil.CloseNormal(conn)
 	}()
 
 	// TS onOpen: stream-start, the first keepalive countdown, then the audio
@@ -449,7 +452,7 @@ func (s *fluxTranscriptionStream) run(cfg fluxStreamConfig) {
 			segments = append(segments, t.words...)
 		}
 		// Flux reports no audio duration or usage summary.
-		duration := float64(s.sentBytes.Load()) / float64(cfg.rate*cfg.encoding.bytesPerSample)
+		duration := float64(s.sentBytes.Load()) / (float64(cfg.rate) * float64(cfg.encoding.bytesPerSample))
 		s.Emit(provider.TranscriptionStreamPart{
 			Type: provider.TranscriptionStreamPartTypeFinish, FinishText: strings.Join(texts, " "),
 			Segments: segments, Language: language, DurationInSeconds: &duration,
@@ -590,10 +593,14 @@ func (s *fluxTranscriptionStream) keepAlive(conn *websocket.Conn, timer fluxKeep
 		case <-inputEnded:
 			return
 		case <-timer.C():
+			s.closeMu.Lock()
 			if s.finished.Load() || s.inputEnded.Load() {
+				s.closeMu.Unlock()
 				return
 			}
-			if err := wsutil.Send(s.Context(), conn, append([]byte(nil), silence...)); err != nil {
+			err := wsutil.Send(s.Context(), conn, append([]byte(nil), silence...))
+			s.closeMu.Unlock()
+			if err != nil {
 				if s.Context().Err() == nil {
 					wsutil.ReportError(s.Context(), errCh, err)
 				}
@@ -628,22 +635,28 @@ func (s *fluxTranscriptionStream) pumpAudio(conn *websocket.Conn, timer fluxKeep
 		if len(chunk) == 0 {
 			continue
 		}
+		// Counted before the write (TS counts right after the synchronous
+		// socket.send): the server's answer can be handled before this
+		// goroutine runs again.
+		s.sentBytes.Add(int64(len(chunk)))
 		if err := wsutil.Send(s.Context(), conn, chunk); err != nil {
 			if s.Context().Err() == nil {
 				wsutil.ReportError(s.Context(), errCh, err)
 			}
 			return
 		}
-		s.sentBytes.Add(int64(len(chunk)))
 		timer.Reset(fluxKeepaliveInterval)
 	}
 	if s.finished.Load() {
 		return
 	}
+	s.closeMu.Lock()
 	s.inputEnded.Store(true)
 	timer.Stop()
 	close(inputEnded)
-	if err := wsutil.Send(s.Context(), conn, `{"type":"CloseStream"}`); err != nil && s.Context().Err() == nil {
+	err := wsutil.Send(s.Context(), conn, `{"type":"CloseStream"}`)
+	s.closeMu.Unlock()
+	if err != nil && s.Context().Err() == nil {
 		wsutil.ReportError(s.Context(), errCh, err)
 	}
 }

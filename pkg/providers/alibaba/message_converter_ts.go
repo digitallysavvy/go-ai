@@ -2,6 +2,7 @@ package alibaba
 
 import (
 	"encoding/base64"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
@@ -17,6 +18,9 @@ import (
 // UnsupportedFunctionalityError, and every tool result becomes its own tool
 // message.
 func ConvertToAlibabaChatMessagesWithError(messages []types.Message, validator *CacheControlValidator, preserveThinking bool) ([]map[string]interface{}, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, err
+	}
 	cacheFor := func(opts map[string]interface{}) interface{} {
 		if validator == nil {
 			return nil

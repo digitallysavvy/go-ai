@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"reflect"
 	"sort"
 	"strconv"
@@ -33,12 +34,19 @@ func marshalSchema(schema interface{}, checkCycle bool) (map[string]interface{},
 	// A schema that contains itself costs json.Marshal about 250 ms before its
 	// own detector (1000 levels) gives up: find the cycle first and return the
 	// error json.Marshal ends with.
-	if checkCycle {
+	// cycleViaType walks every exported field; encoding/json does not (a
+	// `json:"-"` back pointer, a type with its own MarshalJSON). Only a value
+	// that cycleguard's encoding/json view finds cyclic is searched for the
+	// type to name, so a schema json.Marshal writes is never called a cycle.
+	if checkCycle && errors.Is(cycleguard.Check(schema), cycleguard.ErrCycle) {
 		if via := cycleViaType(reflect.ValueOf(schema), cycleguard.New()); via != "" {
 			return nil, &json.UnsupportedValueError{Value: reflect.ValueOf(schema), Str: "encountered a cycle via " + via}
 		}
 	}
-	data, err := json.Marshal(schema)
+	data, panicked, err := marshalCatching(schema)
+	if panicked {
+		return nil, fmt.Errorf("schema is not serializable: MarshalJSON or MarshalText panicked at %s", marshalPanicPath(schema, "schema", 0))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -552,16 +560,27 @@ func jsonValueOf(v interface{}) (out interface{}, err error) {
 // marshalRecovering is json.Marshal that reports a panicking marshaler; b is
 // nil when the value does not encode.
 func marshalRecovering(v interface{}) (b []byte, panicked bool) {
+	b, panicked, err := marshalCatching(v)
+	if err != nil {
+		return nil, panicked
+	}
+	return b, panicked
+}
+
+// marshalCatching is json.Marshal that turns a panic of a marshaler into
+// panicked. The panic http.ErrAbortHandler is how a handler ends its request
+// on purpose: it is not a failure of the value and goes on.
+func marshalCatching(v interface{}) (b []byte, panicked bool, err error) {
 	defer func() {
-		if recover() != nil {
-			b, panicked = nil, true
+		if r := recover(); r != nil {
+			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
+				panic(r)
+			}
+			b, panicked, err = nil, true, nil
 		}
 	}()
-	b, err := json.Marshal(v)
-	if err != nil {
-		return nil, false
-	}
-	return b, false
+	b, err = json.Marshal(v)
+	return b, false, err
 }
 
 const maxMarshalPanicPathDepth = 64

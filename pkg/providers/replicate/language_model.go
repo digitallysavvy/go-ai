@@ -71,6 +71,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: this model sends no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
@@ -111,6 +112,7 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
 		return nil, err
 	}
+	// No test can observe this guard today: this model sends no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Replicate supports streaming, but for simplicity we simulate it
 	result, err := m.DoGenerate(ctx, opts)

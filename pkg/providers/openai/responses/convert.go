@@ -185,6 +185,9 @@ func (o ConvertOptions) toolSearchName() string {
 // ConvertPromptToInputWithOptions converts a prompt to Responses API input and
 // validates file media types according to OpenAI Responses defaults.
 func ConvertPromptToInputWithOptions(prompt types.Prompt, systemMessageMode string, opts ConvertOptions) ([]interface{}, []types.Warning, error) {
+	if err := providerutils.CheckToolPartsEncodable(prompt.Messages); err != nil {
+		return nil, nil, err
+	}
 	// A Go Prompt.Text prompt is one user text message, as the chat
 	// converters read it (TS prompts are always messages; Go sent input: []).
 	if prompt.IsSimple() {

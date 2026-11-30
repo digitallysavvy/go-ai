@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/http"
 	"strings"
@@ -314,7 +315,7 @@ func rawSpeechOptions(providerOptions map[string]interface{}) map[string]interfa
 	if m, ok := raw.(map[string]interface{}); ok {
 		return m
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}
@@ -338,7 +339,7 @@ func speechLanguageOption(providerOptions map[string]interface{}, parsed *Speech
 	}
 	m, ok := raw.(map[string]interface{})
 	if !ok {
-		b, err := json.Marshal(raw)
+		b, err := jsonstr.StdMarshalRecovering(raw)
 		if err != nil || json.Unmarshal(b, &m) != nil {
 			return "", false
 		}

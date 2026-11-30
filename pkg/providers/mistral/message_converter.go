@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"strings"
 
@@ -42,6 +43,9 @@ func ConvertToMistralChatMessages(messages []types.Message) []map[string]interfa
 // file parts: provider references, text file parts, and anything other than
 // images and PDFs (*errors.UnsupportedFunctionalityError).
 func ConvertToMistralChatMessagesWithError(messages []types.Message) ([]map[string]interface{}, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, err
+	}
 	result := make([]map[string]interface{}, 0, len(messages))
 	lastIndex := len(messages) - 1
 

@@ -27,6 +27,9 @@ var deepseekResponsesImageMediaTypes = map[string]bool{
 // and the preserved web_search_call items replay in order; tool results
 // become function_call_output items.
 func convertToDeepSeekResponsesInput(messages []types.Message, providerOptionsName string) ([]interface{}, []types.Warning, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, nil, err
+	}
 	input := []interface{}{}
 	var warnings []types.Warning
 
