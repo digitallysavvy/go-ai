@@ -184,7 +184,7 @@ func TestCloneNoAliasing(t *testing.T) {
 		"cloneUIValuePath":        {func(v any) any { return cloneUIValuePath(v, cycleguard.New()) }, kindsmatrix.JSONDecoded},
 	}
 	for name, c := range deep {
-		t.Run(name, func(t *testing.T) { kindsmatrix.CloneNoAliasing(t, "ai."+name, c.fn, c.accept, nil) })
+		t.Run(name, func(t *testing.T) { kindsmatrix.AliasCheck(t, "ai."+name, c.fn, c.accept, kindsmatrix.PastMaxDepth) })
 	}
 
 	// One-level copies by design (the doc says "defensive copy" of the slice or
@@ -196,12 +196,12 @@ func TestCloneNoAliasing(t *testing.T) {
 		}
 	}
 	t.Run("cloneInstructionMessages", func(t *testing.T) {
-		kindsmatrix.CloneNoAliasingShallow(t, "ai.cloneInstructionMessages", msgs, func(v any) any { return cloneInstructionMessages(v.([]types.Message)) })
+		kindsmatrix.AliasCheckShallow(t, "ai.cloneInstructionMessages", msgs, func(v any) any { return cloneInstructionMessages(v.([]types.Message)) })
 	})
 	t.Run("cloneStepMessages", func(t *testing.T) {
-		kindsmatrix.CloneNoAliasingShallow(t, "ai.cloneStepMessages", msgs, func(v any) any { return cloneStepMessages(v.([]types.Message)) })
+		kindsmatrix.AliasCheckShallow(t, "ai.cloneStepMessages", msgs, func(v any) any { return cloneStepMessages(v.([]types.Message)) })
 	})
 	t.Run("cloneStringAnyMap", func(t *testing.T) {
-		kindsmatrix.CloneNoAliasingShallow(t, "ai.cloneStringAnyMap", func() any { return map[string]any{"a": 1.0, "b": "x"} }, func(v any) any { return cloneStringAnyMap(v.(map[string]any)) })
+		kindsmatrix.AliasCheckShallow(t, "ai.cloneStringAnyMap", func() any { return map[string]any{"a": 1.0, "b": "x"} }, func(v any) any { return cloneStringAnyMap(v.(map[string]any)) })
 	})
 }

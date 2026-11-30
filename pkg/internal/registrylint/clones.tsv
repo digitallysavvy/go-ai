@@ -3,20 +3,20 @@
 # Columns: key<TAB>sig<TAB>covered_by[<TAB>note]. covered_by: pkg/dir:TestName[,...] | TestName | uncovered:<plan item> | skip:<reason>.
 # Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
 pkg/agent.cloneAgentStringAnyMap	-	uncovered:W4
-pkg/ai.cloneApprovalArguments	-	uncovered:W4
-pkg/ai.cloneApprovalElem	-	uncovered:W4
+pkg/ai.cloneApprovalArguments	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneApprovalElem	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneApprovalJSON	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
-pkg/ai.cloneApprovalJSONPath	-	uncovered:W4
-pkg/ai.cloneInstructionMessages	-	uncovered:W4
+pkg/ai.cloneApprovalJSONPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneInstructionMessages	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneSchemaMap	-	pkg/ai:TestR105cycCloneKeepsTheCyclicMemberAndCopiesTheRest,pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
-pkg/ai.cloneSchemaMapPath	-	uncovered:W4
-pkg/ai.cloneSchemaValue	-	uncovered:W4
-pkg/ai.cloneStepMessages	-	uncovered:W4
-pkg/ai.cloneStringAnyMap	-	uncovered:W4
+pkg/ai.cloneSchemaMapPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneSchemaValue	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneStepMessages	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneStringAnyMap	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneUIMessageChunk	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
-pkg/ai.cloneUIMessageChunkPath	-	uncovered:W4
+pkg/ai.cloneUIMessageChunkPath	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneUIValue	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
-pkg/ai.cloneUIValuePath	-	uncovered:W4
+pkg/ai.cloneUIValuePath	-	pkg/ai:TestCloneNoAliasing
 pkg/harness/fx.cloneHeader	-	uncovered:W4
 pkg/harness/fx.copyObject	-	uncovered:W4
 pkg/harness/sandbox/vercel.cloneForwardRules	-	uncovered:W4
@@ -25,9 +25,9 @@ pkg/harness/sandbox/vercel.cloneRequestTransformation	-	uncovered:W4
 pkg/harness/sandbox/vercel.cloneRequestTransformations	-	uncovered:W4
 pkg/harness/sandbox/vercel.cloneStringSlice	-	uncovered:W4
 pkg/internal/third_party/qjs.Value.Clone	-	uncovered:W4
-pkg/mcp.cloneJSONMap	-	uncovered:W4
-pkg/mcp.copyMap	-	uncovered:W4
-pkg/mcp.copyRawFields	-	uncovered:W4
+pkg/mcp.cloneJSONMap	-	pkg/mcp:TestCloneNoAliasing
+pkg/mcp.copyMap	-	pkg/mcp:TestCloneNoAliasing
+pkg/mcp.copyRawFields	-	pkg/mcp:TestCloneNoAliasing
 pkg/policy.cloneToolInput	-	pkg/policy:TestR102secCloneToolInputIsDeep
 pkg/provider/types.copyRaw	-	uncovered:W4
 pkg/providers/anthropicaws.cloneHTTPClient	-	uncovered:W4
@@ -40,6 +40,6 @@ pkg/registry.cloneMap	-	pkg/registry:TestR106rtCloneMapDifferentialAndDeep
 pkg/registry.cloneMapPath	-	uncovered:W4
 pkg/registry.cloneToolEntry	-	pkg/registry:TestR106integCycleTrackingPinned
 pkg/schema.cloneJSONValue	-	pkg/schema:TestR106coreUniqueItemsKeyMatchesOldAndIsCheap,pkg/schema:TestR106coreCloneJSONValueDeepAndEqual
-pkg/schema.cloneJSONValuePath	-	uncovered:W4
-pkg/telemetry.copyRecord	-	uncovered:W4
+pkg/schema.cloneJSONValuePath	-	pkg/schema:TestCloneNoAliasing
+pkg/telemetry.copyRecord	-	pkg/telemetry:TestCloneNoAliasing
 pkg/workflow.cloneChunk	-	uncovered:W4

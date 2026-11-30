@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
@@ -73,6 +74,7 @@ func init() {
 		// struct or marshaler is a leaf for the normalizer and the
 		// json.Marshal in canonicalUniqueItemsKey reports its cycle.
 		OnCycle: adversarial.CycleTerminates,
+		Check:   kindsmatrix.ErrorOnGroups(adversarial.GroupMap, adversarial.GroupSlice),
 		Call: func(v any) (any, error) {
 			return normalizeForCanonicalKey(v, cycleguard.New())
 		},
@@ -94,6 +96,18 @@ func errText(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// selfPointer is a pointer type that points to itself (type P *P).
+type selfPointer *selfPointer
+
+// TestSelfReferencingPointerTypes: derefType follows a caller's type through
+// pointers without a bound (ruling 4 of R110_CARRYIN). Not a walker (no
+// recursion). v0.5.2 returned.
+func TestSelfReferencingPointerTypes(t *testing.T) {
+	t.Run("NewStructSchema_selfPointer", func(t *testing.T) {
+		kindsmatrix.KnownDefectHang(t, "TH-H1-4", func() { _ = NewStructSchema(reflect.TypeOf(selfPointer(nil))).JSONSchema() })
+	})
 }
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
@@ -120,6 +134,6 @@ func TestCloneNoAliasing(t *testing.T) {
 		"cloneJSONValue":     cloneJSONValue,
 		"cloneJSONValuePath": func(v any) any { return cloneJSONValuePath(v, cycleguard.New()) },
 	} {
-		t.Run(name, func(t *testing.T) { kindsmatrix.CloneNoAliasing(t, "schema."+name, fn, kindsmatrix.JSONDecoded, nil) })
+		t.Run(name, func(t *testing.T) { kindsmatrix.AliasCheck(t, "schema."+name, fn, kindsmatrix.JSONDecoded, kindsmatrix.PastMaxDepth) })
 	}
 }

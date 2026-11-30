@@ -1,0 +1,149 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"b\":\"aGVsbG8=\"},\"Criteria\":{\"b\":\"aGVsbG8=\"}}}"
+  },
+  "bytes-small": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":\"aGVsbG8=\",\"Criteria\":\"aGVsbG8=\"}}"
+  },
+  "chan": {
+   "out": "(unmarshalable map[string]provider.DecisionQuestion)"
+  },
+  "deep-chain-map-10k": {
+   "out": "sha256:d4d57c78db1f78f4d90fe2dcd2742fc58cc77e159b7549f1fa8b5b49f5833591 len:357815"
+  },
+  "deep-chain-map-20k": {
+   "out": "sha256:a3727ea2eec9aceed94202b02d6ae3f52dd07f2822efea447470afed51bca2ef len:737815"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "sha256:4bf49ef9be2904f06ae8e19d9de0d7f6f190ef4509e70bd28e476b9f3f2eb388 len:880059"
+  },
+  "deep-chain-slice-10k": {
+   "out": "sha256:ba9e4f876b8d246c2c3f6b9b7c55456bb758377e633ca620def6ab6fae570620 len:137831"
+  },
+  "embedded-exported-ptr": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"Label\":\"i\",\"Back\":null,\"N\":1},\"Criteria\":{\"Label\":\"i\",\"Back\":null,\"N\":1}}}"
+  },
+  "embedded-nil-ptr": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"N\":1},\"Criteria\":{\"N\":1}}}"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"N\":1},\"Criteria\":{\"N\":1}}}"
+  },
+  "embedded-unexported-ptr": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"Label\":\"i\",\"Back\":null,\"N\":1},\"Criteria\":{\"Label\":\"i\",\"Back\":null,\"N\":1}}}"
+  },
+  "func": {
+   "out": "(unmarshalable map[string]provider.DecisionQuestion)"
+  },
+  "func-in-map": {
+   "out": "(unmarshalable map[string]provider.DecisionQuestion)"
+  },
+  "json-number": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"n\":12.5},\"Criteria\":{\"n\":12.5}}}"
+  },
+  "json-number-invalid": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":\"abc\",\"Criteria\":\"abc\"}}"
+  },
+  "map-int-key": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"1\":\"a\"},\"Criteria\":{\"1\":\"a\"}}}"
+  },
+  "marshaler-acyclic": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"a\":1},\"Criteria\":{\"a\":1}}}"
+  },
+  "named-string": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":\"x\",\"Criteria\":\"x\"}}"
+  },
+  "named-string-map-key": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"k\":1},\"Criteria\":{\"k\":1}}}"
+  },
+  "nan": {
+   "out": "(unmarshalable map[string]provider.DecisionQuestion)"
+  },
+  "nan-in-map": {
+   "out": "(unmarshalable map[string]provider.DecisionQuestion)"
+  },
+  "ordinary-object": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"count\":3,\"list\":[1,\"two\",{\"three\":3}],\"name\":\"x\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Name\":\"n\",\"Next\":null,\"Kids\":[\"k\"],\"Meta\":null},\"none\":null,\"ok\":true,\"ratio\":0.5},\"Criteria\":{\"count\":3,\"list\":[1,\"two\",{\"three\":3}],\"name\":\"x\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Name\":\"n\",\"Next\":null,\"Kids\":[\"k\"],\"Meta\":null},\"none\":null,\"ok\":true,\"ratio\":0.5}}}"
+  },
+  "ordinary-schema": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"integer\"}},\"type\":\"object\"}},\"properties\":{\"item\":{\"$ref\":\"#/$defs/item\"},\"kind\":{\"enum\":[\"a\",\"b\"]},\"name\":{\"default\":\"x\",\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true}},\"required\":[\"name\"],\"type\":\"object\"},\"Criteria\":{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"integer\"}},\"type\":\"object\"}},\"properties\":{\"item\":{\"$ref\":\"#/$defs/item\"},\"kind\":{\"enum\":[\"a\",\"b\"]},\"name\":{\"default\":\"x\",\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true}},\"required\":[\"name\"],\"type\":\"object\"}}}"
+  },
+  "pointer-in-map": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"p\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}},\"Criteria\":{\"p\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}}}}"
+  },
+  "pointer-in-slice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}],\"Criteria\":[{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}]}}"
+  },
+  "pointer-to-map": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"a\":1},\"Criteria\":{\"a\":1}}}"
+  },
+  "pointer-to-pointer": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Criteria\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}}}"
+  },
+  "pointer-to-slice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[1,2],\"Criteria\":[1,2]}}"
+  },
+  "pointer-to-struct": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"Name\":\"p\",\"Next\":{\"Name\":\"q\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Kids\":null,\"Meta\":null},\"Criteria\":{\"Name\":\"p\",\"Next\":{\"Name\":\"q\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Kids\":null,\"Meta\":null}}}"
+  },
+  "raw-message": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[123,34,97,34,58,91,49,44,50,44,123,34,98,34,58,110,117,108,108,125,93,125],\"Criteria\":[123,34,97,34,58,91,49,44,50,44,123,34,98,34,58,110,117,108,108,125,93,125]}}"
+  },
+  "raw-message-invalid": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[123],\"Criteria\":[123]}}"
+  },
+  "ref-loop-schema": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"$defs\":{\"a\":{\"$ref\":\"#/$defs/b\"},\"b\":{\"$ref\":\"#/$defs/a\"}},\"$ref\":\"#/$defs/a\"},\"Criteria\":{\"$defs\":{\"a\":{\"$ref\":\"#/$defs/b\"},\"b\":{\"$ref\":\"#/$defs/a\"}},\"$ref\":\"#/$defs/a\"}}}"
+  },
+  "ref-self-schema": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"$ref\":\"#\"},\"Criteria\":{\"$ref\":\"#\"}}}"
+  },
+  "shared-dag-ladder-14": {
+   "out": "sha256:67c1e7bbced94ceec8ecea503333b4de53fe972f135b68f7eebedee3f8f624eb len:688151"
+  },
+  "shared-map-twice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"x\":{\"a\":1},\"y\":{\"a\":1}},\"Criteria\":{\"x\":{\"a\":1},\"y\":{\"a\":1}}}}"
+  },
+  "shared-pointer-twice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null},{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null}],\"Criteria\":[{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null},{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null}]}}"
+  },
+  "shared-slice-twice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[[1],[1]],\"Criteria\":[[1],[1]]}}"
+  },
+  "shared-sub-slice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[[1,2,3],[1,2]],\"Criteria\":[[1,2,3],[1,2]]}}"
+  },
+  "struct-value": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"Name\":\"v\",\"Next\":null,\"Kids\":[1],\"Meta\":{\"a\":1}},\"Criteria\":{\"Name\":\"v\",\"Next\":null,\"Kids\":[1],\"Meta\":{\"a\":1}}}}"
+  },
+  "typed-nil-in-map": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"i\":null,\"m\":null,\"p\":null,\"s\":null},\"Criteria\":{\"i\":null,\"m\":null,\"p\":null,\"s\":null}}}"
+  },
+  "typed-nil-in-slice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":[null,null,null],\"Criteria\":[null,null,null]}}"
+  },
+  "typed-nil-in-struct": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":{\"Name\":\"n\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Criteria\":{\"Name\":\"n\",\"Next\":null,\"Kids\":null,\"Meta\":null}}}"
+  },
+  "typed-nil-map": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":null,\"Criteria\":null}}"
+  },
+  "typed-nil-marshaler": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":null,\"Criteria\":null}}"
+  },
+  "typed-nil-pointer": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":null,\"Criteria\":null}}"
+  },
+  "typed-nil-slice": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":null,\"Criteria\":null}}"
+  },
+  "untyped-nil": {
+   "out": "{\"q\":{\"Type\":\"\",\"Instructions\":null,\"Criteria\":null}}"
+  },
+  "wide-map-10k": {
+   "out": "sha256:fa46a663ba99c9a034d316e462d1bbbf453d19e2be13bf3cc9bba11ea9a5a660 len:277827"
+  }
+ }
+}

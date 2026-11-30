@@ -1,0 +1,149 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "1"
+  },
+  "bytes-small": {
+   "out": "0"
+  },
+  "chan": {
+   "out": "0"
+  },
+  "deep-chain-map-10k": {
+   "err": "JSON nesting exceeds maximum depth 64"
+  },
+  "deep-chain-map-20k": {
+   "err": "JSON nesting exceeds maximum depth 64"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "0"
+  },
+  "deep-chain-slice-10k": {
+   "err": "JSON nesting exceeds maximum depth 64"
+  },
+  "embedded-exported-ptr": {
+   "out": "0"
+  },
+  "embedded-nil-ptr": {
+   "out": "0"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "0"
+  },
+  "embedded-unexported-ptr": {
+   "out": "0"
+  },
+  "func": {
+   "out": "0"
+  },
+  "func-in-map": {
+   "out": "1"
+  },
+  "json-number": {
+   "out": "1"
+  },
+  "json-number-invalid": {
+   "out": "0"
+  },
+  "map-int-key": {
+   "out": "0"
+  },
+  "marshaler-acyclic": {
+   "out": "0"
+  },
+  "named-string": {
+   "out": "0"
+  },
+  "named-string-map-key": {
+   "out": "0"
+  },
+  "nan": {
+   "out": "0"
+  },
+  "nan-in-map": {
+   "out": "1"
+  },
+  "ordinary-object": {
+   "out": "11"
+  },
+  "ordinary-schema": {
+   "out": "21"
+  },
+  "pointer-in-map": {
+   "out": "1"
+  },
+  "pointer-in-slice": {
+   "out": "0"
+  },
+  "pointer-to-map": {
+   "out": "0"
+  },
+  "pointer-to-pointer": {
+   "out": "0"
+  },
+  "pointer-to-slice": {
+   "out": "0"
+  },
+  "pointer-to-struct": {
+   "out": "0"
+  },
+  "raw-message": {
+   "out": "0"
+  },
+  "raw-message-invalid": {
+   "out": "0"
+  },
+  "ref-loop-schema": {
+   "out": "6"
+  },
+  "ref-self-schema": {
+   "out": "1"
+  },
+  "shared-dag-ladder-14": {
+   "out": "49150"
+  },
+  "shared-map-twice": {
+   "out": "4"
+  },
+  "shared-pointer-twice": {
+   "out": "0"
+  },
+  "shared-slice-twice": {
+   "out": "0"
+  },
+  "shared-sub-slice": {
+   "out": "0"
+  },
+  "struct-value": {
+   "out": "0"
+  },
+  "typed-nil-in-map": {
+   "out": "4"
+  },
+  "typed-nil-in-slice": {
+   "out": "0"
+  },
+  "typed-nil-in-struct": {
+   "out": "0"
+  },
+  "typed-nil-map": {
+   "out": "0"
+  },
+  "typed-nil-marshaler": {
+   "out": "0"
+  },
+  "typed-nil-pointer": {
+   "out": "0"
+  },
+  "typed-nil-slice": {
+   "out": "0"
+  },
+  "untyped-nil": {
+   "out": "0"
+  },
+  "wide-map-10k": {
+   "out": "10000"
+  }
+ }
+}

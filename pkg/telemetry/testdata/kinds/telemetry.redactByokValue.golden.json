@@ -1,0 +1,149 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "{\"b\":[\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\"]}"
+  },
+  "bytes-small": {
+   "out": "[\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\"]"
+  },
+  "chan": {
+   "out": "\"[redacted]\""
+  },
+  "deep-chain-map-10k": {
+   "out": "sha256:af1aee90e2429d388090c26cfa8bce4d2432c38ba5131cbff285ef79df842389 len:259995"
+  },
+  "deep-chain-map-20k": {
+   "out": "sha256:d1117c6307b7695f607752561e9c86708c3e0779cf0ab285118df394bb24531f len:519995"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "sha256:22f3951fd505646d11e60acb93bb8902eb283e92b2030dfaf32c26b3ed28048b len:690012"
+  },
+  "deep-chain-slice-10k": {
+   "out": "sha256:176bf8e5767cd5a329b2f37acb190cc83959be6ccdceaac01a2c396e00c2a4f9 len:149999"
+  },
+  "embedded-exported-ptr": {
+   "out": "{\"Back\":\"[redacted]\",\"Label\":\"[redacted]\",\"N\":\"[redacted]\"}"
+  },
+  "embedded-nil-ptr": {
+   "out": "{\"N\":\"[redacted]\"}"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "{\"N\":\"[redacted]\"}"
+  },
+  "embedded-unexported-ptr": {
+   "out": "{\"Back\":\"[redacted]\",\"Label\":\"[redacted]\",\"N\":\"[redacted]\"}"
+  },
+  "func": {
+   "out": "\"[redacted]\""
+  },
+  "func-in-map": {
+   "out": "{\"f\":\"[redacted]\"}"
+  },
+  "json-number": {
+   "out": "{\"n\":\"[redacted]\"}"
+  },
+  "json-number-invalid": {
+   "out": "\"[redacted]\""
+  },
+  "map-int-key": {
+   "out": "{\"1\":\"[redacted]\"}"
+  },
+  "marshaler-acyclic": {
+   "out": "{\"a\":\"[redacted]\"}"
+  },
+  "named-string": {
+   "out": "\"[redacted]\""
+  },
+  "named-string-map-key": {
+   "out": "{\"k\":\"[redacted]\"}"
+  },
+  "nan": {
+   "out": "\"[redacted]\""
+  },
+  "nan-in-map": {
+   "out": "{\"x\":\"[redacted]\"}"
+  },
+  "ordinary-object": {
+   "out": "{\"count\":\"[redacted]\",\"list\":[\"[redacted]\",\"[redacted]\",{\"three\":\"[redacted]\"}],\"name\":\"[redacted]\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Kids\":[\"[redacted]\"],\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"},\"none\":\"[redacted]\",\"ok\":\"[redacted]\",\"ratio\":\"[redacted]\"}"
+  },
+  "ordinary-schema": {
+   "out": "{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"[redacted]\"}},\"type\":\"[redacted]\"}},\"properties\":{\"item\":{\"$ref\":\"[redacted]\"},\"kind\":{\"enum\":[\"[redacted]\",\"[redacted]\"]},\"name\":{\"default\":\"[redacted]\",\"type\":\"[redacted]\"},\"tags\":{\"items\":{\"type\":\"[redacted]\"},\"type\":\"[redacted]\",\"uniqueItems\":\"[redacted]\"}},\"required\":[\"[redacted]\"],\"type\":\"[redacted]\"}"
+  },
+  "pointer-in-map": {
+   "out": "{\"p\":{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}}"
+  },
+  "pointer-in-slice": {
+   "out": "[{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}]"
+  },
+  "pointer-to-map": {
+   "out": "{\"a\":\"[redacted]\"}"
+  },
+  "pointer-to-pointer": {
+   "out": "{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}"
+  },
+  "pointer-to-slice": {
+   "out": "\"[redacted]\""
+  },
+  "pointer-to-struct": {
+   "out": "{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}}"
+  },
+  "raw-message": {
+   "out": "[\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\",\"[redacted]\"]"
+  },
+  "raw-message-invalid": {
+   "out": "[\"[redacted]\"]"
+  },
+  "ref-loop-schema": {
+   "out": "{\"$defs\":{\"a\":{\"$ref\":\"[redacted]\"},\"b\":{\"$ref\":\"[redacted]\"}},\"$ref\":\"[redacted]\"}"
+  },
+  "ref-self-schema": {
+   "out": "{\"$ref\":\"[redacted]\"}"
+  },
+  "shared-dag-ladder-14": {
+   "out": "sha256:53068110e65f96eec3731e32b27eecfba72b1b5b8db8c0e454a00dd1f673e737 len:524277"
+  },
+  "shared-map-twice": {
+   "out": "{\"x\":{\"a\":\"[redacted]\"},\"y\":{\"a\":\"[redacted]\"}}"
+  },
+  "shared-pointer-twice": {
+   "out": "[{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"},{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}]"
+  },
+  "shared-slice-twice": {
+   "out": "[[\"[redacted]\"],[\"[redacted]\"]]"
+  },
+  "shared-sub-slice": {
+   "out": "[[\"[redacted]\",\"[redacted]\",\"[redacted]\"],[\"[redacted]\",\"[redacted]\"]]"
+  },
+  "struct-value": {
+   "out": "{\"Kids\":[\"[redacted]\"],\"Meta\":{\"a\":\"[redacted]\"},\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}"
+  },
+  "typed-nil-in-map": {
+   "out": "{\"i\":\"[redacted]\",\"m\":\"[redacted]\",\"p\":\"[redacted]\",\"s\":\"[redacted]\"}"
+  },
+  "typed-nil-in-slice": {
+   "out": "[\"[redacted]\",\"[redacted]\",\"[redacted]\"]"
+  },
+  "typed-nil-in-struct": {
+   "out": "{\"Kids\":\"[redacted]\",\"Meta\":\"[redacted]\",\"Name\":\"[redacted]\",\"Next\":\"[redacted]\"}"
+  },
+  "typed-nil-map": {
+   "out": "\"[redacted]\""
+  },
+  "typed-nil-marshaler": {
+   "out": "\"[redacted]\""
+  },
+  "typed-nil-pointer": {
+   "out": "\"[redacted]\""
+  },
+  "typed-nil-slice": {
+   "out": "\"[redacted]\""
+  },
+  "untyped-nil": {
+   "out": "\"[redacted]\""
+  },
+  "wide-map-10k": {
+   "out": "sha256:8417e64cf61e5fa4ea558719497656208113cf3f3de083c349821286e83eb61a len:220001"
+  }
+ }
+}

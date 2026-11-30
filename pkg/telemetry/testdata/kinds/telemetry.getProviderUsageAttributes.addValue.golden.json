@@ -1,0 +1,143 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "bytes-small": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "chan": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "deep-chain-slice-10k": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "embedded-exported-ptr": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "embedded-nil-ptr": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "embedded-unexported-ptr": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "func": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "func-in-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "json-number": {
+   "out": "[{\"Key\":\"ai.usage.a.b.n\",\"Value\":{\"Type\":\"FLOAT64\",\"Value\":12.5}},{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "json-number-invalid": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "map-int-key": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "marshaler-acyclic": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "named-string": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "named-string-map-key": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "nan": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "nan-in-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "ordinary-object": {
+   "out": "[{\"Key\":\"ai.usage.a.b.count\",\"Value\":{\"Type\":\"INT64\",\"Value\":3}},{\"Key\":\"ai.usage.a.b.ratio\",\"Value\":{\"Type\":\"FLOAT64\",\"Value\":0.5}},{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "ordinary-schema": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "pointer-in-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "pointer-in-slice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "pointer-to-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "pointer-to-pointer": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "pointer-to-slice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "pointer-to-struct": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "raw-message": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "raw-message-invalid": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "ref-loop-schema": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "ref-self-schema": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "shared-dag-ladder-14": {
+   "out": "sha256:72b7504e5cbfc6d9bb14dbcf6c3f2fe2b5fe26e2317dbd020ff1c86dd7ce1921 len:1491003"
+  },
+  "shared-map-twice": {
+   "out": "[{\"Key\":\"ai.usage.a.b.x.a\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}},{\"Key\":\"ai.usage.a.b.y.a\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}},{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "shared-pointer-twice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "shared-slice-twice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "shared-sub-slice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "struct-value": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-in-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-in-slice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-in-struct": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-map": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-marshaler": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-pointer": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "typed-nil-slice": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "untyped-nil": {
+   "out": "[{\"Key\":\"ai.usage.a.n\",\"Value\":{\"Type\":\"INT64\",\"Value\":1}}]"
+  },
+  "wide-map-10k": {
+   "out": "sha256:cf803d093435674e224577dc1f71119201f754da6eecf272e2e3392153181d73 len:678949"
+  }
+ }
+}

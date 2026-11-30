@@ -15,7 +15,7 @@
 //     the file pins the HEAD behavior). A difference from the reference that
 //     is intended (a fixed defect) is listed in the package's Diffs table with
 //     the reason; a listed kind that no longer differs fails as stale.
-//   - CloneNoAliasing runs a clone function over every acyclic kind, scribbles
+//   - AliasCheck runs a clone function over every acyclic kind, scribbles
 //     over everything reachable from the copy and requires the original to
 //     marshal the same as before.
 //
@@ -26,12 +26,14 @@ package kindsmatrix
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 )
@@ -72,6 +74,24 @@ func Matrix(t *testing.T, diffs Diffs) {
 	}
 	if n == 0 {
 		t.Fatal("no adversarial entry registered in this package")
+	}
+}
+
+// ErrorOnGroups is an Entry.Check for a function that reports a cycle as an
+// error only for some shapes (the others are leaves for it: a pointer or a
+// marshaler is left to the encoder that follows): a cyclic kind of one of the
+// groups must produce an error.
+func ErrorOnGroups(groups ...string) func(k adversarial.Kind, o adversarial.Outcome) error {
+	return func(k adversarial.Kind, o adversarial.Outcome) error {
+		if !k.Cyclic || o.Err != "" {
+			return nil
+		}
+		for _, g := range groups {
+			if k.Group == g {
+				return fmt.Errorf("cyclic kind of group %q returned no error (result %.100q); the function must report a value that contains itself", g, o.Out)
+			}
+		}
+		return nil
 	}
 }
 
@@ -170,7 +190,20 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// CloneNoAliasing runs clone on a fresh value of every acyclic kind that
+// PastMaxDepth is the skip table of a clone documented to keep the caller's own
+// value once the value is nested past cycleguard.MaxDepth (10000 levels,
+// counting the wrapper an entry puts around the kind): the 10k-level slice
+// chain inside a one-level wrapper.
+var PastMaxDepth = map[string]string{
+	"deep-chain-slice-10k": "documented: past cycleguard.MaxDepth (with the wrapper level) the copy keeps the caller's own value",
+}
+
+// costly kinds are left out of the alias check: they test depth and sharing
+// cost (the matrix covers them), not aliasing, and each takes tenths of a
+// second per clone function.
+var costly = map[string]bool{"deep-chain-map-20k": true, "deep-chain-ptr-10k": true, "shared-dag-ladder-14": true}
+
+// AliasCheck runs clone on a fresh value of every acyclic kind that
 // encoding/json can marshal, scribbles over everything reachable from the copy
 // (deletes and replaces map entries, zeroes slice elements and pointees) and
 // fails if the original no longer marshals to what it did before. accept
@@ -178,11 +211,11 @@ func sortedKeys[V any](m map[string]V) []string {
 // kind; JSONDecoded: only what json.Unmarshal into any produces, for a clone
 // that passes other types through by design). skip maps a kind name to the
 // reason a copy may share structure with the source.
-func CloneNoAliasing(t *testing.T, name string, clone func(v any) any, accept func(v any) bool, skip map[string]string) {
+func AliasCheck(t *testing.T, name string, clone func(v any) any, accept func(v any) bool, skip map[string]string) {
 	t.Helper()
 	ran := 0
 	for _, k := range adversarial.AllKinds() {
-		if k.Cyclic || k.Heavy || k.JSON != adversarial.VerdictOK {
+		if k.Cyclic || k.Heavy || costly[k.Name] || k.JSON != adversarial.VerdictOK {
 			continue
 		}
 		if accept != nil && !accept(k.Build()) {
@@ -200,9 +233,32 @@ func CloneNoAliasing(t *testing.T, name string, clone func(v any) any, accept fu
 	}
 }
 
-// CloneNoAliasingValue is CloneNoAliasing for one caller-built value (a typed
+// KnownDefectHang is a named skip for a defect found by the matrix that cannot
+// be a kind of an entry (a type-level or non-walker loop). It skips with the
+// defect id unless TH_RUN_KNOWN_DEFECTS is set; with it, f must return within
+// five seconds or the test fails by name (the goroutine of a hang keeps
+// spinning until the test binary exits, so run it alone). Delete the skip when
+// the defect is fixed.
+func KnownDefectHang(t *testing.T, id string, f func()) {
+	t.Helper()
+	if os.Getenv("TH_RUN_KNOWN_DEFECTS") == "" {
+		t.Skipf("known defect: %s, see cr-th-H1.md (set TH_RUN_KNOWN_DEFECTS=1 to run the repro)", id)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f()
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: the call did not return within 5 s (hang)", id)
+	}
+}
+
+// AliasCheckValue is CloneNoAliasing for one caller-built value (a typed
 // message slice filled by reflectfill, for example).
-func CloneNoAliasingValue(t *testing.T, name string, build func() any, clone func(v any) any) {
+func AliasCheckValue(t *testing.T, name string, build func() any, clone func(v any) any) {
 	t.Helper()
 	checkAlias(t, name, "value", build(), clone, deepLimit)
 }
@@ -221,7 +277,7 @@ func checkAlias(t *testing.T, name, kind string, orig any, clone func(v any) any
 		}()
 		return clone(orig)
 	}()
-	scribble(reflect.ValueOf(&cp).Elem(), map[visit]bool{}, 0, limit)
+	scribble(reflect.ValueOf(&cp).Elem(), limit)
 	after, err := json.Marshal(orig)
 	if err != nil {
 		t.Fatalf("%s: the original no longer marshals after the copy was changed (%v): the copy shares structure with it (kind %q)", name, err, kind)
@@ -231,70 +287,69 @@ func checkAlias(t *testing.T, name, kind string, orig any, clone func(v any) any
 	}
 }
 
-// CloneNoAliasingShallow is CloneNoAliasingValue for a clone that documents a
+// AliasCheckShallow is AliasCheckValue for a clone that documents a
 // one-level copy (a defensive copy of a slice or map header): only the
 // outermost container of the copy is changed.
-func CloneNoAliasingShallow(t *testing.T, name string, build func() any, clone func(v any) any) {
+func AliasCheckShallow(t *testing.T, name string, build func() any, clone func(v any) any) {
 	t.Helper()
 	checkAlias(t, name, "value", build(), clone, 0)
 }
 
-const deepLimit = 2000
+const deepLimit = 1 << 20
 
 // JSONDecoded reports whether v is built only from nil, bool, string, numbers,
 // map[string]any and []any: the shapes json.Unmarshal into any produces.
+// (Iterative: the package keeps no recursive function over caller values, so
+// the walker registry has nothing to list here.)
 func JSONDecoded(v any) bool {
-	switch x := v.(type) {
-	case nil, bool, string, float64, int, int64, json.Number:
-		return true
-	case map[string]any:
-		for _, e := range x {
-			if !JSONDecoded(e) {
-				return false
+	stack := []any{v}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		switch x := cur.(type) {
+		case nil, bool, string, float64, int, int64, json.Number:
+		case map[string]any:
+			for _, e := range x {
+				stack = append(stack, e)
 			}
+		case []any:
+			stack = append(stack, x...)
+		default:
+			return false
 		}
-		return true
-	case []any:
-		for _, e := range x {
-			if !JSONDecoded(e) {
-				return false
-			}
-		}
-		return true
 	}
-	return false
+	return true
 }
 
 // MapsAndSlices reports whether v is built only from maps, slices and scalar
 // values (any element type): no struct, pointer, func or chan anywhere. It is
 // the accept predicate for a clone that copies maps and slices of any element
 // type and returns every other value as it is.
-func MapsAndSlices(v any) bool { return mapsAndSlices(reflect.ValueOf(v), 0) }
-
-func mapsAndSlices(rv reflect.Value, depth int) bool {
-	if !rv.IsValid() || depth > 100000 {
-		return true
-	}
-	switch rv.Kind() {
-	case reflect.Interface:
-		return rv.IsNil() || mapsAndSlices(rv.Elem(), depth+1)
-	case reflect.Map:
-		it := rv.MapRange()
-		for it.Next() {
-			if !mapsAndSlices(it.Key(), depth+1) || !mapsAndSlices(it.Value(), depth+1) {
-				return false
-			}
+func MapsAndSlices(v any) bool {
+	stack := []reflect.Value{reflect.ValueOf(v)}
+	for len(stack) > 0 {
+		rv := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if !rv.IsValid() {
+			continue
 		}
-		return true
-	case reflect.Slice, reflect.Array:
-		for i := 0; i < rv.Len(); i++ {
-			if !mapsAndSlices(rv.Index(i), depth+1) {
-				return false
+		switch rv.Kind() {
+		case reflect.Interface:
+			if !rv.IsNil() {
+				stack = append(stack, rv.Elem())
 			}
+		case reflect.Map:
+			it := rv.MapRange()
+			for it.Next() {
+				stack = append(stack, it.Key(), it.Value())
+			}
+		case reflect.Slice, reflect.Array:
+			for i := 0; i < rv.Len(); i++ {
+				stack = append(stack, rv.Index(i))
+			}
+		case reflect.Struct, reflect.Pointer, reflect.Func, reflect.Chan, reflect.UnsafePointer:
+			return false
 		}
-		return true
-	case reflect.Struct, reflect.Pointer, reflect.Func, reflect.Chan, reflect.UnsafePointer:
-		return false
 	}
 	return true
 }
@@ -304,74 +359,88 @@ type visit struct {
 	t reflect.Type
 }
 
-// scribble mutates, in place, every map, slice and pointee reachable from v.
-func scribble(v reflect.Value, seen map[visit]bool, depth, limit int) {
-	if depth > limit || !v.IsValid() {
-		return
+type scribbleItem struct {
+	v     reflect.Value
+	depth int
+}
+
+// scribble mutates, in place, every map, slice and pointee reachable from v
+// down to limit container levels: map keys are deleted, slice elements and
+// pointees set to zero, children before their parents (reverse discovery
+// order). Iterative on purpose (see JSONDecoded).
+func scribble(root reflect.Value, limit int) {
+	seen := map[visit]bool{}
+	stack := []scribbleItem{{root, 0}}
+	var order []reflect.Value
+	for len(stack) > 0 {
+		it := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		v, depth := it.v, it.depth
+		if depth > limit || !v.IsValid() {
+			continue
+		}
+		switch v.Kind() {
+		case reflect.Interface:
+			if !v.IsNil() {
+				stack = append(stack, scribbleItem{v.Elem(), depth})
+			}
+		case reflect.Pointer:
+			if v.IsNil() || seen[visit{v.Pointer(), v.Type()}] {
+				continue
+			}
+			seen[visit{v.Pointer(), v.Type()}] = true
+			order = append(order, v)
+			stack = append(stack, scribbleItem{v.Elem(), depth + 1})
+		case reflect.Map:
+			if v.IsNil() || seen[visit{v.Pointer(), v.Type()}] {
+				continue
+			}
+			seen[visit{v.Pointer(), v.Type()}] = true
+			order = append(order, v)
+			for _, k := range v.MapKeys() {
+				ev := v.MapIndex(k)
+				cp := reflect.New(ev.Type()).Elem()
+				cp.Set(ev)
+				stack = append(stack, scribbleItem{cp, depth + 1})
+			}
+		case reflect.Slice:
+			if v.IsNil() || seen[visit{v.Pointer(), v.Type()}] {
+				continue
+			}
+			seen[visit{v.Pointer(), v.Type()}] = true
+			order = append(order, v)
+			for i := 0; i < v.Len(); i++ {
+				stack = append(stack, scribbleItem{v.Index(i), depth + 1})
+			}
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				if v.Type().Field(i).IsExported() {
+					stack = append(stack, scribbleItem{v.Field(i), depth + 1})
+				}
+			}
+		case reflect.Array:
+			for i := 0; i < v.Len(); i++ {
+				stack = append(stack, scribbleItem{v.Index(i), depth + 1})
+			}
+		}
 	}
-	switch v.Kind() {
-	case reflect.Interface:
-		if !v.IsNil() {
-			scribble(v.Elem(), seen, depth, limit)
-		}
-	case reflect.Pointer:
-		if v.IsNil() {
-			return
-		}
-		key := visit{v.Pointer(), v.Type()}
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		scribble(v.Elem(), seen, depth+1, limit)
-		if v.Elem().CanSet() {
-			v.Elem().Set(reflect.Zero(v.Elem().Type()))
-		}
-	case reflect.Map:
-		if v.IsNil() {
-			return
-		}
-		key := visit{v.Pointer(), v.Type()}
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		for _, k := range v.MapKeys() {
-			ev := v.MapIndex(k)
-			// Map values are not addressable: mutate through a copy that is
-			// stored back (reference values share their target either way).
-			cp := reflect.New(ev.Type()).Elem()
-			cp.Set(ev)
-			scribble(cp, seen, depth+1, limit)
-			v.SetMapIndex(k, cp)
-		}
-		for _, k := range v.MapKeys() {
-			v.SetMapIndex(k, reflect.Value{})
-		}
-	case reflect.Slice:
-		if v.IsNil() {
-			return
-		}
-		key := visit{v.Pointer(), v.Type()}
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		for i := 0; i < v.Len(); i++ {
-			scribble(v.Index(i), seen, depth+1, limit)
-			if v.Index(i).CanSet() {
-				v.Index(i).Set(reflect.Zero(v.Index(i).Type()))
+	for i := len(order) - 1; i >= 0; i-- {
+		v := order[i]
+		switch v.Kind() {
+		case reflect.Pointer:
+			if v.Elem().CanSet() {
+				v.Elem().Set(reflect.Zero(v.Elem().Type()))
 			}
-		}
-	case reflect.Struct:
-		for i := 0; i < v.NumField(); i++ {
-			if v.Type().Field(i).IsExported() {
-				scribble(v.Field(i), seen, depth+1, limit)
+		case reflect.Map:
+			for _, k := range v.MapKeys() {
+				v.SetMapIndex(k, reflect.Value{})
 			}
-		}
-	case reflect.Array:
-		for i := 0; i < v.Len(); i++ {
-			scribble(v.Index(i), seen, depth+1, limit)
+		case reflect.Slice:
+			for j := 0; j < v.Len(); j++ {
+				if v.Index(j).CanSet() {
+					v.Index(j).Set(reflect.Zero(v.Index(j).Type()))
+				}
+			}
 		}
 	}
 }

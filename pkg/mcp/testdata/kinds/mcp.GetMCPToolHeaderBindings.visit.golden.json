@@ -1,0 +1,149 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "bytes-small": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "chan": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "deep-chain-map-10k": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "deep-chain-map-20k": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "deep-chain-slice-10k": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "embedded-exported-ptr": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "embedded-nil-ptr": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "embedded-unexported-ptr": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "func": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "func-in-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "json-number": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "json-number-invalid": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "map-int-key": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "marshaler-acyclic": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "named-string": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "named-string-map-key": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "nan": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "nan-in-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "ordinary-object": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "ordinary-schema": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "pointer-in-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "pointer-in-slice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "pointer-to-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "pointer-to-pointer": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "pointer-to-slice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "pointer-to-struct": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "raw-message": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "raw-message-invalid": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "ref-loop-schema": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "ref-self-schema": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "shared-dag-ladder-14": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "shared-map-twice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "shared-pointer-twice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "shared-slice-twice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "shared-sub-slice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "struct-value": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-in-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-in-slice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-in-struct": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-map": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-marshaler": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-pointer": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "typed-nil-slice": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "untyped-nil": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  },
+  "wide-map-10k": {
+   "out": "[{\"HeaderName\":\"X-A\",\"Path\":[\"a\"],\"ValueType\":\"string\"}]"
+  }
+ }
+}

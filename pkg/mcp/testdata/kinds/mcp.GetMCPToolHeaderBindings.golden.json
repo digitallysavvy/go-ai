@@ -1,0 +1,181 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "null"
+  },
+  "bytes-small": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "chan": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "deep-chain-map-10k": {
+   "out": "null"
+  },
+  "deep-chain-map-20k": {
+   "out": "null"
+  },
+  "deep-chain-ptr-10k": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "deep-chain-slice-10k": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "embedded-exported-ptr": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "embedded-nil-ptr": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "embedded-unexported-nil-ptr": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "embedded-unexported-ptr": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "func": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "func-in-map": {
+   "out": "null"
+  },
+  "json-number": {
+   "out": "null"
+  },
+  "json-number-invalid": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "map-int-key": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "marshaler-acyclic": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "named-string": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "named-string-map-key": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "nan": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "nan-in-map": {
+   "out": "null"
+  },
+  "ordinary-object": {
+   "out": "null"
+  },
+  "ordinary-schema": {
+   "out": "null"
+  },
+  "pointer-in-map": {
+   "out": "null"
+  },
+  "pointer-in-slice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "pointer-to-map": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "pointer-to-pointer": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "pointer-to-slice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "pointer-to-struct": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "raw-message": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "raw-message-invalid": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "ref-loop-schema": {
+   "out": "null"
+  },
+  "ref-self-schema": {
+   "out": "null"
+  },
+  "shared-dag-ladder-14": {
+   "out": "null"
+  },
+  "shared-map-twice": {
+   "out": "null"
+  },
+  "shared-pointer-twice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "shared-slice-twice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "shared-sub-slice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "struct-value": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "typed-nil-in-map": {
+   "out": "null"
+  },
+  "typed-nil-in-slice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "typed-nil-in-struct": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "typed-nil-map": {
+   "out": "null"
+  },
+  "typed-nil-marshaler": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "typed-nil-pointer": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "typed-nil-slice": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "untyped-nil": {
+   "err": "inputSchema must be a JSON Schema object",
+   "out": "null"
+  },
+  "wide-map-10k": {
+   "out": "null"
+  }
+ }
+}

@@ -1,0 +1,149 @@
+{
+ "reference": "4f4eb4625",
+ "kinds": {
+  "bytes-in-map": {
+   "out": "[{\"b\":\"aGVsbG8=\"},{\"k\":{\"b\":\"aGVsbG8=\"}}]"
+  },
+  "bytes-small": {
+   "out": "[{\"v\":\"aGVsbG8=\"},{\"k\":\"aGVsbG8=\"}]"
+  },
+  "chan": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "deep-chain-map-10k": {
+   "out": "sha256:ac30b2823e9183de0dd23c6de6fd5ead69fa23164a146cfd90d0c0d6e2be7106 len:357779"
+  },
+  "deep-chain-map-20k": {
+   "out": "sha256:93d8f7fd8eeb323155e8f4293da0461edcad289fef8fcecb4cbb637289395a85 len:737779"
+  },
+  "deep-chain-ptr-10k": {
+   "out": "sha256:3689e0b054288716963207e857c82a21f1bb709d38dacd06d931b28df6d8e0c1 len:880029"
+  },
+  "deep-chain-slice-10k": {
+   "out": "sha256:82bf7327c0b27fc8ffbe12d9c6170ae7559740d7b210e3bf01bc10eaa53728fa len:137801"
+  },
+  "embedded-exported-ptr": {
+   "out": "[{\"v\":{\"Label\":\"i\",\"Back\":null,\"N\":1}},{\"k\":{\"Label\":\"i\",\"Back\":null,\"N\":1}}]"
+  },
+  "embedded-nil-ptr": {
+   "out": "[{\"v\":{\"N\":1}},{\"k\":{\"N\":1}}]"
+  },
+  "embedded-unexported-nil-ptr": {
+   "out": "[{\"v\":{\"N\":1}},{\"k\":{\"N\":1}}]"
+  },
+  "embedded-unexported-ptr": {
+   "out": "[{\"v\":{\"Label\":\"i\",\"Back\":null,\"N\":1}},{\"k\":{\"Label\":\"i\",\"Back\":null,\"N\":1}}]"
+  },
+  "func": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "func-in-map": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "json-number": {
+   "out": "[{\"n\":12.5},{\"k\":{\"n\":12.5}}]"
+  },
+  "json-number-invalid": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "map-int-key": {
+   "out": "[{\"v\":{\"1\":\"a\"}},{\"k\":{\"1\":\"a\"}}]"
+  },
+  "marshaler-acyclic": {
+   "out": "[{\"v\":{\"a\":1}},{\"k\":{\"a\":1}}]"
+  },
+  "named-string": {
+   "out": "[{\"v\":\"x\"},{\"k\":\"x\"}]"
+  },
+  "named-string-map-key": {
+   "out": "[{\"v\":{\"k\":1}},{\"k\":{\"k\":1}}]"
+  },
+  "nan": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "nan-in-map": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "ordinary-object": {
+   "out": "[{\"count\":3,\"list\":[1,\"two\",{\"three\":3}],\"name\":\"x\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Name\":\"n\",\"Next\":null,\"Kids\":[\"k\"],\"Meta\":null},\"none\":null,\"ok\":true,\"ratio\":0.5},{\"k\":{\"count\":3,\"list\":[1,\"two\",{\"three\":3}],\"name\":\"x\",\"nested\":{\"a\":{\"b\":[]}},\"node\":{\"Name\":\"n\",\"Next\":null,\"Kids\":[\"k\"],\"Meta\":null},\"none\":null,\"ok\":true,\"ratio\":0.5}}]"
+  },
+  "ordinary-schema": {
+   "out": "[{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"integer\"}},\"type\":\"object\"}},\"properties\":{\"item\":{\"$ref\":\"#/$defs/item\"},\"kind\":{\"enum\":[\"a\",\"b\"]},\"name\":{\"default\":\"x\",\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true}},\"required\":[\"name\"],\"type\":\"object\"},{\"k\":{\"$defs\":{\"item\":{\"properties\":{\"id\":{\"type\":\"integer\"}},\"type\":\"object\"}},\"properties\":{\"item\":{\"$ref\":\"#/$defs/item\"},\"kind\":{\"enum\":[\"a\",\"b\"]},\"name\":{\"default\":\"x\",\"type\":\"string\"},\"tags\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"uniqueItems\":true}},\"required\":[\"name\"],\"type\":\"object\"}}]"
+  },
+  "pointer-in-map": {
+   "out": "[{\"p\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}},{\"k\":{\"p\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}}}]"
+  },
+  "pointer-in-slice": {
+   "out": "[{\"v\":[{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}]},{\"k\":[{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}]}]"
+  },
+  "pointer-to-map": {
+   "out": "[{\"v\":{\"a\":1}},{\"k\":{\"a\":1}}]"
+  },
+  "pointer-to-pointer": {
+   "out": "[{\"v\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}},{\"k\":{\"Name\":\"p\",\"Next\":null,\"Kids\":null,\"Meta\":null}}]"
+  },
+  "pointer-to-slice": {
+   "out": "[{\"v\":[1,2]},{\"k\":[1,2]}]"
+  },
+  "pointer-to-struct": {
+   "out": "[{\"v\":{\"Name\":\"p\",\"Next\":{\"Name\":\"q\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Kids\":null,\"Meta\":null}},{\"k\":{\"Name\":\"p\",\"Next\":{\"Name\":\"q\",\"Next\":null,\"Kids\":null,\"Meta\":null},\"Kids\":null,\"Meta\":null}}]"
+  },
+  "raw-message": {
+   "out": "[{\"v\":{\"a\":[1,2,{\"b\":null}]}},{\"k\":{\"a\":[1,2,{\"b\":null}]}}]"
+  },
+  "raw-message-invalid": {
+   "out": "(unmarshalable []interface {})"
+  },
+  "ref-loop-schema": {
+   "out": "[{\"$defs\":{\"a\":{\"$ref\":\"#/$defs/b\"},\"b\":{\"$ref\":\"#/$defs/a\"}},\"$ref\":\"#/$defs/a\"},{\"k\":{\"$defs\":{\"a\":{\"$ref\":\"#/$defs/b\"},\"b\":{\"$ref\":\"#/$defs/a\"}},\"$ref\":\"#/$defs/a\"}}]"
+  },
+  "ref-self-schema": {
+   "out": "[{\"$ref\":\"#\"},{\"k\":{\"$ref\":\"#\"}}]"
+  },
+  "shared-dag-ladder-14": {
+   "out": "sha256:13c7f4cc2b7b7829f8cc9fe7167681497823b6ce84b347d6f448ae0b78e20629 len:688115"
+  },
+  "shared-map-twice": {
+   "out": "[{\"x\":{\"a\":1},\"y\":{\"a\":1}},{\"k\":{\"x\":{\"a\":1},\"y\":{\"a\":1}}}]"
+  },
+  "shared-pointer-twice": {
+   "out": "[{\"v\":[{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null},{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null}]},{\"k\":[{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null},{\"Name\":\"s\",\"Next\":null,\"Kids\":null,\"Meta\":null}]}]"
+  },
+  "shared-slice-twice": {
+   "out": "[{\"v\":[[1],[1]]},{\"k\":[[1],[1]]}]"
+  },
+  "shared-sub-slice": {
+   "out": "[{\"v\":[[1,2,3],[1,2]]},{\"k\":[[1,2,3],[1,2]]}]"
+  },
+  "struct-value": {
+   "out": "[{\"v\":{\"Name\":\"v\",\"Next\":null,\"Kids\":[1],\"Meta\":{\"a\":1}}},{\"k\":{\"Name\":\"v\",\"Next\":null,\"Kids\":[1],\"Meta\":{\"a\":1}}}]"
+  },
+  "typed-nil-in-map": {
+   "out": "[{\"i\":null,\"m\":null,\"p\":null,\"s\":null},{\"k\":{\"i\":null,\"m\":null,\"p\":null,\"s\":null}}]"
+  },
+  "typed-nil-in-slice": {
+   "out": "[{\"v\":[null,null,null]},{\"k\":[null,null,null]}]"
+  },
+  "typed-nil-in-struct": {
+   "out": "[{\"v\":{\"Name\":\"n\",\"Next\":null,\"Kids\":null,\"Meta\":null}},{\"k\":{\"Name\":\"n\",\"Next\":null,\"Kids\":null,\"Meta\":null}}]"
+  },
+  "typed-nil-map": {
+   "out": "[null,{\"k\":null}]"
+  },
+  "typed-nil-marshaler": {
+   "out": "[{\"v\":null},{\"k\":null}]"
+  },
+  "typed-nil-pointer": {
+   "out": "[{\"v\":null},{\"k\":null}]"
+  },
+  "typed-nil-slice": {
+   "out": "[{\"v\":null},{\"k\":null}]"
+  },
+  "untyped-nil": {
+   "out": "[{\"v\":null},{\"k\":null}]"
+  },
+  "wide-map-10k": {
+   "out": "sha256:f40b11f8927fc5ce491a01443e3fd4c5146984d585b3ed7ecc15b205a861dde2 len:277791"
+  }
+ }
+}
