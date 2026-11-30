@@ -232,7 +232,7 @@ go-ai/
 
 ### Running the full CI gate (maintainers)
 
-CI runs the release gate as parallel jobs, so the wall time is about the slowest job: `-race` tests in 4 shards of every package except `pkg/providers` (`.github/scripts/shard-packages.sh`, weights in `.github/scripts/shard-weights.txt`), `pkg/providers` in 5 parallel groups (the `TestTSWire` recordings in 4 groups chosen by `.github/scripts/wire-groups.sh` through the `TSWIRE_PKG` variable, which takes a comma-separated list of TS packages, plus one group for every other test), every `go test` run with `-timeout 40m`, lint (with gofmt), build and vet, 32-bit vet (386 and arm), examples, and the docs checks (Deploy Docs workflow). The `Gate` job needs all of the CI jobs, so one status says pass or fail.
+CI runs the release gate as parallel jobs, so the wall time is about the slowest job: `-race` tests in 5 shards of every package except `pkg/providers` (`.github/scripts/shard-packages.sh`, weights in `.github/scripts/shard-weights.txt`), `pkg/providers` in 5 parallel groups (the `TestTSWire` recordings in 4 groups chosen by `.github/scripts/wire-groups.sh` through the `TSWIRE_PKG` variable, which takes a comma-separated list of TS packages, plus one group for every other test), every `go test` run with `-timeout 40m`, lint (with gofmt), build and vet, 32-bit vet (386 and arm), examples, and the docs checks (Deploy Docs workflow). The `Gate` job needs all of the CI jobs, so one status says pass or fail.
 
 To run the full gate on a branch before updating the pull request branch, push it to a scratch `ci/` branch:
 

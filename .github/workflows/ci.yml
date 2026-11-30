@@ -28,7 +28,7 @@ env:
   # the `test` matrix below. pkg/providers runs in the `test-providers` job,
   # split into WIRE_GROUPS groups of TestTSWire recordings plus the rest. The
   # shards-prove job fails if either split is not a partition.
-  SHARDS: '4'
+  SHARDS: '5'
   WIRE_GROUPS: '4'
   # Passed to every go test run; under the jobs' timeout-minutes.
   TEST_TIMEOUT: '40m'
@@ -88,7 +88,7 @@ jobs:
         # "mod" is the Go version in go.mod. ci/** scratch branches run it only;
         # pull requests and main also run Go 1.27.
         go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
