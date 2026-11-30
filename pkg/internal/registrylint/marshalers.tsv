@@ -38,14 +38,14 @@ pkg/harness.ResumeSessionState	M	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.TurnSettings	M	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.orderedRecord	M	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness/acp.Authentication	M	pkg/harness/acp:TestR107integDoStartRejectsCyclicMarshalerSettings,pkg/harness/acp:TestWireJSON_MappingsUseTSShapes,pkg/harness/acp:TestWireJSON_BridgeConfigurationAuthentication
-pkg/harness/acp.ColdSessionState	U	pkg/harness/acp:TestJSONRoundTripAllTypes
+pkg/harness/acp.ColdSessionState	MU	pkg/harness/acp:TestJSONRoundTripAllTypes
 pkg/harness/acp.ContentBlock	M	pkg/harness/acp:TestJSONRoundTripAllTypes
 pkg/harness/acp.InstructionMapping	MU	pkg/harness/acp:TestWireJSON_MappingsUseTSShapes,pkg/harness/acp:TestWireJSON_LegacyEncodingStillDecodes
 pkg/harness/acp.OutputSchemaMapping	MU	pkg/harness/acp:TestWireJSON_MappingsUseTSShapes
 pkg/harness/acp.PermissionModeMapping	MU	pkg/harness/acp:TestR107integDoStartRejectsCyclicMarshalerSettings,pkg/harness/acp:TestWireJSON_MappingsUseTSShapes,pkg/harness/acp:TestWireJSON_LegacyEncodingStillDecodes
 pkg/harness/acp.PermissionModeTarget	MU	pkg/harness/acp:TestR107integDoStartRejectsCyclicMarshalerSettings,pkg/harness/acp:TestWireJSON_MappingsUseTSShapes
 pkg/harness/acp.StartMessage	M	pkg/harness/acp:TestJSONRoundTripAllTypes
-pkg/harness/acp.TurnStartConfig	U	pkg/harness/acp:TestJSONRoundTripAllTypes
+pkg/harness/acp.TurnStartConfig	MU	pkg/harness/acp:TestJSONRoundTripAllTypes
 pkg/harness/acp.bridgeConfiguration	M	pkg/harness/acp:TestWireJSON_BridgeConfigurationAuthentication
 pkg/harness/acp.providerAuthenticationCompatibility	M	pkg/harness/acp:TestJSONRoundTripAllTypes
 pkg/harness/bridge.Stop	M	pkg/harness/bridge:TestJSONRoundTripAllTypes

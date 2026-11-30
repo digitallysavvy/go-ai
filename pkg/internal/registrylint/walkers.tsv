@@ -329,3 +329,10 @@ pkg/providers/openresponses.convertStructuredToolResultOutput	guarded:cycleguard
 pkg/providers/perplexity.perplexityAgentReasoningField	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint,pkg/providers:TestR109provSelfRefValuesAtErrorSites	pkg/providers/perplexity/provider_options.go:271
 pkg/providers/perplexity.validatePerplexityNativeTool	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint,pkg/providers:TestR109provSelfRefValuesAtErrorSites	pkg/providers/perplexity/provider_options.go:306
 pkg/providers/perplexity.validatePerplexitySkill	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint,pkg/providers:TestR109provSelfRefValuesAtErrorSites	pkg/providers/perplexity/provider_options.go:360
+pkg/ai.newTypedTool	guarded:cycleguard.HasSelfPointerType	-	pkg/ai:TestR110coreSelfPointerTypesEnd	pkg/ai/typed_tool.go:157
+pkg/internal/jsonexact.decodeJS	guarded:cycleguard.HasSelfPointerType	internal/jsonexact.sentinelWalk.value	pkg/internal/jsonexact:TestAdversarialKinds,pkg/internal/jsonexact:TestR110corefixDecodeSelfPointerTargetIsAnError	pkg/internal/jsonexact/jsnumber.go:36
+pkg/internal/jsonrt.marker.walk	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:705
+pkg/internal/jsonrt.marker.walkField	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:692
+pkg/internal/jsonrt.setDisc	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:769
+pkg/schema.StructValidator.Validate	guarded:cycleguard.HasCycle	-	pkg/schema:TestR110coreSelfPointerTypeEnds,pkg/schema:TestR110coreStructValidateOrdinaryInput	pkg/schema/validator.go:105
+pkg/schema.validateDecodedIntoStruct	guarded:cycleguard.HasSelfPointerType	-	pkg/schema:TestR110coreSelfPointerTypeEnds	pkg/schema/validator.go:144
