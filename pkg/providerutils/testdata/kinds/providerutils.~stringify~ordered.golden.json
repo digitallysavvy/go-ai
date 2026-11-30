@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "providerutils.StringifyOrdered",
+ "kinds": {
+  "ordinary-object": {
+   "out": "\"{\\\"count\\\":3,\\\"list\\\":[1,\\\"two\\\",{\\\"three\\\":3}],\\\"name\\\":\\\"x\\\",\\\"nested\\\":{\\\"a\\\":{\\\"b\\\":[]}},\\\"node\\\":{\\\"Name\\\":\\\"n\\\",\\\"Next\\\":null,\\\"Kids\\\":[\\\"k\\\"],\\\"Meta\\\":null},\\\"none\\\":null,\\\"ok\\\":true,\\\"ratio\\\":0.5}\""
+  },
+  "ordinary-schema": {
+   "out": "\"{\\\"$defs\\\":{\\\"item\\\":{\\\"properties\\\":{\\\"id\\\":{\\\"type\\\":\\\"integer\\\"}},\\\"type\\\":\\\"object\\\"}},\\\"properties\\\":{\\\"item\\\":{\\\"$ref\\\":\\\"#/$defs/item\\\"},\\\"kind\\\":{\\\"enum\\\":[\\\"a\\\",\\\"b\\\"]},\\\"name\\\":{\\\"default\\\":\\\"x\\\",\\\"type\\\":\\\"string\\\"},\\\"tags\\\":{\\\"items\\\":{\\\"type\\\":\\\"string\\\"},\\\"type\\\":\\\"array\\\",\\\"uniqueItems\\\":true}},\\\"required\\\":[\\\"name\\\"],\\\"type\\\":\\\"object\\\"}\""
+  }
+ }
+}

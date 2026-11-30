@@ -283,3 +283,33 @@ func KindsWithout(names ...string) []string {
 	}
 	return out
 }
+
+// ErrorOnCycleIn is ErrorOnCycle for an entry that reads only the containers
+// of the listed groups (a walker over JSON-shaped values does not walk a
+// pointer or a struct): a cyclic kind of another group is not required to
+// fail, only to terminate.
+func ErrorOnCycleIn(contains string, groups ...string) func(adversarial.Kind, adversarial.Outcome) error {
+	return func(k adversarial.Kind, o adversarial.Outcome) error {
+		if !k.Cyclic {
+			return nil
+		}
+		for _, g := range groups {
+			if k.Group == g {
+				return ErrorOnCycle(contains)(k, o)
+			}
+		}
+		return nil
+	}
+}
+
+// SchemaKinds are the names of the schema-wrapper kinds of schemakinds, for
+// an entry that takes a schema in any form.
+func SchemaKinds() []string {
+	var out []string
+	for _, k := range adversarial.AllKinds() {
+		if k.Group == adversarial.GroupSchema {
+			out = append(out, k.Name)
+		}
+	}
+	return out
+}
