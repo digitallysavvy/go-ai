@@ -57,7 +57,7 @@ func isUnsafeWarningRune(r rune) bool {
 func needsWarningEscape(value string) bool {
 	for i := 0; i < len(value); {
 		r, size := utf8.DecodeRuneInString(value[i:])
-		if !(r == utf8.RuneError && size == 1) && isUnsafeWarningRune(r) {
+		if (r != utf8.RuneError || size != 1) && isUnsafeWarningRune(r) {
 			return true
 		}
 		i += size
