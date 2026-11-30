@@ -151,6 +151,7 @@ type r111prov2Out struct {
 	err       error
 	reqs      int
 	site      string
+	bodies    string
 }
 
 func r111prov2Run(dir, kind, method string, c *r111prov2Call) (o r111prov2Out) {
@@ -169,6 +170,7 @@ func r111prov2Run(dir, kind, method string, c *r111prov2Call) (o r111prov2Out) {
 		o.site = strings.Join(ss, ",")
 		srv.Stop()
 		o.reqs = len(srv.Requests())
+		o.bodies = confBodies(srv.Requests())
 	}()
 	p, err := confBuild(dir, srv.URL, nil)
 	if err != nil {
@@ -527,5 +529,76 @@ func TestR111prov2RealtimeBuildersSurviveCyclicOptions(t *testing.T) {
 	if path := os.Getenv("R111_RT_TSV"); path != "" {
 		sort.Strings(rows)
 		_ = os.WriteFile(path, []byte("provider\tkind\tentry\tkey\tcyclic option result\n"+strings.Join(rows, "\n")+"\n"), 0o644)
+	}
+}
+
+// r111prov2SchemaDefaults lists the cells where a provider options object that
+// is present (whatever it holds) makes the call differ, as in TS: the options
+// schema applies its field defaults once the object exists (openai
+// transcription temperature 0, LMNT and Rev.ai defaults, ElevenLabs
+// tag_audio_events / timestamps_granularity / file_format), or is a strict
+// object that rejects an unknown member (azure speech and transcription).
+var r111prov2SchemaDefaults = map[string]string{
+	"openai/transcription/transcribe":     "schema defaults",
+	"lmnt/speech/generate":                "schema defaults",
+	"revai/transcription/transcribe":      "schema defaults",
+	"elevenlabs/transcription/transcribe": "schema defaults",
+	"azure/speech/generate":               "strict object",
+	"azure/transcription/transcribe":      "strict object",
+}
+
+// An ordinary value (one of each JSON type) under a member no model reads
+// leaves the request bytes and the outcome unchanged, on every model kind and
+// method of every provider.
+func TestR111prov2OrdinaryValuesInUnreadMembersChangeNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs every provider")
+	}
+	values := []struct {
+		name string
+		v    interface{}
+	}{{"string", "x"}, {"number", 3.5}, {"bool", true}, {"null", nil}, {"array", []interface{}{1, "a"}}, {"object", map[string]interface{}{"k": "v"}}}
+	for _, dir := range confRegistryDirs(t) {
+		if _, ok := confProviderCtors[dir]; !ok {
+			continue
+		}
+		cells, err := confCells(dir)
+		if err != nil {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, cell := range cells {
+			key := cell.Kind + "/" + cell.Method
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			base := r111prov2Run(dir, cell.Kind, cell.Method, &r111prov2Call{})
+			if base.pnc != "" || base.hang != "" {
+				continue
+			}
+			// a cell whose own bytes differ between two identical calls (a
+			// random boundary, id or timestamp) cannot be compared
+			if again := r111prov2Run(dir, cell.Kind, cell.Method, &r111prov2Call{}); again.bodies != base.bodies {
+				continue
+			}
+			for _, val := range values {
+				c := &r111prov2Call{po: map[string]interface{}{dir: map[string]interface{}{"zzzUnreadMember": val.v}}}
+				o := r111prov2Run(dir, cell.Kind, cell.Method, c)
+				// providers that pass unknown members through (the TS
+				// openai-compatible behaviour) show the member in the body:
+				// that is the only allowed difference
+				passthrough := strings.Contains(o.bodies, "zzzUnreadMember")
+				if r111prov2SchemaDefaults[dir+"/"+cell.Kind+"/"+cell.Method] != "" {
+					if o.pnc != "" || o.hang != "" {
+						t.Errorf("%s/%s/%s: crash with an unread %s member", dir, cell.Kind, cell.Method, val.name)
+					}
+					continue
+				}
+				if o.pnc != "" || o.hang != "" || (o.bodies != base.bodies && !passthrough) || (o.err == nil) != (base.err == nil) {
+					t.Errorf("%s/%s/%s: an unread %s member changed the call (panic %q, error %v vs %v, bodies equal %v)", dir, cell.Kind, cell.Method, val.name, o.pnc, o.err, base.err, o.bodies == base.bodies)
+				}
+			}
+		}
 	}
 }
