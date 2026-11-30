@@ -63,6 +63,7 @@ func (m *LanguageModel) SupportsImageInput() bool {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
 	}
@@ -94,6 +95,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Replicate supports streaming, but for simplicity we simulate it
 	result, err := m.DoGenerate(ctx, opts)
 	if err != nil {

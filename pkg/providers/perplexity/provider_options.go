@@ -280,7 +280,7 @@ func perplexityAgentReasoningField(raw map[string]interface{}) (map[string]inter
 	if effort, ok := m["effort"]; ok {
 		s, ok := effort.(string)
 		if !ok || !perplexityAgentReasoningEfforts[s] {
-			return nil, invalidPerplexityProviderOptions("reasoning.effort", fmt.Sprintf("invalid value %v", effort))
+			return nil, invalidPerplexityProviderOptions("reasoning.effort", fmt.Sprintf("invalid value %s", cycleguard.Sprint(effort)))
 		}
 	}
 	return m, nil
@@ -335,14 +335,14 @@ func validatePerplexityNativeTool(tool map[string]interface{}) error {
 			if recency, ok := filters["search_recency_filter"]; ok {
 				s, ok := recency.(string)
 				if !ok || !perplexityWebSearchRecencyFilters[s] {
-					return invalidPerplexityProviderOptions("tools", fmt.Sprintf("web_search.filters.search_recency_filter: invalid value %v", recency))
+					return invalidPerplexityProviderOptions("tools", fmt.Sprintf("web_search.filters.search_recency_filter: invalid value %s", cycleguard.Sprint(recency)))
 				}
 			}
 		}
 		if size, ok := tool["search_context_size"]; ok {
 			s, ok := size.(string)
 			if !ok || !perplexitySearchContextSizes[s] {
-				return invalidPerplexityProviderOptions("tools", fmt.Sprintf("web_search.search_context_size: invalid value %v", size))
+				return invalidPerplexityProviderOptions("tools", fmt.Sprintf("web_search.search_context_size: invalid value %s", cycleguard.Sprint(size)))
 			}
 		}
 	}
@@ -362,7 +362,7 @@ func validatePerplexitySkill(skill map[string]interface{}) error {
 	case "builtin":
 		name, ok := skill["name"].(string)
 		if !ok || !perplexityBuiltinSkillNames[name] {
-			return invalidPerplexityProviderOptions("skills", fmt.Sprintf("builtin skill name: invalid value %v", skill["name"]))
+			return invalidPerplexityProviderOptions("skills", fmt.Sprintf("builtin skill name: invalid value %s", cycleguard.Sprint(skill["name"])))
 		}
 	case "inline":
 		for _, key := range []string{"name", "description", "instructions"} {
@@ -371,7 +371,7 @@ func validatePerplexitySkill(skill map[string]interface{}) error {
 			}
 		}
 	default:
-		return invalidPerplexityProviderOptions("skills", fmt.Sprintf("invalid skill type %v", skill["type"]))
+		return invalidPerplexityProviderOptions("skills", fmt.Sprintf("invalid skill type %s", cycleguard.Sprint(skill["type"])))
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -616,7 +617,7 @@ func bedrockTextGuardContentOptions(providerOptions map[string]interface{}) (gua
 		for _, q := range qs {
 			s, _ := q.(string)
 			if s != "grounding_source" && s != "query" && s != "guard_content" {
-				return false, nil, invalidProviderOptions(providerName, fmt.Errorf("guardContentQualifiers: invalid option %v, expected one of grounding_source, query, guard_content", q))
+				return false, nil, invalidProviderOptions(providerName, fmt.Errorf("guardContentQualifiers: invalid option %s, expected one of grounding_source, query, guard_content", cycleguard.Sprint(q)))
 			}
 			qualifiers = append(qualifiers, s)
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -2622,7 +2623,7 @@ func toolResultOutputBP(tr types.ToolResultContent, opts ConvertOptions, scalarB
 	// not Go's %v syntax.
 	b, err := jsonstr.Marshal(tr.Result)
 	if err != nil {
-		return fmt.Sprintf("%v", tr.Result)
+		return cycleguard.Sprint(tr.Result)
 	}
 	return string(b)
 }

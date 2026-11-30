@@ -142,6 +142,7 @@ func (m *InteractionsLanguageModel) SupportedURLs() map[string][]string {
 }
 
 func (m *InteractionsLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	args, warnings, interactionsOpts, err := m.buildArgs(opts, false)
 	if err != nil {
 		return nil, err
@@ -178,6 +179,7 @@ func (m *InteractionsLanguageModel) DoGenerate(ctx context.Context, opts *provid
 }
 
 func (m *InteractionsLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	args, warnings, interactionsOpts, err := m.buildArgs(opts, true)
 	if err != nil {
 		return nil, err

@@ -172,6 +172,7 @@ func (m *LanguageModel) prepareCallOptions(opts *provider.GenerateOptions) (*pro
 
 // DoGenerate performs non-streaming text generation.
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	prepared, warnings := m.prepareCallOptions(opts)
 	result, err := m.inner.DoGenerate(ctx, prepared)
 	if err != nil {
@@ -183,6 +184,7 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation.
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	prepared, warnings := m.prepareCallOptions(opts)
 	stream, err := m.inner.DoStream(ctx, prepared)
 	if err != nil {
