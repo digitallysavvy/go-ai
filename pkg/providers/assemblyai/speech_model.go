@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -16,6 +17,45 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
+
+// toWarningText escapes every Cc, Zl and Zp rune of a caller-supplied value as
+// \u + four lowercase hex digits (no named escapes), so a value interpolated
+// into a warning cannot end the log line and forge another. Mirrors TS
+// toWarningText (/[\p{Cc}\p{Zl}\p{Zp}]/gu). Bytes that are not valid UTF-8
+// are kept as given (a JS string cannot hold them; none is a line break).
+func toWarningText(value string) string {
+	clean := true
+	for _, r := range value {
+		if isWarningControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return value
+	}
+	var b strings.Builder
+	b.Grow(len(value) + 16)
+	for i := 0; i < len(value); {
+		r, size := utf8.DecodeRuneInString(value[i:])
+		if r != utf8.RuneError && isWarningControl(r) {
+			const hex = "0123456789abcdef"
+			b.WriteString(`\u`)
+			b.WriteByte(hex[r>>12&0xf])
+			b.WriteByte(hex[r>>8&0xf])
+			b.WriteByte(hex[r>>4&0xf])
+			b.WriteByte(hex[r&0xf])
+		} else {
+			b.WriteString(value[i : i+size])
+		}
+		i += size
+	}
+	return b.String()
+}
+
+func isWarningControl(r rune) bool {
+	return r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == 0x2028 || r == 0x2029
+}
 
 // SpeechModel implements provider.SpeechModel for AssemblyAI text-to-speech
 // (POST {speech host}/v1/speech). Mirrors TS AssemblyAISpeechModel.
@@ -88,7 +128,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 		warnings = append(warnings, types.Warning{
 			Type:    "unsupported",
 			Feature: "outputFormat",
-			Details: fmt.Sprintf("Unknown output format \"%s\". Falling back to mp3. Use providerOptions.assemblyai to configure encoding, container, and sampleRate directly.", outputFormat),
+			Details: fmt.Sprintf("Unknown output format \"%s\". Falling back to mp3. Use providerOptions.assemblyai to configure encoding, container, and sampleRate directly.", toWarningText(outputFormat)),
 		})
 		format = speechOutputFormats["mp3"]
 	}
@@ -165,7 +205,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 				codes = append(codes, code)
 			}
 			sort.Strings(codes)
-			details := fmt.Sprintf("AssemblyAI text-to-speech does not support language \"%s\" (supported: %s). The language option was ignored.", opts.Language, strings.Join(codes, ", "))
+			details := fmt.Sprintf("AssemblyAI text-to-speech does not support language \"%s\" (supported: %s). The language option was ignored.", toWarningText(opts.Language), strings.Join(codes, ", "))
 			if normalized == "auto" {
 				details = "AssemblyAI text-to-speech does not detect the language. The voice speaks its own language."
 			}
