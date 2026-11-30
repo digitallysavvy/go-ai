@@ -190,3 +190,17 @@ func WithoutTypedNilSchemas(opts *provider.GenerateOptions) *provider.GenerateOp
 	}
 	return &out
 }
+
+// ToolParametersOrEmptyObject is the schema member of a function tool for the
+// providers that send it as given: a tool that takes no arguments leaves
+// Parameters nil (or holds no schema, schema.IsNoneValue), and the member must
+// then be the empty object schema {"type":"object","properties":{}} (the nil
+// form gemini, bedrock, gateway and openai chat already send), never JSON
+// null, which no provider API accepts as a schema. Any other value is returned
+// unchanged; each call returns a new map.
+func ToolParametersOrEmptyObject(parameters interface{}) interface{} {
+	if schema.IsNoneValue(parameters) {
+		return map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}
+	}
+	return parameters
+}

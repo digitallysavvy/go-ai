@@ -1,6 +1,7 @@
 package providers_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -83,5 +84,73 @@ func TestR110provErrorTextOrdinaryValuesEqualPercentV(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// r110provNullSchemaMember reports the first tool-schema member that is JSON
+// null in a request body (parameters / input_schema / inputSchema /
+// parametersJsonSchema / json), or "".
+func r110provNullSchemaMember(v interface{}) string {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		for k, e := range x {
+			switch k {
+			case "parameters", "input_schema", "inputSchema", "parametersJsonSchema":
+				if e == nil {
+					return k
+				}
+			}
+			if r := r110provNullSchemaMember(e); r != "" {
+				return r
+			}
+		}
+	case []interface{}:
+		for _, e := range x {
+			if r := r110provNullSchemaMember(e); r != "" {
+				return r
+			}
+		}
+	}
+	return ""
+}
+
+// TestR110provNilToolParametersNeverNull: for every language-model key, a tool
+// with nil Parameters sends no JSON null as its schema member (generate and
+// stream), and each typed nil / zero schema form still builds the nil body.
+func TestR110provNilToolParametersNeverNull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds every provider")
+	}
+	mk := func(s interface{}) *provider.GenerateOptions {
+		o := r108provBase()
+		o.Tools = []types.Tool{{Name: "t", Description: "d", Parameters: s}}
+		return o
+	}
+	forms := r109provTypedNilForms()
+	for _, key := range r108provAllKeys() {
+		key := key
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			for _, method := range []string{"generate", "stream"} {
+				want, err := r109provBodies(key, method, func() *provider.GenerateOptions { return mk(nil) })
+				if err != nil {
+					t.Skip(err)
+				}
+				for _, b := range want {
+					var v interface{}
+					if json.Unmarshal([]byte(b), &v) == nil {
+						if m := r110provNullSchemaMember(v); m != "" {
+							t.Errorf("%s: nil Parameters sent null %q: %.300s", method, m, b)
+						}
+					}
+				}
+				for n, f := range forms {
+					got, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return mk(f) })
+					if strings.Join(got, "\n") != strings.Join(want, "\n") {
+						t.Errorf("%s: form %s differs from nil", method, n)
+					}
+				}
+			}
+		})
 	}
 }

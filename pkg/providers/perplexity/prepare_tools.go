@@ -2,6 +2,7 @@ package perplexity
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -33,7 +34,7 @@ func preparePerplexityTools(tools []types.Tool, toolChoice types.ToolChoice) ([]
 		def := map[string]interface{}{
 			"type":       "function",
 			"name":       tool.Name,
-			"parameters": tool.Parameters,
+			"parameters": providerutils.ToolParametersOrEmptyObject(tool.Parameters),
 		}
 		// TS description: tool.description (undefined is not sent); an empty
 		// Go description means unset.

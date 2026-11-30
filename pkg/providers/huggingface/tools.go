@@ -2,6 +2,7 @@ package huggingface
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -44,7 +45,7 @@ func prepareResponsesTools(tools []types.Tool, toolChoice types.ToolChoice) (hfT
 				Type:        "function",
 				Name:        tool.Name,
 				Description: tool.Description,
-				Parameters:  tool.Parameters,
+				Parameters:  providerutils.ToolParametersOrEmptyObject(tool.Parameters),
 			})
 		}
 	}

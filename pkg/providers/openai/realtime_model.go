@@ -432,7 +432,7 @@ func turnDetectionMap(td *provider.RealtimeTurnDetection, openaiNames bool) map[
 func realtimeTools(tools []provider.RealtimeToolDefinition) []map[string]interface{} {
 	out := make([]map[string]interface{}, 0, len(tools))
 	for _, tool := range tools {
-		t := map[string]interface{}{"type": "function", "name": tool.Name, "parameters": tool.Parameters}
+		t := map[string]interface{}{"type": "function", "name": tool.Name, "parameters": providerutils.ToolParametersOrEmptyObject(tool.Parameters)}
 		if tool.Type != "" {
 			t["type"] = tool.Type
 		}

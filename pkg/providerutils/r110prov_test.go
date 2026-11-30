@@ -67,3 +67,31 @@ func TestR110provWithoutTypedNilSchemasLeavesCallerAlone(t *testing.T) {
 		}
 	}
 }
+
+// TestR110provToolParametersOrEmptyObject: every "no schema" value becomes a
+// fresh empty object schema; populated values (and a zero OrderedSchema, which
+// is the schema {}) come back as given.
+func TestR110provToolParametersOrEmptyObject(t *testing.T) {
+	want := map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}
+	for name, p := range map[string]interface{}{
+		"nil": nil, "nilMap": map[string]interface{}(nil), "nilSimple": (*schema.SimpleJSONSchema)(nil),
+		"zeroSimple": &schema.SimpleJSONSchema{}, "nilOrdered": (*schema.OrderedSchema)(nil),
+	} {
+		got := ToolParametersOrEmptyObject(p)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %#v", name, got)
+		}
+		got.(map[string]interface{})["x"] = 1
+		if _, leaked := ToolParametersOrEmptyObject(p).(map[string]interface{})["x"]; leaked {
+			t.Errorf("%s: shared map", name)
+		}
+	}
+	real := map[string]interface{}{"type": "string"}
+	if got := ToolParametersOrEmptyObject(real); !reflect.DeepEqual(got, real) {
+		t.Errorf("populated changed: %#v", got)
+	}
+	ord := &schema.OrderedSchema{}
+	if got := ToolParametersOrEmptyObject(ord); got != interface{}(ord) {
+		t.Errorf("zero OrderedSchema (the schema {}) must pass through: %#v", got)
+	}
+}
