@@ -1,0 +1,600 @@
+package workflow
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/schema"
+)
+
+// r110wfvResult is the outcome of one validator call.
+type r110wfvResult struct {
+	class string // valid, invalid, error, panic, hang, skipped
+	text  string
+}
+
+const r110wfvCaseBound = time.Second
+
+// r110wfvGuard runs f with a watchdog: a hang or a panic becomes a result.
+// A hung goroutine is leaked; the case fails by name and the run goes on.
+func r110wfvGuard(f func() r110wfvResult) (res r110wfvResult, elapsed time.Duration) {
+	done := make(chan r110wfvResult, 1)
+	start := time.Now()
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				done <- r110wfvResult{class: "panic", text: fmt.Sprint(p)}
+			}
+		}()
+		done <- f()
+	}()
+	select {
+	case res = <-done:
+		return res, time.Since(start)
+	case <-time.After(r110wfvCaseBound):
+		return r110wfvResult{class: "hang", text: "over 1s"}, time.Since(start)
+	}
+}
+
+func r110wfvCurrent(schema map[string]interface{}, input interface{}) r110wfvResult {
+	def := SerializableToolDef{Name: "t", Parameters: schema}
+	_, err := ValidateSerializableToolInput(def, input)
+	switch {
+	case err == nil:
+		return r110wfvResult{class: "valid"}
+	case strings.HasPrefix(err.Error(), "workflow: invalid schema"):
+		return r110wfvResult{class: "error", text: err.Error()}
+	}
+	return r110wfvResult{class: "invalid", text: err.Error()}
+}
+
+func r110wfvOracle(schema map[string]interface{}, input interface{}) r110wfvResult {
+	def := SerializableToolDef{Name: "t", Parameters: schema}
+	_, err := v052ValidateSerializableToolInput(def, input)
+	switch {
+	case err == nil:
+		return r110wfvResult{class: "valid"}
+	case strings.Contains(err.Error(), "circular"):
+		return r110wfvResult{class: "error", text: err.Error()}
+	}
+	return r110wfvResult{class: "invalid", text: err.Error()}
+}
+
+// r110wfvCycleText reports whether text says the input is cyclic or too deep.
+func r110wfvCycleText(s string) bool {
+	return strings.Contains(s, "reference cycle") || strings.Contains(s, "nested more than")
+}
+
+type r110wfvCase struct {
+	kind  r110wfvKind
+	shape r110wfvShape
+	idx   int
+}
+
+func (c r110wfvCase) name() string {
+	return fmt.Sprintf("kind=%s shape=%s seed=%d", c.kind.name, c.shape.name, c.idx)
+}
+
+// r110wfvCases is the cross product kinds x shapes (heavy kinds only against
+// the shapes marked light).
+func r110wfvCases() []r110wfvCase {
+	kinds, shapes := r110wfvKinds(), r110wfvShapes()
+	var out []r110wfvCase
+	for _, s := range shapes {
+		for _, k := range kinds {
+			if k.heavy && !s.light {
+				continue
+			}
+			if !s.full && !r110wfvCore[k.name] {
+				continue
+			}
+			if len(s.only) > 0 && !r110wfvIn(s.only, k.name) {
+				continue
+			}
+			out = append(out, r110wfvCase{kind: k, shape: s, idx: len(out)})
+		}
+	}
+	return out
+}
+
+func r110wfvIn(list []string, s string) bool {
+	for _, e := range list {
+		if e == s {
+			return true
+		}
+	}
+	return false
+}
+
+// r110wfvRaceDeferredKinds cost most of the matrix time under the race
+// detector (up to 1 s a case, one goroutine, nothing for -race to find): a
+// -race run skips them, a plain run (and the CI test job without -race) runs
+// every one. Same list and reasoning as pkg/internal/fuzzkit raceDeferred,
+// plus this matrix's heavy kinds.
+var r110wfvRaceDeferredKinds = map[string]bool{
+	"adv/wide-map-10k": true, "adv/deep-chain-map-10k": true, "adv/deep-chain-slice-10k": true,
+	"adv/deep-chain-ptr-10k": true, "adv/deep-chain-map-20k": true, "adv/shared-dag-ladder-14": true,
+	"adv/bytes-5mb": true, "adv/float64-100k": true, "adv/any-100k": true,
+	"deep-chain-any-10k": true, "wide-map-slices-10k": true, "string-1mb": true,
+}
+
+// r110wfvJSONView is jsonValueOf (the JSON form Tool.ValidateInput validates)
+// that reports a panicking MarshalJSON instead of crashing.
+func r110wfvJSONView(v interface{}) (out interface{}, panicked bool) {
+	defer func() {
+		if recover() != nil {
+			out, panicked = nil, true
+		}
+	}()
+	return jsonValueOf(v), false
+}
+
+const r110wfvPrefix = "workflow: invalid input for t: "
+
+// r110wfvCurPaths returns the instance paths of the current issues ("data",
+// "data/x/0", ...); an unresolvable reference counts as "$ref:<pointer>".
+func r110wfvCurPaths(text string) map[string]bool {
+	out := map[string]bool{}
+	rest := strings.TrimPrefix(text, r110wfvPrefix)
+	for _, part := range strings.Split(rest, ", ") {
+		switch {
+		case strings.HasPrefix(part, "can't resolve reference "):
+			out["$ref:"+strings.Fields(part)[3]] = true
+		case part == "data" || strings.HasPrefix(part, "data ") || strings.HasPrefix(part, "data/"):
+			out[strings.Fields(part)[0]] = true
+		}
+	}
+	return out
+}
+
+var r110wfvOldCombinator = regexp.MustCompile(`\.(allOf|anyOf|oneOf)\[\d+\]`)
+
+// r110wfvOldPath returns the instance path of v0.5.2's (single, first) error
+// in the current notation. v0.5.2 writes "$.a[0]", puts the subschema of a
+// combinator into the path ("$.allOf[1].x") and the property itself into the
+// path of a "required" / "additionalProperties" / "propertyNames" error, where
+// Ajv names the object.
+func r110wfvOldPath(text string) string {
+	rest := strings.TrimPrefix(text, r110wfvPrefix)
+	i := strings.Index(rest, ": ")
+	if i < 0 {
+		return ""
+	}
+	p, msg := rest[:i], rest[i+2:]
+	if strings.HasPrefix(msg, "$ref: \"") {
+		ptr := msg[len("$ref: \""):]
+		if j := strings.Index(ptr, "\""); j >= 0 {
+			return "$ref:" + ptr[:j]
+		}
+	}
+	p = r110wfvOldCombinator.ReplaceAllString(p, "")
+	if strings.HasSuffix(p, " (property name)") || strings.HasPrefix(msg, "required: property is missing") || strings.HasPrefix(msg, "additionalProperties: property is not allowed") {
+		p = strings.TrimSuffix(p, " (property name)")
+		if j := strings.LastIndex(p, "."); j >= 0 {
+			p = p[:j]
+		}
+	}
+	p = strings.ReplaceAll(p, "[", ".")
+	p = strings.ReplaceAll(p, "]", "")
+	return "data" + strings.ReplaceAll(strings.TrimPrefix(p, "$"), ".", "/")
+}
+
+// r110wfvWording is the "wording only" rule: both results reject the input
+// and the instance path of v0.5.2's error is one of the current issues'
+// paths. (v0.5.2 stops at the first error; the current code reports all of
+// them, Ajv allErrors, so the path sets are compared by inclusion.)
+func r110wfvWording(old, cur r110wfvResult) bool {
+	if old.class != "invalid" || cur.class != "invalid" {
+		return false
+	}
+	p := r110wfvOldPath(old.text)
+	return p != "" && r110wfvCurPaths(cur.text)[p]
+}
+
+// r110wfvLeafSchema returns the matrix leaf schema with this name, at the root.
+func r110wfvLeafSchema(name string) map[string]interface{} {
+	for _, l := range r110wfvLeaves {
+		if l.name == name {
+			return r110wfvHoist(func(s string) string { return s }, l.schema)()
+		}
+	}
+	return nil
+}
+
+func r110wfvObj(v interface{}) (map[string]interface{}, bool) {
+	m, ok := v.(map[string]interface{})
+	return m, ok
+}
+
+// r110wfvDefaulted is the value ValidateSerializableToolInput validates and
+// returns: the input with the schema's defaults applied (schema.ApplyDefaults
+// on the normalized schema), in its JSON form.
+func r110wfvDefaulted(sch map[string]interface{}, in interface{}) (interface{}, bool) {
+	if sch == nil {
+		return r110wfvJSONView(in)
+	}
+	norm, err := MarshalSchema(sch)
+	if err != nil {
+		return nil, true
+	}
+	return r110wfvJSONView(schema.ApplyDefaults(in, schema.NewSimpleJSONSchema(stripSchemaFormats(norm).(map[string]interface{}))))
+}
+
+// r110wfvTSExpect returns the verdict the TS / Ajv semantics give for a shape
+// that uses a keyword v0.5.2 lacks (or a schema form v0.5.2 misread), with
+// the r110wfv_semantics_test.go case ids that establish the rule; ok is false
+// for any other shape. p is the JSON form of the defaulted input. A leaf
+// schema under such a keyword gets the verdict the current code gives the
+// leaf at the root, which the root cells of the matrix check against v0.5.2.
+func r110wfvTSExpect(shape string, p interface{}) (valid bool, ids []string, ok bool) {
+	switch shape {
+	case "go/typed-map-props@root", "go/typed-map-props@prop":
+		// The schema is the root at both places (prop puts the value under x).
+		m, isObj := r110wfvObj(p)
+		if !isObj {
+			return false, []string{"sem/properties-typed-map"}, true
+		}
+		x, has := m["x"]
+		_, isStr := x.(string)
+		return !has || isStr, []string{"sem/properties-typed-map"}, true
+	case "loop/loop-uneval@root":
+		m, isObj := r110wfvObj(p)
+		for k := range m {
+			if k != "x" {
+				return false, []string{"sem/unevaluatedProperties"}, true
+			}
+		}
+		_ = isObj // a non-object has no properties to evaluate: valid
+		return true, []string{"sem/unevaluatedProperties"}, true
+	}
+	place, leaf, cut := strings.Cut(shape, "/")
+	if !cut {
+		return false, nil, false
+	}
+	placeIDs := map[string]string{"contains": "sem/contains", "depschema": "sem/dependentSchemas", "unevalprops": "sem/unevaluatedProperties", "unevalitems": "sem/unevaluatedItems"}
+	leafIDs := map[string]string{"false": "sem/false-schema", "if-then-else": "sem/if-then-else", "obj-deps": "sem/dependencies", "obj-depreq": "sem/dependentRequired", "str-format": "sem/format-annotation"}
+	if placeIDs[place] == "" && leafIDs[leaf] == "" {
+		return false, nil, false
+	}
+	for _, id := range []string{placeIDs[place], leafIDs[leaf]} {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	// The value the leaf schema applies to (r110wfvPlaces).
+	pm, _ := r110wfvObj(p)
+	pa, _ := p.([]interface{})
+	var arg interface{}
+	switch place {
+	case "root", "depschema": // dependentSchemas applies to the object itself
+		arg = p
+	case "prop", "unevalprops":
+		arg = pm["x"]
+	case "addl":
+		arg = pm["a"]
+	case "patprop":
+		arg = pm["k1"]
+	case "items", "prefix", "contains", "unevalitems":
+		if len(pa) > 0 {
+			arg = pa[0]
+		}
+	}
+	m, isObj := r110wfvObj(arg)
+	_, isStr := arg.(string)
+	switch leaf {
+	case "false":
+		return false, ids, true
+	case "if-then-else":
+		if isObj {
+			_, has := m["x"]
+			return has, ids, true
+		}
+		return isStr, ids, true
+	case "obj-deps", "obj-depreq":
+		if leaf == "obj-depreq" && place != "root" {
+			// A nested "$schema" does not switch the draft: the root is
+			// draft-07, where dependentRequired is not a keyword.
+			return true, ids, true
+		}
+		if !isObj {
+			return leaf == "obj-depreq", ids, true
+		}
+		_, hx := m["x"]
+		_, hk := m["k1"]
+		return !hx || hk, ids, true
+	case "str-format":
+		return isStr, ids, true
+	}
+	return r110wfvCurrent(r110wfvLeafSchema(leaf), arg).class == "valid", ids, true
+}
+
+// r110wfvOutcome is how one case was explained.
+type r110wfvOutcome struct {
+	rule string // same, wording, json-view, marshal-panic, ref-loop, ts-parity, cyclic, explosive, hides-cycle, deferred
+	fail string // non-empty: a defect
+}
+
+// r110wfvEvaluate runs one case through the current code and, where v0.5.2
+// terminates (r110wfvSkippedCell), through the oracle, and explains every
+// difference by a rule that is checked on this case.
+func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
+	sch := c.shape.schema
+	cur, d := r110wfvGuard(func() r110wfvResult { return r110wfvCurrent(sch(), c.shape.place(c.kind.build())) })
+	if cur.class == "panic" || cur.class == "hang" {
+		return r110wfvOutcome{fail: fmt.Sprintf("current %s: %s", cur.class, cur.text)}
+	}
+	if d > r110wfvCaseBound {
+		return r110wfvOutcome{fail: fmt.Sprintf("current took %v", d)}
+	}
+	unsafe := c.kind.cyclic || c.shape.cyclic || c.shape.explosive
+	if unsafe {
+		key := c.kind.name + "\t" + c.shape.name
+		oc, ok := skipped[key]
+		if !ok {
+			return r110wfvOutcome{fail: "cyclic / explosive cell missing from testdata/v052_skipped_cells.tsv (run with R110WFV_CONFIRM=write)"}
+		}
+		if oc == "valid" || oc == "invalid" || oc == "error" {
+			// v0.5.2 terminates here (the child said so): run it.
+			old, _ := r110wfvGuard(func() r110wfvResult { return r110wfvOracle(sch(), c.shape.place(c.kind.build())) })
+			if old.class != oc {
+				return r110wfvOutcome{fail: fmt.Sprintf("v0.5.2 returned %s, v052_skipped_cells.tsv records %s", old.class, oc)}
+			}
+			if old.class == cur.class && cur.class != "invalid" {
+				return r110wfvOutcome{rule: "same"}
+			}
+			if r110wfvWording(old, cur) {
+				return r110wfvOutcome{rule: "wording"}
+			}
+		}
+		switch {
+		case strings.Contains(c.kind.name, "hides-cycle"):
+			// A cycle behind MarshalJSON: the input view is the marshaler's
+			// output (a leaf for cycleguard); any verdict, no crash.
+			return r110wfvOutcome{rule: "hides-cycle"}
+		case c.shape.explosive:
+			if cur.class == "invalid" && strings.HasSuffix(cur.text, "too deeply nested or too complex to validate") || cur.class == oc {
+				return r110wfvOutcome{rule: "explosive"}
+			}
+			return r110wfvOutcome{fail: fmt.Sprintf("exponential schema: current %s %q, v0.5.2 %s", cur.class, cur.text, oc)}
+		case c.shape.cyclic:
+			if cur.class == "error" && strings.Contains(cur.text, "invalid schema") || c.kind.cyclic && cur.class == "invalid" && r110wfvCycleText(cur.text) {
+				return r110wfvOutcome{rule: "cyclic"}
+			}
+			return r110wfvOutcome{fail: fmt.Sprintf("cyclic schema: current %s %q, want a schema error", cur.class, cur.text)}
+		default:
+			if cur.class == "invalid" && r110wfvCycleText(cur.text) {
+				return r110wfvOutcome{rule: "cyclic"}
+			}
+			return r110wfvOutcome{fail: fmt.Sprintf("cyclic input: current %s %q, want the cycle issue", cur.class, cur.text)}
+		}
+	}
+	if cur.class == "invalid" && strings.HasSuffix(cur.text, "data must not be nested more than 10000 levels deep") && errors.Is(cycleguard.Check(c.shape.place(c.kind.build())), cycleguard.ErrTooDeep) {
+		// #self-referencing-values-error: deeper than cycleguard.MaxDepth.
+		return r110wfvOutcome{rule: "too-deep"}
+	}
+	if r110wfvCycleText(cur.text) {
+		return r110wfvOutcome{fail: "acyclic input reported as a cycle: " + cur.text}
+	}
+	jv, panicked := r110wfvJSONView(c.kind.build())
+	if panicked && cur.class == "invalid" && strings.Contains(cur.text, "must be JSON-encodable (encoding ") {
+		return r110wfvOutcome{rule: "marshal-panic"}
+	}
+	// (schema.ApplyDefaults may have replaced the marshaler by a map of its
+	// fields first, as v0.5.2 did: then the rules below apply.)
+	p, pPanicked := r110wfvDefaulted(sch(), c.shape.place(c.kind.build()))
+	if valid, ids, ok := r110wfvTSExpect(c.shape.name, p); ok && !pPanicked {
+		for _, id := range ids {
+			if _, known := r110wfvSemIDs[id]; !known {
+				return r110wfvOutcome{fail: "ts-parity rule cites unknown semantics case " + id}
+			}
+		}
+		if (cur.class == "valid") != valid || cur.class == "error" {
+			return r110wfvOutcome{fail: fmt.Sprintf("ts-parity (%s): current %s %q, the TS / Ajv semantics give valid=%v", strings.Join(ids, ","), cur.class, cur.text, valid)}
+		}
+		return r110wfvOutcome{rule: "ts-parity"}
+	}
+	old, _ := r110wfvGuard(func() r110wfvResult { return r110wfvOracle(sch(), c.shape.place(c.kind.build())) })
+	if old.class == cur.class && cur.class != "invalid" {
+		return r110wfvOutcome{rule: "same"}
+	}
+	if r110wfvWording(old, cur) {
+		return r110wfvOutcome{rule: "wording"}
+	}
+	refLoop := func(o r110wfvResult) bool {
+		// #workflow-ref-loop-no-error: v0.5.2 failed on the loop itself.
+		return o.class == "error" && strings.Contains(o.text, "circular") && strings.HasPrefix(c.shape.name, "loop/") && cur.class != "error"
+	}
+	if refLoop(old) {
+		return r110wfvOutcome{rule: "ref-loop"}
+	}
+	// The JSON form: v0.5.2 run on exactly what encoding/json makes of the
+	// input gives the current verdict.
+	if panicked {
+		return r110wfvOutcome{fail: fmt.Sprintf("panicking MarshalJSON: v0.5.2 %s %q, current %s %q", old.class, old.text, cur.class, cur.text)}
+	}
+	// The JSON form of the defaulted input, which is what the current code
+	// validates and returns (schema.ApplyDefaults ran first, as in v0.5.2).
+	_ = jv
+	oldJ, _ := r110wfvGuard(func() r110wfvResult { return r110wfvOracle(sch(), p) })
+	if (oldJ.class == cur.class && cur.class != "invalid") || r110wfvWording(oldJ, cur) || refLoop(oldJ) {
+		return r110wfvOutcome{rule: "json-view"}
+	}
+	if r110wfvUniqueTypedSkip(c.shape.name, old, cur, p) {
+		return r110wfvOutcome{rule: "ts-parity"}
+	}
+	if r := r110wfvExactRow(c, old.class, cur.class); r != nil {
+		return r110wfvOutcome{rule: "row:" + r.class}
+	}
+	return r110wfvOutcome{fail: fmt.Sprintf("v0.5.2 %s %q, on the JSON form %s %q, current %s %q", old.class, old.text, oldJ.class, oldJ.text, cur.class, cur.text)}
+}
+
+func r110wfvLoadSkipped(t *testing.T) map[string]string {
+	out, err := r110wfvReadSkippedFile()
+	if err != nil {
+		t.Fatalf("r110wfv: %v (R110WFV_CONFIRM=write confirms the cells v0.5.2 cannot run)", err)
+	}
+	return out
+}
+
+func r110wfvReadSkippedFile() (map[string]string, error) {
+	b, err := os.ReadFile("testdata/v052_skipped_cells.tsv")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		c := strings.Split(line, "\t")
+		if len(c) != 3 {
+			return nil, fmt.Errorf("v052_skipped_cells.tsv: bad line %q", line)
+		}
+		out[c[0]+"\t"+c[1]] = c[2]
+	}
+	return out, nil
+}
+
+func TestR110wfvMatrixAgainstV052(t *testing.T) {
+	skipped := r110wfvLoadSkipped(t)
+	rows, err := r110wfvLoadRows()
+	if err != nil {
+		t.Fatalf("r110wfv: %v", err)
+	}
+	cases := r110wfvCases()
+	if len(cases) < 3000 {
+		t.Fatalf("r110wfv: matrix has %d cases, want thousands", len(cases))
+	}
+	rules := map[string]int{}
+	start := time.Now()
+	for _, c := range cases {
+		if r110wfvRace && (c.kind.heavy || r110wfvRaceDeferredKinds[c.kind.name]) {
+			rules["deferred"]++
+			continue
+		}
+		t0 := time.Now()
+		o := r110wfvEvaluate(c, skipped)
+		if os.Getenv("R110WFV_TRACE") != "" && time.Since(t0) > 100*time.Millisecond {
+			fmt.Fprintf(os.Stderr, "slow %v %s\n", time.Since(t0), c.name())
+		}
+		if o.fail != "" {
+			t.Errorf("%s: %s", c.name(), o.fail)
+			continue
+		}
+		rules[o.rule]++
+	}
+	for _, r := range rows {
+		if !r.used && !r110wfvRace && !t.Failed() {
+			t.Errorf("r110wfv: v052_differences.tsv row %s %s (%s -> %s) matched no case: remove it", r.kind, r.shape, r.v052, r.current)
+		}
+	}
+	keys := make([]string, 0, len(rules))
+	for k := range rules {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s=%d", k, rules[k]))
+	}
+	t.Logf("r110wfv: %d cases in %v: %s", len(cases), time.Since(start), strings.Join(parts, " "))
+}
+
+// r110wfvRow is one exact line of testdata/v052_differences.tsv: a cell whose
+// difference from v0.5.2 no checked rule explains, judged one by one. No
+// globs: a row names one kind and one shape.
+type r110wfvRow struct {
+	kind, shape, v052, current, class, note string
+	used                                    bool
+}
+
+var (
+	r110wfvRowsOnce sync.Once
+	r110wfvRows     map[string]*r110wfvRow
+	r110wfvRowsErr  error
+)
+
+func r110wfvLoadRows() (map[string]*r110wfvRow, error) {
+	r110wfvRowsOnce.Do(func() {
+		b, err := os.ReadFile("testdata/v052_differences.tsv")
+		if err != nil {
+			r110wfvRowsErr = err
+			return
+		}
+		r110wfvRows = map[string]*r110wfvRow{}
+		for n, line := range strings.Split(string(b), "\n") {
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			c := strings.Split(line, "\t")
+			if len(c) != 6 || strings.Contains(c[0]+c[1], "*") || (c[4] != "intended" && c[4] != "ts-parity") {
+				r110wfvRowsErr = fmt.Errorf("v052_differences.tsv line %d: want kind, shape (exact, no glob), v052, current, class (intended or ts-parity), note", n+1)
+				return
+			}
+			key := c[0] + "\t" + c[1]
+			if r110wfvRows[key] != nil {
+				r110wfvRowsErr = fmt.Errorf("v052_differences.tsv line %d: duplicate cell %s", n+1, key)
+				return
+			}
+			r110wfvRows[key] = &r110wfvRow{kind: c[0], shape: c[1], v052: c[2], current: c[3], class: c[4], note: c[5]}
+		}
+	})
+	return r110wfvRows, r110wfvRowsErr
+}
+
+func r110wfvExactRow(c r110wfvCase, oldClass, curClass string) *r110wfvRow {
+	rows, err := r110wfvLoadRows()
+	if err != nil {
+		return nil
+	}
+	r := rows[c.kind.name+"\t"+c.shape.name]
+	if r == nil || r.v052 != oldClass || r.current != curClass {
+		return nil
+	}
+	r.used = true
+	return r
+}
+
+var r110wfvDupIndex = regexp.MustCompile(`uniqueItems: duplicate item at index (\d+)`)
+
+// r110wfvUniqueTypedSkip is the sem/uniqueItems-typed rule: under the
+// arr-items leaf (items of type string, uniqueItems), v0.5.2 reported a
+// duplicate whose item is not a string, which Ajv's typed fast path skips
+// (the items keyword reports it): the current issues have that item's type
+// error and no duplicate issue.
+func r110wfvUniqueTypedSkip(shape string, old, cur r110wfvResult, p interface{}) bool {
+	if old.class != "invalid" || cur.class != "invalid" || strings.Contains(cur.text, "duplicate items") {
+		return false
+	}
+	base := ""
+	switch shape {
+	case "root/arr-items":
+	case "prop/arr-items":
+		m, _ := r110wfvObj(p)
+		p, base = m["x"], "/x"
+	default:
+		return false
+	}
+	arr, _ := p.([]interface{})
+	mt := r110wfvDupIndex.FindStringSubmatch(old.text)
+	if mt == nil {
+		return false
+	}
+	i, _ := strconv.Atoi(mt[1])
+	if i >= len(arr) {
+		return false
+	}
+	if _, isStr := arr[i].(string); isStr {
+		return false
+	}
+	return r110wfvCurPaths(cur.text)[fmt.Sprintf("data%s/%d", base, i)]
+}

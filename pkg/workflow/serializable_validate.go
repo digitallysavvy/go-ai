@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -10,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
@@ -22,12 +25,61 @@ import (
 // object keyword groups; properties follow the schema's key order (hint is the
 // ordered tree of the schema, or nil for sorted order). Keywords this walker
 // does not know are left to the generic validator text.
+//
+// Why the walk ends (the invariant; r110wfv tests it directly):
+//
+//  1. The walk sees JSON: ajvInputView turns every Go value that is not a
+//     generic JSON value (a struct, a typed map or slice, a pointer, a
+//     json.Marshaler) into its encoding/json form first (each such subtree is
+//     encoded once), leaves what does not encode (a func, a chan, NaN) as a
+//     leaf, and reports a MarshalJSON / MarshalText that panics as an issue at
+//     its path. The view shares the caller's generic maps and slices and is
+//     never written to. The input has no reference
+//     cycle (cycleguard.Check ran before this) and nests at most
+//     cycleguard.MaxDepth levels, so the value tree is finite.
+//  2. A step either moves to a child of the current value (a data edge: the
+//     tree gets smaller) or stays on the same value (a "$ref", allOf, anyOf,
+//     oneOf, not, if/then/else: a schema edge). A run of schema edges on one
+//     value repeats a (schema node, value) pair or ends: w.active holds the
+//     pairs on the current path, keyed by the schema's map identity and the
+//     value's container identity (a map or slice: pointer, length, type; a
+//     leaf has none, so a leaf pair is the schema alone: no value of any kind
+//     is hashed). A repeated pair is a loop that adds no constraint and is
+//     skipped.
+//  3. Backstops that fail closed (one "too complex" issue, never a silent
+//     accept): w.steps is capped at ajvBaseSteps + ajvStepsPerValue per value
+//     of the input (a schema DAG that doubles at every level has no loop and
+//     takes 2^n steps), and the hop depth at ajvMaxDepth (stack size).
+//
+// A "$ref" pointer into the document that does not resolve is an issue, as
+// Ajv fails to compile such a schema (MissingRefError) and v0.5.2 rejected the
+// input.
 func collectActionableErrors(value interface{}, sch map[string]interface{}, hint interface{}, path string) []string {
-	w := &ajvWalker{root: sch, rootHint: hint}
+	view, n, err := ajvInputView(value)
+	if err != nil {
+		var mp *ajvMarshalPanicError
+		if errors.As(err, &mp) {
+			return []string{mp.issue(path)}
+		}
+		if errors.Is(err, cycleguard.ErrTooDeep) {
+			return []string{path + " must not be nested more than 10000 levels deep"}
+		}
+		return []string{path + " must not contain a reference cycle"}
+	}
+	w := &ajvWalker{root: sch, rootHint: hint, budget: ajvBaseSteps + ajvStepsPerValue*n}
 	if d, ok := sch["$schema"].(string); ok && strings.TrimSuffix(d, "#") == "https://json-schema.org/draft/2020-12/schema" {
 		w.draft2020 = true
 	}
-	return w.errors(value, sch, hint, path, nil, 0)
+	out := w.errors(view, sch, hint, path, nil, 0)
+	if w.missingRef != "" {
+		out = append(out, fmt.Sprintf("can't resolve reference %s from id #", w.missingRef))
+	}
+	if w.exceeded {
+		// The issues so far are a partial walk (an exponential schema DAG
+		// repeats one issue thousands of times): report the backstop alone.
+		return []string{path + " is too deeply nested or too complex to validate"}
+	}
+	return out
 }
 
 type ajvWalker struct {
@@ -37,9 +89,229 @@ type ajvWalker struct {
 	// active is the set of (schema, value) pairs being evaluated on the
 	// current path. A pair that comes up again before it is done depends on
 	// itself (a "$ref" loop that never consumes the value), which Ajv would
-	// follow until the stack overflows: it adds nothing here. The depth cap
+	// follow until the stack overflows: it adds nothing here. A depth cap
 	// alone does not stop a loop with two branches (2^64 steps).
 	active map[ajvKey]struct{}
+	// steps counts schema applications; budget is the most one call may make.
+	steps, budget int
+	// exceeded is set when the step or depth backstop ended the walk.
+	exceeded bool
+	// missingRef is the first local "$ref" pointer that did not resolve.
+	missingRef string
+}
+
+const (
+	// ajvBaseSteps and ajvStepsPerValue bound the schema applications of one
+	// call: an ordinary input uses a few per value.
+	ajvBaseSteps     = 20000
+	ajvStepsPerValue = 200
+	// ajvMaxDepth bounds the hops (data and schema edges) of one path: 10000
+	// levels of data with a few schema edges each, within the goroutine stack.
+	ajvMaxDepth = 100000
+)
+
+// spend counts one schema application and reports whether the walk must stop.
+func (w *ajvWalker) spend(depth int) bool {
+	if w.exceeded {
+		return true
+	}
+	w.steps++
+	if w.steps > w.budget || depth > ajvMaxDepth {
+		w.exceeded = true
+	}
+	return w.exceeded
+}
+
+// ajvInputView returns value as the generic JSON value Ajv would see, and the
+// number of values in it. A subtree of generic maps, slices and scalars is
+// shared, not copied; only a path down to a non-generic value is rebuilt. err
+// is a cycleguard error: the defaulted input can hold a cycle the caller's
+// input did not show (schema.ApplyDefaults reads the fields of a struct that a
+// MarshalJSON method hides from cycleguard.Check), and this walk must not
+// follow it.
+func ajvInputView(value interface{}) (view interface{}, n int, err error) {
+	st := &ajvViewState{path: cycleguard.New()}
+	view, _, err = st.view(value)
+	var mp *ajvMarshalPanicError
+	if errors.As(err, &mp) {
+		// Walk again recording the instance path (only now: it costs a
+		// string per level); keep the first error if the second walk does
+		// not end at a panic.
+		again := &ajvViewState{path: cycleguard.New(), track: true}
+		if _, _, err2 := again.view(value); errors.As(err2, &mp) {
+			err = err2
+		}
+	}
+	return view, st.n, err
+}
+
+// ajvViewState is the state of one input-view walk: the value count, the
+// cycle guard and the instance path down to the current value (segments,
+// already escaped; the path text is only built for an issue).
+type ajvViewState struct {
+	n     int
+	path  *cycleguard.Path
+	track bool // record segs (the walk after a panic)
+	segs  []string
+}
+
+// ajvMarshalPanicError reports a json.Marshaler (or encoding.TextMarshaler)
+// in the input that panicked: the input cannot be serialized, so it is an
+// issue at that path, not a crash and not a silently accepted leaf.
+type ajvMarshalPanicError struct {
+	at string // instance path below the root, "" or "/a/0"
+	v  interface{}
+}
+
+func (e *ajvMarshalPanicError) Error() string { return e.issue("data") }
+
+func (e *ajvMarshalPanicError) issue(root string) string {
+	return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T panicked)", root, e.at, e.v)
+}
+
+// ajvCount returns the number of values in a generic JSON value (the output of
+// json.Unmarshal: a tree, at most 10000 levels deep).
+func ajvCount(v interface{}) int {
+	n := 1
+	switch t := v.(type) {
+	case map[string]interface{}:
+		for _, e := range t {
+			n += ajvCount(e)
+		}
+	case []interface{}:
+		for _, e := range t {
+			n += ajvCount(e)
+		}
+	}
+	return n
+}
+
+// view returns the view of v and whether it differs from v.
+func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
+	st.n++
+	switch t := v.(type) {
+	case nil, bool, string, float64, json.Number, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return v, false, nil
+	case map[string]interface{}:
+		if t == nil {
+			return nil, true, nil // encodes as null
+		}
+		ref, err := st.path.Enter(v)
+		if err != nil {
+			return nil, false, err
+		}
+		defer st.path.Leave(ref)
+		var out map[string]interface{}
+		for k, e := range t {
+			if st.track {
+				st.segs = append(st.segs, escapeInstancePathKey(k))
+			}
+			ne, changed, err := st.view(e)
+			if st.track {
+				st.segs = st.segs[:len(st.segs)-1]
+			}
+			if err != nil {
+				return nil, false, err
+			}
+			if changed {
+				if out == nil {
+					out = make(map[string]interface{}, len(t))
+					for k2, e2 := range t {
+						out[k2] = e2
+					}
+				}
+				out[k] = ne
+			}
+		}
+		if out != nil {
+			return out, true, nil
+		}
+		return v, false, nil
+	case []interface{}:
+		if t == nil {
+			return nil, true, nil // encodes as null
+		}
+		ref, err := st.path.Enter(v)
+		if err != nil {
+			return nil, false, err
+		}
+		defer st.path.Leave(ref)
+		var out []interface{}
+		for i, e := range t {
+			if st.track {
+				st.segs = append(st.segs, strconv.Itoa(i))
+			}
+			ne, changed, err := st.view(e)
+			if st.track {
+				st.segs = st.segs[:len(st.segs)-1]
+			}
+			if err != nil {
+				return nil, false, err
+			}
+			if changed {
+				if out == nil {
+					out = append([]interface{}(nil), t...)
+				}
+				out[i] = ne
+			}
+		}
+		if out != nil {
+			return out, true, nil
+		}
+		return v, false, nil
+	}
+	b, ok, panicked := ajvMarshal(v)
+	if panicked {
+		at := ""
+		if len(st.segs) > 0 {
+			at = "/" + strings.Join(st.segs, "/")
+		}
+		return nil, false, &ajvMarshalPanicError{at: at, v: v}
+	}
+	if ok {
+		var out interface{}
+		if json.Unmarshal(b, &out) == nil {
+			// The subtree is walked as the decoded value: count its values
+			// for the step budget (one per value, as for a generic input).
+			st.n += ajvCount(out) - 1
+			return out, true, nil
+		}
+	}
+	return v, false, nil
+}
+
+// ajvMarshal is json.Marshal that reports a panicking MarshalJSON (or
+// MarshalText) instead of crashing; ok is false for a value that does not
+// encode (a func, a chan, NaN, a MarshalJSON error).
+func ajvMarshal(v interface{}) (b []byte, ok, panicked bool) {
+	defer func() {
+		if recover() != nil {
+			b, ok, panicked = nil, false, true
+		}
+	}()
+	b, err := json.Marshal(v)
+	return b, err == nil, false
+}
+
+// ajvJSONString is jsonString that survives a panicking MarshalJSON.
+func ajvJSONString(v interface{}) (s string) {
+	defer func() {
+		if recover() != nil {
+			s = fmt.Sprintf("%T", v)
+		}
+	}()
+	return jsonString(v)
+}
+
+// ajvJSONEqual is jsonEqual that survives a panicking MarshalJSON (such a
+// value equals nothing).
+func ajvJSONEqual(a, b interface{}) (eq bool) {
+	defer func() {
+		if recover() != nil {
+			eq = false
+		}
+	}()
+	return jsonEqual(a, b)
 }
 
 // ajvKey identifies a schema applied to a value: the schema's map, the value's
@@ -69,7 +341,7 @@ func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, value interface
 		// done is a loop whatever the leaf holds (and no value of any kind
 		// is hashed: a float NaN is never equal to itself, and a func or a
 		// struct holding a map or slice cannot be a map key, which left a
-		// two-branch "$ref" loop to run to maxRefDepth).
+		// two-branch "$ref" loop to run to the depth cap).
 	}
 	if _, on := w.active[key]; on {
 		return nil, false
@@ -80,8 +352,6 @@ func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, value interface
 	w.active[key] = struct{}{}
 	return func() { delete(w.active, key) }, true
 }
-
-const maxRefDepth = 64
 
 func hintChild(hint interface{}, key string) interface{} {
 	o, _ := hint.(*jsonorder.Object)
@@ -123,18 +393,30 @@ func orderedKeys(m map[string]interface{}, hint interface{}) []string {
 	return append(keys, rest...)
 }
 
+// resolveRef follows a local reference. Only a JSON pointer into the document
+// ("#/...") that leads nowhere is reported as missing (Ajv's MissingRefError);
+// an external reference or an anchor is not followed and is not an error (like
+// v0.5.2).
 func (w *ajvWalker) resolveRef(ref string) (map[string]interface{}, interface{}) {
+	m, hint, missing := w.lookupRef(ref)
+	if missing && w.missingRef == "" {
+		w.missingRef = ref
+	}
+	return m, hint
+}
+
+func (w *ajvWalker) lookupRef(ref string) (m map[string]interface{}, hint interface{}, missing bool) {
 	if !strings.HasPrefix(ref, "#") {
-		return nil, nil
+		return nil, nil, false
 	}
 	var cur interface{} = w.root
-	hint := w.rootHint
+	hint = w.rootHint
 	frag := strings.TrimPrefix(ref, "#")
 	if frag == "" {
-		return w.root, w.rootHint
+		return w.root, w.rootHint, false
 	}
 	if !strings.HasPrefix(frag, "/") {
-		return nil, nil
+		return nil, nil, false
 	}
 	for _, part := range strings.Split(frag[1:], "/") {
 		if dec, err := url.PathUnescape(part); err == nil {
@@ -143,21 +425,30 @@ func (w *ajvWalker) resolveRef(ref string) (map[string]interface{}, interface{})
 		part = strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")
 		switch c := cur.(type) {
 		case map[string]interface{}:
-			cur = c[part]
+			next, ok := c[part]
+			if !ok {
+				return nil, nil, true
+			}
+			cur = next
 			hint = hintChild(hint, part)
 		case []interface{}:
 			i, err := strconv.Atoi(part)
 			if err != nil || i < 0 || i >= len(c) {
-				return nil, nil
+				return nil, nil, true
 			}
 			cur = c[i]
 			hint = hintIndex(hint, i)
 		default:
-			return nil, nil
+			return nil, nil, true
 		}
 	}
-	m, _ := cur.(map[string]interface{})
-	return m, hint
+	switch t := cur.(type) {
+	case map[string]interface{}:
+		return t, hint, false
+	case bool:
+		return nil, nil, false // a boolean schema adds no keyword to follow
+	}
+	return nil, nil, true
 }
 
 func hasAny(sch map[string]interface{}, keys ...string) bool {
@@ -218,7 +509,7 @@ func schemaTypeNames(sch map[string]interface{}) []string {
 }
 
 func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
-	if sch == nil || depth > maxRefDepth {
+	if sch == nil || w.spend(depth) {
 		return out
 	}
 	leave, ok := w.enter(0, sch, value)
@@ -258,13 +549,13 @@ func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint i
 			out = w.errors(value, resolved, rhint, path, out, depth+1)
 		}
 	}
-	if c, ok := sch["const"]; ok && !jsonEqual(value, c) {
-		out = append(out, fmt.Sprintf("%s must equal %s", path, jsonString(c)))
+	if c, ok := sch["const"]; ok && !ajvJSONEqual(value, c) {
+		out = append(out, fmt.Sprintf("%s must equal %s", path, ajvJSONString(c)))
 	}
 	if enum, ok := sch["enum"].([]interface{}); ok && len(enum) > 0 {
 		matched := false
 		for _, e := range enum {
-			if jsonEqual(value, e) {
+			if ajvJSONEqual(value, e) {
 				matched = true
 				break
 			}
@@ -272,7 +563,7 @@ func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint i
 		if !matched {
 			parts := make([]string, len(enum))
 			for i, e := range enum {
-				parts[i] = jsonString(e)
+				parts[i] = ajvJSONString(e)
 			}
 			out = append(out, fmt.Sprintf("%s must be one of %s", path, strings.Join(parts, ", ")))
 		}
@@ -467,7 +758,7 @@ func appendUniqueItemsError(arr []interface{}, sch map[string]interface{}, path 
 			if wrong {
 				continue
 			}
-			key := jsonString(arr[i])
+			key := ajvJSONString(arr[i])
 			if j, dup := seen[key]; dup {
 				return append(out, msg(i, j))
 			}
@@ -477,7 +768,7 @@ func appendUniqueItemsError(arr []interface{}, sch map[string]interface{}, path 
 	}
 	for i := len(arr) - 1; i >= 0; i-- {
 		for j := i - 1; j >= 0; j-- {
-			if jsonEqual(arr[i], arr[j]) {
+			if ajvJSONEqual(arr[i], arr[j]) {
 				return append(out, msg(i, j))
 			}
 		}
