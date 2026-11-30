@@ -304,7 +304,7 @@ func BuildRealtimeSessionConfig(config provider.RealtimeSessionConfig, modelID s
 	if config.Tools != nil {
 		tools := make([]interface{}, 0, len(config.Tools))
 		for _, t := range config.Tools {
-			fn := map[string]interface{}{"name": t.Name, "parameters": t.Parameters}
+			fn := map[string]interface{}{"name": t.Name, "parameters": providerutils.ToolParametersOrEmptyObject(t.Parameters)}
 			if t.Description != nil {
 				fn["description"] = *t.Description
 			}
