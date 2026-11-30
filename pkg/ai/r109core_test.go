@@ -3,7 +3,10 @@ package ai
 import (
 	"context"
 	"errors"
+	"io"
+	"runtime"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -117,5 +120,43 @@ func TestR109coreNoSchemaWrapperAsContextAndMetadataSchema(t *testing.T) {
 				t.Errorf("ValidateUIMessages %s: %v", name, err)
 			}
 		})
+	}
+}
+
+// SimulateReadableStream: Close releases a Next that waits out the chunk
+// delay, Next then reports io.EOF, Err stays nil, and no goroutine is left.
+func TestR109coreSimulatedStreamCloseLeavesNoGoroutine(t *testing.T) {
+	chunks := []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: "a"}, {Type: provider.ChunkTypeText, Text: "b"}}
+	before := runtime.NumGoroutine()
+	for i := 0; i < 200; i++ {
+		s := SimulateReadableStream(chunks, time.Hour)
+		if _, err := s.Next(); err != nil {
+			t.Fatalf("first Next: %v", err)
+		}
+		ended := make(chan error, 1)
+		go func() { _, err := s.Next(); ended <- err }() // waits out the delay
+		_ = s.Close()
+		select {
+		case err := <-ended:
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("Next released by Close = %v, want io.EOF", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("Close did not release a Next waiting out the delay")
+		}
+		if _, err := s.Next(); !errors.Is(err, io.EOF) {
+			t.Fatalf("Next after Close = %v, want io.EOF", err)
+		}
+		if err := s.Err(); err != nil {
+			t.Fatalf("Err after Close = %v", err)
+		}
+		_ = s.Close()
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for runtime.NumGoroutine() > before+2 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := runtime.NumGoroutine(); n > before+2 {
+		t.Fatalf("goroutines: %d before, %d after 200 Close calls", before, n)
 	}
 }
