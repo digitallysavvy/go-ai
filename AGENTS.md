@@ -82,3 +82,58 @@ For docs-site changes, also run `npm ci && npm run build` in `website/`.
 - wazero is pinned at v1.12.0 (code mode's qjs and the fx libfx core share it).
   Bump it only deliberately, with the full `pkg/codemode`, qjs and
   `GOAI_FX_WASM_TEST=1 ./pkg/harness/fx/...` suites (see `.github/dependabot.yml`).
+
+## Mock credentials in tests
+
+Test fixtures that look like credentials must be visibly fake, and must never
+appear as one source literal that matches a provider token pattern (`xoxb-`,
+`ghp_`, `hf_`, `glpat-`, `AIza`, `sk-ant-`, `sk_live_` and the like). Build them
+from a prefix and a body through a test helper, for example
+`r107integFakeSecret("ghp_", "FAKEefghijklmnopqrstuvwxyz0123456789")` in
+`pkg/provider/r106ser_test.go` (one helper per package, comment "Generated
+test fixture, not a credential. Built from parts so that no source literal
+matches a token pattern."). Put FAKE or EXAMPLE in the body wherever the
+assertion allows. Never paste a real key, even an expired one.
+
+Why: GitHub push protection blocks the push of a matching literal, for this
+repo and for every fork, and secret scanners flag it. If a push is blocked, fix
+the commit (rewrite the literal as prefix plus body and amend or rebase it out
+of history). Do not use the bypass link. The one allowed literal is AWS's
+documented example key `AKIAIOSFODNN7EXAMPLE`.
+
+`TestRepoSecretFixtures` in `pkg/providers/secret_fixtures_test.go` fails on a
+single-literal match of those patterns anywhere in the tracked files.
+
+## Tests move with code
+
+- Every change to non-test Go code ships, in the same commit or pull request,
+  with a test in that package: one that fails without the change (a fix) or
+  that covers the new behavior (a feature).
+- A change that alters existing behavior updates the tests that pinned the old
+  behavior, and the commit message says so.
+- A new recursive walker over caller values, a new provider, or a new provider
+  option struct is added to the repo's registry and table tests. The ones that
+  exist: the decode ledger `TestR94integProviderResponsesDecodeCaseExact`
+  (`r94integDirectDecodes`) in `pkg/providers/r94_integ_test.go`, the
+  deserializer registry walk in `pkg/providers/serialization_registry_test.go`
+  (every provider package is blank-imported there), `TestTSWire` with its
+  `wireSuites` table in `pkg/providers/ts_wire_registry_test.go`, and the
+  cycle-guard tests in `pkg/internal/cycleguard`.
+- A safety guard (a cycle check, a limit, a sanitizer) ships with a
+  differential test on ordinary input that shows the output is unchanged, not
+  only the adversarial case.
+- A guard or validator must check the value the code goes on to walk: resolve
+  wrappers (`schema.Schema`, `Validator`, `*schema.OrderedSchema`,
+  `json.RawMessage`, pointers) first, then check, then recurse on the same
+  resolved value. Its test is a table over the input kinds the function accepts
+  (map, slice, pointer, typed nil, each wrapper), run through the public entry
+  point.
+- Never weaken an assertion or raise a deadline to make a test pass.
+
+CI enforces the first rule on pull requests (job "Tests move with code",
+`.github/scripts/tests-move-with-code.go`): it fails when a non-test `.go` file
+under `pkg/` changes in a package with no `_test.go` change in that package.
+`doc.go`, generated files, and comment-only or gofmt-only changes do not count.
+If the test lives in another package, or none is needed, add a
+`Tests-Not-Needed: <reason>` line to a commit message (or the
+`tests-not-needed` PR label, then re-run the job) and give the reason.

@@ -194,6 +194,10 @@ func r87dintegSame(err error) bool { return err == errR87dintegCred }
 func r87dintegAWS(err error) bool { return err.Error() == r87dintegAWSText }
 
 func TestR87dintegTransportCredentialErrorsUnchanged(t *testing.T) {
+	// Mantle builds its models on the OpenAI client, which loads OPENAI_API_KEY
+	// when no bearer token is set: pin it so that the test does not depend on
+	// the developer's environment.
+	t.Setenv("OPENAI_API_KEY", "FAKE-not-a-credential-openai-key")
 	t.Setenv("AWS_REGION", "us-east-1")
 	tokenErr := func(context.Context) (string, error) { return "", errR87dintegCred }
 	ran := 0
@@ -275,6 +279,10 @@ func TestR87dintegTransportCredentialErrorsUnchanged(t *testing.T) {
 // Request-time key functions (TS apiKey given as a function, 7716e189ee):
 // `await resolve(this.config.headers)` throws the function's error as is.
 func TestR87dintegKeyFuncErrorsUnchanged(t *testing.T) {
+	// Mantle builds its models on the OpenAI client, which loads OPENAI_API_KEY
+	// when no bearer token is set: pin it so that the test does not depend on
+	// the developer's environment.
+	t.Setenv("OPENAI_API_KEY", "FAKE-not-a-credential-openai-key")
 	kf := providerutils.APIKeyFunc(func(context.Context) (string, error) { return "", errR87dintegCred })
 	az, err := azure.New(azure.Config{ResourceName: "r87d", APIKeyFunc: kf})
 	if err != nil {
