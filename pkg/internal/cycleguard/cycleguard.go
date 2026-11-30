@@ -158,6 +158,11 @@ func (p *Path) Depth() int { return len(p.stack) }
 // MarshalText is a leaf). A container already walked without finding a cycle
 // is not walked again, so a value shared many times is cheap. Use it before
 // handing a caller's value to code that recurses without a guard of its own.
+//
+// Trap: true also means "nested past MaxDepth", which is not a cycle (an
+// acyclic linked list of 10,001 nodes). A caller that tells its own caller
+// the value "contains a reference to itself" must use Check and
+// errors.Is(err, ErrCycle) instead; HasCycle is for "do not walk this".
 func HasCycle(v interface{}) bool {
 	return Check(v) != nil
 }
@@ -498,7 +503,12 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 // that contains itself without end until the stack overflows, so such a value
 // reads "[circular <type>]" instead.
 func Sprint(v interface{}) string {
-	if hasCycle(v, false) {
+	if _, err := check(v, false); err != nil {
+		if errors.Is(err, ErrTooDeep) {
+			// Not a cycle as far as the walk could tell: it stopped at
+			// MaxDepth. fmt could still not be trusted to end.
+			return fmt.Sprintf("[%T nested more than %d levels deep]", v, MaxDepth)
+		}
 		return fmt.Sprintf("[circular %T]", v)
 	}
 	return fmt.Sprint(v)
