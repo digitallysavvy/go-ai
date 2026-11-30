@@ -189,7 +189,8 @@ search for.
   credentials only to same-origin URLs.
 - Harness credential files (claudecode, codex, opencode, grokbuild, fx) are
   written through a random exclusive temp file and renamed; missing auth
-  directories are created 0700 (were `<path>.<pid>.tmp` and 0755), so a
+  directories are created 0700 (were `<path>.<pid>.tmp`; opencode made 0755, the
+  others none), so a
   planted symlink can no longer receive a refreshed token.
 - Also includes every v0.5.3 security fix.
 
