@@ -421,8 +421,8 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Code mode type stripping rejects an unbalanced closing bracket {#codemode-strip-unbalanced-close}
 
-- **What changed:** the TypeScript type stripper accepted a script that closes a bracket it never opened and leaves another open (`} (`, `}[`); Node's `stripTypeScriptTypes`, which TS `run` uses, rejects it, and the script then runs unstripped. v0.6 does the same: the stripper returns the source unchanged and the sandbox reports the syntax error; a lone `}` no longer reaches an internal "TypeScript type stripper panicked" error (review round 109).
-- **Am I affected?** Code mode scripts with unbalanced brackets; code matching the stripper's error text.
+- **What changed:** the v0.5.2 TypeScript type stripper had no bracket check: it stripped a script that closes a bracket it never opened (`}`, `} (`, `}[`, `const a: number = 1; } (`) and handed the stripped result to the sandbox. Node's `stripTypeScriptTypes`, which TS `run` uses, rejects such a script, and TS then runs it unstripped. v0.6 does the same: the stripper reports an unbalanced bracket (the source must close exactly the wrapper's own brace), `RunCodeMode` runs the original source, and the sandbox reports the syntax error for it (the stripper's own error is not returned to the caller). The sandbox's SyntaxError still comes for both, so only its position and the unstripped text it saw differ (review round 109).
+- **Am I affected?** Code mode scripts with unbalanced brackets that also hold TypeScript annotations.
 - **What to do:** No action.
 - **Kind:** error text only
 
