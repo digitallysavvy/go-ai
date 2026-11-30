@@ -12,7 +12,35 @@ import (
 func TestJSONRoundTripAllTypes(t *testing.T) {
 	jsonrt.Run(t, "pkg/harness/sandbox/vercel", []jsonrt.Case{
 		{Key: "pkg/harness/sandbox/vercel.PolicyRuleMatcher", Type: reflect.TypeFor[PolicyRuleMatcher]()},
-		{Key: "pkg/harness/sandbox/vercel.apiNetworkPolicy", Type: reflect.TypeFor[apiNetworkPolicy](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)", Normalised: map[string]string{"AllowList": "written only for the shape the discriminator selects; the other shapes do not carry it", "AllowMap": "written only for the shape the discriminator selects; the other shapes do not carry it", "Subnets": "written only for the shape the discriminator selects; the other shapes do not carry it"}, Discriminators: map[string][]string{"Mode": {"custom", "allow-all"}}},
-		{Key: "pkg/harness/sandbox/vercel.createSandboxRequest", Type: reflect.TypeFor[createSandboxRequest](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)", Normalised: map[string]string{"NameSet": "presence flag (json:\"-\") set by the decoder when name is present"}, Discriminators: map[string][]string{"Mode": {"custom"}}},
+		{Key: "pkg/harness/sandbox/vercel.apiNetworkPolicy", Type: reflect.TypeFor[apiNetworkPolicy](), Fix: fixAPIPolicy, Discriminators: vercelDisc},
+		{Key: "pkg/harness/sandbox/vercel.createSandboxRequest", Type: reflect.TypeFor[createSandboxRequest](), Fix: fixCreateRequest, Discriminators: vercelDisc, Normalised: map[string]string{"NameSet": "presence flag (json:\"-\") set by the decoder when name is present"}},
+		{Key: "pkg/harness/sandbox/vercel.NetworkPolicy", Type: reflect.TypeFor[NetworkPolicy](), Fix: func(v any) { dropAllowList((*apiNetworkPolicy)(v.(*NetworkPolicy))) }, Discriminators: vercelDisc},
+		{Key: "pkg/harness/sandbox/vercel.sessionWire", Type: reflect.TypeFor[sessionWire](), Discriminators: vercelDisc, Fix: func(v any) { dropAllowList((*apiNetworkPolicy)(v.(*sessionWire).NetworkPolicy)) }, Normalised: map[string]string{"RawNetworkPolicy": "the decoder keeps the raw bytes of the networkPolicy member (json:\"-\")"}},
 	})
+}
+
+// vercelDisc: Mode selects the apiNetworkPolicy shape: the bare modes are
+// written as {"mode": ...}, the empty mode as {allow, subnets}. The first
+// value is the one the round trip uses (a full {allow, subnets} policy).
+var vercelDisc = map[string][]string{"Mode": {"", "allow-all", "deny-all"}}
+
+// fixAPIPolicy keeps one of the two allow representations: the filler sets
+// both AllowMap and AllowList, but only the map is written when both are set.
+func fixAPIPolicy(v any) {
+	if p, ok := v.(*apiNetworkPolicy); ok {
+		dropAllowList(p)
+	}
+}
+
+func dropAllowList(p *apiNetworkPolicy) {
+	if p == nil || p.AllowMap == nil {
+		return
+	}
+	p.AllowList = nil
+}
+
+func fixCreateRequest(v any) {
+	if r, ok := v.(*createSandboxRequest); ok {
+		dropAllowList(r.NetworkPolicy)
+	}
 }

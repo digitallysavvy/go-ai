@@ -21,6 +21,13 @@ wire[0]: {"text":"hi","thought":true,"thoughtSignature":"sig"} => {"text":"hi","
 wire[1]: {"functionCall":{"name":"f","args":{"a":1}}} => {"functionCall":{"name":"f","Args":{"a":1},"ArgsRaw":{"a":1},"ArgsSet":true,"ArgsIsString":false,"ArgsString":"","PartialArgs":null,"PartialArgsSet":false,"WillContinue":null}} (err=<nil>)
 unknown: dropped
 keycase: exact
+== pkg/providers/gemini.PartialArg
+json: {"JSONPath":"sample jsonpath","StringValue":"sample stringvalue","NumberValue":1.5,"BoolValue":true,"HasNullValue":true,"WillContinue":true}
+goequal: one-way (decode-only wire type (sig U): the default encoder writes Go field names (or an invalid interface element), so the wire documents in WireIn pin the decoder)
+unmarked: BoolValue,HasNullValue,WillContinue
+wire[0]: {"jsonPath":"$.a","stringValue":"x"} => {"JSONPath":"$.a","StringValue":"x","NumberValue":null,"BoolValue":null,"HasNullValue":false,"WillContinue":null} (err=<nil>)
+unknown: dropped
+keycase: exact
 == pkg/providers/gemini.UsageMetadata
 json: {"promptTokenCount":7,"candidatesTokenCount":7,"toolUsePromptTokenCount":7,"totalTokenCount":7,"cachedContentTokenCount":7,"thoughtsTokenCount":7,"trafficType":"sample traffictype","serviceTier":"sample servicetier","promptTokensDetails":[{"modality":"sample modality","tokenCount":7},{"modality":"sample modality","tokenCount":7}],"cacheTokensDetails":[{"modality":"sample modality","tokenCount":7},{"modality":"sample modality","tokenCount":7}],"candidatesTokensDetails":[{"modality":"sample modality","tokenCount":7},{"modality":"sample modality","tokenCount":7}],"toolUsePromptTokensDetails":[{"modality":"sample modality","tokenCount":7},{"modality":"sample modality","tokenCount":7}]}
 goequal: normalised fields (unexported state)

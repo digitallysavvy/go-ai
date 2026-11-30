@@ -1070,22 +1070,38 @@ func (t ToolApprovalResponseContent) MarshalJSON() ([]byte, error) {
 	return jsonstr.Marshal(out)
 }
 
-// UnmarshalJSON decodes the part with the default field mapping and marks an
-// empty reason string as given (ReasonSet).
+// UnmarshalJSON decodes the part with the default field mapping, reads back
+// the `toolCall` object MarshalJSON writes (toolCallId, toolName, input, ...,
+// the TS content-part shape) into ToolCall like ToolApprovalRequestContent
+// does, and marks an empty reason string (ReasonSet) and an explicit
+// providerExecuted (ProviderExecutedSet) as given.
 func (t *ToolApprovalResponseContent) UnmarshalJSON(data []byte) error {
 	type plain ToolApprovalResponseContent
 	var decoded plain
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
-	var reason struct {
-		Reason *string `json:"reason"`
+	var probe struct {
+		Reason           *string         `json:"reason"`
+		ProviderExecuted *bool           `json:"providerExecuted"`
+		ToolCall         json.RawMessage `json:"toolCall"`
 	}
-	if err := json.Unmarshal(data, &reason); err != nil {
+	if err := json.Unmarshal(data, &probe); err != nil {
 		return err
 	}
+	if len(probe.ToolCall) > 0 && !bytes.Equal(bytes.TrimSpace(probe.ToolCall), []byte("null")) {
+		call, err := toolCallFromWire(probe.ToolCall, decoded.ToolCall)
+		if err != nil {
+			return err
+		}
+		decoded.ToolCall = call
+		if decoded.ToolCallID == "" {
+			decoded.ToolCallID = call.ID
+		}
+	}
 	*t = ToolApprovalResponseContent(decoded)
-	t.ReasonSet = reason.Reason != nil && *reason.Reason == ""
+	t.ReasonSet = probe.Reason != nil && *probe.Reason == ""
+	t.ProviderExecutedSet = probe.ProviderExecuted != nil && !*probe.ProviderExecuted
 	return nil
 }
 

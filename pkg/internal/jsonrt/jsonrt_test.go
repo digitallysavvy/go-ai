@@ -1,8 +1,11 @@
 package jsonrt
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -42,6 +45,44 @@ func TestSameJSONIgnoresKeyOrderOnly(t *testing.T) {
 	} {
 		if got := sameJSON([]byte(tc.a), []byte(tc.b)); got != tc.want {
 			t.Errorf("sameJSON(%s, %s) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+// TestR111rtfixMarkerNumberingStable: marker names follow sorted map keys, not
+// map iteration order, so Discriminator runs number the same leaf identically.
+func TestR111rtfixMarkerNumberingStable(t *testing.T) {
+	build := func() map[string]any {
+		m := map[string]any{}
+		for _, k := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+			if k < "e" {
+				m[k] = "x"
+			} else {
+				m[k] = 1.5
+			}
+		}
+		return m
+	}
+	number := func() string {
+		v := build()
+		mk := &marker{byField: map[string][]string{}}
+		mk.field = "F"
+		mk.walk(reflect.ValueOf(&v).Elem())
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var sb strings.Builder
+		for _, k := range keys {
+			sb.WriteString(k + "=" + fmt.Sprint(v[k]) + ";")
+		}
+		return sb.String()
+	}
+	want := number()
+	for i := 0; i < 100; i++ {
+		if got := number(); got != want {
+			t.Fatalf("run %d: numbering changed:\n%s\n%s", i, got, want)
 		}
 	}
 }

@@ -1,3 +1,14 @@
+== pkg/harness.AllowFreeForm
+json: {"secret":true}
+goequal: yes
+unmarked: Enabled,Secret
+unknown: dropped
+keycase: rejected
+== pkg/harness.Authentication
+json: {"key-a":"sample a","key-b":"sample b"}
+goequal: yes
+unknown: error
+keycase: exact
 == pkg/harness.BuiltinToolFiltering
 json: {"mode":"sample mode","toolNames":["sample toolnames[0]","sample toolnames[1]"]}
 goequal: normalised fields ToolNames
@@ -21,6 +32,17 @@ goequal: normalised fields Data,Type
 unmarked: Data
 unknown: dropped
 keycase: insensitive
+== pkg/harness.ErrorPart
+json: {"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: exact
+== pkg/harness.HistoryMessage
+json: {"role":"assistant","content":[{"type":"text","text":"hi"}],"at":"2026-01-02T03:04:05Z","harnessMetadata":{"claude-code":{"raw":"r"}}}
+goequal: yes
+unmarked: ToolCalls,ProviderOptions
+unknown: dropped
+keycase: insensitive
 == pkg/harness.InputTokenUsage
 json: {"total":7,"noCache":7,"cacheRead":7,"cacheWrite":7}
 goequal: yes
@@ -42,6 +64,11 @@ json: {"total":7,"text":7,"reasoning":7}
 goequal: yes
 unknown: dropped
 keycase: exact
+== pkg/harness.Prompt
+json: {"role":"sample role","content":[{"type":"text","text":"t"}],"tool_calls":[{"id":"sample id","toolName":"sample toolname","title":"sample title","inputEncoding":"sample inputencoding","arguments":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"thoughtSignature":"sample thoughtsignature","dynamic":true,"invalid":true},{"id":"sample id","toolName":"sample toolname","title":"sample title","inputEncoding":"sample inputencoding","arguments":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerExecuted":true,"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"thoughtSignature":"sample thoughtsignature","dynamic":true,"invalid":true}],"name":"sample name","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Message
+unknown: dropped
+keycase: insensitive
 == pkg/harness.PromptTurnOptions
 json: {"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}
 goequal: normalised fields Prompt,ResponseFormat,Skills,Tools
@@ -53,6 +80,12 @@ json: {"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"
 goequal: yes
 unknown: error
 keycase: exact
+== pkg/harness.Question
+json: {"id":"sample id","question":"sample question","header":"sample header","options":[{"id":"sample id","label":"sample label","description":"sample description","preview":"sample preview"},{"id":"sample id","label":"sample label","description":"sample description","preview":"sample preview"}],"allowMultiple":true,"allowFreeForm":{"secret":true}}
+goequal: yes
+unmarked: AllowMultiple,AllowFreeForm
+unknown: dropped
+keycase: insensitive
 == pkg/harness.QuestionAnswer
 json: {"optionIds":["sample optionids[0]","sample optionids[1]"],"freeform":"sample freeform"}
 goequal: normalised fields OptionIDs

@@ -30,8 +30,8 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/mcp.MCPPromptArgument", Type: reflect.TypeFor[MCPPromptArgument]()},
 		{Key: "pkg/mcp.MCPResourceTemplate", Type: reflect.TypeFor[MCPResourceTemplate]()},
 		{Key: "pkg/mcp.Nullable", Type: reflect.TypeFor[Nullable[string]](), Normalised: map[string]string{"Set": "Set marks a decoded value; the zero value is unset"}},
-		{Key: "pkg/mcp.PromptContent", Type: reflect.TypeFor[PromptContent](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)"},
-		{Key: "pkg/mcp.PromptMessage", Type: reflect.TypeFor[PromptMessage](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)"},
+		{Key: "pkg/mcp.PromptContent", Type: reflect.TypeFor[PromptContent](), Fix: fixPrompt},
+		{Key: "pkg/mcp.PromptMessage", Type: reflect.TypeFor[PromptMessage](), Fix: fixPrompt},
 		{Key: "pkg/mcp.PromptsCapability", Type: reflect.TypeFor[PromptsCapability]()},
 		{Key: "pkg/mcp.ResourcesCapability", Type: reflect.TypeFor[ResourcesCapability]()},
 		{Key: "pkg/mcp.RootsCapability", Type: reflect.TypeFor[RootsCapability]()},
@@ -44,5 +44,65 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		}},
 		{Key: "pkg/mcp.inputRequiredRetryParams", Type: reflect.TypeFor[inputRequiredRetryParams]()},
 		{Key: "pkg/mcp.listToolsPageResult", Type: reflect.TypeFor[listToolsPageResult](), OneWay: "decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder", WireIn: []string{`{"tools":[{"name":"t","inputSchema":{"type":"object"}}],"nextCursor":"c"}`}},
+		{Key: "pkg/mcp.CallToolParams", Type: reflect.TypeFor[CallToolParams](), Normalised: map[string]string{"Arguments": "a nil Arguments is written as {} (TS arguments is an object)"}},
+		{Key: "pkg/mcp.CallToolResult", Type: reflect.TypeFor[CallToolResult](), Required: []string{"Content"}, Normalised: map[string]string{"Content": "the elements are loose objects: the decoder keeps their raw members and presence flags (unexported)"}},
+		{Key: "pkg/mcp.CompleteRequestParams", Type: reflect.TypeFor[CompleteRequestParams](), OneWay: "outbound request params: ref is written from PromptRef / ResourceRef (json:\"-\") and nothing decodes it back", NotSerialized: map[string]string{"ResourceRef": "exclusive with PromptRef, which wins when both are set"}},
+		{Key: "pkg/mcp.CompleteResult", Type: reflect.TypeFor[CompleteResult]()},
+		{Key: "pkg/mcp.DiscoverResult", Type: reflect.TypeFor[DiscoverResult]()},
+		{Key: "pkg/mcp.ElicitResult", Type: reflect.TypeFor[ElicitResult](), OneWay: "client response: Extra members are written at the top level and the default decoder (no UnmarshalJSON) reads them as unknown members"},
+		{Key: "pkg/mcp.GetPromptParams", Type: reflect.TypeFor[GetPromptParams]()},
+		{Key: "pkg/mcp.GetPromptResult", Type: reflect.TypeFor[GetPromptResult](), Normalised: map[string]string{"Messages": "the elements are loose objects: the decoder keeps their raw members and presence flags (unexported)"}},
+		{Key: "pkg/mcp.InitializeResult", Type: reflect.TypeFor[InitializeResult]()},
+		{Key: "pkg/mcp.ListEventsResult", Type: reflect.TypeFor[ListEventsResult](), Fix: fixEvents, Normalised: map[string]string{"Events": "a nil Events is written as [] (events is a required array) and read back as an empty slice"}},
+		{Key: "pkg/mcp.ListPromptsResult", Type: reflect.TypeFor[ListPromptsResult]()},
+		{Key: "pkg/mcp.ListResourceTemplatesResult", Type: reflect.TypeFor[ListResourceTemplatesResult]()},
+		{Key: "pkg/mcp.ListResourcesResult", Type: reflect.TypeFor[ListResourcesResult]()},
+		{Key: "pkg/mcp.ListToolsResult", Type: reflect.TypeFor[ListToolsResult](), Normalised: map[string]string{"Tools": "the elements are loose objects: the decoder keeps their raw members and presence flags (unexported)"}},
+		{Key: "pkg/mcp.MCPAppResource", Type: reflect.TypeFor[MCPAppResource]()},
+		{Key: "pkg/mcp.MCPMessage", Type: reflect.TypeFor[MCPMessage](), Discriminators: map[string][]string{"Method": {"", "tools/list"}}, Fix: func(v any) {
+			// a response (no method) carries a result or an error, the error wins when both
+			// are set; a request / notification has a method and no result or error
+			m := v.(*MCPMessage)
+			m.ID = "id1"
+			if m.Error != nil {
+				m.Error.Data = "d"
+				m.Result, m.Method = nil, ""
+			} else if m.Method == "" && m.Result == nil {
+				m.Method = "tools/list"
+			}
+		}},
+		{Key: "pkg/mcp.MCPPrompt", Type: reflect.TypeFor[MCPPrompt]()},
+		{Key: "pkg/mcp.MCPResource", Type: reflect.TypeFor[MCPResource]()},
+		{Key: "pkg/mcp.MCPTool", Type: reflect.TypeFor[MCPTool](), Normalised: map[string]string{"(unexported state)": "titlePresent / inputSchemaHint are derived by the decoder"}},
+		{Key: "pkg/mcp.ReadResourceResult", Type: reflect.TypeFor[ReadResourceResult](), Normalised: map[string]string{"Contents": "the elements are loose objects: the decoder keeps their raw members and presence flags (unexported)"}},
+		{Key: "pkg/mcp.ResourceContent", Type: reflect.TypeFor[ResourceContent](), Normalised: map[string]string{"(unexported state)": "presence flags and raw members are derived by the decoder"}},
+		{Key: "pkg/mcp.ServerCapabilities", Type: reflect.TypeFor[ServerCapabilities]()},
+		{Key: "pkg/mcp.ServerInfo", Type: reflect.TypeFor[ServerInfo]()},
+		{Key: "pkg/mcp.ToolResultContent", Type: reflect.TypeFor[ToolResultContent](), Normalised: map[string]string{"(unexported state)": "presence flags and raw members are derived by the decoder", "Resource": "the elements are loose objects: the decoder keeps their raw members and presence flags (unexported)"}},
+		{Key: "pkg/mcp.ToolsCapability", Type: reflect.TypeFor[ToolsCapability]()},
 	})
+}
+
+// fixPrompt sets the presence state a decode of the written document derives
+// (the filler leaves unexported fields zero): wirePresent names the members the
+// wire carried with an empty value, textPresent / blobPresent the string fields.
+func fixPrompt(v any) {
+	var c *PromptContent
+	switch x := v.(type) {
+	case *PromptContent:
+		c = x
+	case *PromptMessage:
+		c = &x.Content
+	}
+	if r := c.Resource; r != nil {
+		r.textPresent, r.blobPresent = r.Text != "", r.Blob != ""
+	}
+}
+
+// fixEvents gives every event definition valid delivery modes (the decoder
+// rejects others).
+func fixEvents(v any) {
+	for i := range v.(*ListEventsResult).Events {
+		v.(*ListEventsResult).Events[i].Delivery = []string{"webhook", "poll"}
+	}
 }

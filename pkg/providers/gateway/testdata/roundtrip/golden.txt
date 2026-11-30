@@ -1,3 +1,8 @@
+== pkg/providers/gateway.GatewayModelFallback
+json: {"model":"sample model","when":{"confidenceBelow":1.5,"question":"sample question"}}
+goequal: normalised fields When
+unknown: error
+keycase: rejected
 == pkg/providers/gateway.gatewayStreamErrorPayload
 json: {"message":"sample message","type":"sample type","code":{"sample":"value"},"statusCode":7,"isRetryable":true}
 goequal: normalised fields Code
