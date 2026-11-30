@@ -83,13 +83,16 @@ func confBuild(dir, base string, hdr map[string]string) (p provider.Provider, er
 	for i := 0; i < cfg.NumField(); i++ {
 		n := cfg.Type().Field(i).Name
 		ft := cfg.Field(i).Type()
-		if strings.Contains(n, "Poll") && (strings.HasSuffix(n, "Millis") || strings.HasSuffix(n, "Ms")) {
+		// Poll intervals only: a 1 ms poll timeout ended the call before
+		// its first poll on a loaded machine (bfl cells recorded the GET or
+		// not depending on timing), so timeouts keep their defaults.
+		if strings.Contains(n, "Poll") && !strings.Contains(n, "Timeout") && (strings.HasSuffix(n, "Millis") || strings.HasSuffix(n, "Ms")) {
 			set(n, int(1))
 			if cfg.Field(i).Kind() == reflect.Int64 {
 				cfg.Field(i).SetInt(1)
 			}
 		}
-		if strings.Contains(n, "Poll") && ft == reflect.TypeOf(time.Duration(0)) {
+		if strings.Contains(n, "Poll") && !strings.Contains(n, "Timeout") && ft == reflect.TypeOf(time.Duration(0)) {
 			cfg.Field(i).SetInt(int64(time.Millisecond))
 		}
 	}
