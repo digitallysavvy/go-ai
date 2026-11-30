@@ -175,8 +175,8 @@ func Check(t *testing.T, id string, f func(), opts ...Option) {
 		opt(&o)
 	}
 	if *spread > 0 {
-		lo, hi := Measure(f), Sample{}
-		hi = lo
+		lo := Measure(f)
+		hi := lo
 		for i := 1; i < *spread; i++ {
 			m := Measure(f)
 			lo.Allocs, lo.Bytes = min(lo.Allocs, m.Allocs), min(lo.Bytes, m.Bytes)
