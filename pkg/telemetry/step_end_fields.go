@@ -122,7 +122,10 @@ func includedContext(contextValue interface{}, include map[string]bool) map[stri
 		return out
 	}
 	rv := reflect.ValueOf(contextValue)
-	for rv.Kind() == reflect.Pointer && !rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer && !rv.IsNil(); n++ {
+		if n >= maxPointerChain { // type P *P: not a map
+			return out
+		}
 		rv = rv.Elem()
 	}
 	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {

@@ -8,6 +8,7 @@ import (
 	"iter"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
@@ -161,6 +162,10 @@ func newTypedTool[In any](name, description string, opts []ToolOption) (types.To
 	if !isObjectInputType(t) {
 		return types.Tool{}, fmt.Errorf("ai.NewTool: tool %q: input type %s must be a struct, a pointer to a struct or a map with string keys", name, t)
 	}
+	if cycleguard.HasSelfPointerType(t) {
+		// encoding/json never returns from a decode into such a type.
+		return types.Tool{}, fmt.Errorf("ai.NewTool: tool %q: input type %s holds a pointer type that points to itself", name, t)
+	}
 	var cfg typedToolConfig
 	for _, opt := range opts {
 		if opt != nil {
@@ -171,10 +176,10 @@ func newTypedTool[In any](name, description string, opts []ToolOption) (types.To
 	if sch == nil {
 		sch = sfSchemaOf(t, true)
 	}
-	validator := sch.Validator()
-	if validator == nil {
+	if schema.IsNone(sch) {
 		return types.Tool{}, fmt.Errorf("ai.NewTool: tool %q: schema has no validator", name)
 	}
+	validator := sch.Validator()
 	return types.Tool{
 		Name:        name,
 		Description: description,

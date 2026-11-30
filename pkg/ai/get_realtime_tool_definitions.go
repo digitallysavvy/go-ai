@@ -53,7 +53,7 @@ func GetRealtimeToolDefinitionsWithOptions(opts RealtimeToolDefinitionsOptions) 
 }
 
 func realtimeToolParameters(parameters interface{}) (map[string]interface{}, error) {
-	if parameters == nil {
+	if schema.IsNoneValue(parameters) {
 		return map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}, nil
 	}
 	if schemaProvider, ok := parameters.(interface{ JSONSchema() map[string]interface{} }); ok {

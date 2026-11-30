@@ -160,6 +160,9 @@ func parseOrderHint(raw []byte) interface{} {
 // toolParametersHint is the key order of a tool's Parameters when it carries
 // one (jsonorder.Hinted from an MCP server, or an *schema.OrderedSchema).
 func toolParametersHint(tool types.Tool) interface{} {
+	if schema.IsNoneValue(tool.Parameters) {
+		return parseOrderHint(nil)
+	}
 	if o, ok := tool.ParameterKeyOrder.(*jsonorder.Object); ok && o != nil {
 		if _, isMap := tool.Parameters.(map[string]interface{}); isMap {
 			return o
@@ -295,6 +298,9 @@ func SerializeToolSetWithOptions(ctx context.Context, tools []types.Tool, opts S
 // that is no schema (a typed nil, or a zero value without a validator) is no
 // input schema (TS asSchema(undefined)).
 func serializeToolParameters(parameters interface{}) (map[string]interface{}, bool, error) {
+	if schema.IsNoneValue(parameters) {
+		return nil, false, nil
+	}
 	switch s := parameters.(type) {
 	case *schema.OrderedSchema:
 		if s == nil {

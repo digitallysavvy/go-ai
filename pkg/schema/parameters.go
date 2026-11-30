@@ -17,7 +17,8 @@ func ParametersMap(p interface{}) (map[string]interface{}, bool) {
 	case nil:
 		return nil, false
 	case map[string]interface{}:
-		return v, true
+		// A nil map is no schema (IsNoneValue); an empty one is {}.
+		return v, v != nil
 	case jsonorder.Hinted:
 		if m, ok := v.V.(map[string]interface{}); ok {
 			return m, true

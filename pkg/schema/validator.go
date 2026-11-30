@@ -132,12 +132,21 @@ func (v *StructValidator) Validate(data interface{}) error {
 			return validateJSONSchemaValue(data, v.schemas().check, "$")
 		}
 	}
+	if cycleguard.HasCycle(data) {
+		// The struct validator follows pointers for ever.
+		return fmt.Errorf("$: value contains a reference to itself")
+	}
 	return playground.New().Struct(data)
 }
 
 // validateDecodedIntoStruct round-trips data through JSON into a new value of
 // target and runs the struct-tag validation on it.
 func validateDecodedIntoStruct(data interface{}, target reflect.Type) error {
+	if cycleguard.HasSelfPointerType(target) {
+		// encoding/json follows a pointer type that points to itself
+		// (type P *P) for ever: such a type cannot be decoded into.
+		return fmt.Errorf("$: type %s holds a pointer type that points to itself", target)
+	}
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("$: %w", err)

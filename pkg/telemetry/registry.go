@@ -1342,8 +1342,9 @@ func enrichAttribute(key string, value interface{}) (attribute.KeyValue, bool) {
 // derefValue follows pointers and interfaces; false for an invalid value or
 // a nil pointer (TS null).
 func derefValue(rv reflect.Value) (reflect.Value, bool) {
-	for rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) {
-		if rv.IsNil() {
+	for n := 0; rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface); n++ {
+		// A chain longer than maxPointerChain (type P *P) holds no value.
+		if rv.IsNil() || n >= maxPointerChain {
 			return reflect.Value{}, false
 		}
 		rv = rv.Elem()

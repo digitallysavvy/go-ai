@@ -367,8 +367,9 @@ func interruptResultParts(result interface{}, key string) ([]interface{}, bool) 
 		return sliceElements(record[key])
 	}
 	rv := reflect.ValueOf(result)
-	for rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) {
-		if rv.IsNil() {
+	for n := 0; rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface); n++ {
+		// A chain longer than maxPointerChain (type P *P) is not a result.
+		if rv.IsNil() || n >= maxPointerChain {
 			return nil, false
 		}
 		rv = rv.Elem()
@@ -481,3 +482,7 @@ func UnwrapCodeModeResult(result interface{}, security ...ContinuationSecurityOp
 	}
 	return UnwrappedResult{Status: "completed", Output: result}
 }
+
+// maxPointerChain bounds a loop that dereferences a caller value: a pointer
+// chain longer than this (type P *P) is not followed.
+const maxPointerChain = 1000

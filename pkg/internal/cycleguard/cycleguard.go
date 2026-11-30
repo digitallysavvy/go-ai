@@ -503,3 +503,50 @@ func Sprint(v interface{}) string {
 	}
 	return fmt.Sprint(v)
 }
+
+// maxPointerChain bounds the dereference loop over a caller-provided type.
+const maxPointerChain = 1000
+
+// selfPointerTypes caches HasSelfPointerType by type.
+var selfPointerTypes sync.Map
+
+// HasSelfPointerType reports whether t is, or holds in an exported field, an
+// element or a map value, a pointer type that points to itself (type P *P: a
+// pointer chain of more than 1000 levels). encoding/json never returns from a
+// decode into such a type, so a caller that decodes into a caller-provided
+// type checks it first.
+func HasSelfPointerType(t reflect.Type) bool {
+	if t == nil {
+		return false
+	}
+	if v, ok := selfPointerTypes.Load(t); ok {
+		return v.(bool)
+	}
+	r := selfPointerWalk(t, map[reflect.Type]bool{})
+	selfPointerTypes.Store(t, r)
+	return r
+}
+
+func selfPointerWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
+	for n := 0; t.Kind() == reflect.Pointer; n++ {
+		if n >= maxPointerChain {
+			return true
+		}
+		t = t.Elem()
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch t.Kind() {
+	case reflect.Slice, reflect.Array, reflect.Map:
+		return selfPointerWalk(t.Elem(), seen)
+	case reflect.Struct:
+		for i := 0; i < t.NumField(); i++ {
+			if f := t.Field(i); f.IsExported() && selfPointerWalk(f.Type, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}

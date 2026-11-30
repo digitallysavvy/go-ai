@@ -101,6 +101,9 @@ func isHarnessProvider(provider string) bool {
 // when the tool has no schema (nil, a typed nil or a schema without a
 // validator).
 func toolDefinitionInputSchema(t types.Tool) (interface{}, bool) {
+	if schema.IsNoneValue(t.Parameters) {
+		return nil, false
+	}
 	if ordered, ok := schema.OrderedToolParameters(t.Parameters, t.ParameterKeyOrder); ok {
 		return ordered, true
 	}

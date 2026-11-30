@@ -408,9 +408,12 @@ func toHarnessResponseFormat(rf *provider.ResponseFormat) *ResponseFormat {
 // values hand a map or, for a struct schema or an *schema.OrderedSchema, an
 // *schema.OrderedSchema, which is read through its JSON form.
 func responseFormatSchemaMap(s interface{}) map[string]any {
-	switch v := s.(type) {
-	case nil:
+	// No schema (nil, a typed nil, a wrapper without a validator, a nil map)
+	// is no schema, not the empty schema {}.
+	if jsonschema.IsNoneValue(s) {
 		return nil
+	}
+	switch v := s.(type) {
 	case map[string]any:
 		return v
 	}
