@@ -196,7 +196,9 @@ func r110wfvSemanticsIDs() map[string][]r110wfvSemCase {
 			{r110wfvM("type", "integer"), 4.0, true},
 			{r110wfvM("type", "integer"), math.Copysign(0, -1), true},
 			{r110wfvM("type", "integer"), float64(1 << 53), true},
-			{r110wfvM("type", "number"), math.NaN(), true},
+			// NaN cannot be encoded (encoding/json), so it is never sent:
+			// an issue (r111wfv, round-110 ruling 2), not a JS number.
+			{r110wfvM("type", "number"), math.NaN(), false},
 			{r110wfvM("multipleOf", 0.5), math.NaN(), false},
 			{r110wfvM("multipleOf", 1), 1e21, false},
 			{r110wfvM("multipleOf", 0.1), 0.3, false},

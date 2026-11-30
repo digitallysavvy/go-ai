@@ -394,6 +394,15 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 	if panicked && cur.class == "invalid" && strings.Contains(cur.text, "must be JSON-encodable (encoding ") {
 		return r110wfvOutcome{rule: "marshal-panic"}
 	}
+	// r111wfv: a value encoding/json cannot encode (an error, a func, a chan,
+	// NaN, an unsupported map key), in the defaulted input, is the issue
+	// "<path> must be JSON-encodable" (round-110 ruling 2), whatever v0.5.2 did.
+	if r111wfvUnencodable(sch(), c.shape.place(c.kind.build())) {
+		if cur.class == "invalid" && strings.Contains(cur.text, "must be JSON-encodable (encoding ") {
+			return r110wfvOutcome{rule: "unencodable"}
+		}
+		return r110wfvOutcome{fail: fmt.Sprintf("unencodable input: current %s %q, want a \"must be JSON-encodable\" issue", cur.class, cur.text)}
+	}
 	// (schema.ApplyDefaults may have replaced the marshaler by a map of its
 	// fields first, as v0.5.2 did: then the rules below apply.)
 	p, pPanicked := r110wfvDefaulted(sch(), c.shape.place(c.kind.build()))
