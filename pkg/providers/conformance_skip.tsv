@@ -1,0 +1,5 @@
+# W5 conformance matrix skips: glob<TAB>reason. Glob: provider/kind/method/axis/variant, * matches anything.
+# A provider-level line `<dir>/*` skips a provider that has no constructor cells (reason required).
+# A known defect: reason starts `known defect:` and cites state/parity/oct_27_2026/reports/cr-th-I.md.
+gemini/*	shared Google/Vertex implementation, no provider constructor (cells run through google and googlevertex)
+youcom/*	You.com tool factories (an MCP client), construct no models
