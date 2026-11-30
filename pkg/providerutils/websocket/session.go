@@ -100,7 +100,7 @@ func (s *Session[T]) SetErr(err error) {
 	// The consumer's own Close cancels the session context: that cancel is
 	// not a failure of the stream (stream contract: Err is nil after a clean
 	// consumer Close). A caller's ctx cancel before Close stays an error.
-	if s.err == nil && !(s.closed && errors.Is(err, context.Canceled)) {
+	if s.err == nil && (!s.closed || !errors.Is(err, context.Canceled)) {
 		s.err = err
 	}
 	s.mu.Unlock()
