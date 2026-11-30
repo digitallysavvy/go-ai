@@ -108,6 +108,7 @@ type stream struct {
 	err   error
 
 	chunks chan chunkResult // body chunks, produced on demand
+	pumped chan struct{}    // closed when run returns, however it exits
 
 	// Guest-goroutine state.
 	leftover []byte
@@ -168,7 +169,7 @@ func streamOpen(ctx context.Context, mod api.Module, s []uint64) {
 	inst := instanceFrom(ctx)
 	method, rawURL, headers, body, ok := readRequestArgs(mod, s)
 	ectx, release := inst.newEffect()
-	st := &stream{ctx: ectx, release: release, ready: make(chan struct{}), chunks: make(chan chunkResult, 1)}
+	st := &stream{ctx: ectx, release: release, ready: make(chan struct{}), chunks: make(chan chunkResult, 1), pumped: make(chan struct{})}
 	inst.mu.Lock()
 	inst.nextHandle++
 	handle := inst.nextHandle
@@ -181,6 +182,17 @@ func streamOpen(ctx context.Context, mod api.Module, s []uint64) {
 func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []byte, argsOK bool) {
 	var resp *http.Response
 	var err error
+	settled := false
+	// However run ends, the guest must not wait on it: a fetch that ends the
+	// goroutine (runtime.Goexit, as t.Fatal does in a test RoundTripper)
+	// skips the code below, so settle the stream as failed and wake pollers.
+	defer func() {
+		if !settled {
+			st.resp, st.err = nil, errors.New("fx runtime: fetch ended without a response")
+			close(st.ready)
+		}
+		close(st.pumped)
+	}()
 	if !argsOK {
 		err = errors.New("fx runtime: request arguments are out of bounds")
 	} else {
@@ -200,6 +212,7 @@ func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []by
 		resp, err = nil, st.ctx.Err()
 	}
 	st.resp, st.err = resp, err
+	settled = true
 	close(st.ready)
 	if resp == nil {
 		return
@@ -261,6 +274,11 @@ func streamStatus(ctx context.Context, mod api.Module, s []uint64) {
 		select {
 		case <-st.ready:
 		default:
+			if st.ctx.Err() != nil {
+				// Aborted before the fetch settled (a Fetch that ignores
+				// its context): release the guest instead of polling.
+				return -2
+			}
 			return 0
 		}
 		if st.err != nil {
@@ -280,6 +298,7 @@ func streamStatus(ctx context.Context, mod api.Module, s []uint64) {
 	select {
 	case <-st.ready:
 	case <-t.C:
+	case <-st.ctx.Done():
 	case <-inst.runCtx.Done():
 	}
 	ret(s, settled())
@@ -351,6 +370,18 @@ func streamNext(ctx context.Context, mod api.Module, s []uint64) {
 		ret(s, code)
 	case <-st.ctx.Done():
 		ret(s, -2)
+	case <-st.pumped:
+		// The pump left without a terminal chunk (it ends the goroutine
+		// when Body.Read does): take any chunk it left, else fail the
+		// stream rather than let the guest poll for ever.
+		select {
+		case r := <-st.chunks:
+			code, _ := consume(&r)
+			ret(s, code)
+		default:
+			st.readErr = errors.New("fx runtime: response body reader ended")
+			ret(s, st.failureCode())
+		}
 	case <-t.C:
 		ret(s, -3)
 	}
@@ -395,9 +426,21 @@ func httpRequest(ctx context.Context, mod api.Module, s []uint64) {
 	}
 	done := make(chan result, 1)
 	go func() {
+		sent := false
+		defer func() {
+			// A fetch that ends the goroutine (runtime.Goexit) sends nothing:
+			// fail the call instead of waiting for the context.
+			if !sent {
+				done <- result{err: errors.New("fx runtime: fetch ended without a response")}
+			}
+		}()
+		send := func(r result) {
+			sent = true
+			done <- r
+		}
 		req, err := buildRequest(ectx, method, rawURL, headers, body)
 		if err != nil {
-			done <- result{err: err}
+			send(result{err: err})
 			return
 		}
 		resp, err := inst.fetch(req)
@@ -405,16 +448,16 @@ func httpRequest(ctx context.Context, mod api.Module, s []uint64) {
 			err = errors.New("fx runtime: fetch returned no response")
 		}
 		if err != nil {
-			done <- result{err: err}
+			send(result{err: err})
 			return
 		}
 		defer resp.Body.Close() //nolint:errcheck
 		data, err := io.ReadAll(io.LimitReader(resp.Body, int64(respCap)+1))
 		if err != nil {
-			done <- result{err: err}
+			send(result{err: err})
 			return
 		}
-		done <- result{status: resp.StatusCode, body: data, tooBig: int64(len(data)) > int64(respCap)}
+		send(result{status: resp.StatusCode, body: data, tooBig: int64(len(data)) > int64(respCap)})
 	}()
 	var r result
 	select {

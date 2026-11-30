@@ -183,7 +183,14 @@ func checkBracketBalance(tokens []tsToken) error {
 			stack = stack[:len(stack)-1]
 		}
 	}
-	if len(stack) != 1 {
+	// The wrapper's trailing `}` must close the innermost open bracket, which
+	// must therefore be a `{` and the only one left. An empty stack means the
+	// snippet closed the wrapper's own brace (a lone `}`) and nothing reopened
+	// it, so the wrapper's `}` is the unmatched one.
+	switch {
+	case len(stack) == 0:
+		return fmt.Errorf("codemode: unbalanced %q in TypeScript source", "}")
+	case len(stack) != 1 || stack[0] != "{":
 		return fmt.Errorf("codemode: unbalanced %q in TypeScript source", stack[len(stack)-1])
 	}
 	return nil
