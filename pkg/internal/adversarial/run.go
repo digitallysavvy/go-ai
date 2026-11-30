@@ -195,8 +195,13 @@ func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	runErr := cmd.Run()
-	out := buf.String()
+	return interpretChild(entry, kinds, buf.String(), runErr, ctx.Err(), opts)
+}
 
+// interpretChild turns the output and exit status of one child process into
+// the outcomes of the kinds that finished and the crash, if any, that ended
+// it. ctxErr is the overall-limit context's error.
+func interpretChild(entry string, kinds []string, out string, runErr, ctxErr error, opts RunOptions) (map[string]Outcome, *Crash, error) {
 	done := map[string]Outcome{}
 	last, lastEnded, timedOut := "", true, ""
 	for _, line := range strings.Split(out, "\n") {
@@ -219,8 +224,15 @@ func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome
 		}
 	}
 	if runErr == nil || lastEnded {
-		if ctx.Err() != nil {
+		if ctxErr != nil {
 			return done, nil, fmt.Errorf("adversarial: child for %q exceeded the overall limit %v", entry, opts.Overall)
+		}
+		if runErr != nil {
+			// No kind was running, yet the child failed: a data race the race
+			// detector found (it fails the test at exit), a goroutine that
+			// died after the last kind, or a failure before the first. The
+			// kinds' outcomes are not a pass.
+			return done, nil, fmt.Errorf("adversarial: child for %q exited with %v outside any kind (%d of %d kinds finished); output tail:\n%s", entry, runErr, len(done), len(kinds), tail(out, 1500))
 		}
 		return done, nil, nil
 	}
@@ -234,7 +246,7 @@ func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome
 		reason = "out of memory"
 	case strings.Contains(out, "all goroutines are asleep"):
 		reason = "deadlock"
-	case ctx.Err() != nil:
+	case ctxErr != nil:
 		reason = "overall limit"
 	}
 	return done, &Crash{Kind: last, Reason: reason, Tail: tail(out, 1500)}, nil
