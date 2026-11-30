@@ -55,7 +55,6 @@ func isMantleOpenAIOnlyModel(modelID string) bool {
 type BedrockMantleProvider struct {
 	settings   ProviderSettings
 	region     string
-	apiKey     string
 	httpClient *http.Client
 	headers    map[string]string
 }
@@ -68,14 +67,12 @@ func CreateBedrockMantle(settings ProviderSettings) *BedrockMantleProvider {
 	// TS createBedrockMantle reads AWS_BEARER_TOKEN_BEDROCK once, when the
 	// provider is created (loadOptionalSetting, trimmed), and picks bearer or
 	// SigV4 then; SigV4 credentials are loaded per request by the transport.
-	apiKey := settings.APIKey
 	headers := copyHeaders(settings.Headers)
 	httpClient := withAuthTransport(settings.HTTPClient, settings, region)
 
 	p := &BedrockMantleProvider{
 		settings:   settings,
 		region:     region,
-		apiKey:     apiKey,
 		httpClient: httpClient,
 		headers:    headers,
 	}
@@ -125,7 +122,10 @@ func (p *BedrockMantleProvider) openaiProviderForModel(modelID string) (*openai.
 		return nil, err
 	}
 	return openai.New(openai.Config{
-		APIKey:           p.apiKey,
+		// The transport owns authentication (TS createApiKeyFetchFunction /
+		// createSigV4FetchFunction): the wrapped OpenAI client must neither
+		// read OPENAI_API_KEY nor require a key.
+		NoAPIKey:         true,
 		Name:             "bedrock-mantle",
 		BaseURL:          baseURL,
 		Headers:          p.headers,
@@ -162,7 +162,7 @@ func (p *BedrockMantleProvider) Responses(modelID string) (provider.LanguageMode
 	}
 	supportsWebSearchSourcesInclude := false
 	oai := openai.New(openai.Config{
-		APIKey:                          p.apiKey,
+		NoAPIKey:                        true, // see openaiProviderForModel
 		Name:                            "bedrock-mantle",
 		BaseURL:                         baseURL,
 		Headers:                         p.headers,
