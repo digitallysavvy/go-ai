@@ -57,8 +57,13 @@ func TestR110s2FluxStreamLeavesNoGoroutines(t *testing.T) {
 			}
 			_ = res.Stream.Close()
 			_ = res.Stream.Close()
-			if _, err := r110s2Drain(res.Stream); err == nil {
-				t.Fatal("a stream closed before the handshake must report an error")
+			// Since r111 wsclose (stream contract, WS-4) the consumer's own
+			// Close is not reported back as context.Canceled: Next ends and
+			// Err stays nil. What must hold is that the closed stream never
+			// looks finished: no part at all, and no Canceled error.
+			parts, err := r110s2Drain(res.Stream)
+			if len(parts) != 0 || errors.Is(err, context.Canceled) {
+				t.Fatalf("a stream closed before the handshake gave parts %+v, err %v; want none and no Canceled", parts, err)
 			}
 		case 1: // Close while Next is blocked
 			s := r110s2NewWS(t)
