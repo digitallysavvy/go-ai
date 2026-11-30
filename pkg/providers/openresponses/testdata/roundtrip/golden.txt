@@ -16,6 +16,7 @@ keycase: insensitive
 == pkg/providers/openresponses.FunctionTool
 json: {"type":"sample type","name":"sample name","description":"sample description","parameters":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"strict":true}
 goequal: yes
+unmarked: Strict
 unknown: dropped
 keycase: insensitive
 == pkg/providers/openresponses.MessageItem
@@ -26,6 +27,7 @@ keycase: insensitive
 == pkg/providers/openresponses.OpenResponsesProviderOptions
 json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"reasoningEffort":"sample reasoningeffort","reasoningSummary":"sample reasoningsummary","strictJsonSchema":true,"textVerbosity":"sample textverbosity"}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: ReasoningSummarySet,StrictJSONSchema
 unknown: dropped
 keycase: exact
 == pkg/providers/openresponses.OutputTextContent
@@ -35,7 +37,7 @@ unknown: dropped
 keycase: insensitive
 == pkg/providers/openresponses.ReasoningInputItem
 json: {"type":"sample type","summary":[{"type":"sample type","text":"sample text"},{"type":"sample type","text":"sample text"}],"id":"sample id","content":[{"type":"sample type","text":"sample text"},{"type":"sample type","text":"sample text"}],"encrypted_content":"sample encryptedcontent"}
-goequal: normalised in zero,-Summary
+goequal: normalised fields Summary
 unknown: dropped
 keycase: insensitive
 == pkg/providers/openresponses.ResponseError

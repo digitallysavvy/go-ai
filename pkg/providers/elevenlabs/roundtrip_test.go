@@ -11,6 +11,6 @@ import (
 // this package (see pkg/internal/jsonrt for what is asserted).
 func TestJSONRoundTripAllTypes(t *testing.T) {
 	jsonrt.Run(t, "pkg/providers/elevenlabs", []jsonrt.Case{
-		{Key: "pkg/providers/elevenlabs.elevenlabsWord", Type: reflect.TypeFor[elevenlabsWord]()},
+		{Key: "pkg/providers/elevenlabs.elevenlabsWord", Type: reflect.TypeFor[elevenlabsWord](), NotSerialized: map[string]string{"Raw": "json:\"-\": raw wire map kept for pass-through"}},
 	})
 }

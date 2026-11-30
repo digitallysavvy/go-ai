@@ -12,6 +12,7 @@ unknown: n/a (not an object)
 keycase: n/a
 == pkg/providerutils/streaming.WireName
 json: "sample value"
-goequal: normalised in -Present
+goequal: normalised fields Value
+unmarked: Present
 unknown: n/a (not an object)
 keycase: n/a

@@ -11,7 +11,7 @@ import (
 // this package (see pkg/internal/jsonrt for what is asserted).
 func TestJSONRoundTripAllTypes(t *testing.T) {
 	jsonrt.Run(t, "pkg/telemetry", []jsonrt.Case{
-		{Key: "pkg/telemetry.SemConvPart", Type: reflect.TypeFor[SemConvPart]()},
-		{Key: "pkg/telemetry.SemConvSystemInstruction", Type: reflect.TypeFor[SemConvSystemInstruction]()},
+		{Key: "pkg/telemetry.SemConvPart", Type: reflect.TypeFor[SemConvPart](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)"},
+		{Key: "pkg/telemetry.SemConvSystemInstruction", Type: reflect.TypeFor[SemConvSystemInstruction](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)"},
 	})
 }

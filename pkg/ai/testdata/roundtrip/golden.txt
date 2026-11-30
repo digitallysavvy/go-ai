@@ -35,6 +35,6 @@ unknown: dropped
 keycase: insensitive
 == pkg/ai.SteeringMessageUIPart
 json: {"type":"steering-message","id":"s1","parts":[{"type":"text","text":"hello"}]}
-goequal: normalised in zero
+goequal: normalised fields Parts
 unknown: dropped
 keycase: insensitive

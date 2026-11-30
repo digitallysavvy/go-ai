@@ -18,7 +18,7 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/providers/openresponses.MessageItem", Type: reflect.TypeFor[MessageItem]()},
 		{Key: "pkg/providers/openresponses.OpenResponsesProviderOptions", Type: reflect.TypeFor[OpenResponsesProviderOptions](), OneWay: "marshal-only (sig M): wire shape is emitted, the default decoder does not read it back"},
 		{Key: "pkg/providers/openresponses.OutputTextContent", Type: reflect.TypeFor[OutputTextContent]()},
-		{Key: "pkg/providers/openresponses.ReasoningInputItem", Type: reflect.TypeFor[ReasoningInputItem]()},
+		{Key: "pkg/providers/openresponses.ReasoningInputItem", Type: reflect.TypeFor[ReasoningInputItem](), Normalised: map[string]string{"Summary": "nil slice (zero value) decodes as an empty slice"}},
 		{Key: "pkg/providers/openresponses.ResponseError", Type: reflect.TypeFor[ResponseError]()},
 	})
 }

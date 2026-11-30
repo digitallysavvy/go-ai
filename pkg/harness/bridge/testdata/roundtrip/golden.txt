@@ -1,10 +1,12 @@
 == pkg/harness/bridge.Stop
 json: {"data":{"sample":"value"}}
-goequal: normalised in zero,-Data
+goequal: normalised fields Data
+unmarked: Data
 unknown: dropped
 keycase: insensitive
 == pkg/harness/bridge.ToolApprovalResponseCommand
 json: {"approvalId":"sample approvalid","approved":true,"reason":"sample reason"}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: Approved,ReasonSet
 unknown: dropped
 keycase: insensitive

@@ -1,5 +1,5 @@
 == pkg/providers/alibaba.AlibabaUsage
 json: {"prompt_tokens":7,"completion_tokens":7,"total_tokens":7,"prompt_tokens_details":{"cached_tokens":7,"cache_creation_input_tokens":7,"cache_type":"sample cachetype"},"completion_tokens_details":{"reasoning_tokens":7}}
-goequal: normalised in filled,zero,-PromptTokens,-CompletionTokens,-TotalTokens,-PromptTokensDetails,-CompletionTokensDetails
+goequal: normalised fields (unexported state)
 unknown: dropped
 keycase: exact

@@ -1,10 +1,12 @@
 == pkg/providers/bytedance.ImageModelOptions
 json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"maxImages":7,"optimizePromptMode":"sample optimizepromptmode","outputFormat":"sample outputformat","sequentialImageGeneration":"sample sequentialimagegeneration","size":"sample size","watermark":true}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: Watermark
 unknown: dropped
 keycase: exact
 == pkg/providers/bytedance.ProviderOptions
 json: {"cameraFixed":true,"draft":true,"generateAudio":true,"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"lastFrameImage":"sample lastframeimage","pollIntervalMs":7,"pollTimeoutMs":7,"referenceAudio":["sample referenceaudio[0]","sample referenceaudio[1]"],"referenceImages":["sample referenceimages[0]","sample referenceimages[1]"],"referenceVideos":["sample referencevideos[0]","sample referencevideos[1]"],"returnLastFrame":true,"serviceTier":"sample servicetier","watermark":true}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: Watermark,GenerateAudio,CameraFixed,ReturnLastFrame,Draft
 unknown: dropped
 keycase: exact

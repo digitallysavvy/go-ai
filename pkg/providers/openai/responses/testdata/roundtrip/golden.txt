@@ -1,16 +1,18 @@
 == pkg/providers/openai/responses.FunctionToolDef
 json: {"type":"sample type","name":"sample name","description":"sample description","parameters":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"strict":true,"defer_loading":true,"async":true,"allowed_callers":["sample allowedcallers[0]","sample allowedcallers[1]"],"output_schema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
 goequal: yes
+unmarked: Strict,DeferLoading,Async
 unknown: dropped
 keycase: insensitive
 == pkg/providers/openai/responses.McpErrorValue
 json: {"sample":"value"}
-goequal: normalised in filled
+goequal: normalised fields Message
+unmarked: Raw
 unknown: kept
 keycase: exact
 == pkg/providers/openai/responses.ResponsesAPIUsage
 json: {"input_tokens":7,"output_tokens":7,"cost_in_usd_ticks":7,"input_tokens_cost":1.5,"output_tokens_cost":1.5,"input_tokens_details":{"cached_tokens":7,"cache_write_tokens":7},"output_tokens_details":{"reasoning_tokens":7}}
-goequal: normalised in filled,zero,-InputTokens,-OutputTokens,-CostInUsdTicks,-InputTokensCost,-OutputTokensCost,-InputTokensDetails,-OutputTokensDetails,-Raw
+goequal: normalised fields Raw
 unknown: dropped
 keycase: exact
 == pkg/providers/openai/responses.ShellNetworkPolicy

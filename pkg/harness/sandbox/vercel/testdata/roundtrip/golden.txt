@@ -4,12 +4,12 @@ goequal: yes
 unknown: dropped
 keycase: insensitive
 == pkg/harness/sandbox/vercel.apiNetworkPolicy
-json: "sample mode"
-goequal: normalised in filled,-Mode,-AllowList,-AllowMap,-Subnets
+json: "custom"
+goequal: normalised fields AllowList,AllowMap,Subnets
 unknown: n/a (not an object)
 keycase: n/a
 == pkg/harness/sandbox/vercel.createSandboxRequest
-json: {"projectId":"sample projectid","ports":[7,7],"source":{"type":"sample type","snapshotId":"sample snapshotid","url":"sample url","username":"sample username","password":"sample password","depth":7,"revision":"sample revision"},"timeout":7,"resources":{"vcpus":7},"runtime":"sample runtime","image":"sample image","name":"sample name","persistent":true,"networkPolicy":"sample mode","env":{"key-a":"sample a","key-b":"sample b"},"tags":{"key-a":"sample a","key-b":"sample b"},"snapshotExpiration":7,"keepLastSnapshots":{"count":7,"expiration":7,"deleteEvicted":true},"region":"sample region","failoverRegions":["sample failoverregions[0]","sample failoverregions[1]"]}
-goequal: normalised in filled,-ProjectID,-Ports,-Source,-Timeout,-Resources,-Runtime,-Image,-Name,-NameSet,-Persistent,-Env,-Tags,-SnapshotExpiration,-KeepLastSnapshots,-Region,-FailoverRegions
+json: {"projectId":"sample projectid","ports":[7,7],"source":{"type":"sample type","snapshotId":"sample snapshotid","url":"sample url","username":"sample username","password":"sample password","depth":7,"revision":"sample revision"},"timeout":7,"resources":{"vcpus":7},"runtime":"sample runtime","image":"sample image","name":"sample name","persistent":true,"networkPolicy":"custom","env":{"key-a":"sample a","key-b":"sample b"},"tags":{"key-a":"sample a","key-b":"sample b"},"snapshotExpiration":7,"keepLastSnapshots":{"count":7,"expiration":7,"deleteEvicted":true},"region":"sample region","failoverRegions":["sample failoverregions[0]","sample failoverregions[1]"]}
+goequal: normalised fields NameSet,NetworkPolicy
 unknown: dropped
 keycase: insensitive

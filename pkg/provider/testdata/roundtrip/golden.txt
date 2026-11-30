@@ -1,0 +1,15 @@
+== pkg/provider.ExtractionAnswer
+json: {"type":"sample type","value":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"guess":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"pNull":1.5,"confidence":1.5,"source":{"type":"sample type","part":7},"items":[{"confidence":1.5,"source":{"type":"sample type","part":7}},{"confidence":1.5,"source":{"type":"sample type","part":7}}]}
+goequal: normalised fields Items,Source
+unknown: dropped
+keycase: insensitive
+== pkg/provider.ExtractionSource
+json: {"type":"sample type","part":7}
+goequal: normalised fields End,Start
+unknown: dropped
+keycase: insensitive
+== pkg/provider.RealtimeUsage
+json: {"inputTokens":1.5,"outputTokens":1.5,"cachedInputTokens":1.5,"inputTextTokens":1.5,"inputAudioTokens":1.5,"outputTextTokens":1.5,"outputAudioTokens":1.5,"cachedInputTextTokens":1.5,"cachedInputAudioTokens":1.5,"seconds":1.5}
+goequal: yes
+unknown: dropped
+keycase: insensitive

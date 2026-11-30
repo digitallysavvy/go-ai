@@ -1,10 +1,11 @@
 == pkg/harness/claudecode.StartFrame
 json: {"tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"model":"sample model","debug":{"enabled":true,"level":"sample level","subsystems":["sample subsystems[0]","sample subsystems[1]"]},"permissionMode":"sample permissionmode","builtinToolFiltering":{"mode":"sample mode","toolNames":["sample toolnames[0]","sample toolnames[1]"]},"responseFormat":{"type":"sample type","schema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"name":"sample name","description":"sample description"},"startId":"sample startid","instructions":"sample instructions","thinking":{"display":"sample display","type":"sample type"},"effort":"sample effort","maxTurns":7,"skillOverrides":{"key-a":"sample a","key-b":"sample b"},"maxBudgetUsd":1.5,"additionalDirectories":["sample additionaldirectories[0]","sample additionaldirectories[1]"],"strictMcpConfig":true,"autoMode":true,"questionTimeoutMs":7,"excludeDynamicSections":true,"agentProgressSummaries":true,"forwardSubagentText":true,"env":{"key-a":"sample a","key-b":"sample b"},"skills":["sample skills[0]","sample skills[1]"],"readableSkillRoots":["sample readableskillroots[0]","sample readableskillroots[1]"],"mcpServers":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"toolHints":{"key-a":{"readOnly":true,"alwaysLoad":true},"key-b":{"readOnly":true,"alwaysLoad":true}},"continue":true,"resumeSessionId":"sample resumesessionid","deferredToolUseId":"sample deferredtooluseid","prompt":[{"type":"sample type","text":"sample text","data":"sample data","mediaType":"sample mediatype"},{"type":"sample type","text":"sample text","data":"sample data","mediaType":"sample mediatype"}]}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: StrictMCPConfig,AutoMode,ExcludeDynamicSections,AgentProgressSummaries,ForwardSubagentText,ToolHints,Continue
 unknown: error
 keycase: rejected
 == pkg/harness/claudecode.ThinkingConfig
 json: {"display":"sample display","type":"sample type"}
-goequal: normalised in zero,-Type
+goequal: normalised fields Type
 unknown: dropped
 keycase: insensitive

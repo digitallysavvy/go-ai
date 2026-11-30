@@ -1,25 +1,27 @@
 == pkg/providers/openai.WebSearchAction
 json: {"type":"sample type","query":"sample query","queries":["sample queries[0]","sample queries[1]"],"url":"sample url","pattern":"sample pattern","sources":[{"type":"sample type","url":"sample url","name":"sample name"},{"type":"sample type","url":"sample url","name":"sample name"}]}
-goequal: normalised in filled,-Type,-Query,-Queries,-URL,-Pattern,-Sources
+goequal: normalised fields (unexported state)
 unknown: dropped
 keycase: exact
 == pkg/providers/openai.openAICompletionChunkChoice
 json: {"text":"sample text","finish_reason":"sample finishreason","logprobs":{"sample":"value"}}
-goequal: normalised in zero,-Logprobs,-TextPresent
+goequal: normalised fields Logprobs,TextPresent
+unmarked: Logprobs,TextPresent
 unknown: dropped
 keycase: exact
 == pkg/providers/openai.openAICompletionUsage
 json: {"prompt_tokens":7,"completion_tokens":7,"total_tokens":7}
-goequal: normalised in filled,zero,-PromptTokens,-CompletionTokens,-TotalTokens
+goequal: normalised fields (unexported state)
 unknown: dropped
 keycase: exact
 == pkg/providers/openai.openAIMessage
 json: {"role":"sample role","content":"sample content","tool_calls":[{"id":"sample id","type":"sample type","function":{"name":"sample name","arguments":"sample arguments"},"extra_content":{"google":{"thought_signature":"sample thoughtsignature"}}},{"id":"sample id","type":"sample type","function":{"name":"sample name","arguments":"sample arguments"},"extra_content":{"google":{"thought_signature":"sample thoughtsignature"}}}],"audio":{"transcript":"sample transcript"},"reasoning_content":"sample reasoningcontent","reasoning":"sample reasoning","annotations":[{"type":"sample type","url_citation":{"url":"sample url","title":"sample title"}},{"type":"sample type","url_citation":{"url":"sample url","title":"sample title"}}],"refusal":{"sample":"value"}}
-goequal: normalised in filled,-Role,-Content,-ToolCalls,-Audio,-ReasoningContent,-Reasoning,-Annotations,-Refusal
+goequal: normalised fields ContentThinking
+unmarked: Refusal
 unknown: dropped
 keycase: exact
 == pkg/providers/openai.openAIUsage
 json: {"prompt_tokens":7,"completion_tokens":7,"total_tokens":7,"prompt_tokens_details":{"cached_tokens":7,"cache_write_tokens":7,"audio_tokens":7,"text_tokens":7,"image_tokens":7},"completion_tokens_details":{"reasoning_tokens":7,"accepted_prediction_tokens":7,"rejected_prediction_tokens":7}}
-goequal: normalised in filled,zero,-PromptTokens,-CompletionTokens,-TotalTokens,-PromptTokensDetails,-CompletionTokensDetails
+goequal: normalised fields (unexported state)
 unknown: dropped
 keycase: exact

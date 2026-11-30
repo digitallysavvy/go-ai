@@ -1,10 +1,12 @@
 == pkg/providers/bedrock.ImageModelOptions
 json: {"quality":"sample quality","negativeText":"sample negativetext","cfgScale":1.5,"style":"sample style","taskType":"sample tasktype","maskPrompt":"sample maskprompt","outPaintingMode":"sample outpaintingmode","similarityStrength":1.5}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: CfgScaleSet,MaskPromptSet,SimilarityStrengthSet
 unknown: dropped
 keycase: insensitive
 == pkg/providers/bedrock.RerankingOptions
 json: {"additionalModelRequestFields":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"nextToken":"sample nexttoken"}
 goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unmarked: AdditionalModelRequestFieldsSet
 unknown: dropped
 keycase: insensitive
