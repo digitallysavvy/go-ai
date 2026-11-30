@@ -575,7 +575,7 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 		}
 	})
 
-	t.Run("unsupported formats, Flux models", func(t *testing.T) {
+	t.Run("unsupported formats (Flux models are no longer rejected)", func(t *testing.T) {
 		s := r88provcNewWS(t)
 		for _, f := range []provider.AudioFormat{{Type: "audio/mp3", Rate: r88provcRate(16000)}, {Type: "audio/pcm"}, {Type: "audio/pcm", Rate: r88provcRate(0)}} {
 			_, err := r88provcStreamModel(s, Config{}).DoStream(context.Background(), &provider.TranscriptionStreamOptions{Audio: &r88provcAudio{}, InputAudioFormat: f})
@@ -584,10 +584,12 @@ func TestR88provcDeepgramLiveTranscription(t *testing.T) {
 				t.Fatalf("%+v: err = %v", f, err)
 			}
 		}
+		// TS 743e15b5f5: a Flux model is not rejected any more (it streams over
+		// /v2/listen); it fails on the audio format like every model.
 		flux := NewTranscriptionModel(New(Config{APIKey: "k", BaseURL: s.ts.URL}), "flux-general-en")
-		_, err := flux.DoStream(context.Background(), &provider.TranscriptionStreamOptions{Audio: &r88provcAudio{}, InputAudioFormat: r88provcPCM})
-		var uf *providererrors.UnsupportedFunctionalityError
-		if !errors.As(err, &uf) || !strings.Contains(err.Error(), "Flux") {
+		_, err := flux.DoStream(context.Background(), &provider.TranscriptionStreamOptions{Audio: &r88provcAudio{}, InputAudioFormat: provider.AudioFormat{Type: "audio/mp3", Rate: r88provcRate(16000)}})
+		var ia *providererrors.InvalidArgumentError
+		if !errors.As(err, &ia) || ia.Field != "inputAudioFormat" {
 			t.Fatalf("err = %v", err)
 		}
 		s.mu.Lock()

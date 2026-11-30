@@ -23,14 +23,22 @@ func TestPortProvcVoiceFamilyPredicateOnUnknownIDs(t *testing.T) {
 }
 
 func TestPortProvcStreamingPredicateOnUnknownIDs(t *testing.T) {
-	// Streaming is every model except the flux* prefix; an unknown ID gets
-	// past the flux check and fails later on the missing audio format.
+	// TS 743e15b5f5: no model ID is rejected as non-streaming any more; a
+	// flux* ID takes the Flux path and every other ID the Nova path, and both
+	// fail on the missing audio format before any connection.
 	for id, flux := range map[string]bool{"flux-general-en": true, "flux": true, "future-model": false, "nova-3": false, "my-flux": false} {
 		m := NewTranscriptionModel(New(Config{APIKey: "k"}), id)
 		_, err := m.DoStream(context.Background(), &provider.TranscriptionStreamOptions{})
 		var unsupported *providererrors.UnsupportedFunctionalityError
-		if got := errors.As(err, &unsupported); got != flux {
-			t.Errorf("DoStream(%q) unsupported = %v, want %v (err %v)", id, got, flux, err)
+		if errors.As(err, &unsupported) {
+			t.Errorf("DoStream(%q) is rejected as unsupported (flux=%v): %v", id, flux, err)
+		}
+		var invalid *providererrors.InvalidArgumentError
+		if !errors.As(err, &invalid) || invalid.Field != "inputAudioFormat" {
+			t.Errorf("DoStream(%q) err = %v, want the inputAudioFormat error", id, err)
+		}
+		if got := isFluxTranscriptionModelID(id); got != flux {
+			t.Errorf("isFluxTranscriptionModelID(%q) = %v, want %v", id, got, flux)
 		}
 	}
 }
