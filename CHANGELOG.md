@@ -158,7 +158,18 @@ search for.
 - `Close` stops every provider stream (`Next` returns `io.EOF`), including
   OpenAI / xAI / Google batch results and `ai.SimulateReadableStream`.
 - A typed nil `pkg/schema` wrapper used as a schema is no schema instead of a
-  nil pointer panic.
+  nil pointer panic; so are a zero wrapper and a nil schema map, on every
+  provider and in `GenerateObject` / `StreamObject` / `ObjectOutput` /
+  `ArrayOutput` ("Schema is required"); `schema.IsNoneValue` is the one test.
+- Workflow input validation ends a `$ref` loop for every value (NaN, funcs
+  and structs holding a map hung); a self-referencing named pointer
+  (`type P *P`) no longer hangs the provider option merges or the telemetry
+  runtime context; provider error texts print self-referencing option values
+  as `[circular <type>]` instead of overflowing the stack.
+- Code mode's type stripper rejects an unbalanced closing bracket like Node;
+  fx on libfx fails a stream whose custom `Fetch` exits abnormally instead of
+  blocking until the caller's context ends.
+- Open Responses sends an empty tool schema as `"parameters":{}`.
 
 ### Security
 
