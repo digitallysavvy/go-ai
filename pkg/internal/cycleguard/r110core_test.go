@@ -14,12 +14,12 @@ type r110coreNode struct {
 }
 
 type r110coreHolds struct {
-	hidden r110coreSelfPtr
-	Shown  []map[string]r110coreSelfPtr
+	_     r110coreSelfPtr
+	Shown []map[string]r110coreSelfPtr
 }
 
 type r110coreHoldsUnexportedOnly struct {
-	hidden r110coreSelfPtr
+	_ r110coreSelfPtr
 }
 
 func TestR110coreHasSelfPointerType(t *testing.T) {
