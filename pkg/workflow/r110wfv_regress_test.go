@@ -127,7 +127,11 @@ func TestR110wfvValidatesJSONForm(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := r110wfvValidate(c.sch, c.in)
-		old := r110wfvOracle(c.sch, jsonValueOf(c.in))
+		jv, err := jsonValueOf(c.in)
+		if err != nil {
+			t.Fatalf("%s: jsonValueOf: %v", c.name, err)
+		}
+		old := r110wfvOracle(c.sch, jv)
 		if (got == "") != (old.class == "valid") {
 			t.Errorf("%s: current %q, v0.5.2 on the JSON form %s %q", c.name, got, old.class, old.text)
 		}

@@ -135,7 +135,13 @@ func r110wfvJSONView(v interface{}) (out interface{}, panicked bool) {
 			out, panicked = nil, true
 		}
 	}()
-	return jsonValueOf(v), false
+	// jsonValueOf reports a panicking marshaler as an error (corefix CR-5);
+	// the recover stays for any other panic.
+	jv, err := jsonValueOf(v)
+	if err != nil {
+		return nil, true
+	}
+	return jv, false
 }
 
 const r110wfvPrefix = "workflow: invalid input for t: "
