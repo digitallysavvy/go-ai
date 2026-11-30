@@ -36,19 +36,25 @@ func r111portDeaf(t *testing.T, greeting ...[]byte) (string, <-chan struct{}) {
 		}
 		_, _ = rw.WriteString(resp + "\r\n")
 		_ = rw.Flush()
-		if len(greeting) > 0 {
-			// Let the client's text write outgrow the socket buffers first.
-			time.Sleep(time.Second)
-		}
-		for _, g := range greeting {
-			_, _ = conn.Write(g)
-		}
 		mu.Lock()
 		conns = append(conns, conn)
 		mu.Unlock()
 		select {
 		case accepted <- struct{}{}:
 		default:
+		}
+		if len(greeting) > 0 {
+			// Let the client's text write outgrow the socket buffers first;
+			// the greeting is written from its own goroutine (it may block
+			// when the client stops reading).
+			go func() {
+				time.Sleep(time.Second)
+				for _, g := range greeting {
+					if _, err := conn.Write(g); err != nil {
+						return
+					}
+				}
+			}()
 		}
 	}))
 	t.Cleanup(func() {
