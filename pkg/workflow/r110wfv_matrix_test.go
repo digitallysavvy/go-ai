@@ -213,7 +213,7 @@ func TestR110wfvMatrixAgainstV052(t *testing.T) {
 			if r := r110wfvMatchRow(rows, c.kind.name, c.shape.name, old.class, cur.class); r != nil {
 				r.used++
 				if dump != "" {
-					dumpLines = append(dumpLines, fmt.Sprintf("COVERED\t%s\t%s\t%s\t%s", c.kind.name, c.shape.name, old.class, cur.class))
+					dumpLines = append(dumpLines, fmt.Sprintf("COVERED\t%s\t%s\t%s\t%s\t%q\t%q", c.kind.name, c.shape.name, old.class, cur.class, old.text, cur.text))
 				}
 				continue
 			}

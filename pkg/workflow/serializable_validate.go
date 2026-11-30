@@ -30,8 +30,11 @@ import (
 //
 //  1. The walk sees JSON: ajvInputView turns every Go value that is not a
 //     generic JSON value (a struct, a typed map or slice, a pointer, a
-//     json.Marshaler) into its encoding/json form first, and leaves what does
-//     not encode (a func, a chan, NaN) as a leaf. The input has no reference
+//     json.Marshaler) into its encoding/json form first (each such subtree is
+//     encoded once), leaves what does not encode (a func, a chan, NaN) as a
+//     leaf, and reports a MarshalJSON / MarshalText that panics as an issue at
+//     its path. The view shares the caller's generic maps and slices and is
+//     never written to. The input has no reference
 //     cycle (cycleguard.Check ran before this) and nests at most
 //     cycleguard.MaxDepth levels, so the value tree is finite.
 //  2. A step either moves to a child of the current value (a data edge: the
@@ -54,6 +57,10 @@ import (
 func collectActionableErrors(value interface{}, sch map[string]interface{}, hint interface{}, path string) []string {
 	view, n, err := ajvInputView(value)
 	if err != nil {
+		var mp *ajvMarshalPanicError
+		if errors.As(err, &mp) {
+			return []string{mp.issue(path)}
+		}
 		if errors.Is(err, cycleguard.ErrTooDeep) {
 			return []string{path + " must not be nested more than 10000 levels deep"}
 		}
@@ -68,7 +75,9 @@ func collectActionableErrors(value interface{}, sch map[string]interface{}, hint
 		out = append(out, fmt.Sprintf("can't resolve reference %s from id #", w.missingRef))
 	}
 	if w.exceeded {
-		out = append(out, path+" is too deeply nested or too complex to validate")
+		// The issues so far are a partial walk (an exponential schema DAG
+		// repeats one issue thousands of times): report the backstop alone.
+		return []string{path + " is too deeply nested or too complex to validate"}
 	}
 	return out
 }
@@ -121,12 +130,70 @@ func (w *ajvWalker) spend(depth int) bool {
 // MarshalJSON method hides from cycleguard.Check), and this walk must not
 // follow it.
 func ajvInputView(value interface{}) (view interface{}, n int, err error) {
-	view, _, err = ajvView(value, &n, cycleguard.New())
+	view, _, err = ajvView(value, &n, cycleguard.New(), nil)
 	return view, n, err
 }
 
+// ajvViewStep is one step of the instance path down to the value ajvView is
+// at; the path text is only built for an issue.
+type ajvViewStep struct {
+	parent *ajvViewStep
+	key    string
+	index  int
+	isKey  bool
+}
+
+func (s *ajvViewStep) text(root string) string {
+	var parts []string
+	for ; s != nil; s = s.parent {
+		if s.isKey {
+			parts = append(parts, escapeInstancePathKey(s.key))
+		} else {
+			parts = append(parts, strconv.Itoa(s.index))
+		}
+	}
+	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+		parts[i], parts[j] = parts[j], parts[i]
+	}
+	if len(parts) == 0 {
+		return root
+	}
+	return root + "/" + strings.Join(parts, "/")
+}
+
+// ajvMarshalPanicError reports a json.Marshaler (or encoding.TextMarshaler)
+// in the input that panicked: the input cannot be serialized, so it is an
+// issue at that path, not a crash and not a silently accepted leaf.
+type ajvMarshalPanicError struct {
+	at *ajvViewStep
+	v  interface{}
+}
+
+func (e *ajvMarshalPanicError) Error() string { return e.issue("data") }
+
+func (e *ajvMarshalPanicError) issue(root string) string {
+	return fmt.Sprintf("%s must be JSON-encodable (encoding %T panicked)", e.at.text(root), e.v)
+}
+
+// ajvCount returns the number of values in a generic JSON value (the output of
+// json.Unmarshal: a tree, at most 10000 levels deep).
+func ajvCount(v interface{}) int {
+	n := 1
+	switch t := v.(type) {
+	case map[string]interface{}:
+		for _, e := range t {
+			n += ajvCount(e)
+		}
+	case []interface{}:
+		for _, e := range t {
+			n += ajvCount(e)
+		}
+	}
+	return n
+}
+
 // ajvView returns the view of v and whether it differs from v.
-func ajvView(v interface{}, n *int, path *cycleguard.Path) (interface{}, bool, error) {
+func ajvView(v interface{}, n *int, path *cycleguard.Path, at *ajvViewStep) (interface{}, bool, error) {
 	*n++
 	switch t := v.(type) {
 	case nil, bool, string, float64, json.Number, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
@@ -139,7 +206,7 @@ func ajvView(v interface{}, n *int, path *cycleguard.Path) (interface{}, bool, e
 		defer path.Leave(ref)
 		var out map[string]interface{}
 		for k, e := range t {
-			ne, changed, err := ajvView(e, n, path)
+			ne, changed, err := ajvView(e, n, path, &ajvViewStep{parent: at, key: k, isKey: true})
 			if err != nil {
 				return nil, false, err
 			}
@@ -165,7 +232,7 @@ func ajvView(v interface{}, n *int, path *cycleguard.Path) (interface{}, bool, e
 		defer path.Leave(ref)
 		var out []interface{}
 		for i, e := range t {
-			ne, changed, err := ajvView(e, n, path)
+			ne, changed, err := ajvView(e, n, path, &ajvViewStep{parent: at, index: i})
 			if err != nil {
 				return nil, false, err
 			}
@@ -181,25 +248,33 @@ func ajvView(v interface{}, n *int, path *cycleguard.Path) (interface{}, bool, e
 		}
 		return v, false, nil
 	}
-	if b, ok := ajvMarshal(v); ok {
+	b, ok, panicked := ajvMarshal(v)
+	if panicked {
+		return nil, false, &ajvMarshalPanicError{at: at, v: v}
+	}
+	if ok {
 		var out interface{}
 		if json.Unmarshal(b, &out) == nil {
+			// The subtree is walked as the decoded value: count its values
+			// for the step budget (one per value, as for a generic input).
+			*n += ajvCount(out) - 1
 			return out, true, nil
 		}
 	}
 	return v, false, nil
 }
 
-// ajvMarshal is json.Marshal that treats a panicking MarshalJSON as a value
-// that does not encode.
-func ajvMarshal(v interface{}) (b []byte, ok bool) {
+// ajvMarshal is json.Marshal that reports a panicking MarshalJSON (or
+// MarshalText) instead of crashing; ok is false for a value that does not
+// encode (a func, a chan, NaN, a MarshalJSON error).
+func ajvMarshal(v interface{}) (b []byte, ok, panicked bool) {
 	defer func() {
 		if recover() != nil {
-			b, ok = nil, false
+			b, ok, panicked = nil, false, true
 		}
 	}()
 	b, err := json.Marshal(v)
-	return b, err == nil
+	return b, err == nil, false
 }
 
 // ajvJSONString is jsonString that survives a panicking MarshalJSON.
