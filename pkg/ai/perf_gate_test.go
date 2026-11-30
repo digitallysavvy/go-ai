@@ -62,16 +62,3 @@ func TestScaling(t *testing.T) {
 		}})
 	})
 }
-
-// TestPerfGateRelative holds each copy to 2x the pre-guard implementation kept
-// for the round-106 differential tests (r106coreOld_*): the round-106 rule.
-func TestPerfGateRelative(t *testing.T) {
-	hist := r106coreBenchHistory(500)
-	schemaMap := r106coreBenchSchema(200)
-	for name, c := range r106integChunks() {
-		chunk := c
-		perfgate.CheckRelative(t, "ai/CloneChunkVsOld_"+name, func() { cloneUIMessageChunk(chunk) }, func() { r106coreOld_cloneUIMessageChunk(chunk) }, 2)
-	}
-	perfgate.CheckRelative(t, "ai/CloneUIHistoryVsOld", func() { cloneUIValue(hist) }, func() { r106coreOld_cloneUIValue(hist) }, 2)
-	perfgate.CheckRelative(t, "ai/CloneSchemaVsOld", func() { cloneSchemaMap(schemaMap) }, func() { r106coreOld_cloneSchemaMap(schemaMap) }, 2)
-}

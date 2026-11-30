@@ -14,7 +14,10 @@
 //     depend on n at all (a []float64 the cycle guard skips) uses Time, which
 //     compares the minimum of several timed samples of the SAME process, so a
 //     slow machine slows both sides; the bound is far from both the good
-//     ratio (about 1) and the bad one (about 8).
+//     ratio (about 1) and the bad one (about 8), and a ratio over the bound is
+//     measured again before it is reported. A same-process comparison against a
+//     reference implementation was tried and dropped: under a load average
+//     of 190 it read 2.5x to 4x for code that is 1.0x to 1.3x when idle.
 //
 // Allocation counts under the race detector differ from the plain build, so
 // every baseline entry holds two sets of numbers, one per mode, and a run
@@ -277,7 +280,16 @@ func CheckScaling(t *testing.T, s Scale) {
 	if s.Max == 0 {
 		s.Max = DefaultMaxRatio
 	}
-	for _, r := range scalingRatios(s) {
+	rs := scalingRatios(s)
+	// A time ratio over the bound is measured again (twice at most) and the
+	// smallest value kept: a burst of load during one of the samples is not a
+	// regression, a loop that walks 8x the elements is 8x every time.
+	for retry := 0; s.Time && retry < 2 && rs[0].v > s.Max; retry++ {
+		if again := scalingRatios(s); again[0].v < rs[0].v {
+			rs = again
+		}
+	}
+	for _, r := range rs {
 		if r.v > s.Max {
 			t.Errorf("perfgate scaling %s (%s): the %s at n=%d is %.1fx the %s at n=%d, bound %.1fx (linear is about %d, quadratic about %d). Reproduce: go test ./pkg/%s -run 'TestScaling' -count=1 -v", s.ID, mode(), r.what, s.N*s.Factor, r.v, r.what, s.N, s.Max, s.Factor, s.Factor*s.Factor, packageOf(s.ID))
 		}
@@ -322,19 +334,4 @@ func minTime(f func()) float64 {
 		best = 1
 	}
 	return best
-}
-
-// CheckRelative fails when op is more than max times slower than ref, the
-// unguarded reference implementation the guard was added to (round 106's
-// rule: more than 2x is a defect). Both are timed in the same process, one
-// after the other, as the minimum of several samples, so a loaded machine slows
-// both; this is for the costs allocation counts cannot see (a hash set whose
-// map is allocated once per call but touched at every step).
-func CheckRelative(t *testing.T, id string, op, ref func(), max float64) {
-	t.Helper()
-	r := minTime(op) / minTime(ref)
-	if r > max {
-		t.Errorf("perfgate relative %s (%s): %.2fx the reference implementation, bound %.1fx. A guard added to the path costs more than it may: look for a map or a second walk per call. Reproduce: go test ./pkg/%s -run 'TestPerfGate' -count=1 -v", id, mode(), r, max, packageOf(id))
-	}
-	t.Logf("perfgate relative %s: %.2fx (bound %.1fx)", id, r, max)
 }

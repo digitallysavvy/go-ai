@@ -56,12 +56,3 @@ func TestScaling(t *testing.T) {
 		return func() { _ = deepMergeProviderOptions(base, over) }
 	}})
 }
-
-// TestPerfGateRelative holds the merge to 2x the unguarded merge of 4f4eb4625
-// (r106rtDeepMergeRef), the round-106 rule. The cost of a hash-set path is a
-// map operation per container, which allocation counts do not show.
-func TestPerfGateRelative(t *testing.T) {
-	base, over := perfOptions(10)
-	perfgate.CheckRelative(t, "middleware/DeepMergeVsRef", func() { _ = deepMergeProviderOptions(base, over) },
-		func() { _ = r106rtDeepMergeRef(base, over) }, 2)
-}
