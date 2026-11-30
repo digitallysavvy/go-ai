@@ -376,6 +376,13 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 			s.mu.Unlock()
 			return nil, io.EOF
 		}
+		if !s.finished && s.ctx.Err() != nil {
+			// An abort drops the queued parts (TS controller.error): do not
+			// hand one out in the window before the run goroutine sees it.
+			s.mu.Unlock()
+			s.fail(context.Cause(s.ctx))
+			continue
+		}
 		if s.head < len(s.queue) {
 			item := s.queue[s.head]
 			s.queue[s.head] = deepgramSpeechStreamItem{}
