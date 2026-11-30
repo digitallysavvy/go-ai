@@ -95,7 +95,7 @@ func TestSelfReferencingPointerLoops(t *testing.T) {
 	var p selfPointer
 	p = &p
 	t.Run("interruptResultParts", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-3", func() { _, _ = interruptResultParts(p, "content") })
+		kindsmatrix.MustReturn(t, "TH-H1-3", func() { _, _ = interruptResultParts(p, "content") })
 	})
 }
 

@@ -17,6 +17,14 @@ func KnownDefectHang(t *testing.T, id string, f func()) {
 	if os.Getenv("TH_RUN_KNOWN_DEFECTS") == "" {
 		t.Skipf("known defect: %s, see cr-th-H1.md (set TH_RUN_KNOWN_DEFECTS=1 to run the repro)", id)
 	}
+	MustReturn(t, id, f)
+}
+
+// MustReturn runs f and fails the test, naming id, when f does not return
+// within five seconds (the goroutine of a hang keeps spinning until the test
+// binary exits). It is what a closed KnownDefectHang becomes.
+func MustReturn(t *testing.T, id string, f func()) {
+	t.Helper()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

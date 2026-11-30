@@ -20,9 +20,6 @@ func asMap(v any) map[string]any {
 	return map[string]any{"v": v}
 }
 
-// knownDerefHang: enrichAttribute -> derefValue follows pointers and interfaces
-// with no bound, so a pointer that points to itself (type P *P, or a *any
-// holding its own address) never returns. v0.5.2 returned.
 // slowDeep: one attribute is written per level, named by its full path, so the
 // output for a 10k-level chain is quadratic by definition (5 s); the walk is as
 // linear as before (v0.5.2 same shape). Not a defect; the kinds stay out of
@@ -30,8 +27,6 @@ func asMap(v any) map[string]any {
 const slowDeepWhy = "budget: the output is quadratic in depth (one attribute per level named by its full path); same on v0.5.2"
 
 var slowDeep = map[string]string{"deep-chain-map-10k": slowDeepWhy, "deep-chain-map-20k": slowDeepWhy}
-
-const knownDerefHang = "known defect: TH-H1-3, see cr-th-H1.md (derefValue loops forever on a self-referencing pointer; v0.5.2 returned)"
 
 func init() {
 	adversarial.Register(adversarial.Entry{
@@ -79,8 +74,6 @@ func init() {
 		Name:    "telemetry.runtimeContextAccumulator.add",
 		OnCycle: adversarial.CycleTerminates,
 		Skip: map[string]string{
-			"self-pointer":       knownDerefHang,
-			"named-self-pointer": knownDerefHang,
 			"deep-chain-map-10k": slowDeepWhy,
 			"deep-chain-map-20k": slowDeepWhy,
 			"deep-chain-ptr-10k": slowDeepWhy,
@@ -106,13 +99,13 @@ func TestSelfReferencingPointerLoops(t *testing.T) {
 	var q any
 	q = &q
 	t.Run("derefValue_enrichAttribute", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-3", func() { _, _ = enrichAttribute("k", p); _, _ = enrichAttribute("k", q) })
+		kindsmatrix.MustReturn(t, "TH-H1-3", func() { _, _ = enrichAttribute("k", p); _, _ = enrichAttribute("k", q) })
 	})
 	t.Run("runtimeContextAttributes", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-3", func() { _ = runtimeContextAttributes(map[string]any{"k": p}) })
+		kindsmatrix.MustReturn(t, "TH-H1-3", func() { _ = runtimeContextAttributes(map[string]any{"k": p}) })
 	})
 	t.Run("includedContext", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-3", func() { _ = includedContext(p, map[string]bool{"a": true}) })
+		kindsmatrix.MustReturn(t, "TH-H1-3", func() { _ = includedContext(p, map[string]bool{"a": true}) })
 	})
 }
 

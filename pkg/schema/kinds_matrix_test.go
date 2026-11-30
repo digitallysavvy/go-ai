@@ -107,7 +107,7 @@ type selfPointer *selfPointer
 // recursion). v0.5.2 returned.
 func TestSelfReferencingPointerTypes(t *testing.T) {
 	t.Run("NewStructSchema_selfPointer", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-4", func() { _ = NewStructSchema(reflect.TypeOf(selfPointer(nil))).JSONSchema() })
+		kindsmatrix.MustReturn(t, "TH-H1-4", func() { _ = NewStructSchema(reflect.TypeOf(selfPointer(nil))).JSONSchema() })
 	})
 }
 

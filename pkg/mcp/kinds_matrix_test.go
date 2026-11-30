@@ -66,7 +66,7 @@ func TestSelfReferencingPointerLoops(t *testing.T) {
 	var p selfPointer
 	p = &p
 	t.Run("genericMCPContentBlocks", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-3", func() { _, _ = genericMCPContentBlocks(p) })
+		kindsmatrix.MustReturn(t, "TH-H1-3", func() { _, _ = genericMCPContentBlocks(p) })
 	})
 }
 
