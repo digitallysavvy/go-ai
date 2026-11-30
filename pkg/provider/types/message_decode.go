@@ -156,3 +156,36 @@ func (t *ToolCallContent) UnmarshalJSON(data []byte) error {
 	*t = out
 	return nil
 }
+
+// UnmarshalJSON reads the tagged file shape MarshalJSON writes
+// ({ type: "file", data: { type: "data", data: <base64> }, mediaType }) and
+// the older flat form where data is the base64 string itself.
+func (i *ImageContentBlock) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Data            json.RawMessage        `json:"data"`
+		MediaType       string                 `json:"mediaType"`
+		ProviderOptions map[string]interface{} `json:"providerOptions"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	out := ImageContentBlock{MediaType: raw.MediaType, ProviderOptions: raw.ProviderOptions}
+	switch d := bytes.TrimSpace(raw.Data); {
+	case len(d) == 0 || bytes.Equal(d, []byte("null")):
+	case d[0] == '{':
+		var fd FileData
+		if err := json.Unmarshal(d, &fd); err != nil {
+			return err
+		}
+		if fd.Type != FileDataTypeData && fd.Type != "" {
+			return fmt.Errorf("image content block data must be inline data, got type %q", fd.Type)
+		}
+		out.Data = fd.Data
+	default:
+		if err := json.Unmarshal(d, &out.Data); err != nil {
+			return err
+		}
+	}
+	*i = out
+	return nil
+}

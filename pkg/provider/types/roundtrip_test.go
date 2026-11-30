@@ -1,6 +1,7 @@
 package types
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -20,11 +21,11 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/provider/types.CustomContent", Type: reflect.TypeFor[CustomContent]()},
 		{Key: "pkg/provider/types.CustomContentBlock", Type: reflect.TypeFor[CustomContentBlock]()},
 		{Key: "pkg/provider/types.EmbeddingUsage", Type: reflect.TypeFor[EmbeddingUsage](), Normalised: map[string]string{"Reported": "the flag marks a decoded usage as reported by the provider"}},
-		{Key: "pkg/provider/types.FileContent", Type: reflect.TypeFor[FileContent](), OneWay: "OPEN(L2): the filler builds an invalid legacy / tagged mix (Data, URL, Reference, Text, FileData and MediaType / MimeType all set) and the decoder rejects it; needs a Make per representation (cr-th-L2.md, open list)", Alternatives: map[string]string{"FileData": "tagged and legacy spellings of one file: one wins"}},
-		{Key: "pkg/provider/types.FileContentBlock", Type: reflect.TypeFor[FileContentBlock](), OneWay: "OPEN(L2): the filler builds an invalid legacy / tagged mix (Data, URL, Reference, Text, FileData and MediaType / MimeType all set) and the decoder rejects it; needs a Make per representation (cr-th-L2.md, open list)", Alternatives: map[string]string{"FileData": "tagged and legacy spellings of one file: one wins"}, NotSerialized: map[string]string{"URL": "legacy spelling: the part is written as the tagged data member", "Reference": "legacy spelling: tagged data member", "Text": "legacy spelling: tagged data member"}},
+		{Key: "pkg/provider/types.FileContent", Type: reflect.TypeFor[FileContent](), Fix: fixFileDataIn, Discriminators: fileDataDisc, Alternatives: map[string]string{"FileData": "FileData writes only the member its Type selects"}},
+		{Key: "pkg/provider/types.FileContentBlock", Type: reflect.TypeFor[FileContentBlock](), Fix: fixFileDataIn, Discriminators: fileDataDisc, Alternatives: map[string]string{"FileData": "FileData writes only the member its Type selects"}, NotSerialized: map[string]string{"Data": "legacy view of FileData: the tagged data member is written", "URL": "legacy spelling: the part is written as the tagged data member", "Reference": "legacy spelling: tagged data member", "Text": "legacy spelling: tagged data member"}},
 		{Key: "pkg/provider/types.FileData", Type: reflect.TypeFor[FileData](), OneWay: "marshal-only (sig M): DataString (json:\"-\") and Data both feed the data member, which reads back as Data bytes", NotSerialized: map[string]string{"MediaType": "the union writer emits only the members of the selected Type; the media type travels on the enclosing part"}, Discriminators: map[string][]string{"Type": {"data", "url", "reference", "text"}}},
 		{Key: "pkg/provider/types.ImageContent", Type: reflect.TypeFor[ImageContent]()},
-		{Key: "pkg/provider/types.ImageContentBlock", Type: reflect.TypeFor[ImageContentBlock](), OneWay: "OPEN(L2): written as a tagged file part (type file, data object) which the default decoder reads into the []byte Data field and rejects; needs a Make plus a decoder-shaped WireIn (cr-th-L2.md, open list)"},
+		{Key: "pkg/provider/types.ImageContentBlock", Type: reflect.TypeFor[ImageContentBlock](), Normalised: map[string]string{"Data": "a nil Data is written as an empty data string and read back as an empty slice"}},
 		{Key: "pkg/provider/types.RawToolResultContentBlock", Type: reflect.TypeFor[RawToolResultContentBlock](), Normalised: map[string]string{"Fields": "the raw members are re-read as compact JSON bytes"}},
 		{Key: "pkg/provider/types.ReasoningContent", Type: reflect.TypeFor[ReasoningContent]()},
 		{Key: "pkg/provider/types.TextContent", Type: reflect.TypeFor[TextContent]()},
@@ -32,7 +33,7 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/provider/types.ToolApprovalRequestContent", Type: reflect.TypeFor[ToolApprovalRequestContent](), NotSerialized: map[string]string{"ToolCallID": "not written: the id travels inside toolCall (from ToolCall.ID)"}, Alternatives: map[string]string{"ToolCall": "ToolCall markers appear only through the toolCall object"}, Normalised: map[string]string{"InputSchemaInputSet": "presence flag set by the decoder", "ReasonSet": "presence flag set by the decoder", "ToolCall": "written as ToolCallContent (input, toolCallId) and re-read into ToolCall", "ToolCallID": "set from toolCall.toolCallId by the decoder"}},
 		{Key: "pkg/provider/types.ToolApprovalResponseContent", Type: reflect.TypeFor[ToolApprovalResponseContent](), Normalised: map[string]string{"ReasonSet": "presence flag (json:\"-\"): redundant for a non-empty Reason, set by the decoder only for an empty one", "ProviderExecutedSet": "presence flag (json:\"-\"): redundant for ProviderExecuted=true, set by the decoder only for an explicit false"}, NotSerialized: map[string]string{"ToolCallID": "not written: the id travels inside toolCall (from ToolCall.ID)"}, Alternatives: map[string]string{"ToolCall": "written as ToolCallContent: some markers appear"}},
 		{Key: "pkg/provider/types.ToolErrorContent", Type: reflect.TypeFor[ToolErrorContent]()},
-		{Key: "pkg/provider/types.ToolResultOutput", Type: reflect.TypeFor[ToolResultOutput](), OneWay: "OPEN(L2): Content is a slice of the ToolResultContentBlock interface, which the filler leaves nil; needs a Make per output type (cr-th-L2.md, open list)"},
+		{Key: "pkg/provider/types.ToolResultOutput", Type: reflect.TypeFor[ToolResultOutput](), Fix: fixToolResultOutput, Alternatives: map[string]string{"Content": "the blocks write only the members of their wire shape: the legacy duplicate spellings (Data, URL, Reference, Text) and FileData.MediaType / OriginalURL are not written"}, Discriminators: map[string][]string{"Type": {"content", "text", "json", "error-text", "error-json", "execution-denied"}}},
 	})
 }
 
@@ -44,4 +45,83 @@ func fixSpeechRequest(v any) {
 	if r := v.(*SpeechResult); r.Request != nil {
 		r.Request.Messages = nil
 	}
+}
+
+// fileDataDisc: every FileData.Type value; the marker runs use each.
+var fileDataDisc = map[string][]string{"Type": {"data", "url", "reference", "text"}}
+
+// keepFileDataMembers leaves in d only the members its Type writes: the filler
+// sets them all, and an inconsistent union (DataString not base64, Data and
+// DataString both set) is not a value the decoder reads back.
+func keepFileDataMembers(d *FileData) {
+	if d.Type == "" {
+		d.Type = FileDataTypeData
+	}
+	t := d.Type
+	if t != FileDataTypeData {
+		d.Data, d.DataString = nil, ""
+	} else {
+		d.DataString = ""
+		if d.Data == nil {
+			d.Data = []byte("abc")
+		}
+	}
+	if t != FileDataTypeURL {
+		d.URL, d.OriginalURL = "", ""
+	}
+	if t != FileDataTypeReference {
+		d.Reference = nil
+	}
+	if t != FileDataTypeText {
+		d.Text = ""
+	}
+	d.MediaType = ""
+}
+
+func fixFileDataIn(v any) {
+	switch x := v.(type) {
+	case *FileContent:
+		keepFileDataMembers(&x.FileData)
+	case *FileContentBlock:
+		keepFileDataMembers(&x.FileData)
+		x.Data, x.URL, x.Reference, x.Text, x.MediaType = nil, "", "", "", "image/png"
+		switch x.FileData.Type {
+		case FileDataTypeData:
+			x.Data = x.FileData.Data
+		case FileDataTypeURL:
+			x.URL = x.FileData.URL
+		case FileDataTypeReference:
+			x.FileData.Reference = ProviderReference{"openai": "file_1"}
+			x.Reference = "file_1"
+		case FileDataTypeText:
+			x.Text = x.FileData.Text
+		}
+	}
+}
+
+// fixToolResultOutput builds the output a decoder returns: the first
+// discriminator value is "content" (blocks of every kind, no Value), the other
+// kinds carry a Value.
+func fixToolResultOutput(v any) {
+	o := v.(*ToolResultOutput)
+	o.ReasonSet = false
+	if o.Type == ToolResultOutputContent {
+		o.Value, o.Content = nil, outputBlocks()
+		return
+	}
+	o.Content = nil
+}
+
+// outputBlocks holds one block of every kind a decoded content output can hold.
+func outputBlocks() []ToolResultContentBlock {
+	var out []ToolResultContentBlock
+	out = append(out, TextContentBlock{Text: "t", ProviderOptions: map[string]interface{}{"o": "x"}})
+	for _, ty := range []FileDataType{FileDataTypeData, FileDataTypeURL, FileDataTypeReference, FileDataTypeText} {
+		b := FileContentBlock{FileData: FileData{Type: ty}, Filename: "f.bin", ProviderOptions: map[string]interface{}{"o": "y"}}
+		fixFileDataIn(&b)
+		out = append(out, b)
+	}
+	out = append(out, CustomContentBlock{ProviderOptions: map[string]interface{}{"openai": map[string]interface{}{"k": "v"}}})
+	out = append(out, RawToolResultContentBlock{Type: "x-unknown", Fields: map[string]json.RawMessage{"type": json.RawMessage(`"x-unknown"`), "n": json.RawMessage(`1`)}})
+	return out
 }

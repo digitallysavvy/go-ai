@@ -79,3 +79,78 @@ func TestR111rtfixMessageRoundTripAllParts(t *testing.T) {
 		t.Fatal("unknown part type accepted")
 	}
 }
+
+func r111rtfixStable[T any](t *testing.T, name string, in T) {
+	t.Helper()
+	b1, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("%s: marshal: %v", name, err)
+	}
+	var out T
+	if err := json.Unmarshal(b1, &out); err != nil {
+		t.Fatalf("%s: decode own output: %v\n%s", name, err, b1)
+	}
+	b2, err := json.Marshal(out)
+	if err != nil {
+		t.Fatalf("%s: re-marshal: %v", name, err)
+	}
+	if string(b1) != string(b2) {
+		t.Fatalf("%s: wire changed on round trip:\n%s\n%s", name, b1, b2)
+	}
+	if !reflect.DeepEqual(in, out) {
+		t.Errorf("%s: value changed on round trip:\n%#v\n%#v", name, in, out)
+	}
+}
+
+// Every FileData kind in a FileContent, FileContentBlock and ReasoningFile.
+func TestR111rtfixFileKindsRoundTrip(t *testing.T) {
+	for _, fd := range []FileData{
+		{Type: FileDataTypeData, Data: []byte("abc")},
+		{Type: FileDataTypeURL, URL: "https://example.com/a.png"},
+		{Type: FileDataTypeURL, URL: "https://example.com/a.png", OriginalURL: "HTTPS://Example.com/a.png"},
+		{Type: FileDataTypeReference, Reference: ProviderReference{"openai": "file_1"}},
+		{Type: FileDataTypeText, Text: "inline"},
+	} {
+		r111rtfixStable(t, "FileContent/"+string(fd.Type), FileContent{FileData: fd, MediaType: "text/plain", Filename: "a"})
+	}
+	r111rtfixStable(t, "FileContent legacy", FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("x")}, Data: []byte("x"), MimeType: "image/png", URL: "https://e.com/x", Text: "t"})
+	r111rtfixStable(t, "FileContentBlock/data", FileContentBlock{FileData: FileData{Type: FileDataTypeData, Data: []byte("abc")}, Data: []byte("abc"), MediaType: "image/png", Filename: "f"})
+	r111rtfixStable(t, "FileContentBlock/url", FileContentBlock{FileData: FileData{Type: FileDataTypeURL, URL: "https://e.com/x"}, URL: "https://e.com/x", MediaType: "image/png"})
+	r111rtfixStable(t, "FileContentBlock/reference", FileContentBlock{FileData: FileData{Type: FileDataTypeReference, Reference: ProviderReference{"openai": "f1"}}, Reference: "f1", MediaType: "image/png"})
+	r111rtfixStable(t, "FileContentBlock/text", FileContentBlock{FileData: FileData{Type: FileDataTypeText, Text: "t"}, Text: "t", MediaType: "text/plain"})
+	r111rtfixStable(t, "ImageContentBlock", ImageContentBlock{Data: []byte("img"), MediaType: "image/png", ProviderOptions: map[string]interface{}{"o": "x"}})
+}
+
+// Every ToolResultOutput kind, and every block kind inside a content output.
+func TestR111rtfixToolResultOutputKindsRoundTrip(t *testing.T) {
+	po := map[string]interface{}{"o": "x"}
+	for name, o := range map[string]ToolResultOutput{
+		"text":            {Type: ToolResultOutputText, Value: "ok", ProviderOptions: po},
+		"json":            {Type: ToolResultOutputJSON, Value: map[string]interface{}{"a": []interface{}{1.0, "b"}}},
+		"error-text":      {Type: ToolResultOutputErrorText, Value: "bad"},
+		"error-json":      {Type: ToolResultOutputErrorJSON, Value: map[string]interface{}{"code": 5.0}},
+		"error":           {Type: ToolResultOutputError, Value: "bad"},
+		"denied":          {Type: ToolResultOutputExecutionDenied},
+		"denied reason":   {Type: ToolResultOutputExecutionDenied, Reason: "no"},
+		"denied empty":    {Type: ToolResultOutputExecutionDenied, ReasonSet: true},
+		"content":         {Type: ToolResultOutputContent, Content: outputBlocks()},
+		"content empty":   {Type: ToolResultOutputContent, Content: []ToolResultContentBlock{}},
+		"content text":    {Type: ToolResultOutputContent, Content: []ToolResultContentBlock{TextContentBlock{Text: "t"}}},
+		"content custom":  {Type: ToolResultOutputContent, Content: []ToolResultContentBlock{CustomContentBlock{ProviderOptions: po}}},
+		"content unknown": {Type: ToolResultOutputContent, Content: []ToolResultContentBlock{RawToolResultContentBlock{Type: "x", Fields: map[string]json.RawMessage{"type": json.RawMessage(`"x"`)}}}},
+	} {
+		r111rtfixStable(t, name, o)
+	}
+	// An image block is written as the tagged file shape and read back as a
+	// file block: the wire is stable and the bytes survive.
+	in := ToolResultOutput{Type: ToolResultOutputContent, Content: []ToolResultContentBlock{ImageContentBlock{Data: []byte("img"), MediaType: "image/png"}}}
+	b, _ := json.Marshal(in)
+	var out ToolResultOutput
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	fb, ok := out.Content[0].(FileContentBlock)
+	if !ok || string(fb.Data) != "img" || fb.MediaType != "image/png" {
+		t.Fatalf("image block decoded as %#v", out.Content[0])
+	}
+}

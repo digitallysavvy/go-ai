@@ -16,17 +16,17 @@ unmarked: Reported
 unknown: dropped
 keycase: insensitive
 == pkg/provider/types.FileContent
-json: {"type":"file","fileData":{"type":"sample type","data":"sample datastring","url":"sample url","reference":{"key-a":"sample a","key-b":"sample b"},"text":"sample text"},"data":"YWJj","mimeType":"sample mimetype","mediaType":"sample mediatype","filename":"sample filename","url":"sample url","reference":"sample reference","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
-goequal: one-way (OPEN(L2): the filler builds an invalid legacy / tagged mix (Data, URL, Reference, Text, FileData and MediaType / MimeType all set) and the decoder rejects it; needs a Make per representation (cr-th-L2.md, open list))
+json: {"type":"file","fileData":{"type":"data","data":"YWJj"},"data":"YWJj","mimeType":"sample mimetype","mediaType":"sample mediatype","filename":"sample filename","url":"sample url","reference":"sample reference","text":"sample text","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"providerMetadata":{"sample":"value"}}
+goequal: yes
 unmarked: Data,ProviderMetadata
-unknown: error
-keycase: rejected
+unknown: dropped
+keycase: insensitive
 == pkg/provider/types.FileContentBlock
-json: {"type":"file","data":{"type":"sample type","data":"sample datastring","url":"sample url","reference":{"key-a":"sample a","key-b":"sample b"},"text":"sample text"},"mediaType":"sample mediatype","filename":"sample filename","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
-goequal: one-way (OPEN(L2): the filler builds an invalid legacy / tagged mix (Data, URL, Reference, Text, FileData and MediaType / MimeType all set) and the decoder rejects it; needs a Make per representation (cr-th-L2.md, open list))
+json: {"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"image/png","filename":"sample filename","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: normalised fields Data,FileData
 unmarked: Data
-unknown: error
-keycase: rejected
+unknown: dropped
+keycase: insensitive
 == pkg/provider/types.FileData
 json: {"type":"data","data":"sample datastring"}
 goequal: one-way (marshal-only (sig M): DataString (json:"-") and Data both feed the data member, which reads back as Data bytes)
@@ -47,10 +47,10 @@ unknown: dropped
 keycase: insensitive
 == pkg/provider/types.ImageContentBlock
 json: {"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"sample mediatype","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
-goequal: one-way (OPEN(L2): written as a tagged file part (type file, data object) which the default decoder reads into the []byte Data field and rejects; needs a Make plus a decoder-shaped WireIn (cr-th-L2.md, open list))
+goequal: normalised fields Data
 unmarked: Data
-unknown: error
-keycase: rejected
+unknown: dropped
+keycase: insensitive
 == pkg/provider/types.RawToolResultContentBlock
 json: {"key-a":{"sample":"value"},"key-b":{"sample":"value"},"type":"sample type"}
 goequal: normalised fields Fields
@@ -123,8 +123,8 @@ unmarked: IsError,ProviderExecuted,ProviderMetadata,Dynamic,Preliminary
 unknown: dropped
 keycase: insensitive
 == pkg/provider/types.ToolResultOutput
-json: {"type":"sample type","value":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"reason":"sample reason","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
-goequal: one-way (OPEN(L2): Content is a slice of the ToolResultContentBlock interface, which the filler leaves nil; needs a Make per output type (cr-th-L2.md, open list))
-unmarked: Content,ReasonSet
+json: {"type":"content","value":[{"type":"text","text":"t","providerOptions":{"o":"x"}},{"type":"file","data":{"type":"data","data":"YWJj"},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"file","data":{"type":"url","url":""},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"file","data":{"type":"reference","reference":{"openai":"file_1"}},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"file","data":{"type":"text","text":""},"mediaType":"image/png","filename":"f.bin","providerOptions":{"o":"y"}},{"type":"custom","providerOptions":{"openai":{"k":"v"}}},{"n":1,"type":"x-unknown"}],"reason":"sample reason","providerOptions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unmarked: Type,Value,ReasonSet
 unknown: dropped
 keycase: insensitive
