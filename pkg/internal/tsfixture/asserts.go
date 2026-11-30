@@ -1172,7 +1172,12 @@ func notApplicableFor(test string, a Assertion) (string, bool) {
 //
 //	func TestMain(m *testing.M) { os.Exit(tsfixture.PortedMain(m, ported, notApplicable)) }
 func PortedMain(m *testing.M, marks ...map[string]string) int {
-	code := m.Run()
+	return portedChecks(m.Run(), marks...)
+}
+
+// portedChecks is the part of PortedMain after the tests ran with exit code
+// code (separate so a unit test can drive it without a testing.M).
+func portedChecks(code int, marks ...map[string]string) int {
 	if code != 0 {
 		return code
 	}
