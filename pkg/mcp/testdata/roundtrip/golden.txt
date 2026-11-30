@@ -82,12 +82,12 @@ unknown: n/a (not an object)
 keycase: n/a
 == pkg/mcp.PromptContent
 json: {"type":"sample type","text":"sample text","data":"sample data","mimeType":"sample mimetype","uri":"sample uri","name":"sample name","title":"sample title","description":"sample description","resource":{"uri":"sample uri","name":"sample name","title":"sample title","mimeType":"sample mimetype","text":"sample text","blob":"sample blob","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
-goequal: normalised fields Resource
+goequal: yes
 unknown: kept
 keycase: exact
 == pkg/mcp.PromptMessage
 json: {"role":"sample role","content":{"type":"sample type","text":"sample text","data":"sample data","mimeType":"sample mimetype","uri":"sample uri","name":"sample name","title":"sample title","description":"sample description","resource":{"uri":"sample uri","name":"sample name","title":"sample title","mimeType":"sample mimetype","text":"sample text","blob":"sample blob","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
-goequal: normalised fields Content
+goequal: yes
 unknown: kept
 keycase: exact
 == pkg/mcp.PromptsCapability

@@ -30,8 +30,8 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/mcp.MCPPromptArgument", Type: reflect.TypeFor[MCPPromptArgument]()},
 		{Key: "pkg/mcp.MCPResourceTemplate", Type: reflect.TypeFor[MCPResourceTemplate]()},
 		{Key: "pkg/mcp.Nullable", Type: reflect.TypeFor[Nullable[string]](), Normalised: map[string]string{"Set": "Set marks a decoded value; the zero value is unset"}},
-		{Key: "pkg/mcp.PromptContent", Type: reflect.TypeFor[PromptContent](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)"},
-		{Key: "pkg/mcp.PromptMessage", Type: reflect.TypeFor[PromptMessage](), Open: "union / nested-state fields not yet classified, see cr-th-L.md (open list)"},
+		{Key: "pkg/mcp.PromptContent", Type: reflect.TypeFor[PromptContent](), Fix: fixPrompt},
+		{Key: "pkg/mcp.PromptMessage", Type: reflect.TypeFor[PromptMessage](), Fix: fixPrompt},
 		{Key: "pkg/mcp.PromptsCapability", Type: reflect.TypeFor[PromptsCapability]()},
 		{Key: "pkg/mcp.ResourcesCapability", Type: reflect.TypeFor[ResourcesCapability]()},
 		{Key: "pkg/mcp.RootsCapability", Type: reflect.TypeFor[RootsCapability]()},
@@ -45,4 +45,20 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/mcp.inputRequiredRetryParams", Type: reflect.TypeFor[inputRequiredRetryParams]()},
 		{Key: "pkg/mcp.listToolsPageResult", Type: reflect.TypeFor[listToolsPageResult](), OneWay: "decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder", WireIn: []string{`{"tools":[{"name":"t","inputSchema":{"type":"object"}}],"nextCursor":"c"}`}},
 	})
+}
+
+// fixPrompt sets the presence state a decode of the written document derives
+// (the filler leaves unexported fields zero): wirePresent names the members the
+// wire carried with an empty value, textPresent / blobPresent the string fields.
+func fixPrompt(v any) {
+	var c *PromptContent
+	switch x := v.(type) {
+	case *PromptContent:
+		c = x
+	case *PromptMessage:
+		c = &x.Content
+	}
+	if r := c.Resource; r != nil {
+		r.textPresent, r.blobPresent = r.Text != "", r.Blob != ""
+	}
 }
