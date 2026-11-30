@@ -1998,8 +1998,8 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Anthropic, AWS Anthropic and MiniMax send function-tool schemas as given {#anthropic-tool-schema-as-given}
 
-- **What changed:** v0.5.2 ran every function-tool schema through the Anthropic sanitizer, which adds `additionalProperties: false` to every object. v0.6 sends `input_schema` untouched, as TS `anthropic-prepare-tools.ts`; only the response-format schema (`output_config.format`) is still sanitized (golden triage, review round 110).
-- **Am I affected?** Tools with object parameters on `anthropic`, `anthropicaws`, `minimax`.
+- **What changed:** v0.5.2 ran every function-tool schema through the Anthropic sanitizer, which adds `additionalProperties: false` to every object. v0.6 sends `input_schema` untouched, as TS `anthropic-prepare-tools.ts`. That includes the `json` response tool that structured output uses on models without native structured outputs (for example `claude-3-5-haiku-latest`), whose schema v0.5.2 also sanitized; only the response-format schema of models with native structured output (`output_config.format`, for example `claude-sonnet-4-5`) is still sanitized (golden triage and review round 111).
+- **Am I affected?** Tools with object parameters, and `GenerateObject` / response-format schemas on models that use the `json` tool, on `anthropic`, `anthropicaws`, `minimax`.
 - **What to do:** Add `additionalProperties: false` to your tool schema if you want closed objects.
 - **Kind:** wire/protocol change
 
@@ -2026,8 +2026,8 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### BFL unknown image model IDs use the latest API {#bfl-unknown-model-latest-api}
 
-- **What changed:** BFL image model IDs outside the known families (flux-pro / -dev / -kontext / flux-1 / flux-2 and `flux-3-image`) send `width` / `height` from `Size` and no derived `aspect_ratio` (v0.5.2 derived `aspect_ratio` from `Size`), as the TS catalog's "Unknown model IDs inherit the latest supported image API" (golden triage, review round 110).
-- **Am I affected?** BFL calls with a model ID outside the known families and a `Size`.
+- **What changed:** BFL image model IDs outside the known families (flux-pro / -dev / -kontext / flux-1 / flux-2 and `flux-3-image`) send `width` / `height` from `Size` and no derived `aspect_ratio` (v0.5.2 sent all three), as the TS catalog's "Unknown model IDs inherit the latest supported image API". `flux-3-image` now sends `aspect_ratio` only (v0.5.2 also sent `width` / `height` from `Size`), as TS (golden triage, review rounds 110 and 111).
+- **Am I affected?** BFL calls with a model ID outside the known families, or `flux-3-image`, and a `Size`.
 - **What to do:** Pass `AspectRatio` or a known model ID to keep the old body.
 - **Kind:** silent behavior change
 
@@ -2054,15 +2054,15 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### DeepSeek uses the TS path and request rules {#deepseek-ts-path-and-rules}
 
-- **What changed:** (1) the path is `/chat/completions` without `/v1` (v0.5.2 appended `/v1`): a `BaseURL` of `https://api.deepseek.com` calls `/chat/completions`, `.../v1` no longer produces `/v1/v1`; (2) JSON output adds a system message "Return JSON that conforms to the following schema: ..." (TS `convert-to-deepseek-chat-messages.ts`); (3) `temperature` and `topP` are not sent when thinking is on, the default for V4 and unknown IDs, with an `unsupported` warning (TS `deepseek-chat-language-model.ts`) (golden triage, review round 110).
-- **Am I affected?** A custom DeepSeek `BaseURL` that relied on the added `/v1`; JSON output; sampling options on V4 models.
-- **What to do:** Include the version segment in `BaseURL` if your host needs it; set `thinking.type: "disabled"` to send sampling options.
+- **What changed:** (1) the path is `/chat/completions` without `/v1` (v0.5.2 appended `/v1`): a `BaseURL` of `https://api.deepseek.com` calls `/chat/completions`, `.../v1` no longer produces `/v1/v1`; (2) JSON output adds a system message "Return JSON that conforms to the following schema: ..." (TS `convert-to-deepseek-chat-messages.ts`); (3) `temperature` and `topP` are not sent for an unknown model ID, whose thinking is on by default, with an `unsupported` warning (TS `deepseek-chat-language-model.ts`); the V4 and reasoner IDs already dropped them in v0.5.2, and `deepseek-chat` still sends them (golden triage, review rounds 110 and 111).
+- **Am I affected?** A custom DeepSeek `BaseURL` that relied on the added `/v1`; JSON output; sampling options on a model ID the SDK does not know.
+- **What to do:** Include the version segment in `BaseURL` if your host needs it; set `providerOptions.deepseek.thinking.type` to `"disabled"` to send sampling options on an unknown ID.
 - **Kind:** wire/protocol change
 
-### Fireworks image: unknown model IDs use the workflows backend {#fireworks-image-workflows}
+### Fireworks image models use the TS per-model endpoints {#fireworks-image-workflows}
 
-- **What changed:** a Fireworks image model ID outside the known image-generation models posts to `/workflows/<id>/text_to_image` with `samples` and string `width` / `height`, without `model` / `n` (TS `fireworks-image-model.ts`); v0.5.2 posted to `/images/generations` (golden triage, review round 110).
-- **Am I affected?** Fireworks image calls with such IDs.
+- **What changed:** v0.5.2 posted every synchronous Fireworks image model to `/images/generations` with `model`, `n`, numeric `width` / `height`. v0.6 picks the endpoint like TS `fireworks-image-model.ts`: `accounts/fireworks/models/playground-v2-5-1024px-aesthetic`, `playground-v2-1024px-aesthetic`, `japanese-stable-diffusion-xl`, `stable-diffusion-xl-1024-v1-0` and `SSD-1B` post to `/image_generation/<id>`; every other ID (the Flux models and IDs the SDK does not know) posts to `/workflows/<id>/text_to_image`. Both send `samples` and string `width` / `height`, and no `model` or `n`. `flux-kontext-pro` and `flux-kontext-max` keep the asynchronous `/workflows/<id>` and `get_result` calls (golden triage, review rounds 110 and 111).
+- **Am I affected?** Every Fireworks image call; proxies or mocks that match the request.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
@@ -2103,7 +2103,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Replicate image: unversioned model IDs use the models predictions endpoint {#replicate-image-models-endpoint}
 
-- **What changed:** an image model ID without `:version` posts to `/models/<id>/predictions` with `prompt`, `size` and `num_outputs` in `input` and no `version` (TS `replicate-image-model.ts`); `owner/model:version` keeps `/predictions` with `version` (golden triage, review round 110).
+- **What changed:** an image model ID without `:version` posts to `/models/<id>/predictions` with `prompt`, `size` and `num_outputs` in `input` (v0.5.2: numeric `width` and `height`, not `size`) and no `version` (TS `replicate-image-model.ts`); `owner/model:version` keeps `/predictions`, with the same `input` and `version` now the bare version hash (v0.5.2: the whole `owner/model:version` string) (golden triage, review round 110).
 - **Am I affected?** Replicate image calls with unversioned IDs.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
@@ -2117,7 +2117,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Transcription multipart parts: model first, xAI sends model {#transcription-multipart-order}
 
-- **What changed:** OpenAI, Azure, Vercel and xAI transcription put the `model` part before `file` (TS appends the file last; xAI requires it) and no longer send a default `response_format` for model IDs other than whisper-1 and the diarize model (see `#openai-transcription-defaults`); xAI batch transcription now sends the `model` field (TS `xai-transcription-model.ts`). Part headers are in `#multipart-formdata-parts` (golden triage, review round 110).
+- **What changed:** OpenAI, Azure, Vercel and xAI transcription put the `model` part before `file` (TS appends the file last; xAI requires it) and no longer send a default `response_format` for model IDs other than whisper-1 and the diarize model (see `#openai-transcription-defaults`); xAI batch transcription now sends the `model` field (TS `xai-transcription-model.ts`). `whisper-1` also sends `timestamp_granularities[]=segment` with `verbose_json` (Azure `whisper-1` sent `json`), and the Azure filename follows the media type (`audio.wav`; v0.5.2 always `audio.mp3`). Part headers are in `#multipart-formdata-parts` (golden triage, review round 110).
 - **Am I affected?** Servers or mocks that parse the multipart parts in order or require `response_format`.
 - **What to do:** No action.
 - **Kind:** wire/protocol change

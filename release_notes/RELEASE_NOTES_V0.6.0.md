@@ -1093,7 +1093,7 @@ and to the pages that hold the entries. Entries marked
 - **Cohere embeddings default input_type to search_query** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cohere-embed-input-type-default)
 - **Deepgram speech sends encoding=mp3 by default** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-speech-default-encoding)
 - **DeepSeek uses the TS path and request rules** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepseek-ts-path-and-rules)
-- **Fireworks image: unknown model IDs use the workflows backend** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#fireworks-image-workflows)
+- **Fireworks image models use the TS per-model endpoints** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#fireworks-image-workflows)
 - **OpenAI-compatible chat sends seed** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-compatible-seed)
 - **AI Gateway sends the LanguageModelV4 wire** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-language-model-v4-wire)
 - **Google and Vertex always send generationConfig; Vertex embeddings always send parameters** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-empty-generation-config)

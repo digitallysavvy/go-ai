@@ -127,10 +127,11 @@ Pass options under `ProviderOptions["deepgram"]` as a map or as
 
 ### List Options
 
-Options that take a list (`redact`, for example `[]string{"pci", "ssn"}`) are
-sent as repeated query parameters (`redact=pci&redact=ssn`), on batch
+`redact` takes a string or a list of strings (`[]string{"pci", "ssn"}`). A list
+is sent as repeated query parameters (`redact=pci&redact=ssn`), on batch
 requests and on streams; an empty list sends none. Deepgram rejects the
-comma-joined form with a 400.
+comma-joined form with a 400. The other query options (`replace`, `search`,
+`keyterm`) take one string.
 
 `DEEPGRAM_API_KEY` is read automatically when no API key is passed to
 `Config`.
@@ -185,7 +186,7 @@ fmt.Println(text)
 - **Finish.** The turns' text in turn order joined by a space, word segments,
   the language (`en` for `flux-general-en`, else the first detected one) and
   the duration computed from the audio sent.
-- **Options sent.** `redact`, `keyterm` (lists repeated), `mipOptOut`, and
+- **Options sent.** `redact` (a list is repeated), `keyterm`, `mipOptOut`, and
   under `streaming`: `eotThreshold` (0.5 to 1, `eot_threshold`),
   `eagerEotThreshold` (0.3 to 0.9, `eager_eot_threshold`), `eotTimeoutMs`
   (integer 500 to 60000, `eot_timeout_ms`) and `languageHints` (non-empty

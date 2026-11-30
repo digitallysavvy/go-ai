@@ -129,6 +129,11 @@ single-literal match of those patterns anywhere in the tracked files.
   (map, slice, pointer, typed nil, each wrapper), run through the public entry
   point.
 - Never weaken an assertion or raise a deadline to make a test pass.
+- When a repository harness fails (registry tables, walkers, pointer loops,
+  conformance, golden bodies, config redaction, warning scan, JSON round trip),
+  its message prints the row or line to add. The row formats, file paths and
+  the commands are in CONTRIBUTING.md, "Repository test harnesses: what to do
+  when one fails". Add the row and the covering test in the same commit.
 
 CI enforces the first rule on pull requests (job "Tests move with code",
 `.github/scripts/tmwc`): it fails when a non-test `.go` file under `pkg/`
