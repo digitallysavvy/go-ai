@@ -38,3 +38,41 @@ json: {"type":"steering-message","id":"s1","parts":[{"type":"text","text":"hello
 goequal: normalised fields Parts
 unknown: dropped
 keycase: insensitive
+== pkg/ai.StepStartUIPart
+json: {"type":"step-start"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.TextUIPart
+json: {"type":"text","text":"sample text","citations":[{"source":{"type":"source","sourceType":"url","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}},"startIndex":7,"endIndex":7,"citedText":"sample citedtext"},{"source":{"type":"source","sourceType":"url","id":"sample id","url":"sample url","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"sample":"value"}},"startIndex":7,"endIndex":7,"citedText":"sample citedtext"}],"state":"sample state","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.ToolUIPart
+json: {"type":"dynamic-tool","dynamic":true,"toolName":"sample toolname","toolCallId":"sample toolcallid","state":"sample state","title":"sample title","toolMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"input":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"output":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"rawInput":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"inputEncoding":"sample inputencoding","errorText":"sample errortext","providerExecuted":true,"preliminary":true,"callProviderMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"resultProviderMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"approval":{"id":"sample id","approved":true,"descriptor":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"requestReason":"sample requestreason","reason":"sample reason","isAutomatic":true,"signature":"sample signature","inputSchemaInput":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: one-way (OPEN(L2): union keyed by Type (tool-<name> / dynamic-tool) and State (input-streaming ... output-error), each with its own members (ToolName and Dynamic only for dynamic-tool); needs a Make per variant (cr-th-L2.md, open list))
+unmarked: Type,Dynamic,ProviderExecuted,Preliminary
+unknown: dropped
+keycase: insensitive
+== pkg/ai.ToolUIPartApproval
+json: {"id":"sample id","approved":true,"descriptor":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"requestReason":"sample requestreason","reason":"sample reason","isAutomatic":true,"signature":"sample signature","inputSchemaInput":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised fields (unexported state)
+unmarked: Approved,IsAutomatic
+unknown: dropped
+keycase: insensitive
+== pkg/ai.UIMessage
+json: {"id":"sample id","role":"sample role","metadata":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"parts":[null,null]}
+goequal: one-way (OPEN(L2): Parts is a slice of the UIPart interface, which the filler leaves nil; needs a Make with one part per variant (cr-th-L2.md, open list))
+unmarked: Parts
+unknown: error
+keycase: rejected
+== pkg/ai.sfSchema
+json: {}
+goequal: yes
+unknown: dropped
+keycase: n/a
+== pkg/ai.sfValidator
+json: {}
+goequal: yes
+unknown: dropped
+keycase: n/a
