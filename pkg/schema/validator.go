@@ -133,7 +133,9 @@ func (v *StructValidator) Validate(data interface{}) error {
 			return validateJSONSchemaValue(data, v.schemas().check, "$")
 		}
 	}
-	if cycleguard.HasCycle(data) {
+	// Only a cycle: a finite value nested past cycleguard.MaxDepth (a linked
+	// list of more than 10,000 nodes) is validated as it was.
+	if errors.Is(cycleguard.Check(data), cycleguard.ErrCycle) {
 		// The struct validator follows pointers for ever.
 		return fmt.Errorf("$: value contains a reference to itself")
 	}
