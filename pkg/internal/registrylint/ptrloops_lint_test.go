@@ -169,6 +169,10 @@ func ptrloopsFile(fset *token.FileSet, f *ast.File, rel string) []ptrLoop {
 			switch l := n.(type) {
 			case *ast.ForStmt:
 				body, cond, node = l.Body, l.Cond, l
+				if l.Post != nil {
+					// for ; v.Kind() == reflect.Pointer; v = v.Elem() {}
+					body = &ast.BlockStmt{Lbrace: l.Body.Lbrace, List: append(append([]ast.Stmt{}, l.Body.List...), l.Post), Rbrace: l.Body.Rbrace}
+				}
 			default:
 				return true
 			}
@@ -443,6 +447,11 @@ func g(v reflect.Value) reflect.Value {
 	}
 	return v
 }
+func post(v reflect.Value) reflect.Value {
+	for ; v.Kind() == reflect.Pointer; v = v.Elem() {
+	}
+	return v
+}
 func h(v reflect.Value) reflect.Value {
 	for v.Kind() == reflect.Pointer {
 		v = v.Elem().Elem()
@@ -466,7 +475,7 @@ func (t *T) m(v reflect.Value) reflect.Value {
 	for _, l := range ptrloopsFile(fset, f, "p.go") {
 		got[l.fn] = l.bounded
 	}
-	want := map[string]bool{"a": false, "b": false, "c": false, "d": false, "e": true, "f": true, "g": true, "h": false, "T.m": false}
+	want := map[string]bool{"a": false, "b": false, "c": false, "d": false, "e": true, "f": true, "g": true, "h": false, "T.m": false, "post": false}
 	for fn, wb := range want {
 		b, ok := got[fn]
 		if !ok {
