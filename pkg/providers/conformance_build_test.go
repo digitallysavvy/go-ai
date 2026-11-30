@@ -47,7 +47,7 @@ func confBuild(dir, base string, hdr map[string]string) (p provider.Provider, er
 	ft := reflect.TypeOf(fn)
 	cfg := reflect.New(ft.In(0)).Elem()
 	isPtr := false
-	if cfg.Kind() == reflect.Ptr {
+	if cfg.Kind() == reflect.Pointer {
 		isPtr = true
 		cfg = reflect.New(ft.In(0).Elem()).Elem()
 	}
@@ -119,7 +119,7 @@ func confIsNil(v interface{}) bool {
 	}
 	rv := reflect.ValueOf(v)
 	switch rv.Kind() {
-	case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Interface, reflect.Func, reflect.Chan:
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface, reflect.Func, reflect.Chan:
 		return rv.IsNil()
 	}
 	return false

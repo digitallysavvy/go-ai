@@ -26,8 +26,6 @@ const (
 	confSlowStream          // one stream event, then the stream stays open until the client goes
 )
 
-var confModeNames = map[confMode]string{confOK: "ok", confEarlyClose: "serverClosesEarly", confMalformed: "malformedBody", conf400: "status400", conf500: "status500", confSlowStream: "slowStream"}
-
 type confReq struct {
 	Method, URI, Host string
 	Header            http.Header

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"reflect"
 	"regexp"
 	"runtime/debug"
 	"sort"
@@ -280,17 +279,6 @@ type confOut struct {
 	extra string // JSON of the result (warnings and metadata) for the credential check
 	pnc   string
 	hang  string
-}
-
-func confSet(rv reflect.Value, name string, v interface{}) {
-	f := rv.Elem().FieldByName(name)
-	if !f.IsValid() || !f.CanSet() || v == nil {
-		return
-	}
-	val := reflect.ValueOf(v)
-	if val.Type().AssignableTo(f.Type()) {
-		f.Set(val)
-	}
 }
 
 // confGuard runs f with a panic recover and a watchdog.
