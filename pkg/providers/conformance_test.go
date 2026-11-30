@@ -22,11 +22,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime/debug"
 	"sort"
@@ -313,4 +317,126 @@ func TestConformance(t *testing.T) {
 		}
 		t.Logf("conformance cells: %d", total)
 	})
+}
+
+// ---- sibling parity ----
+
+// confSiblingShapes are the inputs every sibling of a wire family receives.
+func confSiblingShapes() map[string]confCall {
+	pop := map[string]interface{}{"type": "object", "properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}}}
+	return map[string]confCall{
+		"plain":        {},
+		"responseJSON": {hasRF: true, rfType: "json", schema: pop},
+		"tool":         {hasTool: true, tool: pop},
+	}
+}
+
+// confFamilies derives the sibling families: the group= notes of providers.tsv
+// (anthropic-family, gemini, openai-family) plus every provider whose Provider
+// value holds an *openai.Provider (the OpenAI-compatible wrappers).
+func confFamilies(t *testing.T) map[string][]string {
+	t.Helper()
+	fam := map[string][]string{}
+	b, _ := os.ReadFile(filepath.Join("..", "internal", "registrylint", "providers.tsv"))
+	for _, ln := range strings.Split(string(b), "\n") {
+		f := strings.Split(ln, "\t")
+		if len(f) < 4 || strings.HasPrefix(ln, "#") {
+			continue
+		}
+		for _, n := range strings.Fields(f[3]) {
+			if g, ok := strings.CutPrefix(n, "group="); ok {
+				fam[g] = append(fam[g], strings.TrimPrefix(f[0], "pkg/providers/"))
+			}
+		}
+	}
+	oai := reflect.TypeOf((*openai.Provider)(nil))
+	for dir := range confProviderCtors {
+		p, err := confBuild(dir, "http://127.0.0.1:1", nil)
+		if err != nil || dir == "openai" {
+			continue
+		}
+		rv := reflect.Indirect(reflect.ValueOf(p))
+		if rv.Kind() != reflect.Struct {
+			continue
+		}
+		for i := 0; i < rv.NumField(); i++ {
+			if rv.Type().Field(i).Type == oai {
+				fam["openai-compatible"] = append(fam["openai-compatible"], dir)
+				break
+			}
+		}
+	}
+	for k := range fam {
+		sort.Strings(fam[k])
+	}
+	return fam
+}
+
+func confSiblingBody(dir string, shape confCall) (string, error) {
+	cell := confCell{Kind: "language", Method: "generate"}
+	out := confExecute(dir, cell, shape)
+	if len(out.reqs) == 0 {
+		return "", fmt.Errorf("no request (err=%v)", out.err)
+	}
+	var m map[string]interface{}
+	if json.Unmarshal(out.reqs[0].Body, &m) != nil {
+		return "", fmt.Errorf("body is not a JSON object")
+	}
+	for _, k := range []string{"model", "modelId", "model_id"} {
+		delete(m, k)
+	}
+	b, _ := json.Marshal(m)
+	return confBoundaryRe.ReplaceAllString(string(b), "--BOUNDARY"), nil
+}
+
+func TestSiblingParity(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds every provider")
+	}
+	fam := confFamilies(t)
+	var names []string
+	for k := range fam {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		members := fam[name]
+		t.Logf("family %s: %s", name, strings.Join(members, ", "))
+		for shapeName, shape := range confSiblingShapes() {
+			ref := ""
+			for _, m := range members {
+				if confModel(mustBuild(t, m), m, "language") == nil {
+					continue
+				}
+				body, err := confSiblingBody(m, shape)
+				if err != nil {
+					continue
+				}
+				if ref == "" {
+					ref = body
+					continue
+				}
+				key := name + "|" + m + "|" + shapeName
+				if reason, ok := confSiblingDiffs[key]; ok {
+					if body == ref {
+						t.Errorf("confSiblingDiffs has a stale row %q (%s): the bodies are now equal; remove it", key, reason)
+					}
+					continue
+				}
+				if body != ref {
+					t.Errorf("sibling parity: family %s, provider %s differs from %s on shape %s\n got: %.400s\nwant: %.400s\n  add a documented difference to confSiblingDiffs: %q: \"<reason>\"",
+						name, m, members[0], shapeName, body, ref, key)
+				}
+			}
+		}
+	}
+}
+
+func mustBuild(t *testing.T, dir string) provider.Provider {
+	t.Helper()
+	p, err := confBuild(dir, "http://127.0.0.1:1", nil)
+	if err != nil {
+		t.Fatalf("construct %s: %v", dir, err)
+	}
+	return p
 }

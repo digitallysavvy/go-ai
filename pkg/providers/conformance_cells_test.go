@@ -763,3 +763,17 @@ func confRunCell(dir string, cell confCell) string {
 	}
 	return ""
 }
+
+// confSiblingDiffs documents the known differences between providers of one
+// wire family for the same input: "family|provider|shape" -> reason. A
+// difference that is not listed fails TestSiblingParity; a listed one that
+// disappears fails as stale.
+var confSiblingDiffs = map[string]string{
+	"anthropic-family|bedrock|plain":           "Bedrock speaks the Converse wire (inferenceConfig, content blocks), Anthropic the Messages wire; group=anthropic-family only marks the shared model catalogue, the true twin is bedrock/anthropic (sweeps r108prov)",
+	"anthropic-family|bedrock|responseJSON":    "same: Converse wire",
+	"anthropic-family|bedrock|tool":            "same: Converse wire (toolConfig)",
+	"openai-compatible|tencent|responseJSON":   "tencent sets supportsStructuredOutputs=false (TS openai-compatible default): json_object, the schema is dropped with a warning; baseten sends json_schema",
+	"openai-family|openresponses|plain":        "openresponses uses the Responses wire (input items); azure chat uses messages",
+	"openai-family|openresponses|responseJSON": "same: Responses wire (text.format)",
+	"openai-family|openresponses|tool":         "same: Responses wire (flat tool objects)",
+}

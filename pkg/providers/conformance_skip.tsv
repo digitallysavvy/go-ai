@@ -44,12 +44,12 @@ openresponses/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see sta
 perplexity/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 prodia/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 prodia/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-prodia/language/*/B-tool/cyclic-*	known defect: D2, see state/parity/oct_27_2026/reports/cr-th-I.md
+prodia/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
 quiverai/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 quiverai/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 replicate/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 replicate/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-replicate/language/*/B-tool/cyclic-*	known defect: D2, see state/parity/oct_27_2026/reports/cr-th-I.md
+replicate/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
 tencent/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 tencent/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 together/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
