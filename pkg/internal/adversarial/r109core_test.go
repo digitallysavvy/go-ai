@@ -36,3 +36,18 @@ func TestR109coreChildFailingAfterEveryKindIsAnError(t *testing.T) {
 		t.Fatal("child failing before its first kind reported no error")
 	}
 }
+
+// An entry that names a kind or group that does not exist ran nothing and
+// passed: Run rejects it.
+func TestR109coreEntryThatRunsNoKindIsRejected(t *testing.T) {
+	call := func(any) (any, error) { return nil, nil }
+	for name, e := range map[string]Entry{
+		"unknown kind":  {Name: "selftest/r109core.Kind", Call: call, Kinds: []string{"no-such-kind"}},
+		"unknown group": {Name: "selftest/r109core.Group", Call: call, Groups: []string{"no-such-group"}},
+		"unknown skip":  {Name: "selftest/r109core.Skip", Call: call, Kinds: []string{"cyclic-map"}, Skip: map[string]string{"no-such-kind": "x"}},
+	} {
+		if rep, err := Run(e, RunOptions{}); err == nil || rep != nil {
+			t.Errorf("%s: Run = %v, %v; want an error and no report", name, rep, err)
+		}
+	}
+}

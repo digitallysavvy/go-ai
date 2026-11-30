@@ -145,6 +145,9 @@ func RunChild(t *testing.T) {
 // crash so every kind gets an outcome or an attributed crash.
 func Run(e Entry, opts RunOptions) (*Report, error) {
 	opts = opts.withDefaults()
+	if err := e.validate(); err != nil {
+		return nil, err
+	}
 	rep := &Report{Entry: e.Name, Outcomes: map[string]Outcome{}, Skipped: map[string]string{}}
 	var todo []string
 	for _, k := range e.KindsFor() {
