@@ -5896,15 +5896,11 @@ func (r *StreamTextResult) readAllLegacy() (string, error) {
 			if errors.Is(stepCtx.Err(), context.DeadlineExceeded) && r.timeout != nil && r.timeout.HasPerStep() {
 				err = r.timeout.timeoutError(TimeoutReasonStep, stepCtx.Err())
 			}
+			// No root-abort telemetry here: only a hand-built result reaches
+			// this consumer (StreamText always sets processingDone), and such
+			// a value has no telemetry settings, call id or steps. The live
+			// abort event is fired by processStream.
 			r.err = err
-			if isAbortErr(ctx, err) {
-				r.fireRootAbort(r.telemetryCtx, telemetry.TelemetryAbortEvent{
-					Settings: r.telemetrySettings,
-					CallID:   r.cbCallID,
-					Reason:   abortReason(ctx, err),
-					Steps:    telemetry.RestrictStepContexts(r.cbSteps, r.telemetrySettings, r.cbSensitiveRuntimeCtx),
-				})
-			}
 			return "", err
 		}
 		if r.resumeChunksRemaining > 0 {
