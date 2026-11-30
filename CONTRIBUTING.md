@@ -352,6 +352,34 @@ are append-only: removing one needs a `Spec-Change(<file>): <reason>` trailer
 - **Option structs equal their map form** (`TestOptionStructsEqualMaps` and
   the rows of `options.tsv`): a typed options struct, a typed nil member and a
   map must produce the same request; add the new struct to the table.
+- **WebSocket conformance** (`TestConformanceWS`, `TestConformanceWSRealtime`,
+  `TestConformanceWSRegistry`, `TestConformanceWSRealtimeRegistry` in
+  `pkg/providers/conformance_ws_test.go`). Every streaming transcription,
+  speech and speech-translation entry point and every realtime model runs
+  against a canned WebSocket server over the option, close and cancel axes
+  (hostile options fail before the dial; `Close` and a context cancellation
+  return while a write is blocked). A new streaming entry point fails with
+  `streaming entry point <name> has no cells: add {...} to confWSEntries`;
+  add the printed entry, or a `<name>/*<TAB>reason` line to
+  `pkg/providers/conformance_ws_skip.tsv` for a model that cannot be pointed
+  at a local server. A skip line that matches no cell fails as stale. A known
+  defect's reason starts `known defect:`; after the fix, run the skipped cells
+  with `CONFWS_RUN_SKIPPED=1 go test ./pkg/providers -run 'TestConformanceWS'`
+  and remove the line. A model whose endpoint a test cannot reach from
+  `pkg/providers` gets a hook in `pkg/internal/testseam` (internal, nil in
+  production, one atomic load), as Google Vertex Live does.
+- **Vacuity guards.** A harness that compared nothing fails instead of
+  passing: a registry lint with `found 0 <item>(s), want at least <n>: the scan
+  or the table read is empty or broken, so the lint compared nothing`, a JSON
+  round trip or kind matrix with `a comparison of nothing proves nothing`, the
+  conformance matrix with `the matrix ran (almost) nothing`, and
+  `adversarial.Run` with an error for an entry that has no kind left to run.
+  These mean the scanner or the table read is broken (a renamed file, a moved
+  directory, an empty golden), not that the table is complete: fix the scan.
+  The CI fuzz plan (`cichecks fuzzplan matrix`) fails when it finds fewer than
+  `FuzzTargetFloor` targets (`.github/scripts/cichecks/fuzzplan.go`): a new fuzz
+  target raises the floor in the same commit. `tmwc` and the append-only check
+  exit 2 on an empty `base..head` range (a wrong base, not a pass).
 
 ### Code Style Guidelines
 
