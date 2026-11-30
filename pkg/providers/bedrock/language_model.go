@@ -965,6 +965,9 @@ func (m *LanguageModel) newConverseRequest(ctx context.Context, suffix string, b
 // ─── DoGenerate ─────────────────────────────────────────────────────────────
 
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	args, err := m.getArgs(opts)
 	if err != nil {
@@ -1395,6 +1398,9 @@ func convertBedrockConverseUsage(raw json.RawMessage) types.Usage {
 // ─── DoStream ───────────────────────────────────────────────────────────────
 
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	args, err := m.getArgs(opts)
 	if err != nil {

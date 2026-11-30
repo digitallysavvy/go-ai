@@ -91,6 +91,9 @@ func extractLanguageProviderOptions(opts *provider.GenerateOptions) *ProdiaLangu
 // DoGenerate sends the prompt (and optional image) to the Prodia API using
 // multipart form-data and returns the generated content.
 func (m *ProdiaLanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	if err := validateLanguageOptions(opts.ProviderOptions); err != nil {
 		return nil, err
@@ -241,6 +244,9 @@ func (m *ProdiaLanguageModel) DoGenerate(ctx context.Context, opts *provider.Gen
 // DoStream wraps DoGenerate and emits its result as a synchronous stream.
 // Prodia does not expose SSE for this model.
 func (m *ProdiaLanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	gr, err := m.DoGenerate(ctx, opts)
 	if err != nil {

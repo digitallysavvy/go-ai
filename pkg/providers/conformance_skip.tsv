@@ -4,20 +4,10 @@
 gemini/*	shared Google/Vertex implementation, no provider constructor (cells run through google and googlevertex)
 youcom/*	You.com tool factories (an MCP client), construct no models
 alibaba/embedding/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-alibaba/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-alibaba/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-azure/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-baseten/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-bedrock/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 bfl/image/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 bfl/image/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-cerebras/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-cohere/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 deepinfra/image/*/C-options/cyclicMap	known defect: D4, see state/parity/oct_27_2026/reports/cr-th-I.md
 deepinfra/image/*/C-options/cyclicNested	known defect: D4, see state/parity/oct_27_2026/reports/cr-th-I.md
-deepinfra/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-deepseek/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-deepseek/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 gateway/decision/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 gateway/decision/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 gateway/embedding/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
@@ -34,26 +24,5 @@ gateway/transcription/*/C-options/typedNilMapValue	known defect: D3, see state/p
 gateway/transcription/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 gateway/video/*/C-options/typedNilMapValue	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
 gateway/video/*/C-options/typedNilPtr	known defect: D3, see state/parity/oct_27_2026/reports/cr-th-I.md
-gmicloud/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-gmicloud/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-google/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-googlevertex/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-huggingface/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-openai/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-openresponses/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-perplexity/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-prodia/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-prodia/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 prodia/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
-quiverai/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-quiverai/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-replicate/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-replicate/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
 replicate/language/*/B-tool/cyclic-*	not a defect: this language model sends no tools (prodia: multipart prompt, replicate: prompt string), the cyclic parameters never reach the wire; v0.5.2 the same
-tencent/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-tencent/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-together/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-together/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-xai/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-zai/language/*/A-rf-json/cyclic-*	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md
-zai/language/*/A-rf-json_schema/cyclic-plain	known defect: D1, see state/parity/oct_27_2026/reports/cr-th-I.md

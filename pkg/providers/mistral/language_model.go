@@ -185,6 +185,9 @@ func mistralReasoningMapWarningsFor(supported bool, set mistralEffortSet, explic
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
@@ -241,6 +244,9 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
