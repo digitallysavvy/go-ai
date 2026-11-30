@@ -789,6 +789,12 @@ func OptArray(item OptionCheck, min, max int) OptionCheck {
 		}
 		if item != nil {
 			for i, it := range items {
+				// An array element cannot be absent: a typed nil element
+				// ([]map[string]interface{}{nil}) is JSON null, as the
+				// option cleaner and encoding/json read it.
+				if isTypedNil(it) {
+					it = nil
+				}
 				if err := item(fmt.Sprintf("%s[%d]", path, i), it); err != nil {
 					return err
 				}

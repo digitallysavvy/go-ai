@@ -1599,3 +1599,96 @@ func optHistory(call interface{}) {
 func optImageData(call interface{}) {
 	call.(*provider.ImageGenerateOptions).Files = []provider.ImageFile{{Type: "file", Data: []byte("\x89PNG\r\n\x1a\n"), MediaType: "image/png"}}
 }
+
+// TestOptionStructsW8Findings pins the round-108 fixes of cr-th-W8.md.
+// W8-1: a nil map element of a Go-literal []map option list is JSON null and
+// is rejected like the JSON form (TS z.array(z.record(...)) /
+// z.array(z.object(...)) reject a null element). W8-3: a typed
+// GoogleInteractionsProviderOptions gets the zod shape checks of
+// responseFormat and environment that its map form gets.
+func TestOptionStructsW8Findings(t *testing.T) {
+	type pair struct {
+		name      string
+		sink      optSink
+		key       string
+		literal   map[string]interface{}
+		jsonForm  string
+		wantError string
+	}
+	pairs := []pair{
+		{"topaz additionalFilters nil element", optKind("video", "proteus", optTopaz), "topaz",
+			map[string]interface{}{"additionalFilters": []map[string]interface{}{nil, {"model": "prob-4"}}},
+			`{"additionalFilters":[null,{"model":"prob-4"}]}`, "invalid topaz provider options"},
+		{"revai customVocabularies nil element", optKind("transcribe", "machine", optRevAI), "revai",
+			map[string]interface{}{"custom_vocabularies": []map[string]interface{}{nil}},
+			`{"custom_vocabularies":[null]}`, "invalid revai provider options"},
+	}
+	for _, p := range pairs {
+		t.Run(p.name, func(t *testing.T) {
+			var decoded map[string]interface{}
+			if err := json.Unmarshal([]byte(p.jsonForm), &decoded); err != nil {
+				t.Fatal(err)
+			}
+			rec := newOptRecorder(t, nil)
+			lit := optSafely(t, p.name, func() string { return p.sink(t, rec, map[string]interface{}{p.key: p.literal}) })
+			js := optSafely(t, p.name, func() string { return p.sink(t, rec, map[string]interface{}{p.key: decoded}) })
+			if lit != js {
+				t.Errorf("Go literal and JSON form differ:\n  literal: %s\n  json:    %s", lit, js)
+			}
+			if !strings.Contains(lit, p.wantError) || strings.Contains(lit, "POST ") {
+				t.Errorf("want a validation error %q and no request, got:\n%s", p.wantError, lit)
+			}
+		})
+	}
+
+	// W8-3: invalid responseFormat / environment, typed vs map form.
+	invalid := []struct {
+		name  string
+		typed google.GoogleInteractionsProviderOptions
+		m     map[string]interface{}
+	}{
+		{"responseFormat unknown type",
+			google.GoogleInteractionsProviderOptions{ResponseFormat: []map[string]interface{}{{"type": "w8-bogus"}}},
+			map[string]interface{}{"responseFormat": []interface{}{map[string]interface{}{"type": "w8-bogus"}}}},
+		{"responseFormat nil entry",
+			google.GoogleInteractionsProviderOptions{ResponseFormat: []map[string]interface{}{nil}},
+			map[string]interface{}{"responseFormat": []interface{}{nil}}},
+		{"responseFormat bad aspectRatio",
+			google.GoogleInteractionsProviderOptions{ResponseFormat: []map[string]interface{}{{"type": "image", "aspectRatio": "7:7"}}},
+			map[string]interface{}{"responseFormat": []interface{}{map[string]interface{}{"type": "image", "aspectRatio": "7:7"}}}},
+		{"environment number",
+			google.GoogleInteractionsProviderOptions{Environment: 42},
+			map[string]interface{}{"environment": 42}},
+		{"environment object without remote type",
+			google.GoogleInteractionsProviderOptions{Environment: map[string]interface{}{"type": "local"}},
+			map[string]interface{}{"environment": map[string]interface{}{"type": "local"}}},
+	}
+	sink := optGoogleInteractions(false)
+	for _, c := range invalid {
+		t.Run("google interactions "+c.name, func(t *testing.T) {
+			rec := newOptRecorder(t, nil)
+			typed := optSafely(t, c.name, func() string { return sink(t, rec, map[string]interface{}{"google": c.typed}) })
+			ptr := optSafely(t, c.name, func() string { return sink(t, rec, map[string]interface{}{"google": &c.typed}) })
+			mapped := optSafely(t, c.name, func() string { return sink(t, rec, map[string]interface{}{"google": c.m}) })
+			if !strings.Contains(mapped, "ERR invalid google provider options") || strings.Contains(mapped, "POST ") {
+				t.Fatalf("map form: want a validation error and no request, got:\n%s", mapped)
+			}
+			if typed != mapped || ptr != mapped {
+				t.Errorf("typed form differs from the map form:\n  typed: %s\n  ptr:   %s\n  map:   %s", typed, ptr, mapped)
+			}
+		})
+	}
+	// Valid TS-shaped values still reach the wire the same way typed and map.
+	rec := newOptRecorder(t, nil)
+	typed := sink(t, rec, map[string]interface{}{"google": google.GoogleInteractionsProviderOptions{
+		ResponseFormat: []map[string]interface{}{{"type": "text", "mimeType": "text/plain"}},
+		Environment:    map[string]interface{}{"type": "remote", "sources": []map[string]interface{}{}},
+	}})
+	mapped := sink(t, rec, map[string]interface{}{"google": map[string]interface{}{
+		"responseFormat": []interface{}{map[string]interface{}{"type": "text", "mimeType": "text/plain"}},
+		"environment":    map[string]interface{}{"type": "remote", "sources": []interface{}{}},
+	}})
+	if typed != mapped || !strings.Contains(typed, "POST ") {
+		t.Errorf("valid values: typed and map differ or no request:\n  typed: %s\n  map:   %s", typed, mapped)
+	}
+}

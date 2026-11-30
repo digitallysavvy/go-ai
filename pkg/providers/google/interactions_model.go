@@ -642,11 +642,17 @@ func parseInteractionsProviderOptions(providerOptions map[string]interface{}) (G
 	switch v := raw.(type) {
 	case GoogleInteractionsProviderOptions:
 		out = v
+		if err := checkTypedInteractionsShapes(out); err != nil {
+			return out, err
+		}
 	case *GoogleInteractionsProviderOptions:
 		if v == nil {
 			return out, nil
 		}
 		out = *v
+		if err := checkTypedInteractionsShapes(out); err != nil {
+			return out, err
+		}
 	case map[string]interface{}:
 		if env, ok := v["environment"].(map[string]interface{}); ok {
 			// TS parses the JSON value: typed Go slices inside the
@@ -725,6 +731,26 @@ func parseInteractionsProviderOptions(providerOptions map[string]interface{}) (G
 		return out, err
 	}
 	return out, nil
+}
+
+// checkTypedInteractionsShapes applies the zod shape checks of the two
+// free-form members of a typed GoogleInteractionsProviderOptions
+// (responseFormat entries, environment) to their JSON form, as the map form
+// gets them (typed option structs are validated like their map form, round
+// 102 ruling). The other typed fields are checked by
+// validateInteractionsProviderOptions.
+func checkTypedInteractionsShapes(opts GoogleInteractionsProviderOptions) error {
+	members := map[string]interface{}{}
+	if opts.ResponseFormat != nil {
+		members["responseFormat"] = opts.ResponseFormat
+	}
+	if opts.Environment != nil {
+		members["environment"] = opts.Environment
+	}
+	if len(members) == 0 {
+		return nil
+	}
+	return checkInteractionsOptionTypes(providerutils.NormalizeOptionsJSON(members))
 }
 
 // checkInteractionsOptionTypes mirrors the zod type checks of
