@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "codemode.readInterruptValue",
+ "kinds": {
+  "ordinary-object": {
+   "out": "[null,null]"
+  },
+  "ordinary-schema": {
+   "out": "[null,null]"
+  }
+ }
+}
