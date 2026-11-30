@@ -96,3 +96,19 @@ func TestLegacyBareTrailersAreWarnings(t *testing.T) {
 		t.Errorf("report: %s", only.Report(false))
 	}
 }
+
+// Trailers are read from the last paragraph only (git's trailer block): the
+// body of 0b45fff83 describes the rule in a wrapped line that starts with
+// "Tests-Not-Needed:" and must not count as a bare trailer, nor its example
+// "Tests-Not-Needed(pkg/path): <reason>" as an exemption.
+func TestTrailersComeFromTheLastParagraph(t *testing.T) {
+	prose := Commit{SHA: "0b45fff83aaaa", Message: "ci: subject\n\nTests-Not-Needed(pkg/path): <reason> exempts only the named package; a bare\nTests-Not-Needed: line is an error; the PR label stays PR-wide.\n\nMore prose.\n"}
+	if ex, bare := ParseTrailers(prose); len(ex) != 0 || len(bare) != 0 {
+		t.Errorf("prose counted as trailers: %v %v", ex, bare)
+	}
+	real := Commit{SHA: "c64fd0c85aaaa", Message: "ai: subject\n\nBody.\n\nTests-Not-Needed(pkg/ai): dead code\nTests-Not-Needed: bare\n"}
+	ex, bare := ParseTrailers(real)
+	if len(ex) != 1 || ex[0].Pkg != "pkg/ai" || len(bare) != 1 {
+		t.Errorf("trailer block: %v %v", ex, bare)
+	}
+}

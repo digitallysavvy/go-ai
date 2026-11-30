@@ -96,7 +96,7 @@ func ParseTrailers(c Commit) (ex []Exemption, bare []BareTrailer) {
 	if len(short) > 9 {
 		short = short[:9]
 	}
-	for _, m := range trailerRE.FindAllStringSubmatch(c.Message, -1) {
+	for _, m := range trailerRE.FindAllStringSubmatch(trailerBlock(c.Message), -1) {
 		line := strings.TrimSpace(m[0])
 		reason := strings.TrimSpace(m[2])
 		var pkgs []string
@@ -114,6 +114,18 @@ func ParseTrailers(c Commit) (ex []Exemption, bare []BareTrailer) {
 		}
 	}
 	return ex, bare
+}
+
+// trailerBlock returns the last paragraph of a commit message, where git
+// keeps trailers (git interpret-trailers). A line of the body that happens to
+// start with "Tests-Not-Needed:" (prose describing the rule, as in the commit
+// that introduced it) is not a trailer.
+func trailerBlock(msg string) string {
+	msg = strings.TrimRight(strings.ReplaceAll(msg, "\r\n", "\n"), " \t\n")
+	if i := strings.LastIndex(msg, "\n\n"); i >= 0 {
+		return msg[i+2:]
+	}
+	return msg
 }
 
 // Result is the outcome of the check.
