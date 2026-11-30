@@ -68,8 +68,6 @@ func r110s2Turn(event, transcript string, overrides map[string]interface{}) map[
 	return m
 }
 
-func r110s2Feature(w types.Warning) [2]string { return [2]string{w.Feature, w.Details} }
-
 func r110s2StartWarnings(t *testing.T, parts []*provider.TranscriptionStreamPart) []types.Warning {
 	t.Helper()
 	if len(parts) == 0 || parts[0].Type != provider.TranscriptionStreamPartTypeStreamStart {

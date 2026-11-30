@@ -240,9 +240,6 @@ func r110s2NewAudio(chunks ...[]byte) *r110s2Audio {
 // finish ends the audio (the next Next returns io.EOF).
 func (a *r110s2Audio) finish() { close(a.ch) }
 
-// push queues one chunk.
-func (a *r110s2Audio) push(c []byte) { a.ch <- c }
-
 func (a *r110s2Audio) Next(ctx context.Context) ([]byte, error) {
 	select {
 	case c, ok := <-a.ch:
