@@ -37,6 +37,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/streamcontract"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providers/assemblyai"
@@ -1238,6 +1239,16 @@ func TestConformanceWS(t *testing.T) {
 			}
 		}
 	}
+	for _, e := range confWSRealtimeEntries {
+		for _, v := range confWSRealtimeVariants() {
+			id := strings.Join([]string{e.Dir, "realtime", "connect", v.Axis, v.Name}, "/")
+			for _, s := range skips {
+				if confWSGlobMatch(s.glob, id) {
+					s.used = true
+				}
+			}
+		}
+	}
 	for _, s := range skips {
 		if !s.used {
 			t.Errorf("conformance_ws_skip.tsv: line %q matches no cell (stale: remove it)", s.glob)
@@ -1387,4 +1398,363 @@ func confWSScanStreamers(t *testing.T, root string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// ---- realtime connections ---------------------------------------------------
+
+// confWSRealtimeEntry is a provider realtime model: its server connection
+// config (URL, headers) is dialled by ai.ConnectRealtime.
+type confWSRealtimeEntry struct {
+	Dir, ModelID string
+}
+
+// confWSRealtimeEntries lists every provider package with a RealtimeModel /
+// ExperimentalRealtimeModel factory (TestConformanceWSRealtimeRegistry).
+var confWSRealtimeEntries = []confWSRealtimeEntry{
+	{"cartesia", "sonic-2"},
+	{"gateway", "openai/gpt-realtime"},
+	{"google", "gemini-live-2.5-flash-preview"},
+	{"openai", "gpt-realtime"},
+	{"xai", "grok-voice"},
+}
+
+func confWSRealtimeModel(e confWSRealtimeEntry, base string, hdr map[string]string) (provider.Experimental_RealtimeModelV4, error) {
+	p, err := confBuild(e.Dir, base, hdr)
+	if err != nil {
+		return nil, err
+	}
+	mt := reflect.ValueOf(p).MethodByName("RealtimeModel")
+	if !mt.IsValid() {
+		mt = reflect.ValueOf(p).MethodByName("ExperimentalRealtimeModel")
+	}
+	if !mt.IsValid() {
+		return nil, errors.New("provider has no RealtimeModel / ExperimentalRealtimeModel method")
+	}
+	args := []reflect.Value{reflect.ValueOf(e.ModelID)}
+	out := mt.Call(args)
+	if !out[1].IsNil() {
+		return nil, out[1].Interface().(error)
+	}
+	m, ok := out[0].Interface().(provider.Experimental_RealtimeModelV4)
+	if !ok || confIsNil(m) {
+		return nil, errors.New("nil realtime model")
+	}
+	return m, nil
+}
+
+// confWSRealtimeFamily is the wire family of a provider's realtime endpoint.
+func confWSRealtimeFamily(dir string) string {
+	if dir == "cartesia" {
+		return "cartesia"
+	}
+	return "silent"
+}
+
+type confWSRealtimeVariant struct {
+	Axis, Name string
+	Mode       confWSMode
+	Run        func(w *confWSState, r *confWSRTRun)
+}
+
+// confWSRTRun is one ConnectRealtime against one canned server.
+type confWSRTRun struct {
+	w      *confWSState
+	e      confWSRealtimeEntry
+	srv    *confWSServer
+	ctx    context.Context
+	cancel context.CancelFunc
+	sess   *ai.RealtimeSession
+	err    error
+}
+
+func (r *confWSRTRun) connect(cfg *provider.RealtimeSessionConfig, hdr map[string]string) {
+	m, err := confWSRealtimeModel(r.e, r.srv.URL(), hdr)
+	if err != nil {
+		r.w.fatalf("model construction failed (fix confWSRealtimeEntries): %v", err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.sess, r.err = ai.ConnectRealtime(r.ctx, m, ai.RealtimeSessionOptions{
+			Intent: provider.RealtimeSessionIntentConversation, SessionConfig: cfg, Dialer: ai.WebSocketRealtimeDialer{},
+		})
+	}()
+	select {
+	case <-done:
+	case <-time.After(confWSSafety):
+		r.cancel()
+		select {
+		case <-done:
+			r.w.errorf("HANG: ConnectRealtime did not return within %v (it returned once ctx was cancelled)", confWSSafety)
+		case <-time.After(confWSSafety):
+			r.w.fatalf("HANG: ConnectRealtime did not return within %v and ignores ctx cancellation", confWSSafety)
+		}
+	}
+	r.w.noteErr(r.err)
+}
+
+func (r *confWSRTRun) finish() {
+	r.cancel()
+	if r.sess != nil {
+		done := make(chan struct{})
+		go func() { _ = r.sess.Close(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(confWSSafety):
+			r.w.errorf("HANG: Session.Close did not return within %v", confWSSafety)
+		}
+	}
+	r.srv.Close()
+}
+
+// read runs Read under a safety net.
+func (r *confWSRTRun) read(ctx context.Context) (evs []provider.RealtimeServerEvent, err error) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		evs, err = r.sess.Read(ctx)
+	}()
+	select {
+	case <-done:
+	case <-time.After(confWSSafety):
+		r.w.fatalf("HANG: Session.Read did not return within %v", confWSSafety)
+	}
+	return
+}
+
+func confWSRealtimeVariants() []confWSRealtimeVariant {
+	cyc, _ := confWSCyclic()
+	return []confWSRealtimeVariant{
+		{"C-options", "cyclicSessionOptions", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.connect(&provider.RealtimeSessionConfig{ProviderOptions: map[string]interface{}{r.e.Dir: cyc}}, nil)
+			if r.sess != nil && r.err == nil {
+				// a session config is sent after the dial: a cyclic member must have failed the connect
+				w.errorf("a cyclic session provider option did not fail ConnectRealtime")
+			}
+			if n := r.srv.accepted.Load(); n != 0 {
+				w.errorf("%d connection(s) reached the server; a rejected option must open none", n)
+			}
+		}},
+		{"C-options", "unencodableSessionOptions", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.connect(&provider.RealtimeSessionConfig{ProviderOptions: map[string]interface{}{r.e.Dir: map[string]interface{}{"c": make(chan int)}}}, nil)
+			if r.sess != nil && r.err == nil {
+				w.errorf("a channel under the session provider options did not fail ConnectRealtime")
+			}
+		}},
+		{"D-headers", "configCRLFValue", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, map[string]string{"X-Test": "ok\r\nX-Injected: 1"})
+			r.finish()
+			r.srv.mu.Lock()
+			defer r.srv.mu.Unlock()
+			for i, h := range r.srv.handshakes {
+				confWSCheckHeaders(w, fmt.Sprintf("handshake %d", i), h)
+			}
+		}},
+		{"E-lifecycle", "closeTwice", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			_ = r.sess.Close()
+			_ = r.sess.Close()
+			if _, err := r.read(context.Background()); err == nil {
+				w.errorf("Read after Close returned no error")
+			}
+		}},
+		{"E-lifecycle", "closeReleasesBlockedRead", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			got := make(chan error, 1)
+			go func() { _, err := r.sess.Read(context.Background()); got <- err }()
+			_ = r.sess.Close()
+			select {
+			case err := <-got:
+				if err == nil {
+					w.errorf("a Read blocked while Close ran returned no error")
+				}
+			case <-time.After(confWSSafety):
+				w.errorf("HANG: Close did not release a blocked Read within %v", confWSSafety)
+			}
+		}},
+		{"E-lifecycle", "ctxCancelledBeforeCall", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.cancel()
+			r.connect(nil, nil)
+			if r.err == nil {
+				w.errorf("ConnectRealtime with a cancelled ctx returned no error")
+			}
+			if n := r.srv.upgraded.Load(); n != 0 {
+				w.errorf("a cancelled ctx still reached the server with %d handshake(s)", n)
+			}
+		}},
+		{"E-lifecycle", "ctxCancelMidSession", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			got := make(chan error, 1)
+			go func() { _, err := r.sess.Read(context.Background()); got <- err }()
+			r.cancel()
+			select {
+			case <-got:
+			case <-time.After(confWSSafety):
+				w.errorf("HANG: cancelling the connect ctx did not end a blocked Read within %v", confWSSafety)
+			}
+		}},
+		{"E-lifecycle", "serverNeverAnswersHandshakeCtxCancel", wsNoHandshake, func(w *confWSState, r *confWSRTRun) {
+			go func() {
+				deadline := time.Now().Add(confWSSafety)
+				for r.srv.upgraded.Load() == 0 && time.Now().Before(deadline) {
+					runtime.Gosched()
+					time.Sleep(time.Millisecond)
+				}
+				r.cancel()
+			}()
+			r.connect(nil, nil)
+			if r.err == nil {
+				w.errorf("ConnectRealtime returned no error although the handshake was never answered and ctx was cancelled")
+			}
+		}},
+		{"E-lifecycle", "serverClosesEarly", wsCloseEarly, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			if _, err := r.read(context.Background()); err == nil {
+				w.errorf("Read after the server closed the connection returned no error")
+			}
+		}},
+		{"E-lifecycle", "serverClosesAbnormally", wsCloseAbnormal, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			if _, err := r.read(context.Background()); err == nil {
+				w.errorf("Read after a connection reset returned no error")
+			}
+		}},
+		{"E-lifecycle", "malformedFrame", wsMalformedFrame, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			if _, err := r.read(context.Background()); err == nil {
+				w.errorf("Read after a malformed frame returned no error")
+			}
+		}},
+		{"E-lifecycle", "oversizeFrame", wsOversize, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			if _, err := r.read(context.Background()); err == nil {
+				w.errorf("Read after an oversize frame returned no error")
+			}
+		}},
+		{"E-lifecycle", "serverErrorMessage", wsErrorMsg, func(w *confWSState, r *confWSRTRun) {
+			r.connect(nil, nil)
+			if r.sess == nil {
+				return
+			}
+			evs, err := r.read(context.Background())
+			w.noteJSON(evs)
+			w.noteErr(err)
+		}},
+		{"E-lifecycle", "dialRefused", wsOK, func(w *confWSState, r *confWSRTRun) {
+			r.srv.Close()
+			r.connect(nil, nil)
+			if r.err == nil {
+				w.errorf("a refused dial returned no error")
+			}
+		}},
+	}
+}
+
+// TestConformanceWSRealtime: TestConformanceWSRealtime/<provider>/realtime/connect/<axis>/<variant>.
+// Skip lines of conformance_ws_skip.tsv use the same ids.
+func TestConformanceWSRealtime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("short mode")
+	}
+	skips := confWSLoadSkips(t)
+	runSkipped := os.Getenv("CONFWS_RUN_SKIPPED") != ""
+	for _, e := range confWSRealtimeEntries {
+		e := e
+		t.Run(e.Dir, func(t *testing.T) {
+			t.Run("realtime", func(t *testing.T) {
+				t.Run("connect", func(t *testing.T) {
+					vs := confWSRealtimeVariants()
+					for ai, v0 := range vs {
+						if ai > 0 && vs[ai-1].Axis == v0.Axis {
+							continue
+						}
+						axis := v0.Axis
+						t.Run(axis, func(t *testing.T) {
+							for _, v := range vs {
+								if v.Axis != axis {
+									continue
+								}
+								v := v
+								id := strings.Join([]string{e.Dir, "realtime", "connect", v.Axis, v.Name}, "/")
+								t.Run(v.Name, func(t *testing.T) {
+									if reason := confWSSkipReason(skips, id); reason != "" && !runSkipped {
+										t.Skip(reason)
+									}
+									confWSCell(t, func(w *confWSState) {
+										srv, err := confStartWS(v.Mode, confWSFamilies[confWSRealtimeFamily(e.Dir)])
+										if err != nil {
+											w.fatalf("canned server: %v", err)
+										}
+										r := &confWSRTRun{w: w, e: e, srv: srv}
+										r.ctx, r.cancel = context.WithCancel(context.Background())
+										defer r.finish()
+										v.Run(w, r)
+									})
+								})
+							}
+						})
+					}
+				})
+			})
+		})
+	}
+}
+
+// TestConformanceWSRealtimeRegistry: every provider package with a realtime
+// model factory has an entry in confWSRealtimeEntries.
+func TestConformanceWSRealtimeRegistry(t *testing.T) {
+	have := map[string]bool{}
+	for _, e := range confWSRealtimeEntries {
+		have[e.Dir] = true
+	}
+	fset := token.NewFileSet()
+	dirs, _ := os.ReadDir(".")
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		files, _ := filepath.Glob(filepath.Join(d.Name(), "*.go"))
+		found := false
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			af, err := parser.ParseFile(fset, f, nil, 0)
+			if err != nil {
+				t.Fatalf("%s: %v", f, err)
+			}
+			for _, decl := range af.Decls {
+				if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv != nil && (fd.Name.Name == "RealtimeModel" || fd.Name.Name == "ExperimentalRealtimeModel") {
+					found = true
+				}
+			}
+		}
+		if found && !have[d.Name()] {
+			t.Errorf("provider %s has a RealtimeModel factory but no realtime cells: add {%q, <model id>} to confWSRealtimeEntries in conformance_ws_test.go", d.Name(), d.Name())
+		}
+		if !found && have[d.Name()] {
+			t.Errorf("confWSRealtimeEntries lists %s but it has no RealtimeModel factory (stale)", d.Name())
+		}
+	}
 }
