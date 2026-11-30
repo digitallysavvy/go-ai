@@ -303,7 +303,16 @@ func ajvJSONString(v interface{}) (s string) {
 	return jsonString(v)
 }
 
-func ajvJSONEqual(a, b interface{}) bool { return ajvJSONString(a) == ajvJSONString(b) }
+// ajvJSONEqual is jsonEqual that survives a panicking MarshalJSON (such a
+// value equals nothing).
+func ajvJSONEqual(a, b interface{}) (eq bool) {
+	defer func() {
+		if recover() != nil {
+			eq = false
+		}
+	}()
+	return jsonEqual(a, b)
+}
 
 // ajvKey identifies a schema applied to a value: the schema's map, the value's
 // container (a leaf has no identity of its own) and which walk (errors, evaluated items or

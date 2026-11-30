@@ -56,7 +56,7 @@ func v052ValidateSerializableToolInput(def SerializableToolDef, input interface{
 // branch, or reporting success for "not"); a circular-reference error must
 // instead propagate immediately; it is a malformed schema, not a value that
 // legitimately failed one branch.
-var v052errCircularRef = errors.New("circular reference")
+var v052errCircularRef = errors.New("circular reference") //nolint:staticcheck // ST1012: the frozen v0.5.2 name errCircularRef with the v052 prefix
 
 // v052Validator validates data against a schema
 type v052Validator interface {
