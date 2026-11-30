@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -142,55 +143,55 @@ func TestR110coreTemplateNestingBound(t *testing.T) {
 }
 
 // The dynamic-import check is linear on nested templates (before the bound:
-// 18 KB took 1.2 s, 100 KB minutes). Load-independent form (it failed once on
-// a wall-clock bound under load): every cost is the fastest of three runs,
-// compared with costs measured in the same run.
-//   - Quadrupling an adversarial input at most multiplies the cost by 8
-//     (linear: 4; the quadratic checker: 16 or more).
-//   - 1 MB of adversarial nesting costs at most 64 times an ordinary 1 MB
-//     program with shallow templates (the bound allows at most 32 passes).
+// 18 KB took 1.2 s, 100 KB minutes). Load-independent: the checker's work is
+// counted (bytes scanned plus tokens read, dynamicImportSteps), not timed.
+//   - For 1 KB to 1 MB of adversarial nesting the steps are at most
+//     2*(32+1) times the input size (each nesting level up to the bound
+//     rescans at most the source once).
+//   - Doubling the input at most doubles the steps (plus a constant).
 //
-// Both sides of each ratio are measured back to back, so machine load
-// scales both.
+// A wall-clock bound stays only as a backstop, ten times what an idle
+// machine needs for the largest input.
 func TestR110coreTemplateCostIsLinear(t *testing.T) {
-	best := func(src string, wantErr bool) time.Duration {
-		var min time.Duration
-		for i := 0; i < 3; i++ {
-			start := time.Now()
-			err := assertNoDynamicImport(src)
-			d := time.Since(start)
-			if (err != nil) != wantErr {
-				t.Fatalf("%d bytes: err = %v, want error %v", len(src), err, wantErr)
-			}
-			if i == 0 || d < min {
-				min = d
-			}
+	steps := func(src string, wantErr bool) int64 {
+		var c atomic.Int64
+		dynamicImportSteps.Store(&c)
+		defer dynamicImportSteps.Store(nil)
+		err := assertNoDynamicImport(src)
+		if (err != nil) != wantErr {
+			t.Fatalf("%d bytes: err = %v, want error %v", len(src), err, wantErr)
 		}
-		if min <= 0 {
-			min = time.Microsecond
-		}
-		return min
+		return c.Load()
 	}
-	const mb = 1 << 20
 	flat := func(n int) string { return strings.Repeat("const t = `a${b}c${`d${e}`}`;\n", n/32) }
-	shapes := map[string]func(n int) string{
-		"unterminated": func(n int) string { return strings.Repeat("`${", n/3) },
-		"closed":       func(n int) string { return r110coreNested(n/8, "1") },
-		"mixed":        func(n int) string { return strings.Repeat("`a${`b${x+", n/10) },
+	shapes := map[string]struct {
+		gen     func(n int) string
+		wantErr bool
+	}{
+		"unterminated": {func(n int) string { return strings.Repeat("`${", n/3) }, true},
+		"closed":       {func(n int) string { return r110coreNested(n/8, "1") }, true},
+		"mixed":        {func(n int) string { return strings.Repeat("`a${`b${x+", n/10) }, true},
+		"flat":         {flat, false},
 	}
-	for name, gen := range shapes {
-		small, large := best(gen(mb/4), true), best(gen(mb), true)
-		if r := float64(large) / float64(small); r > 8 {
-			t.Errorf("%s: 4x the input took %.1fx the time (%v -> %v); linear is 4x", name, r, small, large)
-		}
-		base := best(flat(mb), false)
-		if r := float64(large) / float64(base); r > 64 {
-			t.Errorf("%s: 1 MB took %.1fx an ordinary 1 MB program (%v vs %v); the 32-level bound allows 32 passes", name, r, large, base)
+	const kb = 1 << 10
+	started := time.Now()
+	for name, sh := range shapes {
+		prev := int64(0)
+		for size := kb; size <= 1024*kb; size *= 2 {
+			src := sh.gen(size)
+			got := steps(src, sh.wantErr)
+			if limit := int64(2*(maxDynamicImportTemplateDepth+1)) * int64(len(src)); got > limit {
+				t.Fatalf("%s %d bytes: %d steps, more than %d (2*(bound+1) per byte)", name, len(src), got, limit)
+			}
+			if prev > 0 && got > 2*prev+4096 {
+				t.Fatalf("%s: doubling to %d bytes took %d steps after %d (more than double + 4096)", name, len(src), got, prev)
+			}
+			prev = got
 		}
 	}
-	// An ordinary program is linear too.
-	if small, large := best(flat(mb/4), false), best(flat(mb), false); float64(large)/float64(small) > 8 {
-		t.Errorf("flat program: 4x the input took %.1fx the time (%v -> %v)", float64(large)/float64(small), small, large)
+	// backstop only: a 1 MB scan of every shape takes well under a second idle
+	if d := time.Since(started); d > 10*time.Second {
+		t.Errorf("the whole sweep took %v", d)
 	}
 }
 
