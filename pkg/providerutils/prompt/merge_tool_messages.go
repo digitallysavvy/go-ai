@@ -119,6 +119,18 @@ func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string
 // objects on the current merge path: an override that contains itself is not
 // merged again, it replaces the base value as it is.
 func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path []mergeFrame) map[string]interface{} {
+	// The frames on the path are also kept in a set, so the cycle check costs
+	// O(1) per level instead of a scan of the path (a 10,000-level chain was
+	// 5e7 frame comparisons, over the 10 s kind-matrix bound under -race on CI
+	// ci/r110).
+	on := make(map[mergeFrame]int, len(path))
+	for _, f := range path {
+		on[f]++
+	}
+	return mergeProviderOptionsDeepWithSet(base, overrides, path, on)
+}
+
+func mergeProviderOptionsDeepWithSet(base, overrides map[string]interface{}, path []mergeFrame, on map[mergeFrame]int) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -142,8 +154,14 @@ func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path [
 		if baseVal, ok := result[k]; ok {
 			if overrideMap, ok1 := optionsObject(v); ok1 {
 				if baseMap, ok2 := optionsObject(baseVal); ok2 {
-					if frame, _ := newMergeFrame(overrideMap); !onMergePath(path, frame) && len(path) < cycleguard.MaxDepth {
-						result[k] = mergeProviderOptionsDeepWith(baseMap, overrideMap, append(path, frame))
+					if frame, _ := newMergeFrame(overrideMap); (frame.n == 0 || on[frame] == 0) && len(path) < cycleguard.MaxDepth {
+						if frame.n != 0 {
+							on[frame]++
+						}
+						result[k] = mergeProviderOptionsDeepWithSet(baseMap, overrideMap, append(path, frame), on)
+						if frame.n != 0 {
+							on[frame]--
+						}
 						continue
 					}
 				}
@@ -208,18 +226,6 @@ func newMergeFrame(m map[string]interface{}) (mergeFrame, bool) {
 		return mergeFrame{}, false
 	}
 	return mergeFrame{ptr: reflect.ValueOf(m).Pointer(), n: len(m)}, true
-}
-
-func onMergePath(path []mergeFrame, f mergeFrame) bool {
-	if f.n == 0 {
-		return false
-	}
-	for _, p := range path {
-		if p == f {
-			return true
-		}
-	}
-	return false
 }
 
 // maxPointerChain bounds the pointer dereferences of one caller value (the
