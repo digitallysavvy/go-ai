@@ -214,3 +214,26 @@ func TestFuzzJobRunsEveryTargetWithItsSeedCorpusAndNoRace(t *testing.T) {
 		}
 	}
 }
+
+// Vacuity (R111): discovery that finds nothing, or too little, fails the plan;
+// a shard with no target fails; the real module is at or above the floor.
+func TestFuzzDiscoveryFloorAndEmptyShard(t *testing.T) {
+	for _, n := range []int{0, 1, FuzzTargetFloor - 1} {
+		if CheckFuzzDiscovery(n) == nil {
+			t.Errorf("%d discovered targets passed the floor %d", n, FuzzTargetFloor)
+		}
+	}
+	if err := CheckFuzzDiscovery(FuzzTargetFloor); err != nil {
+		t.Error(err)
+	}
+	if CheckShardHasTargets(2, 5, 0) == nil || CheckShardHasTargets(0, 5, 7) != nil {
+		t.Error("an empty shard must fail and a shard with targets must pass")
+	}
+	targets, err := findFuzzTargets(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckFuzzDiscovery(len(targets)); err != nil {
+		t.Error(err)
+	}
+}

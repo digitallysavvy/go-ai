@@ -191,6 +191,30 @@ func setOutput(key, value string) {
 	}
 }
 
+// FuzzTargetFloor is the number of fuzz targets the module had when the floor
+// was set. Discovery that finds fewer (a broken `go test -list`, a renamed
+// pattern, a deleted target) must fail the plan: an empty plan makes the fuzz
+// job skip and the gate count it as passed. Raise the floor when a target is
+// added; lowering it needs a Spec-Change trailer (a target was removed on
+// purpose).
+const FuzzTargetFloor = 31
+
+// CheckFuzzDiscovery fails a plan that found fewer targets than the floor.
+func CheckFuzzDiscovery(found int) error {
+	if found < FuzzTargetFloor {
+		return fmt.Errorf("fuzzplan: discovered %d fuzz target(s), the floor is %d (FuzzTargetFloor in .github/scripts/cichecks/fuzzplan.go): a target was removed or discovery is broken; an empty plan would skip the fuzz job and pass the gate", found, FuzzTargetFloor)
+	}
+	return nil
+}
+
+// CheckShardHasTargets fails a shard that would run nothing.
+func CheckShardHasTargets(shard, shards, mine int) error {
+	if mine == 0 {
+		return fmt.Errorf("fuzzplan: shard %d of %d has no target: the plan and the run disagree about the targets, the shard would pass having fuzzed nothing", shard, shards)
+	}
+	return nil
+}
+
 func runFuzzPlan(args []string) (int, error) {
 	if len(args) < 1 {
 		return 2, fmt.Errorf("usage: fuzzplan matrix <seconds> <budget-minutes> | run <shard> <shards> <seconds>")
@@ -211,6 +235,9 @@ func runFuzzPlan(args []string) (int, error) {
 		targets, err := findFuzzTargets(".")
 		if err != nil {
 			return 2, err
+		}
+		if err := CheckFuzzDiscovery(len(targets)); err != nil {
+			return 1, err
 		}
 		n := ShardCount(len(targets), secs, FuzzOverheadSeconds, budget)
 		var ids []string
@@ -241,6 +268,9 @@ func runFuzzPlan(args []string) (int, error) {
 			return 2, err
 		}
 		mine := ShardOf(targets, shard, shards)
+		if err := CheckShardHasTargets(shard, shards, len(mine)); err != nil {
+			return 1, err
+		}
 		var md strings.Builder
 		fmt.Fprintf(&md, "## Fuzz shard %d of %d (%ds per target)\n\n| Target | Result | Time |\n|---|---|---|\n", shard, shards, secs)
 		failed := 0
@@ -255,9 +285,6 @@ func runFuzzPlan(args []string) (int, error) {
 				fmt.Printf("::error::fuzz target %s %s failed; a failing input is written to testdata/fuzz of its package\n", t.Pkg, t.Name)
 			}
 			fmt.Fprintf(&md, "| %s %s | %s | %s |\n", t.Pkg, t.Name, res, time.Since(start).Round(time.Second))
-		}
-		if len(mine) == 0 {
-			md.WriteString("| (no targets) | | |\n")
 		}
 		summary(md.String())
 		if failed > 0 {
