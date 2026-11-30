@@ -311,7 +311,10 @@ func (f *r110s2Timer) Reset(d time.Duration) {
 	case <-f.c:
 	default:
 	}
-	f.resets <- d
+	select { // a test that does not watch the resets must not block the stream
+	case f.resets <- d:
+	default:
+	}
 }
 func (f *r110s2Timer) Stop() {
 	f.mu.Lock()
@@ -337,6 +340,25 @@ func (f *r110s2Timer) waitReset(t testing.TB) time.Duration {
 		t.Fatal("the keepalive timer was not re-armed")
 		return 0
 	}
+}
+
+// r110s2UseFakeTimers replaces the keepalive clock for the test with one that
+// makes a fresh fake per stream and hands each one out on the channel.
+func r110s2UseFakeTimers(t testing.TB) <-chan *r110s2Timer {
+	t.Helper()
+	timers := make(chan *r110s2Timer, 1024)
+	old := fluxNewKeepaliveTimer
+	fluxNewKeepaliveTimer = func(d time.Duration) fluxKeepaliveTimer {
+		fake := &r110s2Timer{c: make(chan time.Time, 1), resets: make(chan time.Duration, 8), made: make(chan time.Duration, 1)}
+		fake.made <- d
+		select {
+		case timers <- fake:
+		default:
+		}
+		return fake
+	}
+	t.Cleanup(func() { fluxNewKeepaliveTimer = old })
+	return timers
 }
 
 // r110s2UseFakeTimer replaces the keepalive clock for the test (the tests
