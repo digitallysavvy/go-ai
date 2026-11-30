@@ -122,21 +122,32 @@ type Result struct {
 	Exempted  []Exemption
 	Unused    []Exemption // exemptions naming a package that was not an offender
 	Bare      []BareTrailer
-	LabelUsed bool // the PR label exempted the flagged packages
-	Label     bool // the PR label is present
+	Legacy    []BareTrailer // bare trailers of commits before the per-package syntax: a warning only
+	LabelUsed bool          // the PR label exempted the flagged packages
+	Label     bool          // the PR label is present
 }
 
 // Failed reports whether the job must fail.
 func (r Result) Failed() bool { return len(r.Flagged) > 0 || len(r.Bare) > 0 }
 
 // Evaluate applies the override rules to the offenders found by the diff.
-func Evaluate(commits []Commit, offenders []string, labels []string) Result {
+// legacy, when not nil, says whether a commit (short sha) predates the
+// per-package syntax: its bare trailers are listed as warnings and exempt
+// nothing, instead of failing the job (the history of a long-lived branch
+// carries them and cannot be rewritten).
+func Evaluate(commits []Commit, offenders []string, labels []string, legacy func(sha string) bool) Result {
 	var r Result
 	var all []Exemption
 	for _, c := range commits {
 		ex, bare := ParseTrailers(c)
 		all = append(all, ex...)
-		r.Bare = append(r.Bare, bare...)
+		for _, b := range bare {
+			if legacy != nil && legacy(b.Commit) {
+				r.Legacy = append(r.Legacy, b)
+			} else {
+				r.Bare = append(r.Bare, b)
+			}
+		}
 	}
 	for _, l := range labels {
 		if l == "tests-not-needed" {
@@ -192,6 +203,12 @@ func (r Result) Report(markdown bool) string {
 			fmt.Fprintf(&b, "%s%s: %s\n", li, t.Commit, t.Line)
 		}
 		fmt.Fprintf(&b, "%s\n", BareHelp)
+	}
+	if len(r.Legacy) > 0 {
+		h("Bare Tests-Not-Needed trailers from before the per-package syntax (warning, they exempt nothing)")
+		for _, t := range r.Legacy {
+			fmt.Fprintf(&b, "%s%s: %s\n", li, t.Commit, t.Line)
+		}
 	}
 	if len(r.Exempted) > 0 {
 		h("Exempted per package")

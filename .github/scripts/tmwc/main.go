@@ -47,6 +47,18 @@ func die(err error) {
 	os.Exit(2)
 }
 
+// legacyBareCutoff is the last commit of round 108, the last round before the
+// per-package trailer: a bare Tests-Not-Needed in this commit or one of its
+// ancestors is a warning, in any later commit an error.
+const legacyBareCutoff = "d4aff43a1"
+
+// legacyBare reports whether the commit is the cutoff or one of its ancestors.
+// A repository without the cutoff commit (a shallow clone) has no legacy.
+func legacyBare(sha string) bool {
+	_, err := git("merge-base", "--is-ancestor", sha, legacyBareCutoff)
+	return err == nil
+}
+
 func main() {
 	if len(os.Args) != 3 {
 		fmt.Fprintln(os.Stderr, "usage: go run ./.github/scripts/tmwc <base> <head>")
@@ -71,7 +83,7 @@ func main() {
 	}
 
 	offenders := findOffenders(base, head)
-	r := Evaluate(commits, offenders, labels)
+	r := Evaluate(commits, offenders, labels, legacyBare)
 
 	for _, p := range r.Flagged {
 		fmt.Println(p)

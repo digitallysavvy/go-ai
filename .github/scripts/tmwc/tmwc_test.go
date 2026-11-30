@@ -42,7 +42,7 @@ func TestEvaluate(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r := Evaluate(c.commits, off, c.labels)
+			r := Evaluate(c.commits, off, c.labels, nil)
 			if len(r.Flagged) != len(c.flagged) || (len(c.flagged) > 0 && !reflect.DeepEqual(r.Flagged, c.flagged)) {
 				t.Errorf("flagged = %v, want %v", r.Flagged, c.flagged)
 			}
@@ -60,7 +60,7 @@ func TestEvaluate(t *testing.T) {
 }
 
 func TestReportMentionsNewSyntaxAndLabelWarning(t *testing.T) {
-	r := Evaluate([]Commit{commit("abcdef0123", "x\n\nTests-Not-Needed: docs")}, []string{"pkg/a"}, []string{"tests-not-needed"})
+	r := Evaluate([]Commit{commit("abcdef0123", "x\n\nTests-Not-Needed: docs")}, []string{"pkg/a"}, []string{"tests-not-needed"}, nil)
 	rep := r.Report(true)
 	for _, want := range []string{"Tests-Not-Needed(pkg/path): <reason>", "abcdef012", "WARNING: PR-wide override"} {
 		if !strings.Contains(rep, want) {
@@ -75,5 +75,24 @@ func TestNormalizedIgnoresCommentsOnly(t *testing.T) {
 	c, _ := normalized("package p\nfunc F() int { return 2 }\n")
 	if a != b || a == c {
 		t.Fatalf("normalized: %q %q %q", a, b, c)
+	}
+}
+
+func TestLegacyBareTrailersAreWarnings(t *testing.T) {
+	commits := []Commit{commit("old111111", "docs\n\nTests-Not-Needed: documentation only"), commit("new222222", "x\n\nTests-Not-Needed: docs")}
+	legacy := func(sha string) bool { return strings.HasPrefix(sha, "old") }
+	r := Evaluate(commits, []string{"pkg/a"}, nil, legacy)
+	if len(r.Legacy) != 1 || r.Legacy[0].Commit != "old111111" || len(r.Bare) != 1 || r.Bare[0].Commit != "new222222" {
+		t.Fatalf("legacy %v, bare %v", r.Legacy, r.Bare)
+	}
+	if len(r.Flagged) != 1 {
+		t.Errorf("a legacy bare trailer must not exempt: flagged %v", r.Flagged)
+	}
+	only := Evaluate(commits[:1], nil, nil, legacy)
+	if only.Failed() {
+		t.Error("only legacy bare trailers and no offender: the job must pass")
+	}
+	if !strings.Contains(only.Report(false), "before the per-package syntax") {
+		t.Errorf("report: %s", only.Report(false))
 	}
 }
