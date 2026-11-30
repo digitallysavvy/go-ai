@@ -248,9 +248,11 @@ Pull requests also run a check that non-test Go code under `pkg/` does not chang
 Other pull request checks, all in `.github/workflows/ci.yml` with their logic and unit tests in `.github/scripts/cichecks` (`go test ./.github/scripts/...`, job "CI scripts"):
 
 - **Append-only tables** (in the gate): a row removed from `pkg/internal/registrylint/*.tsv` or `pkg/providers/options_exceptions.tsv` (rows are keyed by the first column, so filling in a later column is fine), or a deleted or changed line in a `testdata/fuzz` or golden directory, fails the job. A ruled change is allowed with `Spec-Change(<file>): <reason>` in a commit message (a directory ending in `/` covers a corpus; a bare `Spec-Change:` is an error).
-- **Fuzz** (in the gate): every `Fuzz*` function found by `go test -list` runs for 10 s, in shards of at most 6 minutes. With none, the jobs are skipped. A failing input is written to `testdata/fuzz/<Fuzz>/` and uploaded as an artifact; commit it with the fix.
+- **Fuzz** (in the gate): every `Fuzz*` function found by `go test -list` runs for 10 s; a target costs 10 s plus about 20 s of instrumented build, and shards hold at most 5 minutes of that (3 shards for today's 30 targets). With none, the jobs are skipped. A failing input is written to `testdata/fuzz/<Fuzz>/` and uploaded as an artifact; commit it with the fix.
 - **Changed-line coverage** (report only): the Coverage job lists, per package, how many of the lines the pull request adds under `pkg/` the tests ran. It never fails.
 - **Regression tests fail without the fix** (report only): a commit with `Regression-Test: <package path>.<TestName>` has its non-test files put back to the parent's version and the test run; it must fail, and pass again with the fix. A build error needs `Regression-Test-Compile: <why>`. The table is in the job summary.
+
+The `Spec-Change(...)`, `Regression-Test:` and `Tests-Not-Needed(...)` lines must be in the trailer block (the last paragraph of the message, made only of `Key: value` lines); a line in the body is prose and is ignored.
 
 The `Nightly` workflow (also "Run workflow" on any branch) fuzzes each target for 60 s, compares the medians of four benchmarks on the head against the base (`-count=10`, fails above 2x), and runs the whole test gate with `-count=2`. A failing job fails the run; it opens no issue.
 

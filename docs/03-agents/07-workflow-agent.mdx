@@ -256,7 +256,12 @@ Use `workflow.SerializeToolSet` to strip function fields from tool definitions b
 crossing a workflow boundary, then `workflow.ResolveSerializableTools` to restore
 non-executable tool descriptors in the resumed step.
 Use `workflow.ValidateSerializableToolInput` to validate reconstructed tool inputs
-against the serialized JSON Schema before executing an attached Go function.
+against the serialized JSON Schema before executing an attached Go function. It
+fills schema defaults, then validates the JSON form of the defaulted input (what
+encoding/json makes of it) with Ajv's keyword semantics and error wording; pass it
+the value you would send over the wire. Its error text after
+`workflow: invalid input for <tool>: ` is Ajv's, one issue per violation joined by
+`, ` (v0.5.2 printed the first violation only, in its own wording).
 
 Validation treats `format` as an annotation (it is not enforced), accepts annotation and union
 `type` keywords, and enforces `dependentRequired` for schemas whose `$schema` declares JSON Schema 2019-09 or 2020-12. A failure

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] - Unreleased
 
-TS parity catch-up from `ai@7.0.127` to `ai@7.0.184`, built on v0.5.3 (all
+TS parity catch-up from `ai@7.0.127` to `ai@7.0.185`, built on v0.5.3 (all
 v0.5.3 fixes are included). See
 [`release_notes/RELEASE_NOTES_V0.6.0.md`](./release_notes/RELEASE_NOTES_V0.6.0.md)
 and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx).
@@ -62,6 +62,17 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - Image prompt input for the Claude Code, Codex, OpenCode, Deep Agents, ACP
   and GitHub Copilot harness adapters.
 - 32-bit builds (linux/386, linux/arm), checked in CI.
+- Deepgram Flux (ai@7.0.185): streaming transcription over `/v2/listen`
+  (`flux-general-en`, `flux-general-multi`), Flux speech over `/v2/speak` and
+  `SpeechModel.DoStreamSpeech` with a 1 MiB audio budget,
+  `TranscriptionModelOptions.MipOptOut`, `SpeechModelOptions.Expressivity`,
+  Flux `StreamingOptions` fields.
+- AssemblyAI streaming transcription (ai@7.0.185): `TranscriptionModel.DoStream`
+  for `assemblyai-stt-3-7-realtime`, `assemblyai-stt-3-7-realtime-agent` and
+  `universal-3-6-pro`, `StreamingOptions`, `Config.StreamingBaseURL`.
+- `websocket.ReceiveFrames` (binary-aware frame reader);
+  `openai.Config.OptionsName` and `google.SpeechModelConfig.OptionCycleKeys`
+  (the provider-options keys checked for reference cycles).
 
 ### Changed
 
@@ -171,6 +182,20 @@ search for.
   fx on libfx fails a stream whose custom `Fetch` exits abnormally instead of
   blocking until the caller's context ends.
 - Open Responses sends an empty tool schema as `"parameters":{}`.
+- A tool with nil `Parameters` sends `{"type":"object","properties":{}}`
+  instead of `null` (Anthropic family, Cohere, Hugging Face, Perplexity, xAI,
+  realtime sessions).
+- A cyclic or unencodable provider option, response schema, request body or
+  WebSocket setup value fails before any request or frame on every model
+  kind; Topaz option values JSON cannot hold are an error.
+- `schema.NewStructSchema`, `provider.SerializableConfig`, telemetry and MCP
+  walks end on `type P *P`; a panicking `MarshalJSON` in workflow tool input
+  is an error; `schema.ApplyDefaults` keeps `time.Time` and marshalers.
+- Deepgram batch transcription sends list options as repeated parameters,
+  decodes `AudioBase64`, returns an empty result for no channels, and
+  Deepgram / AssemblyAI warnings escape control characters in caller values.
+- Vercel streams no longer send `stream_options` (as v0.5.3).
+- Gemini response validation checks `promptFeedback.blockReasonMessage`.
 
 ### Security
 

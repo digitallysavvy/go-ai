@@ -1012,7 +1012,7 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Prompt.Text is one user message for Responses-style models {#responses-prompt-text}
 
-- **What changed:** Open Responses, Hugging Face, xAI and OpenAI / Azure Responses sent a `Prompt.Text` prompt as no input. v0.6 sends it as one user message (review round 91).
+- **What changed:** Open Responses, QuiverAI (built on Open Responses), Hugging Face, xAI and OpenAI / Azure Responses sent a `Prompt.Text` prompt as no input. v0.6 sends it as one user message (review round 91).
 - **Am I affected?** Direct `DoGenerate` / `DoStream` calls with `Prompt{Text: ...}` on those models.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
@@ -1298,13 +1298,6 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **What to do:** Read details from `ResponseBody`.
 - **Kind:** error text only
 
-### Deepgram transcription without a channel or alternative fails {#deepgram-empty-channels-error}
-
-- **What changed:** A Deepgram transcription response whose `results` holds no channel (`channels: []`), or whose first channel holds no alternative, returned empty text and segments. v0.6 fails the call with the TypeError text TS throws reading `channels[0].alternatives[0].words` (`Cannot read properties of undefined (reading 'alternatives')` or `(reading 'words')`). A null or absent `results` still gives empty text (review round 93).
-- **Am I affected?** `deepgram` transcription callers that expect a result for audio Deepgram returns no channel for.
-- **What to do:** Handle the error.
-- **Kind:** silent behavior change
-
 ### stream-start comes before a failed setup message {#stream-start-before-setup-failure}
 
 - **What changed:** When the first message a streaming model sends after its WebSocket opens failed (the ElevenLabs speech init message, the OpenAI realtime transcription and speech-translation session update, the Google and Vertex live transcription setup and the Google speech-translation setup), the stream ended with the error and no `stream-start` part. v0.6 emits `stream-start` (with the warnings) first and then the error, as TS `onOpen` enqueues `stream-start` before it sends (review round 96).
@@ -1321,7 +1314,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Media provider round 96 details {#provc-r96-details}
 
-- **What changed:** Deepgram and AssemblyAI transcription upload `AudioBase64` as given when `Audio` is empty (TS `postToApi({content: audio})` sends the base64 string); v0.5 uploaded an empty body. The Deepgram live transcription handshake trims HTTP whitespace around the `Authorization` header, like `new Headers().get()`. Deepgram transcription ignores the undeclared `confidence`, `transaction_key` and `request_id` response fields, so a value of another type there no longer fails the call. Cartesia realtime server events are read from the parsed object: a field of another JSON type keeps the event's type (string fields take the JS string of a scalar) instead of turning it into a `custom` event. Cartesia `DoCreateClientSecret` reports a non-JSON success body with the JSON parse error and an error body as UTF-8 text. The TypeSafe score `legend` is checked like the TS schema. A non-finite error `code` / `status` (Gladia, Rev.ai, Hume, KlingAI, Fish Audio, Baseten, AssemblyAI) does not match the error schema, so the message is the status text (review round 96).
+- **What changed:** Deepgram and AssemblyAI transcription decode `AudioBase64` and upload the bytes when `Audio` is empty (standard or URL-safe base64, padding optional; a malformed string fails before any request); v0.5 uploaded an empty body. Deepgram first sent the string as given (TS before 0e37b9792e) and decodes it since ai@7.0.185 (review round 110). The Deepgram live transcription handshake trims HTTP whitespace around the `Authorization` header, like `new Headers().get()`. Deepgram transcription ignores the undeclared `confidence`, `transaction_key` and `request_id` response fields, so a value of another type there no longer fails the call. Cartesia realtime server events are read from the parsed object: a field of another JSON type keeps the event's type (string fields take the JS string of a scalar) instead of turning it into a `custom` event. Cartesia `DoCreateClientSecret` reports a non-JSON success body with the JSON parse error and an error body as UTF-8 text. The TypeSafe score `legend` is checked like the TS schema. A non-finite error `code` / `status` (Gladia, Rev.ai, Hume, KlingAI, Fish Audio, Baseten, AssemblyAI) does not match the error schema, so the message is the status text (review round 96).
 - **Am I affected?** Direct provider calls that set only `AudioBase64`, and code that matches the listed error texts or Cartesia realtime event types.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -1946,3 +1939,185 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
   _ = opts
   ```
 - **Kind:** silent behavior change
+
+### Topaz options that JSON cannot hold are an error {#topaz-options-marshal-error}
+
+- **What changed:** Topaz image and video calls fail with `invalid topaz provider options: ...` when an option value JSON cannot hold (a channel, a function, NaN, Inf) sits next to valid options; the whole options object used to be dropped silently and the request sent (review round 110).
+- **Am I affected?** `providerOptions.topaz` holding such values.
+- **What to do:** Handle the error; pass JSON values.
+- **Kind:** silent behavior change
+
+### Deepgram list options on batch transcription are repeated query parameters {#deepgram-redact-repeated}
+
+- **What changed:** a list in `redact` (for example `[]string{"pci", "ssn"}`) was sent as `redact=pci,ssn`, which Deepgram rejects with a 400. It is now `redact=pci&redact=ssn`, as streams already did; an empty list sends no `redact` (TS 29dc37561d, ai@7.0.185; review round 110).
+- **Am I affected?** Deepgram transcription with a list in `redact`.
+- **What to do:** No action; a single string is unchanged.
+- **Kind:** wire/protocol change
+
+### Deepgram transcription sends mipOptOut {#deepgram-mip-opt-out-transcription}
+
+- **What changed:** `TranscriptionModelOptions.MipOptOut` (`mipOptOut`) is new and is sent as `mip_opt_out=true|false` on batch requests (after `language`), on Nova `/v1/listen` streams and on Flux streams; v0.5.2 ignored a `mipOptOut` map key on transcription (speech already sent it). nil or JSON `null` sends nothing (TS 362bd2c194, 29dc37561d; review round 110).
+- **Am I affected?** Deepgram transcription calls whose provider options map already holds `mipOptOut`.
+- **What to do:** No action unless you set `mipOptOut` without meaning it.
+- **Kind:** wire/protocol change
+
+### Deepgram warnings escape control characters in caller values {#deepgram-warning-escapes}
+
+- **What changed:** Deepgram speech warnings that quote a caller value (voice, language, encoding, container, bit rate, the model ID in the expressivity warning and the Flux language-hint warning, and option keys in stream warning features) replace control characters, U+2028 and U+2029 by `\n`, `\r`, `\t` or `\uXXXX`, so one warning stays on one log line. Plain values are unchanged (TS 9f9e0fe290; review round 110).
+- **Am I affected?** Code or log processing that matches Deepgram warning text holding raw control characters.
+- **What to do:** No action.
+- **Kind:** error text only
+
+### Deepgram Flux models stream over /v2/listen; batch transcription rejects them {#deepgram-flux-streaming}
+
+- **What changed:** `DoStream` (and `ExperimentalStreamTranscribe`) on a model ID starting with `flux` returned `UnsupportedFunctionalityError` ("Deepgram Flux streaming transcription (/v2/listen)"). It now streams over Deepgram's turn-based `/v2/listen` WebSocket (`flux-general-en`, `flux-general-multi`): `transcript-partial` for every turn update and `transcript-final` on `EndOfTurn`, with `deepgram` provider metadata; new `StreamingOptions` `EotThreshold`, `EagerEotThreshold`, `EotTimeoutMs`, `LanguageHints`; other options warn and are not sent. `DoTranscribe` on a Flux ID now fails before any request with `UnsupportedFunctionalityError` (`Deepgram <id> is a streaming-only model; use ExperimentalStreamTranscribe instead.`); v0.5.2 posted it to `/v1/listen`. On Nova streams the Flux-only `Streaming` options give an `unsupported` warning instead of being dropped silently (TS 743e15b5f5; review round 110).
+- **Am I affected?** Deepgram calls with a `flux*` model ID; code that caught the unsupported error to fall back to batch transcription.
+- **What to do:** Use `ai.ExperimentalStreamTranscribe` for Flux models.
+- **Kind:** silent behavior change
+
+### Deepgram Flux speech uses /v2/speak {#deepgram-flux-speech}
+
+- **What changed:** a Deepgram speech model ID `flux` or `flux-<voice>-<language>` (for example `flux-haley-en`) posts to `/v2/speak` instead of `/v1/speak` (which Deepgram rejects for Flux), accepts linear16 44100 Hz and mp3 bit rates 8000 to 48000, and sends the new `SpeechModelOptions.Expressivity` (-2 to 2; Aura ignores it with a warning). Flux voices also stream through the new `DoStreamSpeech`. A request without a voice for a family ID suggests `haley` for Flux (TS 743e15b5f5; review round 110).
+- **Am I affected?** Deepgram speech calls with a `flux` model ID.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### AssemblyAI streaming model IDs fail on batch transcription {#assemblyai-streaming-ids}
+
+- **What changed:** `DoTranscribe` with `assemblyai-stt-3-7-realtime`, `assemblyai-stt-3-7-realtime-agent` or `universal-3-6-pro` fails with `UnsupportedFunctionalityError` ("non-streaming transcription with `<id>`") before any request; v0.5.2 posted it to `/v2/transcript`. These IDs stream through the new `DoStream` (`ExperimentalStreamTranscribe`), with `StreamingOptions` under `providerOptions.assemblyai.streaming`; that key on a batch call now gives an `unsupported` warning (TS 5e76af85f8; review round 110).
+- **Am I affected?** AssemblyAI transcription with those model IDs, or with a `streaming` provider option.
+- **What to do:** Use `ai.ExperimentalStreamTranscribe` for the streaming IDs.
+- **Kind:** silent behavior change
+
+### Alibaba, Groq and xAI Responses generate bodies send no stream member {#generate-body-no-stream-false}
+
+- **What changed:** v0.5.2 wrote `"stream": false` in the `DoGenerate` body of Alibaba, Groq and xAI Responses models. v0.6 leaves it out; only `DoStream` writes `stream: true`, as TS does (golden triage, review round 110).
+- **Am I affected?** Proxies, mocks or tests that match the Alibaba, Groq or xAI generate body by exact JSON.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Anthropic, AWS Anthropic and MiniMax send function-tool schemas as given {#anthropic-tool-schema-as-given}
+
+- **What changed:** v0.5.2 ran every function-tool schema through the Anthropic sanitizer, which adds `additionalProperties: false` to every object. v0.6 sends `input_schema` untouched, as TS `anthropic-prepare-tools.ts`; only the response-format schema (`output_config.format`) is still sanitized (golden triage, review round 110).
+- **Am I affected?** Tools with object parameters on `anthropic`, `anthropicaws`, `minimax`.
+- **What to do:** Add `additionalProperties: false` to your tool schema if you want closed objects.
+- **Kind:** wire/protocol change
+
+### OpenAI-family embeddings and Azure images send the TS members {#openai-family-embedding-members}
+
+- **What changed:** OpenAI, Azure, DeepInfra, Fireworks, Together and Vercel embedding requests send `encoding_format: "float"`; OpenAI, Azure, DeepInfra and Vercel `Embed` (one value) sends `input: ["text"]` (an array, as `EmbedMany`) instead of a string. Azure image generation sends `response_format: "b64_json"` like the OpenAI image models (not for model IDs whose default format is already base64) (golden triage, review round 110).
+- **Am I affected?** Servers or proxies that match the embedding or image body; OpenAI-compatible hosts that reject `encoding_format`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Baseten streams request usage {#baseten-stream-usage}
+
+- **What changed:** Baseten streaming chat bodies carry `stream_options: {"include_usage": true}` (TS `baseten-provider.ts`), so streams report usage. Vercel does not: its streams keep the v0.5.2 / v0.5.3 body without `stream_options` (an earlier v0.6 build sent it) (golden triage, review round 110).
+- **Am I affected?** Proxies that match Baseten stream bodies.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Bedrock JSON requests send no Accept header {#bedrock-no-accept-header}
+
+- **What changed:** Bedrock Converse, embedding, image and rerank requests no longer send `Accept: application/json`; TS `postJsonToApi` sets only `Content-Type`. See the known difference "Accept header" (golden triage, review round 110).
+- **Am I affected?** Proxies or signing setups that match the `Accept` header of Bedrock requests.
+- **What to do:** No action unless you match `Accept`.
+- **Kind:** wire/protocol change
+
+### BFL unknown image model IDs use the latest API {#bfl-unknown-model-latest-api}
+
+- **What changed:** BFL image model IDs outside the known families (flux-pro / -dev / -kontext / flux-1 / flux-2 and `flux-3-image`) send `width` / `height` from `Size` and no derived `aspect_ratio` (v0.5.2 derived `aspect_ratio` from `Size`), as the TS catalog's "Unknown model IDs inherit the latest supported image API" (golden triage, review round 110).
+- **Am I affected?** BFL calls with a model ID outside the known families and a `Size`.
+- **What to do:** Pass `AspectRatio` or a known model ID to keep the old body.
+- **Kind:** silent behavior change
+
+### Cartesia treats every ID except ink-whisper as streaming {#cartesia-streaming-by-default}
+
+- **What changed:** `DoTranscribe` on any Cartesia ID that is not `ink-whisper` or `ink-whisper-*` returns `UnsupportedFunctionalityError` before any request (v0.5.2: only `ink-2`) (golden triage, review round 110).
+- **Am I affected?** Cartesia batch transcription with another model ID.
+- **What to do:** Use `ai.ExperimentalStreamTranscribe`, or `ink-whisper` for batch.
+- **Kind:** silent behavior change
+
+### Cohere embeddings default input_type to search_query {#cohere-embed-input-type-default}
+
+- **What changed:** Cohere embedding requests without an `inputType` option send `input_type: "search_query"` (v0.5.2: `search_document`), as TS `cohere-model-catalog.ts`. The `/v2/embed` path and `embedding_types` are in `#v053-cohere-v2` (golden triage, review round 110).
+- **Am I affected?** Cohere embeddings of documents without `inputType`.
+- **What to do:** Set `providerOptions.cohere.inputType` to `search_document` for documents.
+- **Kind:** wire/protocol change
+
+### Deepgram speech sends encoding=mp3 by default {#deepgram-speech-default-encoding}
+
+- **What changed:** a Deepgram speech request without an output format carries `encoding=mp3` in the query (TS `deepgram-speech-model.ts`); v0.5.2 sent no encoding (golden triage, review round 110).
+- **Am I affected?** Proxies that match the Deepgram speech query.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### DeepSeek uses the TS path and request rules {#deepseek-ts-path-and-rules}
+
+- **What changed:** (1) the path is `/chat/completions` without `/v1` (v0.5.2 appended `/v1`): a `BaseURL` of `https://api.deepseek.com` calls `/chat/completions`, `.../v1` no longer produces `/v1/v1`; (2) JSON output adds a system message "Return JSON that conforms to the following schema: ..." (TS `convert-to-deepseek-chat-messages.ts`); (3) `temperature` and `topP` are not sent when thinking is on, the default for V4 and unknown IDs, with an `unsupported` warning (TS `deepseek-chat-language-model.ts`) (golden triage, review round 110).
+- **Am I affected?** A custom DeepSeek `BaseURL` that relied on the added `/v1`; JSON output; sampling options on V4 models.
+- **What to do:** Include the version segment in `BaseURL` if your host needs it; set `thinking.type: "disabled"` to send sampling options.
+- **Kind:** wire/protocol change
+
+### Fireworks image: unknown model IDs use the workflows backend {#fireworks-image-workflows}
+
+- **What changed:** a Fireworks image model ID outside the known image-generation models posts to `/workflows/<id>/text_to_image` with `samples` and string `width` / `height`, without `model` / `n` (TS `fireworks-image-model.ts`); v0.5.2 posted to `/images/generations` (golden triage, review round 110).
+- **Am I affected?** Fireworks image calls with such IDs.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### OpenAI-compatible chat sends seed {#openai-compatible-seed}
+
+- **What changed:** Fireworks, Together and Ollama dropped `GenerateOptions.Seed`; v0.6 sends `seed` like TS openai-compatible (golden triage, review round 110).
+- **Am I affected?** Calls with `Seed` on those providers: the sampling now depends on the seed.
+- **What to do:** Leave `Seed` unset to keep the v0.5.2 sampling.
+- **Kind:** wire/protocol change
+
+### AI Gateway sends the LanguageModelV4 wire {#gateway-language-model-v4-wire}
+
+- **What changed:** gateway language-model request bodies use `maxOutputTokens` (was `maxTokens`); tools are `{type: "function", name, description, inputSchema}` (was `parameters`); streams add `includeRawChunks` (false by default) (golden triage, review round 110).
+- **Am I affected?** Code that reads gateway request bodies; a custom gateway endpoint that only knows the old names.
+- **What to do:** No action against the AI Gateway.
+- **Kind:** wire/protocol change
+
+### Google and Vertex always send generationConfig; Vertex embeddings always send parameters {#google-empty-generation-config}
+
+- **What changed:** Google and Vertex language requests send `generationConfig: {}` when nothing is set; Vertex `:predict` embedding bodies carry `parameters: {}` (TS `google-language-model.ts`, `google-vertex-embedding-model.ts`) (golden triage, review round 110).
+- **Am I affected?** Proxies or mocks that match those bodies.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Groq transcription URL includes /v1 {#groq-transcription-v1-path}
+
+- **What changed:** v0.5.2 posted to `<BaseURL>/audio/transcriptions`, which for the default base was `https://api.groq.com/openai/audio/transcriptions`; v0.6 strips a trailing `/v1` from `BaseURL` and posts to `.../v1/audio/transcriptions`, the same base as chat (TS `groq-provider.ts`). A `BaseURL` without `/v1` now gets it; one with `/v1` is unchanged (golden triage, review round 110).
+- **Am I affected?** Groq transcription with the default or a custom `BaseURL`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Moonshot and Ollama JSON schema output uses response_format json_schema {#moonshot-ollama-json-schema}
+
+- **What changed:** Moonshot with an unknown or new model ID sent `{"type":"json_object"}`; it now sends `{"type":"json_schema","json_schema":{"name","schema","strict":true}}` with `$schema` removed (TS `moonshotai-chat-language-model.ts`). Ollama sent the invalid `{"type":"json"}`; it now sends `json_schema` with a schema and `json_object` without (golden triage, review round 110).
+- **Am I affected?** JSON output and `GenerateObject` on those providers.
+- **What to do:** No action; set `strictJsonSchema: false` (Moonshot) to loosen.
+- **Kind:** wire/protocol change
+
+### Replicate image: unversioned model IDs use the models predictions endpoint {#replicate-image-models-endpoint}
+
+- **What changed:** an image model ID without `:version` posts to `/models/<id>/predictions` with `prompt`, `size` and `num_outputs` in `input` and no `version` (TS `replicate-image-model.ts`); `owner/model:version` keeps `/predictions` with `version` (golden triage, review round 110).
+- **Am I affected?** Replicate image calls with unversioned IDs.
+- **What to do:** No action.
+- **Kind:** wire/protocol change
+
+### Stability honours Size {#stability-size-honoured}
+
+- **What changed:** v0.5.2 sent `width` / `height` 1024 for any `Size`; v0.6 sends the requested size (Go-only provider) (golden triage, review round 110).
+- **Am I affected?** Stability calls that pass a `Size` other than 1024x1024.
+- **What to do:** Pass the `Size` you want.
+- **Kind:** wire/protocol change
+
+### Transcription multipart parts: model first, xAI sends model {#transcription-multipart-order}
+
+- **What changed:** OpenAI, Azure, Vercel and xAI transcription put the `model` part before `file` (TS appends the file last; xAI requires it) and no longer send a default `response_format` for model IDs other than whisper-1 and the diarize model (see `#openai-transcription-defaults`); xAI batch transcription now sends the `model` field (TS `xai-transcription-model.ts`). Part headers are in `#multipart-formdata-parts` (golden triage, review round 110).
+- **Am I affected?** Servers or mocks that parse the multipart parts in order or require `response_format`.
+- **What to do:** No action.
+- **Kind:** wire/protocol change

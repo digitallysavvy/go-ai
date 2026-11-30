@@ -628,7 +628,9 @@ func marshalPanicPath(v interface{}, path string, depth int) string {
 // (Tool.ValidateInput), which matches TS Ajv (allErrors, strict: false,
 // validateFormats: false, no useDefaults): that one validates the input as
 // given, without filling defaults, and returns it unchanged. This function
-// keeps its v0.5.2 behavior for direct callers.
+// validates the JSON form of the defaulted input (what encoding/json makes
+// of it) with Ajv's keyword semantics and error wording; see the migration
+// guide entry #workflow-serializable-input-json-form.
 func ValidateSerializableToolInput(def SerializableToolDef, input interface{}) (interface{}, error) {
 	value, issues, err := validateSerializableInput(def, input)
 	if err != nil {

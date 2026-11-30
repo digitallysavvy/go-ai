@@ -426,6 +426,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action.
 - **Kind:** error text only
 
+### Code mode limits template literal nesting to 32 levels {#codemode-template-nesting-limit}
+
+- **What changed:** code mode rejects a script whose template literals nest more than 32 levels deep (`${` inside a template inside `${` ...) with an `UnsupportedSyntaxError`: `Code mode does not support template literals nested more than 32 levels deep; flatten the script.` The check that rejects a dynamic `import()` re-read every nested interpolation, so its work grew with depth times size (18 KB of well-formed nesting 3000 deep took 1.2 s, 100 KB minutes; v0.5.2 alike); it is now linear. Real code nests two or three levels (review round 110).
+- **Am I affected?** Code mode scripts with template literals nested more than 32 levels.
+- **What to do:** Flatten the script.
+- **Kind:** silent behavior change
+
 ### Code mode script errors keep their own text {#codemode-error-text}
 
 - **What changed:** A script error whose text contained "context canceled" was reported as a timeout or abort, and a function or symbol result failed with `invalid JSON payload`. v0.6 keeps the script's own error and fails such a result with the guest `SyntaxError`, as TS run-code-mode.ts (review round 91).
@@ -1067,6 +1074,20 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What changed:** `harness.PrepareCallOptions.Tools` holds only the agent's user tools (it held the harness builtins merged with them), as in TS. The tools `PrepareCall` returns are merged over the builtins afterwards, and a returned set that contains `askUserQuestions` fails with "HarnessAgent tool name 'askUserQuestions' is reserved for harness question requests." when the harness has that builtin (round 102). Echoing `opts.Tools` stays legal.
 - **Am I affected?** a `PrepareCall` hook that reads builtins from `opts.Tools`, or returns a set that contains `askUserQuestions` (for example from `Agent.Tools()`).
 - **What to do:** read builtins from the harness; return user tools only.
+- **Kind:** silent behavior change
+
+### ACP state and MCP events write empty lists and objects instead of null {#acp-mcp-nil-lists-json}
+
+- **What changed:** the JSON of `acp` `ColdSessionState` and `TurnStartConfig` writes a nil `Tools` / `BuiltinTools` as `[]` (was `null`), and `mcp.MCPEvent` writes a nil `Data` as `{}` (was `null`, which its own decoder rejected) (review round 110).
+- **Am I affected?** Persisted ACP state or MCP events that are compared as JSON text.
+- **What to do:** No action; both forms decode.
+- **Kind:** wire/protocol change
+
+### ACP DoStart fails on a setting it cannot encode {#acp-start-unencodable-settings}
+
+- **What changed:** an ACP `DoStart` setting the session digests cannot encode (`MCPServers`, `SessionMeta`, `Authentication` or a permission mapping holding a func, a channel, or a cycle behind a marshaler) made `stableStringify` panic. `DoStart` now returns an error naming the setting (review round 110).
+- **Am I affected?** ACP harness settings holding funcs, channels or marshalers that fail.
+- **What to do:** Handle the error; pass JSON-encodable settings.
 - **Kind:** silent behavior change
 
 ## Policy {#policy}

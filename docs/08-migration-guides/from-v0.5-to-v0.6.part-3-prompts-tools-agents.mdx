@@ -1842,6 +1842,13 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
 - **What to do:** No action unless you relied on the error; remove the loop from the schema.
 - **Kind:** silent behavior change
 
+#### `ValidateSerializableToolInput` validates the JSON form of the input {#workflow-serializable-input-json-form}
+
+- **What changed:** `workflow.ValidateSerializableToolInput` now validates what `encoding/json` makes of the (defaulted) input, with the semantics of the TS SDK's Ajv validator: the same check the validator that `ResolveSerializableTools` installs already made. `[]byte`, `time.Time`, `json.RawMessage`, a `json.Marshaler` and a map with non-string keys are checked as their JSON (a string, the held JSON, the marshaler output, an object); a nil map or slice is `null`; a struct field with `omitempty` holding its zero value is absent; a value `encoding/json` cannot encode (a func field, a `MarshalJSON` error, an invalid `json.Number` or `RawMessage`, NaN) has no JSON type and fails any `type` keyword; a `MarshalJSON` / `MarshalText` that panics is the issue `<path> must be JSON-encodable (encoding <T> panicked)` (v0.5.2 crashed in `enum` / `const` / `uniqueItems`), and on the `ResolveSerializableTools` path the tool's `ValidateInput` returns `tool "<name>": input is not serializable: ... panicked at input.<path>`. Also as Ajv: `format` is an annotation (v0.5.2 checked email, uuid, uri, date-time and ipv4 / ipv6); `if` / `then` / `else`, `dependencies`, `contains` and boolean `false` subschemas are enforced; with `$schema` 2020-12 `dependentRequired`, `dependentSchemas`, `unevaluatedProperties` and `unevaluatedItems` too; `integer` is `Number.isInteger` (1e300 is an integer); a `properties` map given as `map[string]map[string]any` is used (v0.5.2 ignored it); a local `$ref` that does not resolve is the issue `can't resolve reference #/$defs/missing from id #`. A schema that takes more than `20000 + 200 x (values in the input)` keyword applications is rejected with `data is too deeply nested or too complex to validate` (a `$ref` graph that doubles at every level, which v0.5.2 never finished). The error text after `workflow: invalid input for <tool>: ` is Ajv's, one issue per violation joined by `, ` (v0.5.2 printed the first violation only, in its own wording) (review round 110).
+- **Am I affected?** Direct callers of `workflow.ValidateSerializableToolInput`; workflow tool schemas that rely on `format`; inputs holding `[]byte`, `time.Time`, marshalers, nil maps or `omitempty` fields; code that matches its error text.
+- **What to do:** Pass the value you would send over the wire. If you relied on `format` being enforced, check it in your tool's `Execute`.
+- **Kind:** silent behavior change
+
 #### Rebuilt workflow tools validate their input like TS {#workflow-resolved-tool-input-errors}
 
 - **What changed:** v0.5: core validated a tool from
@@ -1857,9 +1864,14 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
   `Execute` gets the input as the model sent it. Provider tools and defs
   with `HasOwnValidator` are not validated there (TS `jsonSchema()` without
   a validator). `Parameters` stays the map, and the exported
-  `ValidateSerializableToolInput` keeps its v0.5 behavior (defaults filled,
-  `workflow: invalid input for ...` text) (owner decision 2026-11-01,
-  review round 76). A definition with `Type: "provider"` and no `ID` (rebuilt
+  `ValidateSerializableToolInput` still fills defaults and keeps the
+  `workflow: invalid input for ...` prefix (owner decision 2026-11-01,
+  review round 76), but it validates the JSON form of the defaulted input
+  (what encoding/json makes of it) with Ajv's keyword semantics and error
+  wording: its error text after `workflow: invalid input for <tool>: ` is
+  Ajv's, one issue per violation joined by `, ` (v0.5.2 printed the first
+  violation only, in its own wording); see
+  `#workflow-serializable-input-json-form` (review round 110). A definition with `Type: "provider"` and no `ID` (rebuilt
   as a function tool) also passes `ValidateInput` unvalidated, as TS skips
   validation for every provider definition (review round 77). Schema `pattern` and `patternProperties` keys are matched with JavaScript u-mode semantics like Ajv: `\s` / `\S` include the Unicode spaces and `\v`, `.` does not match `\r`, U+2028 or U+2029, and `\uXXXX` / `\u{...}` escapes are code points (review round 86b).
 - **Am I affected?** Callers of `ResolveSerializableTools` that match tool

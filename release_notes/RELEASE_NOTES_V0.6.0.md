@@ -4,7 +4,7 @@ Release date: set at tag time.
 
 ## Overview
 
-v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.184`** (TS `3435be9d27`; up from
+v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.185`** (TS `0ebc3a9c35`; up from
 `ai@7.0.127` in v0.5.x). It is built on v0.5.3 and includes every fix
 shipped there.
 
@@ -408,6 +408,9 @@ and to the pages that hold the entries. Entries marked
 - **Tool-call replay, approvals and LangGraph round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r99-details)
 - **Step warnings include the prompt warnings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#step-prompt-warnings)
 - **Approval messages, warning text and stream content port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-port1-details)
+- **Self-referencing pointer types end instead of hanging** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#self-pointer-types)
+- **`schema.ApplyDefaults` keeps JSON leaves and returns unchanged values as given** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#schema-apply-defaults-json-form)
+- **`schema.Validate` reports a schema that nests itself without end** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#schema-validate-deep-self-nesting)
 
 #### Prompts and validation
 
@@ -554,6 +557,7 @@ and to the pages that hold the entries. Entries marked
 - **WorkflowAgent round 100 details: approval-resume tool callbacks without system messages, stream finish reason `other`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-r100-details)
 - **A deprecated per-call tool callback is ignored when a stable one is set** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#agent-deprecated-per-call-tool-callbacks)
 - **Tool approval requests keep their tool call across a JSON round trip** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-approval-request-json-round-trip)
+- **`ValidateSerializableToolInput` validates the JSON form of the input** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-serializable-input-json-form)
 
 #### UI message streams
 
@@ -999,7 +1003,6 @@ and to the pages that hold the entries. Entries marked
 - **BFL and Perplexity URL values follow zod z.url()** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#zod-url-values)
 - **Gateway forwards provider options as given** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-provider-options-as-given)
 - **Vertex errors follow the Vertex error schema** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#vertex-error-schema)
-- **Deepgram transcription without a channel or alternative fails** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-empty-channels-error)
 - **Gateway decision answers and warnings keep only their own fields** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-response-schema-keys)
 - **Google and Vertex error texts for malformed responses follow TS** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r94-error-texts)
 - **Google Interactions sends empty string options** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-interactions-empty-options)
@@ -1071,6 +1074,34 @@ and to the pages that hold the entries. Entries marked
 - **Groq reads only providerOptions["groq"] with camelCase keys; the openai-compatible namespaces, snake_case / kebab-case spellings and textVerbosity are not read** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#groq-options-groq-namespace-only)
 - **Self-referencing values are an error (or the cycle is cut) instead of a fatal stack overflow or hang** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#self-referencing-values-error)
 - **Four more Gateway model IDs are deprecated; they still compile** (deprecation, still compiles). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#deprecated)
+- **A tool with nil Parameters sends an empty object schema** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#nil-parameters-empty-object-schema)
+- **A cyclic or unencodable caller value fails before any request** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#unencodable-request-value-error)
+- **Topaz options that JSON cannot hold are an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#topaz-options-marshal-error)
+- **Deepgram list options on batch transcription are repeated query parameters** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-redact-repeated)
+- **Deepgram transcription sends mipOptOut** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-mip-opt-out-transcription)
+- **Deepgram warnings escape control characters in caller values** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-warning-escapes)
+- **Deepgram Flux models stream over /v2/listen; batch transcription rejects them** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-flux-streaming)
+- **Deepgram Flux speech uses /v2/speak** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-flux-speech)
+- **AssemblyAI streaming model IDs fail on batch transcription** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#assemblyai-streaming-ids)
+- **Alibaba, Groq and xAI Responses generate bodies send no stream member** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#generate-body-no-stream-false)
+- **Anthropic, AWS Anthropic and MiniMax send function-tool schemas as given** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-tool-schema-as-given)
+- **OpenAI-family embeddings and Azure images send the TS members** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-family-embedding-members)
+- **Baseten streams request usage** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#baseten-stream-usage)
+- **Bedrock JSON requests send no Accept header** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#bedrock-no-accept-header)
+- **BFL unknown image model IDs use the latest API** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#bfl-unknown-model-latest-api)
+- **Cartesia treats every ID except ink-whisper as streaming** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cartesia-streaming-by-default)
+- **Cohere embeddings default input_type to search_query** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cohere-embed-input-type-default)
+- **Deepgram speech sends encoding=mp3 by default** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-speech-default-encoding)
+- **DeepSeek uses the TS path and request rules** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepseek-ts-path-and-rules)
+- **Fireworks image: unknown model IDs use the workflows backend** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#fireworks-image-workflows)
+- **OpenAI-compatible chat sends seed** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-compatible-seed)
+- **AI Gateway sends the LanguageModelV4 wire** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-language-model-v4-wire)
+- **Google and Vertex always send generationConfig; Vertex embeddings always send parameters** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-empty-generation-config)
+- **Groq transcription URL includes /v1** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#groq-transcription-v1-path)
+- **Moonshot and Ollama JSON schema output uses response_format json_schema** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#moonshot-ollama-json-schema)
+- **Replicate image: unversioned model IDs use the models predictions endpoint** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#replicate-image-models-endpoint)
+- **Stability honours Size** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#stability-size-honoured)
+- **Transcription multipart parts: model first, xAI sends model** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#transcription-multipart-order)
 
 #### MCP
 
@@ -1119,6 +1150,7 @@ and to the pages that hold the entries. Entries marked
 - **GetCodeModeInterrupt reads Go generate results** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-interrupt-go-results)
 - **Code mode script errors keep their own text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-error-text)
 - **Code mode type stripping rejects an unbalanced closing bracket** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-strip-unbalanced-close)
+- **Code mode limits template literal nesting to 32 levels** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codemode-template-nesting-limit)
 
 #### Harness, ACP and fx
 
@@ -1194,6 +1226,8 @@ and to the pages that hold the entries. Entries marked
 - **Harness port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-port1-details)
 - **Claude Code: a free-form answer to an AskUserQuestion keeps the selected options and sends the text as notes; host tools can be called by their bare name** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#claudecode-bridge-r100)
 - **HarnessAgent PrepareCall receives the user tools only** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-preparecall-user-tools)
+- **ACP state and MCP events write empty lists and objects instead of null** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-mcp-nil-lists-json)
+- **ACP DoStart fails on a setting it cannot encode** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-start-unencodable-settings)
 
 #### Policy
 

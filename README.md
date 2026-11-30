@@ -47,7 +47,7 @@ To learn more about how to use the Go AI SDK, check out the [documentation](http
 
 ### What's new in v0.6.0
 
-- **TS parity** — catches up to `ai@7.0.184` (from `ai@7.0.127`)
+- **TS parity** — catches up to `ai@7.0.185` (from `ai@7.0.127`)
 - **Steering (experimental)** — `ai.NewSteering()` with `ExperimentalSteering` injects messages into a running tool loop between steps
 - **`OnStepError`** — `GenerateText`, `StreamText` and the agent report a step that fails before producing a result; tools in a step now run concurrently by default (`ToolCallConcurrency`)
 - **Streaming speech (experimental)** — `ai.ExperimentalStreamSpeech` streams audio from text or a text stream, over WebSocket for ElevenLabs and the AI Gateway
@@ -501,7 +501,7 @@ The full docs site is at <https://goaisdk.com/>.
 
 ## TypeScript Parity
 
-This SDK maintains 1:1 feature parity with the [Vercel AI SDK](https://ai-sdk.dev) **ai@7.0.184** for backend functionality:
+This SDK maintains 1:1 feature parity with the [Vercel AI SDK](https://ai-sdk.dev) **ai@7.0.185** for backend functionality:
 
 - Same public APIs and response shapes
 - Same provider interfaces and tool system
