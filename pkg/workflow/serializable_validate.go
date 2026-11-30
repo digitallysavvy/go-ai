@@ -130,49 +130,43 @@ func (w *ajvWalker) spend(depth int) bool {
 // MarshalJSON method hides from cycleguard.Check), and this walk must not
 // follow it.
 func ajvInputView(value interface{}) (view interface{}, n int, err error) {
-	view, _, err = ajvView(value, &n, cycleguard.New(), nil)
-	return view, n, err
-}
-
-// ajvViewStep is one step of the instance path down to the value ajvView is
-// at; the path text is only built for an issue.
-type ajvViewStep struct {
-	parent *ajvViewStep
-	key    string
-	index  int
-	isKey  bool
-}
-
-func (s *ajvViewStep) text(root string) string {
-	var parts []string
-	for ; s != nil; s = s.parent {
-		if s.isKey {
-			parts = append(parts, escapeInstancePathKey(s.key))
-		} else {
-			parts = append(parts, strconv.Itoa(s.index))
+	st := &ajvViewState{path: cycleguard.New()}
+	view, _, err = st.view(value)
+	var mp *ajvMarshalPanicError
+	if errors.As(err, &mp) {
+		// Walk again recording the instance path (only now: it costs a
+		// string per level); keep the first error if the second walk does
+		// not end at a panic.
+		again := &ajvViewState{path: cycleguard.New(), track: true}
+		if _, _, err2 := again.view(value); errors.As(err2, &mp) {
+			err = err2
 		}
 	}
-	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
-		parts[i], parts[j] = parts[j], parts[i]
-	}
-	if len(parts) == 0 {
-		return root
-	}
-	return root + "/" + strings.Join(parts, "/")
+	return view, st.n, err
+}
+
+// ajvViewState is the state of one input-view walk: the value count, the
+// cycle guard and the instance path down to the current value (segments,
+// already escaped; the path text is only built for an issue).
+type ajvViewState struct {
+	n     int
+	path  *cycleguard.Path
+	track bool // record segs (the walk after a panic)
+	segs  []string
 }
 
 // ajvMarshalPanicError reports a json.Marshaler (or encoding.TextMarshaler)
 // in the input that panicked: the input cannot be serialized, so it is an
 // issue at that path, not a crash and not a silently accepted leaf.
 type ajvMarshalPanicError struct {
-	at *ajvViewStep
+	at string // instance path below the root, "" or "/a/0"
 	v  interface{}
 }
 
 func (e *ajvMarshalPanicError) Error() string { return e.issue("data") }
 
 func (e *ajvMarshalPanicError) issue(root string) string {
-	return fmt.Sprintf("%s must be JSON-encodable (encoding %T panicked)", e.at.text(root), e.v)
+	return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T panicked)", root, e.at, e.v)
 }
 
 // ajvCount returns the number of values in a generic JSON value (the output of
@@ -192,21 +186,30 @@ func ajvCount(v interface{}) int {
 	return n
 }
 
-// ajvView returns the view of v and whether it differs from v.
-func ajvView(v interface{}, n *int, path *cycleguard.Path, at *ajvViewStep) (interface{}, bool, error) {
-	*n++
+// view returns the view of v and whether it differs from v.
+func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
+	st.n++
 	switch t := v.(type) {
 	case nil, bool, string, float64, json.Number, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return v, false, nil
 	case map[string]interface{}:
-		ref, err := path.Enter(v)
+		if t == nil {
+			return nil, true, nil // encodes as null
+		}
+		ref, err := st.path.Enter(v)
 		if err != nil {
 			return nil, false, err
 		}
-		defer path.Leave(ref)
+		defer st.path.Leave(ref)
 		var out map[string]interface{}
 		for k, e := range t {
-			ne, changed, err := ajvView(e, n, path, &ajvViewStep{parent: at, key: k, isKey: true})
+			if st.track {
+				st.segs = append(st.segs, escapeInstancePathKey(k))
+			}
+			ne, changed, err := st.view(e)
+			if st.track {
+				st.segs = st.segs[:len(st.segs)-1]
+			}
 			if err != nil {
 				return nil, false, err
 			}
@@ -225,14 +228,23 @@ func ajvView(v interface{}, n *int, path *cycleguard.Path, at *ajvViewStep) (int
 		}
 		return v, false, nil
 	case []interface{}:
-		ref, err := path.Enter(v)
+		if t == nil {
+			return nil, true, nil // encodes as null
+		}
+		ref, err := st.path.Enter(v)
 		if err != nil {
 			return nil, false, err
 		}
-		defer path.Leave(ref)
+		defer st.path.Leave(ref)
 		var out []interface{}
 		for i, e := range t {
-			ne, changed, err := ajvView(e, n, path, &ajvViewStep{parent: at, index: i})
+			if st.track {
+				st.segs = append(st.segs, strconv.Itoa(i))
+			}
+			ne, changed, err := st.view(e)
+			if st.track {
+				st.segs = st.segs[:len(st.segs)-1]
+			}
 			if err != nil {
 				return nil, false, err
 			}
@@ -250,6 +262,10 @@ func ajvView(v interface{}, n *int, path *cycleguard.Path, at *ajvViewStep) (int
 	}
 	b, ok, panicked := ajvMarshal(v)
 	if panicked {
+		at := ""
+		if len(st.segs) > 0 {
+			at = "/" + strings.Join(st.segs, "/")
+		}
 		return nil, false, &ajvMarshalPanicError{at: at, v: v}
 	}
 	if ok {
@@ -257,7 +273,7 @@ func ajvView(v interface{}, n *int, path *cycleguard.Path, at *ajvViewStep) (int
 		if json.Unmarshal(b, &out) == nil {
 			// The subtree is walked as the decoded value: count its values
 			// for the step budget (one per value, as for a generic input).
-			*n += ajvCount(out) - 1
+			st.n += ajvCount(out) - 1
 			return out, true, nil
 		}
 	}

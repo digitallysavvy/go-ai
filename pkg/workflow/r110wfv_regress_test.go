@@ -199,8 +199,8 @@ type r110wfvRegItem struct{ A, B, C, D, E, F, G, H, I, J int }
 // 100,000 structs under anyOf; v0.5.2 and 8486637f4 accepted them). Each large
 // ordinary input here gets v0.5.2's verdict.
 func TestR110wfvLargeInputsNotTooComplex(t *testing.T) {
-	if testing.Short() {
-		t.Skip("large inputs")
+	if testing.Short() || r110wfvRace {
+		t.Skip("large inputs: run without -race (one goroutine, about 15 s under the race detector)")
 	}
 	props := map[string]interface{}{}
 	for _, k := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
@@ -277,5 +277,28 @@ func TestR110wfvViewDoesNotMutateOrAlias(t *testing.T) {
 	om, _ := out.(map[string]interface{})
 	if om == nil || reflect.TypeOf(om["y"].(map[string]interface{})["z"]) != reflect.TypeOf(st) {
 		t.Fatalf("returned value is not the caller's input: %#v", out)
+	}
+}
+
+// A nil map[string]interface{} / []interface{} encodes as null, as a typed nil
+// map or slice already did in the input view of 2abb0856e; the walk took the
+// generic ones for an empty object / array (f6a57c118: valid against
+// "type": "object"). Low.
+func TestR110wfvNilGenericContainerIsNull(t *testing.T) {
+	cases := []struct {
+		in   interface{}
+		sch  map[string]interface{}
+		want string
+	}{
+		{map[string]interface{}(nil), map[string]interface{}{"type": "object"}, "data must be object"},
+		{[]interface{}(nil), map[string]interface{}{"type": "array"}, "data must be array"},
+		{map[string]interface{}{"x": []interface{}(nil)}, map[string]interface{}{"properties": map[string]interface{}{"x": map[string]interface{}{"type": "array"}}}, "data/x must be array"},
+		{[]string(nil), map[string]interface{}{"type": "array"}, "data must be array"},
+		{map[string]interface{}(nil), map[string]interface{}{"type": "null"}, ""},
+	}
+	for i, c := range cases {
+		if got := r110wfvValidate(c.sch, c.in); got != c.want {
+			t.Errorf("case %d: got %q, want %q", i, got, c.want)
+		}
 	}
 }
