@@ -50,10 +50,6 @@ func init() {
 	adversarial.Register(adversarial.Entry{
 		Name:    "schema.Validate",
 		OnCycle: adversarial.CycleTerminates,
-		Skip: map[string]string{
-			"cyclic-schema-anyof":   "known defect: TH-H1-1, see cr-th-H1.md (a schema whose anyOf holds itself: validation does not end; same on v0.5.2)",
-			"km-cyclic-enum-schema": "known defect: TH-H1-6, see cr-th-H1.md (a schema whose enum member holds itself: fatal stack overflow; same on v0.5.2)",
-		},
 		Call: func(v any) (any, error) {
 			out := map[string]any{"value": errText(NewJSONSchema(matrixSchema()).Validate(v))}
 			if m, ok := v.(map[string]any); ok {

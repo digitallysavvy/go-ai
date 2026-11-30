@@ -241,9 +241,19 @@ func validateJSONSchemaValue(value interface{}, schema map[string]interface{}, p
 // property value, a property name) and carried through unchanged across
 // edges that revalidate the very same value (a $ref resolution, or an
 // allOf/anyOf/oneOf/not branch).
+//
+// It also counts the schemas applied to the current value on the way down
+// (depth): a schema that reaches itself through allOf / anyOf / oneOf / not /
+// if / then / else without consuming data (m["anyOf"] = []any{m}) never ends
+// either, and is cut at maxSchemaNesting.
 type refGuard struct {
 	active map[string]bool
+	depth  int
 }
+
+// maxSchemaNesting bounds the schemas applied to one value at one data
+// position (combinator and $ref nesting); real schemas use a handful.
+const maxSchemaNesting = 500
 
 func newRefGuard() *refGuard {
 	return &refGuard{}
@@ -280,6 +290,11 @@ func validateSchemaValue(value interface{}, sch map[string]interface{}, path str
 	if guard == nil {
 		guard = newRefGuard()
 	}
+	if guard.depth >= maxSchemaNesting {
+		return fmt.Errorf("%s: schema nests more than %d levels without consuming input (a schema that contains itself?): %w", path, maxSchemaNesting, errCircularRef)
+	}
+	guard.depth++
+	defer func() { guard.depth-- }()
 
 	// $ref: resolve (following chained local refs) and validate against the
 	// resolved schema. Keywords alongside $ref in sch are still evaluated
@@ -307,7 +322,7 @@ func validateSchemaValue(value interface{}, sch map[string]interface{}, path str
 
 	if constVal, hasConst := sch["const"]; hasConst {
 		if !jsonValuesEqual(value, constVal) {
-			return fmt.Errorf("%s: const: value %v does not equal %v", path, value, constVal)
+			return fmt.Errorf("%s: const: value %v does not equal %v", path, cycleguard.Sprint(value), cycleguard.Sprint(constVal))
 		}
 	}
 
@@ -320,7 +335,7 @@ func validateSchemaValue(value interface{}, sch map[string]interface{}, path str
 			}
 		}
 		if !matched {
-			return fmt.Errorf("%s: enum: value %v is not one of %v", path, value, enumVals)
+			return fmt.Errorf("%s: enum: value %v is not one of %v", path, cycleguard.Sprint(value), cycleguard.Sprint(enumVals))
 		}
 	}
 
