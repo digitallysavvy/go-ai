@@ -95,6 +95,9 @@ type googleConverter struct {
 // ConvertToGoogleMessages ports TS convertToGoogleMessages
 // (packages/google/src/convert-to-google-messages.ts).
 func ConvertToGoogleMessages(messages []types.Message, opts GoogleMessagesOptions) (GooglePrompt, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return GooglePrompt{}, err
+	}
 	names := opts.ProviderOptionsNames
 	if len(names) == 0 {
 		names = []string{"google"}

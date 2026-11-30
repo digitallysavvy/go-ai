@@ -219,8 +219,18 @@ func ToolParametersOrEmptyObject(parameters interface{}) interface{} {
 // An absent schema (nil, typed nil, zero wrapper) and a response format that
 // is not JSON have nothing to check. The error names the option
 // (responseFormat.schema) and, for a cycle, says "reference cycle".
+//
+// It also runs CheckToolPartsEncodable on the prompt messages: the same entry
+// point, before any request, for a tool call or tool result the converters
+// could not encode.
 func CheckResponseFormatSchema(opts *provider.GenerateOptions) error {
-	if opts == nil || !IsJSONResponseFormat(opts.ResponseFormat) {
+	if opts == nil {
+		return nil
+	}
+	if err := CheckToolPartsEncodable(opts.Prompt.Messages); err != nil {
+		return err
+	}
+	if !IsJSONResponseFormat(opts.ResponseFormat) {
 		return nil
 	}
 	resolved := ResponseFormatJSONSchemaOrdered(opts.ResponseFormat.Schema)

@@ -246,6 +246,9 @@ func ToOpenAIMessagesWithWarnings(messages []types.Message, opts ...ToOpenAIMess
 	if opt.FileParts == FilePartsLegacy && opt.CompatFileValidation {
 		opt.FileParts = FilePartsOpenAICompatible
 	}
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, nil, err
+	}
 	refs := &providerRefResolver{provider: opt.Provider, strict: opt.FileParts == FilePartsOpenAICompatible}
 	result := toOpenAIMessages(messages, opt, refs)
 	if refs.err != nil {

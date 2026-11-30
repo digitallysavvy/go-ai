@@ -41,6 +41,9 @@ func firstNonEmptyDS(values ...string) string {
 // per-message `name`/`prefix` provider options, and the V4 reasoning_content
 // back-fill behavior.
 func (m *LanguageModel) convertMessages(messages []types.Message) ([]map[string]interface{}, []types.Warning, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, nil, err
+	}
 	providerOptionsName := m.provider.providerOptionsName()
 	isV4 := isDeepSeekV4Model(m.modelID)
 	supportsPrefix := m.provider.supportsBeta()

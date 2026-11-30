@@ -42,6 +42,9 @@ func ConvertToOpenResponsesInputForProvider(messages []types.Message, system str
 // message, while assistant text with a known item ID is replayed as a
 // complete output-text output item.
 func ConvertToOpenResponsesInputForProviderStrict(messages []types.Message, system string, providerName string, strictResponseInput bool, extOpts ...openResponsesExtensionOptions) (interface{}, string, []types.Warning, error) {
+	if err := providerutils.CheckToolPartsEncodable(messages); err != nil {
+		return nil, "", nil, err
+	}
 	var input []interface{}
 	var warnings []types.Warning
 	var systemMessages []string

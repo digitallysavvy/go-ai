@@ -268,6 +268,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 }
 
 func (m *LanguageModel) toCohereMessages(src []types.Message) ([]map[string]interface{}, []map[string]interface{}, error) {
+	if err := providerutils.CheckToolPartsEncodable(src); err != nil {
+		return nil, nil, err
+	}
 	out := make([]map[string]interface{}, 0, len(src))
 	documents := []map[string]interface{}{}
 	for _, msg := range src {
