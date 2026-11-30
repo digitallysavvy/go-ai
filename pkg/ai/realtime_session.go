@@ -361,8 +361,20 @@ func (s *RealtimeSession) Close() error {
 		// "session-close") lets the provider end the session cleanly. A
 		// failure here must not prevent the socket from closing.
 		// Bounded: a peer that stopped reading must not hold Close.
+		// Send waits on the session's send lock (not ctx-aware), which a Send
+		// stuck on such a peer holds: so it runs on its own goroutine, and
+		// Close stops waiting for it at the bound; the connection close
+		// below ends the stuck write and so the goroutine.
 		finCtx, cancelFin := context.WithTimeout(context.Background(), wsutil.CloseTimeout)
-		_ = s.Send(finCtx, provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
+		fin := make(chan struct{})
+		go func() {
+			defer close(fin)
+			_ = s.Send(finCtx, provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
+		}()
+		select {
+		case <-fin:
+		case <-finCtx.Done():
+		}
 		cancelFin()
 	}
 	return s.conn.Close()
