@@ -192,6 +192,8 @@ func r110wfvKinds() []r110wfvKind {
 	add("marshaler-panic-in-slice", func() interface{} { return []interface{}{r110wfvPanicMarshaler{}} })
 	add("deep-chain-any-10k", func() interface{} { return r110wfvChainAny(10000) })
 	out[len(out)-1].heavy = true
+	// r111wfv: a typed slice of structs (one encoded subtree of 22,001 values).
+	add("typed-structs-2k", func() interface{} { return make([]r110wfvRegItem, 2000) })
 	add("deep-chain-any-100", func() interface{} { return r110wfvChainAny(100) })
 	add("deep-chain-any-70", func() interface{} { return r110wfvChainAny(70) })
 	add("wide-map-slices-10k", func() interface{} {

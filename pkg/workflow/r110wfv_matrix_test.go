@@ -367,7 +367,7 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 			// output (a leaf for cycleguard); any verdict, no crash.
 			return r110wfvOutcome{rule: "hides-cycle"}
 		case c.shape.explosive:
-			if cur.class == "invalid" && strings.HasSuffix(cur.text, "too deeply nested or too complex to validate") || cur.class == oc {
+			if cur.class == "invalid" && cur.text == r110wfvPrefix+"data is too deeply nested or too complex to validate" || cur.class == oc { // the backstop alone (r111wfv: not appended to a partial walk)
 				return r110wfvOutcome{rule: "explosive"}
 			}
 			return r110wfvOutcome{fail: fmt.Sprintf("exponential schema: current %s %q, v0.5.2 %s", cur.class, cur.text, oc)}

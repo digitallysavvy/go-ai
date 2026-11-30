@@ -118,6 +118,9 @@ var r110wfvLeaves = []struct{ name, schema string }{
 	{"obj-deps", `{"type":"object","dependencies":{"x":["k1"]}}`},
 	{"obj-depreq", `{"$schema":"https://json-schema.org/draft/2020-12/schema","dependentRequired":{"x":["k1"]}}`},
 	{"arr-items", `{"type":"array","items":{"type":"string"},"minItems":1,"uniqueItems":true}`},
+	// r111wfv: items with several steps per field (an encoded subtree must count
+	// its values for the step budget: typed-structs-2k).
+	{"arr-anyof-addl", `{"type":"array","items":{"anyOf":[{"type":"string"},{"type":"object","additionalProperties":{"type":"integer"}}]}}`},
 	{"arr-prefix", `{"$schema":"https://json-schema.org/draft/2020-12/schema","prefixItems":[{"type":"string"},{"type":"number"}],"items":{"type":"boolean"}}`},
 	{"allOf", `{"allOf":[{"type":"object"},{"required":["x"]}]}`},
 	{"anyOf", `{"anyOf":[{"type":"string"},{"type":"object","properties":{"x":{"type":"string"}}},{"type":"array"}]}`},
@@ -160,6 +163,9 @@ var r110wfvLoops = []struct{ name, schema string }{
 	{"loop-propnames", `{"$defs":{"a":{"propertyNames":{"$ref":"#/$defs/a"},"allOf":[{"$ref":"#/$defs/a"},{"$ref":"#/$defs/a"}]}},"$ref":"#/$defs/a"}`},
 	{"dag-doubling-24", r110wfvDoubling(24)},
 	{"dag-doubling-60", r110wfvDoubling(60)},
+	// r111wfv: doubles across data edges (each level a property of the one
+	// before): only the per-call step budget ends it.
+	{"dag-doubling-data-22", r111wfvDataDoubling(22)},
 	{"loop-escaped-pointer", `{"$defs":{"a/b":{"allOf":[{"$ref":"#/$defs/a~1b"},{"$ref":"#/$defs/a~1b"}]}},"$ref":"#/$defs/a~1b"}`},
 	{"ref-array-index", `{"anyOf":[{"type":"string"},{"$ref":"#/anyOf/0"}]}`},
 	{"ref-fragment-only", `{"$ref":"#frag","type":"object"}`},
@@ -215,6 +221,11 @@ func r110wfvShapes() []r110wfvShape {
 			if strings.HasPrefix(l.name, "dag-doubling") {
 				sh.only = []string{"nil", "string-a", "adv/ordinary-object"}
 				sh.explosive = true
+				if strings.Contains(l.name, "-data-") {
+					// properties on a non-object: v0.5.2 rejected, Ajv ignores (not
+					// what this shape is for): objects only.
+					sh.only = []string{"adv/ordinary-object", "deep-chain-any-70"}
+				}
 			}
 			out = append(out, sh)
 		}
@@ -301,4 +312,16 @@ var r110wfvCore = map[string]bool{
 	"deep-chain-any-70": true, "shared-map-three-ways": true, "ordinary-nested-5": true,
 	"self-struct-cycle": true, "cyclic-map-three-places": true, "adv/ordinary-object": true, "adv/cyclic-map": true,
 	"ladder-8": true, "adv/marshaler-hides-cycle": true, "adv/self-pointer": true, "adv/ref-loop-schema": true,
+}
+
+// r111wfvDataDoubling is a schema DAG of n levels where level i applies level
+// i+1 twice to the property "x": the value at depth d is visited 2^d times in
+// short runs, so the per-value run cap does not end it.
+func r111wfvDataDoubling(n int) string {
+	defs := ""
+	for i := 0; i < n; i++ {
+		defs += fmt.Sprintf(`"d%d":{"allOf":[{"properties":{"x":{"$ref":"#/$defs/d%d"}}},{"properties":{"x":{"$ref":"#/$defs/d%d"}}}]},`, i, i+1, i+1)
+	}
+	defs += fmt.Sprintf(`"d%d":{"type":"string"}`, n)
+	return `{"$defs":{` + defs + `},"$ref":"#/$defs/d0"}`
 }
