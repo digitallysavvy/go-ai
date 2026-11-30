@@ -550,6 +550,39 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Pull requests only, REPORT ONLY (M7): for each commit with a
+  # "Regression-Test: <package path>.<TestName>" trailer, put the commit's
+  # non-test files back to the parent's version and run that test, which must
+  # fail (an assertion, a panic or a timeout; a build error needs
+  # "Regression-Test-Compile: <why>"); with the fix it must pass. The table is in
+  # the job summary. Not in `gate` yet: continue-on-error keeps a finding from
+  # failing the run. Move it into the gate once a few rounds of trailers
+  # have shown it has no false positives. Logic and tests:
+  # .github/scripts/cichecks (revertrun).
+  revert-and-run:
+    name: Regression tests fail without the fix (report only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Revert each fix and run its regression test
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./.github/scripts/cichecks revertrun "$BASE_SHA" "$HEAD_SHA"
+
   # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
   # code, or a floor) is not added yet; a separate analysis is evaluating it.
   # Add it here and to the `needs` of `gate`. The `coverage` job above only
