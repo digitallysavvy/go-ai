@@ -696,3 +696,21 @@ func mustJSONRoundTrip(t *testing.T, v interface{}) interface{} {
 	}
 	return out
 }
+
+// The typed option structs reach the same query as the map form.
+func TestR110s2FluxTypedOptions(t *testing.T) {
+	yes, threshold, timeout := true, 0.8, 3000
+	typed := &TranscriptionModelOptions{
+		MipOptOut: &yes, Redact: []string{"pci"}, Keyterm: "AI SDK", Language: "es",
+		Streaming: &StreamingOptions{EotThreshold: &threshold, EotTimeoutMs: &timeout, LanguageHints: []string{"en", "es"}},
+	}
+	s := r110s2NewWS(t)
+	r110s2Start(t, s, "flux-general-multi", provider.TranscriptionStreamOptions{
+		Audio: r110s2NewAudio(), ProviderOptions: map[string]interface{}{"deepgram": typed},
+	})
+	req, _ := s.firstRequest(t)
+	want := "model=flux-general-multi&encoding=linear16&sample_rate=16000&redact=pci&keyterm=AI+SDK&mip_opt_out=true&eot_threshold=0.8&eot_timeout_ms=3000&language_hint=en&language_hint=es"
+	if req.URL.RawQuery != want {
+		t.Fatalf("query = %s", req.URL.RawQuery)
+	}
+}
