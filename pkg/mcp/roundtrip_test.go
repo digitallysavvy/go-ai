@@ -53,7 +53,7 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/mcp.GetPromptParams", Type: reflect.TypeFor[GetPromptParams]()},
 		{Key: "pkg/mcp.GetPromptResult", Type: reflect.TypeFor[GetPromptResult](), Normalised: map[string]string{"Messages": "the elements are loose objects: the decoder keeps their raw members and presence flags (unexported)"}},
 		{Key: "pkg/mcp.InitializeResult", Type: reflect.TypeFor[InitializeResult]()},
-		{Key: "pkg/mcp.ListEventsResult", Type: reflect.TypeFor[ListEventsResult](), Fix: fixEvents, Known: map[string]string{"zero": "CR-4", "field Events absent": "CR-4"}},
+		{Key: "pkg/mcp.ListEventsResult", Type: reflect.TypeFor[ListEventsResult](), Fix: fixEvents, Normalised: map[string]string{"Events": "a nil Events is written as [] (events is a required array) and read back as an empty slice"}},
 		{Key: "pkg/mcp.ListPromptsResult", Type: reflect.TypeFor[ListPromptsResult]()},
 		{Key: "pkg/mcp.ListResourceTemplatesResult", Type: reflect.TypeFor[ListResourceTemplatesResult]()},
 		{Key: "pkg/mcp.ListResourcesResult", Type: reflect.TypeFor[ListResourcesResult]()},

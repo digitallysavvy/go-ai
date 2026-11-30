@@ -176,6 +176,10 @@ func (r *ListEventsResult) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON writes the declared members, then Extra's other members.
 func (r ListEventsResult) MarshalJSON() ([]byte, error) {
+	if r.Events == nil {
+		// events is a required array (TS ListEventsResult): never null
+		r.Events = []MCPEventDefinition{}
+	}
 	return marshalLoose(listEventsResultAlias(r), r.Extra)
 }
 

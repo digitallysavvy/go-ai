@@ -74,7 +74,7 @@ unknown: kept
 keycase: exact
 == pkg/mcp.ListEventsResult
 json: {"events":[{"name":"sample name","description":"sample description","delivery":["webhook","poll"],"inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"payloadSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","delivery":["webhook","poll"],"inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"payloadSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"nextCursor":"sample nextcursor","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"resultType":"sample resulttype","key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
-goequal: yes
+goequal: normalised fields Events
 unknown: kept
 keycase: exact
 == pkg/mcp.ListPromptsResult
