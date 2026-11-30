@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"sort"
 	"strings"
@@ -663,4 +664,25 @@ func derefStruct(t reflect.Type) bool {
 		t = t.Elem()
 	}
 	return t.Kind() == reflect.Struct
+}
+
+// ErrMarshalPanic is wrapped by the error CatchMarshal returns for a marshaler
+// that panicked.
+var ErrMarshalPanic = errors.New("MarshalJSON or MarshalText panicked")
+
+// CatchMarshal runs an encoder over a caller's value (fn) and turns a panic of
+// the caller's own MarshalJSON / MarshalText into an error that says so and
+// names what (the call or value being written). The panic http.ErrAbortHandler
+// is how a handler ends its request on purpose: it is not a failure of the
+// value and goes on.
+func CatchMarshal(what string, fn func() ([]byte, error)) (b []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
+				panic(r)
+			}
+			b, err = nil, fmt.Errorf("%s: %w: %v", what, ErrMarshalPanic, r)
+		}
+	}()
+	return fn()
 }

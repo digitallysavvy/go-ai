@@ -312,27 +312,33 @@ func toJSONSchemaMap(v interface{}, keyOrder interface{}) (jsonSchemaMap, bool) 
 	}
 	var raw []byte
 	var err error
+	encode := func(fn func() ([]byte, error)) ([]byte, error) {
+		// A tool schema holding a value whose MarshalJSON panics has no
+		// usable form: the tool is listed without it, not the process
+		// brought down.
+		return cycleguard.CatchMarshal("tool schema", fn)
+	}
 	switch s := v.(type) {
 	case jsonorder.Hinted:
-		raw, err = s.MarshalJSON()
+		raw, err = encode(s.MarshalJSON)
 	case *jsonorder.Hinted:
 		if s == nil {
 			return nil, false
 		}
-		raw, err = s.MarshalJSON()
+		raw, err = encode(s.MarshalJSON)
 	case *schema.OrderedSchema:
 		if s == nil {
 			return nil, false
 		}
-		raw, err = s.MarshalJSON()
+		raw, err = encode(s.MarshalJSON)
 	case jsonSchemaMap:
 		if len(s) == 0 {
 			return nil, false
 		}
 		if hint, ok := keyOrder.(*jsonorder.Object); ok && hint != nil {
-			raw, err = jsonorder.Hinted{V: s, Hint: hint}.MarshalJSON()
+			raw, err = encode(jsonorder.Hinted{V: s, Hint: hint}.MarshalJSON)
 		} else {
-			raw, err = jsonstr.Marshal(s)
+			raw, err = encode(func() ([]byte, error) { return jsonstr.Marshal(s) })
 		}
 	case schema.Schema:
 		if s == nil {
@@ -342,7 +348,7 @@ func toJSONSchemaMap(v interface{}, keyOrder interface{}) (jsonSchemaMap, bool) 
 		if len(m) == 0 {
 			return nil, false
 		}
-		raw, err = jsonstr.Marshal(m)
+		raw, err = encode(func() ([]byte, error) { return jsonstr.Marshal(m) })
 	default:
 		return nil, false
 	}

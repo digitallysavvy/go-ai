@@ -3,11 +3,13 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"sort"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
@@ -82,6 +84,14 @@ func marshalLoose(base interface{}, extra map[string]interface{}) ([]byte, error
 // member named like a declared field when the declared field wrote nothing (a
 // member decodeTolerant moved out of its typed field).
 func marshalLooseWith(base interface{}, extra map[string]interface{}, keepNamed bool) ([]byte, error) {
+	// A value a caller put in a schema, metadata or Extra may carry its own
+	// MarshalJSON that panics: the encoding is an error that says so.
+	return cycleguard.CatchMarshal(fmt.Sprintf("mcp: encoding %T", base), func() ([]byte, error) {
+		return marshalLooseUnguarded(base, extra, keepNamed)
+	})
+}
+
+func marshalLooseUnguarded(base interface{}, extra map[string]interface{}, keepNamed bool) ([]byte, error) {
 	// The Extra field is `json:"-"`, but a non-finite number in it would
 	// still make jsonstr.Marshal's null rewrite miscount the numbers it
 	// replaced: encode the declared fields without it.
