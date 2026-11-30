@@ -75,8 +75,14 @@ type Sample struct {
 
 var fileMu sync.Mutex
 
+// baselinePathOverride redirects the baseline file in unit tests.
+var baselinePathOverride string
+
 // BaselinePath is the checked-in baseline file.
 func BaselinePath() string {
+	if baselinePathOverride != "" {
+		return baselinePathOverride
+	}
 	return filepath.Join(packageDir(), "testdata", "perf_baseline.json")
 }
 
@@ -109,20 +115,28 @@ func packageDir() string {
 	return dir
 }
 
-// LoadBaseline reads the baseline file.
+// LoadBaseline reads the baseline file. A file that cannot be read is an
+// error, never an empty baseline: a gate that cannot find its numbers must
+// fail, not pass vacuously (only -perfgate.update starts from nothing).
 func LoadBaseline() (map[string]Entry, error) {
 	b, err := os.ReadFile(BaselinePath())
-	if os.IsNotExist(err) {
-		return map[string]Entry{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("perfgate: the baseline file %s cannot be read: %w", BaselinePath(), err)
 	}
 	m := map[string]Entry{}
 	if err := json.Unmarshal(b, &m); err != nil {
 		return nil, fmt.Errorf("perfgate: %s: %w", BaselinePath(), err)
 	}
 	return m, nil
+}
+
+// loadBaselineForUpdate is LoadBaseline for -perfgate.update, which may create
+// the file.
+func loadBaselineForUpdate() (map[string]Entry, error) {
+	if _, err := os.Stat(BaselinePath()); os.IsNotExist(err) {
+		return map[string]Entry{}, nil
+	}
+	return LoadBaseline()
 }
 
 func saveBaseline(m map[string]Entry) error {
@@ -192,6 +206,21 @@ func setEntry(e *Entry, s Sample) {
 // package's perf_gate_test.go.
 func Check(t *testing.T, id string, f func(), opts ...Option) {
 	t.Helper()
+	check(t, id, f, opts...)
+}
+
+// reporter is the part of *testing.T that check uses (a unit test passes a
+// recorder to see the failures).
+type reporter interface {
+	Helper()
+	Logf(format string, args ...any)
+	Errorf(format string, args ...any)
+	Fatalf(format string, args ...any)
+	Fatal(args ...any)
+}
+
+func check(t reporter, id string, f func(), opts ...Option) {
+	t.Helper()
 	var o options
 	for _, opt := range opts {
 		opt(&o)
@@ -216,7 +245,7 @@ func Check(t *testing.T, id string, f func(), opts ...Option) {
 	if *update {
 		fileMu.Lock()
 		defer fileMu.Unlock()
-		base, err := LoadBaseline()
+		base, err := loadBaselineForUpdate()
 		if err != nil {
 			t.Fatal(err)
 		}

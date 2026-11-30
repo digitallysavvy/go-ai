@@ -23,8 +23,10 @@ import (
 //	fuzzplan run <shard> <shards> <seconds-per-target>      fuzz the targets of one shard
 //
 // Go runs one fuzz target per invocation, so each target is its own
-// `go test -run '^$' -fuzz '^Name$' -fuzztime Ns <package>`. A shard holds at
-// most budget/seconds targets, so no shard runs longer than the budget.
+// `go test -run '^$' -fuzz '^Name$' -fuzztime Ns <package>`, which also builds
+// an instrumented binary: a target costs seconds + FuzzOverheadSeconds, and a
+// shard holds at most budget/(seconds+overhead) targets, so no shard runs
+// longer than the budget. Shards are added as targets are discovered.
 
 // FuzzTarget is one Fuzz function of one package.
 type FuzzTarget struct {
@@ -122,17 +124,34 @@ func findFuzzTargets(root string) ([]FuzzTarget, error) {
 	return ParseFuzzList(out.String())
 }
 
-// ShardCount is how many shards hold the targets so that no shard runs more
-// than budgetMinutes at secondsPer each; zero targets need no shard.
-func ShardCount(targets, secondsPer, budgetMinutes int) int {
+// FuzzOverheadSeconds is the time one `go test -fuzz` invocation takes besides
+// the -fuzztime: it builds an instrumented test binary (a cold package builds
+// its whole dependency tree instrumented), starts the workers and replays the
+// seed corpus. Measured: 1 to 9 s warm, 15 to 70 s for the first target of a
+// package on a cold cache; the r109 CI run (30 targets, 10 s each) took 10.0
+// min, that is 20 s per target on top of the 10 s.
+const FuzzOverheadSeconds = 20
+
+// ShardCount is how many shards hold the targets so that no shard runs longer
+// than budgetMinutes when each target costs secondsPer + overheadPer; zero
+// targets need no shard. A target dearer than the budget gets its own shard.
+func ShardCount(targets, secondsPer, overheadPer, budgetMinutes int) int {
 	if targets == 0 {
 		return 0
 	}
-	perShard := budgetMinutes * 60 / secondsPer
+	perShard := budgetMinutes * 60 / (secondsPer + overheadPer)
 	if perShard < 1 {
 		perShard = 1
 	}
 	return (targets + perShard - 1) / perShard
+}
+
+// ShardSeconds is the planned time of the largest shard of n for the targets.
+func ShardSeconds(targets, n, secondsPer, overheadPer int) int {
+	if n == 0 {
+		return 0
+	}
+	return (targets + n - 1) / n * (secondsPer + overheadPer)
 }
 
 // ShardOf returns the targets of shard i of n (round robin over the sorted
@@ -190,13 +209,14 @@ func runFuzzPlan(args []string) (int, error) {
 		if err != nil {
 			return 2, err
 		}
-		n := ShardCount(len(targets), secs, budget)
+		n := ShardCount(len(targets), secs, FuzzOverheadSeconds, budget)
 		var ids []string
 		for i := 0; i < n; i++ {
 			ids = append(ids, strconv.Itoa(i))
 		}
 		shards := "[" + strings.Join(ids, ",") + "]"
-		fmt.Printf("%d fuzz target(s), %d shard(s) at %ds each, budget %d min per shard\n", len(targets), n, secs, budget)
+		fmt.Printf("%d fuzz target(s), %d shard(s) at %ds + %ds build overhead each, budget %d min per shard, planned %d s for the largest\n",
+			len(targets), n, secs, FuzzOverheadSeconds, budget, ShardSeconds(len(targets), n, secs, FuzzOverheadSeconds))
 		for _, t := range targets {
 			fmt.Printf("  %s %s\n", t.Pkg, t.Name)
 		}

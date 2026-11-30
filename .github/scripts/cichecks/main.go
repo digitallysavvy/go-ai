@@ -121,12 +121,14 @@ type Trailer struct {
 	Commit string // short sha
 }
 
-// trailers returns every line of the message that starts with key, with or
-// without a parenthesised argument.
+// trailers returns every line of the message's trailer block that starts with
+// key, with or without a parenthesised argument. A line of the body that
+// merely starts with the key (prose, a quoted example) is not a trailer: it
+// would otherwise satisfy, or break, a gate.
 func trailers(c Commit, key string) []Trailer {
 	re := regexp.MustCompile(`(?mi)^` + regexp.QuoteMeta(key) + `(\(([^)]*)\))?[ \t]*:[ \t]*(.*)$`)
 	var out []Trailer
-	for _, m := range re.FindAllStringSubmatch(c.Message, -1) {
+	for _, m := range re.FindAllStringSubmatch(trailerBlock(c.Message), -1) {
 		out = append(out, Trailer{Arg: strings.TrimSpace(m[2]), Paren: m[1] != "", Reason: strings.TrimSpace(m[3]), Commit: c.short()})
 	}
 	return out
@@ -142,3 +144,27 @@ func splitList(s string) []string {
 	}
 	return out
 }
+
+// trailerBlock returns the trailer block of a commit message as git reads it:
+// the last paragraph, when every line of it is a "Key: value" trailer (Key may
+// carry a "(...)" argument) or a continuation line that starts with white
+// space; otherwise "". Same rule as .github/scripts/tmwc.
+func trailerBlock(msg string) string {
+	msg = strings.TrimRight(strings.ReplaceAll(msg, "\r\n", "\n"), " \t\n")
+	i := strings.LastIndex(msg, "\n\n")
+	if i < 0 {
+		return ""
+	}
+	block := msg[i+2:]
+	for _, line := range strings.Split(block, "\n") {
+		if line != "" && (line[0] == ' ' || line[0] == '\t') {
+			continue
+		}
+		if !trailerLineRE.MatchString(line) {
+			return ""
+		}
+	}
+	return block
+}
+
+var trailerLineRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*(\([^)]*\))?[ \t]*:`)

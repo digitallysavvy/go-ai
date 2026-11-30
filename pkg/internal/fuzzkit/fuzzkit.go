@@ -82,6 +82,13 @@ var raceDeferred = map[string]bool{
 	"shared-dag-ladder-14": true,
 }
 
+// deferUnderRace is the one rule that skips a replay: only a -race run
+// without -fuzz, and only the raceDeferred kinds. Every other run (no -race,
+// or any -fuzz run, which is what the CI Fuzz job executes) replays them.
+func deferUnderRace(race, fuzz bool, name string) bool {
+	return race && !fuzz && raceDeferred[name]
+}
+
 // fuzzing reports whether the test binary runs with -fuzz (mutation mode).
 func fuzzing() bool {
 	f := flag.Lookup("test.fuzz")
@@ -114,28 +121,40 @@ func decode(data []byte) (any, string) {
 	return adversarial.Decode(data), ""
 }
 
+// seedInputs is the seed corpus of a target: the base kinds, the round-108
+// kinds (the raceDeferred ones among them) and the extra kinds of the entry.
+func seedInputs(o Options) ([][]byte, error) {
+	var out [][]byte
+	out = append(out, adversarial.Seeds()...)
+	for _, k := range round108 {
+		out = append(out, SeedFor(k.Name))
+	}
+	for _, n := range o.ExtraKinds {
+		if _, ok := kindByName(n); !ok {
+			return nil, fmt.Errorf("fuzzkit: unknown extra kind %q (register wrapper kinds, for example schemakinds.Register(), before the target runs)", n)
+		}
+		out = append(out, SeedFor(n))
+	}
+	return out, nil
+}
+
 // Target registers the seeds and the fuzz body of one entry on f. Call it as
 // the whole body of a FuzzXxx function. The entry is not registered with
 // adversarial.Register (the package's kind matrix does that).
 func Target(f *testing.F, e adversarial.Entry, o Options) {
-	for _, s := range adversarial.Seeds() {
+	seeds, err := seedInputs(o)
+	if err != nil {
+		f.Fatalf("%v", err)
+	}
+	for _, s := range seeds {
 		f.Add(s)
-	}
-	for _, k := range round108 {
-		f.Add(SeedFor(k.Name))
-	}
-	for _, n := range o.ExtraKinds {
-		if _, ok := kindByName(n); !ok {
-			f.Fatalf("fuzzkit: unknown extra kind %q (register wrapper kinds, for example schemakinds.Register(), before the target runs)", n)
-		}
-		f.Add(SeedFor(n))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		v, name := decode(data)
 		if reason, ok := o.Skip[name]; ok && name != "" {
 			t.Skip(reason)
 		}
-		if raceEnabled && raceDeferred[name] && !fuzzing() {
+		if deferUnderRace(raceEnabled, fuzzing(), name) {
 			t.Skip("deep / wide shape: replayed without -race (the Fuzz job runs the seed corpus of every target on every PR, and so does every non-race test run)")
 		}
 		label := name
