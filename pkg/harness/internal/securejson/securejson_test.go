@@ -108,7 +108,7 @@ func TestErrForbiddenPrototypeText(t *testing.T) {
 	if ErrForbiddenPrototype == nil || ErrForbiddenPrototype.Error() != wantMsg {
 		t.Fatalf("ErrForbiddenPrototype = %v, want %q", ErrForbiddenPrototype, wantMsg)
 	}
-	if !errors.Is(jsonexact.ErrForbiddenPrototype, ErrForbiddenPrototype) {
+	if ErrForbiddenPrototype != jsonexact.ErrForbiddenPrototype {
 		t.Fatal("the harness error must be the shared one, so errors.Is works across packages")
 	}
 }
