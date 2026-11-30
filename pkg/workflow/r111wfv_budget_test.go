@@ -96,39 +96,9 @@ func TestR111wfvBudgetsKeepLegitimateInputs(t *testing.T) {
 	}
 }
 
-// TestR111wfvDataEdgeDoublingIsBounded: a schema DAG that doubles across data
-// edges (each level applies two subschemas to the same property) visits the
-// value at depth d 2^d times in runs of two, so the per-value run cap does
-// not apply; the per-call budget (20000 + 200 per value) ends it, in time
-// linear in the input. This is the documented limit of the walk; v0.5.2 is
-// exponential here too.
-func TestR111wfvDataEdgeDoublingIsBounded(t *testing.T) {
-	defs := ""
-	for i := 0; i < 22; i++ {
-		defs += fmt.Sprintf(`"d%d":{"allOf":[{"properties":{"x":{"$ref":"#/$defs/d%d"}}},{"properties":{"x":{"$ref":"#/$defs/d%d"}}}]},`, i, i+1, i+1)
-	}
-	defs += `"d22":{"type":"string"}`
-	sch := r111wfvSchemaOf(`{"$defs":{` + defs + `},"type":"array","items":{"$ref":"#/$defs/d0"}}`)
-	var per []time.Duration
-	for _, n := range []int{100, 1000} {
-		in := make([]interface{}, n)
-		for i := range in {
-			in[i] = r110wfvNest(22, "s")
-		}
-		start := time.Now()
-		_, err := ValidateSerializableToolInput(SerializableToolDef{Name: "t", Parameters: sch}, in)
-		d := time.Since(start)
-		got := strings.TrimPrefix(fmt.Sprint(err), r110wfvPrefix)
-		per = append(per, d)
-		if got != "data is too deeply nested or too complex to validate" {
-			t.Errorf("n=%d: %.200q", n, got)
-		}
-		t.Logf("data-edge doubling, 22 levels, %d elements (%d values): %v", n, n*23+1, d)
-	}
-	if per[1] > 30*per[0]+time.Second {
-		t.Errorf("not linear: %v for 10x the input of %v", per[1], per[0])
-	}
-}
+// TestR111wfvDataEdgeDoublingIsBounded moved to r111wfvmemo_test.go as
+// TestR111wfvmemoDataDoublingLinear: the memo makes that schema linear (it
+// was ended only by the per-call budget, as "too complex").
 
 type r111wfvCountingMarshaler struct{ n *int32 }
 

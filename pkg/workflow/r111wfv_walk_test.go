@@ -24,6 +24,13 @@ type r111wfvShadow struct {
 	steps    int
 	repeats  int
 	fail     []string
+	// r111wfvmemo: the repeat count when each active pair was entered (a
+	// stored memo entry's walk must have skipped none), replays and stores
+	// seen, and whether a replay's charge ended the walk.
+	repeatsAt map[ajvKey]int
+	hits      int
+	stores    int
+	ended     bool
 }
 
 func (s *r111wfvShadow) event(ev ajvEvent) {
@@ -36,6 +43,11 @@ func (s *r111wfvShadow) event(ev ajvEvent) {
 	case 's':
 		if ev.steps == 1 {
 			s.active = map[ajvKey]bool{} // a new walk
+			s.repeatsAt = map[ajvKey]int{}
+			s.ended = false
+		}
+		if s.ended && ev.steps != 1 {
+			failf("step %d after a replay ended the walk", ev.steps)
 		}
 		if ev.steps != s.steps+1 && ev.steps != 1 {
 			failf("step count jumped from %d to %d", s.steps, ev.steps)
@@ -61,6 +73,10 @@ func (s *r111wfvShadow) event(ev ajvEvent) {
 			failf("pair entered while active: %+v", ev.key)
 		}
 		s.active[ev.key] = true
+		if s.repeatsAt == nil {
+			s.repeatsAt = map[ajvKey]int{}
+		}
+		s.repeatsAt[ev.key] = s.repeats
 		if len(s.active) > 3*(ev.depth+1) { // one pair per walk kind (errors, evaluated items, evaluated properties) per hop
 			failf("%d active pairs at depth %d", len(s.active), ev.depth)
 		}
@@ -73,6 +89,32 @@ func (s *r111wfvShadow) event(ev ajvEvent) {
 		s.repeats++
 		if !s.active[ev.key] {
 			failf("pair skipped as a repeat while not active: %+v", ev.key)
+		}
+	case 'm':
+		// A memo entry is stored for the errors pair just walked, only when
+		// that walk skipped no repeat (storeMemo's clean condition).
+		s.stores++
+		if !s.active[ev.key] || ev.key.val.leaf {
+			failf("memo entry stored for a pair that is not an active container pair: %+v", ev.key)
+		}
+		if s.repeats != s.repeatsAt[ev.key] {
+			failf("memo entry stored after %d repeats were skipped in its walk: %+v", s.repeats-s.repeatsAt[ev.key], ev.key)
+		}
+	case 'h':
+		// A replay comes right after its pair was entered (so it was not
+		// active), and charges at least nothing.
+		s.hits++
+		if !s.active[ev.key] || ev.key.val.leaf {
+			failf("memo replay for a pair that is not an active container pair: %+v", ev.key)
+		}
+		if ev.steps < s.steps {
+			failf("replay moved the step count back from %d to %d", s.steps, ev.steps)
+		}
+		s.steps = ev.steps
+		if ev.data {
+			s.ended = true
+		} else if ev.run > ajvRunSteps || ev.depth > ajvMaxDepth {
+			failf("replay passed a backstop (run %d, depth %d) without ending the walk", ev.run, ev.depth)
 		}
 	}
 }
@@ -122,7 +164,10 @@ func TestR111wfvWalkerInvariant(t *testing.T) {
 	if sh.steps > 10 || sh.repeats == 0 {
 		t.Errorf("leaf loop took %d steps, %d repeats", sh.steps, sh.repeats)
 	}
-	t.Logf("r111wfv invariant: %d walks, %d with a skipped repeat, max run %d, max depth %d", walks, loops, sh.maxRun, sh.maxDepth)
+	if sh.hits == 0 || sh.stores == 0 {
+		t.Errorf("the sample never stored (%d) or replayed (%d) a memo entry", sh.stores, sh.hits)
+	}
+	t.Logf("r111wfv invariant: %d walks, %d with a skipped repeat, max run %d, max depth %d, memo stores %d, replays %d", walks, loops, sh.maxRun, sh.maxDepth, sh.stores, sh.hits)
 }
 
 // TestR111wfvWalkerLeafKeyingDirect drives the walker below the input view

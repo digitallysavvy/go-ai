@@ -505,7 +505,11 @@ func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]in
 		}
 	}
 	if ds, ok := sch["dependentSchemas"].(map[string]interface{}); ok {
-		for prop, sub := range ds {
+		// In key order: the result does not depend on the order, but which
+		// subschemas are walked before an early return does, and the memo
+		// (storeMemo) needs a walk that is a function of its inputs.
+		for _, prop := range orderedKeys(ds, nil) {
+			sub := ds[prop]
 			if _, present := obj[prop]; !present {
 				continue
 			}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,13 +58,34 @@ import (
 //     ajvStepsPerValue per value of the input, and the hop depth at
 //     ajvMaxDepth (stack size). Limit: a DAG that doubles across data edges
 //     (each level a property of the one before) visits a value at depth d
-//     2^d times in short runs; only the per-call budget ends it, linear in the
-//     input (r111wfv measures it).
+//     2^d times in short runs; the memo (4) makes that linear.
+//  4. The memo (ajvMemoKey) replays the issues of a "$ref" application to a
+//     container that was applied before in this call with the same schema
+//     node, container, order hint and path (errorsAt). It never changes a result:
+//     an entry is stored only when its walk skipped no repeat (so it did not
+//     depend on the pairs active around it: see storeMemo), did not end at a
+//     backstop and found no new missing "$ref"; it is replayed only after the
+//     pair was entered (not active). A replay mirrors what the walk it stands
+//     for would do to the run and depth backstops exactly, and charges the
+//     step budget at most that walk's own steps, so it never fails where the
+//     walk without the memo would pass.
 //
 // A "$ref" pointer into the document that does not resolve is an issue, as
 // Ajv fails to compile such a schema (MissingRefError) and v0.5.2 rejected the
 // input.
 func collectActionableErrors(value interface{}, sch map[string]interface{}, hint interface{}, path string) []string {
+	return ajvCollect(value, sch, hint, path, ajvOptions{})
+}
+
+// ajvOptions are test-only settings of one walk; production passes the zero
+// value.
+type ajvOptions struct {
+	memoOff bool // walk without the memo (the tests that compare the two)
+	budget  int  // > 0: the step budget instead of the per-value one
+}
+
+// ajvCollect is collectActionableErrors with test-only options.
+func ajvCollect(value interface{}, sch map[string]interface{}, hint interface{}, path string, opt ajvOptions) []string {
 	view, n, err := ajvInputView(value)
 	if err != nil {
 		var ee *ajvEncodeError
@@ -75,11 +97,17 @@ func collectActionableErrors(value interface{}, sch map[string]interface{}, hint
 		}
 		return []string{path + " must not contain a reference cycle"}
 	}
-	w := &ajvWalker{root: sch, rootHint: hint, budget: ajvBaseSteps + ajvStepsPerValue*n, hook: ajvHook}
+	w := &ajvWalker{root: sch, rootHint: hint, budget: ajvBaseSteps + ajvStepsPerValue*n, hook: ajvHook, memoOn: !opt.memoOff}
+	if opt.budget > 0 {
+		w.budget = opt.budget
+	}
 	if d, ok := sch["$schema"].(string); ok && strings.TrimSuffix(d, "#") == "https://json-schema.org/draft/2020-12/schema" {
 		w.draft2020 = true
 	}
 	out := w.errors(view, sch, hint, path, nil, 0)
+	// The memo keys containers by address: the view, which holds them all,
+	// stays alive for the whole walk.
+	runtime.KeepAlive(view)
 	if w.missingRef != "" {
 		out = append(out, fmt.Sprintf("can't resolve reference %s from id #", w.missingRef))
 	}
@@ -135,6 +163,79 @@ type ajvWalker struct {
 	// hook is ajvHook when the walk started (tests only; nil costs one
 	// comparison per step).
 	hook func(ev ajvEvent)
+	// The memo (see storeMemo). memoOn is false only in tests. skips counts
+	// the repeats enter skipped (every walk kind); virt counts the steps the
+	// walk would have taken without the memo (saturating); peak is the
+	// deepest hop since it was last reset; memoBytes approximates what the
+	// entries hold.
+	memoOn    bool
+	memo      map[ajvMemoKey]ajvMemoEntry
+	memoBytes int
+	skips     int
+	virt      int
+	peak      int
+}
+
+// ajvMemoKey identifies an errors application whose issues the memo keeps: the
+// schema node (map identity), the container it applies to (ajvIdentity: a
+// leaf has no identity and is never memoized), the order hint (only a
+// *jsonorder.Object node has an effect, through hintChild) and the instance
+// path (part of every issue's text). The key holds the path's length and
+// last bytes only (hashing a whole path of a 10,000-level input at every
+// level made the walk 25% slower); the entry holds the whole path and is
+// replayed only when it is equal (a different path with the same key is a
+// miss, and its walk replaces the entry).
+type ajvMemoKey struct {
+	sch  uintptr
+	val  ajvValueID
+	hint uintptr
+	plen int
+	tail string
+}
+
+// ajvMemoTail is how many trailing bytes of the path the key holds.
+const ajvMemoTail = 32
+
+func ajvMemoKeyOf(sch map[string]interface{}, id ajvValueID, hint interface{}, path string) ajvMemoKey {
+	return ajvMemoKey{sch: reflect.ValueOf(sch).Pointer(), val: id, hint: ajvHintID(hint), plen: len(path), tail: path[max(0, len(path)-ajvMemoTail):]}
+}
+
+// ajvMemoEntry is what an application gave: its issues (cap == len, shared
+// by every replay, never written to), the steps it would take without the
+// memo (virt), the applications it made to the container itself, its own
+// included (run), and its deepest hop below its start (reach).
+type ajvMemoEntry struct {
+	path   string
+	issues []string
+	virt   int
+	run    int
+	reach  int
+}
+
+const (
+	// ajvMemoMaxBytes bounds what the memo holds (paths and entries); past it
+	// no entry is stored (the walk is the same, only slower).
+	ajvMemoMaxBytes = 64 << 20
+	// ajvMemoEntryBytes is the approximate size of one entry with its map
+	// slot.
+	ajvMemoEntryBytes = 160
+)
+
+// ajvHintID is the identity of the order hint of a schema node: the
+// *jsonorder.Object hintChild reads, or 0 (any other hint orders nothing).
+func ajvHintID(hint interface{}) uintptr {
+	if o, ok := hint.(*jsonorder.Object); ok && o != nil {
+		return reflect.ValueOf(o).Pointer()
+	}
+	return 0
+}
+
+// ajvSatAdd is a + b for b >= 0, saturating at math.MaxInt.
+func ajvSatAdd(a, b int) int {
+	if a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	return a + b
 }
 
 // ajvValueID identifies the value a step applies a schema to: a map or slice
@@ -149,7 +250,10 @@ type ajvValueID struct {
 
 // ajvEvent is one event of a walk, for ajvHook: a step ('s') onto value id
 // (data reports a data edge, run and steps are the counts after it), or a
-// (schema, value) pair entered ('e'), left ('l') or skipped as a repeat ('r').
+// (schema, value) pair entered ('e'), left ('l') or skipped as a repeat ('r'),
+// or, for the errors pair key just entered, a memo entry stored ('m') or
+// replayed ('h': steps and run are the counts after the replay's charge, data
+// reports that the charge ended the walk).
 type ajvEvent struct {
 	kind  byte
 	key   ajvKey
@@ -200,6 +304,10 @@ func (w *ajvWalker) visit(value interface{}, depth int) (saved ajvSaved, stop bo
 	}
 	w.steps++
 	w.run++
+	w.virt = ajvSatAdd(w.virt, 1)
+	if depth > w.peak {
+		w.peak = depth
+	}
 	if w.steps > w.budget || w.run > ajvRunSteps || depth > ajvMaxDepth {
 		w.exceeded = true
 	}
@@ -698,6 +806,7 @@ type ajvKey struct {
 func (w *ajvWalker) enter(kind byte, sch map[string]interface{}, depth int) (leave func(), ok bool) {
 	key := ajvKey{kind: kind, sch: reflect.ValueOf(sch).Pointer(), val: w.cur}
 	if _, on := w.active[key]; on {
+		w.skips++
 		if w.hook != nil {
 			w.hook(ajvEvent{kind: 'r', key: key, depth: depth})
 		}
@@ -873,6 +982,15 @@ func schemaTypeNames(sch map[string]interface{}) []string {
 }
 
 func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+	return w.errorsAt(value, sch, hint, path, out, depth, false)
+}
+
+// errorsAt is errors; memo marks an application through "$ref", the one
+// keyword that can bring a schema node back to the same value and path along
+// two routes (a node elsewhere has one parent, so it comes back only when an
+// application holding it does, which a replay covers). Only those consult
+// and fill the memo, which keeps it to about one entry per container.
+func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int, memo bool) []string {
 	if sch == nil {
 		return out
 	}
@@ -886,6 +1004,96 @@ func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint i
 		return out
 	}
 	defer leave()
+	if !memo || !w.memoOn {
+		return w.applyErrors(value, sch, hint, path, out, depth)
+	}
+	id := ajvIdentity(value) // the value applyErrors walks (equal to w.cur)
+	if id.leaf {
+		return w.applyErrors(value, sch, hint, path, out, depth)
+	}
+	key := ajvMemoKeyOf(sch, id, hint, path)
+	if e, hit := w.memo[key]; hit && e.path == path {
+		return w.replayMemo(e, key, out, depth)
+	}
+	skips, missing, virt, peak, run := w.skips, w.missingRef, w.virt, w.peak, w.run
+	w.virt, w.peak = 1, depth // this application's own count, from its visit
+	before := len(out)
+	out = w.applyErrors(value, sch, hint, path, out, depth)
+	e := ajvMemoEntry{path: path, virt: w.virt, run: w.run - run + 1, reach: w.peak - depth}
+	w.virt, w.peak = ajvSatAdd(virt, e.virt-1), max(peak, w.peak)
+	w.storeMemo(key, e, out[before:len(out):len(out)], w.skips == skips && w.missingRef == missing, depth)
+	return out
+}
+
+// storeMemo keeps the issues of the application key stands for, when its
+// walk depended on nothing but the key (clean) and ended without a backstop.
+//
+// Why a clean walk W1 of pair P = (schema S, container V) gives the same
+// issues as a fresh walk W2 of P anywhere else in the call (P not active when
+// W2 starts, as the replay comes after enter): the walk is a deterministic
+// function of the key, the read-only schema and input, and the set of active
+// pairs, which it reads only where enter skips a repeat (missingRef is
+// written once, and only for the trailing issue; the run, step and depth
+// counters only end the walk). Pairs on other values cannot matter: W
+// descends only into V's subtree, which holds no ancestor of V (no cycle),
+// and a leaf pair is active only while the walk is on that leaf. So W2 can
+// differ only by skipping a pair Q1 on V that is active around it and that W1
+// entered: Q1's walk around W2 led to P, and Q1's walk inside W1 (clean, with
+// P active) did not reach P, so the two walks of Q1 differ, which again needs
+// a skipped pair Q2 active around Q1's outer walk, entered by W1, and entered
+// before Q1 on the chain of active pairs around W2. The chain is finite, so
+// no Q1 exists. The path and the hint are not part of a pair but are part of
+// the key: they change only the text and the order of issues, never which
+// pairs a walk enters.
+//
+// evaluatedItems and evaluatedProps walks are never memoized (their result
+// depends on the nested flag and is a set, not issues); the errors walks they
+// start are, under their own path ("") and hint (nil).
+func (w *ajvWalker) storeMemo(key ajvMemoKey, e ajvMemoEntry, issues []string, clean bool, depth int) {
+	if !clean || w.exceeded || w.memoBytes > ajvMemoMaxBytes {
+		return
+	}
+	if w.memo == nil {
+		w.memo = map[ajvMemoKey]ajvMemoEntry{}
+	}
+	e.issues = issues
+	w.memo[key] = e
+	w.memoBytes += len(e.path) + ajvMemoEntryBytes
+	if w.hook != nil {
+		w.hook(ajvEvent{kind: 'm', key: ajvKey{kind: 0, sch: key.sch, val: key.val}, depth: depth, run: w.run, steps: w.steps})
+	}
+}
+
+// replayMemo stands for a fresh walk of the entry's application here: the run
+// and depth backstops see exactly what that walk would add (its applications
+// to this container, its deepest hop from this depth), the step budget the
+// smaller of its steps and the issues it copies, so a replay never trips a
+// backstop that the walk itself would not.
+func (w *ajvWalker) replayMemo(e ajvMemoEntry, key ajvMemoKey, out []string, depth int) []string {
+	w.virt = ajvSatAdd(w.virt, e.virt-1)
+	if depth+e.reach > w.peak {
+		w.peak = depth + e.reach
+	}
+	w.steps += min(e.virt-1, len(e.issues))
+	w.run += e.run - 1
+	if w.steps > w.budget || w.run > ajvRunSteps || depth+e.reach > ajvMaxDepth {
+		w.exceeded = true
+	}
+	if w.hook != nil {
+		w.hook(ajvEvent{kind: 'h', key: ajvKey{kind: 0, sch: key.sch, val: key.val}, depth: depth, data: w.exceeded, run: w.run, steps: w.steps})
+	}
+	if w.exceeded {
+		return out
+	}
+	if len(out) == 0 {
+		return e.issues
+	}
+	return append(out, e.issues...)
+}
+
+// applyErrors applies sch to value (errors has counted the step and entered
+// the pair).
+func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
 	// Ajv checks a single type inside the keyword group of that type when the
 	// schema has rules for it, and up front otherwise.
 	names := schemaTypeNames(sch)
@@ -915,7 +1123,7 @@ func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint i
 	// anyOf, oneOf, allOf, if. Ajv 8 evaluates $ref next to its siblings.
 	if ref, ok := sch["$ref"].(string); ok {
 		if resolved, rhint := w.resolveRef(ref); resolved != nil {
-			out = w.errors(value, resolved, rhint, path, out, depth+1)
+			out = w.errorsAt(value, resolved, rhint, path, out, depth+1, true)
 		}
 	}
 	if c, ok := sch["const"]; ok && !ajvJSONEqual(value, c) {
