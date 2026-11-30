@@ -44,6 +44,7 @@ anthropic	APIKeyDescription	omitted	json:"-"
 assemblyai	APIKey	credential	
 assemblyai	BaseURL	survive	
 assemblyai	SpeechBaseURL	survive	
+assemblyai	StreamingBaseURL	survive	
 assemblyai	Headers	survive	
 azure	APIKey	credential	
 azure	APIKeyFunc	omitted	func field

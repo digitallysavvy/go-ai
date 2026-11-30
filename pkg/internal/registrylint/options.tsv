@@ -105,3 +105,4 @@ pkg/providers/xai.XAIVideoProviderOptions	-	pkg/providers/xai:TestR102clsdXAITyp
 pkg/providers/xai.XAIVideoPublicURLOptions	-	pkg/providers/xai:TestR95provbVideoOptionNullsAndPublicURL,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/xai.XAIVideoStorageOptions	-	pkg/providers/xai:TestR95provbVideoOptionNullsAndPublicURL,pkg/providers:TestOptionStructsEqualMaps
 pkg/providers/zai.LanguageModelChatOptions	-	pkg/providers/zai:TestR102clsdZaiTypedNilOptionsAreAbsent,pkg/providers/zai:TestR102clsdZaiTypedStructMatchesMap,pkg/providers:TestOptionStructsEqualMaps
+pkg/providers/assemblyai.StreamingOptions	-	pkg/providers/assemblyai:TestAsmStreamAllOptionsInTSOrderTypedEqualsMap,pkg/providers/assemblyai:TestAsmStreamOptionBoundsMapAndTypedFormsAgree,pkg/providers/assemblyai:TestAsmStreamNilAbsentNullAndUnknownKeys,pkg/providers:TestOptionStructsEqualMaps	# pkg/providers/assemblyai/transcription_model_options.go:153

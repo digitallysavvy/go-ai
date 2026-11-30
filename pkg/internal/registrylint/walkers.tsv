@@ -348,3 +348,4 @@ pkg/workflow.ajvViewState.view	guarded:Enter	workflow.ValidateSerializableToolIn
 pkg/workflow.collectActionableErrors	guarded:cycleguard.ErrTooDeep	workflow.ValidateSerializableToolInput	pkg/workflow:TestR110wfvMatrixAgainstV052,pkg/workflow:FuzzValidateSerializableToolInputV052	pkg/workflow/serializable_validate.go:57
 pkg/providerutils.StringifyOrderedErr	guarded:cycleguard.New	-	pkg/providerutils:TestR110provfixStringifyOrderedErrRejectsUnencodable,pkg/providerutils:TestR110provfixStringifyOrderedErrMatchesEncodingJSON	pkg/providerutils/stringify_ordered.go:27
 pkg/providerutils.orderTreeChecked	guarded:cycleguard.Path	-	pkg/providerutils:TestR110provfixStringifyOrderedErrRejectsUnencodable,pkg/providerutils:TestR110provfixStringifyOrderedErrMatchesEncodingJSON	pkg/providerutils/stringify_ordered.go:37
+pkg/providers/deepgram.deepgramQueryValues	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/providers/deepgram/transcription_model.go:178

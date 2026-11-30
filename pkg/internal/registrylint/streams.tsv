@@ -81,3 +81,6 @@ pkg/tui.StreamRenderSource	-	pkg/tui:TestStreamRenderSourceCloseWhileNextRace
 pkg/tui.transportTextStream	-	pkg/tui:TestStreamCloseContract
 pkg/workflow.StreamTextIterator	-	pkg/workflow:TestR106coreIteratorCloseVariants
 pkg/workflow.WorkflowStreamResult	-	pkg/workflow:TestStreamCloseContract
+pkg/providers/assemblyai.assemblyAITranscriptionStream	-	pkg/providers/assemblyai:TestStreamCloseContract	# pkg/providers/assemblyai/transcription_stream.go:336
+pkg/providers/deepgram.deepgramSpeechStream	-	pkg/providers/deepgram:TestR110s3SpeechStreamCloseContract	# pkg/providers/deepgram/speech_stream.go:284
+pkg/providers/deepgram.fluxTranscriptionStream	-	pkg/providers/deepgram:TestStreamCloseContractFlux	# pkg/providers/deepgram/flux_transcription_stream.go:281

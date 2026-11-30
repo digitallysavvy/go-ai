@@ -7,7 +7,7 @@
 pkg/providers/alibaba	DoEmbed,DoEmbedMany,DoGenerate,DoStart,DoStatus,DoStream	TestTSWire,TestConformance
 pkg/providers/anthropic	DoCancelBatch,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream	TestTSWire,TestConformance	group=anthropic-family
 pkg/providers/anthropicaws	-	TestConformance	group=anthropic-family
-pkg/providers/assemblyai	DoGenerate,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/assemblyai	DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance,pkg/providers/assemblyai:TestAsmStreamTurnsAndFinishWithSessionUsage
 pkg/providers/azure	DoEmbed,DoEmbedMany,DoGenerate,DoStream,DoTranscribe	TestConformance	group=openai-family
 pkg/providers/baseten	DoDecide,DoEmbed,DoEmbedMany	TestTSWire,TestConformance
 pkg/providers/bedrock	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire,TestConformance	group=anthropic-family
@@ -16,7 +16,7 @@ pkg/providers/bytedance	DoGenerate,DoStart,DoStatus	TestTSWire,TestConformance
 pkg/providers/cartesia	DoCreateClientSecret,DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance
 pkg/providers/cerebras	DoGenerate,DoStream	TestTSWire,TestConformance
 pkg/providers/cohere	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire,TestConformance
-pkg/providers/deepgram	DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/deepgram	DoGenerate,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire,TestConformance,pkg/providers/deepgram:TestR110s3SpeechStreamEndpointAuthAndOptions
 pkg/providers/deepinfra	DoGenerate,DoStream	TestTSWire,TestConformance
 pkg/providers/deepseek	DoGenerate,DoStream	TestTSWire,TestConformance
 pkg/providers/elevenlabs	DoGenerate,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire,TestConformance

@@ -753,6 +753,12 @@ func optAssemblyAI(b string) provider.Provider {
 	return assemblyai.New(assemblyai.Config{APIKey: optKeyName, BaseURL: b + "/v2", SpeechBaseURL: b})
 }
 
+// optAssemblyAIStream points the streaming host at the recorder (http on a
+// loopback host is the one cleartext form StreamingBaseURL accepts).
+func optAssemblyAIStream(b string) provider.Provider {
+	return assemblyai.New(assemblyai.Config{APIKey: optKeyName, BaseURL: b + "/v2", SpeechBaseURL: b, StreamingBaseURL: b})
+}
+
 // optAnthropicToolOptions sends the option under test as the per-tool provider
 // options (types.Tool.ProviderOptions): the typed struct itself, or a map form
 // nested under "anthropic".
@@ -924,6 +930,9 @@ func optCases() []optCase {
 		{Type: (*cartesia.SpeechModelOptions)(nil), Key: "cartesia", Sink: optKind("speech", "sonic-2", optCartesia)},
 		{Type: (*cartesia.TranscriptionModelOptions)(nil), Key: "cartesia", Sink: optKind("transcribe", "ink-whisper", optCartesia)},
 		{Type: (*deepgram.SpeechModelOptions)(nil), Key: "deepgram", Sink: optKind("speech", "aura-2-helena-en", optDeepgram),
+			// Flux speech (/v2/speak, Expressivity sent) and the Flux speech
+			// stream (DoStreamSpeech) read the same options (round 110).
+			Alt: []optSink{optKind("speech", "flux-haley-en", optDeepgram), optKind("speechstream", "flux-haley-en", optDeepgram)},
 			Set: map[string]interface{}{"SampleRate": optPtr(24000)},
 			// container and sampleRate only apply together with an encoding
 			Prep: func(typed interface{}, field string) {
@@ -1008,8 +1017,15 @@ func optCases() []optCase {
 				return &cartesia.TranscriptionModelOptions{Streaming: in.(*cartesia.StreamingOptions)}
 			}},
 		{Type: (*deepgram.StreamingOptions)(nil), Key: "deepgram", Sink: optKind("transcribestream", "nova-3", optDeepgram),
+			// Flux streaming (/v2/listen) sends EotThreshold, EagerEotThreshold,
+			// EotTimeoutMs and LanguageHints (flux-general-multi) (round 110)
+			Alt: []optSink{optKind("transcribestream", "flux-general-multi", optDeepgram)},
 			Wrap: func(in interface{}) interface{} {
 				return &deepgram.TranscriptionModelOptions{Streaming: in.(*deepgram.StreamingOptions)}
+			}},
+		{Type: (*assemblyai.StreamingOptions)(nil), Key: "assemblyai", Sink: optKind("transcribestream", "assemblyai-stt-3-7-realtime", optAssemblyAIStream),
+			Wrap: func(in interface{}) interface{} {
+				return &assemblyai.TranscriptionModelOptions{Streaming: in.(*assemblyai.StreamingOptions)}
 			}},
 		{Type: (*elevenlabs.StreamingOptions)(nil), Key: "elevenlabs", Sink: optKind("transcribestream", "scribe_v2_realtime", optEleven),
 			Wrap: func(in interface{}) interface{} {
