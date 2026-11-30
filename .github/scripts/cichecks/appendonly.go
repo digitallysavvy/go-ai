@@ -39,15 +39,16 @@ func isAppendOnly(path string) bool {
 // (multiset difference). In a .tsv table a row is identified by its first
 // column, so filling in a later column (uncovered:W5 becoming a test name)
 // changes a row without removing it; any other file is compared by whole
-// line (a changed seed or golden line removes the old one). Blank lines and,
-// in tables, lines starting with # do not count.
+// line (a changed seed or golden line removes the old one, and a golden line
+// that starts with # is a row). Blank lines and, in tables only, lines starting
+// with # do not count.
 func removedRows(path, oldContent, newContent string) []string {
 	count := map[string]int{}
-	for _, l := range rows(newContent) {
+	for _, l := range rows(path, newContent) {
 		count[rowKey(path, l)]++
 	}
 	var out []string
-	for _, l := range rows(oldContent) {
+	for _, l := range rows(path, oldContent) {
 		k := rowKey(path, l)
 		if count[k] > 0 {
 			count[k]--
@@ -66,11 +67,12 @@ func rowKey(path, line string) string {
 	return line
 }
 
-func rows(content string) []string {
+func rows(path, content string) []string {
 	var out []string
+	table := strings.HasSuffix(path, ".tsv")
 	for _, l := range strings.Split(content, "\n") {
 		l = strings.TrimRight(l, "\r")
-		if strings.TrimSpace(l) == "" || strings.HasPrefix(l, "#") {
+		if strings.TrimSpace(l) == "" || (table && strings.HasPrefix(l, "#")) {
 			continue
 		}
 		out = append(out, l)
@@ -206,14 +208,16 @@ func runAppendOnly(args []string) (int, error) {
 		return 2, err
 	}
 	mb = strings.TrimSpace(mb)
-	out, err := git("diff", "--no-renames", "--name-status", mb, head)
+	// -z: a path with a space or a quote is read whole, not skipped.
+	out, err := git("diff", "--no-renames", "--name-status", "-z", mb, head)
 	if err != nil {
 		return 2, err
 	}
 	var removals []Removal
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		f := strings.Fields(line)
-		if len(f) != 2 || (f[0] != "M" && f[0] != "D") || !isAppendOnly(f[1]) {
+	toks := strings.Split(strings.TrimRight(out, "\x00"), "\x00")
+	for i := 0; i+1 < len(toks); i += 2 {
+		f := []string{toks[i], toks[i+1]}
+		if (f[0] != "M" && f[0] != "D" && f[0] != "T") || !isAppendOnly(f[1]) {
 			continue
 		}
 		old, err := git("show", mb+":"+f[1])
@@ -221,7 +225,7 @@ func runAppendOnly(args []string) (int, error) {
 			return 2, err
 		}
 		cur := ""
-		if f[0] == "M" {
+		if f[0] != "D" {
 			if cur, err = git("show", head+":"+f[1]); err != nil {
 				return 2, err
 			}
