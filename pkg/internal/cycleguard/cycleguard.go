@@ -546,7 +546,7 @@ func selfPointerWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
 			f := t.Field(i)
 			// encoding/json also reads the exported fields of an embedded
 			// unexported struct type.
-			if !f.IsExported() && !(f.Anonymous && derefStruct(f.Type)) {
+			if !f.IsExported() && (!f.Anonymous || !derefStruct(f.Type)) {
 				continue
 			}
 			if selfPointerWalk(f.Type, seen) {
