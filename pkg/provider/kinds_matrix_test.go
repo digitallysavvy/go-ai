@@ -60,10 +60,10 @@ type holdsSelfPointerMap struct {
 
 // TestSelfReferencingPointerTypes: a loop over a caller's struct field TYPE
 // (headerKindOfMap) that follows pointers without a bound (ruling 4 of
-// R110_CARRYIN). Not a walker (no recursion). v0.5.2 returned.
+// R110_CARRYIN). Not a walker (no recursion). v0.5.2 returned. Closed by r110corefix.
 func TestSelfReferencingPointerTypes(t *testing.T) {
 	t.Run("SerializableConfig_map_of_selfPointer", func(t *testing.T) {
-		kindsmatrix.KnownDefectHang(t, "TH-H1-4", func() { _ = SerializableConfig(holdsSelfPointerMap{H: map[string]selfPointer{"a": nil}}) })
+		kindsmatrix.MustReturn(t, "TH-H1-4", func() { _ = SerializableConfig(holdsSelfPointerMap{H: map[string]selfPointer{"a": nil}}) })
 	})
 }
 
