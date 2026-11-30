@@ -336,3 +336,7 @@ pkg/internal/jsonrt.marker.walkField	decoded:test harness walking the generated 
 pkg/internal/jsonrt.setDisc	decoded:test harness walking the generated Go value of a registered type (never caller data)	-	-	pkg/internal/jsonrt/jsonrt.go:769
 pkg/schema.StructValidator.Validate	guarded:cycleguard.HasCycle	-	pkg/schema:TestR110coreSelfPointerTypeEnds,pkg/schema:TestR110coreStructValidateOrdinaryInput	pkg/schema/validator.go:105
 pkg/schema.validateDecodedIntoStruct	guarded:cycleguard.HasSelfPointerType	-	pkg/schema:TestR110coreSelfPointerTypeEnds	pkg/schema/validator.go:144
+pkg/workflow.MarshalSchema	guarded:cycleguard.Check	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:22
+pkg/workflow.cycleViaType	guarded:cycleguard.ErrCycle	-	pkg/workflow:TestR110corefixMarshalSchemaCyclicErrorTextAndOrdinaryOutput	pkg/workflow/serializable_schema.go:48
+pkg/workflow.marshalPanicPath	bounded:maxMarshalPanicPathDepth	-	pkg/workflow:TestR110corefixResolvedValidatorMarshalerPanicIsAnError	pkg/workflow/serializable_schema.go:564
+pkg/workflow.marshalPanicPath.try	bounded:maxMarshalPanicPathDepth	-	pkg/workflow:TestR110corefixResolvedValidatorMarshalerPanicIsAnError	pkg/workflow/serializable_schema.go:575

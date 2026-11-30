@@ -23,6 +23,14 @@ func MarshalSchema(schema interface{}) (map[string]interface{}, error) {
 	if schema == nil {
 		return nil, nil
 	}
+	// A schema that contains itself costs json.Marshal about 250 ms before its
+	// own detector (1000 levels) gives up: find the cycle first and return the
+	// error json.Marshal ends with.
+	if errors.Is(cycleguard.Check(schema), cycleguard.ErrCycle) {
+		if via := cycleViaType(reflect.ValueOf(schema), cycleguard.New()); via != "" {
+			return nil, &json.UnsupportedValueError{Value: reflect.ValueOf(schema), Str: "encountered a cycle via " + via}
+		}
+	}
 	data, err := json.Marshal(schema)
 	if err != nil {
 		return nil, err
@@ -32,6 +40,63 @@ func MarshalSchema(schema interface{}) (map[string]interface{}, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// cycleViaType returns the type of the first map, slice or pointer found to
+// contain itself ("" when none is seen): the type json.Marshal names in
+// "encountered a cycle via T".
+func cycleViaType(rv reflect.Value, path *cycleguard.Path) string {
+	if !rv.IsValid() {
+		return ""
+	}
+	switch rv.Kind() {
+	case reflect.Interface:
+		if rv.IsNil() {
+			return ""
+		}
+		return cycleViaType(rv.Elem(), path)
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		ref, err := path.EnterValue(rv)
+		if err != nil {
+			if errors.Is(err, cycleguard.ErrCycle) {
+				return rv.Type().String()
+			}
+			return ""
+		}
+		defer path.Leave(ref)
+		switch rv.Kind() {
+		case reflect.Map:
+			it := rv.MapRange()
+			for it.Next() {
+				if t := cycleViaType(it.Value(), path); t != "" {
+					return t
+				}
+			}
+		case reflect.Slice:
+			for i := 0; i < rv.Len(); i++ {
+				if t := cycleViaType(rv.Index(i), path); t != "" {
+					return t
+				}
+			}
+		default:
+			return cycleViaType(rv.Elem(), path)
+		}
+	case reflect.Array:
+		for i := 0; i < rv.Len(); i++ {
+			if t := cycleViaType(rv.Index(i), path); t != "" {
+				return t
+			}
+		}
+	case reflect.Struct:
+		for i := 0; i < rv.NumField(); i++ {
+			if rv.Type().Field(i).IsExported() {
+				if t := cycleViaType(rv.Field(i), path); t != "" {
+					return t
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // UnmarshalSchema reconstructs schema as generic JSON value.
@@ -444,7 +509,11 @@ func serializableInputValidator(providerTool bool, def SerializableToolDef, tool
 		// Ajv sees JSON values; a Go caller's input may hold typed slices and
 		// maps ([]string, map[string]string), so validate its JSON form. The
 		// input itself is returned unchanged.
-		_, issues, err := validateSerializableInputWith(validated, jsonValueOf(input), false)
+		view, err := jsonValueOf(input)
+		if err != nil {
+			return nil, fmt.Errorf("tool %q: %w", toolName, err)
+		}
+		_, issues, err := validateSerializableInputWith(validated, view, false)
 		if err != nil {
 			return nil, err
 		}
@@ -456,17 +525,84 @@ func serializableInputValidator(providerTool bool, def SerializableToolDef, tool
 }
 
 // jsonValueOf returns v as the generic JSON value it encodes to (maps,
-// []interface{}, float64, ...), or v itself when it does not round-trip.
-func jsonValueOf(v interface{}) interface{} {
+// []interface{}, float64, ...), or v itself when it does not round-trip. A
+// value whose MarshalJSON (or MarshalText) panics is an error naming the path
+// of the value instead of a crash.
+func jsonValueOf(v interface{}) (out interface{}, err error) {
+	b, panicked := marshalRecovering(v)
+	if panicked {
+		return nil, fmt.Errorf("input is not serializable: MarshalJSON or MarshalText panicked at %s", marshalPanicPath(v, "input", 0))
+	}
+	if b == nil {
+		return v, nil
+	}
+	if json.Unmarshal(b, &out) != nil {
+		return v, nil
+	}
+	return out, nil
+}
+
+// marshalRecovering is json.Marshal that reports a panicking marshaler; b is
+// nil when the value does not encode.
+func marshalRecovering(v interface{}) (b []byte, panicked bool) {
+	defer func() {
+		if recover() != nil {
+			b, panicked = nil, true
+		}
+	}()
 	b, err := json.Marshal(v)
 	if err != nil {
-		return v
+		return nil, false
 	}
-	var out interface{}
-	if json.Unmarshal(b, &out) != nil {
-		return v
+	return b, false
+}
+
+const maxMarshalPanicPathDepth = 64
+
+// marshalPanicPath finds the path of the value whose marshaler panics: the
+// deepest map, slice or struct member that still panics when encoded alone.
+func marshalPanicPath(v interface{}, path string, depth int) string {
+	if depth >= maxMarshalPanicPathDepth {
+		return path
 	}
-	return out
+	rv := reflect.ValueOf(v)
+	for n := 0; rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) && !rv.IsNil() && n < maxMarshalPanicPathDepth; n++ {
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() {
+		return path
+	}
+	try := func(child reflect.Value, name string) (string, bool) {
+		if !child.CanInterface() {
+			return "", false
+		}
+		if _, p := marshalRecovering(child.Interface()); p {
+			return marshalPanicPath(child.Interface(), name, depth+1), true
+		}
+		return "", false
+	}
+	switch rv.Kind() {
+	case reflect.Map:
+		it := rv.MapRange()
+		for it.Next() {
+			if p, ok := try(it.Value(), fmt.Sprintf("%s.%v", path, it.Key())); ok {
+				return p
+			}
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < rv.Len(); i++ {
+			if p, ok := try(rv.Index(i), fmt.Sprintf("%s[%d]", path, i)); ok {
+				return p
+			}
+		}
+	case reflect.Struct:
+		for i := 0; i < rv.NumField(); i++ {
+			if p, ok := try(rv.Field(i), path+"."+rv.Type().Field(i).Name); ok {
+				return p
+			}
+		}
+	}
+	return path
 }
 
 // ValidateSerializableToolInput validates a tool input against its serialized
@@ -584,15 +720,25 @@ func stripSchemaFormats(v interface{}) interface{} {
 	}
 }
 
+// jsonString is the JSON text of v for messages and comparisons; a value
+// whose marshaler panics reads as its Go type.
 func jsonString(v interface{}) string {
-	b, err := json.Marshal(v)
-	if err != nil {
+	b, panicked := marshalRecovering(v)
+	if panicked {
+		return fmt.Sprintf("%T", v)
+	}
+	if b == nil {
 		return cycleguard.Sprint(v)
 	}
 	return string(b)
 }
 
 func jsonEqual(a, b interface{}) bool {
+	_, pa := marshalRecovering(a)
+	_, pb := marshalRecovering(b)
+	if pa || pb {
+		return false // a value that cannot be encoded equals nothing
+	}
 	return jsonString(a) == jsonString(b)
 }
 
