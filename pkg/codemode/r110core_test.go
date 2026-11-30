@@ -168,3 +168,79 @@ func TestR110coreTemplateCostIsLinear(t *testing.T) {
 		t.Errorf("flat program: %d bytes took %v", len(flat), d)
 	}
 }
+
+// r110coreOldCheckBracketBalance is checkBracketBalance before f409ab756
+// (round 109), recovering the index panic it had on an emptied stack.
+func r110coreOldCheckBracketBalance(tokens []tsToken) (panicked bool, err error) {
+	defer func() {
+		if recover() != nil {
+			panicked = true
+		}
+	}()
+	stack := []string{"{"}
+	for _, t := range tokens {
+		if t.kind == "string" && strings.HasPrefix(t.text, "`") && templateNestingDepth(t.text) > maxStripNesting {
+			return false, fmt.Errorf("codemode: template literals nested deeper than %d in TypeScript source", maxStripNesting)
+		}
+		if t.kind != "punct" {
+			continue
+		}
+		switch t.text {
+		case "(", "[", "{":
+			stack = append(stack, t.text)
+			if len(stack) > maxStripNesting+1 {
+				return false, fmt.Errorf("codemode: brackets nested deeper than %d in TypeScript source", maxStripNesting)
+			}
+		case ")", "]", "}":
+			want := map[string]string{")": "(", "]": "[", "}": "{"}[t.text]
+			if n := len(stack); n == 0 || stack[n-1] != want {
+				return false, fmt.Errorf("codemode: unbalanced %q in TypeScript source", t.text)
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	if len(stack) != 1 {
+		return false, fmt.Errorf("codemode: unbalanced %q in TypeScript source", stack[len(stack)-1])
+	}
+	return false, nil
+}
+
+// For every program that never closes more brackets than it opened (an
+// ordinary program: no leading `}`), checkBracketBalance gives the result and
+// message it gave before f409ab756; for the others it never panics.
+func TestR110coreCheckBracketBalanceMatchesOldOnOrdinaryPrograms(t *testing.T) {
+	r := rand.New(rand.NewSource(1109))
+	ordinary, other := 0, 0
+	for i := 0; i < 20000; i++ {
+		src := r110coreProgram(r, 1+r.Intn(4))
+		tokens := tokenizeTS(src)
+		depth, underflow := 0, false
+		for _, tok := range tokens {
+			if tok.kind != "punct" {
+				continue
+			}
+			switch tok.text {
+			case "(", "[", "{":
+				depth++
+			case ")", "]", "}":
+				depth--
+				if depth < 0 {
+					underflow = true
+				}
+			}
+		}
+		got := checkBracketBalance(tokens)
+		if underflow {
+			other++
+			continue
+		}
+		ordinary++
+		panicked, want := r110coreOldCheckBracketBalance(tokens)
+		if panicked || fmt.Sprint(want) != fmt.Sprint(got) {
+			t.Fatalf("program %q: old %v (panicked %v), new %v", src, want, panicked, got)
+		}
+	}
+	if ordinary < 3000 || other < 500 {
+		t.Fatalf("the generator is one-sided: %d ordinary, %d with a closing bracket first", ordinary, other)
+	}
+}
