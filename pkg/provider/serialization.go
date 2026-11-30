@@ -667,12 +667,14 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 	if isSensitiveConfigField(fieldName) || isSensitiveValueName(fieldName, value, notHeaders) {
 		return nil, false
 	}
+	// redaction-rule: P3.nil-absent
 	if (value.Kind() == reflect.Map || value.Kind() == reflect.Slice) && value.IsNil() {
 		// A typed nil map or slice is absent (TS undefined), not an empty
 		// container; inside a list or map isNilValue turns it into null.
 		return nil, false
 	}
 	switch value.Kind() {
+	// redaction-rule: P1.plain-data
 	case reflect.Bool:
 		return value.Bool(), true
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -681,6 +683,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		return value.Uint(), true
 	case reflect.Float32, reflect.Float64:
 		f := value.Float()
+		// redaction-rule: L10.nan-inf
 		if math.IsNaN(f) || math.IsInf(f, 0) {
 			return nil, false
 		}
@@ -689,6 +692,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		return sanitizeConfigString(value.String(), fieldName)
 	case reflect.Slice, reflect.Array:
 		if value.Type().Elem().Kind() == reflect.Uint8 {
+			// redaction-rule: L10.bytes
 			// TS isJSONSerializable rejects a Uint8Array (not a plain
 			// array); raw bytes (credential blobs, files) never travel.
 			return nil, false
@@ -719,6 +723,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		}
 		return items, true
 	case reflect.Map:
+		// redaction-rule: L10.non-string-key
 		if value.Type().Key().Kind() != reflect.String {
 			return nil, false
 		}
@@ -734,12 +739,15 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		iter := value.MapRange()
 		for iter.Next() {
 			key := iter.Key().String()
+			// redaction-rule: G1.map-key-name
 			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) {
 				continue
 			}
+			// redaction-rule: G2.map-key-shape
 			if !configKeyIsSafe(key) {
 				continue // a map keyed by a credential (a token, a URL with user info)
 			}
+			// redaction-rule: G2.map-value-scheme
 			if isCredentialValue(mapStringValue(iter.Value())) {
 				continue
 			}
@@ -765,6 +773,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		return s.sanitizeStruct(value, fieldName, topLevel)
 	default:
 		switch value.Kind() {
+		// redaction-rule: L10.func-chan
 		case reflect.Func, reflect.Chan, reflect.UnsafePointer:
 			if !value.IsNil() {
 				s.behavior = true
@@ -785,6 +794,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 // filtered out (a credential, nil) is skipped on its own.
 func (s *configSanitizer) sanitizeStruct(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
 	if !topLevel {
+		// redaction-rule: L10.depth-cycle
 		if isOpaqueConfigStruct(value.Type()) || s.depth >= maxConfigDepth {
 			return nil, false
 		}
@@ -822,6 +832,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 			continue
 		}
 		name := jsonFieldName(field)
+		// redaction-rule: G1.field-name
 		if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) ||
 			isSensitiveValueName(name, value.Field(i), headerLike) ||
 			(!authTagDecides(field.Name, name) && isSensitiveValueName(field.Name, value.Field(i), headerLike)) {
@@ -846,6 +857,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 	}
 	for _, i := range embedded {
 		field := valueType.Field(i)
+		// redaction-rule: G1.embedded-name
 		if isSensitiveConfigField(field.Name) || isSensitiveGenericName(compactConfigName(field.Name)) {
 			continue
 		}
@@ -875,6 +887,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 // rules: both the Go name and the json name start with "auth" and differ (Go
 // Auth, json "authMode"), so the json name, which is what a map key of the same
 // spelling is judged by, already said whether it is a credential.
+// redaction-rule: G1.auth-tag
 func authTagDecides(goName, jsonName string) bool {
 	return goName != jsonName && strings.HasPrefix(compactConfigName(goName), "auth") && strings.HasPrefix(compactConfigName(jsonName), "auth")
 }
@@ -896,6 +909,7 @@ func holdsConfigBehavior(v reflect.Value) bool {
 // isOpaqueConfigStruct reports whether a nested struct type is not plain data:
 // a standard library type, a type with its own JSON / text encoding, or a type
 // without a single exported field.
+// redaction-rule: L10.opaque-struct
 func isOpaqueConfigStruct(t reflect.Type) bool {
 	if isStandardLibraryPackage(t.PkgPath()) {
 		return true
@@ -1081,6 +1095,7 @@ func jsonFieldName(field reflect.StructField) string {
 
 func isSensitiveConfigField(key string) bool {
 	switch key {
+	// redaction-rule: G1.literal-field
 	case "APIKey", "apiKey", "AuthToken", "authToken", "AccessToken", "accessToken", "AWSAccessKeyID", "awsAccessKeyID",
 		"AWSSecretAccessKey", "awsSecretAccessKey", "SessionToken", "sessionToken",
 		"HTTPClient", "httpClient":
@@ -1112,15 +1127,19 @@ func isSensitiveHeaderName(key string) bool {
 		return true
 	}
 	normalized := strings.ToLower(strings.TrimSpace(key))
+	// redaction-rule: G1.header-secret
 	if strings.Contains(normalized, "secret") {
 		return true
 	}
 	// A custom header called X-<something>-Key (x-functions-key) is a
 	// credential wherever the name appears, not only inside a header map.
+	// redaction-rule: G1.header-x-key
+	// redaction-rule: L9.accepted-name-loss
 	if (strings.HasPrefix(normalized, "x-") || strings.HasPrefix(normalized, "x_")) &&
 		strings.HasSuffix(compactConfigName(normalized), "key") && !strings.Contains(normalized, "idempotency") {
 		return true
 	}
+	// redaction-rule: G1.header-suffix
 	return strings.HasSuffix(normalized, "-api-key") || strings.HasSuffix(normalized, "-token")
 }
 
@@ -1133,6 +1152,7 @@ func isSensitiveHeaderName(key string) bool {
 // like a token, so "X-Cache-Key: user profile" stays.
 func isLiteralCredentialHeader(key string) bool {
 	switch strings.ToLower(strings.TrimSpace(key)) {
+	// redaction-rule: G1.header-literal
 	case "authorization", "proxy-authorization", "x-api-key", "api-key",
 		"x-goog-api-key", "cookie", "set-cookie":
 		return true
@@ -1161,10 +1181,12 @@ func isSensitiveValueName(name string, v reflect.Value, headerLike headerKind) b
 	v, ok := derefConfigValue(v)
 	if !ok {
 		if v.IsValid() && (v.Kind() == reflect.Interface || v.Kind() == reflect.Pointer) && !v.IsNil() {
+			// redaction-rule: G1.endless-pointer
 			return true // an endless pointer chain is never kept
 		}
 		return false
 	}
+	// redaction-rule: P2.scalar-under-name
 	switch v.Kind() {
 	case reflect.String, reflect.Slice, reflect.Array, reflect.Map, reflect.Struct, reflect.Interface, reflect.Pointer:
 	default:
@@ -1184,20 +1206,24 @@ func isSensitiveGenericName(c string) bool {
 	switch c {
 	case "", "authmethod", "authtype", "authscheme", "author", "authors":
 		return false
+	// redaction-rule: G1.name-exact
 	case "pwd", "pass", "auth", "jwt", "sig":
 		return true
 	}
+	// redaction-rule: G1.name-contains
 	for _, part := range []string{"secret", "password", "passwd", "passphrase", "bearer", "cookie", "privatekey", "accesskey", "authorization"} {
 		if strings.Contains(c, part) {
 			return true
 		}
 	}
+	// redaction-rule: G1.name-suffix
 	for _, suffix := range []string{"apikey", "apikeys", "token", "credential", "credentials", "signature", "jwt",
 		"accesstokens", "authtokens", "refreshtokens", "idtokens", "sessiontokens"} {
 		if strings.HasSuffix(c, suffix) {
 			return true
 		}
 	}
+	// redaction-rule: G1.name-key-qualified
 	if strings.HasSuffix(c, "key") {
 		for _, qualifier := range []string{"subscription", "license", "licence", "encryption", "signing", "master", "shared", "client", "account", "service", "appkey", "function", "host", "admin"} {
 			if strings.Contains(c, qualifier) {
@@ -1205,11 +1231,13 @@ func isSensitiveGenericName(c string) bool {
 			}
 		}
 	}
+	// redaction-rule: G1.name-auth-credential
 	return strings.HasPrefix(c, "auth") && hasAuthCredentialWord(c)
 }
 
 // authNeutralWords are names that start with "auth" but hold a setting, not a
 // credential (author, authMode, authUrl).
+// redaction-rule: L7.neutral-auth-words
 var authNeutralWords = []string{"author", "authmethod", "authtype", "authscheme", "authmode", "authurl", "authuri",
 	"authendpoint", "authhost", "authdomain", "authprovider", "authenabled", "authrequired", "authflow",
 	"authstrategy", "authrealm", "authserver", "authregion", "authlevel", "authversion"}
@@ -1256,12 +1284,15 @@ func isCredentialKeyName(c string) bool {
 // there any name ending in "key" counts. Elsewhere (query strings, a map of
 // strings, JSON text) the name must say what kind of key it is.
 func isSensitiveHeaderLikeName(c string, strict bool) bool {
+	// redaction-rule: L5.label-names-yield
 	if c == "" || strings.HasSuffix(c, "idempotencykey") {
 		return false
 	}
+	// redaction-rule: G1.header-like
 	if strings.HasSuffix(c, "key") && (strict || isCredentialKeyName(c)) {
 		return true
 	}
+	// redaction-rule: G1.header-like-sig
 	return strings.HasSuffix(c, "sig") || strings.Contains(c, "signature") || hasAuthCredentialWord(c)
 }
 
@@ -1279,13 +1310,16 @@ func isCredentialValue(s string) bool {
 		}
 		rest := strings.TrimSpace(t[len(scheme):])
 		switch scheme {
+		// redaction-rule: G2.scheme-digest
 		case "digest":
 			r := strings.ToLower(rest)
 			return strings.Contains(r, "response=") || strings.Contains(r, "username=")
+		// redaction-rule: G2.scheme-aws4
 		case "aws4-hmac-sha256":
 			r := strings.ToLower(rest)
 			return strings.Contains(r, "credential=") || strings.Contains(r, "signature=")
 		}
+		// redaction-rule: G2.scheme-token
 		return plausibleCredentialToken(rest)
 	}
 	return false
@@ -1303,6 +1337,7 @@ const maxPlainWordLength = 19
 
 // plausibleCredentialToken reports whether s looks like a token: one word of
 // at least six token characters that is not a plain word ("plan", "optional").
+// redaction-rule: L8.scheme-word-loss
 func plausibleCredentialToken(s string) bool {
 	return len(s) >= 6 && credentialTokenCharset.MatchString(s) &&
 		(len(s) > maxPlainWordLength || !plainWordPattern.MatchString(s))
@@ -1314,15 +1349,24 @@ func plausibleCredentialToken(s string) bool {
 // Face).
 var credentialValuePatterns = regexp.MustCompile(
 	`(?:^|[^A-Za-z0-9_-])(?:` +
+		// redaction-rule: G2.jwt
 		`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*` +
+		// redaction-rule: G2.aws-key-id
 		`|(?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA|ANVA|APKA)[A-Z0-9]{16}` +
+		// redaction-rule: G2.sk
 		`|sk-[A-Za-z0-9_-]{20,}` +
+		// redaction-rule: G2.stripe
 		`|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}` +
+		// redaction-rule: G2.github
 		`|gh[pousr]_[A-Za-z0-9]{30,}` +
 		`|github_pat_[A-Za-z0-9_]{30,}` +
+		// redaction-rule: G2.slack
 		`|xox[abprs]-[A-Za-z0-9-]{10,}` +
+		// redaction-rule: G2.google-api-key
 		`|AIza[0-9A-Za-z_-]{35}` +
+		// redaction-rule: G2.gitlab
 		`|glpat-[A-Za-z0-9_-]{20,}` +
+		// redaction-rule: G2.huggingface
 		`|hf_[A-Za-z0-9]{30,}` +
 		`)`)
 
@@ -1332,6 +1376,7 @@ func looksLikeSecretValue(s string) bool {
 	if isCredentialValue(s) {
 		return true
 	}
+	// redaction-rule: G2.pem
 	if strings.Contains(s, "-----BEGIN ") {
 		return true
 	}
@@ -1353,11 +1398,14 @@ func sanitizeConfigString(text, fieldName string) (interface{}, bool) {
 		}
 		text = cleaned
 	}
+	// redaction-rule: G3.query-field
 	if strings.HasSuffix(c, "query") || strings.HasSuffix(c, "querystring") || strings.HasSuffix(c, "queryparams") {
+		// redaction-rule: L1.ordinary-string
 		text, _ = stripQueryCredentials(text)
 	}
 	if !strings.Contains(text, "://") {
 		// A relative reference with a query ("/v1/models?key=...").
+		// redaction-rule: G3.relative-query
 		if i := strings.IndexByte(text, '?'); i >= 0 && strings.Contains(text[i+1:], "=") {
 			if q, changed := stripQueryCredentials(text[i+1:]); changed {
 				text = text[:i]
@@ -1385,6 +1433,7 @@ var schemeRelativeUserInfoPattern = regexp.MustCompile(`(^|[\s(\[{<"',;=])//[^\s
 // serialized, and a reference that starts with "//" is a URL ("//u:pw@host" ->
 // "//host"). A bare "a:b@c" without "//" is not one (isSchemeLessUserInfo).
 func stripSchemeRelativeUserInfo(text string) string {
+	// redaction-rule: G3.scheme-relative
 	if !strings.Contains(text, "//") || !strings.Contains(text, "@") {
 		return text
 	}
@@ -1399,6 +1448,7 @@ var schemeLessUserInfoPattern = regexp.MustCompile(`^(?://)?[^\s:/@]+:([^\s/@]+)
 
 // isSchemeLessUserInfo reports whether text is user:password@host with a
 // password of at least three characters; "10:30@home" and "a:b@c" are labels.
+// redaction-rule: B4.scheme-less-userinfo
 func isSchemeLessUserInfo(text string) bool {
 	m := schemeLessUserInfoPattern.FindStringSubmatch(text)
 	return m != nil && len(m[1]) >= 3
@@ -1410,6 +1460,7 @@ var credentialAssignmentPattern = regexp.MustCompile(`^\s*([A-Za-z0-9][A-Za-z0-9
 
 // neutralAssignmentValues are values that say a credential is not set; a line
 // such as "auth: none" is a setting.
+// redaction-rule: L6.free-text-yields
 var neutralAssignmentValues = map[string]bool{"none": true, "null": true, "nil": true, "false": true, "true": true, "off": true,
 	"disabled": true, "enabled": true, "optional": true, "required": true, "n/a": true, "unset": true, "empty": true, "-": true}
 
@@ -1482,11 +1533,13 @@ func hasCredentialAssignment(text string, bareKey bool) bool {
 	// A header line named like a real credential header holds its whole line as
 	// the value: Authorization: Digest realm="r", response="..." has its
 	// credential parts after a comma.
+	// redaction-rule: B1.header-line
 	for _, line := range strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\r' }) {
 		if m := credentialAssignmentPattern.FindStringSubmatch(line); m != nil && isSensitiveHeaderName(m[1]) && isCredentialAssignmentValue(m[2], isLiteralCredentialHeader(m[1])) {
 			return true
 		}
 	}
+	// redaction-rule: B2.assignment
 	for _, part := range strings.FieldsFunc(text, func(r rune) bool {
 		return r == '\n' || r == '\r' || r == ';' || r == '&' || r == ','
 	}) {
@@ -1507,6 +1560,7 @@ func configKeyIsSafe(key string) bool {
 // dropCredentialPairValues removes the value of a name / value pair whose name
 // is a credential: {"name": "X-Api-Key", "value": "..."} (a list of header,
 // environment or tag entries).
+// redaction-rule: B3.pair-value
 func dropCredentialPairValues(out map[string]interface{}) {
 	credential, bare := false, false
 	credentialName := ""
@@ -1583,6 +1637,7 @@ func configStringHasSecret(s string, depth int) bool {
 	if depth >= 4 {
 		return true
 	}
+	// redaction-rule: G2.json-text
 	var decoded interface{}
 	if err := json.Unmarshal([]byte(t), &decoded); err != nil {
 		return false
@@ -1603,6 +1658,7 @@ func jsonHasSecret(v interface{}, strDepth, depth int) bool {
 			case bool, float64, nil:
 			default:
 				c := compactConfigName(k)
+				// redaction-rule: B5.json-text-name
 				if isSensitiveConfigField(k) || isSensitiveGenericName(c) || isSensitiveHeaderLikeName(c, false) {
 					return true
 				}
@@ -1669,6 +1725,7 @@ func stripQueryCredentials(q string) (string, bool) {
 		if unescaped, err := url.QueryUnescape(value); err == nil {
 			value = unescaped
 		}
+		// redaction-rule: G3.query-secret-value
 		if isCredentialParamName(name) || looksLikeSecretValue(value) {
 			changed = true
 			continue
@@ -1697,6 +1754,7 @@ var schemePrefixPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.\-]*://`)
 // or several URLs joined without a space ("https://a,https://u:p@b") are
 // checked one by one as well.
 func stripConfigURLs(text string) (string, bool) {
+	// redaction-rule: G3.embedded-url
 	matches := embeddedURLPattern.FindAllStringIndex(text, -1)
 	if len(matches) == 0 || (len(matches) == 1 && matches[0][0] == 0 && matches[0][1] == len(text)) {
 		cleaned, ok := stripURLCredentials(text)
@@ -1737,6 +1795,7 @@ func stripConfigURLs(text string) (string, bool) {
 // stripConfigURLs reaches to the next space, so a second URL inside it (a
 // redirect parameter, a comma-joined list) was not looked at.
 func stripNestedURLs(text string) (string, bool) {
+	// redaction-rule: G3.nested-url
 	starts := schemePrefixPattern.FindAllStringIndex(text, -1)
 	if len(starts) < 2 {
 		return text, true
@@ -1777,13 +1836,16 @@ func stripNestedURLs(text string) (string, bool) {
 func stripURLCredentials(s string) (string, bool) {
 	u, err := url.Parse(s)
 	if err != nil {
+		// redaction-rule: G3.unparseable-drop
 		if strings.Contains(s, "@") {
 			return "", false
 		}
 		return s, true
 	}
+	// redaction-rule: G3.userinfo
 	changed := u.User != nil
 	u.User = nil
+	// redaction-rule: G3.path-param
 	if strings.Contains(u.Path, ";") {
 		// Path parameters ("/v1;token=abc").
 		pathChanged := false
@@ -1804,11 +1866,13 @@ func stripURLCredentials(s string) (string, bool) {
 			u.Path, u.RawPath, changed = strings.Join(segments, "/"), "", true
 		}
 	}
+	// redaction-rule: G3.query-param
 	if u.RawQuery != "" {
 		if q, c := stripQueryCredentials(u.RawQuery); c {
 			u.RawQuery, changed = q, true
 		}
 	}
+	// redaction-rule: G3.fragment-param
 	if strings.Contains(u.Fragment, "=") {
 		if f, c := stripQueryCredentials(u.Fragment); c {
 			u.Fragment, u.RawFragment, changed = f, "", true
