@@ -16,6 +16,7 @@
 package fuzzkit
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"testing"
@@ -64,6 +65,29 @@ func kindByName(name string) (adversarial.Kind, bool) {
 	return adversarial.KindByName(name)
 }
 
+// raceDeferred are the seed kinds that cost most of a target's replay time
+// under the race detector (about 0.3 to 0.9 s each per target, 5.4 s of the
+// 6.8 s of pkg/providerutils' three targets): 10,000-deep chains at and past
+// the guard cap, the 10,000-key map and the 2^14-path ladder. They exercise
+// one goroutine, so -race adds nothing to them. A plain -race test run skips
+// them; a run without -race and every fuzzing run (the CI "Fuzz" job replays
+// the seed corpus before it mutates) still run them, so no ledger shape is
+// dropped from the per-PR gate.
+var raceDeferred = map[string]bool{
+	"wide-map-10k":         true,
+	"deep-chain-map-10k":   true,
+	"deep-chain-slice-10k": true,
+	"deep-chain-ptr-10k":   true,
+	"deep-chain-map-20k":   true,
+	"shared-dag-ladder-14": true,
+}
+
+// fuzzing reports whether the test binary runs with -fuzz (mutation mode).
+func fuzzing() bool {
+	f := flag.Lookup("test.fuzz")
+	return f != nil && f.Value.String() != ""
+}
+
 // SeedFor returns the fuzz input that selects the named kind.
 func SeedFor(name string) []byte { return append([]byte{0xFF}, name...) }
 
@@ -110,6 +134,9 @@ func Target(f *testing.F, e adversarial.Entry, o Options) {
 		v, name := decode(data)
 		if reason, ok := o.Skip[name]; ok && name != "" {
 			t.Skip(reason)
+		}
+		if raceEnabled && raceDeferred[name] && !fuzzing() {
+			t.Skip("deep / wide shape: replayed without -race (the Fuzz job runs the seed corpus of every target on every PR, and so does every non-race test run)")
 		}
 		label := name
 		if label == "" {
