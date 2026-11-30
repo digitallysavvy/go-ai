@@ -959,9 +959,26 @@ func rejectCyclicSettings(settings Settings) error {
 			}
 		}
 	}
+	// Check also lets through what cannot be encoded: a cycle behind a
+	// marshaler, a function or channel, an invalid json.Number. The digests
+	// encode every one of these values and panic on such an encoding error, so
+	// each is encoded here and a failure ends the start with an error.
+	// providerAuthentication and clientCapabilities are not encoded by a digest
+	// as they are, so a value there only has to be acyclic.
+	digested := map[string]bool{"mcpServers": true, "sessionMeta": true, "authentication": true,
+		"permissionModeMapping": true, "modelMapping": true, "instructionMapping": true, "outputSchemaMapping": true}
+	encodable := func(c setting) error {
+		if _, err := encodeNoEscape(c.value); err != nil {
+			return fmt.Errorf("ACP %s is not JSON-serializable: %w", c.name, err)
+		}
+		return nil
+	}
 	for _, c := range hidden {
 		if err := cycleguard.Check(c.value); err != nil {
 			return fmt.Errorf("ACP %s: %w", c.name, err)
+		}
+		if err := encodable(c); err != nil {
+			return err
 		}
 	}
 	for _, c := range []setting{
@@ -977,6 +994,11 @@ func rejectCyclicSettings(settings Settings) error {
 	} {
 		if err := cycleguard.Check(c.value); err != nil {
 			return fmt.Errorf("ACP %s: %w", c.name, err)
+		}
+		if digested[c.name] {
+			if err := encodable(c); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
