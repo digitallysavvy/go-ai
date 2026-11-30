@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
 	"net/http"
@@ -1106,7 +1107,7 @@ func parseVideoProviderOptions(opts map[string]interface{}) (*XAIVideoProviderOp
 	}
 
 	// Convert to JSON and back to struct
-	jsonData, err := json.Marshal(xaiRaw)
+	jsonData, err := jsonstr.StdMarshalRecovering(xaiRaw)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal provider options: %w", err)
 	}

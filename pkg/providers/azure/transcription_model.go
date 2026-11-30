@@ -66,6 +66,9 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		}
 	}
 
+	if err := checkTranscriptionOptionCycle(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	if err := openai.ValidateTranscriptionProviderOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}

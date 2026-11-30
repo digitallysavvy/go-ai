@@ -3,6 +3,7 @@ package minimax
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -55,7 +56,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*VideoModelOption
 		return nil, err
 	}
 
-	jsonData, err := json.Marshal(mmOpts)
+	jsonData, err := jsonstr.StdMarshalRecovering(mmOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal minimax video provider options: %w", err)
 	}

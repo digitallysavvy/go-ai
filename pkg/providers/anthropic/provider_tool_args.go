@@ -3,6 +3,7 @@ package anthropic
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"strings"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -35,7 +36,7 @@ func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
 	if _, ok := t.ProviderOptions.(*ToolOptions); ok {
 		return t, nil
 	}
-	raw, err := json.Marshal(t.ProviderArgs)
+	raw, err := jsonstr.StdMarshalRecovering(t.ProviderArgs)
 	if err != nil {
 		return t, &providererrors.TypeValidationError{Field: "args", Message: err.Error(), Cause: err}
 	}

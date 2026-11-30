@@ -3,6 +3,7 @@ package anthropic
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -204,7 +205,7 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 		delete(working, "fallbacks")
 	}
 
-	data, err := json.Marshal(working)
+	data, err := jsonstr.StdMarshalRecovering(working)
 	if err != nil {
 		return nil, err
 	}

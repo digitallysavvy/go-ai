@@ -72,6 +72,10 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		}
 	}
 
+	// A cyclic option member fails the call before the socket is dialed.
+	if err := m.provider.checkOptionCycle(opts.ProviderOptions, "openai"); err != nil {
+		return nil, err
+	}
 	if err := validateTranscriptionProviderOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}

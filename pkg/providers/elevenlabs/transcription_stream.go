@@ -246,6 +246,10 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	if !isRealtimeTranscriptionModelID(m.modelID) {
 		return nil, &providererrors.UnsupportedFunctionalityError{Functionality: fmt.Sprintf("streaming transcription with %s", m.modelID)}
 	}
+	// A cyclic option member fails the call before the socket is dialed.
+	if err := providerutils.CheckOptionCycle("elevenlabs", opts.ProviderOptions["elevenlabs"]); err != nil {
+		return nil, err
+	}
 	if opts.ProviderOptions != nil {
 		// Go-typed option literals are read through their JSON form.
 		normalized := *opts

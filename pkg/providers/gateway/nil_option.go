@@ -1,6 +1,38 @@
 package gateway
 
-import "reflect"
+import (
+	"reflect"
+	"sort"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+)
+
+// checkWireProviderOptions fails a call whose provider options cannot be
+// encoded (a reference cycle under any provider key, or a value that is not
+// JSON). The WebSocket entry points call it before the dial: their start
+// frame is encoded after the socket is open, so the HTTP rule (an unencodable
+// request value is an error and nothing is sent) needs this check up front.
+func checkWireProviderOptions(providerOptions map[string]interface{}) error {
+	if providerOptions == nil {
+		return nil
+	}
+	keys := make([]string, 0, len(providerOptions))
+	for k := range providerOptions {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if err := providerutils.CheckOptionCycle(k, providerOptions[k]); err != nil {
+			return err
+		}
+	}
+	if _, err := jsonstr.Marshal(gatewayWireProviderOptions(providerOptions)); err != nil {
+		return providererrors.NewArgumentError("providerOptions", "providerOptions cannot be encoded as JSON: "+err.Error(), err)
+	}
+	return nil
+}
 
 // isNilProviderOption reports whether a provider option value is a typed nil
 // pointer (such as (*GatewayProviderOptions)(nil)) or a nil map or slice. TS

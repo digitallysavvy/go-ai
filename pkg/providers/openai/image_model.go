@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -617,7 +618,7 @@ func extractOpenAIImageProviderOptions(providerOptions map[string]interface{}) O
 	if !ok {
 		return OpenAIImageModelOptions{}
 	}
-	data, err := json.Marshal(raw)
+	data, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return OpenAIImageModelOptions{}
 	}
@@ -665,7 +666,7 @@ func validateOpenAIImageProviderOptions(providerOptions map[string]interface{}, 
 	}
 	// Typed option structs (OpenAIImageModelOptions) validate through their
 	// JSON form too: an out-of-range value in a struct is as invalid as in a map.
-	if encoded, err := json.Marshal(raw); err == nil {
+	if encoded, err := jsonstr.StdMarshalRecovering(raw); err == nil {
 		var normalized interface{}
 		if json.Unmarshal(encoded, &normalized) == nil {
 			raw = normalized

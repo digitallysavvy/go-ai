@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"net/http"
 	"strings"
 	"time"
@@ -90,7 +91,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVideoModel
 	if !ok {
 		return nil, nil, nil
 	}
-	jsonData, err := json.Marshal(raw)
+	jsonData, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil, nil, invalidGoogleFilesOptions(fmt.Errorf("failed to marshal google video provider options: %w", err))
 	}

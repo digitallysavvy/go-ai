@@ -1,6 +1,10 @@
 package revai
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+)
 
 // TranscriptionModelOptions contains Rev.ai-specific transcription options,
 // mirroring the TypeScript SDK's revaiTranscriptionModelOptionsSchema. Field
@@ -111,7 +115,7 @@ func extractOptions(providerOptions map[string]interface{}) map[string]interface
 		}
 		raw = *v
 	}
-	b, err := json.Marshal(raw)
+	b, err := jsonstr.StdMarshalRecovering(raw)
 	if err != nil {
 		return nil
 	}

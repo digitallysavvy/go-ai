@@ -14,6 +14,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // OptionCheck validates one provider-option value, the way a zod schema member
@@ -161,7 +162,7 @@ func structOptionObject(v interface{}) (map[string]interface{}, bool) {
 	if rv.Kind() != reflect.Struct {
 		return nil, false
 	}
-	raw, err := json.Marshal(v)
+	raw, err := marshalRecovering(v)
 	if err != nil {
 		return nil, false
 	}
@@ -430,7 +431,7 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 			return cleaned, true
 		}
 		if rv.Kind() == reflect.Struct || !rv.IsNil() {
-			if _, err := json.Marshal(v); isCycleMarshalError(err) {
+			if _, err := marshalRecovering(v); isCycleMarshalError(err) {
 				c.recordCycle()
 			}
 		}
@@ -454,6 +455,14 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 		}
 	}
 	return v, true
+}
+
+// marshalRecovering is json.Marshal that returns a panic of a value's own
+// MarshalJSON / MarshalText as an error. The option walkers marshal typed
+// option values only to read them; a marshaler that panics on a member the
+// call never sends must not crash the call (v0.5.2 never marshaled it).
+func marshalRecovering(v interface{}) ([]byte, error) {
+	return jsonstr.StdMarshalRecovering(v)
 }
 
 // isCycleMarshalError reports the json.Marshal error of a value that
@@ -956,7 +965,7 @@ func ValidateMapProviderOptions(provider string, providerOptions map[string]inte
 	}
 	// Nested typed values (structs, typed slices) are valid by construction
 	// and reach the wire through their JSON form, so validate that form.
-	encoded, err := json.Marshal(raw)
+	encoded, err := marshalRecovering(raw)
 	if err != nil {
 		// A cyclic or unencodable value never reaches the wire as a silent
 		// cut: the call fails before a request is built.
@@ -986,7 +995,7 @@ func NormalizeOptionsJSON(options map[string]interface{}) map[string]interface{}
 	// Typed nil pointers, maps and slices (and nil fields of typed option
 	// structs) are absent options, not null: drop them before encoding.
 	cleaned, _ := cleanOptionValue(options)
-	encoded, err := json.Marshal(cleaned)
+	encoded, err := marshalRecovering(cleaned)
 	if err != nil {
 		return options
 	}

@@ -44,6 +44,11 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		opts = &provider.TranscriptionStreamOptions{}
 	}
 
+	// An unencodable option fails the call before the credentials are
+	// resolved and before the socket is dialed.
+	if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	token, authMethod, err := m.provider.authResolver(ctx)
 	if err != nil {
 		return nil, err
