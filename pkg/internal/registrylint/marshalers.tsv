@@ -24,6 +24,7 @@ pkg/harness.CallWarning	MU	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.ContinueTurnOptions	m	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.ContinueTurnState	M	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.ErrorPart	U	pkg/harness:TestJSONRoundTripAllTypes
+pkg/harness.HistoryMessage	U	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.InputTokenUsage	U	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.Metadata	U	pkg/harness:TestJSONRoundTripAllTypes
 pkg/harness.NetworkPolicy	M	pkg/harness:TestJSONRoundTripAllTypes
@@ -123,7 +124,8 @@ pkg/provider/types.FileContentBlock	MU	pkg/provider/types:TestJSONRoundTripAllTy
 pkg/provider/types.FileData	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.GeneratedFileContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ImageContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
-pkg/provider/types.ImageContentBlock	M	pkg/provider/types:TestJSONRoundTripAllTypes
+pkg/provider/types.ImageContentBlock	MU	pkg/provider/types:TestJSONRoundTripAllTypes
+pkg/provider/types.Message	U	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.RawToolResultContentBlock	MU	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ReasoningContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ReasoningFileContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes
@@ -133,7 +135,7 @@ pkg/provider/types.TextContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.TextContentBlock	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ToolApprovalRequestContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ToolApprovalResponseContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes
-pkg/provider/types.ToolCallContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
+pkg/provider/types.ToolCallContent	MU	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ToolErrorContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ToolResultContent	M	pkg/provider/types:TestJSONRoundTripAllTypes
 pkg/provider/types.ToolResultOutput	MU	pkg/provider/types:TestJSONRoundTripAllTypes

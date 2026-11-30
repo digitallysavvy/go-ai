@@ -37,6 +37,12 @@ json: {"error":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
 goequal: normalised fields (unexported state)
 unknown: dropped
 keycase: exact
+== pkg/harness.HistoryMessage
+json: {"role":"assistant","content":[{"type":"text","text":"hi"}],"at":"2026-01-02T03:04:05Z","harnessMetadata":{"claude-code":{"raw":"r"}}}
+goequal: yes
+unmarked: ToolCalls,ProviderOptions
+unknown: dropped
+keycase: insensitive
 == pkg/harness.InputTokenUsage
 json: {"total":7,"noCache":7,"cacheRead":7,"cacheWrite":7}
 goequal: yes

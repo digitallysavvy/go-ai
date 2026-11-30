@@ -32,22 +32,7 @@ func TestR111rtfixToolApprovalResponseKeepsToolCall(t *testing.T) {
 // r111rtfix CR-2 / CR-3: a message with every part kind decodes from its own
 // marshaled form and marshals to the same bytes.
 func TestR111rtfixMessageRoundTripAllParts(t *testing.T) {
-	isErr := true
-	m := Message{Role: RoleAssistant, Name: "n", ProviderOptions: map[string]interface{}{"p": map[string]interface{}{"k": "v"}}, Content: []ContentPart{
-		TextContent{Text: "hi", ProviderOptions: map[string]interface{}{"o": "x"}},
-		ReasoningContent{Text: "r", Signature: "sig"},
-		ImageContent{Image: []byte("img"), MimeType: "image/png"},
-		FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("abc")}, MediaType: "text/plain", Filename: "a.txt"},
-		SourceContent{SourceType: "url", ID: "s1", URL: "https://example.com"},
-		ReasoningFileContent{MediaType: "image/png", FileData: FileData{Type: FileDataTypeData, Data: []byte("zz")}},
-		ToolCallContent{ToolCallID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}},
-		ToolCallContent{ToolCallID: "c2", ToolName: "t", Input: "[1,2]"},
-		CustomContent{Kind: "k"},
-		ToolResultContent{ToolCallID: "c1", ToolName: "t", Output: &ToolResultOutput{Type: "text", Value: "ok"}, IsError: &isErr},
-		ToolErrorContent{ToolCallID: "c1", ToolName: "t", Error: "boom"},
-		ToolApprovalRequestContent{ApprovalID: "a1", ToolCall: ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}}},
-		ToolApprovalResponseContent{ApprovalID: "a1", Approved: true, ToolCall: ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}}},
-	}}
+	m := *r111rtfixMessage()
 	b1, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -153,4 +138,25 @@ func TestR111rtfixToolResultOutputKindsRoundTrip(t *testing.T) {
 	if !ok || string(fb.Data) != "img" || fb.MediaType != "image/png" {
 		t.Fatalf("image block decoded as %#v", out.Content[0])
 	}
+}
+
+// r111rtfixMessage holds one content part of every kind.
+func r111rtfixMessage() *Message {
+	isErr := true
+	m := &Message{Role: RoleAssistant, Name: "n", ProviderOptions: map[string]interface{}{"p": map[string]interface{}{"k": "v"}}, Content: []ContentPart{
+		TextContent{Text: "hi", ProviderOptions: map[string]interface{}{"o": "x"}},
+		ReasoningContent{Text: "r", Signature: "sig"},
+		ImageContent{Image: []byte("img"), MimeType: "image/png"},
+		FileContent{FileData: FileData{Type: FileDataTypeData, Data: []byte("abc")}, MediaType: "text/plain", Filename: "a.txt"},
+		SourceContent{SourceType: "url", ID: "s1", URL: "https://example.com"},
+		ReasoningFileContent{MediaType: "image/png", FileData: FileData{Type: FileDataTypeData, Data: []byte("zz")}},
+		ToolCallContent{ToolCallID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}},
+		ToolCallContent{ToolCallID: "c2", ToolName: "t", Input: "[1,2]"},
+		CustomContent{Kind: "k"},
+		ToolResultContent{ToolCallID: "c1", ToolName: "t", Output: &ToolResultOutput{Type: "text", Value: "ok"}, IsError: &isErr},
+		ToolErrorContent{ToolCallID: "c1", ToolName: "t", Error: "boom"},
+		ToolApprovalRequestContent{ApprovalID: "a1", ToolCall: ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}}},
+		ToolApprovalResponseContent{ApprovalID: "a1", Approved: true, ToolCall: ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}}},
+	}}
+	return m
 }

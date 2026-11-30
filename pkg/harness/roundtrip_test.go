@@ -36,6 +36,9 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 			}
 		}},
 		{Key: "pkg/harness.ErrorPart", Type: reflect.TypeFor[ErrorPart](), Normalised: map[string]string{"(unexported state)": "errorText / errorTextFor cache the wire key order and are set only by the decoder"}},
+		{Key: "pkg/harness.HistoryMessage", Type: reflect.TypeFor[HistoryMessage](), Make: func() any {
+			return &HistoryMessage{Message: types.Message{Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "hi"}}}, At: "2026-01-02T03:04:05Z", HarnessMetadata: Metadata{"claude-code": map[string]any{"raw": "r"}}}
+		}},
 		{Key: "pkg/harness.Prompt", Type: reflect.TypeFor[Prompt](), Fix: func(v any) {
 			// Text and Message are alternatives: Marshal writes the message when set
 			p := v.(*Prompt)
@@ -72,5 +75,26 @@ func TestR111rtfixPromptMessageFormRoundTrip(t *testing.T) {
 	}
 	if q.Message == nil || q.Message.Role != types.RoleUser || len(q.Message.Content) != 1 || q.Message.Content[0].(types.TextContent).Text != "hi" {
 		t.Fatalf("decoded %+v", q)
+	}
+}
+
+// r111rtfix: promoting types.Message's decoder through the embedding must not
+// make HistoryMessage drop its own members.
+func TestR111rtfixHistoryMessageRoundTrip(t *testing.T) {
+	in := HistoryMessage{
+		Message:         types.Message{Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "hi"}, types.ToolCallContent{ToolCallID: "c", ToolName: "t", Arguments: map[string]interface{}{"a": "b"}}}},
+		At:              "2026-01-02T03:04:05Z",
+		HarnessMetadata: Metadata{"claude-code": map[string]interface{}{"raw": "r"}},
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out HistoryMessage
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatalf("decode own output: %v\n%s", err, b)
+	}
+	if out.At != in.At || !reflect.DeepEqual(out.HarnessMetadata, in.HarnessMetadata) || len(out.Content) != 2 || out.Role != types.RoleAssistant {
+		t.Fatalf("decoded %+v", out)
 	}
 }
