@@ -100,6 +100,12 @@ func (m *GeminiTranscriptionModel) DoStream(ctx context.Context, opts *provider.
 		), nil)
 	}
 
+	// A cyclic option member fails the call before the socket is dialed.
+	for _, key := range []string{"googleVertex", "vertex", "google"} {
+		if err := providerutils.CheckOptionCycle(key, opts.ProviderOptions[key]); err != nil {
+			return nil, err
+		}
+	}
 	transcriptionOpts, err := parseVertexGeminiTranscriptionOptionsChecked(opts.ProviderOptions)
 	if err != nil {
 		return nil, err

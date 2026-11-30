@@ -146,6 +146,10 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		), nil)
 	}
 
+	// A cyclic option member fails the call before the socket is dialed.
+	if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+		return nil, err
+	}
 	transcriptionOpts, err := parseTranscriptionModelOptionsChecked(opts.ProviderOptions)
 	if err != nil {
 		return nil, err

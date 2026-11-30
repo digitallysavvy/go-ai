@@ -181,6 +181,10 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 		return nil, providererrors.NewArgumentError("targetLanguage", fmt.Sprintf("targetLanguage is required for translation model '%s'.", m.modelID), nil)
 	}
 
+	// A cyclic option member fails the call before the socket is dialed.
+	if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+		return nil, err
+	}
 	translationOpts, err := parseSpeechTranslationModelOptionsChecked(opts.ProviderOptions)
 	if err != nil {
 		return nil, err

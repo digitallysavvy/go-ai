@@ -2,6 +2,7 @@ package azure
 
 import (
 	"context"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -101,6 +102,9 @@ func (m *azureTranscriptionDispatchModel) DoStream(ctx context.Context, opts *pr
 	if opts == nil {
 		opts = &provider.TranscriptionStreamOptions{}
 	}
+	if err := checkTranscriptionOptionCycle(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	resolved, err := m.resolvedAPI(opts.ProviderOptions)
 	if err != nil {
 		return nil, err
@@ -134,3 +138,15 @@ var (
 	_ provider.TranscriptionModel    = (*azureTranscriptionDispatchModel)(nil)
 	_ provider.TranscriptionStreamer = (*azureTranscriptionDispatchModel)(nil)
 )
+
+// checkTranscriptionOptionCycle fails a streaming transcription call whose
+// provider options hold a reference cycle under a key the backends read
+// ("azure", and "openai" for the OpenAI backend), before the socket is dialed.
+func checkTranscriptionOptionCycle(providerOptions map[string]interface{}) error {
+	for _, k := range []string{"azure", "openai"} {
+		if err := providerutils.CheckOptionCycle(k, providerOptions[k]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

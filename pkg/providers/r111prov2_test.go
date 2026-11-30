@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"sort"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/googlevertex"
 )
 
 type r111prov2Panics struct{ A string }
@@ -278,5 +280,202 @@ func TestR111prov2UnencodableCallerValues(t *testing.T) {
 	sort.Strings(failures)
 	for _, f := range failures {
 		t.Error(f)
+	}
+}
+
+// ---- WebSocket entry points: option checks happen before the dial ----
+
+type r111prov2EmptyAudio struct{}
+
+func (r111prov2EmptyAudio) Next(ctx context.Context) ([]byte, error) { return nil, io.EOF }
+func (r111prov2EmptyAudio) Cancel(error)                             {}
+
+type r111prov2EmptyText struct{}
+
+func (r111prov2EmptyText) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
+	return nil, io.EOF
+}
+func (r111prov2EmptyText) Cancel(error) {}
+
+// r111prov2WSEntry is one streaming entry point (a row of
+// registrylint/streams.tsv that dials a WebSocket).
+type r111prov2WSEntry struct {
+	dir, kind, model string
+	keys             []string // option keys the entry's package reads
+}
+
+// r111prov2WSEntries lists the WebSocket entry points of this tree.
+func r111prov2WSEntries() []r111prov2WSEntry {
+	return []r111prov2WSEntry{
+		{"openai", "transcription-stream", "gpt-live-transcribe", []string{"openai"}},
+		{"openai", "speech-translation-stream", "gpt-live-translate", []string{"openai"}},
+		{"vercel", "transcription-stream", "gpt-live-transcribe", []string{"openai", "vercel"}},
+		{"google", "transcription-stream", "gemini-live-2.5-flash", []string{"google"}},
+		{"google", "speech-translation-stream", "gemini-live-2.5-flash", []string{"google"}},
+		{"googlevertex", "transcription-stream", "gemini-live-2.5-flash", []string{"vertex", "googleVertex", "google"}},
+		{"elevenlabs", "transcription-stream", "scribe_v2_realtime", []string{"elevenlabs"}},
+		{"elevenlabs", "speech-stream", "eleven_multilingual_v2", []string{"elevenlabs"}},
+		{"gateway", "speech-stream", "openai/tts-1", []string{"gateway"}},
+		{"gateway", "transcription-stream", "openai/gpt-live-transcribe", []string{"gateway"}},
+		{"mistral", "transcription-stream", "voxtral-mini-transcribe-realtime-2602", []string{"mistral"}},
+		{"cartesia", "transcription-stream", "ink-streaming", []string{"cartesia"}},
+		{"xai", "transcription-stream", "grok-stt", []string{"xai"}},
+		{"azure", "transcription-stream", "mai-transcribe-2-streaming", []string{"azure", "openai"}},
+		{"deepgram", "transcription-stream", "nova-3", []string{"deepgram"}},
+		{"deepgram", "speech-stream", "flux", []string{"deepgram"}},
+		{"assemblyai", "transcription-stream", "assemblyai-stt-3-7-realtime", []string{"assemblyai"}},
+	}
+}
+
+// r111prov2Drain reads a stream until it ends (the local server is not a
+// WebSocket endpoint, so a dialed stream ends with an error) and closes it:
+// the dial has then happened and shows in the request count.
+func r111prov2Drain(next func() error, closeFn func() error) {
+	for i := 0; i < 50; i++ {
+		if next() != nil {
+			break
+		}
+	}
+	_ = closeFn()
+}
+
+func r111prov2WSCall(e r111prov2WSEntry, po map[string]interface{}) (o r111prov2Out) {
+	srv := newConfServer(confOK)
+	defer func() {
+		srv.Stop()
+		o.reqs = len(srv.Requests())
+	}()
+	var p provider.Provider
+	var err error
+	if e.dir == "googlevertex" {
+		// express mode (the conformance key) has no live transcription
+		p, err = googlevertex.New(googlevertex.Config{AccessToken: confSecret(), Project: "conf-project", Location: "us-central1", BaseURL: srv.URL})
+	} else {
+		p, err = confBuild(e.dir, srv.URL, nil)
+	}
+	if err != nil {
+		o.err = err
+		return o
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	pcm := 16000
+	if e.dir == "openai" && e.kind == "speech-translation-stream" {
+		pcm = 24000
+	}
+	format := provider.AudioFormat{Type: "audio/pcm", Rate: &pcm}
+	o.pnc, o.hang = confGuard(e.kind, 8*time.Second, func() {
+		switch e.kind {
+		case "transcription-stream":
+			m, err := p.TranscriptionModel(e.model)
+			if err != nil {
+				o.err = err
+				return
+			}
+			st, ok := m.(provider.TranscriptionStreamer)
+			if !ok {
+				o.err = errors.New("not a streamer")
+				return
+			}
+			res, err := st.DoStream(ctx, &provider.TranscriptionStreamOptions{Audio: r111prov2EmptyAudio{}, InputAudioFormat: format, ProviderOptions: po, AbortSignal: ctx})
+			o.err = err
+			if res != nil && res.Stream != nil {
+				r111prov2Drain(func() error { _, err := res.Stream.Next(); return err }, res.Stream.Close)
+			}
+		case "speech-stream":
+			m, err := p.SpeechModel(e.model)
+			if err != nil {
+				o.err = err
+				return
+			}
+			st, ok := m.(provider.SpeechStreamer)
+			if !ok {
+				o.err = errors.New("not a streamer")
+				return
+			}
+			res, err := st.DoStreamSpeech(ctx, &provider.SpeechStreamOptions{Text: r111prov2EmptyText{}, Voice: "v", ProviderOptions: po, AbortSignal: ctx})
+			o.err = err
+			if res != nil && res.Stream != nil {
+				r111prov2Drain(func() error { _, err := res.Stream.Next(); return err }, res.Stream.Close)
+			}
+		case "speech-translation-stream":
+			type stp interface {
+				SpeechTranslationModel(string) (provider.SpeechTranslationModel, error)
+			}
+			sp, ok := p.(stp)
+			if !ok {
+				o.err = errors.New("no SpeechTranslationModel")
+				return
+			}
+			m, err := sp.SpeechTranslationModel(e.model)
+			if err != nil {
+				o.err = err
+				return
+			}
+			res, err := m.DoStream(ctx, &provider.SpeechTranslationStreamOptions{Audio: r111prov2EmptyAudio{}, InputAudioFormat: format, TargetLanguage: "fr", ProviderOptions: po, AbortSignal: ctx})
+			o.err = err
+			if res != nil && res.Stream != nil {
+				r111prov2Drain(func() error { _, err := res.Stream.Next(); return err }, res.Stream.Close)
+			}
+		}
+	})
+	return o
+}
+
+// A cyclic provider option under any key a streaming entry point reads fails
+// the call before the dial (zero requests); an ordinary session still dials.
+func TestR111prov2WebSocketEntriesCheckOptionsBeforeDial(t *testing.T) {
+	if testing.Short() {
+		t.Skip("dials a local server")
+	}
+	var rows []string
+	for _, e := range r111prov2WSEntries() {
+		if e.dir == "deepgram" || e.dir == "assemblyai" {
+			// another owner's package: the rows are measured and listed in the
+			// CR, not asserted here.
+		}
+		ctl := r111prov2WSCall(e, nil)
+		ctlMsg := "dialed"
+		if ctl.reqs == 0 && e.dir == "googlevertex" {
+			// the Vertex Live origin is unexported (tests only): the check is
+			// asserted through the error, the dial cannot be counted here.
+			ctlMsg = "origin not redirectable"
+		} else if ctl.reqs == 0 {
+			ctlMsg = "no dial: "
+			if ctl.err != nil {
+				ctlMsg += confShort(ctl.err.Error())
+			}
+			t.Errorf("%s %s (%s): the control call (no options) did not dial: the entry is not exercised: %v", e.dir, e.kind, e.model, ctl.err)
+		}
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t(none)\tcontrol\t%d\t%s", e.dir, e.kind, e.model, ctl.reqs, ctlMsg))
+		for _, key := range e.keys {
+			cyc := map[string]interface{}{"x": 1}
+			cyc["self"] = cyc
+			o := r111prov2WSCall(e, map[string]interface{}{key: cyc})
+			res := "error"
+			switch {
+			case o.pnc != "":
+				res = "PANIC"
+			case o.hang != "":
+				res = "HANG"
+			case o.err == nil:
+				res = "no error"
+			}
+			msg := ""
+			if o.err != nil {
+				msg = confShort(o.err.Error())
+			}
+			rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%d\t%s", e.dir, e.kind, e.model, key, res, o.reqs, msg))
+			if e.dir == "deepgram" || e.dir == "assemblyai" {
+				continue
+			}
+			if o.pnc != "" || o.hang != "" || o.err == nil || o.reqs != 0 {
+				t.Errorf("%s %s (%s) key %q: cyclic option: want an error and zero connections; got %s, %d requests", e.dir, e.kind, e.model, key, res, o.reqs)
+			}
+		}
+	}
+	if path := os.Getenv("R111_WS_TSV"); path != "" {
+		sort.Strings(rows)
+		_ = os.WriteFile(path, []byte("provider\tkind\tmodel\tkey\tcyclic option result\trequests\terror\n"+strings.Join(rows, "\n")+"\n"), 0o644)
 	}
 }
