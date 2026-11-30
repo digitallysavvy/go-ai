@@ -1,3 +1,9 @@
+== pkg/harness/sandbox/vercel.NetworkPolicy
+json: {"allow":{"key-a":[{"match":{"path":{"exact":"sample exact","startsWith":"sample startswith","regex":"sample regex"},"method":["sample method[0]","sample method[1]"],"queryString":[{},{}],"headers":[{},{}]},"transform":[{"headers":{"key-a":"sample a","key-b":"sample b"}},{"headers":{"key-a":"sample a","key-b":"sample b"}}],"forwardURL":"sample forwardurl","response":{"statusCode":403}},{"match":{"path":{"exact":"sample exact","startsWith":"sample startswith","regex":"sample regex"},"method":["sample method[0]","sample method[1]"],"queryString":[{},{}],"headers":[{},{}]},"transform":[{"headers":{"key-a":"sample a","key-b":"sample b"}},{"headers":{"key-a":"sample a","key-b":"sample b"}}],"forwardURL":"sample forwardurl","response":{"statusCode":403}}],"key-b":[{"match":{"path":{"exact":"sample exact","startsWith":"sample startswith","regex":"sample regex"},"method":["sample method[0]","sample method[1]"],"queryString":[{},{}],"headers":[{},{}]},"transform":[{"headers":{"key-a":"sample a","key-b":"sample b"}},{"headers":{"key-a":"sample a","key-b":"sample b"}}],"forwardURL":"sample forwardurl","response":{"statusCode":403}},{"match":{"path":{"exact":"sample exact","startsWith":"sample startswith","regex":"sample regex"},"method":["sample method[0]","sample method[1]"],"queryString":[{},{}],"headers":[{},{}]},"transform":[{"headers":{"key-a":"sample a","key-b":"sample b"}},{"headers":{"key-a":"sample a","key-b":"sample b"}}],"forwardURL":"sample forwardurl","response":{"statusCode":403}}]},"subnets":{"allow":["sample allow[0]","sample allow[1]"],"deny":["sample deny[0]","sample deny[1]"]}}
+goequal: yes
+unmarked: Mode,AllowList
+unknown: dropped
+keycase: exact
 == pkg/harness/sandbox/vercel.PolicyRuleMatcher
 json: {"exact":"sample exact","startsWith":"sample startswith","regex":"sample regex"}
 goequal: yes
@@ -15,3 +21,9 @@ goequal: normalised fields NameSet
 unmarked: NameSet,Persistent
 unknown: dropped
 keycase: insensitive
+== pkg/harness/sandbox/vercel.sessionWire
+json: {"id":"sample id","cwd":"sample cwd","networkPolicy":{"allow":{"key-a":[{"match":{},"transform":[{},{}],"forwardURL":"sample forwardurl","response":{"statusCode":403}},{"match":{},"transform":[{},{}],"forwardURL":"sample forwardurl","response":{"statusCode":403}}],"key-b":[{"match":{},"transform":[{},{}],"forwardURL":"sample forwardurl","response":{"statusCode":403}},{"match":{},"transform":[{},{}],"forwardURL":"sample forwardurl","response":{"statusCode":403}}]},"subnets":{"allow":["sample allow[0]","sample allow[1]"],"deny":["sample deny[0]","sample deny[1]"]}},"status":"sample status","timeout":7}
+goequal: normalised fields RawNetworkPolicy
+unmarked: RawNetworkPolicy
+unknown: dropped
+keycase: exact

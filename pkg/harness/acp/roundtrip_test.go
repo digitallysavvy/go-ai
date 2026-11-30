@@ -16,6 +16,12 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/harness/acp.StartMessage", Type: reflect.TypeFor[StartMessage](), Fix: fixACP, Normalised: map[string]string{"TurnStartConfig": "the nested config reads a nil Tools / BuiltinTools back as [] (nilToolsNormalised)"}, Alternatives: map[string]string{"Prompt": "two Go fields share the name: the embedded StartBase.Prompt string is shadowed by the ACP []ContentBlock Prompt, so only the block array is written"}, Discriminators: acpDisc},
 		{Key: "pkg/harness/acp.TurnStartConfig", Type: reflect.TypeFor[TurnStartConfig](), Fix: fixACP, Normalised: nilToolsNorm, Discriminators: acpDisc},
 		{Key: "pkg/harness/acp.providerAuthenticationCompatibility", Type: reflect.TypeFor[providerAuthenticationCompatibility](), OneWay: "marshal-only (sig M): authentication-profile digest payload (TS ACPProviderAuthenticationCompatibility), default decoder does not read env / credentialSource", Discriminators: map[string][]string{"Type": {"ai-gateway"}}},
+		{Key: "pkg/harness/acp.Authentication", Type: reflect.TypeFor[Authentication]()},
+		{Key: "pkg/harness/acp.InstructionMapping", Type: reflect.TypeFor[InstructionMapping](), Fix: fixACP, Discriminators: acpDisc, Normalised: map[string]string{"Path": "a nil Path is written as [] (the TS field is an array)"}},
+		{Key: "pkg/harness/acp.OutputSchemaMapping", Type: reflect.TypeFor[OutputSchemaMapping](), Normalised: map[string]string{"Path": "a nil Path is written as [] (the TS field is an array)"}},
+		{Key: "pkg/harness/acp.PermissionModeMapping", Type: reflect.TypeFor[PermissionModeMapping](), Fix: fixACP, Discriminators: acpDisc},
+		{Key: "pkg/harness/acp.PermissionModeTarget", Type: reflect.TypeFor[PermissionModeTarget](), Fix: fixACP, Discriminators: acpDisc},
+		{Key: "pkg/harness/acp.bridgeConfiguration", Type: reflect.TypeFor[bridgeConfiguration](), Normalised: map[string]string{"Agent": "a nil Args is written as [] (the TS field is an array)"}},
 	})
 }
 
@@ -33,6 +39,12 @@ var acpDisc = map[string][]string{"Type": {"text", "image", "session-mode", "ses
 // valid, no mode is marked unset, the tools key is not omitted.
 func fixACP(v any) {
 	switch x := v.(type) {
+	case *InstructionMapping:
+		x.Type, x.FilePath, x.Variable = InstructionMappingSessionMeta, "", ""
+	case *PermissionModeMapping:
+		fixPMM(x)
+	case *PermissionModeTarget:
+		fixTarget(x, x.ModeID != "")
 	case *ColdSessionState:
 		fixPMM(x.PermissionModeMapping)
 	case *TurnStartConfig:
@@ -69,11 +81,15 @@ func fixPMM(m *PermissionModeMapping) {
 		if *p == nil {
 			*p = &PermissionModeTarget{}
 		}
-		t := *p
-		if i == 0 {
-			*t = PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "m"}
-		} else {
-			*t = PermissionModeTarget{Type: PermissionTargetSessionConfigOption, ConfigID: "c", Value: "v"}
-		}
+		fixTarget(*p, i == 0)
+	}
+}
+
+// fixTarget makes a permission target carry only the members of its Type.
+func fixTarget(t *PermissionModeTarget, mode bool) {
+	if mode {
+		*t = PermissionModeTarget{Type: PermissionTargetSessionMode, ModeID: "m"}
+	} else {
+		*t = PermissionModeTarget{Type: PermissionTargetSessionConfigOption, ConfigID: "c", Value: "v"}
 	}
 }

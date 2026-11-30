@@ -4,3 +4,9 @@ goequal: yes
 unmarked: SkillsChanged,PromptContent
 unknown: dropped
 keycase: insensitive
+== pkg/harness/deepagents.ThinkingConfig
+json: {"budget_tokens":7,"display":"sample display","type":"enabled"}
+goequal: yes
+unmarked: Type
+unknown: dropped
+keycase: insensitive

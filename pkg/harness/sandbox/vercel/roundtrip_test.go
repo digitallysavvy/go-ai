@@ -14,6 +14,8 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/harness/sandbox/vercel.PolicyRuleMatcher", Type: reflect.TypeFor[PolicyRuleMatcher]()},
 		{Key: "pkg/harness/sandbox/vercel.apiNetworkPolicy", Type: reflect.TypeFor[apiNetworkPolicy](), Fix: fixAPIPolicy, Discriminators: vercelDisc},
 		{Key: "pkg/harness/sandbox/vercel.createSandboxRequest", Type: reflect.TypeFor[createSandboxRequest](), Fix: fixCreateRequest, Discriminators: vercelDisc, Normalised: map[string]string{"NameSet": "presence flag (json:\"-\") set by the decoder when name is present"}},
+		{Key: "pkg/harness/sandbox/vercel.NetworkPolicy", Type: reflect.TypeFor[NetworkPolicy](), Fix: func(v any) { dropAllowList((*apiNetworkPolicy)(v.(*NetworkPolicy))) }, Discriminators: vercelDisc},
+		{Key: "pkg/harness/sandbox/vercel.sessionWire", Type: reflect.TypeFor[sessionWire](), Discriminators: vercelDisc, Fix: func(v any) { dropAllowList((*apiNetworkPolicy)(v.(*sessionWire).NetworkPolicy)) }, Normalised: map[string]string{"RawNetworkPolicy": "the decoder keeps the raw bytes of the networkPolicy member (json:\"-\")"}},
 	})
 }
 

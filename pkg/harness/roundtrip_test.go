@@ -1,10 +1,12 @@
 package harness
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonrt"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // TestJSONRoundTripAllTypes is the W11c round trip for the marshaler types of
@@ -26,5 +28,45 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 		{Key: "pkg/harness.ResumeSessionState", Type: reflect.TypeFor[ResumeSessionState](), Normalised: map[string]string{"Data": "zero json.RawMessage marshals as null and decodes as the literal null", "Type": "decoder fills the constant discriminator when the zero value wrote it empty"}},
 		{Key: "pkg/harness.TurnSettings", Type: reflect.TypeFor[TurnSettings](), Normalised: map[string]string{"Skills": "nil slice (zero value) decodes as an empty slice", "Tools": "nil slice (zero value) decodes as an empty slice"}},
 		{Key: "pkg/harness.orderedRecord", Type: reflect.TypeFor[orderedRecord]()},
+		{Key: "pkg/harness.AllowFreeForm", Type: reflect.TypeFor[AllowFreeForm](), Fix: fixFreeForm},
+		{Key: "pkg/harness.Authentication", Type: reflect.TypeFor[Authentication](), NotSerialized: map[string]string{"Mode": "the marker run fills both union members and the record form wins; the string form is checked by the \"field Environment absent\" round-trip variant"}, Fix: func(v any) {
+			// the record form wins over the mode string; the string form is the "Environment absent" variant
+			if a := v.(*Authentication); a.Environment != nil {
+				a.Mode = ""
+			}
+		}},
+		{Key: "pkg/harness.ErrorPart", Type: reflect.TypeFor[ErrorPart](), Normalised: map[string]string{"(unexported state)": "errorText / errorTextFor cache the wire key order and are set only by the decoder"}},
+		{Key: "pkg/harness.Prompt", Type: reflect.TypeFor[Prompt](), Fix: func(v any) {
+			// the message form cannot be read back (CR-3, TestPromptMessageFormRoundTrip)
+			v.(*Prompt).Message = nil
+		}},
+		{Key: "pkg/harness.Question", Type: reflect.TypeFor[Question](), Fix: func(v any) { fixFreeForm(v.(*Question).AllowFreeForm) }},
 	})
+}
+
+// fixFreeForm: the decoder reads the { secret } form as Enabled=true.
+func fixFreeForm(v any) {
+	switch a := v.(type) {
+	case *AllowFreeForm:
+		if a != nil && a.Secret != nil {
+			a.Enabled = true
+		}
+	}
+}
+
+// TestPromptMessageFormRoundTrip pins CR-3 (cr-th-L2.md): a Prompt holding a
+// user message is written but cannot be decoded, because types.Message has no
+// decoder for its ContentPart interface slice. The test skips while the defect
+// stands and fails when it is fixed (remove the skip then).
+func TestPromptMessageFormRoundTrip(t *testing.T) {
+	p := Prompt{Message: &types.Message{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}}}}
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var q Prompt
+	if err := json.Unmarshal(b, &q); err != nil {
+		t.Skipf("known defect CR-3, see cr-th-L2.md: Unmarshal(Marshal(Prompt{Message})) fails: %v", err)
+	}
+	t.Errorf("CR-3 is fixed (decoded %+v): turn this test into a real round-trip assertion and drop the Fix in the Prompt case", q)
 }

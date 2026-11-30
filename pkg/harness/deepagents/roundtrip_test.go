@@ -15,6 +15,12 @@ import (
 func TestJSONRoundTripAllTypes(t *testing.T) {
 	jsonrt.Run(t, "pkg/harness/deepagents", []jsonrt.Case{
 		{Key: "pkg/harness/deepagents.StartMessage", Type: reflect.TypeFor[StartMessage](), Fix: fixStart, Discriminators: map[string][]string{"Type": {"enabled", "adaptive", "disabled"}}},
+		{Key: "pkg/harness/deepagents.ThinkingConfig", Type: reflect.TypeFor[ThinkingConfig](), Fix: func(v any) {
+			// an absent type is not a valid member of the union
+			if c := v.(*ThinkingConfig); c.Type == "" {
+				c.Type = "enabled"
+			}
+		}, Discriminators: map[string][]string{"Type": {"enabled", "adaptive", "disabled"}}},
 	})
 }
 
