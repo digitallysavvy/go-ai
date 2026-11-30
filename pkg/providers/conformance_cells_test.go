@@ -37,7 +37,7 @@ var confModelIDs = map[string]map[string]string{}
 var confDropFields = map[string][]string{}
 
 // confKinds lists the model kinds a Provider can expose, in cell order.
-var confKinds = []string{"language", "embedding", "image", "speech", "transcription", "rerank"}
+var confKinds = []string{"language", "embedding", "image", "speech", "transcription", "rerank", "video", "decision"}
 
 // confBuild constructs provider dir with the canned server URL, the fake
 // credential and the given provider-level headers, by reflection over the
@@ -160,6 +160,17 @@ func confModel(p provider.Provider, dir, kind string) (m interface{}) {
 			got, err = p.TranscriptionModel(id)
 		case "rerank":
 			got, err = p.RerankingModel(id)
+		case "video", "decision":
+			// not on provider.Provider: the concrete provider's factory method
+			name := map[string]string{"video": "VideoModel", "decision": "DecisionModel"}[kind]
+			mt := reflect.ValueOf(p).MethodByName(name)
+			if !mt.IsValid() || mt.Type().NumIn() != 1 {
+				return nil
+			}
+			out := mt.Call([]reflect.Value{reflect.ValueOf(id)})
+			if len(out) == 2 && out[1].IsNil() {
+				got = out[0].Interface()
+			}
 		}
 		if err == nil && !confIsNil(got) {
 			return got
@@ -563,6 +574,22 @@ func confCallModel(ctx context.Context, m interface{}, cell confCell, c confCall
 	case provider.TranscriptionModel:
 		o := &provider.TranscriptionOptions{Audio: []byte("RIFF....WAVEfmt "), MimeType: "audio/wav", ProviderOptions: c.po, Headers: c.callHdr}
 		r, err := mm.DoTranscribe(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		return r, nil
+	case provider.VideoModelV3:
+		o := &provider.VideoModelV3CallOptions{Prompt: "a cat", PromptSet: true, N: 1, ProviderOptions: c.po, Headers: c.callHdr}
+		r, err := mm.DoGenerate(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		return r, nil
+	case provider.DecisionModel:
+		o := provider.DecisionCallOptions{State: map[string]interface{}{"a": 1},
+			Questions:     map[string]provider.DecisionQuestion{"q": {Type: "boolean", Instructions: "is it?", Criteria: map[string]interface{}{"true": "yes", "false": "no"}}},
+			QuestionOrder: []string{"q"}, ProviderOptions: c.po, Headers: c.callHdr}
+		r, err := mm.DoDecide(ctx, o)
 		if err != nil {
 			return nil, err
 		}
