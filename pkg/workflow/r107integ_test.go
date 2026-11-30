@@ -14,7 +14,7 @@ type r107integPtrStruct struct {
 // Round 107: the active-pair key of the serializable input validator called
 // reflect.Value.Len on a pointer, so ValidateSerializableToolInput panicked
 // on any pointer in the input that a sub-schema was applied to (round-105
-// cycle guard, ec61854f5). Results match 4f4eb4625, before that guard.
+// cycle guard, ec61854f5). Results match v0.5.2 (a pointer to a struct or map is an object).
 func TestR107integSerializableInputPointerValues(t *testing.T) {
 	m := map[string]any{"a": 1}
 	schemas := []map[string]any{
@@ -23,7 +23,9 @@ func TestR107integSerializableInputPointerValues(t *testing.T) {
 		{"type": "object", "properties": map[string]any{"x": map[string]any{"type": "object", "required": []any{"a"}, "properties": map[string]any{"a": map[string]any{"type": "integer"}}}}},
 		{"type": "object", "properties": map[string]any{"x": map[string]any{"type": "string"}}},
 	}
-	wantErr := []string{"", "workflow: invalid input for tool: data/x must be object", "", "workflow: invalid input for tool: data/x must be string"}
+	// A pointer to a struct or a map is a JSON object (v0.5.2 and encoding/json
+	// agree); round 110 (r110wfv) fixed the walk, which had taken it for a leaf.
+	wantErr := []string{"", "", "", "workflow: invalid input for tool: data/x must be string"}
 	values := map[string]any{"ptrStruct": &r107integPtrStruct{A: 1, B: "b"}, "ptrMap": &m}
 	for i, sch := range schemas {
 		def := SerializableToolDef{Parameters: sch}

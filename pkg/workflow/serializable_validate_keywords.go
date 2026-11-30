@@ -164,7 +164,7 @@ func (w *ajvWalker) appendUnevaluatedItemsErrors(arr []interface{}, sch map[stri
 // evaluatedItems reports how many leading items the schema evaluated, or that
 // it evaluated all of them. top skips the schema's own unevaluatedItems.
 func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}, depth int, nested bool) (int, bool) {
-	if depth > maxRefDepth {
+	if w.spend(depth) {
 		return 0, false
 	}
 	leave, ok := w.enter(1, sch, arr)
@@ -255,7 +255,7 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 		for _, r := range req {
 			if name, ok := r.(string); ok {
 				if _, exists := obj[name]; !exists {
-					out = append(out, fmt.Sprintf("%s is missing required property %s", path, jsonString(name)))
+					out = append(out, fmt.Sprintf("%s is missing required property %s", path, ajvJSONString(name)))
 				}
 			}
 		}
@@ -298,7 +298,7 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 	case bool:
 		if !add {
 			for _, k := range extra {
-				out = append(out, fmt.Sprintf("%s has unexpected property %s", path, jsonString(k)))
+				out = append(out, fmt.Sprintf("%s has unexpected property %s", path, ajvJSONString(k)))
 			}
 		}
 	case map[string]interface{}:
@@ -424,7 +424,7 @@ func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}
 // at the top level only.
 func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]interface{}, depth int, nested bool) (map[string]bool, bool) {
 	evaluated := map[string]bool{}
-	if depth > maxRefDepth {
+	if w.spend(depth) {
 		return evaluated, false
 	}
 	leave, ok := w.enter(2, sch, obj)
