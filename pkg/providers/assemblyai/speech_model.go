@@ -205,7 +205,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 				codes = append(codes, code)
 			}
 			sort.Strings(codes)
-			details := fmt.Sprintf("AssemblyAI text-to-speech does not support language \"%s\" (supported: %s). The language option was ignored.", toWarningText(opts.Language), strings.Join(codes, ", "))
+			details := fmt.Sprintf("AssemblyAI text-to-speech does not support language \"%s\" (supported: %s). The language option was ignored.", toWarningText(opts.Language), toWarningText(strings.Join(codes, ", ")))
 			if normalized == "auto" {
 				details = "AssemblyAI text-to-speech does not detect the language. The voice speaks its own language."
 			}

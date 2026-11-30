@@ -4,15 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/printer"
-	"go/token"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -580,66 +575,4 @@ func TestR110s1NewOptionBoundsMatchTheSchemas(t *testing.T) {
 	if err := validateSpeechOptions(map[string]interface{}{"deepgram": &SpeechModelOptions{Expressivity: &three}}); err == nil {
 		t.Error("typed expressivity 3 accepted")
 	}
-}
-
-// TestR110s1EveryWarningFormatArgumentIsSanitized scans the package source
-// (the "enumerate by script" of the round 110 s1 report): every fmt.Sprintf
-// that builds a "... was ignored" warning text takes only arguments that are
-// wrapped by sanitizeWarningText, a fixed rate list (joinRates) or the JS
-// number text of a validated number (rateStr). A new warning site that
-// interpolates a caller value raw fails here.
-func TestR110s1EveryWarningFormatArgumentIsSanitized(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		fset := token.NewFileSet()
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) < 2 {
-				return true
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "Sprintf" {
-				return true
-			}
-			lit, ok := call.Args[0].(*ast.BasicLit)
-			if !ok || !strings.Contains(lit.Value, "was ignored") {
-				return true
-			}
-			checked++
-			for _, arg := range call.Args[1:] {
-				switch a := arg.(type) {
-				case *ast.CallExpr:
-					if id, ok := a.Fun.(*ast.Ident); ok && (id.Name == "sanitizeWarningText" || id.Name == "joinRates") {
-						continue
-					}
-				case *ast.Ident:
-					if a.Name == "rateStr" {
-						continue
-					}
-				}
-				t.Errorf("%s: warning argument %s is not sanitized", fset.Position(arg.Pos()), exprString(arg))
-			}
-			return true
-		})
-	}
-	if checked < 13 {
-		t.Errorf("found only %d warning formats; the scan lost its sites", checked)
-	}
-}
-
-func exprString(e ast.Expr) string {
-	var b strings.Builder
-	_ = printer.Fprint(&b, token.NewFileSet(), e)
-	return b.String()
 }

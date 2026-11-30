@@ -251,13 +251,13 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		if value, present := rawOpts[option]; present && value != nil {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: "providerOptions.assemblyai." + option,
-				Details: "AssemblyAI streaming transcription does not support " + option + "; use providerOptions.assemblyai.streaming.",
+				Feature: "providerOptions.assemblyai." + toWarningText(option),
+				Details: "AssemblyAI streaming transcription does not support " + toWarningText(option) + "; use providerOptions.assemblyai.streaming.",
 			})
 		}
 	}
 	if text := streamingReplacementWarning(m.modelID); text != "" {
-		warnings = append(warnings, types.Warning{Type: "other", Message: text + assemblyAIStreamingDocs})
+		warnings = append(warnings, types.Warning{Type: "other", Message: toWarningText(text) + assemblyAIStreamingDocs})
 	}
 
 	format, err := assemblyAIStreamingAudioFormat(opts.InputAudioFormat)

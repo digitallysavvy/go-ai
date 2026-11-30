@@ -167,7 +167,7 @@ func (m *SpeechModel) startSpeechStream(ctx context.Context, opts *provider.Spee
 		if option.set {
 			warnings = append(warnings, types.Warning{
 				Type:    "unsupported",
-				Feature: "providerOptions.deepgram." + option.key,
+				Feature: "providerOptions.deepgram." + sanitizeWarningText(option.key),
 				Details: "This option is not supported for Deepgram streaming speech. The audio format is selected with `outputFormat`.",
 			})
 		}

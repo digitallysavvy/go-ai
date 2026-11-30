@@ -100,8 +100,8 @@ func (m *TranscriptionModel) buildRequestBody(opts *provider.TranscriptionOption
 	case ModelUniversal35Pro:
 		warnings = append(warnings, types.Warning{
 			Type:    "deprecated",
-			Setting: fmt.Sprintf("model '%s'", m.modelID),
-			Message: fmt.Sprintf("AssemblyAI has deprecated '%s'. Use '%s' instead. See documentation: %s", m.modelID, ModelAssemblyAISTT37, docsURL),
+			Setting: fmt.Sprintf("model '%s'", toWarningText(m.modelID)),
+			Message: fmt.Sprintf("AssemblyAI has deprecated '%s'. Use '%s' instead. See documentation: %s", toWarningText(m.modelID), ModelAssemblyAISTT37, docsURL),
 		})
 	case ModelUniversal2:
 		warnings = append(warnings, types.Warning{
@@ -218,7 +218,7 @@ func (m *TranscriptionModel) buildRequestBody(opts *provider.TranscriptionOption
 			}
 			warnings = append(warnings, types.Warning{
 				Type:    "deprecated",
-				Setting: setting,
+				Setting: toWarningText(setting),
 				Message: "'wordBoost' and 'boostParam' are deprecated and are rejected by 'assemblyai-stt-3-7' and 'universal-3-5-pro'. Use 'keytermsPrompt' instead.",
 			})
 		}
