@@ -82,7 +82,7 @@ func (t FunctionTool) MarshalJSON() ([]byte, error) {
 	switch {
 	case len(t.rawParameters) > 0:
 		w.Parameters = t.rawParameters
-	case len(t.Parameters) > 0:
+	case t.Parameters != nil: // an empty schema {} is sent (TS parameters: tool.inputSchema)
 		w.Parameters = t.Parameters
 	}
 	return jsonstr.Marshal(w)
