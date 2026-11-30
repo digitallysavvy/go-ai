@@ -377,8 +377,9 @@ jobs:
 
   # Pull requests only: non-test Go code under pkg/ may not change in a package
   # without a _test.go change in the same package. Override with a
-  # "Tests-Not-Needed: <reason>" line in a commit message, or the PR label
-  # tests-not-needed (add the label, then re-run this job). See AGENTS.md.
+  # "Tests-Not-Needed(pkg/path): <reason>" line in a commit message (per
+  # package), or the PR label tests-not-needed (PR-wide, shown as a warning;
+  # add the label, then re-run this job). See AGENTS.md.
   tests-move-with-code:
     name: Tests move with code
     if: github.event_name == 'pull_request'
@@ -402,13 +403,34 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
-          if ! go run .github/scripts/tests-move-with-code.go "$BASE_SHA" "$HEAD_SHA" > offenders.txt; then
-            echo "These packages changed non-test Go code without a _test.go change in the same package:" >&2
-            cat offenders.txt >&2
-            echo "Add a test that fails without the change, or override: a 'Tests-Not-Needed: <reason>' line in a commit message, or the 'tests-not-needed' PR label (then re-run this job)." >&2
+          # Stdout lists the offending packages; the report (offenders, bare
+          # trailers, exemptions, label warning) goes to stderr and to the job summary.
+          if ! go run ./.github/scripts/tmwc "$BASE_SHA" "$HEAD_SHA" > offenders.txt; then
+            echo "Fix: add a test in the package that fails without the change, or name the package in a commit message: 'Tests-Not-Needed(pkg/path): <reason>' (a bare 'Tests-Not-Needed:' is an error). The 'tests-not-needed' PR label exempts the whole PR and shows as a warning (re-run the job after labelling)." >&2
             exit 1
           fi
           cat offenders.txt
+
+  # Unit tests of the CI scripts themselves (.github/scripts/*, Go packages in
+  # directories the ./... pattern does not match).
+  ci-scripts:
+    name: CI scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet and test the scripts
+        run: |
+          go vet ./.github/scripts/...
+          go test -race ./.github/scripts/...
 
   # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
   # code, or a floor) is not added yet; a separate analysis is evaluating it.
@@ -422,7 +444,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code]
+    needs: [shards-prove, test, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

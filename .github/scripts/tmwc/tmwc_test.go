@@ -1,0 +1,79 @@
+package main
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func commit(sha, msg string) Commit {
+	return Commit{SHA: sha, Subject: strings.SplitN(msg, "\n", 2)[0], Message: msg}
+}
+
+func TestEvaluate(t *testing.T) {
+	off := []string{"pkg/a", "pkg/b"}
+	cases := []struct {
+		name    string
+		commits []Commit
+		labels  []string
+		flagged []string
+		bare    int
+		label   bool
+		failed  bool
+	}{
+		{"no override", []Commit{commit("c1", "fix a\n\nbody")}, nil, []string{"pkg/a", "pkg/b"}, 0, false, true},
+		{"per-package override exempts only that package",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed(pkg/a): rename only")}, nil, []string{"pkg/b"}, 0, false, true},
+		{"both named, comma separated",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed(pkg/a, pkg/b/): moved")}, nil, nil, 0, false, false},
+		{"wrong package does not exempt",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed(pkg/zzz): reason")}, nil, []string{"pkg/a", "pkg/b"}, 0, false, true},
+		{"bare trailer is an error and exempts nothing",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed: docs")}, nil, []string{"pkg/a", "pkg/b"}, 1, false, true},
+		{"bare trailer reported alongside",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed: docs")}, nil, []string{"pkg/a", "pkg/b"}, 1, false, true},
+		{"empty reason is bare",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed(pkg/a):")}, nil, []string{"pkg/a", "pkg/b"}, 1, false, true},
+		{"label exempts the PR with a warning", []Commit{commit("c1", "x")}, []string{"bug", "tests-not-needed"}, nil, 0, true, false},
+		{"label plus per-package: only the uncovered one is label-exempted",
+			[]Commit{commit("c1", "x\n\nTests-Not-Needed(pkg/a): r")}, []string{"tests-not-needed"}, nil, 0, true, false},
+		{"other label does nothing", []Commit{commit("c1", "x")}, []string{"bug"}, []string{"pkg/a", "pkg/b"}, 0, false, true},
+		{"trailer in a later commit counts", []Commit{commit("c1", "x"), commit("c2", "y\n\ntests-not-needed(pkg/b): r")}, nil, []string{"pkg/a"}, 0, false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := Evaluate(c.commits, off, c.labels)
+			if len(r.Flagged) != len(c.flagged) || (len(c.flagged) > 0 && !reflect.DeepEqual(r.Flagged, c.flagged)) {
+				t.Errorf("flagged = %v, want %v", r.Flagged, c.flagged)
+			}
+			if len(r.Bare) != c.bare {
+				t.Errorf("bare = %v, want %d", r.Bare, c.bare)
+			}
+			if r.LabelUsed != c.label {
+				t.Errorf("LabelUsed = %v, want %v", r.LabelUsed, c.label)
+			}
+			if r.Failed() != c.failed {
+				t.Errorf("Failed = %v, want %v", r.Failed(), c.failed)
+			}
+		})
+	}
+}
+
+func TestReportMentionsNewSyntaxAndLabelWarning(t *testing.T) {
+	r := Evaluate([]Commit{commit("abcdef0123", "x\n\nTests-Not-Needed: docs")}, []string{"pkg/a"}, []string{"tests-not-needed"})
+	rep := r.Report(true)
+	for _, want := range []string{"Tests-Not-Needed(pkg/path): <reason>", "abcdef012", "WARNING: PR-wide override"} {
+		if !strings.Contains(rep, want) {
+			t.Errorf("report lacks %q:\n%s", want, rep)
+		}
+	}
+}
+
+func TestNormalizedIgnoresCommentsOnly(t *testing.T) {
+	a, _ := normalized("package p\n\n// c\nfunc F() int { return 1 }\n")
+	b, _ := normalized("package p\nfunc F() int { return 1 }\n")
+	c, _ := normalized("package p\nfunc F() int { return 2 }\n")
+	if a != b || a == c {
+		t.Fatalf("normalized: %q %q %q", a, b, c)
+	}
+}

@@ -1,9 +1,8 @@
-//go:build ignore
-
-// tests-move-with-code lists the packages under pkg/ whose non-test Go code
-// changed between two refs without any _test.go change in the same directory.
+// tmwc (tests move with code) lists the packages under pkg/ whose non-test Go
+// code changed between two refs without any _test.go change in the same
+// directory.
 //
-//	go run .github/scripts/tests-move-with-code.go <base> <head>
+//	go run ./.github/scripts/tmwc <base> <head>
 //
 // It prints one offending package directory per line and exits 1 when there
 // are any. Not counted as a code change: doc.go, generated files (a "Code
@@ -11,23 +10,24 @@
 // identical once comments are dropped and the source is printed by go/printer
 // (comment-only and gofmt-only changes).
 //
-// Overrides (exit 0): a commit in base..head whose message has a line
-// "Tests-Not-Needed: <reason>", or the PR label "tests-not-needed" listed in
-// the PR_LABELS environment variable (a JSON array of label names, as
-// toJSON(github.event.pull_request.labels.*.name) gives).
+// Overrides, per package: a commit in base..head whose message has a line
+//
+//	Tests-Not-Needed(pkg/path): <reason>
+//
+// exempts that package only (several packages: comma separated). A bare
+// "Tests-Not-Needed: <reason>" line, without a package, is an error. The PR
+// label "tests-not-needed" (PR_LABELS, a JSON array of label names) exempts
+// the whole pull request and is listed as a warning in the job summary.
+// Every exemption used is written to $GITHUB_STEP_SUMMARY when it is set.
 package main
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"go/parser"
-	"go/printer"
-	"go/token"
 	"os"
 	"os/exec"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -47,57 +47,55 @@ func die(err error) {
 	os.Exit(2)
 }
 
-var generated = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.$`)
-
-// normalized prints the file without comments, or ok=false if it does not parse.
-func normalized(src string) (string, bool) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "x.go", src, 0) // mode 0: comments are dropped
-	if err != nil {
-		return "", false
-	}
-	var b bytes.Buffer
-	if err := printer.Fprint(&b, fset, f); err != nil {
-		return "", false
-	}
-	// go/printer keeps source line gaps, so dropping a comment can leave a
-	// blank line behind; compare without blank lines.
-	var lines []string
-	for _, l := range strings.Split(b.String(), "\n") {
-		if strings.TrimSpace(l) != "" {
-			lines = append(lines, l)
-		}
-	}
-	return strings.Join(lines, "\n"), true
-}
-
 func main() {
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: go run .github/scripts/tests-move-with-code.go <base> <head>")
+		fmt.Fprintln(os.Stderr, "usage: go run ./.github/scripts/tmwc <base> <head>")
 		os.Exit(2)
 	}
 	base, head := os.Args[1], os.Args[2]
 
+	var labels []string
 	if raw := os.Getenv("PR_LABELS"); raw != "" {
-		var labels []string
-		if json.Unmarshal([]byte(raw), &labels) == nil {
-			for _, l := range labels {
-				if l == "tests-not-needed" {
-					fmt.Println("override: PR label tests-not-needed")
-					return
-				}
-			}
-		}
+		_ = json.Unmarshal([]byte(raw), &labels)
 	}
-	msgs, err := git("log", "--format=%B", base+".."+head)
+	raw, err := git("log", "--format=%H%x00%s%x00%B%x1e", base+".."+head)
 	if err != nil {
 		die(err)
 	}
-	if m := regexp.MustCompile(`(?mi)^Tests-Not-Needed:\s*\S.*$`).FindString(msgs); m != "" {
-		fmt.Println("override: commit trailer:", strings.TrimSpace(m))
-		return
+	var commits []Commit
+	for _, rec := range strings.Split(raw, "\x1e") {
+		f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x00", 3)
+		if len(f) == 3 {
+			commits = append(commits, Commit{f[0], f[1], f[2]})
+		}
 	}
 
+	offenders := findOffenders(base, head)
+	r := Evaluate(commits, offenders, labels)
+
+	for _, p := range r.Flagged {
+		fmt.Println(p)
+	}
+	rep := r.Report(false)
+	if r.Failed() {
+		fmt.Fprint(os.Stderr, rep)
+	} else if rep != "" {
+		fmt.Print(rep)
+	}
+	if sum := os.Getenv("GITHUB_STEP_SUMMARY"); sum != "" && rep != "" {
+		if f, err := os.OpenFile(sum, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644); err == nil {
+			_, _ = fmt.Fprint(f, "## Tests move with code\n"+r.Report(true))
+			_ = f.Close()
+		}
+	}
+	if r.Failed() {
+		os.Exit(1)
+	}
+}
+
+// findOffenders returns the package directories whose non-test Go code changed
+// between the merge base and head with no _test.go change in the directory.
+func findOffenders(base, head string) []string {
 	mb, err := git("merge-base", base, head)
 	if err != nil {
 		die(err)
@@ -159,10 +157,5 @@ func main() {
 		dirs = append(dirs, d)
 	}
 	sort.Strings(dirs)
-	for _, d := range dirs {
-		fmt.Println(d)
-	}
-	if len(dirs) > 0 {
-		os.Exit(1)
-	}
+	return dirs
 }
