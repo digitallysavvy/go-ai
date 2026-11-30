@@ -971,6 +971,9 @@ Google embedding content parts reject an empty `mimeType`, `data` or `fileUri`: 
 ## Extraction through a language model: empty response ID and model ID
 An extraction model built over a language model (`providerutils` extraction language model) reports the language model's response ID and model ID as reported only when they are not empty: a provider that reports `id: ""` or `model: ""` looks the same as one that reports nothing, so `ExtractResponse.ID` stays unset and `ModelID` falls back to the model's ID. TS passes `result.response` through and keeps a reported empty string. The presence comes from `types.ResponseMetadata`, whose `ID` / `ModelID` are plain strings (`pkg/provider/types/usage.go` in v0.5.2, lines 289-297); a pointer change there would touch every provider for an edge input (S6, coordinator ruling; round 101).
 
+## Harness credential files
+The host-side credential writers of the coding-agent harnesses (claudecode, codex, opencode, grokbuild, fx) write through a random, exclusively created temp file (`os.CreateTemp`, mode 0600 from creation) in the target's directory, fsync it and rename it over the target; a missing auth directory is created with mode 0700, and the temp file is removed on any error. TS writes `<path>.<pid>.tmp`, creates missing directories with the default mode (umask) and chmods after the write. Go is stricter on purpose: a predictable temp name lets a local process that can write the auth directory plant a symlink there and receive the refreshed token (security, S2; round 109).
+
 ## Features that are TypeScript-only (not ported)
 
 - **OpenAI Live over WebRTC** — the browser transport for OpenAI's realtime
