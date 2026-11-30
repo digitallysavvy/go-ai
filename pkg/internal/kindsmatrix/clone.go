@@ -158,7 +158,7 @@ func mutate(v any, limit int) {
 			continue
 		}
 		switch v.Kind() {
-		case reflect.Ptr, reflect.Map, reflect.Slice:
+		case reflect.Pointer, reflect.Map, reflect.Slice:
 			if limit > 0 && level >= limit {
 				continue
 			}
@@ -176,7 +176,7 @@ func mutate(v any, limit int) {
 				stack = append(stack, frame{after: func() { v.Set(n) }})
 			}
 			stack = append(stack, frame{v: n, depth: depth + 1, level: level})
-		case reflect.Ptr:
+		case reflect.Pointer:
 			if !v.IsNil() {
 				stack = append(stack, frame{v: v.Elem(), depth: depth + 1, level: level})
 			}
@@ -271,7 +271,7 @@ func collect(root reflect.Value, label string, into map[addr]string, limit int) 
 			continue
 		}
 		switch v.Kind() {
-		case reflect.Ptr, reflect.Map, reflect.Slice:
+		case reflect.Pointer, reflect.Map, reflect.Slice:
 			if limit > 0 && level >= limit {
 				continue
 			}
@@ -282,11 +282,11 @@ func collect(root reflect.Value, label string, into map[addr]string, limit int) 
 			if !v.IsNil() {
 				stack = append(stack, frame{v.Elem(), path, depth + 1, level})
 			}
-		case reflect.Ptr:
+		case reflect.Pointer:
 			if v.IsNil() {
 				continue
 			}
-			into[addr{reflect.Ptr, v.Pointer(), v.Type()}] = path
+			into[addr{reflect.Pointer, v.Pointer(), v.Type()}] = path
 			stack = append(stack, frame{v.Elem(), path + "*", depth + 1, level})
 		case reflect.Map:
 			if v.IsNil() {

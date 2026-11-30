@@ -14,7 +14,9 @@ func init() {
 	})
 	adversarial.Register(adversarial.Entry{
 		Name: "providerutils.jsString",
-		Call: func(v any) (any, error) { return JSString(v), nil },
+		// same walker as JSString: the 10,000-deep chains (1 s each) run on JSString only
+		Kinds: kindsmatrix.KindsWithout("deep-chain-map-10k", "deep-chain-slice-10k", "deep-chain-ptr-10k", "deep-chain-map-20k"),
+		Call:  func(v any) (any, error) { return JSString(v), nil },
 	})
 	// StringifyOrdered walks the value with orderTree (the same guard).
 	adversarial.Register(adversarial.Entry{
@@ -23,6 +25,8 @@ func init() {
 	})
 	adversarial.Register(adversarial.Entry{
 		Name: "providerutils.orderTree",
+		// same walker as StringifyOrdered: the deep chains run there
+		Kinds: kindsmatrix.KindsWithout("deep-chain-map-10k", "deep-chain-slice-10k", "deep-chain-ptr-10k", "deep-chain-map-20k", "wide-map-10k"),
 		Call: func(v any) (any, error) {
 			return StringifyOrdered(map[string]any{"v": v, "a": 1}, map[string][]string{"": {"v", "a"}, "v": {"a"}}), nil
 		},

@@ -102,7 +102,7 @@ func TestAnyFixturesAreIndependentAndEqual(t *testing.T) {
 }
 
 func TestGoldenPathSurvivesCaseInsensitiveFileSystems(t *testing.T) {
-	if goldenPath("x.Plain") == goldenPath("x.plain") || strings.ToLower(goldenPath("x.Plain")) == strings.ToLower(goldenPath("x.plain")) {
+	if goldenPath("x.Plain") == goldenPath("x.plain") || strings.EqualFold(goldenPath("x.Plain"), goldenPath("x.plain")) {
 		t.Fatal("entries that differ only in case need different file names")
 	}
 }

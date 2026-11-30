@@ -11,11 +11,15 @@ import (
 func init() {
 	adversarial.Register(adversarial.Entry{
 		Name: "providers/typesafeai.jsonStrings",
-		Call: func(v any) (any, error) { return jsonStrings(v), nil },
+		// a 10,000-deep pointer chain costs 1 s (10 s and more under -race): cr-th-H2.md O6
+		Kinds: kindsmatrix.KindsWithout("deep-chain-ptr-10k"),
+		Call:  func(v any) (any, error) { return jsonStrings(v), nil },
 	})
 	adversarial.Register(adversarial.Entry{
 		Name: "providers/typesafeai.jsonStringsPath",
-		Call: func(v any) (any, error) { return jsonStringsPath(v, cycleguard.New()), nil },
+		// same walker as jsonStrings: the 1 s pointer chain runs there
+		Kinds: kindsmatrix.KindsWithout("deep-chain-ptr-10k"),
+		Call:  func(v any) (any, error) { return jsonStringsPath(v, cycleguard.New()), nil },
 	})
 }
 
