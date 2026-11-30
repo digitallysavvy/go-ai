@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\xffr108-cyclic-enum-schema")
