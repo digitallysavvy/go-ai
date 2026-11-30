@@ -247,6 +247,26 @@ type Scale struct {
 	Time bool
 }
 
+type ratio struct {
+	what string
+	v    float64
+}
+
+// scalingRatios measures the cost at N*Factor over the cost at N: one ratio
+// per metric (allocations and, when it is more than a few KB, bytes; or time).
+func scalingRatios(s Scale) []ratio {
+	small, large := s.Build(s.N), s.Build(s.N*s.Factor)
+	if s.Time {
+		return []ratio{{"time", minTime(large) / minTime(small)}}
+	}
+	a, b := Measure(small), Measure(large)
+	out := []ratio{{"allocs", (b.Allocs + 1) / (a.Allocs + 1)}}
+	if a.Bytes > 4096 || b.Bytes > 4096 {
+		out = append(out, ratio{"bytes", (b.Bytes + 1) / (a.Bytes + 1)})
+	}
+	return out
+}
+
 // CheckScaling fails when the cost grows faster than the bound from size N to
 // size N*Factor.
 func CheckScaling(t *testing.T, s Scale) {
@@ -257,22 +277,9 @@ func CheckScaling(t *testing.T, s Scale) {
 	if s.Max == 0 {
 		s.Max = DefaultMaxRatio
 	}
-	small, large := s.Build(s.N), s.Build(s.N*s.Factor)
-	var ratios []float64
-	what := "allocs"
-	if s.Time {
-		what = "time"
-		ratios = append(ratios, minTime(large)/minTime(small))
-	} else {
-		a, b := Measure(small), Measure(large)
-		ratios = append(ratios, (b.Allocs+1)/(a.Allocs+1))
-		if a.Bytes > 4096 || b.Bytes > 4096 {
-			ratios = append(ratios, (b.Bytes+1)/(a.Bytes+1))
-		}
-	}
-	for _, r := range ratios {
-		if r > s.Max {
-			t.Errorf("perfgate scaling %s (%s): the %s at n=%d is %.1fx the %s at n=%d, bound %.1fx (linear is about %d, quadratic about %d). Reproduce: go test ./pkg/%s -run 'TestScaling' -count=1 -v", s.ID, mode(), what, s.N*s.Factor, r, what, s.N, s.Max, s.Factor, s.Factor*s.Factor, packageOf(s.ID))
+	for _, r := range scalingRatios(s) {
+		if r.v > s.Max {
+			t.Errorf("perfgate scaling %s (%s): the %s at n=%d is %.1fx the %s at n=%d, bound %.1fx (linear is about %d, quadratic about %d). Reproduce: go test ./pkg/%s -run 'TestScaling' -count=1 -v", s.ID, mode(), r.what, s.N*s.Factor, r.v, r.what, s.N, s.Max, s.Factor, s.Factor*s.Factor, packageOf(s.ID))
 		}
 	}
 }
