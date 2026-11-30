@@ -32,12 +32,15 @@ func TestParseFuzzList(t *testing.T) {
 
 func TestShardCount(t *testing.T) {
 	for _, tc := range []struct{ targets, secs, over, budget, want int }{
-		{0, 10, 20, 5, 0},   // nothing to run: no shard, the job is skipped
-		{1, 10, 20, 5, 1},   // 10 targets of 30 s fit in 5 minutes
-		{10, 10, 20, 5, 1},  //
-		{11, 10, 20, 5, 2},  // one more than the budget: shard
-		{30, 10, 20, 5, 3},  // the r109 plan: 3 shards of 5 min, not one of 10
-		{31, 10, 20, 5, 4},  //
+		{0, 10, 20, 5, 0},  // nothing to run: no shard, the job is skipped
+		{1, 10, 20, 5, 1},  // 10 targets of 30 s fit in 5 minutes
+		{10, 10, 20, 5, 1}, //
+		{11, 10, 20, 5, 2}, // one more than the budget: shard
+		{30, 10, 20, 5, 3}, // the r109 plan: 3 shards of 5 min, not one of 10
+		{31, 10, 20, 5, 4}, //
+		{31, 10, 30, 5, 5}, // r111 measured overhead: 7 targets of 40 s per shard
+		{7, 10, 30, 5, 1},
+		{8, 10, 30, 5, 2},
 		{22, 60, 20, 30, 1}, // nightly: 22 targets of 80 s per 30 minutes
 		{23, 60, 20, 30, 2},
 		{5, 600, 20, 6, 5}, // a target longer than the budget gets its own shard

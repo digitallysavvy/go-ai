@@ -129,8 +129,11 @@ func findFuzzTargets(root string) ([]FuzzTarget, error) {
 // its whole dependency tree instrumented), starts the workers and replays the
 // seed corpus. Measured: 1 to 9 s warm, 15 to 70 s for the first target of a
 // package on a cold cache; the r109 CI run (30 targets, 10 s each) took 10.0
-// min, that is 20 s per target on top of the 10 s.
-const FuzzOverheadSeconds = 20
+// min, that is 20 s per target on top of the 10 s. Run 46458537756 (r111): 8
+// targets planned at 240 s took 5.1 min on three shards and 6.1 min on the
+// shard that built cold (job setup included), so 30 s per target: the 31
+// targets are 5 shards of at most 7 (about 5.3 min), not 4 of 8.
+const FuzzOverheadSeconds = 30
 
 // ShardCount is how many shards hold the targets so that no shard runs longer
 // than budgetMinutes when each target costs secondsPer + overheadPer; zero
