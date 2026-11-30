@@ -40,7 +40,9 @@ func TestR111wscloseRealtimeConnCloseBehindBlockedSend(t *testing.T) {
 	wstest.Settled(t, base)
 }
 
-type r111wscloseModel struct{ provider.Experimental_RealtimeModelV4 }
+type r111wscloseModel struct {
+	provider.Experimental_RealtimeModelV4
+}
 
 func (r111wscloseModel) SerializeClientEvent(e provider.RealtimeClientEvent) (json.RawMessage, error) {
 	return json.RawMessage(`{"type":"` + e.Type + `"}`), nil
