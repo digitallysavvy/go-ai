@@ -220,8 +220,11 @@ func (v *StructValidator) orderedJSONSchema() []byte {
 func validateJSONSchemaValue(value interface{}, schema map[string]interface{}, path string) error {
 	// The value is the caller's own data (a tool's output, say): one that
 	// contains itself can never finish validating, so it is an error rather
-	// than a recursion that ends in a fatal stack overflow.
-	if err := cycleguard.Check(value); err != nil {
+	// than a recursion that ends in a fatal stack overflow. The check walks
+	// what the validator walks: maps, slices and pointers, not the fields of a
+	// struct (a leaf here) and not past a marshaler (a map type with its own
+	// MarshalJSON is read as a map).
+	if err := cycleguard.CheckContainers(value); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return validateSchemaValue(value, schema, path, schema, newRefGuard())

@@ -83,3 +83,34 @@ func TestR111core2CheckValidate(t *testing.T) {
 		t.Errorf("undived slice cycle: %v", err)
 	}
 }
+
+type r111core2MarshalList []interface{}
+
+func (r111core2MarshalList) MarshalJSON() ([]byte, error) { return []byte("[]"), nil }
+
+func TestR111core2CheckContainers(t *testing.T) {
+	a := &r111core2Node{Name: "a"}
+	a.Next = a
+	if err := CheckContainers(a); err != nil {
+		t.Errorf("struct is a leaf: %v", err)
+	}
+	if err := CheckContainers(map[string]interface{}{"k": a, "n": nil}); err != nil {
+		t.Errorf("map of struct: %v", err)
+	}
+	l := r111core2MarshalList{nil}
+	l[0] = l
+	if err := CheckContainers(l); err != ErrCycle {
+		t.Errorf("marshaler slice: %v", err)
+	}
+	m := map[string]interface{}{}
+	m["m"] = m
+	if err := CheckContainers(&m); err != ErrCycle {
+		t.Errorf("map: %v", err)
+	}
+	if err := CheckContainers(r111core2Chain(MaxDepth + 1)); err != ErrTooDeep {
+		t.Errorf("deep: %v", err)
+	}
+	if err := CheckContainers(nil); err != nil {
+		t.Error(err)
+	}
+}

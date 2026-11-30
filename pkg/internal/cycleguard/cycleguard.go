@@ -199,6 +199,22 @@ func CheckValidate(v interface{}) error {
 	return nil
 }
 
+// CheckContainers is Check for a walker that reads a value as maps, slices,
+// arrays and pointers only and never looks inside a struct (the JSON Schema
+// validator: a struct value is a leaf for it). A cycle through a struct field
+// is not one it meets, and a map or slice type with its own MarshalJSON is
+// walked, not skipped.
+func CheckContainers(v interface{}) error {
+	if v == nil {
+		return nil
+	}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, plain: true}
+	if w.walk(reflect.ValueOf(v)) {
+		return w.err
+	}
+	return nil
+}
+
 func hasCycle(v interface{}, jsonView bool) bool {
 	_, err := check(v, jsonView)
 	return err != nil
@@ -226,6 +242,10 @@ type cycleWalk struct {
 	// their validate tag (not the json one), no marshaler leaves; see
 	// CheckValidate. json is false in it.
 	tags bool
+	// plain selects the view of a walker that follows maps, slices, arrays,
+	// pointers and interfaces and takes a struct as a leaf; see
+	// CheckContainers.
+	plain bool
 	// nested is set when the walk entered a container since it was last
 	// cleared: the container being walked reads it after its children.
 	nested bool
@@ -395,7 +415,7 @@ func (w *cycleWalk) leaf(rv reflect.Value) bool {
 		return false
 	}
 	t := rv.Type()
-	if w.tags {
+	if w.tags || w.plain {
 		return false
 	}
 	if w.json {
@@ -469,7 +489,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		}
 		return w.walk(rv.Elem())
 	case reflect.Struct:
-		if w.leaf(rv) {
+		if w.leaf(rv) || w.plain {
 			return false
 		}
 		if w.json {

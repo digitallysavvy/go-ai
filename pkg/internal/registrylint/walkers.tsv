@@ -273,7 +273,7 @@ pkg/schema.validateAnySchema	bounded:enter	schema.Validate	pkg/schema:FuzzValida
 pkg/schema.validateArrayConstraints	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/keywords.go:133
 pkg/schema.validateContains	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/keywords.go:456
 pkg/schema.validateDependencies	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/keywords.go:499
-pkg/schema.validateJSONSchemaValue	guarded:cycleguard.Check	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:198
+pkg/schema.validateJSONSchemaValue	guarded:cycleguard.CheckContainers	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:198
 pkg/schema.validateJSONType	bounded:path	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:626
 pkg/schema.validateObjectConstraints	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/keywords.go:319
 pkg/schema.validateSchemaValue	bounded:enter	schema.Validate	pkg/schema:FuzzValidate,pkg/schema:TestR105cycNoStackOverflow,pkg/schema:TestAdversarialKinds	pkg/schema/validator.go:260

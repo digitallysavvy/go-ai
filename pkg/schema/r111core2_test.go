@@ -72,3 +72,42 @@ func TestR111core2StructValidateWalksWhatPlaygroundWalks(t *testing.T) {
 		}
 	}
 }
+
+type r111core2Node struct {
+	Name string         `json:"name"`
+	Next *r111core2Node `json:"next"`
+}
+
+type r111core2MarshalList []interface{}
+
+func (r111core2MarshalList) MarshalJSON() ([]byte, error) { return []byte("[]"), nil }
+
+// The JSON Schema validator reads maps, slices and pointers, and takes a
+// struct as a leaf: a struct whose json fields form a cycle is not one it
+// meets (v0.5.2 validated it), and a slice type that has its own MarshalJSON
+// is walked, so one that holds itself is an error and not a stack overflow.
+func TestR111core2JSONSchemaValidateWalksWhatItWalks(t *testing.T) {
+	obj := map[string]interface{}{"type": "object", "properties": map[string]interface{}{"name": map[string]interface{}{"type": "string"}}}
+	n := &r111core2Node{Name: "a"}
+	n.Next = n
+	if err := NewJSONSchema(obj).Validate(n); err != nil {
+		t.Errorf("struct with a json cycle: %v", err)
+	}
+	if err := NewJSONSchema(obj).Validate(map[string]interface{}{"k": n}); err != nil {
+		t.Errorf("map holding such a struct: %v", err)
+	}
+	rec := map[string]interface{}{"$defs": map[string]interface{}{"n": map[string]interface{}{"type": "array", "items": map[string]interface{}{"$ref": "#/$defs/n"}}}, "$ref": "#/$defs/n"}
+	l := r111core2MarshalList{nil}
+	l[0] = l
+	if err := NewJSONSchema(rec).Validate(l); err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Errorf("marshaler slice holding itself: %v", err)
+	}
+	self := []interface{}{nil}
+	self[0] = self
+	if err := NewJSONSchema(rec).Validate(self); err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Errorf("slice holding itself: %v", err)
+	}
+	if err := NewJSONSchema(rec).Validate([]interface{}{[]interface{}{}}); err != nil {
+		t.Errorf("ordinary nested list: %v", err)
+	}
+}
