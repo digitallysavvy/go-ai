@@ -11,7 +11,7 @@ import (
 // cloneHTTPClient copies the client struct: its fields are independent, the
 // transport and jar it points at are shared on purpose (Depth 1).
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row: "pkg/providers/anthropicaws.cloneHTTPClient",
 		Fixtures: func() map[string]any {
 			return map[string]any{"client": &http.Client{Timeout: time.Second, Transport: http.DefaultTransport}}

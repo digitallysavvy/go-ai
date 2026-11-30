@@ -7,7 +7,7 @@ import (
 )
 
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row: "pkg/providers/bedrock/mantle.copyHeaders",
 		Fixtures: func() map[string]any {
 			return map[string]any{

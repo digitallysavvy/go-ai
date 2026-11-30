@@ -8,7 +8,7 @@ import (
 
 // cloneMap copies the top level of the request fields (Depth 1).
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row:      "pkg/providers/bedrock.cloneMap",
 		Fixtures: kindsmatrix.MapAnyFixtures,
 		Depth:    1,

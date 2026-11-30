@@ -33,7 +33,7 @@ func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 // container below is shared (documented: "copies in and the maps nested in
 // it"; cr-th-H2.md O2), so the fixtures hold maps and scalars.
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row: "pkg/registry.cloneMapPath",
 		Fixtures: func() map[string]any {
 			return map[string]any{

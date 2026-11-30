@@ -37,7 +37,7 @@ func matrixTransformation(pointers bool) harness.RequestTransformation {
 
 func TestCloneNoAliasing(t *testing.T) {
 	skipPointers := map[string]string{"pointer-matchers": sharedMatcherDefect}
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		{
 			// an empty slice becomes nil (omitted on the wire either way)
 			Row:        "pkg/harness/sandbox/vercel.cloneStringSlice",

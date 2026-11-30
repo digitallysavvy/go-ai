@@ -11,7 +11,7 @@ import (
 // named kinds_matrix_test.go on purpose: registrylint then requires an entry
 // for ValidateSerializableToolInput there, and that entry is built elsewhere.
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row:      "pkg/workflow.cloneChunk",
 		Fixtures: kindsmatrix.MapAnyFixtures,
 		Depth:    1,

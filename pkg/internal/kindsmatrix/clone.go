@@ -37,8 +37,8 @@ type Clone struct {
 	Skip map[string]string
 }
 
-// CheckClones is the body of TestCloneNoAliasing.
-func CheckClones(t *testing.T, clones []Clone) {
+// CheckCopies is the body of TestCloneNoAliasing.
+func CheckCopies(t *testing.T, clones []Clone) {
 	t.Helper()
 	for _, c := range clones {
 		t.Run(c.Row, func(t *testing.T) {
@@ -137,81 +137,93 @@ func mutate(v any, limit int) {
 	}
 	p := reflect.New(reflect.TypeOf(v))
 	p.Elem().Set(reflect.ValueOf(v))
-	mutateValue(p.Elem(), 0, 0, limit)
-}
-
-// mutateValue: depth bounds the recursion, level counts the containers
-// entered so far, limit (when positive) is the number of container levels to
-// reach.
-func mutateValue(v reflect.Value, depth, level, limit int) {
-	if depth > 64 {
-		return
+	// An explicit stack, not recursion: the fixtures are acyclic and shallow,
+	// and a recursive function over reflect.Value would need a registry row
+	// (registrylint walkers.tsv) for a helper that never sees a caller value.
+	type frame struct {
+		v            reflect.Value
+		depth, level int
+		after        func() // runs once the frames pushed above it are done
 	}
-	switch v.Kind() {
-	case reflect.Ptr, reflect.Map, reflect.Slice:
-		if limit > 0 && level >= limit {
-			return
+	stack := []frame{{v: p.Elem()}}
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if f.after != nil {
+			f.after()
+			continue
 		}
-		level++
-	}
-	switch v.Kind() {
-	case reflect.Interface:
-		if v.IsNil() {
-			return
+		v, depth, level := f.v, f.depth, f.level
+		if depth > 64 {
+			continue
 		}
-		e := v.Elem()
-		n := reflect.New(e.Type()).Elem()
-		n.Set(e)
-		mutateValue(n, depth+1, level, limit)
-		if v.CanSet() {
-			v.Set(n)
-		}
-	case reflect.Ptr:
-		if !v.IsNil() {
-			mutateValue(v.Elem(), depth+1, level, limit)
-		}
-	case reflect.Map:
-		if v.IsNil() {
-			return
-		}
-		for _, k := range v.MapKeys() {
-			n := reflect.New(v.Type().Elem()).Elem()
-			n.Set(v.MapIndex(k))
-			mutateValue(n, depth+1, level, limit)
-			v.SetMapIndex(k, n)
-		}
-		if v.Type().Key().Kind() == reflect.String {
-			v.SetMapIndex(reflect.ValueOf("zz-mutated").Convert(v.Type().Key()), reflect.Zero(v.Type().Elem()))
-		}
-	case reflect.Slice, reflect.Array:
-		for i := 0; i < v.Len(); i++ {
-			mutateValue(v.Index(i), depth+1, level, limit)
-		}
-	case reflect.Struct:
-		for i := 0; i < v.NumField(); i++ {
-			if v.Field(i).CanSet() {
-				mutateValue(v.Field(i), depth+1, level, limit)
+		switch v.Kind() {
+		case reflect.Ptr, reflect.Map, reflect.Slice:
+			if limit > 0 && level >= limit {
+				continue
 			}
+			level++
 		}
-	case reflect.String:
-		if v.CanSet() {
-			v.SetString(v.String() + "!")
-		}
-	case reflect.Bool:
-		if v.CanSet() {
-			v.SetBool(!v.Bool())
-		}
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		if v.CanSet() {
-			v.SetInt(v.Int() + 1)
-		}
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		if v.CanSet() {
-			v.SetUint(v.Uint() + 1)
-		}
-	case reflect.Float32, reflect.Float64:
-		if v.CanSet() {
-			v.SetFloat(v.Float() + 1)
+		switch v.Kind() {
+		case reflect.Interface:
+			if v.IsNil() {
+				continue
+			}
+			e := v.Elem()
+			n := reflect.New(e.Type()).Elem()
+			n.Set(e)
+			if v.CanSet() {
+				stack = append(stack, frame{after: func() { v.Set(n) }})
+			}
+			stack = append(stack, frame{v: n, depth: depth + 1, level: level})
+		case reflect.Ptr:
+			if !v.IsNil() {
+				stack = append(stack, frame{v: v.Elem(), depth: depth + 1, level: level})
+			}
+		case reflect.Map:
+			if v.IsNil() {
+				continue
+			}
+			for _, k := range v.MapKeys() {
+				k := k
+				n := reflect.New(v.Type().Elem()).Elem()
+				n.Set(v.MapIndex(k))
+				stack = append(stack, frame{after: func() { v.SetMapIndex(k, n) }})
+				stack = append(stack, frame{v: n, depth: depth + 1, level: level})
+			}
+			if v.Type().Key().Kind() == reflect.String {
+				v.SetMapIndex(reflect.ValueOf("zz-mutated").Convert(v.Type().Key()), reflect.Zero(v.Type().Elem()))
+			}
+		case reflect.Slice, reflect.Array:
+			for i := 0; i < v.Len(); i++ {
+				stack = append(stack, frame{v: v.Index(i), depth: depth + 1, level: level})
+			}
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				if v.Field(i).CanSet() {
+					stack = append(stack, frame{v: v.Field(i), depth: depth + 1, level: level})
+				}
+			}
+		case reflect.String:
+			if v.CanSet() {
+				v.SetString(v.String() + "!")
+			}
+		case reflect.Bool:
+			if v.CanSet() {
+				v.SetBool(!v.Bool())
+			}
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			if v.CanSet() {
+				v.SetInt(v.Int() + 1)
+			}
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+			if v.CanSet() {
+				v.SetUint(v.Uint() + 1)
+			}
+		case reflect.Float32, reflect.Float64:
+			if v.CanSet() {
+				v.SetFloat(v.Float() + 1)
+			}
 		}
 	}
 }
@@ -226,9 +238,9 @@ type addr struct {
 // pointer reachable from both a and b ("" when they share none).
 func sharedContainer(a, b any, limit int) string {
 	set := map[addr]string{}
-	collect(reflect.ValueOf(a), "src", set, 0, 0, limit)
+	collect(reflect.ValueOf(a), "src", set, limit)
 	other := map[addr]string{}
-	collect(reflect.ValueOf(b), "copy", other, 0, 0, limit)
+	collect(reflect.ValueOf(b), "copy", other, limit)
 	var keys []string
 	hits := map[string]string{}
 	for k, where := range other {
@@ -244,52 +256,63 @@ func sharedContainer(a, b any, limit int) string {
 	return hits[keys[0]]
 }
 
-func collect(v reflect.Value, path string, into map[addr]string, depth, level, limit int) {
-	if !v.IsValid() || depth > 64 {
-		return
+func collect(root reflect.Value, label string, into map[addr]string, limit int) {
+	type frame struct {
+		v            reflect.Value
+		path         string
+		depth, level int
 	}
-	switch v.Kind() {
-	case reflect.Ptr, reflect.Map, reflect.Slice:
-		if limit > 0 && level >= limit {
-			return
+	stack := []frame{{v: root, path: label}}
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		v, path, depth, level := f.v, f.path, f.depth, f.level
+		if !v.IsValid() || depth > 64 {
+			continue
 		}
-		level++
-	}
-	switch v.Kind() {
-	case reflect.Interface:
-		if !v.IsNil() {
-			collect(v.Elem(), path, into, depth+1, level, limit)
+		switch v.Kind() {
+		case reflect.Ptr, reflect.Map, reflect.Slice:
+			if limit > 0 && level >= limit {
+				continue
+			}
+			level++
 		}
-	case reflect.Ptr:
-		if v.IsNil() {
-			return
-		}
-		into[addr{reflect.Ptr, v.Pointer(), v.Type()}] = path
-		collect(v.Elem(), path+"*", into, depth+1, level, limit)
-	case reflect.Map:
-		if v.IsNil() {
-			return
-		}
-		into[addr{reflect.Map, v.Pointer(), v.Type()}] = path
-		it := v.MapRange()
-		for it.Next() {
-			collect(it.Value(), fmt.Sprintf("%s[%v]", path, it.Key()), into, depth+1, level, limit)
-		}
-	case reflect.Slice:
-		if v.Len() == 0 {
-			return
-		}
-		into[addr{reflect.Slice, v.Pointer(), v.Type()}] = path
-		for i := 0; i < v.Len(); i++ {
-			collect(v.Index(i), fmt.Sprintf("%s[%d]", path, i), into, depth+1, level, limit)
-		}
-	case reflect.Array:
-		for i := 0; i < v.Len(); i++ {
-			collect(v.Index(i), fmt.Sprintf("%s[%d]", path, i), into, depth+1, level, limit)
-		}
-	case reflect.Struct:
-		for i := 0; i < v.NumField(); i++ {
-			collect(v.Field(i), path+"."+v.Type().Field(i).Name, into, depth+1, level, limit)
+		switch v.Kind() {
+		case reflect.Interface:
+			if !v.IsNil() {
+				stack = append(stack, frame{v.Elem(), path, depth + 1, level})
+			}
+		case reflect.Ptr:
+			if v.IsNil() {
+				continue
+			}
+			into[addr{reflect.Ptr, v.Pointer(), v.Type()}] = path
+			stack = append(stack, frame{v.Elem(), path + "*", depth + 1, level})
+		case reflect.Map:
+			if v.IsNil() {
+				continue
+			}
+			into[addr{reflect.Map, v.Pointer(), v.Type()}] = path
+			it := v.MapRange()
+			for it.Next() {
+				stack = append(stack, frame{it.Value(), fmt.Sprintf("%s[%v]", path, it.Key()), depth + 1, level})
+			}
+		case reflect.Slice:
+			if v.Len() == 0 {
+				continue
+			}
+			into[addr{reflect.Slice, v.Pointer(), v.Type()}] = path
+			for i := 0; i < v.Len(); i++ {
+				stack = append(stack, frame{v.Index(i), fmt.Sprintf("%s[%d]", path, i), depth + 1, level})
+			}
+		case reflect.Array:
+			for i := 0; i < v.Len(); i++ {
+				stack = append(stack, frame{v.Index(i), fmt.Sprintf("%s[%d]", path, i), depth + 1, level})
+			}
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				stack = append(stack, frame{v.Field(i), path + "." + v.Type().Field(i).Name, depth + 1, level})
+			}
 		}
 	}
 }

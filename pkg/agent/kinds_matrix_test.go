@@ -9,7 +9,7 @@ import (
 // cloneAgentStringAnyMap copies the top level of the map; the values are
 // shared on purpose (Depth 1).
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row:      "pkg/agent.cloneAgentStringAnyMap",
 		Fixtures: kindsmatrix.MapAnyFixtures,
 		Depth:    1,

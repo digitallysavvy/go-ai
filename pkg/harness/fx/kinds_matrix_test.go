@@ -9,7 +9,7 @@ import (
 )
 
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		{
 			Row: "pkg/harness/fx.cloneHeader",
 			Fixtures: func() map[string]any {

@@ -8,7 +8,7 @@ import (
 
 func TestCloneNoAliasing(t *testing.T) {
 	n := 3
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{{
 		Row:      "pkg/providerutils/streaming.cloneIntPtr",
 		Fixtures: func() map[string]any { v := n; return map[string]any{"ptr": &v} },
 		Copy:     func(src any) any { return cloneIntPtr(src.(*int)) },

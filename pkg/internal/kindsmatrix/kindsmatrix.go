@@ -5,13 +5,13 @@
 //
 //	func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 //	func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
-//	func TestCloneNoAliasing(t *testing.T)  { kindsmatrix.CheckClones(t, clones) }
+//	func TestCloneNoAliasing(t *testing.T)  { kindsmatrix.CheckCopies(t, clones) }
 //
 // Run executes each entry over every adversarial kind in a child process (a
 // hang or a fatal overflow fails the one kind by name, never the package) and
 // then compares the outcome of every kind of group adversarial.GroupOrdinary
 // with the reference golden testdata/kinds/<entry>.golden.json when the
-// references map says the entry has one. CheckClones copies a fixture of each
+// references map says the entry has one. CheckCopies copies a fixture of each
 // container kind and proves the copy and the original share nothing.
 //
 // Goldens are written, never edited by hand, by a run with

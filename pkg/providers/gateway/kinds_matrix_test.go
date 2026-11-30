@@ -33,7 +33,7 @@ func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 
 func TestCloneNoAliasing(t *testing.T) {
-	kindsmatrix.CheckClones(t, []kindsmatrix.Clone{
+	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		{
 			Row:      "pkg/providers/gateway.cloneMapStringInterface",
 			Fixtures: kindsmatrix.MapAnyFixtures,
