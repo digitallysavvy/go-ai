@@ -73,6 +73,14 @@ Round 100 (2026-11-28) re-recorded the suites whose TS source changed in
 anthropic TS run had the same 11 failing tests as port wave 1. `mcp` and
 `workflow` have no wire recording.
 
+Round 110 (2026-11-30) re-recorded `deepgram` and `assemblyai` at
+`0ebc3a9c35` (ai@7.0.185) from a `git archive` of that commit, with a
+`pnpm install` inside the scratch tree (deleted afterwards); the TS run was
+clean (deepgram 157, assemblyai 65 tests passed). The WebSocket tests (Nova and
+Flux streams, speech stream, AssemblyAI stream) and pure unit tests carry no
+replayable call; every HTTP test replays with no Skip row, also with
+`TSWIRE_ERRORS=1`.
+
 `finish.py` gzips with a fixed mtime (reproducible bytes) and splits a package
 into `<pkg>__<test-file>.jsonl.gz` when one file would exceed ~900 KB.
 
