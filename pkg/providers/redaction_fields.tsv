@@ -1,0 +1,313 @@
+# Built-in provider config fields and what SerializableConfig does with each (W9 FS).
+# Columns: dir, field, class, note. survive: the value reaches the serialized form; credential: dropped because its name is a credential; omitted: dropped because it is not plain data (note says why).
+# A new Config field fails TestBuiltInConfigFieldsSurvive until it has a row here.
+dir	field	class	note
+alibaba	APIKey	credential	
+alibaba	APIKeyFunc	omitted	func field
+alibaba	BaseURL	survive	
+alibaba	VideoBaseURL	survive	
+alibaba	EmbeddingBaseURL	survive	
+alibaba	IncludeUsage	survive	
+alibaba	Headers	survive	
+anthropic	BatchResultDownloads	survive	
+anthropic	APIKey	credential	
+anthropic	AuthToken	credential	
+anthropic	AuthTokenFunc	omitted	func field
+anthropic	APIKeyFunc	omitted	func field
+anthropic	Name	survive	
+anthropic	BaseURL	survive	
+anthropic	APIVersion	survive	
+anthropic	OmitAPIVersionHeader	survive	
+anthropic	HTTPClient	omitted	json:"-"
+anthropic	MessagesPath	omitted	func field
+anthropic	TransformRequestBody	omitted	func field
+anthropic	TransformRequestBodyWithBetas	omitted	func field
+anthropic	TransformRequestHeaders	omitted	func field
+anthropic	ResolveConfigHeaders	omitted	func field
+anthropic	TransformStreamBody	omitted	func field
+anthropic	TransformErrorBody	omitted	func field
+anthropic	SupportsNativeStructuredOutput	survive	
+anthropic	SupportsMessageThreads	survive	
+anthropic	SupportsImageInput	survive	
+anthropic	SupportsStrictTools	survive	
+anthropic	SupportedURLs	omitted	func field
+anthropic	ConvertMediaPart	omitted	func field
+anthropic	MaxTemperature	survive	
+anthropic	SupportsTemperatureAndTopPWithThinking	survive	
+anthropic	CacheControlProviderOptionsName	survive	
+anthropic	Headers	survive	
+anthropic	GenerateID	omitted	func field
+anthropic	UserAgentName	survive	
+anthropic	NoUserAgentTag	survive	
+anthropic	APIKeyEnvVar	omitted	json:"-"
+anthropic	APIKeyDescription	omitted	json:"-"
+assemblyai	APIKey	credential	
+assemblyai	BaseURL	survive	
+assemblyai	SpeechBaseURL	survive	
+assemblyai	Headers	survive	
+azure	APIKey	credential	
+azure	APIKeyFunc	omitted	func field
+azure	ADTokenProvider	omitted	func field
+azure	ResourceName	survive	
+azure	DeploymentID	survive	
+azure	APIVersion	survive	
+azure	BaseURL	survive	
+azure	UseDeploymentBasedURLs	survive	
+azure	Headers	survive	
+azure	HTTPClient	omitted	json:"-"
+azure	SpeechBaseURL	survive	
+azure	MaiBaseURL	survive	
+baseten	APIKey	credential	
+baseten	BaseURL	survive	
+baseten	ModelURL	survive	
+baseten	Headers	survive	
+baseten	HTTPClient	omitted	dropped: not plain data or flagged
+bedrock	APIKey	credential	
+bedrock	APIKeyFunc	omitted	func field
+bedrock	AWSAccessKeyID	credential	
+bedrock	AWSSecretAccessKey	credential	
+bedrock	Region	survive	
+bedrock	BaseURL	survive	
+bedrock	SessionToken	credential	
+bedrock	CredentialProvider	omitted	func field
+bedrock	SharedCredentialsFile	survive	
+bedrock	Profile	survive	
+bedrock	Headers	survive	
+bfl	APIKey	credential	
+bfl	BaseURL	survive	
+bfl	Headers	survive	
+bfl	PollIntervalMillis	survive	
+bfl	PollTimeoutMillis	survive	
+cartesia	APIKey	credential	
+cartesia	BaseURL	survive	
+cartesia	APIVersion	survive	
+cartesia	Headers	survive	
+cohere	APIKey	credential	
+cohere	APIKeyFunc	omitted	func field
+cohere	BaseURL	survive	
+cohere	Headers	survive	
+cohere	GenerateID	omitted	func field
+deepgram	APIKey	credential	
+deepgram	BaseURL	survive	
+deepgram	Headers	survive	
+deepinfra	APIKey	credential	
+deepinfra	BaseURL	survive	
+deepinfra	Headers	survive	
+deepinfra	APIKeyFunc	omitted	func field
+deepseek	APIKey	credential	
+deepseek	APIKeyFunc	omitted	func field
+deepseek	BaseURL	survive	
+deepseek	Headers	survive	
+deepseek	Name	survive	
+deepseek	ProviderOptionsName	survive	
+deepseek	ChatCompletionsPath	survive	
+deepseek	SupportsThinking	survive	
+deepseek	SupportsPenaltySampling	survive	
+deepseek	SupportsStructuredOutputs	survive	
+deepseek	UncheckedStrictToolCalls	survive	
+deepseek	HTTPClient	omitted	json:"-"
+deepseek	NoAPIKey	survive	
+deepseek	HeadersFunc	omitted	func field
+deepseek	HeadersFuncCtx	omitted	func field
+elevenlabs	APIKey	credential	
+elevenlabs	APIKeyFunc	omitted	func field
+elevenlabs	BaseURL	survive	
+elevenlabs	Headers	survive	
+fal	APIKey	credential	
+fal	BaseURL	survive	
+fal	Headers	survive	
+fireworks	APIKey	credential	
+fireworks	APIKeyFunc	omitted	func field
+fireworks	BaseURL	survive	
+fireworks	ImagePollIntervalMs	survive	
+fireworks	ImagePollTimeoutMs	survive	
+fireworks	Headers	survive	
+fishaudio	APIKey	credential	
+fishaudio	BaseURL	survive	
+fishaudio	Headers	survive	
+gateway	BatchResultDownloads	survive	
+gateway	APIKey	credential	
+gateway	APIKeyFunc	omitted	func field
+gateway	TeamIDOrSlug	survive	
+gateway	OIDCTokenFunc	omitted	func field
+gateway	BaseURL	survive	
+gateway	Headers	survive	
+gateway	MetadataCacheRefreshMillis	survive	
+gateway	HTTPClient	omitted	dropped: not plain data or flagged
+gateway	ZeroDataRetention	survive	
+gateway	ProjectID	survive	
+gateway	DisallowPromptTraining	survive	
+gateway	QuotaEntityID	survive	
+gladia	APIKey	credential	
+gladia	BaseURL	survive	
+gladia	Headers	survive	
+gladia	PollInterval	survive	
+gladia	PollTimeout	survive	
+gmicloud	APIKey	credential	
+gmicloud	APIKeyFunc	omitted	func field
+gmicloud	BaseURL	survive	
+gmicloud	Headers	survive	
+gmicloud	HTTPClient	omitted	dropped: not plain data or flagged
+google	BatchResultDownloads	survive	
+google	APIKey	credential	
+google	APIKeyFunc	omitted	func field
+google	BaseURL	survive	
+google	Headers	survive	
+google	Name	survive	
+google	HTTPClient	omitted	dropped: not plain data or flagged
+google	GenerateID	omitted	func field
+googlevertex	APIKey	credential	
+googlevertex	APIKeyFunc	omitted	func field
+googlevertex	Project	survive	
+googlevertex	Location	survive	
+googlevertex	AccessToken	credential	
+googlevertex	AuthToken	omitted	func field
+googlevertex	TokenSource	omitted	json:"-"
+googlevertex	BaseURL	survive	
+googlevertex	CloudTTSBaseURL	survive	
+googlevertex	Headers	survive	
+googlevertex	HTTPClient	omitted	json:"-"
+googlevertex	ToolResultDownloads	survive	
+googlevertex	GenerateID	omitted	func field
+googlevertex/xai	Project	survive	
+googlevertex/xai	Location	survive	
+googlevertex/xai	BaseURL	survive	
+googlevertex/xai	Headers	survive	
+googlevertex/xai	AccessToken	credential	
+googlevertex/xai	AuthToken	omitted	func field
+googlevertex/xai	TokenSource	omitted	json:"-"
+googlevertex/xai	HTTPClient	omitted	json:"-"
+groq	APIKey	credential	
+groq	APIKeyFunc	omitted	func field
+groq	BaseURL	survive	
+groq	Headers	survive	
+heygen	APIKey	omitted	json:"-"
+heygen	APIKeyFunc	omitted	func field
+heygen	BaseURL	survive	
+heygen	Headers	survive	
+heygen	PollIntervalMillis	survive	
+heygen	PollTimeoutMillis	survive	
+huggingface	APIKey	credential	
+huggingface	APIKeyFunc	omitted	func field
+huggingface	BaseURL	survive	
+huggingface	Headers	survive	
+huggingface	HTTPClient	omitted	dropped: not plain data or flagged
+huggingface	GenerateID	omitted	func field
+hume	APIKey	credential	
+hume	BaseURL	survive	
+hume	Headers	survive	
+liquid	APIKey	omitted	json:"-"
+liquid	BaseURL	survive	
+liquid	Headers	survive	
+liquid	HTTPClient	omitted	json:"-"
+luma	APIKey	credential	
+luma	BaseURL	survive	
+luma	Headers	survive	
+mistral	APIKey	credential	
+mistral	APIKeyFunc	omitted	func field
+mistral	BaseURL	survive	
+mistral	Headers	survive	
+mistral	GenerateID	omitted	func field
+moonshot	APIKey	credential	
+moonshot	APIKeyFunc	omitted	func field
+moonshot	BaseURL	survive	
+moonshot	Headers	survive	
+openai	BatchResultDownloads	survive	
+openai	APIKey	credential	
+openai	APIKeyFunc	omitted	func field
+openai	APIKeyEnvVar	survive	
+openai	APIKeyDescription	survive	
+openai	NoAPIKey	survive	
+openai	HeadersFunc	omitted	func field
+openai	HeadersFuncCtx	omitted	func field
+openai	Name	survive	
+openai	BaseURL	survive	
+openai	Organization	survive	
+openai	Project	survive	
+openai	HTTPClient	omitted	dropped: not plain data or flagged
+openai	Headers	survive	
+openai	ChatProviderName	survive	
+openai	ChatQuery	survive	
+openai	AudioQuery	survive	
+openai	ImageQuery	survive	
+openai	CompletionProviderName	survive	
+openai	CompletionProviderOptionsName	survive	
+openai	CompletionQuery	survive	
+openai	ResponsesProviderName	survive	
+openai	ResponsesProviderOptionsName	survive	
+openai	ResponsesQuery	survive	
+openai	FileIDPrefixes	survive	
+openai	SupportsWebSearchSourcesInclude	survive	
+openai	ExplicitMessageItemType	survive	
+openai	AllowVideo	survive	
+openai	OpenAICompatible	survive	
+openai	CompatErrorStructure	omitted	func field
+openai	SupportsStructuredOutputs	survive	
+openai	SupportsMultiPartToolContent	survive	
+openai	IncludeUsage	survive	
+openai	UserAgentName	survive	
+openai	TransformRequestBody	omitted	func field
+openai	TransformRequestBodyWithWarnings	omitted	func field
+openai	MetadataExtractor	omitted	json:"-"
+openresponses	BaseURL	survive	
+openresponses	APIKey	credential	
+openresponses	APIKeyFunc	omitted	func field
+openresponses	Headers	survive	
+openresponses	HeadersFunc	omitted	func field
+openresponses	Name	survive	
+openresponses	StrictResponseInput	survive	
+openresponses	Extensions	survive	
+openresponses	FailedResponseHandler	omitted	func field
+openresponses	GetResponseErrorMetadata	omitted	func field
+openresponses	CustomToolID	survive	
+openresponses	StructuredOutputs	survive	
+openresponses	UserAgentSuffix	survive	
+perplexity	APIKey	credential	
+perplexity	APIKeyFunc	omitted	func field
+perplexity	BaseURL	survive	
+perplexity	Headers	survive	
+prodia	APIKey	credential	
+prodia	APIKeyFunc	omitted	func field
+prodia	BaseURL	survive	
+prodia	Headers	survive	
+quiverai	APIKey	credential	
+quiverai	BaseURL	survive	
+quiverai	Headers	survive	
+quiverai	APIKeyFunc	omitted	func field
+replicate	APIKey	credential	
+replicate	BaseURL	survive	
+replicate	Headers	survive	
+revai	APIKey	credential	
+revai	BaseURL	survive	
+revai	Headers	survive	
+scaledown	APIKey	omitted	json:"-"
+scaledown	BaseURL	survive	
+scaledown	Headers	survive	
+scaledown	HTTPClient	omitted	json:"-"
+together	APIKey	credential	
+together	APIKeyFunc	omitted	func field
+together	BaseURL	survive	
+together	Headers	survive	
+topaz	APIKey	credential	
+topaz	APIKeyFunc	omitted	func field
+topaz	BaseURL	survive	
+topaz	Headers	survive	
+topaz	VideoPollIntervalMillis	survive	
+topaz	VideoPollTimeoutMillis	survive	
+typesafeai	APIKey	credential	
+typesafeai	BaseURL	survive	
+typesafeai	Headers	survive	
+typesafeai	HTTPClient	omitted	dropped: not plain data or flagged
+voyage	APIKey	credential	
+voyage	APIKeyFunc	omitted	func field
+voyage	BaseURL	survive	
+voyage	Headers	survive	
+voyage	HTTPClient	omitted	json:"-"
+xai	APIKey	credential	
+xai	APIKeyFunc	omitted	func field
+xai	BaseURL	survive	
+xai	Headers	survive	
+zai	APIKey	credential	
+zai	APIKeyFunc	omitted	func field
+zai	BaseURL	survive	
+zai	Headers	survive	
