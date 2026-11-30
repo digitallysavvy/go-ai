@@ -353,3 +353,7 @@ pkg/providers/deepgram.deepgramQueryValues	guarded:cycleguard.Sprint	-	pkg/inter
 pkg/providerutils.optionCleaner.descend	via:pkg/providerutils.optionCleaner.clean=enter	-	pkg/providerutils:TestR110provfix2CheckOptionCycle,pkg/providerutils:TestR105cycbNoStackOverflow	pkg/providerutils/provider_options_schema.go:334
 pkg/middleware.deepMergeProviderOptionsWithSet	bounded:path	middleware.deepMergeProviderOptionsWith	pkg/middleware:FuzzDeepMergeProviderOptions,pkg/middleware:TestR105cycbNoStackOverflow,pkg/middleware:TestAdversarialKinds,pkg/middleware:TestR110integMergeCostIsLinear	pkg/middleware/default_settings.go:176
 pkg/providerutils/prompt.mergeProviderOptionsDeepWithSet	bounded:path	providerutils/prompt.mergeProviderOptionsDeepWith	pkg/providerutils/prompt:FuzzMergeProviderOptionsDeep,pkg/providerutils/prompt:TestR105cycbNoStackOverflow,pkg/providerutils/prompt:TestAdversarialKinds,pkg/providerutils/prompt:TestR110integMergeCostIsLinear	pkg/providerutils/prompt/merge_tool_messages.go:133
+pkg/codemode.toJSONSchemaMap	guarded:cycleguard.CatchMarshal	-	pkg/codemode:TestR111core2ToolPromptPanickingMarshaler	pkg/codemode/tool_prompt.go:309
+pkg/codemode.toJSONSchemaMap.encode	guarded:cycleguard.CatchMarshal	-	pkg/codemode:TestR111core2ToolPromptPanickingMarshaler	pkg/codemode/tool_prompt.go:315
+pkg/mcp.MCPMessage.MarshalJSON	guarded:cycleguard.CatchMarshal	-	pkg/mcp:TestR111core2MarshalPanickingMarshaler	pkg/mcp/types.go:77
+pkg/mcp.marshalLooseWith	guarded:cycleguard.CatchMarshal	-	pkg/mcp:TestR111core2MarshalPanickingMarshaler	pkg/mcp/loose.go:86
