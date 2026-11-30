@@ -33,6 +33,11 @@ import (
 // assertion about speed.
 const safetyNet = 10 * time.Second
 
+// settle is how long closeReleasesNext waits for a Next on a fresh stream to
+// fail on its own before it calls Close. Only an early error is acted on, so a
+// slow machine cannot fail a healthy stream.
+const settle = 50 * time.Millisecond
+
 // hung records the types where a case already hung, so the remaining cases of
 // that type are skipped instead of each waiting out the safety net again.
 var hung sync.Map
@@ -199,6 +204,18 @@ func closeReleasesNext(t *testing.T, name string, mk Maker) {
 		ended <- s.Next()
 	}()
 	<-started
+	// The case proves nothing for a subject whose Next fails before Close is
+	// called (a stream built dead: nil body, failed constructor): every
+	// contract case would pass against it. A Next that has not returned after
+	// the settle wait, or returned an element, is a live idle stream.
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatalf("%s: Next returned %v before Close was called; the subject is not a live idle stream, so the contract was not exercised", name, err)
+		}
+		ended <- nil
+	case <-time.After(settle):
+	}
 	within(t, name, "Close", func() { _ = s.Close() })
 	select {
 	case <-ended:
