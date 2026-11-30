@@ -2002,8 +2002,10 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		}, true
 	}
 	rv := reflect.ValueOf(value)
-	for rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer; n++ {
+		// A pointer chain longer than maxPointerChain (a self-referencing
+		// named pointer type, type P *P) is not an object.
+		if rv.IsNil() || n >= maxPointerChain {
 			return nil, nil, false
 		}
 		rv = rv.Elem()
@@ -3726,3 +3728,7 @@ func errorEventSpanError(err error) error {
 	}
 	return err
 }
+
+// maxPointerChain bounds the pointer dereferences of one caller value (the
+// bound providerutils uses for option pointer chains).
+const maxPointerChain = 1000

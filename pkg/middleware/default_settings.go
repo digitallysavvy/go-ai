@@ -208,8 +208,10 @@ func providerOptionsObject(v interface{}) (map[string]interface{}, bool) {
 		return m, true
 	}
 	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
+	for n := 0; rv.Kind() == reflect.Pointer; n++ {
+		// A pointer chain longer than maxPointerChain (a self-referencing
+		// named pointer type, type P *P) is not an object.
+		if rv.IsNil() || n >= maxPointerChain {
 			return nil, false
 		}
 		rv = rv.Elem()
@@ -257,3 +259,7 @@ func onMergePath(path []mergeFrame, f mergeFrame) bool {
 	}
 	return false
 }
+
+// maxPointerChain bounds the pointer dereferences of one caller value (the
+// bound providerutils uses for option pointer chains).
+const maxPointerChain = 1000
