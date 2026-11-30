@@ -2,6 +2,7 @@ package deepgram
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -158,8 +159,8 @@ func (m *SpeechModel) startSpeechStream(ctx context.Context, opts *provider.Spee
 		key string
 		set bool
 	}{
-		{"encoding", dgOpts.Encoding != ""},
-		{"container", dgOpts.Container != ""},
+		{"encoding", dgOpts.Encoding != "" || speechOptionPresent(opts.ProviderOptions, "encoding")},
+		{"container", dgOpts.Container != "" || speechOptionPresent(opts.ProviderOptions, "container")},
 		{"sampleRate", dgOpts.SampleRate != nil || dgOpts.sampleRate != nil},
 		{"bitRate", dgOpts.BitRate != nil},
 		{"callbackMethod", dgOpts.CallbackMethod != ""},
@@ -248,6 +249,27 @@ func (m *SpeechModel) startSpeechStream(ctx context.Context, opts *provider.Spee
 		RequestBody: wsURL,
 		Response:    &provider.SpeechStreamResponseMetadata{Timestamp: timestamp, ModelID: m.modelID},
 	}, nil
+}
+
+// speechOptionPresent reports whether providerOptions.deepgram holds key with a
+// non-null value in its JSON form, so an empty string counts like TS
+// `deepgramOptions?.[key] != null` (the typed struct's omitempty makes "" absent
+// there, which is the nil-is-absent rule of the typed form).
+func speechOptionPresent(providerOptions map[string]interface{}, key string) bool {
+	raw, ok := providerOptions["deepgram"]
+	if !ok || raw == nil {
+		return false
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	v, present := m[key]
+	return present && string(v) != "null"
 }
 
 type deepgramSpeechStreamConfig struct {

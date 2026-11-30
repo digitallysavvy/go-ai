@@ -182,3 +182,31 @@ func TestR111portFluxQueryEncodingIsURLSearchParams(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TS warns for every streaming-speech option the socket rejects whose value is
+// not null, an empty string included.
+func TestR111portSpeechStreamWarnsForEmptyEncodingAndContainer(t *testing.T) {
+	base, _ := r111portDeaf(t)
+	for _, key := range []string{"encoding", "container"} {
+		m := NewSpeechModel(New(Config{APIKey: "k", BaseURL: base}), "flux")
+		res, err := m.DoStreamSpeech(context.Background(), &provider.SpeechStreamOptions{
+			Text: &r111portHugeText{}, Voice: "haley",
+			ProviderOptions: map[string]interface{}{"deepgram": map[string]interface{}{key: ""}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := res.Stream.Next()
+		if err != nil || p.Type != provider.SpeechStreamPartTypeStreamStart {
+			t.Fatalf("%s: first part %v %v", key, p, err)
+		}
+		found := false
+		for _, w := range p.Warnings {
+			found = found || w.Feature == "providerOptions.deepgram."+key
+		}
+		if !found {
+			t.Errorf("%s: no unsupported warning in %+v", key, p.Warnings)
+		}
+		_ = res.Stream.Close()
+	}
+}

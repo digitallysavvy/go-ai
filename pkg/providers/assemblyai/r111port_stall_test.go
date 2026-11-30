@@ -98,3 +98,53 @@ func TestR111portAbortWhileWriteBlocked(t *testing.T) {
 	}
 	_ = res.Stream.Close()
 }
+
+// A caller-controlled StreamingBaseURL only ever dials wss, or ws to a
+// loopback host; userinfo is rejected, whatever the WHATWG parser makes of the
+// spelling. Rejected means an error and no dial.
+func TestR111portStreamingBaseURLRules(t *testing.T) {
+	cases := []struct {
+		base string
+		ok   bool
+	}{
+		{"wss://streaming.assemblyai.com", true},
+		{"https://streaming.assemblyai.com", true},
+		{"ws://127.0.0.1:9", true},
+		{"http://127.0.0.1:9", true},
+		{"ws://[::1]:9", true},
+		{"ws://[::ffff:127.0.0.1]:9", true},
+		{"ws://localhost:9", true},
+		{"ws://127.1:9", true},
+		{"ws://2130706433:9", true},
+		{"ws://evil.example", false},
+		{"http://evil.example", false},
+		{"ws://0.0.0.0:9", false},
+		{"ws://127.0.0.1.evil.example", false},
+		{"ws://127.0.0.1@evil.example", false},
+		{"ws://evil.example#@127.0.0.1", false},
+		{"ws://evil.example\\@127.0.0.1", false},
+		{"ws://evil.example?@127.0.0.1", false},
+		{"ws://user:pw@127.0.0.1:9", false},
+		{"wss://user@streaming.assemblyai.com", false},
+		{"ws://127.0.0.1\t.evil.example", false},
+		{"ws://localhost%2eevil.example", false},
+		{"ws://localhost.:9", false},
+		{"ftp://127.0.0.1", false},
+		{"file:///etc/passwd", false},
+		{"//127.0.0.1", false},
+		{"127.0.0.1:9", false},
+	}
+	for _, c := range cases {
+		u, err := New(Config{APIKey: "k", StreamingBaseURL: c.base}).streamingWebSocketURL()
+		if c.ok != (err == nil) {
+			t.Errorf("%q: ok=%v err=%v url=%v", c.base, c.ok, err, u)
+			continue
+		}
+		if err != nil && strings.Contains(err.Error(), "evil") {
+			t.Errorf("%q: error repeats the URL: %v", c.base, err)
+		}
+		if err == nil && u.User != nil {
+			t.Errorf("%q: userinfo kept", c.base)
+		}
+	}
+}
