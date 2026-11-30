@@ -5775,7 +5775,11 @@ func (r *StreamTextResult) ensureConsumed() error {
 	processingDone := r.processingDone
 	r.mu.Unlock()
 	if done {
-		return nil
+		// Processing already reached its terminal state (r.err is written
+		// before the status, under r.mu): report its error, as the wait
+		// below does. Not waiting here keeps a call from inside an end
+		// callback, which runs before processingDone closes, from blocking.
+		return r.err
 	}
 	if processingDone != nil {
 		<-processingDone
