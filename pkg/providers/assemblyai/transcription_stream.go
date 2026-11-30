@@ -74,7 +74,7 @@ type assemblyAIAudioFormat struct {
 
 // assemblyAIStreamingAudioFormat is TS getAssemblyAIStreamingAudioFormat.
 func assemblyAIStreamingAudioFormat(format provider.AudioFormat) (assemblyAIAudioFormat, error) {
-	kind := strings.ToLower(format.Type)
+	kind := providerutils.JSToLower(format.Type)
 	isMulaw := kind == "audio/pcmu"
 	sampleRate := 16000
 	if isMulaw {
@@ -316,7 +316,7 @@ func (m *TranscriptionModel) streamingHeaders(callHeaders map[string]string) (ma
 	headers := map[string]string{}
 	for _, source := range []map[string]string{providerHeaders, callHeaders} {
 		for name, value := range source {
-			headers[strings.ToLower(name)] = value
+			headers[providerutils.JSToLower(name)] = value
 		}
 	}
 	return headers, nil
@@ -680,11 +680,15 @@ func (s *assemblyAITranscriptionStream) pumpAudio(conn *websocket.Conn, cfg asse
 		}
 	}
 	send := func(bytes []byte, audioBytes int) bool {
+		// Counted before the write, as TS counts right after the synchronous
+		// socket.send: the server's answer to this frame can reach the read
+		// loop before this goroutine runs again, and the finish part then
+		// reports a duration that includes the frame.
+		s.audioBytesSent.Add(int64(audioBytes))
 		if err := websocket.Message.Send(conn, bytes); err != nil {
 			report(err)
 			return false
 		}
-		s.audioBytesSent.Add(int64(audioBytes))
 		return true
 	}
 

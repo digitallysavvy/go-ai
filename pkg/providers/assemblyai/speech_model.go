@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -123,7 +122,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 	if outputFormat == "" {
 		outputFormat = "mp3"
 	}
-	format, known := speechOutputFormats[strings.ToLower(outputFormat)]
+	format, known := speechOutputFormats[providerutils.JSToLower(outputFormat)]
 	if !known {
 		warnings = append(warnings, types.Warning{
 			Type:    "unsupported",
@@ -188,7 +187,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 	}
 
 	if opts.Language != "" {
-		normalized := strings.ToLower(opts.Language)
+		normalized := providerutils.JSToLower(opts.Language)
 		mapped, ok := speechLanguages[normalized]
 		if !ok {
 			for _, name := range speechLanguages {
@@ -265,7 +264,7 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 		if !ok {
 			return 0, false
 		}
-		n, ok := jsNumber(value)
+		n, ok := providerutils.JSNumber(value)
 		return n, ok
 	}
 	billedCharacters, hasBilled := headerNumber("x-tts-billed-characters")
@@ -305,28 +304,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	return result, nil
 }
 
-// jsNumber is JS Number(value) for a header value, false for NaN: surrounding
-// whitespace is trimmed and an empty string is 0.
-func jsNumber(value string) (float64, bool) {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return 0, true
-	}
-	n, err := strconv.ParseFloat(trimmed, 64)
-	if err != nil {
-		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
-			return n, true // ±Infinity, as Number("1e999")
-		}
-		return 0, false
-	}
-	return n, true
-}
-
 // lowerHeaders lowercases header names, as TS response headers are.
 func lowerHeaders(in map[string]string) map[string]string {
 	out := make(map[string]string, len(in))
 	for k, v := range in {
-		out[strings.ToLower(k)] = v
+		out[providerutils.JSToLower(k)] = v
 	}
 	return out
 }
