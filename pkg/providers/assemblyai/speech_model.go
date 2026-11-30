@@ -123,7 +123,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 	if outputFormat == "" {
 		outputFormat = "mp3"
 	}
-	format, known := speechOutputFormats[strings.ToLower(outputFormat)]
+	format, known := speechOutputFormats[providerutils.JSToLower(outputFormat)]
 	if !known {
 		warnings = append(warnings, types.Warning{
 			Type:    "unsupported",
@@ -188,7 +188,7 @@ func (m *SpeechModel) buildSpeechBody(opts *provider.SpeechGenerateOptions) (map
 	}
 
 	if opts.Language != "" {
-		normalized := strings.ToLower(opts.Language)
+		normalized := providerutils.JSToLower(opts.Language)
 		mapped, ok := speechLanguages[normalized]
 		if !ok {
 			for _, name := range speechLanguages {
@@ -326,7 +326,7 @@ func jsNumber(value string) (float64, bool) {
 func lowerHeaders(in map[string]string) map[string]string {
 	out := make(map[string]string, len(in))
 	for k, v := range in {
-		out[strings.ToLower(k)] = v
+		out[providerutils.JSToLower(k)] = v
 	}
 	return out
 }
