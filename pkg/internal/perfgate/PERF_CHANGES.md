@@ -1,0 +1,54 @@
+# Perf baseline changes
+
+Every entry of `testdata/perf_baseline.json` has exactly one line here:
+`<id>: <reason>`. Add the line when you add an entry; when you change an
+entry's numbers (run the package tests with `-perfgate.update`, plain and with
+`-race`), append the reason to its line. A reviewer reads this file to see why
+a hot path was allowed to cost more. `TestBaselineEntriesAreExplained` fails on
+an entry without a line.
+
+Do not raise a baseline to make a failing gate pass before you know which
+allocation is new. The gate failed because the path got more expensive; the
+usual fix is in the code, not here.
+
+## Entries
+ai/CanonicalBig5MB: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CanonicalHistory2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CloneApprovalBig5MB: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CloneChunkSmall: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CloneChunk_data: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CloneChunk_textDelta: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CloneSchema500: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+ai/CloneUIHistory2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/CheckMessages1k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/HasCycleBytes5MB: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/HasCycleFloats100k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/HasCycleMessages10k: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
+internal/cycleguard/HasCycleProps2000: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/PathShallowEnterLeave: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+middleware/DeepMergeDeep: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
+middleware/DeepMergeOneProviderOneKey: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+middleware/DeepMergeRealistic: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+middleware/DeepMergeSmall: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+provider/SerializableConfig200: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+provider/SerializableConfigSmall: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+providers/openai/NormalizeOpenAIJSONSchema500: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+providerutils/tool/SanitizeAnthropicSchema500: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+providerutils/tool/ToAnthropicFormat50Tools: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+providerutils/tool/ToOpenAIFormat50Tools: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/ApplyDefaultsItems2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/ApplyDefaultsProps2000: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
+schema/UniqueItems1k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/UniqueItemsFlatMaps1k: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
+schema/UniqueItemsNumbers1k: added with the tighter gate (limits: allocs +1 or 2%, bytes x1.25), measured stable over 20 runs
+schema/ValidateBigString5MB: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/ValidateItems2k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+schema/ValidateProps500: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+workflow/ValidateSerializableToolInput1k: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+workflow/ValidateSerializableToolInputSmall: initial baseline at b615cfe40 (W7), measured from the round-106 benchmark inputs
+internal/cycleguard/HasCycleBytes5MBx50: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+internal/cycleguard/HasCycleFloats100kx50: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+internal/cycleguard/HasCycleSmallMapsx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+middleware/DeepMergeOneProviderOneKeyx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+middleware/DeepMergeSmallx100: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs
+schema/UniqueItemsStrings1k: added so the defect lands at >= 1.3x the limit (repeated calls make a fixed per-call cost visible), measured stable over 20 runs

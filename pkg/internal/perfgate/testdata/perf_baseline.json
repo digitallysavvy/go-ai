@@ -1,0 +1,242 @@
+{
+  "ai/CanonicalBig5MB": {
+    "allocs": 22,
+    "bytes": 16777496,
+    "raceAllocs": 39,
+    "raceBytes": 33554584
+  },
+  "ai/CanonicalHistory2k": {
+    "allocs": 24016,
+    "bytes": 1228520,
+    "raceAllocs": 24028,
+    "raceBytes": 1752680
+  },
+  "ai/CloneApprovalBig5MB": {
+    "allocs": 3,
+    "bytes": 592,
+    "raceAllocs": 3,
+    "raceBytes": 592
+  },
+  "ai/CloneChunkSmall": {
+    "allocs": 13,
+    "bytes": 2272,
+    "raceAllocs": 13,
+    "raceBytes": 2272
+  },
+  "ai/CloneChunk_data": {
+    "allocs": 10,
+    "bytes": 1360,
+    "raceAllocs": 10,
+    "raceBytes": 1360
+  },
+  "ai/CloneChunk_textDelta": {
+    "allocs": 11,
+    "bytes": 1648,
+    "raceAllocs": 11,
+    "raceBytes": 1648
+  },
+  "ai/CloneSchema500": {
+    "allocs": 1007,
+    "bytes": 209640,
+    "raceAllocs": 1007,
+    "raceBytes": 209640
+  },
+  "ai/CloneUIHistory2k": {
+    "allocs": 28005,
+    "bytes": 3041096,
+    "raceAllocs": 28005,
+    "raceBytes": 3041096
+  },
+  "internal/cycleguard/CheckMessages1k": {
+    "allocs": 8050,
+    "bytes": 909576,
+    "raceAllocs": 8050,
+    "raceBytes": 909576
+  },
+  "internal/cycleguard/HasCycleBytes5MB": {
+    "allocs": 4,
+    "bytes": 352,
+    "raceAllocs": 4,
+    "raceBytes": 352
+  },
+  "internal/cycleguard/HasCycleBytes5MBx50": {
+    "allocs": 200,
+    "bytes": 17600,
+    "raceAllocs": 200,
+    "raceBytes": 17600
+  },
+  "internal/cycleguard/HasCycleFloats100k": {
+    "allocs": 4,
+    "bytes": 352,
+    "raceAllocs": 4,
+    "raceBytes": 352
+  },
+  "internal/cycleguard/HasCycleFloats100kx50": {
+    "allocs": 200,
+    "bytes": 17600,
+    "raceAllocs": 200,
+    "raceBytes": 17600
+  },
+  "internal/cycleguard/HasCycleMessages10k": {
+    "allocs": 80277,
+    "bytes": 7571080,
+    "raceAllocs": 80277,
+    "raceBytes": 7571080
+  },
+  "internal/cycleguard/HasCycleProps2000": {
+    "allocs": 4004,
+    "bytes": 64688,
+    "raceAllocs": 4004,
+    "raceBytes": 64688
+  },
+  "internal/cycleguard/HasCycleSmallMapsx100": {
+    "allocs": 700,
+    "bytes": 73600,
+    "raceAllocs": 700,
+    "raceBytes": 73600
+  },
+  "internal/cycleguard/PathShallowEnterLeave": {
+    "allocs": 100,
+    "bytes": 25600,
+    "raceAllocs": 100,
+    "raceBytes": 25600
+  },
+  "middleware/DeepMergeDeep": {
+    "allocs": 66,
+    "bytes": 11520,
+    "raceAllocs": 66,
+    "raceBytes": 11520
+  },
+  "middleware/DeepMergeOneProviderOneKey": {
+    "allocs": 4,
+    "bytes": 672,
+    "raceAllocs": 4,
+    "raceBytes": 672
+  },
+  "middleware/DeepMergeOneProviderOneKeyx100": {
+    "allocs": 400,
+    "bytes": 67200,
+    "raceAllocs": 400,
+    "raceBytes": 67200
+  },
+  "middleware/DeepMergeRealistic": {
+    "allocs": 26,
+    "bytes": 4344,
+    "raceAllocs": 26,
+    "raceBytes": 4344
+  },
+  "middleware/DeepMergeSmall": {
+    "allocs": 6,
+    "bytes": 1008,
+    "raceAllocs": 6,
+    "raceBytes": 1008
+  },
+  "middleware/DeepMergeSmallx100": {
+    "allocs": 600,
+    "bytes": 100800,
+    "raceAllocs": 600,
+    "raceBytes": 100800
+  },
+  "provider/SerializableConfig200": {
+    "allocs": 71219,
+    "bytes": 1394848,
+    "raceAllocs": 73172,
+    "raceBytes": 10440792
+  },
+  "provider/SerializableConfigSmall": {
+    "allocs": 375,
+    "bytes": 7960,
+    "raceAllocs": 380,
+    "raceBytes": 10264
+  },
+  "providers/openai/NormalizeOpenAIJSONSchema500": {
+    "allocs": 4028,
+    "bytes": 350384,
+    "raceAllocs": 4028,
+    "raceBytes": 350384
+  },
+  "providerutils/tool/SanitizeAnthropicSchema500": {
+    "allocs": 9508,
+    "bytes": 1173880,
+    "raceAllocs": 9978,
+    "raceBytes": 1200480
+  },
+  "providerutils/tool/ToAnthropicFormat50Tools": {
+    "allocs": 8101,
+    "bytes": 982816,
+    "raceAllocs": 8472,
+    "raceBytes": 1003848
+  },
+  "providerutils/tool/ToOpenAIFormat50Tools": {
+    "allocs": 301,
+    "bytes": 35616,
+    "raceAllocs": 301,
+    "raceBytes": 35616
+  },
+  "schema/ApplyDefaultsItems2k": {
+    "allocs": 18039,
+    "bytes": 1301192,
+    "raceAllocs": 18039,
+    "raceBytes": 1301192
+  },
+  "schema/ApplyDefaultsProps2000": {
+    "allocs": 12,
+    "bytes": 164128,
+    "raceAllocs": 12,
+    "raceBytes": 164128
+  },
+  "schema/UniqueItems1k": {
+    "allocs": 19030,
+    "bytes": 1189920,
+    "raceAllocs": 19779,
+    "raceBytes": 1241864
+  },
+  "schema/UniqueItemsFlatMaps1k": {
+    "allocs": 12010,
+    "bytes": 813736,
+    "raceAllocs": 12687,
+    "raceBytes": 863056
+  },
+  "schema/UniqueItemsNumbers1k": {
+    "allocs": 3000,
+    "bytes": 79256,
+    "raceAllocs": 3960,
+    "raceBytes": 149240
+  },
+  "schema/UniqueItemsStrings1k": {
+    "allocs": 2011,
+    "bytes": 87176,
+    "raceAllocs": 3194,
+    "raceBytes": 136600
+  },
+  "schema/ValidateBigString5MB": {
+    "allocs": 8,
+    "bytes": 408,
+    "raceAllocs": 8,
+    "raceBytes": 408
+  },
+  "schema/ValidateItems2k": {
+    "allocs": 35782,
+    "bytes": 944464,
+    "raceAllocs": 40488,
+    "raceBytes": 1334664
+  },
+  "schema/ValidateProps500": {
+    "allocs": 2005,
+    "bytes": 24480,
+    "raceAllocs": 2005,
+    "raceBytes": 28704
+  },
+  "workflow/ValidateSerializableToolInput1k": {
+    "allocs": 54968,
+    "bytes": 15177816,
+    "raceAllocs": 61394,
+    "raceBytes": 15764808
+  },
+  "workflow/ValidateSerializableToolInputSmall": {
+    "allocs": 328,
+    "bytes": 68416,
+    "raceAllocs": 340,
+    "raceBytes": 69776
+  }
+}
