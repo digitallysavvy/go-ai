@@ -4,59 +4,59 @@
 # count=no:<reason> in the note marks a directory that is not a provider in the published count (TestRegistryProviderCount);
 # every other row is one of the providers on the website list and in the docs' stated number.
 # Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
-pkg/providers/alibaba	DoEmbed,DoEmbedMany,DoGenerate,DoStart,DoStatus,DoStream	TestTSWire
-pkg/providers/anthropic	DoCancelBatch,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream	TestTSWire	group=anthropic-family
-pkg/providers/anthropicaws	-	uncovered:W5	group=anthropic-family
-pkg/providers/assemblyai	DoGenerate,DoTranscribe	TestTSWire
-pkg/providers/azure	DoEmbed,DoEmbedMany,DoGenerate,DoStream,DoTranscribe	uncovered:W5	group=openai-family
-pkg/providers/baseten	DoDecide,DoEmbed,DoEmbedMany	TestTSWire
-pkg/providers/bedrock	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire	group=anthropic-family
-pkg/providers/bfl	DoGenerate,DoStart,DoStatus	TestTSWire
-pkg/providers/bytedance	DoGenerate,DoStart,DoStatus	TestTSWire
-pkg/providers/cartesia	DoCreateClientSecret,DoGenerate,DoStream,DoTranscribe	TestTSWire
-pkg/providers/cerebras	DoGenerate,DoStream	TestTSWire
-pkg/providers/cohere	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire
-pkg/providers/deepgram	DoGenerate,DoStream,DoTranscribe	TestTSWire
-pkg/providers/deepinfra	DoGenerate,DoStream	TestTSWire
-pkg/providers/deepseek	DoGenerate,DoStream	TestTSWire
-pkg/providers/elevenlabs	DoGenerate,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire
-pkg/providers/fal	DoGenerate,DoStart,DoStatus,DoTranscribe	uncovered:W5
-pkg/providers/fireworks	DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestTSWire
-pkg/providers/fishaudio	DoGenerate,DoTranscribe	TestTSWire
-pkg/providers/gateway	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoExtract,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoRerank,DoStart,DoStartBatch,DoStatus,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire
-pkg/providers/gemini	DoGenerate,DoStream	uncovered:W5	count=no:shared Google / Vertex implementation, no provider constructor
-pkg/providers/gladia	DoTranscribe	TestTSWire
-pkg/providers/gmicloud	DoGenerate,DoStream	TestTSWire
-pkg/providers/google	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEmbedParts,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStart,DoStartBatch,DoStatus,DoStream,DoTranscribe	TestTSWire	group=gemini
-pkg/providers/googlevertex	DoEmbed,DoEmbedMany,DoGenerate,DoStart,DoStatus,DoStream,DoTranscribe	TestTSWire	group=gemini
-pkg/providers/groq	DoGenerate,DoStream,DoTranscribe,DoTranscribeFromURL	TestTSWire
-pkg/providers/heygen	DoDecide,DoGenerate,DoStart,DoStatus	TestTSWire
-pkg/providers/huggingface	DoGenerate,DoStream	TestTSWire
-pkg/providers/hume	DoGenerate	TestTSWire
-pkg/providers/klingai	DoGenerate,DoStart,DoStatus	TestTSWire
-pkg/providers/liquid	DoDecide	TestTSWire
-pkg/providers/lmnt	DoGenerate	uncovered:W5
-pkg/providers/luma	DoGenerate	TestTSWire
-pkg/providers/minimax	DoGenerate,DoStart,DoStatus,DoStream	TestTSWire
-pkg/providers/mistral	DoEmbed,DoEmbedMany,DoGenerate,DoStream,DoTranscribe	TestTSWire
-pkg/providers/moonshot	DoGenerate,DoStream	TestTSWire
-pkg/providers/ollama	DoEmbed,DoEmbedMany,DoGenerate,DoStream	uncovered:W5
-pkg/providers/openai	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream,DoTranscribe	TestTSWire	group=openai-family
-pkg/providers/openresponses	DoGenerate,DoStream	TestTSWire	group=openai-family
-pkg/providers/parallel	DoDecide	uncovered:W5
-pkg/providers/perplexity	DoDecide,DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestTSWire
-pkg/providers/prodia	DoGenerate,DoStream	TestTSWire
-pkg/providers/quiverai	DoGenerate,DoStream	TestTSWire
-pkg/providers/replicate	DoGenerate,DoStart,DoStatus,DoStream	TestTSWire
-pkg/providers/revai	DoTranscribe	TestTSWire
-pkg/providers/scaledown	DoDecide,DoExtract	TestTSWire
-pkg/providers/stability	DoGenerate	uncovered:W5
-pkg/providers/tencent	DoGenerate,DoStart,DoStatus	uncovered:W5
-pkg/providers/together	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire
-pkg/providers/topaz	DoGenerate,DoStart,DoStatus	TestTSWire
-pkg/providers/typesafeai	DoDecide,DoEvaluate	TestTSWire
-pkg/providers/vercel	-	uncovered:W5
-pkg/providers/voyage	DoEmbed,DoEmbedMany,DoRerank	TestTSWire
-pkg/providers/xai	DoCancelBatch,DoCreateClientSecret,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStart,DoStartBatch,DoStatus,DoStream,DoTranscribe	TestTSWire
-pkg/providers/youcom	-	uncovered:W5	count=no:You.com tool factories (an MCP client), construct no models
-pkg/providers/zai	DoGenerate,DoStream	TestTSWire
+pkg/providers/alibaba	DoEmbed,DoEmbedMany,DoGenerate,DoStart,DoStatus,DoStream	TestTSWire,TestConformance
+pkg/providers/anthropic	DoCancelBatch,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream	TestTSWire,TestConformance	group=anthropic-family
+pkg/providers/anthropicaws	-	TestConformance	group=anthropic-family
+pkg/providers/assemblyai	DoGenerate,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/azure	DoEmbed,DoEmbedMany,DoGenerate,DoStream,DoTranscribe	TestConformance	group=openai-family
+pkg/providers/baseten	DoDecide,DoEmbed,DoEmbedMany	TestTSWire,TestConformance
+pkg/providers/bedrock	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire,TestConformance	group=anthropic-family
+pkg/providers/bfl	DoGenerate,DoStart,DoStatus	TestTSWire,TestConformance
+pkg/providers/bytedance	DoGenerate,DoStart,DoStatus	TestTSWire,TestConformance
+pkg/providers/cartesia	DoCreateClientSecret,DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/cerebras	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/cohere	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire,TestConformance
+pkg/providers/deepgram	DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/deepinfra	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/deepseek	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/elevenlabs	DoGenerate,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/fal	DoGenerate,DoStart,DoStatus,DoTranscribe	TestConformance
+pkg/providers/fireworks	DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/fishaudio	DoGenerate,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/gateway	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoExtract,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoRerank,DoStart,DoStartBatch,DoStatus,DoStream,DoStreamSpeech,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/gemini	DoGenerate,DoStream	skip:no constructor of its own; its cells run through the providers that embed it	count=no:shared Google / Vertex implementation, no provider constructor
+pkg/providers/gladia	DoTranscribe	TestTSWire,TestConformance
+pkg/providers/gmicloud	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/google	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEmbedParts,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStart,DoStartBatch,DoStatus,DoStream,DoTranscribe	TestTSWire,TestConformance	group=gemini
+pkg/providers/googlevertex	DoEmbed,DoEmbedMany,DoGenerate,DoStart,DoStatus,DoStream,DoTranscribe	TestTSWire,TestConformance	group=gemini
+pkg/providers/groq	DoGenerate,DoStream,DoTranscribe,DoTranscribeFromURL	TestTSWire,TestConformance
+pkg/providers/heygen	DoDecide,DoGenerate,DoStart,DoStatus	TestTSWire,TestConformance
+pkg/providers/huggingface	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/hume	DoGenerate	TestTSWire,TestConformance
+pkg/providers/klingai	DoGenerate,DoStart,DoStatus	TestTSWire,TestConformance
+pkg/providers/liquid	DoDecide	TestTSWire,TestConformance
+pkg/providers/lmnt	DoGenerate	TestConformance
+pkg/providers/luma	DoGenerate	TestTSWire,TestConformance
+pkg/providers/minimax	DoGenerate,DoStart,DoStatus,DoStream	TestTSWire,TestConformance
+pkg/providers/mistral	DoEmbed,DoEmbedMany,DoGenerate,DoStream,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/moonshot	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/ollama	DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestConformance
+pkg/providers/openai	DoCancelBatch,DoCreateClientSecret,DoDecide,DoEmbed,DoEmbedMany,DoEvaluate,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStartBatch,DoStream,DoTranscribe	TestTSWire,TestConformance	group=openai-family
+pkg/providers/openresponses	DoGenerate,DoStream	TestTSWire,TestConformance	group=openai-family
+pkg/providers/parallel	DoDecide	TestConformance
+pkg/providers/perplexity	DoDecide,DoEmbed,DoEmbedMany,DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/prodia	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/quiverai	DoGenerate,DoStream	TestTSWire,TestConformance
+pkg/providers/replicate	DoGenerate,DoStart,DoStatus,DoStream	TestTSWire,TestConformance
+pkg/providers/revai	DoTranscribe	TestTSWire,TestConformance
+pkg/providers/scaledown	DoDecide,DoExtract	TestTSWire,TestConformance
+pkg/providers/stability	DoGenerate	TestConformance
+pkg/providers/tencent	DoGenerate,DoStart,DoStatus	TestConformance
+pkg/providers/together	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire,TestConformance
+pkg/providers/topaz	DoGenerate,DoStart,DoStatus	TestTSWire,TestConformance
+pkg/providers/typesafeai	DoDecide,DoEvaluate	TestTSWire,TestConformance
+pkg/providers/vercel	-	TestConformance
+pkg/providers/voyage	DoEmbed,DoEmbedMany,DoRerank	TestTSWire,TestConformance
+pkg/providers/xai	DoCancelBatch,DoCreateClientSecret,DoGenerate,DoGetBatchResults,DoGetBatchStatus,DoListBatches,DoStart,DoStartBatch,DoStatus,DoStream,DoTranscribe	TestTSWire,TestConformance
+pkg/providers/youcom	-	skip:You.com tool factories construct no models, nothing to conform	count=no:You.com tool factories (an MCP client), construct no models
+pkg/providers/zai	DoGenerate,DoStream	TestTSWire,TestConformance
