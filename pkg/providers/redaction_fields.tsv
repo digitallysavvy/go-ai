@@ -222,6 +222,7 @@ openai	NoAPIKey	survive
 openai	HeadersFunc	omitted	func field
 openai	HeadersFuncCtx	omitted	func field
 openai	Name	survive	
+openai	OptionsName	omitted	json:"-"
 openai	BaseURL	survive	
 openai	Organization	survive	
 openai	Project	survive	
