@@ -63,7 +63,7 @@ func TestJSONRoundTripAllTypes(t *testing.T) {
 			// a response (no method) carries a result or an error, the error wins when both
 			// are set; a request / notification has a method and no result or error
 			m := v.(*MCPMessage)
-			m.ID = "id1" // a mixed-leaf map would be marked in map order (cr-th-L2.md CR-1)
+			m.ID = "id1"
 			if m.Error != nil {
 				m.Error.Data = "d"
 				m.Result, m.Method = nil, ""

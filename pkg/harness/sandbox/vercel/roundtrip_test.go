@@ -37,17 +37,6 @@ func dropAllowList(p *apiNetworkPolicy) {
 		return
 	}
 	p.AllowList = nil
-	// Workaround, see cr-th-L2.md CR-1: the marker walk visits map entries in
-	// map order, so a map of mixed leaf kinds (the rule Response, map[string]any)
-	// is marked with different names in each Mode run and a marker that only
-	// the first run can emit is "lost". A one-entry map has one visit order.
-	for _, rules := range p.AllowMap {
-		for i := range rules {
-			if rules[i].Response != nil {
-				rules[i].Response = map[string]any{"statusCode": 403.0}
-			}
-		}
-	}
 }
 
 func fixCreateRequest(v any) {
