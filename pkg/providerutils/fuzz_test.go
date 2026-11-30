@@ -14,11 +14,7 @@ func FuzzNormalizeOptionsJSON(f *testing.F) {
 		Call: func(v any) (any, error) {
 			return NormalizeOptionsJSON(map[string]any{"opt": v}), nil
 		},
-	}, fuzzkit.Options{
-		Skip: map[string]string{
-			"named-self-pointer": "known defect: TH-A-3, fixed by 63acc9598 on oct27-r108-prov; un-skip after that merge, see cr-th-G.md",
-		},
-	})
+	}, fuzzkit.Options{})
 }
 
 // FuzzStringifyOrdered fuzzes providerutils.StringifyOrdered (registry row pkg/providerutils.StringifyOrdered).

@@ -17,9 +17,6 @@ func FuzzSanitizeResponseJSONSchema(f *testing.F) {
 			return sanitizeResponseJSONSchema(v), nil
 		},
 	}, fuzzkit.Options{
-		Skip: map[string]string{
-			"schema-typed-nil-validator": "known defect: TH-A-2, fixed by 2027a60a1 on oct27-r108-prov; un-skip after that merge, see cr-th-G.md",
-		},
 		ExtraKinds: []string{"schema-typed-nil-validator", "schema-typed-nil-simple", "schema-typed-nil-ordered", "schema-simple-cyclic-properties", "schema-validator-cyclic-properties", "schema-in-map-cyclic-items", "schema-custom-cyclic-defs"},
 	})
 }
