@@ -1,0 +1,40 @@
+== pkg/ai.CustomContentUIPart
+json: {"type":"custom","kind":"sample kind","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.DataUIPart
+json: {"type":"sample type","id":"sample id","data":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.FileUIPart
+json: {"type":"file","mediaType":"sample mediatype","filename":"sample filename","url":"sample url","providerReference":{"key-a":"sample a","key-b":"sample b"},"providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.ReasoningFileUIPart
+json: {"type":"reasoning-file","mediaType":"sample mediatype","url":"sample url","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.ReasoningUIPart
+json: {"type":"reasoning","id":"sample id","text":"sample text","state":"sample state","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.SourceDocumentUIPart
+json: {"type":"source-document","sourceId":"sample sourceid","mediaType":"sample mediatype","title":"sample title","filename":"sample filename","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.SourceURLUIPart
+json: {"type":"source-url","sourceId":"sample sourceid","url":"sample url","title":"sample title","providerMetadata":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/ai.SteeringMessageUIPart
+json: {"type":"steering-message","id":"s1","parts":[{"type":"text","text":"hello"}]}
+goequal: normalised in zero
+unknown: dropped
+keycase: insensitive

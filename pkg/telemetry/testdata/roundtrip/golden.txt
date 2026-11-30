@@ -1,0 +1,10 @@
+== pkg/telemetry.SemConvPart
+json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised in zero
+unknown: kept
+keycase: exact
+== pkg/telemetry.SemConvSystemInstruction
+json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised in zero
+unknown: kept
+keycase: exact

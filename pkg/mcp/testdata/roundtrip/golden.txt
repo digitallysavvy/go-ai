@@ -1,0 +1,121 @@
+== pkg/mcp.ClientCapabilities
+json: {"experimental":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"extensions":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"roots":{"listChanged":true},"sampling":{},"elicitation":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.ClientInfo
+json: {"name":"sample name","version":"sample version"}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.CompleteResultCompletion
+json: {"values":["sample values[0]","sample values[1]"],"total":7,"hasMore":true,"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.CompletionsCapability
+json: {}
+goequal: yes
+unknown: kept
+keycase: n/a
+== pkg/mcp.EventsCapability
+json: {"listChanged":true}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.LoggingCapability
+json: {}
+goequal: yes
+unknown: kept
+keycase: n/a
+== pkg/mcp.MCPAppToolMeta
+json: {"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"resourceUri":"sample resourceuri","visibility":["sample visibility[0]","sample visibility[1]"]}
+goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unknown: dropped
+keycase: exact
+== pkg/mcp.MCPEvent
+json: {"eventId":"sample eventid","name":"sample name","timestamp":"2026-01-02T03:04:05Z","data":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"cursor":"sample cursor","key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised in -HasCursor
+unknown: kept
+keycase: exact
+== pkg/mcp.MCPEventDefinition
+json: {"name":"sample name","description":"sample description","delivery":["sample delivery[0]","sample delivery[1]"],"inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"payloadSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.MCPEventGap
+json: {"type":"sample type","cursor":"sample cursor","truncated":true}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/mcp.MCPEventTermination
+json: {"type":"sample type","error":{"code":7,"message":"sample message","data":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/mcp.MCPEventTerminationError
+json: {"code":7,"message":"sample message","data":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/mcp.MCPPromptArgument
+json: {"name":"sample name","description":"sample description","required":true}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.MCPResourceTemplate
+json: {"uriTemplate":"sample uritemplate","name":"sample name","title":"sample title","description":"sample description","mimeType":"sample mimetype","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.Nullable
+json: "sample value"
+goequal: normalised in zero,-Set
+unknown: n/a (not an object)
+keycase: n/a
+== pkg/mcp.PromptContent
+json: {"type":"sample type","text":"sample text","data":"sample data","mimeType":"sample mimetype","uri":"sample uri","name":"sample name","title":"sample title","description":"sample description","resource":{"uri":"sample uri","name":"sample name","title":"sample title","mimeType":"sample mimetype","text":"sample text","blob":"sample blob","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised in filled,-Type,-Text,-Data,-MimeType,-URI,-Name,-Title,-Description,-Extra
+unknown: kept
+keycase: exact
+== pkg/mcp.PromptMessage
+json: {"role":"sample role","content":{"type":"sample type","text":"sample text","data":"sample data","mimeType":"sample mimetype","uri":"sample uri","name":"sample name","title":"sample title","description":"sample description","resource":{"uri":"sample uri","name":"sample name","title":"sample title","mimeType":"sample mimetype","text":"sample text","blob":"sample blob","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: normalised in filled,-Role,-Extra
+unknown: kept
+keycase: exact
+== pkg/mcp.PromptsCapability
+json: {"listChanged":true}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.ResourcesCapability
+json: {"subscribe":true,"listChanged":true}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.RootsCapability
+json: {"listChanged":true}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.SamplingCapability
+json: {}
+goequal: yes
+unknown: kept
+keycase: n/a
+== pkg/mcp.SubscribeEventResult
+json: {"id":"sample id","refreshBefore":"2026-01-02T03:04:05Z","cursor":"sample cursor","truncated":true,"_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"resultType":"sample resulttype","key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unknown: kept
+keycase: exact
+== pkg/mcp.inputRequiredRetryParams
+json: {}
+goequal: yes
+unknown: dropped
+keycase: n/a
+== pkg/mcp.listToolsPageResult
+json: {"Result":{"tools":[{"name":"sample name","title":"sample title","description":"sample description","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"outputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"annotations":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","title":"sample title","description":"sample description","inputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"outputSchema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"annotations":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"nextCursor":"sample nextcursor","_meta":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"resultType":"sample resulttype","key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"NextCursor":"sample nextcursor"}
+goequal: one-way (decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder)
+wire[0]: {"tools":[{"name":"t","inputSchema":{"type":"object"}}],"nextCursor":"c"} => {"Result":{"tools":[{"name":"t","inputSchema":{"type":"object"}}],"nextCursor":"c"},"NextCursor":"c"} (err=<nil>)
+unknown: kept
+keycase: exact

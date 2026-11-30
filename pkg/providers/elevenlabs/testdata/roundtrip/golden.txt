@@ -1,0 +1,5 @@
+== pkg/providers/elevenlabs.elevenlabsWord
+json: {"text":"sample text","type":"sample type","start":1.5,"end":1.5,"speaker_id":"sample speakerid"}
+goequal: normalised in filled,zero,-Text,-Type,-Start,-End,-SpeakerID,-Raw
+unknown: dropped
+keycase: exact

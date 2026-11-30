@@ -1,0 +1,5 @@
+== pkg/providers/luma.ImageModelOptions
+json: {"images":[{"weight":1.5,"id":"sample id"},{"weight":1.5,"id":"sample id"}],"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"maxPollAttempts":7,"pollIntervalMillis":7,"referenceType":"sample referencetype"}
+goequal: one-way (marshal-only (sig M): wire shape is emitted, the default decoder does not read it back)
+unknown: dropped
+keycase: exact

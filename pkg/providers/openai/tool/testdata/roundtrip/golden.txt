@@ -1,0 +1,5 @@
+== pkg/providers/openai/tool.CodeInterpreterNetworkPolicy
+json: {"type":"sample type"}
+goequal: normalised in filled,-Type,-AllowedDomains,-DomainSecrets
+unknown: dropped
+keycase: insensitive

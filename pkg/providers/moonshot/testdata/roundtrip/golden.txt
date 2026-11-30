@@ -1,0 +1,5 @@
+== pkg/providers/moonshot.moonshotErrorPayload
+json: {"message":"sample message","type":"sample type","code":"sample code"}
+goequal: normalised in filled,-Message,-Type
+unknown: dropped
+keycase: exact

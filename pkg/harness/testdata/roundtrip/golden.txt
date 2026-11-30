@@ -1,0 +1,75 @@
+== pkg/harness.BuiltinToolFiltering
+json: {"mode":"sample mode","toolNames":["sample toolnames[0]","sample toolnames[1]"]}
+goequal: normalised in zero,-ToolNames
+unknown: dropped
+keycase: insensitive
+== pkg/harness.CallWarning
+json: {"type":"sample type","message":"sample message"}
+goequal: normalised in filled,-Type,-Setting,-Tool,-Details,-Message
+unknown: dropped
+keycase: exact
+== pkg/harness.ContinueTurnOptions
+json: {"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}
+goequal: normalised in filled,zero,-Model,-Skills,-Instructions,-Tools,-Emit
+unknown: dropped
+keycase: insensitive
+== pkg/harness.ContinueTurnState
+json: {"type":"sample type","harnessId":"sample harnessid","specificationVersion":"sample specificationversion","data":{"sample":"value"},"pendingToolApprovals":[{"approvalId":"sample approvalid","toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","kind":"sample kind","providerExecuted":true,"nativeName":"sample nativename"},{"approvalId":"sample approvalid","toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","kind":"sample kind","providerExecuted":true,"nativeName":"sample nativename"}],"pendingToolResults":[{"toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","providerOptions":{"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-b":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"completedResult":{"output":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"isError":true,"toolResult":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},{"toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","providerOptions":{"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-b":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"completedResult":{"output":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"isError":true,"toolResult":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}],"turnSettings":{"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}}
+goequal: normalised in zero,-Type,-Data
+unknown: dropped
+keycase: insensitive
+== pkg/harness.InputTokenUsage
+json: {"total":7,"noCache":7,"cacheRead":7,"cacheWrite":7}
+goequal: yes
+unknown: dropped
+keycase: exact
+== pkg/harness.Metadata
+json: {"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-b":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: error
+keycase: exact
+== pkg/harness.NetworkPolicy
+json: {"mode":"sample mode"}
+goequal: normalised in filled,-Mode,-AllowedHosts,-AllowedCIDRs,-DeniedCIDRs
+unknown: dropped
+keycase: insensitive
+== pkg/harness.OutputTokenUsage
+json: {"total":7,"text":7,"reasoning":7}
+goequal: yes
+unknown: dropped
+keycase: exact
+== pkg/harness.PromptTurnOptions
+json: {"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}
+goequal: normalised in filled,zero,-Model,-Skills,-Instructions,-Tools,-Prompt,-ResponseFormat,-Emit
+unknown: dropped
+keycase: insensitive
+== pkg/harness.ProviderMetadata
+json: {"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-b":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}
+goequal: yes
+unknown: error
+keycase: exact
+== pkg/harness.QuestionAnswer
+json: {"optionIds":["sample optionids[0]","sample optionids[1]"],"freeform":"sample freeform"}
+goequal: normalised in zero,-OptionIDs
+unknown: dropped
+keycase: insensitive
+== pkg/harness.QuestionsToolOutput
+json: {"action":"sample action"}
+goequal: normalised in filled,-Action
+unknown: dropped
+keycase: insensitive
+== pkg/harness.ResumeSessionState
+json: {"type":"sample type","harnessId":"sample harnessid","specificationVersion":"sample specificationversion","data":{"sample":"value"},"continueFrom":{"type":"sample type","harnessId":"sample harnessid","specificationVersion":"sample specificationversion","data":{"sample":"value"},"pendingToolApprovals":[{"approvalId":"sample approvalid","toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","kind":"sample kind","providerExecuted":true,"nativeName":"sample nativename"},{"approvalId":"sample approvalid","toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","kind":"sample kind","providerExecuted":true,"nativeName":"sample nativename"}],"pendingToolResults":[{"toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","providerOptions":{"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-b":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"completedResult":{"output":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"isError":true,"toolResult":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},{"toolCallId":"sample toolcallid","toolName":"sample toolname","input":"sample input","providerOptions":{"key-a":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"key-b":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}},"completedResult":{"output":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"isError":true,"toolResult":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}}],"turnSettings":{"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}}}
+goequal: normalised in zero,-Type,-Data
+unknown: dropped
+keycase: insensitive
+== pkg/harness.TurnSettings
+json: {"model":"sample model","skills":[{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]},{"name":"sample name","description":"sample description","content":"sample content","files":[{"path":"sample path","content":"sample content"},{"path":"sample path","content":"sample content"}]}],"instructions":"sample instructions","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}]}
+goequal: normalised in zero,-Skills,-Tools
+unknown: dropped
+keycase: insensitive
+== pkg/harness.orderedRecord
+json: {}
+goequal: yes
+unknown: dropped
+keycase: n/a

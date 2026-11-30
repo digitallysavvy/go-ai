@@ -1,0 +1,17 @@
+== pkg/providerutils/streaming.OpenAICompatChatDecoder
+json: {"Target":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: one-way (decode-only wire type (sig U): the default encoder emits Go field names, so the wire documents in WireIn pin the decoder)
+wire[0]: {"id":"x","choices":[{"message":{"content":"hi"}}]} => {"Target":{"choices":[{"message":{"content":"hi"}}],"id":"x"}} (err=<nil>)
+wire[1]: {"choices":[{"message":{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}}]} => {"Target":{"choices":[{"message":{"content":[{"text":"a","type":"text"},{"text":"b","type":"text"}]}}]}} (err=<nil>)
+unknown: kept
+keycase: exact
+== pkg/providerutils/streaming.OpenAICompatContent
+json: "sample openaicompatcontent"
+goequal: yes
+unknown: n/a (not an object)
+keycase: n/a
+== pkg/providerutils/streaming.WireName
+json: "sample value"
+goequal: normalised in -Present
+unknown: n/a (not an object)
+keycase: n/a
