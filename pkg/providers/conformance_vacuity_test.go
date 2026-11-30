@@ -87,3 +87,25 @@ func TestGoldenLockMissingOrEmptyReadsAsNothing(t *testing.T) {
 		t.Fatalf("header-only lock read %d cells", n)
 	}
 }
+
+// The redaction field table: no row, a row with the wrong column count or an
+// unknown class all fail.
+func TestRedactionFieldTableEmptyOrBrokenFails(t *testing.T) {
+	for name, src := range map[string]string{
+		"empty":         "",
+		"comments only": "# header\ndir\tfield\tclass\tnote\n",
+		"three columns": "azure\tAPIKey\tcredential\n",
+		"unknown class": "azure\tAPIKey\tmaybe\tx\n",
+	} {
+		if msg := confFatalOf(func(tb testing.TB) { parseFieldRows(tb, src) }); msg == "" {
+			t.Errorf("%s: the table passed", name)
+		}
+	}
+	if msg := confFatalOf(func(tb testing.TB) {
+		if n := len(parseFieldRows(tb, "azure\tAPIKey\tcredential\tx\n")); n != 1 {
+			t.Errorf("%d rows", n)
+		}
+	}); msg != "" {
+		t.Errorf("a valid table failed: %q", msg)
+	}
+}
