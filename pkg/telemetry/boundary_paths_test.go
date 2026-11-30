@@ -27,7 +27,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -68,8 +67,12 @@ type tcEvent struct {
 	json string
 }
 
-// tcJSON is the JSON of an event without its Settings pointer (settings hold
-// the integration itself).
+// tcJSON is the text an integration could read from an event, without its
+// Settings pointer (settings hold the integration itself): its JSON and a
+// reflective dump of every string in it. The JSON alone could miss a value in
+// a field encoding/json skips (unexported, tagged "-") or fails on (a
+// function), and the old Go-syntax fallback prints a nested pointer as an
+// address, so a leak there passed unseen; the dump reads them all.
 func tcJSON(e interface{}) string {
 	v := reflect.New(reflect.TypeOf(e)).Elem()
 	v.Set(reflect.ValueOf(e))
@@ -78,11 +81,55 @@ func tcJSON(e interface{}) string {
 	}
 	data, err := json.Marshal(v.Interface())
 	if err != nil {
-		// A field JSON cannot carry (a function): fall back to the Go syntax of
-		// the contexts only, which is what the boundary is about.
-		return fmt.Sprintf("%+v", v.Interface())
+		data = nil
 	}
-	return string(data)
+	var sb strings.Builder
+	sb.Write(data)
+	sb.WriteString("\n")
+	tcDump(&sb, v, map[uintptr]bool{}, 0)
+	return sb.String()
+}
+
+// tcDump writes every string (and map key, and number) reachable from v,
+// unexported fields and pointers included.
+func tcDump(sb *strings.Builder, v reflect.Value, seen map[uintptr]bool, depth int) {
+	if !v.IsValid() || depth > 64 {
+		return
+	}
+	switch v.Kind() {
+	case reflect.String:
+		sb.WriteString(v.String())
+		sb.WriteByte('\n')
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return
+		}
+		if v.Kind() == reflect.Pointer {
+			if seen[v.Pointer()] {
+				return
+			}
+			seen[v.Pointer()] = true
+		}
+		tcDump(sb, v.Elem(), seen, depth+1)
+	case reflect.Slice, reflect.Array:
+		if v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8 {
+			sb.Write(v.Bytes())
+			sb.WriteByte('\n')
+			return
+		}
+		for i := 0; i < v.Len(); i++ {
+			tcDump(sb, v.Index(i), seen, depth+1)
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			tcDump(sb, it.Key(), seen, depth+1)
+			tcDump(sb, it.Value(), seen, depth+1)
+		}
+	case reflect.Struct:
+		for i := 0; i < v.NumField(); i++ {
+			tcDump(sb, v.Field(i), seen, depth+1)
+		}
+	}
 }
 
 func (r *tcRecorder) add(hook string, e interface{}) {

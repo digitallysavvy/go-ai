@@ -158,6 +158,11 @@ func sfRejects(wantType string) (interface{}, bool) {
 func sfCheckType[T any](t *testing.T, name, wantType string, opts sfOpts, samples []T) {
 	t.Helper()
 	where := fmt.Sprintf("SchemaFor[%s] (%T)", name, *new(T))
+	if len(samples) == 0 {
+		// The value checks below run once per sample: a row without any
+		// would pass without checking a single value.
+		t.Fatalf("%s: the row has no sample values", where)
+	}
 
 	s := ai.SchemaFor[T]()
 	if s == nil || s.Validator() == nil {
