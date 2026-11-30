@@ -514,6 +514,7 @@ func (s *deepgramSpeechStream) closeConn(clean bool) {
 	}
 	s.connClose.Do(func() {
 		if clean {
+			_ = conn.SetWriteDeadline(time.Now().Add(wsutil.CloseTimeout))
 			_ = conn.WriteClose(1000)
 		} else {
 			_ = conn.SetDeadline(time.Unix(1, 0))

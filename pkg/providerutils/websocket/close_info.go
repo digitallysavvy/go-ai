@@ -4,7 +4,10 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"time"
 	"unicode/utf8"
+
+	"golang.org/x/net/websocket"
 )
 
 // CloseInfo watches the raw connection under a client WebSocket and records
@@ -174,4 +177,18 @@ func (s *closeSniffConn) feed(b []byte) {
 			s.finish()
 		}
 	}
+}
+
+// CloseTimeout bounds the closing handshake write of CloseNormal.
+const CloseTimeout = 2 * time.Second
+
+// CloseNormal sends a normal-closure (1000) frame and closes the connection,
+// like TS connection.close(1000), but never waits on the peer: the write
+// deadline is set first, so a peer that stopped reading (full socket buffers,
+// possibly with another write already blocked and holding the frame lock)
+// cannot hold the caller. The deadline also ends such a blocked write.
+func CloseNormal(conn *websocket.Conn) {
+	_ = conn.SetWriteDeadline(time.Now().Add(CloseTimeout))
+	_ = conn.WriteClose(1000)
+	_ = conn.Close()
 }

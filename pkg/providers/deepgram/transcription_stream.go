@@ -308,8 +308,7 @@ func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
 	}
 	s.SetConn(conn)
 	defer func() {
-		_ = conn.WriteClose(1000)
-		_ = conn.Close()
+		wsutil.CloseNormal(conn)
 	}()
 
 	// TS onOpen enqueues stream-start (never blocking), then starts the
