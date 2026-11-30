@@ -21,7 +21,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -34,7 +33,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -121,81 +119,134 @@ type optCase struct {
 	Reply func(r *http.Request, body []byte) (status int, contentType string, resp string)
 }
 
-// optRecorder is a local server that records every request.
+// optRecorder records every request of one sink. All recorders share one
+// local server (optShared) and the SDK's pooled keep-alive client, so the
+// thousands of calls of TestOptionStructsEqualMaps reuse a handful of TCP
+// connections instead of opening about 900 per run: with several test
+// binaries on the machine, a fresh server and fresh connections per case ran
+// the loopback ephemeral port range out (TIME_WAIT, "can't assign requested
+// address") and a case that missed its request differed. Each recorder owns
+// the path prefix "/o<id>" of its URL; the prefix is stripped before the
+// request is recorded, so the recorded lines are the same as with a server
+// of its own. A request without a known prefix (a client that keeps only the
+// host of its base URL, such as a WebSocket dial) goes to the recorder whose
+// run is active (the cases run one at a time).
 type optRecorder struct {
-	srv   *httptest.Server
+	id    string
+	base  string
 	mu    sync.Mutex
 	reqs  []string
 	reply func(r *http.Request, body []byte) (int, string, string)
 }
 
+// optSharedServer is the one server behind every optRecorder.
+type optSharedServer struct {
+	once   sync.Once
+	srv    *httptest.Server
+	mu     sync.Mutex
+	nextID int
+	byID   map[string]*optRecorder
+	active *optRecorder
+}
+
+var optShared optSharedServer
+
+func (s *optSharedServer) start() {
+	s.once.Do(func() {
+		s.byID = map[string]*optRecorder{}
+		s.srv = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
+		// Providers that build a transport per instance (gateway clones one)
+		// leave their idle keep-alive connections behind; the server closes a
+		// connection idle for a second, so they never pile up (each would hold
+		// a client port) and the close is the server's.
+		s.srv.Config.IdleTimeout = time.Second
+		s.srv.Start()
+	})
+}
+
+func (s *optSharedServer) serve(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	rec := s.active
+	if seg, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/"); ok || seg != "" {
+		if byID := s.byID[seg]; byID != nil {
+			rec = byID
+			r.URL.Path = "/" + rest
+			r.URL.RawPath = ""
+		}
+	}
+	s.mu.Unlock()
+	if rec == nil {
+		http.Error(w, "no recorder", http.StatusBadRequest)
+		return
+	}
+	rec.serve(w, r)
+}
+
 func newOptRecorder(t *testing.T, reply func(r *http.Request, body []byte) (int, string, string)) *optRecorder {
 	t.Helper()
-	rec := &optRecorder{reply: reply}
-	rec.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		line := r.Method + " " + r.URL.RequestURI() + " " + optCanonBody(r.Header.Get("Content-Type"), body)
-		if beta := r.Header.Get("Anthropic-Beta"); beta != "" {
-			line += " [anthropic-beta: " + beta + "]"
+	optShared.start()
+	optShared.mu.Lock()
+	optShared.nextID++
+	rec := &optRecorder{id: fmt.Sprintf("o%d", optShared.nextID), reply: reply}
+	rec.base = optShared.srv.URL + "/" + rec.id
+	optShared.byID[rec.id] = rec
+	optShared.mu.Unlock()
+	t.Cleanup(func() {
+		optShared.mu.Lock()
+		delete(optShared.byID, rec.id)
+		if optShared.active == rec {
+			optShared.active = nil
 		}
-		rec.mu.Lock()
-		rec.reqs = append(rec.reqs, line)
-		rec.mu.Unlock()
-		status, ct, resp := http.StatusBadRequest, "application/json", `{"error":{"message":"w8 stop"},"message":"w8 stop"}`
-		if rec.reply != nil {
-			if s, c, b := rec.reply(r, body); s != 0 {
-				status, ct, resp = s, c, b
-			}
-		}
-		w.Header().Set("Content-Type", ct)
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, resp)
-	}))
-	t.Cleanup(rec.srv.Close)
+		optShared.mu.Unlock()
+	})
 	return rec
 }
 
-func (r *optRecorder) URL() string { return r.srv.URL }
-
-// run clears the recording, runs f and returns requests plus the error.
-//
-// A call that never reached the server because the machine ran out of
-// ephemeral ports (EADDRNOTAVAIL, "can't assign requested address") is run
-// again after a pause: the harness makes thousands of loopback connections, and
-// with other test binaries on the machine holding the port range in TIME_WAIT
-// (macOS keeps a closed port for 30 s), a case failed with that dial error and
-// passed on rerun. The error says nothing about the provider; every other
-// outcome is returned on the first try. The WebSocket providers report a failed
-// dial as one fixed text with the cause dropped (TS error text), so for them any
-// "WebSocket error" with no request seen is rerun, a few times only.
-func (r *optRecorder) run(f func() error) string {
-	for attempt := 1; ; attempt++ {
-		r.mu.Lock()
-		r.reqs = nil
-		r.mu.Unlock()
-		err := f()
-		r.mu.Lock()
-		out := strings.Join(r.reqs, "\n")
-		sent := len(r.reqs)
-		r.mu.Unlock()
-		if err != nil && sent == 0 && attempt < optPortRetries && optDialMayHaveFailed(err) {
-			time.Sleep(min(time.Duration(attempt)*250*time.Millisecond, 2*time.Second))
-			continue
-		}
-		if err != nil {
-			out += "\nERR " + strings.ReplaceAll(err.Error(), r.srv.URL, "BASE")
-		}
-		return out
+func (rec *optRecorder) serve(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	line := r.Method + " " + r.URL.RequestURI() + " " + optCanonBody(r.Header.Get("Content-Type"), body)
+	if beta := r.Header.Get("Anthropic-Beta"); beta != "" {
+		line += " [anthropic-beta: " + beta + "]"
 	}
+	rec.mu.Lock()
+	rec.reqs = append(rec.reqs, line)
+	rec.mu.Unlock()
+	status, ct, resp := http.StatusBadRequest, "application/json", `{"error":{"message":"w8 stop"},"message":"w8 stop"}`
+	if rec.reply != nil {
+		if s, c, b := rec.reply(r, body); s != 0 {
+			status, ct, resp = s, c, b
+		}
+	}
+	w.Header().Set("Content-Type", ct)
+	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		// A refused WebSocket dial cannot reuse its connection: close it from
+		// the server side first, so the TIME_WAIT is the server's (one listen
+		// port), not one of the client's ephemeral ports per dial.
+		w.Header().Set("Connection", "close")
+	}
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, resp)
 }
 
-// optPortRetries bounds the reruns of a call that could not get a local port.
-const optPortRetries = 30
+func (r *optRecorder) URL() string { return r.base }
 
-func optDialMayHaveFailed(err error) bool {
-	msg := err.Error()
-	return errors.Is(err, syscall.EADDRNOTAVAIL) || strings.Contains(msg, "can't assign requested address") ||
-		strings.Contains(msg, "cannot assign requested address") || strings.Contains(msg, "WebSocket error")
+// run clears the recording, runs f and returns requests plus the error.
+func (r *optRecorder) run(f func() error) string {
+	optShared.mu.Lock()
+	optShared.active = r
+	optShared.mu.Unlock()
+	r.mu.Lock()
+	r.reqs = nil
+	r.mu.Unlock()
+	err := f()
+	r.mu.Lock()
+	out := strings.Join(r.reqs, "\n")
+	r.mu.Unlock()
+	if err != nil {
+		msg := strings.ReplaceAll(err.Error(), r.base, "BASE")
+		out += "\nERR " + strings.ReplaceAll(msg, optShared.srv.URL, "BASE")
+	}
+	return out
 }
 
 // optCanonBody normalizes a body: JSON is re-marshaled (sorted keys),
