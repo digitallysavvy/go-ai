@@ -1,0 +1,137 @@
+---
+title: Parallel Provider
+description: Setup and usage guide for Parallel web-grounded decision models with Go AI SDK
+---
+
+# Parallel Provider
+
+[Parallel](https://parallel.ai) provides web-grounded decision models for use with the experimental
+`ai.ExperimentalDecide` API. The model retrieves evidence from the live web and answers boolean,
+choice and score questions against that shared evidence. It's the only capability this provider
+implements: `LanguageModel`, `EmbeddingModel`, `ImageModel`, `SpeechModel`, `TranscriptionModel`
+and `RerankingModel` all return a `NoSuchModelError`.
+
+## Setup
+
+### Installation
+
+```go
+import (
+    "github.com/digitallysavvy/go-ai/pkg/ai"
+    goprovider "github.com/digitallysavvy/go-ai/pkg/provider"
+    "github.com/digitallysavvy/go-ai/pkg/providers/parallel"
+)
+```
+
+### Configuration
+
+```go
+provider := parallel.New(parallel.Config{
+    APIKey: os.Getenv("PARALLEL_API_KEY"),
+})
+```
+
+`parallel.Config` accepts:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `APIKey` | `string` | Sent in the `x-api-key` header. Falls back to the `PARALLEL_API_KEY` environment variable, read on each request. |
+| `BaseURL` | `string` | The API URL prefix. Defaults to `https://api.parallel.ai/v1`; a trailing slash is removed. |
+| `Headers` | `map[string]string` | Additional headers added to every request (they override `x-api-key`). |
+| `HTTPClient` | `*http.Client` | The underlying HTTP client. |
+
+`parallel.CreateParallel(cfg)` is an alias for `parallel.New(cfg)`.
+
+### Get API Key
+
+```bash
+export PARALLEL_API_KEY=...
+```
+
+## Decision
+
+```go
+model, err := provider.DecisionModel("fast")
+if err != nil {
+    log.Fatal(err)
+}
+
+result, err := ai.ExperimentalDecide(ctx, ai.DecideOptions{
+    Model: model,
+    State: map[string]interface{}{"company": "Parallel", "website": "https://parallel.ai"},
+    Questions: map[string]goprovider.DecisionQuestion{
+        "hasSearch": {
+            Type:         "boolean",
+            Instructions: "Does this company offer a web search API?",
+        },
+        "availability": {
+            Type:         "choice",
+            Instructions: "Is its search API publicly available?",
+            Criteria: map[string]interface{}{
+                "available":   "Public documentation establishes availability.",
+                "unavailable": "Public documentation establishes unavailability.",
+                "unknown":     "The evidence is insufficient.",
+            },
+        },
+    },
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+for id, answer := range result.Answers {
+    fmt.Printf("%s: %v\n", id, answer)
+}
+```
+
+### Modes
+
+`DecisionModel(mode)` takes the Parallel decision mode; an empty mode is a `NoSuchModelError`.
+`parallel.DecisionModelFast` (`"fast"`) is the documented mode. Any other string is forwarded to
+Parallel as `mode` (not `model`) for validation, so new modes work without an SDK update.
+
+### Questions
+
+| Type | Criteria | Notes |
+|------|----------|-------|
+| `boolean` | none | Sent as Parallel's `noul` type. The answer is an estimated probability of truth, not confidence in an answer. |
+| `choice` | map of option to description (2 to 255 options) | Use `CriteriaOrder` to keep option order. |
+| `score` | list of level descriptions (2 to 10 levels) | Scores are zero-based probability-weighted means and can be fractional. |
+
+A call takes 1 to 100 questions. A question name may contain only ASCII letters, numbers, underscores
+and hyphens. `box` questions are unsupported (`*errors.DecisionUnsupportedQuestionTypeError`).
+`MaxOutputTokens` and `Reasoning` produce `unsupported` warnings.
+
+## Provider Options
+
+```go
+includeExcerpts := false
+
+result, err := ai.ExperimentalDecide(ctx, ai.DecideOptions{
+    Model: model,
+    State: "Parallel offers a public web search API.",
+    Questions: map[string]goprovider.DecisionQuestion{
+        "claim": {Type: "boolean", Instructions: "Is the statement supported by public sources?"},
+    },
+    ProviderOptions: map[string]interface{}{
+        "parallel": parallel.DecisionModelOptions{IncludeExcerpts: &includeExcerpts},
+    },
+})
+```
+
+`parallel.DecisionModelOptions` is the typed form of `ProviderOptions["parallel"]`; the map form is
+`map[string]interface{}{"includeExcerpts": false}`. Any other key produces an `unsupported` warning.
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `includeExcerpts` | `bool` | Include evidence excerpts in citations. Defaults to true on the server. Setting it to false keeps URLs and available titles and does not change the evidence used to decide. |
+
+## Provider Metadata
+
+`result.ProviderMetadata["parallel"]` contains:
+
+- `citations`: source objects with `url`, an optional `title` and `excerpts`. Citations apply to the whole request; Parallel gives no per-answer source mapping.
+- `decisionId`: the provider's decision identifier.
+- `mode`: the execution mode.
+- `confidence`: native confidence, keyed by question ID when supplied.
+- `legend`: score level descriptions, keyed by question ID.
