@@ -90,7 +90,7 @@ func runCmd(root string, all []Mutant, args []string) int {
 		return 2
 	}
 	if !*keep {
-		defer os.RemoveAll(tmp)
+		defer func() { _ = os.RemoveAll(tmp) }()
 	}
 	if err := CopyModule(root, tmp); err != nil {
 		fmt.Fprintln(os.Stderr, "mutate: copying the module:", err)

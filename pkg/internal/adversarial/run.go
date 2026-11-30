@@ -129,10 +129,12 @@ func RunChild(t *testing.T) {
 		}
 		_, _ = fmt.Fprintf(os.Stdout, "%sBEGIN|%s\n", marker, kn)
 		done := make(chan Outcome, 1)
+		began := time.Now()
 		go func() { done <- Invoke(e, kd) }()
 		select {
 		case o := <-done:
 			b, _ := json.Marshal(o)
+			_, _ = fmt.Fprintf(os.Stdout, "%sTIME|%s|%d\n", marker, kn, time.Since(began).Milliseconds())
 			_, _ = fmt.Fprintf(os.Stdout, "%sEND|%s|%s\n", marker, kn, b)
 		case <-time.After(perKind):
 			_, _ = fmt.Fprintf(os.Stdout, "%sTIMEOUT|%s\n", marker, kn)
@@ -198,6 +200,13 @@ func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	runErr := cmd.Run()
+	if os.Getenv("ADVERSARIAL_PROFILE") != "" {
+		for _, line := range strings.Split(buf.String(), "\n") {
+			if strings.HasPrefix(line, marker+"TIME|") {
+				fmt.Fprintf(os.Stderr, "ADVPROFILE %s %s\n", entry, strings.TrimPrefix(line, marker+"TIME|"))
+			}
+		}
+	}
 	return interpretChild(entry, kinds, buf.String(), runErr, ctx.Err(), opts)
 }
 

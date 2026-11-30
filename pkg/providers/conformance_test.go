@@ -315,6 +315,11 @@ func TestConformance(t *testing.T) {
 				t.Errorf("conformance_skip.tsv:%d: line %q matches no cell; remove it", s.line, s.glob)
 			}
 		}
+		// A matrix that ran no cell (an empty providers.tsv, a registry that
+		// failed to parse) must not pass: every constructor yields cells.
+		if total < len(confProviderCtors) {
+			t.Errorf("conformance ran %d cells for %d provider constructors: the matrix ran (almost) nothing", total, len(confProviderCtors))
+		}
 		t.Logf("conformance cells: %d", total)
 	})
 }
