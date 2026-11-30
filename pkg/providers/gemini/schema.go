@@ -2,9 +2,12 @@ package gemini
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -53,8 +56,17 @@ func toSchemaMap(schema interface{}) (map[string]interface{}, bool) {
 //
 // A schema value that contains itself is returned as it is: its encoding
 // reports the cycle, where sanitizing it would recurse until the stack
-// overflows.
+// overflows. A schema nested more than 10,000 levels deep is returned as it is
+// too; sanitizeResponseJSONSchemaErr reports it instead.
 func sanitizeResponseJSONSchema(schema interface{}) interface{} {
+	out, _ := sanitizeResponseJSONSchemaErr(schema)
+	return out
+}
+
+// sanitizeResponseJSONSchemaErr is sanitizeResponseJSONSchema that says so
+// when the schema is nested more than 10,000 levels deep (acyclic, so not a
+// cycle): the request would otherwise carry it with `const` left in.
+func sanitizeResponseJSONSchemaErr(schema interface{}) (interface{}, error) {
 	var hint interface{}
 	switch s := schema.(type) {
 	case json.RawMessage:
@@ -70,18 +82,22 @@ func sanitizeResponseJSONSchema(schema interface{}) interface{} {
 	}
 	m, ok := toSchemaMap(schema)
 	if !ok {
-		return schema
+		return schema, nil
 	}
 	// Checked on the map that is sanitized: a schema.Schema resolves to the
 	// map its caller built, which may contain itself.
-	if cycleguard.HasCycle(m) {
-		return schema
+	if err := cycleguard.Check(m); err != nil {
+		if errors.Is(err, cycleguard.ErrTooDeep) {
+			return schema, providererrors.NewArgumentError("responseFormat.schema",
+				fmt.Sprintf("responseFormat.schema is nested more than %d levels deep and cannot be sanitized", cycleguard.MaxDepth), err)
+		}
+		return schema, nil
 	}
 	out := sanitizeSchemaMap(m)
 	if hint != nil {
-		return jsonorder.Hinted{V: out, Hint: sanitizedSchemaHint(hint)}
+		return jsonorder.Hinted{V: out, Hint: sanitizedSchemaHint(hint)}, nil
 	}
-	return out
+	return out, nil
 }
 
 // sanitizedSchemaMovedKeys are the keys TS sanitizeResponseJsonSchema takes

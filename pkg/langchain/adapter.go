@@ -2487,8 +2487,11 @@ func toolCallKey(name string, args, hint interface{}) string {
 
 func stableJSONString(v interface{}) string {
 	// A value that contains itself cannot be encoded: "null", as for any
-	// other encoding error, instead of a walk until the stack overflows.
-	if cycleguard.HasCycle(v) {
+	// other encoding error, instead of a walk until the stack overflows. A
+	// value nested more than 10,000 levels deep is not a cycle: it is walked
+	// like any other (two different deep calls must not share the key
+	// "name:null" and be taken for one).
+	if errors.Is(cycleguard.Check(v), cycleguard.ErrCycle) {
 		return "null"
 	}
 	normalized := normalizeForStableJSON(v)

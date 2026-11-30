@@ -46,17 +46,31 @@ type Schema interface {
 // original value unchanged, while object properties and array items are handled
 // recursively. This mirrors TypeScript schema parsers that can normalize context
 // before callbacks receive it.
+//
+// A value that contains itself, or is nested more than 10,000 levels deep, is
+// returned as it is, with no defaults applied and no error. A caller that must
+// know uses ApplyDefaultsErr.
 func ApplyDefaults(value interface{}, schema Schema) interface{} {
+	out, err := ApplyDefaultsErr(value, schema)
+	if err != nil {
+		return value
+	}
+	return out
+}
+
+// ApplyDefaultsErr is ApplyDefaults that reports a value it cannot walk: an
+// error saying the value is nested more than 10,000 levels deep (not a cycle:
+// the value is acyclic), or that it contains a reference cycle. The value is
+// not changed in either case.
+func ApplyDefaultsErr(value interface{}, schema Schema) (interface{}, error) {
 	root, ok := ParametersMap(schema)
 	if !ok {
-		return value
+		return value, nil
 	}
-	// A value that contains itself is returned as it is: applying defaults
-	// would not end.
-	if cycleguard.HasCycle(value) {
-		return value
+	if err := cycleguard.Check(value); err != nil {
+		return value, fmt.Errorf("cannot apply schema defaults: %w", err)
 	}
-	return applyDefaultsWithRoot(value, root, root, newRefGuard())
+	return applyDefaultsWithRoot(value, root, root, newRefGuard()), nil
 }
 
 // JSONSchemaValidator validates using JSON Schema

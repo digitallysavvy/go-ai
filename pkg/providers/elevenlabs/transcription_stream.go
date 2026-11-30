@@ -253,7 +253,11 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	if opts.ProviderOptions != nil {
 		// Go-typed option literals are read through their JSON form.
 		normalized := *opts
-		normalized.ProviderOptions = normalizeProviderOptions(opts.ProviderOptions)
+		var normErr error
+		normalized.ProviderOptions, normErr = normalizeProviderOptionsErr(opts.ProviderOptions)
+		if normErr != nil {
+			return nil, normErr
+		}
 		opts = &normalized
 	}
 

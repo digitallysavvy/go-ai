@@ -1,9 +1,12 @@
 package elevenlabs
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -16,21 +19,27 @@ import (
 // []PronunciationDictionaryLocator, ...) are kept as they are: the readers
 // accept them directly, and the speech structs have no JSON tags. The input
 // is not modified.
-func normalizeProviderOptions(providerOptions map[string]interface{}) map[string]interface{} {
+//
+// Provider options are the caller's own values: one that contains itself is
+// left as it is (its encoding reports the cycle) instead of being walked
+// until the stack overflows. One nested more than 10,000 levels deep is an
+// error saying so: it is not a cycle, and the walk below stops at that depth,
+// so the options would otherwise be read without being normalized.
+func normalizeProviderOptionsErr(providerOptions map[string]interface{}) (map[string]interface{}, error) {
 	if providerOptions == nil {
-		return nil
+		return nil, nil
 	}
-	// Provider options are the caller's own values: one that contains itself
-	// is left as it is (its encoding reports the cycle) instead of being
-	// walked until the stack overflows.
-	if cycleguard.HasCycle(providerOptions) {
-		return providerOptions
+	if err := cycleguard.Check(providerOptions); err != nil {
+		if errors.Is(err, cycleguard.ErrTooDeep) {
+			return nil, providererrors.NewArgumentError("providerOptions", fmt.Sprintf("providerOptions is nested more than %d levels deep and cannot be read", cycleguard.MaxDepth), err)
+		}
+		return providerOptions, nil
 	}
 	out, _ := normalizeOptionValue(providerOptions).(map[string]interface{})
 	if out == nil {
-		return providerOptions
+		return providerOptions, nil
 	}
-	return out
+	return out, nil
 }
 
 func normalizeOptionValue(v interface{}) interface{} {
@@ -76,4 +85,14 @@ func holdsStruct(rv reflect.Value) bool {
 		}
 	}
 	return false
+}
+
+// normalizeProviderOptions is normalizeProviderOptionsErr for a caller that
+// cannot fail: options nested too deeply are returned as they are.
+func normalizeProviderOptions(providerOptions map[string]interface{}) map[string]interface{} {
+	out, err := normalizeProviderOptionsErr(providerOptions)
+	if err != nil {
+		return providerOptions
+	}
+	return out
 }
