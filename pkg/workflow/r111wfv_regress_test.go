@@ -239,3 +239,20 @@ func TestR111wfvDoublingDAGEndsFast(t *testing.T) {
 		}
 	}
 }
+
+// TestR111wfvResolvedValidatorUnencodable: the validator ResolveSerializableTools
+// installs (Tool.ValidateInput) reaches the same issue for an unencodable
+// input (jsonValueOf hands the value through when it does not encode).
+func TestR111wfvResolvedValidatorUnencodable(t *testing.T) {
+	tools := ResolveSerializableTools(map[string]SerializableToolDef{"t": {Name: "t", Type: "function", Parameters: map[string]interface{}{}}})
+	for _, in := range []interface{}{
+		map[string]interface{}{"f": func() {}},
+		map[string]interface{}{"n": math.NaN()},
+		map[string]interface{}{"c": make(chan int)},
+		map[string]interface{}{"m": map[bool]int{true: 1}},
+	} {
+		if _, err := tools[0].ValidateInput(in); err == nil || !strings.Contains(err.Error(), "must be JSON-encodable") {
+			t.Errorf("%T in a map: %v", in, err)
+		}
+	}
+}
