@@ -1,0 +1,331 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding_format": "float",
+    "input": [
+     "hello"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding_format": "float",
+    "input": [
+     "hello",
+     "world"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "json_schema": {
+      "name": "out",
+      "schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "strict": false
+     },
+     "type": "json_schema"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "random_seed": 7,
+    "stop": [
+     "END"
+    ],
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "json_schema": {
+      "name": "out",
+      "schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "strict": false
+     },
+     "type": "json_schema"
+    },
+    "stream": true
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "max_tokens": 64,
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "random_seed": 7,
+    "stop": [
+     "END"
+    ],
+    "stream": true,
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/v1/chat/completions",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "messages": [
+     {
+      "content": [
+       {
+        "text": "hello",
+        "type": "text"
+       }
+      ],
+      "role": "user"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "tools": [
+     {
+      "function": {
+       "description": "d",
+       "name": "lookup",
+       "parameters": {
+        "properties": {
+         "a": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/audio/speech",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": "hello",
+    "model": "m",
+    "response_format": "mp3",
+    "stream": false,
+    "voice_id": "v"
+   }
+  }
+ ],
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/audio/transcriptions",
+   "headers": {
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nm\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF....WAVEfmt \r\n--BOUNDARY--\r\n"
+  }
+ ]
+}

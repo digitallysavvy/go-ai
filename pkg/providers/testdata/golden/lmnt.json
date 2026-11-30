@@ -1,0 +1,17 @@
+{
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/ai/speech/bytes",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "model": "m",
+    "response_format": "mp3",
+    "text": "hello",
+    "voice": "v"
+   }
+  }
+ ]
+}

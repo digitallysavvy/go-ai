@@ -1,0 +1,17 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/images/generations",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "model": "m",
+    "prompt": "a cat",
+    "response_format": "b64_json",
+    "size": "512x512"
+   }
+  }
+ ]
+}

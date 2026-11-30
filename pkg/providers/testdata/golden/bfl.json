@@ -1,0 +1,23 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/m",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "height": 512,
+    "prompt": "a cat",
+    "width": 512
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/get_result",
+   "query": [
+    "id=id-1"
+   ]
+  }
+ ]
+}
