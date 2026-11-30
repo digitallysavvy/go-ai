@@ -360,7 +360,10 @@ func (s *RealtimeSession) Close() error {
 		// Best-effort: a graceful finalization event (e.g. OpenAI Live's
 		// "session-close") lets the provider end the session cleanly. A
 		// failure here must not prevent the socket from closing.
-		_ = s.Send(context.Background(), provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
+		// Bounded: a peer that stopped reading must not hold Close.
+		finCtx, cancelFin := context.WithTimeout(context.Background(), wsutil.CloseTimeout)
+		_ = s.Send(finCtx, provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
+		cancelFin()
 	}
 	return s.conn.Close()
 }
@@ -487,7 +490,9 @@ func (c *xNetWebSocketConn) Close() error {
 	if c == nil || c.conn == nil {
 		return nil
 	}
-	return c.conn.Close()
+	// CloseConn: a plain Close waits behind a write blocked on a peer that
+	// stopped reading (it takes the frame write lock).
+	return wsutil.CloseConn(c.conn)
 }
 
 // SendBinary sends message as a binary WS frame (RealtimeBinaryConn), unlike

@@ -85,7 +85,7 @@ func (s *Session[T]) Close() error {
 		s.cancel()
 		s.connMu.Lock()
 		if s.conn != nil {
-			_ = s.conn.Close()
+			_ = CloseConn(s.conn)
 		}
 		s.connMu.Unlock()
 	})
@@ -145,7 +145,7 @@ func (s *Session[T]) SetConn(conn *websocket.Conn) {
 	closed := s.ctx.Err() != nil
 	s.connMu.Unlock()
 	if closed && conn != nil {
-		_ = conn.Close()
+		_ = CloseConn(conn)
 	}
 }
 

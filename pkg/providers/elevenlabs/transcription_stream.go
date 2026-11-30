@@ -579,7 +579,7 @@ func (s *elevenLabsRealtimeTranscriptionStream) run(cfg elevenLabsRealtimeStream
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	msgCh := make(chan wsutil.Message)
 	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)

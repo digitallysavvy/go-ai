@@ -278,7 +278,7 @@ func (s *elevenLabsSpeechStream) run(cfg speechStreamConfig) {
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 	conn.MaxPayloadBytes = maxSpeechServerFrameBytes
 
 	errCh := make(chan error, 1)
