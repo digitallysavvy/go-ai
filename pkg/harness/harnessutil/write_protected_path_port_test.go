@@ -232,7 +232,7 @@ func TestPortToolsMatchesWriteProtectedPath(t *testing.T) {
 		{"/w/two.md", true, false, false},
 		{"/", false, false, true},
 	} {
-		got := matchesWriteProtectedPath([]writeProtectionTarget{{path: tc.target, multiLink: tc.multiLink}}, protected, tc.exists)
+		got := matchesWriteProtectedPath([]writeProtectionTarget{{path: tc.target, multiLink: tc.multiLink}}, protected, nil, tc.exists)
 		if got != tc.want {
 			t.Errorf("%s multi=%v exists=%v: got %v", tc.target, tc.multiLink, tc.exists, got)
 		}

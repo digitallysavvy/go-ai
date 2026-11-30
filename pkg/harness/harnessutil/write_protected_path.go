@@ -51,12 +51,85 @@ func jsStringLiteral(s string) string {
 	return string(encoded)
 }
 
+// writeProtectionIdentity is the filesystem identity of one path prefix,
+// "device:inode" as the sandbox reports it. exists is false for a missing name
+// (TS null: ENOENT, or a sandbox stat that cannot report identities).
+type writeProtectionIdentity struct {
+	exists bool
+	id     string
+}
+
+// writeProtectionIdentities is TS WriteProtectionPathIdentities: identities of
+// path prefixes keyed by the prefix spelling. A prefix absent from a non-nil
+// map fails closed (the caller could not inspect it).
+type writeProtectionIdentities map[string]writeProtectionIdentity
+
 // isInsideWriteProtectionPath is TS isInsideWriteProtectionPath for absolute
-// paths: candidate is parent itself or lies below it.
-func isInsideWriteProtectionPath(parent, candidate string) bool {
-	parent, candidate = posixpath.Normalize(parent), posixpath.Normalize(candidate)
-	parent, candidate = strings.TrimRight(parent, "/"), strings.TrimRight(candidate, "/")
-	return candidate == parent || strings.HasPrefix(candidate, parent+"/")
+// paths: candidate is parent itself or lies below it. Segments that differ in
+// spelling are compared by filesystem identity when both exist (realpath need
+// not keep the on-disk spelling on case-insensitive or normalizing
+// filesystems). Otherwise they are compared conservatively: only two distinct
+// ASCII names (after ASCII case folding) prove a mismatch, and any non-ASCII
+// difference counts as a possible match, even on a case-sensitive disk.
+// identities == nil (deciding which symlink targets to scan) uses the
+// conservative comparison alone.
+func isInsideWriteProtectionPath(parent, candidate string, identities writeProtectionIdentities) bool {
+	parentSegments := splitWriteProtectionSegments(parent)
+	candidateSegments := splitWriteProtectionSegments(candidate)
+	if len(parentSegments) > len(candidateSegments) {
+		return false
+	}
+	var parentPrefix, candidatePrefix strings.Builder
+	for i, parentSegment := range parentSegments {
+		candidateSegment := candidateSegments[i]
+		parentPrefix.WriteString("/" + parentSegment)
+		candidatePrefix.WriteString("/" + candidateSegment)
+		if parentSegment == candidateSegment {
+			continue
+		}
+		if identities != nil {
+			parentIdentity, parentOK := identities[parentPrefix.String()]
+			candidateIdentity, candidateOK := identities[candidatePrefix.String()]
+			if !parentOK || !candidateOK {
+				return true
+			}
+			if parentIdentity.exists && candidateIdentity.exists {
+				if parentIdentity.id != candidateIdentity.id {
+					return false
+				}
+				continue
+			}
+		}
+		if isASCIISegment(parentSegment) && isASCIISegment(candidateSegment) &&
+			asciiLower(parentSegment) != asciiLower(candidateSegment) {
+			return false
+		}
+	}
+	return true
+}
+
+func splitWriteProtectionSegments(p string) []string {
+	var segments []string
+	for _, segment := range strings.Split(posixpath.Normalize(p), "/") {
+		if segment != "" {
+			segments = append(segments, segment)
+		}
+	}
+	return segments
+}
+
+func isASCIISegment(segment string) bool {
+	for i := 0; i < len(segment); i++ {
+		if segment[i] > 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// asciiLower is JS toLowerCase for an all-ASCII string.
+func asciiLower(s string) string {
+	return strings.ToLower(s)
 }
 
 type writeProtectionTarget struct {
@@ -69,10 +142,10 @@ type writeProtectionTarget struct {
 // moving or deleting a parent replaces the protected contents. Hard links are
 // invisible to path resolution, so while any protected path exists, files with
 // more than one link match as well.
-func matchesWriteProtectedPath(targets []writeProtectionTarget, protectedPaths []string, anyProtectedPathExists bool) bool {
+func matchesWriteProtectedPath(targets []writeProtectionTarget, protectedPaths []string, identities writeProtectionIdentities, anyProtectedPathExists bool) bool {
 	for _, target := range targets {
 		for _, protected := range protectedPaths {
-			if isInsideWriteProtectionPath(protected, target.path) || isInsideWriteProtectionPath(target.path, protected) {
+			if isInsideWriteProtectionPath(protected, target.path, identities) || isInsideWriteProtectionPath(target.path, protected, identities) {
 				return true
 			}
 		}
@@ -92,7 +165,10 @@ func matchesWriteProtectedPath(targets []writeProtectionTarget, protectedPaths [
 // symlinks and missing "." or ".." segments fail); scan lists every entry below
 // a directory without following symlinks, reports the canonical target of each
 // symlink, and stops with X once the entry budget is exceeded. Every path is
-// emitted base64 encoded, one record per line. Verbatim from TS
+// emitted base64 encoded, one record per line. identify records the device and
+// inode of a path and each of its ancestors (I records) when the sandbox stat
+// supports them, and otherwise leaves matching to the conservative name
+// comparison; an inspection failure fails the script. Verbatim from TS
 // WRITE_PROTECTION_SHELL_FUNCTIONS.
 const writeProtectionShellFunctions = `
 frame=__AI_SDK_WRITE_PROTECTION_FRAME__
@@ -102,6 +178,56 @@ emit() {
   shift
   for emit_field in "$@"; do printf ' %s' "$emit_field"; done
   printf '\n'
+}
+# Identities are inspected in the sandbox, never on the host filesystem.
+identity_seen='|'
+identity_stat_mode=
+identify() {
+  identity_path=$1
+  while :; do
+    identity_encoded=$(b64 "$identity_path") || return 1
+    case "$identity_seen" in *"|$identity_encoded|"*) break ;; esac
+    identity_seen=$identity_seen$identity_encoded'|'
+    if [ -e "$identity_path" ] || [ -L "$identity_path" ]; then
+      case "$identity_stat_mode" in
+        gnu)
+          identity_value=$(stat -L -c '%d:%i' "$identity_path" 2>/dev/null) || return 1
+          ;;
+        bsd)
+          identity_value=$(stat -L -f '%d:%i' "$identity_path" 2>/dev/null) || return 1
+          ;;
+        unavailable) identity_value= ;;
+        *)
+          if identity_value=$(stat -L -c '%d:%i' "$identity_path" 2>/dev/null); then
+            identity_stat_mode=gnu
+          elif identity_value=$(stat -L -f '%d:%i' "$identity_path" 2>/dev/null); then
+            identity_stat_mode=bsd
+          else
+            identity_help=$(stat --help 2>/dev/null) || return 1
+            case "$identity_help" in
+              *"-L"*|*"-f FORMAT"*|*"dereference"*) return 1 ;;
+              *"-c FORMAT"*)
+                identity_stat_mode=unavailable
+                identity_value=
+                ;;
+              *) return 1 ;;
+            esac
+          fi
+          ;;
+      esac
+      if [ "$identity_stat_mode" = unavailable ]; then
+        emit I 0 0 0 "$identity_encoded"
+      else
+        case "$identity_value" in *:*) ;; *) return 1 ;; esac
+        emit I 1 "${identity_value%:*}" "${identity_value##*:}" "$identity_encoded"
+      fi
+    else
+      emit I 0 0 0 "$identity_encoded"
+    fi
+    [ "$identity_path" != / ] || break
+    identity_path=${identity_path%/*}
+    [ -n "$identity_path" ] || identity_path=/
+  done
 }
 canonical() {
   canonical_framed=$(realpath "$1" 2>/dev/null; canonical_status=$?; printf '%s' "$frame"; exit "$canonical_status") || return 1
@@ -144,6 +270,7 @@ scan() {
           fi
           if [ -d "$canonical_path" ]; then scan_is_dir=1; else scan_is_dir=0; fi
           emit S "$scan_is_dir" "$(b64 "$canonical_path")"
+          identify "$canonical_path" || exit 1
         fi
       done
       emit C "$scan_count"
@@ -234,12 +361,15 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 		`    [ "$root_seen" = 1 ] || scan_roots+=("$resolved")`,
 		`  fi`,
 		`  emit P "$root_exists" "$root_is_dir" "$(b64 "$resolved")"`,
+		`  identify "$resolved" || exit 3`,
+		`  identify "${canonical_workdir%/}/$entry" || exit 3`,
 		`done`,
 		"for target in " + quoted(targetPaths) + "; do",
 		`  resolve "$target" || exit 3`,
 		`  target_multi_link=0`,
 		`  if [ -e "$resolved" ] && [ -n "$(find "$resolved" -prune -type f -links +1 -print)" ]; then target_multi_link=1; fi`,
 		`  emit T "$target_multi_link" "$(b64 "$resolved")"`,
+		`  identify "$resolved" || exit 3`,
 		`done`,
 		"scan_budget=" + strconv.Itoa(WriteProtectionScanLimit),
 		`for scan_root in "${scan_roots[@]}"; do scan "$scan_root" || exit 3; done`,
@@ -284,6 +414,7 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 		}
 	}
 
+	identities := writeProtectionIdentities{}
 	records := initial
 	entryCount := 0
 	for {
@@ -293,6 +424,17 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 			}
 		}
 		for _, record := range records {
+			if record.typ == "I" {
+				identity := writeProtectionIdentity{}
+				if record.flags[0] != "0" {
+					identity = writeProtectionIdentity{exists: true, id: record.flags[1] + ":" + record.flags[2]}
+				}
+				// One spelling reported with two identities cannot be trusted.
+				if previous, seen := identities[record.path]; seen && previous != identity {
+					return true
+				}
+				identities[record.path] = identity
+			}
 			if record.typ == "C" {
 				// TS Number(): an out-of-range or huge count exceeds the limit
 				// (and a sum of two must not wrap negative).
@@ -313,7 +455,7 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 				continue
 			}
 			protectedPaths = append(protectedPaths, record.path)
-			if record.flags[0] == "1" && !scanned[record.path] && isInsideWriteProtectionPath(canonicalWorkDir, record.path) {
+			if record.flags[0] == "1" && !scanned[record.path] && isInsideWriteProtectionPath(canonicalWorkDir, record.path, nil) {
 				scanned[record.path] = true
 				queue = append(queue, record.path)
 			}
@@ -338,7 +480,7 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 	for i, record := range targets {
 		matchTargets[i] = writeProtectionTarget{path: record.path, multiLink: record.flags[0] == "1"}
 	}
-	return matchesWriteProtectedPath(matchTargets, protectedPaths, anyExists)
+	return matchesWriteProtectedPath(matchTargets, protectedPaths, identities, anyExists)
 }
 
 type writeProtectionRecord struct {
@@ -349,10 +491,11 @@ type writeProtectionRecord struct {
 
 // writeProtectionRecordFlagCount is TS RECORD_PATH_FIELD_COUNT: the number of
 // 0/1 flags before the base64 path of each path-carrying record.
-var writeProtectionRecordFlagCount = map[string]int{"W": 0, "P": 2, "T": 1, "S": 1}
+var writeProtectionRecordFlagCount = map[string]int{"W": 0, "P": 2, "T": 1, "S": 1, "I": 3}
 
 var (
 	writeProtectionDigits = regexp.MustCompile(`^[0-9]+$`)
+	writeProtectionInode  = regexp.MustCompile(`^[1-9][0-9]*$`)
 	writeProtectionBase64 = regexp.MustCompile(`^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$`)
 )
 
@@ -392,9 +535,17 @@ func runWriteProtectionScript(ctx context.Context, sandbox providerutils.Sandbox
 			return nil
 		}
 		flags := fields[:flagCount]
-		for _, flag := range flags {
-			if flag != "0" && flag != "1" {
+		if typ == "I" {
+			// 0 0 0 (no identity) or 1 <device digits> <inode digits, no leading 0>.
+			if !(flags[0] == "0" && flags[1] == "0" && flags[2] == "0") &&
+				!(flags[0] == "1" && writeProtectionDigits.MatchString(flags[1]) && writeProtectionInode.MatchString(flags[2])) {
 				return nil
+			}
+		} else {
+			for _, flag := range flags {
+				if flag != "0" && flag != "1" {
+					return nil
+				}
 			}
 		}
 		decoded, ok := decodeWriteProtectionPath(fields[flagCount])
