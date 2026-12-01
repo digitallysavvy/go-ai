@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -217,7 +216,7 @@ func canonicalUniqueItemsKey(value interface{}) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(normalized)
+	b, err := marshalCaller("uniqueItems", normalized)
 	if err != nil {
 		return "", err
 	}

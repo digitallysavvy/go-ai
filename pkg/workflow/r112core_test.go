@@ -27,3 +27,47 @@ func TestR112coreDeepMarshalerNilParams(t *testing.T) {
 		}
 	}
 }
+
+func r112coreNest(n int) interface{} {
+	var v interface{} = "leaf"
+	for i := 0; i < n; i++ {
+		v = []interface{}{v}
+	}
+	return v
+}
+
+func TestR112coreBoundary(t *testing.T) {
+	sch := map[string]interface{}{"type": "array", "items": map[string]interface{}{"anyOf": []interface{}{map[string]interface{}{"type": "string"}, map[string]interface{}{"$ref": "#"}}}}
+	for _, n := range []int{9998, 9999, 10000, 10001} {
+		_, iss, err := validateSerializableInput(SerializableToolDef{Name: "t", Parameters: sch}, r112coreNest(n))
+		t.Logf("n=%d issues=%.120q err=%v", n, iss, err)
+	}
+}
+
+type r112corePanicM struct{}
+
+func (r112corePanicM) MarshalJSON() ([]byte, error) { panic("boom") }
+
+type r112coreHolder struct {
+	A string          `json:"a"`
+	P r112corePanicM `json:"p"`
+}
+
+func TestR112corePanickingFieldWithDefaults(t *testing.T) {
+	def := SerializableToolDef{Name: "t", Parameters: map[string]interface{}{
+		"type": "object", "properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}, "z": map[string]interface{}{"type": "string", "default": "d"}},
+	}}
+	for name, in := range map[string]interface{}{"struct": r112coreHolder{A: "x"}, "ptr": &r112coreHolder{A: "x"}, "nested": map[string]interface{}{"q": r112coreHolder{}}} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("%s: panic %v", name, r)
+				}
+			}()
+			_, iss, err := validateSerializableInput(def, in)
+			if err != nil || !strings.Contains(iss, "must be JSON-encodable") {
+				t.Errorf("%s: issues %q, err %v: want a JSON-encodable issue", name, iss, err)
+			}
+		}()
+	}
+}
