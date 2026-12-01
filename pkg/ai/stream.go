@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"io"
 	"math"
 	"net/http"
@@ -5192,7 +5193,7 @@ func providerToolResultError(value interface{}) error {
 		if b, err := jsonstr.Marshal(v); err == nil {
 			return errors.New(string(b))
 		}
-		return fmt.Errorf("%v", v)
+		return errors.New(cycleguard.Sprint(v))
 	}
 }
 

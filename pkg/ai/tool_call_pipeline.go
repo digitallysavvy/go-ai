@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"reflect"
 	"strings"
 
@@ -321,7 +322,7 @@ func waitForRepair(ctx context.Context, opts ParseToolCallOptions, parseErr erro
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				done <- repairResult{err: fmt.Errorf("repair function panicked: %v", r)}
+				done <- repairResult{err: fmt.Errorf("repair function panicked: %s", cycleguard.Sprint(r))}
 			}
 		}()
 		repairedCall, err := opts.RepairToolCall(ctx, repairOpts)
