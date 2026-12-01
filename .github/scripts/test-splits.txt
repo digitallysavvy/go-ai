@@ -1,0 +1,26 @@
+# Packages whose race tests run in two jobs of their own instead of inside a
+# shard, because one package alone is longer than a shard job should be
+# (about 6 minutes, of which about 1.5 is setup and compile). Used by
+# shard-packages.sh (which leaves these packages out of the shards) and by
+# test-splits.sh (which the "Test (<go>, <group>)" jobs of ci.yml and the
+# nightly full gate call).
+#
+# Format: <package path after the module path> <group> <regex>
+# A package may have several lines. The regex names top-level tests and must be
+# anchored (^...$) without a "/". Each line is a job group that runs
+# `go test -run '<regex>'` on the package; one more group per package,
+# "<last path element>-rest", runs `go test -skip` with the union of the
+# package's regexes, so the groups together run every top-level test exactly
+# once. `test-splits.sh --check` (shards-prove job) fails if a regex selects no
+# test, if a regex does not select every name it lists, or if two groups
+# select the same test; TestTestSplitsMatchWorkflows (CI scripts job) fails if
+# the workflows' matrices do not list exactly these groups.
+#
+# Round 111 gate (run 46673173040, -race on the CI runner): pkg/codemode took
+# 401 s, 211 s of it TestStripTypeScriptBoundedOnAdversarialInput (one call per
+# size, CPU-time growth check; single-threaded, cannot be parallelized without
+# changing what it measures) and 190 s everything else.
+pkg/codemode codemode-heavy ^TestStripTypeScriptBoundedOnAdversarialInput$
+# pkg/workflow took 348 s in that run (round-111 validator tests; 160 s locally
+# under -race, of which the two tests below are 96 s).
+pkg/workflow workflow-budgets ^(TestR111wfvBudgetsKeepLegitimateInputs|TestR111wfvmemoEquivalence)$

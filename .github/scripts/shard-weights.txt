@@ -28,63 +28,81 @@
 # minutes: about 7.8 for codemode, 6.5 to 7 for the others. Five shards cannot
 # get every job under 6 minutes: the five jobs' test time sums to about 27
 # minutes and codemode alone is 5.8 of them (see reports/r111g-bounds.md).
-pkg/codemode 800
-pkg/providers/openai 300
-pkg/providers/xai 225
-pkg/internal/cycleguard 100
-pkg/providers/gateway 189
-pkg/providerutils/streaming 117
-pkg/harness/fx/internal/libfx 108
-pkg/providers/moonshot 87
-pkg/providers/alibaba 73
-pkg/harness/fx 72
-pkg/providers/groq 72
-pkg/internal/jsdate 71
-pkg/ai 59
-pkg/providers/gemini 50
-pkg/providers/google 49
-pkg/providers/deepseek 46
-pkg/workflow 150
-pkg/providers/cohere 45
-pkg/providers/openresponses 42
-pkg/mcp 40
-pkg/providers/anthropic 39
-pkg/internal/third_party/qjs 36
-pkg/internal/tsfixture 22
-cmd/goai-docs-mcp 17
-pkg/providerutils 16
-pkg/providerutils/prompt 16
-pkg/providers/googlevertex 15
-pkg/provider 13
-pkg/toolbash 13
-pkg/middleware 10
-pkg/providers/mistral 10
+#
+# Round 111 gate, second change (integrator): every weight above 3 is now the
+# measured `go test -race` seconds of the package in run 46673173040 (the
+# "ok <pkg> <seconds>" lines of the five shard jobs), except
+# pkg/internal/cycleguard: 305 s there, 90 here (27 s against 95 s locally
+# after be0a4d6df reduced its seeded counts under -race). pkg/codemode and
+# pkg/workflow are not sharded any more: each runs in split jobs by test name
+# (test-splits.txt), so they have no weight here. SHARDS stays 5: about
+# 625 s of package time per shard (run 46673173040's shard 2 held 978 s in
+# 6.5 minutes), the heaviest packages (xai 267, openai 235) in different shards.
+pkg/internal/cycleguard 90
+pkg/providers/xai 267
+pkg/providers/openai 235
+pkg/providers/gateway 154
+pkg/harness/fx 152
+pkg/harness/fx/internal/libfx 135
+pkg/providerutils/streaming 134
+pkg/ai 133
+pkg/providers/gemini 122
+pkg/internal/jsdate 100
+pkg/providers/google 98
+pkg/providers/deepseek 96
+pkg/providers/moonshot 92
+pkg/providers/groq 90
+pkg/internal/third_party/qjs 60
+pkg/providers/anthropic 59
+pkg/providers/deepgram 56
+pkg/provider 56
+pkg/providers/alibaba 54
+pkg/providerutils 52
+pkg/internal/registrylint 50
+pkg/providers/elevenlabs 47
+pkg/providers/cohere 47
+pkg/providers/openresponses 41
+pkg/mcp 39
+pkg/providers/assemblyai 23
+pkg/providers/mistral 22
+pkg/providers/googlevertex 21
+pkg/internal/adversarial 21
+pkg/telemetry 20
+pkg/providers/azure 19
+pkg/toolbash 18
+pkg/schema 16
+pkg/providerutils/tool 16
+pkg/internal/tsfixture 16
+pkg/internal/jsonorder 16
+pkg/harness/sandbox/vercel 14
+cmd/goai-docs-mcp 14
+pkg/providerutils/prompt 12
+pkg/harness/acp 12
+pkg/harness 11
+pkg/providerutils/websocket 10
+pkg/providers/bedrock 10
+pkg/internal/adversarial/schemakinds 10
+pkg/middleware 9
+pkg/langchain 8
+pkg/harness/harnessutil 8
 pkg/harness/bridge 8
-pkg/providers/bedrock 8
+pkg/providers/perplexity 7
+pkg/providers/cartesia 7
 pkg/harness/claudecode 7
-pkg/harness/sandbox/vercel 6
 pkg/internal/jscase 6
-pkg/telemetry 6
-pkg/harness/acp 5
-pkg/internal/adversarial 5
-pkg/internal/registrylint 5
-pkg/providers/azure 5
-pkg/providers/elevenlabs 5
-pkg/providers/perplexity 5
-pkg/providerutils/tool 5
-pkg/schema 5
-pkg/toolwebfetch 5
 pkg/tui 5
+pkg/toolwebfetch 5
+pkg/registry 5
+pkg/providers/typesafeai 4
+pkg/providers/openai/responses 4
+pkg/policy 4
+pkg/internal/jsonexact 4
 pkg/agent 4
-pkg/harness 4
-pkg/internal/jsonorder 4
-pkg/langchain 4
-pkg/internal/adversarial/schemakinds 3
-pkg/internal/fileutil 3
-pkg/providers/heygen 3
-pkg/providers/klingai 3
-pkg/providers/openai/responses 3
+pkg/providerutils/jsonstr 3
 pkg/providers/topaz 3
+pkg/providers/klingai 3
+pkg/providers/heygen 3
+pkg/internal/fileutil 3
 # TestTSWire recordings (wire-groups.sh): measured -race seconds in trial run
 # 2. gladia (363 s: three cases wait out the 2-minute -race call timeout) and
 # topaz (120 s) each get a group; others weigh 1.

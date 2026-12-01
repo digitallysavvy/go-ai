@@ -32,9 +32,14 @@ permissions:
   contents: read
 
 env:
-  # Keep in step with ci.yml (the shards and wire groups are shared scripts).
+  # Keep in step with ci.yml (the shards, split packages and wire groups are
+  # shared scripts; TestTestSplitsMatchWorkflows checks these values).
   SHARDS: '5'
   WIRE_GROUPS: '4'
+  PROVIDERS_HEAVY: 'TestConformance|TestConformanceWS|TestR111prov2OrdinaryValuesInUnreadMembersChangeNothing'
+  # Tests that run a reduced count under -race in the pull request gate (the
+  # cycleguard seeded differentials) run their full count here.
+  GOAI_NIGHTLY: '1'
   TEST_TIMEOUT: '80m'
   FUZZ_SECONDS: '60'
   FUZZ_BUDGET_MIN: '30'
@@ -190,6 +195,11 @@ jobs:
           - {name: shard-2, kind: shard, index: 2}
           - {name: shard-3, kind: shard, index: 3}
           - {name: shard-4, kind: shard, index: 4}
+          - {name: codemode-heavy, kind: split, index: 0}
+          - {name: codemode-rest, kind: split, index: 0}
+          - {name: workflow-budgets, kind: split, index: 0}
+          - {name: workflow-rest, kind: split, index: 0}
+          - {name: providers-heavy, kind: heavy, index: 0}
           - {name: providers-rest, kind: rest, index: 0}
           - {name: wire-0, kind: wire, index: 0}
           - {name: wire-1, kind: wire, index: 1}
@@ -232,14 +242,21 @@ jobs:
           GOAI_FX_WASM_TEST: '1'
           KIND: ${{ matrix.kind }}
           INDEX: ${{ matrix.index }}
+          NAME: ${{ matrix.name }}
         run: |
           case "$KIND" in
             shard)
               go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "$INDEX" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
               xargs go test -race -count=2 -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
               ;;
+            split)
+              .github/scripts/test-splits.sh run "$NAME" -race -count=2 -timeout "$TEST_TIMEOUT"
+              ;;
+            heavy)
+              go test -race -count=2 -timeout "$TEST_TIMEOUT" -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
+              ;;
             rest)
-              go test -race -count=2 -timeout "$TEST_TIMEOUT" -skip '^TestTSWire$' ./pkg/providers
+              go test -race -count=2 -timeout "$TEST_TIMEOUT" -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
               ;;
             wire)
               TSWIRE_PKG="$(.github/scripts/wire-groups.sh "$INDEX" "$WIRE_GROUPS")" go test -race -count=2 -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
