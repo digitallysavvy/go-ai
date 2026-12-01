@@ -40,7 +40,10 @@ func TestR112coreBoundary(t *testing.T) {
 	sch := map[string]interface{}{"type": "array", "items": map[string]interface{}{"anyOf": []interface{}{map[string]interface{}{"type": "string"}, map[string]interface{}{"$ref": "#"}}}}
 	for _, n := range []int{9998, 9999, 10000, 10001} {
 		_, iss, err := validateSerializableInput(SerializableToolDef{Name: "t", Parameters: sch}, r112coreNest(n))
-		t.Logf("n=%d issues=%.120q err=%v", n, iss, err)
+		wantDeep := n > 10000
+		if err != nil || (iss != "") != wantDeep || (wantDeep && !strings.Contains(iss, "nested more than 10000 levels")) {
+			t.Errorf("n=%d: issues %.120q, err %v", n, iss, err)
+		}
 	}
 }
 
@@ -49,7 +52,7 @@ type r112corePanicM struct{}
 func (r112corePanicM) MarshalJSON() ([]byte, error) { panic("boom") }
 
 type r112coreHolder struct {
-	A string          `json:"a"`
+	A string         `json:"a"`
 	P r112corePanicM `json:"p"`
 }
 
