@@ -176,11 +176,12 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (map[string]inte
 	if toolChoiceNone {
 		body["max_tool_calls"] = 0
 	}
-	if model != "" {
-		body["model"] = model
-	}
+	// TS `{ model: modelId }`: a direct selection always sends the model,
+	// even an empty ID; a preset sends the preset only.
 	if preset != "" {
 		body["preset"] = preset
+	} else {
+		body["model"] = model
 	}
 	body["input"] = input
 	if opts.MaxTokens != nil {
