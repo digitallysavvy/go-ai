@@ -128,10 +128,15 @@ func BuildConfig(settings Settings) acp.Settings {
 			Type: acp.ModelMappingSessionConfigOption,
 			Path: "model",
 		},
+		// Cursor drains background subagents inside session/prompt when
+		// either the top-level `subagents` or `_meta.subagents` is
+		// advertised; both are sent because releases read either.
 		ClientCapabilities: map[string]any{
-			"_meta": map[string]any{"parameterizedModelPicker": true},
+			"subagents": true,
+			"_meta":     map[string]any{"parameterizedModelPicker": true, "subagents": true},
 		},
-		CredentialEnv: []string{"CURSOR_API_KEY"},
+		CustomExtensionMethods: []string{"cursor/task"},
+		CredentialEnv:          []string{"CURSOR_API_KEY"},
 		CredentialBrokering: func(env, sandboxEnv, headers map[string]string) []harness.RequestTransformation {
 			return CredentialBrokering(settings.Auth, env, sandboxEnv, headers)
 		},

@@ -3,6 +3,8 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
@@ -374,9 +376,22 @@ type Settings struct {
 	// Declaring NonTextContentImage also enables image prompts when the ACP
 	// agent does not advertise image prompt support. Defaults to none.
 	// Mirrors TS `nonTextContentTypes`.
-	NonTextContentTypes   []NonTextContentType
-	AskUserQuestions      *AskUserQuestionsSettings
-	PermissionModeMapping *PermissionModeMapping
+	NonTextContentTypes []NonTextContentType
+	AskUserQuestions    *AskUserQuestionsSettings
+	// CustomExtensionMethods lists custom ACP extension methods the agent
+	// sends as agent-to-client JSON-RPC requests. The bridge forwards each
+	// request as a `raw` stream part ({method, params}) and answers `{}`
+	// instead of a JSON-RPC method-not-found error. A nil slice omits the
+	// bridge key; a non-nil empty slice sends `[]`. Each name must be a
+	// non-blank string without control characters and must not be a
+	// built-in ACP client method, the askUserQuestions request method, or a
+	// JSON-RPC reserved name ("$/..." or "rpc.*"): the bridge registers a
+	// handler per name, and a colliding name could replace the permission
+	// or question handler. TS accepts any string (z.string()); the stricter
+	// check is a Go-only guard, and the error is returned before any bridge
+	// starts. Mirrors TS `customExtensionMethods`.
+	CustomExtensionMethods []string
+	PermissionModeMapping  *PermissionModeMapping
 	// WriteProtectedPaths are paths relative to the session working directory
 	// (files or directories) the ACP agent must not write to without host
 	// approval. Under the allow-reads and allow-edits permission modes, edit,
@@ -411,3 +426,45 @@ type ClientApp struct {
 
 // DefaultClientApp is used when Settings.ClientApp is the zero value.
 var DefaultClientApp = ClientApp{Name: "ai-sdk-harness-acp", Version: Version}
+
+// reservedACPClientMethods are the ACP client-side method names the bridge
+// already serves (or the protocol reserves); a custom extension method with
+// one of these names would replace the built-in handler.
+var reservedACPClientMethods = map[string]bool{
+	"session/request_permission": true,
+	"session/update":             true,
+	"fs/read_text_file":          true,
+	"fs/write_text_file":         true,
+	"terminal/create":            true,
+	"terminal/output":            true,
+	"terminal/release":           true,
+	"terminal/wait_for_exit":     true,
+	"terminal/kill":              true,
+}
+
+// validateCustomExtensionMethods rejects a customExtensionMethods entry the
+// bridge must not register: a blank name, a name with a control character
+// (including NUL and line breaks), a built-in ACP client method, the
+// askUserQuestions request method, or a JSON-RPC reserved name. TS accepts
+// any string; the extra checks are a Go-only guard because the bridge
+// registers one handler per name and a collision would replace the
+// permission or question handler. Duplicates are accepted (same handler).
+func validateCustomExtensionMethods(methods []string, askUserQuestionsMethod string) error {
+	for _, m := range methods {
+		invalid := providerutils.JSTrim(m) == "" || strings.HasPrefix(m, "$/") || strings.HasPrefix(m, "rpc.") ||
+			reservedACPClientMethods[m] || (askUserQuestionsMethod != "" && m == askUserQuestionsMethod)
+		if !invalid {
+			for _, r := range m {
+				if r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == 0x2028 || r == 0x2029 {
+					invalid = true
+					break
+				}
+			}
+		}
+		if invalid {
+			b, _ := json.Marshal(m)
+			return fmt.Errorf("ACP customExtensionMethods entries must be non-blank method names without control characters that do not replace a built-in ACP method; received %s.", b) //nolint:staticcheck // user-facing message in TS style
+		}
+	}
+	return nil
+}

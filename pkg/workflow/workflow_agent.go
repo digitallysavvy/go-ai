@@ -253,6 +253,15 @@ type WorkflowAgent struct {
 	// Timeout provides granular timeout controls, forwarded to
 	// agent.AgentConfig.Timeout.
 	Timeout *ai.TimeoutConfig
+	// IncludeMessagesInToolExecution controls whether tools receive the
+	// conversation as Messages in their execution options. nil and true pass
+	// it (the default); false passes an empty slice, so a tool whose
+	// arguments are stored as a durable step input does not store the
+	// conversation again. Approval policies and tool callbacks always keep
+	// the conversation. Mirrors TS `includeMessagesInToolExecution`
+	// (271ccefb6a); a *bool so a call can override an agent-level value in
+	// both directions.
+	IncludeMessagesInToolExecution *bool
 	// ToolCallConcurrency is the maximum number of local tool calls that may
 	// execute concurrently. Set to 1 to execute calls sequentially in model
 	// order, including approved calls resumed by the agent. nil runs all calls
@@ -323,6 +332,15 @@ type WorkflowGenerateOptions struct {
 	MaxRetries *int
 	// Timeout overrides the agent's Timeout for this call.
 	Timeout *ai.TimeoutConfig
+	// IncludeMessagesInToolExecution controls whether tools receive the
+	// conversation as Messages in their execution options. nil and true pass
+	// it (the default); false passes an empty slice, so a tool whose
+	// arguments are stored as a durable step input does not store the
+	// conversation again. Approval policies and tool callbacks always keep
+	// the conversation. Mirrors TS `includeMessagesInToolExecution`
+	// (271ccefb6a); a *bool so a call can override an agent-level value in
+	// both directions.
+	IncludeMessagesInToolExecution *bool
 	// ToolCallConcurrency is the maximum number of local tool calls that may
 	// execute concurrently. Set to 1 to execute calls sequentially in model
 	// order, including approved calls resumed by the agent. nil runs all calls
@@ -406,6 +424,15 @@ type WorkflowStreamOptions struct {
 	MaxRetries *int
 	// Timeout overrides the agent's Timeout for this call.
 	Timeout *ai.TimeoutConfig
+	// IncludeMessagesInToolExecution controls whether tools receive the
+	// conversation as Messages in their execution options. nil and true pass
+	// it (the default); false passes an empty slice, so a tool whose
+	// arguments are stored as a durable step input does not store the
+	// conversation again. Approval policies and tool callbacks always keep
+	// the conversation. Mirrors TS `includeMessagesInToolExecution`
+	// (271ccefb6a); a *bool so a call can override an agent-level value in
+	// both directions.
+	IncludeMessagesInToolExecution *bool
 	// ToolCallConcurrency is the maximum number of local tool calls that may
 	// execute concurrently. Set to 1 to execute calls sequentially in model
 	// order, including approved calls resumed by the agent. nil runs all calls
@@ -968,7 +995,7 @@ func workflowToolApproval(cfg types.ToolApprovalConfig) types.ToolApprovalConfig
 
 // workflowToolWithCallbackMessages wraps the tool's own approval function and
 // Execute so they receive the tool callback messages.
-func workflowToolWithCallbackMessages(tool types.Tool) types.Tool {
+func workflowToolWithCallbackMessages(tool types.Tool, omitMessages bool) types.Tool {
 	setting := tool.ToolApproval
 	apply := func(v interface{}) interface{} {
 		switch fn := v.(type) {
@@ -994,10 +1021,38 @@ func workflowToolWithCallbackMessages(tool types.Tool) types.Tool {
 	if exec := tool.Execute; exec != nil {
 		tool.Execute = func(ctx context.Context, in map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
 			o.Messages = workflowToolCallbackMessages(o.Messages, o.ToolCallID)
+			if omitMessages {
+				// TS includeMessagesInToolExecution: false passes [].
+				o.Messages = []types.Message{}
+			}
 			return exec(ctx, in, o)
 		}
 	}
 	return tool
+}
+
+// workflowToolsWithCallbackMessages wraps a copy of tools (see
+// workflowToolWithCallbackMessages); nil stays nil.
+func workflowToolsWithCallbackMessages(tools []types.Tool, omitMessages bool) []types.Tool {
+	if tools == nil {
+		return nil
+	}
+	out := slices.Clone(tools)
+	for i := range out {
+		out[i] = workflowToolWithCallbackMessages(out[i], omitMessages)
+	}
+	return out
+}
+
+// workflowOmitMessagesInToolExecution resolves includeMessagesInToolExecution
+// (call, then agent, default true) and reports whether tools get no messages.
+func workflowOmitMessagesInToolExecution(values ...*bool) bool {
+	for _, v := range values {
+		if v != nil {
+			return !*v
+		}
+	}
+	return false
 }
 
 // workflowToolStartMessages and workflowToolEndMessages give the tool
@@ -1083,6 +1138,9 @@ type workflowApprovalResumeOptions struct {
 	// toolCallConcurrency bounds concurrent approved tool executions; 0 means
 	// unbounded.
 	toolCallConcurrency int
+	// omitToolMessages gives the approved tools an empty Messages
+	// (includeMessagesInToolExecution false); callbacks keep the conversation.
+	omitToolMessages bool
 	// initialResponse, when non-nil, receives the tool message holding the
 	// resumed approvals' results (TS initialResponseMessages), so generate can
 	// report it as the first response message.
@@ -1456,6 +1514,10 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 	// TS getToolCallbackMessages: tools and callbacks never see system
 	// messages (allowSystemInMessages histories can hold them).
 	callbackMessages := workflowToolCallbackMessages(opts.messages, call.ID)
+	toolMessages := callbackMessages
+	if opts.omitToolMessages {
+		toolMessages = []types.Message{}
+	}
 	waitWorkflowToolStartGate(ctx, opts.startGate)
 	if opts.onToolStart != nil {
 		opts.onToolStart(ctx, ai.OnToolCallStartEvent{
@@ -1497,7 +1559,7 @@ func executeWorkflowApprovedTool(ctx context.Context, tool *types.Tool, call typ
 		ToolContext:         toolContext,
 		Metadata:            map[string]interface{}{},
 		ToolMetadata:        call.ToolMetadata,
-		Messages:            callbackMessages,
+		Messages:            toolMessages,
 		ExperimentalSandbox: opts.experimentalSandbox,
 	})
 	toolExecutionMs := time.Since(start).Milliseconds()
@@ -1777,7 +1839,10 @@ func (s *workflowStepTools) get(fallback []types.Tool) []types.Tool {
 
 type prepareCallContext struct {
 	// stepTools records each step's effective tools (streaming only).
-	stepTools           *workflowStepTools
+	stepTools *workflowStepTools
+	// omitToolMessages is includeMessagesInToolExecution false: tools a hook
+	// returns are wrapped like the call's own, so they get no messages.
+	omitToolMessages    bool
 	activeTools         []string
 	stopWhen            []ai.StopCondition
 	download            ai.DownloadFunction
@@ -2068,7 +2133,7 @@ func (w *WorkflowAgent) makePrepareCall(pctx prepareCallContext, stepsInline boo
 		if opts.Model != nil {
 			c.Model = opts.Model
 		}
-		c.System, c.AllowSystemInMessages, c.Messages, c.Tools, c.ToolChoice, c.CallOptions = opts.System, opts.AllowSystemInMessages, opts.Messages, opts.Tools, opts.ToolChoice, opts.CallOptions
+		c.System, c.AllowSystemInMessages, c.Messages, c.Tools, c.ToolChoice, c.CallOptions = opts.System, opts.AllowSystemInMessages, opts.Messages, workflowToolsWithCallbackMessages(opts.Tools, pctx.omitToolMessages), opts.ToolChoice, opts.CallOptions
 		if !stepsInline {
 			// Streaming: see makeAgent. The call's prompt was checked by
 			// standardizeWorkflowPrompt; every step goes to the model with
@@ -2397,7 +2462,7 @@ func (w *WorkflowAgent) makePrepareStep(pctx prepareCallContext, allTools []type
 			o.InstructionMessages = messages
 		}
 		o.Messages = mutated.Messages
-		o.Tools = mutated.Tools
+		o.Tools = workflowToolsWithCallbackMessages(mutated.Tools, pctx.omitToolMessages)
 		o.ToolChoice = mutated.ToolChoice
 		if mutated.ToolOrder != nil {
 			// One step only: the step's order is not carried into the next
@@ -2569,10 +2634,8 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	// Tools and approval policies get the conversation without the system
 	// prompt and without the response that holds the call (TS c591e12cfe,
 	// b3588dc10b).
-	tools = slices.Clone(tools)
-	for i := range tools {
-		tools[i] = workflowToolWithCallbackMessages(tools[i])
-	}
+	omitToolMessages := workflowOmitMessagesInToolExecution(ovr.IncludeMessagesInToolExecution, govr.IncludeMessagesInToolExecution, w.IncludeMessagesInToolExecution)
+	tools = workflowToolsWithCallbackMessages(tools, omitToolMessages)
 	allowSystemInMessages := w.AllowSystemInMessages || govr.AllowSystemInMessages || ovr.AllowSystemInMessages
 	maxRetries := w.MaxRetries
 	if govr.MaxRetries != nil {
@@ -2707,6 +2770,7 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 	stepTools := &workflowStepTools{}
 	pctx := prepareCallContext{
 		stepTools:           stepTools,
+		omitToolMessages:    omitToolMessages,
 		prepareStep:         prepareStep,
 		activeTools:         activeTools,
 		stopWhen:            stopWhen,
@@ -3223,6 +3287,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 		telemetrySettings:   telemetrySettings,
 		telemetryCallID:     callID,
 		toolCallConcurrency: toolCallConcurrency,
+		omitToolMessages:    workflowOmitMessagesInToolExecution(opts.IncludeMessagesInToolExecution, w.IncludeMessagesInToolExecution),
 	})
 	if err != nil {
 		return nil, err
@@ -3491,6 +3556,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 		telemetrySettings:   telemetrySettings,
 		telemetryCallID:     callID,
 		toolCallConcurrency: toolCallConcurrency,
+		omitToolMessages:    workflowOmitMessagesInToolExecution(opts.IncludeMessagesInToolExecution, w.IncludeMessagesInToolExecution),
 	})
 	if err != nil {
 		return nil, err

@@ -52,9 +52,19 @@ type Options struct {
 	// Cannot be combined with AllowedDomains.
 	BlockedDomains []string
 
-	// RequireURLInUserMessage only fetches URLs that appear in user messages.
-	// It prevents the model from fetching URLs it constructed itself, for
-	// example to exfiltrate data. Default false.
+	// RequireURLInUserMessage only lets the model request URLs that appear in
+	// user messages. It prevents the model from fetching URLs it constructed
+	// itself, for example to exfiltrate data. Default false.
+	//
+	// Only the URL the model requested is checked. HTTP redirects from an
+	// allowed URL are still followed (at most 5), and every redirect hop is
+	// checked, before it is requested, against AllowedDomains / BlockedDomains
+	// and the local, private and reserved address validation; the hop need
+	// not appear in a user message. A redirect that fails either check ends
+	// the fetch with a url_not_allowed result. To restrict where redirects can
+	// lead, combine this option with AllowedDomains. The default Transport
+	// also validates the resolved address of every hop at connect time; a
+	// custom Transport must do the same.
 	RequireURLInUserMessage bool
 
 	// MaxLength is the maximum characters returned per call. Longer content
@@ -110,7 +120,9 @@ type ErrorOutput struct {
 // package documentation for the security properties. Invalid options return
 // *errors.InvalidArgumentError (pkg/provider/errors).
 //
-// Experimental: mirrors the TypeScript experimental web fetch tool.
+// It is the stable counterpart of TS `createWebFetchTool`
+// (@ai-sdk/tool-web-fetch); the TS `experimental_createWebFetchTool` alias is
+// deprecated and has no Go equivalent.
 func CreateWebFetchTool(opts Options) (types.Tool, error) {
 	if opts.AllowedDomains != nil && opts.BlockedDomains != nil {
 		return types.Tool{}, &providerrors.InvalidArgumentError{Field: "allowedDomains", Value: opts.AllowedDomains, Message: "Cannot be combined with blockedDomains."}

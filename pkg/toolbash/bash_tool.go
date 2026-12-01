@@ -72,7 +72,9 @@ type Output struct {
 // opts.Sandbox. It validates the options before touching the sandbox, then
 // creates opts.WorkingDirectory in the sandbox when set.
 //
-// Experimental: mirrors TS experimental_createBashTool and may change.
+// It is the stable counterpart of TS `createBashTool` (@ai-sdk/tool-bash);
+// the TS `experimental_createBashTool` alias is deprecated and has no Go
+// equivalent.
 func CreateBashTool(ctx context.Context, opts Options) (types.Tool, error) {
 	if opts.Sandbox == nil {
 		return types.Tool{}, &providerrors.InvalidArgumentError{Field: "sandbox", Message: "A sandbox session is required."}
