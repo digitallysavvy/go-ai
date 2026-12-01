@@ -49,11 +49,6 @@ type stream struct {
 	// Code execution state. TS parses these parts for both Google and Vertex.
 	lastCodeExecID string
 
-	// lastServerToolCallID associates a server-executed built-in tool's
-	// toolResponse part with its preceding toolCall part (TS
-	// lastServerToolCallId), mirroring lastCodeExecID above.
-	lastServerToolCallID string
-
 	// Metadata accumulated across SSE events, emitted on the finish chunk.
 	lastGroundingMetadata json.RawMessage
 	// requestGroundingMetadata is the current request's grounding snapshot;
@@ -765,7 +760,6 @@ func (s *stream) processNonFuncPart(part Part) {
 		if toolCallID == "" {
 			toolCallID = s.generateID()
 		}
-		s.lastServerToolCallID = toolCallID
 		args := part.ToolCall.Args
 		if args == nil {
 			args = map[string]interface{}{}
@@ -793,10 +787,9 @@ func (s *stream) processNonFuncPart(part Part) {
 		return
 	}
 	if part.ToolResponse != nil {
-		toolCallID := s.lastServerToolCallID
-		if toolCallID == "" {
-			toolCallID = part.ToolResponse.ID
-		}
+		// The wire id is used as is, so parallel calls keep distinct ids
+		// (TS 07a3cc225c); a generated id only stands in for an empty one.
+		toolCallID := part.ToolResponse.ID
 		if toolCallID == "" {
 			toolCallID = s.generateID()
 		}
@@ -822,7 +815,6 @@ func (s *stream) processNonFuncPart(part Part) {
 			},
 			ProviderMetadata: metaJSON,
 		})
-		s.lastServerToolCallID = ""
 		return
 	}
 

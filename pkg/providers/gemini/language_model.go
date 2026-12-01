@@ -464,7 +464,6 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 		result.Content = append(result.Content, toolCallContentOf(tc))
 	}
 	var lastCodeExecID string
-	var lastServerToolCallID string
 
 	for _, part := range candidate.Content.Parts {
 		// inlineData parts carry their own thoughtSignature in
@@ -630,7 +629,6 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 			if toolCallID == "" {
 				toolCallID = m.generateID()
 			}
-			lastServerToolCallID = toolCallID
 			args := part.ToolCall.Args
 			if args == nil {
 				args = map[string]interface{}{}
@@ -653,10 +651,10 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 			})
 		}
 		if part.ToolResponse != nil {
-			toolCallID := lastServerToolCallID
-			if toolCallID == "" {
-				toolCallID = part.ToolResponse.ID
-			}
+			// The wire id is used as is, so parallel calls keep distinct
+			// ids (TS 07a3cc225c); a generated id only stands in for an
+			// empty one (TS requires the field, Go decodes leniently).
+			toolCallID := part.ToolResponse.ID
 			if toolCallID == "" {
 				toolCallID = m.generateID()
 			}
@@ -675,7 +673,6 @@ func (m *LanguageModel) convertResponseWithGrounding(response Response, tnm tool
 				Result:           resultValue,
 				ProviderMetadata: metaJSON,
 			})
-			lastServerToolCallID = ""
 		}
 	}
 
