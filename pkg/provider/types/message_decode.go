@@ -161,6 +161,9 @@ func (t *ToolCallContent) UnmarshalJSON(data []byte) error {
 // ({ type: "file", data: { type: "data", data: <base64> }, mediaType }) and
 // the older flat form where data is the base64 string itself.
 func (i *ImageContentBlock) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil // like the default decoder and every other part decoder here
+	}
 	var raw struct {
 		Data            json.RawMessage        `json:"data"`
 		MediaType       string                 `json:"mediaType"`
