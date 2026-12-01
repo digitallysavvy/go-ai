@@ -618,7 +618,7 @@ func extractOpenAIImageProviderOptions(providerOptions map[string]interface{}) O
 	if !ok {
 		return OpenAIImageModelOptions{}
 	}
-	data, err := jsonstr.StdMarshalRecovering(raw)
+	data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return OpenAIImageModelOptions{}
 	}
@@ -666,7 +666,7 @@ func validateOpenAIImageProviderOptions(providerOptions map[string]interface{}, 
 	}
 	// Typed option structs (OpenAIImageModelOptions) validate through their
 	// JSON form too: an out-of-range value in a struct is as invalid as in a map.
-	if encoded, err := jsonstr.StdMarshalRecovering(raw); err == nil {
+	if encoded, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {
 		var normalized interface{}
 		if json.Unmarshal(encoded, &normalized) == nil {
 			raw = normalized

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/http"
 	"sort"
@@ -1173,7 +1174,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	}
 
 	// Marshal to JSON for typed unmarshaling of known fields
-	jsonData, err := json.Marshal(klingaiOpts)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(klingaiOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal provider options: %w", err)
 	}

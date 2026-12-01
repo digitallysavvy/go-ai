@@ -102,7 +102,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	if opts, ok := raw.(*SpeechModelOptions); ok {
 		return opts
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}
@@ -131,7 +131,7 @@ func extractTranscriptionModelOptions(providerOptions map[string]interface{}) *T
 	if opts, ok := raw.(*TranscriptionModelOptions); ok {
 		return opts
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}

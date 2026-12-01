@@ -53,7 +53,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) *SpeechMo
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}

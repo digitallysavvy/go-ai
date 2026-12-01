@@ -315,7 +315,7 @@ func rawSpeechOptions(providerOptions map[string]interface{}) map[string]interfa
 	if m, ok := raw.(map[string]interface{}); ok {
 		return m
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}
@@ -339,7 +339,7 @@ func speechLanguageOption(providerOptions map[string]interface{}, parsed *Speech
 	}
 	m, ok := raw.(map[string]interface{})
 	if !ok {
-		b, err := jsonstr.StdMarshalRecovering(raw)
+		b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 		if err != nil || json.Unmarshal(b, &m) != nil {
 			return "", false
 		}

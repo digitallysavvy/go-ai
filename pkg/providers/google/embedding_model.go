@@ -671,7 +671,7 @@ func parseEmbeddingContentPart(raw interface{}) (EmbeddingPart, error) {
 		// their JSON form.
 		raw = providerutils.NormalizeOptionsJSON(m)
 	} else if rv := reflect.ValueOf(raw); raw != nil && rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String {
-		if b, err := jsonstr.StdMarshalRecovering(raw); err == nil {
+		if b, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {
 			var normalized map[string]interface{}
 			if json.Unmarshal(b, &normalized) == nil {
 				raw = normalized

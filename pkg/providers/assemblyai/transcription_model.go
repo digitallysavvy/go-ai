@@ -67,7 +67,7 @@ func extractOptions(providerOptions map[string]interface{}) *TranscriptionModelO
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}
@@ -258,7 +258,7 @@ func rawProviderOptions(providerOptions map[string]interface{}) map[string]inter
 	raw, _ := providerOptions["assemblyai"].(map[string]interface{})
 	if raw == nil {
 		if v, ok := providerOptions["assemblyai"]; ok && v != nil {
-			b, err := jsonstr.StdMarshalRecovering(v)
+			b, err := jsonstr.StdMarshalOmittingUnsupported(v)
 			if err == nil {
 				_ = json.Unmarshal(b, &raw)
 			}

@@ -1,6 +1,9 @@
 package klingai
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"reflect"
+)
 
 // VideoMode represents the KlingAI video generation mode
 type VideoMode string
@@ -214,6 +217,10 @@ func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 	}
 	for k, v := range o.Additional {
 		if handledProviderOptionKeys[k] {
+			continue
+		}
+		// A func or chan member is omitted, as JSON.stringify omits it.
+		if rv := reflect.ValueOf(v); rv.IsValid() && (rv.Kind() == reflect.Func || rv.Kind() == reflect.Chan) {
 			continue
 		}
 		raw, err := json.Marshal(v)

@@ -91,7 +91,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVideoModel
 	if !ok {
 		return nil, nil, nil
 	}
-	jsonData, err := jsonstr.StdMarshalRecovering(raw)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil, nil, invalidGoogleFilesOptions(fmt.Errorf("failed to marshal google video provider options: %w", err))
 	}

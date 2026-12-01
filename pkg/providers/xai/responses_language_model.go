@@ -389,7 +389,7 @@ func (m *ResponsesLanguageModel) buildRequestBody(opts *provider.GenerateOptions
 	var rawXAIOpts map[string]interface{}
 	if opts.ProviderOptions != nil {
 		if raw, ok := opts.ProviderOptions["xai"]; ok {
-			if jsonData, err := jsonstr.StdMarshalRecovering(raw); err == nil {
+			if jsonData, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {
 				unmarshalExactKeys(jsonData, &xaiOpts) //nolint:errcheck
 				json.Unmarshal(jsonData, &rawXAIOpts)  //nolint:errcheck
 			}

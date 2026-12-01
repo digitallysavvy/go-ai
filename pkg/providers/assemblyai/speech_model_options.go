@@ -56,7 +56,7 @@ func parseSpeechOptions(providerOptions map[string]interface{}) (*SpeechModelOpt
 	if err != nil || obj == nil {
 		return nil, err
 	}
-	encoded, err := jsonstr.StdMarshalRecovering(obj)
+	encoded, err := jsonstr.StdMarshalOmittingUnsupported(obj)
 	if err != nil {
 		return nil, nil
 	}

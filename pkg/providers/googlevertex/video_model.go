@@ -95,7 +95,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVertexVide
 		return nil, nil, nil
 	}
 	invalidVertexVideoOptions := func(cause error) error { return invalidVertexVideoOptionsFor(key, cause) }
-	jsonData, err := jsonstr.StdMarshalRecovering(raw)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil, nil, invalidVertexVideoOptions(fmt.Errorf("failed to marshal googleVertex video provider options: %w", err))
 	}

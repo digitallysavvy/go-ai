@@ -19,7 +19,7 @@ func checkOptionsEncodable(providerOptions map[string]interface{}) error {
 	if err := providerutils.CheckOptionCycle("assemblyai", raw); err != nil {
 		return err
 	}
-	if _, err := jsonstr.StdMarshalRecovering(raw); err != nil {
+	if _, err := jsonstr.StdMarshalOmittingUnsupported(raw); err != nil {
 		return providererrors.NewArgumentError("providerOptions.assemblyai", "providerOptions.assemblyai cannot be encoded as JSON: "+err.Error(), err)
 	}
 	return nil

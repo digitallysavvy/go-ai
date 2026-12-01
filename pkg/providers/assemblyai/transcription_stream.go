@@ -211,7 +211,7 @@ func streamingRawOptions(providerOptions map[string]interface{}) map[string]inte
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return rawProviderOptions(providerOptions)
 	}
