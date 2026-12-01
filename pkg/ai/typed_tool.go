@@ -161,11 +161,11 @@ func newTypedTool[In any](name, description string, opts []ToolOption) (types.To
 	}
 	t := reflect.TypeFor[In]()
 	if !isObjectInputType(t) {
-		return types.Tool{}, fmt.Errorf("ai.NewTool: tool %q: input type %s must be a struct, a pointer to a struct or a map with string keys", name, t)
+		return types.Tool{}, cycleguard.Errorf("ai.NewTool: tool %q: input type %s must be a struct, a pointer to a struct or a map with string keys", name, t)
 	}
 	if cycleguard.HasSelfPointerType(t) {
 		// encoding/json never returns from a decode into such a type.
-		return types.Tool{}, fmt.Errorf("ai.NewTool: tool %q: input type %s holds a pointer type that points to itself", name, t)
+		return types.Tool{}, cycleguard.Errorf("ai.NewTool: tool %q: input type %s holds a pointer type that points to itself", name, t)
 	}
 	var cfg typedToolConfig
 	for _, opt := range opts {

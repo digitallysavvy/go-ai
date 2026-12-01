@@ -538,7 +538,7 @@ func bedrockReasoningMetadata(part types.ReasoningContent) (signature string, ha
 	for _, key := range []string{"signature", "redactedData", "redactedContent"} {
 		if v, ok := raw[key]; ok {
 			if _, isString := v.(string); !isString {
-				err = invalidProviderOptions(providerName, fmt.Errorf("%s: expected string, received %T", key, v))
+				err = invalidProviderOptions(providerName, cycleguard.Errorf("%s: expected string, received %T", key, v))
 				return
 			}
 		}
@@ -572,7 +572,7 @@ func bedrockPartOptions(providerOptions map[string]interface{}) (map[string]inte
 		}
 		m, ok := raw.(map[string]interface{})
 		if !ok {
-			return nil, providerName, invalidProviderOptions(providerName, fmt.Errorf("expected object, received %T", raw))
+			return nil, providerName, invalidProviderOptions(providerName, cycleguard.Errorf("expected object, received %T", raw))
 		}
 		return m, providerName, nil
 	}
@@ -586,7 +586,7 @@ func bedrockGuardContentFlag(raw map[string]interface{}, providerName string) (b
 	}
 	b, isBool := v.(bool)
 	if !isBool {
-		return false, invalidProviderOptions(providerName, fmt.Errorf("guardContent: expected boolean, received %T", v))
+		return false, invalidProviderOptions(providerName, cycleguard.Errorf("guardContent: expected boolean, received %T", v))
 	}
 	return b, nil
 }
@@ -610,7 +610,7 @@ func bedrockTextGuardContentOptions(providerOptions map[string]interface{}) (gua
 			}
 		}
 		if !isArray {
-			return false, nil, invalidProviderOptions(providerName, fmt.Errorf("guardContentQualifiers: expected array, received %T", v))
+			return false, nil, invalidProviderOptions(providerName, cycleguard.Errorf("guardContentQualifiers: expected array, received %T", v))
 		}
 		// A present list, even empty, is sent (TS qualifiers: guardContentQualifiers).
 		qualifiers = []string{}
@@ -644,11 +644,11 @@ func bedrockCitationsEnabled(providerOptions map[string]interface{}) (bool, erro
 	}
 	citations, isMap := v.(map[string]interface{})
 	if !isMap {
-		return false, invalidProviderOptions(providerName, fmt.Errorf("citations: expected object, received %T", v))
+		return false, invalidProviderOptions(providerName, cycleguard.Errorf("citations: expected object, received %T", v))
 	}
 	enabled, isBool := citations["enabled"].(bool)
 	if !isBool {
-		return false, invalidProviderOptions(providerName, fmt.Errorf("citations.enabled: expected boolean, received %T", citations["enabled"]))
+		return false, invalidProviderOptions(providerName, cycleguard.Errorf("citations.enabled: expected boolean, received %T", citations["enabled"]))
 	}
 	return enabled, nil
 }

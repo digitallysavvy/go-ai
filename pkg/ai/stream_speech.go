@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -369,7 +370,7 @@ func speechErrorFromPayload(payload interface{}) error {
 	case string:
 		return errors.New(v)
 	default:
-		return fmt.Errorf("%v", v)
+		return cycleguard.Errorf("%v", v)
 	}
 }
 

@@ -85,7 +85,7 @@ func parseTranscriptionModelOptionsChecked(providerOptions map[string]interface{
 	}
 	google, isMap := raw.(map[string]interface{})
 	if !isMap {
-		return out, invalidGoogleFilesOptions(fmt.Errorf("google: expected object, received %T", raw))
+		return out, invalidGoogleFilesOptions(cycleguard.Errorf("google: expected object, received %T", raw))
 	}
 	strList := func(key string) ([]string, error) {
 		v, present := google[key]
@@ -100,13 +100,13 @@ func parseTranscriptionModelOptionsChecked(providerOptions map[string]interface{
 			for i, item := range list {
 				str, isStr := item.(string)
 				if !isStr {
-					return nil, invalidGoogleFilesOptions(fmt.Errorf("%s[%d]: expected string, received %T", key, i, item))
+					return nil, invalidGoogleFilesOptions(cycleguard.Errorf("%s[%d]: expected string, received %T", key, i, item))
 				}
 				res = append(res, str)
 			}
 			return res, nil
 		}
-		return nil, invalidGoogleFilesOptions(fmt.Errorf("%s: expected array, received %T", key, v))
+		return nil, invalidGoogleFilesOptions(cycleguard.Errorf("%s: expected array, received %T", key, v))
 	}
 	var err error
 	if out.LanguageCodes, err = strList("languageCodes"); err != nil {
@@ -122,7 +122,7 @@ func parseTranscriptionModelOptionsChecked(providerOptions map[string]interface{
 		}
 		b, isBool := v.(bool)
 		if !isBool {
-			return out, invalidGoogleFilesOptions(fmt.Errorf("%s: expected boolean, received %T", key, v))
+			return out, invalidGoogleFilesOptions(cycleguard.Errorf("%s: expected boolean, received %T", key, v))
 		}
 		if key == "wordTimestamp" {
 			out.WordTimestamp = &b
@@ -140,17 +140,17 @@ func parseTranscriptionModelOptionsChecked(providerOptions map[string]interface{
 	if v, present := google["streaming"]; present {
 		streaming, isMap := v.(map[string]interface{})
 		if !isMap {
-			return out, invalidGoogleFilesOptions(fmt.Errorf("streaming: expected object, received %T", v))
+			return out, invalidGoogleFilesOptions(cycleguard.Errorf("streaming: expected object, received %T", v))
 		}
 		if v, present := streaming["automaticActivityDetection"]; present {
 			detection, isMap := v.(map[string]interface{})
 			if !isMap {
-				return out, invalidGoogleFilesOptions(fmt.Errorf("streaming.automaticActivityDetection: expected object, received %T", v))
+				return out, invalidGoogleFilesOptions(cycleguard.Errorf("streaming.automaticActivityDetection: expected object, received %T", v))
 			}
 			if v, present := detection["disabled"]; present {
 				disabled, isBool := v.(bool)
 				if !isBool {
-					return out, invalidGoogleFilesOptions(fmt.Errorf("streaming.automaticActivityDetection.disabled: expected boolean, received %T", v))
+					return out, invalidGoogleFilesOptions(cycleguard.Errorf("streaming.automaticActivityDetection.disabled: expected boolean, received %T", v))
 				}
 				out.ManualActivityDetection = disabled
 			}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
@@ -117,7 +118,7 @@ func hostToolCall(ctx context.Context, mod api.Module, s []uint64) {
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				done <- outcome{err: fmt.Errorf("host tool %s panicked: %v", name, r)}
+				done <- outcome{err: fmt.Errorf("host tool %s panicked: %s", name, cycleguard.Sprint(r))}
 			}
 		}()
 		res, err := inst.executeTool(ectx, name, json.RawMessage(args), callID)

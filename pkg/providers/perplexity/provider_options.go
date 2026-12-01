@@ -168,7 +168,7 @@ func perplexityAgentStringField(raw map[string]interface{}, field string) (strin
 	}
 	s, ok := v.(string)
 	if !ok {
-		return "", invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a string, got %T", v))
+		return "", invalidPerplexityProviderOptions(field, cycleguard.Sprintf("must be a string, got %T", v))
 	}
 	return s, nil
 }
@@ -194,7 +194,7 @@ func perplexityAgentBoolField(raw map[string]interface{}, field string) (*bool, 
 	}
 	b, ok := v.(bool)
 	if !ok {
-		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be a boolean, got %T", v))
+		return nil, invalidPerplexityProviderOptions(field, cycleguard.Sprintf("must be a boolean, got %T", v))
 	}
 	return &b, nil
 }
@@ -206,7 +206,7 @@ func perplexityAgentStringArrayField(raw map[string]interface{}, field string) (
 	}
 	arr, ok := v.([]interface{})
 	if !ok {
-		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be an array of strings, got %T", v))
+		return nil, invalidPerplexityProviderOptions(field, cycleguard.Sprintf("must be an array of strings, got %T", v))
 	}
 	out := make([]string, 0, len(arr))
 	for _, item := range arr {
@@ -226,7 +226,7 @@ func perplexityAgentObjectArrayField(raw map[string]interface{}, field string) (
 	}
 	arr, ok := v.([]interface{})
 	if !ok {
-		return nil, invalidPerplexityProviderOptions(field, fmt.Sprintf("must be an array, got %T", v))
+		return nil, invalidPerplexityProviderOptions(field, cycleguard.Sprintf("must be an array, got %T", v))
 	}
 	out := make([]map[string]interface{}, 0, len(arr))
 	for _, item := range arr {
@@ -275,7 +275,7 @@ func perplexityAgentReasoningField(raw map[string]interface{}) (map[string]inter
 	}
 	m, ok := v.(map[string]interface{})
 	if !ok {
-		return nil, invalidPerplexityProviderOptions("reasoning", fmt.Sprintf("must be an object, got %T", v))
+		return nil, invalidPerplexityProviderOptions("reasoning", cycleguard.Sprintf("must be an object, got %T", v))
 	}
 	if effort, ok := m["effort"]; ok {
 		s, ok := effort.(string)

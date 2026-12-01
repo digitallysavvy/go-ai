@@ -126,13 +126,13 @@ func fingerprintInputSchema(parameters interface{}) (interface{}, error) {
 		if m, ok := schema.ParametersMap(p); ok {
 			return m, nil
 		}
-		return nil, fmt.Errorf("unsupported tool input schema type %T", parameters)
+		return nil, cycleguard.Errorf("unsupported tool input schema type %T", parameters)
 	case interface{ JSONSchema() map[string]interface{} }:
 		return p.JSONSchema(), nil
 	case schema.Schema:
 		return p.Validator().JSONSchema(), nil
 	default:
-		return nil, fmt.Errorf("unsupported tool input schema type %T", parameters)
+		return nil, cycleguard.Errorf("unsupported tool input schema type %T", parameters)
 	}
 }
 

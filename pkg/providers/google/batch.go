@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -615,7 +616,7 @@ func (e *googleRPCStatusWire) codeString() string {
 	if f, ok := e.Code.(float64); ok {
 		return providerutils.JSNumberString(f)
 	}
-	return fmt.Sprintf("%v", e.Code)
+	return cycleguard.Sprintf("%v", e.Code)
 }
 
 // toBatchError is TS convertGoogleRpcError: `message ?? fallback` keeps an

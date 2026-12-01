@@ -11,6 +11,8 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
 	wsp1 "github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 //go:embed qjs.wasm
@@ -286,7 +288,7 @@ func (r *Runtime) Mem() *Mem {
 
 // String returns a string representation of the runtime.
 func (r *Runtime) String() string {
-	return fmt.Sprintf("QJSRuntime: %p", r)
+	return cycleguard.Sprintf("QJSRuntime: %p", r)
 }
 
 // Close cleanly shuts down the runtime and frees all associated resources.

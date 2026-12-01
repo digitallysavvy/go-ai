@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -44,7 +45,7 @@ func removeInputExamples(options *AddToolInputExamplesOptions) bool {
 func defaultFormatExample(example types.ToolInputExample, index int) string {
 	data, err := jsonstr.Marshal(example.Input)
 	if err != nil {
-		return fmt.Sprintf("%v", example.Input)
+		return cycleguard.Sprintf("%v", example.Input)
 	}
 	return string(data)
 }

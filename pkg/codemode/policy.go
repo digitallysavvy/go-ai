@@ -2,7 +2,8 @@ package codemode
 
 import (
 	"errors"
-	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Execution limits applied to each sandbox invocation. Zero-value fields
@@ -210,6 +211,6 @@ func isValidRunLimit(value int) bool {
 // TS's text (with its final period; staticcheck ST1005 only inspects literal
 // error constructors).
 func runTypeError(format string, args ...interface{}) error {
-	msg := fmt.Sprintf(format, args...)
+	msg := cycleguard.Sprintf(format, args...)
 	return errors.New(msg)
 }

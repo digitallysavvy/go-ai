@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -1243,7 +1244,7 @@ func mcpSSERequestIDText(id interface{}) string {
 		// A JS number in a template string (`${requestId}`).
 		return providerutils.JSNumberString(f)
 	}
-	return fmt.Sprint(id)
+	return cycleguard.Sprint(id)
 }
 
 // ---- Inbound SSE (legacy protocol era) ----

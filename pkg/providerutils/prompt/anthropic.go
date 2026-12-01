@@ -598,7 +598,7 @@ func isAnthropicComputerTool(tool types.Tool) bool {
 // change by reference.
 func validateAnthropicSystemMessageOptions(sysOpts map[string]interface{}) ([]anthropicToolChange, error) {
 	invalid := func(format string, args ...interface{}) error {
-		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", fmt.Errorf(format, args...))
+		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", cycleguard.Errorf(format, args...))
 	}
 	// Every key of anthropicSystemMessageProviderOptions is `.optional()`, never
 	// `.nullish()`: an explicit null fails the schema, only absent is unset.
@@ -1141,7 +1141,7 @@ func detectAnthropicMediaType(data []byte, topLevel string) string {
 // ({enabled: boolean}), title and context (strings).
 func validateAnthropicFilePartOptions(opts map[string]interface{}) error {
 	invalid := func(format string, args ...interface{}) error {
-		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", fmt.Errorf(format, args...))
+		return providererrors.NewArgumentError("providerOptions", "invalid anthropic provider options", cycleguard.Errorf(format, args...))
 	}
 	// Every key is `.optional()`, never `.nullish()`: an explicit null fails.
 	for _, key := range []string{"containerUpload", "citations", "title", "context"} {

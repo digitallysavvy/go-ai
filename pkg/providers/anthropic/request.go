@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -983,7 +984,7 @@ func checkInlineToolChoice(opts *provider.GenerateOptions, usesJSONResponseTool 
 		if choice.Type == types.ToolChoiceTool {
 			desc = fmt.Sprintf("named tool choice '%s'", choice.ToolName)
 		}
-		return providererrors.NewArgumentError("toolChoice", fmt.Sprintf(
+		return providererrors.NewArgumentError("toolChoice", cycleguard.Sprintf(
 			"Inline tool '%v' conflicts with %s. "+
 				"Inline definitions must respect the tool choice when forced tool use falls back or the JSON response tool is used.",
 			toolName, desc), nil)

@@ -90,7 +90,7 @@ func parseVertexGeminiTranscriptionOptionsChecked(providerOptions map[string]int
 		}
 		raw, ok := rawAny.(map[string]interface{})
 		if !ok {
-			return vertexGeminiTranscriptionOptions{}, invalid(key, fmt.Errorf("%s: expected object, received %T", key, rawAny))
+			return vertexGeminiTranscriptionOptions{}, invalid(key, cycleguard.Errorf("%s: expected object, received %T", key, rawAny))
 		}
 		var out vertexGeminiTranscriptionOptions
 		strList := func(name string) ([]string, error) {
@@ -106,13 +106,13 @@ func parseVertexGeminiTranscriptionOptionsChecked(providerOptions map[string]int
 				for i, item := range list {
 					str, isStr := item.(string)
 					if !isStr {
-						return nil, invalid(key, fmt.Errorf("%s[%d]: expected string, received %T", name, i, item))
+						return nil, invalid(key, cycleguard.Errorf("%s[%d]: expected string, received %T", name, i, item))
 					}
 					res = append(res, str)
 				}
 				return res, nil
 			}
-			return nil, invalid(key, fmt.Errorf("%s: expected array, received %T", name, v))
+			return nil, invalid(key, cycleguard.Errorf("%s: expected array, received %T", name, v))
 		}
 		var err error
 		if out.LanguageCodes, err = strList("languageCodes"); err != nil {
@@ -128,7 +128,7 @@ func parseVertexGeminiTranscriptionOptionsChecked(providerOptions map[string]int
 			}
 			b, isBool := v.(bool)
 			if !isBool {
-				return out, invalid(key, fmt.Errorf("%s: expected boolean, received %T", name, v))
+				return out, invalid(key, cycleguard.Errorf("%s: expected boolean, received %T", name, v))
 			}
 			if name == "wordTimestamp" {
 				out.WordTimestamp = &b
@@ -146,17 +146,17 @@ func parseVertexGeminiTranscriptionOptionsChecked(providerOptions map[string]int
 		if v, has := raw["streaming"]; has {
 			streaming, isMap := v.(map[string]interface{})
 			if !isMap {
-				return out, invalid(key, fmt.Errorf("streaming: expected object, received %T", v))
+				return out, invalid(key, cycleguard.Errorf("streaming: expected object, received %T", v))
 			}
 			if v, has := streaming["automaticActivityDetection"]; has {
 				detection, isMap := v.(map[string]interface{})
 				if !isMap {
-					return out, invalid(key, fmt.Errorf("streaming.automaticActivityDetection: expected object, received %T", v))
+					return out, invalid(key, cycleguard.Errorf("streaming.automaticActivityDetection: expected object, received %T", v))
 				}
 				if v, has := detection["disabled"]; has {
 					disabled, isBool := v.(bool)
 					if !isBool {
-						return out, invalid(key, fmt.Errorf("streaming.automaticActivityDetection.disabled: expected boolean, received %T", v))
+						return out, invalid(key, cycleguard.Errorf("streaming.automaticActivityDetection.disabled: expected boolean, received %T", v))
 					}
 					out.ManualActivityDetection = disabled
 				}

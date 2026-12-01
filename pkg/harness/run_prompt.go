@@ -13,6 +13,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -2621,7 +2622,7 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 			// process down either.
 			defer func() {
 				if r := recover(); r != nil {
-					res, execErr = nil, fmt.Errorf("tool %q panicked: %v", raw.ToolName, r)
+					res, execErr = nil, fmt.Errorf("tool %q panicked: %s", raw.ToolName, cycleguard.Sprint(r))
 				}
 			}()
 			return tool.Execute(execCtx, args, types.ToolExecutionOptions{

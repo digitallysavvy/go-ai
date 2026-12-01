@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -344,7 +345,7 @@ func elevenlabsErrorMessageText(statusText string, body []byte) (message, code s
 					if f, ok := l.(float64); ok {
 						segs = append(segs, providerutils.JSNumberString(f))
 					} else {
-						segs = append(segs, fmt.Sprint(l))
+						segs = append(segs, cycleguard.Sprint(l))
 					}
 				}
 				msg = strings.Join(segs, ".") + ": " + msg

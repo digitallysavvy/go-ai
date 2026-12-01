@@ -134,7 +134,7 @@ func (v *StructValidator) Validate(data interface{}) error {
 			want = want.Elem()
 		}
 		if got != want && got.Kind() != reflect.Map {
-			return fmt.Errorf("$: expected %s, got %s", want, got)
+			return cycleguard.Errorf("$: expected %s, got %s", want, got)
 		}
 		if got != want {
 			// The decoded JSON value (a map) every caller passes: decode it
@@ -165,7 +165,7 @@ func validateDecodedIntoStruct(data interface{}, target reflect.Type) error {
 	if cycleguard.HasSelfPointerType(target) {
 		// encoding/json follows a pointer type that points to itself
 		// (type P *P) for ever: such a type cannot be decoded into.
-		return fmt.Errorf("$: type %s holds a pointer type that points to itself", target)
+		return cycleguard.Errorf("$: type %s holds a pointer type that points to itself", target)
 	}
 	raw, err := marshalCaller("$", data)
 	if err != nil {
@@ -798,32 +798,32 @@ func validateJSONType(value interface{}, typ, path string) error {
 	switch typ {
 	case "object":
 		if _, ok := asMap(value); !ok {
-			return fmt.Errorf("%s: expected object, got %T", path, value)
+			return cycleguard.Errorf("%s: expected object, got %T", path, value)
 		}
 	case "array":
 		k := reflect.TypeOf(value).Kind()
 		if k != reflect.Slice && k != reflect.Array {
-			return fmt.Errorf("%s: expected array, got %T", path, value)
+			return cycleguard.Errorf("%s: expected array, got %T", path, value)
 		}
 	case "string":
 		if _, ok := value.(string); !ok {
-			return fmt.Errorf("%s: expected string, got %T", path, value)
+			return cycleguard.Errorf("%s: expected string, got %T", path, value)
 		}
 	case "number":
 		if !isNumber(value) {
-			return fmt.Errorf("%s: expected number, got %T", path, value)
+			return cycleguard.Errorf("%s: expected number, got %T", path, value)
 		}
 	case "integer":
 		if !isInteger(value) {
-			return fmt.Errorf("%s: expected integer, got %T", path, value)
+			return cycleguard.Errorf("%s: expected integer, got %T", path, value)
 		}
 	case "boolean":
 		if _, ok := value.(bool); !ok {
-			return fmt.Errorf("%s: expected boolean, got %T", path, value)
+			return cycleguard.Errorf("%s: expected boolean, got %T", path, value)
 		}
 	case "null":
 		if value != nil {
-			return fmt.Errorf("%s: expected null, got %T", path, value)
+			return cycleguard.Errorf("%s: expected null, got %T", path, value)
 		}
 	default:
 		if strings.Contains(typ, "|") {
@@ -832,7 +832,7 @@ func validateJSONType(value interface{}, typ, path string) error {
 					return nil
 				}
 			}
-			return fmt.Errorf("%s: expected %s, got %T", path, typ, value)
+			return cycleguard.Errorf("%s: expected %s, got %T", path, typ, value)
 		}
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/http"
@@ -529,7 +530,7 @@ func parseEmbeddingProviderOptionsRaw(opts *provider.EmbedModelOptions) (GoogleE
 		if m, isMap := providerutils.NormalizeOptionsJSON(map[string]interface{}{"google": raw})["google"].(map[string]interface{}); isMap {
 			return parseEmbeddingOptionsMap(m)
 		}
-		return GoogleEmbeddingProviderOptions{}, fmt.Errorf("google embedding provider options must be GoogleEmbeddingProviderOptions or map[string]interface{}, got %T", raw)
+		return GoogleEmbeddingProviderOptions{}, cycleguard.Errorf("google embedding provider options must be GoogleEmbeddingProviderOptions or map[string]interface{}, got %T", raw)
 	}
 }
 
@@ -706,7 +707,7 @@ func parseEmbeddingContentPart(raw interface{}) (EmbeddingPart, error) {
 			return FileDataEmbeddingPart{MimeType: mime, FileURI: uri}, nil
 		}
 	}
-	return nil, fmt.Errorf("unsupported embedding content part %T", raw)
+	return nil, cycleguard.Errorf("unsupported embedding content part %T", raw)
 }
 
 // handleError converts various errors to provider errors

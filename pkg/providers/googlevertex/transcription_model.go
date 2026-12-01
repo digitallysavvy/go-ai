@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -176,13 +177,13 @@ func vertexTranscriptionOptionsChecked(providerOptions map[string]interface{}) (
 		}
 		raw, ok := rawAny.(map[string]interface{})
 		if !ok {
-			return vertexTranscriptionProviderOptions{}, invalid(key, fmt.Errorf("%s: expected object, received %T", key, rawAny))
+			return vertexTranscriptionProviderOptions{}, invalid(key, cycleguard.Errorf("%s: expected object, received %T", key, rawAny))
 		}
 		var out vertexTranscriptionProviderOptions
 		if v, has := raw["region"]; has && v != nil {
 			region, isStr := v.(string)
 			if !isStr {
-				return out, invalid(key, fmt.Errorf("region: expected string, received %T", v))
+				return out, invalid(key, cycleguard.Errorf("region: expected string, received %T", v))
 			}
 			out.Region = region
 			out.hasRegion = true
@@ -196,12 +197,12 @@ func vertexTranscriptionOptionsChecked(providerOptions map[string]interface{}) (
 				for i, item := range values {
 					str, isStr := item.(string)
 					if !isStr {
-						return out, invalid(key, fmt.Errorf("languageCodes[%d]: expected string, received %T", i, item))
+						return out, invalid(key, cycleguard.Errorf("languageCodes[%d]: expected string, received %T", i, item))
 					}
 					out.LanguageCodes = append(out.LanguageCodes, str)
 				}
 			default:
-				return out, invalid(key, fmt.Errorf("languageCodes: expected array, received %T", v))
+				return out, invalid(key, cycleguard.Errorf("languageCodes: expected array, received %T", v))
 			}
 		}
 		for _, name := range []string{"enableWordTimeOffsets", "enableAutomaticPunctuation"} {
@@ -211,7 +212,7 @@ func vertexTranscriptionOptionsChecked(providerOptions map[string]interface{}) (
 			}
 			b, isBool := v.(bool)
 			if !isBool {
-				return out, invalid(key, fmt.Errorf("%s: expected boolean, received %T", name, v))
+				return out, invalid(key, cycleguard.Errorf("%s: expected boolean, received %T", name, v))
 			}
 			if name == "enableWordTimeOffsets" {
 				out.EnableWordTimeOffsets = &b

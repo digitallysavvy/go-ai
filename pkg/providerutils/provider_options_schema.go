@@ -612,7 +612,7 @@ func describeOptionValue(v interface{}) string {
 	case reflect.Map, reflect.Struct:
 		return "object"
 	}
-	return fmt.Sprintf("%T", v)
+	return cycleguard.Sprintf("%T", v)
 }
 
 func typeIssue(path, expected string, v interface{}) error {

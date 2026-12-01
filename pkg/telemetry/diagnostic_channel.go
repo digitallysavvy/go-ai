@@ -3,10 +3,10 @@ package telemetry
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"sync/atomic"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 )
 
@@ -137,7 +137,7 @@ func (c *DiagnosticChannel) Publish(ctx context.Context, msg DiagnosticMessage) 
 			defer wg.Done()
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					errs[i] = fmt.Errorf("diagnostic subscriber panic: %v", recovered)
+					errs[i] = cycleguard.Errorf("diagnostic subscriber panic: %v", recovered)
 				}
 			}()
 			errs[i] = handler(ctx, msg)
@@ -178,7 +178,7 @@ func SubscribeDiagnosticTyped[E any](eventType DiagnosticEventType, handler func
 		}
 		event, ok := msg.Event.(E)
 		if !ok {
-			return fmt.Errorf("diagnostic event %s has payload %T", msg.Type, msg.Event)
+			return cycleguard.Errorf("diagnostic event %s has payload %T", msg.Type, msg.Event)
 		}
 		return handler(ctx, event)
 	})

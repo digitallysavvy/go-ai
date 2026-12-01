@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -975,7 +976,7 @@ func providerToolResultFromError(p types.ToolErrorContent) types.ToolResult {
 		// A structured provider error (TS tool-error.error as an object)
 		// keeps its value in Result next to the Error summary, the shape
 		// toolResultContentFromToolResult replays as error-json.
-		err = fmt.Errorf("%v", e)
+		err = cycleguard.Errorf("%v", e)
 		structured = e
 	}
 	return types.ToolResult{

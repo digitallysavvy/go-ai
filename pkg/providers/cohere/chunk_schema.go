@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -141,7 +142,7 @@ func validateCohereChunk(data []byte) error {
 			return fail("delta.message.tool_calls.function.arguments", "string")
 		}
 	default:
-		return fmt.Errorf("type: Invalid discriminator value %v", top["type"])
+		return cycleguard.Errorf("type: Invalid discriminator value %v", top["type"])
 	}
 	return nil
 }

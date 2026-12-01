@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -879,7 +880,7 @@ func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string,
 		return approvalStatusNeedsApproval(types.ToolApprovalStatus(v), toolName, input, options.ToolCallID)
 	}
 	return false, NewToolError(
-		fmt.Sprintf("Tool %q has an unsupported approval setting of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc.", toolName, setting),
+		cycleguard.Sprintf("Tool %q has an unsupported approval setting of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc.", toolName, setting),
 		map[string]interface{}{"toolName": toolName},
 	)
 }
@@ -996,7 +997,7 @@ func raceAgainstAbort[T any](ctx context.Context, fn func() (T, error)) (T, erro
 		// as an ordinary tool failure, like a thrown error in TS.
 		defer func() {
 			if r := recover(); r != nil {
-				ch <- outcome{zero, fmt.Errorf("host tool panicked: %v", r)}
+				ch <- outcome{zero, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r))}
 			}
 		}()
 		v, err := fn()

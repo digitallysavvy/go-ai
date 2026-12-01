@@ -3,6 +3,7 @@ package elevenlabs
 import (
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
@@ -83,7 +84,7 @@ func errorText(raw map[string]interface{}) (string, bool) {
 	}
 	data, err := jsonstr.Marshal(raw["error"])
 	if err != nil {
-		return fmt.Sprint(raw["error"]), true
+		return cycleguard.Sprint(raw["error"]), true
 	}
 	return string(data), true
 }

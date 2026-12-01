@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -242,7 +243,7 @@ func CreateWebFetchTool(opts Options) (types.Tool, error) {
 			case ErrorOutput:
 				return &types.ToolResultOutput{Type: types.ToolResultOutputErrorText, Value: out.Message}, nil
 			}
-			return nil, fmt.Errorf("webFetch: unexpected output type %T", o.Output)
+			return nil, cycleguard.Errorf("webFetch: unexpected output type %T", o.Output)
 		},
 	}, nil
 }

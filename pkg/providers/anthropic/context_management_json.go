@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 )
 
@@ -55,7 +56,7 @@ func marshalEdit(edit ContextManagementEdit) (map[string]interface{}, error) {
 	case *CompactEdit:
 		return marshalCompactEdit(e)
 	default:
-		return nil, fmt.Errorf("unknown edit type: %T", edit)
+		return nil, cycleguard.Errorf("unknown edit type: %T", edit)
 	}
 }
 
@@ -114,7 +115,7 @@ func marshalClearThinkingEdit(e *ClearThinkingEdit) (map[string]interface{}, err
 				"value": k.Value,
 			}
 		default:
-			return nil, fmt.Errorf("unknown keep type: %T", k)
+			return nil, cycleguard.Errorf("unknown keep type: %T", k)
 		}
 	}
 

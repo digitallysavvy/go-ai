@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -108,14 +109,14 @@ func parseSpeechTranslationModelOptionsChecked(providerOptions map[string]interf
 	}
 	google, isMap := raw.(map[string]interface{})
 	if !isMap {
-		return out, invalidGoogleFilesOptions(fmt.Errorf("google: expected object, received %T", raw))
+		return out, invalidGoogleFilesOptions(cycleguard.Errorf("google: expected object, received %T", raw))
 	}
 	// echoTargetLanguage is z.boolean().optional(): an explicit null fails
 	// (zod accepts undefined, not null).
 	if v, present := google["echoTargetLanguage"]; present {
 		b, isBool := v.(bool)
 		if !isBool {
-			return out, invalidGoogleFilesOptions(fmt.Errorf("echoTargetLanguage: expected boolean, received %T", v))
+			return out, invalidGoogleFilesOptions(cycleguard.Errorf("echoTargetLanguage: expected boolean, received %T", v))
 		}
 		out.EchoTargetLanguage = &b
 	}

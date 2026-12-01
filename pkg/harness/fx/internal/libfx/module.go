@@ -14,6 +14,8 @@ import (
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // DefaultMemoryLimitPages caps guest linear memory at 1 GiB. fx-core.wasm
@@ -180,7 +182,7 @@ func loadHost(ctx context.Context, mod *Module, limitPages uint32) (*host, error
 	if errors.As(err, &bug) {
 		// An optimizing-compiler bug degrades to the interpreter instead of
 		// crashing the host (wazero v1.9-v1.11 panic on this module on arm64).
-		fmt.Fprintf(os.Stderr, "go-ai fx: wazero compiler failed on fx-core.wasm (%v); using the interpreter\n", bug.value)
+		_, _ = cycleguard.Fprintf(os.Stderr, "go-ai fx: wazero compiler failed on fx-core.wasm (%v); using the interpreter\n", bug.value)
 		h, err = newHost(mod.Bytes, limitPages, nil, true)
 	}
 	if err != nil {
@@ -192,7 +194,9 @@ func loadHost(ctx context.Context, mod *Module, limitPages uint32) (*host, error
 
 type compilerPanic struct{ value any }
 
-func (p *compilerPanic) Error() string { return fmt.Sprintf("wazero compiler panic: %v", p.value) }
+func (p *compilerPanic) Error() string {
+	return cycleguard.Sprintf("wazero compiler panic: %v", p.value)
+}
 
 func newHost(wasm []byte, limitPages uint32, cache wazero.CompilationCache, interpreter bool) (h *host, err error) {
 	cfg := wazero.NewRuntimeConfigCompiler()

@@ -45,7 +45,7 @@ func invalidProviderOptions(provider string, cause error) error {
 func validateAmazonBedrockOptions(v interface{}) error {
 	opts, ok := v.(map[string]interface{})
 	if !ok {
-		return fmt.Errorf("expected object, received %T", v)
+		return cycleguard.Errorf("expected object, received %T", v)
 	}
 	if err := checkEnum(opts, "structuredOutputMode", "outputFormat", "jsonTool", "auto"); err != nil {
 		return err
@@ -55,7 +55,7 @@ func validateAmazonBedrockOptions(v interface{}) error {
 	}
 	if x, ok := opts["additionalModelRequestFields"]; ok {
 		if _, isMap := x.(map[string]interface{}); !isMap {
-			return fmt.Errorf("additionalModelRequestFields: expected object, received %T", x)
+			return cycleguard.Errorf("additionalModelRequestFields: expected object, received %T", x)
 		}
 	}
 	if x, ok := opts["anthropicBeta"]; ok {
@@ -66,18 +66,18 @@ func validateAmazonBedrockOptions(v interface{}) error {
 	if x, ok := opts["requestMetadata"]; ok {
 		m, isMap := x.(map[string]interface{})
 		if !isMap {
-			return fmt.Errorf("requestMetadata: expected object, received %T", x)
+			return cycleguard.Errorf("requestMetadata: expected object, received %T", x)
 		}
 		for k, val := range m {
 			if _, isStr := val.(string); !isStr {
-				return fmt.Errorf("requestMetadata.%s: expected string, received %T", k, val)
+				return cycleguard.Errorf("requestMetadata.%s: expected string, received %T", k, val)
 			}
 		}
 	}
 	if x, ok := opts["reasoningConfig"]; ok {
 		rc, isMap := x.(map[string]interface{})
 		if !isMap {
-			return fmt.Errorf("reasoningConfig: expected object, received %T", x)
+			return cycleguard.Errorf("reasoningConfig: expected object, received %T", x)
 		}
 		if err := checkEnum(rc, "type", "enabled", "disabled", "adaptive"); err != nil {
 			return fmt.Errorf("reasoningConfig.%w", err)
@@ -90,7 +90,7 @@ func validateAmazonBedrockOptions(v interface{}) error {
 		}
 		if b, ok := rc["budgetTokens"]; ok {
 			if !isNumber(b) {
-				return fmt.Errorf("reasoningConfig.budgetTokens: expected number, received %T", b)
+				return cycleguard.Errorf("reasoningConfig.budgetTokens: expected number, received %T", b)
 			}
 		}
 	}
@@ -100,11 +100,11 @@ func validateAmazonBedrockOptions(v interface{}) error {
 func validateBedrockAnthropicOptions(v interface{}) error {
 	opts, ok := v.(map[string]interface{})
 	if !ok {
-		return fmt.Errorf("expected object, received %T", v)
+		return cycleguard.Errorf("expected object, received %T", v)
 	}
 	if x, ok := opts["disableParallelToolUse"]; ok {
 		if _, isBool := x.(bool); !isBool {
-			return fmt.Errorf("disableParallelToolUse: expected boolean, received %T", x)
+			return cycleguard.Errorf("disableParallelToolUse: expected boolean, received %T", x)
 		}
 	}
 	return checkEnum(opts, "structuredOutputMode", "outputFormat", "jsonTool", "auto")
@@ -133,12 +133,12 @@ func checkStringArray(key string, v interface{}) error {
 	case []interface{}:
 		for i, e := range arr {
 			if _, ok := e.(string); !ok {
-				return fmt.Errorf("%s[%d]: expected string, received %T", key, i, e)
+				return cycleguard.Errorf("%s[%d]: expected string, received %T", key, i, e)
 			}
 		}
 		return nil
 	}
-	return fmt.Errorf("%s: expected array, received %T", key, v)
+	return cycleguard.Errorf("%s: expected array, received %T", key, v)
 }
 
 func isNumber(v interface{}) bool {
@@ -185,7 +185,7 @@ func validateEmbeddingProviderOptions(providerOptions map[string]interface{}) er
 func validateAmazonBedrockEmbeddingOptions(v interface{}) error {
 	opts, ok := v.(map[string]interface{})
 	if !ok {
-		return fmt.Errorf("expected object, received %T", v)
+		return cycleguard.Errorf("expected object, received %T", v)
 	}
 	if err := checkNumberLiteral(opts, "dimensions", 1024, 512, 256); err != nil {
 		return err
@@ -217,7 +217,7 @@ func validateImageProviderOptions(providerOptions map[string]interface{}) error 
 	}
 	opts, ok := v.(map[string]interface{})
 	if !ok {
-		return invalidProviderOptions(key, fmt.Errorf("expected object, received %T", v))
+		return invalidProviderOptions(key, cycleguard.Errorf("expected object, received %T", v))
 	}
 	checks := []error{
 		checkEnum(opts, "quality", "standard", "premium"),
@@ -247,14 +247,14 @@ func validateRerankProviderOptions(providerOptions map[string]interface{}) error
 	}
 	opts, ok := v.(map[string]interface{})
 	if !ok {
-		return invalidProviderOptions(key, fmt.Errorf("expected object, received %T", v))
+		return invalidProviderOptions(key, cycleguard.Errorf("expected object, received %T", v))
 	}
 	if err := checkString(opts, "nextToken"); err != nil {
 		return invalidProviderOptions(key, err)
 	}
 	if f, ok := opts["additionalModelRequestFields"]; ok {
 		if _, isMap := f.(map[string]interface{}); !isMap {
-			return invalidProviderOptions(key, fmt.Errorf("additionalModelRequestFields: expected object, received %T", f))
+			return invalidProviderOptions(key, cycleguard.Errorf("additionalModelRequestFields: expected object, received %T", f))
 		}
 	}
 	return nil
@@ -263,7 +263,7 @@ func validateRerankProviderOptions(providerOptions map[string]interface{}) error
 func checkString(m map[string]interface{}, key string) error {
 	if v, ok := m[key]; ok {
 		if _, isStr := v.(string); !isStr {
-			return fmt.Errorf("%s: expected string, received %T", key, v)
+			return cycleguard.Errorf("%s: expected string, received %T", key, v)
 		}
 	}
 	return nil
@@ -272,7 +272,7 @@ func checkString(m map[string]interface{}, key string) error {
 func checkBool(m map[string]interface{}, key string) error {
 	if v, ok := m[key]; ok {
 		if _, isBool := v.(bool); !isBool {
-			return fmt.Errorf("%s: expected boolean, received %T", key, v)
+			return cycleguard.Errorf("%s: expected boolean, received %T", key, v)
 		}
 	}
 	return nil
@@ -280,7 +280,7 @@ func checkBool(m map[string]interface{}, key string) error {
 
 func checkNumber(m map[string]interface{}, key string) error {
 	if v, ok := m[key]; ok && !isNumber(v) {
-		return fmt.Errorf("%s: expected number, received %T", key, v)
+		return cycleguard.Errorf("%s: expected number, received %T", key, v)
 	}
 	return nil
 }

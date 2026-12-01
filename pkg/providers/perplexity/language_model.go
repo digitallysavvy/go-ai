@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -86,7 +86,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (map[string]inte
 	if raw, ok := opts.ProviderOptions["perplexity"]; ok && raw != nil {
 		asMap, ok := raw.(map[string]interface{})
 		if !ok {
-			return nil, nil, invalidPerplexityProviderOptions("perplexity", fmt.Sprintf("must be an object, got %T", raw))
+			return nil, nil, invalidPerplexityProviderOptions("perplexity", cycleguard.Sprintf("must be an object, got %T", raw))
 		}
 		rawOptions = asMap
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -143,7 +144,7 @@ func resolveToolApprovalValue(
 				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
 		default:
-			return types.ToolApprovalResult{}, fmt.Errorf("unsupported ToolApproval option of type %T: use a GenericToolApprovalFunc or a map of tool name to approval value", toolApproval)
+			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: use a GenericToolApprovalFunc or a map of tool name to approval value", toolApproval)
 		}
 	}
 
@@ -190,7 +191,7 @@ func resolveToolApprovalValue(
 		return normalizeToolApprovalStatus(types.ToolApprovalStatus(v)), nil
 	}
 
-	return types.ToolApprovalResult{}, fmt.Errorf("tool %q: unsupported ToolApproval value of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc", call.ToolName, setting)
+	return types.ToolApprovalResult{}, cycleguard.Errorf("tool %q: unsupported ToolApproval value of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc", call.ToolName, setting)
 }
 
 func findToolForCall(call types.ToolCall, tools []types.Tool) *types.Tool {
@@ -240,7 +241,7 @@ func normalizePerToolApprovalValue(
 	case nil, types.ToolApprovalResult, *types.ToolApprovalResult:
 		return normalizeToolApprovalResult(value), nil
 	default:
-		return types.ToolApprovalResult{}, fmt.Errorf("tool %q: unsupported tool approval value of type %T", call.ToolName, value)
+		return types.ToolApprovalResult{}, cycleguard.Errorf("tool %q: unsupported tool approval value of type %T", call.ToolName, value)
 	}
 }
 

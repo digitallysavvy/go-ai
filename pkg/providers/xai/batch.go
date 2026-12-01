@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"mime/multipart"
@@ -756,7 +757,7 @@ func convertXAIBatchError(errorMessage string, errWire *xaiBatchErrorWire) *prov
 		case string:
 			result.Code = v
 		default:
-			result.Code = fmt.Sprintf("%v", v)
+			result.Code = cycleguard.Sprintf("%v", v)
 		}
 	}
 	return result

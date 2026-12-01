@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -492,7 +493,7 @@ func validateAnthropicBatchProviderOptions(providerName string, providerOptions 
 		}
 		opts, ok := value.(map[string]interface{})
 		if !ok {
-			return invalid(fmt.Errorf("expected object, received %T", value))
+			return invalid(cycleguard.Errorf("expected object, received %T", value))
 		}
 		beta, present := opts["anthropicBeta"]
 		if !present {
@@ -503,11 +504,11 @@ func validateAnthropicBatchProviderOptions(providerName string, providerOptions 
 		case []interface{}:
 			for i, v := range list {
 				if _, isString := v.(string); !isString {
-					return invalid(fmt.Errorf("anthropicBeta[%d]: expected string, received %T", i, v))
+					return invalid(cycleguard.Errorf("anthropicBeta[%d]: expected string, received %T", i, v))
 				}
 			}
 		default:
-			return invalid(fmt.Errorf("anthropicBeta: expected array, received %T", beta))
+			return invalid(cycleguard.Errorf("anthropicBeta: expected array, received %T", beta))
 		}
 	}
 	return nil
