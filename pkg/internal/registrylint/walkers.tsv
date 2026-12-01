@@ -375,3 +375,8 @@ pkg/providerutils/jsonstr.marshal	via:pkg/providerutils/jsonstr.panicError=cycle
 pkg/providerutils/jsonstr.panicError	guarded:cycleguard.Sprint	providerutils/jsonstr.replaceNonFinite	pkg/providerutils/jsonstr:TestR112coreNonFiniteThenPanic	pkg/providerutils/jsonstr/jsonstr.go:57 (round 112, 6db275cca)
 pkg/schema.marshalCaller	guarded:cycleguard.CatchMarshal	-	pkg/schema:TestR112coreCallerMarshalerPanic,pkg/schema:TestR112coreSchemaMapMarshalerPanic	pkg/schema/validator.go:567 (round 112, b85c88eb8)
 pkg/workflow.ajvViewIssue	guarded:cycleguard.ErrTooDeep	workflow.ValidateSerializableToolInput	pkg/workflow:TestR112coreBoundary,pkg/workflow:TestR110wfvMatrixAgainstV052	pkg/workflow/serializable_validate.go:94 (round 112, 82d55ab9a)
+pkg/ai.CreateUIMessageStreamWithOptions	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/ui_message_stream.go:298 (panic text of the caller writer)
+pkg/ai.CreateUIMessageStreamWithOptions.merge	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/ui_message_stream.go:561 (panic text of a merged stream)
+pkg/ai.panicToError	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/ui_message_stream.go:271 (round 112 integrator)
+pkg/ai.providerToolResultError	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/stream.go:5185 (round 112 integrator)
+pkg/ai.waitForRepair	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/tool_call_pipeline.go:294 (repair function panic text)
