@@ -39,7 +39,7 @@ func TestR110provfix3UnencodableOption(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	for name, v := range map[string]interface{}{"chan": make(chan int), "func": func() {}, "nan": math.NaN(), "inf": math.Inf(1)} {
+	for name, v := range map[string]interface{}{"nan": math.NaN(), "inf": math.Inf(1)} {
 		po := map[string]interface{}{"topaz": map[string]interface{}{"enhancementStrength": "low", "extra": v}}
 		calls := map[string]func() error{
 			"image": func() error {
@@ -60,5 +60,16 @@ func TestR110provfix3UnencodableOption(t *testing.T) {
 	}
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("%d request(s) sent", n)
+	}
+	// R112: a func or chan member is omitted (as JSON.stringify omits it), so
+	// the options are valid; whatever the call fails on next is not them.
+	for name, v := range map[string]interface{}{"chan": make(chan int), "func": func() {}} {
+		po := map[string]interface{}{"topaz": map[string]interface{}{"enhancementStrength": "low", "extra": v}}
+		if _, err := img.DoGenerate(ctx, &provider.ImageGenerateOptions{Prompt: "a cat", ProviderOptions: po}); err != nil && strings.Contains(err.Error(), "invalid topaz provider options") {
+			t.Fatalf("image/%s: %v", name, err)
+		}
+		if _, err := vid.DoGenerate(ctx, &provider.VideoModelV3CallOptions{Prompt: "a cat", PromptSet: true, N: 1, ProviderOptions: po}); err != nil && strings.Contains(err.Error(), "invalid topaz provider options") {
+			t.Fatalf("video/%s: %v", name, err)
+		}
 	}
 }

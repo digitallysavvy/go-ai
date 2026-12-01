@@ -19,7 +19,7 @@ func TestR110provfixImageCyclicOptionIsAnErrorAndSendsNothing(t *testing.T) {
 	defer srv.Close()
 	cyc := map[string]interface{}{"x": 1}
 	cyc["self"] = cyc
-	for name, v := range map[string]interface{}{"cyclic": cyc, "chanInMap": map[string]interface{}{"k": make(chan int)}, "cyclicNested": map[string]interface{}{"k": []interface{}{cyc}}} {
+	for name, v := range map[string]interface{}{"cyclic": cyc, "cyclicNested": map[string]interface{}{"k": []interface{}{cyc}}} {
 		im, err := New(Config{APIKey: "k", BaseURL: srv.URL}).ImageModel("m")
 		if err != nil {
 			t.Fatal(err)
@@ -31,5 +31,15 @@ func TestR110provfixImageCyclicOptionIsAnErrorAndSendsNothing(t *testing.T) {
 	}
 	if n := atomic.LoadInt32(&hits); n != 0 {
 		t.Fatalf("%d requests sent, want 0", n)
+	}
+	// R112: a chan (or func) member is omitted, as JSON.stringify omits it:
+	// the request goes out without it.
+	im, err := New(Config{APIKey: "k", BaseURL: srv.URL}).ImageModel("m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = im.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "a", ProviderOptions: map[string]interface{}{"deepinfra": map[string]interface{}{"k": make(chan int)}}})
+	if n := atomic.LoadInt32(&hits); n != 1 {
+		t.Fatalf("%d requests sent with a chan member, want 1", n)
 	}
 }

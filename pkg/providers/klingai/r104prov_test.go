@@ -2,7 +2,9 @@ package klingai
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -78,9 +80,14 @@ func TestR104provMarshalSpreadsAdditionalAndRoundTrips(t *testing.T) {
 	if back.Mode == nil || *back.Mode != "x" || back.CameraControl == nil || back.CameraControl.Config == nil || len(back.MultiPrompt) != 1 {
 		t.Fatalf("typed fields lost: %+v", back)
 	}
-	// A value that cannot be encoded is an error, not a dropped member.
-	bad := ProviderOptions{Additional: map[string]interface{}{"c": make(chan int)}}
+	// A value that cannot be encoded is an error, not a dropped member; a
+	// func or chan member is omitted (R112, as JSON.stringify omits it).
+	bad := ProviderOptions{Additional: map[string]interface{}{"c": math.NaN()}}
 	if _, err := json.Marshal(bad); err == nil {
 		t.Fatal("unencodable Additional member accepted")
+	}
+	omitted := ProviderOptions{Additional: map[string]interface{}{"c": make(chan int), "f": func() {}, "keep": 1}}
+	if b, err := json.Marshal(omitted); err != nil || strings.Contains(string(b), `"c"`) || strings.Contains(string(b), `"f"`) || !strings.Contains(string(b), `"keep":1`) {
+		t.Fatalf("func / chan Additional member: %s, %v", b, err)
 	}
 }
