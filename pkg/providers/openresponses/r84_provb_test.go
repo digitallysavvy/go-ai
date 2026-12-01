@@ -20,7 +20,7 @@ func TestR84provbSchemaValueParametersSent(t *testing.T) {
 		"type":       "object",
 		"properties": map[string]interface{}{"city": map[string]interface{}{"type": "string"}},
 	})
-	tools, _, _ := convertToolsToOpenResponses([]types.Tool{{Name: "weather", Parameters: params}}, nil, "")
+	tools, _, _, _ := convertToolsToOpenResponses([]types.Tool{{Name: "weather", Parameters: params}}, nil, "")
 	b, err := json.Marshal(tools)
 	if err != nil {
 		t.Fatal(err)

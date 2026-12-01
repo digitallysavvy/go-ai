@@ -59,7 +59,7 @@ func TestProviderBasicsAndOptionsExtractors(t *testing.T) {
 }
 
 func TestConvertToolsChoicesAndUsage(t *testing.T) {
-	tools, encodedProviderTools, toolWarnings := convertToolsToOpenResponses([]types.Tool{
+	tools, encodedProviderTools, toolWarnings, _ := convertToolsToOpenResponses([]types.Tool{
 		{Name: "weather", Description: "lookup", Parameters: map[string]interface{}{"type": "object"}, Strict: types.BoolPtr(true)},
 	}, nil, "")
 	if len(tools) != 1 {
@@ -76,7 +76,7 @@ func TestConvertToolsChoicesAndUsage(t *testing.T) {
 		t.Fatalf("unexpected encoded provider tools: %+v", encodedProviderTools)
 	}
 
-	providerTools, providerEncodedTools, providerToolWarnings := convertToolsToOpenResponses([]types.Tool{
+	providerTools, providerEncodedTools, providerToolWarnings, _ := convertToolsToOpenResponses([]types.Tool{
 		{Name: "search", Type: "provider", ProviderID: "openai.web_search"},
 	}, nil, "")
 	if len(providerTools) != 0 {

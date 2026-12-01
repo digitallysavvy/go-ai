@@ -177,7 +177,7 @@ func TestR87bprovbCustomToolEmptyDescription(t *testing.T) {
 		{"value", map[string]interface{}{"description": "d"}, `{"type":"custom","name":"render","description":"d"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			converted, _, _ := convertToolsToOpenResponses([]types.Tool{{Type: "provider", ProviderID: "acme.custom", Name: "render", ProviderArgs: tc.args}}, nil, "acme.custom")
+			converted, _, _, _ := convertToolsToOpenResponses([]types.Tool{{Type: "provider", ProviderID: "acme.custom", Name: "render", ProviderArgs: tc.args}}, nil, "acme.custom")
 			b, err := json.Marshal(converted[0])
 			if err != nil {
 				t.Fatal(err)

@@ -22,7 +22,13 @@ type Config struct {
 	// APIKey is the Deepgram API key. Falls back to DEEPGRAM_API_KEY.
 	APIKey string
 
-	// BaseURL is the base URL for the Deepgram API (optional)
+	// BaseURL is the base URL for the Deepgram API (optional; default
+	// https://api.deepgram.com). It is not restricted, like every provider's
+	// base URL: the API key is sent to whatever host it names (HTTP requests
+	// and the WebSocket handshake of streaming transcription and speech,
+	// which use the same host with ws / wss), and sent unencrypted when the
+	// scheme is http:// or ws://. Set it only to a host you trust, and use
+	// https:// (wss://) for anything but a local test server.
 	BaseURL string
 
 	// Headers are custom HTTP headers sent with every request (TS provider
