@@ -219,22 +219,26 @@ func encodeMap(buf *bytes.Buffer, v reflect.Value) error {
 	buf.WriteByte('{')
 	first := true
 	for _, m := range members {
-		var vb bytes.Buffer
-		omit, err := omitEncode(&vb, m.val)
+		// The member is written in place and cut off again when it turns out
+		// to be omitted: encoding into a buffer per member and copying it up
+		// cost a copy of the whole subtree per level (quadratic in depth: a
+		// 10,000-level chain took seconds).
+		mark := buf.Len()
+		if !first {
+			buf.WriteByte(',')
+		}
+		kb, _ := json.Marshal(m.key)
+		buf.Write(kb)
+		buf.WriteByte(':')
+		omit, err := omitEncode(buf, m.val)
 		if err != nil {
 			return err
 		}
 		if omit {
+			buf.Truncate(mark)
 			continue
 		}
-		if !first {
-			buf.WriteByte(',')
-		}
 		first = false
-		kb, _ := json.Marshal(m.key)
-		buf.Write(kb)
-		buf.WriteByte(':')
-		buf.Write(vb.Bytes())
 	}
 	buf.WriteByte('}')
 	return nil
@@ -398,30 +402,35 @@ fields:
 		if f.omitZero && isZeroValue(fv) {
 			continue
 		}
-		var vb bytes.Buffer
-		omit, err := omitEncode(&vb, fv)
+		// Written in place, cut off again when omitted (see encodeMap).
+		mark := buf.Len()
+		if !first {
+			buf.WriteByte(',')
+		}
+		nb, _ := json.Marshal(f.name)
+		buf.Write(nb)
+		buf.WriteByte(':')
+		valStart := buf.Len()
+		omit, err := omitEncode(buf, fv)
 		if err != nil {
 			return err
 		}
 		if omit {
+			buf.Truncate(mark)
 			continue
 		}
-		val := vb.Bytes()
 		if f.quoted {
+			// ",string" applies to scalar leaves only: the value is short.
+			val := append([]byte(nil), buf.Bytes()[valStart:]...)
+			buf.Truncate(valStart)
 			if fv.Kind() == reflect.String {
 				val, _ = json.Marshal(string(val))
 			} else {
 				val = append(append([]byte{'"'}, val...), '"')
 			}
-		}
-		if !first {
-			buf.WriteByte(',')
+			buf.Write(val)
 		}
 		first = false
-		nb, _ := json.Marshal(f.name)
-		buf.Write(nb)
-		buf.WriteByte(':')
-		buf.Write(val)
 	}
 	buf.WriteByte('}')
 	return nil
