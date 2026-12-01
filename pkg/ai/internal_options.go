@@ -184,6 +184,10 @@ type InternalOptions struct {
 	// (performance, fallback response timestamps), as TS _internal.now.
 	// Tests only.
 	now func() time.Time
+
+	// retryWait replaces the wait before a stream retry (the exponential
+	// backoff of StreamRetries). Tests only.
+	retryWait streamRetryWaitFunc
 }
 
 // setWorkflowStreamHooks is aibridge.SetWorkflowStreamHooks.
