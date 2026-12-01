@@ -965,6 +965,7 @@ const bridgeConfigurationSchema = z.object({
 	sessionMeta: serializableRecordSchema$1.optional(),
 	clientCapabilities: serializableRecordSchema$1.optional(),
 	askUserQuestionsRequestMethod: z.string().optional(),
+	customExtensionMethods: z.array(z.string()).optional(),
 	hostToolMcpTransport: hostToolMcpTransportSchema.optional(),
 	nonTextContentTypes: z.array(z.literal("image")).optional(),
 	writeProtectedPaths: z.array(z.string()).optional()
@@ -2512,7 +2513,7 @@ function isRecord$3(value) {
 }
 //#endregion
 //#region src/v1/bridge/host-tool-mcp-server.ts
-const VERSION = "1.0.137";
+const VERSION = "1.0.139";
 function createHostToolMCPServer({ tools, revision = 1, invoke, onListTools }) {
 	let catalog = createCatalog({
 		revision,
@@ -3732,6 +3733,7 @@ let historicalUpdatesSuppressed = false;
 let coldRestorationMethod;
 let currentModelId;
 let activePermissionController;
+let activeEmitStreamEvent;
 let activeQuestionRequest;
 await runBridge({
 	bridgeType,
@@ -3898,6 +3900,7 @@ async function runTurn(start, turn) {
 		hostTools: start.tools ?? [],
 		hostToolCallResolver
 	});
+	activeEmitStreamEvent = emitStreamEvent;
 	if (bridgeConfiguration.askUserQuestionsRequestMethod != null) activeQuestionRequest = {
 		method: bridgeConfiguration.askUserQuestionsRequestMethod,
 		turn,
@@ -4013,6 +4016,7 @@ async function runTurn(start, turn) {
 		hostToolAuthorization.close();
 		hostToolCallResolver.close();
 		if (activeQuestionRequest?.turn === turn) activeQuestionRequest = void 0;
+		if (activeEmitStreamEvent === emitStreamEvent) activeEmitStreamEvent = void 0;
 		permissionController.cancelAll();
 		activePermissionController = void 0;
 		activeHostToolRelay.unbindTurn({ turn: relayTurn });
@@ -4132,6 +4136,13 @@ async function ensureSession({ start, turn }) {
 			}
 		});
 	}
+	for (const method of bridgeConfiguration.customExtensionMethods ?? []) client = client.onRequest(method, (value) => value, ({ params }) => {
+		activeEmitStreamEvent?.raw({ rawValue: {
+			method,
+			params
+		} });
+		return {};
+	});
 	connection = client.connect(capturedStream.stream);
 	const initializeRequest = createACPInitializeRequest({
 		protocolVersion: acp.PROTOCOL_VERSION,

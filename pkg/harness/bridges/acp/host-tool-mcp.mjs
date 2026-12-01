@@ -74,7 +74,7 @@ function convertHarnessToolModelOutput({ output }) {
 }
 //#endregion
 //#region src/v1/bridge/host-tool-mcp-server.ts
-const VERSION = "1.0.137";
+const VERSION = "1.0.139";
 function createHostToolMCPServer({ tools, revision = 1, invoke, onListTools }) {
 	let catalog = createCatalog({
 		revision,
