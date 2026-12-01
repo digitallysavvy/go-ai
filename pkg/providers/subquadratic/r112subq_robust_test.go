@@ -432,7 +432,7 @@ func TestR112subqStreamContextCancelUnblocksNext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 	<-sent
 	done := make(chan struct{})
 	go func() {

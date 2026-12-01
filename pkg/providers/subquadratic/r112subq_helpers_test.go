@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 
@@ -201,13 +200,4 @@ func r112subqJSONString(t testing.TB, v interface{}) string {
 		t.Fatal(err)
 	}
 	return string(b)
-}
-
-func r112subqContains(s string, subs ...string) bool {
-	for _, sub := range subs {
-		if !strings.Contains(s, sub) {
-			return false
-		}
-	}
-	return true
 }

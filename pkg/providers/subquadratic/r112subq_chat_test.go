@@ -209,7 +209,7 @@ func TestR112subqChatStreamsReasoningTextAndUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stream.Close()
+	defer func() { _ = stream.Close() }()
 	chunks := r112subqDrain(t, stream)
 
 	if want := r112subqBodyHead + `,"stream":true,"stream_options":{"include_usage":true}}`; s.only(t).raw != want {
@@ -292,7 +292,7 @@ func TestR112subqChatStreamsEncryptedReasoningAsProviderMetadata(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer stream.Close()
+			defer func() { _ = stream.Close() }()
 			var reasoning []string
 			var texts []string
 			for _, chunk := range r112subqDrain(t, stream) {

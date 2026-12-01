@@ -383,3 +383,39 @@ func TestR112subqAPIKeyIsNeverExposed(t *testing.T) {
 		t.Fatal("the key was not sent")
 	}
 }
+
+// A caller that supplies the Authorization header itself needs no API key (the
+// chat and the decision model agree), and another service's key is never
+// forwarded.
+func TestR112subqExplicitAuthorizationHeaderNeedsNoKeyAndOpenAIKeyIsNeverForwarded(t *testing.T) {
+	t.Setenv("SUBQUADRATIC_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY", "openai-must-not-be-used")
+	cs := r112subqChatServer(t, string(r112subqFixture(t, "chat-completion.json")))
+	ds := r112subqNewServer(t, 200, "application/json", string(r112subqFixture(t, "decisions.json")))
+	headers := map[string]string{"Authorization": "Bearer from-header"}
+
+	chat := New(Config{BaseURL: cs.URL, Headers: headers})
+	m, _ := chat.LanguageModel("subq-savant-1.4")
+	if _, err := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: r112subqPrompt("x")}); err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	d, _ := New(Config{BaseURL: ds.URL, Headers: headers}).DecisionModel("subq-snap-1.2")
+	if _, err := d.DoDecide(context.Background(), r112subqDecisionCall()); err != nil {
+		t.Fatalf("decision: %v", err)
+	}
+	for _, s := range []*r112subqServer{cs, ds} {
+		if got := s.only(t).headers.Get("Authorization"); got != "Bearer from-header" {
+			t.Fatalf("authorization %q", got)
+		}
+	}
+
+	// No key and no header: an error, nothing sent, the OpenAI key unused.
+	before := cs.count() + ds.count()
+	m2, _ := New(Config{BaseURL: cs.URL}).LanguageModel("subq-savant-1.4")
+	_, cerr := m2.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: r112subqPrompt("x")})
+	d2, _ := New(Config{BaseURL: ds.URL}).DecisionModel("subq-snap-1.2")
+	_, derr := d2.DoDecide(context.Background(), r112subqDecisionCall())
+	if !providererrors.IsLoadAPIKeyError(cerr) || !providererrors.IsLoadAPIKeyError(derr) || cs.count()+ds.count() != before {
+		t.Fatalf("chat %v decision %v requests %d", cerr, derr, cs.count()+ds.count()-before)
+	}
+}
