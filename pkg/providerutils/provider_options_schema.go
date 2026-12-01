@@ -174,10 +174,8 @@ func omitUnsupportedMembers(v interface{}, depth int) interface{} {
 	case []interface{}:
 		var out []interface{}
 		for i, member := range c {
-			nested := member
-			if isFuncOrChan(member) {
-				nested = nil
-			} else {
+			var nested interface{} // a func or chan element is null
+			if !isFuncOrChan(member) {
 				nested = omitUnsupportedMembers(member, depth+1)
 			}
 			if !sameContainer(nested, member) {

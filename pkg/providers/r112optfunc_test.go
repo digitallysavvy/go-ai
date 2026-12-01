@@ -154,7 +154,7 @@ func TestR112optfuncFuncMemberKeepsOtherOptions(t *testing.T) {
 			}
 		})
 	}
-	t.Log(fmt.Sprintf("r112optfunc cells=%d vacuous-structs=%d", cells, vacuous))
+	t.Logf("r112optfunc cells=%d vacuous-structs=%d", cells, vacuous)
 }
 
 // TestR112optfuncEveryFamilyOmitsFuncMember runs every provider family and
