@@ -1,23 +1,23 @@
 == pkg/schema.JSONSchemaValidator
-json: {}
-goequal: yes
+json: {"properties":{"n":{"type":"number"},"name":{"type":"string"}},"required":["name"],"type":"object"}
+goequal: one-way (marshal-only wrapper (no UnmarshalJSON, unexported state): the golden pins the schema it marshals to)
 unknown: dropped
-keycase: n/a
+keycase: exact
 == pkg/schema.OrderedSchema
-json: {}
-goequal: yes
+json: {"type":"object","properties":{"z":{"type":"string"},"a":{"type":"integer","minimum":1}},"required":["z"]}
+goequal: one-way (marshal-only wrapper (no UnmarshalJSON, unexported state): the golden pins the schema it marshals to)
 unknown: dropped
-keycase: n/a
+keycase: exact
 == pkg/schema.SimpleJSONSchema
-json: {}
-goequal: yes
+json: {"properties":{"n":{"type":"number"},"name":{"type":"string"}},"required":["name"],"type":"object"}
+goequal: one-way (marshal-only wrapper (no UnmarshalJSON, unexported state): the golden pins the schema it marshals to)
 unknown: dropped
-keycase: n/a
+keycase: exact
 == pkg/schema.SimpleStructSchema
-json: {}
-goequal: yes
+json: {"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"name":{"type":"string"},"n":{"type":"number"}},"additionalProperties":false}
+goequal: one-way (marshal-only wrapper (no UnmarshalJSON, unexported state): the golden pins the schema it marshals to)
 unknown: dropped
-keycase: n/a
+keycase: exact
 == pkg/schema.StructValidator
 json: {"type":"object"}
 goequal: yes
