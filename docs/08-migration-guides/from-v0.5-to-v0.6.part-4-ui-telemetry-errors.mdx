@@ -63,8 +63,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   leaves `input` out of a tool part that never received one (v0.5 set it to
   JSON `null`): a streaming tool part whose partial input cannot be parsed, a
   `tool-output-available` or `tool-output-error` chunk for such a part, and a
-  `tool-input-available` or `tool-input-error` chunk with no `input` key
-  (review round 68). TS `processUIMessageStream` does each of these.
+  `tool-input-available` or `tool-input-error` chunk with no `input` key. TS `processUIMessageStream` does each of these.
 - **Am I affected?** Only if you write such chunks yourself (through
   `UIMessageStreamWriter.Write` or a merged stream) and read the built
   message's parts, for example `part["title"]` or `part["input"] == nil`.
@@ -112,7 +111,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   the UI message stream response helpers write that part's `error` chunk
   only (and, for a later step that fails to start, no `finish` chunk after
   it; see [UI finish and abort](#ui-finish-and-abort-chunks)). v0.5 wrote a second `error` chunk for the same error when the stream
-  closed with it (review round 69). TS `streamText` closes its stream
+  closed with it. TS `streamText` closes its stream
   normally after such a part, so `toUIMessageStream` writes one. The error
   channel still carries the error, and `OnEnd` still reports a failed
   outcome.
@@ -145,7 +144,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   A source that ends after an `abort` part gets nothing more (v0.5 added an
   error chunk, `finish-step` and `finish`), and its `OnEnd` outcome is
   `aborted`. TS writes `finish` for a `finish` part only and records an
-  `abort` part as the aborted outcome (review round 70). A raw provider
+  `abort` part as the aborted outcome. A raw provider
   stream passed to `ToUIMessageStream` still gets a synthesized `finish`.
 - **Am I affected?** Clients or tests that expect a `"type":"finish"` chunk
   after an error, or count `"type":"abort"` chunks.
@@ -170,7 +169,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `providerMetadata` when it is set only on
   `GeneratedFileContent.ProviderMetadata` /
   `ReasoningFileContent.ProviderMetadata` (TS `part.providerMetadata`). v0.5
-  dropped it unless the stream chunk also carried it (review round 70).
+  dropped it unless the stream chunk also carried it.
 - **Am I affected?** Clients that compare UI `file` chunks exactly, with
   providers that put metadata only on the file (for example openresponses).
 - **What to do:** no action unless you compare file chunks exactly. Read the
@@ -198,7 +197,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   streams (`Stream()`, `FullStream()`) now begin with a `ChunkTypeStart` part,
   as TS `HarnessStreamTextResult` does. A raw provider stream (no leading
   start part) keeps its framing, but its `start` chunk is now written after
-  the first source chunk arrives (owner ruling 2026-10-30, review round 71).
+  the first source chunk arrives.
 - **Am I affected?** `ai.ToUIMessageStream(` on part slices or streams that
   begin with `provider.ChunkTypeStart`; code that reads
   `NewStreamTextResultFromParts(` results' `Stream()` / `FullStream()` and
@@ -231,7 +230,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   the `start` chunk and a `ChunkTypeFinish` part the `finish` chunk (with
   `finishReason` and the message metadata; none with `SendStart` /
   `SendFinish` false). v0.5 returned no chunk for a start part and
-  `finish-step` for a finish part (review round 71).
+  `finish-step` for a finish part.
 - **Am I affected?** Clients that read `"custom"` or
   `"tool-approval-request"` chunks; calls of `ai.ToUIMessageChunk(` with
   start or finish parts.
@@ -269,8 +268,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   when the `UIMessageStreamResponseInit.ConsumeSSEStream` callback returns
   an error, as TS `createUIMessageStreamResponse` does (it does not await
   `consumeSseStream`). v0.5 ended the body with the callback's error.
-  `PipeUIMessageChunksToResponse` still returns that error to its caller
-  (review round 73).
+  `PipeUIMessageChunksToResponse` still returns that error to its caller.
 - **Am I affected?** Code that reads the body of
   `CreateUIMessageChunksResponse` (or `agent` helpers built on it) and checks
   for the `ConsumeSSEStream` error there.
@@ -284,7 +282,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   now write a `text-delta` chunk with an empty `delta` when the stream part
   carries provider metadata, such as a Gemini thought signature, and the UI
   message's text part gets that `providerMetadata`, as TS `toUIMessageChunk`
-  does. v0.5 dropped every empty text delta (review round 74).
+  does. v0.5 dropped every empty text delta.
 - **Am I affected?** Clients or tests that read UI message stream chunks and
   assume every `text-delta` has a non-empty `delta`, or compare the UI text
   part's `providerMetadata`.
@@ -303,7 +301,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `GenerateMessageID` once instead of twice when it returns an empty id, and
   send no `messageId` when the continued assistant message has no `id` (v0.5
   sent a generated one). TS `handleUIMessageStreamFinish` injects the id
-  whenever it is not null or undefined (review round 75).
+  whenever it is not null or undefined.
 - **Am I affected?** `CreateUIMessageStreamWithOptions` callers whose
   `Execute` writes `{"type": "start"}` without `messageId`; a
   `GenerateMessageID` that returns `""`; `OriginalMessages` whose last
@@ -320,15 +318,14 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   the object, as TS `processUIMessageStream` merges metadata with
   `mergeObjects`. v0.5 replaced the object with the number or boolean. A
   string or array value still replaces it (see
-  [Message metadata merge with non-object values](./known-differences.mdx))
-  (review round 75). Metadata values that encode as a JSON object (a struct,
+  [Message metadata merge with non-object values](./known-differences.mdx)). Metadata values that encode as a JSON object (a struct,
   a typed map such as `map[string]string`, `json.RawMessage`, a pointer to a
   struct) are now merged like a `map[string]interface{}`, at the top level
   and nested; v0.5 replaced the existing metadata with them. The merged
-  value is a `map[string]interface{}` (review round 76). A metadata value
+  value is a `map[string]interface{}`. A metadata value
   that encodes as JSON null (a nil pointer or map, `json.RawMessage("null")`)
   is ignored, as TS ignores `messageMetadata: null`; v0.5 set the message
-  metadata to it (review round 77).
+  metadata to it.
 - **Am I affected?** `MessageMetadata` callbacks or `Execute` writers that
   send a number or boolean `messageMetadata` after object metadata;
   `OriginalMessages` whose last assistant message has typed `metadata`, or
@@ -347,8 +344,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   did not set that header, as TS `prepareHeaders` does. v0.5 added the
   values of `UIMessageStreamResponseInit.Header` next to the default, so for
   example `Cache-Control` was sent twice (`no-cache` and the caller's value).
-  `UIMessageStreamResponseInit.Headers` already replaced the default (review
-  round 77).
+  `UIMessageStreamResponseInit.Headers` already replaced the default.
 - **Am I affected?** `UIMessageStreamResponseInit{Header: ...}` with one of
   the default header names, passed to
   `CreateUIMessageStreamResponseWithInit`,
@@ -371,8 +367,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   for the callback to return. In v0.5 the body ended only after the callback
   returned. The copy is dropped once the callback returns. The `Pipe*`
   helpers no longer wait for it either: see
-  [Pipe helpers do not wait for ConsumeSSEStream](#ui-pipe-consume-sse-not-awaited)
-  (review round 78).
+  [Pipe helpers do not wait for ConsumeSSEStream](#ui-pipe-consume-sse-not-awaited).
 - **Am I affected?** Code that reads a response body to EOF and then expects
   `ConsumeSSEStream` to have finished (for example, it reads a buffer the
   callback filled).
@@ -391,7 +386,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `data: [DONE]`), as TS `pipeUIMessageStreamToResponse` does not await
   `consumeSseStream`, and returns only write errors. The callback keeps
   reading its buffered copy in its own goroutine and never touches the
-  response writer (owner ruling 2026-11-02, review round 78).
+  response writer.
 - **Am I affected?** Code that checks the error a `Pipe*` helper returns for
   the `ConsumeSSEStream` failure, expects the callback to have finished when
   the helper returns, or uses the request's context (`r.Context()`) or the
@@ -431,9 +426,8 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `ValidateUIMessagesForAgent`) accepted a `data-*` part with no `data` key.
   v0.6 rejects it with `Invalid input: expected nonoptional, received
   undefined for data` (in the `Type validation failed` error), as TS
-  `uiMessagesSchema` (`data: z.unknown()`) under zod 4 (owner ruling
-  2026-11-02). Any present value, `null` included, passes. Tool parts keep
-  their v0.5 required `input`/`output` checks (review round 78).
+  `uiMessagesSchema` (`data: z.unknown()`) under zod 4. Any present value, `null` included, passes. Tool parts keep
+  their v0.5 required `input`/`output` checks.
 - **Am I affected?** Stored or client-sent UI messages with
   `{"type": "data-...", ...}` parts that have no `data` key.
 - **What to do:** no action unless you store such parts; write `"data":
@@ -450,7 +444,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `tee()` cancels its source only when both branches are cancelled. In v0.5
   the copy ended at the failed write and the UI stream was cancelled. The
   Pipe helpers still return the write error right away. The model call
-  itself runs until the `StreamText` ctx ends, as in v0.5 (review round 79).
+  itself runs until the `StreamText` ctx ends, as in v0.5.
 - **Am I affected?** Code that passes `ConsumeSSEStream` to
   `PipeUIMessageStreamToResponse(WithInit)`, `PipeUIMessageChunksToResponse`,
   `CreateUIMessageStreamResponseWithInit`, `CreateUIMessageChunksResponse`
@@ -474,7 +468,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   before. v0.5 wrote `data: [DONE]` and ended the body and the copy
   normally. The chunk-channel helpers (`PipeUIMessageChunksToResponse`,
   `CreateUIMessageChunksResponse`) cannot see a failure and still end with
-  `[DONE]` (review round 79). A cancelled ctx passed to these helpers counts as a failed conversion too: the stream ends without `data: [DONE]`, the body or copy ends with `context.Canceled` (or the deadline error), and `PipeUIMessageStreamToResponse(WithInit)` returns it, as a cancelled TS reader never reaches the flush. Once that ctx is cancelled nothing more is written, so when the same ctx also drives `StreamText`, the abort chunk it produces after the cancellation is never written (before, it was written or dropped at random); pass a separate ctx to the helper (TS UI helpers take no abort signal) to get it (review round 80).
+  `[DONE]`. A cancelled ctx passed to these helpers counts as a failed conversion too: the stream ends without `data: [DONE]`, the body or copy ends with `context.Canceled` (or the deadline error), and `PipeUIMessageStreamToResponse(WithInit)` returns it, as a cancelled TS reader never reaches the flush. Once that ctx is cancelled nothing more is written, so when the same ctx also drives `StreamText`, the abort chunk it produces after the cancellation is never written (before, it was written or dropped at random); pass a separate ctx to the helper (TS UI helpers take no abort signal) to get it.
 - **Am I affected?** Clients or tests that expect `data: [DONE]` after a
   failed stream, or that treat a body read error as a transport failure;
   `ConsumeSSEStream` callbacks that treat any `Read` error as fatal. Also code that passes a ctx it cancels (a timeout) and expects `[DONE]` or the abort chunk.
@@ -498,7 +492,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `output-error` parts is written back. TS checks
   `hasOwnProperty(approval, 'inputSchemaInput')` and
   `toolPart.input !== undefined`. v0.5 read both nulls as absent and dropped
-  them (review round 80).
+  them.
 - **Am I affected?** Persisted UI messages with `"inputSchemaInput": null`
   or an `output-error` / `input-streaming` tool part with `"input": null`,
   passed to `ValidateUIMessages` or `ConvertToModelMessages` or
@@ -520,7 +514,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `isCancelled: true` with outcome `unknown` instead of `isAborted: true`
   with outcome `aborted` for an abort chunk that was never written. TS
   cancels the pipeline, and `handleUIMessageStreamFinish` calls `onEnd`
-  without processing another chunk (review round 81). `ReadUIMessages`
+  without processing another chunk. `ReadUIMessages`
   likewise sends no snapshot once its ctx is cancelled, and
   `StreamTextResult.ChunksContext` sends no chunk after its ctx is cancelled
   (the chunk stays on the shared `Stream()` cursor).
@@ -540,7 +534,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   is dropped; LF, CRLF and bare CR end lines; multi-line `data:` fields are
   joined with "\n"; an event is dispatched only at a blank line, so an
   unterminated last event is dropped; invalid UTF-8 becomes one U+FFFD per
-  invalid subpart, as TextDecoder does (review round 84).
+  invalid subpart, as TextDecoder does.
 - **Am I affected?** Callers of `ai.ReadUIMessageStream` that read SSE whose last event
   has no closing blank line, that use bare-CR line ends, or that rely on a
   BOM-prefixed stream's first line being skipped.
@@ -550,35 +544,35 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### UI tool parts without input, empty denial reasons {#ui-tool-part-absent-input}
 
-- **What changed:** A UI tool part decoded without an `input` key (for example one whose output or approval request arrived before any input) is encoded without it again, and `ReadUIMessages` snapshots leave it out, as TS does (v0.5 wrote `"input": null`). A new dynamic tool part created by a `tool-input-delta` has no `rawInput` until the next delta. An approval `reason` of `""` is kept, so an output-denied part converts to an `error-text` of `""` instead of `"Tool call execution denied."` (TS `approval?.reason ?? ...`). `ReadUIMessages` writes no snapshot for a chunk type it does not know. A decoded `"rawInput": null` is kept as well: it is encoded again and `ConvertToModelMessages` logs the `rawInput` deprecation for it, as TS does for an own `rawInput` that is not undefined (review round 86). `ValidateUIMessages` still drops `rawInput` (null included) from states other than input-streaming and output-error, as TS does (review round 86b).
+- **What changed:** A UI tool part decoded without an `input` key (for example one whose output or approval request arrived before any input) is encoded without it again, and `ReadUIMessages` snapshots leave it out, as TS does (v0.5 wrote `"input": null`). A new dynamic tool part created by a `tool-input-delta` has no `rawInput` until the next delta. An approval `reason` of `""` is kept, so an output-denied part converts to an `error-text` of `""` instead of `"Tool call execution denied."` (TS `approval?.reason ?? ...`). `ReadUIMessages` writes no snapshot for a chunk type it does not know. A decoded `"rawInput": null` is kept as well: it is encoded again and `ConvertToModelMessages` logs the `rawInput` deprecation for it, as TS does for an own `rawInput` that is not undefined. `ValidateUIMessages` still drops `rawInput` (null included) from states other than input-streaming and output-error, as TS does.
 - **Am I affected?** Code that reads `"input"` from encoded UI messages, compares `ReadUIMessages` snapshots, sends `reason: ""` in tool approval responses, or stores `"rawInput": null`.
 - **What to do:** No action unless you require the `input` key; treat a missing key like null.
 - **Kind:** wire/protocol change
 
 ### Workflow chat transport parses every SSE data line {#workflow-transport-sse-data}
 
-- **What changed:** v0.5 `WorkflowChatTransport` trimmed each SSE event's data and skipped empty and whitespace-padded `[DONE]` events. v0.6 skips only an exact `[DONE]` and parses any other data as JSON; a parse failure ends the attempt, as an invalid chunk already did (TS `parseJsonEventStream`; review round 86).
+- **What changed:** v0.5 `WorkflowChatTransport` trimmed each SSE event's data and skipped empty and whitespace-padded `[DONE]` events. v0.6 skips only an exact `[DONE]` and parses any other data as JSON; a parse failure ends the attempt, as an invalid chunk already did (TS `parseJsonEventStream`).
 - **Am I affected?** Servers that send `data:` lines with no value, or `[DONE]` with extra spaces, to `workflow.WorkflowChatTransport`.
 - **What to do:** No action unless your server sends such events; send `data: [DONE]` exactly.
 - **Kind:** wire/protocol change
 
 ### UI message stream SSE events keep the TS key order {#ui-sse-key-order}
 
-- **What changed:** The UI SSE helpers (`ToUIMessageStreamResponse`, `PipeUIMessageStreamToResponse(WithInit)`, `CreateUIMessageStreamResponse(WithInit)`, `PipeUIMessageChunksToResponse`, `CreateUIMessageChunksResponse`) wrote each chunk's JSON with sorted keys (`{"delta":"Hi","id":"t1","type":"text-delta"}`). v0.6 writes the key order TS `toUIMessageChunk` creates (`{"type":"text-delta","id":"t1","delta":"Hi"}`). Keys TS does not create follow, sorted. Nested objects keep Go's order (review round 87e).
+- **What changed:** The UI SSE helpers (`ToUIMessageStreamResponse`, `PipeUIMessageStreamToResponse(WithInit)`, `CreateUIMessageStreamResponse(WithInit)`, `PipeUIMessageChunksToResponse`, `CreateUIMessageChunksResponse`) wrote each chunk's JSON with sorted keys (`{"delta":"Hi","id":"t1","type":"text-delta"}`). v0.6 writes the key order TS `toUIMessageChunk` creates (`{"type":"text-delta","id":"t1","delta":"Hi"}`). Keys TS does not create follow, sorted. Nested objects keep Go's order.
 - **Am I affected?** Byte-level comparisons of UI SSE bodies (`data: {`), golden files.
 - **What to do:** No action unless you compare the bytes; JSON values are unchanged.
 - **Kind:** wire/protocol change
 
 ### UI tool-input-start writes dynamic: false for a tool outside the tool set {#ui-tool-input-start-dynamic-false}
 
-- **What changed:** A `tool-input-start` chunk for a tool missing from the tool set (an unknown tool, a provider-executed tool not in `Tools`, or any tool when the UI conversion has no tool set) now carries `"dynamic": false` (or `true` for a provider dynamic tool), as TS. v0.5 wrote `dynamic` only when true (review round 87e).
+- **What changed:** A `tool-input-start` chunk for a tool missing from the tool set (an unknown tool, a provider-executed tool not in `Tools`, or any tool when the UI conversion has no tool set) now carries `"dynamic": false` (or `true` for a provider dynamic tool), as TS. v0.5 wrote `dynamic` only when true.
 - **Am I affected?** Clients or tests that check for the absence of `dynamic` on `tool-input-start`.
 - **What to do:** No action unless you compare chunks exactly; a missing `dynamic` and `false` mean the same.
 - **Kind:** wire/protocol change
 
 ### UI message metadata merges non-object values like TS {#ui-metadata-merge-mergeobjects}
 
-- **What changed:** Message metadata from `start`, `finish` and `message-metadata` chunks merges as TS `mergeObjects`. An object followed by a string or array gets the value's index keys (`{"a":1}` + `"ab"` gives `{"0":"a","1":"b","a":1}`). A number or boolean followed by a number or boolean gives `{}`. An array followed by any value gives an object of its index keys plus the value's keys. v0.5 replaced the metadata with the incoming value. Where TS throws (a string, number or boolean followed by a value with keys), the v0.5 replacement stays (review round 87e).
+- **What changed:** Message metadata from `start`, `finish` and `message-metadata` chunks merges as TS `mergeObjects`. An object followed by a string or array gets the value's index keys (`{"a":1}` + `"ab"` gives `{"0":"a","1":"b","a":1}`). A number or boolean followed by a number or boolean gives `{}`. An array followed by any value gives an object of its index keys plus the value's keys. v0.5 replaced the metadata with the incoming value. Where TS throws (a string, number or boolean followed by a value with keys), the v0.5 replacement stays.
 - **Am I affected?** `messageMetadata` callbacks or writers that send a string or array after object metadata, or mix scalar metadata values; readers of `metadata` in `OnEnd` / `ReadUIMessages` messages.
 - **What to do:** Send object metadata:
 
@@ -590,70 +584,70 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Agent UI stream helpers end a failed run without [DONE] {#agent-ui-helpers-stream-errors}
 
-- **What changed:** `agent.PipeAgentUIStreamFromUIMessagesToResponse` and `agent.CreateAgentUIStreamResponseFromUIMessages` now pass the run's error channel to the chunk helpers (`UIMessageStreamResponseInit.StreamErrors`), so a failed agent stream ends without `data: [DONE]`, and the pipe helper returns the error, as TS `pipeAgentUIStreamToResponse` / `createAgentUIStreamResponse`. v0.5 wrote `[DONE]` (review round 87e).
+- **What changed:** `agent.PipeAgentUIStreamFromUIMessagesToResponse` and `agent.CreateAgentUIStreamResponseFromUIMessages` now pass the run's error channel to the chunk helpers (`UIMessageStreamResponseInit.StreamErrors`), so a failed agent stream ends without `data: [DONE]`, and the pipe helper returns the error, as TS `pipeAgentUIStreamToResponse` / `createAgentUIStreamResponse`. v0.5 wrote `[DONE]`.
 - **Am I affected?** Clients that wait for `data: [DONE]` after an agent run fails; callers ignoring the pipe helper's error.
 - **What to do:** Treat the end of the body without `[DONE]` as a failure, and check the returned error.
 - **Kind:** wire/protocol change
 
 ### Empty text deltas from transforms reach the UI stream {#ui-stream-empty-text-delta}
 
-- **What changed:** v0.5's `ToUIMessageStream` dropped an empty `text-delta` without provider metadata. v0.6 maps it, and calls `MessageMetadata` for it, when the source is a StreamText result, as TS does. StreamText itself still drops empty deltas of a step's first text block (review round 89).
+- **What changed:** v0.5's `ToUIMessageStream` dropped an empty `text-delta` without provider metadata. v0.6 maps it, and calls `MessageMetadata` for it, when the source is a StreamText result, as TS does. StreamText itself still drops empty deltas of a step's first text block.
 - **Am I affected?** An `ExperimentalTransform` (or a hand-built part stream) that emits `ChunkTypeText` with `Text: ""`.
 - **What to do:** No action unless your UI rejects empty deltas.
 - **Kind:** wire/protocol change
 
 ### UI stream callback order and provider tool errors {#ui-stream-metadata-before-onerror}
 
-- **What changed:** `ToUIMessageStream` called `OnError` before `MessageMetadata` for an error or tool-error part, and called `OnError` for provider-executed tool errors too (the result was not used). v0.6 runs `MessageMetadata` first, and a provider-executed tool error keeps its own text without an `OnError` call, as TS toUIMessageStream / toUIMessageChunk (review round 90).
+- **What changed:** `ToUIMessageStream` called `OnError` before `MessageMetadata` for an error or tool-error part, and called `OnError` for provider-executed tool errors too (the result was not used). v0.6 runs `MessageMetadata` first, and a provider-executed tool error keeps its own text without an `OnError` call, as TS toUIMessageStream / toUIMessageChunk.
 - **Am I affected?** `UIMessageStreamResultOptions.OnError` with side effects (logging, counting) or that depends on running before `MessageMetadata`.
 - **What to do:** No action unless you count `OnError` calls for provider tool errors.
 - **Kind:** silent behavior change
 
 ### WorkflowChatTransport reconnect error text for a malformed frame {#workflow-chat-transport-parse-error-text}
 
-- **What changed:** A reconnect that gave up after malformed frames reported `Last error: Error: invalid UI message chunk: ...`. v0.6 reports the TS `AI_JSONParseError: JSON parsing failed: Text: <data>.\nError message: SyntaxError: <parser message>` (review round 90).
+- **What changed:** A reconnect that gave up after malformed frames reported `Last error: Error: invalid UI message chunk: ...`. v0.6 reports the TS `AI_JSONParseError: JSON parsing failed: Text: <data>.\nError message: SyntaxError: <parser message>`.
 - **Am I affected?** Code matching `invalid UI message chunk` in `ReconnectToStream` errors.
 - **What to do:** No action unless you match that text.
 - **Kind:** error text only
 
 ### UI MessageMetadata part types match TS {#ui-message-metadata-tool-error}
 
-- **What changed:** `MessageMetadata` received `type: "tool-result"` for a failed tool result, and harness / `NewStreamTextResultFromParts` streams called it for the Go-only `response-metadata` / `ai.stream.firstChunk` markers. v0.6 passes `tool-error` and no longer calls it for those markers (TS to-ui-message-stream.ts, harness-stream-text-result.ts) (review round 91).
+- **What changed:** `MessageMetadata` received `type: "tool-result"` for a failed tool result, and harness / `NewStreamTextResultFromParts` streams called it for the Go-only `response-metadata` / `ai.stream.firstChunk` markers. v0.6 passes `tool-error` and no longer calls it for those markers (TS to-ui-message-stream.ts, harness-stream-text-result.ts).
 - **Am I affected?** `UIMessageStreamResultOptions.MessageMetadata` reading `part["type"]`.
 - **What to do:** Match `"tool-error"`.
 - **Kind:** silent behavior change
 
 ### Invalid tool calls produce one UI error chunk and one OnError call {#ui-invalid-tool-call-once}
 
-- **What changed:** For an invalid tool call the UI stream wrote `tool-input-error` and then a `tool-output-error` for the tool error `StreamText` injects, calling `OnError` twice. v0.6 writes only `tool-input-error` and calls `OnError` once (TS 8585d7e56f) (review round 91).
+- **What changed:** For an invalid tool call the UI stream wrote `tool-input-error` and then a `tool-output-error` for the tool error `StreamText` injects, calling `OnError` twice. v0.6 writes only `tool-input-error` and calls `OnError` once (TS 8585d7e56f).
 - **Am I affected?** UI consumers expecting `tool-output-error` after `tool-input-error`, or counting `OnError` calls.
 - **What to do:** Read the error from `tool-input-error`.
 - **Kind:** wire/protocol change
 
 ### ValidateUIMessages part type, state and invalid-value errors match TS {#validate-ui-messages-selector}
 
-- **What changed:** A part with a missing or unknown type, or a tool part with an unknown state, failed with Go texts, and a non-finite number was an `*InvalidArgumentError`. v0.6 reports TS selector issues at `[i].parts[j].type` / `.state` and a non-finite number as a `*errors.ValidationError` with the TS "Invalid JSON value ..." text (TS 11323f9894) (review round 91).
+- **What changed:** A part with a missing or unknown type, or a tool part with an unknown state, failed with Go texts, and a non-finite number was an `*InvalidArgumentError`. v0.6 reports TS selector issues at `[i].parts[j].type` / `.state` and a non-finite number as a `*errors.ValidationError` with the TS "Invalid JSON value ..." text (TS 11323f9894).
 - **Am I affected?** Code matching `ValidateUIMessages` error text or `*InvalidArgumentError`.
 - **What to do:** Match `*errors.ValidationError`.
 - **Kind:** error text only
 
-### UI message stream round 97 details {#stream-r97-details}
+### UI message stream: non-object frames and non-finite metadata {#stream-r97-details}
 
-- **What changed:** `ReadUIMessageStream` rejects a `data:` frame that is JSON but not an object (`null`, a number, a string or an array) with a `ValidationError`, as TS validates each chunk against `uiMessageChunkSchema`; v0.5 returned a nil chunk for `null` and a Go decode error for the others. `SafeValidateUIMessages` ignores NaN / ±Inf in fields tagged `json:"-"`, which are never encoded. Tool call and tool result provider metadata holding a provider ±Inf is kept (written as `null` in JSON) in step content, response messages (`providerOptions`) and the next request instead of being dropped, and so is the `RerankOnFinishEvent` provider metadata (review round 97).
+- **What changed:** `ReadUIMessageStream` rejects a `data:` frame that is JSON but not an object (`null`, a number, a string or an array) with a `ValidationError`, as TS validates each chunk against `uiMessageChunkSchema`; v0.5 returned a nil chunk for `null` and a Go decode error for the others. `SafeValidateUIMessages` ignores NaN / ±Inf in fields tagged `json:"-"`, which are never encoded. Tool call and tool result provider metadata holding a provider ±Inf is kept (written as `null` in JSON) in step content, response messages (`providerOptions`) and the next request instead of being dropped, and so is the `RerankOnFinishEvent` provider metadata.
 - **Am I affected?** Code that reads UI message streams with non-object frames, or provider metadata holding numbers beyond the double range.
 - **What to do:** Match the stream failure with `errors.As(err, &validationErr)`.
 - **Kind:** silent behavior change
 
-### StreamText provider metadata round 98 details {#stream-r98-details}
+### StreamText provider metadata with `__proto__` keys {#stream-r98-details}
 
-- **What changed:** Provider metadata that holds an own `__proto__` key or a `constructor.prototype` member (only metadata a caller or middleware builds: provider responses with such keys are rejected on entry) is kept in step results, `OnLanguageModelCallEnd`, `OnEnd` telemetry, provider tool results, UI message chunk `providerMetadata` and external stream steps, as TS passes the object along without parsing it again. v0.5 dropped the whole metadata. A stream transform's tool call whose input text holds a `__proto__` key keeps its text instead of being rewritten in Go key order (review round 98).
+- **What changed:** Provider metadata that holds an own `__proto__` key or a `constructor.prototype` member (only metadata a caller or middleware builds: provider responses with such keys are rejected on entry) is kept in step results, `OnLanguageModelCallEnd`, `OnEnd` telemetry, provider tool results, UI message chunk `providerMetadata` and external stream steps, as TS passes the object along without parsing it again. v0.5 dropped the whole metadata. A stream transform's tool call whose input text holds a `__proto__` key keeps its text instead of being rewritten in Go key order.
 - **Am I affected?** Middleware or transforms that put `__proto__` or `constructor` keys in provider metadata or tool inputs.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### External streams and UI message stream round 99 details {#stream-r99-details}
+### External streams: empty deltas, tool metadata and OnError panics {#stream-r99-details}
 
-- **What changed:** An external (harness) stream's empty text or reasoning delta without a start part opens the part, as TS `appendToCurrentStepContent`, so a terminal finish without a finish-step after it fails with `received terminal finish with unclosed step content`. UI message chunks write `"toolMetadata":{}` for a tool whose `Metadata` is a non-nil empty map (TS spreads it when not null). In `ToUIMessageStream` and `CreateUIMessageStreamWithOptions`, an `OnError` that panics while reporting an `OnStepEnd` error stops the stream before that finish-step, and `OnEnd` is not called; in `CreateUIMessageStreamWithOptions`, an `OnError` that panics ends the delivery of merged streams that are still open (review round 99).
+- **What changed:** An external (harness) stream's empty text or reasoning delta without a start part opens the part, as TS `appendToCurrentStepContent`, so a terminal finish without a finish-step after it fails with `received terminal finish with unclosed step content`. UI message chunks write `"toolMetadata":{}` for a tool whose `Metadata` is a non-nil empty map (TS spreads it when not null). In `ToUIMessageStream` and `CreateUIMessageStreamWithOptions`, an `OnError` that panics while reporting an `OnStepEnd` error stops the stream before that finish-step, and `OnEnd` is not called; in `CreateUIMessageStreamWithOptions`, an `OnError` that panics ends the delivery of merged streams that are still open.
 - **Am I affected?** Adapters that send an empty delta without its start part; tools with `Metadata: map[string]interface{}{}`; `OnError` callbacks that panic.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -695,7 +689,7 @@ integration's `OnStepEnd` receives now carries the whole TS `StepResult`
 `ExperimentalSteeringMessages`), and the root `TelemetryFinishEvent` carries
 the final step's `StepNumber`, `RawFinishReason`, `ReasoningText`, `Request`
 and `FinalResponse`, plus `StoppedBy`, `ResponseMessages`, `Steps`,
-`FinalStep` and every step's warnings (round 101). The new fields follow
+`FinalStep` and every step's warnings. The new fields follow
 `RecordInputs` / `RecordOutputs` and credential redaction, and the new
 `Steps` / `FinalStep` fields carry only the included runtime and tools
 context keys ([restricted step contexts](#telemetry-step-contexts-restricted)); the built-in
@@ -862,8 +856,7 @@ OpenTelemetry exporters do not read them. See
   `RepairText`) before `OnStepEnd`, and a `ToModelOutput` failure still calls
   `OnToolExecutionEnd` (with the raw output) before the call fails. TS
   `notify([callback, telemetry.onX])` starts the callback first, and TS
-  WorkflowAgent awaits its callbacks before the telemetry dispatcher (review
-  rounds 70 and 71). `OnStepError` also runs before the telemetry
+  WorkflowAgent awaits its callbacks before the telemetry dispatcher. `OnStepError` also runs before the telemetry
   `OnStepError` (see [Later step failure](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#streamtext-continuation-failure-end)).
 - **Am I affected?** Telemetry integrations whose `OnStepEnd`, `OnFinish`,
   `OnToolExecutionEnd`, `OnError` or `OnAbort` shares state with your
@@ -894,7 +887,7 @@ OpenTelemetry exporters do not read them. See
   implement it, each under its own recover. v0.5 called both per integration
   in turn, so a panicking `OnStepEnd` skipped that integration's
   `OnStepFinish`. TS dispatcher `onStepEnd: mergeCallbacks(onStepEnd,
-  onStepFinish)` (review round 72).
+  onStepFinish)`.
 - **Am I affected?** Integrations that implement the deprecated
   `OnStepFinish` and depend on it running right after their own `OnStepEnd`,
   before other integrations' `OnStepEnd`.
@@ -908,7 +901,7 @@ OpenTelemetry exporters do not read them. See
   `ai.rerank.doRerank` span as `{"Index":2,"RelevanceScore":0.9}`; v0.6
   writes `{"index":2,"relevanceScore":0.9}`, as TS
   `JSON.stringify(ranking entry)` does (LegacyOpenTelemetry, and
-  OpenTelemetry with `Reranking`) (review round 73).
+  OpenTelemetry with `Reranking`).
 - **Am I affected?** Dashboards or tests that parse the `ai.ranking` span
   attribute.
 - **What to do:** read `index` and `relevanceScore`.
@@ -919,7 +912,7 @@ OpenTelemetry exporters do not read them. See
 - **What changed:** v0.5 set `gen_ai.operation.name` on the OpenTelemetry
   (GenAI) `embeddings <model>` child span of `Embed` / `EmbedMany` to
   `ai.embed.doEmbed` / `ai.embedMany.doEmbed`; v0.6 sets `embeddings`, as TS
-  `open-telemetry.ts` `onEmbedStart` does (review round 74). The span name
+  `open-telemetry.ts` `onEmbedStart` does. The span name
   and the root span are unchanged.
 - **Am I affected?** Dashboards, queries or tests that filter the GenAI
   `embeddings` span by `gen_ai.operation.name`.
@@ -933,7 +926,7 @@ OpenTelemetry exporters do not read them. See
   float attribute (`attribute.Float64`); v0.6 records it as an integer
   (`attribute.Int64`), like the root `ai.embed` / `ai.embedMany` span. TS
   records the same integer `usage.tokens` on both spans, which OpenTelemetry
-  JS exports as an int value (review round 81).
+  JS exports as an int value.
 - **Am I affected?** Exporters, span processors or tests that read
   `ai.usage.tokens` on the `ai.embed.doEmbed` / `ai.embedMany.doEmbed` span
   as a float (`Value.AsFloat64()`, `.(float64)`, a `doubleValue` query).
@@ -946,7 +939,7 @@ OpenTelemetry exporters do not read them. See
   integrations) and the GenAI `gen_ai.input.messages` off the
   `GenerateSpeech` root span when the text was empty; v0.6 records them
   with the empty text, as TS `onAudioOperationStart` records any text that
-  is present (review round 75). Transcription spans are unchanged.
+  is present. Transcription spans are unchanged.
 - **Am I affected?** Span queries that test for the presence of
   `ai.request.text` / `gen_ai.input.messages` on `ai.generateSpeech` spans.
 - **What to do:** no action unless you relied on the attribute being absent
@@ -961,7 +954,7 @@ OpenTelemetry exporters do not read them. See
   was false. v0.6 treats both as input attributes and omits them when
   `RecordInputs` is false, as TS (`{input: () => ...}` in open-telemetry.ts).
   `ai.schema.name`, `ai.schema.description` and `ai.settings.output` are
-  unchanged; `LegacyOpenTelemetry` already gated both (review round 77).
+  unchanged; `LegacyOpenTelemetry` already gated both.
 - **Am I affected?** `OpenTelemetryOptions{ToolChoice: true}` or
   `OpenTelemetryOptions{Schema: true}` together with
   `RecordInputs: telemetry.Bool(false)`; dashboards reading
@@ -978,7 +971,7 @@ OpenTelemetry exporters do not read them. See
   legacy step span) and `ai.response.finishReason` as `""` (legacy step and
   root spans). v0.6 records neither attribute for an empty finish reason, as
   TS drops `[undefined]` (`sanitizeAttributeValue`) and undefined values
-  (`selectAttributes`) (review round 77).
+  (`selectAttributes`).
 - **Am I affected?** custom `TelemetryIntegration` callers or models that
   report `FinishReason: ""`; queries on `gen_ai.response.finish_reasons` /
   `ai.response.finishReason` expecting an empty value.
@@ -995,8 +988,7 @@ OpenTelemetry exporters do not read them. See
   `` `${operationName} ${modelId}` `` form, including the trailing space
   (`invoke_agent `, `chat `, `ai.harness `), and the chat span records
   `gen_ai.response.model: ""`. This happens for a harness turn without a
-  model (TS `modelId ''`) or a model whose `ModelID()` returns `""` (review
-  round 78).
+  model (TS `modelId ''`) or a model whose `ModelID()` returns `""`.
 - **Am I affected?** You filter or alert on GenAI span names, or on
   `gen_ai.response.model`, for calls whose model ID is empty:
   `telemetry.NewOpenTelemetry`, `harness.Agent` with no `Model`, a custom
@@ -1016,8 +1008,7 @@ OpenTelemetry exporters do not read them. See
   tool spans (in start order), then chat, step, the embedding spans (in
   start order), rerank, decision and the root; legacy ends tool spans, step,
   embeddings, rerank, decision and the root. TS holds these spans in
-  insertion-ordered `Map`s and ends children before their parents (review
-  round 79).
+  insertion-ordered `Map`s and ends children before their parents.
 - **Am I affected?** Only if you depend on the order in which spans reach
   your exporter or `SpanProcessor.OnEnd` (for example
   `tracetest.SpanRecorder.Ended()` indexes) after an aborted or failed call,
@@ -1035,7 +1026,7 @@ OpenTelemetry exporters do not read them. See
   though its `ai.embed.doEmbed` span recorded that count. v0.6 reads the same
   counters on the root as on the doEmbed span (`Tokens`, then
   `InputTokens`, then `TotalTokens`), as in TS, where both record
-  `usage.tokens` (review round 79).
+  `usage.tokens`.
 - **Am I affected?** A custom `provider.EmbeddingModel` that sets only
   `EmbeddingUsage.InputTokens`, with `telemetry.LegacyOpenTelemetry`
   reading `ai.usage.tokens` on the root span. The built-in providers set
@@ -1065,10 +1056,10 @@ OpenTelemetry exporters do not read them. See
   Google never. `EmbedMany` sets it only when every batch reported usage,
   and for a call split into no batches (TS sums `usage.tokens` with NaN for
   a batch without usage, and 0 for no batches). `testutil.MockEmbeddingModel`
-  sets it (review round 80). When the call or any `EmbedMany` batch sent no
+  sets it. When the call or any `EmbedMany` batch sent no
   usage, `Usage.Tokens` keeps the sum of the reported batches (0 when none),
   as v0.5, and `ai.usage.tokens` is left off the `ai.embed` / `ai.embedMany`
-  root span, where TS's is NaN (review round 87e).
+  root span, where TS's is NaN.
 - **Am I affected?** You read `gen_ai.usage.input_tokens` or
   `ai.usage.tokens` on embedding spans; you implement
   `provider.EmbeddingModel`; or you compare whole `types.EmbeddingUsage`
@@ -1091,10 +1082,9 @@ OpenTelemetry exporters do not read them. See
 
 - **What changed:** v0.5 `telemetry.FireOnStepError` published no
   diagnostic message. v0.6 publishes `telemetry.DiagnosticEventOnStepError`
-  (`"onStepError"`, carrying the `TelemetryErrorEvent`) after the
+  (`"onStepError"`, holding the `TelemetryErrorEvent`) after the
   telemetry-disabled check, like every other lifecycle event; TS dispatches
-  `onStepError` through the same dispatcher as the other events (review
-  round 80).
+  `onStepError` through the same dispatcher as the other events.
 - **Am I affected?** A `telemetry.SubscribeDiagnostic` handler that assumes
   a fixed set of `DiagnosticMessage.Type` values.
 - **What to do:** no action unless your handler rejects unknown types;
@@ -1109,7 +1099,7 @@ OpenTelemetry exporters do not read them. See
   set no tool choice, and `TelemetryStepStartEvent.ToolChoice` was the zero
   value. v0.6 sends the prepared tool choice, `{"type":"auto"}` when none is
   set, as TS `prepareToolChoice` does for its `stepToolChoice`
-  (GenerateText, StreamText and ToolLoopAgent; review round 82). The
+  (GenerateText, StreamText and ToolLoopAgent). The
   callback events (`OnStepStart`) keep the choice as given.
 - **Am I affected?** Span queries or tests on `ai.prompt.toolChoice`, and
   custom integrations that read `TelemetryStepStartEvent.ToolChoice` and treat
@@ -1126,7 +1116,7 @@ OpenTelemetry exporters do not read them. See
   `StepTools` were set for them. v0.6 leaves them (and `ToolChoice`) unset, in
   generate and stream mode, as TS WorkflowAgent's `model-call-iterator.ts`
   dispatches its step start without `promptMessages`, `stepTools` or
-  `stepToolChoice` (review round 82).
+  `stepToolChoice`.
 - **Am I affected?** Span queries on `ai.prompt.messages` / `ai.prompt.tools`
   for WorkflowAgent runs, or integrations reading `PromptMessages` /
   `StepTools` on WorkflowAgent step events.
@@ -1149,11 +1139,9 @@ OpenTelemetry exporters do not read them. See
   "description","inputSchema"}` and leave out `inputSchema` for a tool
   without one. WorkflowAgent chat spans record the same definitions as
   generateText/streamText, and nothing for a step without tools (TS
-  `toLanguageModelToolDefinitions`, 4d6d830c14; review round 86; rounds
-  84-85 recorded TS's earlier `serializeToolSet` definitions and `[]`).
+  `toLanguageModelToolDefinitions`, 4d6d830c14; -85 recorded TS's earlier `serializeToolSet` definitions and `[]`).
   A tool without a schema reports TS `asSchema(undefined)`,
-  `{"type":"object","properties":{},"additionalProperties":false}`
-  (round 85).
+  `{"type":"object","properties":{},"additionalProperties":false}`.
 - **Am I affected?** Span queries or exporters that parse `ai.prompt.tools` (the
   `parameters` key) or compare `gen_ai.tool.definitions` text byte for byte.
 - **What to do:** No action unless you read `parameters` from `ai.prompt.tools`;
@@ -1176,140 +1164,140 @@ OpenTelemetry exporters do not read them. See
 
 ### Provider usage and runtime context attributes keep one value per name {#otel-usage-key-collision}
 
-- **What changed:** v0.5 emitted one `ai.usage.*` / `gen_ai.usage.*` attribute per provider usage key, so two keys that normalize to the same name (`inputTokens`, `input_tokens`) gave duplicates and the span kept an arbitrary one. v0.6 emits one attribute holding the later key's value, as TS `getProviderUsageAttributes` writes into one object. A plain map is read in sorted key order (array-index keys first); an ordered object (`*jsonorder.Object`) keeps its key order. Runtime context attributes (`ai.settings.context.*`) follow the same rule for a dotted key and a nested path, and a later value the sanitizer drops (NaN) removes the attribute. A struct context flattens in its JSON field order, and `json.Number` values are numbers (review round 87b).
+- **What changed:** v0.5 emitted one `ai.usage.*` / `gen_ai.usage.*` attribute per provider usage key, so two keys that normalize to the same name (`inputTokens`, `input_tokens`) gave duplicates and the span kept an arbitrary one. v0.6 emits one attribute holding the later key's value, as TS `getProviderUsageAttributes` writes into one object. A plain map is read in sorted key order (array-index keys first); an ordered object (`*jsonorder.Object`) keeps its key order. Runtime context attributes (`ai.settings.context.*`) follow the same rule for a dotted key and a nested path, and a later value the sanitizer drops (NaN) removes the attribute. A struct context flattens in its JSON field order, and `json.Number` values are numbers.
 - **Am I affected?** Span consumers that read `ai.usage.*`, `gen_ai.usage.*` or `ai.settings.context.*` from provider usage maps or runtime contexts with colliding keys (`ProviderUsage`, `SpeechResult.Usage`, `RuntimeContext`); runtime contexts holding `json.Number`.
 - **What to do:** No action unless you relied on which duplicate survived.
 - **Kind:** silent behavior change
 
 ### Empty inputExamples are kept in tool definitions {#tool-definitions-empty-input-examples}
 
-- **What changed:** A tool with a non-nil empty `InputExamples` now shows `"inputExamples":[]` in `ai.prompt.tools` and `gen_ai.tool.definitions`, and a workflow `SerializableToolDef` keeps `"inputExamples":[]` in its JSON (TS `inputExamples != null`). A nil slice is still omitted (review round 87b).
+- **What changed:** A tool with a non-nil empty `InputExamples` now shows `"inputExamples":[]` in `ai.prompt.tools` and `gen_ai.tool.definitions`, and a workflow `SerializableToolDef` keeps `"inputExamples":[]` in its JSON (TS `inputExamples != null`). A nil slice is still omitted.
 - **Am I affected?** `InputExamples: []types.ToolInputExample{}`; tests comparing those attributes or serialized workflow tool JSON.
 - **What to do:** No action, or leave `InputExamples` nil to omit the key.
 - **Kind:** wire/protocol change
 
 ### User OnStart runs before the telemetry root start {#telemetry-start-after-onstart}
 
-- **What changed:** GenerateText, StreamText, the ToolLoopAgent and WorkflowAgent started the telemetry root (integration `OnStart`) before the user `OnStart`, and ran `OnStart` with the root span's context. v0.6 runs the user callback first, outside the root span, as TS `notify([onStart, telemetry.onStart])`. `OnStepStart` and later callbacks still run inside it (review round 87e).
+- **What changed:** GenerateText, StreamText, the ToolLoopAgent and WorkflowAgent started the telemetry root (integration `OnStart`) before the user `OnStart`, and ran `OnStart` with the root span's context. v0.6 runs the user callback first, outside the root span, as TS `notify([onStart, telemetry.onStart])`. `OnStepStart` and later callbacks still run inside it.
 - **Am I affected?** An `OnStart` callback that reads the span from its `ctx` (`trace.SpanFromContext`) or depends on an integration having started first.
 - **What to do:** Read the span in `OnStepStart` or later callbacks.
 - **Kind:** silent behavior change
 
 ### WorkflowAgent root telemetry follows the TS durable report {#workflow-root-telemetry-durable}
 
-- **What changed:** The WorkflowAgent root's call ID is now `call-` plus 24 alphanumerics (it was 16 hex characters). Its end event carries what TS reports for a durable run: the final step's reasoning and provider metadata, the tool calls, tool results and files of every step, and the detailed usage. The OTel integrations record `ai.response.reasoning`, `ai.response.toolCalls`, `ai.response.providerMetadata`, `ai.response.files`, the `gen_ai.output.messages` tool parts and the cache / reasoning token counts on the root (review round 87e).
+- **What changed:** The WorkflowAgent root's call ID is now `call-` plus 24 alphanumerics (it was 16 hex characters). Its end event carries what TS reports for a durable run: the final step's reasoning and provider metadata, the tool calls, tool results and files of every step, and the detailed usage. The OTel integrations record `ai.response.reasoning`, `ai.response.toolCalls`, `ai.response.providerMetadata`, `ai.response.files`, the `gen_ai.output.messages` tool parts and the cache / reasoning token counts on the root.
 - **Am I affected?** Custom `telemetry.TelemetryIntegration`s that parse `TelemetryStartEvent.CallID` / `TelemetryFinishEvent.CallID` from a `WorkflowAgent` or read its root `TelemetryFinishEvent`; dashboards on the root span's attributes.
 - **What to do:** No action unless you parse the call ID's format.
 - **Kind:** silent behavior change
 
 ### Recording flags filter what integrations and diagnostic subscribers see {#telemetry-recording-flags-filter}
 
-- **What changed:** With `RecordInputs` or `RecordOutputs` false, v0.5 passed every event unfiltered to custom integrations and `SubscribeDiagnostic` handlers. v0.6 gives every integration (built-in and custom) and every diagnostic subscriber a filtered copy, as TS `filterTelemetryEvent` does in its dispatcher (TS 8da48db187, 883fcde5f9): input fields (prompt, system, messages, tools, schema and its name / description, embedding values, rerank query / documents, decide state / questions / provider options, tool args) or output fields (text, content, reasoning, tool calls and results, files, object, embeddings, ranking, answers) are emptied, provider metadata and request / response bodies are dropped, and every error becomes `AI SDK operation failed`. This covers the `ObjectOn*Event`s that `GenerateObject` / `StreamObject` publish on the channel. `ExecuteTool` integrations get nil args when inputs are hidden; the tool still gets its input. Built-in spans record the generic error text, no `ai.response.providerMetadata` and, with inputs hidden, no `ai.schema.name` / `ai.schema.description`; a failed tool with outputs hidden gets an error status without a message. Application callbacks and results are unchanged (review round 88).
+- **What changed:** With `RecordInputs` or `RecordOutputs` false, v0.5 passed every event unfiltered to custom integrations and `SubscribeDiagnostic` handlers. v0.6 gives every integration (built-in and custom) and every diagnostic subscriber a filtered copy, as TS `filterTelemetryEvent` does in its dispatcher (TS 8da48db187, 883fcde5f9): input fields (prompt, system, messages, tools, schema and its name / description, embedding values, rerank query / documents, decide state / questions / provider options, tool args) or output fields (text, content, reasoning, tool calls and results, files, object, embeddings, ranking, answers) are emptied, provider metadata and request / response bodies are dropped, and every error becomes `AI SDK operation failed`. This covers the `ObjectOn*Event`s that `GenerateObject` / `StreamObject` publish on the channel. `ExecuteTool` integrations get nil args when inputs are hidden; the tool still gets its input. Built-in spans record the generic error text, no `ai.response.providerMetadata` and, with inputs hidden, no `ai.schema.name` / `ai.schema.description`; a failed tool with outputs hidden gets an error status without a message. Application callbacks and results are unchanged.
 - **Am I affected?** Custom `telemetry.TelemetryIntegration`s, `SubscribeDiagnostic` / `SubscribeDiagnosticTyped` handlers or span assertions, combined with `RecordInputs: telemetry.Bool(false)` or `RecordOutputs: telemetry.Bool(false)`.
 - **What to do:** No action unless you read those fields with a flag off; turn the flag back on to keep them. `telemetry.FilterEvent` applies the same filter to your own events.
 - **Kind:** silent behavior change
 
 ### Telemetry tool definitions redact provider credentials {#telemetry-tool-definition-redaction}
 
-- **What changed:** The telemetry tool definitions (`ai.prompt.tools`, `gen_ai.tool.definitions`) showed the `openai.mcp` `authorization` and header values and the `domainSecrets[].value` of the `openai.code_interpreter` container and `openai.shell` environment network policies. v0.6 writes `[redacted]` there on a telemetry-only copy, as TS otel `redactToolDefinition` (TS 7bb309d132). The provider request still sends the real values (review round 88).
+- **What changed:** The telemetry tool definitions (`ai.prompt.tools`, `gen_ai.tool.definitions`) showed the `openai.mcp` `authorization` and header values and the `domainSecrets[].value` of the `openai.code_interpreter` container and `openai.shell` environment network policies. v0.6 writes `[redacted]` there on a telemetry-only copy, as TS otel `redactToolDefinition` (TS 7bb309d132). The provider request still sends the real values.
 - **Am I affected?** Span assertions on those attributes for OpenAI MCP, code interpreter or shell tools.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### GenAI output messages keep an empty tool call ID and media type {#genai-output-empty-ids}
 
-- **What changed:** In `gen_ai.output.messages` (step / inference spans and the root span), a tool call or tool result with an empty ID wrote `"id": null`, and a generated file with an empty media type wrote `"mime_type": null`. v0.6 writes `""`, as TS `formatOutputMessages` writes the values as given (review round 89).
+- **What changed:** In `gen_ai.output.messages` (step / inference spans and the root span), a tool call or tool result with an empty ID wrote `"id": null`, and a generated file with an empty media type wrote `"mime_type": null`. v0.6 writes `""`, as TS `formatOutputMessages` writes the values as given.
 - **Am I affected?** Span consumers that read `gen_ai.output.messages` from providers or tools that produce empty tool call IDs or file media types.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Telemetry copies redact provider tool credentials {#telemetry-credential-redaction}
 
-- **What changed:** Custom telemetry integrations and diagnostic subscribers received the OpenAI code interpreter / shell network policy domain secrets and MCP `authorization` / header values (in `StepTools`, model-call `Tools`, `Tool.ProviderOptions` and request / response bodies). v0.6 replaces them with `"[redacted]"` in every telemetry copy, as TS 7.0.167 does (404ce3b14d, 9f37b45262). Provider requests and application results are unchanged (review round 90).
+- **What changed:** Custom telemetry integrations and diagnostic subscribers received the OpenAI code interpreter / shell network policy domain secrets and MCP `authorization` / header values (in `StepTools`, model-call `Tools`, `Tool.ProviderOptions` and request / response bodies). v0.6 replaces them with `"[redacted]"` in every telemetry copy, as TS 7.0.167 does (404ce3b14d, 9f37b45262). Provider requests and application results are unchanged.
 - **Am I affected?** A `telemetry.TelemetryIntegration` or `telemetry.SubscribeDiagnostic` handler that reads `ProviderArgs`, `ProviderOptions` or `Body` of `openai.mcp`, `openai.code_interpreter` or `openai.shell` tools.
 - **What to do:** No action unless you read those credentials from telemetry; read them from your own configuration.
 - **Kind:** silent behavior change
 
 ### Telemetry: integral numbers are int attributes {#telemetry-int-attributes}
 
-- **What changed:** OTel attributes whose value is a whole number (temperature 1, usage counts, integral rates, EnrichSpan / runtime-context numbers) were float64. v0.6 records them as int64, as OpenTelemetry JS exports them (`intValue` when `Number.isInteger`) (review round 90).
+- **What changed:** OTel attributes whose value is a whole number (temperature 1, usage counts, integral rates, EnrichSpan / runtime-context numbers) were float64. v0.6 records them as int64, as OpenTelemetry JS exports them (`intValue` when `Number.isInteger`).
 - **Am I affected?** Code or backend queries that expect a double type for `gen_ai.request.temperature`, `gen_ai.request.top_p`, `ai.settings.*`, `gen_ai.usage.*` / `ai.usage.*` provider usage, `ai.settings.context.*` or EnrichSpan attributes.
 - **What to do:** No action unless you check the attribute type; read the value as a number.
 - **Kind:** wire/protocol change
 
 ### OnError without an error still marks the span as an error {#telemetry-onerror-nil-status}
 
-- **What changed:** A `TelemetryErrorEvent` without an `Error` left the root and open child spans without a status. v0.6 sets the ERROR status (no message, no exception event), as TS records `event.error ?? event` (review round 90).
+- **What changed:** A `TelemetryErrorEvent` without an `Error` left the root and open child spans without a status. v0.6 sets the ERROR status (no message, no exception event), as TS records `event.error ?? event`.
 - **Am I affected?** Code that fires `OnError` with a nil error and expects the span status unset.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Span exception.type is the TS error name {#span-exception-type}
 
-- **What changed:** Span error events recorded the Go type (`*errors.ProviderError`) with a stack trace. v0.6 records the TS error name (`AI_APICallError`, `AI_RetryError`, `AbortError`, ...) without a stack trace on GenAI and legacy spans (TS record-span.ts) (review round 91).
+- **What changed:** Span error events recorded the Go type (`*errors.ProviderError`) with a stack trace. v0.6 records the TS error name (`AI_APICallError`, `AI_RetryError`, `AbortError`, ...) without a stack trace on GenAI and legacy spans (TS record-span.ts).
 - **Am I affected?** Telemetry queries on `exception.type` or `exception.stacktrace`.
 - **What to do:** Query the TS names.
 - **Kind:** silent behavior change
 
 ### http.response.status_code only for the error itself or RetryError.LastError {#span-status-code-unwrap}
 
-- **What changed:** `http.response.status_code` was set for any error that wrapped a `ProviderError`. v0.6 sets it only for the error itself or `RetryError.LastError`, as TS record-span.ts (review round 91).
+- **What changed:** `http.response.status_code` was set for any error that wrapped a `ProviderError`. v0.6 sets it only for the error itself or `RetryError.LastError`, as TS record-span.ts.
 - **Am I affected?** Telemetry queries on `http.response.status_code` for wrapped errors.
 - **What to do:** No action unless you query that attribute for wrapped errors.
 - **Kind:** silent behavior change
 
 ### Legacy ai.prompt.messages is the V4 prompt {#legacy-prompt-messages-v4}
 
-- **What changed:** The legacy step `ai.prompt.messages` was the Go message JSON. v0.6 writes the TS LanguageModelV4 prompt (stringifyForTelemetry): system and instruction messages lead as `{role:"system",content:"..."}`, V4 part keys (no `tool_calls` / `fileData` / `mimeType` / `signature` / `result`), file data as a string, tool messages combined, empty tool messages dropped (review round 91).
+- **What changed:** The legacy step `ai.prompt.messages` was the Go message JSON. v0.6 writes the TS LanguageModelV4 prompt (stringifyForTelemetry): system and instruction messages lead as `{role:"system",content:"..."}`, V4 part keys (no `tool_calls` / `fileData` / `mimeType` / `signature` / `result`), file data as a string, tool messages combined, empty tool messages dropped.
 - **Am I affected?** Telemetry queries or tests on `ai.prompt.messages`.
 - **What to do:** Update parsers to the V4 prompt shape.
 - **Kind:** silent behavior change
 
 ### Legacy root ai.prompt keeps a string prompt as the user message {#legacy-root-prompt-string}
 
-- **What changed:** The legacy root `ai.prompt` of a string prompt held a Go message with content parts and extra keys. v0.6 writes `{"role":"user","content":"hi"}` for `Prompt: "hi"`, and root messages have only role / content / providerOptions, as TS standardizePrompt (review round 91). `ToolLoopAgent.Execute` and `GenerateAgent` with `Prompt` record the root `ai.prompt` user message with string content too (`{"role":"user","content":"Hello"}`), as GenerateText (review round 92).
+- **What changed:** The legacy root `ai.prompt` of a string prompt held a Go message with content parts and extra keys. v0.6 writes `{"role":"user","content":"hi"}` for `Prompt: "hi"`, and root messages have only role / content / providerOptions, as TS standardizePrompt. `ToolLoopAgent.Execute` and `GenerateAgent` with `Prompt` record the root `ai.prompt` user message with string content too (`{"role":"user","content":"Hello"}`), as GenerateText.
 - **Am I affected?** Telemetry queries on the root `ai.prompt`.
 - **What to do:** Update parsers.
 - **Kind:** silent behavior change
 
 ### Legacy ai.response.object keeps the model key order {#legacy-response-object-order}
 
-- **What changed:** The legacy `ai.response.object` re-sorted keys. v0.6 keeps the order the model returned (TS legacy-open-telemetry.ts) (review round 91).
+- **What changed:** The legacy `ai.response.object` re-sorted keys. v0.6 keeps the order the model returned (TS legacy-open-telemetry.ts).
 - **Am I affected?** Golden tests on `ai.response.object`.
 - **What to do:** No action unless you compare the attribute byte for byte.
 - **Kind:** silent behavior change
 
 ### No ai.toolCall.durationMs on legacy tool spans {#legacy-tool-span-duration}
 
-- **What changed:** Legacy tool spans had a Go-only `ai.toolCall.durationMs` attribute. v0.6 drops it, as TS legacy-open-telemetry.ts (review round 91).
+- **What changed:** Legacy tool spans had a Go-only `ai.toolCall.durationMs` attribute. v0.6 drops it, as TS legacy-open-telemetry.ts.
 - **Am I affected?** Queries on `ai.toolCall.durationMs`.
 - **What to do:** Use the span duration.
 - **Kind:** silent behavior change
 
 ### No ai.settings attributes on legacy speech and transcription spans {#legacy-audio-settings}
 
-- **What changed:** Legacy speech and transcription root spans could carry `ai.settings.*` (`ai.settings.maxRetries`). v0.6 records none, as TS onAudioOperationStart (review round 91).
+- **What changed:** Legacy speech and transcription root spans could carry `ai.settings.*` (`ai.settings.maxRetries`). v0.6 records none, as TS onAudioOperationStart.
 - **Am I affected?** Queries on `ai.settings.*` of `ai.generateSpeech` / `ai.transcribe` spans.
 - **What to do:** No action unless you query those.
 - **Kind:** silent behavior change
 
 ### GetBaseAttributes skips credential headers in any case {#telemetry-base-attributes-credential-headers}
 
-- **What changed:** `telemetry.GetBaseAttributes` left out `Authorization`, `x-api-key` and `api-key` only in that exact spelling, so `authorization` became an `ai.request.headers.authorization` attribute. v0.6 matches them case-insensitively (review round 92).
+- **What changed:** `telemetry.GetBaseAttributes` left out `Authorization`, `x-api-key` and `api-key` only in that exact spelling, so `authorization` became an `ai.request.headers.authorization` attribute. v0.6 matches them case-insensitively.
 - **Am I affected?** Callers of `GetBaseAttributes` that relied on lower-case credential headers in the attributes.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Telemetry tool-call inputs keep the model's key order {#telemetry-tool-input-key-order}
 
-- **What changed:** `ai.response.toolCalls`, `ai.toolCall.args`, `gen_ai.tool.call.arguments` and the `tool_call` arguments in `gen_ai.output.messages` wrote a tool call's input with sorted keys. v0.6 keeps the order the model sent (`GenerateText`, `StreamText`, `ToolLoopAgent`, `WorkflowAgent` and harness tool spans), as TS writes `toolCall.input`; `TelemetryToolCallStartEvent.ArgsText` carries the raw input text (review round 92).
+- **What changed:** `ai.response.toolCalls`, `ai.toolCall.args`, `gen_ai.tool.call.arguments` and the `tool_call` arguments in `gen_ai.output.messages` wrote a tool call's input with sorted keys. v0.6 keeps the order the model sent (`GenerateText`, `StreamText`, `ToolLoopAgent`, `WorkflowAgent` and harness tool spans), as TS writes `toolCall.input`; `TelemetryToolCallStartEvent.ArgsText` carries the raw input text.
 - **Am I affected?** Code that compares these attributes as text.
 - **What to do:** Compare parsed JSON.
 - **Kind:** silent behavior change
 
 ### Speech and transcription end events carry the model's provider metadata {#audio-end-event-provider-metadata}
 
-- **What changed:** The telemetry end event (`TelemetryFinishEvent.ProviderMetadata`) of `GenerateSpeech`, `Transcribe` and `ExperimentalStreamTranscribe` held the result's `{}` default when the model reported no provider metadata, so the OTel integrations recorded `ai.response.providerMetadata: "{}"`. v0.6 passes the model's own value (nil when it reported none), and no attribute is recorded then, as TS passes `result.providerMetadata`; the results still default to `{}` (review round 93).
+- **What changed:** The telemetry end event (`TelemetryFinishEvent.ProviderMetadata`) of `GenerateSpeech`, `Transcribe` and `ExperimentalStreamTranscribe` held the result's `{}` default when the model reported no provider metadata, so the OTel integrations recorded `ai.response.providerMetadata: "{}"`. v0.6 passes the model's own value (nil when it reported none), and no attribute is recorded then, as TS passes `result.providerMetadata`; the results still default to `{}`.
 - **Am I affected?** Custom telemetry integrations that read `TelemetryFinishEvent.ProviderMetadata` of these operations, or span queries on `ai.response.providerMetadata`.
 - **What to do:** Treat a nil map as no metadata.
 - **Kind:** silent behavior change
@@ -1345,7 +1333,7 @@ OpenTelemetry exporters do not read them. See
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Telemetry round 100 details {#telemetry-r100-details}
+### Telemetry: tool-error text, legacy files and WorkflowAgent end model {#telemetry-r100-details}
 
 - **What changed:** the GenAI `gen_ai.output.messages` tool-error part
   writes the error as TS `error.toString()` (`Error: message`, or
@@ -1354,7 +1342,7 @@ OpenTelemetry exporters do not read them. See
   (it was `""`). Root end events carry `Sources` (the sources of every step);
   the WorkflowAgent root end event reports the final step's model and
   content. A tool approval request with a given empty reason keeps
-  `reason: ""` in the GenAI part (round 100).
+  `reason: ""` in the GenAI part.
 - **Am I affected?** Span processors or tests that match these attributes.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -1370,7 +1358,7 @@ OpenTelemetry exporters do not read them. See
   `ToolsContext` to every integration (and to the diagnostic channel).
   v0.6 does the TS restriction for `TelemetryAbortEvent.Steps` and for the
   new `TelemetryFinishEvent.Steps` / `FinalStep`; `SensitiveRuntimeContext`
-  also empties the runtime context of those steps (round 102, security).
+  also empties the runtime context of those steps (security).
 - **Am I affected?** A custom `telemetry.TelemetryIntegration` whose
   `OnAbort` reads `e.Steps[i].RuntimeContext` / `.ToolsContext`, or a
   diagnostic subscriber that does (`DiagnosticEventOnAbort`).
@@ -1498,8 +1486,7 @@ OpenTelemetry exporters do not read them. See
   cannot parse the model's text, the `NoObjectGeneratedError.Cause` (and the
   error `RepairText` receives) is a `*providererrors.JSONParseError` holding
   the text, instead of the raw `*json.SyntaxError`. The parser error is its
-  `Unwrap()`. TS: `NoObjectGeneratedError.cause` is a `JSONParseError`
-  (review round 72).
+  `Unwrap()`. TS: `NoObjectGeneratedError.cause` is a `JSONParseError`.
 - **Am I affected?** Code that type-asserts `Cause.(*json.SyntaxError)` or
   compares the cause or the `RepairText` error directly. `errors.As` with
   `*json.SyntaxError` still works.
@@ -1527,7 +1514,7 @@ OpenTelemetry exporters do not read them. See
   holding the value, as in TS. Its text is `Type validation failed: Value:
   <json>.\nError message: <reason>`. v0.5 used the validator's error or a
   plain error, and the choice reason now ends with a period, as in TS. The
-  validator's error is still the cause's `Unwrap()` (review round 73).
+  validator's error is still the cause's `Unwrap()`.
 - **Am I affected?** Code that type-asserts or compares
   `NoObjectGeneratedError.Cause` from `GenerateText` / `StreamText` with an
   `Output`, or matches its text.
@@ -1545,168 +1532,168 @@ OpenTelemetry exporters do not read them. See
 
 ### Empty provider error messages are kept {#empty-provider-error-message}
 
-- **What changed:** An error body or stream error whose `message` is `""` produced a generic or fallback text (the raw JSON for DeepSeek stream errors, the default "xAI STT error" / "OpenAI realtime error"). v0.6 uses the empty message, as the TS schemas accept it. Groq and Cerebras HTTP errors also follow their TS schemas: a body missing a required field (Groq `type`; Cerebras `type`, `param` or `code`) is not parsed as a provider error (review round 87).
+- **What changed:** An error body or stream error whose `message` is `""` produced a generic or fallback text (the raw JSON for DeepSeek stream errors, the default "xAI STT error" / "OpenAI realtime error"). v0.6 uses the empty message, as the TS schemas accept it. Groq and Cerebras HTTP errors also follow their TS schemas: a body missing a required field (Groq `type`; Cerebras `type`, `param` or `code`) is not parsed as a provider error.
 - **Am I affected?** `ProviderError.Message` / `StreamProviderError.Message` from moonshot, fireworks, zai, xai, deepseek, groq, cerebras, OpenAI batch item errors (`BatchError.Message`, `BatchError.Code`), xAI / OpenAI realtime transcription stream errors, `providererrors.NormalizeStreamProviderError`.
 - **What to do:** No action unless you match the fallback texts.
 - **Kind:** error text only
 
 ### Response header maps keep the last Set-Cookie line {#set-cookie-last-line}
 
-- **What changed:** Response header maps joined repeated `Set-Cookie` lines with `, `. v0.6 keeps the last line, as TS `extractResponseHeaders` (`Object.fromEntries` over fetch's Headers iterator, which yields each Set-Cookie line separately); other repeated headers stay joined (review round 87).
+- **What changed:** Response header maps joined repeated `Set-Cookie` lines with `, `. v0.6 keeps the last line, as TS `extractResponseHeaders` (`Object.fromEntries` over fetch's Headers iterator, which yields each Set-Cookie line separately); other repeated headers stay joined.
 - **Am I affected?** `ProviderError.ResponseHeaders["Set-Cookie"]`, `ResponseMetadata.Headers`, `providerutils.ExtractHeaders`.
 - **What to do:** No action unless you parse several cookies from that value.
 - **Kind:** silent behavior change
 
 ### Provider-package argument errors have no parameter prefix {#invalid-argument-bare-message}
 
-- **What changed:** TS has two `AI_InvalidArgumentError` classes: the `ai` package's (`Invalid argument for parameter <x>: <message>`) and `@ai-sdk/provider`'s, whose message is the bare text. Go errors that port the provider class (provider packages, `parseProviderOptions`' `invalid <provider> provider options`, provider-utils such as `CreateIDGenerator`, `NewDecisionLanguageModel`, base URL validation) now have the bare message, built with `providererrors.NewArgumentError`. The type, its fields and `errors.As` matching are unchanged (review round 87e).
+- **What changed:** TS has two `AI_InvalidArgumentError` classes: the `ai` package's (`Invalid argument for parameter <x>: <message>`) and `@ai-sdk/provider`'s, whose message is the bare text. Go errors that port the provider class (provider packages, `parseProviderOptions`' `invalid <provider> provider options`, provider-utils such as `CreateIDGenerator`, `NewDecisionLanguageModel`, base URL validation) now have the bare message, built with `providererrors.NewArgumentError`. The type, its fields and `errors.As` matching are unchanged.
 - **Am I affected?** Code that matches `Invalid argument for parameter` in provider error text.
 - **What to do:** Match with `errors.As` on `*providererrors.InvalidArgumentError` and read `Field`.
 - **Kind:** error text only
 
 ### Error bodies with `__proto__` keys give the status text {#error-body-secure-parse}
 
-- **What changed:** TS parses error bodies with secureJsonParse, so a body with a `__proto__` (or `constructor.prototype`) key does not parse: the message is the response status text and no error data is kept. v0.6 does the same in every provider's error handler (`providererrors`, the shared nested error schema and each provider's own parser). Groq, Z.ai and Fireworks also give the status text for a body that does not match their error schema (v0.5 said `HTTP <code>: <body>`), and Perplexity keeps no data for such a body (review round 88).
+- **What changed:** TS parses error bodies with secureJsonParse, so a body with a `__proto__` (or `constructor.prototype`) key does not parse: the message is the response status text and no error data is kept. v0.6 does the same in every provider's error handler (`providererrors`, the shared nested error schema and each provider's own parser). Groq, Z.ai and Fireworks also give the status text for a body that does not match their error schema (v0.5 said `HTTP <code>: <body>`), and Perplexity keeps no data for such a body.
 - **Am I affected?** Code that matches provider error text or reads `ProviderError.Data` for unusual error bodies; Groq, Z.ai and Fireworks error text for non-JSON or non-schema bodies.
 - **What to do:** No action unless you match that text.
 - **Kind:** error text only
 
 ### JSON payloads with `__proto__` keys fail like TS {#json-proto-payloads-fail}
 
-- **What changed:** v0.5, and v0.6 up to review round 95 as a known difference, accepted JSON with a `__proto__` key or a `constructor` object with a `prototype` key. v0.6 rejects it wherever TS parses with `secureJsonParse` / `safeParseJSON`, with TS's `*providererrors.JSONParseError` (`JSON parsing failed: Text: <text>.` and `Error message: SyntaxError: Object contains forbidden prototype property`): a provider or server response body fails the call (as the cause where TS reports "Invalid JSON response"); a stream chunk or WebSocket event is an error part (finish reason `error` where TS sets it) and its raw chunk value is nil; a tool-call input is an `InvalidToolInputError`; `GenerateObject`, `StreamObject` and `Output` parsing give `NoObjectGeneratedError` "No object generated: could not parse the response."; `jsonparser.ParsePartialJSON` returns the failed-parse state; `DecisionLanguageModel` gives "Decision did not return valid JSON." (review round 96). Bodies TS reads with plain `response.json()` keep such keys, as v0.5 did: the Cartesia, OpenAI, xAI and Google realtime client secrets, the Google Files upload result, the AssemblyAI transcript poll, the fal still-in-progress poll detail, MCP OAuth metadata, token and client registration responses, MCP `application/json` POST responses and the results re-read after the transport, the Vercel Sandbox OIDC token payload, You.com tool responses and QuiverAI replayed provider metadata (review round 97). Round 98 adds the LangGraph remote event data, the Vercel Sandbox API responses, log lines and stdin responses, MCP modern result fields, and values TS validates in memory without a parse (the MCP `ElicitResult`, Anthropic tool outputs, OpenAI and xAI Responses tool args, Google `videoMetadata` and code-execution values) (review round 98).
+- **What changed:** v0.5 accepted JSON with a `__proto__` key or a `constructor` object with a `prototype` key. v0.6 rejects it wherever TS parses with `secureJsonParse` / `safeParseJSON`, with TS's `*providererrors.JSONParseError` (`JSON parsing failed: Text: <text>.` and `Error message: SyntaxError: Object contains forbidden prototype property`): a provider or server response body fails the call (as the cause where TS reports "Invalid JSON response"); a stream chunk or WebSocket event is an error part (finish reason `error` where TS sets it) and its raw chunk value is nil; a tool-call input is an `InvalidToolInputError`; `GenerateObject`, `StreamObject` and `Output` parsing give `NoObjectGeneratedError` "No object generated: could not parse the response."; `jsonparser.ParsePartialJSON` returns the failed-parse state; `DecisionLanguageModel` gives "Decision did not return valid JSON.". Bodies TS reads with plain `response.json()` keep such keys, as v0.5 did: the Cartesia, OpenAI, xAI and Google realtime client secrets, the Google Files upload result, the AssemblyAI transcript poll, the fal still-in-progress poll detail, MCP OAuth metadata, token and client registration responses, MCP `application/json` POST responses and the results re-read after the transport, the Vercel Sandbox OIDC token payload, You.com tool responses and QuiverAI replayed provider metadata. This also adds the LangGraph remote event data, the Vercel Sandbox API responses, log lines and stdin responses, MCP modern result fields, and values TS validates in memory without a parse (the MCP `ElicitResult`, Anthropic tool outputs, OpenAI and xAI Responses tool args, Google `videoMetadata` and code-execution values).
 - **Am I affected?** Only if a provider, proxy, mock server or model returns JSON with a `__proto__` key or a `constructor.prototype` member, at any depth. Search test fixtures for `__proto__`.
 - **What to do:** No action unless your fixtures or servers send such keys. Match the failure with `errors.As(err, &jsonErr)` for `var jsonErr *providererrors.JSONParseError`.
 - **Kind:** silent behavior change
 
 ### One JSONParseError with the SyntaxError cause text {#json-parse-error-single}
 
-- **What changed:** A payload with a `__proto__` key or a `constructor.prototype` member could give a `JSONParseError` whose cause was another `JSONParseError`, so the text repeated: Anthropic batch lines, Bedrock and ElevenLabs payloads, Deepgram, Mistral and Cohere streams, Google batch lines, the `Output` parsers, `GenerateObject` and tool-call inputs. v0.6 has one `JSONParseError` caused by the parse error, as TS `safeParseJSON`, and its text ends with `Error message: SyntaxError: Object contains forbidden prototype property` (TS `getErrorMessage` of the SyntaxError); a nil cause renders `unknown error`. An Anthropic stream frame with such a key is a `JSONParseError` part instead of a `ValidationError`. A 200 body that is not JSON (Anthropic, and every provider call with a response check through the shared JSON handler) is the "Invalid JSON response" `APICallError` caused by the `JSONParseError` instead of a status-0 decode error (review round 97).
+- **What changed:** A payload with a `__proto__` key or a `constructor.prototype` member could give a `JSONParseError` whose cause was another `JSONParseError`, so the text repeated: Anthropic batch lines, Bedrock and ElevenLabs payloads, Deepgram, Mistral and Cohere streams, Google batch lines, the `Output` parsers, `GenerateObject` and tool-call inputs. v0.6 has one `JSONParseError` caused by the parse error, as TS `safeParseJSON`, and its text ends with `Error message: SyntaxError: Object contains forbidden prototype property` (TS `getErrorMessage` of the SyntaxError); a nil cause renders `unknown error`. An Anthropic stream frame with such a key is a `JSONParseError` part instead of a `ValidationError`. A 200 body that is not JSON (Anthropic, and every provider call with a response check through the shared JSON handler) is the "Invalid JSON response" `APICallError` caused by the `JSONParseError` instead of a status-0 decode error.
 - **Am I affected?** Code that matches `JSONParseError.Error()` text, or unwraps `Cause` expecting another `JSONParseError`.
 - **What to do:** Match with `errors.As(err, &jsonErr)` for `var jsonErr *providererrors.JSONParseError` and read `jsonErr.Cause` once.
 - **Kind:** error text only
 
 ### Provider errors follow each provider's TS error schema {#error-schema-message-data}
 
-- **What changed:** TS `createJsonErrorResponseHandler({errorSchema, errorToMessage})` gives the schema message and the parsed data (undeclared keys stripped) for a matching body, and the HTTP status text with no data otherwise. v0.5 read many body shapes (`error.message`, `message`, `detail`, ...) and kept any JSON body as `ProviderError.Data`. v0.6 follows each schema: Cohere (`{message}`), Mistral (`{object: "error", message, type, param, code}`), Together reranking and images (`{error: {message}}`); Fireworks images (TS createStatusCodeErrorResponseHandler) and Fireworks embeddings outside `fireworksErrorStructure` give the status text. The generic extraction remains only for providers with no TS twin (Ollama, LMNT, the Replicate language model) (review round 89).
+- **What changed:** TS `createJsonErrorResponseHandler({errorSchema, errorToMessage})` gives the schema message and the parsed data (undeclared keys stripped) for a matching body, and the HTTP status text with no data otherwise. v0.5 read many body shapes (`error.message`, `message`, `detail`, ...) and kept any JSON body as `ProviderError.Data`. v0.6 follows each schema: Cohere (`{message}`), Mistral (`{object: "error", message, type, param, code}`), Together reranking and images (`{error: {message}}`); Fireworks images (TS createStatusCodeErrorResponseHandler) and Fireworks embeddings outside `fireworksErrorStructure` give the status text. The generic extraction remains only for providers with no TS twin (Ollama, LMNT, the Replicate language model).
 - **Am I affected?** Code that matches `ProviderError.Message` or reads `ProviderError.Data` from `cohere`, `mistral`, `together` reranking / image or `fireworks` image / embedding errors.
 - **What to do:** Read `pe.ResponseBody` for the raw body; expect `Data` only for schema bodies.
 - **Kind:** silent behavior change
 
 ### VideoGenerationError text is the provider message {#video-generation-error-text}
 
-- **What changed:** `providererrors.VideoGenerationError.Error()` returned `video generation failed [provider=<p>, model=<m>]: <message>`. v0.6 returns the message alone (`: <cause>` appended when set), as TS provider video models throw `AISDKError({message})` (for example BFL `BLACK_FOREST_LABS_VIDEO_GENERATION_FAILED` carries the status error). `Provider` and `ModelID` are still fields (review round 89).
+- **What changed:** `providererrors.VideoGenerationError.Error()` returned `video generation failed [provider=<p>, model=<m>]: <message>`. v0.6 returns the message alone (`: <cause>` appended when set), as TS provider video models throw `AISDKError({message})` (for example BFL `BLACK_FOREST_LABS_VIDEO_GENERATION_FAILED` carries the status error). `Provider` and `ModelID` are still fields.
 - **Am I affected?** Code matching `video generation failed [provider=` in error text (BFL, Topaz, Google, fal video `DoGenerate`).
 - **What to do:** Match the message, or read `Provider` / `ModelID` with `errors.As`.
 - **Kind:** error text only
 
 ### Missing settings return LoadSettingError {#load-setting-error-typed}
 
-- **What changed:** A missing AWS region (Bedrock, Bedrock Mantle, Bedrock Anthropic, Anthropic AWS), Google Vertex project or location (Gemini, MaaS, Vertex xAI) or KlingAI access / secret key is a typed `*providererrors.LoadSettingError` with TS `loadSetting` text (`<description> setting is missing. Pass it using the '<name>' parameter or the <ENV> environment variable.`). v0.5 returned plain errors (Mantle and Anthropic AWS without the final period; KlingAI wrapped it as `klingai error (code 401): Authentication failed - ...`; `*klingai.Error` still matches) (review round 89).
+- **What changed:** A missing AWS region (Bedrock, Bedrock Mantle, Bedrock Anthropic, Anthropic AWS), Google Vertex project or location (Gemini, MaaS, Vertex xAI) or KlingAI access / secret key is a typed `*providererrors.LoadSettingError` with TS `loadSetting` text (`<description> setting is missing. Pass it using the '<name>' parameter or the <ENV> environment variable.`). v0.5 returned plain errors (Mantle and Anthropic AWS without the final period; KlingAI wrapped it as `klingai error (code 401): Authentication failed - ...`; `*klingai.Error` still matches).
 - **Am I affected?** Code matching those error strings.
 - **What to do:** Use `providererrors.IsLoadSettingError(err)` or `errors.As`.
 - **Kind:** error text only
 
-### Error and warning texts quote values like TS (round 90) {#r90-template-quotes}
+### Error and warning texts quote values like TS {#r90-template-quotes}
 
-- **What changed:** Messages that quote a value use the TS template form `"value"` instead of Go `%q` escaping: registry `Files()` / `Skills()` unsupported errors, WorkflowAgent "does not require approval", the WorkflowChatTransport orphan warning (with TS's docs link); MiniMax video, QuiverAI, Topaz video, Vercel snapshot timeout and Cursor auth warnings; Google, Gateway and Perplexity errors (Perplexity's unknown role reads `Unsupported role: <role>`); OpenAI, Azure, xAI and the other provb provider warnings; BFL video and Cartesia texts (review round 90).
+- **What changed:** Messages that quote a value use the TS template form `"value"` instead of Go `%q` escaping: registry `Files()` / `Skills()` unsupported errors, WorkflowAgent "does not require approval", the WorkflowChatTransport orphan warning (with TS's docs link); MiniMax video, QuiverAI, Topaz video, Vercel snapshot timeout and Cursor auth warnings; Google, Gateway and Perplexity errors (Perplexity's unknown role reads `Unsupported role: <role>`); OpenAI, Azure, xAI and the other provb provider warnings; BFL video and Cartesia texts.
 - **Am I affected?** Code matching these texts for values that contain quotes, backslashes or non-ASCII characters.
 - **What to do:** No action unless you match exact text.
 - **Kind:** error text only
 
 ### ProviderError.Data is the TS error schema output {#provider-error-data-schema}
 
-- **What changed:** TS `createJsonErrorResponseHandler` sets `APICallError.data` to the error schema's output (undeclared keys removed, loose objects kept) for a matching body and leaves it undefined otherwise; `createStatusCodeErrorResponseHandler` never sets it. v0.5 kept any parsed JSON body as `ProviderError.Data`. v0.6 follows the schemas for Cartesia, Deepgram, fal, Luma, Replicate, AssemblyAI, Gladia, BFL, KlingAI, ByteDance, OpenAI (and the OpenAI-compatible wrappers), Azure, DeepSeek, Together, xAI, Fireworks, Z.AI, GMI Cloud, Hugging Face, Alibaba, Moonshot, Open Responses, Cerebras, Baseten, QuiverAI, Voyage, Hume, Prodia, ElevenLabs, Fish Audio and Topaz, and for the status-code download errors. Deepgram keeps the v0.5.2 `Data["requestId"]` key. Cerebras and Baseten also give the status text for a body outside their schema, and a status-code download error always gives the status text (review round 90).
+- **What changed:** TS `createJsonErrorResponseHandler` sets `APICallError.data` to the error schema's output (undeclared keys removed, loose objects kept) for a matching body and leaves it undefined otherwise; `createStatusCodeErrorResponseHandler` never sets it. v0.5 kept any parsed JSON body as `ProviderError.Data`. v0.6 follows the schemas for Cartesia, Deepgram, fal, Luma, Replicate, AssemblyAI, Gladia, BFL, KlingAI, ByteDance, OpenAI (and the OpenAI-compatible wrappers), Azure, DeepSeek, Together, xAI, Fireworks, Z.AI, GMI Cloud, Hugging Face, Alibaba, Moonshot, Open Responses, Cerebras, Baseten, QuiverAI, Voyage, Hume, Prodia, ElevenLabs, Fish Audio and Topaz, and for the status-code download errors. Deepgram keeps the v0.5.2 `Data["requestId"]` key. Cerebras and Baseten also give the status text for a body outside their schema, and a status-code download error always gives the status text.
 - **Am I affected?** Code reading undeclared keys from `ProviderError.Data`, or relying on `Data` (or the message) for a body outside the provider's error schema.
 - **What to do:** Read `pe.ResponseBody` for the raw body.
 - **Kind:** silent behavior change
 
 ### Open Responses error message follows its schema {#openresponses-error-schema}
 
-- **What changed:** v0.5 picked a message from any of `error.message` / `message` / `detail`. v0.6 uses the message only for a body matching `{error: {message, type?, param?, code?}}`, else the status text, as the TS default error handler (review round 90).
+- **What changed:** v0.5 picked a message from any of `error.message` / `message` / `detail`. v0.6 uses the message only for a body matching `{error: {message, type?, param?, code?}}`, else the status text, as the TS default error handler.
 - **Am I affected?** Code matching Open Responses error messages for non-standard error bodies.
 - **What to do:** No action unless you match that text.
 - **Kind:** error text only
 
 ### Generated-image download errors are not wrapped {#image-download-errors}
 
-- **What changed:** OpenAI, OpenAI-compatible, xAI, Fireworks and Replicate image downloads wrapped failures as `failed to download image: ...`. v0.6 returns a URL validation, transport or abort error unchanged (`*DownloadError`, context errors) and an HTTP failure as a `ProviderError` with the status text and no data, as TS getFromApi with createStatusCodeErrorResponseHandler. OpenAI edit inputs are downloaded before the request (review round 90).
+- **What changed:** OpenAI, OpenAI-compatible, xAI, Fireworks and Replicate image downloads wrapped failures as `failed to download image: ...`. v0.6 returns a URL validation, transport or abort error unchanged (`*DownloadError`, context errors) and an HTTP failure as a `ProviderError` with the status text and no data, as TS getFromApi with createStatusCodeErrorResponseHandler. OpenAI edit inputs are downloaded before the request.
 - **Am I affected?** Code matching `failed to download image`.
 - **What to do:** Use `errors.As` / `errors.Is`.
 - **Kind:** error text only
 
 ### KlingAI and ByteDance AISDKError texts {#video-aisdk-error-text}
 
-- **What changed:** Errors TS throws as AISDKError have the bare TS text (`No task ID returned from API`, `KlingAI Motion Control requires providerOptions.klingai with videoUrl, characterOrientation, and mode.`, `No videos in response. Response: ...`), not `klingai error (<NAME>): ...` / `bytedance error (code 500): Video generation failed - ...`. The types and `ErrorCode` are unchanged (review round 90).
+- **What changed:** Errors TS throws as AISDKError have the bare TS text (`No task ID returned from API`, `KlingAI Motion Control requires providerOptions.klingai with videoUrl, characterOrientation, and mode.`, `No videos in response. Response: ...`), not `klingai error (<NAME>): ...` / `bytedance error (code 500): Video generation failed - ...`. The types and `ErrorCode` are unchanged.
 - **Am I affected?** Matching `err.Error()` of `*klingai.Error` / `*bytedance.Error`.
 - **What to do:** Match `ErrorCode` or use `errors.As`.
 - **Kind:** error text only
 
 ### Schema provider error headers are lower case {#schema-error-response-headers}
 
-- **What changed:** `NewSchemaProviderError` built `ResponseHeaders` with Go canonical keys (`Retry-After`). v0.6 uses the TS lower-case keys (`retry-after`), like `NewProviderError`; `NewProviderErrorFromResponse` keeps canonical keys. New `(*ProviderError).ResponseHeader(name)` reads a header in either casing (review round 91).
+- **What changed:** `NewSchemaProviderError` built `ResponseHeaders` with Go canonical keys (`Retry-After`). v0.6 uses the TS lower-case keys (`retry-after`), like `NewProviderError`; `NewProviderErrorFromResponse` keeps canonical keys. New `(*ProviderError).ResponseHeader(name)` reads a header in either casing.
 - **Am I affected?** `ResponseHeaders["Retry-After"]`-style lookups (grep `ResponseHeaders\["[A-Z]`).
 - **What to do:** Use `perr.ResponseHeader("retry-after")`.
 - **Kind:** silent behavior change
 
 ### DownloadError text prefers the cause {#download-error-cause}
 
-- **What changed:** `DownloadError.Error()` used the status text even when a cause was set (`Failed to download u: 200 OK`). v0.6 uses the cause whenever it is set (`Failed to download u: unexpected EOF`), as TS download-error.ts (review round 91).
+- **What changed:** `DownloadError.Error()` used the status text even when a cause was set (`Failed to download u: 200 OK`). v0.6 uses the cause whenever it is set (`Failed to download u: unexpected EOF`), as TS download-error.ts.
 - **Am I affected?** Matching `Failed to download` texts.
 - **What to do:** No action unless you match the text.
 - **Kind:** error text only
 
 ### Aborted calls return the abort error, not a status-0 ProviderError {#transport-errors-unchanged}
 
-- **What changed:** A cancelled, timed-out or (for some providers) unreachable call was wrapped in a status-0 `*ProviderError`. v0.6 returns an abort or timeout as is (`errors.Is(err, context.Canceled)`, no `*ProviderError`) in every provider error handler, as TS handleFetchError; xAI, Moonshot, DeepSeek, Together, Fireworks, Ollama and Open Responses also return their "Cannot connect to API" error unchanged, and Azure Speech / MAI image and the OpenAI model catalog use it (review round 91).
+- **What changed:** A cancelled, timed-out or (for some providers) unreachable call was wrapped in a status-0 `*ProviderError`. v0.6 returns an abort or timeout as is (`errors.Is(err, context.Canceled)`, no `*ProviderError`) in every provider error handler, as TS handleFetchError; xAI, Moonshot, DeepSeek, Together, Fireworks, Ollama and Open Responses also return their "Cannot connect to API" error unchanged, and Azure Speech / MAI image and the OpenAI model catalog use it.
 - **Am I affected?** Code that type-asserts `*ProviderError` on cancelled or timed-out calls, or matches `provider error (0)` texts.
 - **What to do:** Check `errors.Is(err, context.Canceled)` / `context.DeadlineExceeded` first.
 - **Kind:** error text only
 
 ### Stream provider error payloads without a string message are kept {#stream-provider-error-normalization}
 
-- **What changed:** `NormalizeStreamProviderError` built a `*StreamProviderError` from a payload whose error had no string message, and skipped an empty `type`. v0.6 returns the error unchanged without a string message and keeps an empty `type`, as TS normalize-stream-provider-error.ts (review round 91).
+- **What changed:** `NormalizeStreamProviderError` built a `*StreamProviderError` from a payload whose error had no string message, and skipped an empty `type`. v0.6 returns the error unchanged without a string message and keeps an empty `type`, as TS normalize-stream-provider-error.ts.
 - **Am I affected?** Perplexity / Mistral conversation stream errors checked for `*StreamProviderError`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Transport timeouts are the retryable Cannot connect to API error {#transport-timeouts-retryable}
 
-- **What changed:** A connect, TLS or response-header timeout of the HTTP transport (`http.Transport.ResponseHeaderTimeout`, a dialer timeout, an OS `ETIMEDOUT`) was returned as is, like your own context's deadline, and was not retried. v0.6 returns it as the retryable `Cannot connect to API: <cause>` error, which the core retries, and it no longer matches `errors.Is(err, context.DeadlineExceeded)`. This holds for the shared provider client and for the provider calls that use their own `http.Client` (Azure Speech and MAI image, Google batch and the Files processing poll, Vertex Chirp transcription, Bedrock, Anthropic batch results, the OpenAI model catalog, BFL polls and image downloads). Your context's cancellation or deadline and an `http.Client` `Timeout` are still returned unchanged. TS handle-fetch-error.ts retries undici `UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_CONNECT_TIMEOUT` and `ETIMEDOUT` the same way (review round 92). Round 93 applies it to the polls and downloads of BFL video, Replicate, KlingAI, ByteDance, fal, Gladia, Rev.ai and Luma, and to LMNT speech (was `request failed: ...`); and to the Topaz image download, the MiniMax video status poll and image download, the Fireworks, xAI and OpenAI-compatible image downloads and the HeyGen video status poll (TS getFromApi `handleFetchError`): a connection that fails before any response there is the retryable `Cannot connect to API: <cause>` error, not a `*providererrors.DownloadError`. A rejected URL or redirect keeps its `DownloadError`. The Google Files resumable upload and the realtime client secret call `fetch` directly in TS, so their transport failure is returned as is (review round 93).
+- **What changed:** A connect, TLS or response-header timeout of the HTTP transport (`http.Transport.ResponseHeaderTimeout`, a dialer timeout, an OS `ETIMEDOUT`) was returned as is, like your own context's deadline, and was not retried. v0.6 returns it as the retryable `Cannot connect to API: <cause>` error, which the core retries, and it no longer matches `errors.Is(err, context.DeadlineExceeded)`. This holds for the shared provider client and for the provider calls that use their own `http.Client` (Azure Speech and MAI image, Google batch and the Files processing poll, Vertex Chirp transcription, Bedrock, Anthropic batch results, the OpenAI model catalog, BFL polls and image downloads). Your context's cancellation or deadline and an `http.Client` `Timeout` are still returned unchanged. TS handle-fetch-error.ts retries undici `UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_CONNECT_TIMEOUT` and `ETIMEDOUT` the same way. This also applies to the polls and downloads of BFL video, Replicate, KlingAI, ByteDance, fal, Gladia, Rev.ai and Luma, and to LMNT speech (was `request failed: ...`); and to the Topaz image download, the MiniMax video status poll and image download, the Fireworks, xAI and OpenAI-compatible image downloads and the HeyGen video status poll (TS getFromApi `handleFetchError`): a connection that fails before any response there is the retryable `Cannot connect to API: <cause>` error, not a `*providererrors.DownloadError`. A rejected URL or redirect keeps its `DownloadError`. The Google Files resumable upload and the realtime client secret call `fetch` directly in TS, so their transport failure is returned as is.
 - **Am I affected?** Code that checks `errors.Is(err, context.DeadlineExceeded)` for transport timeouts, or counts attempts against a slow endpoint; BFL poll or image download errors matched as a raw `*url.Error` value; `errors.As(err, *providererrors.DownloadError)` on a poll or download network failure of those providers.
 - **What to do:** Match the transport timeout with `var ne net.Error; errors.As(err, &ne) && ne.Timeout()`. Set `MaxRetries` to 0 to keep a single attempt.
 - **Kind:** silent behavior change
 
 ### Retry-After headers are read like TS {#retry-after-js-parsing}
 
-- **What changed:** The retry delay read `retry-after-ms` and `retry-after` with `strconv.ParseFloat` and an HTTP date with `http.ParseTime`. v0.6 reads them as TS getRetryDelayInMs does: JS `parseFloat` (a numeric prefix such as `2s` is 2 seconds; an ISO date reads as its year in seconds and is ignored as too long) and `Date.parse` for dates, so a date with a numeric zone is honored (review round 92).
+- **What changed:** The retry delay read `retry-after-ms` and `retry-after` with `strconv.ParseFloat` and an HTTP date with `http.ParseTime`. v0.6 reads them as TS getRetryDelayInMs does: JS `parseFloat` (a numeric prefix such as `2s` is 2 seconds; an ISO date reads as its year in seconds and is ignored as too long) and `Date.parse` for dates, so a date with a numeric zone is honored.
 - **Am I affected?** Servers that send `Retry-After` / `retry-after-ms` values that are not a plain number or an RFC 1123 date.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### The non-retryable RetryError message keeps quotes as is {#retry-non-retryable-message-quotes}
 
-- **What changed:** The `RetryError` message for a non-retryable error after earlier retries wrote embedded single quotes as `\'`. v0.6 writes the message as is, like TS: `Failed after 2 attempts with non-retryable error: 'can't do that'` (retry-with-exponential-backoff.ts; review round 94).
+- **What changed:** The `RetryError` message for a non-retryable error after earlier retries wrote embedded single quotes as `\'`. v0.6 writes the message as is, like TS: `Failed after 2 attempts with non-retryable error: 'can't do that'` (retry-with-exponential-backoff.ts).
 - **Am I affected?** Code that matches `RetryError.Message` or `Error()` text that contains an apostrophe.
 - **What to do:** Match the unescaped text, or use `errors.As` and `RetryError.LastError`.
 - **Kind:** error text only
 
 ### A cancel during a retry backoff returns the context error {#retry-abort-during-backoff}
 
-- **What changed:** When the context ended during the wait between retries, v0.5 returned `context cancelled after N attempts: <last error>`, and v0.6 up to round 94 returned the context's cause. v0.6 returns the context's own error (`context.Canceled` or `context.DeadlineExceeded`), as TS `delay()` rejects with its own `AbortError` whatever the abort reason (review round 95).
+- **What changed:** When the context ended during the wait between retries, v0.5 returned `context cancelled after N attempts: <last error>`. v0.6 returns the context's own error (`context.Canceled` or `context.DeadlineExceeded`), as TS `delay()` rejects with its own `AbortError` whatever the abort reason.
 - **Am I affected?** Code that matches that text, uses `errors.Is` against the last attempt's error, or expects a custom cause after a cancel during retries.
 - **What to do:** Use `errors.Is(err, context.Canceled)` or `errors.Is(err, context.DeadlineExceeded)`.
 - **Kind:** error text only
 
 ### Provider responses are decoded with exact keys {#provider-response-keys-case-exact}
 
-- **What changed:** Provider response bodies, stream frames and error bodies were decoded with `encoding/json`, which also fills a field from a differently cased key (`"Message"` filled `message`). v0.6 decodes provider responses with exact keys, as the TS zod schemas do: a key that differs only in case is ignored (review round 94). Round 95 extends this to MCP server messages (`pkg/mcp`, including `CallToolResult`, tool lists and OAuth metadata), the Vercel sandbox API responses (`pkg/harness/sandbox/vercel`, including the network policy), the Gateway and Google Interactions lenient decoders, the Open Responses response body, the shared OpenAI-compatible stream decoders, the `askUserQuestions` tool input, a workflow chat transport's finish chunk, the OpenAI Responses prompt tool arguments and outputs that TS validates with zod, and the MCP `Mcp-Name` header source (`params.name` / `params.uri`). Provider options and other values you build keep matching keys without regard to case, as in v0.5 (see the known difference "Option keys match case-insensitively").
+- **What changed:** Provider response bodies, stream frames and error bodies were decoded with `encoding/json`, which also fills a field from a differently cased key (`"Message"` filled `message`). v0.6 decodes provider responses with exact keys, as the TS zod schemas do: a key that differs only in case is ignored. This also extends to MCP server messages (`pkg/mcp`, including `CallToolResult`, tool lists and OAuth metadata), the Vercel sandbox API responses (`pkg/harness/sandbox/vercel`, including the network policy), the Gateway and Google Interactions lenient decoders, the Open Responses response body, the shared OpenAI-compatible stream decoders, the `askUserQuestions` tool input, a workflow chat transport's finish chunk, the OpenAI Responses prompt tool arguments and outputs that TS validates with zod, and the MCP `Mcp-Name` header source (`params.name` / `params.uri`). Provider options and other values you build keep matching keys without regard to case, as in v0.5 (see the known difference "Option keys match case-insensitively").
 - **Am I affected?** Only if a provider, MCP server, sandbox API, proxy or mock server sends response keys whose case differs from the documented API (for example `"Choices"`, `"ID"` or `"IsError"`).
 - **What to do:** No action for real provider APIs. Fix mock servers and test fixtures to send the documented key names.
 - **Kind:** silent behavior change
 
 ### Successful 204 / 205 responses fail as in TS {#null-body-204-205}
 
-- **What changed:** `fetch` gives a 204 or 205 response a null body, and the TS handlers fail on it. v0.5 read the empty body as an empty stream, empty JSON or empty bytes. Now: a provider stream (`DoStream` of every language model, including the raw Bedrock Converse stream) fails with the `*providererrors.ProviderError` `Failed to process successful response` (`providererrors.FailedToProcessSuccessfulResponseMessage`: status, headers, no body, not retryable) whose cause is the new `*providererrors.EmptyResponseBodyError` (`providererrors.IsEmptyResponseBodyError`). A JSON call whose successful body is not JSON text fails with `Invalid JSON response` (`providerutils.InvalidJSONResponseError`) where v0.5 returned `failed to decode JSON response: ...`, and the Perplexity agent generate error carries the real status instead of 200. A binary response fails with `Response body is empty` (status, lower-case headers, no body): speech audio (OpenAI, Azure, xAI, ElevenLabs, Cartesia, Deepgram, Fish Audio, Hume), generated image and audio downloads (fal, Luma, Replicate, Black Forest Labs, Fireworks, MiniMax, Topaz, OpenAI-compatible images, xAI images and batch images) and Groq text transcriptions. The AI Gateway video SSE fails with `SSE response body is empty` (a `GatewayResponseError` of that status; the stream's other errors now carry the response status too), and Gateway streaming image decoding with `Invalid JSON response`. MCP HTTP and SSE transports, the Vercel Sandbox command and log streams (`No response body`; `ReadFile` reports no file) and `WorkflowChatTransport` (`Failed to fetch chat: 204 `) fail as TS. A 200 with an empty body is still an empty body: a Fireworks synchronous image returns an empty image there instead of failing. New helper: `providerutils.NullBodyStatus` (review round 99).
+- **What changed:** `fetch` gives a 204 or 205 response a null body, and the TS handlers fail on it. v0.5 read the empty body as an empty stream, empty JSON or empty bytes. Now: a provider stream (`DoStream` of every language model, including the raw Bedrock Converse stream) fails with the `*providererrors.ProviderError` `Failed to process successful response` (`providererrors.FailedToProcessSuccessfulResponseMessage`: status, headers, no body, not retryable) whose cause is the new `*providererrors.EmptyResponseBodyError` (`providererrors.IsEmptyResponseBodyError`). A JSON call whose successful body is not JSON text fails with `Invalid JSON response` (`providerutils.InvalidJSONResponseError`) where v0.5 returned `failed to decode JSON response: ...`, and the Perplexity agent generate error carries the real status instead of 200. A binary response fails with `Response body is empty` (status, lower-case headers, no body): speech audio (OpenAI, Azure, xAI, ElevenLabs, Cartesia, Deepgram, Fish Audio, Hume), generated image and audio downloads (fal, Luma, Replicate, Black Forest Labs, Fireworks, MiniMax, Topaz, OpenAI-compatible images, xAI images and batch images) and Groq text transcriptions. The AI Gateway video SSE fails with `SSE response body is empty` (a `GatewayResponseError` of that status; the stream's other errors now carry the response status too), and Gateway streaming image decoding with `Invalid JSON response`. MCP HTTP and SSE transports, the Vercel Sandbox command and log streams (`No response body`; `ReadFile` reports no file) and `WorkflowChatTransport` (`Failed to fetch chat: 204 `) fail as TS. A 200 with an empty body is still an empty body: a Fireworks synchronous image returns an empty image there instead of failing. New helper: `providerutils.NullBodyStatus`.
 - **Am I affected?** Servers, proxies or mocks that answer 204 / 205 to a successful call; code that matches `failed to decode JSON response`.
 - **What to do:** No action unless your server returns 204 / 205 for a successful call. Match `providererrors.IsEmptyResponseBodyError(err)` or `ProviderError.StatusCode` instead of message text.
 - **Kind:** silent behavior change
@@ -1720,7 +1707,7 @@ OpenTelemetry exporters do not read them. See
   retryable (for example the `Cannot connect to API` transport error). This
   is the rule the SDK's own retry loop already used, so the SDK's retries do
   not change. The internal `retry.IsRetryable` helper no longer retries a
-  plain error either (TS retries only retryable API call errors) (round 102).
+  plain error either (TS retries only retryable API call errors).
 - **Am I affected?** Code that calls `IsRetryable()` on a `*ProviderError`
   it built or received without a status code and retries on true.
 - **What to do:** set `Retryable` on errors you build and want retried, or
@@ -1733,7 +1720,7 @@ OpenTelemetry exporters do not read them. See
   `*RateLimitError` type, which no provider constructs. It is now also true
   for a `*ProviderError` with status 429 and for any wrapped 429 HTTP
   status error. `RateLimitError` and `NewRateLimitError` are deprecated
-  (TS has no such class; a 429 is an `APICallError`) (round 102).
+  (TS has no such class; a 429 is an `APICallError`).
 - **Am I affected?** Code that relied on `IsRateLimitError` being false
   for a 429 (none expected).
 - **What to do:** No action. Read the retry delay with
@@ -1749,7 +1736,7 @@ OpenTelemetry exporters do not read them. See
   `*ProviderError` with the status, response headers and body, and the
   error text becomes `<provider> provider error (<status>): ...`, still
   containing the old text. An OPA denial reason (`policy evaluation
-  failed: OPA HTTP status ...`) is unchanged (round 102).
+  failed: OPA HTTP status ...`) is unchanged.
 - **Am I affected?** Code that matches the exact error text of these calls.
 - **What to do:** use `errors.As(err, &pe)` and read `pe.StatusCode`.
 - **Kind:** error text only

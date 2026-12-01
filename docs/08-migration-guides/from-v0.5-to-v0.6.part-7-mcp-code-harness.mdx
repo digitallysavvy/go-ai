@@ -25,7 +25,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### MCP ListEventsResult writes an empty events list {#mcp-list-events-empty-array}
 
-- **What changed:** `json.Marshal` of a zero `mcp.ListEventsResult` (nil `Events`) wrote `{"events":null}`; it now writes `{"events":[]}`, as the TS schema expects (review round 111).
+- **What changed:** `json.Marshal` of a zero `mcp.ListEventsResult` (nil `Events`) wrote `{"events":null}`; it now writes `{"events":[]}`, as the TS schema expects.
 - **Am I affected?** Code that serves or stores `ListEventsResult` values and compares the JSON.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
@@ -57,7 +57,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   (`mcp-client.ts` 1352): its key order reaches the provider and its own
   validator checks tool input (for a struct schema, its `validate:` tags). A
   typed nil or zero schema value is no input schema. Maps and other values
-  still become a JSON Schema map (review round 83).
+  still become a JSON Schema map.
 - **Am I affected?** `ConvertToGoAIToolsWithSchemas` or
   `ToolsFromDefinitions` with `MCPToolSchema{InputSchema: <schema.Schema>}`,
   and code reading `tool.Parameters.(map[string]interface{})` on those tools.
@@ -74,126 +74,126 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### MCP OAuth token bodies and event callback queries follow URLSearchParams {#mcp-oauth-form-order}
 
-- **What changed:** MCP OAuth token requests send the form body in TS URLSearchParams order with `~` as `%7E` and `*` literal (v0.5 sorted the keys with `url.Values`), and the event callback URL query is re-serialized like `searchParams.set` (the key replaced in place) (review round 86b).
+- **What changed:** MCP OAuth token requests send the form body in TS URLSearchParams order with `~` as `%7E` and `*` literal (v0.5 sorted the keys with `url.Values`), and the event callback URL query is re-serialized like `searchParams.set` (the key replaced in place).
 - **Am I affected?** Servers or tests comparing raw token bodies or `MCPEventSubscription.Delivery.URL` strings.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### MCP HTTP transport reports send failures to OnError as often as TS {#mcp-http-onerror-count}
 
-- **What changed:** `HTTPTransport` reports a failed send to `OnError` as often as TS `send()`: twice for a non-ok response, an unexpected or bodiless content type, or a failed authorization after a 401, once for other failures, and once more when the failure happens in the retry after a 401. A caller-cancelled context still suppresses the catch's report. v0.5 reported each failure once (review round 87e).
+- **What changed:** `HTTPTransport` reports a failed send to `OnError` as often as TS `send()`: twice for a non-ok response, an unexpected or bodiless content type, or a failed authorization after a 401, once for other failures, and once more when the failure happens in the retry after a 401. A caller-cancelled context still suppresses the catch's report. v0.5 reported each failure once.
 - **Am I affected?** `HTTPTransportConfig.OnError` callbacks that count calls or alert per call.
 - **What to do:** No action unless you count `OnError` calls; deduplicate by error value if needed.
 - **Kind:** silent behavior change
 
 ### MCP HTTP transport starts once {#mcp-http-connect-once}
 
-- **What changed:** `HTTPTransport.Connect` after a successful `Connect` and `Close` fails with `MCP HTTP Transport Error: Transport already started. Note: client.connect() calls start() automatically.`, as TS `start()`; v0.5 started a new lifecycle (review round 87e).
+- **What changed:** `HTTPTransport.Connect` after a successful `Connect` and `Close` fails with `MCP HTTP Transport Error: Transport already started. Note: client.connect() calls start() automatically.`, as TS `start()`; v0.5 started a new lifecycle.
 - **Am I affected?** Code that reuses an `*mcp.HTTPTransport` after `Close`.
 - **What to do:** Create a new transport (`mcp.NewHTTPTransport`) for each connection.
 - **Kind:** silent behavior change
 
 ### MCP SSE transport stays connected after a stream read error {#mcp-sse-read-error-connected}
 
-- **What changed:** After the endpoint event, a read error on the SSE stream is reported to `OnError` and the transport stays connected (`Send` still POSTs, `Receive` waits), as TS. v0.5 marked it disconnected. A clean end of stream still disconnects (review round 87e).
+- **What changed:** After the endpoint event, a read error on the SSE stream is reported to `OnError` and the transport stays connected (`Send` still POSTs, `Receive` waits), as TS. v0.5 marked it disconnected. A clean end of stream still disconnects.
 - **Am I affected?** `SSETransport` callers relying on `Receive` returning after a network failure, or on `IsConnected()` turning false.
 - **What to do:** Watch `OnError` and bound requests with a timeout or context.
 - **Kind:** silent behavior change
 
 ### MCP stdio transport disconnects when the server exits {#mcp-stdio-server-exit}
 
-- **What changed:** After the stdio server exits on its own, `Send` fails with `*MCPClientError` `StdioClientTransport not connected` (TS) instead of a `*TransportError` for the closed pipe, `IsConnected()` turns false, and `Connect` starts the server again (review round 87e).
+- **What changed:** After the stdio server exits on its own, `Send` fails with `*MCPClientError` `StdioClientTransport not connected` (TS) instead of a `*TransportError` for the closed pipe, `IsConnected()` turns false, and `Connect` starts the server again.
 - **Am I affected?** Code matching `*TransportError` / "broken pipe" after a server crash.
 - **What to do:** Match `*mcp.MCPClientError` (or check `!transport.IsConnected()`).
 - **Kind:** error text only
 
 ### MCP OAuth always sends the resource parameter {#mcp-oauth-resource-always}
 
-- **What changed:** Without protected-resource metadata, or when `ValidateResourceURL` returned "", v0.5 sent no `resource`, so the authorization server could apply a default audience. v0.6 sends the canonical server URL (fragment removed) on authorize, code exchange and refresh, and `SelectOAuthResourceURL` never returns nil (TS ae13fcea03, review round 88).
+- **What changed:** Without protected-resource metadata, or when `ValidateResourceURL` returned "", v0.5 sent no `resource`, so the authorization server could apply a default audience. v0.6 sends the canonical server URL (fragment removed) on authorize, code exchange and refresh, and `SelectOAuthResourceURL` never returns nil (TS ae13fcea03).
 - **Am I affected?** `mcp.Auth` flows against authorization servers that reject `resource`; custom `ValidateResourceURL` implementations that return "" to omit it.
 - **What to do:** Return the resource you want from `ValidateResourceURL`; "" no longer omits it.
 - **Kind:** wire/protocol change
 
 ### MCP OAuth clears refresh tokens without an authorization server binding {#mcp-oauth-unbound-refresh-token}
 
-- **What changed:** A stored refresh token with no authorization server binding could inherit the binding of a client registered in the same call. v0.6 resolves the binding before registration: an unbound token is invalidated, and if it is still stored `Auth` fails with `MCPClientOAuthError` "Stored OAuth tokens without an authorization server binding must be cleared before starting authorization" (TS dc0f7f243d, review round 88).
+- **What changed:** A stored refresh token with no authorization server binding could inherit the binding of a client registered in the same call. v0.6 resolves the binding before registration: an unbound token is invalidated, and if it is still stored `Auth` fails with `MCPClientOAuthError` "Stored OAuth tokens without an authorization server binding must be cleared before starting authorization" (TS dc0f7f243d).
 - **Am I affected?** OAuth client providers whose `Tokens` carry a refresh token without `Issuer`, `AuthorizationServer` or `TokenEndpoint`, and that implement neither `OAuthCredentialInvalidator` nor `OAuthTokenInvalidator`.
 - **What to do:** Implement invalidation, or store tokens with their authorization server binding.
 - **Kind:** silent behavior change
 
 ### MCP OAuth discovery rejects HTTPS to HTTP redirects {#mcp-oauth-https-downgrade}
 
-- **What changed:** OAuth metadata discovery followed a redirect from https to http. v0.6 fails with a `DownloadError` "Redirect from HTTPS to HTTP was blocked" before the http target is requested (TS f608c056a2, review round 88).
+- **What changed:** OAuth metadata discovery followed a redirect from https to http. v0.6 fails with a `DownloadError` "Redirect from HTTPS to HTTP was blocked" before the http target is requested (TS f608c056a2).
 - **Am I affected?** OAuth metadata URLs that redirect to `http://`.
 - **What to do:** No action unless your metadata redirects to http.
 - **Kind:** silent behavior change
 
 ### MCP responses match requests by JS Number(id) {#mcp-response-id-number}
 
-- **What changed:** A response whose id is a numeric string (or boolean) now answers the matching request, as TS `onResponse` uses `Number(id)`; v0.5 reported an unknown id and the call waited until its timeout (review round 89).
+- **What changed:** A response whose id is a numeric string (or boolean) now answers the matching request, as TS `onResponse` uses `Number(id)`; v0.5 reported an unknown id and the call waited until its timeout.
 - **Am I affected?** MCP servers that echo ids with a different JSON type.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### MCP elicitation params follow the TS schema {#mcp-elicitation-schema}
 
-- **What changed:** `elicitation/create` accepted params without `requestedSchema` and a null `_meta`, and dropped unknown keys. v0.6 requires `requestedSchema` (any value) and an object `_meta`, keeps unknown keys in the new `ElicitationRequest.Extra` / `ElicitResult.Extra`, and reports the zod messages (TS types.ts) (review round 91).
+- **What changed:** `elicitation/create` accepted params without `requestedSchema` and a null `_meta`, and dropped unknown keys. v0.6 requires `requestedSchema` (any value) and an object `_meta`, keeps unknown keys in the new `ElicitationRequest.Extra` / `ElicitResult.Extra`, and reports the zod messages (TS types.ts).
 - **Am I affected?** MCP elicitation handlers and servers sending loose params.
 - **What to do:** No action unless your server omits `requestedSchema`.
 - **Kind:** silent behavior change
 
 ### MCP send errors are unwrapped {#mcp-send-errors}
 
-- **What changed:** MCP send failures were wrapped in a `*TransportError` with a double "transport error" prefix, and a mid-flight abort was not `Request was aborted`. v0.6 returns the abort reason (before send) or `MCPClientError` "Request was aborted", and transport `MCPClientError` / `UnauthorizedError` unwrapped (TS mcp-client.ts) (review round 91).
+- **What changed:** MCP send failures were wrapped in a `*TransportError` with a double "transport error" prefix, and a mid-flight abort was not `Request was aborted`. v0.6 returns the abort reason (before send) or `MCPClientError` "Request was aborted", and transport `MCPClientError` / `UnauthorizedError` unwrapped (TS mcp-client.ts).
 - **Am I affected?** Matching MCP error texts or `*TransportError`.
 - **What to do:** Use `errors.As` with `*MCPClientError`.
 - **Kind:** error text only
 
 ### MCP does not fall back to initialize after a discover network error {#mcp-discover-network-error}
 
-- **What changed:** MCP over HTTP fell back to `initialize` after any `server/discover` failure. v0.6 falls back only for an `MCPClientError`; a network error fails the connection (TS 6141e6fefb) (review round 91).
+- **What changed:** MCP over HTTP fell back to `initialize` after any `server/discover` failure. v0.6 falls back only for an `MCPClientError`; a network error fails the connection (TS 6141e6fefb).
 - **Am I affected?** MCP HTTP servers that are unreachable during discovery.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### MCP Apps: a non-array tool visibility follows TS {#mcp-app-visibility-raw}
 
-- **What changed:** `SplitMCPAppTools` treated any non-array `_meta.ui.visibility` as unset (model-visible only). v0.6, as TS, matches a string value with substring search (`"app"` puts the tool in the app-visible list only, `"model,app"` in both), and any other non-null value (a number, boolean or object) makes `SplitMCPAppTools` return the error `visibility.includes is not a function`. TS keeps the raw value through its `{...uiMeta}` spread and calls `.includes` on it (review round 96).
+- **What changed:** `SplitMCPAppTools` treated any non-array `_meta.ui.visibility` as unset (model-visible only). v0.6, as TS, matches a string value with substring search (`"app"` puts the tool in the app-visible list only, `"model,app"` in both), and any other non-null value (a number, boolean or object) makes `SplitMCPAppTools` return the error `visibility.includes is not a function`. TS keeps the raw value through its `{...uiMeta}` spread and calls `.includes` on it.
 - **Am I affected?** Only if you call `mcp.SplitMCPAppTools` on servers whose tool `_meta.ui.visibility` is not an array (the MCP Apps spec defines an array).
 - **What to do:** No action unless you rely on the old fallback; an array `visibility` behaves as before.
 - **Kind:** silent behavior change
 
-### MCP and sandbox round 96 details {#tools-r96-details}
+### MCP and sandbox: error codes, capability extras and endpoint paths {#tools-r96-details}
 
-- **What changed:** A JSON-RPC error `code` that is a quoted number (`"-32000"`) fails the message, and a terminated event's `error.code` accepts any integer-valued number (`1.0`, `-3.2e4`) and rejects strings and integers beyond 2^53 (zod `z.number().int()`). Loose capability and server info extras keep the server's member text, so a member Go cannot re-encode is no longer dropped (`Extra()` decodes member by member). An unknown tool-result content part reaches the model as `JSON.stringify` of the parsed part (integer-like keys first, JS number text). An SSE `endpoint` event with a scheme-relative URL (`//host/path`) resolves against the server URL like `new URL` instead of failing. A tool result without `content` whose `structuredContent` holds a non-finite number fails like TS `z.json()`. Vercel Sandbox `ListDirectory` takes a record without a space minus its last UTF-16 unit as the type, as `record.slice(0, -1)` (review round 96).
+- **What changed:** A JSON-RPC error `code` that is a quoted number (`"-32000"`) fails the message, and a terminated event's `error.code` accepts any integer-valued number (`1.0`, `-3.2e4`) and rejects strings and integers beyond 2^53 (zod `z.number().int()`). Loose capability and server info extras keep the server's member text, so a member Go cannot re-encode is no longer dropped (`Extra()` decodes member by member). An unknown tool-result content part reaches the model as `JSON.stringify` of the parsed part (integer-like keys first, JS number text). An SSE `endpoint` event with a scheme-relative URL (`//host/path`) resolves against the server URL like `new URL` instead of failing. A tool result without `content` whose `structuredContent` holds a non-finite number fails like TS `z.json()`. Vercel Sandbox `ListDirectory` takes a record without a space minus its last UTF-16 unit as the type, as `record.slice(0, -1)`.
 - **Am I affected?** MCP servers that send these shapes, and code that reads loose extras or `ListDirectory` types of unusual records.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### MCP, harness adapter and tools-provider round 97 details {#tools-r97-details}
+### MCP, harness adapters and tool providers: `__proto__` results and non-finite values {#tools-r97-details}
 
-- **What changed:** The MCP HTTP transport accepts a `__proto__` key in an `application/json` POST response and in results re-read after the transport (TS `response.json()`); SSE, stdio, the webhook and OAuth error bodies keep rejecting it. The `Mcp-Name` header is sent for a tool with an argument named `__proto__`. `MCPAppResource`, `GetPromptParams` and `CompleteRequestParams` JSON keeps `<`, `>` and `&` literal and writes NaN / ±Inf as `null`. An elicitation issue names a non-finite number by its value (`received Infinity`). ACP writes a NaN / ±Inf in session meta, client capabilities or the provider environment as `null` (v0.5 panicked in `DoStart`), writes non-string profile values with `JSON.stringify`, and gives `"undefined"` for an unknown `$source`. Codex fingerprints a tool schema holding NaN / ±Inf like `JSON.stringify`. Cerebras keeps the request body's key order and appends its extras. A MiniMax video error with a non-finite `http_code` does not match the error schema (review round 97).
+- **What changed:** The MCP HTTP transport accepts a `__proto__` key in an `application/json` POST response and in results re-read after the transport (TS `response.json()`); SSE, stdio, the webhook and OAuth error bodies keep rejecting it. The `Mcp-Name` header is sent for a tool with an argument named `__proto__`. `MCPAppResource`, `GetPromptParams` and `CompleteRequestParams` JSON keeps `<`, `>` and `&` literal and writes NaN / ±Inf as `null`. An elicitation issue names a non-finite number by its value (`received Infinity`). ACP writes a NaN / ±Inf in session meta, client capabilities or the provider environment as `null` (v0.5 panicked in `DoStart`), writes non-string profile values with `JSON.stringify`, and gives `"undefined"` for an unknown `$source`. Codex fingerprints a tool schema holding NaN / ±Inf like `JSON.stringify`. Cerebras keeps the request body's key order and appends its extras. A MiniMax video error with a non-finite `http_code` does not match the error schema.
 - **Am I affected?** MCP servers or ACP and Codex configurations with these values, and proxies that compare Cerebras request bytes.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### MCP OAuth discovery sends the latest protocol version {#mcp-oauth-latest-protocol-version}
 
-- **What changed:** `mcp.DiscoverOAuthProtectedResourceMetadata` and `mcp.DiscoverAuthorizationServerMetadata` send `MCP-Protocol-Version: 2026-07-28` (`mcp.LatestProtocolVersion`, TS `LATEST_PROTOCOL_VERSION`) when `OAuthDiscoveryOptions.ProtocolVersion` is empty, which is every discovery request of the default OAuth flow. v0.5 sent the legacy `2025-11-25` (`mcp.ProtocolVersion`) (review round 98, medium).
+- **What changed:** `mcp.DiscoverOAuthProtectedResourceMetadata` and `mcp.DiscoverAuthorizationServerMetadata` send `MCP-Protocol-Version: 2026-07-28` (`mcp.LatestProtocolVersion`, TS `LATEST_PROTOCOL_VERSION`) when `OAuthDiscoveryOptions.ProtocolVersion` is empty, which is every discovery request of the default OAuth flow. v0.5 sent the legacy `2025-11-25` (`mcp.ProtocolVersion`) (medium).
 - **Am I affected?** MCP servers that check `MCP-Protocol-Version` on their `.well-known` OAuth metadata endpoints, and code that calls the discovery functions with an empty `ProtocolVersion`.
 - **What to do:** No action unless your server requires the legacy version: set `OAuthDiscoveryOptions.ProtocolVersion` to `mcp.ProtocolVersion`.
 - **Kind:** wire/protocol change
 
-### MCP, Vercel Sandbox and Prodia round 98 details {#tools-r98-details}
+### MCP, Vercel Sandbox and Prodia: `__proto__` results and empty bodies {#tools-r98-details}
 
-- **What changed:** MCP modern results read over `application/json` (TS `response.json()`) with a `__proto__` key: `resultType`, the `input_required` loop, elicitation requests and loose passthrough members now read like TS instead of failing with "Modern MCP result is missing resultType" or rejecting the request; an `ElicitResult` whose content holds such a key validates (zod issues for an invalid one). The Vercel Sandbox client reads API responses, ndjson log lines and stdin responses with plain `JSON.parse` (`__proto__` kept), and an empty body of `fs/mkdir`, `fs/write` or a stdin response is `{}` instead of "unexpected end of JSON input". The Prodia language model warns about `StopSequences` set to an empty, non-nil slice (TS `!== undefined`) (review round 98).
+- **What changed:** MCP modern results read over `application/json` (TS `response.json()`) with a `__proto__` key: `resultType`, the `input_required` loop, elicitation requests and loose passthrough members now read like TS instead of failing with "Modern MCP result is missing resultType" or rejecting the request; an `ElicitResult` whose content holds such a key validates (zod issues for an invalid one). The Vercel Sandbox client reads API responses, ndjson log lines and stdin responses with plain `JSON.parse` (`__proto__` kept), and an empty body of `fs/mkdir`, `fs/write` or a stdin response is `{}` instead of "unexpected end of JSON input". The Prodia language model warns about `StopSequences` set to an empty, non-nil slice (TS `!== undefined`).
 - **Am I affected?** MCP servers or Vercel Sandbox endpoints that send `__proto__` keys or empty bodies, and Prodia callers that pass `StopSequences: []string{}`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### MCP, Vercel Sandbox and tool-area provider round 99 details {#tools-r99-details}
+### MCP, Vercel Sandbox and tool providers: schema responses and large numbers {#tools-r99-details}
 
-- **What changed:** The Vercel Sandbox client validates every API response, command record and log line against the @vercel/sandbox schemas: a response outside the API contract fails with `Response JSON is not valid: <ZodError>` (an APIError carrying the session) instead of reading missing fields as zero values, and an empty stdin response is invalid. MCP modern-era `tools/call`, `prompts/get` and `resources/read` report a final result-schema failure as `Failed to process server response` (TS's request loop) instead of `Failed to parse server response`. A QuiverAI error `status` beyond the safe-integer range fails the error schema (status text, no data), and QuiverAI SVG integers decode as int64. MiniMax image token counts, Parallel decision usage and the Topaz derived `frameCount` are JS numbers or clamped instead of wrapping (review round 99).
+- **What changed:** The Vercel Sandbox client validates every API response, command record and log line against the @vercel/sandbox schemas: a response outside the API contract fails with `Response JSON is not valid: <ZodError>` (an APIError holding the session) instead of reading missing fields as zero values, and an empty stdin response is invalid. MCP modern-era `tools/call`, `prompts/get` and `resources/read` report a final result-schema failure as `Failed to process server response` (TS's request loop) instead of `Failed to parse server response`. A QuiverAI error `status` beyond the safe-integer range fails the error schema (status text, no data), and QuiverAI SVG integers decode as int64. MiniMax image token counts, Parallel decision usage and the Topaz derived `frameCount` are JS numbers or clamped instead of wrapping.
 - **Am I affected?** Vercel Sandbox mocks or proxies that send incomplete responses; code that matches MCP error texts; QuiverAI, MiniMax, Parallel and Topaz edge values.
 - **What to do:** No action unless your sandbox mock sends incomplete responses; complete the fixtures.
 - **Kind:** silent behavior change
@@ -235,7 +235,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `ServerInfo` of a `server/discover` result keep their loose keys. An
   `MCPEvent` webhook envelope keeps its undeclared members in the new `Extra`
   field and an explicit `"cursor": null`, and `json.Marshal` writes both
-  back (TS `MCPEventSchema` is a loose object; round 101). Per-request headers no longer
+  back (TS `MCPEventSchema` is a loose object). Per-request headers no longer
   override `mcp-protocol-version` or replace the SDK user agent. Servers
   that declare events under `capabilities.extensions["io.modelcontextprotocol/events"]`
   are accepted (SEP-3415, TS cab85298ef).
@@ -256,7 +256,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `==` (it holds `Meta` / `Extra` maps). A `completion.total` that is null
   or beyond 2^53-1 now fails the `completion/complete` call (TS
   `z.number().int()`); on 32-bit builds a total (or a termination error
-  code) beyond int32 fails instead of wrapping (round 102).
+  code) beyond int32 fails instead of wrapping.
 - **Am I affected?** MCP servers that send `isError: null` or a null
   `completion.total`, code that sets `mcp-protocol-version` / `User-Agent`
   per request, code that compares decoded MCP values with `==`, or code that
@@ -289,7 +289,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **Am I affected?** Servers that run many code mode scripts at once.
 - **What to do:** raise the limit with a positive number.
   `codemode.SetMaxWorkers(0)` returns "maxWorkers must be a positive
-  integer." as TS `setMaxWorkers(0)` does (round 102; it meant no limit in
+  integer." as TS `setMaxWorkers(0)` does (it meant no limit in
   earlier v0.6 previews). `codemode.ResetMaxWorkers()` restores the default:
 
   ```go
@@ -308,7 +308,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   and a nil `*schema.SimpleStructSchema` panicked. v0.6 validates with every
   schema, as TS code mode validates with `asSchema(tool.inputSchema)`, and a
   nil schema pointer is no schema. Input the validator rejects fails the
-  tool call with `Invalid input for tool "<name>": ...` (review round 81).
+  tool call with `Invalid input for tool "<name>": ...`.
 - **Am I affected?** Code-mode tools with `Parameters:
   schema.NewJSONSchema(...)` or another bare `schema.Validator`.
 - **What to do:** no action unless your scripts pass input that the
@@ -328,7 +328,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Code mode rejects dynamic import() across JavaScript whitespace {#codemode-dynamic-import-js-whitespace}
 
-- **What changed:** The guard against `import(` inside a regex-like token matched only ASCII whitespace and single-line block comments; it now also matches the JavaScript whitespace the engine accepts between `import` and `(` (U+00A0, U+FEFF, the Unicode spaces, line terminators) and multi-line block comments (review round 86b).
+- **What changed:** The guard against `import(` inside a regex-like token matched only ASCII whitespace and single-line block comments; it now also matches the JavaScript whitespace the engine accepts between `import` and `(` (U+00A0, U+FEFF, the Unicode spaces, line terminators) and multi-line block comments.
 - **Am I affected?** Scripts with such text in a regular-expression literal.
 - **What to do:** No action; rewrite the regex if a script is rejected.
 - **Kind:** silent behavior change
@@ -349,7 +349,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - `MaxInFlightBridgeRequests` (default 32) counts the calls running at once, so a `Promise.all` over more than 32 tool calls fails with `*BridgeLimitError`.
   - Request numbers (the `<outer>:tool-N` tool call IDs, the interrupt IDs and the approval batch order) follow the order calls start: `Promise.all([tools.a(), Promise.all([tools.b(), tools.c()])])` numbers b, c, a. An input that fails to serialize counts as a request.
   - The tool's `ctx` is cancelled when the invocation ends (TS aborts run's invocation signal).
-  - A resumed run replays a failed call's rejection instead of running the tool again (review round 87c).
+  - A resumed run replays a failed call's rejection instead of running the tool again.
 - **Am I affected?** `codemode.RunCodeMode` and the code mode tool with fire-and-forget `tools.x(...)` calls; `DetachedBridgeRequestError` `Details` keys `inFlightBridgeRequests` / `totalBridgeRequests` / `toolName` / `toolCallId`; `MaxInFlightBridgeRequests`; tools or `OnApprovalRequired` callbacks that are not safe to call concurrently; code that parses `:tool-N`; tools that use `ctx` after `Execute` returns.
 - **What to do:** Await every tool call, make tools safe for concurrent calls, and raise the in-flight limit for large fan-outs:
   ```go
@@ -365,84 +365,84 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Code mode checks resumed runs against the ledger {#codemode-replay-checks}
 
-- **What changed:** v0.5 gave a resumed run the recorded result for whatever call came at a recorded index, and ran the approved call with whatever tool and input the replay computed. v0.6 fails with `*codemode.ProtocolError`, as TS run does: "Continuation replay diverged from the recorded host function ledger." (details `bridgeIndex`, `expectedHostFunctionName`, `receivedHostFunctionName`) when a resumed call has another tool or input than recorded, the approved call included; "Duplicate bridge settlement order."; and "Continuation completed before replaying the full host function ledger." (review round 87c).
+- **What changed:** v0.5 gave a resumed run the recorded result for whatever call came at a recorded index, and ran the approved call with whatever tool and input the replay computed. v0.6 fails with `*codemode.ProtocolError`, as TS run does: "Continuation replay diverged from the recorded host function ledger." (details `bridgeIndex`, `expectedHostFunctionName`, `receivedHostFunctionName`) when a resumed call has another tool or input than recorded, the approved call included; "Duplicate bridge settlement order."; and "Continuation completed before replaying the full host function ledger.".
 - **Am I affected?** `ContinueCodeModeApproval`, `ContinueCodeModeInterrupt`, `RunInput.Continuation`, and scripts whose calls before an interruption depend on something outside the sandbox.
 - **What to do:** No action unless you resume continuations of scripts that are not deterministic. Keep the script's inputs to the sandbox the same between the run and its resume.
 - **Kind:** silent behavior change
 
 ### Code mode Date and Math.random are deterministic {#codemode-deterministic-clock}
 
-- **What changed:** v0.5 used the real clock and QuickJS's random generator. v0.6 installs run's deterministic APIs: `Date.now()`, `Date()` and `new Date()` without arguments read a clock that starts at the run's start time, advances 1 ms per read and moves to the host time when a tool call settles; `Math.random()` is xorshift128+ seeded per run. The continuation token (opaque) now records the seed, the start time and each call's settlement time, so a resumed run computes the same values; tokens from v0.5 still resume (review round 87c).
+- **What changed:** v0.5 used the real clock and QuickJS's random generator. v0.6 installs run's deterministic APIs: `Date.now()`, `Date()` and `new Date()` without arguments read a clock that starts at the run's start time, advances 1 ms per read and moves to the host time when a tool call settles; `Math.random()` is xorshift128+ seeded per run. The continuation token (opaque) now records the seed, the start time and each call's settlement time, so a resumed run computes the same values; tokens from v0.5 still resume.
 - **Am I affected?** Scripts that time work with `Date.now()` inside the sandbox, or that need `Math.random()` to differ across a resume; code that reads `Continuation.Token`.
 - **What to do:** No action unless you measure elapsed time inside a code mode script; time the `RunCodeMode` call in Go instead.
 - **Kind:** silent behavior change
 
 ### Code mode freezes the JavaScript intrinsics {#codemode-frozen-intrinsics}
 
-- **What changed:** v0.5 let a script change the built-in objects (`Array.prototype`, `Object.prototype`, `Promise.prototype`, `Math`, `JSON`, `Date`, the typed arrays) and reassign the intrinsic globals (`Array`, `Object`, `JSON`, `Promise`, ...). v0.6 freezes them and locks those globals before the script runs, as `run@2.1.8`'s HARDENING_SOURCE does in TS. An assignment to them is ignored in sloppy code and throws a `TypeError` in strict code; `Object.defineProperty` on them throws. Without the freeze, a script could hide its detached tool calls from the bridge's checks (review round 87c, integrator).
+- **What changed:** v0.5 let a script change the built-in objects (`Array.prototype`, `Object.prototype`, `Promise.prototype`, `Math`, `JSON`, `Date`, the typed arrays) and reassign the intrinsic globals (`Array`, `Object`, `JSON`, `Promise`, ...). v0.6 freezes them and locks those globals before the script runs, as `run@2.1.8`'s HARDENING_SOURCE does in TS. An assignment to them is ignored in sloppy code and throws a `TypeError` in strict code; `Object.defineProperty` on them throws. Without the freeze, a script could hide its detached tool calls from the bridge's checks.
 - **Am I affected?** Code mode scripts that polyfill or patch built-ins.
 - **What to do:** No action unless a script patches built-ins; use local helper functions instead.
 - **Kind:** silent behavior change
 
 ### Code mode tools names inherited from Object.prototype call those functions {#codemode-prototype-tool-names}
 
-- **What changed:** `tools.toString()`, `tools.hasOwnProperty(...)` and the other `Object.prototype` functions that are not registered tools call that function (with `this` undefined) instead of a tool call, as TS `run-code-mode.ts` reads `tools` from an object literal: `await tools.toString()` is `"[object Undefined]"`. A registered tool of the same name is still the tool (review round 87e).
+- **What changed:** `tools.toString()`, `tools.hasOwnProperty(...)` and the other `Object.prototype` functions that are not registered tools call that function (with `this` undefined) instead of a tool call, as TS `run-code-mode.ts` reads `tools` from an object literal: `await tools.toString()` is `"[object Undefined]"`. A registered tool of the same name is still the tool.
 - **Am I affected?** Scripts that call a missing tool named like an `Object.prototype` function.
 - **What to do:** No action unless a script relies on that name reaching the missing-tool path.
 - **Kind:** silent behavior change
 
 ### A code mode script awaiting a promise nothing settles times out {#codemode-never-settling-timeout}
 
-- **What changed:** A script that awaits a promise no host call settles (`await new Promise(() => {})`) now fails with the execution timeout error after the timeout, like TS run's manager (`RunTimeoutError`); v0.5 returned a `ProtocolError` at once (review round 87e).
+- **What changed:** A script that awaits a promise no host call settles (`await new Promise(() => {})`) now fails with the execution timeout error after the timeout, like TS run's manager (`RunTimeoutError`); v0.5 returned a `ProtocolError` at once.
 - **Am I affected?** Code that matches `*codemode.ProtocolError` for such scripts or relies on the immediate failure.
 - **What to do:** Match `*codemode.TimeoutError`, or set a shorter `ExecutionPolicy.TimeoutMs`.
 - **Kind:** silent behavior change
 
 ### Code mode tool arguments devalue cannot serialize fail at the call {#codemode-unserializable-arguments}
 
-- **What changed:** A function, symbol, thenable, class instance or symbol-keyed object passed to a tool now throws a `TypeError` `Host function arguments are not serializable: <devalue message>` (code `RUN_SERIALIZATION_ERROR`) at the call, before any request, as TS run's host function proxy. v0.5 dropped a function or symbol and called the tool (review round 87e).
+- **What changed:** A function, symbol, thenable, class instance or symbol-keyed object passed to a tool now throws a `TypeError` `Host function arguments are not serializable: <devalue message>` (code `RUN_SERIALIZATION_ERROR`) at the call, before any request, as TS run's host function proxy. v0.5 dropped a function or symbol and called the tool.
 - **Am I affected?** Scripts that pass such values to tools.
 - **What to do:** Pass plain JSON values.
 - **Kind:** silent behavior change
 
 ### Code mode honors approval funcs and statuses and fails closed {#codemode-approval-fail-closed}
 
-- **What changed:** Code mode ran a host tool without approval when `ToolApproval` was an unnamed func literal, a `ToolApprovalStatus` / string (even "denied") or another type. v0.6 reads them as `pkg/ai` does: user-approval asks, a denied status fails with `*codemode.ToolApprovalDeniedError`, approved / not-applicable / "" run, anything else is a `*codemode.ToolError` (TS tool-invocation.ts requiresApproval) (review round 91).
+- **What changed:** Code mode ran a host tool without approval when `ToolApproval` was an unnamed func literal, a `ToolApprovalStatus` / string (even "denied") or another type. v0.6 reads them as `pkg/ai` does: user-approval asks, a denied status fails with `*codemode.ToolApprovalDeniedError`, approved / not-applicable / "" run, anything else is a `*codemode.ToolError` (TS tool-invocation.ts requiresApproval).
 - **Am I affected?** `codemode` tools with `ToolApproval: func(...)` literals, `types.ToolApprovalStatus*` values or strings.
 - **What to do:** No action unless you relied on those tools running unapproved.
 - **Kind:** silent behavior change
 
 ### Code mode honors Tool.ValidateInput {#codemode-validate-input}
 
-- **What changed:** Code mode ignored `Tool.ValidateInput`. v0.6 runs it in place of the schema check; an error is `Invalid input for tool "<name>": <msg>` and a returned object is the input approval and `Execute` see (TS validateToolInput) (review round 91).
+- **What changed:** Code mode ignored `Tool.ValidateInput`. v0.6 runs it in place of the schema check; an error is `Invalid input for tool "<name>": <msg>` and a returned object is the input approval and `Execute` see (TS validateToolInput).
 - **Am I affected?** Code mode tools with `ValidateInput`.
 - **What to do:** No action unless your validator rejects input you expected to reach `Execute`.
 - **Kind:** silent behavior change
 
 ### GetCodeModeInterrupt reads Go generate results {#codemode-interrupt-go-results}
 
-- **What changed:** `GetCodeModeInterrupt` / `UnwrapCodeModeResult` read only a JSON-shaped `toolResults[i].output` map, so they never found the interrupt in a Go result. v0.6 also reads result structs (`ToolResults`, `Content`, value or pointer), typed slices in maps, the `result` key and `ToolResultContent.Output` (TS interrupt-continuation.ts) (review round 91).
+- **What changed:** `GetCodeModeInterrupt` / `UnwrapCodeModeResult` read only a JSON-shaped `toolResults[i].output` map, so they never found the interrupt in a Go result. v0.6 also reads result structs (`ToolResults`, `Content`, value or pointer), typed slices in maps, the `result` key and `ToolResultContent.Output` (TS interrupt-continuation.ts).
 - **Am I affected?** Callers of `GetCodeModeInterrupt` / `UnwrapCodeModeResult` on `GenerateText` results.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Code mode type stripping rejects an unbalanced closing bracket {#codemode-strip-unbalanced-close}
 
-- **What changed:** the v0.5.2 TypeScript type stripper had no bracket check: it stripped a script that closes a bracket it never opened (`}`, `} (`, `}[`, `const a: number = 1; } (`) and handed the stripped result to the sandbox. Node's `stripTypeScriptTypes`, which TS `run` uses, rejects such a script, and TS then runs it unstripped. v0.6 does the same: the stripper reports an unbalanced bracket (the source must close exactly the wrapper's own brace), `RunCodeMode` runs the original source, and the sandbox reports the syntax error for it (the stripper's own error is not returned to the caller). The sandbox's SyntaxError still comes for both, so only its position and the unstripped text it saw differ (review round 109).
+- **What changed:** the v0.5.2 TypeScript type stripper had no bracket check: it stripped a script that closes a bracket it never opened (`}`, `} (`, `}[`, `const a: number = 1; } (`) and handed the stripped result to the sandbox. Node's `stripTypeScriptTypes`, which TS `run` uses, rejects such a script, and TS then runs it unstripped. v0.6 does the same: the stripper reports an unbalanced bracket (the source must close exactly the wrapper's own brace), `RunCodeMode` runs the original source, and the sandbox reports the syntax error for it (the stripper's own error is not returned to the caller). The sandbox's SyntaxError still comes for both, so only its position and the unstripped text it saw differ.
 - **Am I affected?** Code mode scripts with unbalanced brackets that also hold TypeScript annotations.
 - **What to do:** No action.
 - **Kind:** error text only
 
 ### Code mode limits template literal nesting to 32 levels {#codemode-template-nesting-limit}
 
-- **What changed:** code mode rejects a script whose template literals nest more than 32 levels deep (`${` inside a template inside `${` ...) with an `UnsupportedSyntaxError`: `Code mode does not support template literals nested more than 32 levels deep; flatten the script.` The check that rejects a dynamic `import()` re-read every nested interpolation, so its work grew with depth times size (18 KB of well-formed nesting 3000 deep took 1.2 s, 100 KB minutes; v0.5.2 alike); it is now linear. Real code nests two or three levels (review round 110).
+- **What changed:** code mode rejects a script whose template literals nest more than 32 levels deep (`${` inside a template inside `${` ...) with an `UnsupportedSyntaxError`: `Code mode does not support template literals nested more than 32 levels deep; flatten the script.` The check that rejects a dynamic `import()` re-read every nested interpolation, so its work grew with depth times size (18 KB of well-formed nesting 3000 deep took 1.2 s, 100 KB minutes; v0.5.2 alike); it is now linear. Real code nests two or three levels.
 - **Am I affected?** Code mode scripts with template literals nested more than 32 levels.
 - **What to do:** Flatten the script.
 - **Kind:** silent behavior change
 
 ### Code mode script errors keep their own text {#codemode-error-text}
 
-- **What changed:** A script error whose text contained "context canceled" was reported as a timeout or abort, and a function or symbol result failed with `invalid JSON payload`. v0.6 keeps the script's own error and fails such a result with the guest `SyntaxError`, as TS run-code-mode.ts (review round 91).
+- **What changed:** A script error whose text contained "context canceled" was reported as a timeout or abort, and a function or symbol result failed with `invalid JSON payload`. v0.6 keeps the script's own error and fails such a result with the guest `SyntaxError`, as TS run-code-mode.ts.
 - **Am I affected?** Matching code mode error texts.
 - **What to do:** No action unless you match those texts.
 - **Kind:** error text only
@@ -513,7 +513,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `*types.ToolCallContent`, `*types.ToolApprovalRequestContent`), so a
   trailing tool message built with pointers continued nothing. v0.6 accepts
   values and non-nil pointers, as `ai.CollectToolApprovals` and the core
-  approval resume do (review round 81).
+  approval resume do.
 - **Am I affected?** Code that builds harness continuation messages with
   pointer parts, or relies on such a message not resuming a paused turn.
 - **What to do:** No action unless you relied on pointer parts being
@@ -577,14 +577,14 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Harness credential files are written atomically; new auth directories are 0700 {#harness-credential-file-writes}
 
-- **What changed:** the host-side credential writers of the claudecode, codex, opencode, grokbuild and fx adapters wrote `<path>.<pid>.tmp` with `os.WriteFile` (following a symlink planted at that name), then chmod and rename; the opencode writer created a missing auth directory with mode 0755 and the other four did not create one (the write failed when the directory was missing). v0.6 writes through a random, exclusively created temp file (mode 0600 from creation) in the target's directory, fsyncs and renames it, removes it on any error, and creates a missing auth directory with mode 0700 in all five writers (an existing directory keeps its mode). TS keeps the predictable temp name; Go is stricter on purpose (known difference "Harness credential files", review round 109).
+- **What changed:** the host-side credential writers of the claudecode, codex, opencode, grokbuild and fx adapters wrote `<path>.<pid>.tmp` with `os.WriteFile` (following a symlink planted at that name), then chmod and rename; the opencode writer created a missing auth directory with mode 0755 and the other four did not create one (the write failed when the directory was missing). v0.6 writes through a random, exclusively created temp file (mode 0600 from creation) in the target's directory, fsyncs and renames it, removes it on any error, and creates a missing auth directory with mode 0700 in all five writers (an existing directory keeps its mode). TS keeps the predictable temp name; Go is stricter on purpose (known difference "Harness credential files").
 - **Am I affected?** Tooling that expects `<auth file>.<pid>.tmp`, or a group- or world-readable auth directory that the SDK creates (opencode's auth directory was 0755; the other four writers now create a missing directory where v0.5 failed).
 - **What to do:** No action unless you need another directory mode; create the directory yourself first.
 - **Kind:** silent behavior change
 
 ### ACP host tools are resolved by the adapter {#acp-host-tool-resolver}
 
-- **What changed:** The ACP bridge no longer guesses which tool calls are host tools; it asks the host, which calls `acp.Settings.ResolveHostToolCall` (TS `03dac28304`). `acp.CreateACP` (and so `cursor.CreateCursor`, `githubcopilot.CreateGitHubCopilot`, `grokbuild.CreateGrokBuild` and `fx.CreateFx` on the ACP runtime) now fails with `ACP isMcpToolCall must be a function.` or `ACP resolveHostToolCall must be a function.` when either callback is nil (ruling: match TS, which throws). The Cursor, GitHub Copilot, Grok Build and fx adapters set both.
+- **What changed:** The ACP bridge no longer guesses which tool calls are host tools; it asks the host, which calls `acp.Settings.ResolveHostToolCall` (TS `03dac28304`). `acp.CreateACP` (and so `cursor.CreateCursor`, `githubcopilot.CreateGitHubCopilot`, `grokbuild.CreateGrokBuild` and `fx.CreateFx` on the ACP runtime) now fails with `ACP isMcpToolCall must be a function.` or `ACP resolveHostToolCall must be a function.` when either callback is nil (match TS, which throws). The Cursor, GitHub Copilot, Grok Build and fx adapters set both.
 - **Am I affected?** Only if you build `acp.Settings` yourself and call `acp.CreateACP` (grep `acp.Settings{`, `acp.CreateACP`).
 - **What to do:** Set both callbacks:
 
@@ -666,28 +666,28 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### Cursor client-app version {#cursor-client-app-r86}
 
-- **What changed:** The Cursor adapter reports client app `ai-sdk-harness-cursor/1.0.88` (TS @ai-sdk/harness-cursor at ai@7.0.162) instead of `1.0.78` (review round 86).
+- **What changed:** The Cursor adapter reports client app `ai-sdk-harness-cursor/1.0.88` (TS @ai-sdk/harness-cursor at ai@7.0.162) instead of `1.0.78`.
 - **Am I affected?** Only if you match `cursor.ClientAppVersion` or the client-app string Cursor sessions send.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### ACP tool calls named with an empty string {#acp-toolcall-hasname}
 
-- **What changed:** An ACP tool call reported with `name: ""` now counts as named (TS `toolCall.name != null`): `githubcopilot.ResolveHostToolCall` and `acp.LegacyResolveHostToolCall` no longer resolve it by title. New `acp.ToolCall.HasName()` (review round 86b).
+- **What changed:** An ACP tool call reported with `name: ""` now counts as named (TS `toolCall.name != null`): `githubcopilot.ResolveHostToolCall` and `acp.LegacyResolveHostToolCall` no longer resolve it by title. New `acp.ToolCall.HasName()`.
 - **Am I affected?** Custom resolvers testing `ToolCall.Name != ""`.
 - **What to do:** Use `opts.ToolCall.HasName()`.
 - **Kind:** silent behavior change
 
 ### OpenCode enterprise domain is the WHATWG host {#opencode-normalize-domain}
 
-- **What changed:** The GitHub Copilot enterprise URL host in the OpenCode subscription is the WHATWG `new URL().host` (IDNA: `Bücher.example` becomes punycode, IPv4 forms: `0x7f.1` becomes `127.0.0.1`, percent-decoded host); the fallback strips one `http(s)://` prefix (review round 86b).
+- **What changed:** The GitHub Copilot enterprise URL host in the OpenCode subscription is the WHATWG `new URL().host` (IDNA: `Bücher.example` becomes punycode, IPv4 forms: `0x7f.1` becomes `127.0.0.1`, percent-decoded host); the fallback strips one `http(s)://` prefix.
 - **Am I affected?** Enterprise URLs with non-ASCII or numeric hosts.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### OpenCode GitLab brokering is limited to the chat token exchange {#opencode-gitlab-chat-route}
 
-- **What changed:** v0.5 injected the real `GITLAB_TOKEN` into any sandbox request to the GitLab host carrying the placeholder bearer; v0.6 only into `POST <GITLAB_INSTANCE_URL or https://gitlab.com>/api/v4/ai/third_party_agents/direct_access` with the exact placeholder `Authorization` header (TS 138d66eb78, security).
+- **What changed:** v0.5 injected the real `GITLAB_TOKEN` into any sandbox request to the GitLab host holding the placeholder bearer; v0.6 only into `POST <GITLAB_INSTANCE_URL or https://gitlab.com>/api/v4/ai/third_party_agents/direct_access` with the exact placeholder `Authorization` header (TS 138d66eb78, security).
 - **Am I affected?** `opencode.Settings{Provider: "gitlab"}` with `GITLAB_TOKEN` in a brokering sandbox, code in the sandbox calling other GitLab APIs.
 - **What to do:** No action unless sandboxed code relied on the token for other GitLab APIs; it now gets the placeholder.
 - **Kind:** silent behavior change
@@ -701,14 +701,14 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### `bridge.WithBridgeToken` serializes a WHATWG URL {#bridge-token-whatwg-url}
 
-- **What changed:** `bridge.WithBridgeToken` now parses and serializes the endpoint URL like TS `new URL()` (IDNA host, dot segments, `\` as `/`, a leading-zero port normalized, invalid UTF-8 in the existing query replaced). Ordinary URLs are unchanged (review round 87).
+- **What changed:** `bridge.WithBridgeToken` now parses and serializes the endpoint URL like TS `new URL()` (IDNA host, dot segments, `\` as `/`, a leading-zero port normalized, invalid UTF-8 in the existing query replaced). Ordinary URLs are unchanged.
 - **Am I affected?** `bridge.WithBridgeToken` callers and adapters whose sandbox endpoint URL has a non-ASCII host, `..` segments, backslashes or a port like `:0081`.
 - **What to do:** No action unless you compare the returned URL string.
 - **Kind:** silent behavior change
 
 ### Credential brokering and host URLs use WHATWG parsing {#harness-credential-urls-whatwg}
 
-- **What changed:** Credential brokering match hosts and paths, GitHub Copilot host normalization, inline prompt image data URLs and Vercel port endpoints use WHATWG URL parsing (IDNA hosts, dot segments, lowercase hosts) like TS `new URL` (review round 87).
+- **What changed:** Credential brokering match hosts and paths, GitHub Copilot host normalization, inline prompt image data URLs and Vercel port endpoints use WHATWG URL parsing (IDNA hosts, dot segments, lowercase hosts) like TS `new URL`.
 - **Am I affected?** `harnessutil.CreateCredentialRequestTransformation`, base URLs with non-ASCII hosts or `..` segments, `COPILOT_GH_HOST` / `GH_HOST`, `NetworkSession.GetPortEndpoint`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -750,231 +750,231 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### OpenCode keeps present empty credentials {#opencode-empty-credentials}
 
-- **What changed:** An OpenCode credential or URL that is set but empty is now used as given, like TS's `== null` / `??` checks. Examples: `GITLAB_TOKEN=""`, `XAI_API_KEY=""`, `GITHUB_COPILOT_TOKEN=""`, `ANTHROPIC_API_KEY=""`, `OPENAI_BASE_URL=""`, `GITLAB_AI_GATEWAY_URL=""`, and an empty `accountId` / `enterpriseUrl` in the OpenCode auth store. These empty values now build the brokering rule (it can only send the given empty value), are forwarded, or are written to `OPENCODE_AUTH_CONTENT`. An empty base URL fails with `Invalid URL`, as in TS. The truthy TS checks are unchanged: the AI Gateway key, the OpenAI key, the Google key, `pickOpenAI` / `pickAnthropic`, and `ChatGPT-Account-Id` (opencode-auth.ts, opencode-subscription.ts, opencode-harness.ts; review round 87b).
+- **What changed:** An OpenCode credential or URL that is set but empty is now used as given, like TS's `== null` / `??` checks. Examples: `GITLAB_TOKEN=""`, `XAI_API_KEY=""`, `GITHUB_COPILOT_TOKEN=""`, `ANTHROPIC_API_KEY=""`, `OPENAI_BASE_URL=""`, `GITLAB_AI_GATEWAY_URL=""`, and an empty `accountId` / `enterpriseUrl` in the OpenCode auth store. These empty values now build the brokering rule (it can only send the given empty value), are forwarded, or are written to `OPENCODE_AUTH_CONTENT`. An empty base URL fails with `Invalid URL`, as in TS. The truthy TS checks are unchanged: the AI Gateway key, the OpenAI key, the Google key, `pickOpenAI` / `pickAnthropic`, and `ChatGPT-Account-Id` (opencode-auth.ts, opencode-subscription.ts, opencode-harness.ts).
 - **Am I affected?** You set one of `GITLAB_TOKEN`, `XAI_API_KEY`, `XAI_BASE_URL`, `GITHUB_COPILOT_TOKEN`, `POE_API_KEY`, `OPENCODE_API_KEY`, `GITLAB_INSTANCE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `GITLAB_AI_GATEWAY_URL` or `AI_GATEWAY_API_KEY` to an empty string for the `opencode` harness, or your OpenCode `auth.json` has `"accountId": ""` or `"enterpriseUrl": ""`.
 - **What to do:** No action unless you set those variables to `""` to mean unset. Unset them instead.
 - **Kind:** silent behavior change
 
 ### Vercel Sandbox.Update extends a running session's timeout {#vercel-update-extends-timeout}
 
-- **What changed:** `Sandbox.Update` with an `UpdateParams.TimeoutMs` larger than the running session's timeout first sends `POST /v2/sandboxes/sessions/{id}/extend-timeout` with the difference. A 410 or a 422 `sandbox_stopping` response is ignored; any other error fails before the session policy update and the PATCH. The session timeout is then tracked from the API responses (`@vercel/sandbox` 3.9.0 `Sandbox.update`, review round 87b).
+- **What changed:** `Sandbox.Update` with an `UpdateParams.TimeoutMs` larger than the running session's timeout first sends `POST /v2/sandboxes/sessions/{id}/extend-timeout` with the difference. A 410 or a 422 `sandbox_stopping` response is ignored; any other error fails before the session policy update and the PATCH. The session timeout is then tracked from the API responses (`@vercel/sandbox` 3.9.0 `Sandbox.update`).
 - **Am I affected?** `vercel.Sandbox.Update` with `UpdateParams.TimeoutMs`.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### A Vercel OIDC token sets the team {#vercel-jwt-claims}
 
-- **What changed:** When the Vercel Sandbox token is a JWT whose payload has a truthy `owner_id`, the client sends that `owner_id` as the `teamId` query of every request, also when an explicit `TeamID` is passed (`@vercel/sandbox` 3.9.0 `APIClient` constructor). The explicit `ProjectID` is still the one sent in request bodies and queries; the token's `project_id` only feeds the opt-in OIDC refresh (review round 87b).
+- **What changed:** When the Vercel Sandbox token is a JWT whose payload has a truthy `owner_id`, the client sends that `owner_id` as the `teamId` query of every request, also when an explicit `TeamID` is passed (`@vercel/sandbox` 3.9.0 `APIClient` constructor). The explicit `ProjectID` is still the one sent in request bodies and queries; the token's `project_id` only feeds the opt-in OIDC refresh.
 - **Am I affected?** `vercel.Credentials{Token: <OIDC JWT>, TeamID: ...}` or `vercel.NewAPIClient` with a team that differs from the token's `owner_id`.
 - **What to do:** No action unless you pass an OIDC token together with a different team.
 - **Kind:** silent behavior change
 
 ### The Vercel Sandbox reads VERCEL_OIDC_TOKEN_FILE {#vercel-oidc-token-file}
 
-- **What changed:** With no explicit credentials, `pkg/harness/sandbox/vercel` reads the Vercel OIDC token from the file named by `VERCEL_OIDC_TOKEN_FILE` on each credential lookup, ahead of `VERCEL_OIDC_TOKEN`, like `@vercel/oidc` 4.0.0, which `@vercel/sandbox` 3.9.0 pins. v0.5 read only `VERCEL_OIDC_TOKEN`. A missing or empty token file is an authentication failure (cause `The Vercel OIDC token file is empty: <path>`, or the file read error). With `OIDCRefresh`, the request context token still comes first, and the 4.0.0 error texts apply (`The 'x-vercel-oidc-token' header is missing from the request.`, `Invalid token.`). The AI Gateway (`gateway.VercelOIDCTokenFunc`) keeps `@vercel/oidc` 3.2.0, which TS `@ai-sdk/gateway` pins, and does not read the file (review round 87c).
+- **What changed:** With no explicit credentials, `pkg/harness/sandbox/vercel` reads the Vercel OIDC token from the file named by `VERCEL_OIDC_TOKEN_FILE` on each credential lookup, ahead of `VERCEL_OIDC_TOKEN`, like `@vercel/oidc` 4.0.0, which `@vercel/sandbox` 3.9.0 pins. v0.5 read only `VERCEL_OIDC_TOKEN`. A missing or empty token file is an authentication failure (cause `The Vercel OIDC token file is empty: <path>`, or the file read error). With `OIDCRefresh`, the request context token still comes first, and the 4.0.0 error texts apply (`The 'x-vercel-oidc-token' header is missing from the request.`, `Invalid token.`). The AI Gateway (`gateway.VercelOIDCTokenFunc`) keeps `@vercel/oidc` 3.2.0, which TS `@ai-sdk/gateway` pins, and does not read the file.
 - **Am I affected?** `VERCEL_OIDC_TOKEN_FILE` set in the environment of a program that calls `vercel.ResolveCredentials`, `vercel.CreateNetworkSandboxSession`, `vercel.ResumeNetworkSandboxSession` or `vercel.NewLegacyProvider` without explicit `Credentials`.
 - **What to do:** No action unless `VERCEL_OIDC_TOKEN_FILE` and `VERCEL_OIDC_TOKEN` name different tokens: the file now wins.
 - **Kind:** silent behavior change
 
 ### Vercel OIDC token decoding follows getCredentialsFromOIDCToken {#vercel-oidc-token-decoding}
 
-- **What changed:** The Vercel Sandbox decodes the OIDC token like `@vercel/sandbox` 3.9.0: `getTokenPayload` first (three dot-separated parts, a JSON payload), then `getCredentialsFromOIDCToken` (the second part decoded as lenient base64, string `owner_id` and `project_id` claims that may be empty, numeric `exp` / `iat` when present). Empty claims are now accepted (v0.5 rejected them). Every failure is the TS `LocalOidcContextError` (`Could not get credentials from OIDC context. ...`, or the `VercelOidcContextError` text when `VERCEL_URL` is set) and an authentication failure (`*harness.SandboxAuthenticationError` from the session functions); the cause carries the TS reason (`\nInvalid token.`, `Invalid Vercel OIDC token: <zod issues>`). v0.5 returned `vercel sandbox: invalid VERCEL_OIDC_TOKEN ...` / `... missing owner_id/project_id claims` errors that were not authentication failures. `isExpired` (`@vercel/oidc` 3.2.0 and 4.0.0) also reads `exp` with JS number conversion (`"1"`, `true`, `null` count as expired) and fails for a `null` payload; this reaches the opt-in refresh and `gateway.VercelOIDCTokenFunc` (review round 87c).
+- **What changed:** The Vercel Sandbox decodes the OIDC token like `@vercel/sandbox` 3.9.0: `getTokenPayload` first (three dot-separated parts, a JSON payload), then `getCredentialsFromOIDCToken` (the second part decoded as lenient base64, string `owner_id` and `project_id` claims that may be empty, numeric `exp` / `iat` when present). Empty claims are now accepted (v0.5 rejected them). Every failure is the TS `LocalOidcContextError` (`Could not get credentials from OIDC context. ...`, or the `VercelOidcContextError` text when `VERCEL_URL` is set) and an authentication failure (`*harness.SandboxAuthenticationError` from the session functions); the cause carries the TS reason (`\nInvalid token.`, `Invalid Vercel OIDC token: <zod issues>`). v0.5 returned `vercel sandbox: invalid VERCEL_OIDC_TOKEN ...` / `... missing owner_id/project_id claims` errors that were not authentication failures. `isExpired` (`@vercel/oidc` 3.2.0 and 4.0.0) also reads `exp` with JS number conversion (`"1"`, `true`, `null` count as expired) and fails for a `null` payload; this reaches the opt-in refresh and `gateway.VercelOIDCTokenFunc`.
 - **Am I affected?** Code that matches the text `invalid VERCEL_OIDC_TOKEN` or `missing owner_id/project_id claims` from `vercel.ResolveCredentials`, or that relies on a token with empty claims being rejected.
 - **What to do:** No action unless you match the v0.5 error texts. Match `*harness.SandboxAuthenticationError` with `errors.As` (or the `Could not get credentials from OIDC context.` text) instead.
 - **Kind:** error text only
 
 ### Vercel Sandbox request queries keep empty values and the TS order {#vercel-query-empty-values}
 
-- **What changed:** Every Vercel Sandbox API request sends `teamId` first and always, also when it is empty (`teamId=`), then the call's query keys in the `@vercel/sandbox` 3.9.0 order (`getSandbox`: `projectId`, `resume`; `listSnapshots`: `project`, `name`, `cursor`, `sortOrder`; `getCommand`: `wait`), with empty values kept (`projectId=`). v0.5 dropped empty values and sorted the keys. The createSandbox body always has `"projectId"` (`""` for an empty project). Snapshot listing follows `pagination.next` while it is not null (also after an empty page or with an empty cursor), and the template snapshot poll stops listing at the first created manual snapshot (review round 87c).
+- **What changed:** Every Vercel Sandbox API request sends `teamId` first and always, also when it is empty (`teamId=`), then the call's query keys in the `@vercel/sandbox` 3.9.0 order (`getSandbox`: `projectId`, `resume`; `listSnapshots`: `project`, `name`, `cursor`, `sortOrder`; `getCommand`: `wait`), with empty values kept (`projectId=`). v0.5 dropped empty values and sorted the keys. The createSandbox body always has `"projectId"` (`""` for an empty project). Snapshot listing follows `pagination.next` while it is not null (also after an empty page or with an empty cursor), and the template snapshot poll stops listing at the first created manual snapshot.
 - **Am I affected?** Proxies or test servers that match the exact Vercel Sandbox request URL or require a non-empty `teamId` / `projectId`; `vercel.APIClient.ListSnapshots` callers whose server returns an empty page with a next cursor.
 - **What to do:** No action unless you match the request URL or query order.
 - **Kind:** wire/protocol change
 
 ### Vercel network policy inspection lists sessions {#vercel-policy-inspection-list-sessions}
 
-- **What changed:** Before mutating a custom network policy it did not create, the Vercel network policy manager lists the sandbox's sessions (`GET /v2/sandboxes/sessions?teamId&project&name[&cursor]`, every page until the current session) and checks that session's network policy for response rules, as TS; v0.6 drafts read the last session response (review round 87e).
+- **What changed:** Before mutating a custom network policy it did not create, the Vercel network policy manager lists the sandbox's sessions (`GET /v2/sandboxes/sessions?teamId&project&name[&cursor]`, every page until the current session) and checks that session's network policy for response rules, as TS; v0.6 drafts read the last session response.
 - **Am I affected?** Tokens without access to the sessions listing; tests stubbing the Vercel API.
 - **What to do:** No action unless you stub the API: serve `GET /v2/sandboxes/sessions`.
 - **Kind:** wire/protocol change
 
 ### Vercel snapshot listing follows every page {#vercel-snapshot-pagination}
 
-- **What changed:** `ListSnapshots` and the template snapshot poll follow every page (`pagination.next` until null), like TS; they stopped after 20 pages (review round 87e).
+- **What changed:** `ListSnapshots` and the template snapshot poll follow every page (`pagination.next` until null), like TS; they stopped after 20 pages.
 - **Am I affected?** Accounts with more than 20 pages of snapshots.
 - **What to do:** Bound the call with a context.
 - **Kind:** silent behavior change
 
 ### Vercel array owner_id sends one teamId per element {#vercel-owner-id-array}
 
-- **What changed:** A JWT whose `owner_id` claim is an array sends one `teamId` query per element (none for `[]`), and a `null` element fails every request with `Cannot read properties of null (reading 'toString')`, as `@vercel/sandbox` 3.9.0; Go sent one comma-joined `teamId` (review round 87e).
+- **What changed:** A JWT whose `owner_id` claim is an array sends one `teamId` query per element (none for `[]`), and a `null` element fails every request with `Cannot read properties of null (reading 'toString')`, as `@vercel/sandbox` 3.9.0; Go sent one comma-joined `teamId`.
 - **Am I affected?** Vercel tokens with an array `owner_id` claim.
 - **What to do:** No action (Vercel issues string owners).
 - **Kind:** wire/protocol change
 
 ### A pending host tool approval pauses the turn without waiting for other host results {#harness-host-approval-pause}
 
-- **What changed:** A turn with a pending custom host tool approval waited at the step end for the runtime to echo the other host tool results, which could deadlock, and the raw call of a settled host approval was not kept, so a later pause lost its completed result. v0.6 pauses as soon as any approval is pending and keeps the settled call (TS 8e8033a73d, review round 88).
+- **What changed:** A turn with a pending custom host tool approval waited at the step end for the runtime to echo the other host tool results, which could deadlock, and the raw call of a settled host approval was not kept, so a later pause lost its completed result. v0.6 pauses as soon as any approval is pending and keeps the settled call (TS 8e8033a73d).
 - **Am I affected?** `harness.HarnessAgent` runs with host tools whose `ToolApproval` is `user-approval`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### claude-code turns keep only their own bridge events {#claude-code-turn-start-id}
 
-- **What changed:** Late events of an aborted claude-code turn reached the next turn (a stream error, a turn finishing without its answer, a wrong conversation id). v0.6 tags each start with a `startId`: a turn keeps only the events of its own start, prompt and rerun turns send a fresh id, attached or replayed continuations keep the persisted one (saved as `bridge.startId` in the resume / continue state), and a bridge with `idempotentStart` gets a pending start resent on every reconnect. A bridge frame whose `startId` is present but not a string is an error part, as TS's frame schema rejects it (TS 5a05735ed0, review round 88).
+- **What changed:** Late events of an aborted claude-code turn reached the next turn (a stream error, a turn finishing without its answer, a wrong conversation id). v0.6 tags each start with a `startId`: a turn keeps only the events of its own start, prompt and rerun turns send a fresh id, attached or replayed continuations keep the persisted one (saved as `bridge.startId` in the resume / continue state), and a bridge with `idempotentStart` gets a pending start resent on every reconnect. A bridge frame whose `startId` is present but not a string is an error part, as TS's frame schema rejects it (TS 5a05735ed0).
 - **Am I affected?** `claudecode` sessions with several turns, especially after an abort; code that reads the claude-code resume state.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Bridge suspend closes the WebSocket with the reason suspended {#bridge-suspend-close-reason}
 
-- **What changed:** Detaching or suspending a session closed the bridge WebSocket without a reason, so a bridge started with `--host-disconnect-timeout-ms` aborted a suspended turn. v0.6 closes with status 1000 and reason `suspended` (TS a54f0fd8c6, review round 88).
+- **What changed:** Detaching or suspending a session closed the bridge WebSocket without a reason, so a bridge started with `--host-disconnect-timeout-ms` aborted a suspended turn. v0.6 closes with status 1000 and reason `suspended` (TS a54f0fd8c6).
 - **Am I affected?** Custom bridge implementations that read the close frame.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### claude-code apiKeyHelper runs without sh on PATH {#claude-code-apikeyhelper-shell}
 
-- **What changed:** The `apiKeyHelper` command ran through `sh -c` and failed when `sh` was not on PATH (Windows PowerShell or cmd). v0.6 falls back to the platform shell (`%ComSpec% /d /s /c`, or `/bin/sh -c`) only when `sh` is not found (TS 7a5a9c6c50, review round 88).
+- **What changed:** The `apiKeyHelper` command ran through `sh -c` and failed when `sh` was not on PATH (Windows PowerShell or cmd). v0.6 falls back to the platform shell (`%ComSpec% /d /s /c`, or `/bin/sh -c`) only when `sh` is not found (TS 7a5a9c6c50).
 - **Am I affected?** claude-code `apiKeyHelper` on hosts without `sh`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Harness bridges are resynced to ai@7.0.165 {#harness-bridges-0f3a85f92d}
 
-- **What changed:** The vendored bridges are the TS 0f3a85f92d builds: Deep Agents and OpenCode ask before file access outside the work directory (except active skill directories, sent as `readableSkillRoots`), claude-code no longer loads project `.claude/` settings, hooks, skills or `CLAUDE.md`, Codex honors `codexConfig.model_reasoning_summary`, OpenCode reaches Google and Mistral models through the AI Gateway with the openai-compatible driver, and claude-code maps a dotted `CLAUDE_CODE_SUBAGENT_MODEL`. Deep Agents gets `--home-dir` and a `delete` built-in tool (kind edit). Adapter version constants follow the TS packages (TS bb8aa09ec8, 3af9d06557, e4a6112776, f779a62cc9, c7ebb5653a, 95c1307de5; review round 88).
+- **What changed:** The vendored bridges are the TS 0f3a85f92d builds: Deep Agents and OpenCode ask before file access outside the work directory (except active skill directories, sent as `readableSkillRoots`), claude-code no longer loads project `.claude/` settings, hooks, skills or `CLAUDE.md`, Codex honors `codexConfig.model_reasoning_summary`, OpenCode reaches Google and Mistral models through the AI Gateway with the openai-compatible driver, and claude-code maps a dotted `CLAUDE_CODE_SUBAGENT_MODEL`. Deep Agents gets `--home-dir` and a `delete` built-in tool (kind edit). Adapter version constants follow the TS packages (TS bb8aa09ec8, 3af9d06557, e4a6112776, f779a62cc9, c7ebb5653a, 95c1307de5).
 - **Am I affected?** `deepagents.CreateDeepAgents`, `opencode.CreateOpenCode`, `claudecode`, `codex`, code that lists `deepagents.BuiltinTools()`.
 - **What to do:** No action unless you relied on unprompted outside-workdir access or project-level claude-code configuration.
 - **Kind:** silent behavior change
 
 ### Grok Build file reads need ACP approval {#grok-build-read-approval}
 
-- **What changed:** Grok Build read files without asking. v0.6 adds `ask = ["Read"]` to `$GROK_HOME/config.toml` (else `~/.grok/config.toml`) in the sandbox before the bridge starts, so reads go through ACP approval (Grok 1.0.49 sends no `locations`, so reads inside the work directory ask too). An invalid TOML file, or a `permission` / `permission.ask` of the wrong type, fails the start (TS deeb2bfb62, review round 88).
+- **What changed:** Grok Build read files without asking. v0.6 adds `ask = ["Read"]` to `$GROK_HOME/config.toml` (else `~/.grok/config.toml`) in the sandbox before the bridge starts, so reads go through ACP approval (Grok 1.0.49 sends no `locations`, so reads inside the work directory ask too). An invalid TOML file, or a `permission` / `permission.ask` of the wrong type, fails the start (TS deeb2bfb62).
 - **Am I affected?** `grokbuild.CreateGrokBuild` sessions.
 - **What to do:** No action unless your sandbox config has a non-table `permission`.
 - **Kind:** silent behavior change
 
 ### Cursor and Grok Build ignore repository configs, hooks and MCP servers {#repo-config-isolation}
 
-- **What changed:** Cursor runs with `--disable-project-configs`, and Grok Build sets `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` and `GROK_CURSOR_MCPS_ENABLED` to `false`, so a repository cannot inject hooks or MCP servers (TS e4a6112776, review round 88).
+- **What changed:** Cursor runs with `--disable-project-configs`, and Grok Build sets `GROK_CLAUDE_HOOKS_ENABLED`, `GROK_CLAUDE_MCPS_ENABLED`, `GROK_CURSOR_HOOKS_ENABLED` and `GROK_CURSOR_MCPS_ENABLED` to `false`, so a repository cannot inject hooks or MCP servers (TS e4a6112776).
 - **Am I affected?** `cursor` and `grokbuild` sessions on repositories that ship their own hooks or MCP servers.
 - **What to do:** No action unless you relied on repository hooks or MCP servers.
 - **Kind:** silent behavior change
 
 ### OpenCode on Windows reads the XDG auth store first {#opencode-windows-auth-store}
 
-- **What changed:** On Windows the OpenCode auth store is read from `%HOME%\.local\share\opencode\auth.json` first; `~/.opencode/auth.json` is only a fallback for providers missing there (TS 89e6bc94d7, review round 88).
+- **What changed:** On Windows the OpenCode auth store is read from `%HOME%\.local\share\opencode\auth.json` first; `~/.opencode/auth.json` is only a fallback for providers missing there (TS 89e6bc94d7).
 - **Am I affected?** `opencode` subscription credentials on Windows hosts.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Vercel Sandbox and MCP transports drop credentials on cross-origin redirects {#redirect-credentials-cross-origin}
 
-- **What changed:** The Vercel Sandbox API client and the MCP HTTP / SSE transports with `Redirect: MCPRedirectFollow` (and no caller `CheckRedirect`) drop `Authorization` once a redirect changes origin (port or subdomain included) and keep it dropped for the rest of the chain, as fetch does; the Vercel OIDC refresh transport no longer adds the token and team query to redirect hops (S2, review round 88).
+- **What changed:** The Vercel Sandbox API client and the MCP HTTP / SSE transports with `Redirect: MCPRedirectFollow` (and no caller `CheckRedirect`) drop `Authorization` once a redirect changes origin (port or subdomain included) and keep it dropped for the rest of the chain, as fetch does; the Vercel OIDC refresh transport no longer adds the token and team query to redirect hops.
 - **Am I affected?** Vercel Sandbox or MCP endpoints that redirect to another origin and expect the credential there.
 - **What to do:** No action unless your endpoint redirects to another origin; point the configuration at the final origin.
 - **Kind:** silent behavior change
 
 ### claude-code skips apiKeyHelper when a credential is set {#claude-code-apikeyhelper-direct-credential}
 
-- **What changed:** With `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` set (auto-detected authentication), v0.5 still ran the `apiKeyHelper` command from `~/.claude/settings.json` and used its key for the other variable. v0.6 does not run the helper then, as TS `resolveClaudeCodeAuthentication` does; it runs only when no direct credential and no native subscription exists. The settings key must be exactly `apiKeyHelper`, as TS `JSON.parse` reads it (review round 89).
+- **What changed:** With `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN` set (auto-detected authentication), v0.5 still ran the `apiKeyHelper` command from `~/.claude/settings.json` and used its key for the other variable. v0.6 does not run the helper then, as TS `resolveClaudeCodeAuthentication` does; it runs only when no direct credential and no native subscription exists. The settings key must be exactly `apiKeyHelper`, as TS `JSON.parse` reads it.
 - **Am I affected?** claude-code with an `apiKeyHelper` and one of those variables set, or a settings file spelling the key differently.
 - **What to do:** No action unless you relied on the helper's key next to an environment key; then set both variables yourself.
 - **Kind:** silent behavior change
 
 ### HarnessAgent PrepareCall tools keep the harness builtins {#harness-preparecall-tools-builtins}
 
-- **What changed:** v0.5 used `PrepareCallResult.Tools` as the turn's whole tool set, so a PrepareCall that returned only your tools dropped the harness builtins. v0.6 merges the returned tools over the builtins (yours win on a name clash), as TS `_prepareTurnSettings` does (review round 89).
+- **What changed:** v0.5 used `PrepareCallResult.Tools` as the turn's whole tool set, so a PrepareCall that returned only your tools dropped the harness builtins. v0.6 merges the returned tools over the builtins (yours win on a name clash), as TS `_prepareTurnSettings` does.
 - **Am I affected?** `harness.AgentSettings.PrepareCall` returning `PrepareCallResult{Tools: ...}` without the builtins.
 - **What to do:** No action unless you removed a builtin by leaving it out; use `InactiveTools` / `ActiveTools` for that.
 - **Kind:** silent behavior change
 
 ### HarnessAgent warns when the Sandbox setting is used {#harness-sandbox-deprecated}
 
-- **What changed:** `harness.AgentSettings.Sandbox` is deprecated, as TS `sandbox` is: NewAgent logs ``HarnessAgent: `Sandbox` is deprecated. Supply `SandboxSession` to CreateSession() instead.`` (standard `log` package). It still works (review round 89).
+- **What changed:** `harness.AgentSettings.Sandbox` is deprecated, as TS `sandbox` is: NewAgent logs ``HarnessAgent: `Sandbox` is deprecated. Supply `SandboxSession` to CreateSession() instead.`` (standard `log` package). It still works.
 - **Am I affected?** `harness.AgentSettings{Sandbox: ...}`.
 - **What to do:** Pass the sandbox per session (`CreateSessionOptions.SandboxSession` or `SandboxCreator`), or ignore the log line.
 - **Kind:** silent behavior change
 
 ### HarnessAgent error texts {#harness-agent-error-texts}
 
-- **What changed:** An `Output` whose ResponseFormat fails returns that error unchanged (v0.5 wrapped it as `harness: output.ResponseFormat failed: ...`), and a non-nil empty `Messages` list reports ``HarnessAgent: messages must contain at least one `role: "user"` entry.`` (v0.5: ``either `prompt` or `messages` is required.``), as TS (review round 89).
+- **What changed:** An `Output` whose ResponseFormat fails returns that error unchanged (v0.5 wrapped it as `harness: output.ResponseFormat failed: ...`), and a non-nil empty `Messages` list reports ``HarnessAgent: messages must contain at least one `role: "user"` entry.`` (v0.5: ``either `prompt` or `messages` is required.``), as TS.
 - **Am I affected?** Code matching those error strings.
 - **What to do:** No action unless you match the old text.
 - **Kind:** error text only
 
 ### Vercel legacy sandbox provider warns and honors a cancelled ctx {#vercel-legacy-provider-deprecation-warnings}
 
-- **What changed:** `vercel.NewLegacyProvider` logs the two TS deprecation warnings through `harnessutil.Warn`; `CreateSession` / `ResumeSession` return `ctx.Err()` for an already-cancelled ctx, also when wrapping a caller-supplied sandbox (TS throwIfAborted) (review round 89).
+- **What changed:** `vercel.NewLegacyProvider` logs the two TS deprecation warnings through `harnessutil.Warn`; `CreateSession` / `ResumeSession` return `ctx.Err()` for an already-cancelled ctx, also when wrapping a caller-supplied sandbox (TS throwIfAborted).
 - **Am I affected?** `vercel.NewLegacyProvider`, `LegacyProvider.CreateSession`, `LegacyProvider.ResumeSession`.
 - **What to do:** No action unless you need silence; replace `harnessutil.Warn` to capture or drop the warnings.
 - **Kind:** silent behavior change
 
 ### Vercel sandbox reads treat file-not-found errors as missing files {#vercel-sandbox-file-not-found}
 
-- **What changed:** `ReadBinaryFile` on a Vercel sandbox session treats an error whose message says the file is missing as a missing file (TS isFileNotFoundError) and checks the context first (review round 89).
+- **What changed:** `ReadBinaryFile` on a Vercel sandbox session treats an error whose message says the file is missing as a missing file (TS isFileNotFoundError) and checks the context first.
 - **Am I affected?** Code that expected an error from reading a missing file there.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Codex: an empty CODEX_HOME and empty refresh tokens {#codex-home-empty}
 
-- **What changed:** `CODEX_HOME=""` (set but empty) now means the working directory, and a ChatGPT auth file with an empty `refresh_token` is usable, as TS (`??`, any string) (review round 90).
+- **What changed:** `CODEX_HOME=""` (set but empty) now means the working directory, and a ChatGPT auth file with an empty `refresh_token` is usable, as TS (`??`, any string).
 - **Am I affected?** `codex` native subscription with `CODEX_HOME` set to the empty string.
 - **What to do:** Unset `CODEX_HOME` instead of setting it to `""`.
 - **Kind:** silent behavior change
 
 ### Harness auth files and lifecycle state follow TS {#harness-r90-details}
 
-- **What changed:** A refreshed Codex or OpenCode auth store keeps the stored key order (TS object spread) instead of sorted keys; ACP lifecycle state with a null `agentIdentity` / `configurationFingerprint` is rejected (zod `z.string()`) (review round 90).
+- **What changed:** A refreshed Codex or OpenCode auth store keeps the stored key order (TS object spread) instead of sorted keys; ACP lifecycle state with a null `agentIdentity` / `configurationFingerprint` is rejected (zod `z.string()`).
 - **Am I affected?** Code reading the rewritten auth files byte for byte, or ACP lifecycle state with null strings.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Harness file parts stay file parts {#harness-tool-output-file-part}
 
-- **What changed:** `NormalizeToolModelOutput` turned an inline image file part into an `ImageContentBlock` and lost its filename, and kept a legacy image-data part as an `ImageContentBlock`. v0.6 returns a `FileContentBlock` with inline data for both (a file's filename and provider options kept), as TS normalize-harness-tool-model-output.ts (review rounds 91, 92).
+- **What changed:** `NormalizeToolModelOutput` turned an inline image file part into an `ImageContentBlock` and lost its filename, and kept a legacy image-data part as an `ImageContentBlock`. v0.6 returns a `FileContentBlock` with inline data for both (a file's filename and provider options kept), as TS normalize-harness-tool-model-output.ts.
 - **Am I affected?** `NormalizeToolModelOutput` results checked for `ImageContentBlock`.
 - **What to do:** Handle `FileContentBlock`.
 - **Kind:** silent behavior change
 
 ### Harness bridges authenticate with a per-session public key {#bridge-public-key-auth}
 
-- **What changed:** Bridge-backed adapters (claude-code, acp, cursor, github-copilot, grok-build, codex, opencode, deepagents) authenticated the in-sandbox bridge with a shared token. v0.6 uses a per-session Ed25519 key pair: the sandbox gets only `BRIDGE_AUTH_PUBLIC_KEY` (no `BRIDGE_CHANNEL_TOKEN`, no `agent_bridge_token` in the URL), resume state stores `bridge.privateKey` instead of `bridge.token`, and `MintBridgeToken` is deprecated, ignored and warned once at creation; the "cannot use mintBridgeToken ... without an id" error is gone (TS c849d37dac). Token state saved by an older version is rejected with "invalid lifecycle state data: bridge.privateKey is required", Claude Code state included (round 102; earlier v0.6 previews resumed Claude Code token state by respawning the bridge). Through `HarnessAgent` the rejected state leaves the old bridge process running, as in TS, because no sandbox session exists yet to stop it (review round 91).
+- **What changed:** Bridge-backed adapters (claude-code, acp, cursor, github-copilot, grok-build, codex, opencode, deepagents) authenticated the in-sandbox bridge with a shared token. v0.6 uses a per-session Ed25519 key pair: the sandbox gets only `BRIDGE_AUTH_PUBLIC_KEY` (no `BRIDGE_CHANNEL_TOKEN`, no `agent_bridge_token` in the URL), resume state stores `bridge.privateKey` instead of `bridge.token`, and `MintBridgeToken` is deprecated, ignored and warned once at creation; the "cannot use mintBridgeToken ... without an id" error is gone (TS c849d37dac). Token state saved by an older version is rejected with "invalid lifecycle state data: bridge.privateKey is required", Claude Code state included (earlier v0.6 previews resumed Claude Code token state by respawning the bridge). Through `HarnessAgent` the rejected state leaves the old bridge process running, as in TS, because no sandbox session exists yet to stop it.
 - **Am I affected?** `MintBridgeToken`, stored resume / continue state, custom bridges or proxies that read the channel token.
 - **What to do:** Drop `MintBridgeToken`; end v0.5.x sessions (Claude Code included) before upgrading, and start new sessions instead of resuming old token state; treat stored resume state as a secret (it holds the private key).
 - **Kind:** wire/protocol change
 
 ### Harness turns with an output follow the TS output stage {#harness-output-stage}
 
-- **What changed:** A harness turn with `ExternalStreamOptions.Output` (or a `HarnessAgent` with an output) parsed each step's whole text for `PartialOutput()`, reset it per step, and passed every text delta on unchanged. v0.6 takes `PartialOutput()` from the turn's first text block (not reset per step), publishes only changed values, and groups that block's text deltas with each changed partial, flushing them at text-end and before finish-step, as TS HarnessStreamTextResult (review round 92).
+- **What changed:** A harness turn with `ExternalStreamOptions.Output` (or a `HarnessAgent` with an output) parsed each step's whole text for `PartialOutput()`, reset it per step, and passed every text delta on unchanged. v0.6 takes `PartialOutput()` from the turn's first text block (not reset per step), publishes only changed values, and groups that block's text deltas with each changed partial, flushing them at text-end and before finish-step, as TS HarnessStreamTextResult.
 - **Am I affected?** Code that reads `PartialOutput()` or text deltas of a harness turn that sets an Output.
 - **What to do:** No action unless you depend on per-delta grouping or on partials from a later step's text.
 - **Kind:** silent behavior change
 
 ### askUserQuestions input and output follow the TS schema {#harness-questions-tool-schema}
 
-- **What changed:** The reserved `askUserQuestions` tool accepted `null` for its optional input keys (`header`, `options`, `allowMultiple`, `allowFreeForm`, an option's `description` / `preview`, an answer's `freeform`) and decoded its output with case-insensitive keys (`Action`, `OptionIds`). v0.6 rejects `null` there and a non-boolean `allowFreeForm`, as TS `.optional()`, and matches output keys exactly (review round 96).
+- **What changed:** The reserved `askUserQuestions` tool accepted `null` for its optional input keys (`header`, `options`, `allowMultiple`, `allowFreeForm`, an option's `description` / `preview`, an answer's `freeform`) and decoded its output with case-insensitive keys (`Action`, `OptionIds`). v0.6 rejects `null` there and a non-boolean `allowFreeForm`, as TS `.optional()`, and matches output keys exactly.
 - **Am I affected?** Harness hosts or models that send `null` for those keys or differently cased output keys.
 - **What to do:** Leave optional keys out instead of sending `null`.
 - **Kind:** silent behavior change
 
-### Workflow, harness and schema round 97 details {#carry-r97-details}
+### Workflow, harness and schema: transport chunks, frame keys and issue order {#carry-r97-details}
 
-- **What changed:** `WorkflowChatTransport` reads chunks like TS `safeParseJSON`: a `__proto__` key is a `JSONParseError`, `1e400` reads as Infinity, invalid UTF-8 is replaced (TextDecoder), and a chunk that is not a JSON object (`null` included) is a validation error instead of a nil chunk. `workflow.ToUIMessageChunk` keeps provider metadata holding ±Inf. `WorkflowAgent` `OnAbort` steps carry the deprecated `ResponseMessages` alias. Harness stream parts (`DecodeStreamPart`) and bridge frames match keys exactly (zod) and read `1e400` in `unknown` values; `harness.MarshalTagged` writes NaN / ±Inf as `null`. The `askUserQuestions` output JSON Schema has `propertyNames: {type: "string"}`, and a `null` `optionIds` element is rejected. OpenAI Responses `response.completed`, `incomplete` and `failed` chunks validate `prompt_cache_diagnostics` (TS 5a645e92d2): a malformed one is an error part with finish reason `error`. `jsonstr.Marshal` writes `-0` as `0`. Zod-style issues of records, catchalls and strict objects come in JS key order (array-index keys first, then wire order), which decides the issue a chunk or response error names first. A count past the int64 range in an integer field takes the nearest int64 instead of failing the decode (review round 97).
+- **What changed:** `WorkflowChatTransport` reads chunks like TS `safeParseJSON`: a `__proto__` key is a `JSONParseError`, `1e400` reads as Infinity, invalid UTF-8 is replaced (TextDecoder), and a chunk that is not a JSON object (`null` included) is a validation error instead of a nil chunk. `workflow.ToUIMessageChunk` keeps provider metadata holding ±Inf. `WorkflowAgent` `OnAbort` steps carry the deprecated `ResponseMessages` alias. Harness stream parts (`DecodeStreamPart`) and bridge frames match keys exactly (zod) and read `1e400` in `unknown` values; `harness.MarshalTagged` writes NaN / ±Inf as `null`. The `askUserQuestions` output JSON Schema has `propertyNames: {type: "string"}`, and a `null` `optionIds` element is rejected. OpenAI Responses `response.completed`, `incomplete` and `failed` chunks validate `prompt_cache_diagnostics` (TS 5a645e92d2): a malformed one is an error part with finish reason `error`. `jsonstr.Marshal` writes `-0` as `0`. Zod-style issues of records, catchalls and strict objects come in JS key order (array-index keys first, then wire order), which decides the issue a chunk or response error names first. A count past the int64 range in an integer field takes the nearest int64 instead of failing the decode.
 - **Am I affected?** Bridge implementations that send differently cased frame keys, `WorkflowChatTransport` servers that send non-object chunks, and code that matches schema error text with several bad keys.
 - **What to do:** No action unless you send differently cased bridge keys or match the issue order.
 - **Kind:** silent behavior change
 
-### Harness, bridge and workflow round 98 details {#carry-r98-details}
+### Harness, bridge and workflow: invalid frames, infinities and key case {#carry-r98-details}
 
-- **What changed:** The harness bridge reads a frame's `seq` from any parsed JSON object before validating it, as TS SandboxChannel (a frame that fails validation still advances the resume cursor; `1e400` is +Inf). `harness.DecodeStreamPart` rejects ±Inf (`1e400`) in a tool-result `result` and a usage `raw` (JSON values, `z.number()` rejects Infinity); error and raw parts keep it. The nested decoders of input and output token usage, error parts and `askUserQuestions` `allowFreeForm` match keys exactly (`{"Total":5}` no longer fills `total`). `WorkflowChatTransport` "Failed to fetch chat: \<status> \<body>" carries the whole body, UTF-8 decoded, instead of the first 4096 bytes, and a failed body read returns its own error. `providerutils.MediaSchemaParserPlain` reports a body with a `__proto__` key that fails the schema as the validation error (new `providerutils.ChunkParseFailurePlain`) (review round 98).
+- **What changed:** The harness bridge reads a frame's `seq` from any parsed JSON object before validating it, as TS SandboxChannel (a frame that fails validation still advances the resume cursor; `1e400` is +Inf). `harness.DecodeStreamPart` rejects ±Inf (`1e400`) in a tool-result `result` and a usage `raw` (JSON values, `z.number()` rejects Infinity); error and raw parts keep it. The nested decoders of input and output token usage, error parts and `askUserQuestions` `allowFreeForm` match keys exactly (`{"Total":5}` no longer fills `total`). `WorkflowChatTransport` "Failed to fetch chat: \<status> \<body>" carries the whole body, UTF-8 decoded, instead of the first 4096 bytes, and a failed body read returns its own error. `providerutils.MediaSchemaParserPlain` reports a body with a `__proto__` key that fails the schema as the validation error (new `providerutils.ChunkParseFailurePlain`).
 - **Am I affected?** Bridge implementations that send malformed frames, harness stream parts holding ±Inf, differently cased nested keys, and code that matches the workflow transport's error text.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Harness and bridge round 99 details {#carry-r99-details}
+### Harness and bridge: stream-start warnings and inbound frames {#carry-r99-details}
 
-- **What changed:** A harness `stream-start` warning keeps only the keys of the warning variant that matches, as the zod union (`{"type":"other","message":"m","details":5}` no longer fails the frame, and stray `details` / `setting` / `message` keys no longer reach `types.Warning`). `bridge.DecodeInbound` applies the inbound zod schemas: optional keys sent as `null`, invalid enums (`permissionMode`, `debug.level`, `builtinToolFiltering.mode`, `responseFormat.type`), a non-string tool `name`, `null` string-array elements and non-finite schema values fail; a text `responseFormat` ignores keys zod strips (review round 99).
+- **What changed:** A harness `stream-start` warning keeps only the keys of the warning variant that matches, as the zod union (`{"type":"other","message":"m","details":5}` no longer fails the frame, and stray `details` / `setting` / `message` keys no longer reach `types.Warning`). `bridge.DecodeInbound` applies the inbound zod schemas: optional keys sent as `null`, invalid enums (`permissionMode`, `debug.level`, `builtinToolFiltering.mode`, `responseFormat.type`), a non-string tool `name`, `null` string-array elements and non-finite schema values fail; a text `responseFormat` ignores keys zod strips.
 - **Am I affected?** Harness adapters or bridge clients that send the frames above.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -1032,8 +1032,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   filesystem identity (device and inode) where the path exists, so a case or
   Unicode variant of a protected path (`.CLAUDE/settings.json`) also needs
   approval; a name that does not exist yet matches unless it is a different
-  ASCII name, and a failed identity check needs approval (TS 0f4f233358,
-  review round 111). See the adapter notes in the harness reference.
+  ASCII name, and a failed identity check needs approval (TS 0f4f233358). See the adapter notes in the harness reference.
 - **Am I affected?** Harness sessions under `allow-edits` that write those
   directories without prompting.
 - **What to do:** Expect approval prompts for those writes, or use
@@ -1083,21 +1082,21 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### HarnessAgent PrepareCall receives the user tools only {#harness-preparecall-user-tools}
 
-- **What changed:** `harness.PrepareCallOptions.Tools` holds only the agent's user tools (it held the harness builtins merged with them), as in TS. The tools `PrepareCall` returns are merged over the builtins afterwards, and a returned set that contains `askUserQuestions` fails with "HarnessAgent tool name 'askUserQuestions' is reserved for harness question requests." when the harness has that builtin (round 102). Echoing `opts.Tools` stays legal.
+- **What changed:** `harness.PrepareCallOptions.Tools` holds only the agent's user tools (it held the harness builtins merged with them), as in TS. The tools `PrepareCall` returns are merged over the builtins afterwards, and a returned set that contains `askUserQuestions` fails with "HarnessAgent tool name 'askUserQuestions' is reserved for harness question requests." when the harness has that builtin. Echoing `opts.Tools` stays legal.
 - **Am I affected?** a `PrepareCall` hook that reads builtins from `opts.Tools`, or returns a set that contains `askUserQuestions` (for example from `Agent.Tools()`).
 - **What to do:** read builtins from the harness; return user tools only.
 - **Kind:** silent behavior change
 
 ### ACP state and MCP events write empty lists and objects instead of null {#acp-mcp-nil-lists-json}
 
-- **What changed:** the JSON of `acp` `ColdSessionState` and `TurnStartConfig` writes a nil `Tools` / `BuiltinTools` as `[]` (was `null`), and `mcp.MCPEvent` writes a nil `Data` as `{}` (was `null`, which its own decoder rejected) (review round 110).
+- **What changed:** the JSON of `acp` `ColdSessionState` and `TurnStartConfig` writes a nil `Tools` / `BuiltinTools` as `[]` (was `null`), and `mcp.MCPEvent` writes a nil `Data` as `{}` (was `null`, which its own decoder rejected).
 - **Am I affected?** Persisted ACP state or MCP events that are compared as JSON text.
 - **What to do:** No action; both forms decode.
 - **Kind:** wire/protocol change
 
 ### ACP DoStart fails on a setting it cannot encode {#acp-start-unencodable-settings}
 
-- **What changed:** an ACP `DoStart` setting the session digests cannot encode (`MCPServers`, `SessionMeta`, `Authentication` or a permission mapping holding a func, a channel, or a cycle behind a marshaler) made `stableStringify` panic. `DoStart` now returns an error naming the setting (review round 110).
+- **What changed:** an ACP `DoStart` setting the session digests cannot encode (`MCPServers`, `SessionMeta`, `Authentication` or a permission mapping holding a func, a channel, or a cycle behind a marshaler) made `stableStringify` panic. `DoStart` now returns an error naming the setting.
 - **Am I affected?** ACP harness settings holding funcs, channels or marshalers that fail.
 - **What to do:** Handle the error; pass JSON-encodable settings.
 - **Kind:** silent behavior change
@@ -1125,11 +1124,11 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `ToolCall.Input` is a copy of the tool input (maps and slices copied
   deep), so a logger that reads it no longer races with a tool that writes
   its arguments, and a logger that writes it no longer changes what the
-  tool runs with; TS passes the same object (round 101). `policy.OPAPolicy` evaluates a call
+  tool runs with; TS passes the same object. `policy.OPAPolicy` evaluates a call
   whose `Messages` slice is nil or has no capacity on its own, without the
   earlier calls of its response (a slice with capacity keeps its identity;
   see the known difference "OPAPolicy with a zero-capacity `Messages`
-  slice"). Round 100.
+  slice").
 - **Am I affected?** `OnDecision` callbacks that block or expect to run
   concurrently; direct `OPAPolicy` calls with nil messages.
 - **What to do:** No action unless `OnDecision` blocks: hand slow work to
@@ -1209,7 +1208,7 @@ the replacement when convenient. `staticcheck` (SA1019) reports their use.
 | `gateway.EvaluationFallbackCondition`, `EvaluationFallbackAtLeast`, `EvaluationFallbackMaxConditionDepth`, `EvaluationFallbackMaxConditionsPerList`, `EvaluationFallbackMaxQuestionLength` | `DecisionFallbackCondition`, `DecisionFallbackAtLeast`, `DecisionFallbackMaxConditionDepth`, `DecisionFallbackMaxConditionsPerList`, `DecisionFallbackMaxQuestionLength` |
 | `gateway.GatewayEvaluationModelID`, `GatewayEvaluationModelIDs`, `GatewayEvaluationModelLiquidD1`, `GatewayEvaluationModelTypesafeAiJev` | `GatewayDecisionModelID`, `GatewayDecisionModelIDs`, `GatewayDecisionModelLiquidD1`, `GatewayDecisionModelTypesafeAiJev` |
 | 26 `gateway.GatewayLanguageModel*` constants removed from the TS Gateway ID list (for example `GatewayLanguageModelAlibabaQwen3Max`) | Any current Gateway model ID; the old strings still work |
-| `gateway.GatewayLanguageModelAlibabaQwen3MaxThinking`, `GatewayLanguageModelAnthropicClaudeSonnet45Batch`, `GatewayDecisionModelLiquidD1Ultra`, `GatewayDecisionModelNaceAiDrexV20` (round 100, TS ff3b8658ed / c39dedf99d / 3d45b091f3) | Any current Gateway model ID; the old strings still work |
+| `gateway.GatewayLanguageModelAlibabaQwen3MaxThinking`, `GatewayLanguageModelAnthropicClaudeSonnet45Batch`, `GatewayDecisionModelLiquidD1Ultra`, `GatewayDecisionModelNaceAiDrexV20` (TS ff3b8658ed / c39dedf99d / 3d45b091f3) | Any current Gateway model ID; the old strings still work |
 | `registry.ResolveEvaluationModel`, `(*Registry).ResolveEvaluationModel`, custom provider `EvaluationModels` / `EvaluationModel` | `ResolveDecisionModel`, `DecisionModels` / `DecisionModel` |
 | `telemetry.EvaluateStartEvent`, `EvaluateEndEvent`, `EvaluationModelCallStartEvent`, `EvaluationModelCallEndEvent` | `DecideStartEvent`, `DecideEndEvent`, `DecisionModelCallStartEvent`, `DecisionModelCallEndEvent` |
 | `telemetry.FireOnEvaluate*` / `FireOnEvaluationModelCall*`, and `OnEvaluate*` / `OnEvaluationModelCall*` on `LegacyOpenTelemetry` and `OpenTelemetry` | `FireOnDecide*` / `FireOnDecisionModelCall*`, `OnDecide*` / `OnDecisionModelCall*` |
@@ -1234,8 +1233,7 @@ after upgrading:
   fails (owner decision 2026-10-29); TS errors the stream instead. The SSE
   helpers then end without `data: [DONE]` and return the error, as TS. See
   [UI message stream: source failure writes an error chunk](./known-differences.mdx).
-- **The Vertex Gemini image model accepts URL and `gs://` input images**
-  (owner ruling 2026-10-29). Current TS rejects them. Set `MediaType` for a
+- **The Vertex Gemini image model accepts URL and `gs://` input images**. Current TS rejects them. Set `MediaType` for a
   URL without an image extension. See
   [Vertex Gemini image model: URL input images](./known-differences.mdx).
 - **A `StreamText` tool context failure fails the run** (owner decision
@@ -1301,67 +1299,67 @@ after upgrading:
 - **Struct-tag schemas make a few Go-only choices** (floats, `time.Time`,
   `[]byte`, described recursive references, `dive` rules). See
   [Struct-tag schemas: Go-only choices](./known-differences.mdx).
-- **URL parsing: three IDNA edge cases**: Go's WHATWG URL serializer differs from Node on three classes of `xn--` labels (`xn---xii`, a doubly prefixed label, Arabic Extended-B Bidi) (round 84). See
+- **URL parsing: three IDNA edge cases**: Go's WHATWG URL serializer differs from Node on three classes of `xn--` labels (`xn---xii`, a doubly prefixed label, Arabic Extended-B Bidi). See
   [URL parsing: three IDNA edge cases](./known-differences.mdx).
-- **Typed URL fields**: a Go URL field that does not parse fails with `Invalid URL`; TS treats such a plain string as base64 data (round 84). See
+- **Typed URL fields**: a Go URL field that does not parse fails with `Invalid URL`; TS treats such a plain string as base64 data. See
   [Typed URL fields](./known-differences.mdx).
-- **Prompt file download errors**: the default prompt-file downloader keeps the v0.5 `SSRFError` texts and its up-front DNS check; TS reports `DownloadError` texts (round 84). See
+- **Prompt file download errors**: the default prompt-file downloader keeps the v0.5 `SSRFError` texts and its up-front DNS check; TS reports `DownloadError` texts. See
   [Prompt file download errors](./known-differences.mdx).
-- **TS test replays skipped in round 84**: eight TS cases are skipped for harness limits or Go idiom (azure-keyed OpenAI Responses case, `openai.chat` hint text, chat.ts replay start, a call-site spy, channel errors, provider signal after step end) (round 84). See
-  [TS test replays skipped in round 84](./known-differences.mdx).
-- **Input checks TS removed in ai@7.0.155**: Go keeps the input checks TS removed in ai@7.0.155, with their v0.5 texts (ruling 5, round 85). See
+- **TS test replays skipped: harness limits**: eight TS cases are skipped for harness limits or Go idiom (azure-keyed OpenAI Responses case, `openai.chat` hint text, chat.ts replay start, a call-site spy, channel errors, provider signal after step end). See
+  [TS test replays skipped: harness limits](./known-differences.mdx).
+- **Input checks TS removed in ai@7.0.155**: Go keeps the input checks TS removed in ai@7.0.155, with their v0.5 texts. See
   [Input checks TS removed in ai@7.0.155](./known-differences.mdx).
-- **Durable workflow telemetry**: Durable workflow telemetry: only the operation-name mapping is ported (ruling 6, round 85). See
+- **Durable workflow telemetry**: Durable workflow telemetry: only the operation-name mapping is ported. See
   [Durable workflow telemetry](./known-differences.mdx).
-- **SSE chunk-boundary artifacts**: SSE parsing ignores chunk boundaries where eventsource-parser does not (round 85). See
+- **SSE chunk-boundary artifacts**: SSE parsing ignores chunk boundaries where eventsource-parser does not. See
   [SSE chunk-boundary artifacts](./known-differences.mdx).
-- **UI streams close open blocks at a step's finish**: ToUIMessageStream synthesizes text-end / reasoning-end for blocks still open at finish-step (round 85). See
+- **UI streams close open blocks at a step's finish**: ToUIMessageStream synthesizes text-end / reasoning-end for blocks still open at finish-step. See
   [UI streams close open blocks at a step's finish](./known-differences.mdx).
-- **Google videoMetadata validation errors**: An invalid Google `videoMetadata` is a ValidationError, not a raw ZodError (round 85). See
+- **Google videoMetadata validation errors**: An invalid Google `videoMetadata` is a ValidationError, not a raw ZodError. See
   [Google videoMetadata validation errors](./known-differences.mdx).
-- **Deferred sandbox optional operations**: A deferred harness sandbox session always has Stat / ListDirectory / DeleteFile and reports ErrUnsupported when the sandbox lacks them (round 85). See
+- **Deferred sandbox optional operations**: A deferred harness sandbox session always has Stat / ListDirectory / DeleteFile and reports ErrUnsupported when the sandbox lacks them. See
   [Deferred sandbox optional operations](./known-differences.mdx).
-- **TS test replays skipped in round 85**: TS test replays skipped in round 85: harness limits (class functions, async auth tokens, random ids, a cancelled empty stream, deep-argument truncation) (round 85). See
-  [TS test replays skipped in round 85](./known-differences.mdx).
-- **ReadUIMessages after a terminating error**: `ReadUIMessages` with `TerminateOnError` calls `OnError` once and stops reading (round 86). See
+- **TS test replays skipped: recorded at ai@7.0.162**: TS test replays skipped: recorded at ai@7.0.162: harness limits (class functions, async auth tokens, random ids, a cancelled empty stream, deep-argument truncation). See
+  [TS test replays skipped: recorded at ai@7.0.162](./known-differences.mdx).
+- **ReadUIMessages after a terminating error**: `ReadUIMessages` with `TerminateOnError` calls `OnError` once and stops reading. See
   [ReadUIMessages after a terminating error](./known-differences.mdx).
-- **WebSocket handshake headers with an empty value**: WebSocket handshakes do not send a header whose value is `""` (round 86). See
+- **WebSocket handshake headers with an empty value**: WebSocket handshakes do not send a header whose value is `""`. See
   [WebSocket handshake headers with an empty value](./known-differences.mdx).
-- **Speech translation `TargetLanguage: ""`**: An empty speech translation `TargetLanguage` counts as missing (round 86). See
+- **Speech translation `TargetLanguage: ""`**: An empty speech translation `TargetLanguage` counts as missing. See
   [Speech translation `TargetLanguage: ""`](./known-differences.mdx).
-- **Serializable tool patterns RE2 cannot compile**: A serializable tool `pattern` with lookaround or a backreference is skipped (RE2) (round 86b). See
+- **Serializable tool patterns RE2 cannot compile**: A serializable tool `pattern` with lookaround or a backreference is skipped (RE2). See
   [Serializable tool patterns RE2 cannot compile](./known-differences.mdx).
-- **Files results: empty filename on the result struct**: File results: an empty returned `filename` reads as absent on the `Filename` field; the metadata map keeps it (round 86b). See
+- **Files results: empty filename on the result struct**: File results: an empty returned `filename` reads as absent on the `Filename` field; the metadata map keeps it. See
   [Files results: empty filename on the result struct](./known-differences.mdx).
-- **MCP OAuth client authentication parameters**: MCP OAuth: extra `AddClientAuthentication` form parameters are sent in key order (round 86b). See
+- **MCP OAuth client authentication parameters**: MCP OAuth: extra `AddClientAuthentication` form parameters are sent in key order. See
   [MCP OAuth client authentication parameters](./known-differences.mdx).
-- **ElevenLabs stream audio format rate**: ElevenLabs: a fractional native output-format rate has no `Rate` (`*int`) (round 86b). See
+- **ElevenLabs stream audio format rate**: ElevenLabs: a fractional native output-format rate has no `Rate` (`*int`). See
   [ElevenLabs stream audio format rate](./known-differences.mdx).
-- **Sandbox text: lone surrogates and an empty encoding**: Sandbox text: a UTF-16 lone surrogate reads as U+FFFD and `Encoding: ""` is utf-8 (round 86b). See
+- **Sandbox text: lone surrogates and an empty encoding**: Sandbox text: a UTF-16 lone surrogate reads as U+FFFD and `Encoding: ""` is utf-8. See
   [Sandbox text: lone surrogates and an empty encoding](./known-differences.mdx).
-- **AI Gateway OIDC token refresh**: AI Gateway: OIDC refresh is opt-in (`Config.OIDCTokenFunc`), in memory, and never writes or clears the Vercel CLI files (round 87). See
+- **AI Gateway OIDC token refresh**: AI Gateway: OIDC refresh is opt-in (`Config.OIDCTokenFunc`), in memory, and never writes or clears the Vercel CLI files. See
   [AI Gateway OIDC token refresh](./known-differences.mdx).
-- **claude-code TurnStartTimeout zero**: claude-code `TurnStartTimeout: 0` is the 120 s default; a negative value disables it (round 87). See
+- **claude-code TurnStartTimeout zero**: claude-code `TurnStartTimeout: 0` is the 120 s default; a negative value disables it. See
   [claude-code TurnStartTimeout zero](./known-differences.mdx).
-- **Mistral voice agent browser transport**: Mistral voice agent: server session helpers only; the LiveKit browser transport is TS-only (round 87). See
+- **Mistral voice agent browser transport**: Mistral voice agent: server session helpers only; the LiveKit browser transport is TS-only. See
   [Mistral voice agent browser transport](./known-differences.mdx).
-- **Realtime transcription WebSocket hint**: Mistral, ElevenLabs, xAI, Vertex Gemini and AI Gateway realtime socket errors have no WebSocket-implementation hint (round 87, widened in round 91). See
+- **Realtime transcription WebSocket hint**: Mistral, ElevenLabs, xAI, Vertex Gemini and AI Gateway realtime socket errors have no WebSocket-implementation hint (widened in). See
   [Realtime transcription WebSocket hint](./known-differences.mdx).
-- **Empty string message content**: A user message whose only part is an empty text part loses it; TS keeps a string `content: ''` (round 87). See
+- **Empty string message content**: A user message whose only part is an empty text part loses it; TS keeps a string `content: ''`. See
   [Empty string message content](./known-differences.mdx).
-- **Vercel Sandbox OIDC token refresh**: Vercel Sandbox: OIDC refresh is opt-in (`OIDCRefresh`), in memory, and follows `@vercel/oidc` 3.2.0 (round 87b). See
+- **Vercel Sandbox OIDC token refresh**: Vercel Sandbox: OIDC refresh is opt-in (`OIDCRefresh`), in memory, and follows `@vercel/oidc` 3.2.0. See
   [Vercel Sandbox OIDC token refresh](./known-differences.mdx).
-- **Vercel Sandbox user agent**: Vercel Sandbox sends the Go SDK user agent, not `vercel/sandbox/<version> (Node.js/...)` (round 87b). See
+- **Vercel Sandbox user agent**: Vercel Sandbox sends the Go SDK user agent, not `vercel/sandbox/<version> (Node.js/...)`. See
   [Vercel Sandbox user agent](./known-differences.mdx).
-- **Vercel Sandbox JSON Lines errors under backpressure**: Vercel Sandbox: a complete invalid JSON Lines record is always a syntax error after every earlier record (the TS fast-consumer result) (round 87b). See
+- **Vercel Sandbox JSON Lines errors under backpressure**: Vercel Sandbox: a complete invalid JSON Lines record is always a syntax error after every earlier record (the TS fast-consumer result). See
   [Vercel Sandbox JSON Lines errors under backpressure](./known-differences.mdx).
-- **Provider usage and runtime context attributes: colliding keys in a Go map**: Colliding provider usage / runtime context keys in a Go map: the later key in sorted order wins (round 87b). See
+- **Provider usage and runtime context attributes: colliding keys in a Go map**: Colliding provider usage / runtime context keys in a Go map: the later key in sorted order wins. See
   [Provider usage and runtime context attributes: colliding keys in a Go map](./known-differences.mdx).
-- **Empty tool and response format descriptions**: A `Description: ""` tool or response format has no `description` (v0.5.2 string fields) (round 87b). See
+- **Empty tool and response format descriptions**: A `Description: ""` tool or response format has no `description` (v0.5.2 string fields). See
   [Empty tool and response format descriptions](./known-differences.mdx).
-- **Realtime error events with an empty code**: Realtime error events: `code: ""` reads as no code (`RealtimeServerEvent.Code` is a v0.5.2 string) (round 87b). See
+- **Realtime error events with an empty code**: Realtime error events: `code: ""` reads as no code (`RealtimeServerEvent.Code` is a v0.5.2 string). See
   [Realtime error events with an empty code](./known-differences.mdx).
-- **Open Responses and AI Gateway: field values of an unexpected JSON type**: Open Responses / AI Gateway: typed fields read a mistyped value as `String(value)` or zero; TS passes it on (round 87b). See
+- **Open Responses and AI Gateway: field values of an unexpected JSON type**: Open Responses / AI Gateway: typed fields read a mistyped value as `String(value)` or zero; TS passes it on. See
   [Open Responses and AI Gateway: field values of an unexpected JSON type](./known-differences.mdx).
 - **Tool output JSON in replayed prompts keeps Go map key order.** See
   [Tool output JSON key order in replayed prompts](./known-differences.mdx).
@@ -1371,7 +1369,7 @@ after upgrading:
   [Embedding usage across EmbedMany batches](./known-differences.mdx).
 - **The legacy OpenTelemetry integration ends open tool spans on error**; TS leaves them unended. See
   [Legacy telemetry tool spans on error](./known-differences.mdx).
-- **LMNT provider kept**: TS removed `@ai-sdk/lmnt`; Go keeps the v0.5.2 package (round 103). See
+- **LMNT provider kept**: TS removed `@ai-sdk/lmnt`; Go keeps the v0.5.2 package. See
   [LMNT provider kept](./known-differences.mdx).
 - **Alibaba keeps the v0.5 provider option spellings** (it reads the
   `openai-compatible` keys and raw snake_case names; Z.ai matches TS). See
@@ -1383,79 +1381,79 @@ after upgrading:
   follows the object's insertion order. See
   [Provider option warning order](./known-differences.mdx).
 
-- **DNS protection on by default**: Downloads (prompt files and generated file URLs) stay validated and DNS-pinned by default; TS made the protection opt-in. `DownloadOptions.Transport` is the `createDownload({ fetch })` counterpart (round 91). See
+- **DNS protection on by default**: Downloads (prompt files and generated file URLs) stay validated and DNS-pinned by default; TS made the protection opt-in. `DownloadOptions.Transport` is the `createDownload({ fetch })` counterpart. See
   [DNS protection on by default](./known-differences.mdx).
-- **MCP OAuth: DNS protection without a custom fetch**: MCP OAuth hops always use the DNS-pinned transport; there is no runtime-dependent custom-fetch error (round 91). See
+- **MCP OAuth: DNS protection without a custom fetch**: MCP OAuth hops always use the DNS-pinned transport; there is no runtime-dependent custom-fetch error. See
   [MCP OAuth: DNS protection without a custom fetch](./known-differences.mdx).
-- **toolbash command execution**: `toolbash` spawns commands with bounded output and kills the process group (exit code 124 on timeout) (round 91). See
+- **toolbash command execution**: `toolbash` spawns commands with bounded output and kills the process group (exit code 124 on timeout). See
   [toolbash command execution](./known-differences.mdx).
-- **LangSmith deployment stream reconnect**: `LangSmithDeploymentTransport` does not reconnect a dropped run stream; its connection error always says `fetch failed` (round 91). See
+- **LangSmith deployment stream reconnect**: `LangSmithDeploymentTransport` does not reconnect a dropped run stream; its connection error always says `fetch failed`. See
   [LangSmith deployment stream reconnect](./known-differences.mdx).
-- **ExtractJSONMiddleware without text-start**: `ExtractJSONMiddleware` extracts JSON from start-less text deltas and flushes at the end, as v0.5.2 (round 91). See
+- **ExtractJSONMiddleware without text-start**: `ExtractJSONMiddleware` extracts JSON from start-less text deltas and flushes at the end, as v0.5.2. See
   [ExtractJSONMiddleware without text-start](./known-differences.mdx).
-- **ExtractReasoning separator**: `ExtractReasoningOptions.Separator: ""` means the default (round 91). See
+- **ExtractReasoning separator**: `ExtractReasoningOptions.Separator: ""` means the default. See
   [ExtractReasoning separator](./known-differences.mdx).
-- **Embed and rerank end events of failed attempts**: Embed / EmbedMany / Rerank fire an end event with `Error` per failed attempt; TS leaks that span (round 91). See
+- **Embed and rerank end events of failed attempts**: Embed / EmbedMany / Rerank fire an end event with `Error` per failed attempt; TS leaks that span. See
   [Embed and rerank end events of failed attempts](./known-differences.mdx).
-- **WorkflowChatTransport request headers**: `WorkflowChatTransport` keeps the v0.5.2 JSON content type and event-stream accept headers (round 91). See
+- **WorkflowChatTransport request headers**: `WorkflowChatTransport` keeps the v0.5.2 JSON content type and event-stream accept headers. See
   [WorkflowChatTransport request headers](./known-differences.mdx).
-- **CreateIDGenerator empty fields**: `CreateIDGenerator` treats empty fields as unset (round 91). See
+- **CreateIDGenerator empty fields**: `CreateIDGenerator` treats empty fields as unset. See
   [CreateIDGenerator empty fields](./known-differences.mdx).
-- **Empty StopWhen slice**: An empty `StopWhen` slice is the default stop condition, not "no stop condition" (round 91). See
+- **Empty StopWhen slice**: An empty `StopWhen` slice is the default stop condition, not "no stop condition". See
   [Empty StopWhen slice](./known-differences.mdx).
-- **GenAI OpenTelemetry empty-string attributes**: GenAI OTel drops empty-string provider, response id and function id attributes (round 91). See
+- **GenAI OpenTelemetry empty-string attributes**: GenAI OTel drops empty-string provider, response id and function id attributes. See
   [GenAI OpenTelemetry empty-string attributes](./known-differences.mdx).
-- **Anthropic custom content parts**: Anthropic forwards the options of any caller-built custom part, as v0.5.2 (round 91). See
+- **Anthropic custom content parts**: Anthropic forwards the options of any caller-built custom part, as v0.5.2. See
   [Anthropic custom content parts](./known-differences.mdx).
-- **Chunk schema error text**: Chunk schema failures report compact Go issue text (round 91). See
+- **Chunk schema error text**: Chunk schema failures report compact Go issue text. See
   [Chunk schema error text](./known-differences.mdx).
-- **Text and reasoning deltas of never-started blocks**: `StreamText` records deltas of blocks that never started (v0.5 providers send no block parts) (round 91). See
+- **Text and reasoning deltas of never-started blocks**: `StreamText` records deltas of blocks that never started (v0.5 providers send no block parts). See
   [Text and reasoning deltas of never-started blocks](./known-differences.mdx).
-- **Non-finite numbers in UI messages**: `ValidateUIMessages` reports any non-finite number as one `ValidationError` without a path (round 91). See
+- **Non-finite numbers in UI messages**: `ValidateUIMessages` reports any non-finite number as one `ValidationError` without a path. See
   [Non-finite numbers in UI messages](./known-differences.mdx).
-- **DownloadError cause text**: `DownloadError` writes the cause's message without the error name (round 91). See
+- **DownloadError cause text**: `DownloadError` writes the cause's message without the error name. See
   [DownloadError cause text](./known-differences.mdx).
-- **Legacy V4 prompt telemetry details**: Legacy prompt telemetry serializes the normalized messages (tool-result file JSON, no empty system message) (round 91). See
+- **Legacy V4 prompt telemetry details**: Legacy prompt telemetry serializes the normalized messages (tool-result file JSON, no empty system message). See
   [Legacy V4 prompt telemetry details](./known-differences.mdx).
-- **Bedrock Converse task budget**: Bedrock Converse forwards `anthropic.taskBudget`, as v0.5.2 (round 91). See
+- **Bedrock Converse task budget**: Bedrock Converse forwards `anthropic.taskBudget`, as v0.5.2. See
   [Bedrock Converse task budget](./known-differences.mdx).
-- **Header-only API key authentication**: A credential header in `Config.Headers` skips the missing-key error, as v0.5.2 (round 91). See
+- **Header-only API key authentication**: A credential header in `Config.Headers` skips the missing-key error, as v0.5.2. See
   [Header-only API key authentication](./known-differences.mdx).
-- **Vertex Anthropic labels header key order**: The Vertex labels header has sorted JSON keys (round 91). See
+- **Vertex Anthropic labels header key order**: The Vertex labels header has sorted JSON keys. See
   [Vertex Anthropic labels header key order](./known-differences.mdx).
-- **xAI cost metadata**: xAI keeps the v0.5.2 `providerMetadata.xai.cost` (round 91). See
+- **xAI cost metadata**: xAI keeps the v0.5.2 `providerMetadata.xai.cost`. See
   [xAI cost metadata](./known-differences.mdx).
-- **xAI video response warnings**: xAI video status warnings become `provider-warning` warnings, as v0.5.2 (round 91). See
+- **xAI video response warnings**: xAI video status warnings become `provider-warning` warnings, as v0.5.2. See
   [xAI video response warnings](./known-differences.mdx).
-- **OpenAI-compatible namespace for provider options**: Z.AI, Fireworks and DeepSeek also read options from the `openai-compatible` namespace, as v0.5.2 (round 91). See
+- **OpenAI-compatible namespace for provider options**: Z.AI, Fireworks and DeepSeek also read options from the `openai-compatible` namespace, as v0.5.2. See
   [OpenAI-compatible namespace for provider options](./known-differences.mdx).
-- **Ordered schemas inside provider options**: Schemas inside provider options are sent in Go map key order (round 91). See
+- **Ordered schemas inside provider options**: Schemas inside provider options are sent in Go map key order. See
   [Ordered schemas inside provider options](./known-differences.mdx).
-- **Media request body passthrough keys**: Media request bodies follow TS order, passthrough keys sorted (round 91). See
+- **Media request body passthrough keys**: Media request bodies follow TS order, passthrough keys sorted. See
   [Media request body passthrough keys](./known-differences.mdx).
-- **Tencent SubAppId and serialization**: Tencent `SubAppID` is a decimal string; the API key is never serialized (round 91). See
+- **Tencent SubAppId and serialization**: Tencent `SubAppID` is a decimal string; the API key is never serialized. See
   [Tencent SubAppId and serialization](./known-differences.mdx).
-- **Deepgram error data request id**: Deepgram error data keeps the v0.5 `requestId` key (round 91). See
+- **Deepgram error data request id**: Deepgram error data keeps the v0.5 `requestId` key. See
   [Deepgram error data request id](./known-differences.mdx).
-- **LangGraph run stream invalid event data**: A LangGraph run stream event whose data is not JSON fails with a Go decode error text, not V8's SyntaxError (round 92). See
+- **LangGraph run stream invalid event data**: A LangGraph run stream event whose data is not JSON fails with a Go decode error text, not V8's SyntaxError. See
   [LangGraph run stream invalid event data](./known-differences.mdx).
-- **UI message validation issue text**: `ValidateUIMessages` reports the first issue as `<path>: <message>`, not zod's issue list (round 92). See
+- **UI message validation issue text**: `ValidateUIMessages` reports the first issue as `<path>: <message>`, not zod's issue list. See
   [UI message validation issue text](./known-differences.mdx).
-- **Anthropic AWS settings checked at creation**: `anthropicaws.New` fails on a missing workspace ID or region, as v0.5.2 (round 92). See
+- **Anthropic AWS settings checked at creation**: `anthropicaws.New` fails on a missing workspace ID or region, as v0.5.2. See
   [Anthropic AWS settings checked at creation](./known-differences.mdx).
-- **Open Responses accepts extra provider options**: The Open Responses model reads and sends the v0.5.2 options beyond `reasoningEffort` / `reasoningSummary` (round 92). See
+- **Open Responses accepts extra provider options**: The Open Responses model reads and sends the v0.5.2 options beyond `reasoningEffort` / `reasoningSummary`. See
   [Open Responses accepts extra provider options](./known-differences.mdx).
-- **Realtime millisecond fields are integers**: Realtime event `StartMs` / `EndMs` / `OffsetMs` are v0.5.2 `*int` fields (round 92). See
+- **Realtime millisecond fields are integers**: Realtime event `StartMs` / `EndMs` / `OffsetMs` are v0.5.2 `*int` fields. See
   [Realtime millisecond fields are integers](./known-differences.mdx).
-- **Empty API key settings**: An empty `Config.APIKey` or API key environment variable is the missing-key `LoadAPIKeyError` (round 92). See
+- **Empty API key settings**: An empty `Config.APIKey` or API key environment variable is the missing-key `LoadAPIKeyError`. See
   [Empty API key settings](./known-differences.mdx).
-- **Infinity in provider values**: A provider number beyond the double range reads as ±Inf, and `encoding/json.Marshal` on it fails; use `jsonstr.Marshal` (round 96). See
+- **Infinity in provider values**: A provider number beyond the double range reads as ±Inf, and `encoding/json.Marshal` on it fails; use `jsonstr.Marshal`. See
   [Infinity in provider values](./known-differences.mdx).
-- **LangChain content blocks in plain JSON**: The LangChain adapter reads reasoning from `contentBlocks`, `content_blocks` or `content` and citations in camelCase or snake_case, because Go receives plain JSON (round 97). See
+- **LangChain content blocks in plain JSON**: The LangChain adapter reads reasoning from `contentBlocks`, `content_blocks` or `content` and citations in camelCase or snake_case, because Go receives plain JSON. See
   [LangChain content blocks in plain JSON](./known-differences.mdx).
-- **LangGraph values with malformed fields**: A numeric LangGraph tool call id, name or args is sent as text; TS forwards chunks the client schema rejects (round 97). See
+- **LangGraph values with malformed fields**: A numeric LangGraph tool call id, name or args is sent as text; TS forwards chunks the client schema rejects. See
   [LangGraph values with malformed fields](./known-differences.mdx).
-- **Unencodable tool-call arguments and tool results**: Go returns an error where TS writes a cycle as `[Circular]` (OpenAI family) or omits a function member (round 111). See
+- **Unencodable tool-call arguments and tool results**: Go returns an error where TS writes a cycle as `[Circular]` (OpenAI family) or omits a function member. See
   [Unencodable tool-call arguments and tool results](./known-differences.mdx).
-- **Object prototype names as option values**: AssemblyAI speech `language` / `outputFormat` set to `"constructor"` or `"__proto__"` get the ordinary unsupported warning in Go; TS finds a prototype member (round 111). See
+- **Object prototype names as option values**: AssemblyAI speech `language` / `outputFormat` set to `"constructor"` or `"__proto__"` get the ordinary unsupported warning in Go; TS finds a prototype member. See
   [Object prototype names as option values](./known-differences.mdx).

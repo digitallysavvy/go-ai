@@ -342,7 +342,7 @@ Patch release: bug and security fixes backported from the v0.6.0 line.
   `stream_options.include_usage` (as TS does for OpenAI, Azure, Baseten and
   Bedrock Mantle), holds the finish chunk until usage arrives and returns it.
   The OpenAI-compatible wrappers (Cerebras, DeepInfra, Vercel, Vertex MaaS)
-  do not send it, matching TS. A text delta carrying `finish_reason` no longer
+  do not send it, matching TS. A text delta holding `finish_reason` no longer
   drops the finish. New `openai.Config.OmitStreamUsage` controls this.
 - A call to an unknown tool no longer stops `GenerateText` / `StreamText`; it is
   answered with a tool error and the loop continues.
@@ -356,7 +356,7 @@ Patch release: bug and security fixes backported from the v0.6.0 line.
   was rejected with thinking enabled. Content keeps the order the model emitted.
 - Gemini: a `functionCall` without an id used the tool name as the id, so
   parallel calls to one function collided. A generated id is used.
-- OpenAI-compatible chat: file parts carrying only `FileData` produced empty
+- OpenAI-compatible chat: file parts holding only `FileData` produced empty
   image URLs.
 - Alibaba and Moonshot: non-streaming tool-call arguments sent as a JSON string
   were dropped.

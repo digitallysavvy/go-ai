@@ -146,7 +146,7 @@ _ = opts
   `replicate`, `revai` and `stability`; `cerebras.Config`;
   `bytedance.Error`; `klingai.Error`; `openai/responses.OutputTextDeltaEvent`;
   `workflow.WorkflowResult`; `mcp.SubscribeEventResult` (experimental
-  events, round 102).
+  events).
 - **Am I affected?** `==`, `!=`, `switch` on, or map keys of these values.
 - **What to do:** compare the fields you care about, or use
   `reflect.DeepEqual` in tests.
@@ -157,7 +157,7 @@ _ = opts
 - **What changed:** `klingai.MultiShotPrompt.Index` and
   `klingai.ElementRef.ElementID` changed from `int` to `float64`, like TS
   `z.number()` (a fractional or large value used to fail with an unmarshal
-  error) (round 102).
+  error).
 - **Am I affected?** `klingai.MultiShotPrompt` / `klingai.ElementRef`
   literals that assign a non-constant `int` (for example `Index: n`).
 - **What to do:** convert: `Index: float64(n)`.
@@ -165,14 +165,14 @@ _ = opts
 
 ### WorkflowStreamOptions.ExperimentalTransform is removed {#workflow-stream-experimental-transform-removed}
 
-- **What changed:** the field is gone, as TS removed `experimental_transform` from `WorkflowAgent.stream()` (a transform cannot run across durable step boundaries); `WorkflowAgent.Stream` also ignores `agent.AgentStreamOptions.ExperimentalTransform` (round 102).
+- **What changed:** the field is gone, as TS removed `experimental_transform` from `WorkflowAgent.stream()` (a transform cannot run across durable step boundaries); `WorkflowAgent.Stream` also ignores `agent.AgentStreamOptions.ExperimentalTransform`.
 - **Am I affected?** `WorkflowStreamOptions{ExperimentalTransform: ...}`.
 - **What to do:** apply the transform to the returned stream, or call `ai.StreamText` directly.
 - **Kind:** compile error
 
 ### Moonshot model family helpers are removed {#moonshot-model-family-helpers}
 
-- **What changed:** `moonshot.GetModelFamily`, `IsKimiModel`, the `ModelFamily` type and the `Family*` constants are removed. TS removed `getMoonshotAIModelFamily` (capabilities come from the model catalog), and no SDK code read them (round 102).
+- **What changed:** `moonshot.GetModelFamily`, `IsKimiModel`, the `ModelFamily` type and the `Family*` constants are removed. TS removed `getMoonshotAIModelFamily` (capabilities come from the model catalog), and no SDK code read them.
 - **Am I affected?** calls to `moonshot.GetModelFamily`, `moonshot.IsKimiModel` or `moonshot.Family*`.
 - **What to do:** classify model IDs yourself (for example `strings.HasPrefix(id, "kimi-")`); `moonshot.SupportsStructuredOutputs` stays.
 - **Kind:** compile error
@@ -232,7 +232,7 @@ _ = opts
   `StreamTextResult.PartialOutput()` is now the current step's text so far,
   a `string`. v0.5 returned nil. TS `streamText` parses partial output with
   `output ?? text()` whenever the run keeps its replay buffer, so
-  `partialOutputStream` yields the text (review round 70). A
+  `partialOutputStream` yields the text. A
   `StreamTextLowMemory` run without an `Output` still returns nil (TS
   rejects `partialOutputStream` there), and so does
   `WorkflowStreamResult.PartialOutput()` without an output spec (TS
@@ -272,7 +272,7 @@ _ = opts
   model-facing `Output`. v0.5 cleared `Result` whenever it set `Output`, so
   the raw value of a `ToModelOutput` tool was not in the content at all. TS
   step content `tool-result.output` is the raw output; the model output is
-  built only for the response messages (review round 74). Response messages
+  built only for the response messages. Response messages
   and the next prompt are unchanged: their tool results carry `Output` only.
 - **Am I affected?** Code that reads `ToolResultContent.Result` from step or
   result content expecting nil, or that marshals step content to JSON (the
@@ -290,8 +290,7 @@ _ = opts
   the model itself set (a custom `LanguageModel`, or a provider that passes
   its wire total through), in `GenerateText`, `GenerateObject`,
   `StreamObject`, `StreamText` and the legacy `ToolLoopAgent` loop (TS
-  `asLanguageModelUsage`, whose model usage has no total of its own; review
-  rounds 74-75). A total reported with neither count is kept.
+  `asLanguageModelUsage`, whose model usage has no total of its own; -75). A total reported with neither count is kept.
 - **Am I affected?** Billing or metrics code that reads `.TotalTokens`.
 - **What to do:** no action unless you need the provider's own total. Read
   it from the usage's raw provider data.
@@ -362,7 +361,7 @@ _ = opts
 ### StreamText OnChunk sees every error part before OnError {#streamtext-onchunk-error-parts}
 
 - **What changed:** as in TS, `OnChunk` is called for an `error` part before
-  `OnError` (review round 69). For an error part of the model's stream it is
+  `OnError`. For an error part of the model's stream it is
   called with the part as the model sent it, before `ExperimentalTransform`
   and the stream retry decision, so `OnChunk` also sees an error part that
   `StreamRetries` retries (it is not in the full stream) and one a transform
@@ -398,7 +397,7 @@ _ = opts
   `OnError`. A model stream's own error part still reaches `OnChunk` and
   `OnError` once, before the transforms. TS's event processor calls onChunk
   and onError for every error part except the error value the model stream
-  reader already reported (review round 70).
+  reader already reported.
 - **Am I affected?** `ExperimentalTransform` functions that rewrite or drop
   `provider.ChunkTypeError` chunks while `OnError:` is set.
 - **What to do:** no action unless your transform rewrites or drops error
@@ -419,7 +418,7 @@ _ = opts
   had already sent a finish part, the step's `RawFinishReason` (and
   `StreamTextResult.RawFinishReason()`) comes from the retried attempt only:
   empty if its finish part has none. v0.5 kept the failed attempt's value.
-  TS resets the raw finish reason at the retry boundary (review round 69).
+  TS resets the raw finish reason at the retry boundary.
 - **Am I affected?** Code that reads `RawFinishReason` with `StreamRetries`
   set, for a provider that sends an error after its finish part.
 - **What to do:** no action unless you do that. Read the unified reason:
@@ -439,8 +438,7 @@ _ = opts
   attempt's transformed content: `Text()`, `Steps()`, `Content()`,
   `ResponseMessages()`, the next step's prompt, and `Output()`. v0.5 also
   kept the failed attempt's text and parts, which could break `Output`
-  parsing. TS resets the recorded content at the retry boundary (review
-  round 70).
+  parsing. TS resets the recorded content at the retry boundary.
 - **Am I affected?** `StreamText` calls that set both
   `ExperimentalTransform:` and `StreamRetries:` / `OnErrorRetry:`.
 - **What to do:** no action unless you relied on the failed attempt's text
@@ -477,7 +475,7 @@ _ = opts
   The telemetry `OnError` is no longer called. `Err()` still returns the
   error. v0.5 failed the call: telemetry `OnError`, no `OnEnd`. Also,
   `OnStepError` now runs before the telemetry `OnStepError` (TS order).
-  `WorkflowAgent.Stream` is unchanged (review round 70).
+  `WorkflowAgent.Stream` is unchanged.
 - **Am I affected?** Multi-step `StreamText` calls that rely on `OnEnd` not
   running after a failed later step, on the telemetry `OnError` for it, or
   on `FinishReason()` / `TotalUsage()` after it.
@@ -532,7 +530,7 @@ _ = opts
 
 ### Close stops every stream, also before the first Next {#stream-close-stops-next}
 
-- **What changed:** `Close` was a no-op on some streams, so `Next` after `Close` kept delivering parts: `ai.SimulateReadableStream`, the synthesized Google Interactions stream (agent / background interactions) and Google inline batch results, and xAI batch results (a `Next` paging over HTTP could not be stopped by `Close`). OpenAI batch results raced `Close` against `Next` and ignored a `Close` before the first `Next`. Perplexity Agent and QuiverAI streams returned their stream-start part on the first `Next` after `Close` (the DeepSeek Responses stream, new in v0.6, follows the same rule). v0.6 follows the `provider.TextStream` contract (TS `ReadableStream.cancel()` / async generator `return()`): after `Close`, `Next` returns `io.EOF`, an in-flight batch request is cancelled, and an error caused by the `Close` is not reported by `Err()`. Uninterrupted streams are unchanged (review round 108).
+- **What changed:** `Close` was a no-op on some streams, so `Next` after `Close` kept delivering parts: `ai.SimulateReadableStream`, the synthesized Google Interactions stream (agent / background interactions) and Google inline batch results, and xAI batch results (a `Next` paging over HTTP could not be stopped by `Close`). OpenAI batch results raced `Close` against `Next` and ignored a `Close` before the first `Next`. Perplexity Agent and QuiverAI streams returned their stream-start part on the first `Next` after `Close` (the DeepSeek Responses stream, new in v0.6, follows the same rule). v0.6 follows the `provider.TextStream` contract (TS `ReadableStream.cancel()` / async generator `return()`): after `Close`, `Next` returns `io.EOF`, an in-flight batch request is cancelled, and an error caused by the `Close` is not reported by `Err()`. Uninterrupted streams are unchanged.
 - **Am I affected?** Code that calls `Close` on one of those streams and then keeps calling `Next`, or closes an OpenAI / xAI batch results stream from another goroutine.
 - **What to do:** No action unless you read parts after `Close`; stop reading at `Close` or let the stream finish.
 - **Kind:** silent behavior change
@@ -567,7 +565,7 @@ _ = opts
   (`context.Cause`), or a `*ai.TimeoutError` with reason `step` / `total`,
   instead of a bare `context.Canceled` / `context.DeadlineExceeded`. TS
   rethrows the abort signal's reason. A plain `cancel()` still returns
-  `context.Canceled` (review round 72). `ToolLoopAgent.GenerateAgent` and `Execute` report the same cause, wrapped as `step N failed: <cause>` (`errors.Is(err, cause)` holds; review round 80).
+  `context.Canceled`. `ToolLoopAgent.GenerateAgent` and `Execute` report the same cause, wrapped as `step N failed: <cause>` (`errors.Is(err, cause)` holds).
 - **Am I affected?** Code that cancels with `context.WithCancelCause` or uses
   `Timeout.PerStep` / `Timeout.Total` together with `RepairToolCall`, and
   compares the error with `context.Canceled` or `context.DeadlineExceeded`.
@@ -577,8 +575,8 @@ _ = opts
 
 ### Cancellations with a cause return the cause {#abort-cause-r94}
 
-- **What changed:** A context cancelled with `context.WithCancelCause` made `ExperimentalStartBatch`, the tool-input refinement of `GenerateText` (`ExperimentalRefineToolInput`), queued tool calls that were not started, a `WorkflowAgent` call cancelled before it starts, a `StreamText` run cancelled at any point (while the model stream is read, while a tool input callback or its tools run, during a step's end callbacks, or before its first model call opens; `Err()`, `ReadAll()` and `OutputErr()`; queued steering messages then end with `aborted`; the full stream still ends with the context error after its `abort` part), and the realtime and live WebSocket streams return `context.Canceled`. v0.6 returns the cause (`context.Cause(ctx)`), as TS `abortSignal.throwIfAborted()` throws `signal.reason`. A plain `cancel()` still returns `context.Canceled`, and a timeout keeps its `*ai.TimeoutError` (review rounds 94, 95).
-  Round 95 adds: with `ToolCallConcurrency` below the number of tool calls, an abort while the last calls run fails the step with the abort cause (TS mapWithConcurrency), also in a `WorkflowAgent` resume of approved calls. The ToolLoopAgent legacy loop returns the abort cause and, for a step timeout during tools, the step `*ai.TimeoutError` (still `errors.Is(err, context.DeadlineExceeded)`). Luma image, Rev.ai and fal transcription polling, and the `GenerateVideo` status wait return the cause. The Gateway speech and transcription streams fail with the cause itself, not a `GatewayResponseError` that wraps it. A WebSocket stream cancelled before or during its handshake fails with the cause. The Vercel sandbox stdin writer, the MCP HTTP and SSE transports' `Send`, the ACP and Grok Build `PrepareSandbox` and the bash tool return the cause.
+- **What changed:** A context cancelled with `context.WithCancelCause` made `ExperimentalStartBatch`, the tool-input refinement of `GenerateText` (`ExperimentalRefineToolInput`), queued tool calls that were not started, a `WorkflowAgent` call cancelled before it starts, a `StreamText` run cancelled at any point (while the model stream is read, while a tool input callback or its tools run, during a step's end callbacks, or before its first model call opens; `Err()`, `ReadAll()` and `OutputErr()`; queued steering messages then end with `aborted`; the full stream still ends with the context error after its `abort` part), and the realtime and live WebSocket streams return `context.Canceled`. v0.6 returns the cause (`context.Cause(ctx)`), as TS `abortSignal.throwIfAborted()` throws `signal.reason`. A plain `cancel()` still returns `context.Canceled`, and a timeout keeps its `*ai.TimeoutError`.
+  This also adds: with `ToolCallConcurrency` below the number of tool calls, an abort while the last calls run fails the step with the abort cause (TS mapWithConcurrency), also in a `WorkflowAgent` resume of approved calls. The ToolLoopAgent legacy loop returns the abort cause and, for a step timeout during tools, the step `*ai.TimeoutError` (still `errors.Is(err, context.DeadlineExceeded)`). Luma image, Rev.ai and fal transcription polling, and the `GenerateVideo` status wait return the cause. The Gateway speech and transcription streams fail with the cause itself, not a `GatewayResponseError` that wraps it. A WebSocket stream cancelled before or during its handshake fails with the cause. The Vercel sandbox stdin writer, the MCP HTTP and SSE transports' `Send`, the ACP and Grok Build `PrepareSandbox` and the bash tool return the cause.
 - **Am I affected?** Code that cancels with `context.WithCancelCause` and checks `errors.Is(err, context.Canceled)` on these calls.
 - **What to do:** Check `errors.Is(err, cause)` for your own cause, or `ctx.Err()` for the cancellation itself.
 - **Kind:** silent behavior change
@@ -599,8 +597,7 @@ _ = opts
   `PrepareStep` overrides and the legacy `ToolLoopAgent` fail with
   `*errors.InvalidArgumentError` ("maxOutputTokens must be >= 1") when
   `MaxTokens` is 0 or negative. v0.5 sent the value to the provider.
-  `WorkflowAgent.Stream` still sends it unchecked, as TS `doStreamStep`
-  (review round 87e).
+  `WorkflowAgent.Stream` still sends it unchecked, as TS `doStreamStep`.
 - **Am I affected?** `MaxTokens:` pointing to 0 or a negative value.
 - **What to do:** leave `MaxTokens` nil for the provider default, or set at
   least 1:
@@ -630,8 +627,7 @@ _ = opts
   `OnToolExecutionStart` and its deprecated alias `OnToolCallStart` (and
   both `OnToolExecutionEnd` and `OnToolCallFinish`) when both were set. They
   now call only the new callback, and the deprecated one only when the new
-  one is nil, as TS `onToolExecutionStart ?? experimental_onToolCallStart`
-  (review round 70).
+  one is nil, as TS `onToolExecutionStart ?? experimental_onToolCallStart`.
 - **Am I affected?** `GenerateTextOptions` or `StreamTextOptions` literals
   that set `OnToolCallStart:` together with `OnToolExecutionStart:`, or
   `OnToolCallFinish:` together with `OnToolExecutionEnd:`.
@@ -680,10 +676,10 @@ _ = opts
   `WorkflowAgent.Stream` therefore sees `GenerateOptions.AllowSystemInMessages`
   (and `AllowSystemMessages`) true on every step, where v0.5 passed the
   caller's flag; under `WorkflowAgent.Generate` it is true on a step whose
-  `PrepareStep` returned `Messages` (round 103). `StreamText` and `ToolLoopAgent.Stream` still fail
+  `PrepareStep` returned `Messages`. `StreamText` and `ToolLoopAgent.Stream` still fail
   the step unless `AllowSystemInMessages` is set, as in v0.5: TS `streamText`
   runs every step's messages through `standardizePrompt` with the call's
-  `allowSystemInMessages` (`streamLanguageModelCall`; round 101). The check
+  `allowSystemInMessages` (`streamLanguageModelCall`). The check
   on the caller's `Prompt` / `Messages` is unchanged, and steering messages
   are user-role only.
 - **Am I affected?** `PrepareStep:` callbacks of `GenerateText`,
@@ -727,14 +723,14 @@ _ = opts
 
 ### Streaming transcription responses carry no body {#stream-transcribe-response-body}
 
-- **What changed:** In v0.5, `StreamTranscriptionResult.Responses()` copied the `Body` of a provider `response-metadata` part. In v0.6 it keeps only the timestamp, model ID and headers, as TS stream-transcribe.ts does. `TranscriptionStreamOptions.ProviderOptions` is now `{}` (not nil) when the caller sets none, as TS's `providerOptions = {}` default (review round 94).
+- **What changed:** In v0.5, `StreamTranscriptionResult.Responses()` copied the `Body` of a provider `response-metadata` part. In v0.6 it keeps only the timestamp, model ID and headers, as TS stream-transcribe.ts does. `TranscriptionStreamOptions.ProviderOptions` is now `{}` (not nil) when the caller sets none, as TS's `providerOptions = {}` default.
 - **Am I affected?** You are affected if you read `Responses()[i].Body` from `ExperimentalStreamTranscribe`, or if your custom `provider.TranscriptionStreamer` checks `opts.ProviderOptions == nil`.
 - **What to do:** No action unless you relied on the streamed body. Read the raw provider messages with `IncludeRawChunks` instead.
 - **Kind:** silent behavior change
 
 ### Streaming audio results wait for the FullStream reader {#stream-audio-fullstream-demand}
 
-- **What changed:** In v0.5, after `FullStream()` was claimed, `ExperimentalStreamTranscribe` and `ExperimentalStreamTranslate` processed provider parts that are not forwarded to the stream (stream-start, response-metadata, finish) without waiting for the reader, so an accessor could resolve before the stream was read. In v0.6 the pipe processes provider parts only while the stream's reader has a `Next` pending, as TS does (TransformStream high-water mark 0). An accessor called without `FullStream()` still drains the stream itself (review round 94).
+- **What changed:** In v0.5, after `FullStream()` was claimed, `ExperimentalStreamTranscribe` and `ExperimentalStreamTranslate` processed provider parts that are not forwarded to the stream (stream-start, response-metadata, finish) without waiting for the reader, so an accessor could resolve before the stream was read. In v0.6 the pipe processes provider parts only while the stream's reader has a `Next` pending, as TS does (TransformStream high-water mark 0). An accessor called without `FullStream()` still drains the stream itself.
 - **Am I affected?** You are affected if you call `FullStream()` and then wait on `Text()`, `TranslationText()` or another accessor before you read the stream to its end.
 - **What to do:** Read `FullStream()` to `io.EOF` (in another goroutine if needed) before you wait on an accessor, or use the accessors without `FullStream()`.
 - **Kind:** silent behavior change
@@ -750,7 +746,7 @@ _ = opts
   cancelled, a part the provider still returns goes to a `FullStream` reader
   that is waiting for it (TS passes `abortSignal` only to the model); after
   `Close` no further part is written. The same holds for transcription.
-  v0.5 picked either at random (review round 81).
+  v0.5 picked either at random.
 - **Am I affected?** `"Translation stream was cancelled."` or
   `errors.Is(err, context.Canceled)` checks on `StreamTranslationResult`
   accessor errors; FullStream readers that stop at the first part after
@@ -765,7 +761,7 @@ _ = opts
 - **What changed:** v0.5 `ExperimentalStreamTranslate` failed on a provider
   part of an unknown type with `unsupported part type: <type>`. v0.6 uses the
   TS `stream-translate.ts` exhaustive-check text, which formats the part
-  object: `Unsupported part type: [object Object]` (review round 83).
+  object: `Unsupported part type: [object Object]`.
 - **Am I affected?** Code that matches the text of errors from
   `ExperimentalStreamTranslate` result accessors or `FullStream().Next()`:
   search for `unsupported part type`.
@@ -802,7 +798,7 @@ _ = opts
   `<`, `>` and `&` literal, as `JSON.stringify`. v0.5 wrote `<`,
   `>` and `&`. Query strings use the `URLSearchParams` byte set
   (`~` is encoded, `*` is not).
-  Round 96 adds the error text of a provider-executed tool result flagged
+  This also adds the error text of a provider-executed tool result flagged
   as an error (`StreamText` and the AI Gateway V4 wire), MCP JSON-RPC
   messages and transport bodies, the Cerebras body rewritten for per-call
   extras, and the `WorkflowChatTransport` request body.
@@ -813,28 +809,28 @@ _ = opts
 
 ### Numbers beyond the double range read as Infinity and are written as null {#out-of-range-numbers}
 
-- **What changed:** A provider value holding a number beyond the double range (for example `1e400`) failed the decode of the whole body, frame or chunk in v0.5 (`cannot unmarshal number 1e400`), or dropped the provider metadata it was in. v0.6 reads it as `math.Inf(1)` / `math.Inf(-1)` wherever Go decodes into `interface{}` or a map (provider metadata, raw chunks, `Usage.Raw`, tool inputs, error data, generated objects), as TS `JSON.parse` reads Infinity, and writes NaN and ±Inf as `null` wherever the SDK serializes such a value (request bodies, provider metadata JSON, the UI message stream, telemetry attributes, MCP messages, speech stream envelopes), as `JSON.stringify` does. `jsonstr.Marshal` writes NaN and ±Inf as `null` instead of returning an error. Where TS validates the value with zod (`z.number()`, `z.json()`, `.catchall(z.json())`), a non-finite number fails the response or chunk as in TS, and the zod-style issue carries `"received": "Infinity"`. A typed numeric field (`float64`, `int`) still fails the decode (review round 96, main ruling 4).
+- **What changed:** A provider value holding a number beyond the double range (for example `1e400`) failed the decode of the whole body, frame or chunk in v0.5 (`cannot unmarshal number 1e400`), or dropped the provider metadata it was in. v0.6 reads it as `math.Inf(1)` / `math.Inf(-1)` wherever Go decodes into `interface{}` or a map (provider metadata, raw chunks, `Usage.Raw`, tool inputs, error data, generated objects), as TS `JSON.parse` reads Infinity, and writes NaN and ±Inf as `null` wherever the SDK serializes such a value (request bodies, provider metadata JSON, the UI message stream, telemetry attributes, MCP messages, speech stream envelopes), as `JSON.stringify` does. `jsonstr.Marshal` writes NaN and ±Inf as `null` instead of returning an error. Where TS validates the value with zod (`z.number()`, `z.json()`, `.catchall(z.json())`), a non-finite number fails the response or chunk as in TS, and the zod-style issue carries `"received": "Infinity"`. A typed numeric field (`float64`, `int`) still fails the decode.
 - **Am I affected?** Code that calls `jsonstr.Marshal` and expects an error for NaN or ±Inf, and code that runs `encoding/json.Marshal` on provider metadata, raw chunks or tool inputs (a value read from `1e400` makes that call return `*json.UnsupportedValueError`).
 - **What to do:** No action unless you marshal provider values yourself: use `jsonstr.Marshal` from `pkg/providerutils/jsonstr`, which writes `null` like `JSON.stringify` (known difference "Infinity in provider values").
 - **Kind:** silent behavior change
 
-### Output and LangGraph round 97 details {#gen-r97-details}
+### Output number limits and LangGraph step, index and id details {#gen-r97-details}
 
-- **What changed:** `ObjectOutput` and `ArrayOutput` keep a model number beyond the double range, read as ±Inf as TS `safeParseJSON` does, when the result type can hold it (`interface{}`, a map or a slice); other types convert from its `JSON.stringify` text. v0.5 failed complete parsing with "response did not match schema" and dropped the partial output. The LangChain adapter compares `langgraph_step` as a number (`1` then `1.5` is a new step), keys tool call chunks by the TS `index ?? 0` map key (`1.5` and `"1"` are not `1`), writes a numeric source-document id with JS `String(number)` (`1e21`, `1e-7`), handles an action request named `""` like any name, and matches an interrupt's action request to an earlier tool call by name and arguments in wire key order, as TS `${name}:${JSON.stringify(args)}` (review round 97).
+- **What changed:** `ObjectOutput` and `ArrayOutput` keep a model number beyond the double range, read as ±Inf as TS `safeParseJSON` does, when the result type can hold it (`interface{}`, a map or a slice); other types convert from its `JSON.stringify` text. v0.5 failed complete parsing with "response did not match schema" and dropped the partial output. The LangChain adapter compares `langgraph_step` as a number (`1` then `1.5` is a new step), keys tool call chunks by the TS `index ?? 0` map key (`1.5` and `"1"` are not `1`), writes a numeric source-document id with JS `String(number)` (`1e21`, `1e-7`), handles an action request named `""` like any name, and matches an interrupt's action request to an earlier tool call by name and arguments in wire key order, as TS `${name}:${JSON.stringify(args)}`.
 - **Am I affected?** Code that reads `Output` results holding numbers beyond the double range, or LangGraph streams with fractional steps, string or fractional tool chunk indexes, numeric document ids, or HITL interrupts whose arguments repeat an earlier tool call's keys in another order.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Tool errors, LangGraph events and object metadata round 98 details {#gen-r98-details}
+### Tool error values, LangGraph event data and object metadata keys {#gen-r98-details}
 
-- **What changed:** A tool error value that is neither a string nor an `error` is written into the tool-error message with `JSON.stringify` semantics, as TS `getErrorMessage`: `<`, `>` and `&` stay literal and NaN / ±Inf are `null` (v0.5 escaped them, and a value holding NaN / ±Inf gave `unknown error`). LangGraph remote run events keep a `__proto__` key in their data, as langgraph-sdk's plain `JSON.parse`, instead of failing the stream with "invalid event data". `StreamObject` finish provider metadata and the tool-call and tool-result provider metadata of `SimulateStreamingMiddleware` keep `__proto__` / `constructor.prototype` keys instead of dropping the whole metadata, as TS passes the object along (review round 98).
+- **What changed:** A tool error value that is neither a string nor an `error` is written into the tool-error message with `JSON.stringify` semantics, as TS `getErrorMessage`: `<`, `>` and `&` stay literal and NaN / ±Inf are `null` (v0.5 escaped them, and a value holding NaN / ±Inf gave `unknown error`). LangGraph remote run events keep a `__proto__` key in their data, as langgraph-sdk's plain `JSON.parse`, instead of failing the stream with "invalid event data". `StreamObject` finish provider metadata and the tool-call and tool-result provider metadata of `SimulateStreamingMiddleware` keep `__proto__` / `constructor.prototype` keys instead of dropping the whole metadata, as TS passes the object along.
 - **Am I affected?** Tools that fail with map or struct error values, LangGraph remote streams whose events hold `__proto__`, and provider metadata holding those keys.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Tool-call replay, approvals and LangGraph round 99 details {#gen-r99-details}
+### Tool-call replay, approval metadata and LangGraph interrupts {#gen-r99-details}
 
-- **What changed:** An invalid tool call whose raw input `secureJsonParse` rejects (a `__proto__` key) or that is not an object replays as `{}` in the response messages, as TS `part.invalid && typeof part.input !== 'object' ? {} : part.input`; a never-decoded input parses with `safeParseJSON` semantics. A part's provider metadata holding `1e400` stays in the response-message provider options (TS JSON.parse reads Infinity) instead of being dropped. `json.Marshal` of a content part (`TextContent`, `ReasoningContent`, `ImageContent`, `FileContent`, `SourceContent`, `CustomContent`, `ToolErrorContent`, `TextContentBlock`) holding NaN or ±Inf writes `null` instead of failing, as `JSON.stringify`; `jsonstr.Marshal` now reaches fields promoted from an unexported embedded struct. The approval collection reads a tool-call part's provider metadata with `1e400` (kept) and parses its raw input with `safeParseJSON` semantics (a `__proto__` input gives no arguments). LangGraph: `GraphInterrupt.Interrupts` is `[]` for `{"__interrupt__":null}` (langgraph `interrupts ?? []`); remote SSE event names and data and HTTP error bodies are decoded like `TextDecoder` (one U+FFFD per invalid sequence, a leading BOM dropped from error bodies) (review round 99).
+- **What changed:** An invalid tool call whose raw input `secureJsonParse` rejects (a `__proto__` key) or that is not an object replays as `{}` in the response messages, as TS `part.invalid && typeof part.input !== 'object' ? {} : part.input`; a never-decoded input parses with `safeParseJSON` semantics. A part's provider metadata holding `1e400` stays in the response-message provider options (TS JSON.parse reads Infinity) instead of being dropped. `json.Marshal` of a content part (`TextContent`, `ReasoningContent`, `ImageContent`, `FileContent`, `SourceContent`, `CustomContent`, `ToolErrorContent`, `TextContentBlock`) holding NaN or ±Inf writes `null` instead of failing, as `JSON.stringify`; `jsonstr.Marshal` now reaches fields promoted from an unexported embedded struct. The approval collection reads a tool-call part's provider metadata with `1e400` (kept) and parses its raw input with `safeParseJSON` semantics (a `__proto__` input gives no arguments). LangGraph: `GraphInterrupt.Interrupts` is `[]` for `{"__interrupt__":null}` (langgraph `interrupts ?? []`); remote SSE event names and data and HTTP error bodies are decoded like `TextDecoder` (one U+FFFD per invalid sequence, a leading BOM dropped from error bodies).
 - **Am I affected?** Code that reads the replay of invalid tool calls, approval tool calls with exotic metadata, `GraphInterrupt.Interrupts`, or marshals content parts holding NaN / ±Inf.
 - **What to do:** No action.
 - **Kind:** silent behavior change
@@ -857,7 +853,7 @@ _ = opts
   `RerankResult.Ranking`. In v0.5 it was the same slice, so editing
   `event.Ranking[i]` in the callback changed the returned result. TS builds
   the event ranking with its own `ranking.map(...)` (rerank.test.ts "should
-  isolate the result from ranking mutations in onEnd", review round 71).
+  isolate the result from ranking mutations in onEnd").
 - **Am I affected?** `OnEnd`, `ExperimentalOnEnd` or `ExperimentalOnFinish`
   callbacks of `ai.Rerank` that write to `event.Ranking` and expect
   `RerankResult.Ranking` to change.
@@ -883,10 +879,9 @@ _ = opts
 
 - **What changed:** when several parallel `EmbedMany` batch calls fail, the
   returned error is the one that failed first, not the lowest batch's. TS
-  `embedMany` awaits `Promise.all`, which rejects with the first rejection
-  (review round 72). EmbedMany returns as soon as the first call fails; the
+  `embedMany` awaits `Promise.all`, which rejects with the first rejection. EmbedMany returns as soon as the first call fails; the
   group's other calls finish in the background (bounded by the ctx) and
-  their results are dropped (review round 87e). v0.5 waited for every
+  their results are dropped. v0.5 waited for every
   sibling.
 - **Am I affected?** Code that inspects the error of an `ai.EmbedMany` call
   with several failing parallel batches (`MaxParallelCalls`, a model with
@@ -911,8 +906,8 @@ _ = opts
   empty vector is returned as the result, and Google returns the embeddings
   as sent (`EmbedMany` still rejects a count mismatch with
   `*providererrors.InvalidResponseDataError`
-  `Expected N embeddings, but received M.`) (review round 80). Amazon
-  Bedrock and Perplexity now follow the same rule (review round 81): a
+  `Expected N embeddings, but received M.`). Amazon
+  Bedrock and Perplexity now follow the same rule: a
   response without embeddings makes `DoEmbed` return
   `*providererrors.InvalidResponseDataError` "No embedding generated."
   (Bedrock returned `no embeddings in response`; Perplexity panicked), and
@@ -955,7 +950,7 @@ _ = opts
 - **What changed:** `StreamObject` logs the model's warnings when the stream
   sends a finish part (also after an error part), or when it ends cleanly
   without one. A stream that fails without a finish part logs nothing. TS logs
-  the warnings in its finish part handler (review round 72).
+  the warnings in its finish part handler.
 - **Am I affected?** Code that counts `SetLogWarnings` calls for failing
   `StreamObject` streams.
 - **What to do:** no action.
@@ -968,7 +963,7 @@ _ = opts
   or nil when the finish part has none. v0.5 used the last metadata of any
   chunk, so text-part metadata such as an OpenAI Responses `itemId` could
   become the call's metadata. TS stream-object.ts assigns `providerMetadata`
-  in its finish handler (review round 73).
+  in its finish handler.
 - **Am I affected?** Code that reads `StreamObjectResult.ProviderMetadata`
   with providers that put metadata on text chunks and none on the finish part.
 - **What to do:** no action.
@@ -981,7 +976,7 @@ _ = opts
   so `Steps()[i].Warnings`, `FinalStep().Warnings`, the step-end callbacks'
   `StepResult` and the end event's `Steps` show them. v0.5 left
   `StepResult.Warnings` empty for `StreamText` (`Warnings()` and the end
-  event's `Warnings` were already filled) (review round 73).
+  event's `Warnings` were already filled).
 - **Am I affected?** Code that reads `Warnings` on `StreamText` step results
   (`Steps()`, `FinalStep()`, `OnStepEnd`, `OnEndEvent`'s `Steps`/`FinalStep`)
   and expects it empty.
@@ -996,8 +991,7 @@ _ = opts
   without the late tool result or a `finish-step`, the step is not recorded,
   and `OnAbortEvent` gets only the steps completed before it. This is TS's
   behavior (its stream stops when the abort signal fires). v0.5 emitted the
-  tool result and `finish-step`, recorded the step, and then sent `abort`
-  (review round 73).
+  tool result and `finish-step`, recorded the step, and then sent `abort`.
 - **Am I affected?** `StreamText` callers that cancel their context from a
   tool (or while tools run) and read `ToolResults()`, `Steps()`,
   `OnAbortEvent` `Steps`, or `tool-result`/`finish-step` parts after the
@@ -1012,7 +1006,7 @@ _ = opts
   the same value as `RuntimeContext`, also after a `PrepareStep` replaced the
   runtime context, as `GenerateText` already did. v0.5 kept the call's initial
   context in `ExperimentalContext` on every later event. TS has one
-  `runtimeContext` (review round 74).
+  `runtimeContext`.
 - **Am I affected?** Code that reads `ExperimentalContext` on `OnStepStartEvent`,
   `OnToolCallStartEvent`, `OnToolCallFinishEvent`, `OnStepFinishEvent` or
   `OnFinishEvent` from `StreamText` and sets `PrepareStepOptions.RuntimeContext`.
@@ -1028,11 +1022,11 @@ _ = opts
   last headers seen in the run, so a later step, or a recovered
   `StreamRetries` attempt, whose stream reported none showed an earlier
   step's or the failed attempt's headers. TS takes each finish-step's
-  `response.headers` from that step's `doStream` result (review round 82).
+  `response.headers` from that step's `doStream` result.
 - **Am I affected?** Code reading `Response.Headers` of steps after the first,
   or `ResponseHeaders()` / `ResponseHeadersMap()`, with providers that report
   headers only on some calls.
-- **What to do:** No action unless you relied on earlier headers carrying
+- **What to do:** No action unless you relied on earlier headers holding
   over; read `Steps()[i].Response.Headers` of the step you need.
 - **Kind:** silent behavior change
 
@@ -1045,12 +1039,11 @@ _ = opts
   output is bounded by `FirstChunk` (TS `firstChunkMs`) only, as TS starts
   its chunk timer after output begins. An error part also stops both timers
   until the next output chunk (TS `clearModelOutputTimeouts`), so a pause
-  after a soft error part is no longer a timeout (review round 82). The
+  after a soft error part is no longer a timeout. The
   first-chunk and chunk timers also stop at the model call's finish part
   (TS `clearModelOutputTimeouts()` on `model-call-end`), so a pause between
   the provider's finish part and the end of its stream is no longer a
-  `TimeoutError` with `TimeoutReasonFirstChunk` or `TimeoutReasonChunk`
-  (review round 83).
+  `TimeoutError` with `TimeoutReasonFirstChunk` or `TimeoutReasonChunk`.
 - **Am I affected?** StreamText calls that set `Timeout.PerChunk` without
   `FirstChunk` and rely on it to fail a model that never starts answering;
   checks for `TimeoutReasonChunk` or `TimeoutReasonFirstChunk` on a slow
@@ -1076,7 +1069,7 @@ _ = opts
   timeout exceeded: context deadline exceeded`). The StreamText total
   deadline's `context.Cause` is the `TimeoutError`, so `OnAbortEvent.Reason`
   is a `*ai.TimeoutError` (`errors.Is(reason, context.DeadlineExceeded)` still
-  holds) (review round 84).
+  holds).
 - **Am I affected?** Code that compares `err.Error()` of an `*ai.TimeoutError` or
   matches `timeout exceeded`; tool-error text the model sees for timed-out
   tools; `OnAbortEvent.Reason == context.DeadlineExceeded`.
@@ -1098,7 +1091,7 @@ _ = opts
   `context canceled`), `TimeoutError: <timeout message>` for SDK timeouts and
   `TimeoutError: The operation was aborted due to timeout` for the caller's own
   context deadline (v0.5: `context deadline exceeded`). A
-  `context.WithCancelCause` cause keeps its `Error()` text (review round 84).
+  `context.WithCancelCause` cause keeps its `Error()` text.
 - **Am I affected?** Code or clients that read `AbortReason` or the UI `abort` chunk's
   `reason` and compare it with `context canceled`.
 - **What to do:** No action unless you match the reason text; compare with the new
@@ -1113,7 +1106,7 @@ _ = opts
   `OnInputDelta` / `OnInputAvailable`) is now a `*ai.TimeoutError` (step or
   total) and an abort with the timeout reason, as TS (the step deadline is
   cumulative across retries, `stream-text-timeout.test.ts` 772). v0.5 returned
-  the raw context error there (review round 84).
+  the raw context error there.
 - **Am I affected?** `StreamTextResult.Err()` checks that expect
   `context.DeadlineExceeded` itself (`err == context.DeadlineExceeded`) with
   `Timeout.PerStep` or `Timeout.Total`.
@@ -1129,8 +1122,7 @@ _ = opts
   `execute-tool-call.ts` does: the deadline only cancels the tool's context. A
   tool that still returns a result keeps it; only an error the tool returns is
   reported as the tool timeout (`GenerateText`, `StreamText`,
-  `ToolLoopAgent`), with the text of [Timeout error text](#timeout-error-text)
-  (review round 84).
+  `ToolLoopAgent`), with the text of [Timeout error text](#timeout-error-text).
 - **Am I affected?** Tools that ignore `ctx.Done()` with `TimeoutConfig.ToolMs` or
   `Tools` set; code expecting `TimeoutReasonTool` for them.
 - **What to do:** No action unless you relied on the late result being discarded;
@@ -1160,63 +1152,63 @@ _ = opts
 
 ### StreamText streams each tool result when it settles {#streamtext-live-tool-results}
 
-- **What changed:** v0.5 ran a step's tool calls and then emitted every `ChunkTypeToolResult` in call order once the last call returned; a cancel during the tools dropped them all. v0.6 streams each executed call's result as soon as it settles (TS `executeToolsFromStream`), so with the default unlimited `ToolCallConcurrency` parallel results arrive in completion order, the step's `Content` and `ToolResults` follow that order, and a result that settled before a cancel is still streamed before the `abort` part. The tool message in `ResponseMessages` keeps call order. `ToolCallConcurrency: 1` keeps call order. WorkflowAgent keeps writing a step's results in call order after all its calls settled (TS `writeToolResults`) (review round 86). Each result is streamed after the user and telemetry tool-end notifications, as TS (review round 87e).
+- **What changed:** v0.5 ran a step's tool calls and then emitted every `ChunkTypeToolResult` in call order once the last call returned; a cancel during the tools dropped them all. v0.6 streams each executed call's result as soon as it settles (TS `executeToolsFromStream`), so with the default unlimited `ToolCallConcurrency` parallel results arrive in completion order, the step's `Content` and `ToolResults` follow that order, and a result that settled before a cancel is still streamed before the `abort` part. The tool message in `ResponseMessages` keeps call order. `ToolCallConcurrency: 1` keeps call order. WorkflowAgent keeps writing a step's results in call order after all its calls settled (TS `writeToolResults`). Each result is streamed after the user and telemetry tool-end notifications, as TS.
 - **Am I affected?** Code that reads `ChunkTypeToolResult` from `Stream()` / `OnChunk` / the UI stream, or `step.Content` / `step.ToolResults`, and assumes call order; tests that pin it.
 - **What to do:** Match results by `ToolCallID`, or set `ToolCallConcurrency: &one` (`one := 1`) for sequential execution in call order.
 - **Kind:** silent behavior change
 
 ### StreamText toolResults follow the step content {#streamtext-tool-results-content-order}
 
-- **What changed:** A step's `ToolResults` (also `OnStepEndEvent`, `OnEndEvent`, `StreamTextResult.ToolResults()`) listed locally executed results first and streamed provider-executed results after them. v0.6 lists them in content order, as TS derives `toolResults` from the step content: a provider result streamed during the model call comes before a local result (review round 86).
+- **What changed:** A step's `ToolResults` (also `OnStepEndEvent`, `OnEndEvent`, `StreamTextResult.ToolResults()`) listed locally executed results first and streamed provider-executed results after them. v0.6 lists them in content order, as TS derives `toolResults` from the step content: a provider result streamed during the model call comes before a local result.
 - **Am I affected?** Steps that mix provider-executed tools (web search, code execution) with local tools, and code that indexes `ToolResults` by position.
 - **What to do:** Match results by `ToolCallID`.
 - **Kind:** silent behavior change
 
 ### StreamText resumed approvals stream in completion order {#stream-resume-completion-order}
 
-- **What changed:** v0.5 StreamText emitted the results of approved tools resumed from history, and built the tool message before the first step, in call order. v0.6 uses completion order, as TS streamText does (each result is enqueued when its execution settles). GenerateText keeps call order (review round 86).
+- **What changed:** v0.5 StreamText emitted the results of approved tools resumed from history, and built the tool message before the first step, in call order. v0.6 uses completion order, as TS streamText does (each result is enqueued when its execution settles). GenerateText keeps call order.
 - **Am I affected?** `StreamText` with `ToolApproval` continuations of several approved tools; code reading the leading `ChunkTypeToolResult` chunks or `ResponseMessages()[0]` by position.
 - **What to do:** No action unless you index results by position; match by `ToolCallID`, or set `ToolCallConcurrency: &one` for call order.
 - **Kind:** silent behavior change
 
 ### StreamText forwards the parts TS forwards before a failure {#stream-failure-part-order}
 
-- **What changed:** v0.5 StreamText failed before forwarding the tool-call part when the call's approval could not be resolved (for example a tool context that fails its schema), stopped at a provider-executed tool result whose `ToModelOutput` failed, and failed a local tool's `ToModelOutput` before the step's finish-step. v0.6 forwards those parts first, as TS does: the tool-call part, then the error; and every part of the step through `finish-step`, then the `ToModelOutput` error (TS converts tool outputs when it builds the step's response messages). `OnStepEnd` is still not called for that step. WorkflowAgent keeps the TS WorkflowAgent order (no tool result or finish-step before the error) (review round 87).
+- **What changed:** v0.5 StreamText failed before forwarding the tool-call part when the call's approval could not be resolved (for example a tool context that fails its schema), stopped at a provider-executed tool result whose `ToModelOutput` failed, and failed a local tool's `ToModelOutput` before the step's finish-step. v0.6 forwards those parts first, as TS does: the tool-call part, then the error; and every part of the step through `finish-step`, then the `ToModelOutput` error (TS converts tool outputs when it builds the step's response messages). `OnStepEnd` is still not called for that step. WorkflowAgent keeps the TS WorkflowAgent order (no tool result or finish-step before the error).
 - **Am I affected?** Code that inspects the chunks before `Err()` on a failing `ToModelOutput` or an approval with `ContextSchema` / `ToolsContext`: `ToModelOutput`, `ToolApproval`, `ContextSchema`.
 - **What to do:** No action unless you rely on the stream ending before those parts.
 - **Kind:** silent behavior change
 
 ### A SmoothStream detector failure ends the StreamText run {#smooth-stream-detector-error-ends-run}
 
-- **What changed:** v0.5 `SmoothStream` inside `StreamText` turned a chunk detector failure (a `ChunkDetector` returning `""` or a non-prefix match, a `*regexp.Regexp` matching the empty string) into an error part, called `OnError`, and passed the rest of the stream through. v0.6 ends the run there as TS (the transform throws): no error part or later part is emitted, no `OnError` / `OnStepEnd` / `OnEnd`, and `ReadAll` / `Err()` return the error. Calling the transform directly still returns the error part (review round 87).
+- **What changed:** v0.5 `SmoothStream` inside `StreamText` turned a chunk detector failure (a `ChunkDetector` returning `""` or a non-prefix match, a `*regexp.Regexp` matching the empty string) into an error part, called `OnError`, and passed the rest of the stream through. v0.6 ends the run there as TS (the transform throws): no error part or later part is emitted, no `OnError` / `OnStepEnd` / `OnEnd`, and `ReadAll` / `Err()` return the error. Calling the transform directly still returns the error part.
 - **Am I affected?** `ai.SmoothStream` with a custom `Chunking` detector or regexp passed to `ExperimentalTransform`.
 - **What to do:** No action unless you relied on the stream continuing after a detector error; fix the detector so it never returns an empty or non-prefix match.
 - **Kind:** silent behavior change
 
 ### StreamObject reports the request body {#streamobject-request-body}
 
-- **What changed:** `StreamObject` results and its `OnStepEnd` / `OnEnd` events had an empty `Request`. v0.6 sets `Request.Body` from the provider stream (`provider.StreamRequestBody`), as TS `streamObject` resolves `request` from `doStream` (review round 87).
+- **What changed:** `StreamObject` results and its `OnStepEnd` / `OnEnd` events had an empty `Request`. v0.6 sets `Request.Body` from the provider stream (`provider.StreamRequestBody`), as TS `streamObject` resolves `request` from `doStream`.
 - **Am I affected?** Code reading `GenerateObjectResult.Request.Body`, `ObjectOnStepFinishEvent.Request.Body` or `ObjectOnFinishEvent.Request.Body` after `StreamObject`.
 - **What to do:** No action unless you relied on it being nil.
 - **Kind:** silent behavior change
 
 ### A failing ToModelOutput does not skip the remaining tool calls {#tomodeloutput-error-concurrency}
 
-- **What changed:** With `ToolCallConcurrency` below the number of calls, a `ToModelOutput` error stopped the calls not yet started (GenerateText and the agent loop). v0.6 runs every call, as TS, and then returns the first conversion error (review round 87).
+- **What changed:** With `ToolCallConcurrency` below the number of calls, a `ToModelOutput` error stopped the calls not yet started (GenerateText and the agent loop). v0.6 runs every call, as TS, and then returns the first conversion error.
 - **Am I affected?** Tools with `ToModelOutput` that can fail, combined with `ToolCallConcurrency`.
 - **What to do:** No action unless a later tool must not run after a conversion failure.
 - **Kind:** silent behavior change
 
 ### Middleware streams keep the request body and URL {#middleware-request-metadata}
 
-- **What changed:** StreamText and StreamObject behind `ExtractReasoningMiddleware`, `ExtractJSONMiddleware` or `SimulateStreamingMiddleware` reported no request body (with `Include.RequestBody`): the wrapper streams hid `provider.StreamRequestBody`. v0.6 forwards the body and the new request URL, as TS middlewares return `{...rest, stream}` / `request: result.request` (review round 87).
+- **What changed:** StreamText and StreamObject behind `ExtractReasoningMiddleware`, `ExtractJSONMiddleware` or `SimulateStreamingMiddleware` reported no request body (with `Include.RequestBody`): the wrapper streams hid `provider.StreamRequestBody`. v0.6 forwards the body and the new request URL, as TS middlewares return `{...rest, stream}` / `request: result.request`.
 - **Am I affected?** `middleware.ExtractReasoningMiddleware`, `ExtractJSONMiddleware`, `SimulateStreamingMiddleware` with `Request.Body` / `Request.URL` readers.
 - **What to do:** No action unless you relied on an empty request.
 - **Kind:** silent behavior change
 
 ### Timeout contexts end with the TS TimeoutError cause {#timeout-abort-reason}
 
-- **What changed:** In v0.5 the contexts GenerateText, StreamText, batch calls and the ToolLoopAgent derive for `Timeout.Total`, `Timeout.PerStep`, `Timeout.PerChunk`, `Timeout.FirstChunk` and tool timeouts (`Timeout.ToolMs` / `Timeout.Tools`) ended with cause `context.DeadlineExceeded`, and a StreamText chunk or first-chunk timeout cancelled the model call's context with a plain cancel. In v0.6 `context.Cause(ctx)` is a `*ai.TimeoutError` (`ErrorName()` `"TimeoutError"`): "Step timeout of \<ms>ms exceeded", "Chunk timeout of \<ms>ms exceeded" and "First chunk timeout of \<ms>ms exceeded" for a step, chunk and first chunk, "The operation was aborted due to timeout" for total and tool timeouts. That is the TS abort reason (`setAbortTimeout`, `AbortSignal.timeout`). `ctx.Err()` is still `context.DeadlineExceeded`, and `errors.Is(cause, context.DeadlineExceeded)` still holds. A ToolLoopAgent run whose total timeout fires between steps now fails with `step N failed: The operation was aborted due to timeout` (review round 87c).
+- **What changed:** In v0.5 the contexts GenerateText, StreamText, batch calls and the ToolLoopAgent derive for `Timeout.Total`, `Timeout.PerStep`, `Timeout.PerChunk`, `Timeout.FirstChunk` and tool timeouts (`Timeout.ToolMs` / `Timeout.Tools`) ended with cause `context.DeadlineExceeded`, and a StreamText chunk or first-chunk timeout cancelled the model call's context with a plain cancel. In v0.6 `context.Cause(ctx)` is a `*ai.TimeoutError` (`ErrorName()` `"TimeoutError"`): "Step timeout of \<ms>ms exceeded", "Chunk timeout of \<ms>ms exceeded" and "First chunk timeout of \<ms>ms exceeded" for a step, chunk and first chunk, "The operation was aborted due to timeout" for total and tool timeouts. That is the TS abort reason (`setAbortTimeout`, `AbortSignal.timeout`). `ctx.Err()` is still `context.DeadlineExceeded`, and `errors.Is(cause, context.DeadlineExceeded)` still holds. A ToolLoopAgent run whose total timeout fires between steps now fails with `step N failed: The operation was aborted due to timeout`.
 - **Am I affected?** `context.Cause(` in a tool `Execute`, a custom `provider.LanguageModel` or middleware, under `GenerateTextOptions.Timeout`, `StreamTextOptions.Timeout`, `AgentConfig.Timeout`, `PrepareCallConfig.Timeout` or a batch `Timeout`; string matches on `context deadline exceeded` in ToolLoopAgent errors.
 - **What to do:** No action unless you compare `context.Cause(ctx)` with `context.DeadlineExceeded` using `==`:
   ```go
@@ -1230,168 +1222,168 @@ _ = opts
 
 ### StreamText OutputErr reports a failed run {#stream-output-err-no-output}
 
-- **What changed:** In v0.5 `OutputErr()` stayed nil when the run failed before recording a step (a model call error, an abort) or the model stream closed without a finish chunk. In v0.6 it returns the error TS rejects `result.output` with (stream-text.ts flush): the abort error, the no-finish `*NoOutputGeneratedError`, else a `*NoOutputGeneratedError` "No output generated. Check the stream for errors." WorkflowAgent results are unchanged (review round 87c).
+- **What changed:** In v0.5 `OutputErr()` stayed nil when the run failed before recording a step (a model call error, an abort) or the model stream closed without a finish chunk. In v0.6 it returns the error TS rejects `result.output` with (stream-text.ts flush): the abort error, the no-finish `*NoOutputGeneratedError`, else a `*NoOutputGeneratedError` "No output generated. Check the stream for errors." WorkflowAgent results are unchanged.
 - **Am I affected?** Code that reads `OutputErr()` (or `Output()` with a nil check) after a failed `StreamText` and treats a nil error as success.
 - **What to do:** No action unless you rely on `OutputErr() == nil` after `Err() != nil`. `errors.As(r.OutputErr(), &noOutput)` finds the new case.
 - **Kind:** silent behavior change
 
 ### StreamTextResult.PipeTextStreamToResponse writes the response head {#stream-pipe-text-head}
 
-- **What changed:** In v0.5 the method wrote only the text. In v0.6, when the writer is an `http.ResponseWriter`, it first sets `Content-Type: text/plain; charset=utf-8` and writes status 200, like TS `result.pipeTextStreamToResponse` and the package function `ai.PipeTextStreamToResponse` (review round 87c).
+- **What changed:** In v0.5 the method wrote only the text. In v0.6, when the writer is an `http.ResponseWriter`, it first sets `Content-Type: text/plain; charset=utf-8` and writes status 200, like TS `result.pipeTextStreamToResponse` and the package function `ai.PipeTextStreamToResponse`.
 - **Am I affected?** Calls of the method `result.PipeTextStreamToResponse(ctx, w)` followed by `w.WriteHeader` or header changes (now too late).
 - **What to do:** Set headers before the call, or use `ai.PipeTextStreamToResponseWithInit` for another status or headers.
 - **Kind:** silent behavior change
 
 ### Reasoning-file parts marshal in the TS message shape {#reasoning-file-message-json}
 
-- **What changed:** `json.Marshal` of a `types.ReasoningFileContent` (in `Response.Messages`, `ResponseMessages()` and step content) wrote `{"type":"reasoning-file","fileData":{"type":"data","data":...},"mediaType":...,"data":<base64 or null>}`. v0.6 writes the TS ModelMessage reasoning-file part (`to-response-messages.ts`): `{"type":"reasoning-file","data":"<base64>","mediaType":...,"providerOptions":...}`, a URL file as `"data":{"type":"url","url":...}`, and no `fileData`. `UnmarshalJSON` reads both shapes (review round 87c).
+- **What changed:** `json.Marshal` of a `types.ReasoningFileContent` (in `Response.Messages`, `ResponseMessages()` and step content) wrote `{"type":"reasoning-file","fileData":{"type":"data","data":...},"mediaType":...,"data":<base64 or null>}`. v0.6 writes the TS ModelMessage reasoning-file part (`to-response-messages.ts`): `{"type":"reasoning-file","data":"<base64>","mediaType":...,"providerOptions":...}`, a URL file as `"data":{"type":"url","url":...}`, and no `fileData`. `UnmarshalJSON` reads both shapes.
 - **Am I affected?** Code that persists or forwards response messages or step content as JSON and reads `fileData` of reasoning-file parts.
 - **What to do:** No action unless you parse the JSON yourself; read `data`.
 - **Kind:** wire/protocol change
 
 ### StreamObject stream failure calls only OnError {#streamobject-stream-failure-callbacks}
 
-- **What changed:** When the provider stream itself fails (`Next()` returns an error), v0.5 called `OnStepEnd` / `OnStepFinish` and `OnEnd` / `OnFinishEvent` with the error. v0.6 calls only `OnError`, as TS (its flush handler never runs). The error is still returned, and an error part still ends through `OnStepEnd` / `OnEnd` (review round 87e).
+- **What changed:** When the provider stream itself fails (`Next()` returns an error), v0.5 called `OnStepEnd` / `OnStepFinish` and `OnEnd` / `OnFinishEvent` with the error. v0.6 calls only `OnError`, as TS (its flush handler never runs). The error is still returned, and an error part still ends through `OnStepEnd` / `OnEnd`.
 - **Am I affected?** `StreamObjectOptions.OnEnd`, `OnFinishEvent`, `OnStepEnd`, `OnStepFinish` used to observe stream failures.
 - **What to do:** Handle the failure in `OnError` or from the returned error.
 - **Kind:** silent behavior change
 
 ### Transcribe ignores a generic downloaded content type {#transcribe-audio-media-type}
 
-- **What changed:** A downloaded audio `Content-Type` was used verbatim. v0.6 lower-cases it, drops parameters and keeps only a full `audio/<subtype>`; anything else (`application/octet-stream`, `audio/*`) is detected from the bytes (TS 5d18351e1e, review round 88).
+- **What changed:** A downloaded audio `Content-Type` was used verbatim. v0.6 lower-cases it, drops parameters and keeps only a full `audio/<subtype>`; anything else (`application/octet-stream`, `audio/*`) is detected from the bytes (TS 5d18351e1e).
 - **Am I affected?** `Transcribe` with `AudioURL`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Transcribe sends URLs to providers that take them {#transcribe-native-url}
 
-- **What changed:** With a model that implements `provider.TranscriptionURLModel` (Groq) and no `Download` / `DownloadWithMetadata`, an http(s) `AudioURL` is sent to the provider instead of downloaded; if the provider declines, the validated download runs. Telemetry has no audio size or media type then (TS 36802d48af, review round 88).
+- **What changed:** With a model that implements `provider.TranscriptionURLModel` (Groq) and no `Download` / `DownloadWithMetadata`, an http(s) `AudioURL` is sent to the provider instead of downloaded; if the provider declines, the validated download runs. Telemetry has no audio size or media type then (TS 36802d48af).
 - **Am I affected?** `Transcribe` with `AudioURL` and a Groq model.
 - **What to do:** Set `Download` to force the local download.
 - **Kind:** silent behavior change
 
 ### Transcribe reports undecodable base64 audio with the TS text {#transcribe-base64-error-text}
 
-- **What changed:** `Transcribe` with an `AudioBase64` that does not decode returned "Invalid argument for parameter audio: invalid base64 audio data". v0.6 returns the TS InvalidDataContentError text "Invalid data content. Content string is not a base64-encoded media." The error is still a `*providererrors.InvalidArgumentError` with `Field` "audio" (TS data-content.ts; review round 94).
+- **What changed:** `Transcribe` with an `AudioBase64` that does not decode returned "Invalid argument for parameter audio: invalid base64 audio data". v0.6 returns the TS InvalidDataContentError text "Invalid data content. Content string is not a base64-encoded media." The error is still a `*providererrors.InvalidArgumentError` with `Field` "audio" (TS data-content.ts).
 - **Am I affected?** Code that matches the text of a `Transcribe` error for an invalid `TranscribeOptions.AudioBase64`.
 - **What to do:** No action unless you match that text. Use `errors.As(err, &invalidArgErr)` with a `*providererrors.InvalidArgumentError`.
 - **Kind:** error text only
 
 ### Uploaded videos are counted, not converted {#video-uploaded-outcome}
 
-- **What changed:** An `uploaded` video data part failed as an unknown type. v0.6 counts it in `GenerateVideoResult.UploadedVideos`; an upload-only result succeeds with `Video` nil and `Videos` empty (TS 2e44144812; TS throws from a `video` getter, see the known difference; review round 88).
+- **What changed:** An `uploaded` video data part failed as an unknown type. v0.6 counts it in `GenerateVideoResult.UploadedVideos`; an upload-only result succeeds with `Video` nil and `Videos` empty (TS 2e44144812; TS throws from a `video` getter, see the known difference).
 - **Am I affected?** Code that dereferences `result.Video` after an upload delivery.
 - **What to do:** Check `UploadedVideos` before reading `Video`.
 - **Kind:** silent behavior change
 
 ### Video image data strings with an http(s) URL are sent as URLs {#video-datastring-url}
 
-- **What changed:** A `VideoPromptImage.DataString` that starts with `http://` or `https://` was base64-decoded, and the call failed. v0.6 sends it as a URL file, as TS normalizeImageData does (review round 94).
+- **What changed:** A `VideoPromptImage.DataString` that starts with `http://` or `https://` was base64-decoded, and the call failed. v0.6 sends it as a URL file, as TS normalizeImageData does.
 - **Am I affected?** `VideoPromptImage{DataString: "https://..."}` in the `GenerateVideo` / `StartVideo` prompt image, frame images or input references.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### GenerateText lists invalid tool call errors before executed results {#generate-text-invalid-tool-errors-first}
 
-- **What changed:** In v0.5, `StepResult.Content` / `GenerateTextResult.Content` listed the `types.ToolErrorContent` of an invalid tool call (unknown tool or input that fails the schema) among the executed tool results, in call order. v0.6 lists invalid-call tool errors first, as TS generateText answers invalid calls before it executes the valid ones (`clientToolOutputs`). The tool message in `ResponseMessages` is unchanged (sorted by call order) (review round 89).
+- **What changed:** In v0.5, `StepResult.Content` / `GenerateTextResult.Content` listed the `types.ToolErrorContent` of an invalid tool call (unknown tool or input that fails the schema) among the executed tool results, in call order. v0.6 lists invalid-call tool errors first, as TS generateText answers invalid calls before it executes the valid ones (`clientToolOutputs`). The tool message in `ResponseMessages` is unchanged (sorted by call order).
 - **Am I affected?** Code that reads tool parts by position in `StepResult.Content`, `GenerateTextResult.Content` or `OnStepFinishEvent.Content` after a step with an invalid tool call.
 - **What to do:** No action unless you index tool parts by position; match them by `ToolCallID`.
 - **Kind:** silent behavior change
 
 ### StreamObject publishes a null partial {#stream-object-null-partial}
 
-- **What changed:** A model that streams the JSON text `null` now gets one `OnChunk(nil)` partial, as TS streamObject publishes a null partial object (`parsePartialJson` returns a parsed `null`). v0.5 published none (review round 89).
+- **What changed:** A model that streams the JSON text `null` now gets one `OnChunk(nil)` partial, as TS streamObject publishes a null partial object (`parsePartialJson` returns a parsed `null`). v0.5 published none.
 - **Am I affected?** `StreamObjectOptions.OnChunk` handlers that assume a non-nil partial.
 - **What to do:** Handle a nil partial.
 - **Kind:** silent behavior change
 
 ### Tool choice is checked only when the model call finishes {#stream-tool-choice-no-finish}
 
-- **What changed:** v0.5: when a model stream ended without a finish part after some output, StreamText still enforced `ToolChoice` (required, a named tool, or none), failed with `ToolChoiceViolationError` and finish reason `error`. v0.6: as in TS (stream-language-model-call.ts checks the tool choice in its finish handler), such a step ends with finish reason `other` and no error (review round 89).
+- **What changed:** v0.5: when a model stream ended without a finish part after some output, StreamText still enforced `ToolChoice` (required, a named tool, or none), failed with `ToolChoiceViolationError` and finish reason `error`. v0.6: as in TS (stream-language-model-call.ts checks the tool choice in its finish handler), such a step ends with finish reason `other` and no error.
 - **Am I affected?** `ToolChoice` set to `required`, a tool, or `none` on `StreamText` (or agents and workflows that stream) with a provider stream that ends without a finish chunk; code that expects `IsToolChoiceViolationError(err)` then.
 - **What to do:** No action unless you rely on that error for incomplete streams; check `FinishReason() == types.FinishReasonOther` instead.
 - **Kind:** silent behavior change
 
 ### Empty text block IDs are unique across steps {#stream-empty-part-id}
 
-- **What changed:** v0.5 left a text or reasoning block whose provider ID is `""` as `""` in every step. v0.6 reserves `""` like any other ID (TS createPartIdReserver), so a later step's `""` block gets a generated ID (review round 89).
+- **What changed:** v0.5 left a text or reasoning block whose provider ID is `""` as `""` in every step. v0.6 reserves `""` like any other ID (TS createPartIdReserver), so a later step's `""` block gets a generated ID.
 - **Am I affected?** A provider (or custom model) that streams `ChunkTypeTextStart` / `ChunkTypeReasoningStart` with an empty `ID` in more than one step, and code that matches chunk IDs.
 - **What to do:** No action unless you match block IDs against `""`.
 - **Kind:** silent behavior change
 
 ### CosineSimilarity length error text {#cosine-similarity-error-text}
 
-- **What changed:** The length-mismatch error of `ai.CosineSimilarity` reads `Invalid argument for parameter vector1,vector2: Vectors must have the same length`; v0.5 added `(vector1Length=…, vector2Length=…)` to the message. As TS, the lengths are the error's value: `InvalidArgumentError.Value` holds `{vector1Length, vector2Length}` (review round 89).
+- **What changed:** The length-mismatch error of `ai.CosineSimilarity` reads `Invalid argument for parameter vector1,vector2: Vectors must have the same length`; v0.5 added `(vector1Length=…, vector2Length=…)` to the message. As TS, the lengths are the error's value: `InvalidArgumentError.Value` holds `{vector1Length, vector2Length}`.
 - **Am I affected?** Code matching that text.
 - **What to do:** No action unless you match the old text; read `Value` for the lengths.
 - **Kind:** error text only
 
 ### GenerateVideo drives start/status-only video models itself {#video-start-status-only-models}
 
-- **What changed:** `ai.GenerateVideo` without `Poll` / `Webhook` used to call `DoGenerate` on video models whose TS twin has no `doGenerate`. v0.6 drives `DoStart` / `DoStatus` itself for them, as TS `useStartStatus` does: KlingAI, fal, Replicate, ByteDance, xAI, Alibaba, Google, Google Vertex, HeyGen and Topaz. The start request carries `idempotency-key: aisdk_vid_<random>` (a caller-supplied `Idempotency-Key` wins); a failing status poll is retried on its own instead of restarting (and re-billing) the job; a failed job returns the provider's status text as a plain error (before: `*klingai.Error`, `*providererrors.VideoGenerationError`, `*bytedance.Error`); a timeout returns `Video generation timed out after <ms>ms.`. The v0.5.2 `pollIntervalMs` / `pollTimeoutMs` provider options (and HeyGen / Topaz `Config` poll values) are still honored; `GenerateVideoOptions.Poll` overrides them; Topaz polls every 5000 ms by default (its shim polled every 2000 ms) (review round 89).
+- **What changed:** `ai.GenerateVideo` without `Poll` / `Webhook` used to call `DoGenerate` on video models whose TS twin has no `doGenerate`. v0.6 drives `DoStart` / `DoStatus` itself for them, as TS `useStartStatus` does: KlingAI, fal, Replicate, ByteDance, xAI, Alibaba, Google, Google Vertex, HeyGen and Topaz. The start request carries `idempotency-key: aisdk_vid_<random>` (a caller-supplied `Idempotency-Key` wins); a failing status poll is retried on its own instead of restarting (and re-billing) the job; a failed job returns the provider's status text as a plain error (before: `*klingai.Error`, `*providererrors.VideoGenerationError`, `*bytedance.Error`); a timeout returns `Video generation timed out after <ms>ms.`. The v0.5.2 `pollIntervalMs` / `pollTimeoutMs` provider options (and HeyGen / Topaz `Config` poll values) are still honored; `GenerateVideoOptions.Poll` overrides them; Topaz polls every 5000 ms by default (its shim polled every 2000 ms).
 - **Am I affected?** `ai.GenerateVideo` with those providers' video models, and code that matches the failure or timeout error with `errors.As` on `*klingai.Error` / `*bytedance.Error` / `*providererrors.VideoGenerationError` or the old timeout texts.
 - **What to do:** Match on the error text, or call the model's `DoGenerate` directly to keep the provider error types. No action for the header.
 - **Kind:** silent behavior change
 
 ### Downloads have no client timeout; set a context deadline {#download-no-timeout}
 
-- **What changed:** Generated-video downloads in `ai.GenerateVideo`, `ai.Transcribe` audio URLs and prompt file URLs (`ai.CreateURLDownload` / `CreateURLDownloadWithMetadata`), provider status polls and result downloads (`TrustedOriginDownloadOptions` users: BFL, Replicate, fal, Topaz, Fireworks, MiniMax, xAI, Rev.ai, OpenAI, Anthropic batch results), and the OpenAI / Azure MAI / DeepInfra / Prodia image and Gemini tool-result downloads no longer stop after 60 s (30 s for some image downloads and polls). Only the context ends them, as TS download / getFromApi set no timeout; large videos on slow links were failing. Redirect, size and SSRF limits are unchanged (review round 89).
+- **What changed:** Generated-video downloads in `ai.GenerateVideo`, `ai.Transcribe` audio URLs and prompt file URLs (`ai.CreateURLDownload` / `CreateURLDownloadWithMetadata`), provider status polls and result downloads (`TrustedOriginDownloadOptions` users: BFL, Replicate, fal, Topaz, Fireworks, MiniMax, xAI, Rev.ai, OpenAI, Anthropic batch results), and the OpenAI / Azure MAI / DeepInfra / Prodia image and Gemini tool-result downloads no longer stop after 60 s (30 s for some image downloads and polls). Only the context ends them, as TS download / getFromApi set no timeout; large videos on slow links were failing. Redirect, size and SSRF limits are unchanged.
 - **Am I affected?** Calls without a context deadline that relied on the internal timeout to stop a stalled download.
 - **What to do:** Pass a context with a deadline (`context.WithTimeout`) to calls that download large files.
 - **Kind:** silent behavior change
 
 ### OutputErr reports a stream failure or abort {#stream-output-err-failure}
 
-- **What changed:** When a `StreamText` run failed with a thrown error (a model stream read error, a failed file download, a failing tool input or approval callback, an output parse error) or was aborted after at least one step, v0.5 left `OutputErr()` nil, and a thrown failure in the first step gave `NoOutputGeneratedError`. v0.6 sets `OutputErr()` to that error or the abort reason, recorded steps or not, as TS rejects `result.output` with the stream's error or the abort reason. `NewStreamTextResultFromParts` results do the same for an error or abort part (review round 90).
+- **What changed:** When a `StreamText` run failed with a thrown error (a model stream read error, a failed file download, a failing tool input or approval callback, an output parse error) or was aborted after at least one step, v0.5 left `OutputErr()` nil, and a thrown failure in the first step gave `NoOutputGeneratedError`. v0.6 sets `OutputErr()` to that error or the abort reason, recorded steps or not, as TS rejects `result.output` with the stream's error or the abort reason. `NewStreamTextResultFromParts` results do the same for an error or abort part.
 - **Am I affected?** Code that reads `OutputErr()` after `Err()` is non-nil, or checks `IsNoOutputGeneratedError(r.OutputErr())` for a stream that failed mid-step.
 - **What to do:** No action unless you rely on `OutputErr()` being nil after a failed or aborted run. Check `Err()` first.
 - **Kind:** silent behavior change
 
 ### Cancelling during a step's end callbacks aborts the run {#stream-abort-at-step-end}
 
-- **What changed:** A ctx cancelled while `OnStepEnd` / `OnStepEndEvent` (or `OnChunk` for the step's `finish-step`) ran was not noticed: the run wrote `finish`, called `OnEnd` and `Err()` was nil, or it started the next step. v0.6 ends the run with an `abort` part, runs `OnAbortEvent` / `OnAbort` but not `OnEnd`, and `Err()` is the cancellation, as the TS outer stream checks the abort signal before every part (review round 90).
+- **What changed:** A ctx cancelled while `OnStepEnd` / `OnStepEndEvent` (or `OnChunk` for the step's `finish-step`) ran was not noticed: the run wrote `finish`, called `OnEnd` and `Err()` was nil, or it started the next step. v0.6 ends the run with an `abort` part, runs `OnAbortEvent` / `OnAbort` but not `OnEnd`, and `Err()` is the cancellation, as the TS outer stream checks the abort signal before every part.
 - **Am I affected?** Code that cancels the `StreamText` ctx from a step callback, or a cancellation that lands while those callbacks run.
 - **What to do:** No action unless you cancel from a step callback and expect `OnEnd`. To stop after a step, use `StopWhen`.
 - **Kind:** silent behavior change
 
 ### Provider-executed MCP calls no longer get a client tool-not-found result {#provider-executed-mcp-no-client-error}
 
-- **What changed:** A provider-executed call of a tool that is not in `Tools` (OpenAI `mcp.*` calls, the Anthropic MCP connector) produced a `tool not found` tool result and a role:tool response message, which the next OpenAI turn rejected. v0.6 produces neither: the call is the provider's, as TS generate-text.ts (clientToolCalls) and execute-tool-call.ts (review round 91).
+- **What changed:** A provider-executed call of a tool that is not in `Tools` (OpenAI `mcp.*` calls, the Anthropic MCP connector) produced a `tool not found` tool result and a role:tool response message, which the next OpenAI turn rejected. v0.6 produces neither: the call is the provider's, as TS generate-text.ts (clientToolCalls) and execute-tool-call.ts.
 - **Am I affected?** `tool not found` results, `ResponseMessages` with `RoleTool` after OpenAI MCP or Anthropic MCP connector calls.
 - **What to do:** No action unless you relied on that error result.
 - **Kind:** silent behavior change
 
 ### GenerateText has no 1000-step ceiling {#generate-text-no-step-ceiling}
 
-- **What changed:** `GenerateText` stopped a tool loop after 1000 steps even when `StopWhen` allowed more. v0.6 ends the loop only through `StopWhen` (or a step without client tool calls), as TS generate-text.ts (review round 91).
+- **What changed:** `GenerateText` stopped a tool loop after 1000 steps even when `StopWhen` allowed more. v0.6 ends the loop only through `StopWhen` (or a step without client tool calls), as TS generate-text.ts.
 - **Am I affected?** `StopWhen` conditions that allow more than 1000 steps.
 - **What to do:** Add `ai.StepCountIs(n)` to `StopWhen` if you relied on the ceiling.
 - **Kind:** silent behavior change
 
 ### GenerateObject and StreamObject call IDs start with aiobj- {#object-call-id-aiobj}
 
-- **What changed:** `GenerateObject` / `StreamObject` call IDs in callbacks and telemetry started with `call-`. v0.6 uses `aiobj-` and 24 characters, as TS generate-object.ts / stream-object.ts (review round 91).
+- **What changed:** `GenerateObject` / `StreamObject` call IDs in callbacks and telemetry started with `call-`. v0.6 uses `aiobj-` and 24 characters, as TS generate-object.ts / stream-object.ts.
 - **Am I affected?** `CallID` checks for a `call-` prefix in object callbacks or telemetry.
 - **What to do:** No action unless you parse the call ID.
 - **Kind:** silent behavior change
 
 ### StreamObject calls OnError for preparation failures {#stream-object-onerror-prep}
 
-- **What changed:** A `StreamObject` prompt, download or response-format failure returned the error without calling `OnError`. v0.6 calls `OnError` with the (gateway-wrapped) error after the telemetry error event, as TS stream-object.ts (review round 91).
+- **What changed:** A `StreamObject` prompt, download or response-format failure returned the error without calling `OnError`. v0.6 calls `OnError` with the (gateway-wrapped) error after the telemetry error event, as TS stream-object.ts.
 - **Am I affected?** `StreamObjectOptions.OnError` with invalid prompts or failing downloads.
 - **What to do:** No action unless `OnError` must not see these errors.
 - **Kind:** silent behavior change
 
 ### Generated file URLs use ExperimentalDownload {#generated-file-experimental-download}
 
-- **What changed:** URL-backed generated and reasoning files a model returns were always downloaded with the default downloader. v0.6 uses `ExperimentalDownload` when it is set, in `GenerateText`, `StreamText` and the agent loop, called with `IsURLSupportedByModel: false`; a nil result is a `*DownloadError` `Generated file URL <href> must be downloaded, but the download function returned null`, and the function's own error is returned as is (TS 2ebc78b654). Without it, the validated, DNS-pinned default downloader stays. The download function gets the URL serialized (`https://x/a%20b.png`), as TS `url.toString()` (review round 92).
+- **What changed:** URL-backed generated and reasoning files a model returns were always downloaded with the default downloader. v0.6 uses `ExperimentalDownload` when it is set, in `GenerateText`, `StreamText` and the agent loop, called with `IsURLSupportedByModel: false`; a nil result is a `*DownloadError` `Generated file URL <href> must be downloaded, but the download function returned null`, and the function's own error is returned as is (TS 2ebc78b654). Without it, the validated, DNS-pinned default downloader stays. The download function gets the URL serialized (`https://x/a%20b.png`), as TS `url.toString()`.
 - **Am I affected?** `ExperimentalDownload` functions that return nil when `IsURLSupportedByModel` is false, or that assume only prompt URLs.
 - **What to do:** Download (or reject) generated file URLs in your function too.
 - **Kind:** silent behavior change
 
 ### Sandbox description no longer added to the system prompt {#sandbox-description-not-in-prompt}
 
-- **What changed:** `GenerateText` and `StreamText` appended `ExperimentalSandbox`'s description to the system prompt of every step. TS never does this (the description "is not added to the model prompt automatically"); v0.6 leaves the prompt alone. Tool description functions and `PrepareStep` still read it (review round 91).
+- **What changed:** `GenerateText` and `StreamText` appended `ExperimentalSandbox`'s description to the system prompt of every step. TS never does this (the description "is not added to the model prompt automatically"); v0.6 leaves the prompt alone. Tool description functions and `PrepareStep` still read it.
 - **Am I affected?** `ExperimentalSandbox` sessions built with `WithShellSandboxDescription` (or any sandbox description) that the model was meant to see.
 - **What to do:** Put the description in the prompt yourself:
 
@@ -1408,63 +1400,63 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 
 ### DefaultSettingsMiddleware and PrepareStep merge typed provider options {#default-settings-typed-options-merge}
 
-- **What changed:** A Go-typed provider-options value (typed option struct, `map[string]string`, pointer) in a `DefaultSettingsMiddleware` default, or in options merged for `PrepareStep` and approval resumes, replaced the other side instead of merging with it. v0.6 merges every object through its JSON form, as TS mergeObjects, and skips `__proto__` / `constructor` / `prototype` keys (review round 91).
+- **What changed:** A Go-typed provider-options value (typed option struct, `map[string]string`, pointer) in a `DefaultSettingsMiddleware` default, or in options merged for `PrepareStep` and approval resumes, replaced the other side instead of merging with it. v0.6 merges every object through its JSON form, as TS mergeObjects, and skips `__proto__` / `constructor` / `prototype` keys.
 - **Am I affected?** `DefaultSettingsMiddleware` or `PrepareStep` provider options given as typed values.
 - **What to do:** No action unless you relied on the call's value replacing the default.
 - **Kind:** silent behavior change
 
 ### tool-input-start carries the tool title and metadata {#tool-input-start-title}
 
-- **What changed:** A forwarded `tool-input-start` chunk had no tool title or metadata. v0.6 sets `Title` and `ToolMetadata` from the tool (UI chunk `title` / `toolMetadata`), as TS stream-language-model-call.ts (review round 91).
+- **What changed:** A forwarded `tool-input-start` chunk had no tool title or metadata. v0.6 sets `Title` and `ToolMetadata` from the tool (UI chunk `title` / `toolMetadata`), as TS stream-language-model-call.ts.
 - **Am I affected?** Consumers of `ChunkTypeToolInputStart` or UI `tool-input-start` chunks that compare them exactly.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### Deltas after a block ends are flagged, not recorded {#orphan-block-delta-error}
 
-- **What changed:** A text or reasoning delta (or end) for a block that had already ended was recorded. v0.6 forwards it followed by an error part `text part <id> not found` (full stream only) and leaves it out of the text, as TS stream-text.ts; deltas of blocks that never started are still recorded (review round 91).
+- **What changed:** A text or reasoning delta (or end) for a block that had already ended was recorded. v0.6 forwards it followed by an error part `text part <id> not found` (full stream only) and leaves it out of the text, as TS stream-text.ts; deltas of blocks that never started are still recorded.
 - **Am I affected?** Providers or transforms that reuse a block ID after its end.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### StreamText output errors carry the final step's usage and response {#stream-output-final-step-context}
 
-- **What changed:** A `NoObjectGeneratedError` from `StreamText` output carried the total usage and no response. v0.6 carries the final step's usage, response and finish reason, as TS stream-text.ts parseCompleteOutput (review round 91).
+- **What changed:** A `NoObjectGeneratedError` from `StreamText` output carried the total usage and no response. v0.6 carries the final step's usage, response and finish reason, as TS stream-text.ts parseCompleteOutput.
 - **Am I affected?** Reading `Usage` / `Response` of that error.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Zero timeouts use the TS error text {#zero-timeout-text}
 
-- **What changed:** A configured zero or negative timeout produced the Go fallback text. v0.6 reads `Step timeout of 0ms exceeded`, and for a tool `The operation was aborted due to timeout` (TS set-abort-timeout.ts, merge-abort-signals.ts) (review round 91).
+- **What changed:** A configured zero or negative timeout produced the Go fallback text. v0.6 reads `Step timeout of 0ms exceeded`, and for a tool `The operation was aborted due to timeout` (TS set-abort-timeout.ts, merge-abort-signals.ts).
 - **Am I affected?** Matching timeout error texts with zero or negative durations.
 - **What to do:** No action unless you match the text.
 - **Kind:** error text only
 
 ### Decision question and option keys follow JS key order {#decision-js-key-order}
 
-- **What changed:** Decision question IDs and choice options were ordered as sorted strings (`1, 10, 2`). v0.6 puts array-index keys first in numeric order (`1, 2, 10`), as JS objects enumerate them; the telemetry file state part writes type, mediaType, filename, data; and unpadded or base64url file data strings decode (TS convertBase64ToUint8Array) (review round 91).
+- **What changed:** Decision question IDs and choice options were ordered as sorted strings (`1, 10, 2`). v0.6 puts array-index keys first in numeric order (`1, 2, 10`), as JS objects enumerate them; the telemetry file state part writes type, mediaType, filename, data; and unpadded or base64url file data strings decode (TS convertBase64ToUint8Array).
 - **Am I affected?** Decision prompts or telemetry with numeric question or option IDs.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
 ### testutil.MockTextStream.Read follows io.Reader {#mock-text-stream-read}
 
-- **What changed:** `testutil.MockTextStream.Read` reported the whole chunk length even when the buffer was shorter, so `io.ReadAll` panicked, and returned `0, nil` for non-text chunks. v0.6 copies at most `len(p)` bytes, keeps the rest for the next call and skips non-text chunks (review round 91).
+- **What changed:** `testutil.MockTextStream.Read` reported the whole chunk length even when the buffer was shorter, so `io.ReadAll` panicked, and returned `0, nil` for non-text chunks. v0.6 copies at most `len(p)` bytes, keeps the rest for the next call and skips non-text chunks.
 - **Am I affected?** Tests that read a `MockTextStream` with `Read`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
 ### Element streams follow the TS output stage {#element-stream-first-block}
 
-- **What changed:** `ElementStream` and `ElementStreamWithOutput` reparsed the whole step text on every chunk, across every text block of the step, and kept a failed attempt's text after a stream retry. v0.6 emits the elements of the step's first text block only; for the call's own `ArrayOutput` they read the partial outputs `StreamText` publishes, so each element is validated once and a `StreamRetries` retry restarts them, as TS createElementStreamTransform (TS 91a67c2f56, review round 92).
+- **What changed:** `ElementStream` and `ElementStreamWithOutput` reparsed the whole step text on every chunk, across every text block of the step, and kept a failed attempt's text after a stream retry. v0.6 emits the elements of the step's first text block only; for the call's own `ArrayOutput` they read the partial outputs `StreamText` publishes, so each element is validated once and a `StreamRetries` retry restarts them, as TS createElementStreamTransform (TS 91a67c2f56).
 - **Am I affected?** `ElementStream` / `ElementStreamWithOutput` on steps that stream several text blocks, or with `StreamRetries`.
 - **What to do:** No action unless you relied on elements parsed from a later text block of the same step.
 - **Kind:** silent behavior change
 
 ### Element streams read their own stream cursor {#element-stream-own-cursor}
 
-- **What changed:** In v0.5, `ElementStream` and `ElementStreamWithOutput` read the result's shared `Stream()` cursor. In v0.6 each element stream reads its own cursor, which replays the stream from the start, as each TS `elementStream` access is its own tee of the stream. Element streams over a harness result now follow the turn's first text block, as TS `HarnessStreamTextResult.elementStream` does, and are not reset at step boundaries (review round 93).
+- **What changed:** In v0.5, `ElementStream` and `ElementStreamWithOutput` read the result's shared `Stream()` cursor. In v0.6 each element stream reads its own cursor, which replays the stream from the start, as each TS `elementStream` access is its own tee of the stream. Element streams over a harness result now follow the turn's first text block, as TS `HarnessStreamTextResult.elementStream` does, and are not reset at step boundaries.
 - **Am I affected?** You are affected if you call `ElementStream` or `ElementStreamWithOutput` and also read `result.Stream()`, `FullStream()` or `Chunks()` on the same result, or if you build element streams from `harness.Agent` stream results.
 - **What to do:** No action is needed unless you relied on the element stream consuming chunks from the shared `Stream()` cursor. Each reader now sees every chunk.
 - **Kind:** silent behavior change
@@ -1498,7 +1490,7 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
   d834c5bb35). Preliminary results of provider-executed tools stay out of the
   step content and the streamed results (TS 6815153d64).
   `NoObjectGeneratedError` reports the error name `AI_NoObjectGeneratedError`,
-  so a tool error built from it shows the TS name (port wave 1).
+  so a tool error built from it shows the TS name.
 - **Am I affected?** Approval functions that compare or keep the `Messages`
   slice, code that parses the `file-url` warning text, or code that reads
   preliminary provider results from step content.
@@ -1507,28 +1499,28 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 
 ### Self-referencing values are an error instead of a crash {#self-referencing-values-error}
 
-- **What changed:** a map, slice or pointer that contains itself (`m["self"] = m`), passed to a function that walks it recursively, could send the walk into unbounded recursion (several of these walks already did in v0.5.2): a fatal stack overflow that `recover` cannot catch, or a hang on a `$ref` loop. TS has no such value from JSON, and `JSON.stringify` throws on a circular object. These entry points now return an error (the text names the reference cycle, as `encoding/json` does: "value contains a reference cycle"; an acyclic value nested more than 10000 levels deep reads "nested more than 10000 levels deep" instead; the workflow, UI message and ACP profile entry points word it in their own style: "data must not contain a reference cycle", "data must not be nested more than 10000 levels deep", "ACP profile data must not contain a reference cycle.") or a validation issue: `ai.SignToolApproval`, `ai.VerifyToolApprovalSignature` (never a valid result), `ai.FingerprintTools`, `ai.ValidateUIMessages` (a self-referencing value is a validation issue, "Invalid JSON value", as for any non-JSON value; a value nested more than 10000 levels deep fails when the messages are encoded: "json: ... exceeded max depth"), `schema.JSONSchemaValidator.Validate` (tool output, data), `openai.NormalizeOpenAIJSONSchema`, the Moonshot schema normalizer, `mcp.GetMCPToolHeaderBindings`, ACP `DoStart` (`ACP <setting>: value contains a reference cycle` for a self-referencing `ProviderAuthentication` profile, `MCPServers`, `SessionMeta`, `ClientCapabilities`, `Authentication` (`ACP authentication.meta`, `ACP authentication.clientCapabilities`) or permission-mapping target `Value` (`ACP permissionModeMapping`) setting, checked before the identity digests; v0.5.2 panicked there) and the ACP launch environment of a provider-authentication profile, `workflow.ValidateSerializableToolInput` (the input) and workflow tool `inputSchema` validation (a schema that contains itself fails to encode: "workflow: invalid schema for \<tool>: json: unsupported value: encountered a cycle"). Elsewhere the walk cuts the cycle at the repeating member and goes on: telemetry runtime context and redaction (a repeating Gateway BYOK member reads `[redacted]`), provider option merges (the override wins), schema clones, code-mode examples, ordered JSON (`null`), and the text of a value that could not be encoded (`[circular <type>]` instead of `fmt.Sprint`). The Anthropic, Bedrock and Gemini (Google, Vertex) schema sanitizers hand a schema that contains itself (a map, or the map behind a `schema.Schema` on `ResponseFormat.Schema`) back unchanged, so the call fails when the request is encoded ("json: unsupported value: encountered a cycle"); v0.5.2 sent a `schema.Schema` there as `{}` (round 105, round 107). A self-referencing provider option checked against an enum or number literal (Google, Vertex, Bedrock) fails validation with the value printed as `[circular <type>]` (v0.5.2 returned a marshal error), and provider options holding a named pointer type that points to itself (`type P *P`) are cut after 1000 dereferences instead of hanging (round 108); the same bound applies to the provider option merges (`DefaultSettingsMiddleware`, prompt tool-message merges: the override is kept as it is) and to a telemetry runtime context value (not flattened) (round 109; v0.5.2 did not merge or flatten these values, so it did not hang there: the bound keeps the v0.6 walks finite).
+- **What changed:** a map, slice or pointer that contains itself (`m["self"] = m`), passed to a function that walks it recursively, could send the walk into unbounded recursion (several of these walks already did in v0.5.2): a fatal stack overflow that `recover` cannot catch, or a hang on a `$ref` loop. TS has no such value from JSON, and `JSON.stringify` throws on a circular object. These entry points now return an error (the text names the reference cycle, as `encoding/json` does: "value contains a reference cycle"; an acyclic value nested more than 10000 levels deep reads "nested more than 10000 levels deep" instead; the workflow, UI message and ACP profile entry points word it in their own style: "data must not contain a reference cycle", "data must not be nested more than 10000 levels deep", "ACP profile data must not contain a reference cycle.") or a validation issue: `ai.SignToolApproval`, `ai.VerifyToolApprovalSignature` (never a valid result), `ai.FingerprintTools`, `ai.ValidateUIMessages` (a self-referencing value is a validation issue, "Invalid JSON value", as for any non-JSON value; a value nested more than 10000 levels deep fails when the messages are encoded: "json: ... exceeded max depth"), `schema.JSONSchemaValidator.Validate` (tool output, data), `openai.NormalizeOpenAIJSONSchema`, the Moonshot schema normalizer, `mcp.GetMCPToolHeaderBindings`, ACP `DoStart` (`ACP <setting>: value contains a reference cycle` for a self-referencing `ProviderAuthentication` profile, `MCPServers`, `SessionMeta`, `ClientCapabilities`, `Authentication` (`ACP authentication.meta`, `ACP authentication.clientCapabilities`) or permission-mapping target `Value` (`ACP permissionModeMapping`) setting, checked before the identity digests; v0.5.2 panicked there) and the ACP launch environment of a provider-authentication profile, `workflow.ValidateSerializableToolInput` (the input) and workflow tool `inputSchema` validation (a schema that contains itself fails to encode: "workflow: invalid schema for \<tool>: json: unsupported value: encountered a cycle"). Elsewhere the walk cuts the cycle at the repeating member and goes on: telemetry runtime context and redaction (a repeating Gateway BYOK member reads `[redacted]`), provider option merges (the override wins), schema clones, code-mode examples, ordered JSON (`null`), and the text of a value that could not be encoded (`[circular <type>]` instead of `fmt.Sprint`). The Anthropic, Bedrock and Gemini (Google, Vertex) schema sanitizers hand a schema that contains itself (a map, or the map behind a `schema.Schema` on `ResponseFormat.Schema`) back unchanged, so the call fails when the request is encoded ("json: unsupported value: encountered a cycle"); v0.5.2 sent a `schema.Schema` there as `{}`. A self-referencing provider option checked against an enum or number literal (Google, Vertex, Bedrock) fails validation with the value printed as `[circular <type>]` (v0.5.2 returned a marshal error), and provider options holding a named pointer type that points to itself (`type P *P`) are cut after 1000 dereferences instead of hanging; the same bound applies to the provider option merges (`DefaultSettingsMiddleware`, prompt tool-message merges: the override is kept as it is) and to a telemetry runtime context value (not flattened) (v0.5.2 did not merge or flatten these values, so it did not hang there: the bound keeps the v0.6 walks finite).
 - **Am I affected?** Only code that passes a value containing itself (tool input, tool schemas, provider options, UI message metadata, telemetry runtime context, MCP input schemas, ACP profiles and `DoStart` settings). Values that are shared several times without a cycle are walked as before.
 - **What to do:** No action unless you build self-referencing values; break the cycle before passing the value, and handle the returned error.
 - **Kind:** silent behavior change
 
 ### Self-referencing pointer types end instead of hanging {#self-pointer-types}
 
-- **What changed:** a named pointer type that points to itself (`type P *P`) sent several reflection walks into an endless loop. `schema.NewStructSchema` over a type that is, or holds in an exported field or an embedded struct, such a type no longer hangs in `JSONSchema`; `Validate` of such a type returns an error instead of hanging in `encoding/json`, and `Validate` of a struct value that contains a reference to itself returns an error (the struct-tag validator followed it for ever). The struct-tag validator and the JSON Schema validator look for a cycle only in what they walk: the struct-tag validator in the exported and embedded fields it validates (a `json:"-"` back pointer or a cycle hidden behind a `MarshalJSON` is a cycle only if the validator follows it), the JSON Schema validator in maps, slices and pointers, where a struct is a leaf. A value that v0.5.2 validated without following a cycle validates the same way, and a finite chain nested past 10,000 levels (a linked list of more than 10,000 nodes) is validated by the struct-tag validator as before, not reported as a reference to itself (review round 111). `ai.NewTool` rejects an input type holding such a type (`encoding/json` never returns from a decode into it). `jsonexact.Decode`, `provider.SerializableConfig` (for example a `map[string]P` field), telemetry runtime-context filtering and attribute conversion, workflow runtime-context filtering, the agent telemetry context, code mode interrupt results and MCP tool results holding `type P *P` values end (an error, or the value is dropped) instead of hanging. v0.5.2 hung in `NewStructSchema` over such a type only since v0.6 builds; the other walks hung in v0.5.2 as well (review round 110).
+- **What changed:** a named pointer type that points to itself (`type P *P`) sent several reflection walks into an endless loop. `schema.NewStructSchema` over a type that is, or holds in an exported field or an embedded struct, such a type no longer hangs in `JSONSchema`; `Validate` of such a type returns an error instead of hanging in `encoding/json`, and `Validate` of a struct value that contains a reference to itself returns an error (the struct-tag validator followed it for ever). The struct-tag validator and the JSON Schema validator look for a cycle only in what they walk: the struct-tag validator in the exported and embedded fields it validates (a `json:"-"` back pointer or a cycle hidden behind a `MarshalJSON` is a cycle only if the validator follows it), the JSON Schema validator in maps, slices and pointers, where a struct is a leaf. A value that v0.5.2 validated without following a cycle validates the same way, and a finite chain nested past 10,000 levels (a linked list of more than 10,000 nodes) is validated by the struct-tag validator as before, not reported as a reference to itself. `ai.NewTool` rejects an input type holding such a type (`encoding/json` never returns from a decode into it). `jsonexact.Decode`, `provider.SerializableConfig` (for example a `map[string]P` field), telemetry runtime-context filtering and attribute conversion, workflow runtime-context filtering, the agent telemetry context, code mode interrupt results and MCP tool results holding `type P *P` values end (an error, or the value is dropped) instead of hanging. v0.5.2 hung in `NewStructSchema` over such a type only since v0.6 builds; the other walks hung in v0.5.2 as well.
 - **Am I affected?** `type P *P` (or a struct field of such a type) in a struct schema, a typed tool input, a provider config, telemetry runtime context or a tool result; a struct value that contains a pointer to itself passed to `Validate`.
 - **What to do:** No action unless you use such types; handle the returned error.
 - **Kind:** silent behavior change
 
 ### `schema.ApplyDefaults` keeps JSON leaves and returns unchanged values as given {#schema-apply-defaults-json-form}
 
-- **What changed:** `schema.ApplyDefaults` turned a `time.Time` (or any `json.Marshaler` / `encoding.TextMarshaler` value) that sits under a schema with `properties` into a `map[string]any` built from its exported fields (empty, plus the defaults) and a nil typed map under such a schema into `{}` plus the defaults, so a `time.Time` in a tool input was lost before `Execute`. It now keeps such a value as a leaf, and when no default applies it returns the value itself (the same map or slice) instead of a copy. A struct, pointer or typed map under a schema with `properties` is still handed on as `map[string]any`, built from its JSON form, so `omitempty` and `json:"-"` fields are absent rather than zero (review round 110).
+- **What changed:** `schema.ApplyDefaults` turned a `time.Time` (or any `json.Marshaler` / `encoding.TextMarshaler` value) that sits under a schema with `properties` into a `map[string]any` built from its exported fields (empty, plus the defaults) and a nil typed map under such a schema into `{}` plus the defaults, so a `time.Time` in a tool input was lost before `Execute`. It now keeps such a value as a leaf, and when no default applies it returns the value itself (the same map or slice) instead of a copy. A struct, pointer or typed map under a schema with `properties` is still handed on as `map[string]any`, built from its JSON form, so `omitempty` and `json:"-"` fields are absent rather than zero.
 - **Am I affected?** Callers of `schema.ApplyDefaults` or `workflow.ValidateSerializableToolInput` that read its returned value; code that mutated the returned copy of an unchanged map (it now mutates your own map).
 - **What to do:** No action unless you mutate the returned value: copy it first.
 - **Kind:** silent behavior change
 
 ### Values nested more than 10,000 levels are an error {#depth-limit-10000}
 
-- **What changed:** the SDK's walkers over caller values stop at 10,000 levels of nesting, the depth `encoding/json` decodes. A value nested deeper is an error that says it is nested too deeply, never "a cycle", and is never skipped silently: `schema.Validate` with a JSON Schema validator returns `$: value is nested more than 10000 levels deep`; the new `schema.ApplyDefaultsErr` (same arguments as `schema.ApplyDefaults`, returns `(value, error)`) returns `cannot apply schema defaults: value is nested more than 10000 levels deep`; `ApplyDefaultsErr` is what the SDK now uses where a Go value of yours reaches the defaults step: agent and harness call options, the harness host-tool context, the tool context, tool input and output defaults and UI message metadata and data parts, so those calls fail with that error. ElevenLabs provider options fail with `providerOptions is nested more than 10000 levels deep and cannot be read` (they were read un-normalized), a Gemini (Google, Vertex) response schema with an error naming `responseFormat.schema` (it was sent unsanitized), and workflow tool input with `data must not be nested more than 10000 levels deep`. `schema.ApplyDefaults` keeps its signature and returns such a value unchanged, without defaults. Values decoded from JSON text never get that deep (`encoding/json` refuses nesting past 10,000). The struct-tag validator still validates a deeper struct chain. v0.5.2 handled deeper values: it validated and applied defaults to values nested 20,000 and 30,000 levels deep (review round 111).
+- **What changed:** the SDK's walkers over caller values stop at 10,000 levels of nesting, the depth `encoding/json` decodes. A value nested deeper is an error that says it is nested too deeply, never "a cycle", and is never skipped silently: `schema.Validate` with a JSON Schema validator returns `$: value is nested more than 10000 levels deep`; the new `schema.ApplyDefaultsErr` (same arguments as `schema.ApplyDefaults`, returns `(value, error)`) returns `cannot apply schema defaults: value is nested more than 10000 levels deep`; `ApplyDefaultsErr` is what the SDK now uses where a Go value of yours reaches the defaults step: agent and harness call options, the harness host-tool context, the tool context, tool input and output defaults and UI message metadata and data parts, so those calls fail with that error. ElevenLabs provider options fail with `providerOptions is nested more than 10000 levels deep and cannot be read` (they were read un-normalized), a Gemini (Google, Vertex) response schema with an error naming `responseFormat.schema` (it was sent unsanitized), and workflow tool input with `data must not be nested more than 10000 levels deep`. `schema.ApplyDefaults` keeps its signature and returns such a value unchanged, without defaults. Values decoded from JSON text never get that deep (`encoding/json` refuses nesting past 10,000). The struct-tag validator still validates a deeper struct chain. v0.5.2 handled deeper values: it validated and applied defaults to values nested 20,000 and 30,000 levels deep.
 - **Am I affected?** Go values nested more than 10,000 levels deep (a linked list of more than 10,000 nodes, a generated tree) passed as tool input, call options, tool context, UI message metadata, provider options or schema data; callers of `schema.ApplyDefaults` that need to know when no defaults were applied.
 - **What to do:** Flatten such values, or handle the error. Use `ApplyDefaultsErr` instead of `ApplyDefaults` to see the error:
 
@@ -1543,21 +1535,21 @@ _ = out
 
 ### WebSocket streams close without waiting for a blocked write {#websocket-close-blocked-write}
 
-- **What changed:** `Close`, or cancelling the context, on a streaming transcription, speech or speech-translation stream could hang for as long as a write (audio or text) was blocked on a server that had stopped reading, because the WebSocket library's `Close` waits for the frame write lock. Now every close sets a 2 s write deadline before it sends the close frame and closes the socket, so the blocked write ends and `Close`, a cancelled `Next` and the end of the stream return. `Err()` is nil after your own clean `Close` (it reported a cancellation on some streams). The streams: OpenAI transcription and speech translation (also Vercel streaming transcription), xAI, Mistral, Google transcription and speech translation, Google Vertex Live transcription, Azure MAI, Cartesia, ElevenLabs transcription and speech, AI Gateway transcription and speech, Deepgram Nova and Flux transcription and Flux speech, and AssemblyAI, plus every `ai.ConnectRealtime` session (`Close` and its final event). On a healthy server the close frame and the results are the same as before. v0.5.2 hung the same way on the streams it had (review round 111).
+- **What changed:** `Close`, or cancelling the context, on a streaming transcription, speech or speech-translation stream could hang for as long as a write (audio or text) was blocked on a server that had stopped reading, because the WebSocket library's `Close` waits for the frame write lock. Now every close sets a 2 s write deadline before it sends the close frame and closes the socket, so the blocked write ends and `Close`, a cancelled `Next` and the end of the stream return. `Err()` is nil after your own clean `Close` (it reported a cancellation on some streams). The streams: OpenAI transcription and speech translation (also Vercel streaming transcription), xAI, Mistral, Google transcription and speech translation, Google Vertex Live transcription, Azure MAI, Cartesia, ElevenLabs transcription and speech, AI Gateway transcription and speech, Deepgram Nova and Flux transcription and Flux speech, and AssemblyAI, plus every `ai.ConnectRealtime` session (`Close` and its final event). On a healthy server the close frame and the results are the same as before. v0.5.2 hung the same way on the streams it had.
 - **Am I affected?** Code that calls `Close` or cancels the context of these streams; code that read `Err()` after its own `Close`.
 - **What to do:** No action; treat a nil `Err()` after your own `Close` as a clean end.
 - **Kind:** silent behavior change
 
 ### A panicking MarshalJSON is an error, not a crash {#marshaler-panic-error}
 
-- **What changed:** a `MarshalJSON` or `MarshalText` method of yours that panics, inside a value the SDK encodes, crashed the process (v0.5.2 too). It is now an error naming the value, with no request or frame sent: in provider options (`invalid <provider> provider options`; `providerutils.ValidateMapProviderOptions` returns `providerOptions.<provider> cannot be encoded as JSON: a marshaler panicked (<type>)`; a member the provider does not read is not part of the request), response schemas (an error naming `responseFormat.schema`), ordered request bodies, tool-call arguments and tool results (see [Unencodable tool parts](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx#unencodable-tool-part-error)), Deepgram and AssemblyAI options, `workflow.MarshalSchema` / `SerializeToolSet` (`schema is not serializable: MarshalJSON or MarshalText panicked at schema.<path>`), code-mode tool prompts and MCP messages. The error unwraps to the shared sentinel for marshaler panics, and an `http.ErrAbortHandler` panic is passed on (re-panicked), as `net/http` expects (review round 111).
+- **What changed:** a `MarshalJSON` or `MarshalText` method of yours that panics, inside a value the SDK encodes, crashed the process (v0.5.2 too). It is now an error naming the value, with no request or frame sent: in provider options (`invalid <provider> provider options`; `providerutils.ValidateMapProviderOptions` returns `providerOptions.<provider> cannot be encoded as JSON: a marshaler panicked (<type>)`; a member the provider does not read is not part of the request), response schemas (an error naming `responseFormat.schema`), ordered request bodies, tool-call arguments and tool results (see [Unencodable tool parts](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx#unencodable-tool-part-error)), Deepgram and AssemblyAI options, `workflow.MarshalSchema` / `SerializeToolSet` (`schema is not serializable: MarshalJSON or MarshalText panicked at schema.<path>`), code-mode tool prompts and MCP messages. The error unwraps to the shared sentinel for marshaler panics, and an `http.ErrAbortHandler` panic is passed on (re-panicked), as `net/http` expects.
 - **Am I affected?** Types with a `MarshalJSON` / `MarshalText` that can panic, used in options, schemas, tool values or workflow schemas.
 - **What to do:** No action; handle the returned error.
 - **Kind:** silent behavior change
 
 ### `schema.Validate` reports a schema that nests itself without end {#schema-validate-deep-self-nesting}
 
-- **What changed:** a JSON schema that holds itself through `allOf` / `anyOf` / `oneOf` / `not` / `if` / `then` / `else`, nested more than 500 levels at one data position, made `Validate` hang. It is now an error wrapping the circular-reference error. An `enum` / `const` mismatch message prints a self-referencing member as `[circular T]` (review round 110).
+- **What changed:** a JSON schema that holds itself through `allOf` / `anyOf` / `oneOf` / `not` / `if` / `then` / `else`, nested more than 500 levels at one data position, made `Validate` hang. It is now an error wrapping the circular-reference error. An `enum` / `const` mismatch message prints a self-referencing member as `[circular T]`.
 - **Am I affected?** Schemas built in Go that contain themselves; code that matches `enum` / `const` error texts.
 - **What to do:** No action unless you build such schemas.
 - **Kind:** error text only
