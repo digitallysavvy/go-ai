@@ -457,7 +457,7 @@ func TestR87cstreamRejectTextWhenErrorThrown(t *testing.T) {
 	go func() { _ = r.Output(); _ = r.OutputErr(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(30 * time.Second): // hang net, not a speed bound
 		t.Fatal("output did not settle")
 	}
 	var noOutput *NoOutputGeneratedError

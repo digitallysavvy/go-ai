@@ -519,7 +519,9 @@ func TestR84streamFirstChunkTimeoutRearmedPerStep(t *testing.T) {
 
 // stream-text-timeout.test.ts 613: a stream retry and an OnErrorRetry retry
 // each get a fresh firstChunkMs budget (40ms + 40ms of waiting is no 50ms
-// timeout; scaled to 100ms waits and a 150ms budget for real timers).
+// timeout; scaled to 400ms waits and a 600ms budget for real timers: each
+// wait fits the budget with 200ms of room for a loaded runner, and the two
+// together (800ms) do not).
 func TestR84streamRetryGetsFreshFirstChunkBudget(t *testing.T) {
 	for _, kind := range []string{"stream", "callback"} {
 		t.Run(kind, func(t *testing.T) {
@@ -531,16 +533,16 @@ func TestR84streamRetryGetsFreshFirstChunkBudget(t *testing.T) {
 				n := attempts
 				mu.Unlock()
 				if n == 1 {
-					return &r84streamEOFStream{ctx: ctx, chunks: []delayedChunk{{delay: 100 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeError, Err: errors.New("retryable stream error")}}}}, nil
+					return &r84streamEOFStream{ctx: ctx, chunks: []delayedChunk{{delay: 400 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeError, Err: errors.New("retryable stream error")}}}}, nil
 				}
-				chunks := []delayedChunk{{delay: 100 * time.Millisecond, chunk: r84streamTextChunks[0]}}
+				chunks := []delayedChunk{{delay: 400 * time.Millisecond, chunk: r84streamTextChunks[0]}}
 				for _, c := range r84streamTextChunks[1:] {
 					chunks = append(chunks, delayedChunk{chunk: c})
 				}
 				return &r84streamEOFStream{ctx: ctx, chunks: chunks}, nil
 			}}
 			retries := 0
-			opts := StreamTextOptions{Model: model, Prompt: "test", Timeout: &TimeoutConfig{FirstChunk: r82streamDur(150), PerChunk: r82streamDur(150)}, StreamRetries: &retries}
+			opts := StreamTextOptions{Model: model, Prompt: "test", Timeout: &TimeoutConfig{FirstChunk: r82streamDur(600), PerChunk: r82streamDur(600)}, StreamRetries: &retries}
 			if kind == "stream" {
 				retries = 1
 			} else {
@@ -795,18 +797,19 @@ func TestR84streamCreateUIStopsMergeOnCancel(t *testing.T) {
 		t.Fatalf("first = %v", first)
 	}
 	cancel()
-	time.Sleep(50 * time.Millisecond)
-	select {
-	case src <- UIMessageChunk{"type": "text-delta", "id": "continued-source", "delta": "discarded"}:
-		t.Fatal("the merged source is still read after the consumer cancelled")
-	default:
-	}
+	// Wait for the stream to finish (its channels close) instead of sleeping:
+	// once it has finished, nothing may still be receiving from the source.
 	for c := range chunks {
 		if c["id"] == "continued-source" {
 			t.Fatalf("forwarded after cancel: %v", c)
 		}
 	}
 	for range errs {
+	}
+	select {
+	case src <- UIMessageChunk{"type": "text-delta", "id": "continued-source", "delta": "discarded"}:
+		t.Fatal("the merged source is still read after the consumer cancelled")
+	default:
 	}
 }
 
