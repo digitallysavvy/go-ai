@@ -50,6 +50,7 @@ pkg/providers/quiverai	DoGenerate,DoStream	TestTSWire,TestConformance
 pkg/providers/replicate	DoGenerate,DoStart,DoStatus,DoStream	TestTSWire,TestConformance
 pkg/providers/revai	DoTranscribe	TestTSWire,TestConformance
 pkg/providers/scaledown	DoDecide,DoExtract	TestTSWire,TestConformance
+pkg/providers/subquadratic	DoDecide,DoGenerate,DoStream	TestConformance
 pkg/providers/stability	DoGenerate	TestConformance
 pkg/providers/tencent	DoGenerate,DoStart,DoStatus	TestConformance
 pkg/providers/together	DoEmbed,DoEmbedMany,DoGenerate,DoRerank,DoStream	TestTSWire,TestConformance

@@ -21,6 +21,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/mistral"
 	"github.com/digitallysavvy/go-ai/pkg/providers/moonshot"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/vercel"
 	"github.com/digitallysavvy/go-ai/pkg/providers/zai"
@@ -79,6 +80,9 @@ func TestChatCompletionsToolCallsKeepRawArguments(t *testing.T) {
 		},
 		"gmicloud": func(u string) provider.LanguageModel {
 			return lm(gmicloud.New(gmicloud.Config{APIKey: "k", BaseURL: u}).LanguageModel("m"))
+		},
+		"subquadratic": func(u string) provider.LanguageModel {
+			return lm(subquadratic.New(subquadratic.Config{APIKey: "k", BaseURL: u}).LanguageModel("m"))
 		},
 		"baseten": func(u string) provider.LanguageModel {
 			return lm(baseten.New(baseten.Config{APIKey: "k", BaseURL: u}).LanguageModel("m"))

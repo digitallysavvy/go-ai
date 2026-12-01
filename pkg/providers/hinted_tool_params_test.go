@@ -29,6 +29,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openresponses"
 	"github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/zai"
@@ -104,6 +105,9 @@ func TestHintedToolParametersKeepKeyOrderAcrossProviders(t *testing.T) {
 		}),
 		"deepinfra": mk(func(u string) (provider.LanguageModel, error) {
 			return deepinfra.New(deepinfra.Config{APIKey: "k", BaseURL: u}).LanguageModel("m")
+		}),
+		"subquadratic": mk(func(u string) (provider.LanguageModel, error) {
+			return subquadratic.New(subquadratic.Config{APIKey: "k", BaseURL: u}).LanguageModel("m")
 		}),
 		"baseten": mk(func(u string) (provider.LanguageModel, error) {
 			return baseten.New(baseten.Config{APIKey: "k", BaseURL: u}).LanguageModel("m")

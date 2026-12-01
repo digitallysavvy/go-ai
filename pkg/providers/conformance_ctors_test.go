@@ -47,6 +47,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
 	"github.com/digitallysavvy/go-ai/pkg/providers/stability"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
@@ -105,6 +106,7 @@ var confProviderCtors = map[string]interface{}{
 	"revai":         revai.New,
 	"scaledown":     scaledown.New,
 	"stability":     stability.New,
+	"subquadratic":  subquadratic.New,
 	"tencent":       tencent.New,
 	"together":      together.New,
 	"topaz":         topaz.New,

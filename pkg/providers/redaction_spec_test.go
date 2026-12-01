@@ -73,6 +73,7 @@ import (
 	p_replicate "github.com/digitallysavvy/go-ai/pkg/providers/replicate"
 	p_revai "github.com/digitallysavvy/go-ai/pkg/providers/revai"
 	p_scaledown "github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
+	p_subquadratic "github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	p_together "github.com/digitallysavvy/go-ai/pkg/providers/together"
 	p_topaz "github.com/digitallysavvy/go-ai/pkg/providers/topaz"
 	p_typesafeai "github.com/digitallysavvy/go-ai/pkg/providers/typesafeai"
@@ -114,6 +115,7 @@ var redactionConfigTypes = map[string]reflect.Type{
 	"huggingface":      reflect.TypeOf(p_huggingface.Config{}),
 	"hume":             reflect.TypeOf(p_hume.Config{}),
 	"liquid":           reflect.TypeOf(p_liquid.Config{}),
+	"subquadratic":     reflect.TypeOf(p_subquadratic.Config{}),
 	"luma":             reflect.TypeOf(p_luma.Config{}),
 	"mistral":          reflect.TypeOf(p_mistral.Config{}),
 	"moonshot":         reflect.TypeOf(p_moonshot.Config{}),

@@ -71,6 +71,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
@@ -817,6 +818,10 @@ func optLiquid(b string) provider.Provider {
 	return liquid.New(liquid.Config{APIKey: optKeyName, BaseURL: b})
 }
 
+func optSubquadratic(b string) provider.Provider {
+	return subquadratic.New(subquadratic.Config{APIKey: optKeyName, BaseURL: b})
+}
+
 func optScaleDown(b string) provider.Provider {
 	return scaledown.New(scaledown.Config{APIKey: optKeyName, BaseURL: b})
 }
@@ -1124,6 +1129,7 @@ func optCases() []optCase {
 		{Type: (*parallel.DecisionModelOptions)(nil), Key: "parallel", Sink: optKind("decision", "fast", optParallel)},
 		{Type: (*perplexity.DecisionModelOptions)(nil), Key: "perplexity", Sink: optKind("decision", "pplx-decider-v1.3", optPerplexity)},
 		{Type: (*liquid.DecisionModelOptions)(nil), Key: "liquid", Sink: optKind("decision", "d1.2", optLiquid)},
+		{Type: (*subquadratic.DecisionModelOptions)(nil), Key: "subquadratic", Sink: optKind("decision", "subq-snap-1.2", optSubquadratic)},
 		{Type: (*scaledown.ExtractionModelOptions)(nil), Key: "scaledown", Sink: optKind("extract", "extract-1", optScaleDown)},
 		{Type: (*prodia.ProdiaLanguageProviderOptions)(nil), Key: "prodia", Sink: optKind("language", "inference.nano-banana.img2img.v2", optProdia)},
 		{Type: (*assemblyai.SpeechModelOptions)(nil), Key: "assemblyai", Sink: optKind("speech", "default", optAssemblyAI)},

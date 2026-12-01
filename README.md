@@ -13,7 +13,7 @@
 <p align="center">
   <b>The AI SDK, in Go.</b><br>
   Generate and stream text, call tools, run agents and connect to MCP servers<br>
-  across 54 providers, with one API that tracks the TypeScript AI SDK.
+  across 55 providers, with one API that tracks the TypeScript AI SDK.
 </p>
 
 <p align="center">
@@ -350,7 +350,7 @@ See [examples/features/retention](./examples/features/retention) for detailed us
 
 ## Supported Providers
 
-The Go AI SDK supports 54 providers:
+The Go AI SDK supports 55 providers:
 
 | Provider         | Language Models              | Embeddings | Images / Video   | Speech       |
 | ---------------- | ---------------------------- | ---------- | ---------------- | ------------ |
@@ -380,7 +380,7 @@ And more (Replicate, Hugging Face, Stability, ElevenLabs, Deepgram, Gladia, LMNT
 
 ## Features
 
-- ✅ **Unified API** — one interface for 54 providers
+- ✅ **Unified API** — one interface for 55 providers
 - ✅ **Text Generation** — `GenerateText()` and `StreamText()`
 - ✅ **Structured Output** — type-safe `GenerateObject()` with JSON validation
 - ✅ **Tool Calling** — custom functions with per-tool timeouts
@@ -506,7 +506,7 @@ This SDK maintains 1:1 feature parity with the [Vercel AI SDK](https://ai-sdk.de
 - Same public APIs and response shapes
 - Same provider interfaces and tool system
 - Same middleware and telemetry patterns
-- Compatible workflows across all 54 providers
+- Compatible workflows across all 55 providers
 - Feature complete for server-side use
 
 A handful of features are intentionally TS-only (browser WebRTC realtime, the

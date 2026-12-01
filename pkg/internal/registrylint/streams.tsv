@@ -26,6 +26,7 @@ pkg/providers/azure.azureMaiTranscriptionStream	-	pkg/providers/azure:TestStream
 pkg/providers/bedrock.bedrockConverseStream	-	pkg/providers/bedrock:TestR104integCloseWhileNextRuns
 pkg/providers/cartesia.cartesiaTranscriptionStream	-	pkg/providers/cartesia:TestStreamCloseContract,pkg/providers:TestConformanceWS
 pkg/providers/cerebras.cerebrasStream	-	pkg/providers/cerebras:TestStreamCloseContract
+pkg/providers/subquadratic.encryptedReasoningStream	-	pkg/providers/subquadratic:TestR112subqStreamCloseUnblocksNext,pkg/providers/subquadratic:TestR112subqStreamContextCancelUnblocksNext,pkg/providers/subquadratic:TestR112subqEncryptedReasoningStreamDelegates
 pkg/providers/cohere.cohereV2Stream	-	pkg/providers/cohere:TestStreamCloseContract
 pkg/providers/deepgram.deepgramTranscriptionStream	-	pkg/providers/deepgram:TestStreamCloseContract,pkg/providers:TestConformanceWS
 pkg/providers/deepseek.deepseekResponsesStream	-	pkg/providers/deepseek:TestStreamCloseContract

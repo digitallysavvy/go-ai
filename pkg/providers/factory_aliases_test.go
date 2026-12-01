@@ -22,6 +22,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/typesafeai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
@@ -88,6 +89,9 @@ func TestProviderFactoryAliasesMirrorTypeScriptCreateExports(t *testing.T) {
 	}
 	if typesafeai.CreateTypeSafeAI(typesafeai.Config{}) == nil {
 		t.Fatal("CreateTypeSafeAI returned nil")
+	}
+	if subquadratic.CreateSubquadratic(subquadratic.Config{}) == nil {
+		t.Fatal("CreateSubquadratic returned nil")
 	}
 	if liquid.CreateLiquid(liquid.Config{}) == nil {
 		t.Fatal("CreateLiquid returned nil")

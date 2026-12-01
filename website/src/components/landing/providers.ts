@@ -55,6 +55,7 @@ export const PROVIDER_PACKAGES: ProviderEntry[] = [
   { pkg: 'revai', docs: '/docs/providers/revai' },
   { pkg: 'scaledown', docs: '/docs/providers/scaledown' },
   { pkg: 'stability', docs: '/docs/providers/stability' },
+  { pkg: 'subquadratic', docs: '/docs/providers/subquadratic' },
   { pkg: 'tencent', docs: '/docs/providers/tencent' },
   { pkg: 'together', docs: '/docs/providers/together' },
   { pkg: 'topaz', docs: '/docs/providers/topaz' },

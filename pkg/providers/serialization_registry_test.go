@@ -54,6 +54,7 @@ import (
 	_ "github.com/digitallysavvy/go-ai/pkg/providers/replicate"
 	_ "github.com/digitallysavvy/go-ai/pkg/providers/revai"
 	_ "github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
+	_ "github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	_ "github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	_ "github.com/digitallysavvy/go-ai/pkg/providers/together"
 	_ "github.com/digitallysavvy/go-ai/pkg/providers/topaz"

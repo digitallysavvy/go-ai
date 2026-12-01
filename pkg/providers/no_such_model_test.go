@@ -41,6 +41,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/scaledown"
 	"github.com/digitallysavvy/go-ai/pkg/providers/stability"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
@@ -276,6 +277,13 @@ func TestUnsupportedModelKindsReturnNoSuchModelError(t *testing.T) {
 		}},
 		{"scaledown", func() any { return scaledown.New(scaledown.Config{APIKey: "k"}) }, []kind{
 			{"LanguageModel", "languageModel", "m1", ""},
+			{"EmbeddingModel", "embeddingModel", "m1", ""},
+			{"ImageModel", "imageModel", "m1", ""},
+			{"SpeechModel", "speechModel", "m1", ""},
+			{"TranscriptionModel", "transcriptionModel", "m1", ""},
+			{"RerankingModel", "rerankingModel", "m1", ""},
+		}},
+		{"subquadratic", func() any { return subquadratic.New(subquadratic.Config{APIKey: "k"}) }, []kind{
 			{"EmbeddingModel", "embeddingModel", "m1", ""},
 			{"ImageModel", "imageModel", "m1", ""},
 			{"SpeechModel", "speechModel", "m1", ""},

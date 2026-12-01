@@ -53,6 +53,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/replicate"
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/stability"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
@@ -107,6 +108,7 @@ func TestR91integTransportErrorsUnchangedSweep(t *testing.T) {
 		"xai":           xai.New(xai.Config{APIKey: "k", BaseURL: srv.URL}),
 		"zai":           zai.New(zai.Config{APIKey: "k", BaseURL: srv.URL}),
 		"baseten":       baseten.New(baseten.Config{APIKey: "k", BaseURL: srv.URL}),
+		"subquadratic":  subquadratic.New(subquadratic.Config{APIKey: "k", BaseURL: srv.URL}),
 		"bedrock":       bedrock.New(bedrock.Config{APIKey: "k", Region: "us-east-1", BaseURL: srv.URL}),
 		"cerebras":      cerebras.New(cerebras.Config{APIKey: "k", BaseURL: srv.URL}),
 		"cohere":        cohere.New(cohere.Config{APIKey: "k", BaseURL: srv.URL}),
@@ -379,6 +381,9 @@ func TestR91integTypedProviderOptionLiteralsRepoWide(t *testing.T) {
 		}},
 		{"deepinfra", func() (provider.LanguageModel, error) {
 			return deepinfra.New(deepinfra.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")
+		}},
+		{"subquadratic", func() (provider.LanguageModel, error) {
+			return subquadratic.New(subquadratic.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")
 		}},
 		{"baseten", func() (provider.LanguageModel, error) {
 			return baseten.New(baseten.Config{APIKey: "k", BaseURL: base}).LanguageModel("m")

@@ -39,6 +39,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/perplexity"
 	"github.com/digitallysavvy/go-ai/pkg/providers/replicate"
 	"github.com/digitallysavvy/go-ai/pkg/providers/revai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/topaz"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
@@ -96,6 +97,9 @@ func keyCases() []keyCase {
 		}},
 		{"gmicloud", "GMI_CLOUD_APIKEY", "GMI Cloud API key", "Authorization", "Bearer ", func(u string, h map[string]string) provider.LanguageModel {
 			return chat(gmicloud.New(gmicloud.Config{BaseURL: u, Headers: h}).ChatModel("m"))
+		}},
+		{"subquadratic", "SUBQUADRATIC_API_KEY", "SubQ API key", "Authorization", "Bearer ", func(u string, h map[string]string) provider.LanguageModel {
+			return chat(subquadratic.New(subquadratic.Config{BaseURL: u, Headers: h}).LanguageModel("m"))
 		}},
 		{"baseten", "BASETEN_API_KEY", "Baseten API key", "Authorization", "Bearer ", func(u string, h map[string]string) provider.LanguageModel {
 			return chat(baseten.New(baseten.Config{BaseURL: u, Headers: h}).ChatModel("m"))

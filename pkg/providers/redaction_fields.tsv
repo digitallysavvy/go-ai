@@ -201,6 +201,11 @@ liquid	APIKey	omitted	json:"-"
 liquid	BaseURL	survive	
 liquid	Headers	survive	
 liquid	HTTPClient	omitted	json:"-"
+subquadratic	APIKey	omitted	json:"-"
+subquadratic	APIKeyFunc	omitted	json:"-"
+subquadratic	BaseURL	survive	
+subquadratic	Headers	survive	
+subquadratic	HTTPClient	omitted	json:"-"
 luma	APIKey	credential	
 luma	BaseURL	survive	
 luma	Headers	survive	
@@ -216,6 +221,7 @@ moonshot	Headers	survive
 openai	BatchResultDownloads	survive	
 openai	APIKey	credential	
 openai	APIKeyFunc	omitted	func field
+openai	MapReasoning	omitted	func field
 openai	APIKeyEnvVar	survive	
 openai	APIKeyDescription	survive	
 openai	NoAPIKey	survive	

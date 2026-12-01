@@ -31,6 +31,7 @@ import (
 	vertexxai "github.com/digitallysavvy/go-ai/pkg/providers/googlevertex/xai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/minimax"
 	"github.com/digitallysavvy/go-ai/pkg/providers/quiverai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/subquadratic"
 	"github.com/digitallysavvy/go-ai/pkg/providers/tencent"
 	"github.com/digitallysavvy/go-ai/pkg/providers/together"
 	"github.com/digitallysavvy/go-ai/pkg/providers/vercel"
@@ -106,6 +107,9 @@ func r108envkeyTargets() map[string][]r108envkeyTarget {
 	}
 	tok := func(context.Context) (string, error) { return r108envkeyOwn, nil }
 	return map[string][]r108envkeyTarget{
+		"subquadratic": oneLM(func(b string) (provider.LanguageModel, error) {
+			return subquadratic.New(subquadratic.Config{APIKey: r108envkeyOwn, BaseURL: b}).LanguageModel("m")
+		}),
 		"baseten": oneLM(func(b string) (provider.LanguageModel, error) {
 			return baseten.New(baseten.Config{APIKey: r108envkeyOwn, BaseURL: b}).LanguageModel("m")
 		}),

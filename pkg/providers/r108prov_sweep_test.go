@@ -66,7 +66,7 @@ var r108provKeyDirs = map[string]string{
 	"moonshot": "moonshot", "moonshotai.chat": "moonshot",
 	"google.generative-ai.interactions": "google", "google.interactions": "google", "google": "google", "google.generative-ai": "google",
 	"gateway": "gateway", "mistral": "mistral", "mistral.chat": "mistral", "groq": "groq", "groq.chat": "groq",
-	"baseten.chat": "baseten", "fireworks": "fireworks", "fireworks.chat": "fireworks", "tencent.chat": "tencent",
+	"baseten.chat": "baseten", "subquadratic.chat": "subquadratic", "fireworks": "fireworks", "fireworks.chat": "fireworks", "tencent.chat": "tencent",
 	"cohere.chat": "cohere", "cohere": "cohere", "cerebras": "cerebras", "cerebras.chat": "cerebras",
 	"prodia.language": "prodia", "deepinfra.chat": "deepinfra", "deepinfra": "deepinfra",
 	"together": "together", "togetherai.chat": "together", "open-responses.responses": "openresponses",
@@ -227,7 +227,7 @@ func r108provProviderOptions(key string, mk func() interface{}) map[string]inter
 	}
 	for _, k := range []string{"openai", "anthropic", "google", "vertex", "googleVertex", "bedrock", "amazon-bedrock", "azure", "xai", "groq",
 		"mistral", "cohere", "deepseek", "moonshotai", "togetherai", "fireworks", "perplexity", "openaiCompatible", "gateway",
-		"huggingface", "alibaba", "cerebras", "deepinfra", "gmicloud", "zai", "tencent", "baseten", "minimax", "ollama", "replicate", "vercel"} {
+		"huggingface", "alibaba", "cerebras", "deepinfra", "gmicloud", "zai", "tencent", "baseten", "subquadratic", "minimax", "ollama", "replicate", "vercel"} {
 		keys[k] = true
 	}
 	out := map[string]interface{}{}
@@ -426,7 +426,7 @@ func r108provSweepKey(t *testing.T, key string) (map[string]r108provResult, stri
 	noModel := ""
 	for round := 0; round < 400; round++ {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestR108provSweepChild$", "-test.v")
-		cmd.Env = append(os.Environ(), "R108PROV_CHILD="+key, "R108PROV_SKIP="+strings.Join(skip, ","), "BASETEN_API_KEY=k", "TENCENT_TOKENHUB_API_KEY=k")
+		cmd.Env = append(os.Environ(), "R108PROV_CHILD="+key, "R108PROV_SKIP="+strings.Join(skip, ","), "BASETEN_API_KEY=k", "TENCENT_TOKENHUB_API_KEY=k", "SUBQUADRATIC_API_KEY=k")
 		var buf bytes.Buffer
 		cmd.Stdout = &buf
 		cmd.Stderr = &buf
@@ -544,11 +544,11 @@ func TestR108provSweepCoversEveryLanguageModelProvider(t *testing.T) {
 	}
 	all := r108provAllKeys()
 	t.Logf("%d language-model provider directories, %d keys: %s", len(dirs), len(all), strings.Join(all, " "))
-	if len(dirs) != 36 {
+	if len(dirs) != 37 {
 		t.Errorf("found only %d language-model provider directories (%v); the scan is wrong", len(dirs), dirs)
 	}
-	if got := len(all); got != len(keys)+len(r108provExtraKeys) || got != 65 {
-		t.Errorf("sweep keys = %d, registry %d + extras %d, want 65 in total", got, len(keys), len(r108provExtraKeys))
+	if got := len(all); got != len(keys)+len(r108provExtraKeys) || got != 66 {
+		t.Errorf("sweep keys = %d, registry %d + extras %d, want 66 in total", got, len(keys), len(r108provExtraKeys))
 	}
 }
 
