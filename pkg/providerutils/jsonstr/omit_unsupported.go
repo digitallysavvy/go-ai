@@ -1,0 +1,428 @@
+package jsonstr
+
+import (
+	"bytes"
+	"encoding"
+	"encoding/json"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
+
+// StdMarshalOmittingUnsupported is encoding/json's Marshal (HTML characters
+// escaped, a non-finite number is an error) with the JavaScript JSON.stringify
+// treatment of a value JSON cannot hold: a func or chan map member or struct
+// field is omitted, and as a slice or array element (or behind a pointer or
+// interface in either place) it becomes null. A typed nil func or chan is the
+// same. A func or chan as the whole value is an error, as is a value that
+// contains itself or is nested past cycleguard.MaxDepth, a complex number,
+// a map key that cannot be a key, and a panic of a value's own MarshalJSON /
+// MarshalText (a *MarshalPanicError). Everything else is encoding/json's:
+// struct tags (name, omitempty, omitzero, string, "-"), embedded fields and
+// their dominance rules, json.Marshaler and encoding.TextMarshaler (a value
+// with its own marshaler is encoded by it), sorted map keys. The value is
+// never modified. A value whose type holds no func, chan or interface is
+// encoded by json.Marshal itself.
+//
+// It exists for readers of provider OPTIONS, where one unencodable member
+// must not discard the other options. Tool results and tool inputs keep the
+// error: use StdMarshalRecovering there.
+func StdMarshalOmittingUnsupported(v interface{}) ([]byte, error) {
+	return recovering(marshalOmitting, v)
+}
+
+func marshalOmitting(v interface{}) ([]byte, error) {
+	if err := cycleguard.Check(v); err != nil {
+		return nil, err
+	}
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() {
+		return []byte("null"), nil
+	}
+	var buf bytes.Buffer
+	omit, err := omitEncode(&buf, rv)
+	if err != nil {
+		return nil, err
+	}
+	if omit {
+		return nil, &json.UnsupportedTypeError{Type: rv.Type()}
+	}
+	return buf.Bytes(), nil
+}
+
+var (
+	jsonMarshalerType = reflect.TypeFor[json.Marshaler]()
+	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
+)
+
+func hasMarshaler(t reflect.Type) bool {
+	return t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType)
+}
+
+// delegate encodes v with encoding/json (v is a leaf for this walk).
+func delegate(buf *bytes.Buffer, v reflect.Value) error {
+	if v.CanAddr() && !hasMarshaler(v.Type()) && hasMarshaler(reflect.PointerTo(v.Type())) {
+		v = v.Addr()
+	}
+	b, err := json.Marshal(v.Interface())
+	if err != nil {
+		return err
+	}
+	buf.Write(b)
+	return nil
+}
+
+var needsWalkCache sync.Map // reflect.Type -> bool
+
+// needsWalk reports whether a value of type t can hold, below a marshaler, a
+// func, chan or interface (whose dynamic value may be one).
+func needsWalk(t reflect.Type) bool {
+	if c, ok := needsWalkCache.Load(t); ok {
+		return c.(bool)
+	}
+	r := computeNeedsWalk(t, map[reflect.Type]bool{})
+	needsWalkCache.Store(t, r)
+	return r
+}
+
+func computeNeedsWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	if hasMarshaler(t) || hasMarshaler(reflect.PointerTo(t)) {
+		return false
+	}
+	switch t.Kind() {
+	case reflect.Func, reflect.Chan, reflect.Interface:
+		return true
+	case reflect.Pointer, reflect.Slice, reflect.Array:
+		return computeNeedsWalk(t.Elem(), seen)
+	case reflect.Map:
+		return computeNeedsWalk(t.Elem(), seen)
+	case reflect.Struct:
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			if f.Tag.Get("json") == "-" {
+				continue
+			}
+			if !f.IsExported() && !(f.Anonymous && f.Type.Kind() == reflect.Struct) {
+				continue
+			}
+			if computeNeedsWalk(f.Type, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// omitEncode writes v; omit is true (nothing written) for a func or chan.
+func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
+	if !v.IsValid() {
+		buf.WriteString("null")
+		return false, nil
+	}
+	t := v.Type()
+	switch v.Kind() {
+	case reflect.Func, reflect.Chan:
+		return true, nil
+	case reflect.Interface, reflect.Pointer:
+		if hasMarshaler(t) {
+			if v.IsNil() {
+				buf.WriteString("null")
+				return false, nil
+			}
+			return false, delegate(buf, v)
+		}
+		if v.IsNil() {
+			buf.WriteString("null")
+			return false, nil
+		}
+		return omitEncode(buf, v.Elem())
+	}
+	if !needsWalk(t) {
+		return false, delegate(buf, v)
+	}
+	switch v.Kind() {
+	case reflect.Map:
+		if v.IsNil() {
+			buf.WriteString("null")
+			return false, nil
+		}
+		return false, encodeMap(buf, v)
+	case reflect.Slice, reflect.Array:
+		if v.Kind() == reflect.Slice && v.IsNil() {
+			buf.WriteString("null")
+			return false, nil
+		}
+		buf.WriteByte('[')
+		for i := 0; i < v.Len(); i++ {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			o, err := omitEncode(buf, v.Index(i))
+			if err != nil {
+				return false, err
+			}
+			if o {
+				buf.WriteString("null")
+			}
+		}
+		buf.WriteByte(']')
+		return false, nil
+	case reflect.Struct:
+		return false, encodeStruct(buf, v)
+	}
+	return false, delegate(buf, v)
+}
+
+func mapKeyString(k reflect.Value) (string, error) {
+	switch {
+	case k.Kind() == reflect.String:
+		return k.String(), nil
+	case k.Type().Implements(textMarshalerType):
+		if k.Kind() == reflect.Pointer && k.IsNil() {
+			return "", nil
+		}
+		b, err := k.Interface().(encoding.TextMarshaler).MarshalText()
+		return string(b), err
+	}
+	switch k.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(k.Int(), 10), nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return strconv.FormatUint(k.Uint(), 10), nil
+	}
+	return "", &json.UnsupportedTypeError{Type: k.Type()}
+}
+
+func encodeMap(buf *bytes.Buffer, v reflect.Value) error {
+	type member struct {
+		key string
+		val reflect.Value
+	}
+	members := make([]member, 0, v.Len())
+	it := v.MapRange()
+	for it.Next() {
+		ks, err := mapKeyString(it.Key())
+		if err != nil {
+			return err
+		}
+		members = append(members, member{ks, it.Value()})
+	}
+	sort.Slice(members, func(i, j int) bool { return members[i].key < members[j].key })
+	buf.WriteByte('{')
+	first := true
+	for _, m := range members {
+		var vb bytes.Buffer
+		omit, err := omitEncode(&vb, m.val)
+		if err != nil {
+			return err
+		}
+		if omit {
+			continue
+		}
+		if !first {
+			buf.WriteByte(',')
+		}
+		first = false
+		kb, _ := json.Marshal(m.key)
+		buf.Write(kb)
+		buf.WriteByte(':')
+		buf.Write(vb.Bytes())
+	}
+	buf.WriteByte('}')
+	return nil
+}
+
+type fieldInfo struct {
+	name      string
+	index     []int
+	omitEmpty bool
+	omitZero  bool
+	quoted    bool
+}
+
+var structFieldsCache sync.Map // reflect.Type -> []fieldInfo
+
+// structFields resolves the JSON fields of t the way encoding/json does:
+// promoted fields of an embedded struct without a name tag, "-" and
+// unexported fields skipped, the shallowest field of a name (a tagged one on a
+// tie, else none) wins, in index order.
+func structFields(t reflect.Type) []fieldInfo {
+	if c, ok := structFieldsCache.Load(t); ok {
+		return c.([]fieldInfo)
+	}
+	byName := map[string][]fieldInfo{}
+	tagged := map[string]map[int]bool{}
+	for _, f := range reflect.VisibleFields(t) {
+		tag := f.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		name, opts, _ := strings.Cut(tag, ",")
+		if f.Anonymous {
+			ft := f.Type
+			if ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if name == "" && ft.Kind() == reflect.Struct {
+				continue // its fields are listed on their own
+			}
+			if !f.IsExported() {
+				continue
+			}
+		} else if !f.IsExported() {
+			continue
+		}
+		info := fieldInfo{name: name, index: f.Index}
+		hadName := name != ""
+		if info.name == "" {
+			info.name = f.Name
+		}
+		for _, o := range strings.Split(opts, ",") {
+			switch o {
+			case "omitempty":
+				info.omitEmpty = true
+			case "omitzero":
+				info.omitZero = true
+			case "string":
+				switch f.Type.Kind() {
+				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+					reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+					reflect.Float32, reflect.Float64, reflect.String:
+					info.quoted = true
+				}
+			}
+		}
+		byName[info.name] = append(byName[info.name], info)
+		if hadName {
+			if tagged[info.name] == nil {
+				tagged[info.name] = map[int]bool{}
+			}
+			tagged[info.name][len(byName[info.name])-1] = true
+		}
+	}
+	var out []fieldInfo
+	for name, fs := range byName {
+		minDepth := len(fs[0].index)
+		for _, f := range fs {
+			if len(f.index) < minDepth {
+				minDepth = len(f.index)
+			}
+		}
+		var cands []int
+		for i, f := range fs {
+			if len(f.index) == minDepth {
+				cands = append(cands, i)
+			}
+		}
+		if len(cands) > 1 {
+			var tc []int
+			for _, i := range cands {
+				if tagged[name][i] {
+					tc = append(tc, i)
+				}
+			}
+			if len(tc) != 1 {
+				continue
+			}
+			cands = tc
+		}
+		out = append(out, fs[cands[0]])
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].index, out[j].index
+		for k := 0; k < len(a) && k < len(b); k++ {
+			if a[k] != b[k] {
+				return a[k] < b[k]
+			}
+		}
+		return len(a) < len(b)
+	})
+	structFieldsCache.Store(t, out)
+	return out
+}
+
+func isEmptyValue(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Array, reflect.Map, reflect.Slice, reflect.String:
+		return v.Len() == 0
+	case reflect.Bool:
+		return !v.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return v.Int() == 0
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return v.Uint() == 0
+	case reflect.Float32, reflect.Float64:
+		return v.Float() == 0
+	case reflect.Interface, reflect.Pointer, reflect.Func, reflect.Chan:
+		return v.IsNil()
+	}
+	return false
+}
+
+func isZeroValue(v reflect.Value) bool {
+	if v.Type().Implements(reflect.TypeFor[interface{ IsZero() bool }]()) {
+		if (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) && v.IsNil() {
+			return true
+		}
+		return v.Interface().(interface{ IsZero() bool }).IsZero()
+	}
+	return v.IsZero()
+}
+
+func encodeStruct(buf *bytes.Buffer, v reflect.Value) error {
+	buf.WriteByte('{')
+	first := true
+fields:
+	for _, f := range structFields(v.Type()) {
+		fv := v
+		for i, x := range f.index {
+			if i > 0 && fv.Kind() == reflect.Pointer {
+				if fv.IsNil() {
+					continue fields
+				}
+				fv = fv.Elem()
+			}
+			fv = fv.Field(x)
+		}
+		if f.omitEmpty && isEmptyValue(fv) {
+			continue
+		}
+		if f.omitZero && isZeroValue(fv) {
+			continue
+		}
+		var vb bytes.Buffer
+		omit, err := omitEncode(&vb, fv)
+		if err != nil {
+			return err
+		}
+		if omit {
+			continue
+		}
+		val := vb.Bytes()
+		if f.quoted {
+			if fv.Kind() == reflect.String {
+				val, _ = json.Marshal(string(val))
+			} else {
+				val = append(append([]byte{'"'}, val...), '"')
+			}
+		}
+		if !first {
+			buf.WriteByte(',')
+		}
+		first = false
+		nb, _ := json.Marshal(f.name)
+		buf.Write(nb)
+		buf.WriteByte(':')
+		buf.Write(val)
+	}
+	buf.WriteByte('}')
+	return nil
+}
