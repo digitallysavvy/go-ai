@@ -184,7 +184,7 @@ func TestR111wfvWalkerLeafKeyingDirect(t *testing.T) {
 	for _, leaf := range leaves {
 		res, d := r110wfvGuard(func() r110wfvResult {
 			w := &ajvWalker{root: loop, budget: ajvBaseSteps}
-			out := w.errors(leaf, loop, nil, "data", nil, 0)
+			out := w.errors(leaf, loop, nil, ajvRootPath("data"), nil, 0)
 			if w.exceeded {
 				return r110wfvResult{class: "exceeded"}
 			}

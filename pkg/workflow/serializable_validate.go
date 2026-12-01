@@ -105,12 +105,12 @@ func ajvCollect(value interface{}, sch map[string]interface{}, hint interface{},
 	if d, ok := sch["$schema"].(string); ok && strings.TrimSuffix(d, "#") == "https://json-schema.org/draft/2020-12/schema" {
 		w.draft2020 = true
 	}
-	out := w.errors(view, sch, hint, path, nil, 0)
+	out := w.errors(view, sch, hint, ajvRootPath(path), nil, 0)
 	// The memo keys containers by address: the view, which holds them all,
 	// stays alive for the whole walk.
 	runtime.KeepAlive(view)
 	if w.missingRef != "" {
-		out = append(out, fmt.Sprintf("can't resolve reference %s from id #", w.missingRef))
+		out = append(out, ajvIssue{msg: fmt.Sprintf("can't resolve reference %s from id #", w.missingRef)})
 	}
 	if w.exceeded {
 		// The issues so far are a partial walk (an exponential schema DAG
@@ -133,20 +133,29 @@ const ajvMaxIssueBytes = 1 << 20
 var ajvIssueBytesOverride atomic.Int64
 
 // ajvBoundIssues keeps the leading issues whose text fits in
-// ajvMaxIssueBytes and replaces the rest by "and <n> more issues".
-func ajvBoundIssues(out []string) []string {
+// ajvMaxIssueBytes and replaces the rest by "and <n> more issues". Only the
+// kept issues are turned into text.
+func ajvBoundIssues(out []ajvIssue) []string {
 	limit := ajvMaxIssueBytes
 	if o := ajvIssueBytesOverride.Load(); o != 0 {
 		limit = int(o)
 	}
-	total := 0
-	for i, s := range out {
-		total += len(s) + 2
+	total, keep := 0, len(out)
+	for i, is := range out {
+		total += is.len() + 2
 		if total > limit && i > 0 {
-			return append(out[:i:i], fmt.Sprintf("and %d more issues", len(out)-i))
+			keep = i
+			break
 		}
 	}
-	return out
+	texts := make([]string, 0, keep+1)
+	for _, is := range out[:keep] {
+		texts = append(texts, is.String())
+	}
+	if keep < len(out) {
+		texts = append(texts, fmt.Sprintf("and %d more issues", len(out)-keep))
+	}
+	return texts
 }
 
 type ajvWalker struct {
@@ -181,9 +190,13 @@ type ajvWalker struct {
 	memoOn    bool
 	memo      map[ajvMemoKey]ajvMemoEntry
 	memoBytes int
-	skips     int
-	virt      int
-	peak      int
+	// memoRefs counts the times a memo entry's issues came to share a backing
+	// array with a slice the walk goes on appending to: an entry stored (it is
+	// a subslice of the walk's out) or replayed as the whole of out.
+	memoRefs int
+	skips    int
+	virt     int
+	peak     int
 }
 
 // ajvMemoKey identifies an errors application whose issues the memo keeps: the
@@ -206,8 +219,8 @@ type ajvMemoKey struct {
 // ajvMemoTail is how many trailing bytes of the path the key holds.
 const ajvMemoTail = 32
 
-func ajvMemoKeyOf(sch map[string]interface{}, id ajvValueID, hint interface{}, path string) ajvMemoKey {
-	return ajvMemoKey{sch: reflect.ValueOf(sch).Pointer(), val: id, hint: ajvHintID(hint), plen: len(path), tail: path[max(0, len(path)-ajvMemoTail):]}
+func ajvMemoKeyOf(sch map[string]interface{}, id ajvValueID, hint interface{}, path *ajvPath) ajvMemoKey {
+	return ajvMemoKey{sch: reflect.ValueOf(sch).Pointer(), val: id, hint: ajvHintID(hint), plen: path.len(), tail: path.tail(ajvMemoTail)}
 }
 
 // ajvMemoEntry is what an application gave: its issues (cap == len, shared
@@ -215,8 +228,8 @@ func ajvMemoKeyOf(sch map[string]interface{}, id ajvValueID, hint interface{}, p
 // memo (virt), the applications it made to the container itself, its own
 // included (run), and its deepest hop below its start (reach).
 type ajvMemoEntry struct {
-	path   string
-	issues []string
+	path   *ajvPath
+	issues []ajvIssue
 	virt   int
 	run    int
 	reach  int
@@ -991,7 +1004,7 @@ func schemaTypeNames(sch map[string]interface{}) []string {
 	return nil
 }
 
-func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	return w.errorsAt(value, sch, hint, path, out, depth, false)
 }
 
@@ -1000,7 +1013,7 @@ func (w *ajvWalker) errors(value interface{}, sch map[string]interface{}, hint i
 // two routes (a node elsewhere has one parent, so it comes back only when an
 // application holding it does, which a replay covers). Only those consult
 // and fill the memo, which keeps it to about one entry per container.
-func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int, memo bool) []string {
+func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int, memo bool) []ajvIssue {
 	if sch == nil {
 		return out
 	}
@@ -1022,7 +1035,7 @@ func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint
 		return w.applyErrors(value, sch, hint, path, out, depth)
 	}
 	key := ajvMemoKeyOf(sch, id, hint, path)
-	if e, hit := w.memo[key]; hit && e.path == path {
+	if e, hit := w.memo[key]; hit && ajvPathEqual(e.path, path) {
 		return w.replayMemo(e, key, out, depth)
 	}
 	skips, missing, virt, peak, run := w.skips, w.missingRef, w.virt, w.peak, w.run
@@ -1059,7 +1072,7 @@ func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint
 // evaluatedItems and evaluatedProps walks are never memoized (their result
 // depends on the nested flag and is a set, not issues); the errors walks they
 // start are, under their own path ("") and hint (nil).
-func (w *ajvWalker) storeMemo(key ajvMemoKey, e ajvMemoEntry, issues []string, clean bool, depth int) {
+func (w *ajvWalker) storeMemo(key ajvMemoKey, e ajvMemoEntry, issues []ajvIssue, clean bool, depth int) {
 	if !clean || w.exceeded || w.memoBytes > ajvMemoMaxBytes {
 		return
 	}
@@ -1068,7 +1081,8 @@ func (w *ajvWalker) storeMemo(key ajvMemoKey, e ajvMemoEntry, issues []string, c
 	}
 	e.issues = issues
 	w.memo[key] = e
-	w.memoBytes += len(e.path) + ajvMemoEntryBytes
+	w.memoBytes += e.path.len() + ajvMemoEntryBytes
+	w.memoRefs++
 	if w.hook != nil {
 		w.hook(ajvEvent{kind: 'm', key: ajvKey{kind: 0, sch: key.sch, val: key.val}, depth: depth, run: w.run, steps: w.steps})
 	}
@@ -1079,7 +1093,7 @@ func (w *ajvWalker) storeMemo(key ajvMemoKey, e ajvMemoEntry, issues []string, c
 // to this container, its deepest hop from this depth), the step budget the
 // smaller of its steps and the issues it copies, so a replay never trips a
 // backstop that the walk itself would not.
-func (w *ajvWalker) replayMemo(e ajvMemoEntry, key ajvMemoKey, out []string, depth int) []string {
+func (w *ajvWalker) replayMemo(e ajvMemoEntry, key ajvMemoKey, out []ajvIssue, depth int) []ajvIssue {
 	w.virt = ajvSatAdd(w.virt, e.virt-1)
 	if depth+e.reach > w.peak {
 		w.peak = depth + e.reach
@@ -1096,14 +1110,43 @@ func (w *ajvWalker) replayMemo(e ajvMemoEntry, key ajvMemoKey, out []string, dep
 		return out
 	}
 	if len(out) == 0 {
+		w.memoRefs++ // out now aliases the entry (see ajvTruncate)
 		return e.issues
 	}
 	return append(out, e.issues...)
 }
 
+// ajvTruncate drops the issues a block of alternatives (anyOf, oneOf, contains)
+// added to out after start, because the block held. refsBefore and refsNow
+// are w.memoRefs at the start of the block and now.
+//
+// Why this never changes an issue a memo entry holds: an entry's issues are a
+// subslice of the out of the application that stored it (storeMemo), and a
+// replay can hand an entry's own slice back as out. Invariant: every entry
+// that shares the backing array of the current out ends at or before
+// len(out). A store takes out up to len(out); an append only lengthens out
+// (past the capacity it moves to a new array that no entry shares); so only a
+// cut can break it, by lowering len(out) below the end of an entry that a
+// later append would then overwrite. When memoRefs did not change inside the
+// block no entry was stored or aliased in it, so every entry on this array
+// ended at or before start (the length when the block began, by the
+// invariant) and the cut lowers len(out) to start only: no entry is touched.
+// When memoRefs changed, the cut also limits the capacity to start, so the
+// next append copies into a new array and the old one, which entries may
+// still cover, is never written again.
+func ajvTruncate(out []ajvIssue, start, refsBefore, refsNow int) []ajvIssue {
+	if len(out) <= start {
+		return out
+	}
+	if refsNow != refsBefore {
+		return out[:start:start]
+	}
+	return out[:start]
+}
+
 // applyErrors applies sch to value (errors has counted the step and entered
 // the pair).
-func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	// Ajv checks a single type inside the keyword group of that type when the
 	// schema has rules for it, and up front otherwise.
 	names := schemaTypeNames(sch)
@@ -1113,7 +1156,7 @@ func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, h
 			deferred = true
 		}
 	}
-	typeMessage := ""
+	var typeMessage ajvIssue
 	typeOK := true
 	if len(names) > 0 {
 		typeOK = false
@@ -1123,7 +1166,7 @@ func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, h
 				break
 			}
 		}
-		typeMessage = fmt.Sprintf("%s must be %s", path, strings.Join(names, ","))
+		typeMessage = ajvIssue{path, " must be " + strings.Join(names, ",")}
 	}
 	if !typeOK && !deferred {
 		out = append(out, typeMessage)
@@ -1137,7 +1180,7 @@ func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, h
 		}
 	}
 	if c, ok := sch["const"]; ok && !ajvJSONEqual(value, c) {
-		out = append(out, fmt.Sprintf("%s must equal %s", path, ajvJSONString(c)))
+		out = append(out, ajvf(path, "%s must equal %s", ajvJSONString(c)))
 	}
 	if enum, ok := sch["enum"].([]interface{}); ok && len(enum) > 0 {
 		matched := false
@@ -1152,44 +1195,47 @@ func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, h
 			for i, e := range enum {
 				parts[i] = ajvJSONString(e)
 			}
-			out = append(out, fmt.Sprintf("%s must be one of %s", path, strings.Join(parts, ", ")))
+			out = append(out, ajvf(path, "%s must be one of %s", strings.Join(parts, ", ")))
 		}
 	}
 	if not, ok := sch["not"]; ok {
 		if len(w.errorsAny(value, not, hintChild(hint, "not"), path, nil, depth+1)) == 0 && isSchema(not) {
-			out = append(out, path+" must NOT be valid")
+			out = append(out, ajvIssue{path, " must NOT be valid"})
 		}
 	}
 	if anyOf, ok := sch["anyOf"].([]interface{}); ok {
-		var branchErrs []string
+		// The branches report into out itself; a branch that holds drops the
+		// issues of the branches before it (ajvTruncate).
+		start, refs := len(out), w.memoRefs
 		valid := false
 		for i, b := range anyOf {
-			errs := w.errorsAny(value, b, hintIndex(hintChild(hint, "anyOf"), i), path, nil, depth+1)
-			if len(errs) == 0 {
+			mark := len(out)
+			out = w.errorsAny(value, b, hintIndex(hintChild(hint, "anyOf"), i), path, out, depth+1)
+			if len(out) == mark {
 				valid = true
 				break
 			}
-			branchErrs = append(branchErrs, errs...)
 		}
-		if !valid {
-			out = append(out, branchErrs...)
-			out = append(out, path+" must match a schema in anyOf")
+		if valid {
+			out = ajvTruncate(out, start, refs, w.memoRefs)
+		} else {
+			out = append(out, ajvIssue{path, " must match a schema in anyOf"})
 		}
 	}
 	if oneOf, ok := sch["oneOf"].([]interface{}); ok {
-		var branchErrs []string
+		start, refs := len(out), w.memoRefs
 		passing := 0
 		for i, b := range oneOf {
-			errs := w.errorsAny(value, b, hintIndex(hintChild(hint, "oneOf"), i), path, nil, depth+1)
-			if len(errs) == 0 {
+			mark := len(out)
+			out = w.errorsAny(value, b, hintIndex(hintChild(hint, "oneOf"), i), path, out, depth+1)
+			if len(out) == mark {
 				passing++
-			} else {
-				branchErrs = append(branchErrs, errs...)
 			}
 		}
 		if passing != 1 {
-			out = append(out, branchErrs...)
-			out = append(out, path+" must match exactly one schema in oneOf")
+			out = append(out, ajvIssue{path, " must match exactly one schema in oneOf"})
+		} else {
+			out = ajvTruncate(out, start, refs, w.memoRefs)
 		}
 	}
 	if allOf, ok := sch["allOf"].([]interface{}); ok {
@@ -1203,9 +1249,10 @@ func (w *ajvWalker) applyErrors(value interface{}, sch map[string]interface{}, h
 			branch = "then"
 		}
 		if bm, ok := sch[branch]; ok {
-			if errs := w.errorsAny(value, bm, hintChild(hint, branch), path, nil, depth+1); len(errs) > 0 {
-				out = append(out, errs...)
-				out = append(out, fmt.Sprintf("%s must match %q schema", path, branch))
+			mark := len(out)
+			out = w.errorsAny(value, bm, hintChild(hint, branch), path, out, depth+1)
+			if len(out) > mark {
+				out = append(out, ajvf(path, "%s must match %q schema", branch))
 			}
 		}
 	}
@@ -1242,52 +1289,52 @@ func schemaBound(sch map[string]interface{}, key string) (float64, bool) {
 	return jsonNumber(v)
 }
 
-func appendNumberErrors(f float64, sch map[string]interface{}, path string, out []string) []string {
+func appendNumberErrors(f float64, sch map[string]interface{}, path *ajvPath, out []ajvIssue) []ajvIssue {
 	if m, has := schemaBound(sch, "maximum"); has && f > m {
-		out = append(out, fmt.Sprintf("%s must be <= %s", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must be <= %s", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "minimum"); has && f < m {
-		out = append(out, fmt.Sprintf("%s must be >= %s", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must be >= %s", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "exclusiveMaximum"); has && f >= m {
-		out = append(out, fmt.Sprintf("%s must be < %s", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must be < %s", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "exclusiveMinimum"); has && f <= m {
-		out = append(out, fmt.Sprintf("%s must be > %s", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must be > %s", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "multipleOf"); has {
 		// Ajv: multipleOf 0 never holds, and the quotient must equal
 		// parseInt(quotient), which reads the number's string form: a quotient
 		// of 1e21 or more prints in exponent form and fails.
 		if q := f / m; m == 0 || q != math.Trunc(q) || math.Abs(q) >= 1e21 || math.IsInf(q, 0) {
-			out = append(out, fmt.Sprintf("%s must be multiple of %s", path, formatJSNumber(m)))
+			out = append(out, ajvf(path, "%s must be multiple of %s", formatJSNumber(m)))
 		}
 	}
 	return out
 }
 
-func appendStringErrors(str string, sch map[string]interface{}, path string, out []string) []string {
+func appendStringErrors(str string, sch map[string]interface{}, path *ajvPath, out []ajvIssue) []ajvIssue {
 	n := utf8.RuneCountInString(str)
 	if m, has := schemaBound(sch, "maxLength"); has && float64(n) > m {
-		out = append(out, fmt.Sprintf("%s must NOT have more than %s characters", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must NOT have more than %s characters", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "minLength"); has && float64(n) < m {
-		out = append(out, fmt.Sprintf("%s must NOT have fewer than %s characters", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must NOT have fewer than %s characters", formatJSNumber(m)))
 	}
 	if pat, ok := sch["pattern"].(string); ok {
 		if re, err := compileAjvPattern(pat); err == nil && !re.MatchString(str) {
-			out = append(out, fmt.Sprintf("%s must match pattern \"%s\"", path, pat))
+			out = append(out, ajvf(path, "%s must match pattern \"%s\"", pat))
 		}
 	}
 	return out
 }
 
-func (w *ajvWalker) appendArrayErrors(arr []interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendArrayErrors(arr []interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	if m, has := schemaBound(sch, "maxItems"); has && float64(len(arr)) > m {
-		out = append(out, fmt.Sprintf("%s must NOT have more than %s items", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must NOT have more than %s items", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "minItems"); has && float64(len(arr)) < m {
-		out = append(out, fmt.Sprintf("%s must NOT have fewer than %s items", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must NOT have fewer than %s items", formatJSNumber(m)))
 	}
 	out = w.appendItemsErrors(arr, sch, hint, path, out, depth)
 	out = w.appendContainsError(arr, sch, hint, path, out, depth)
@@ -1303,12 +1350,12 @@ func (w *ajvWalker) appendArrayErrors(arr []interface{}, sch map[string]interfac
 // Arrays whose items schema declares only scalar types take Ajv's indexed fast
 // path (scanning from the end, j is the later index); anything else compares
 // pairs (largest i first, j below it).
-func appendUniqueItemsError(arr []interface{}, sch map[string]interface{}, path string, out []string) []string {
+func appendUniqueItemsError(arr []interface{}, sch map[string]interface{}, path *ajvPath, out []ajvIssue) []ajvIssue {
 	if u, _ := sch["uniqueItems"].(bool); !u || len(arr) <= 1 {
 		return out
 	}
-	msg := func(i, j int) string {
-		return fmt.Sprintf("%s must NOT have duplicate items (items ## %d and %d are identical)", path, j, i)
+	msg := func(i, j int) ajvIssue {
+		return ajvf(path, "%s must NOT have duplicate items (items ## %d and %d are identical)", j, i)
 	}
 	var itemTypes []string
 	if items, ok := sch["items"].(map[string]interface{}); ok {
