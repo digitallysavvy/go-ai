@@ -12,6 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -219,7 +220,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		buf.WriteByte(']')
 	default:
 		// Structs, typed maps and slices: normalize through encoding/json.
-		raw, err := json.Marshal(v)
+		raw, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return err
 		}

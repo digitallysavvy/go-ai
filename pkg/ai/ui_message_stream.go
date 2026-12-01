@@ -2208,7 +2208,7 @@ func isUIJSONNull(v interface{}) bool {
 	case string, bool, float64, json.Number:
 		return false
 	}
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshalRecovering(v)
 	return err == nil && string(b) == "null"
 }
 

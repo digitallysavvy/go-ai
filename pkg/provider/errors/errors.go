@@ -8,9 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
-
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -686,7 +686,7 @@ func validationValueText(value interface{}) string {
 	if b, err := jsonstr.Marshal(value); err == nil {
 		return string(b)
 	}
-	return fmt.Sprintf("%+v", value)
+	return cycleguard.Sprint(value)
 }
 
 // Unwrap returns the underlying cause

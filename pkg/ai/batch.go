@@ -14,6 +14,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gateway"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	toolutil "github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 	"github.com/digitallysavvy/go-ai/pkg/version"
@@ -879,7 +880,7 @@ func preparedBatchToolDefinition(tool *types.Tool) interface{} {
 			def["strict"] = *tool.Strict
 		}
 	}
-	data, err := json.Marshal(def)
+	data, err := jsonstr.StdMarshalRecovering(def)
 	if err != nil {
 		return def
 	}

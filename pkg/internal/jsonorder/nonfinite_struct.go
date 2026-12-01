@@ -6,6 +6,8 @@ import (
 	"math"
 	"reflect"
 	"strconv"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // nonFiniteSentinelDepth bounds the copy's recursion (a pointer cycle, which
@@ -29,7 +31,7 @@ func nullNonFiniteViaSentinel(value interface{}) (interface{}, bool) {
 		if !ok || replaced == 0 {
 			return nil, false
 		}
-		data, err := json.Marshal(cp.Interface())
+		data, err := jsonstr.StdMarshalRecovering(cp.Interface())
 		if err != nil {
 			return nil, false
 		}

@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // toolApprovalPayloadVersion is the domain-separation prefix of the injective
@@ -258,7 +259,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		}
 		// Structs, typed maps and slices: normalize through encoding/json to
 		// the generic JSON value model, then canonicalize.
-		data, err := json.Marshal(value)
+		data, err := jsonstr.StdMarshalRecovering(value)
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,8 @@ package schema
 import (
 	"reflect"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
 type r112corePanicM struct{}
@@ -54,4 +56,25 @@ func TestR112coreCallerMarshalerPanic(t *testing.T) {
 	run("StructValidator map", func() {
 		_ = sv.Validate(map[string]interface{}{"a": "x", "p": r112corePanicM{}})
 	})
+}
+
+type r112coreSchemaPanic struct{}
+
+func (r112coreSchemaPanic) MarshalJSON() ([]byte, error) { panic("r112core marshaler panic") }
+
+// A JSON Schema map holding a value whose MarshalJSON panics is a schema that
+// cannot be written (an error / not a schema), never a crash.
+func TestR112coreSchemaMapMarshalerPanic(t *testing.T) {
+	m := map[string]interface{}{"type": "object", "default": r112coreSchemaPanic{}}
+	for name, s := range map[string]interface{}{
+		"simple":    NewSimpleJSONSchema(m),
+		"validator": NewJSONSchema(m),
+	} {
+		if _, ok, err := MarshalSchema(s); !ok || err == nil {
+			t.Errorf("%s: MarshalSchema ok=%v err=%v, want ok with an error", name, ok, err)
+		}
+	}
+	if _, ok := ParametersMap(jsonorder.Hinted{V: struct{ P r112coreSchemaPanic }{}}); ok {
+		t.Error("ParametersMap accepted an unencodable Hinted value")
+	}
 }

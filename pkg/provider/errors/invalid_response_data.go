@@ -1,9 +1,11 @@
 package errors
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // InvalidResponseDataError signals that a model returned a response whose data
@@ -30,9 +32,9 @@ func (e *InvalidResponseDataError) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
-	b, err := json.Marshal(e.Data)
+	b, err := jsonstr.StdMarshalRecovering(e.Data)
 	if err != nil {
-		return fmt.Sprintf("Invalid response data: %v.", e.Data)
+		return fmt.Sprintf("Invalid response data: %s.", cycleguard.Sprint(e.Data))
 	}
 	return fmt.Sprintf("Invalid response data: %s.", string(b))
 }
