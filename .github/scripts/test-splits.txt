@@ -21,6 +21,9 @@
 # size, CPU-time growth check; single-threaded, cannot be parallelized without
 # changing what it measures) and 190 s everything else.
 pkg/codemode codemode-heavy ^TestStripTypeScriptBoundedOnAdversarialInput$
-# pkg/workflow took 348 s in that run (round-111 validator tests; 160 s locally
-# under -race, of which the two tests below are 96 s).
+# pkg/workflow took 348 s in that run (160 s locally under -race); with
+# r111g-wfv merged it is 227 s locally: workflow-budgets 74 s, workflow-
+# differential 86 s (the r111g-wfv differential and allocation tests), the rest
+# about 67 s.
 pkg/workflow workflow-budgets ^(TestR111wfvBudgetsKeepLegitimateInputs|TestR111wfvmemoEquivalence)$
+pkg/workflow workflow-differential ^(TestR111gwfvDifferentialMatrix|TestR111gwfvDifferentialRandom|TestR111gwfvFuzzOpenInputsAreLinear)$

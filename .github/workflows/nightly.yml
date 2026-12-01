@@ -198,6 +198,7 @@ jobs:
           - {name: codemode-heavy, kind: split, index: 0}
           - {name: codemode-rest, kind: split, index: 0}
           - {name: workflow-budgets, kind: split, index: 0}
+          - {name: workflow-differential, kind: split, index: 0}
           - {name: workflow-rest, kind: split, index: 0}
           - {name: providers-heavy, kind: heavy, index: 0}
           - {name: providers-rest, kind: rest, index: 0}
