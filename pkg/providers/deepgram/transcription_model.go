@@ -216,7 +216,7 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 	if isFluxTranscriptionModelID(m.modelID) {
 		return nil, &providererrors.UnsupportedFunctionalityError{
 			Functionality: "non-streaming transcription with " + m.modelID,
-			Message:       "Deepgram " + m.modelID + " is a streaming-only model; use ExperimentalStreamTranscribe instead.",
+			Message:       "Deepgram " + m.modelID + " is a streaming-only model; use StreamTranscription instead.",
 		}
 	}
 	if opts != nil {

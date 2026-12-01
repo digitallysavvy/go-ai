@@ -17,6 +17,8 @@ func TestGetDeprecationCode(t *testing.T) {
 		"streamObject":                              "AISDK_DEP_STREAM_OBJECT",
 		"experimental_generateSpeech":               "AISDK_DEP_EXPERIMENTAL_GENERATE_SPEECH",
 		"experimental_transcribe":                   "AISDK_DEP_EXPERIMENTAL_TRANSCRIBE",
+		"experimental_streamTranscribe":             "AISDK_DEP_EXPERIMENTAL_STREAM_TRANSCRIBE",
+		"experimental_streamTranslate":              "AISDK_DEP_EXPERIMENTAL_STREAM_TRANSLATE",
 		`"image" content part`:                      "AISDK_DEP_IMAGE_CONTENT_PART",
 		"rawInput in output-error UI message parts": "AISDK_DEP_UI_MESSAGE_RAW_INPUT",
 	}

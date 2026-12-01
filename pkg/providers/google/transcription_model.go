@@ -244,7 +244,7 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 	}
 	if isLiveTranscriptionModelID(m.modelID) {
 		return nil, providererrors.NewArgumentError("modelId", fmt.Sprintf(
-			"Model '%s' only supports streaming transcription. Use ai.ExperimentalStreamTranscribe, or a unary model such as '%s'.",
+			"Model '%s' only supports streaming transcription. Use ai.StreamTranscription, or a unary model such as '%s'.",
 			m.modelID, ModelGemini35Transcribe,
 		), nil)
 	}

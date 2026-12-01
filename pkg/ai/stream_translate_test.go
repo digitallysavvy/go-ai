@@ -117,18 +117,18 @@ func TestStreamTranslate_StreamsAudioAndResolvesMetadata(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream([]byte{1, 2, 3}), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 
 	stream, err := result.FullStream()
 	if err != nil {
 		t.Fatalf("FullStream error = %v", err)
 	}
-	var parts []*TranslationStreamPart
+	var parts []*SpeechTranslationStreamPart
 	for {
 		p, err := stream.Next()
 		if err == io.EOF {
@@ -167,11 +167,11 @@ func TestStreamTranslate_AudioOnlyProviderSucceedsWithEmptyOutputText(t *testing
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream(), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	translationText, err := result.TranslationText()
 	if err != nil {
@@ -195,11 +195,11 @@ func TestStreamTranslate_RejectsWhenNeitherAudioNorText(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream(), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	_, err = result.TranslationText()
 	if !IsNoTranslationGeneratedError(err) {
@@ -217,9 +217,9 @@ func TestStreamTranslate_CancelsAudioWhenDoStreamRejects(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{Model: model, Audio: audio, TargetLanguage: "es"})
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{Model: model, Audio: audio, TargetLanguage: "es"})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	if _, err := result.TranslationText(); err == nil {
 		t.Fatal("expected TranslationText() to fail")
@@ -248,11 +248,11 @@ func TestStreamTranslate_AbortsPendingDoStreamOnCancel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream(), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	stream, err := result.FullStream()
 	if err != nil {
@@ -287,11 +287,11 @@ func TestStreamTranslate_CancelsModelStreamOnEarlyCancel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream(), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	stream, err := result.FullStream()
 	if err != nil {
@@ -329,11 +329,11 @@ func TestStreamTranslate_ResolvesWithoutConsumingFullStream(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream(), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	translationText, err := result.TranslationText()
 	if err != nil || translationText != "hola" {
@@ -357,11 +357,11 @@ func TestStreamTranslate_RejectsFullStreamAfterResultPromise(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: newMockChanAudioStream(), TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	if _, err := result.TranslationText(); err != nil {
 		t.Fatalf("TranslationText() error = %v", err)
@@ -389,11 +389,11 @@ func TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: audio, TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 
 	stream, err := result.FullStream()
@@ -451,11 +451,11 @@ func TestStreamTranslate_ProviderErrorMidStream_RejectsAndCancelsAudio(t *testin
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: audio, TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 
 	stream, err := result.FullStream()
@@ -496,11 +496,11 @@ func TestStreamTranslate_UnsupportedPartTypeFails(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranslate(context.Background(), StreamTranslateOptions{
+	result, err := StreamSpeechTranslation(context.Background(), StreamSpeechTranslationOptions{
 		Model: model, Audio: audio, TargetLanguage: "es",
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranslate error = %v", err)
+		t.Fatalf("StreamSpeechTranslation error = %v", err)
 	}
 	if _, err := result.TranslationText(); err == nil {
 		t.Fatal("expected TranslationText() to fail for an unsupported part type")

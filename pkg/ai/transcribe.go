@@ -106,11 +106,19 @@ type Experimental_TranscriptionResult = TranscribeResult
 // NoTranscriptGeneratedError is returned when a transcription model returns no text.
 type NoTranscriptGeneratedError struct {
 	Responses []TranscriptionModelResponseMetadata
+
+	// Cause is the latest provider error part reported in the stream before
+	// it ended without a transcript, if any (TS cause).
+	Cause error
 }
 
 func (e *NoTranscriptGeneratedError) Error() string {
 	return "No transcript generated."
 }
+
+// Unwrap returns the provider error reported before the stream ended, so
+// errors.Is / errors.As reach it.
+func (e *NoTranscriptGeneratedError) Unwrap() error { return e.Cause }
 
 // IsNoTranscriptGeneratedError reports whether err is a NoTranscriptGeneratedError.
 func IsNoTranscriptGeneratedError(err error) bool {
