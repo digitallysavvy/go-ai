@@ -161,7 +161,8 @@ func (c *watchedConn) Write(b []byte) (int, error) {
 }
 
 // Watch makes every connection dialed until the test ends report into the
-// returned Watcher.
+// returned Watcher (through the internal testseam dial hook, which no
+// importer outside this module can set).
 func Watch(t *testing.T) *Watcher {
 	w := &Watcher{big: make(chan struct{})}
 	restore := testseam.SetDialConnHook(func(c net.Conn) net.Conn { return &watchedConn{Conn: c, w: w} })
