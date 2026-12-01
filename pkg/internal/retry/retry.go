@@ -160,22 +160,69 @@ func calculateDelay(attempt int, cfg Config, err error) time.Duration {
 		delay = delay + jitter
 	}
 
-	exponentialDelay := time.Duration(delay)
-	if headerDelay, ok := retryHeaderDelay(err, exponentialDelay); ok {
-		return headerDelay
+	exponentialMs := delay / float64(time.Millisecond)
+	if headerMs, ok := retryHeaderMs(err, nil, exponentialMs, time.Now()); ok {
+		return msToDuration(headerMs)
 	}
-	return exponentialDelay
+	return msToDuration(exponentialMs)
 }
 
 func retryHeaderDelay(err error, exponentialDelay time.Duration) (time.Duration, bool) {
+	ms, ok := retryHeaderMs(err, nil, float64(exponentialDelay)/float64(time.Millisecond), time.Now())
+	if !ok {
+		return 0, false
+	}
+	return msToDuration(ms), true
+}
+
+// maxDelay is the longest wait a computed delay is clamped to.
+const maxDelay = time.Duration(math.MaxInt64)
+
+// msToDuration converts a JS-number delay in milliseconds to a Duration. It
+// never returns a negative value and saturates instead of overflowing; NaN
+// is no delay.
+func msToDuration(ms float64) time.Duration {
+	switch {
+	case math.IsNaN(ms) || ms <= 0:
+		return 0
+	case ms >= float64(math.MaxInt64)/float64(time.Millisecond):
+		return maxDelay
+	}
+	return time.Duration(ms * float64(time.Millisecond))
+}
+
+// StreamDelay is TS getRetryDelayInMs as streamText's stream retry uses it:
+// the wait before the model is called again after err, given the exponential
+// backoff delay in milliseconds and the failed call's response headers
+// (fallbackHeaders, used when err carries none). The retry-after-ms and
+// retry-after headers (names matched case-insensitively) win over the
+// exponential delay when 0 <= delay and (delay < 60 s or delay < the
+// exponential delay); an invalid, negative or too long header gives the
+// exponential delay. now is the clock a retry-after HTTP date is read
+// against. The result is never negative and saturates at the largest
+// Duration.
+func StreamDelay(err error, fallbackHeaders map[string]string, exponentialMs float64, now time.Time) time.Duration {
+	if headerMs, ok := retryHeaderMs(err, fallbackHeaders, exponentialMs, now); ok {
+		return msToDuration(headerMs)
+	}
+	return msToDuration(exponentialMs)
+}
+
+// retryHeaderMs reads the retry headers of err (else fallbackHeaders) and
+// returns the delay in milliseconds they ask for, when it is acceptable.
+func retryHeaderMs(err error, fallbackHeaders map[string]string, exponentialMs float64, now time.Time) (float64, bool) {
+	headers := fallbackHeaders
 	var providerErr *providererrors.ProviderError
-	if !errors.As(err, &providerErr) || len(providerErr.ResponseHeaders) == 0 {
+	if errors.As(err, &providerErr) && providerErr.ResponseHeaders != nil {
+		headers = providerErr.ResponseHeaders
+	}
+	if len(headers) == 0 {
 		return 0, false
 	}
 
 	var retryAfterMS string
 	var retryAfter string
-	for name, value := range providerErr.ResponseHeaders {
+	for name, value := range headers {
 		switch strings.ToLower(name) {
 		case "retry-after-ms":
 			retryAfterMS = value
@@ -203,16 +250,15 @@ func retryHeaderDelay(err error, exponentialDelay time.Duration) (time.Duration,
 			ms = parsed * 1000
 			hasDelay = true
 		} else if when, ok := jsdate.Parse(retryAfter); ok {
-			ms = float64(when - time.Now().UnixMilli())
+			ms = float64(when - now.UnixMilli())
 			hasDelay = true
 		}
 	}
-	if !hasDelay {
+	if !hasDelay || math.IsNaN(ms) {
 		return 0, false
 	}
-	exponentialMs := float64(exponentialDelay) / float64(time.Millisecond)
 	if ms >= 0 && (ms < 60*1000 || ms < exponentialMs) {
-		return time.Duration(ms * float64(time.Millisecond)), true
+		return ms, true
 	}
 	return 0, false
 }

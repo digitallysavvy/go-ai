@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"slices"
 	"sort"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -3703,6 +3705,10 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 					} else {
 						callbackStreamRetryCount++
 					}
+					// The failed attempt's response headers feed the retry
+					// delay (TS response?.headers); they are read before the
+					// stream is closed and replaced.
+					failedAttemptHeaders := streamResponseHeaders(r.currentStream())
 					if s := r.currentStream(); s != nil {
 						_ = s.Close()
 					}
@@ -3767,8 +3773,40 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 						callStart = r.now()
 						return si.wrap(r.stepReopenCtx)
 					}
-					startReopenCall()
-					newStream, reopenErr := doStreamWithGatewayRetryEach(si.wrap(r.stepReopenCtx), reopenModel, reopenOpts, r.stepReopenMaxRetries, startReopenCall)
+					// TS: await delay(getRetryDelayInMs({ error, responseHeaders,
+					// exponentialBackoffDelay: 2000 * 2 ** (automatic +
+					// callback - 1) }), { abortSignal }) before the model is
+					// called again. The counters are already incremented, so
+					// the waits are 2 s, 4 s, 8 s, ... The wait ends on a
+					// caller abort or timeout, a steering interrupt (the step
+					// is made again at once) or the consumer closing the
+					// stream (the model is not called again).
+					retryDelay := retryutil.StreamDelay(normalizedErr, failedAttemptHeaders,
+						math.Ldexp(2000, automaticStreamRetryCount+callbackStreamRetryCount-1), r.now())
+					retryWait := streamRetryWait
+					if opts.Internal != nil && opts.Internal.retryWait != nil {
+						retryWait = opts.Internal.retryWait
+					}
+					var newStream provider.TextStream
+					var reopenErr error
+					switch retryWait(stepCtx, retryDelay, si.channel(), r.closedSignal()) {
+					case retryWaitClosed:
+						// The consumer cancelled the stream: nothing more is
+						// sent, no error part (TS returns silently).
+						r.err = context.Canceled
+						chunkDeadlineCancel()
+						break stepAttempt
+					case retryWaitInterrupted:
+						newStream = stepInterruptedStream{}
+					case retryWaitAborted:
+						reopenErr = context.Cause(stepCtx)
+						if reopenErr == nil {
+							reopenErr = context.Canceled
+						}
+					default:
+						startReopenCall()
+						newStream, reopenErr = doStreamWithGatewayRetryEach(si.wrap(r.stepReopenCtx), reopenModel, reopenOpts, r.stepReopenMaxRetries, startReopenCall)
+					}
 					if reopenErr != nil && si.windowOpen() && si.interrupted(stepCtx) {
 						// The interrupt cancelled the retry's open: the step is
 						// made again (below), not failed.
