@@ -30,7 +30,7 @@ type r112provPlain struct {
 
 // r112provRun calls DoGenerate with one function tool and returns the error
 // and the request bodies the server saw.
-func r112provRun(t *testing.T, params interface{}) (error, []string) {
+func r112provRun(t *testing.T, params interface{}) ([]string, error) {
 	t.Helper()
 	var mu sync.Mutex
 	var bodies []string
@@ -54,7 +54,7 @@ func r112provRun(t *testing.T, params interface{}) (error, []string) {
 	})
 	mu.Lock()
 	defer mu.Unlock()
-	return err, append([]string(nil), bodies...)
+	return append([]string(nil), bodies...), err
 }
 
 // A tool parameter value that cannot be encoded is an error with no request,
@@ -63,14 +63,14 @@ func r112provRun(t *testing.T, params interface{}) (error, []string) {
 func TestR112provToolParametersUnencodable(t *testing.T) {
 	for name, v := range map[string]interface{}{"panics": r112provBoom{}, "fails": r112provRefuses{}} {
 		t.Run(name, func(t *testing.T) {
-			err, bodies := r112provRun(t, v)
+			bodies, err := r112provRun(t, v)
 			if err == nil || len(bodies) != 0 {
 				t.Fatalf("err = %v, requests = %d; want an error and no request", err, len(bodies))
 			}
 		})
 	}
 	t.Run("plain struct is sent", func(t *testing.T) {
-		err, bodies := r112provRun(t, r112provPlain{Type: "object", Properties: map[string]interface{}{"a": map[string]interface{}{"type": "string"}}})
+		bodies, err := r112provRun(t, r112provPlain{Type: "object", Properties: map[string]interface{}{"a": map[string]interface{}{"type": "string"}}})
 		if err != nil || len(bodies) != 1 {
 			t.Fatalf("err = %v, requests = %d", err, len(bodies))
 		}
