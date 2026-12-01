@@ -2,6 +2,7 @@ package websocket_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -49,5 +50,30 @@ func TestR112coreDialConnHook(t *testing.T) {
 	_ = conn.Close()
 	if writes.Load() != before {
 		t.Fatal("the hook is still installed after restore")
+	}
+}
+
+// TestR112coreSessionSetErrAfterClose: the cancel the consumer's own Close
+// causes is not a stream error; a caller's cancel before Close, and any other
+// error after Close, are.
+func TestR112coreSessionSetErrAfterClose(t *testing.T) {
+	boom := errors.New("boom")
+	for name, tc := range map[string]struct {
+		closeFirst bool
+		err        error
+		want       error
+	}{
+		"close then cancel":   {true, context.Canceled, nil},
+		"cancel before close": {false, context.Canceled, context.Canceled},
+		"close then other":    {true, boom, boom},
+	} {
+		s := wsutil.NewSession[int](context.Background())
+		if tc.closeFirst {
+			_ = s.Close()
+		}
+		s.SetErr(tc.err)
+		if got := s.Err(); !errors.Is(got, tc.want) && got != tc.want {
+			t.Errorf("%s: Err = %v, want %v", name, got, tc.want)
+		}
 	}
 }
