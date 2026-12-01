@@ -110,12 +110,10 @@ const (
 	GatewayLanguageModelElorianGlimpse                        GatewayLanguageModelID = "elorian/glimpse"
 	GatewayLanguageModelFireworksEmber1                       GatewayLanguageModelID = "fireworks/ember-1"
 	GatewayLanguageModelGoogleGemini25Flash                   GatewayLanguageModelID = "google/gemini-2.5-flash"
-	GatewayLanguageModelGoogleGemini25FlashBatch              GatewayLanguageModelID = "google/gemini-2.5-flash-batch"
 	GatewayLanguageModelGoogleGemini25FlashImage              GatewayLanguageModelID = "google/gemini-2.5-flash-image"
 	GatewayLanguageModelGoogleGemini25FlashLite               GatewayLanguageModelID = "google/gemini-2.5-flash-lite"
 	GatewayLanguageModelGoogleGemini25FlashLiteBatch          GatewayLanguageModelID = "google/gemini-2.5-flash-lite-batch"
 	GatewayLanguageModelGoogleGemini25Pro                     GatewayLanguageModelID = "google/gemini-2.5-pro"
-	GatewayLanguageModelGoogleGemini25ProBatch                GatewayLanguageModelID = "google/gemini-2.5-pro-batch"
 	GatewayLanguageModelGoogleGemini3Flash                    GatewayLanguageModelID = "google/gemini-3-flash"
 	GatewayLanguageModelGoogleGemini3FlashBatch               GatewayLanguageModelID = "google/gemini-3-flash-batch"
 	GatewayLanguageModelGoogleGemini3ProImage                 GatewayLanguageModelID = "google/gemini-3-pro-image"
@@ -303,6 +301,7 @@ const (
 	GatewayLanguageModelSakanaNamazu                          GatewayLanguageModelID = "sakana/namazu"
 	GatewayLanguageModelScaledownScaledownExtract1            GatewayLanguageModelID = "scaledown/scaledown-extract-1"
 	GatewayLanguageModelScaledownScaledownSummarize1          GatewayLanguageModelID = "scaledown/scaledown-summarize-1"
+	GatewayLanguageModelScaledownToolcall                     GatewayLanguageModelID = "scaledown/toolcall"
 	GatewayLanguageModelSpacexaiGrok420MultiAgent             GatewayLanguageModelID = "spacexai/grok-4.20-multi-agent"
 	GatewayLanguageModelSpacexaiGrok420MultiAgentBatch        GatewayLanguageModelID = "spacexai/grok-4.20-multi-agent-batch"
 	GatewayLanguageModelSpacexaiGrok420MultiAgentBeta         GatewayLanguageModelID = "spacexai/grok-4.20-multi-agent-beta"
@@ -319,6 +318,7 @@ const (
 	GatewayLanguageModelSpacexaiGrok47                        GatewayLanguageModelID = "spacexai/grok-4.7"
 	GatewayLanguageModelStealthGlyphCluster                   GatewayLanguageModelID = "stealth/glyph-cluster"
 	GatewayLanguageModelStepfunStep37Flash                    GatewayLanguageModelID = "stepfun/step-3.7-flash"
+	GatewayLanguageModelStepfunStep5                          GatewayLanguageModelID = "stepfun/step-5"
 	GatewayLanguageModelStepfunStep5Preview                   GatewayLanguageModelID = "stepfun/step-5-preview"
 	GatewayLanguageModelTencentHyMt2Lite                      GatewayLanguageModelID = "tencent/hy-mt2-lite"
 	GatewayLanguageModelTencentHyMt2Plus                      GatewayLanguageModelID = "tencent/hy-mt2-plus"
@@ -412,8 +412,6 @@ const (
 	GatewayImageModelMicrosoftMaiImage27Flash       GatewayImageModelID = "microsoft/mai-image-2.7-flash"
 	GatewayImageModelMinimaxMinimaxH3Image          GatewayImageModelID = "minimax/minimax-h3-image"
 	GatewayImageModelMinimaxMinimaxH3ImageHighspeed GatewayImageModelID = "minimax/minimax-h3-image-highspeed"
-	GatewayImageModelOpenaiGptImage1Mini            GatewayImageModelID = "openai/gpt-image-1-mini"
-	GatewayImageModelOpenaiGptImage15               GatewayImageModelID = "openai/gpt-image-1.5"
 	GatewayImageModelOpenaiGptImage2                GatewayImageModelID = "openai/gpt-image-2"
 	GatewayImageModelOpenaiGptImage25Flare          GatewayImageModelID = "openai/gpt-image-2.5-flare"
 	GatewayImageModelOpenaiGptImage25Sunburst       GatewayImageModelID = "openai/gpt-image-2.5-sunburst"
@@ -672,12 +670,10 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelElorianGlimpse,
 	GatewayLanguageModelFireworksEmber1,
 	GatewayLanguageModelGoogleGemini25Flash,
-	GatewayLanguageModelGoogleGemini25FlashBatch,
 	GatewayLanguageModelGoogleGemini25FlashImage,
 	GatewayLanguageModelGoogleGemini25FlashLite,
 	GatewayLanguageModelGoogleGemini25FlashLiteBatch,
 	GatewayLanguageModelGoogleGemini25Pro,
-	GatewayLanguageModelGoogleGemini25ProBatch,
 	GatewayLanguageModelGoogleGemini3Flash,
 	GatewayLanguageModelGoogleGemini3FlashBatch,
 	GatewayLanguageModelGoogleGemini3ProImage,
@@ -865,6 +861,7 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelSakanaNamazu,
 	GatewayLanguageModelScaledownScaledownExtract1,
 	GatewayLanguageModelScaledownScaledownSummarize1,
+	GatewayLanguageModelScaledownToolcall,
 	GatewayLanguageModelSpacexaiGrok420MultiAgent,
 	GatewayLanguageModelSpacexaiGrok420MultiAgentBatch,
 	GatewayLanguageModelSpacexaiGrok420MultiAgentBeta,
@@ -881,6 +878,7 @@ var GatewayLanguageModelIDs = []GatewayLanguageModelID{
 	GatewayLanguageModelSpacexaiGrok47,
 	GatewayLanguageModelStealthGlyphCluster,
 	GatewayLanguageModelStepfunStep37Flash,
+	GatewayLanguageModelStepfunStep5,
 	GatewayLanguageModelStepfunStep5Preview,
 	GatewayLanguageModelTencentHyMt2Lite,
 	GatewayLanguageModelTencentHyMt2Plus,
@@ -974,8 +972,6 @@ var GatewayImageModelIDs = []GatewayImageModelID{
 	GatewayImageModelMicrosoftMaiImage27Flash,
 	GatewayImageModelMinimaxMinimaxH3Image,
 	GatewayImageModelMinimaxMinimaxH3ImageHighspeed,
-	GatewayImageModelOpenaiGptImage1Mini,
-	GatewayImageModelOpenaiGptImage15,
 	GatewayImageModelOpenaiGptImage2,
 	GatewayImageModelOpenaiGptImage25Flare,
 	GatewayImageModelOpenaiGptImage25Sunburst,

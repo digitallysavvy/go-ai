@@ -83,9 +83,9 @@ func catalogs() map[string][]string {
 
 func TestGatewayModelIDCatalogsExposeAllModelKinds(t *testing.T) {
 	want := map[string]int{
-		"language":      322, // 325 at 2ebc78b654; a457990a33 adds 12 (gemini-4 hydrogen / neon, gpt-6.2 astra / sol x4, ...) and removes 15
+		"language":      322, // 7b2769c711: -2 batch +2 (scaledown/toolcall, stepfun/step-5) = 322; 325 at 2ebc78b654; a457990a33 adds 12 (gemini-4 hydrogen / neon, gpt-6.2 astra / sol x4, ...) and removes 15
 		"embedding":     28,
-		"image":         44, // 3435be9d27 adds recraft/recraft-v4.1-flash-v2
+		"image":         42, // 7b2769c711 removes openai/gpt-image-1-mini and gpt-image-1.5; 3435be9d27 adds recraft/recraft-v4.1-flash-v2
 		"video":         37,
 		"reranking":     9,
 		"speech":        25, // a94c76e688 adds assemblyai/tts-1
