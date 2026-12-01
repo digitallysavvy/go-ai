@@ -133,13 +133,31 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 	if err != nil {
 		return nil, err
 	}
+	if spawnSeam != nil {
+		spawnSeam("started")
+	}
 	a := &sandboxProcessAdapter{ctx: ctx, proc: proc}
-	a.stopKillOnCancel = context.AfterFunc(ctx, func() { _ = a.Kill() })
+	stop := context.AfterFunc(ctx, func() { _ = a.Kill() })
+	if spawnSeam != nil {
+		spawnSeam("registered")
+	}
+	// The hook runs Kill at once when ctx is already done, possibly before
+	// stop is stored; Kill then finds no stop function, which is harmless
+	// (stop after the hook ran does nothing).
+	a.mu.Lock()
+	a.stopKillOnCancel = stop
+	a.mu.Unlock()
 	if opts.Stdin {
 		return &writableSandboxProcessAdapter{sandboxProcessAdapter: a}, nil
 	}
 	return a, nil
 }
+
+// spawnSeam is a test seam, nil in production: Spawn calls it with "started"
+// once the remote command has started and with "registered" after the
+// kill-on-cancel hook is registered but before its stop function is stored
+// (the window in which a cancelled context runs Kill concurrently).
+var spawnSeam func(stage string)
 
 // writableSandboxProcessAdapter is a process spawned with opts.Stdin.
 type writableSandboxProcessAdapter struct {
@@ -159,8 +177,20 @@ type sandboxProcessAdapter struct {
 	ctx  context.Context
 	proc *RemoteProcess
 	// stopKillOnCancel removes the kill-on-cancel hook once the command has
-	// exited or was killed explicitly.
+	// exited or was killed explicitly. Guarded by mu: Spawn sets it while the
+	// hook it registers may already be running Kill (ctx cancelled during the
+	// spawn request).
+	mu               sync.Mutex
 	stopKillOnCancel func() bool
+}
+
+func (a *sandboxProcessAdapter) stopKillHook() {
+	a.mu.Lock()
+	stop := a.stopKillOnCancel
+	a.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
 }
 
 func (a *sandboxProcessAdapter) PID() int              { return a.proc.PID() }
@@ -176,9 +206,7 @@ func (a *sandboxProcessAdapter) Wait() (providerutils.SandboxProcessResult, erro
 		}
 		return providerutils.SandboxProcessResult{}, err
 	}
-	if a.stopKillOnCancel != nil {
-		a.stopKillOnCancel()
-	}
+	a.stopKillHook()
 	return providerutils.SandboxProcessResult{ExitCode: code}, nil
 }
 
@@ -189,9 +217,7 @@ func (a *sandboxProcessAdapter) Kill() error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(a.ctx), 30*time.Second)
 	defer cancel()
 	err := a.proc.Kill(ctx)
-	if a.stopKillOnCancel != nil {
-		a.stopKillOnCancel()
-	}
+	a.stopKillHook()
 	return err
 }
 
