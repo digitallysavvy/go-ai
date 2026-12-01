@@ -71,13 +71,13 @@ import (
 //     step budget at most that walk's own steps, so it never fails where the
 //     walk without the memo would pass.
 //
-// 5. Issues are built without text (ajvPath, ajvIssue): a violation is a
-//    parent-linked path node and a message, and text is made only for the
-//    issues the 1 MiB cap keeps, so data n levels deep that fails at every
-//    level costs O(n) and not O(n^2). The alternatives of anyOf, oneOf and
-//    contains report into the one shared slice and a block that holds cuts
-//    it back (ajvTruncate, which says why a cut never touches an issue a
-//    memo entry holds).
+//  5. Issues are built without text (ajvPath, ajvIssue): a violation is a
+//     parent-linked path node and a message, and text is made only for the
+//     issues the 1 MiB cap keeps, so data n levels deep that fails at every
+//     level costs O(n) and not O(n^2). The alternatives of anyOf, oneOf and
+//     contains report into the one shared slice and a block that holds cuts
+//     it back (ajvTruncate, which says why a cut never touches an issue a
+//     memo entry holds).
 //
 // A "$ref" pointer into the document that does not resolve is an issue, as
 // Ajv fails to compile such a schema (MissingRefError) and v0.5.2 rejected the
