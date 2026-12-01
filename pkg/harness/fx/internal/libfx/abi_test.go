@@ -478,11 +478,14 @@ func TestHTTPRequestBuffered(t *testing.T) {
 	mod := memoryGuest(t)
 	inst, ctx := testInstance(t)
 	block := make(chan struct{})
+	var blockEntered sync.Once
+	entered := make(chan struct{})
 	inst.fetch = func(req *http.Request) (*http.Response, error) {
 		switch req.URL.Path {
 		case "/err":
 			return nil, errors.New("boom")
 		case "/block":
+			blockEntered.Do(func() { close(entered) })
 			select {
 			case <-block:
 			case <-req.Context().Done():
@@ -513,7 +516,11 @@ func TestHTTPRequestBuffered(t *testing.T) {
 		t.Fatalf("error = %d", r)
 	}
 	go func() {
-		time.Sleep(30 * time.Millisecond)
+		// Abort once the request is blocked in the fetch hook.
+		select {
+		case <-entered:
+		case <-time.After(30 * time.Second):
+		}
 		inst.abortHostEffects()
 	}()
 	if r := call("/block", 64); r != -1 {
@@ -535,6 +542,8 @@ func TestHostToolCall(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var seen []string
+	var toolEntered sync.Once
+	entered := make(chan struct{})
 	inst.executeTool = func(ctx context.Context, name string, input json.RawMessage, callID string) (ToolResult, error) {
 		mu.Lock()
 		seen = append(seen, name+" "+string(input)+" "+callID)
@@ -555,6 +564,7 @@ func TestHostToolCall(t *testing.T) {
 		case "panics":
 			panic("tool bug")
 		case "block":
+			toolEntered.Do(func() { close(entered) })
 			<-ctx.Done()
 			return ToolResult{Content: "late"}, nil
 		}
@@ -603,7 +613,11 @@ func TestHostToolCall(t *testing.T) {
 	}
 	// Cancel while the tool blocks: the import returns -2 promptly.
 	go func() {
-		time.Sleep(30 * time.Millisecond)
+		// Abort once the executor is blocked on its context.
+		select {
+		case <-entered:
+		case <-time.After(30 * time.Second):
+		}
 		inst.abortHostEffects()
 	}()
 	if r := toolCall("block", `{}`, "c8", 64); r != -2 {

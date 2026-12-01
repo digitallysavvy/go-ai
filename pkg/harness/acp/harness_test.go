@@ -611,9 +611,15 @@ func setSandboxFile(t *testing.T, s *fakeSandbox, path, content string) {
 // must reject a subsequent DoPromptTurn (replay-only).
 func TestDoStartACPProcessLossDiskReplay(t *testing.T) {
 	const token = "replay-token"
+	started := make(chan struct{}, 1)
 	srv := newServer(t, token, func(*bridgetest.Turn, map[string]any) {
 		// A respawn-with-replay never sends a fresh `start`; any OnStart
-		// call here would mean the port regressed to a fresh turn.
+		// call here would mean the port regressed to a fresh turn. The first
+		// prompt's start frame is what the test waits for below.
+		select {
+		case started <- struct{}{}:
+		default:
+		}
 	})
 	sandbox := newFakeSandbox(srv)
 	h, err := CreateACP(testSettings(func(*Settings) {}))
@@ -633,7 +639,7 @@ func TestDoStartACPProcessLossDiskReplay(t *testing.T) {
 		t.Fatalf("DoPromptTurn: %v", err)
 	}
 	_ = control
-	time.Sleep(20 * time.Millisecond)
+	r112infraAwait(t, started, "the bridge to receive the start frame")
 
 	continueState, err := sess.DoSuspendTurn(ctx)
 	if err != nil {
@@ -1205,7 +1211,13 @@ func TestNonTextContentTypes_BridgeEnvAndIdentity(t *testing.T) {
 // (the other adapters swallow it): the error replaces the attach failure.
 func TestDoStartACPContinueRecoveryPropagatesEventLogReadFailure(t *testing.T) {
 	const token = "readerr-token"
-	srv := newServer(t, token, func(*bridgetest.Turn, map[string]any) {})
+	started := make(chan struct{}, 1)
+	srv := newServer(t, token, func(*bridgetest.Turn, map[string]any) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+	})
 	sandbox := newFakeSandbox(srv)
 	h, err := CreateACP(testSettings(func(*Settings) {}))
 	if err != nil {
@@ -1219,7 +1231,7 @@ func TestDoStartACPContinueRecoveryPropagatesEventLogReadFailure(t *testing.T) {
 	if _, err := sess.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("hi"), Emit: func(harness.StreamPart) {}}); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	r112infraAwait(t, started, "the bridge to receive the start frame")
 	continueState, err := sess.DoSuspendTurn(ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -214,9 +214,20 @@ func TestTSReplay_CompactionUnsupported(t *testing.T) {
 func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 	var mu sync.Mutex
 	counts := map[string]int{}
+	seen := make(chan string, 8)
 	srv := bridgetest.NewServer(bridgetest.Options{PublicKey: bridgeauthkeys.Testing().PublicKey,
 		OnStart: func(turn *bridgetest.Turn, _ map[string]any) { turn.Emit(finishFrame()) },
-		OnFrame: func(ft string) { mu.Lock(); counts[ft]++; mu.Unlock() }})
+		OnFrame: func(ft string) {
+			mu.Lock()
+			counts[ft]++
+			mu.Unlock()
+			if ft == "stop" || ft == "destroy" {
+				select {
+				case seen <- ft:
+				default:
+				}
+			}
+		}})
 	t.Cleanup(srv.Close)
 	for _, cmd := range []string{"stop", "destroy"} {
 		sess := startSession(t, srv)
@@ -242,8 +253,18 @@ func TestTSReplay_StopAndDestroyIdempotent(t *testing.T) {
 		}
 		_ = sess.DoDestroy(context.Background())
 		_ = sess.DoDestroy(context.Background())
+		// Each command's frame reaches the server before the check below;
+		// a second frame of the same command would follow it on the same
+		// connection, ahead of the next session's frames.
+		for got := false; !got; {
+			select {
+			case ft := <-seen:
+				got = ft == cmd
+			case <-time.After(30 * time.Second):
+				t.Fatalf("the bridge never received the %s frame", cmd)
+			}
+		}
 	}
-	time.Sleep(100 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
 	if counts["stop"] != 1 || counts["destroy"] != 1 {

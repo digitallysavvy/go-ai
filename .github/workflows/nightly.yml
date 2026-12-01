@@ -264,6 +264,38 @@ jobs:
               ;;
           esac
 
+  # Every other job runs with -race. Tests that are skipped or reduced in a
+  # -race binary (a file with a race / !race build tag: the workflow matrix's
+  # heaviest kinds and TestR110wfvLargeInputsNotTooComplex, the telemetry
+  # accumulator's deep chains, fuzzkit's heavy seeds, perfgate and tsfixture
+  # limits) ran nowhere until this job (round 112). The package list comes from
+  # the build tags themselves, so a new package with such a file is picked up.
+  test-norace:
+    name: Test without -race (packages with race-deferred tests)
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the tests once, without -race
+        run: |
+          grep -rl --include='*.go' -E '^//go:build !?race' pkg | xargs -n1 dirname | sort -u | sed 's#^#./#' > "$RUNNER_TEMP/packages.txt"
+          echo "packages run with the race detector off:"
+          cat "$RUNNER_TEMP/packages.txt"
+          test -s "$RUNNER_TEMP/packages.txt"
+          xargs go test -count=1 -p 2 -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
+
   mutate:
     name: Mutation (${{ matrix.name }})
     if: github.repository_owner == 'digitallysavvy'
