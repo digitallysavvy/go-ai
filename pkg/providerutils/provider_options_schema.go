@@ -461,8 +461,10 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 // MarshalJSON / MarshalText as an error. The option walkers marshal typed
 // option values only to read them; a marshaler that panics on a member the
 // call never sends must not crash the call (v0.5.2 never marshaled it).
+// A func or chan member of an option object is omitted, as JSON.stringify
+// omits it, so one such member does not discard the other options.
 func marshalRecovering(v interface{}) ([]byte, error) {
-	return jsonstr.StdMarshalRecovering(v)
+	return jsonstr.StdMarshalOmittingUnsupported(v)
 }
 
 // isCycleMarshalError reports the json.Marshal error of a value that
