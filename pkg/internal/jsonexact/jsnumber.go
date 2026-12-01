@@ -171,6 +171,9 @@ type sentinelWalk struct {
 	bad   bool
 	seen  map[uintptr]bool
 	count int
+	// steps counts calls of value (a test asserts that a pointer shared many
+	// times is walked once).
+	steps int
 }
 
 // index returns the literal index a sentinel string names.
@@ -187,6 +190,7 @@ func (w *sentinelWalk) index(s string) (int, bool) {
 }
 
 func (w *sentinelWalk) value(v reflect.Value, depth int) {
+	w.steps++
 	if depth > maxDepth || !v.IsValid() {
 		return
 	}
