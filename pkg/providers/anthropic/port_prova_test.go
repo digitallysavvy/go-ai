@@ -1,7 +1,9 @@
 package anthropic
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -10,11 +12,13 @@ import (
 )
 
 // portprovaCatalogPath locates the TS Anthropic model catalog, or returns "".
-// GOAI_TS_CHECKOUT (or GOAI_TS_REPO) names the TS checkout; otherwise the
-// checkout is looked up as an `ai` directory next to an ancestor of the test.
+// AI_SDK_TS_DIR (the TS repo root, for example a read-only `git archive` export
+// of the tracked TS commit), GOAI_TS_CHECKOUT or GOAI_TS_REPO names the TS
+// checkout; otherwise the checkout is looked up as an `ai` directory next to
+// an ancestor of the test.
 func portprovaCatalogPath() string {
 	rel := filepath.Join("packages", "anthropic", "src", "anthropic-model-catalog.ts")
-	for _, env := range []string{"GOAI_TS_CHECKOUT", "GOAI_TS_REPO"} {
+	for _, env := range []string{"AI_SDK_TS_DIR", "GOAI_TS_CHECKOUT", "GOAI_TS_REPO"} {
 		if root := os.Getenv(env); root != "" {
 			return filepath.Join(root, rel)
 		}
@@ -32,6 +36,23 @@ func portprovaCatalogPath() string {
 	return ""
 }
 
+// portprovaTrackedTS is the TS commit the Go capability table follows (ai@7.0.187).
+// Raise it with the next sync.
+const portprovaTrackedTS = "cb13b44329"
+
+// portprovaCheckoutPredatesPin reports whether the catalog file lies in a git
+// checkout whose HEAD does not contain portprovaTrackedTS. A file git does not
+// track (a `git archive` export) is compared as is.
+func portprovaCheckoutPredatesPin(path string) bool {
+	dir := filepath.Dir(path)
+	if exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", filepath.Base(path)).Run() != nil {
+		return false
+	}
+	err := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", portprovaTrackedTS, "HEAD").Run()
+	var exit *exec.ExitError
+	return errors.As(err, &exit)
+}
+
 var (
 	portprovaRowStart = regexp.MustCompile(`(?m)^  '([^']+)': \{$`)
 	portprovaThinking = regexp.MustCompile(`(?s)thinking:\s*(false|\{\s*modes:\s*\[([^\]]*)\],\s*canBeDisabled:\s*(false|'[a-z-]+')\s*,?\s*\})`)
@@ -44,9 +65,13 @@ var (
 // the TS checkout is absent.
 func portprovaCatalogRows(t *testing.T) (ids []string, rows map[string]ModelCapabilities) {
 	t.Helper()
-	raw, err := os.ReadFile(portprovaCatalogPath())
+	path := portprovaCatalogPath()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Skip("Skipping: TS checkout not available")
+	}
+	if portprovaCheckoutPredatesPin(path) {
+		t.Skipf("TS checkout predates %s (older catalog): set AI_SDK_TS_DIR to a git archive export of %s", portprovaTrackedTS, portprovaTrackedTS)
 	}
 	src := string(raw)
 	a := strings.Index(src, "const languageModelDefinitions = {")
@@ -86,10 +111,12 @@ func portprovaCatalogRows(t *testing.T) (ids []string, rows map[string]ModelCapa
 		efforts := portprovaEfforts.FindStringSubmatch(row)
 		ids = append(ids, id)
 		rows[id] = ModelCapabilities{
-			MaxOutputTokens:                        maxOut,
-			SupportsStructuredOutput:               field("nativeStructuredOutput") == "true",
-			SupportsAdaptiveThinking:               strings.Contains(modes, "'adaptive'"),
-			RejectsSamplingParameters:              field("sampling") != "true",
+			MaxOutputTokens:          maxOut,
+			SupportsStructuredOutput: field("nativeStructuredOutput") == "true",
+			SupportsAdaptiveThinking: strings.Contains(modes, "'adaptive'"),
+			// sampling is true, false or onlyWithoutThinking (conditional support is
+			// enforced by the thinking-specific request checks): only false rejects.
+			RejectsSamplingParameters:              field("sampling") == "false",
 			SupportsXHighEffort:                    efforts != nil && strings.Contains(efforts[1], "'xhigh'"),
 			RejectsThinkingDisabledAboveHighEffort: canBeDisabled != "'always'",
 			RejectsThinkingDisabled:                canBeDisabled == "false" || th[1] == "false",

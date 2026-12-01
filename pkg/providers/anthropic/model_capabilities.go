@@ -119,6 +119,7 @@ func GetModelCapabilities(modelID string) ModelCapabilities {
 			RejectsSamplingParameters:              true,
 			SupportsXHighEffort:                    true,
 			RejectsThinkingDisabledAboveHighEffort: true,
+			RejectsBudgetThinking:                  true,
 			IsKnownModel:                           true,
 		}
 	case strings.Contains(modelID, "claude-fable-5-2") || strings.Contains(modelID, "claude-fable-5-1"):
@@ -155,6 +156,7 @@ func GetModelCapabilities(modelID string) ModelCapabilities {
 			SupportsAdaptiveThinking:  true,
 			RejectsSamplingParameters: true,
 			SupportsXHighEffort:       true,
+			RejectsBudgetThinking:     true,
 			IsKnownModel:              true,
 		}
 	case strings.Contains(modelID, "claude-sonnet-4-6"),

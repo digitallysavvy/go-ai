@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+	"math"
 	"net/http"
 	"time"
 
@@ -105,6 +106,41 @@ type XAIImageProviderOptions struct {
 
 	// User is a unique identifier for the end user, used for abuse detection.
 	User *string `json:"user,omitempty"`
+
+	// ResponseFormat is the format in which xAI returns the generated
+	// images: "url" or "b64_json" (the default). With "url" the images are
+	// still downloaded, and each image's URL is returned as
+	// providerMetadata.xai.images[i].url (TS cb13b44329).
+	ResponseFormat *string `json:"responseFormat,omitempty"`
+
+	// StorageOptions stores the generated images in the xAI Files API. The
+	// stored file comes back as providerMetadata.xai.images[i].fileOutput, a
+	// storage failure as images[i].storageError; the image is returned either
+	// way.
+	StorageOptions *XAIImageStorageOptions `json:"storageOptions,omitempty"`
+}
+
+// XAIImageStorageOptions requests that the generated images be stored in the
+// xAI Files API (TS storageOptions of xaiImageModelOptions).
+type XAIImageStorageOptions struct {
+	// Filename is required and must not be empty.
+	Filename string `json:"filename"`
+
+	// ExpiresAfter is the file lifetime in seconds: an integer from 3600 to
+	// 2592000.
+	ExpiresAfter *int `json:"expiresAfter,omitempty"`
+
+	// PublicURL is either a bool or an object (XAIImagePublicURLOptions or a
+	// map with an "expiresAfter" key). An empty object requests a public URL
+	// with the default lifetime and is sent as `public_url: {}`.
+	PublicURL interface{} `json:"publicUrl,omitempty"`
+}
+
+// XAIImagePublicURLOptions is the object form of XAIImageStorageOptions.PublicURL.
+type XAIImagePublicURLOptions struct {
+	// ExpiresAfter is the public URL lifetime in seconds: an integer from
+	// 3600 to 2592000.
+	ExpiresAfter *int `json:"expiresAfter,omitempty"`
 }
 
 // XAIImageMetadata holds provider-specific metadata returned by XAI image models.
@@ -122,6 +158,29 @@ type XAIImageItemMetadata struct {
 	// RevisedPrompt is the prompt that was actually used to generate the image,
 	// after any safety or quality revisions applied by the model.
 	RevisedPrompt *string `json:"revisedPrompt,omitempty"`
+
+	// URL is the hosted image URL, when the response carries one.
+	URL *string `json:"url,omitempty"`
+
+	// FileOutput describes the image stored in the xAI Files API
+	// (storageOptions).
+	FileOutput *XAIImageFileOutput `json:"fileOutput,omitempty"`
+
+	// StorageError is the reason xAI could not store the image; the image is
+	// returned either way.
+	StorageError *string `json:"storageError,omitempty"`
+}
+
+// XAIImageFileOutput is a stored image of the xAI Files API.
+type XAIImageFileOutput struct {
+	FileID   string `json:"fileId"`
+	Filename string `json:"filename"`
+	// The times are Unix seconds (a whole number is an int64, like the video
+	// and Files API metadata).
+	ExpiresAt          interface{} `json:"expiresAt,omitempty"`
+	PublicURL          *string     `json:"publicUrl,omitempty"`
+	PublicURLError     *string     `json:"publicUrlError,omitempty"`
+	PublicURLExpiresAt interface{} `json:"publicUrlExpiresAt,omitempty"`
 }
 
 // DoGenerate performs image generation or editing
@@ -215,7 +274,7 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		Image:    images[0],
 		Images:   images,
 		MimeType: "image/png",
-		URL:      resp.Data[0].URL,
+		URL:      derefString(resp.Data[0].URL),
 		Usage: types.ImageUsage{
 			ImageCount: len(resp.Data),
 		},
@@ -238,6 +297,23 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		// revised prompt is left out.
 		if d.RevisedPrompt != nil && *d.RevisedPrompt != "" {
 			imagesMeta[i] = XAIImageItemMetadata{RevisedPrompt: d.RevisedPrompt}
+		}
+		// TS `item.url != null`, `item.file_output != null`,
+		// `item.storage_error != null`: keys are omitted when absent.
+		imagesMeta[i].URL = d.URL
+		imagesMeta[i].StorageError = d.StorageError
+		if d.FileOutput != nil {
+			fo := &XAIImageFileOutput{
+				FileID: d.FileOutput.FileID, Filename: d.FileOutput.Filename,
+				PublicURL: d.FileOutput.PublicURL, PublicURLError: d.FileOutput.PublicURLError,
+			}
+			if d.FileOutput.ExpiresAt != nil {
+				fo.ExpiresAt = xaiUnixSecondsMetadataValue(*d.FileOutput.ExpiresAt)
+			}
+			if d.FileOutput.PublicURLExpiresAt != nil {
+				fo.PublicURLExpiresAt = xaiUnixSecondsMetadataValue(*d.FileOutput.PublicURLExpiresAt)
+			}
+			imagesMeta[i].FileOutput = fo
 		}
 	}
 	meta := XAIImageMetadata{Images: imagesMeta}
@@ -296,11 +372,11 @@ func (m *ImageModel) responseImages(ctx context.Context, data []xaiImageData) ([
 	}
 
 	for _, image := range data {
-		if image.URL == "" {
+		if derefString(image.URL) == "" {
 			return nil, nil, providererrors.NewProviderError("xai.image", 0, "",
 				"no image data (neither url nor b64_json) in response", nil)
 		}
-		imageBytes, err := m.downloadImage(ctx, image.URL, "xai.image")
+		imageBytes, err := m.downloadImage(ctx, *image.URL, "xai.image")
 		if err != nil {
 			// TS getFromApi with createStatusCodeErrorResponseHandler: an
 			// HTTP failure is an APICallError with the status text; any
@@ -320,6 +396,13 @@ func (m *ImageModel) responseImages(ctx context.Context, data []xaiImageData) ([
 // flattenHeaders is TS extractResponseHeaders (repeated values joined with
 // ", ", each byte decoded as one character): providerutils.ExtractHeaders.
 // It kept only the first value of a repeated header.
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 func flattenHeaders(headers http.Header) map[string]string {
 	if len(headers) == 0 {
 		return nil
@@ -332,7 +415,10 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, provO
 	body := map[string]interface{}{
 		"model":           m.modelID,
 		"prompt":          opts.Prompt,
-		"response_format": "b64_json", // Always request base64 data directly from the API.
+		"response_format": "b64_json", // The default: request base64 data directly from the API.
+	}
+	if provOpts.ResponseFormat != nil {
+		body["response_format"] = *provOpts.ResponseFormat
 	}
 
 	if opts.N != nil {
@@ -365,6 +451,10 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions, provO
 
 	if provOpts.User != nil {
 		body["user"] = *provOpts.User
+	}
+
+	if provOpts.StorageOptions != nil {
+		body["storage_options"] = imageStorageOptionsToWire(provOpts.StorageOptions)
 	}
 
 	// Add source images for editing.
@@ -476,19 +566,37 @@ func extractImageProviderOptions(opts map[string]interface{}) (*XAIImageProvider
 		return nil, invalid(fmt.Errorf("failed to marshal provider options: %w", err))
 	}
 
+	// storageOptions is checked and decoded by parseImageStorageOptions (the
+	// integer fields are read as JSON numbers, so 3600.0 is the integer 3600
+	// like in JS); the rest decodes into the struct.
+	var probe map[string]json.RawMessage
+	var storageRaw json.RawMessage
+	if json.Unmarshal(jsonData, &probe) == nil && probe != nil {
+		if raw, present := probe["storageOptions"]; present {
+			storageRaw = raw
+			delete(probe, "storageOptions")
+			if jsonData, err = json.Marshal(probe); err != nil {
+				return nil, invalid(fmt.Errorf("failed to marshal provider options: %w", err))
+			}
+		}
+	}
+
 	var provOpts XAIImageProviderOptions
 	if err := unmarshalExactKeys(jsonData, &provOpts); err != nil {
 		return nil, invalid(fmt.Errorf("failed to unmarshal provider options: %w", err))
 	}
 	// TS xaiImageModelOptions members are .optional() (not nullish): a
 	// present null is invalid.
-	var probe map[string]json.RawMessage
-	if json.Unmarshal(jsonData, &probe) == nil {
-		for _, key := range []string{"aspect_ratio", "output_format", "sync_mode", "resolution", "quality", "user"} {
-			if v, present := probe[key]; present && string(v) == "null" {
-				return nil, invalid(fmt.Errorf("%s must not be null", key))
-			}
+	if storageRaw != nil && string(storageRaw) == "null" {
+		return nil, invalid(fmt.Errorf("storageOptions must not be null"))
+	}
+	for _, key := range []string{"aspect_ratio", "output_format", "sync_mode", "resolution", "quality", "user", "responseFormat"} {
+		if v, present := probe[key]; present && string(v) == "null" {
+			return nil, invalid(fmt.Errorf("%s must not be null", key))
 		}
+	}
+	if provOpts.ResponseFormat != nil && *provOpts.ResponseFormat != "url" && *provOpts.ResponseFormat != "b64_json" {
+		return nil, invalid(fmt.Errorf("invalid xai image responseFormat %q: expected \"url\" or \"b64_json\"", *provOpts.ResponseFormat))
 	}
 	if provOpts.Resolution != nil && *provOpts.Resolution != "1k" && *provOpts.Resolution != "1.5k" && *provOpts.Resolution != "2k" {
 		return nil, invalid(fmt.Errorf("invalid xai image resolution %q: expected \"1k\", \"1.5k\", or \"2k\"", *provOpts.Resolution))
@@ -500,8 +608,110 @@ func extractImageProviderOptions(opts map[string]interface{}) (*XAIImageProvider
 			return nil, invalid(fmt.Errorf("invalid xai image quality %q: expected \"low\", \"medium\", \"high\", or \"auto\"", *provOpts.Quality))
 		}
 	}
+	if storageRaw != nil {
+		storage, err := parseImageStorageOptions(storageRaw)
+		if err != nil {
+			return nil, invalid(err)
+		}
+		provOpts.StorageOptions = storage
+	}
 
 	return &provOpts, nil
+}
+
+// xaiImageExpiresAfterMin and xaiImageExpiresAfterMax bound every image
+// expiresAfter (TS expiresAfterSchema: int, 3600 to 2592000).
+const (
+	xaiImageExpiresAfterMin = 3_600
+	xaiImageExpiresAfterMax = 2_592_000
+)
+
+// parseImageStorageOptions checks and decodes storageOptions the way TS
+// z.object({filename: string.min(1), expiresAfter: int 3600..2592000
+// optional, publicUrl: boolean | object({expiresAfter optional}) optional})
+// does: members are optional, not nullish; unknown members are stripped and
+// names match exactly.
+func parseImageStorageOptions(raw json.RawMessage) (*XAIImageStorageOptions, error) {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil || members == nil {
+		return nil, errors.New("storageOptions must be an object")
+	}
+	var out XAIImageStorageOptions
+	filenameRaw, ok := members["filename"]
+	if !ok {
+		return nil, errors.New("storageOptions.filename is required")
+	}
+	if err := json.Unmarshal(filenameRaw, &out.Filename); err != nil || string(filenameRaw) == "null" {
+		return nil, errors.New("storageOptions.filename must be a string")
+	}
+	if out.Filename == "" {
+		return nil, errors.New("storageOptions.filename must not be empty")
+	}
+	if v, present := members["expiresAfter"]; present {
+		n, err := parseImageExpiresAfter(v, "storageOptions.expiresAfter")
+		if err != nil {
+			return nil, err
+		}
+		out.ExpiresAfter = &n
+	}
+	if v, present := members["publicUrl"]; present {
+		var flag bool
+		if json.Unmarshal(v, &flag) == nil && string(v) != "null" {
+			out.PublicURL = flag
+		} else {
+			var obj map[string]json.RawMessage
+			if json.Unmarshal(v, &obj) != nil || obj == nil {
+				return nil, errors.New("storageOptions.publicUrl must be a boolean or an object")
+			}
+			public := XAIImagePublicURLOptions{}
+			if e, present := obj["expiresAfter"]; present {
+				n, err := parseImageExpiresAfter(e, "storageOptions.publicUrl.expiresAfter")
+				if err != nil {
+					return nil, err
+				}
+				public.ExpiresAfter = &n
+			}
+			out.PublicURL = public
+		}
+	}
+	return &out, nil
+}
+
+// parseImageExpiresAfter reads one expiresAfter value: a JSON number that is
+// an integer from 3600 to 2592000.
+func parseImageExpiresAfter(raw json.RawMessage, name string) (int, error) {
+	var f float64
+	if string(raw) == "null" || json.Unmarshal(raw, &f) != nil {
+		return 0, fmt.Errorf("%s must be an integer", name)
+	}
+	if f != math.Trunc(f) {
+		return 0, fmt.Errorf("%s must be an integer", name)
+	}
+	if f < xaiImageExpiresAfterMin || f > xaiImageExpiresAfterMax {
+		return 0, fmt.Errorf("%s must be between %d and %d seconds", name, xaiImageExpiresAfterMin, xaiImageExpiresAfterMax)
+	}
+	return int(f), nil
+}
+
+// imageStorageOptionsToWire is the request member storage_options: filename,
+// expires_after and public_url (the boolean, or an object that holds
+// expires_after only when set, so `publicUrl: {}` is `public_url: {}`).
+func imageStorageOptionsToWire(opts *XAIImageStorageOptions) map[string]interface{} {
+	wire := map[string]interface{}{"filename": opts.Filename}
+	if opts.ExpiresAfter != nil {
+		wire["expires_after"] = *opts.ExpiresAfter
+	}
+	switch v := opts.PublicURL.(type) {
+	case bool:
+		wire["public_url"] = v
+	case XAIImagePublicURLOptions:
+		obj := map[string]interface{}{}
+		if v.ExpiresAfter != nil {
+			obj["expires_after"] = *v.ExpiresAfter
+		}
+		wire["public_url"] = obj
+	}
+	return wire
 }
 
 // handleError converts provider errors
@@ -537,8 +747,22 @@ type xaiImageUsage struct {
 
 // xaiImageData represents image data in the response
 type xaiImageData struct {
-	URL               string  `json:"url,omitempty"`
+	URL               *string `json:"url,omitempty"`
 	B64JSON           *string `json:"b64_json,omitempty"`
 	RevisedPrompt     *string `json:"revised_prompt,omitempty"`
 	RespectModeration *bool   `json:"respect_moderation,omitempty"`
+
+	// FileOutput and StorageError are set when storageOptions was sent.
+	FileOutput   *xaiImageFileOutput `json:"file_output,omitempty"`
+	StorageError *string             `json:"storage_error,omitempty"`
+}
+
+// xaiImageFileOutput is the stored-file member of an image response item.
+type xaiImageFileOutput struct {
+	FileID             string   `json:"file_id"`
+	Filename           string   `json:"filename"`
+	ExpiresAt          *float64 `json:"expires_at,omitempty"`
+	PublicURL          *string  `json:"public_url,omitempty"`
+	PublicURLError     *string  `json:"public_url_error,omitempty"`
+	PublicURLExpiresAt *float64 `json:"public_url_expires_at,omitempty"`
 }

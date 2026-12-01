@@ -36,8 +36,8 @@ func portprovgCatalogPath() string {
 }
 
 // portprovgTrackedTS is the TS commit the Go gateway catalog was last synced to
-// (r111 ts2: a94c76e688, gateway model settings). Raise it with the next sync.
-const portprovgTrackedTS = "a94c76e688"
+// (r112 provport: cb13b44329, 7b2769c711 gateway model settings). Raise it with the next sync.
+const portprovgTrackedTS = "cb13b44329"
 
 // portprovgCheckoutPredatesPin reports whether the catalog file lies in a git
 // checkout whose HEAD does not contain portprovgTrackedTS (an older checkout,

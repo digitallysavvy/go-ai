@@ -303,4 +303,24 @@ const (
 	//
 	// Deprecated: removed from the suggested Gateway model IDs.
 	GatewayDecisionModelNaceAiDrexV20 GatewayDecisionModelID = "nace-ai/drex-v2.0"
+
+	// GatewayLanguageModelGoogleGemini25FlashBatch is no longer in the TS Gateway model ID union (TS 7b2769c711).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayLanguageModelGoogleGemini25FlashBatch GatewayLanguageModelID = "google/gemini-2.5-flash-batch"
+
+	// GatewayLanguageModelGoogleGemini25ProBatch is no longer in the TS Gateway model ID union (TS 7b2769c711).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayLanguageModelGoogleGemini25ProBatch GatewayLanguageModelID = "google/gemini-2.5-pro-batch"
+
+	// GatewayImageModelOpenaiGptImage1Mini is no longer in the TS Gateway model ID union (TS 7b2769c711).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayImageModelOpenaiGptImage1Mini GatewayImageModelID = "openai/gpt-image-1-mini"
+
+	// GatewayImageModelOpenaiGptImage15 is no longer in the TS Gateway model ID union (TS 7b2769c711).
+	//
+	// Deprecated: removed from the suggested Gateway model IDs.
+	GatewayImageModelOpenaiGptImage15 GatewayImageModelID = "openai/gpt-image-1.5"
 )

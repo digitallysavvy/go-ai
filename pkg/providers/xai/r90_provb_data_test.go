@@ -39,7 +39,7 @@ func TestR90provbErrorDataIsSchemaOutput(t *testing.T) {
 // provider error (the provc class of f4673dbc).
 func TestR90provbImageDownloadErrorUnchanged(t *testing.T) {
 	m := NewImageModel(New(Config{APIKey: "k", BaseURL: "http://127.0.0.1:1"}), "grok-imagine-image")
-	_, _, err := m.responseImages(context.Background(), []xaiImageData{{URL: "http://169.254.169.254/x.png"}})
+	_, _, err := m.responseImages(context.Background(), []xaiImageData{{URL: r112provportStr("http://169.254.169.254/x.png")}})
 	var dl *providererrors.DownloadError
 	var pe *providererrors.ProviderError
 	if !errors.As(err, &dl) || errors.As(err, &pe) {

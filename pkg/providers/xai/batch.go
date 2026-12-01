@@ -268,8 +268,25 @@ func (b *Batch) prepareBatchRequest(req provider.BatchV4Request) (endpoint strin
 		return "", nil, nil, err
 	}
 	warnings = im.checkUnsupportedOptions(&imgOpts)
+	// Batch image requests always use b64_json and never store files (TS
+	// cb13b44329): the two options are warned about and not sent.
+	if provOpts.ResponseFormat != nil && *provOpts.ResponseFormat == "url" {
+		warnings = append(warnings, types.Warning{
+			Type:    "unsupported",
+			Feature: "providerOptions.xai.responseFormat",
+			Details: "Batch image requests always use `b64_json`.",
+		})
+	}
+	if provOpts.StorageOptions != nil {
+		warnings = append(warnings, types.Warning{
+			Type:    "unsupported",
+			Feature: "providerOptions.xai.storageOptions",
+		})
+	}
+	batchOpts := *provOpts
+	batchOpts.ResponseFormat, batchOpts.StorageOptions = nil, nil
 	hasFiles := len(imgOpts.Files) > 0
-	reqBody := im.buildRequestBody(&imgOpts, provOpts, hasFiles)
+	reqBody := im.buildRequestBody(&imgOpts, &batchOpts, hasFiles)
 
 	endpoint = "/v1/images/generations"
 	if hasFiles {
@@ -1048,10 +1065,10 @@ func (b *Batch) convertImageBatchResponse(ctx context.Context, resp xaiImageResp
 			if allBase64 {
 				base64Images = append(base64Images, *d.B64JSON)
 			}
-		case d.URL == "":
+		case derefString(d.URL) == "":
 			return nil, providererrors.NewArgumentError("batchResult", "xAI returned an image without data or a URL.", nil)
 		default:
-			data, err := im.downloadImage(ctx, d.URL, b.Provider())
+			data, err := im.downloadImage(ctx, *d.URL, b.Provider())
 			if err != nil {
 				// TS getFromApi with xaiFailedResponseHandler: a network
 				// failure is the retryable "Cannot connect to API" error and
