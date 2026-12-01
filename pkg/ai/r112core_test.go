@@ -20,9 +20,9 @@ func TestR112coreUIToolInputUnencodable(t *testing.T) {
 		msgs := []UIMessage{{ID: "1", Role: "assistant", Parts: []UIMessagePart{&ToolUIPart{
 			Type: "tool-x", ToolCallID: "c1", State: ToolStateInputAvailable, Input: input,
 		}}}}
-		out, err := ConvertToModelMessages(context.Background(), msgs)
+		_, err := ConvertToModelMessages(context.Background(), msgs)
 		if err == nil {
-			t.Errorf("%s: no error; messages %+v", name, out)
+			t.Errorf("%s: no error: a tool call with an empty input was built", name)
 		}
 	}
 }
