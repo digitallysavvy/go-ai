@@ -379,7 +379,7 @@ type InboundCommand interface {
 // into an empty one.
 type StartBase struct {
 	Prompt               string                        `json:"prompt"`
-	Tools                []harness.ToolSpec            `json:"tools"`
+	Tools                []harness.ToolSpec            `json:"tools,omitzero"`
 	Model                string                        `json:"model,omitempty"`
 	Debug                *harness.DebugConfig          `json:"debug,omitempty"`
 	PermissionMode       harness.PermissionMode        `json:"permissionMode,omitempty"`
