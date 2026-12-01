@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,14 +26,86 @@ type r110wfvResult struct {
 	// full is the uncapped issue text when text ends with "and <n> more
 	// issues" (ajvMaxIssueBytes): the wording rule needs every path.
 	full string
+	// hasPath reads the same call again and reports whether an issue (before
+	// the cap) is at the instance path p, without building any text; set on a
+	// capped result by r110wfvCurrentCapped.
+	hasPath func(p string) bool
+	// uncapped is the whole issue text of the capped call (see full), set
+	// with hasPath.
+	uncapped func() string
 }
 
-const r110wfvCaseBound = time.Second
+// The cost of one case is bounded by what it allocates and the schema
+// applications it makes, which do not depend on how fast the machine is
+// (CI run 46673173040: the former 1 s wall-clock bound failed on a starved
+// runner for a cell that takes 20 ms). The costliest case of the matrix
+// takes 31 MB and 65,650 schema applications (logged by the matrix test);
+// r110wfvCaseAllocBound is 16x that and far below the quadratic walk of round
+// 111 (8.5 GB for a 60 KB input), r110wfvCaseStepBound 30x (the per-call
+// budget of the largest input, 100,005 values, is 20 million).
+const (
+	r110wfvCaseAllocBound = 512 << 20
+	r110wfvCaseStepBound  = 2000000
+	// r110wfvSafetyNet is not a bound on the cost of a case: it only ends
+	// the wait for a case that never returns (a hang), which is then
+	// reported by name. No case comes within a factor of 100 of it.
+	r110wfvSafetyNet = time.Minute
+)
+
+// r110wfvCost is what one guarded call cost. elapsed is for logs only.
+type r110wfvCost struct {
+	elapsed time.Duration
+	alloc   uint64 // runtime TotalAlloc delta
+	steps   int    // schema applications counted by the walker (ajvHook)
+}
+
+// r110wfvMaxCosts keeps the costliest cases seen by r110wfvEvaluate, for the
+// log line of the matrix (tests run one at a time).
+type r110wfvMaxCosts struct {
+	alloc, steps         int
+	allocCase, stepsCase string
+}
+
+var r110wfvMax r110wfvMaxCosts
+
+func (m *r110wfvMaxCosts) note(name string, c r110wfvCost) {
+	if int(c.alloc) > m.alloc {
+		m.alloc, m.allocCase = int(c.alloc), name
+	}
+	if c.steps > m.steps {
+		m.steps, m.stepsCase = c.steps, name
+	}
+}
+
+// over describes the bound the call broke, or "".
+func (c r110wfvCost) over() string {
+	switch {
+	case c.alloc > r110wfvCaseAllocBound:
+		return fmt.Sprintf("allocated %d MB, bound %d MB", c.alloc>>20, r110wfvCaseAllocBound>>20)
+	case c.steps > r110wfvCaseStepBound:
+		return fmt.Sprintf("%d steps, bound %d", c.steps, r110wfvCaseStepBound)
+	}
+	return ""
+}
 
 // r110wfvGuard runs f with a watchdog: a hang or a panic becomes a result.
 // A hung goroutine is leaked; the case fails by name and the run goes on.
-func r110wfvGuard(f func() r110wfvResult) (res r110wfvResult, elapsed time.Duration) {
+// The cost counts the bytes allocated and the walker steps of f (ajvHook is
+// set for the call; tests that use the guard run one at a time).
+func r110wfvGuard(f func() r110wfvResult) (res r110wfvResult, cost r110wfvCost) {
 	done := make(chan r110wfvResult, 1)
+	prev := ajvHook
+	steps := 0
+	ajvHook = func(ev ajvEvent) {
+		if prev != nil {
+			prev(ev) // a test that counts events itself still sees them
+		}
+		if (ev.kind == 's' || ev.kind == 'h') && ev.steps > steps {
+			steps = ev.steps
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
 	start := time.Now()
 	go func() {
 		defer func() {
@@ -44,13 +117,26 @@ func r110wfvGuard(f func() r110wfvResult) (res r110wfvResult, elapsed time.Durat
 	}()
 	select {
 	case res = <-done:
-		return res, time.Since(start)
-	case <-time.After(r110wfvCaseBound):
-		return r110wfvResult{class: "hang", text: "over 1s"}, time.Since(start)
+		runtime.ReadMemStats(&after)
+		ajvHook = prev
+		return res, r110wfvCost{elapsed: time.Since(start), alloc: after.TotalAlloc - before.TotalAlloc, steps: steps}
+	case <-time.After(r110wfvSafetyNet):
+		ajvHook = prev
+		return r110wfvResult{class: "hang", text: "no result after " + r110wfvSafetyNet.String()}, r110wfvCost{elapsed: time.Since(start)}
 	}
 }
 
+// r110wfvCurrent is r110wfvCurrentCapped with the uncapped issue list read
+// into full when the result was capped.
 func r110wfvCurrent(schema map[string]interface{}, input interface{}) r110wfvResult {
+	res := r110wfvCurrentCapped(schema, input)
+	if res.uncapped != nil {
+		res.full = res.uncapped()
+	}
+	return res
+}
+
+func r110wfvCurrentCapped(schema map[string]interface{}, input interface{}) r110wfvResult {
 	def := SerializableToolDef{Name: "t", Parameters: schema}
 	_, err := ValidateSerializableToolInput(def, input)
 	switch {
@@ -63,13 +149,34 @@ func r110wfvCurrent(schema map[string]interface{}, input interface{}) r110wfvRes
 	if strings.HasSuffix(res.text, " more issues") {
 		// The 1 MiB issue cap (round 111) lists the leading issues only; the
 		// wording rule compares v0.5.2's one path with every current path, so
-		// read the same call again without the cap. Tests run this
-		// sequentially; production never changes the cap.
-		saved := ajvIssueBytesOverride.Swap(math.MaxInt64)
-		_, err2 := ValidateSerializableToolInput(def, input)
-		ajvIssueBytesOverride.Store(saved)
-		if err2 != nil {
-			res.full = err2.Error()
+		// it reads the same call again without the cap (hundreds of MB of
+		// text for a deep chain: not part of the cost of the call). Tests
+		// run this sequentially; production never changes the cap.
+		res.hasPath = func(p string) bool {
+			found := false
+			ajvIssueSink = func(issues []ajvIssue) {
+				for _, is := range issues {
+					switch {
+					case is.path == nil:
+						if ptr, ok := strings.CutPrefix(p, "$ref:"); ok && strings.HasPrefix(is.msg, "can't resolve reference "+ptr+" ") {
+							found = true
+						}
+					case is.path.len() == len(p) && is.path.String() == p:
+						found = true
+					}
+				}
+			}
+			defer func() { ajvIssueSink = nil }()
+			_, _ = ValidateSerializableToolInput(def, input)
+			return found
+		}
+		res.uncapped = func() string {
+			saved := ajvIssueBytesOverride.Swap(math.MaxInt64)
+			defer ajvIssueBytesOverride.Store(saved)
+			if _, err2 := ValidateSerializableToolInput(def, input); err2 != nil {
+				return err2.Error()
+			}
+			return ""
 		}
 	}
 	return res
@@ -221,11 +328,17 @@ func r110wfvWording(old, cur r110wfvResult) bool {
 		return false
 	}
 	p := r110wfvOldPath(old.text)
+	if p == "" {
+		return false
+	}
+	if cur.hasPath != nil && cur.full == "" {
+		return cur.hasPath(p)
+	}
 	text := cur.text
 	if cur.full != "" {
 		text = cur.full
 	}
-	return p != "" && r110wfvCurPaths(text)[p]
+	return r110wfvCurPaths(text)[p]
 }
 
 // r110wfvLeafSchema returns the matrix leaf schema with this name, at the root.
@@ -356,12 +469,13 @@ type r110wfvOutcome struct {
 // difference by a rule that is checked on this case.
 func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 	sch := c.shape.schema
-	cur, d := r110wfvGuard(func() r110wfvResult { return r110wfvCurrent(sch(), c.shape.place(c.kind.build())) })
+	cur, cost := r110wfvGuard(func() r110wfvResult { return r110wfvCurrentCapped(sch(), c.shape.place(c.kind.build())) })
 	if cur.class == "panic" || cur.class == "hang" {
 		return r110wfvOutcome{fail: fmt.Sprintf("current %s: %s", cur.class, cur.text)}
 	}
-	if d > r110wfvCaseBound {
-		return r110wfvOutcome{fail: fmt.Sprintf("current took %v", d)}
+	r110wfvMax.note(c.name(), cost)
+	if o := cost.over(); o != "" {
+		return r110wfvOutcome{fail: "current " + o}
 	}
 	if strings.Contains(cur.text, "too complex to validate") && cur.text != r110wfvPrefix+"data is too deeply nested or too complex to validate" {
 		// r111wfv: the backstop is reported alone, never after a partial walk.
@@ -550,6 +664,7 @@ func TestR110wfvMatrixAgainstV052(t *testing.T) {
 		parts = append(parts, fmt.Sprintf("%s=%d", k, rules[k]))
 	}
 	t.Logf("r110wfv: %d cases in %v: %s", len(cases), time.Since(start), strings.Join(parts, " "))
+	t.Logf("r110wfv: costliest case by bytes %d MB (%s), by steps %d (%s)", r110wfvMax.alloc>>20, r110wfvMax.allocCase, r110wfvMax.steps, r110wfvMax.stepsCase)
 }
 
 // r110wfvRow is one exact line of testdata/v052_differences.tsv: a cell whose

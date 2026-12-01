@@ -1,9 +1,9 @@
 package workflow
 
 import (
-	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -14,7 +14,7 @@ import (
 // Items are checked in order and the scan stops as soon as the outcome is
 // known; when the keyword holds, the errors of the items that did not match
 // are dropped, when it fails they are reported before the message.
-func (w *ajvWalker) appendContainsError(arr []interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendContainsError(arr []interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	contains, has := sch["contains"]
 	if !has {
 		return out
@@ -31,20 +31,20 @@ func (w *ajvWalker) appendContainsError(arr []interface{}, sch map[string]interf
 	if !hasMax && min == 0 {
 		return out
 	}
-	msg := fmt.Sprintf("%s must contain at least %s valid item(s)", path, formatJSNumber(min))
+	msg := ajvf(path, "%s must contain at least %s valid item(s)", formatJSNumber(min))
 	if hasMax {
-		msg = fmt.Sprintf("%s must contain at least %s and no more than %s valid item(s)", path, formatJSNumber(min), formatJSNumber(max))
+		msg = ajvf(path, "%s must contain at least %s and no more than %s valid item(s)", formatJSNumber(min), formatJSNumber(max))
 		if min > max {
 			return append(out, msg)
 		}
 	}
-	var collected []string
+	start, refs := len(out), w.memoRefs
 	count := 0.0
 	for i := range arr {
-		errs := w.errorsAny(arr[i], contains, hintChild(hint, "contains"), fmt.Sprintf("%s/%d", path, i), nil, depth+1)
-		if len(errs) > 0 {
-			collected = append(collected, errs...)
-			continue
+		mark := len(out)
+		out = w.errorsAny(arr[i], contains, hintChild(hint, "contains"), path.child(strconv.Itoa(i)), out, depth+1)
+		if len(out) > mark {
+			continue // the items that did not match keep their issues in out
 		}
 		count++
 		if hasMax {
@@ -56,19 +56,18 @@ func (w *ajvWalker) appendContainsError(arr []interface{}, sch map[string]interf
 		}
 	}
 	if count >= min && (!hasMax || count <= max) {
-		return out
+		return ajvTruncate(out, start, refs, w.memoRefs)
 	}
-	out = append(out, collected...)
 	return append(out, msg)
 }
 
 // errorsAny validates value against a schema that may be a boolean: true
 // accepts everything, false reports "boolean schema is false".
-func (w *ajvWalker) errorsAny(value interface{}, raw interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) errorsAny(value interface{}, raw interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	switch s := raw.(type) {
 	case bool:
 		if !s {
-			out = append(out, path+" boolean schema is false")
+			out = append(out, ajvIssue{path, " boolean schema is false"})
 		}
 		return out
 	case map[string]interface{}:
@@ -77,9 +76,9 @@ func (w *ajvWalker) errorsAny(value interface{}, raw interface{}, hint interface
 	return out
 }
 
-func (w *ajvWalker) appendItemsErrors(arr []interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendItemsErrors(arr []interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	elem := func(i int, s interface{}, h interface{}) {
-		out = w.errorsAny(arr[i], s, h, fmt.Sprintf("%s/%d", path, i), out, depth+1)
+		out = w.errorsAny(arr[i], s, h, path.child(strconv.Itoa(i)), out, depth+1)
 	}
 	if w.draft2020 {
 		prefix := 0
@@ -94,7 +93,7 @@ func (w *ajvWalker) appendItemsErrors(arr []interface{}, sch map[string]interfac
 		switch items := sch["items"].(type) {
 		case bool:
 			if !items && len(arr) > prefix {
-				out = append(out, fmt.Sprintf("%s must NOT have more than %d items", path, prefix))
+				out = append(out, ajvf(path, "%s must NOT have more than %d items", prefix))
 			}
 		case map[string]interface{}:
 			for i := prefix; i < len(arr); i++ {
@@ -108,7 +107,7 @@ func (w *ajvWalker) appendItemsErrors(arr []interface{}, sch map[string]interfac
 		switch add := sch["additionalItems"].(type) {
 		case bool:
 			if !add && len(arr) > len(tuple) {
-				out = append(out, fmt.Sprintf("%s must NOT have more than %d items", path, len(tuple)))
+				out = append(out, ajvf(path, "%s must NOT have more than %d items", len(tuple)))
 			}
 		case map[string]interface{}:
 			for i := len(tuple); i < len(arr); i++ {
@@ -139,7 +138,7 @@ func (w *ajvWalker) appendItemsErrors(arr []interface{}, sch map[string]interfac
 
 // appendUnevaluatedItemsErrors mirrors Ajv's unevaluatedItems (2020-12): the
 // items that no prefixItems, items, contains or applicator subschema covered.
-func (w *ajvWalker) appendUnevaluatedItemsErrors(arr []interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendUnevaluatedItemsErrors(arr []interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	un, has := sch["unevaluatedItems"]
 	if !has {
 		return out
@@ -151,11 +150,11 @@ func (w *ajvWalker) appendUnevaluatedItemsErrors(arr []interface{}, sch map[stri
 	switch u := un.(type) {
 	case bool:
 		if !u && evaluated < len(arr) {
-			out = append(out, fmt.Sprintf("%s must NOT have more than %d items", path, evaluated))
+			out = append(out, ajvf(path, "%s must NOT have more than %d items", evaluated))
 		}
 	case map[string]interface{}:
 		for i := evaluated; i < len(arr); i++ {
-			out = w.errors(arr[i], u, hintChild(hint, "unevaluatedItems"), fmt.Sprintf("%s/%d", path, i), out, depth+1)
+			out = w.errors(arr[i], u, hintChild(hint, "unevaluatedItems"), path.child(strconv.Itoa(i)), out, depth+1)
 		}
 	}
 	return out
@@ -191,7 +190,7 @@ func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}
 	if c, ok := sch["contains"]; ok && len(arr) > 0 {
 		matched := true
 		for i := range arr {
-			if len(w.errorsAny(arr[i], c, nil, "", nil, depth+1)) != 0 {
+			if len(w.errorsAny(arr[i], c, nil, ajvEmptyPath, nil, depth+1)) != 0 {
 				matched = false
 				break
 			}
@@ -225,7 +224,7 @@ func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}
 	for _, key := range []string{"anyOf", "oneOf"} {
 		if branches, ok := sch[key].([]interface{}); ok {
 			for _, b := range branches {
-				if bm, ok := b.(map[string]interface{}); ok && len(w.errors(arr, bm, nil, "", nil, depth+1)) == 0 && merge(bm) {
+				if bm, ok := b.(map[string]interface{}); ok && len(w.errors(arr, bm, nil, ajvEmptyPath, nil, depth+1)) == 0 && merge(bm) {
 					return len(arr), true
 				}
 			}
@@ -233,7 +232,7 @@ func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}
 	}
 	if cond, ok := sch["if"].(map[string]interface{}); ok {
 		branch := "else"
-		if len(w.errors(arr, cond, nil, "", nil, depth+1)) == 0 {
+		if len(w.errors(arr, cond, nil, ajvEmptyPath, nil, depth+1)) == 0 {
 			branch = "then"
 			if merge(cond) {
 				return len(arr), true
@@ -246,27 +245,28 @@ func (w *ajvWalker) evaluatedItems(arr []interface{}, sch map[string]interface{}
 	return n, false
 }
 
-func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	if m, has := schemaBound(sch, "maxProperties"); has && float64(len(obj)) > m {
-		out = append(out, fmt.Sprintf("%s must NOT have more than %s properties", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must NOT have more than %s properties", formatJSNumber(m)))
 	}
 	if m, has := schemaBound(sch, "minProperties"); has && float64(len(obj)) < m {
-		out = append(out, fmt.Sprintf("%s must NOT have fewer than %s properties", path, formatJSNumber(m)))
+		out = append(out, ajvf(path, "%s must NOT have fewer than %s properties", formatJSNumber(m)))
 	}
 	if req, ok := sch["required"].([]interface{}); ok {
 		for _, r := range req {
 			if name, ok := r.(string); ok {
 				if _, exists := obj[name]; !exists {
-					out = append(out, fmt.Sprintf("%s is missing required property %s", path, ajvJSONString(name)))
+					out = append(out, ajvf(path, "%s is missing required property %s", ajvJSONString(name)))
 				}
 			}
 		}
 	}
 	if names, ok := sch["propertyNames"]; ok {
 		for _, k := range sortedObjectKeys(obj) {
-			if errs := w.errorsAny(k, names, hintChild(hint, "propertyNames"), path, nil, depth+1); len(errs) > 0 {
-				out = append(out, errs...)
-				out = append(out, path+" property name must be valid")
+			mark := len(out)
+			out = w.errorsAny(k, names, hintChild(hint, "propertyNames"), path, out, depth+1)
+			if len(out) > mark {
+				out = append(out, ajvIssue{path, " property name must be valid"})
 			}
 		}
 	}
@@ -300,19 +300,19 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 	case bool:
 		if !add {
 			for _, k := range extra {
-				out = append(out, fmt.Sprintf("%s has unexpected property %s", path, ajvJSONString(k)))
+				out = append(out, ajvf(path, "%s has unexpected property %s", ajvJSONString(k)))
 			}
 		}
 	case map[string]interface{}:
 		for _, k := range extra {
-			out = w.errors(obj[k], add, hintChild(hint, "additionalProperties"), path+"/"+ajvEscapeKey(k), out, depth+1)
+			out = w.errors(obj[k], add, hintChild(hint, "additionalProperties"), path.child(ajvEscapeKey(k)), out, depth+1)
 		}
 	}
 	out = w.appendDependencyErrors(obj, sch["dependencies"], hintChild(hint, "dependencies"), "dependencies", path, out, depth)
 	propsHint := hintChild(hint, "properties")
 	for _, k := range orderedKeys(props, propsHint) {
 		if child, exists := obj[k]; exists {
-			out = w.errorsAny(child, props[k], hintChild(propsHint, k), path+"/"+ajvEscapeKey(k), out, depth+1)
+			out = w.errorsAny(child, props[k], hintChild(propsHint, k), path.child(ajvEscapeKey(k)), out, depth+1)
 		}
 	}
 	for i, p := range patternKeys {
@@ -327,7 +327,7 @@ func (w *ajvWalker) appendObjectErrors(obj map[string]interface{}, sch map[strin
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			out = w.errorsAny(obj[k], patternSchemas[p], hintChild(hintChild(hint, "patternProperties"), p), path+"/"+ajvEscapeKey(k), out, depth+1)
+			out = w.errorsAny(obj[k], patternSchemas[p], hintChild(hintChild(hint, "patternProperties"), p), path.child(ajvEscapeKey(k)), out, depth+1)
 		}
 	}
 	if w.draft2020 {
@@ -350,7 +350,7 @@ func sortedObjectKeys(obj map[string]interface{}) []string {
 // appendDependencyErrors mirrors Ajv's dependencies / dependentRequired /
 // dependentSchemas: property dependencies (arrays) first, one message per
 // missing property, then schema dependencies.
-func (w *ajvWalker) appendDependencyErrors(obj map[string]interface{}, raw interface{}, hint interface{}, keyword string, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendDependencyErrors(obj map[string]interface{}, raw interface{}, hint interface{}, keyword string, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	deps, _ := raw.(map[string]interface{})
 	if len(deps) == 0 {
 		return out
@@ -372,7 +372,7 @@ func (w *ajvWalker) appendDependencyErrors(obj map[string]interface{}, raw inter
 		if len(list) == 1 {
 			noun = "property"
 		}
-		msg := fmt.Sprintf("%s must have %s %s when property %s is present", path, noun, strings.Join(names, ", "), prop)
+		msg := ajvf(path, "%s must have %s %s when property %s is present", noun, strings.Join(names, ", "), prop)
 		for _, d := range list {
 			if name, ok := d.(string); ok {
 				if _, exists := obj[name]; !exists {
@@ -396,7 +396,7 @@ func (w *ajvWalker) appendDependencyErrors(obj map[string]interface{}, raw inter
 // appendUnevaluatedPropertiesErrors mirrors Ajv's unevaluatedProperties
 // (2020-12): one error per property that no properties, patternProperties,
 // additionalProperties or applicator subschema evaluated.
-func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}, sch map[string]interface{}, hint interface{}, path string, out []string, depth int) []string {
+func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}, sch map[string]interface{}, hint interface{}, path *ajvPath, out []ajvIssue, depth int) []ajvIssue {
 	un, has := sch["unevaluatedProperties"]
 	if !has {
 		return out
@@ -412,10 +412,10 @@ func (w *ajvWalker) appendUnevaluatedPropertiesErrors(obj map[string]interface{}
 		switch u := un.(type) {
 		case bool:
 			if !u {
-				out = append(out, path+" must NOT have unevaluated properties")
+				out = append(out, ajvIssue{path, " must NOT have unevaluated properties"})
 			}
 		case map[string]interface{}:
-			out = w.errors(obj[k], u, hintChild(hint, "unevaluatedProperties"), path+"/"+ajvEscapeKey(k), out, depth+1)
+			out = w.errors(obj[k], u, hintChild(hint, "unevaluatedProperties"), path.child(ajvEscapeKey(k)), out, depth+1)
 		}
 	}
 	return out
@@ -486,7 +486,7 @@ func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]in
 	for _, key := range []string{"anyOf", "oneOf"} {
 		if branches, ok := sch[key].([]interface{}); ok {
 			for _, b := range branches {
-				if bm, ok := b.(map[string]interface{}); ok && len(w.errors(obj, bm, nil, "", nil, depth+1)) == 0 && merge(bm) {
+				if bm, ok := b.(map[string]interface{}); ok && len(w.errors(obj, bm, nil, ajvEmptyPath, nil, depth+1)) == 0 && merge(bm) {
 					return evaluated, true
 				}
 			}
@@ -494,7 +494,7 @@ func (w *ajvWalker) evaluatedProps(obj map[string]interface{}, sch map[string]in
 	}
 	if cond, ok := sch["if"].(map[string]interface{}); ok {
 		branch := "else"
-		if len(w.errors(obj, cond, nil, "", nil, depth+1)) == 0 {
+		if len(w.errors(obj, cond, nil, ajvEmptyPath, nil, depth+1)) == 0 {
 			branch = "then"
 			if merge(cond) {
 				return evaluated, true

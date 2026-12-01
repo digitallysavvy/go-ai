@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // r111wfvShadow checks every walk's events against the invariant of
@@ -182,16 +181,19 @@ func TestR111wfvWalkerLeafKeyingDirect(t *testing.T) {
 	nan = nan / nan
 	leaves := []interface{}{nan, func() {}, r110wfvUnhashable{V: map[string]interface{}{}}, [1]interface{}{[]interface{}{}}, "s", 1.0, nil}
 	for _, leaf := range leaves {
-		res, d := r110wfvGuard(func() r110wfvResult {
+		res, cost := r110wfvGuard(func() r110wfvResult {
 			w := &ajvWalker{root: loop, budget: ajvBaseSteps}
-			out := w.errors(leaf, loop, nil, "data", nil, 0)
+			out := w.errors(leaf, loop, nil, ajvRootPath("data"), nil, 0)
 			if w.exceeded {
 				return r110wfvResult{class: "exceeded"}
 			}
+			if w.steps > 10 { // the loop ends on its first lap: a leaf has no children
+				return r110wfvResult{class: "steps", text: fmt.Sprint(w.steps)}
+			}
 			return r110wfvResult{class: fmt.Sprint(len(out))}
 		})
-		if res.class == "panic" || res.class == "hang" || res.class == "exceeded" || d > 100*time.Millisecond {
-			t.Errorf("leaf %T: %s %s in %v", leaf, res.class, res.text, d)
+		if res.class == "panic" || res.class == "hang" || res.class == "exceeded" || res.class == "steps" || cost.over() != "" {
+			t.Errorf("leaf %T: %s %s (%s)", leaf, res.class, res.text, cost.over())
 		}
 	}
 }

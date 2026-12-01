@@ -54,9 +54,9 @@ func FuzzValidateSerializableToolInputV052(f *testing.F) {
 			// Arbitrary bytes, or a cyclic / explosive pair outside the matrix
 			// (v0.5.2 not confirmed safe there): only the crash / hang / time
 			// policy applies.
-			cur, d := r110wfvGuard(func() r110wfvResult { return r110wfvCurrent(sh.schema(), sh.place(k.build())) })
-			if cur.class == "panic" || cur.class == "hang" || d > r110wfvCaseBound {
-				t.Fatalf("%s: current %s %q in %v", c.name(), cur.class, cur.text, d)
+			cur, cost := r110wfvGuard(func() r110wfvResult { return r110wfvCurrentCapped(sh.schema(), sh.place(k.build())) })
+			if cur.class == "panic" || cur.class == "hang" || cost.over() != "" {
+				t.Fatalf("%s: current %s %q (%s)", c.name(), cur.class, cur.text, cost.over())
 			}
 			return
 		}

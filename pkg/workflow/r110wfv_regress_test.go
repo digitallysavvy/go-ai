@@ -84,39 +84,42 @@ func r110wfvNest(depth int, leaf interface{}) interface{} {
 // invalid input was ACCEPTED (8486637f4: valid for depth 100; v0.5.2 rejected
 // it). A validation decision failing open: high.
 //
-// Under -race a slow runner can take more than the matrix's 1 s per-case
-// watchdog for the deepest inputs (CI ci/r110: depth 9990 over 1 s, about
-// 0.4 s locally under -race). There the depths over 1000 are run without the
-// watchdog (the test binary's -timeout still ends a real hang), and a
-// same-run cost ratio shows the walk stays linear in the depth: 9990 levels
-// may cost at most 30x what 1000 levels cost (10x the input).
+// The cost is counted in schema applications and bytes allocated, not in
+// seconds (a starved CI runner took more than the former 1 s per-case bound
+// for the deepest inputs; depth 9990 takes 0.4 s locally under -race): the
+// walk stays linear in the depth, so 9990 levels may cost at most 12x what
+// 1000 levels cost (10x the input) in steps and in bytes.
 func TestR110wfvDeepDataIsValidated(t *testing.T) {
-	validate := func(d int, in interface{}) string {
-		if !r110wfvRace || d <= 1000 {
-			return r110wfvValidate(r110wfvRecursive(), in)
-		}
-		res := r110wfvCurrent(r110wfvRecursive(), in)
-		if res.class == "valid" {
-			return ""
-		}
-		return strings.TrimPrefix(res.text, "workflow: invalid input for t: ")
+	type cost struct {
+		steps int
+		alloc uint64
 	}
-	cost := map[int]time.Duration{}
+	costs := map[int]cost{}
 	for _, d := range []int{63, 64, 65, 100, 1000, 5000, 9990} {
 		bad := r110wfvNest(d, map[string]interface{}{"x": 1})
-		start := time.Now()
-		got := validate(d, bad)
-		cost[d] = time.Since(start)
+		res, c := r110wfvGuard(func() r110wfvResult { return r110wfvCurrentCapped(r110wfvRecursive(), bad) })
+		costs[d] = cost{c.steps, c.alloc}
+		got := strings.TrimPrefix(res.text, "workflow: invalid input for t: ")
+		if res.class == "valid" {
+			got = ""
+		}
 		want := "data" + strings.Repeat("/x", d+1) + " must be object"
 		if got != want {
 			t.Errorf("depth %d: got %.120q..., want %.120q...", d, got, want)
 		}
-		if got := validate(d, r110wfvNest(d, map[string]interface{}{})); got != "" {
+		if o := c.over(); o != "" {
+			t.Errorf("depth %d: %s", d, o)
+		}
+		if got := r110wfvValidate(r110wfvRecursive(), r110wfvNest(d, map[string]interface{}{})); got != "" {
 			t.Errorf("depth %d valid input: got %.200q", d, got)
 		}
 	}
-	if base := cost[1000]; base > 0 && cost[9990] > 30*base && cost[9990] > 100*time.Millisecond {
-		t.Errorf("depth 9990 cost %v, over 30x depth 1000 (%v): the walk is not linear in the depth", cost[9990], base)
+	base, deep := costs[1000], costs[9990]
+	if base.steps == 0 || deep.steps > 12*base.steps {
+		t.Errorf("depth 9990 took %d steps, depth 1000 %d: the walk is not linear in the depth", deep.steps, base.steps)
+	}
+	if deep.alloc > 12*base.alloc+(1<<20) {
+		t.Errorf("depth 9990 allocated %d bytes, depth 1000 %d: not linear in the depth", deep.alloc, base.alloc)
 	}
 }
 
