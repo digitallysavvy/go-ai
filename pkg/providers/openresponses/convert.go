@@ -1005,11 +1005,13 @@ func convertToolResultOutput(toolResult types.ToolResultContent, warnings *[]typ
 	switch v := toolResult.Result.(type) {
 	case string:
 		return v, nil
-	case int, int32, int64, float32, float64, bool:
-		return fmt.Sprintf("%v", v), nil
 	default:
-		// For complex types, JSON encode
-		jsonBytes, _ := jsonstr.Marshal(v)
+		// TS JSON.stringify(value): a number is its JSON text (100000000,
+		// not Go's %v "1e+08"; NaN and Infinity are null), like any value.
+		jsonBytes, err := jsonstr.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("tool result %q: cannot be encoded as JSON: %w", toolResult.ToolCallID, err)
+		}
 		return string(jsonBytes), nil
 	}
 }

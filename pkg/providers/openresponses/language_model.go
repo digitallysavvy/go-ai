@@ -8,9 +8,11 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	providertool "github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
@@ -344,7 +346,10 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	// when no matching extension is registered. Only send the tools field
 	// when the resulting list is non-empty (TS: `tools: convertedTools.length
 	// ? convertedTools : undefined`).
-	convertedTools, encodedProviderTools, toolWarnings := convertToolsToOpenResponses(opts.Tools, m.provider.extensionRegistry, m.provider.config.CustomToolID)
+	convertedTools, encodedProviderTools, toolWarnings, err := convertToolsToOpenResponses(opts.Tools, m.provider.extensionRegistry, m.provider.config.CustomToolID)
+	if err != nil {
+		return nil, warnings, err
+	}
 	warnings = append(warnings, toolWarnings...)
 	if len(convertedTools) > 0 {
 		body["tools"] = convertedTools
@@ -718,7 +723,7 @@ type encodedProviderTool struct {
 // registered for a provider tool. encodedProviderTools maps each
 // successfully-encoded provider tool's SDK name to the extension (and its
 // declared args) that encoded it, for tool_choice encoding below.
-func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry, customToolID string) (result []interface{}, encodedProviderTools map[string]encodedProviderTool, warnings []types.Warning) {
+func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry, customToolID string) (result []interface{}, encodedProviderTools map[string]encodedProviderTool, warnings []types.Warning, err error) {
 	result = make([]interface{}, 0, len(tools))
 	encodedProviderTools = map[string]encodedProviderTool{}
 
@@ -789,6 +794,15 @@ func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry
 			} else if raw, ok := providerutils.RawJSONObject(t.Parameters); ok {
 				ft.Parameters = providerutils.DecodeRawJSONObject(raw)
 				ft.rawParameters = raw
+			} else {
+				// Any other value (a typed struct) is sent as the JSON it
+				// encodes to, like every other converter; one that cannot
+				// be encoded is an error, not a tool without its schema.
+				enc, encErr := cycleguard.CatchMarshal("tool "+strconv.Quote(t.Name)+" parameters", func() ([]byte, error) { return jsonstr.Marshal(t.Parameters) })
+				if encErr != nil {
+					return nil, nil, nil, fmt.Errorf("tool %q: parameters cannot be encoded as JSON: %w", t.Name, encErr)
+				}
+				ft.rawParameters = enc
 			}
 		}
 
@@ -802,7 +816,7 @@ func convertToolsToOpenResponses(tools []types.Tool, registry *ExtensionRegistry
 		result = append(result, ft)
 	}
 
-	return result, encodedProviderTools, warnings
+	return result, encodedProviderTools, warnings, nil
 }
 
 // openResponsesCustomToolFormat validates and converts a custom tool's raw
