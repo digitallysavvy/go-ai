@@ -43,7 +43,7 @@ type r112omitFull struct {
 	Quoted  int       `json:"quoted,string"`
 	QStr    string    `json:"qstr,string"`
 	Skip    string    `json:"-"`
-	Dash    string    `json:"-,"`
+	Dash    string    `json:"-"`
 	hidden  string
 	Any     interface{}            `json:"any"`
 	Ptr     *int                   `json:"ptr"`

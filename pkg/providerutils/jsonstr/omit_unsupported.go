@@ -110,7 +110,7 @@ func computeNeedsWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
 			if f.Tag.Get("json") == "-" {
 				continue
 			}
-			if !f.IsExported() && !(f.Anonymous && f.Type.Kind() == reflect.Struct) {
+			if !f.IsExported() && (!f.Anonymous || f.Type.Kind() != reflect.Struct) {
 				continue
 			}
 			if computeNeedsWalk(f.Type, seen) {

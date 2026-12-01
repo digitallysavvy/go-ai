@@ -13,12 +13,6 @@ import (
 	"golang.org/x/net/websocket"
 )
 
-// r111port2Deaf dials a server that completes the handshake and never reads.
-func r111port2Deaf(t *testing.T) *websocket.Conn {
-	conn, _ := r111port2DeafWatched(t)
-	return conn
-}
-
 // r111port2Watched reports whether a socket Write call is in progress (the
 // frame is built and masked before it, so "in Write" means blocked in the
 // kernel on a peer that does not read).
