@@ -380,3 +380,4 @@ pkg/ai.CreateUIMessageStreamWithOptions.merge	guarded:cycleguard.Sprint	-	pkg/ai
 pkg/ai.panicToError	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/ui_message_stream.go:271 (round 112 integrator)
 pkg/ai.providerToolResultError	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/stream.go:5185 (round 112 integrator)
 pkg/ai.waitForRepair	guarded:cycleguard.Sprint	-	pkg/ai:TestR112integCyclicPanicValuesBecomeErrors	pkg/ai/tool_call_pipeline.go:294 (repair function panic text)
+pkg/providerutils.omitUnsupportedMembers	bounded:maxOptionCleanDepth	-	pkg/providerutils:TestR112optfuncSharedReadersOmitFuncAndChanMembers,pkg/providerutils:TestR112optfuncCycleNextToFuncMemberStaysAnError	pkg/providerutils/provider_options_schema.go:142 (r112 optfunc; runs after CheckOptionCycle on the same value, depth cap 10000)

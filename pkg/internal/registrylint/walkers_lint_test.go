@@ -556,11 +556,30 @@ func (s *walkersScan) findWalkers() {
 
 func walkersUsesCycleguard(n *walkersNode) bool {
 	for id := range n.idents {
-		if strings.HasPrefix(id, "cycleguard.") {
+		if strings.HasPrefix(id, "cycleguard.") && !walkersCycleguardFormatters[id] {
 			return true
 		}
 	}
 	return false
+}
+
+// walkersCycleguardFormatters are the guarded fmt replacements and the cycle
+// error sentinel. A function whose only cycleguard use is one of these is a
+// format call site (or an errors.Is classification of ErrCycle), not the
+// guard of a walk over a caller value: the walk happens inside cycleguard
+// (covered by its own kinds matrix and TestR112fmtcycleFormattersSurviveEveryKind),
+// and the call site is governed by the fmt-values lint (r112fmtvalues_lint_test.go,
+// fmtvalues.tsv), which fails when it goes back to plain fmt. A function that is
+// itself recursive over an any-like value is still a walker (the scc branch of
+// walkersScan.findWalkers), whatever it calls. Rows that already name such a call
+// site stay valid: a row only has to name an existing function whose recorded
+// needle it still uses.
+var walkersCycleguardFormatters = map[string]bool{
+	"cycleguard.Sprint":   true,
+	"cycleguard.Sprintf":  true,
+	"cycleguard.Errorf":   true,
+	"cycleguard.Fprintf":  true,
+	"cycleguard.ErrCycle": true,
 }
 
 // groupIdents is the union of identifiers over a node's recursive group.
