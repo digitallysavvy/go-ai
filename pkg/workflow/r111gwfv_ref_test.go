@@ -26,64 +26,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
-// collectActionableErrors reports the schema violations of value the way TS
-// does for tools without their own validator: Ajv with allErrors, each error
-// run through formatAjvError and joined by ", " (#22392). Errors come out in
-// Ajv's evaluation order: the type check (up front, or after the type-less
-// keywords when the schema has rules for that single type), then const, enum,
-// not, anyOf, oneOf, allOf, if/then/else, then the number, string, array and
-// object keyword groups; properties follow the schema's key order (hint is the
-// ordered tree of the schema, or nil for sorted order). Keywords this walker
-// does not know are left to the generic validator text.
-//
-// Why the walk ends (the invariant; TestR111wfvWalkerInvariant tests it
-// directly through ajvHook):
-//
-//  1. The walk sees JSON: ajvInputView turns every Go value that is not a
-//     generic JSON value (a struct, a typed map or slice, a pointer, a
-//     json.Marshaler) into its encoding/json form first (each such subtree is
-//     encoded once), and reports a value encoding/json cannot encode (a func,
-//     a chan, NaN or an infinity, an unsupported map key, a MarshalJSON error
-//     or panic) as an issue at its path: the input cannot be sent, so it is
-//     never accepted. The view shares the caller's generic maps and slices and
-//     is never written to. The input has no reference
-//     cycle (cycleguard.Check ran before this) and nests at most
-//     cycleguard.MaxDepth levels, so the value tree is finite.
-//  2. A step either moves to a child of the current value (a data edge: the
-//     tree gets smaller) or stays on the same value (a "$ref", allOf, anyOf,
-//     oneOf, not, if/then/else: a schema edge). A run of schema edges on one
-//     value repeats a (schema node, value) pair or ends: w.active holds the
-//     pairs on the current path, keyed by the schema's map identity and the
-//     value's container identity (a map or slice: pointer, length, type; a
-//     leaf has none, so a leaf pair is the schema alone: no value of any kind
-//     is hashed). A repeated pair is a loop that adds no constraint and is
-//     skipped.
-//  3. Backstops that fail closed (one "too complex" issue, never a silent
-//     accept): the schema applications to one value in one visit are capped
-//     at ajvRunSteps (a schema DAG that doubles at every level has no loop and
-//     takes 2^n steps on every value), w.steps at ajvBaseSteps +
-//     ajvStepsPerValue per value of the input, and the hop depth at
-//     ajvMaxDepth (stack size). Limit: a DAG that doubles across data edges
-//     (each level a property of the one before) visits a value at depth d
-//     2^d times in short runs; the memo (4) makes that linear.
-//  4. The memo (ajvMemoKey) replays the issues of a "$ref" application to a
-//     container that was applied before in this call with the same schema
-//     node, container, order hint and path (errorsAt). It never changes a result:
-//     an entry is stored only when its walk skipped no repeat (so it did not
-//     depend on the pairs active around it: see storeMemo), did not end at a
-//     backstop and found no new missing "$ref"; it is replayed only after the
-//     pair was entered (not active). A replay mirrors what the walk it stands
-//     for would do to the run and depth backstops exactly, and charges the
-//     step budget at most that walk's own steps, so it never fails where the
-//     walk without the memo would pass.
-//
-// A "$ref" pointer into the document that does not resolve is an issue, as
-// Ajv fails to compile such a schema (MissingRefError) and v0.5.2 rejected the
-// input.
-func r111grefCollectActionableErrors(value interface{}, sch map[string]interface{}, hint interface{}, path string) []string {
-	return r111grefAjvCollect(value, sch, hint, path, r111grefAjvOptions{})
-}
-
 // ajvOptions are test-only settings of one walk; production passes the zero
 // value.
 type r111grefAjvOptions struct {

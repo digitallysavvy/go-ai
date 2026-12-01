@@ -43,6 +43,7 @@ import (
 //     is never written to. The input has no reference
 //     cycle (cycleguard.Check ran before this) and nests at most
 //     cycleguard.MaxDepth levels, so the value tree is finite.
+//
 //  2. A step either moves to a child of the current value (a data edge: the
 //     tree gets smaller) or stays on the same value (a "$ref", allOf, anyOf,
 //     oneOf, not, if/then/else: a schema edge). A run of schema edges on one
@@ -52,6 +53,7 @@ import (
 //     leaf has none, so a leaf pair is the schema alone: no value of any kind
 //     is hashed). A repeated pair is a loop that adds no constraint and is
 //     skipped.
+//
 //  3. Backstops that fail closed (one "too complex" issue, never a silent
 //     accept): the schema applications to one value in one visit are capped
 //     at ajvRunSteps (a schema DAG that doubles at every level has no loop and
@@ -60,6 +62,7 @@ import (
 //     ajvMaxDepth (stack size). Limit: a DAG that doubles across data edges
 //     (each level a property of the one before) visits a value at depth d
 //     2^d times in short runs; the memo (4) makes that linear.
+//
 //  4. The memo (ajvMemoKey) replays the issues of a "$ref" application to a
 //     container that was applied before in this call with the same schema
 //     node, container, order hint and path (errorsAt). It never changes a result:
