@@ -365,7 +365,9 @@ func TestHTTPStreamLifecycle(t *testing.T) {
 	if r := callHost(ctx, mod, streamStatus, uint64(h), 0); r != 0 {
 		t.Fatalf("status before response = %d", r)
 	}
-	if el := time.Since(start); el < 40*time.Millisecond || el > 2*time.Second {
+	// The lower bound is the host's 50 ms wait; the upper bound is a hang net
+	// (30 s), not a speed bound, so a starved runner cannot fail it.
+	if el := time.Since(start); el < 40*time.Millisecond || el > 30*time.Second {
 		t.Fatalf("not-ready status took %v, want about 50 ms", el)
 	}
 	close(respond)

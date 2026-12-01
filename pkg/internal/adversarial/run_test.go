@@ -113,6 +113,31 @@ func init() {
 		},
 	})
 	adversarial.Register(adversarial.Entry{
+		// A CPU spin (an exponential walk): the CPU bound must end it.
+		Name: "selftest/cpuspin.Spin", Kinds: []string{"cyclic-map", "wide-map-10k"},
+		Call: func(v any) (any, error) {
+			if m, ok := v.(map[string]any); ok && m["self"] != nil {
+				x := 0
+				for {
+					x++
+					if x < 0 {
+						return x, nil
+					}
+				}
+			}
+			return nil, nil
+		},
+	})
+	adversarial.Register(adversarial.Entry{
+		// Slow on the wall clock, free on the CPU: what a starved runner looks like.
+		Name: "selftest/wallslow.Sleep", Kinds: []string{"ordinary-object", "wide-map-10k"},
+		OnCycle: adversarial.CycleTerminates,
+		Call: func(v any) (any, error) {
+			time.Sleep(1500 * time.Millisecond)
+			return nil, nil
+		},
+	})
+	adversarial.Register(adversarial.Entry{
 		// L60: reflect.Value.Len on a pointer panics.
 		Name: "selftest/ptrlen.Panic", Groups: []string{adversarial.GroupPointer},
 		Call: func(v any) (any, error) { return reflect.ValueOf(v).Len(), nil },
@@ -149,7 +174,9 @@ func jsonErr(v any) error {
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
 
-func quick() adversarial.RunOptions { return adversarial.RunOptions{PerKind: 3 * time.Second} }
+func quick() adversarial.RunOptions {
+	return adversarial.RunOptions{PerKind: 3 * time.Second, WallNet: 3 * time.Second}
+}
 
 type memo struct {
 	once sync.Once
@@ -271,6 +298,53 @@ func TestRunAttributesHangToTheKind(t *testing.T) {
 	}
 	if _, ok := rep.Outcomes["wide-map-10k"]; !ok {
 		t.Error("kinds after the hang were not run")
+	}
+}
+
+// A spin burns CPU: the CPU bound (1 s here) ends it, long before the wall net.
+func TestR111gRunEndsACPUSpinOnTheCPUBound(t *testing.T) {
+	t.Parallel()
+	e, _ := adversarial.Lookup("selftest/cpuspin.Spin")
+	began := time.Now()
+	rep, err := adversarial.Run(e, adversarial.RunOptions{PerKind: time.Second, WallNet: 40 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Crashes) != 1 || rep.Crashes[0].Kind != "cyclic-map" || rep.Crashes[0].Reason != "timeout" {
+		t.Fatalf("spin not attributed: %+v", rep.Crashes)
+	}
+	if !strings.Contains(rep.Crashes[0].Tail, "of CPU") {
+		t.Errorf("crash tail does not say the CPU bound was hit:\n%s", rep.Crashes[0].Tail)
+	}
+	if time.Since(began) > 30*time.Second {
+		t.Errorf("the CPU bound did not end the spin before the wall net: %v", time.Since(began))
+	}
+	if _, ok := rep.Outcomes["wide-map-10k"]; !ok {
+		t.Error("kinds after the spin were not run")
+	}
+}
+
+// A call that takes longer than PerKind on the wall clock without using CPU
+// passes: the bound is on CPU, so a starved runner cannot fail it.
+func TestR111gRunDoesNotFailAKindThatIsOnlyWallSlow(t *testing.T) {
+	t.Parallel()
+	e, _ := adversarial.Lookup("selftest/wallslow.Sleep")
+	rep, err := adversarial.Run(e, adversarial.RunOptions{PerKind: 500 * time.Millisecond, WallNet: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Crashes) != 0 || len(rep.Outcomes) != 2 {
+		t.Fatalf("a wall-slow, CPU-free kind failed: crashes %+v outcomes %d", rep.Crashes, len(rep.Outcomes))
+	}
+}
+
+// The wall net still ends a call that blocks without using CPU, with a message
+// that names the deadlock.
+func TestR111gRunWallNetEndsABlockedKindWithAClearMessage(t *testing.T) {
+	t.Parallel()
+	_, rep := run(t, "selftest/hang.Spin")
+	if len(rep.Crashes) != 1 || !strings.Contains(rep.Crashes[0].Tail, "hang net") {
+		t.Fatalf("blocked kind: %+v", rep.Crashes)
 	}
 }
 

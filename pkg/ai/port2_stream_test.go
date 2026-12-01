@@ -840,10 +840,13 @@ func TestPort2streamInterruptKeepsTheStepTimeoutRunning(t *testing.T) {
 	steering := NewSteering()
 	calls := &port2streamCalls{}
 	model := port2streamModel(calls, func(n int, ctx context.Context) (provider.TextStream, error) {
+		if n == 1 {
+			// Steer as soon as the first call runs (no sleep ordering it).
+			go steering.Steer(port2streamSteerText, WithSteerInterrupt())
+		}
 		return port2streamHang(ctx, nil, provider.StreamChunk{Type: provider.ChunkTypeStreamStart}), nil
 	})
 	step := 400 * time.Millisecond
-	start := time.Now()
 	result, err := StreamText(context.Background(), StreamTextOptions{
 		Model: model, Prompt: "What is the weather in Paris?", ExperimentalSteering: steering,
 		Timeout: &TimeoutConfig{PerStep: &step},
@@ -851,9 +854,7 @@ func TestPort2streamInterruptKeepsTheStepTimeoutRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(200*time.Millisecond, func() { steering.Steer(port2streamSteerText, WithSteerInterrupt()) })
 	_, readErr := result.ReadAll()
-	elapsed := time.Since(start)
 	if calls.len() != 2 {
 		t.Fatalf("calls = %d", calls.len())
 	}
@@ -861,9 +862,15 @@ func TestPort2streamInterruptKeepsTheStepTimeoutRunning(t *testing.T) {
 	if !errors.As(readErr, &timeoutErr) {
 		t.Fatalf("error = %v", readErr)
 	}
-	// a timeout that started again with the redo would end after 600ms
-	if elapsed < 380*time.Millisecond || elapsed > 560*time.Millisecond {
-		t.Fatalf("the step ended after %v, want about 400ms", elapsed)
+	// A timeout that started again with the redo would give the second call a
+	// later deadline. Read from the calls' contexts, not from the wall clock,
+	// so a starved runner cannot move it.
+	calls.mu.Lock()
+	defer calls.mu.Unlock()
+	d0, ok0 := calls.ctxs[0].Deadline()
+	d1, ok1 := calls.ctxs[1].Deadline()
+	if !ok0 || !ok1 || !d1.Equal(d0) {
+		t.Fatalf("step deadlines = %v (%v), %v (%v), want the redo to run under the original deadline", d0, ok0, d1, ok1)
 	}
 }
 

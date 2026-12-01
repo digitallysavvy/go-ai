@@ -357,7 +357,7 @@ func TestTimeoutConfig_ContextCancellation(t *testing.T) {
 		if ctx.Err() != context.DeadlineExceeded {
 			t.Errorf("expected DeadlineExceeded, got %v", ctx.Err())
 		}
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(30 * time.Second): // hang net: the timeout is far shorter
 		t.Error("context should have been cancelled due to timeout")
 	}
 }
@@ -432,7 +432,7 @@ func TestTimeoutConfig_ManualCancellation(t *testing.T) {
 		if ctx.Err() != context.Canceled {
 			t.Errorf("expected Canceled, got %v", ctx.Err())
 		}
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(30 * time.Second): // hang net, not a speed bound
 		t.Error("context should have been cancelled immediately")
 	}
 }

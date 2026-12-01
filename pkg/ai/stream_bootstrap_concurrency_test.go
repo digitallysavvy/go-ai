@@ -40,14 +40,14 @@ func TestStreamText_ReturnsBeforeFirstProviderRequestCompletes(t *testing.T) {
 		},
 	}
 
-	start := time.Now()
-	result, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hi"})
-	elapsed := time.Since(start)
+	// The model blocks until the test closes release, so StreamText returning
+	// at all proves it does not wait for the provider request. The wait is a
+	// hang net, not a speed bound.
+	result, err := r111gReturnsBeforeRelease(t, "the provider request", func() (*StreamTextResult, error) {
+		return StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hi"})
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if elapsed > 200*time.Millisecond {
-		t.Fatalf("StreamText() took %v to return; it must not block on the provider request", elapsed)
 	}
 
 	close(release)
@@ -78,19 +78,19 @@ func TestStreamText_ReturnsBeforeSlowResumedToolExecution(t *testing.T) {
 		},
 	}
 
-	start := time.Now()
-	result, err := StreamText(context.Background(), StreamTextOptions{
-		Model:    newRecordingModel("hello"),
-		Tools:    []types.Tool{tool},
-		Messages: approvalHistory("slowTool", map[string]interface{}{"value": "v"}, "", true, ""),
-		StopWhen: []StopCondition{StepCountIs(2)},
+	// The tool blocks until the test closes release, so StreamText returning
+	// at all proves it does not wait for the resumed tool (hang net, not a
+	// speed bound).
+	result, err := r111gReturnsBeforeRelease(t, "resumed tool execution", func() (*StreamTextResult, error) {
+		return StreamText(context.Background(), StreamTextOptions{
+			Model:    newRecordingModel("hello"),
+			Tools:    []types.Tool{tool},
+			Messages: approvalHistory("slowTool", map[string]interface{}{"value": "v"}, "", true, ""),
+			StopWhen: []StopCondition{StepCountIs(2)},
+		})
 	})
-	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if elapsed > 200*time.Millisecond {
-		t.Fatalf("StreamText() took %v to return; it must not block on resumed tool execution", elapsed)
 	}
 	if atomic.LoadInt32(&executed) != 0 {
 		t.Fatal("tool executed before StreamText() returned — resume ran synchronously")
@@ -132,12 +132,17 @@ func TestStreamText_CloseInterruptsInFlightBootstrap(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	closeStart := time.Now()
-	if err := result.Close(); err != nil {
-		t.Fatalf("Close() error = %v", err)
-	}
-	if elapsed := time.Since(closeStart); elapsed > 200*time.Millisecond {
-		t.Fatalf("Close() took %v, want near-instant return", elapsed)
+	// Close must return without waiting for the provider call it cancels; the
+	// wait is a hang net, not a speed bound.
+	closed := make(chan error, 1)
+	go func() { closed <- result.Close() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatalf("Close() error = %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("Close() did not return: it waits for the in-flight provider request")
 	}
 
 	select {
@@ -408,5 +413,28 @@ func TestStreamText_ReleasesBootstrapContextWithoutClose(t *testing.T) {
 	}
 	if parent.Err() != nil {
 		t.Fatal("parent context must not be cancelled")
+	}
+}
+
+// r111gReturnsBeforeRelease runs call (a StreamText that must not wait for a
+// dependency the test holds) and fails when it has not returned after 30 s, a
+// hang net: it passes however slowly a starved runner schedules the call.
+func r111gReturnsBeforeRelease(t *testing.T, what string, call func() (*StreamTextResult, error)) (*StreamTextResult, error) {
+	t.Helper()
+	type out struct {
+		r   *StreamTextResult
+		err error
+	}
+	done := make(chan out, 1)
+	go func() {
+		r, err := call()
+		done <- out{r, err}
+	}()
+	select {
+	case o := <-done:
+		return o.r, o.err
+	case <-time.After(30 * time.Second):
+		t.Fatalf("StreamText() did not return: it blocks on %s", what)
+		return nil, nil
 	}
 }

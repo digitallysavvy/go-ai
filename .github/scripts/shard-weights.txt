@@ -14,10 +14,24 @@
 # with SHARDS=5 (they ran together in trial shard 1, 10.0 min); the other
 # three shards hold about 725 s of package time each (estimated 5-6 min per
 # job; pkg/providers/xai, 225 s, is the floor).
+#
+# Round 111 gate fix (r111g-bounds). Run 46673173040 (66b0a9950, 5 shards) took
+# 7.8 / 5.0 / 6.5 / 8.6 / 10.8 minutes per job (codemode alone / openai alone /
+# the rest). Changes: pkg/internal/cycleguard 201 -> 100 (its two seeded
+# differential tests now run a reduced count under -race: 95 s -> 27 s locally;
+# it took 304 s on the starved shard-3 runner), placed (by the greedy split)
+# with xai, groq, google, mcp and prompt, away from pkg/ai, pkg/provider,
+# pkg/workflow, gateway, anthropic and openai; pkg/workflow 46 -> 150 (130 s
+# under -race, round-111 kind tests; it was the 10.8-minute shard); pkg/providers/openai
+# 800 -> 300 (5.0 min as a job on its own, about 3 min of it test time) so its
+# shard takes other packages. pkg/codemode (7.8 min) stays alone. Expected job
+# minutes: about 7.8 for codemode, 6.5 to 7 for the others. Five shards cannot
+# get every job under 6 minutes: the five jobs' test time sums to about 27
+# minutes and codemode alone is 5.8 of them (see reports/r111g-bounds.md).
 pkg/codemode 800
-pkg/providers/openai 800
+pkg/providers/openai 300
 pkg/providers/xai 225
-pkg/internal/cycleguard 201
+pkg/internal/cycleguard 100
 pkg/providers/gateway 189
 pkg/providerutils/streaming 117
 pkg/harness/fx/internal/libfx 108
@@ -30,7 +44,7 @@ pkg/ai 59
 pkg/providers/gemini 50
 pkg/providers/google 49
 pkg/providers/deepseek 46
-pkg/workflow 46
+pkg/workflow 150
 pkg/providers/cohere 45
 pkg/providers/openresponses 42
 pkg/mcp 40
