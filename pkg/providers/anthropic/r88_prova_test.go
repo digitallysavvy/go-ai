@@ -929,6 +929,7 @@ func TestR88provaInlineToolChoiceRestrictions(t *testing.T) {
 			}
 		}
 		// JSON response tool
+		// Opus 4.6 supports the budget thinking these cases use (TS 13b242c3de; Opus 4.8 converts it).
 		for _, useThinking := range []bool{false, true} {
 			jsonFormat := &provider.ResponseFormat{Type: "json", Schema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}}
 			po := map[string]interface{}{"structuredOutputMode": "jsonTool"}
@@ -957,7 +958,7 @@ func TestR88provaInlineToolChoiceRestrictions(t *testing.T) {
 				if tc.choice == "tool" {
 					choice.ToolName = "selected"
 				}
-				body, err := r88provaRequestBody(t, "claude-opus-4-8", method, &provider.GenerateOptions{
+				body, err := r88provaRequestBody(t, "claude-opus-4-6", method, &provider.GenerateOptions{
 					Prompt: types.Prompt{Messages: []types.Message{r88provaUserHello(), r88provaInlineChange(inline)}},
 					Tools:  []types.Tool{declared}, ToolChoice: choice, ResponseFormat: jsonFormat,
 					ProviderOptions: map[string]interface{}{"anthropic": po},
@@ -991,7 +992,7 @@ func TestR88provaInlineToolChoiceRestrictions(t *testing.T) {
 				if tc.choice == "tool" {
 					choice.ToolName = "selected"
 				}
-				body, err := r88provaRequestBody(t, "claude-opus-4-8", method, &provider.GenerateOptions{
+				body, err := r88provaRequestBody(t, "claude-opus-4-6", method, &provider.GenerateOptions{
 					Prompt: types.Prompt{Messages: []types.Message{r88provaUserHello(), r88provaInlineChange(inline)}},
 					Tools:  ts, ToolChoice: choice, ResponseFormat: jsonFormat,
 					ProviderOptions: map[string]interface{}{"anthropic": po},

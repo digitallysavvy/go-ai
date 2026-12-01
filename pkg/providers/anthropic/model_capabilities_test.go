@@ -38,7 +38,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
 				RejectsSamplingParameters: true, SupportsXHighEffort: true,
-				RejectsThinkingDisabledAboveHighEffort: true, IsKnownModel: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -64,7 +64,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "claude-opus-4-8",
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
-				RejectsSamplingParameters: true, SupportsXHighEffort: true, IsKnownModel: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -72,7 +72,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "claude-opus-4-7",
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
-				RejectsSamplingParameters: true, SupportsXHighEffort: true, IsKnownModel: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -80,7 +80,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "claude-sonnet-5",
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
-				RejectsSamplingParameters: true, SupportsXHighEffort: true, IsKnownModel: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
