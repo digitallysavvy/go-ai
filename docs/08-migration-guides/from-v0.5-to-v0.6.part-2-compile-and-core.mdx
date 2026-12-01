@@ -139,14 +139,13 @@ _ = opts
 
 ### Some structs are no longer comparable {#non-comparable-structs}
 
-- **What changed:** these structs gained map, slice or function fields (for
-  example `Config.Headers map[string]string`), so Go no longer lets you compare them with `==` or use
-  them as map keys: `Config` and `Provider` in `assemblyai`, `cartesia`,
-  `deepgram`, `elevenlabs`, `fishaudio`, `gladia`, `hume`, `moonshot`,
-  `replicate`, `revai` and `stability`; `cerebras.Config`;
-  `bytedance.Error`; `klingai.Error`; `openai/responses.OutputTextDeltaEvent`;
-  `workflow.WorkflowResult`; `mcp.SubscribeEventResult` (experimental
-  events).
+- **What changed:** these 41 exported structs could be compared with `==` in v0.5.3 and gained a map, slice, function or other non-comparable field (for example `Config.Headers map[string]string`), so Go now rejects `==`, `!=`, `switch` on the value and use as a map key. The list is the output of a `go/types` check (unexported fields included) over every exported struct type that exists in both v0.5.3 and v0.6.0; types that are new in v0.6 are not listed because no v0.5 code can compare them.
+  - Provider `Config` and `Provider` in `assemblyai`, `cartesia`, `deepgram`, `elevenlabs`, `fishaudio`, `gladia`, `hume`, `moonshot`, `replicate`, `revai` and `stability`; `cerebras.Config`; `baseten.Provider`.
+  - Error types `bytedance.Error`, `klingai.Error` and `minimax.Error`.
+  - Options and configs: `azure.AzureSpeechModelOptions`, `cartesia.StreamingOptions`, `gateway/tools.TakoSearchConfig` and `openai/tool.ToolSearchOptions`.
+  - Core and workflow: `ai.GenerateStepRequest`, `workflow.WorkflowResult` and `workflow.WorkflowStreamResult`.
+  - MCP and sandbox: `mcp.PromptContent`, `mcp.PromptMessage`, `vercel.APIClient` and `vercel.RemoteProcess` (`pkg/harness/sandbox/vercel`).
+  - OpenAI Responses events `openai/responses.OutputTextDeltaEvent`, `ResponseCompletedEvent` and `ResponseFailedEvent`.
 - **Am I affected?** `==`, `!=`, `switch` on, or map keys of these values.
 - **What to do:** compare the fields you care about, or use
   `reflect.DeepEqual` in tests.

@@ -1868,9 +1868,41 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Typed option structs are read and validated like their map form {#typed-option-structs-read}
 
-- **What changed:** typed option structs put in `ProviderOptions` now give the same request and the same validation errors as the equivalent map. Structs that were silently ignored (no JSON tags, or a dropped passthrough field): `bytedance.ProviderOptions` / `ImageModelOptions` `Additional`, `cohere.EmbeddingOptions`, `bedrock.ImageModelOptions` / `RerankingOptions`, `luma.ImageModelOptions` / `ImageConfig`, `lmnt.SpeechModelOptions`, `openresponses.OpenResponsesProviderOptions.Raw`, `quiverai.QuiverAIImageModelOptions`, `replicate.ReplicateImagePollOptions`, the ElevenLabs speech option structs. Structs that skipped validation (an invalid value reached the API, now `InvalidArgumentError`): Cartesia, ElevenLabs, Hume (an empty `Context{}` fails like `{"context": {}}`), MiniMax, Prodia, Rev.ai, Topaz, xAI Responses (`Include: []string{}` is now sent as `include: []`; a non-object `xai` value is rejected).
+- **What changed:** typed option structs put in `ProviderOptions` now give the same request and the same validation errors as the equivalent map. Structs that were silently ignored (no JSON tags, or a dropped passthrough field): `bytedance.ProviderOptions` / `ImageModelOptions` `Additional`, `cohere.EmbeddingOptions`, `bedrock.ImageModelOptions` / `RerankingOptions`, `luma.ImageModelOptions` / `ImageConfig`, `lmnt.SpeechModelOptions`, `openresponses.OpenResponsesProviderOptions.Raw`, `quiverai.QuiverAIImageModelOptions`, `replicate.ReplicateImagePollOptions`, the ElevenLabs speech option structs, `alibaba.AlibabaVideoModelOptions` / `AlibabaVideoMediaItem` and the Azure speech and transcription option structs (see [their JSON keys](#option-struct-json-tags)). Structs that skipped validation (an invalid value reached the API, now `InvalidArgumentError`): Cartesia, ElevenLabs, Hume (an empty `Context{}` fails like `{"context": {}}`), MiniMax, Prodia, Rev.ai, Topaz, xAI Responses (`Include: []string{}` is now sent as `include: []`; a non-object `xai` value is rejected).
 - **Am I affected?** one of these structs used as a `ProviderOptions` value.
 - **What to do:** check the values you pass; options that had no effect now take effect.
+- **Kind:** silent behavior change
+
+### Alibaba video and Azure speech option structs use the TS option keys in JSON {#option-struct-json-tags}
+
+- **What changed:** `alibaba.AlibabaVideoModelOptions`, `alibaba.AlibabaVideoMediaItem`, `azure.AzureSpeechModelOptions` (and its embedded `AzureSpeechModelSpeechOptions`), `azure.AzureSpeechTranscriptionOptions`, `azure.AzureTranscriptionModelOptions`, `azure.AzureDiarizationOptions` and `azure.AzurePhraseListOptions` had no `json` tags, so they marshaled with the Go field names, and a typed value put in `ProviderOptions` was not read at all (the providers read the TS camelCase keys from a map). They now carry the TS keys, with `omitempty` on optional fields, and a typed value is read like the equivalent map. Before and after, for `alibaba.AlibabaVideoModelOptions` and `azure.AzureSpeechTranscriptionOptions`:
+
+  ```json
+  // v0.5.x
+  {"NegativePrompt":"x","AudioURL":"x","PromptExtend":true,"ReferenceURLs":["u"],"Media":[{"Type":"first_frame","URL":"u","ReferenceVoice":null}],"PollIntervalMs":7}
+  {"Timestamps":"word","TranscribeStyle":"t","Locales":["en-US"],"Diarization":{"Enabled":true},"PhraseList":{"Phrases":["p"]}}
+  // v0.6
+  {"negativePrompt":"x","audioUrl":"x","promptExtend":true,"referenceUrls":["u"],"media":[{"type":"first_frame","url":"u"}],"pollIntervalMs":7}
+  {"timestamps":"word","transcribeStyle":"t","locales":["en-US"],"diarization":{"enabled":true},"phraseList":{"phrases":["p"]}}
+  ```
+
+  Unset optional fields (for example `AzureTranscriptionModelOptions.API`, `Locales`) are no longer written as `""` or `null`.
+- **Am I affected?** A typed value of one of these structs in `ProviderOptions` (it now takes effect), or code that marshals one of them itself or stores that JSON.
+- **What to do:** check the values you pass, since options that were ignored now apply; rewrite stored JSON to the camelCase keys, or build the options as a map.
+- **Kind:** silent behavior change
+
+### Response-derived IDs are escaped as one path segment {#response-id-path-segment}
+
+- **What changed:** v0.5 put the task, generation or job ID from a response straight into the status or result URL it polls. v0.6 encodes it as one path segment, like JavaScript `encodeURIComponent` (a `/`, `?`, `#` or `%` in the ID can no longer change the request target; the IDs `.` and `..` are double-encoded). Applies to ByteDance and KlingAI video tasks, fal transcription requests, Luma generations, Rev.ai jobs and Replicate predictions (TS #23679).
+- **Am I affected?** No, unless a provider returns an ID with reserved characters, or a test server matches the raw polled path.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Bedrock re-reads environment and shared-file credentials on every request {#bedrock-credential-rotation}
+
+- **What changed:** v0.5.3 cached the first AWS credentials it resolved (from the environment or the shared credentials file) for the life of the provider, so rotated STS credentials needed a restart. v0.6 re-reads `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` and the shared credentials file on every request, as TS reads its settings per request (the file is parsed again only when it changes); only the instance-role lookup, a network call, is cached until shortly before it expires. Credentials set in `Config` and `CredentialProvider` results behave as before.
+- **Am I affected?** Processes that rotate AWS credentials in the environment or the shared file while running.
+- **What to do:** No action; rotated credentials are now used.
 - **Kind:** silent behavior change
 
 ### anthropic.ToolOptions uses the TS option keys in JSON {#anthropic-tool-options-json-keys}

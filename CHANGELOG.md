@@ -52,6 +52,20 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - Decide: `box` questions, `MaxOutputTokens` and `Reasoning`,
   `QuestionOrder` / `CriteriaOrder`, and a Perplexity decision model.
 - HeyGen video provider (`pkg/providers/heygen`).
+- Tencent Cloud provider (`pkg/providers/tencent`): TokenHub chat
+  (OpenAI-compatible), TokenHub Kling video and Video on Demand (VOD) AIGC
+  video, signed with Tencent Cloud API 3.0.
+- Liquid (`pkg/providers/liquid`: the `d1.2` and `d1.2-ultra` decision
+  models), ScaleDown (`pkg/providers/scaledown`: decision models and the
+  experimental extraction models) and Parallel (`pkg/providers/parallel`:
+  web-grounded decision models) providers. Each exposes decision (or
+  extraction) models only.
+- `jsonstr.Marshal` (`pkg/providerutils/jsonstr`): JSON encoding like
+  `JSON.stringify` (`<`, `>` and `&` stay literal; NaN and +/-Inf become
+  `null`). `pkg/providerutils/speechstream` is the experimental speech-stream
+  WebSocket envelope that the AI Gateway client and servers share, and
+  `pkg/providerutils/websocket/wstest` holds WebSocket test fixtures for peers
+  that stop reading.
 - Models: Claude Haiku 5.5, `gemini-4-argon` (long-decode continuation),
   `gemini-nano-banana-2.1`, MiniMax M3.1, `kimi-k3.1-pro`, Mistral Voxtral 3
   and GLM 5.3 reasoning, `grok-imagine-image-2.0`, BFL flux-3, Azure
@@ -101,14 +115,47 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - Generated response, approval and UI message IDs use the TS formats
   (`aitxt-`/`aiobj-` plus 24 characters, or 16 for UI messages) instead of
   `call-` plus 24; approval IDs come from `InternalOptions.GenerateID`.
+- UI message streams (`CreateUIMessageStreamWithOptions`, `ToUIMessageStream`
+  with `OnEnd` or `OnStepEnd`) end with `*ai.UIMessageStreamError` on a chunk
+  the message state cannot apply.
+- User callbacks run before the telemetry integrations for step end, end and
+  tool end. `WorkflowAgent.Stream` opens one telemetry root.
+- A non-2xx response with an empty or non-JSON body uses the HTTP status text
+  as the error message. Provider JSON with a `__proto__` or
+  `constructor.prototype` key fails with `*providererrors.JSONParseError`.
+- A top-level `Reasoning` is rounded to the closest effort an OpenAI model
+  supports, with a `compatibility` warning; `providerOptions.openai.reasoningEffort`
+  is sent unchanged.
+- A `Headers` entry whose name differs only in case from an SDK header
+  replaces it (it used to send both). Typed option structs in
+  `ProviderOptions` are read and validated like their map form, and provider
+  option keys match exactly (case-sensitive), as zod does.
 - Code mode runs on wazero v1.12.0 and compiles QuickJS once per process
   (faster startup).
-- Dependencies: OpenTelemetry 1.46.0 -> 1.47.0, golang.org/x/{net 0.62.0, sys 0.49.0, text 0.43.0, crypto 0.58.0}, chi 5.5.0, fiber/v2 2.52.16.
+- Dependencies (from v0.5.3): OpenTelemetry 1.46.0 -> 1.47.0 (`otel/metric` is
+  now a direct requirement and `otel/log` 1.47.0 a new indirect one), wazero
+  1.9.0 -> 1.12.0, golang.org/x/net 0.59.0 -> 0.62.0, x/sys 0.48.0 -> 0.49.0,
+  x/text 0.42.0 -> 0.43.0, x/crypto 0.57.0 -> 0.58.0 (indirect),
+  `github.com/pelletier/go-toml/v2` 2.4.3 is now a direct requirement, and
+  chi 5.3.2 -> 5.5.0 and fiber/v2 2.52.15 -> 2.52.16 (examples only). The
+  minimum Go version (1.26) and the module path are unchanged.
 - Harness bridges resynced to TS a94c76e688 (adapter versions acp 1.0.137,
   claudecode 1.0.201, codex 1.0.199, deepagents 1.0.197, githubcopilot 1.0.94,
   grokbuild 1.0.136, opencode 1.0.200).
 
-### Breaking
+### Removed
+
+- `moonshot.GetModelFamily`, `moonshot.IsKimiModel`, `moonshot.ModelFamily` and
+  the `moonshot.Family*` constants (TS removed `getMoonshotAIModelFamily`).
+- `assemblyai.ModelBest` and `assemblyai.ModelUniversal3Pro`; AssemblyAI has no
+  default model, so `TranscriptionModel("")` no longer selects `best`.
+- `workflow.WorkflowStreamOptions.ExperimentalTransform` (TS removed
+  `experimental_transform` from `WorkflowAgent.stream`).
+- The Evaluate names (`ai.Evaluate*`, `provider.Evaluation*`, the telemetry
+  `Evaluate*` events and the `GatewayEvaluationModel*` constants) are
+  deprecated aliases of the Decide names, not removed.
+
+### Breaking Changes
 
 The most common ones are below. The
 [migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx) lists
@@ -125,6 +172,20 @@ search for.
 - **Typed tools use SchemaFor.** Typed tools send `SchemaFor[In]()`; a Strict tool needs every field required (no `omitempty`, `omitzero` or pointer fields), or pass `ai.WithToolSchema`.
 - `GenerateObjectOptions.MaxRetries` and `StreamObjectOptions.MaxRetries`
   are `*int`; an explicit 0 disables retries.
+- `klingai.MultiShotPrompt.Index` and `klingai.ElementRef.ElementID` are
+  `float64`.
+- 41 structs gained map, slice or func fields and no longer compile with `==`,
+  `switch` or as map keys (provider `Config` and `Provider` types of
+  assemblyai, cartesia, deepgram, elevenlabs, fishaudio, gladia, hume,
+  moonshot, replicate, revai and stability, `workflow.WorkflowResult`,
+  `bytedance.Error`, `klingai.Error`, `minimax.Error` and more: the guide has
+  the full list).
+- Unkeyed `types.ToolApprovalOptions` literals no longer compile.
+- `anthropic.ToolOptions` marshals as `deferLoading`, `eagerInputStreaming`,
+  `allowedCallers` and `cacheControl`; the Alibaba video and Azure speech
+  option structs marshal with TS camelCase keys and are now read.
+- Harness `ClientAppName` is `ai-sdk-harness-<id>` and `ClientAppVersion` is
+  the adapter's release version (cursor, fx, githubcopilot, grokbuild).
 - `telemetry.Options.RecordInputs` / `RecordOutputs` are `*bool`, and unset
   now records prompts and outputs. Set both to `telemetry.Bool(false)` to
   keep them out of spans.
@@ -141,8 +202,10 @@ search for.
 - OpenAI Responses `promptCacheOptions` is validated.
 - Failed generated-media downloads in BFL, Luma and fal return
   `*providererrors.ProviderError`.
-- Wrapper providers (Baseten, Cerebras, DeepInfra, Fireworks, Together,
-  Vercel, Vertex MaaS, Azure delegates) read only their own API key.
+- Fireworks, Together, the Azure delegates and Azure DeepSeek read only their
+  own API key and no longer fall back to `OPENAI_API_KEY` /
+  `DEEPSEEK_API_KEY`, which sent one service's key to another host (the other
+  wrapper providers did so since v0.5.3).
 - Bedrock Mantle never reads `OPENAI_API_KEY`; a call with neither AWS
   credentials nor a bearer token fails with Mantle's AWS credentials error.
 - A failed harness `DoSuspendTurn` after a `StopWhen` condition fails the
@@ -158,9 +221,6 @@ search for.
 ### Fixed
 
 - AI Gateway language model speaks the V4 wire protocol.
-- Tool parameters built with `schema.NewSimpleJSONSchema` reached providers
-  as `{}`.
-- Bedrock Anthropic (InvokeModel) streaming returned no content.
 - Anthropic `contextManagement` edits are sent with snake_case names, and
   function tool schemas are sent untouched.
 - `ToUIMessageStream` no longer blocks after a failed callback, and a
@@ -188,8 +248,10 @@ search for.
   blocking until the caller's context ends.
 - Open Responses sends an empty tool schema as `"parameters":{}`.
 - A tool with nil `Parameters` sends `{"type":"object","properties":{}}`
-  instead of `null` (Anthropic family, Cohere, Hugging Face, Perplexity, xAI,
-  realtime sessions).
+  instead of `null` when a provider is called directly (Anthropic family,
+  Cohere, Hugging Face, Perplexity, xAI, realtime sessions); `GenerateText`,
+  `StreamText` and agents send the TS schema, which also has
+  `"additionalProperties":false`.
 - A cyclic or unencodable provider option, response schema, request body or
   WebSocket setup value fails before any request or frame on every model
   kind; Topaz option values JSON cannot hold are an error.
@@ -199,7 +261,6 @@ search for.
 - Deepgram batch transcription sends list options as repeated parameters,
   decodes `AudioBase64`, returns an empty result for no channels, and
   Deepgram / AssemblyAI warnings escape control characters in caller values.
-- Vercel streams no longer send `stream_options` (as v0.5.3).
 - Gemini response validation checks `promptFeedback.blockReasonMessage`.
 - WebSocket streams (17 streaming transcription, speech and speech-translation
   streams) and realtime sessions: `Close` and a context cancellation no longer
@@ -235,9 +296,6 @@ search for.
 - Downloads: `.internal` hostnames are blocked, and hostnames are mapped
   through IDNA before the SSRF blocklist, so fullwidth forms cannot bypass
   it.
-- Fireworks, Together, the Azure delegates and Azure DeepSeek no longer fall
-  back to `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` (the other wrappers were
-  fixed in v0.5.3).
 - Code mode: sandboxed scripts no longer see Go stack traces or host source
   paths; a panicking host tool is a tool failure.
 - Harness JSON parsing rejects `__proto__` and `constructor.prototype` keys;

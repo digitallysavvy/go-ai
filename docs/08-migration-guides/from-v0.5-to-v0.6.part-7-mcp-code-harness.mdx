@@ -245,25 +245,16 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `description`) is now written back by `json.Marshal` (TS keeps it); a
   value changed after the decode wins. `==` between a decoded
   `MCPPromptArgument`, `ServerInfo`, `ClientInfo` or capability value and a
-  literal now differs when the wire carried such a member. Events
-  (experimental): `ListEventsResult` and `SubscribeEventResult` now carry
-  `Meta`, `ResultType` and `Extra`, `MCPEventDefinition` carries `Extra`,
-  and `MCPEventGap`, `MCPEventTermination` and `MCPEventTerminationError`
-  have `Extra()`; `json.Marshal` writes them back. An `events/list`,
-  `events/subscribe` or `events/unsubscribe` result with a non-object
-  `_meta` or a non-string `resultType` now fails with "Failed to parse
-  server response". `SubscribeEventResult` is no longer comparable with
-  `==` (it holds `Meta` / `Extra` maps). A `completion.total` that is null
+  literal now differs when the wire carried such a member.
+  A `completion.total` that is null
   or beyond 2^53-1 now fails the `completion/complete` call (TS
   `z.number().int()`); on 32-bit builds a total (or a termination error
   code) beyond int32 fails instead of wrapping.
 - **Am I affected?** MCP servers that send `isError: null` or a null
   `completion.total`, code that sets `mcp-protocol-version` / `User-Agent`
-  per request, code that compares decoded MCP values with `==`, or code that
-  compares `SubscribeEventResult` values.
+  per request, or code that compares decoded MCP values with `==`.
 - **What to do:** No action unless your server sends `isError: null` or
   `total: null`: fix the server to omit the key or send a boolean / integer.
-  Compare `SubscribeEventResult` fields instead of the struct.
 - **Kind:** silent behavior change
 
 ## Code mode {#code-mode}
@@ -483,8 +474,24 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `ai-sdk/harness-cursor`) and `cursor.ClientAppVersion` is a release
   version instead of `0.0.0-go`; the same holds for `fx`, `githubcopilot` and
   `grokbuild`.
+  The adapter `Version` constants moved with the bridge resync
+  (`acp` 1.0.137, `deepagents` 1.0.197, `opencode` 1.0.200, and the
+  `claudecode`, `codex`, `githubcopilot` and `grokbuild` bridge versions);
+  they identify the vendored bridge, so do not pin them.
 - **Am I affected?** Server-side checks or tests that match the old values.
 - **What to do:** match the new values, or read the constants.
+- **Kind:** wire/protocol change
+
+### JSON tags changed on wire structs {#json-tags-wire-structs}
+
+- **What changed:** serialization tags of structs that are sent or stored as JSON changed:
+  - `bridge.StartBase.Tools` is always written (`"tools"`, was `omitempty`). The adapters send `[]` when a turn has no tools, as TS; a hand-built `StartBase` with a nil `Tools` marshals `"tools":null`.
+  - `responses.ComputerCall.PendingSafetyChecks` (`pending_safety_checks`) and `responses.ToolSearchOutputItem.Tools` (`tools`) are always written (were `omitempty`; a nil slice is `null`).
+  - `responses.ParallelToolCallMetadata.Input` is omitted when empty (was always written).
+  - `workflow.SerializableToolDef.InputExamples` is `omitzero`: a nil slice is omitted as before, an empty non-nil slice is written as `"inputExamples":[]` (was omitted).
+  - `openai.Config.OmitStreamUsage` no longer has the `json:"-"` tag that v0.5.3 gave it, so `json.Marshal` and `provider.SerializableConfig` include it, like `IncludeUsage`.
+- **Am I affected?** Code that marshals these structs itself, compares golden JSON, or restores a serialized `openai.Config`.
+- **What to do:** update golden JSON; no change for ordinary use.
 - **Kind:** wire/protocol change
 
 ### With AgentSettings.Telemetry unset, the harness agent fires no telemetry {#harness-telemetry-unset}
@@ -1206,7 +1213,7 @@ the replacement when convenient. `staticcheck` (SA1019) reports their use.
 | `gateway.EvaluationModel`, `gateway.NewEvaluationModel`, `typesafeai.EvaluationModel`, `typesafeai.NewEvaluationModel` | `DecisionModel`, `NewDecisionModel` |
 | `gateway.EvaluationFallbackCondition`, `EvaluationFallbackAtLeast`, `EvaluationFallbackMaxConditionDepth`, `EvaluationFallbackMaxConditionsPerList`, `EvaluationFallbackMaxQuestionLength` | `DecisionFallbackCondition`, `DecisionFallbackAtLeast`, `DecisionFallbackMaxConditionDepth`, `DecisionFallbackMaxConditionsPerList`, `DecisionFallbackMaxQuestionLength` |
 | `gateway.GatewayEvaluationModelID`, `GatewayEvaluationModelIDs`, `GatewayEvaluationModelLiquidD1`, `GatewayEvaluationModelTypesafeAiJev` | `GatewayDecisionModelID`, `GatewayDecisionModelIDs`, `GatewayDecisionModelLiquidD1`, `GatewayDecisionModelTypesafeAiJev` |
-| 26 `gateway.GatewayLanguageModel*` constants removed from the TS Gateway ID list (for example `GatewayLanguageModelAlibabaQwen3Max`) | Any current Gateway model ID; the old strings still work |
+| 60 `gateway.Gateway*Model*` constants (language, image, video, transcription, realtime and decision IDs, for example `GatewayLanguageModelAlibabaQwen3Max`) that are no longer in the TS Gateway model ID lists. They are not removed: they stay in `model_ids_deprecated.go`, marked Deprecated, and keep compiling | Any current Gateway model ID; the old strings still work |
 | `gateway.GatewayLanguageModelAlibabaQwen3MaxThinking`, `GatewayLanguageModelAnthropicClaudeSonnet45Batch`, `GatewayDecisionModelLiquidD1Ultra`, `GatewayDecisionModelNaceAiDrexV20` (TS ff3b8658ed / c39dedf99d / 3d45b091f3) | Any current Gateway model ID; the old strings still work |
 | `registry.ResolveEvaluationModel`, `(*Registry).ResolveEvaluationModel`, custom provider `EvaluationModels` / `EvaluationModel` | `ResolveDecisionModel`, `DecisionModels` / `DecisionModel` |
 | `telemetry.EvaluateStartEvent`, `EvaluateEndEvent`, `EvaluationModelCallStartEvent`, `EvaluationModelCallEndEvent` | `DecideStartEvent`, `DecideEndEvent`, `DecisionModelCallStartEvent`, `DecisionModelCallEndEvent` |
@@ -1317,7 +1324,7 @@ after upgrading:
   [Google videoMetadata validation errors](./known-differences.mdx).
 - **Deferred sandbox optional operations**: A deferred harness sandbox session always has Stat / ListDirectory / DeleteFile and reports ErrUnsupported when the sandbox lacks them. See
   [Deferred sandbox optional operations](./known-differences.mdx).
-- **TS test replays skipped: recorded at ai@7.0.162**: TS test replays skipped: recorded at ai@7.0.162: harness limits (class functions, async auth tokens, random ids, a cancelled empty stream, deep-argument truncation). See
+- **TS test replays skipped: recorded at ai@7.0.162**: harness limits (class functions, async auth tokens, random ids, a cancelled empty stream, deep-argument truncation). See
   [TS test replays skipped: recorded at ai@7.0.162](./known-differences.mdx).
 - **ReadUIMessages after a terminating error**: `ReadUIMessages` with `TerminateOnError` calls `OnError` once and stops reading. See
   [ReadUIMessages after a terminating error](./known-differences.mdx).
