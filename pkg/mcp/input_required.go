@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -369,7 +370,7 @@ func (c *MCPClient) waitForElicitation(ctx context.Context, handler func(context
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				ch <- answer{err: fmt.Errorf("%v", r)}
+				ch <- answer{err: errors.New(cycleguard.Sprint(r))}
 			}
 		}()
 		res, err := handler(ctx, req)

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -996,7 +997,7 @@ func raceAgainstAbort[T any](ctx context.Context, fn func() (T, error)) (T, erro
 		// as an ordinary tool failure, like a thrown error in TS.
 		defer func() {
 			if r := recover(); r != nil {
-				ch <- outcome{zero, fmt.Errorf("host tool panicked: %v", r)}
+				ch <- outcome{zero, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r))}
 			}
 		}()
 		v, err := fn()
