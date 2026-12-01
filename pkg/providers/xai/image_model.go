@@ -561,7 +561,7 @@ func extractImageProviderOptions(opts map[string]interface{}) (*XAIImageProvider
 	}
 
 	// Convert to JSON and back to struct
-	jsonData, err := jsonstr.StdMarshalRecovering(xaiOpts)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(xaiOpts)
 	if err != nil {
 		return nil, invalid(fmt.Errorf("failed to marshal provider options: %w", err))
 	}

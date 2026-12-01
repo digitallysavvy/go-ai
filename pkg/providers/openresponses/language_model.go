@@ -495,7 +495,7 @@ func extractOpenResponsesProviderOptions(providerOptions map[string]interface{},
 		if !ok {
 			continue
 		}
-		data, err := jsonstr.StdMarshalRecovering(raw)
+		data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 		if err != nil {
 			continue
 		}

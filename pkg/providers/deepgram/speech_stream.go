@@ -265,7 +265,7 @@ func speechOptionPresent(providerOptions map[string]interface{}, key string) boo
 	if !ok || raw == nil {
 		return false
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return false
 	}

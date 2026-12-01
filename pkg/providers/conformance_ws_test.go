@@ -783,8 +783,8 @@ func confWSOptionVariants() []confWSVariant {
 			a, _ := confWSCyclic()
 			return map[string]interface{}{"zz-other": a}
 		}),
-		v("unencodableChan", "reject", confWSKeyOpts(func(confWSEntry) interface{} { return map[string]interface{}{"c": make(chan int)} })),
-		v("unencodableFunc", "reject", confWSKeyOpts(func(confWSEntry) interface{} { return map[string]interface{}{"f": func() {}} })),
+		v("omittedChan", "plain", confWSKeyOpts(func(confWSEntry) interface{} { return map[string]interface{}{"c": make(chan int)} })),
+		v("omittedFunc", "plain", confWSKeyOpts(func(confWSEntry) interface{} { return map[string]interface{}{"f": func() {}} })),
 		v("typedNilPtr", "typedNil", confWSKeyOpts(confWSTypedNilPtr)),
 		v("typedNilMap", "typedNil", confWSKeyOpts(func(confWSEntry) interface{} { return map[string]interface{}(nil) })),
 		v("wrongTypeString", "plain", confWSKeyOpts(func(confWSEntry) interface{} { return "not-an-options-object" })),
@@ -1546,11 +1546,12 @@ func confWSRealtimeVariants() []confWSRealtimeVariant {
 				w.errorf("%d connection(s) reached the server; a rejected option must open none", n)
 			}
 		}},
-		{"C-options", "unencodableSessionOptions", wsOK, func(w *confWSState, r *confWSRTRun) {
+		{"C-options", "omittedSessionOptions", wsOK, func(w *confWSState, r *confWSRTRun) {
+			// Ruling (round 112): a func / chan member of provider options is
+			// omitted, as JS JSON.stringify omits it. The call must neither
+			// crash nor hang; whether it connects is not asserted here.
 			r.connect(&provider.RealtimeSessionConfig{ProviderOptions: map[string]interface{}{r.e.Dir: map[string]interface{}{"c": make(chan int)}}}, nil)
-			if r.sess != nil && r.err == nil {
-				w.errorf("a channel under the session provider options did not fail ConnectRealtime")
-			}
+			r.finish()
 		}},
 		{"D-headers", "configCRLFValue", wsOK, func(w *confWSState, r *confWSRTRun) {
 			r.connect(nil, map[string]string{"X-Test": "ok\r\nX-Injected: 1"})
