@@ -8,6 +8,27 @@ description: "Migration guide for upgrading Go AI SDK apps from v0.5.x to v0.6.0
 v0.6.0 catches up with the TypeScript AI SDK `ai@7.0.185` (a94c76e688). Read this page if
 you upgrade an application from any v0.5.x release (v0.5.0 to v0.5.3).
 
+The module path (`github.com/digitallysavvy/go-ai`) and the minimum Go version
+(1.26) are unchanged from v0.5.x.
+
+**Which release are you coming from?** v0.6.0 is built on v0.5.3, the latest
+v0.5 release (2026-10-27), so it includes every v0.5.3 fix. Entries marked
+"(v0.5.3)" shipped there, and the section
+[Already changed in v0.5.3](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#already-in-v053)
+lists them.
+
+- From **v0.5.3**: apply every entry that is not marked "(v0.5.3)".
+- From **v0.5.2 or earlier**: apply all entries, including the ones marked
+  "(v0.5.3)", and read the v0.5.3 section of the
+  [changelog](https://github.com/digitallysavvy/go-ai/blob/main/CHANGELOG.md).
+  v0.5.3 added 23 exported symbols and changed two values: the ACP mapping and
+  authentication types gained JSON tags and `MarshalJSON` / `UnmarshalJSON`;
+  `providererrors.HTTPStatusDetails` and `providererrors.ExtractAPIErrorMessage`;
+  `bedrock.NewAWSSignerForService`; `openai.Config.APIKeyEnvVar`, `NoAPIKey`
+  and `OmitStreamUsage`; `toolutil.ResolveToolSchemas`. `cohere.DefaultBaseURL`
+  is `https://api.cohere.com/v2` (was `https://api.cohere.ai/v1`) and
+  `version.Version` reports `0.5.3` (was `0.5.0`).
+
 Most v0.5.x code compiles unchanged. A few struct fields changed type, and
 those fail at compile time. The other changes match TypeScript behavior:
 your code still compiles but can behave differently at run time, send
@@ -47,10 +68,10 @@ The guide is split into 7 pages so that each one loads quickly. Every entry keep
 | [Part 3](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx) | Prompts, tools and agents | 141 |
 | [Part 4](./from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx) | UI message streams, telemetry and errors | 122 |
 | [Part 5](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx) | Providers (all providers, xAI, wrappers) | 144 |
-| [Part 6](./from-v0.5-to-v0.6.part-6-providers-details.mdx) | Providers (per-provider entries) | 264 |
-| [Part 7](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx) | MCP, code mode, harness, policy and reference sections | 124 |
+| [Part 6](./from-v0.5-to-v0.6.part-6-providers-details.mdx) | Providers (per-provider entries) | 267 |
+| [Part 7](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx) | MCP, code mode, harness, policy and reference sections | 125 |
 
-The guide has 914 entries: 10 compile error, 610 silent behavior change, 212 wire/protocol change and 82 error text only.
+The guide has 918 entries: 10 compile error, 613 silent behavior change, 213 wire/protocol change and 82 error text only.
 
 ## For coding agents {#for-coding-agents}
 

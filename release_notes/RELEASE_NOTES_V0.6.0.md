@@ -4,7 +4,7 @@ Release date: set at tag time.
 
 ## Overview
 
-v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.185` (a94c76e688)** (ai@7.0.185 plus two unreleased commits; up from
+v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.185` (a94c76e688)** (two commits after the ai@7.0.185 release; up from
 `ai@7.0.127` in v0.5.x). It is built on v0.5.3 and includes every fix
 shipped there.
 
@@ -130,70 +130,70 @@ Also new:
 - **`types.EmbeddingUsage.Reported`** (`json:"-"`): set by an embedding provider when the response carried a usage object; telemetry then records a reported 0 (TS `usage.tokens: 0`).
 - **`telemetry.DiagnosticEventOnStepError`** (`"onStepError"`): the diagnostic message `FireOnStepError` publishes (TS `onStepError`).
 - **`types.ToolApprovalRequestContent.InputSchemaInputSet`** (`json:"-"`): marks a nil `InputSchemaInput` as a present JSON null (TS `hasOwnProperty`), set by `ConvertToModelMessages` and honored by approval revalidation.
-- **`streaming.StreamingToolCallTracker.Failed`** reports that a delta raised the error TS throws from `processDelta` (a nameless or mistyped new call); callers end the stream there. **`BufferNamelessIndexedCalls`** makes indexed nameless deltas wait for their name, as TS openai-compatible `pendingToolCalls` (review round 81).
-- **`streaming.ToolCallDelta.IDPresent` / `MetadataPresent`** mark a wire delta that carried an `id` / `extra_content`, even empty, so the OpenAI-compatible tracker keeps the first non-null one as TS `pendingToolCalls` (review round 82).
-- **`schema.StructValidator` JSON Schema**: `JSONSchema()` / `MarshalJSON` of a struct schema generate the struct's JSON Schema by reflection (TS `zodSchema(z.object(...))` shape; `jsonschema:"description=..."` and `jsonschema:"required"` tags); `schema.OrderedParameters` returns it as an `*OrderedSchema` (review round 82).
-- **`openai.Config.MetadataExtractor`** (`openai.MetadataExtractor`, `openai.StreamMetadataExtractor`): TS openai-compatible `metadataExtractor`, for `OpenAICompatible` chat models; generate reads the parsed body, the stream extractor sees every parsed event and builds the finish metadata (review round 82).
-- **`prompt.DecodeUTF8Text`** (`pkg/providerutils/prompt`): TS `new TextDecoder().decode(bytes)` for text bytes (leading BOM dropped, one U+FFFD per maximal invalid subpart); used for text file parts across providers and the web fetch tool (review round 83).
-- **`prompt.ValidateToolChoiceType`** (`pkg/providerutils/prompt`): the TS `prepareTools` exhaustive check for a custom provider: with tools, a tool choice type other than auto/none/required/tool is an `UnsupportedFunctionalityError` `tool choice type: <type>` (review round 83).
-- **`types.FileData.OriginalURL`** (JSON `originalUrl`): the caller's URL string when its WHATWG serialization differs (TS `data.originalUrl`); Google/Vertex send it for `gs:` URLs (review round 84).
-- **`ai.TimeoutError.Timeout` / `ErrorName()`**: the configured duration that elapsed (the error then reads like the TS abort reason) and the TS error name `TimeoutError` (review round 84).
-- **`prompt.InvalidURLError`** (`pkg/providerutils/prompt`): TS `new URL()`'s `TypeError: Invalid URL` for a URL file part that does not parse (review round 84).
-- **`prompt.DeprecatedContentWarnings`, `prompt.ImageContentPartDeprecation`** (`pkg/providerutils/prompt`): the TS `deprecated` warnings for a message's `image` content parts (review round 84).
-- **`providerutils.MapReasoningToProviderEffort` rounding, `IsCustomReasoning`, `MapReasoningToProviderBudget` / `ReasoningBudgetOptions`**: the TS `map-reasoning-to-provider` helpers (TS 61a315e333): a provider-option effort wins, otherwise the nearest lower supported level (higher only when none is lower, never `none`); budgets use the TS percentages (round 85 prep).
-- **`providerutils.APIKeyFunc`, `ResolveAPIKey` / `ResolveAPIKeyOptions`, `RequestAuthHeaderFunc`**: per-request credentials (TS 7716e189ee `Resolvable<string>` API keys): a func is called with each request's context, its error is returned unchanged, setting it together with the static key is an `InvalidArgumentError`; providers adopt it field by field (round 85 prep).
-- **`(*ai.Steering).Queue`, `QueueMessage`**: a follow-up message delivered once the model finishes its current task (TS cf2796985a `steering.queue()`), for GenerateText, StreamText and ToolLoopAgent (review round 85).
-- **`telemetry.OpenTelemetryOptions.MeterProvider`, `telemetry.InferenceDurationMetricName`, `telemetry.GenAIMeterName`**: the `gen_ai.client.inference.duration` histogram (TS 59465581b0) (review round 85).
-- **`prompt.SecureJSONParse`, `prompt.JSONStringToolInput`, `prompt.SerializeToolCallArguments`** (`pkg/providerutils/prompt`): TS secureJsonParse and the provider tool-argument serializers (TS 4ae6986cd8) (review round 85).
-- **`prompt.StringifyToolCallInput`, `prompt.StringToolCallInput`** (`pkg/providerutils/prompt`): the TS `JSON.stringify(part.input)` and `typeof input === 'string' ? input : JSON.stringify(input)` tool-call input serializers (TS 4ae6986cd8) (review round 86).
-- **`providerutils.ResolveOpenAICompatibleReasoningEffort`, `OpenAICompatibleReasoningEffortOption`**: the OpenAI-compatible `reasoningEffort` resolution with null (TS 5006d83c4e) (review round 85).
-- **`providerutils.SandboxStatter`, `SandboxDirectoryLister`, `SandboxFileDeleter`, `WritableSandboxProcess`, `SandboxFileStat`, `SandboxDirectoryEntry`, `SandboxPathType*`, `SandboxProcessOptions.Stdin`**: optional sandbox file operations and writable stdin (TS 5c247e9b85 / 95348b32c6); the local and Vercel sandboxes implement them (Vercel rejects stdin) (review round 85).
-- **`providerutils.JSToLower` / `JSToUpper`**: JavaScript `toLowerCase` / `toUpperCase` (SpecialCasing, Final_Sigma, Unicode 17 pairs; checked against Node over every code point); **`providerutils.JSRegexpSpaceChars` / `JSRegexpSpace` / `JSRegexpDot`**: the JS regexp `\s` and `.` for RE2 ports; **`providerutils.FetchHeaderValue` / `FetchHeaderText` / `IsomorphicDecode` / `FetchURL` / `FetchURLFromHeader`**: TS fetch `headers.get` and `new URL(...)` reads (review round 86b).
-- **`types.FileContentBlock.DeprecationWarning`**, **`types.ToolApprovalResponseContent.ReasonSet` / `HasReason`**, **`types.ToolResultOutput.ReasonSet` / `HasReason` / `ReasonOr`**: legacy tool-result content warnings and an empty approval reason kept as given (TS `reason ?? default`) (review round 86b).
-- **Request URL metadata** (TS 934100cad4): `provider.StreamRequestURL`, `types.GenerateResult.RequestURL`, `types.StepRequest.URL` and `ai.GenerateStepRequest.URL` (the HTTP origin only), `ai.LanguageModelCallEndEvent.Request` / `ai.LanguageModelCallRequest`, `telemetry.LanguageModelCallEndEvent.RequestURL`, and OpenTelemetry `server.address` / `server.port` on chat spans; OpenAI Chat (and Azure / Bedrock Mantle through it) reports its URL (review round 87).
-- **Mistral realtime transcription** (`DoStream`, PCM input, `targetStreamingDelayMs` / `speakerReferences` / `turnDetection`, `ModelVoxtralMiniTranscribeRealtime3` / `...30`; TS b26902ea1a) and the server half of the voice agent (`(*mistral.Provider).ExperimentalRealtime()` with `CreateSession` / `CloseSession`, `mistral.BuildRealtimeSessionConfig`; TS 0912e0b1b9). Gateway: opt-in Vercel OIDC token refresh in memory (`gateway.Config.OIDCTokenFunc`, `gateway.VercelOIDCTokenFunc`, `ContextWithVercelOIDCToken`, `VercelOIDCTokenError`) and `GatewayProviderOptions.ExperimentalStreamingImageDecoding` (TS 89aff56165) (review round 87).
-- **`claudecode.Settings.TurnStartTimeout`**, `bridge.HelloCapabilities.IdempotentStart`, `bridge.StartBase.StartID`, `(*bridge.Channel).SendWithOptions` / `bridge.SendOptions` (TS 3bf70f83bc); `vercel.Sandbox.SpawnCommandWithStdin`, `vercel.RemoteProcess.Stdin` (`@vercel/sandbox` 3.9.0 writeStdin / closeStdin); `harnessutil.Subscriptions`; `bridges.ContentHash`, `bridges.AdapterManifest.ContentHash` (review round 87).
-- **`vercel.OIDCRefresh`** on `CreateSessionOptions`, `ResumeSessionOptions` and `LegacySettings`: opt-in Vercel OIDC token refresh matching `@vercel/sandbox` 3.9.0 `getCredentials` / `ensureValidToken` (5 minute buffer, in memory, shares the resolver with `gateway.VercelOIDCTokenFunc` through `pkg/internal/verceloidc`); **`vercel.APIClient.ExtendSessionTimeout`** (`POST .../extend-timeout`, used by `Sandbox.Update`) (review round 87b).
-- **`providerutils.JSString` / `JSTruthy`**: JavaScript `String(value)` and truthiness for values decoded from JSON (used where TS reads unvalidated `z.any()` values: Open Responses, AI Gateway, You.com, the Vercel token claims) (review round 87b).
-- **`youcom.CreateYouClient`** (`youcom.YouClientConfig{APIKey *string, Tools, Profile}`; a nil `APIKey` falls back to `YDC_API_KEY`): connects to the hosted You.com MCP server (`https://api.you.com/mcp`), matching `@youdotcom-oss/ai-sdk-plugin` 3.x `createYouClient`; resolve its tools with `mcp.GetMCPToolsForAgent` (review round 87c).
-- **`ai.SetDefaultProvider`** (TS `globalThis.AI_SDK_DEFAULT_PROVIDER`): the provider used for string decision model IDs and batches without a provider, and **`ai.UnsupportedModelVersionError`**, returned when a decision model is not specification `v4` (review round 87e).
-- **`UIMessageStreamResponseInit.StreamErrors`**: pass the chunk stream's error channel so `PipeUIMessageChunksToResponse` / `CreateUIMessageChunksResponse` end a failed stream without `data: [DONE]`, as TS (review round 87e).
-- **`provider.StreamResponseHeaders`** (`ResponseHeaders() map[string]string`, TS `doStream` `response.headers`), **`providererrors.NewArgumentError`** (the bare-message `@ai-sdk/provider` `InvalidArgumentError`) and **`provider.DecisionQuestionsJSON`** (the JSON form of typed decision criteria) (review round 87e).
-- Decide telemetry events carry TS's fields: `DecideStartEvent.MaxOutputTokens` / `Reasoning` / `ProviderOptions`, `DecideEndEvent.Usage` / `Warnings` / `Rounding` / `ProviderMetadata` / `Response`, `DecisionModelCallEndEvent.Warnings` / `Rounding` / `Response` (review round 87e).
-- **`VERCEL_OIDC_TOKEN_FILE`** in `pkg/harness/sandbox/vercel` (`@vercel/oidc` 4.0.0, pinned by `@vercel/sandbox` 3.9.0); `pkg/internal/verceloidc` follows 4.0.0 for the sandbox and 3.2.0 for the AI Gateway (review round 87c).
-- **`ai.ShellSandbox` `Stat` / `ListDirectory` / `DeleteFile`** (the optional `providerutils.SandboxStatter` / `SandboxDirectoryLister` / `SandboxFileDeleter`, also on `bridgetest.Sandbox`), **`acp.ToolCall.HasName`**, **`websocket.ErrInvalidUTF8Text`** (review round 86b).
-- **`Config.APIKeyFunc`** for openai, azure, xai, deepseek, alibaba, moonshot, openresponses, huggingface, gmicloud, together, fireworks, zai, cerebras and deepinfra (TS 7716e189ee), called per request with the request's context; **`openai.Config.HeadersFuncCtx`, `deepseek.Config.HeadersFuncCtx`** for NoAPIKey wrappers (review round 85).
-- **`openai.ModelGPT61Terra`, `LanguageModelCapabilities.SupportsChatFunctionToolsWithReasoning`, `openai.SupportsStreamingTranscription`, `openai.StreamingTranscriptionWarnings`, `TranscriptionStreamOpenAIOptionsValue.HasLanguages` / `HasKeywords`, `DecisionModelOptions.PromptCacheKey`** (review round 85).
-- **`anthropic.SupportsNativeStructuredOutputSchema`**, **`anthropic.Config.AuthTokenFunc`** (TS 63bf860638) and **`anthropic.Config.APIKeyFunc`** (for wrappers such as MiniMax); **`Config.APIKeyFunc`** for groq, mistral, cohere, perplexity, google, googlevertex (express), bedrock, bedrock mantle and gateway, **`bedrock/anthropic.Config.BearerTokenFunc`** (review round 85).
-- **`perplexity.PerplexityMetadata.SearchQueries`**; gateway **`tools.NewDeepSeekSearch` / `NewDeepSeekFetch`** (`Tools.DeepSeekSearch` / `DeepSeekFetch`) and the regenerated gateway model IDs (4 removed ids kept as deprecated constants) (review round 85).
-- **`elevenlabs.SpeechModelOptions.WithTimestamps`, `TranscriptionModelOptions.SourceURL`, `MusicWordTimestamp`, `SpeechAlignment`, `SpeechVoiceSegment`**; **`Config.APIKeyFunc`** for elevenlabs, heygen, topaz, voyage, prodia, quiverai and minimax; the new **`pkg/providers/parallel`** decision provider (TS `@ai-sdk/parallel`) (review round 85).
-- **`claudecode.Settings.{MaxBudgetUSD, StrictMCPConfig, QuestionTimeoutMs, ExcludeDynamicSections, ToolHints, SkillOverrides}`**, `claudecode.ToolHint`, `claudecode.SkillOverride` (+ constants), the new `claudecode.StartFrame` fields; **`harness.SandboxCreator`, `CreateSessionOptions.SandboxCreator`** (review round 85).
-- **`acp.Settings.ResolveHostToolCall`, `acp.ResolveHostToolCallFunc`, `ResolvedHostToolCall`, `ResolveHostToolCallOptions`, `LegacyResolveHostToolCall`, `HostToolCallResolutionRequestFrame`, `TypeHostToolCallResolutionRequest`**; `cursor.ResolveHostToolCall`, `githubcopilot.ResolveHostToolCall`, `grokbuild.ResolveHostToolCall`; **`vercel.PolicyRule.Response`, `vercel.PolicySessionInspector`, `(*vercel.Sandbox).CurrentSessionNetworkPolicyMetadata`, `(*vercel.Session).Stat` / `ListDirectory` / `DeleteFile`** (review round 85).
-- **Steering messages in streams** (TS 1a1da8d68c): `provider.ChunkTypeSteeringMessage` parts (`ID`, `SteeringMessage`, `StepNumber`) before the step that received them, the `steering-message` UI chunk and **`ai.SteeringMessageUIPart`**; default steering ids are `steer-` + 24 characters. **`provider.ChunkTypePing`** flows through StreamText and SmoothStream (Anthropic `IncludePings`, AI Gateway pings) and has no UI chunk (TS 9754014925) (review round 88).
-- **Transcription word timings** (TS 41465fd1b6): `TranscribeOptions.TimestampGranularities`, `TranscribeResult.Words` / `ai.TranscriptionWord`, filled by OpenAI, Azure, xAI, Gateway and Vertex Gemini; **`provider.TranscriptionURLModel`** used by `ai.Transcribe` (Groq `DoTranscribeFromURL`, TS 36802d48af); **Deepgram live transcription** (`DoStream`, `deepgram.StreamingOptions`, TS 5b89b2560c) (review round 88).
-- **Realtime server connections** (TS 892af4dab7): `RealtimeSessionOptions.Intent` (`ai.RealtimeSessionIntentConversation` / `Transcription`) with the optional `provider.RealtimeServerConnectionProvider` / `RealtimeIntentCodec` on OpenAI, OpenAI Live, xAI, Google and the AI Gateway, realtime usage events, and Google `NewServerEventParser` (review round 88).
-- **`GenerateVideoResult.UploadedVideos`** and xAI `XAIVideoProviderOptions.Output` (`XAIVideoOutput.UploadURL`) upload delivery (TS 2e44144812) (review round 88).
-- **`telemetry.FilterEvent`**, `bridge.StreamPartFrame.StartID`, `claudecode.Settings.HostDisconnectTimeout` / `AdditionalDirectories`, `HostDisconnectTimeout` (codex, opencode, deepagents, acp) and `HostDisconnectTimeoutMS` (cursor, githubcopilot, grokbuild), `harnessutil.HostDisconnectTimeoutFlag`, **`acp.Settings.PrepareSandbox`** / `acp.PrepareSandboxOptions`, `grokbuild.PrepareSandbox`, OpenCode `auth: "direct"` (review round 88).
-- **Anthropic** (review round 88): `ModelOptions.IncludePings`, message threads (`ModelOptions.Thread` / `anthropic.ThreadOption`, `Config.SupportsMessageThreads`, `BetaHeaderMessageThreads`; Vertex, Bedrock and MiniMax reject them), inline `toolChanges` tools by value (`prompt.AnthropicInlineTools`, `AnthropicPromptOptions.ConvertInlineTool`, `prompt.AnthropicBetaInlineTools`, `prompt.NewAnthropicCacheControlValidatorWithBreakpoints`), `FilesAPI.GetFileMetadata` / `DownloadFile` / `DeleteFile`, `serviceTier` `standard` / `priority`, and `googlevertex/anthropic.Options.SupportsNativeStructuredOutput`.
-- **OpenAI and Azure** (review round 88): GPT Image 2.6 IDs and options (`Complexity`, `SafetyIdentifier`, gif `FrameCount` / `FrameDurationMs`, edit `Markup`, edit `Moderation`), code interpreter `MemoryLimit` / `NetworkPolicy`, MCP `TunnelID`, `prompt.ToOpenAIMessagesWithWarnings` / `ToOpenAIMessagesOptions.MessageNameKey`, `openai.ValidateSpeechProviderOptions`, `azure.NewCustomTool` / `ApplyPatch` / `Shell`, and Together / Fireworks / Hugging Face model ID constants.
-- **Other providers** (review round 88): `gateway.GenerationInfo.MarketCost` / `SurchargeCost` / `GatewayCost` and regenerated Gateway model IDs (removed IDs kept as deprecated constants), Cerebras `queueThreshold` header and `serviceTier` metadata, Gladia `Config.PollTimeout` / `PollInterval`, v2 options (`LanguageConfig`, `PiiRedactionConfig`, ...) and `ModelSolaria1` / `ModelSolaria3`, Cartesia speech (`volume`, `emotion`, pronunciation dictionary, `locale`, `normalization`) and Ink 2 keyterms / turn thresholds, Baseten model ID constants, and `providerutils.IsCrossOriginRedirectHop`.
-- **Telemetry: GenAI message formatting helpers are exported** (TS 382d0b8eaf): `telemetry.FormatInputMessages`, `FormatModelMessages` (`FormatModelMessagesOptions`), `FormatOutputMessages` (`FormatOutputMessagesOptions`), `FormatObjectOutputMessages`, `FormatSystemInstructions` / `FormatSystemMessages` and the `SemConvPart`, `SemConvInputMessage`, `SemConvOutputMessage`, `SemConvSystemInstruction` types build the OTel GenAI `gen_ai.*.messages` / `gen_ai.system_instructions` shapes outside the built-in integration (review round 89).
-- **`ObjectOnStepFinishEvent.MsToFirstChunk`**: StreamObject's time from the start of the stream to its first chunk (TS `msToFirstChunk`); nil for GenerateObject. `WithSteerID("")` is an id like any other, as in TS (review round 89).
-- **`anthropicaws.Config.GenerateID`** (TS `createAnthropicAws` `generateId`, source ids), **`openai.Config.CompatErrorStructure`** (an OpenAI-compatible wrapper's TS error structure), **`providererrors.NewSchemaProviderError`** / **`providererrors.ErrorSchema`** (TS createJsonErrorResponseHandler with an error schema) and **`InvalidArgumentError.Value`** (the TS error's `value`) (review round 89).
-- **Claude Fable 5.2** (TS 84208104a4): `anthropic.ClaudeFable5_2`, Bedrock `ModelAnthropicClaudeFable5_2` / `ModelUSAnthropicClaudeFable5_2` / `ModelGlobalAnthropicClaudeFable5_2`, Vertex Anthropic `ClaudeFable5_2`, Gateway `anthropic/claude-fable-5.2` (+ `-batch`), with the Fable 5.1 capabilities (128k output, adaptive thinking only, xhigh / max effort, no sampling parameters, no forced tool use) (review round 90).
-- **OpenAI-compatible `PrepareRequest` / `ConvertResponse`** (TS c9c6402cbd): on `openai.LanguageModel` (the OpenAI-compatible chat model of the wrappers), Fireworks, Together, GMI Cloud and Cerebras chat models: the body and warnings `DoGenerate` would send, without a network call, and the generate result of a Chat Completions body. `providerutils.OpenAICompatibleErrorData` / `PickSchemaKeys` (review round 90).
-- **Gateway** (review round 90): takoSearch `VariableCost`, `MaxVariableCostUSD`, `NoMaxVariableCost`, `ExtraBody` (TS 0e869b40fa); typed `GatewayProviderOptions.Headquarters` (TS 44db2252f0); `meta/muse-ember` (TS 6d65092d9e). `anthropicaws.Config.APIKeyFunc` (TS `apiKey: Resolvable<string>`), `cohere.Config.GenerateID`, `mistral.Config.GenerateID`, `anthropic.Config.ResolveConfigHeaders` (per-call config headers for wrapper providers), `topaz.Error`, `providerutils.FormDataFilePartHeader` / `CreateFormDataFile` / `WriteFormDataField`, `InvalidToolApprovalSignatureError.ErrorName()`.
-- **Bridges pinned at ai@7.0.167** (TS 9f7a842ae1): acp 1.0.118, claude-code 1.0.182, codex 1.0.180, deepagents 1.0.178, github-copilot 1.0.75, grok-build 1.0.117, opencode 1.0.181, cursor 1.0.93 (review round 90).
-- **Tencent Cloud provider** (TS 1c7a311d53): `pkg/providers/tencent` with TokenHub chat, TokenHub Kling video and VOD AIGC video signed with Tencent Cloud API 3.0 (review round 91).
-- **DeepSeek Responses API** (TS f9d43bdaa7): `deepseek.Provider.ResponsesModel`, `deepseek.NewResponsesLanguageModel`, `deepseek.ResponsesLanguageModel`, the `deepseek.WebSearch` tool (`WebSearchToolID`, `Provider.Tools()` / `DeepSeekTools`) (review round 91).
-- **OpenAI Responses positioned format updates and cache diagnostics** (TS 5a645e92d2): `textFormat`, the system-message `textFormatUpdate`, `promptCacheOptions.comparisonResponseId`, `providerMetadata.openai.promptCacheDiagnostics`; `responses.ParseTextFormat` / `NormalizeTextFormat`; `openai.ModelGPTTranscribe`, `ModelGPTLiveTranscribe`, `ModelGPTRealtimeWhisper` (review round 91).
-- **Google** (review round 91): native Gemini decisions (`google.ModelGeminiDecision1`, TS f70336158e), streamed File Search / RAG document sources, header service tier, `gemini-4-carbon` (Google, Vertex, Gateway) and the new Gateway model IDs (claude-fable-5.2-fast, deepseek-v4.1-flash-1017-ultrafast, humansand/ampersand-v0.1, nace-ai drex, parallel-decisions-fast).
-- **MiniMax H3 image generation and editing** (TS c4c8523cc3): `minimax.ImageModel` / `Image`, `Config.ImageBaseURL`. Vercel Sandbox git and tarball sources (review round 91).
-- **Core and harness API** (review round 91): `ai.DownloadOptions.Transport`, `types.FileContentBlock.LegacyContentType()`, `langchain.LangGraphConnectionError` / `LangGraphHTTPError`, `(*providererrors.ProviderError).ResponseHeader(name)`, `harness.AgentSettings.CallOptionsSchema`, `claudecode.Settings.AutoMode` (TS 5c3842f9d0), MCP `RegisterOAuthClientWithOptions` / `TrustedOrigin`, `ElicitationRequest.Extra` / `ElicitResult.Extra`, `providerutils.NormalizeProviderOptionsObject`, JSON tags on `alibaba.AlibabaVideoModelOptions` / `AlibabaVideoMediaItem`.
-- **Core API** (review round 92): `providerutils.ZodURLValue`, the zod `z.url()` output of an option value; `telemetry.TelemetryToolCallStartEvent.ArgsText`, the tool call's raw input text; `internal/jsdate` (Go-internal) is the shared `Date.parse` port behind `harnessutil.ParseJSDate`.
-- **Bridges pinned at ai@7.0.170** (TS 2ebc78b654): acp 1.0.121, claude-code 1.0.185, codex 1.0.183, deepagents 1.0.181, github-copilot 1.0.78, grok-build 1.0.120, opencode 1.0.184, cursor 1.0.96 (review round 91).
-- **Streamed array output is parsed incrementally** (TS 91a67c2f56): `StreamText` ArrayOutput and `StreamObject` array mode validate each element once instead of reparsing the whole text per chunk (review round 91).
-- **TS ai@7.0.181 port, wave 1** (TS `2ebc78b654..a457990a33`): Liquid (`pkg/providers/liquid`) and ScaleDown (`pkg/providers/scaledown`) decision providers; Baseten `DecisionModel`, AssemblyAI `assemblyai-stt-3-7` and `assemblyai-tts-1` (`SpeechModel`), HeyGen decision models, Perplexity grounded decisions; `google.MCPServerTool` (Interactions remote MCP servers, header values redacted in telemetry); `gateway` `GatewayAccessPolicyDeniedError` and regenerated model IDs; Gemini 4 Hydrogen / Neon reasoning levels, Google file inspection options and live transcription VAD; OpenAI per-model capability table, Responses `inputTransformations` and registered `additionalTools`; Azure MAI-Image-2.7 with `background`; xAI per-model reasoning table; `GenerateTextOptions.OnWarning` / `StreamTextOptions.OnWarning`, `StoppedBy` on results and end events (`provider.StreamChunk.StoppedBy` declared), steering end reasons and `WithSteerInterrupt`, `DecideOptions.ExperimentalDownload`; the experimental extraction model spec (`provider.ExtractionModel`, `providerutils.ExtractionLanguageModel`, `testutil.MockExtractionModel`); `UIMessageStreamResultOptions.RedactToolErrors`; `mcp.CreateMCPTools`; `SandboxProcessOptions.MaxOutputLength`; `vercel.CreateSessionOptions.TemplateName`; ACP `Settings.WriteProtectedPaths` and `harnessutil.IsSandboxWriteProtectedPath`; `bridge.ChannelOptions.KeepAlive` and `claudecode.Settings.KeepAlive`; `ai.RealtimeConnectionsProvider` / `RealtimeConversationProvider`; `WorkflowAgent.ToolApproval` / `ToolOrder`. Bridges pinned at ai@7.0.181: acp 1.0.133, claude-code 1.0.197, codex 1.0.195, deepagents 1.0.193, github-copilot 1.0.90, grok-build 1.0.132, opencode 1.0.196, cursor 1.0.108.
+- **`streaming.StreamingToolCallTracker.Failed`** reports that a delta raised the error TS throws from `processDelta` (a nameless or mistyped new call); callers end the stream there. **`BufferNamelessIndexedCalls`** makes indexed nameless deltas wait for their name, as TS openai-compatible `pendingToolCalls`.
+- **`streaming.ToolCallDelta.IDPresent` / `MetadataPresent`** mark a wire delta that carried an `id` / `extra_content`, even empty, so the OpenAI-compatible tracker keeps the first non-null one as TS `pendingToolCalls`.
+- **`schema.StructValidator` JSON Schema**: `JSONSchema()` / `MarshalJSON` of a struct schema generate the struct's JSON Schema by reflection (TS `zodSchema(z.object(...))` shape; `jsonschema:"description=..."` and `jsonschema:"required"` tags); `schema.OrderedParameters` returns it as an `*OrderedSchema`.
+- **`openai.Config.MetadataExtractor`** (`openai.MetadataExtractor`, `openai.StreamMetadataExtractor`): TS openai-compatible `metadataExtractor`, for `OpenAICompatible` chat models; generate reads the parsed body, the stream extractor sees every parsed event and builds the finish metadata.
+- **`prompt.DecodeUTF8Text`** (`pkg/providerutils/prompt`): TS `new TextDecoder().decode(bytes)` for text bytes (leading BOM dropped, one U+FFFD per maximal invalid subpart); used for text file parts across providers and the web fetch tool.
+- **`prompt.ValidateToolChoiceType`** (`pkg/providerutils/prompt`): the TS `prepareTools` exhaustive check for a custom provider: with tools, a tool choice type other than auto/none/required/tool is an `UnsupportedFunctionalityError` `tool choice type: <type>`.
+- **`types.FileData.OriginalURL`** (JSON `originalUrl`): the caller's URL string when its WHATWG serialization differs (TS `data.originalUrl`); Google/Vertex send it for `gs:` URLs.
+- **`ai.TimeoutError.Timeout` / `ErrorName()`**: the configured duration that elapsed (the error then reads like the TS abort reason) and the TS error name `TimeoutError`.
+- **`prompt.InvalidURLError`** (`pkg/providerutils/prompt`): TS `new URL()`'s `TypeError: Invalid URL` for a URL file part that does not parse.
+- **`prompt.DeprecatedContentWarnings`, `prompt.ImageContentPartDeprecation`** (`pkg/providerutils/prompt`): the TS `deprecated` warnings for a message's `image` content parts.
+- **`providerutils.MapReasoningToProviderEffort` rounding, `IsCustomReasoning`, `MapReasoningToProviderBudget` / `ReasoningBudgetOptions`**: the TS `map-reasoning-to-provider` helpers (TS 61a315e333): a provider-option effort wins, otherwise the nearest lower supported level (higher only when none is lower, never `none`); budgets use the TS percentages (prep).
+- **`providerutils.APIKeyFunc`, `ResolveAPIKey` / `ResolveAPIKeyOptions`, `RequestAuthHeaderFunc`**: per-request credentials (TS 7716e189ee `Resolvable<string>` API keys): a func is called with each request's context, its error is returned unchanged, setting it together with the static key is an `InvalidArgumentError`; providers adopt it field by field (prep).
+- **`(*ai.Steering).Queue`, `QueueMessage`**: a follow-up message delivered once the model finishes its current task (TS cf2796985a `steering.queue()`), for GenerateText, StreamText and ToolLoopAgent.
+- **`telemetry.OpenTelemetryOptions.MeterProvider`, `telemetry.InferenceDurationMetricName`, `telemetry.GenAIMeterName`**: the `gen_ai.client.inference.duration` histogram (TS 59465581b0).
+- **`prompt.SecureJSONParse`, `prompt.JSONStringToolInput`, `prompt.SerializeToolCallArguments`** (`pkg/providerutils/prompt`): TS secureJsonParse and the provider tool-argument serializers (TS 4ae6986cd8).
+- **`prompt.StringifyToolCallInput`, `prompt.StringToolCallInput`** (`pkg/providerutils/prompt`): the TS `JSON.stringify(part.input)` and `typeof input === 'string' ? input : JSON.stringify(input)` tool-call input serializers (TS 4ae6986cd8).
+- **`providerutils.ResolveOpenAICompatibleReasoningEffort`, `OpenAICompatibleReasoningEffortOption`**: the OpenAI-compatible `reasoningEffort` resolution with null (TS 5006d83c4e).
+- **`providerutils.SandboxStatter`, `SandboxDirectoryLister`, `SandboxFileDeleter`, `WritableSandboxProcess`, `SandboxFileStat`, `SandboxDirectoryEntry`, `SandboxPathType*`, `SandboxProcessOptions.Stdin`**: optional sandbox file operations and writable stdin (TS 5c247e9b85 / 95348b32c6); the local and Vercel sandboxes implement them (Vercel rejects stdin).
+- **`providerutils.JSToLower` / `JSToUpper`**: JavaScript `toLowerCase` / `toUpperCase` (SpecialCasing, Final_Sigma, Unicode 17 pairs; checked against Node over every code point); **`providerutils.JSRegexpSpaceChars` / `JSRegexpSpace` / `JSRegexpDot`**: the JS regexp `\s` and `.` for RE2 ports; **`providerutils.FetchHeaderValue` / `FetchHeaderText` / `IsomorphicDecode` / `FetchURL` / `FetchURLFromHeader`**: TS fetch `headers.get` and `new URL(...)` reads.
+- **`types.FileContentBlock.DeprecationWarning`**, **`types.ToolApprovalResponseContent.ReasonSet` / `HasReason`**, **`types.ToolResultOutput.ReasonSet` / `HasReason` / `ReasonOr`**: legacy tool-result content warnings and an empty approval reason kept as given (TS `reason ?? default`).
+- **Request URL metadata** (TS 934100cad4): `provider.StreamRequestURL`, `types.GenerateResult.RequestURL`, `types.StepRequest.URL` and `ai.GenerateStepRequest.URL` (the HTTP origin only), `ai.LanguageModelCallEndEvent.Request` / `ai.LanguageModelCallRequest`, `telemetry.LanguageModelCallEndEvent.RequestURL`, and OpenTelemetry `server.address` / `server.port` on chat spans; OpenAI Chat (and Azure / Bedrock Mantle through it) reports its URL.
+- **Mistral realtime transcription** (`DoStream`, PCM input, `targetStreamingDelayMs` / `speakerReferences` / `turnDetection`, `ModelVoxtralMiniTranscribeRealtime3` / `...30`; TS b26902ea1a) and the server half of the voice agent (`(*mistral.Provider).ExperimentalRealtime()` with `CreateSession` / `CloseSession`, `mistral.BuildRealtimeSessionConfig`; TS 0912e0b1b9). Gateway: opt-in Vercel OIDC token refresh in memory (`gateway.Config.OIDCTokenFunc`, `gateway.VercelOIDCTokenFunc`, `ContextWithVercelOIDCToken`, `VercelOIDCTokenError`) and `GatewayProviderOptions.ExperimentalStreamingImageDecoding` (TS 89aff56165).
+- **`claudecode.Settings.TurnStartTimeout`**, `bridge.HelloCapabilities.IdempotentStart`, `bridge.StartBase.StartID`, `(*bridge.Channel).SendWithOptions` / `bridge.SendOptions` (TS 3bf70f83bc); `vercel.Sandbox.SpawnCommandWithStdin`, `vercel.RemoteProcess.Stdin` (`@vercel/sandbox` 3.9.0 writeStdin / closeStdin); `harnessutil.Subscriptions`; `bridges.ContentHash`, `bridges.AdapterManifest.ContentHash`.
+- **`vercel.OIDCRefresh`** on `CreateSessionOptions`, `ResumeSessionOptions` and `LegacySettings`: opt-in Vercel OIDC token refresh matching `@vercel/sandbox` 3.9.0 `getCredentials` / `ensureValidToken` (5 minute buffer, in memory, shares the resolver with `gateway.VercelOIDCTokenFunc` through `pkg/internal/verceloidc`); **`vercel.APIClient.ExtendSessionTimeout`** (`POST .../extend-timeout`, used by `Sandbox.Update`).
+- **`providerutils.JSString` / `JSTruthy`**: JavaScript `String(value)` and truthiness for values decoded from JSON (used where TS reads unvalidated `z.any()` values: Open Responses, AI Gateway, You.com, the Vercel token claims).
+- **`youcom.CreateYouClient`** (`youcom.YouClientConfig{APIKey *string, Tools, Profile}`; a nil `APIKey` falls back to `YDC_API_KEY`): connects to the hosted You.com MCP server (`https://api.you.com/mcp`), matching `@youdotcom-oss/ai-sdk-plugin` 3.x `createYouClient`; resolve its tools with `mcp.GetMCPToolsForAgent`.
+- **`ai.SetDefaultProvider`** (TS `globalThis.AI_SDK_DEFAULT_PROVIDER`): the provider used for string decision model IDs and batches without a provider, and **`ai.UnsupportedModelVersionError`**, returned when a decision model is not specification `v4`.
+- **`UIMessageStreamResponseInit.StreamErrors`**: pass the chunk stream's error channel so `PipeUIMessageChunksToResponse` / `CreateUIMessageChunksResponse` end a failed stream without `data: [DONE]`, as TS.
+- **`provider.StreamResponseHeaders`** (`ResponseHeaders() map[string]string`, TS `doStream` `response.headers`), **`providererrors.NewArgumentError`** (the bare-message `@ai-sdk/provider` `InvalidArgumentError`) and **`provider.DecisionQuestionsJSON`** (the JSON form of typed decision criteria).
+- Decide telemetry events carry TS's fields: `DecideStartEvent.MaxOutputTokens` / `Reasoning` / `ProviderOptions`, `DecideEndEvent.Usage` / `Warnings` / `Rounding` / `ProviderMetadata` / `Response`, `DecisionModelCallEndEvent.Warnings` / `Rounding` / `Response`.
+- **`VERCEL_OIDC_TOKEN_FILE`** in `pkg/harness/sandbox/vercel` (`@vercel/oidc` 4.0.0, pinned by `@vercel/sandbox` 3.9.0); `pkg/internal/verceloidc` follows 4.0.0 for the sandbox and 3.2.0 for the AI Gateway.
+- **`ai.ShellSandbox` `Stat` / `ListDirectory` / `DeleteFile`** (the optional `providerutils.SandboxStatter` / `SandboxDirectoryLister` / `SandboxFileDeleter`, also on `bridgetest.Sandbox`), **`acp.ToolCall.HasName`**, **`websocket.ErrInvalidUTF8Text`**.
+- **`Config.APIKeyFunc`** for openai, azure, xai, deepseek, alibaba, moonshot, openresponses, huggingface, gmicloud, together, fireworks, zai, cerebras and deepinfra (TS 7716e189ee), called per request with the request's context; **`openai.Config.HeadersFuncCtx`, `deepseek.Config.HeadersFuncCtx`** for NoAPIKey wrappers.
+- **`openai.ModelGPT61Terra`, `LanguageModelCapabilities.SupportsChatFunctionToolsWithReasoning`, `openai.SupportsStreamingTranscription`, `openai.StreamingTranscriptionWarnings`, `TranscriptionStreamOpenAIOptionsValue.HasLanguages` / `HasKeywords`, `DecisionModelOptions.PromptCacheKey`**.
+- **`anthropic.SupportsNativeStructuredOutputSchema`**, **`anthropic.Config.AuthTokenFunc`** (TS 63bf860638) and **`anthropic.Config.APIKeyFunc`** (for wrappers such as MiniMax); **`Config.APIKeyFunc`** for groq, mistral, cohere, perplexity, google, googlevertex (express), bedrock, bedrock mantle and gateway, **`bedrock/anthropic.Config.BearerTokenFunc`**.
+- **`perplexity.PerplexityMetadata.SearchQueries`**; gateway **`tools.NewDeepSeekSearch` / `NewDeepSeekFetch`** (`Tools.DeepSeekSearch` / `DeepSeekFetch`) and the regenerated gateway model IDs (4 removed ids kept as deprecated constants).
+- **`elevenlabs.SpeechModelOptions.WithTimestamps`, `TranscriptionModelOptions.SourceURL`, `MusicWordTimestamp`, `SpeechAlignment`, `SpeechVoiceSegment`**; **`Config.APIKeyFunc`** for elevenlabs, heygen, topaz, voyage, prodia, quiverai and minimax; the new **`pkg/providers/parallel`** decision provider (TS `@ai-sdk/parallel`).
+- **`claudecode.Settings.{MaxBudgetUSD, StrictMCPConfig, QuestionTimeoutMs, ExcludeDynamicSections, ToolHints, SkillOverrides}`**, `claudecode.ToolHint`, `claudecode.SkillOverride` (+ constants), the new `claudecode.StartFrame` fields; **`harness.SandboxCreator`, `CreateSessionOptions.SandboxCreator`**.
+- **`acp.Settings.ResolveHostToolCall`, `acp.ResolveHostToolCallFunc`, `ResolvedHostToolCall`, `ResolveHostToolCallOptions`, `LegacyResolveHostToolCall`, `HostToolCallResolutionRequestFrame`, `TypeHostToolCallResolutionRequest`**; `cursor.ResolveHostToolCall`, `githubcopilot.ResolveHostToolCall`, `grokbuild.ResolveHostToolCall`; **`vercel.PolicyRule.Response`, `vercel.PolicySessionInspector`, `(*vercel.Sandbox).CurrentSessionNetworkPolicyMetadata`, `(*vercel.Session).Stat` / `ListDirectory` / `DeleteFile`**.
+- **Steering messages in streams** (TS 1a1da8d68c): `provider.ChunkTypeSteeringMessage` parts (`ID`, `SteeringMessage`, `StepNumber`) before the step that received them, the `steering-message` UI chunk and **`ai.SteeringMessageUIPart`**; default steering ids are `steer-` + 24 characters. **`provider.ChunkTypePing`** flows through StreamText and SmoothStream (Anthropic `IncludePings`, AI Gateway pings) and has no UI chunk (TS 9754014925).
+- **Transcription word timings** (TS 41465fd1b6): `TranscribeOptions.TimestampGranularities`, `TranscribeResult.Words` / `ai.TranscriptionWord`, filled by OpenAI, Azure, xAI, Gateway and Vertex Gemini; **`provider.TranscriptionURLModel`** used by `ai.Transcribe` (Groq `DoTranscribeFromURL`, TS 36802d48af); **Deepgram live transcription** (`DoStream`, `deepgram.StreamingOptions`, TS 5b89b2560c).
+- **Realtime server connections** (TS 892af4dab7): `RealtimeSessionOptions.Intent` (`ai.RealtimeSessionIntentConversation` / `Transcription`) with the optional `provider.RealtimeServerConnectionProvider` / `RealtimeIntentCodec` on OpenAI, OpenAI Live, xAI, Google and the AI Gateway, realtime usage events, and Google `NewServerEventParser`.
+- **`GenerateVideoResult.UploadedVideos`** and xAI `XAIVideoProviderOptions.Output` (`XAIVideoOutput.UploadURL`) upload delivery (TS 2e44144812).
+- **`telemetry.FilterEvent`**, `bridge.StreamPartFrame.StartID`, `claudecode.Settings.HostDisconnectTimeout` / `AdditionalDirectories`, `HostDisconnectTimeout` (codex, opencode, deepagents, acp) and `HostDisconnectTimeoutMS` (cursor, githubcopilot, grokbuild), `harnessutil.HostDisconnectTimeoutFlag`, **`acp.Settings.PrepareSandbox`** / `acp.PrepareSandboxOptions`, `grokbuild.PrepareSandbox`, OpenCode `auth: "direct"`.
+- **Anthropic**: `ModelOptions.IncludePings`, message threads (`ModelOptions.Thread` / `anthropic.ThreadOption`, `Config.SupportsMessageThreads`, `BetaHeaderMessageThreads`; Vertex, Bedrock and MiniMax reject them), inline `toolChanges` tools by value (`prompt.AnthropicInlineTools`, `AnthropicPromptOptions.ConvertInlineTool`, `prompt.AnthropicBetaInlineTools`, `prompt.NewAnthropicCacheControlValidatorWithBreakpoints`), `FilesAPI.GetFileMetadata` / `DownloadFile` / `DeleteFile`, `serviceTier` `standard` / `priority`, and `googlevertex/anthropic.Options.SupportsNativeStructuredOutput`.
+- **OpenAI and Azure**: GPT Image 2.6 IDs and options (`Complexity`, `SafetyIdentifier`, gif `FrameCount` / `FrameDurationMs`, edit `Markup`, edit `Moderation`), code interpreter `MemoryLimit` / `NetworkPolicy`, MCP `TunnelID`, `prompt.ToOpenAIMessagesWithWarnings` / `ToOpenAIMessagesOptions.MessageNameKey`, `openai.ValidateSpeechProviderOptions`, `azure.NewCustomTool` / `ApplyPatch` / `Shell`, and Together / Fireworks / Hugging Face model ID constants.
+- **Other providers**: `gateway.GenerationInfo.MarketCost` / `SurchargeCost` / `GatewayCost` and regenerated Gateway model IDs (removed IDs kept as deprecated constants), Cerebras `queueThreshold` header and `serviceTier` metadata, Gladia `Config.PollTimeout` / `PollInterval`, v2 options (`LanguageConfig`, `PiiRedactionConfig`, ...) and `ModelSolaria1` / `ModelSolaria3`, Cartesia speech (`volume`, `emotion`, pronunciation dictionary, `locale`, `normalization`) and Ink 2 keyterms / turn thresholds, Baseten model ID constants, and `providerutils.IsCrossOriginRedirectHop`.
+- **Telemetry: GenAI message formatting helpers are exported** (TS 382d0b8eaf): `telemetry.FormatInputMessages`, `FormatModelMessages` (`FormatModelMessagesOptions`), `FormatOutputMessages` (`FormatOutputMessagesOptions`), `FormatObjectOutputMessages`, `FormatSystemInstructions` / `FormatSystemMessages` and the `SemConvPart`, `SemConvInputMessage`, `SemConvOutputMessage`, `SemConvSystemInstruction` types build the OTel GenAI `gen_ai.*.messages` / `gen_ai.system_instructions` shapes outside the built-in integration.
+- **`ObjectOnStepFinishEvent.MsToFirstChunk`**: StreamObject's time from the start of the stream to its first chunk (TS `msToFirstChunk`); nil for GenerateObject. `WithSteerID("")` is an id like any other, as in TS.
+- **`anthropicaws.Config.GenerateID`** (TS `createAnthropicAws` `generateId`, source ids), **`openai.Config.CompatErrorStructure`** (an OpenAI-compatible wrapper's TS error structure), **`providererrors.NewSchemaProviderError`** / **`providererrors.ErrorSchema`** (TS createJsonErrorResponseHandler with an error schema) and **`InvalidArgumentError.Value`** (the TS error's `value`).
+- **Claude Fable 5.2** (TS 84208104a4): `anthropic.ClaudeFable5_2`, Bedrock `ModelAnthropicClaudeFable5_2` / `ModelUSAnthropicClaudeFable5_2` / `ModelGlobalAnthropicClaudeFable5_2`, Vertex Anthropic `ClaudeFable5_2`, Gateway `anthropic/claude-fable-5.2` (+ `-batch`), with the Fable 5.1 capabilities (128k output, adaptive thinking only, xhigh / max effort, no sampling parameters, no forced tool use).
+- **OpenAI-compatible `PrepareRequest` / `ConvertResponse`** (TS c9c6402cbd): on `openai.LanguageModel` (the OpenAI-compatible chat model of the wrappers), Fireworks, Together, GMI Cloud and Cerebras chat models: the body and warnings `DoGenerate` would send, without a network call, and the generate result of a Chat Completions body. `providerutils.OpenAICompatibleErrorData` / `PickSchemaKeys`.
+- **Gateway**: takoSearch `VariableCost`, `MaxVariableCostUSD`, `NoMaxVariableCost`, `ExtraBody` (TS 0e869b40fa); typed `GatewayProviderOptions.Headquarters` (TS 44db2252f0); `meta/muse-ember` (TS 6d65092d9e). `anthropicaws.Config.APIKeyFunc` (TS `apiKey: Resolvable<string>`), `cohere.Config.GenerateID`, `mistral.Config.GenerateID`, `anthropic.Config.ResolveConfigHeaders` (per-call config headers for wrapper providers), `topaz.Error`, `providerutils.FormDataFilePartHeader` / `CreateFormDataFile` / `WriteFormDataField`, `InvalidToolApprovalSignatureError.ErrorName()`.
+- **Harness bridges resynced to TS a94c76e688**: acp 1.0.137, claude-code 1.0.201, codex 1.0.199, deepagents 1.0.197, github-copilot 1.0.94, grok-build 1.0.136, opencode 1.0.200. The earlier interim bridge pins (ai@7.0.162 to ai@7.0.170) are included.
+- **Tencent Cloud provider** (TS 1c7a311d53): `pkg/providers/tencent` with TokenHub chat, TokenHub Kling video and VOD AIGC video signed with Tencent Cloud API 3.0.
+- **Parallel provider**: `pkg/providers/parallel` exposes web-grounded decision models only (Liquid and ScaleDown, the other new decision providers, are listed under the TS ai@7.0.181 port).
+- **DeepSeek Responses API** (TS f9d43bdaa7): `deepseek.Provider.ResponsesModel`, `deepseek.NewResponsesLanguageModel`, `deepseek.ResponsesLanguageModel`, the `deepseek.WebSearch` tool (`WebSearchToolID`, `Provider.Tools()` / `DeepSeekTools`).
+- **OpenAI Responses positioned format updates and cache diagnostics** (TS 5a645e92d2): `textFormat`, the system-message `textFormatUpdate`, `promptCacheOptions.comparisonResponseId`, `providerMetadata.openai.promptCacheDiagnostics`; `responses.ParseTextFormat` / `NormalizeTextFormat`; `openai.ModelGPTTranscribe`, `ModelGPTLiveTranscribe`, `ModelGPTRealtimeWhisper`.
+- **Google**: native Gemini decisions (`google.ModelGeminiDecision1`, TS f70336158e), streamed File Search / RAG document sources, header service tier, `gemini-4-carbon` (Google, Vertex, Gateway) and the new Gateway model IDs (claude-fable-5.2-fast, deepseek-v4.1-flash-1017-ultrafast, humansand/ampersand-v0.1, nace-ai drex, parallel-decisions-fast).
+- **MiniMax H3 image generation and editing** (TS c4c8523cc3): `minimax.ImageModel` / `Image`, `Config.ImageBaseURL`. Vercel Sandbox git and tarball sources.
+- **Core and harness API**: `ai.DownloadOptions.Transport`, `types.FileContentBlock.LegacyContentType()`, `langchain.LangGraphConnectionError` / `LangGraphHTTPError`, `(*providererrors.ProviderError).ResponseHeader(name)`, `harness.AgentSettings.CallOptionsSchema`, `claudecode.Settings.AutoMode` (TS 5c3842f9d0), MCP `RegisterOAuthClientWithOptions` / `TrustedOrigin`, `ElicitationRequest.Extra` / `ElicitResult.Extra`, `providerutils.NormalizeProviderOptionsObject`, JSON tags on `alibaba.AlibabaVideoModelOptions` / `AlibabaVideoMediaItem`.
+- **Core API**: `providerutils.ZodURLValue`, the zod `z.url()` output of an option value; `telemetry.TelemetryToolCallStartEvent.ArgsText`, the tool call's raw input text; `internal/jsdate` (Go-internal) is the shared `Date.parse` port behind `harnessutil.ParseJSDate`.
+- **Streamed array output is parsed incrementally** (TS 91a67c2f56): `StreamText` ArrayOutput and `StreamObject` array mode validate each element once instead of reparsing the whole text per chunk.
+- **TS ai@7.0.181 port** (TS `2ebc78b654..a457990a33`): Liquid (`pkg/providers/liquid`) and ScaleDown (`pkg/providers/scaledown`) decision providers; Baseten `DecisionModel`, AssemblyAI `assemblyai-stt-3-7` and `assemblyai-tts-1` (`SpeechModel`), HeyGen decision models, Perplexity grounded decisions; `google.MCPServerTool` (Interactions remote MCP servers, header values redacted in telemetry); `gateway` `GatewayAccessPolicyDeniedError` and regenerated model IDs; Gemini 4 Hydrogen / Neon reasoning levels, Google file inspection options and live transcription VAD; OpenAI per-model capability table, Responses `inputTransformations` and registered `additionalTools`; Azure MAI-Image-2.7 with `background`; xAI per-model reasoning table; `GenerateTextOptions.OnWarning` / `StreamTextOptions.OnWarning`, `StoppedBy` on results and end events (`provider.StreamChunk.StoppedBy` declared), steering end reasons and `WithSteerInterrupt`, `DecideOptions.ExperimentalDownload`; the experimental extraction model spec (`provider.ExtractionModel`, `providerutils.ExtractionLanguageModel`, `testutil.MockExtractionModel`); `UIMessageStreamResultOptions.RedactToolErrors`; `mcp.CreateMCPTools`; `SandboxProcessOptions.MaxOutputLength`; `vercel.CreateSessionOptions.TemplateName`; ACP `Settings.WriteProtectedPaths` and `harnessutil.IsSandboxWriteProtectedPath`; `bridge.ChannelOptions.KeepAlive` and `claudecode.Settings.KeepAlive`; `ai.RealtimeConnectionsProvider` / `RealtimeConversationProvider`; `WorkflowAgent.ToolApproval` / `ToolOrder`. Bridges pinned at ai@7.0.181: acp 1.0.133, claude-code 1.0.197, codex 1.0.195, deepagents 1.0.193, github-copilot 1.0.90, grok-build 1.0.132, opencode 1.0.196, cursor 1.0.108.
 - OpenAI Responses: `promptCacheOptions` 12h TTL and prewarm, shell tool
   `timeoutMs`/`maxOutputLength`, `additionalTools` and
   `omitFromRequestTools`. Azure `ToolSearch` and per-deployment model
@@ -210,25 +210,25 @@ Also new:
 Most of these fixes were also released in v0.5.3. If you are on v0.5.2 or
 earlier, upgrade to either.
 
-- **Harness protected paths compare filesystem identity** (TS 0f4f233358, review round 111). A case or Unicode variant of a protected path (`.CLAUDE/settings.json`, an NFD spelling) was writable without approval where the protected name did not exist yet, in the Go sandbox guard and in the vendored acp / claudecode / opencode / deepagents bridges. Both now compare existing components by device and inode and missing names conservatively; a failed identity check requires approval. The bundled guards were run under node against the old bundles (bypassed) and the new ones (protected); no adapter was run end to end as a live process, GitHub Copilot / Grok Build / Cursor are covered through the acp bundle, and Windows and case-sensitive volumes were not run. Not in v0.5.2 (no write protection there).
-- **Dependency refresh** (review round 111): OpenTelemetry 1.47.0 (telemetry output unchanged), x/net/sys/text, chi 5.5.0 (includes GHSA-j6qf-3m9c-vwj3 fix, example-only) and fiber/v2 2.52.16 (CORS hardening, example-only; fiber/v2 is now deprecated upstream).
-- **Harness bridges authenticate with a per-session public key** (TS c849d37dac, review round 91). The sandbox received a shared bridge token (`BRIDGE_CHANNEL_TOKEN`, `agent_bridge_token`), so code in the sandbox could act as the host. Every bridge adapter (claude-code, acp, cursor, github-copilot, grok-build, codex, opencode, deepagents) now generates an Ed25519 key pair per spawn, gives the sandbox only `BRIDGE_AUTH_PUBLIC_KEY`, and signs the bridge challenge with the host-only private key; `MintBridgeToken` is ignored (see [Breaking changes](#breaking-changes-with-migration)).
-- **Code mode approvals fail closed** (review round 91). Code mode ran a host tool without approval when `ToolApproval` was an unnamed func literal or a `ToolApprovalStatus` / string, even `"denied"`; it now resolves them as `GenerateText` does, and `Tool.ValidateInput` runs before `Execute`.
-- **Cyclic tool outputs, deeply nested JSON and map-valued validation errors no longer crash the process** (review round 91): `ToJSONValue` detects cycles, `jsonorder.Parse` and the Gemini ordered decoder stop past 10000 nesting levels, and `WrapValidationError` no longer panics on map or slice values.
-- **Cross-origin redirects drop `Cookie` and `Proxy-Authorization`** (undici fetch, review round 91), in the shared provider client and the MCP and Vercel Sandbox clients, beside `Authorization`. The Google realtime client-secret error no longer includes the `?key=` URL.
-- **Downloads stay DNS-pinned by default** (TS 2ebc78b654, review round 91): TS made connect-time DNS protection opt-in; Go keeps it on and adds `ai.DownloadOptions.Transport` as the opt-in counterpart (see Known differences).
-- **Credential headers stay out of telemetry in any case** (review round 92): `telemetry.GetBaseAttributes` skipped `Authorization`, `x-api-key` and `api-key` only in that spelling, so a lower-case `authorization` header became a span attribute. It now matches them case-insensitively.
-- **Telemetry recording flags are honored by every integration and diagnostic subscriber** (TS 8da48db187, review round 88). With `RecordInputs` / `RecordOutputs` false, custom integrations, `SubscribeDiagnostic` handlers and the object callback events on the diagnostic channel still received prompts, outputs, tool arguments, raw errors, provider metadata and bodies. They now get a filtered copy, and OpenAI MCP / code interpreter / shell credentials are redacted from telemetry tool definitions (TS 7bb309d132).
-- **MCP OAuth binds tokens to the server and rejects downgrades** (TS ae13fcea03, dc0f7f243d, f608c056a2, review round 88): `resource` is always sent, an unbound refresh token is cleared before a new client registration can lend it a binding, and discovery rejects https to http redirects.
-- **Validated downloads reject HTTPS to HTTP redirects** (TS f608c056a2, review round 88), trusted-origin hops included.
-- **Credential transports stay on their origin** (review round 88): Vertex MaaS (TS 977231e913), Vertex OAuth and express, AI Gateway, Vertex Anthropic, Bedrock Anthropic, Bedrock Mantle, Anthropic on AWS, the Azure Entra token transport, the Vercel Sandbox API client and the MCP transports no longer send credentials to a cross-origin redirect hop.
-- **Harness bridges resynced to ai@7.0.165** (review round 88): Deep Agents and OpenCode ask before file access outside the work directory, claude-code ignores project `.claude/` settings and hooks, Cursor and Grok Build ignore repository configs, hooks and MCP servers, and Grok Build reads go through ACP approval.
-- **Anthropic computer toolset member calls are checked** (TS a161c0a665, review round 88): the API's member is the action, and unknown, disabled or undeclared members fail closed, also in batch results.
-- **OpenCode GitLab credential brokering is limited to the chat token exchange** (TS 138d66eb78, review round 87). The real `GITLAB_TOKEN` was injected into every sandbox request to the GitLab host that carried the placeholder bearer, so sandboxed code could call any GitLab API with the user's token. It is now injected only into `POST <instance>/api/v4/ai/third_party_agents/direct_access` with the exact placeholder header.
-- **Approval continuations rebuild the tool's metadata from the server tool** (TS 857ca45151, review round 85). `ToolMetadata`, `Dynamic` and `Title` of an approved call came from client-supplied history, so a forged history could change what a `ToolApproval` policy, input refiner or the tool saw (for example a read-only flag a policy auto-approves on). They now come from the current server tool before signature checks, refinement and the policy.
-- **Topaz input-video uploads reject redirects** (TS c66402d340, review round 85). net/http resent the whole video body to a 307/308 target.
-- **Vercel sandbox policy mutations no longer drop native response (deny) rules** (TS 44a4261e52, review round 85), and an API-shaped custom session policy is no longer read as allow-all.
-- **Harness bridges resynced to ai@7.0.162** (review round 85): Claude Code file tools outside the work directory need approval and skill files are trusted only under the new `readableSkillRoots` start-frame field; ACP file approvals are scoped to the workspace; OpenCode ignores a repository's `opencode.json` / `.opencode/` settings.
+- **Harness protected paths compare filesystem identity** (TS 0f4f233358). A case or Unicode variant of a protected path (`.CLAUDE/settings.json`, an NFD spelling) was writable without approval where the protected name did not exist yet, in the Go sandbox guard and in the vendored acp / claudecode / opencode / deepagents bridges. Both now compare existing components by device and inode and missing names conservatively; a failed identity check requires approval. The bundled guards were run under node against the old bundles (bypassed) and the new ones (protected); no adapter was run end to end as a live process, GitHub Copilot / Grok Build / Cursor are covered through the acp bundle, and Windows and case-sensitive volumes were not run. Not in v0.5.2 (no write protection there).
+- **Dependency refresh**: OpenTelemetry 1.47.0 (telemetry output unchanged), x/net/sys/text, chi 5.5.0 (includes GHSA-j6qf-3m9c-vwj3 fix, example-only) and fiber/v2 2.52.16 (CORS hardening, example-only; fiber/v2 is now deprecated upstream).
+- **Harness bridges authenticate with a per-session public key** (TS c849d37dac). The sandbox received a shared bridge token (`BRIDGE_CHANNEL_TOKEN`, `agent_bridge_token`), so code in the sandbox could act as the host. Every bridge adapter (claude-code, acp, cursor, github-copilot, grok-build, codex, opencode, deepagents) now generates an Ed25519 key pair per spawn, gives the sandbox only `BRIDGE_AUTH_PUBLIC_KEY`, and signs the bridge challenge with the host-only private key; `MintBridgeToken` is ignored (see [Breaking changes](#breaking-changes-with-migration)).
+- **Code mode approvals fail closed**. Code mode ran a host tool without approval when `ToolApproval` was an unnamed func literal or a `ToolApprovalStatus` / string, even `"denied"`; it now resolves them as `GenerateText` does, and `Tool.ValidateInput` runs before `Execute`.
+- **Cyclic tool outputs, deeply nested JSON and map-valued validation errors no longer crash the process**: `ToJSONValue` detects cycles, `jsonorder.Parse` and the Gemini ordered decoder stop past 10000 nesting levels, and `WrapValidationError` no longer panics on map or slice values.
+- **Cross-origin redirects drop `Cookie` and `Proxy-Authorization`** (undici fetch), in the shared provider client and the MCP and Vercel Sandbox clients, beside `Authorization`. The Google realtime client-secret error no longer includes the `?key=` URL.
+- **Downloads stay DNS-pinned by default** (TS 2ebc78b654): TS made connect-time DNS protection opt-in; Go keeps it on and adds `ai.DownloadOptions.Transport` as the opt-in counterpart (see Known differences).
+- **Credential headers stay out of telemetry in any case**: `telemetry.GetBaseAttributes` skipped `Authorization`, `x-api-key` and `api-key` only in that spelling, so a lower-case `authorization` header became a span attribute. It now matches them case-insensitively.
+- **Telemetry recording flags are honored by every integration and diagnostic subscriber** (TS 8da48db187). With `RecordInputs` / `RecordOutputs` false, custom integrations, `SubscribeDiagnostic` handlers and the object callback events on the diagnostic channel still received prompts, outputs, tool arguments, raw errors, provider metadata and bodies. They now get a filtered copy, and OpenAI MCP / code interpreter / shell credentials are redacted from telemetry tool definitions (TS 7bb309d132).
+- **MCP OAuth binds tokens to the server and rejects downgrades** (TS ae13fcea03, dc0f7f243d, f608c056a2): `resource` is always sent, an unbound refresh token is cleared before a new client registration can lend it a binding, and discovery rejects https to http redirects.
+- **Validated downloads reject HTTPS to HTTP redirects** (TS f608c056a2), trusted-origin hops included.
+- **Credential transports stay on their origin**: Vertex MaaS (TS 977231e913), Vertex OAuth and express, AI Gateway, Vertex Anthropic, Bedrock Anthropic, Bedrock Mantle, Anthropic on AWS, the Azure Entra token transport, the Vercel Sandbox API client and the MCP transports no longer send credentials to a cross-origin redirect hop.
+- **Harness bridges resynced to ai@7.0.165**: Deep Agents and OpenCode ask before file access outside the work directory, claude-code ignores project `.claude/` settings and hooks, Cursor and Grok Build ignore repository configs, hooks and MCP servers, and Grok Build reads go through ACP approval.
+- **Anthropic computer toolset member calls are checked** (TS a161c0a665): the API's member is the action, and unknown, disabled or undeclared members fail closed, also in batch results.
+- **OpenCode GitLab credential brokering is limited to the chat token exchange** (TS 138d66eb78). The real `GITLAB_TOKEN` was injected into every sandbox request to the GitLab host that carried the placeholder bearer, so sandboxed code could call any GitLab API with the user's token. It is now injected only into `POST <instance>/api/v4/ai/third_party_agents/direct_access` with the exact placeholder header.
+- **Approval continuations rebuild the tool's metadata from the server tool** (TS 857ca45151). `ToolMetadata`, `Dynamic` and `Title` of an approved call came from client-supplied history, so a forged history could change what a `ToolApproval` policy, input refiner or the tool saw (for example a read-only flag a policy auto-approves on). They now come from the current server tool before signature checks, refinement and the policy.
+- **Topaz input-video uploads reject redirects** (TS c66402d340). net/http resent the whole video body to a 307/308 target.
+- **Vercel sandbox policy mutations no longer drop native response (deny) rules** (TS 44a4261e52), and an API-shaped custom session policy is no longer read as allow-all.
+- **Harness bridges resynced to ai@7.0.162**: Claude Code file tools outside the work directory need approval and skill files are trusted only under the new `readableSkillRoots` start-frame field; ACP file approvals are scoped to the workspace; OpenCode ignores a repository's `opencode.json` / `.opencode/` settings.
 - **Code mode: the TypeScript stripper is bounded.** It runs on model-written
   code before the sandbox starts, outside its timeout. Deep nesting, long
   `a<b,` lists and long runs of unterminated regex candidates could keep a
@@ -405,9 +405,9 @@ and to the pages that hold the entries. Entries marked
 - **Video image data strings with an http(s) URL are sent as URLs** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#video-datastring-url)
 - **Cancellations with a cause return the cause** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#abort-cause-r94)
 - **Numbers beyond the double range read as Infinity and are written as null** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#out-of-range-numbers)
-- **Output and LangGraph round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r97-details)
-- **Tool errors, LangGraph events and object metadata round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r98-details)
-- **Tool-call replay, approvals and LangGraph round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r99-details)
+- **Output number limits and LangGraph step, index and id details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r97-details)
+- **Tool error values, LangGraph event data and object metadata keys** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r98-details)
+- **Tool-call replay, approval metadata and LangGraph interrupts** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-r99-details)
 - **Step warnings include the prompt warnings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#step-prompt-warnings)
 - **Approval messages, warning text and stream content port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#gen-port1-details)
 - **Self-referencing pointer types end instead of hanging** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#self-pointer-types)
@@ -488,7 +488,7 @@ and to the pages that hold the entries. Entries marked
 - **MCP, Vercel, Topaz, DeepInfra, OpenCode, Codex and Prodia details follow TS** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tools-r91-details)
 - **Anthropic advisor tool input is strict** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#advisor-input-strict)
 - **An unset tool-caller entry leaves the tool unaffected** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-callers-unset-entry)
-- **MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS (round 92)** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tools-r92-details)
+- **MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tools-r92-details)
 - **Struct schemas are closed; every SchemaFor parse path drops undeclared keys** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#schemafor-closed-objects)
 - **SchemaFor describes the type as encoding/json reads it** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#schemafor-encoding-json)
 - **Pointer fields are optional and nullable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#schemafor-pointer-fields)
@@ -560,7 +560,7 @@ and to the pages that hold the entries. Entries marked
 - **WorkflowAgent timeouts are validated before the first model call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-timeout-validation)
 - **WorkflowAgent port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-port1-details)
 - **WorkflowAgent PrepareStep instructions and approval resumes follow streamText** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-preparestep-instructions)
-- **WorkflowAgent round 100 details: approval-resume tool callbacks without system messages, stream finish reason `other`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-r100-details)
+- **WorkflowAgent approval-resume callbacks and finish reason: approval-resume tool callbacks without system messages, stream finish reason `other`** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-r100-details)
 - **A deprecated per-call tool callback is ignored when a stable one is set** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#agent-deprecated-per-call-tool-callbacks)
 - **Tool approval requests keep their tool call across a JSON round trip** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-approval-request-json-round-trip)
 - **`ValidateSerializableToolInput` validates the JSON form of the input** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-serializable-input-json-form)
@@ -602,9 +602,9 @@ and to the pages that hold the entries. Entries marked
 - **UI MessageMetadata part types match TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#ui-message-metadata-tool-error)
 - **Invalid tool calls produce one UI error chunk and one OnError call** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#ui-invalid-tool-call-once)
 - **ValidateUIMessages part type, state and invalid-value errors match TS** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#validate-ui-messages-selector)
-- **UI message stream round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#stream-r97-details)
-- **StreamText provider metadata round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#stream-r98-details)
-- **External streams and UI message stream round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#stream-r99-details)
+- **UI message stream: non-object frames and non-finite metadata** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#stream-r97-details)
+- **StreamText provider metadata with `__proto__` keys** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#stream-r98-details)
+- **External streams: empty deltas, tool metadata and OnError panics** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#stream-r99-details)
 - **UI streams carry the model's tool error text** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#ui-tool-error-text)
 
 #### Telemetry and events
@@ -659,7 +659,7 @@ and to the pages that hold the entries. Entries marked
 - **Speech and transcription end events carry the model's provider metadata** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#audio-end-event-provider-metadata)
 - **gen_ai.output.messages keeps the order the model produced** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#gen-ai-messages-order)
 - **Telemetry port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-port1-details)
-- **Telemetry round 100 details: GenAI tool-error text, legacy response files data, root end event sources and WorkflowAgent final-step model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-r100-details)
+- **Telemetry: tool-error text, legacy files and WorkflowAgent end model: GenAI tool-error text, legacy response files data, root end event sources and WorkflowAgent final-step model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-r100-details)
 - **Step contexts in root end and abort telemetry events are restricted** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-step-contexts-restricted)
 
 #### Errors
@@ -678,7 +678,7 @@ and to the pages that hold the entries. Entries marked
 - **Provider errors follow each provider's TS error schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#error-schema-message-data)
 - **VideoGenerationError text is the provider message** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#video-generation-error-text)
 - **Missing settings return LoadSettingError** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#load-setting-error-typed)
-- **Error and warning texts quote values like TS (round 90)** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#r90-template-quotes)
+- **Error and warning texts quote values like TS** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#r90-template-quotes)
 - **ProviderError.Data is the TS error schema output** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#provider-error-data-schema)
 - **Open Responses error message follows its schema** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#openresponses-error-schema)
 - **Generated-image download errors are not wrapped** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#image-download-errors)
@@ -1023,30 +1023,30 @@ and to the pages that hold the entries. Entries marked
 - **The Gateway speech stream fails on audio it cannot decode** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-speech-undecodable-audio)
 - **Anthropic Skills uploads reject stream file data** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-skills-stream-upload)
 - **stream-start comes before a failed setup message** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#stream-start-before-setup-failure)
-- **OpenAI and xAI round 96 details** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r96-details)
-- **Media provider round 96 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r96-details)
+- **OpenAI and xAI: empty reasoning effort, fractional options and incomplete details** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r96-details)
+- **Media providers: Deepgram, AssemblyAI, Cartesia and non-finite error codes** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r96-details)
 - **Raw-fetch requests carry no runtime user-agent tag** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#raw-fetch-no-runtime-user-agent)
-- **Anthropic and Bedrock round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prova-r97-details)
-- **OpenAI, Azure, xAI and OpenAI-compatible round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r97-details)
-- **Media provider round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r97-details)
-- **Google, Gateway, Mistral, Groq and Cohere round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r97-details)
+- **Anthropic and Bedrock: fallback metadata, direct caller and rerank infinities** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prova-r97-details)
+- **OpenAI-family providers: Usage.Raw fractions, null realtime messages and edge values** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r97-details)
+- **Media providers: large usage counts, fal images and fractions** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r97-details)
+- **Google, Gateway, Mistral, Groq and Cohere: error keys, tool responses and realtime nulls** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r97-details)
 - **Provider API requests on a raw client carry the runtime user-agent tag** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#runtime-user-agent-api-calls)
 - **A header name that differs only in case replaces the SDK header** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#header-name-case-override)
 - **Provider errors fall back to the server reason phrase** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#failed-response-reason-phrase)
 - **Realtime and streaming client frames keep the TS key order** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#client-frame-key-order)
-- **Anthropic, Bedrock and ElevenLabs round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prova-r98-details)
-- **OpenAI, Azure, xAI and OpenAI-compatible round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r98-details)
-- **Media provider round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r98-details)
-- **Google and Groq round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r98-details)
+- **Anthropic, Bedrock and ElevenLabs: event headers, tool search results and URL numbers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prova-r98-details)
+- **OpenAI-family providers: error frames, loose frames and number clamps** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r98-details)
+- **Media providers: validators, fal URLs, Tencent host and upload Content-Type** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r98-details)
+- **Google and Groq: `__proto__` values and error frames** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r98-details)
 - **Status polls and downloads carry the TS user agent** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#poll-download-user-agent)
 - **Per-call headers win over provider headers of any spelling on more request paths** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#header-precedence-r99)
 - **Bedrock Anthropic streams report the SSE content type** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#bedrock-anthropic-stream-content-type)
 - **Video status operations decode with exact key names** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#video-status-operation-exact-keys)
 - **Invalid base64 data fails with the atob error text** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#base64-atob-error-text)
-- **Anthropic, Bedrock and ElevenLabs round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prova-r99-details)
-- **OpenAI, Azure, xAI and OpenAI-compatible round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r99-details)
-- **Media provider round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r99-details)
-- **Google, Gateway, Groq and Mistral round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r99-details)
+- **Anthropic, Bedrock and ElevenLabs: non-string effort, stream numbers and realtime text** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prova-r99-details)
+- **OpenAI-family providers: numeric error codes, realtime key order and web search sources** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provb-r99-details)
+- **Media providers: non-finite error codes, empty URLs and inherited-key headers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provc-r99-details)
+- **Google, Gateway, Groq and Mistral: realtime raw types, reason phrases and null usage** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provg-r99-details)
 - **Gateway access policy denials have their own error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-access-policy-denied)
 - **Gateway GetRealtimeToken routes Live model IDs to the Live API** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-realtime-live-token)
 - **Gateway model listings keep extraction models** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gateway-extraction-model-type)
@@ -1072,6 +1072,9 @@ and to the pages that hold the entries. Entries marked
 - **Provider option keys match exactly** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provider-option-keys-exact)
 - **Typed option structs are read and validated like their map form** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#typed-option-structs-read)
 - **anthropic.ToolOptions uses the TS option keys in JSON** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-tool-options-json-keys)
+- **Alibaba video and Azure speech option structs use the TS option keys in JSON** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#option-struct-json-tags)
+- **Response-derived IDs are escaped as one path segment** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#response-id-path-segment)
+- **Bedrock re-reads environment and shared-file credentials on every request** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#bedrock-credential-rotation)
 - **Z.ai drops user and verbosity and reads Z.AI options from providerOptions.zai only** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#zai-user-verbosity-dropped)
 - **Prodia no longer falls back to the legacy imageUrl** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#prodia-image-url-fallback-removed)
 - **Deepgram has no default transcription model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#deepgram-no-default-model)
@@ -1131,11 +1134,11 @@ and to the pages that hold the entries. Entries marked
 - **MCP send errors are unwrapped** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-send-errors)
 - **MCP does not fall back to initialize after a discover network error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-discover-network-error)
 - **MCP Apps: a non-array tool visibility follows TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-app-visibility-raw)
-- **MCP and sandbox round 96 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r96-details)
-- **MCP, harness adapter and tools-provider round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r97-details)
+- **MCP and sandbox: error codes, capability extras and endpoint paths** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r96-details)
+- **MCP, harness adapters and tool providers: `__proto__` results and non-finite values** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r97-details)
 - **MCP OAuth discovery sends the latest protocol version** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-latest-protocol-version)
-- **MCP, Vercel Sandbox and Prodia round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r98-details)
-- **MCP, Vercel Sandbox and tool-area provider round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r99-details)
+- **MCP, Vercel Sandbox and Prodia: `__proto__` results and empty bodies** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r98-details)
+- **MCP, Vercel Sandbox and tool providers: schema responses and large numbers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#tools-r99-details)
 - **MCP HTTP transport rejects a failed POST with a JSON-RPC error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-failed-post-error)
 - **MCP `isError: null` results are rejected; prompts keep loose keys; per-request headers cannot override the protocol version; MCP results keep `resultType`, `_meta` and loose keys in `ResultType` / `Meta` / `Extra`; loose members of another type no longer fail the call; MCP Events results, definitions and control messages keep `resultType`, `_meta` and loose members; empty members a server sent are written back; `completion.total` must be a safe integer** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-r100-details)
 - **MCP ListEventsResult writes an empty events list** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-list-events-empty-array)
@@ -1167,6 +1170,7 @@ and to the pages that hold the entries. Entries marked
 - **ACP lifecycle state persisted by v0.5.x does not resume** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-state)
 - **A failed harness stop-condition suspension fails the turn** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-stop-suspend)
 - **Harness adapters identify as ai-sdk-harness-id** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-client-app)
+- **JSON tags changed on wire structs** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#json-tags-wire-structs)
 - **With AgentSettings.Telemetry unset, the harness agent fires no telemetry** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-telemetry-unset)
 - **Harness usage is the turn total, and a failed OAuth refresh fails start** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-usage-oauth)
 - **fx: the built-in terminal tool is removed** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#fx-terminal-removed)
@@ -1225,9 +1229,9 @@ and to the pages that hold the entries. Entries marked
 - **Harness bridges authenticate with a per-session public key** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#bridge-public-key-auth)
 - **Harness turns with an output follow the TS output stage** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-output-stage)
 - **askUserQuestions input and output follow the TS schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-questions-tool-schema)
-- **Workflow, harness and schema round 97 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#carry-r97-details)
-- **Harness, bridge and workflow round 98 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#carry-r98-details)
-- **Harness and bridge round 99 details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#carry-r99-details)
+- **Workflow, harness and schema: transport chunks, frame keys and issue order** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#carry-r97-details)
+- **Harness, bridge and workflow: invalid frames, infinities and key case** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#carry-r98-details)
+- **Harness and bridge: stream-start warnings and inbound frames** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#carry-r99-details)
 - **A failing host tool streams as a tool-error part** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-failed-host-tool-error)
 - **A HarnessAgent without telemetry settings reaches registered integrations** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-global-telemetry)
 - **Bridge channels ping every 20 seconds** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#bridge-keepalive)
@@ -1261,7 +1265,7 @@ also listed, with a link to their migration entry, under
 
 ### Core
 
-- **`StreamText` step performance is the model call's** (review round 63).
+- **`StreamText` step performance is the model call's**.
   `StepResult.Performance.ResponseTimeMs` and the rates built on it run from
   just before the model call to its finish part, as the
   `OnLanguageModelCallEnd` performance does; they no longer include tool
@@ -1269,28 +1273,23 @@ also listed, with a link to their migration entry, under
   after `PrepareStep`. Output timing follows chunk arrival. A step whose
   stream ended without a finish part reports only `StepTimeMs` and
   `ToolExecutionMs`. A stream retry fires `OnLanguageModelCallStart` again.
-  So does each retried attempt to open the model stream (`MaxRetries`,
-  review round 64), which also restarts the model call's clock; the step
+  So does each retried attempt to open the model stream (`MaxRetries`), which also restarts the model call's clock; the step
   start still fires once.
-- **`GenerateText` step performance starts at the model call** (review round
-  64). As TS, `GenerateText` and the legacy `ToolLoopAgent` loop take one
+- **`GenerateText` step performance starts at the model call**. As TS, `GenerateText` and the legacy `ToolLoopAgent` loop take one
   timestamp after `OnStepStart`, just before `OnLanguageModelCallStart`, and
   measure both `ResponseTimeMs` and `StepTimeMs` from it. `StepTimeMs` no
   longer includes `PrepareStep` or prompt conversion (file downloads), and
   `ResponseTimeMs` now includes the `OnLanguageModelCallStart` callback.
-- **UI stream `MessageMetadata` sees the call's finish part** (review round
-  63): the `finish` input's part carries the raw finish reason and total
+- **UI stream `MessageMetadata` sees the call's finish part**: the `finish` input's part carries the raw finish reason and total
   usage. A start chunk that gives the response another message id ends the
   continuation (`isContinuation` false, the original message kept).
-- **A provider tool-approval-request in a generate response takes its call**
-  (review round 60): in `GenerateText`, batch text results and the legacy
+- **A provider tool-approval-request in a generate response takes its call**: in `GenerateText`, batch text results and the legacy
   `ToolLoopAgent` loop, the `ToolApprovalRequestContent` an MCP provider
   returns carries the parsed `ToolCall`, as in `StreamText` and TS
   `convertLanguageModelContent`; one that names no call of the response fails
   with `ToolCallNotFoundForApprovalError`. The legacy loop now pauses on such
   a request (it read `ToolCall.ProviderExecuted`, which was empty).
-- **An approved call that does not run keeps its approval parts** (review
-  round 63): in `GenerateText` and the legacy `ToolLoopAgent` loop, a local
+- **An approved call that does not run keeps its approval parts**: in `GenerateText` and the legacy `ToolLoopAgent` loop, a local
   call whose `ToolApproval` is approved but that does not run (its tool has
   no `Execute`, or the step's finish reason does not allow execution) records
   its automatic `ToolApprovalRequestContent` and `ToolApprovalResponseContent`,
@@ -1298,24 +1297,21 @@ also listed, with a link to their migration entry, under
   approval ID, in call order. It is still not a tool result, and the run
   stops after the step.
 - **A legacy `ToolLoopAgent` `ToolApproval` denial without a reason leaves it
-  unset** (review round 60), as `GenerateText` and TS do, so the provider's
+  unset**, as `GenerateText` and TS do, so the provider's
   default denial text reaches the model instead of "Tool call to X was denied
   by ToolApproval policy." (the Go-only `ToolApprover` keeps that text).
-- **A legacy `ToolLoopAgent` provider-executed call adds no null tool result**
-  (review round 61): a call to a configured provider tool (web search, code
+- **A legacy `ToolLoopAgent` provider-executed call adds no null tool result**: a call to a configured provider tool (web search, code
   execution) without an approval put a second `ToolResultContent` with a
   JSON `null` output into the step content and the assistant response
   message, next to the provider's own result. The step now holds only the
   provider's result, as `GenerateText` and TS `convertLanguageModelContent`.
-- **Legacy `ToolLoopAgent` prompts leave out local approval parts** (review
-  round 61): the tool-approval-request and -response parts of an
+- **Legacy `ToolLoopAgent` prompts leave out local approval parts**: the tool-approval-request and -response parts of an
   automatically decided (or resumed) local approval reached the next model
   call, where the OpenAI Responses converter sent an `mcp_approval_response`
   for them. They are removed before the call, keeping a provider-executed
   call's approval response, as `GenerateText`, `StreamText` and TS
   `convertToLanguageModelPrompt` (WorkflowAgent's generate mode too).
-- **`StreamText` terminal parts pass through `ExperimentalTransform`**
-  (review round 59), as TS's outer-stream parts do: the `abort` chunk and the
+- **`StreamText` terminal parts pass through `ExperimentalTransform`**, as TS's outer-stream parts do: the `abort` chunk and the
   `error` chunks of an incomplete model stream, a step that fails to open or
   prepare, and a run that ends before its first stream (with its `start`).
   A stream retry whose model call fails to open now ends the step with an
@@ -1325,13 +1321,11 @@ also listed, with a link to their migration entry, under
   `OnStepError` (TS skips it once the signal fired); the telemetry `OnAbort`
   ends its spans, and a later step aborted while it opened reports only
   `OnAbort`.
-- **An `Output` response format that cannot be built fails the model call**
-  (review round 59), as TS awaits it inside `doGenerate`/`doStream`: in
+- **An `Output` response format that cannot be built fails the model call**, as TS awaits it inside `doGenerate`/`doStream`: in
   `GenerateText`, `StreamText` and the legacy `ToolLoopAgent` loop the step
   start and the language model call start come first, and the step ends with
   `OnStepError`. `StreamText` used to ignore the failure on a later step.
-- **Deferred provider tool results carry the tool's metadata** (review round
-  59): a tool result or error with no call in the response takes
+- **Deferred provider tool results carry the tool's metadata**: a tool result or error with no call in the response takes
   `ToolMetadata` from the tool definition (TS `toolMetadata: tool.metadata`)
   in `GenerateText`, batch results and the legacy agent loop. Batch text
   results build their content like `GenerateText`: model tool results are
@@ -1347,25 +1341,25 @@ also listed, with a link to their migration entry, under
   run**, as TS: `GenerateText` and `StreamText` start the
   `ExperimentalSteering` run before any validation, so a reused steering
   object is the first error and waiting `Steer` handles resolve as not
-  delivered (`error`) instead of waiting forever (review round 55).
+  delivered (`error`) instead of waiting forever.
 - **`GenerateText` and the legacy `ToolLoopAgent` loop stop before the next
   step when the call was aborted after a step ended** (for example while a
   tool that ignores `ctx` ran), as TS `throwIfAborted`: no `PrepareStep` /
   `PrepareCall`, step start or step error is reported for that step. A
   `PrepareStep` `MaxOutputTokens` override below 1 is now rejected after the
   step's tools are prepared (and, in `GenerateText`, after the prompt is
-  converted), as TS `prepareStepCallSettings` (review round 55).
+  converted), as TS `prepareStepCallSettings`.
 - **Batch tool definitions are compared as TS does.** `ExperimentalStartBatch`
   compares each request's prepared tools (resolved `DescriptionFunc`
   descriptions, the JSON input schema, input examples, provider options,
   strict; provider tool ID and args) and no longer compares `Title` or
   `OutputSchema`. Requests are validated one at a time, so the first
-  request's error is reported first (review round 55).
+  request's error is reported first.
 - **OpenAI-compatible streams (Fireworks, Together, Ollama, GMI Cloud, Vertex
   xAI, Z.AI) take the response ID, model and timestamp from the first event
   that has them**, skipping a placeholder event with empty values, as TS. With
   response headers set they used to come from the first event, so a
-  placeholder made them empty (review round 55).
+  placeholder made them empty.
 - **With `IncludeRawChunks`, the raw chunk for a payload that is not valid
   JSON has a nil `Raw`** (TS `rawValue: undefined`), in every SSE provider
   and Bedrock. It used to carry the payload text.
@@ -1385,7 +1379,7 @@ also listed, with a link to their migration entry, under
   metadata of the adapter's terminal `finish`, also when it has none**, as TS
   `finish(input)` does, instead of keeping the last step's. A turn that ends
   without an adapter `finish` (host-input pause, stop condition, suspension)
-  has a finish part carrying the last step's provider metadata and the summed
+  has a finish part holding the last step's provider metadata and the summed
   step usage, like TS `finish()`.
 - **A harness turn fails with the unclosed-step error only when the open step
   recorded content** (text, reasoning, a tool call, result or approval), as TS
@@ -1581,8 +1575,7 @@ also listed, with a link to their migration entry, under
 - **The `GenerateText`/`StreamText` per-step timeout starts before
   `PrepareStep`**, as TS arms its step timer at the top of each step: time
   spent in `PrepareStep` counts toward `Timeout.PerStep`.
-- **Error text: names are quoted as TS template literals** (review round
-  66). Messages that quote a name use `"a"b"` instead of Go `%q` escaping,
+- **Error text: names are quoted as TS template literals**. Messages that quote a name use `"a"b"` instead of Go `%q` escaping,
   so the text changes only for a name containing `"`, `\`, a non-ASCII or
   a control character; the error types are unchanged. Messages from v0.5.2:
   `CreateIDGenerator`'s separator error, `ExperimentalToolCallers` ("unknown
@@ -1592,11 +1585,10 @@ also listed, with a link to their migration entry, under
   model's `Question "<id>" ...` messages, and
   `DecisionUnsupportedQuestionTypeError`. The download URL check
   (`CreateURLDownload`, `GenerateVideo` downloads) writes a blocked hostname
-  unquoted, as TS (`URL with hostname printer.local is not allowed`; review
-  round 67).
+  unquoted, as TS (`URL with hostname printer.local is not allowed`).
 - **`OnStartEvent.Messages` holds a `Prompt` string as one user message**
   for `GenerateText` and `StreamText` (v0.5.x: empty), as TS
-  `initialPrompt.messages` (review round 66; see the migration guide).
+  `initialPrompt.messages` (see the migration guide).
 - **Struct schemas are sent closed.** Every struct object now has `additionalProperties: false`, like TS `zodSchema`; validation still accepts and ignores an extra key in a reply (zod strips it).
 - **SchemaFor describes the type as encoding/json reads it.** Embedded fields, `time.Time`, arrays, maps, pointers, recursion and tags are now described correctly; re-check any schema you compared byte for byte.
 - **Pointer fields are optional and nullable.** A pointer field is no longer in `required` and accepts null; add `validate:"required"` to keep it required.
@@ -1605,47 +1597,44 @@ also listed, with a link to their migration entry, under
 
 ### Providers
 
-- xAI Responses follows TS's schemas for hosted tool output (review round
-  59): a `web_search_call` action of an unknown type yields `{}`, a URL source
+- xAI Responses follows TS's schemas for hosted tool output: a `web_search_call` action of an unknown type yields `{}`, a URL source
   with an empty URL is kept and a null `url` or `pattern` stays null; a
   `url_citation` with an empty URL is a source, one with a null title or a
   non-string URL is not, and a malformed annotation no longer drops the
   message text. Only the matched action type's fields are checked.
 - Anthropic `DoGenerate` in jsonTool mode keeps a `compaction` block's text
   and puts the json tool's text in its block's place, after any server tool
-  call or result before it, as TS (review round 59). A response with only the
+  call or result before it, as TS. A response with only the
   json tool is unchanged: the JSON is in `Text`. A Google Interactions
   tool-result `ImageContentBlock` takes TS's file-with-data path: a bare
   `image` or empty media type is sniffed and a non-image type is dropped with
   TS's warning.
 - Anthropic `DoGenerate` in jsonTool mode builds `Text` from the content's
   text parts in order, so a json tool text ahead of a `compaction` block
-  stays first (review round 60). Outside jsonTool mode `Text` is unchanged.
+  stays first. Outside jsonTool mode `Text` is unchanged.
   Google Interactions: a stringified assistant tool-call input with a
   `__proto__` key or a `constructor.prototype` member is sent as
-  `{value: input}`, as TS `safeParseToolArgs` (review round 60).
+  `{value: input}`, as TS `safeParseToolArgs`.
 - The Anthropic stream emits a finish chunk on every `message_stop`, built
   from the stream-wide finish reason and usage, including a repeated
-  `message_stop` with no new `message_start` (review round 61, TS doStream).
+  `message_stop` with no new `message_start` (TS doStream).
   Google Interactions compaction also links an assistant turn through a
   tool-result or reasoning-file part's `interactionId` (TS checks every
   part), and static video offsets use JavaScript number formatting (`1e-7s`,
-  `1e+21s`, `0s` for negative zero), as TS's template literal (review round
-  61).
+  `1e+21s`, `0s` for negative zero), as TS's template literal.
 - An Anthropic `message_stop` with no earlier `message_start` or
   `message_delta` reports `providerMetadata.anthropic.usage: null` and TS's
   initial usage object (zero token counts, `iterations: null`) as
-  `usage.raw` (review round 62, TS `rawUsage ?? usage`).
+  `usage.raw` (TS `rawUsage ?? usage`).
 - An SSE event named `done` that carries a JSON payload is an ordinary chunk in
   every OpenAI-compatible and SSE provider stream; only `data: [DONE]` ends
   the stream, as TS `parseJsonEventStream` ignores event names. OpenAI
   Responses and Open Responses no longer retry the "returned no output" 500
-  error (TS `isRetryable: false`) (review round 56).
+  error (TS `isRetryable: false`).
 - **OpenAI Responses and Open Responses `DoGenerate` keep client tool calls
   in output order in `Content`** (TS doGenerate): a function call that came
   before a message is no longer moved after its text, so the next step's
-  assistant message replays the items in the order the model produced them
-  (review round 57).
+  assistant message replays the items in the order the model produced them.
 
 - **Provider IDs follow TS `config.provider`**: `groq.chat`, `mistral.embedding`,
   `openai.image` and so on (they were the bare provider name). Telemetry
@@ -1694,15 +1683,14 @@ also listed, with a link to their migration entry, under
 - **`WorkflowAgent.Stream` has no default step limit** (TS defaults only
   generate to 20 steps). Set `StopWhen` to bound a stream.
 - **`WorkflowAgent.Stream` emits approval requests after the step's tool
-  results** (review round 61): it resolves a step's tool approvals after the
+  results**: it resolves a step's tool approvals after the
   model stream and writes the `tool-approval-request` parts after the tool
   results, as TS WorkflowAgent (`writeToolResults`, then
   `writeApprovalRequests`). The step content and the assistant message list
   the approval requests after the calls and results, as in generate mode.
   Earlier, each request came right after its tool call (StreamText's order).
   New `InternalOptions.DeferApprovalRequests`.
-- **`WorkflowAgent.Generate` forwards a provider-executed denial as is**
-  (review round 61): resuming a denied provider (MCP) approval sent the
+- **`WorkflowAgent.Generate` forwards a provider-executed denial as is**: resuming a denied provider (MCP) approval sent the
   model an extra `execution-denied` tool result next to the forwarded
   approval response, because the legacy loop resumed the approvals a second
   time. TS WorkflowAgent forwards only the response, as `Stream` already did
@@ -1760,15 +1748,15 @@ in v0.5.3.
 
 ### Core
 
-- Round 91 (review round 91; TS 2ebc78b654, ai@7.0.170): provider-executed MCP calls get no client tool error; GenerateText has no 1000-step ceiling; StreamText and the agent loop download generated files with `ExperimentalDownload`; code mode approvals fail closed and honor `ValidateInput`; invalid tool calls give one UI error; `ValidateUIMessages` reports TS issues; legacy telemetry writes the TS V4 prompt; span `exception.type` is the TS error name; Anthropic batch betas, Bedrock and Google connection errors, typed provider-option literals in every provider, Gateway batch V4 results, Gemini document sources, BFL video poll authentication, 32-bit seeds (fal, Deepgram, BFL, Stability, Prodia), WebSocket message reassembly, aborted calls returned unchanged by every provider, and Rev.ai / ByteDance / Gladia error codes.
-- Round 92 (review round 92; TS 2ebc78b654, ai@7.0.170): transport connect and response-header timeouts are the retryable `Cannot connect to API` error in the shared client and every raw provider call (Azure, Google, Vertex, Bedrock, Anthropic batch, OpenAI catalog, BFL); WorkflowAgent stream skips `OnStepEnd` for a paused step; telemetry tool inputs keep the model's key order; element streams and harness output follow the TS output stage; the loop root `ai.prompt` keeps a string prompt; LangGraph SSE decoding follows langgraph-sdk; Anthropic `DoGetBatchResults` sends credentials to the API-origin results URL for a provider without an explicit `BaseURL` and uses the configured `HTTPClient`; Anthropic and Bedrock provider metadata and tool results keep only the keys the TS schemas declare; Bedrock reads `AWS_BEARER_TOKEN_BEDROCK` at creation; typed provider-option literals in Google Interactions parts, BFL, fal, Hume and LMNT; forgiving base64 for every `types.DecodeFileDataString` caller and the audio / video inputs; `Date.parse` timestamps (Google, Gateway, Anthropic Files, xAI, Bedrock, speech stream); `Retry-After` read with JS `parseFloat` / `Date.parse`; zod `z.url()` values for BFL and Perplexity; realtime usage token counts keep the JS number; missing API keys returned as `LoadAPIKeyError` (OpenAI media, Together, Fireworks, DeepInfra, Mistral realtime, Google Interactions); query parameter and request body key order (Deepgram, OpenAI batch, Google Interactions, BFL, fal, Replicate, Vertex Chirp); MCP events and input_required wire order.
-- Round 93 (review round 93; TS 2ebc78b654, ai@7.0.170): a network failure in a media poll or download that ports TS getFromApi is the retryable `Cannot connect to API` error (BFL video, Replicate, KlingAI, ByteDance, fal, Gladia, Rev.ai, Luma, LMNT, Topaz, MiniMax, Fireworks, xAI, OpenAI-compatible images, HeyGen), while the Google Files upload and realtime client secret return the raw fetch error; the speech, transcribe and streamTranscribe telemetry end events carry the model's own provider metadata (no `{}` default on the span); element streams read their own replaying cursor and follow a harness turn's first text block; OpenAI Completions, Moonshot and DeepSeek Responses logprobs keep only the TS schema keys; forgiving base64 for OpenAI, Azure MAI, xAI and Together images and audio; API key callback errors returned as is from the OpenAI, xAI, DeepSeek, Anthropic, Topaz and Prodia Files / Skills / media calls; WHATWG URLs for the OpenAI and xAI realtime sockets, the LangSmith transport, BFL polls and the video and transcribe downloads; Gateway language and decision models forward provider options as given; Vertex errors follow the Vertex error schema; Deepgram fails on a response with no channel; `SpeechStreamUsage` counts keep the JS number; numeric error codes read as JS number text; Anthropic and Bedrock citation ids, empty metadata strings, rerank region, image size and cache points follow TS in edge cases; MCP `CallToolResult` validation, the Vercel Sandbox abort and auth checks, Topaz, MiniMax, DeepInfra, You.com, Google batch and Interactions, Perplexity and Azure Speech edge inputs follow TS.
-- Round 94 (review round 94; TS 2ebc78b654, ai@7.0.170): provider response bodies, stream frames and error bodies decode with exact keys, as the TS zod schemas match them (`jsonexact` at every direct decode, with a type-checked source guard; provider options keep case-insensitive keys, a known difference); provider calls that check the status themselves fail on any non-2xx response, as TS `response.ok` (Google, Groq, Mistral, Perplexity, HeyGen, Vertex, Gateway metadata, Anthropic, OpenAI, xAI, DeepSeek, Deepgram, Cartesia, Hume, Fish Audio, BFL, fal, Luma, ByteDance, Replicate, Topaz, DeepInfra, MiniMax, Vercel Sandbox); realtime and live WebSocket URLs follow the WHATWG parser (`toWebSocketUrl` / `new URL`) for OpenAI, Azure, xAI, ElevenLabs, Cartesia, Deepgram, Mistral, Google, Vertex and the Gateway; an abort with a cause reports the cause (`context.Cause`, TS `abortSignal.reason`) in Decide, the decision language model, Google decisions, StartBatch, tool execution and refinement, WorkflowAgent, StreamText and the WebSocket streams; Date#toISOString years outside 0..9999 use the expanded form (OpenAI and xAI batch, Google realtime tokens, code mode, telemetry timestamps); the LangSmith run stream body matches RemoteGraph (`recursion_limit` 25, no `type` key, TS key order); StreamTranscribe telemetry events carry the TS fields and its `Responses()` no body; streaming audio results wait for the FullStream reader; StreamSpeech leaves a model-owned text stream to the model; speech stream envelopes are JSON.stringify text; the non-retryable RetryError keeps quotes; Transcribe's invalid base64 text and video `http(s)` data strings follow TS; Gateway decision answers and warnings keep only their own fields; Google Interactions, HeyGen, Google Files and batch, Anthropic Files and Skills, Bedrock reasoning metadata and rerank, ElevenLabs frames, OpenAI Files / batch / stream errors, xAI and DeepSeek Files, MCP `CallToolResult`, DeepInfra, MiniMax and Prodia edge inputs follow TS.
-- Round 95 (review round 95; TS 2ebc78b654, ai@7.0.170): the Open Responses finish reason follows TS `mapOpenResponsesFinishReason` (length and content-filter with tool calls); Google Interactions built-in tool calls carry no provider metadata; StreamText reports the abort cause at every abort point, and an abort during limited tool concurrency, in a WorkflowAgent approved resume, in media polls, in the Gateway streams, the Vercel sandbox stdin, the MCP transports, the ACP and Grok Build sandbox preparation and the bash tool returns the cause, while a retry backoff wait returns the context error (TS `delay`); streaming WebSocket models that fail to open report the provider's TS socket error, and a cancel during the handshake the cause; the case-exact source guard follows `interface{}` decode helpers and covers MCP server messages, the Vercel sandbox API and the shared provider code (Gateway and Interactions lenient decoders, Open Responses bodies, compat stream usage and errors, the network policy, OpenAI Responses prompt tool arguments); the zod validators read numbers beyond the double range as JSON.parse does and `z.number()` rejects non-finite values; the Gateway speech stream fails on undecodable audio with atob's `InvalidCharacterError`; a stopped UI SSE writer writes nothing more (a keep-alive could follow the stop under load); empty stop sequences are sent by the OpenAI-compatible chat providers; present empty strings are kept by OpenAI, xAI and Open Responses; DeepSeek Responses and OpenAI batch bodies are validated; `jsonexact` follows Go's field dominance rules; urlnorm setters, the speech stream rate clamp, Moonshot `cache_write_tokens`, the decision language model's content text, batch providers returning no result, ToolLoopAgent step timeouts during tools, Anthropic Skills stream uploads and citation media types, Prodia, Google, Vertex image, Alibaba, Open Responses and OpenAI decision media types, Topaz prompt warnings, Vercel sandbox paths, MCP SSE endpoint URLs, ByteDance and Cartesia request key order, Replicate prediction ID encoding, Gateway metadata pricing and video headers, Interactions options and stream edges follow TS.
-- Round 96 (review round 96; TS 2ebc78b654, ai@7.0.170): main ruling 4 for numbers beyond the double range (the central decoders read `1e400` as ±Inf like `JSON.parse`, every SDK serialization of provider values writes NaN and ±Inf as `null` like `JSON.stringify` through `jsonstr.Marshal`, and the zod-style validators reject them at `z.number()` / `z.json()` sites with the zod issue text); the known difference "JSON payloads with `__proto__`" is retired: provider responses, stream chunks, WebSocket events, tool-call inputs, generated objects, partial JSON and decision answers with a `__proto__` key or `constructor.prototype` fail with TS's JSONParseError, with a type-checked source guard; WorkflowAgent `OnAbort` gets the full step results (medium); `SplitMCPAppTools` reads a non-array visibility like TS; streaming models emit `stream-start` before a failed setup message; OpenAI Responses `""` reasoning options and fractional number options are sent as given; Deepgram and AssemblyAI upload `AudioBase64`; Cartesia realtime events are read leniently.
-- Round 97 (review round 97; TS 2ebc78b654, ai@7.0.170): raw-fetch requests (Cartesia, OpenAI and xAI realtime client secrets, the AssemblyAI poll, Topaz cancels, Prodia URL images) carry no runtime user-agent tag and return transport failures as is (medium); bodies TS reads with plain `response.json()` keep `__proto__` keys (shared `jsonexact.UnmarshalPlain`, with a source guard listing every such site); a forbidden-prototype payload gives one JSONParseError with TS's `SyntaxError:` cause text; zod-style issues come in JS key order; `Usage.Raw` keeps fractional counts across providers; JSON `null` realtime and streaming transcription messages fail like TS; OpenAI Responses tool calls follow TS `ongoingToolCalls` and the tool-name mapping; LangGraph HITL matching uses wire key order; provider metadata holding ±Inf is kept in tool results and rerank events.
-- Round 98 (review round 98; TS 2ebc78b654, ai@7.0.170): provider API requests TS sends through `postToApi` / `getFromApi` carry the runtime user-agent tag on every raw-client site (Bedrock, Anthropic batch results, Google Files and batch, Vertex Chirp, Gateway client secrets, Azure Speech and MAI images, BFL polls and downloads; medium) and Bedrock sends no `Accept`; a caller header that differs only in case from an SDK header replaces it (medium); MCP OAuth discovery defaults `MCP-Protocol-Version` to 2026-07-28 (medium); failed-response messages use the server reason phrase; realtime and streaming client frames keep the TS key order; values TS validates in memory and plain `JSON.parse` sites keep `__proto__` keys (MCP results, Vercel Sandbox, LangGraph events, provider metadata re-reads, caller tool args); harness stream parts reject ±Inf in JSON values and match nested keys exactly; Anthropic stream tool names follow TS.
-- Step-end events carry the step (review round 72). `OnStepFinishEvent`
+- provider-executed MCP calls get no client tool error; GenerateText has no 1000-step ceiling; StreamText and the agent loop download generated files with `ExperimentalDownload`; code mode approvals fail closed and honor `ValidateInput`; invalid tool calls give one UI error; `ValidateUIMessages` reports TS issues; legacy telemetry writes the TS V4 prompt; span `exception.type` is the TS error name; Anthropic batch betas, Bedrock and Google connection errors, typed provider-option literals in every provider, Gateway batch V4 results, Gemini document sources, BFL video poll authentication, 32-bit seeds (fal, Deepgram, BFL, Stability, Prodia), WebSocket message reassembly, aborted calls returned unchanged by every provider, and Rev.ai / ByteDance / Gladia error codes.
+- transport connect and response-header timeouts are the retryable `Cannot connect to API` error in the shared client and every raw provider call (Azure, Google, Vertex, Bedrock, Anthropic batch, OpenAI catalog, BFL); WorkflowAgent stream skips `OnStepEnd` for a paused step; telemetry tool inputs keep the model's key order; element streams and harness output follow the TS output stage; the loop root `ai.prompt` keeps a string prompt; LangGraph SSE decoding follows langgraph-sdk; Anthropic `DoGetBatchResults` sends credentials to the API-origin results URL for a provider without an explicit `BaseURL` and uses the configured `HTTPClient`; Anthropic and Bedrock provider metadata and tool results keep only the keys the TS schemas declare; Bedrock reads `AWS_BEARER_TOKEN_BEDROCK` at creation; typed provider-option literals in Google Interactions parts, BFL, fal, Hume and LMNT; forgiving base64 for every `types.DecodeFileDataString` caller and the audio / video inputs; `Date.parse` timestamps (Google, Gateway, Anthropic Files, xAI, Bedrock, speech stream); `Retry-After` read with JS `parseFloat` / `Date.parse`; zod `z.url()` values for BFL and Perplexity; realtime usage token counts keep the JS number; missing API keys returned as `LoadAPIKeyError` (OpenAI media, Together, Fireworks, DeepInfra, Mistral realtime, Google Interactions); query parameter and request body key order (Deepgram, OpenAI batch, Google Interactions, BFL, fal, Replicate, Vertex Chirp); MCP events and input_required wire order.
+- a network failure in a media poll or download that ports TS getFromApi is the retryable `Cannot connect to API` error (BFL video, Replicate, KlingAI, ByteDance, fal, Gladia, Rev.ai, Luma, LMNT, Topaz, MiniMax, Fireworks, xAI, OpenAI-compatible images, HeyGen), while the Google Files upload and realtime client secret return the raw fetch error; the speech, transcribe and streamTranscribe telemetry end events carry the model's own provider metadata (no `{}` default on the span); element streams read their own replaying cursor and follow a harness turn's first text block; OpenAI Completions, Moonshot and DeepSeek Responses logprobs keep only the TS schema keys; forgiving base64 for OpenAI, Azure MAI, xAI and Together images and audio; API key callback errors returned as is from the OpenAI, xAI, DeepSeek, Anthropic, Topaz and Prodia Files / Skills / media calls; WHATWG URLs for the OpenAI and xAI realtime sockets, the LangSmith transport, BFL polls and the video and transcribe downloads; Gateway language and decision models forward provider options as given; Vertex errors follow the Vertex error schema; Deepgram fails on a response with no channel; `SpeechStreamUsage` counts keep the JS number; numeric error codes read as JS number text; Anthropic and Bedrock citation ids, empty metadata strings, rerank region, image size and cache points follow TS in edge cases; MCP `CallToolResult` validation, the Vercel Sandbox abort and auth checks, Topaz, MiniMax, DeepInfra, You.com, Google batch and Interactions, Perplexity and Azure Speech edge inputs follow TS.
+- provider response bodies, stream frames and error bodies decode with exact keys, as the TS zod schemas match them (`jsonexact` at every direct decode, with a type-checked source guard; provider options keep case-insensitive keys, a known difference); provider calls that check the status themselves fail on any non-2xx response, as TS `response.ok` (Google, Groq, Mistral, Perplexity, HeyGen, Vertex, Gateway metadata, Anthropic, OpenAI, xAI, DeepSeek, Deepgram, Cartesia, Hume, Fish Audio, BFL, fal, Luma, ByteDance, Replicate, Topaz, DeepInfra, MiniMax, Vercel Sandbox); realtime and live WebSocket URLs follow the WHATWG parser (`toWebSocketUrl` / `new URL`) for OpenAI, Azure, xAI, ElevenLabs, Cartesia, Deepgram, Mistral, Google, Vertex and the Gateway; an abort with a cause reports the cause (`context.Cause`, TS `abortSignal.reason`) in Decide, the decision language model, Google decisions, StartBatch, tool execution and refinement, WorkflowAgent, StreamText and the WebSocket streams; Date#toISOString years outside 0..9999 use the expanded form (OpenAI and xAI batch, Google realtime tokens, code mode, telemetry timestamps); the LangSmith run stream body matches RemoteGraph (`recursion_limit` 25, no `type` key, TS key order); StreamTranscribe telemetry events carry the TS fields and its `Responses()` no body; streaming audio results wait for the FullStream reader; StreamSpeech leaves a model-owned text stream to the model; speech stream envelopes are JSON.stringify text; the non-retryable RetryError keeps quotes; Transcribe's invalid base64 text and video `http(s)` data strings follow TS; Gateway decision answers and warnings keep only their own fields; Google Interactions, HeyGen, Google Files and batch, Anthropic Files and Skills, Bedrock reasoning metadata and rerank, ElevenLabs frames, OpenAI Files / batch / stream errors, xAI and DeepSeek Files, MCP `CallToolResult`, DeepInfra, MiniMax and Prodia edge inputs follow TS.
+- the Open Responses finish reason follows TS `mapOpenResponsesFinishReason` (length and content-filter with tool calls); Google Interactions built-in tool calls carry no provider metadata; StreamText reports the abort cause at every abort point, and an abort during limited tool concurrency, in a WorkflowAgent approved resume, in media polls, in the Gateway streams, the Vercel sandbox stdin, the MCP transports, the ACP and Grok Build sandbox preparation and the bash tool returns the cause, while a retry backoff wait returns the context error (TS `delay`); streaming WebSocket models that fail to open report the provider's TS socket error, and a cancel during the handshake the cause; the case-exact source guard follows `interface{}` decode helpers and covers MCP server messages, the Vercel sandbox API and the shared provider code (Gateway and Interactions lenient decoders, Open Responses bodies, compat stream usage and errors, the network policy, OpenAI Responses prompt tool arguments); the zod validators read numbers beyond the double range as JSON.parse does and `z.number()` rejects non-finite values; the Gateway speech stream fails on undecodable audio with atob's `InvalidCharacterError`; a stopped UI SSE writer writes nothing more (a keep-alive could follow the stop under load); empty stop sequences are sent by the OpenAI-compatible chat providers; present empty strings are kept by OpenAI, xAI and Open Responses; DeepSeek Responses and OpenAI batch bodies are validated; `jsonexact` follows Go's field dominance rules; urlnorm setters, the speech stream rate clamp, Moonshot `cache_write_tokens`, the decision language model's content text, batch providers returning no result, ToolLoopAgent step timeouts during tools, Anthropic Skills stream uploads and citation media types, Prodia, Google, Vertex image, Alibaba, Open Responses and OpenAI decision media types, Topaz prompt warnings, Vercel sandbox paths, MCP SSE endpoint URLs, ByteDance and Cartesia request key order, Replicate prediction ID encoding, Gateway metadata pricing and video headers, Interactions options and stream edges follow TS.
+- numbers beyond the double range (the central decoders read `1e400` as ±Inf like `JSON.parse`, every SDK serialization of provider values writes NaN and ±Inf as `null` like `JSON.stringify` through `jsonstr.Marshal`, and the zod-style validators reject them at `z.number()` / `z.json()` sites with the zod issue text); the known difference "JSON payloads with `__proto__`" is retired: provider responses, stream chunks, WebSocket events, tool-call inputs, generated objects, partial JSON and decision answers with a `__proto__` key or `constructor.prototype` fail with TS's JSONParseError, with a type-checked source guard; WorkflowAgent `OnAbort` gets the full step results (medium); `SplitMCPAppTools` reads a non-array visibility like TS; streaming models emit `stream-start` before a failed setup message; OpenAI Responses `""` reasoning options and fractional number options are sent as given; Deepgram and AssemblyAI upload `AudioBase64`; Cartesia realtime events are read leniently.
+- raw-fetch requests (Cartesia, OpenAI and xAI realtime client secrets, the AssemblyAI poll, Topaz cancels, Prodia URL images) carry no runtime user-agent tag and return transport failures as is (medium); bodies TS reads with plain `response.json()` keep `__proto__` keys (shared `jsonexact.UnmarshalPlain`, with a source guard listing every such site); a forbidden-prototype payload gives one JSONParseError with TS's `SyntaxError:` cause text; zod-style issues come in JS key order; `Usage.Raw` keeps fractional counts across providers; JSON `null` realtime and streaming transcription messages fail like TS; OpenAI Responses tool calls follow TS `ongoingToolCalls` and the tool-name mapping; LangGraph HITL matching uses wire key order; provider metadata holding ±Inf is kept in tool results and rerank events.
+- provider API requests TS sends through `postToApi` / `getFromApi` carry the runtime user-agent tag on every raw-client site (Bedrock, Anthropic batch results, Google Files and batch, Vertex Chirp, Gateway client secrets, Azure Speech and MAI images, BFL polls and downloads; medium) and Bedrock sends no `Accept`; a caller header that differs only in case from an SDK header replaces it (medium); MCP OAuth discovery defaults `MCP-Protocol-Version` to 2026-07-28 (medium); failed-response messages use the server reason phrase; realtime and streaming client frames keep the TS key order; values TS validates in memory and plain `JSON.parse` sites keep `__proto__` keys (MCP results, Vercel Sandbox, LangGraph events, provider metadata re-reads, caller tool args); harness stream parts reject ±Inf in JSON values and match nested keys exactly; Anthropic stream tool names follow TS.
+- Step-end events carry the step. `OnStepFinishEvent`
   has `Content` and `Performance`, and `GenerateStepRequest` has `Messages`
   (additive fields), filled by `GenerateText`, `StreamText`, the legacy
   `ToolLoopAgent` and the harness from the recorded step; the end event's
@@ -1777,7 +1765,7 @@ in v0.5.3.
   `Include.RequestMessages` to get the messages.
 - A provider tool result streamed with only `IsError` set is a tool error in
   `StreamText` (UI `tool-output-error`, not in `ToolResults`), and streamed
-  provider results carry the call's tool metadata (review round 72).
+  provider results carry the call's tool metadata.
 - A model that returns no result or no stream (`(nil, nil)`) fails
   `ExperimentalDecide`, `GenerateText`, `StreamText`, `GenerateObject` and the
   legacy `ToolLoopAgent` loop with an error; they panicked.
@@ -1797,49 +1785,46 @@ in v0.5.3.
   options). A batch request's prompt checks (prompt or messages,
   instructions, system messages without `AllowSystemInMessages`) run before
   its tools and settings are checked, as TS `startBatch` runs
-  `standardizePrompt` first (review round 65).
+  `standardizePrompt` first.
 - The legacy `ToolLoopAgent` loop (`GenerateAgent`, `Execute`,
   `ExecuteWithMessages`, `WorkflowAgent.Generate`) calls
   `AgentConfig.OnStepError` when a step that started fails (the model call,
   the prompt, tool input callbacks, approvals or tool execution), with the
   step-start event and the error, as TS generateText's `onStepError`; it was
   never called. Its telemetry step end carries the model call's performance,
-  as `GenerateText`'s does (review round 65).
+  as `GenerateText`'s does.
 - `UIMessageStreamError` messages quote the part, tool call or approval ID
-  as TS template literals do (`ID "a"b"`), without Go escaping (review
-  round 65).
+  as TS template literals do (`ID "a"b"`), without Go escaping.
 - The legacy `ToolLoopAgent` loop (`GenerateAgent`, `Execute`,
   `ExecuteWithMessages`) returns an unauthenticated AI Gateway error wrapped
   with the message that says how to authenticate, as TS generateText
   rethrows `wrapGatewayError(error)`; the original error stays reachable
-  with `errors.As`. Telemetry `onError` still gets the original error
-  (review round 66).
+  with `errors.As`. Telemetry `onError` still gets the original error.
 - `GenerateText` and `StreamText` start events (`OnStartEvent.Messages`)
   carry the standardized messages, so a `Prompt` string is reported as one
   user message, as TS `initialPrompt.messages`; they were empty for a
-  `Prompt` call. `OnStartEvent.Prompt` is still set (review round 66).
+  `Prompt` call. `OnStartEvent.Prompt` is still set.
 - The legacy `ToolLoopAgent` loop reports `InstructionMessages` as the
   instructions: when they are set, the start, step-start and model-call
   events have an empty `Instructions`, as `GenerateText` reports them (TS
-  `instructions` is one value) (review round 66).
+  `instructions` is one value).
 - The UI message state behind `OnEnd`/`OnStepEnd` and `ReadUIMessages`
   follows TS `processUIMessageStream` in three edge cases: a
   `tool-input-error` chunk's `title` is not applied, a data chunk with an
   empty `id` updates the data part with that id, and a `start` chunk's empty
-  `messageId` is applied (review round 66).
+  `messageId` is applied.
 - The legacy `ToolLoopAgent` loop checks a response's deferred provider
   tool result against the step's prepared tools, not only the tools active
   in that step, as TS checks it against the call's `tools`: a
   `SupportsDeferredResults` provider tool left out of `ActiveTools` no longer
   fails the step with "Tool call <id> not found.", and the result gets the
-  tool's metadata (review round 66).
+  tool's metadata.
 - Error messages that quote a name use TS template-literal quoting (`"a"b"`)
   instead of Go `%q` escaping: decision answer validation (`Question "<id>"
   ...`), `DecisionUnsupportedQuestionTypeError`, `CreateIDGenerator`'s
   separator error, `ExperimentalToolCallers` and tool search validation,
   `ExperimentalStreamSpeech`/`ExperimentalStreamTranscribe` for a model
-  without streaming, and the WorkflowAgent missing provider result warning
-  (review round 66).
+  without streaming, and the WorkflowAgent missing provider result warning.
 - UI message `source-url` and `source-document` chunks carry the source's
   own `providerMetadata` (for example Anthropic's `pageAge`), as TS does;
   only chunk-level metadata was forwarded.
@@ -1875,43 +1860,42 @@ in v0.5.3.
   v0.5.2 said 0.5.0).
 - `StreamTextResult.NewStream()` returns an independent stream, so the UI
   message stream works after the full stream was consumed.
-- `ToUIMessageStream` calls `OnEnd` once with a failed outcome carrying the
+- `ToUIMessageStream` calls `OnEnd` once with a failed outcome holding the
   error when a `MessageMetadata` or `OnError` callback panics, as TS reports
-  those failures (review round 67).
+  those failures.
 - `StreamText` error parts for a failed prompt, step preparation or model
   call open carry the error itself; only `OnError` gets it through
-  `wrapGatewayError`, also for a later step that fails to prepare (review
-  round 67).
+  `wrapGatewayError`, also for a later step that fails to prepare.
 - `ExperimentalDecide` telemetry end events carry every start field (state,
   questions, max retries, headers), as TS `{ ...startEvent, ...result }`,
   and `DecisionRefusalError` quotes question IDs as `JSON.stringify` (no
-  `\u003c` or U+2028 escaping) (review round 67).
-- A struct-tag schema (`schema.NewSimpleStructSchema`, `schema.NewStructSchema`) validates the decoded JSON value: `ObjectOutput`, `ElementOutput`, `ArrayOutput` and `GenerateObject` with a struct schema, and code-mode tools with a struct `Parameters`, always failed in v0.5.2 with `validator: (nil map[string]interface {})` (review round 80).
-- When one ctx drives `StreamText` and a UI helper, a cancellation no longer writes the abort chunk at random: once the helper ctx is cancelled nothing more is written (review round 80).
-- Google inline data, Interactions files and TTS audio decode unpadded and URL-safe base64 like TS `convertBase64ToUint8Array` (review round 80).
-- `CreateUIMessageStreamWithOptions` no longer panics ("WaitGroup is reused before previous Wait has returned") when a `writer.Merge` from another goroutine races the end of the last merged stream (review round 81).
-- `ChunksContext` with a cancelled ctx returns the chunk to the shared cursor instead of sending it (review round 81).
-- The telemetry integrations drop the embed and rerank span map entries on `OnError` / `OnAbort`, so a call without `OnEmbedEnd` / `OnRerankEnd` no longer leaks one entry per span (review round 81).
-- Perplexity embeddings: `DoEmbed` no longer panics on a response without embeddings (review round 81).
-- Perplexity decisions: an `image/` media type is sniffed from the data (review round 81).
-- The repair `InputSchema` callback returns the empty object schema for a tool whose schema value is nil (typed nil pointer, nil `Validator`, nil map) instead of panicking (review round 82).
-- Tool conversion (`providerutils/tool`, `schema.ParametersMap`, `schema.ApplyDefaults`) treats a typed nil or zero schema value (`(*schema.SimpleJSONSchema)(nil)`, `&schema.SimpleJSONSchema{}`) as no schema instead of panicking (review round 82).
-- Marshaling a nil or zero `*schema.SimpleJSONSchema`, `*schema.JSONSchemaValidator` or `*schema.OrderedSchema` (`json.Marshal`, `MarshalJSON`, `schema.MarshalSchema`) gives `{}` instead of panicking, and workflow `SerializeToolSet`, the tool converters and the Anthropic sanitizer treat such a value as no schema (review round 83).
-- A nil or zero `*schema.OrderedSchema` no longer panics in `Validate` / `Keys` (review round 84).
-- `ExperimentalStreamTranscribe` / `ExperimentalStreamTranslate` no longer panic when a failed call has no `Audio` stream (review round 82).
-- `StreamTextSingleConsumerResult.Usage` doc: it is the total usage, as `StreamTextResult.Usage` (review round 82).
-- Response messages' text parts no longer carry the content part's citations (TS `toResponseMessages`) (review round 82).
-- A UI stream piped with `PipeUIMessageStreamToResponseWithInit` on the request ctx reports `isCancelled` on a client disconnect every time; Go's child-context cancellation order let StreamText's abort part through about once in 4,000 runs (`isAborted`) (review round 85).
-- The harness deferred sandbox session forwards `Stat`, `ListDirectory` and `DeleteFile` (TS `delegateSandboxOperations`) (review round 85).
-- Review round 86b (low edge inputs): JS trim / regexp / lowercase / URLSearchParams / one-trailing-slash rules across core, providers, MCP and harness; Ajv u-mode patterns for serializable tools; `jsonorder.Parse` rejects trailing text like `JSON.parse`; `ExtractAPIErrorMessage` keeps the message as sent; the workflow tail index skips a Latin-1 0xA0; `ValidateUIMessages` drops `rawInput: null` from states without it; a panicking tool-end callback keeps live tool results; Decide accepts an `""` choice option and typed criteria; invalid tool calls take `Title` / `ToolMetadata` from the tool; fx checks the WHATWG pathname for Gateway model requests (V061 7).
-- **Round 90** (TS 9f7a842ae1): `InvalidArgumentError.Value` is set where TS passes `value` (object generation input, `maxOutputTokens` / `maxRetries` / `streamRetries` / `toolCallConcurrency`, batch requests and provider, data URLs, Output array bounds, `ValidateUIMessages`, tool search, tool callers, steering, Decide input, `ExtractReasoningMiddleware` delimiters, Embed dimensions and chunk size, WorkflowAgent options, bash and web fetch tool options); the Gateway default OIDC path reads the `ContextWithVercelOIDCToken` token before `VERCEL_OIDC_TOKEN`; MCP event subscriptions store the WHATWG href of the callback URL, reject null webhook fields and order the `events/subscribe` params like TS; Vertex MaaS foreign-origin image downloads are pinned by tests to the validated transport (TS acdccac63d); the OpenAI Responses parallel wrapper input is kept once (TS 22b8158276); the Moonshot schema normalizer visits array children once (TS c480f3f726).
+  `\u003c` or U+2028 escaping).
+- A struct-tag schema (`schema.NewSimpleStructSchema`, `schema.NewStructSchema`) validates the decoded JSON value: `ObjectOutput`, `ElementOutput`, `ArrayOutput` and `GenerateObject` with a struct schema, and code-mode tools with a struct `Parameters`, always failed in v0.5.2 with `validator: (nil map[string]interface {})`.
+- When one ctx drives `StreamText` and a UI helper, a cancellation no longer writes the abort chunk at random: once the helper ctx is cancelled nothing more is written.
+- Google inline data, Interactions files and TTS audio decode unpadded and URL-safe base64 like TS `convertBase64ToUint8Array`.
+- `CreateUIMessageStreamWithOptions` no longer panics ("WaitGroup is reused before previous Wait has returned") when a `writer.Merge` from another goroutine races the end of the last merged stream.
+- `ChunksContext` with a cancelled ctx returns the chunk to the shared cursor instead of sending it.
+- The telemetry integrations drop the embed and rerank span map entries on `OnError` / `OnAbort`, so a call without `OnEmbedEnd` / `OnRerankEnd` no longer leaks one entry per span.
+- Perplexity embeddings: `DoEmbed` no longer panics on a response without embeddings.
+- Perplexity decisions: an `image/` media type is sniffed from the data.
+- The repair `InputSchema` callback returns the empty object schema for a tool whose schema value is nil (typed nil pointer, nil `Validator`, nil map) instead of panicking.
+- Tool conversion (`providerutils/tool`, `schema.ParametersMap`, `schema.ApplyDefaults`) treats a typed nil or zero schema value (`(*schema.SimpleJSONSchema)(nil)`, `&schema.SimpleJSONSchema{}`) as no schema instead of panicking.
+- Marshaling a nil or zero `*schema.SimpleJSONSchema`, `*schema.JSONSchemaValidator` or `*schema.OrderedSchema` (`json.Marshal`, `MarshalJSON`, `schema.MarshalSchema`) gives `{}` instead of panicking, and workflow `SerializeToolSet`, the tool converters and the Anthropic sanitizer treat such a value as no schema.
+- A nil or zero `*schema.OrderedSchema` no longer panics in `Validate` / `Keys`.
+- `ExperimentalStreamTranscribe` / `ExperimentalStreamTranslate` no longer panic when a failed call has no `Audio` stream.
+- `StreamTextSingleConsumerResult.Usage` doc: it is the total usage, as `StreamTextResult.Usage`.
+- Response messages' text parts no longer carry the content part's citations (TS `toResponseMessages`).
+- A UI stream piped with `PipeUIMessageStreamToResponseWithInit` on the request ctx reports `isCancelled` on a client disconnect every time; Go's child-context cancellation order let StreamText's abort part through about once in 4,000 runs (`isAborted`).
+- The harness deferred sandbox session forwards `Stat`, `ListDirectory` and `DeleteFile` (TS `delegateSandboxOperations`).
+- Low-severity edge inputs: JS trim / regexp / lowercase / URLSearchParams / one-trailing-slash rules across core, providers, MCP and harness; Ajv u-mode patterns for serializable tools; `jsonorder.Parse` rejects trailing text like `JSON.parse`; `ExtractAPIErrorMessage` keeps the message as sent; the workflow tail index skips a Latin-1 0xA0; `ValidateUIMessages` drops `rawInput: null` from states without it; a panicking tool-end callback keeps live tool results; Decide accepts an `""` choice option and typed criteria; invalid tool calls take `Title` / `ToolMetadata` from the tool; fx checks the WHATWG pathname for Gateway model requests (V061 7).
+- `InvalidArgumentError.Value` is set where TS passes `value` (object generation input, `maxOutputTokens` / `maxRetries` / `streamRetries` / `toolCallConcurrency`, batch requests and provider, data URLs, Output array bounds, `ValidateUIMessages`, tool search, tool callers, steering, Decide input, `ExtractReasoningMiddleware` delimiters, Embed dimensions and chunk size, WorkflowAgent options, bash and web fetch tool options); the Gateway default OIDC path reads the `ContextWithVercelOIDCToken` token before `VERCEL_OIDC_TOKEN`; MCP event subscriptions store the WHATWG href of the callback URL, reject null webhook fields and order the `events/subscribe` params like TS; Vertex MaaS foreign-origin image downloads are pinned by tests to the validated transport (TS acdccac63d); the OpenAI Responses parallel wrapper input is kept once (TS 22b8158276); the Moonshot schema normalizer visits array children once (TS c480f3f726).
 
 ### Providers
 
 - The Vertex Gemini image model infers a URL input image's media type from
   the URL path: a query string or fragment after the extension
   (`y.png?sig=1`, `gs://b/y.webp#v`) no longer falls back to `image/jpeg`.
-  A caller-supplied full media type still wins (review round 66).
+  A caller-supplied full media type still wins.
 - A failed Vertex Gemini image call's `ProviderError.Provider` is
   `google.vertex.image`, the image model's provider (it said
   `google.vertex.chat`), as TS builds the image model's inner language model
@@ -1979,8 +1963,7 @@ in v0.5.3.
   event whose payload fails its shape loosely instead of failing the frame,
   keep empty step names and ignore `service_tier` on `interaction.created`.
   Bedrock clears the raw finish reason on a stream error and keeps an empty
-  `redactedContent` and an empty `toolUse.name` in `Generate`
-  (review round 56).
+  `redactedContent` and an empty `toolUse.name` in `Generate`.
 - Anthropic streams keep `contextManagement` stream-wide, as TS: a later
   message's finish without its own `context_management` reports the earlier
   value (the Go-only `usage.context_management` fallback stays). The stream's
@@ -1992,8 +1975,7 @@ in v0.5.3.
   longer dropped otherwise; an empty `additionalModelRequestFields` option is
   sent as `{}`. Google interactions compaction drops the results of inline
   tool-call parts, a thought summary item without a string `text` is skipped,
-  and an image tool-result file with text data is dropped with TS's warning
-  (review round 57).
+  and an image tool-result file with text data is dropped with TS's warning.
 - Google interactions pick a file part's block kind from the exact
   top-level media type, as TS `getTopLevelMediaType`: `images/png` or
   `applications/json` is dropped with the unsupported-media-type warning
@@ -2004,30 +1986,29 @@ in v0.5.3.
   stream whose first part is an unparsable or schema-invalid frame fails
   `DoStream` with TS's plain "Expected a normalized Anthropic stream error"
   (not a status-500 `*ProviderError`); it unwraps to the frame's
-  `*JSONParseError` or `*ValidationError` (review round 58).
+  `*JSONParseError` or `*ValidationError`.
 - Google and Vertex Gemini image models send a caller's empty
   `imageConfig: {}` as `generationConfig.imageConfig: {}`, as TS
-  (`userImageConfig != null`); it was dropped (review round 65).
-- Google streams: server tool results carry `ToolResult.ProviderMetadata` (`serverToolCallId`, `serverToolType`), as the stream content and UI tool-output parts read it (review round 82).
-- ElevenLabs timestamped speech and music responses report the response JSON as `Response.Body` (TS rawValue) (review round 85).
-- Google files upload no longer panics when the `x-goog-upload-url` header does not parse as a URL (the ignored `http.NewRequest` error left a nil request; now the TS fetch error `Failed to parse URL from <url>`); the init and poll requests check their errors too (review round 86b, high).
-- Review round 89: a Perplexity 2xx body that fails the response schema no longer crashes the process (the error was its own cause, so `Error()` recursed); Gemini and Anthropic `RawResponse` carry every key the API sent; Deepgram and AssemblyAI response timestamps are taken before the request, as TS; TypeSafe API errors carry `Data` and the HTTP cause.
+  (`userImageConfig != null`); it was dropped.
+- Google streams: server tool results carry `ToolResult.ProviderMetadata` (`serverToolCallId`, `serverToolType`), as the stream content and UI tool-output parts read it.
+- ElevenLabs timestamped speech and music responses report the response JSON as `Response.Body` (TS rawValue).
+- Google files upload no longer panics when the `x-goog-upload-url` header does not parse as a URL (the ignored `http.NewRequest` error left a nil request; now the TS fetch error `Failed to parse URL from <url>`); the init and poll requests check their errors too (high).
+- a Perplexity 2xx body that fails the response schema no longer crashes the process (the error was its own cause, so `Error()` recursed); Gemini and Anthropic `RawResponse` carry every key the API sent; Deepgram and AssemblyAI response timestamps are taken before the request, as TS; TypeSafe API errors carry `Data` and the HTTP cause.
 
 ### Workflow, MCP, code mode and harness
 
-- Codex, Deep Agents and OpenCode turns remove every listener when a replayed `finish` / `error` settles the turn while its listeners register; Deep Agents no longer delivered the next turn's error to the settled turn (review round 87).
+- Codex, Deep Agents and OpenCode turns remove every listener when a replayed `finish` / `error` settles the turn while its listeners register; Deep Agents no longer delivered the next turn's error to the settled turn.
 - `workflow.ToUIMessageChunk` forwards a source's own `providerMetadata`
   and always writes a document source's `title` (required by the UI message
   schema), as TS does.
 - `WorkflowChatTransport`: a reconnect stream that fails after its `finish`
   chunk (a malformed frame or a read error) counts as a consecutive error, as
   TS's catch does, so reaching `MaxConsecutiveErrors` still fails the
-  reconnect (review round 60).
+  reconnect.
 - `WorkflowChatTransport` and `WorkflowRunMultiplexer` return a missing
   `x-workflow-run-id` header or an `OnChatSendMessage` error at once instead
   of reading the rest of the run's stream first (TS throws). The multiplexer
-  puts at most 4 KiB of a failed response's body into its error (review round
-  59).
+  puts at most 4 KiB of a failed response's body into its error.
 - fx `glob`: the pattern compile (brace expansion and minimatch's
   preprocessing) stops when the tool call's context ends, returning the
   context's error; a pattern such as `{a,b}` repeated 17 times took tens of
@@ -2105,7 +2086,7 @@ in v0.5.3.
   no longer hang on them.
 
 ---
-- Review round 89: a HarnessAgent `ai.ObjectOutput` with a struct or `*schema.OrderedSchema` schema forwards the schema to the adapters again (every adapter had failed structured output after an earlier v0.6 change); harness tool model output errors and image detection follow TS `normalizeHarnessToolModelOutput`; `HARNESS_DEBUG_LEVEL` is used as given.
+- a HarnessAgent `ai.ObjectOutput` with a struct or `*schema.OrderedSchema` schema forwards the schema to the adapters again (every adapter had failed structured output after an earlier v0.6 change); harness tool model output errors and image detection follow TS `normalizeHarnessToolModelOutput`; `HARNESS_DEBUG_LEVEL` is used as given.
 
 ## Known differences from TS
 
@@ -2150,194 +2131,194 @@ Notable ones:
 - A `StreamText` tool whose `ContextSchema` rejects its tool context ends the
   run with the `ValidationError` (no `finish-step`, `finish` or `OnEnd`;
   `OnError` once), as `GenerateText` and the agents fail the call. TS
-  enqueues an `error` part and finishes the run (owner decision).
+  enqueues an `error` part and finishes the run.
 - When the source stream of `ToUIMessageStream` fails (not an abort), Go
   writes one standard `error` chunk (masked text unless `OnError` says
   otherwise), ends the stream cleanly and returns the error; TS errors the
   stream and writes no `error` chunk. Same API and chunk protocol as TS, and
   `useChat` shows the error text. Caveat: client logic that reacts to a
   dropped connection (for example reconnect-on-network-error) sees a clean
-  end with an `error` chunk instead (v0.5.x behavior, owner decision). The SSE helpers then end without `data: [DONE]` and return the error, as TS (round 87e).
+  end with an `error` chunk instead (v0.5.x behavior). The SSE helpers then end without `data: [DONE]` and return the error, as TS.
 - A `WorkflowAgent.Stream` run cancelled mid-stream ends its
   `ai.workflowAgent.stream` root with `OnAbort`; TS reports a thrown abort to
   the root `onError` and leaves the root open for an abort its iterator
   returns. Go fires the root telemetry `OnError`/`OnEnd` after the user
-  `OnError`/`OnEnd`; TS interleaves them (coordinator ruling, round 68).
+  `OnError`/`OnEnd`; TS interleaves them.
 - **ToUIMessageStream on a raw provider stream** is framed (start,
   finish-step, finish, incomplete-stream error); start-led sources map one to
-  one as in TS (owner ruling 2026-10-30, round 71).
+  one as in TS.
 - `RuntimeContext` stays nil when the caller sets none; TS defaults it to
-  `{}` (owner preference for idiomatic Go, round 71).
-- **Abort keeps the parts produced before it**: the full and UI streams keep the aborted step's parts up to the abort part; TS drops parts still queued in its pipeline (round 72).
-- **Tool call input keeps undeclared keys**: Go strips undeclared keys only for the audited flat Anthropic provider tools; other provider tools keep them (S7) and user tools keep them, as TS `jsonSchema()` tools (round 87e).
-- **Reasoning lists hold reasoning text only**: reasoning file parts are returned by `StepResult.ReasoningFiles()` and are in `Content` (TS includes them in `reasoning`) (rounds 72, 73).
-- **WorkflowAgent root telemetry end**: the `ai.workflowAgent.stream` root gets end attributes and ends; both TS OTel integrations throw while building them (no `finalStep` on the root end event) (round 73).
-- **ConsumeStream returns the error**: `StreamTextResult.ConsumeStream()` returns the stream error; TS `consumeStream()` swallows it (round 73).
-- **Merged UI message stream order**: chunks of merged UI stream sources interleave by goroutine scheduling, each source in order; TS follows its microtask queue (round 73).
-- **Message metadata merge with non-object values**: UI message metadata followed by a string or array (or a non-object followed by any value) is replaced; TS `mergeObjects` merges the value's index keys into a copy of the existing value. A number or boolean after an object keeps the object, as TS (coordinator ruling, round 75).
-- **Anthropic batch results of id-named provider tools across processes**: `ExperimentalBatch` restores the `Name` of a provider tool that keeps its constructor id (`anthropic.bash_20250124`) only when the results are read through the Provider that started the batch; results read by another Provider value or process report the wire name (`bash`). Name the tool after its wire name to get the same name everywhere (round 75).
-- **UI message stream end event finish reason**: the `OnEnd`/`OnFinish` event of `CreateUIMessageStreamWithOptions` reports the last finish chunk's `finishReason` as written (normally a `string`) or `nil`, and `ToUIMessageStream` a `types.FinishReason` (`""` when unset), the v0.5 shapes; TS reports the chunk's string or `undefined` in both (round 77).
-- **StreamText reads the provider stream without a reader**: the model call runs until the `StreamText` ctx ends, also after a client disconnect or after a `ConsumeSSEStream` callback returns, as in v0.5; a TS stream nobody reads stalls under backpressure. Pass `r.Context()` or use `StreamTextLowMemory` (round 79).
-- **Invalid tool call input that is not a JSON object**: the raw text is kept in `ToolCall.RawArguments` / `ToolCallContent.Input` only (`Arguments`, `ToolResult.Input`, `ToolErrorContent.Input` are maps), JSON that is not an object is invalid also without `Parameters`, and validator / parser messages are Go's (round 79).
-- **Struct-tag schemas: Go-only choices**: floats are a bare `number`, `time.Time` has no Z-only `pattern`, `[]byte` has no base64 keywords, a described recursive reference is `allOf` inline, pointer slice elements are not nullable, and `dive` rules and alternatives are left out (rounds 82-83).
-- **Tool output JSON key order in replayed prompts**: serialized tool output JSON keeps Go map key order (three openresponses TS replays skipped) (round 79).
-- **Embedding usage across EmbedMany batches**: when a call or batch sent no usage, `Usage.Tokens` is the sum of the reported batches (0 when none), as v0.5.2, and the telemetry attribute is dropped; TS returns NaN (S6, round 87e).
-- **Legacy telemetry tool spans on error**: Go's legacy `OnError` ends still-open tool spans with the error status; TS never ends them (round 80).
-- **URL parsing: three IDNA edge cases**: Go's WHATWG URL serializer differs from Node on three classes of `xn--` labels (`xn---xii`, a doubly prefixed label, Arabic Extended-B Bidi) (round 84).
-- **Typed URL fields**: a Go URL field that does not parse fails with `Invalid URL`; TS treats such a plain string as base64 data (round 84).
-- **Prompt file download errors**: the default prompt-file downloader keeps the v0.5 `SSRFError` texts and its up-front DNS check; TS reports `DownloadError` texts (round 84).
-- **TS test replays skipped in round 84**: eight TS cases are skipped for harness limits or Go idiom (azure-keyed OpenAI Responses case, `openai.chat` hint text, chat.ts replay start, a call-site spy, channel errors, provider signal after step end) (round 84).
-- **Input checks TS removed in ai@7.0.155**: Go keeps the input checks TS removed in ai@7.0.155, with their v0.5 texts (ruling 5, round 85) (round 85).
-- **Durable workflow telemetry**: Durable workflow telemetry: only the operation-name mapping is ported (ruling 6, round 85) (round 85).
-- **ACP callbacks checked at session start**: ACP `IsMcpToolCall` / `ResolveHostToolCall` are checked when the session starts, not in `CreateACP` (round 85).
-- **Vercel policy inspection source**: Vercel policy inspection reads the last session response instead of `listSessions()` (round 85).
-- **SSE chunk-boundary artifacts**: SSE parsing ignores chunk boundaries where eventsource-parser does not (round 85).
-- **UI streams close open blocks at a step's finish**: ToUIMessageStream synthesizes text-end / reasoning-end for blocks still open at finish-step (round 85).
-- **Google videoMetadata validation errors**: An invalid Google `videoMetadata` is a ValidationError, not a raw ZodError (round 85).
-- **Deferred sandbox optional operations**: A deferred harness sandbox session always has Stat / ListDirectory / DeleteFile and reports ErrUnsupported when the sandbox lacks them (round 85).
-- **TS test replays skipped in round 85**: TS test replays skipped in round 85: harness limits (class functions, async auth tokens, random ids, a cancelled empty stream, deep-argument truncation) (round 85).
-- **ReadUIMessages after a terminating error**: `ReadUIMessages` with `TerminateOnError` calls `OnError` once and stops reading (round 86).
-- **Live tool results and telemetry order**: StreamText streams a tool result after the user tool-end callback and before the telemetry tool end (round 86).
-- **WebSocket handshake headers with an empty value**: WebSocket handshakes do not send a header whose value is `""` (round 86).
-- **Speech translation `TargetLanguage: ""`**: An empty speech translation `TargetLanguage` counts as missing (round 86).
-- **Serializable tool patterns RE2 cannot compile**: A serializable tool `pattern` with lookaround or a backreference is skipped (RE2) (round 86b).
-- **Tool call metadata from custom providers**: A valid tool call keeps a custom provider's `ToolMetadata` / `Title` (v0.5 behavior) (round 86b).
-- **Files results: empty filename on the result struct**: File results: an empty returned `filename` reads as absent on the `Filename` field; the metadata map keeps it (round 86b).
-- **MCP OAuth client authentication parameters**: MCP OAuth: extra `AddClientAuthentication` form parameters are sent in key order (round 86b).
-- **ElevenLabs stream audio format rate**: ElevenLabs: a fractional native output-format rate has no `Rate` (`*int`) (round 86b).
-- **Sandbox text: lone surrogates and an empty encoding**: Sandbox text: a UTF-16 lone surrogate reads as U+FFFD and `Encoding: ""` is utf-8 (round 86b).
-- **AI Gateway OIDC token refresh**: AI Gateway: OIDC refresh is opt-in (`Config.OIDCTokenFunc`), in memory, and never writes or clears the Vercel CLI files (round 87).
-- **claude-code TurnStartTimeout zero**: claude-code `TurnStartTimeout: 0` is the 120 s default; a negative value disables it (round 87).
-- **Mistral voice agent browser transport**: Mistral voice agent: server session helpers only; the LiveKit browser transport is TS-only (round 87).
-- **Mistral realtime transcription WebSocket hint**: Mistral realtime transcription socket errors have no WebSocket-implementation hint (round 87).
-- **Gateway streaming image decoding**: Gateway streaming image decoding validates the placeholder skeleton (round 87).
-- **Empty string message content**: A user message whose only part is an empty text part loses it; TS keeps a string `content: ''` (round 87).
-- **Vercel Sandbox OIDC token refresh**: Vercel Sandbox: OIDC refresh is opt-in (`OIDCRefresh`), in memory, and follows `@vercel/oidc` 4.0.0 (the AI Gateway: 3.2.0) (rounds 87b, 87c).
-- **Vercel Sandbox user agent**: Vercel Sandbox sends the Go SDK user agent, not `vercel/sandbox/<version> (Node.js/...)` (round 87b).
-- **Vercel Sandbox JSON Lines errors under backpressure**: Vercel Sandbox: a complete invalid JSON Lines record is always a syntax error after every earlier record (the TS fast-consumer result) (round 87b).
-- **Provider usage and runtime context attributes: colliding keys in a Go map**: Colliding provider usage / runtime context keys in a Go map: the later key in sorted order wins (round 87b).
-- **Empty tool and response format descriptions**: A `Description: ""` tool or response format has no `description` (v0.5.2 string fields) (round 87b).
-- **Realtime error events with an empty code**: Realtime error events: `code: ""` reads as no code (`RealtimeServerEvent.Code` is a v0.5.2 string) (round 87b).
-- **Open Responses and AI Gateway: field values of an unexpected JSON type**: Open Responses / AI Gateway: typed fields read a mistyped value as `String(value)` or zero; TS passes it on (round 87b).
-- **Code-mode tool arguments**: Code mode serializes tool call arguments with `JSON.stringify` (functions dropped, a circular value fails the call when it starts); every `tools` property is a tool; a script returning while an approval is pending always fails (round 87c).
-- **Vercel OIDC 4.0.0: keyring login and CLI config**: Vercel Sandbox: the CLI login is read from `auth.json`; the Vercel CLI is never run for keyring storage (round 87c).
-- **Vercel OIDC token parse errors**: Vercel OIDC token parse and missing-file causes carry Go's error texts (round 87c).
-- **Vercel Sandbox snapshot listing bound**: Vercel Sandbox snapshot listing follows at most 20 pages (round 87c).
-- **HTTP status text on a ResponseWriter**: `Pipe*` helpers cannot send a custom status text (round 87c).
-- **prepareStep `steps`**: `PrepareStep` gets a copy of the recorded steps, not the live array (round 87c).
-- **You.com tools**: You.com REST tools follow the pre-3.0 plugin; `APIKey: ""` falls back to `YDC_API_KEY` (round 87c).
-- **TS assertions that cannot apply to Go**: 10 TS provider-test assertions are marked n/a in `tsfixture` (pass-through objects a typed Go result cannot hold, reference identity, Go map key order); every other one is evaluated or hand-ported (round 87d).
-- **Google credential loading errors**: Go `oauth2` token source and ADC failures carry a Go prefix, with the error as the cause (round 87d).
-- **Errors of a caller-supplied HTTP transport**: outside the AI Gateway, stay the retryable "Cannot connect to API" error; TS returns a fetch rejection unchanged (round 87d).
-- **Provider option spellings kept from v0.5**: alibaba accepts the `openai-compatible` keys and raw snake_case option names documented in v0.5.2; TS drops them (Z.ai matches TS since round 102) (round 82).
-- **Hugging Face byte image data**: sent as base64; TS interpolates the bytes as a comma-separated list (round 82).
-- **Provider option warning order**: Perplexity unsupported-option warnings follow sorted option names, not the TS object's insertion order (round 82).
-- **Upload-only video results**: `Video` is nil and `UploadedVideos` is set; TS throws from a `video` getter (round 88).
-- **Gladia polling settings**: invalid `PollInterval` / `PollTimeout` fail each call before the upload; TS `createGladia` throws (round 88).
-- **Replicate prediction cancel deadline**: the background cancel has a 30 s bound; TS sends it without one (round 88).
-- **Deepgram live transcription WebSocket setting**: Go dials with its own client; TS accepts a WebSocket constructor (round 88).
-- **Harness HostDisconnectTimeout zero or negative**: the bridge flag is passed only for a positive value (round 88).
-- **Grok Build config formatting**: `config.toml` is rewritten by go-toml (round 88).
-- **Decision language model version check**: `ai.NewDecisionLanguageModel` does not require a v4 model (S1: no v4 Go language model) (round 89).
-- **OpenAI-compatible tool schemas without a type**: `"type": "object"` is added to a tool schema without a type, as v0.5.2 sent (S6) (round 89).
-- **Harness diagnostic error name**: an empty `name` prints as `Error` (S1) (round 89).
-- **Harness bridge send failures**: a failed write queues the frame for the reconnected socket (S3) (round 89).
-- **EmbedMany batch option transform errors**: a failed transform fails before any request of the group is sent (S7) (round 89).
-- **Claude Code start frame empty fields**: empty `env` / false flags / empty maps are omitted (S1) (round 89).
-- **HarnessAgent empty prompt**: `Prompt: ""` means no prompt (S1) (round 89).
-- **Anthropic client-side provider tool names**: the caller's tool name is kept (S7) (round 89).
-- **Bedrock Converse request details**: empty user blocks, truthy `cachePoint` and top-level `anthropicBeta` are not sent as TS does (S7) (round 89).
-- **Anthropic empty string option fields**: `""` values of five string options are omitted (S1) (round 89).
-- **Anthropic Files byte size**: `ByteSize` truncates a fractional size (S1) (round 89).
-- **Video response header keys**: every provider result built with `providerutils.ExtractHeaders` keeps Go canonical keys (S6, owner default keep; scope corrected in round 102) (round 89).
-- **Empty binary response**: Fireworks sync images reject an empty 200 body (S3) (round 89).
-- **SmoothStream Intl.Segmenter chunking**: `Chunking` takes word, line, a regexp or a `ChunkDetector` (S3) (round 90).
-- **Telemetry credential redaction of other providers' MCP tools**: every body with such a wire tool is redacted (S2) (round 90).
-- **Custom telemetry redactors**: no `withTelemetryRedaction` hook (S4) (round 90).
-- **WorkflowAgent missing provider result warning**: reported through `LogWarnings` (S3) (round 90).
-- **Google Interactions warnings**: both `Message` and `Details` are set (S6) (round 90).
-- **Fractional counts in integer fields**: truncated into the integer fields (S1) (round 90).
-- **Invalid video operation references**: a plain decode error (S1) (round 90).
-- **Gemini streamed tool arguments with conflicting paths**: the stream fails at the conflicting entry (S7) (round 90).
-- **Z.AI PrepareRequest / ConvertResponse**: not exposed (S7) (round 90).
-- **Vertex Anthropic missing project or location**: an error before sending (S7) (round 90).
-- **Bedrock empty endpoint variable**: ignored (S7) (round 90).
-- **Bedrock image without a prompt**: `text: ""` is sent (S1) (round 90).
-- **Anthropic MCP tool result without its tool use**: converted without a crash (S7) (round 90).
-- **Bedrock Converse JSON instruction schema key order**: sorted for a Go map schema (S3) (round 90).
-- **Codex tool description ""**: same fingerprint as no description (S1) (round 90).
-- **UI message chunk validation on client reads**: any JSON object chunk is accepted (S3) (round 90).
-- **DNS protection on by default**: downloads stay validated and DNS-pinned; `DownloadOptions.Transport` opts into a caller transport (S2) (round 91).
-- **MCP OAuth: DNS protection without a custom fetch**: no runtime-dependent custom-fetch error (S2) (round 91).
-- **toolbash command execution**: Spawn with bounded output and a process-group kill (S2) (round 91).
-- **LangSmith deployment stream reconnect**: no stream reconnect; connection error text is always `fetch failed` (S3/S5) (round 91).
-- **ExtractJSONMiddleware without text-start**: start-less deltas are extracted and flushed at the end (S6) (round 91).
-- **ExtractReasoning separator**: `""` means the default (S1) (round 91).
-- **Embed and rerank end events of failed attempts**: an end event per failed attempt (S7) (round 91).
-- **WorkflowChatTransport request headers**: JSON content type and event-stream accept kept (S6) (round 91).
-- **CreateIDGenerator empty fields**: empty fields mean unset (S1) (round 91).
-- **Empty StopWhen slice**: the default stop condition (S6) (round 91).
-- **GenAI OpenTelemetry empty-string attributes**: dropped (S1) (round 91).
-- **Anthropic custom content parts**: options of any custom part forwarded, the Go way to send a raw block (Go feature) (round 91).
-- **Chunk schema error text**: compact Go issue text (S3) (round 91).
-- **Text and reasoning deltas of never-started blocks**: recorded (S6) (round 91).
-- **Non-finite numbers in UI messages**: one ValidationError without a path (S1) (round 91).
-- **DownloadError cause text**: the cause's message (S3) (round 91).
-- **Legacy V4 prompt telemetry details**: normalized messages serialized (S3) (round 91).
-- **Bedrock Converse task budget**: forwarded (S6) (round 91).
-- **Header-only API key authentication**: no missing-key error (S6) (round 91).
-- **Vertex Anthropic labels header key order**: sorted keys (S3) (round 91).
-- **xAI cost metadata**: kept (S6) (round 91).
-- **xAI video response warnings**: `provider-warning` warnings (Go superset) (round 91).
-- **OpenAI-compatible namespace for provider options**: also read for Z.AI, Fireworks and DeepSeek (S6) (round 91).
-- **Ordered schemas inside provider options**: Go map key order (S1) (round 91).
-- **Media request body passthrough keys**: sorted (S1) (round 91).
-- **Tencent SubAppId and serialization**: decimal string; key never serialized (S1) (round 91).
-- **Deepgram error data request id**: `requestId` kept beside `request_id` (harmless extra key) (round 91).
-- **LangGraph run stream invalid event data**: a non-JSON event fails with a Go decode error text (S3) (round 92).
-- **UI message validation issue text**: the first issue as `<path>: <message>`, not the zod issue list (S3) (round 92).
-- **Anthropic AWS settings checked at creation**: `anthropicaws.New` fails on a missing workspace ID or region, as v0.5.2 (S4: Go fail-fast constructor) (round 92).
-- **Open Responses accepts extra provider options**: the v0.5.2 options beyond `reasoningEffort` / `reasoningSummary` are read and sent (S6) (round 92).
-- **Realtime millisecond fields are integers**: `StartMs` / `EndMs` / `OffsetMs` stay v0.5.2 `*int` fields (S6) (round 92).
-- **Empty API key settings**: an empty `APIKey` or key environment variable is the missing-key error (S1/S6) (round 92).
-- **MCP OAuth: DNS protection without a custom fetch**: now also covers the TS Node.js requirement of 2ebc78b654 (S2) (round 92).
-- **Gladia response body**: `TranscriptionResult.Response.Body` carries the final poll response, as v0.5.2; TS returns none (S6) (round 93).
-- **Audio sample rate is an int**: `provider.AudioFormat.Rate` stays the v0.5.2 `*int` field, so a fractional rate is truncated (S6) (round 93).
-- **OpenAI Responses image detail**: an empty or non-string `imageDetail` is not sent, because `UserImageURLPart.Detail` is a v0.5.2 `string` field (S6) (round 93).
-- **Video response header keys**: MiniMax and Topaz video results also keep the v0.5.2 canonical keys (S6) (round 93).
-- **LangGraph multimodal run stream messages**: user image and file parts go in `content`, where TS sends `content_blocks` that the server drops (S7) (round 94).
-- **Streaming audio input is cancelled on failure**: `ExperimentalStreamTranscribe` / `ExperimentalStreamTranslate` cancel the caller's `Audio` on failure, as v0.5.2 documented (S6) (round 94).
-- **Streaming transcription audio wrapper**: the model gets a byte-counting `Audio` wrapper unless telemetry is disabled, as v0.5.2 (S6) (round 94).
-- **Azure Speech transcription phrases metadata**: the v0.5.2 `[]AzureSpeechPhrase` leaves out null members and empty `words` (S6) (round 94).
-- **ToolLoopAgent per-call deprecated tool callbacks**: ignored when a stable tool callback is set, as TS; with no stable callback at either level the deprecated per-call callback still runs, where TS drops it (Go deprecated-twin rule; rounds 95 and 102).
-- **Response body idle timeout**: Go's default client has no 5-minute body idle limit like Node's undici `bodyTimeout`; set a context deadline (S3, informational) (round 95).
-- **Fractional counts in integer fields**: also decision usage token counts (`provider.DecisionUsage`, the v0.5.2 `EvaluationUsage`) (S1) (round 95).
-- **Infinity in provider values**: a provider number beyond the double range reads as ±Inf and the SDK writes it as `null`; `encoding/json.Marshal` on it fails (Go standard library), so use `jsonstr.Marshal` (S3, informational) (round 96).
-- **Cartesia realtime `turnDetection: null`**: the typed `TurnDetection` pointer cannot tell `null` from absent; set `Type: "disabled"` (S1) (round 96).
-- **Gemini prompt custom parts**: a `CustomContent` part with `ProviderOptions["google"]` is sent as a raw Gemini part, as v0.5.2; TS drops it (Go feature: the way to send a raw Gemini part) (round 96).
-- **LangChain content blocks in plain JSON**: reasoning is read from `contentBlocks`, `content_blocks` or `content`, citations in camelCase or snake_case, since Go receives plain JSON (informational) (round 97).
-- **LangGraph values with malformed fields**: a numeric tool call id, name or args is sent as text; TS forwards chunks its client schema rejects (S7) (round 97).
-- **Fractional counts in integer fields**: also the Anthropic content block `index`, Bedrock `contentBlockIndex` and Open Responses `url_citation` indexes; a count past int64 takes the nearest int64 (S1) (round 97).
-- **UI message chunk validation on client reads**: a chunk that is not a JSON object (`null` included) is rejected with Go's issue text (S3) (round 97).
-- **Anthropic provider tool calls without an input**: a `server_tool_use` or `mcp_tool_use` block with no `input` key is reported with the input `{}`; TS reports undefined, which its core turns into an invalid tool call (S1) (round 98).
-- **Accept header**: the Bedrock Converse event stream sends none, and the Bedrock Anthropic invoke stream sends `application/vnd.amazon.eventstream` (S3) (round 98).
-- **WorkflowChatTransport dot-segment chat IDs**: a run or chat ID of `.` or `..` is rejected before the default reconnect URL is built, as TS `HttpChatTransport`; TS `WorkflowChatTransport` sends it (S2) (round 99).
-- **Bedrock SigV4 credential fallbacks**: without credentials in the options or environment, Bedrock reads the shared credentials file and then IMDSv2, as v0.5.2; TS fails (S6) (round 99).
-- **ElevenLabs realtime transcription field types**: a non-string partial text, language code or word text reads as a string; TS passes the value through (S1) (round 99).
-- **TS test replays skipped in round 99**: the Fireworks mock null-body 200 case (S3) (round 99).
-- **Decision model serialization drops the API key**: Liquid, ScaleDown and Baseten decision models restore their key from the environment (S2) (port wave 1).
-- **Gateway BYOK redaction by body shape**: any telemetry request body with `providerOptions.gateway.byok` is redacted (S2) (port wave 1).
-- **DownloadError in telemetry drops the wrapping error** (S2) (port wave 1).
-- **Harness bridge heartbeat settings**: `KeepAlive` is a `time.Duration` (zero = 20 s default, negative = off); informational (port wave 1).
-- **MCP tools from CreateMCPTools are a slice**: informational (port wave 1).
-- **Round 100 known differences**: extraction answers without a `value` key, OPAPolicy with a zero-capacity `Messages` slice, Gateway Live setting and option order, Google and HeyGen empty-string settings (S1); TUI approval with an empty title, Claude Code `MaxTurns` 0, WorkflowAgent per-call `AllowSystemInMessages`, Vercel Sandbox `SandboxID: ""`, OpenCode abort reason `""`, MCP resource `size` that is not an integer, ACP `StartupTimeout` 0, AI Gateway settings unset vs empty and serialization, Google `x-goog-api-key` without an API key, Google function call `id: ""`, AssemblyAI and Baseten settings (S6); MCP SSE event limit (S2); Claude Code bridge readiness port and WrapMCPTools unknown approval status (informational). The AssemblyAI models join "Decision and extraction model serialization drops the API key" (S2); Google option `nil` values are no longer a known difference (rejected as TS) (round 100).
-- **Round 101 known differences**: Shadow `OnDecision` delivery from one serial queue per Shadow (`OnDecision` must not block) and a WorkflowAgent stream error part without an error (S1); Google embedding parts with empty strings and an empty response ID / model ID through an extraction language model (S6); SSE event limit checked per line (S2) (round 101).
-- **Round 102 known differences**: S6 entries switched to TS behavior and removed (code mode `SetMaxWorkers(0)`, HarnessAgent PrepareCall reserved tool, Claude Code token state, tool approval request JSON, Gladia model IDs, Prodia `imageUrl`, AssemblyAI default model and constants, Moonshot family helpers, Z.ai `user` / `verbosity`, Bedrock / Google speech translation / Vertex embedding null options, WorkflowAgent `ExperimentalTransform`, MCP empty members, case-insensitive option keys); kept and reworded: Vertex Gemini image URL inputs and xAI video warnings (Go supersets), Deepgram `requestId` (harmless extra key), ToolLoopAgent deprecated per-call tool callbacks without a stable one; added: MCP 32-bit integer fields (S1), MCP `==` on decoded values (informational), 2 GiB body limit and numeric secret-named serialized fields (informational) (round 102).
-- **Round 103 known differences**: LMNT provider kept although TS removed `@ai-sdk/lmnt` (informational); serialized configs: the value-based credential rules (credential-shaped map keys, header / env lines, credential name-value pairs, relative-query and scheme-less user info) added to the S2 entry (round 103).
-- **TS test replays skipped in port wave 1**: caller-fetch downloads (Azure, Prodia; S2), random Google batch display names, the fal doubled content-type and `doStatus` without a `submitUrl`, ScaleDown key settings, one Interactions rejects case; informational (port wave 1).
-- **Realtime transcription WebSocket hint**: widened to ElevenLabs, xAI, Vertex Gemini and the AI Gateway (S3) (round 91).
-- **TS test replays skipped in round 91**: the Google Decisions warnings order (Go map order) and the Vertex caller-fetch download tests (DNS protection stays on) (round 91).
-- **TS test replays skipped in round 88**: Replicate cancel timing, a Gladia pre-aborted call, DeepInfra and Google tests with injected functions (round 88).
+  `{}`.
+- **Abort keeps the parts produced before it**: the full and UI streams keep the aborted step's parts up to the abort part; TS drops parts still queued in its pipeline.
+- **Tool call input keeps undeclared keys**: Go strips undeclared keys only for the audited flat Anthropic provider tools; other provider tools keep them and user tools keep them, as TS `jsonSchema()` tools.
+- **Reasoning lists hold reasoning text only**: reasoning file parts are returned by `StepResult.ReasoningFiles()` and are in `Content` (TS includes them in `reasoning`).
+- **WorkflowAgent root telemetry end**: the `ai.workflowAgent.stream` root gets end attributes and ends; both TS OTel integrations throw while building them (no `finalStep` on the root end event).
+- **ConsumeStream returns the error**: `StreamTextResult.ConsumeStream()` returns the stream error; TS `consumeStream()` swallows it.
+- **Merged UI message stream order**: chunks of merged UI stream sources interleave by goroutine scheduling, each source in order; TS follows its microtask queue.
+- **Message metadata merge with non-object values**: UI message metadata followed by a string or array (or a non-object followed by any value) is replaced; TS `mergeObjects` merges the value's index keys into a copy of the existing value. A number or boolean after an object keeps the object, as TS.
+- **Anthropic batch results of id-named provider tools across processes**: `ExperimentalBatch` restores the `Name` of a provider tool that keeps its constructor id (`anthropic.bash_20250124`) only when the results are read through the Provider that started the batch; results read by another Provider value or process report the wire name (`bash`). Name the tool after its wire name to get the same name everywhere.
+- **UI message stream end event finish reason**: the `OnEnd`/`OnFinish` event of `CreateUIMessageStreamWithOptions` reports the last finish chunk's `finishReason` as written (normally a `string`) or `nil`, and `ToUIMessageStream` a `types.FinishReason` (`""` when unset), the v0.5 shapes; TS reports the chunk's string or `undefined` in both.
+- **StreamText reads the provider stream without a reader**: the model call runs until the `StreamText` ctx ends, also after a client disconnect or after a `ConsumeSSEStream` callback returns, as in v0.5; a TS stream nobody reads stalls under backpressure. Pass `r.Context()` or use `StreamTextLowMemory`.
+- **Invalid tool call input that is not a JSON object**: the raw text is kept in `ToolCall.RawArguments` / `ToolCallContent.Input` only (`Arguments`, `ToolResult.Input`, `ToolErrorContent.Input` are maps), JSON that is not an object is invalid also without `Parameters`, and validator / parser messages are Go's.
+- **Struct-tag schemas: Go-only choices**: floats are a bare `number`, `time.Time` has no Z-only `pattern`, `[]byte` has no base64 keywords, a described recursive reference is `allOf` inline, pointer slice elements are not nullable, and `dive` rules and alternatives are left out (-83).
+- **Tool output JSON key order in replayed prompts**: serialized tool output JSON keeps Go map key order (three openresponses TS replays skipped).
+- **Embedding usage across EmbedMany batches**: when a call or batch sent no usage, `Usage.Tokens` is the sum of the reported batches (0 when none), as v0.5.2, and the telemetry attribute is dropped; TS returns NaN.
+- **Legacy telemetry tool spans on error**: Go's legacy `OnError` ends still-open tool spans with the error status; TS never ends them.
+- **URL parsing: three IDNA edge cases**: Go's WHATWG URL serializer differs from Node on three classes of `xn--` labels (`xn---xii`, a doubly prefixed label, Arabic Extended-B Bidi).
+- **Typed URL fields**: a Go URL field that does not parse fails with `Invalid URL`; TS treats such a plain string as base64 data.
+- **Prompt file download errors**: the default prompt-file downloader keeps the v0.5 `SSRFError` texts and its up-front DNS check; TS reports `DownloadError` texts.
+- **TS test replays skipped: harness limits**: eight TS cases are skipped for harness limits or Go idiom (azure-keyed OpenAI Responses case, `openai.chat` hint text, chat.ts replay start, a call-site spy, channel errors, provider signal after step end).
+- **Input checks TS removed in ai@7.0.155**: Go keeps the input checks TS removed in ai@7.0.155, with their v0.5 texts.
+- **Durable workflow telemetry**: Durable workflow telemetry: only the operation-name mapping is ported.
+- **ACP callbacks checked at session start**: ACP `IsMcpToolCall` / `ResolveHostToolCall` are checked when the session starts, not in `CreateACP`.
+- **Vercel policy inspection source**: Vercel policy inspection reads the last session response instead of `listSessions()`.
+- **SSE chunk-boundary artifacts**: SSE parsing ignores chunk boundaries where eventsource-parser does not.
+- **UI streams close open blocks at a step's finish**: ToUIMessageStream synthesizes text-end / reasoning-end for blocks still open at finish-step.
+- **Google videoMetadata validation errors**: An invalid Google `videoMetadata` is a ValidationError, not a raw ZodError.
+- **Deferred sandbox optional operations**: A deferred harness sandbox session always has Stat / ListDirectory / DeleteFile and reports ErrUnsupported when the sandbox lacks them.
+- **TS test replays skipped: recorded at ai@7.0.162**: harness limits (class functions, async auth tokens, random ids, a cancelled empty stream, deep-argument truncation).
+- **ReadUIMessages after a terminating error**: `ReadUIMessages` with `TerminateOnError` calls `OnError` once and stops reading.
+- **Live tool results and telemetry order**: StreamText streams a tool result after the user tool-end callback and before the telemetry tool end.
+- **WebSocket handshake headers with an empty value**: WebSocket handshakes do not send a header whose value is `""`.
+- **Speech translation `TargetLanguage: ""`**: An empty speech translation `TargetLanguage` counts as missing.
+- **Serializable tool patterns RE2 cannot compile**: A serializable tool `pattern` with lookaround or a backreference is skipped (RE2).
+- **Tool call metadata from custom providers**: A valid tool call keeps a custom provider's `ToolMetadata` / `Title` (v0.5 behavior).
+- **Files results: empty filename on the result struct**: File results: an empty returned `filename` reads as absent on the `Filename` field; the metadata map keeps it.
+- **MCP OAuth client authentication parameters**: MCP OAuth: extra `AddClientAuthentication` form parameters are sent in key order.
+- **ElevenLabs stream audio format rate**: ElevenLabs: a fractional native output-format rate has no `Rate` (`*int`).
+- **Sandbox text: lone surrogates and an empty encoding**: Sandbox text: a UTF-16 lone surrogate reads as U+FFFD and `Encoding: ""` is utf-8.
+- **AI Gateway OIDC token refresh**: AI Gateway: OIDC refresh is opt-in (`Config.OIDCTokenFunc`), in memory, and never writes or clears the Vercel CLI files.
+- **claude-code TurnStartTimeout zero**: claude-code `TurnStartTimeout: 0` is the 120 s default; a negative value disables it.
+- **Mistral voice agent browser transport**: Mistral voice agent: server session helpers only; the LiveKit browser transport is TS-only.
+- **Mistral realtime transcription WebSocket hint**: Mistral realtime transcription socket errors have no WebSocket-implementation hint.
+- **Gateway streaming image decoding**: Gateway streaming image decoding validates the placeholder skeleton.
+- **Empty string message content**: A user message whose only part is an empty text part loses it; TS keeps a string `content: ''`.
+- **Vercel Sandbox OIDC token refresh**: Vercel Sandbox: OIDC refresh is opt-in (`OIDCRefresh`), in memory, and follows `@vercel/oidc` 4.0.0 (the AI Gateway: 3.2.0).
+- **Vercel Sandbox user agent**: Vercel Sandbox sends the Go SDK user agent, not `vercel/sandbox/<version> (Node.js/...)`.
+- **Vercel Sandbox JSON Lines errors under backpressure**: Vercel Sandbox: a complete invalid JSON Lines record is always a syntax error after every earlier record (the TS fast-consumer result).
+- **Provider usage and runtime context attributes: colliding keys in a Go map**: Colliding provider usage / runtime context keys in a Go map: the later key in sorted order wins.
+- **Empty tool and response format descriptions**: A `Description: ""` tool or response format has no `description` (v0.5.2 string fields).
+- **Realtime error events with an empty code**: Realtime error events: `code: ""` reads as no code (`RealtimeServerEvent.Code` is a v0.5.2 string).
+- **Open Responses and AI Gateway: field values of an unexpected JSON type**: Open Responses / AI Gateway: typed fields read a mistyped value as `String(value)` or zero; TS passes it on.
+- **Code-mode tool arguments**: Code mode serializes tool call arguments with `JSON.stringify` (functions dropped, a circular value fails the call when it starts); every `tools` property is a tool; a script returning while an approval is pending always fails.
+- **Vercel OIDC 4.0.0: keyring login and CLI config**: Vercel Sandbox: the CLI login is read from `auth.json`; the Vercel CLI is never run for keyring storage.
+- **Vercel OIDC token parse errors**: Vercel OIDC token parse and missing-file causes carry Go's error texts.
+- **Vercel Sandbox snapshot listing bound**: Vercel Sandbox snapshot listing follows at most 20 pages.
+- **HTTP status text on a ResponseWriter**: `Pipe*` helpers cannot send a custom status text.
+- **prepareStep `steps`**: `PrepareStep` gets a copy of the recorded steps, not the live array.
+- **You.com tools**: You.com REST tools follow the pre-3.0 plugin; `APIKey: ""` falls back to `YDC_API_KEY`.
+- **TS assertions that cannot apply to Go**: 10 TS provider-test assertions are marked n/a in `tsfixture` (pass-through objects a typed Go result cannot hold, reference identity, Go map key order); every other one is evaluated or hand-ported.
+- **Google credential loading errors**: Go `oauth2` token source and ADC failures carry a Go prefix, with the error as the cause.
+- **Errors of a caller-supplied HTTP transport**: outside the AI Gateway, stay the retryable "Cannot connect to API" error; TS returns a fetch rejection unchanged.
+- **Provider option spellings kept from v0.5**: alibaba accepts the `openai-compatible` keys and raw snake_case option names documented in v0.5.2; TS drops them (Z.ai matches TS since).
+- **Hugging Face byte image data**: sent as base64; TS interpolates the bytes as a comma-separated list.
+- **Provider option warning order**: Perplexity unsupported-option warnings follow sorted option names, not the TS object's insertion order.
+- **Upload-only video results**: `Video` is nil and `UploadedVideos` is set; TS throws from a `video` getter.
+- **Gladia polling settings**: invalid `PollInterval` / `PollTimeout` fail each call before the upload; TS `createGladia` throws.
+- **Replicate prediction cancel deadline**: the background cancel has a 30 s bound; TS sends it without one.
+- **Deepgram live transcription WebSocket setting**: Go dials with its own client; TS accepts a WebSocket constructor.
+- **Harness HostDisconnectTimeout zero or negative**: the bridge flag is passed only for a positive value.
+- **Grok Build config formatting**: `config.toml` is rewritten by go-toml.
+- **Decision language model version check**: `ai.NewDecisionLanguageModel` does not require a v4 model (no v4 Go language model).
+- **OpenAI-compatible tool schemas without a type**: `"type": "object"` is added to a tool schema without a type, as v0.5.2 sent.
+- **Harness diagnostic error name**: an empty `name` prints as `Error`.
+- **Harness bridge send failures**: a failed write queues the frame for the reconnected socket.
+- **EmbedMany batch option transform errors**: a failed transform fails before any request of the group is sent.
+- **Claude Code start frame empty fields**: empty `env` / false flags / empty maps are omitted.
+- **HarnessAgent empty prompt**: `Prompt: ""` means no prompt.
+- **Anthropic client-side provider tool names**: the caller's tool name is kept.
+- **Bedrock Converse request details**: empty user blocks, truthy `cachePoint` and top-level `anthropicBeta` are not sent as TS does.
+- **Anthropic empty string option fields**: `""` values of five string options are omitted.
+- **Anthropic Files byte size**: `ByteSize` truncates a fractional size.
+- **Video response header keys**: every provider result built with `providerutils.ExtractHeaders` keeps Go canonical keys.
+- **Empty binary response**: Fireworks sync images reject an empty 200 body.
+- **SmoothStream Intl.Segmenter chunking**: `Chunking` takes word, line, a regexp or a `ChunkDetector`.
+- **Telemetry credential redaction of other providers' MCP tools**: every body with such a wire tool is redacted.
+- **Custom telemetry redactors**: no `withTelemetryRedaction` hook.
+- **WorkflowAgent missing provider result warning**: reported through `LogWarnings`.
+- **Google Interactions warnings**: both `Message` and `Details` are set.
+- **Fractional counts in integer fields**: truncated into the integer fields.
+- **Invalid video operation references**: a plain decode error.
+- **Gemini streamed tool arguments with conflicting paths**: the stream fails at the conflicting entry.
+- **Z.AI PrepareRequest / ConvertResponse**: not exposed.
+- **Vertex Anthropic missing project or location**: an error before sending.
+- **Bedrock empty endpoint variable**: ignored.
+- **Bedrock image without a prompt**: `text: ""` is sent.
+- **Anthropic MCP tool result without its tool use**: converted without a crash.
+- **Bedrock Converse JSON instruction schema key order**: sorted for a Go map schema.
+- **Codex tool description ""**: same fingerprint as no description.
+- **UI message chunk validation on client reads**: any JSON object chunk is accepted.
+- **DNS protection on by default**: downloads stay validated and DNS-pinned; `DownloadOptions.Transport` opts into a caller transport.
+- **MCP OAuth: DNS protection without a custom fetch**: no runtime-dependent custom-fetch error.
+- **toolbash command execution**: Spawn with bounded output and a process-group kill.
+- **LangSmith deployment stream reconnect**: no stream reconnect; connection error text is always `fetch failed`.
+- **ExtractJSONMiddleware without text-start**: start-less deltas are extracted and flushed at the end.
+- **ExtractReasoning separator**: `""` means the default.
+- **Embed and rerank end events of failed attempts**: an end event per failed attempt.
+- **WorkflowChatTransport request headers**: JSON content type and event-stream accept kept.
+- **CreateIDGenerator empty fields**: empty fields mean unset.
+- **Empty StopWhen slice**: the default stop condition.
+- **GenAI OpenTelemetry empty-string attributes**: dropped.
+- **Anthropic custom content parts**: options of any custom part forwarded, the Go way to send a raw block (Go feature).
+- **Chunk schema error text**: compact Go issue text.
+- **Text and reasoning deltas of never-started blocks**: recorded.
+- **Non-finite numbers in UI messages**: one ValidationError without a path.
+- **DownloadError cause text**: the cause's message.
+- **Legacy V4 prompt telemetry details**: normalized messages serialized.
+- **Bedrock Converse task budget**: forwarded.
+- **Header-only API key authentication**: no missing-key error.
+- **Vertex Anthropic labels header key order**: sorted keys.
+- **xAI cost metadata**: kept.
+- **xAI video response warnings**: `provider-warning` warnings (Go superset).
+- **OpenAI-compatible namespace for provider options**: also read for Z.AI, Fireworks and DeepSeek.
+- **Ordered schemas inside provider options**: Go map key order.
+- **Media request body passthrough keys**: sorted.
+- **Tencent SubAppId and serialization**: decimal string; key never serialized.
+- **Deepgram error data request id**: `requestId` kept beside `request_id` (harmless extra key).
+- **LangGraph run stream invalid event data**: a non-JSON event fails with a Go decode error text.
+- **UI message validation issue text**: the first issue as `<path>: <message>`, not the zod issue list.
+- **Anthropic AWS settings checked at creation**: `anthropicaws.New` fails on a missing workspace ID or region, as v0.5.2 (Go fail-fast constructor).
+- **Open Responses accepts extra provider options**: the v0.5.2 options beyond `reasoningEffort` / `reasoningSummary` are read and sent.
+- **Realtime millisecond fields are integers**: `StartMs` / `EndMs` / `OffsetMs` stay v0.5.2 `*int` fields.
+- **Empty API key settings**: an empty `APIKey` or key environment variable is the missing-key error.
+- **MCP OAuth: DNS protection without a custom fetch**: now also covers the TS Node.js requirement of 2ebc78b654.
+- **Gladia response body**: `TranscriptionResult.Response.Body` carries the final poll response, as v0.5.2; TS returns none.
+- **Audio sample rate is an int**: `provider.AudioFormat.Rate` stays the v0.5.2 `*int` field, so a fractional rate is truncated.
+- **OpenAI Responses image detail**: an empty or non-string `imageDetail` is not sent, because `UserImageURLPart.Detail` is a v0.5.2 `string` field.
+- **Video response header keys**: MiniMax and Topaz video results also keep the v0.5.2 canonical keys.
+- **LangGraph multimodal run stream messages**: user image and file parts go in `content`, where TS sends `content_blocks` that the server drops.
+- **Streaming audio input is cancelled on failure**: `ExperimentalStreamTranscribe` / `ExperimentalStreamTranslate` cancel the caller's `Audio` on failure, as v0.5.2 documented.
+- **Streaming transcription audio wrapper**: the model gets a byte-counting `Audio` wrapper unless telemetry is disabled, as v0.5.2.
+- **Azure Speech transcription phrases metadata**: the v0.5.2 `[]AzureSpeechPhrase` leaves out null members and empty `words`.
+- **ToolLoopAgent per-call deprecated tool callbacks**: ignored when a stable tool callback is set, as TS; with no stable callback at either level the deprecated per-call callback still runs, where TS drops it (Go deprecated-twin rule).
+- **Response body idle timeout**: Go's default client has no 5-minute body idle limit like Node's undici `bodyTimeout`; set a context deadline.
+- **Fractional counts in integer fields**: also decision usage token counts (`provider.DecisionUsage`, the v0.5.2 `EvaluationUsage`).
+- **Infinity in provider values**: a provider number beyond the double range reads as ±Inf and the SDK writes it as `null`; `encoding/json.Marshal` on it fails (Go standard library), so use `jsonstr.Marshal`.
+- **Cartesia realtime `turnDetection: null`**: the typed `TurnDetection` pointer cannot tell `null` from absent; set `Type: "disabled"`.
+- **Gemini prompt custom parts**: a `CustomContent` part with `ProviderOptions["google"]` is sent as a raw Gemini part, as v0.5.2; TS drops it (Go feature: the way to send a raw Gemini part).
+- **LangChain content blocks in plain JSON**: reasoning is read from `contentBlocks`, `content_blocks` or `content`, citations in camelCase or snake_case, since Go receives plain JSON (informational).
+- **LangGraph values with malformed fields**: a numeric tool call id, name or args is sent as text; TS forwards chunks its client schema rejects.
+- **Fractional counts in integer fields**: also the Anthropic content block `index`, Bedrock `contentBlockIndex` and Open Responses `url_citation` indexes; a count past int64 takes the nearest int64.
+- **UI message chunk validation on client reads**: a chunk that is not a JSON object (`null` included) is rejected with Go's issue text.
+- **Anthropic provider tool calls without an input**: a `server_tool_use` or `mcp_tool_use` block with no `input` key is reported with the input `{}`; TS reports undefined, which its core turns into an invalid tool call.
+- **Accept header**: the Bedrock Converse event stream sends none, and the Bedrock Anthropic invoke stream sends `application/vnd.amazon.eventstream`.
+- **WorkflowChatTransport dot-segment chat IDs**: a run or chat ID of `.` or `..` is rejected before the default reconnect URL is built, as TS `HttpChatTransport`; TS `WorkflowChatTransport` sends it.
+- **Bedrock SigV4 credential fallbacks**: without credentials in the options or environment, Bedrock reads the shared credentials file and then IMDSv2, as v0.5.2; TS fails.
+- **ElevenLabs realtime transcription field types**: a non-string partial text, language code or word text reads as a string; TS passes the value through.
+- **TS test replays skipped: Fireworks empty response body**: the Fireworks mock null-body 200 case.
+- **Decision model serialization drops the API key**: Liquid, ScaleDown and Baseten decision models restore their key from the environment.
+- **Gateway BYOK redaction by body shape**: any telemetry request body with `providerOptions.gateway.byok` is redacted.
+- **DownloadError in telemetry drops the wrapping error**.
+- **Harness bridge heartbeat settings**: `KeepAlive` is a `time.Duration` (zero = 20 s default, negative = off); informational.
+- **MCP tools from CreateMCPTools are a slice**: informational.
+- **Known differences (settings and edge values)**: extraction answers without a `value` key, OPAPolicy with a zero-capacity `Messages` slice, Gateway Live setting and option order, Google and HeyGen empty-string settings; TUI approval with an empty title, Claude Code `MaxTurns` 0, WorkflowAgent per-call `AllowSystemInMessages`, Vercel Sandbox `SandboxID: ""`, OpenCode abort reason `""`, MCP resource `size` that is not an integer, ACP `StartupTimeout` 0, AI Gateway settings unset vs empty and serialization, Google `x-goog-api-key` without an API key, Google function call `id: ""`, AssemblyAI and Baseten settings; MCP SSE event limit; Claude Code bridge readiness port and WrapMCPTools unknown approval status (informational). The AssemblyAI models join "Decision and extraction model serialization drops the API key"; Google option `nil` values are no longer a known difference (rejected as TS).
+- **Known differences (delivery order and empty values)**: Shadow `OnDecision` delivery from one serial queue per Shadow (`OnDecision` must not block) and a WorkflowAgent stream error part without an error; Google embedding parts with empty strings and an empty response ID / model ID through an extraction language model; SSE event limit checked per line.
+- **Known differences (removed, reworded and added)**: Entries switched to TS behavior and removed (code mode `SetMaxWorkers(0)`, HarnessAgent PrepareCall reserved tool, Claude Code token state, tool approval request JSON, Gladia model IDs, Prodia `imageUrl`, AssemblyAI default model and constants, Moonshot family helpers, Z.ai `user` / `verbosity`, Bedrock / Google speech translation / Vertex embedding null options, WorkflowAgent `ExperimentalTransform`, MCP empty members, case-insensitive option keys); kept and reworded: Vertex Gemini image URL inputs and xAI video warnings (Go supersets), Deepgram `requestId` (harmless extra key), ToolLoopAgent deprecated per-call tool callbacks without a stable one; added: MCP 32-bit integer fields, MCP `==` on decoded values (informational), 2 GiB body limit and numeric secret-named serialized fields (informational).
+- **Known differences (LMNT and serialized configs)**: LMNT provider kept although TS removed `@ai-sdk/lmnt` (informational); serialized configs: the value-based credential rules (credential-shaped map keys, header / env lines, credential name-value pairs, relative-query and scheme-less user info) added to the serialized-config known difference.
+- **TS test replays skipped: caller-fetch downloads and random IDs**: caller-fetch downloads (Azure, Prodia), random Google batch display names, the fal doubled content-type and `doStatus` without a `submitUrl`, ScaleDown key settings, one Interactions rejects case; informational.
+- **Realtime transcription WebSocket hint**: widened to ElevenLabs, xAI, Vertex Gemini and the AI Gateway.
+- **TS test replays skipped: Google Decisions order and Vertex caller fetch**: the Google Decisions warnings order (Go map order) and the Vertex caller-fetch download tests (DNS protection stays on).
+- **TS test replays skipped: recorded at ai@7.0.165**: Replicate cancel timing, a Gladia pre-aborted call, DeepInfra and Google tests with injected functions.
 - The Vertex Gemini image model accepts URL and `gs://` input images and
   sends them as `fileData` with the caller's media type, else one inferred
   from the URL path extension (query string and fragment ignored), else
@@ -2345,13 +2326,13 @@ Notable ones:
   Current TS rejects them: it labels URL inputs `image/*` and its
   `resolveFullMediaType` (#14733) does not guess a subtype for data that is
   not inline. Set `MediaType` explicitly for a URL without an image
-  extension (owner ruling).
+  extension.
 - Google Interactions: a non-streaming `function_call` step without an
   `id` gets an ID from the provider's ID generator
   (`Config.GenerateID` or `InteractionsConfig.GenerateID`, else random); TS
   keeps the empty ID, and
   v0.5.2 used a per-response `call_N` counter that repeated across steps.
-  Go matches tool results by ID (coordinator ruling, round 62). The stream
+  Go matches tool results by ID. The stream
   fallback `<interactionId>:<index>` (`interaction:<index>` with
   `store: false`) matches TS and can repeat across steps under
   `store: false`.
