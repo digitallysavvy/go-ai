@@ -236,6 +236,18 @@ type Config struct {
 	// warnings.
 	TransformRequestBodyWithWarnings func(body map[string]interface{}) (map[string]interface{}, []types.Warning) `json:"-"`
 
+	// MapReasoning, for OpenAICompatible chat models, maps the top-level
+	// reasoning value to the reasoning_effort request value (TS
+	// OpenAICompatibleChatLanguageModel `mapReasoning`). It is called only
+	// when the caller chose a reasoning value (a level or "none") and no
+	// providerOptions reasoningEffort is set (a provider option, an explicit
+	// null included, always wins and is sent unchanged). Warnings it appends
+	// go to the call's warnings at the position TS reports them (before the
+	// topK and message warnings). Returning ok=false sends no
+	// reasoning_effort (TS returns undefined). When nil, the reasoning value
+	// is sent unchanged. Ignored for native OpenAI.
+	MapReasoning func(reasoning types.ReasoningLevel, warnings *[]types.Warning) (effort string, ok bool) `json:"-"`
+
 	// MetadataExtractor, for OpenAICompatible chat models, adds provider
 	// metadata read from the raw response: the parsed body of DoGenerate
 	// and every parsed stream event, built into the finish part (TS

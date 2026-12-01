@@ -472,7 +472,13 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		} else if providerReasoningEffort != nil {
 			resolvedReasoningEffort = *providerReasoningEffort
 		} else if providerutils.IsCustomReasoning(opts.Reasoning) {
-			resolvedReasoningEffort = string(*opts.Reasoning)
+			if hook := m.provider.config.MapReasoning; hook != nil {
+				if effort, ok := hook(*opts.Reasoning, &warnings); ok {
+					resolvedReasoningEffort = effort
+				}
+			} else {
+				resolvedReasoningEffort = string(*opts.Reasoning)
+			}
 		}
 	} else {
 		requiresNoReasoningEffort := !capabilities.SupportsChatFunctionToolsWithReasoning &&
