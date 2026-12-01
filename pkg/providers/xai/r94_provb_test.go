@@ -68,7 +68,7 @@ func TestR94provbBatchTextEmptyErrorAndImageDownloadErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	b := NewBatch(New(Config{APIKey: "k", BaseURL: srv.URL + "/v1"}))
-	_, err := b.convertImageBatchResponse(context.Background(), xaiImageResponse{Data: []xaiImageData{{URL: srv.URL + "/img.png"}}})
+	_, err := b.convertImageBatchResponse(context.Background(), xaiImageResponse{Data: []xaiImageData{{URL: r112provportStr(srv.URL + "/img.png")}}})
 	var pe *providererrors.ProviderError
 	if !errors.As(err, &pe) || pe.StatusCode != 500 || !strings.Contains(pe.Message, "image store down") {
 		t.Fatalf("err = %T %v, want the xAI API error", err, err)
