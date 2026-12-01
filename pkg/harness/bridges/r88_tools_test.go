@@ -17,12 +17,12 @@ func TestR88toolsBridgesAt0f3a85f92d(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.TSCommit != "a94c76e688" || m.TSTag != "ai@7.0.185" {
+	if m.TSCommit != "cb13b44329" || m.TSTag != "ai@7.0.187" {
 		t.Fatalf("manifest pinned to %q / %q", m.TSTag, m.TSCommit)
 	}
 	want := map[Adapter]string{
-		ACP: "1.0.137", ClaudeCode: "1.0.201", Codex: "1.0.199", DeepAgents: "1.0.197",
-		GitHubCopilot: "1.0.94", GrokBuild: "1.0.136", OpenCode: "1.0.200",
+		ACP: "1.0.139", ClaudeCode: "1.0.203", Codex: "1.0.201", DeepAgents: "1.0.199",
+		GitHubCopilot: "1.0.96", GrokBuild: "1.0.138", OpenCode: "1.0.202",
 	}
 	for adapter, version := range want {
 		if got := m.Adapters[string(adapter)].SourceVersion; got != version {
