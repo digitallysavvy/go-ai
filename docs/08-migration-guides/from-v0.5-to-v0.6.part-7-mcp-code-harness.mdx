@@ -528,8 +528,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   v0.6 sends a struct schema, an `*schema.OrderedSchema` or an MCP tool schema
   with `ParameterKeyOrder` as an `*schema.OrderedSchema` that marshals in its
   source key order, as TS `_toToolSpecs` sends `asSchema(inputSchema)
-  .jsonSchema`; a bare validator contributes its `JSONSchema()` (review round
-  83).
+  .jsonSchema`; a bare validator contributes its `JSONSchema()`.
 - **Am I affected?** Code reading `ToolSpec.InputSchema` /
   `TurnSettings.Tools[i].InputSchema` with a `.(map[string]any)` assertion,
   or custom `harness.Harness` adapters that do so.
@@ -1230,14 +1229,13 @@ lists all of them with the reasons. The ones you are most likely to notice
 after upgrading:
 
 - **`ToUIMessageStream` writes a masked `error` chunk** when its source stream
-  fails (owner decision 2026-10-29); TS errors the stream instead. The SSE
+  fails; TS errors the stream instead. The SSE
   helpers then end without `data: [DONE]` and return the error, as TS. See
   [UI message stream: source failure writes an error chunk](./known-differences.mdx).
 - **The Vertex Gemini image model accepts URL and `gs://` input images**. Current TS rejects them. Set `MediaType` for a
   URL without an image extension. See
   [Vertex Gemini image model: URL input images](./known-differences.mdx).
-- **A `StreamText` tool context failure fails the run** (owner decision
-  2026-10-28), as in `GenerateText` and the agents. TS streams an error part
+- **A `StreamText` tool context failure fails the run**, as in `GenerateText` and the agents. TS streams an error part
   and finishes. See
   [StreamText tool context failure ends the run](./known-differences.mdx).
 - **An upload-only video result has a nil `Video`** and `UploadedVideos`

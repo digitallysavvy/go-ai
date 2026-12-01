@@ -65,13 +65,13 @@ completion (fal and Replicate) outside of a workflow.
 Reason: durable suspension needs the Node-only Workflow DevKit runtime.
 
 ## Vercel Sandbox OIDC token refresh
-`@vercel/sandbox` refreshes the Vercel OIDC token through `@vercel/oidc` by default, writing the refreshed token to the Vercel token cache and `process.env`, and can prompt for local dev credentials. In `pkg/harness/sandbox/vercel` the refresh is opt-in: set `OIDCRefresh` on `CreateSessionOptions`, `ResumeSessionOptions` or `LegacySettings`. The refreshed token, and the project token TS saves to the token cache, are kept in memory in that `OIDCRefresh` value; the Vercel CLI login and the token cache are read only, the CLI login is never refreshed with its refresh token (the error is `Failed to refresh authentication token.: <reason>`), and there is no interactive credential prompt. Without `OIDCRefresh`, the token (`VERCEL_OIDC_TOKEN_FILE`, else `VERCEL_OIDC_TOKEN`) is used as read, also when it has expired. The sandbox follows `@vercel/oidc` 4.0.0 (the version `@vercel/sandbox` 3.9.0 pins); `gateway.VercelOIDCTokenFunc` follows 3.2.0 (the version TS `@ai-sdk/gateway` pins) (owner decision b).
+`@vercel/sandbox` refreshes the Vercel OIDC token through `@vercel/oidc` by default, writing the refreshed token to the Vercel token cache and `process.env`, and can prompt for local dev credentials. In `pkg/harness/sandbox/vercel` the refresh is opt-in: set `OIDCRefresh` on `CreateSessionOptions`, `ResumeSessionOptions` or `LegacySettings`. The refreshed token, and the project token TS saves to the token cache, are kept in memory in that `OIDCRefresh` value; the Vercel CLI login and the token cache are read only, the CLI login is never refreshed with its refresh token (the error is `Failed to refresh authentication token.: <reason>`), and there is no interactive credential prompt. Without `OIDCRefresh`, the token (`VERCEL_OIDC_TOKEN_FILE`, else `VERCEL_OIDC_TOKEN`) is used as read, also when it has expired. The sandbox follows `@vercel/oidc` 4.0.0 (the version `@vercel/sandbox` 3.9.0 pins); `gateway.VercelOIDCTokenFunc` follows 3.2.0 (the version TS `@ai-sdk/gateway` pins).
 
 ## Vercel OIDC 4.0.0: keyring login and CLI config
 
 `@vercel/oidc` 4.0.0 asks `@vercel/cli-config` where the Vercel CLI keeps its login (`getGlobalPathConfig`, `tryReadAuthConfig`) and, when the CLI stores credentials in the system keyring (`VERCEL_TOKEN_STORAGE` / `credStorage`), runs `vercel project token <project> --format=json [--scope <team>]` to refresh the OIDC token. Go reads the login from `<user data dir>/com.vercel.cli/auth.json` as 3.2.0 did and never runs the Vercel CLI: with keyring storage, pass `OIDCRefresh.AccessToken`. The `@vercel/cli-config` source was not available to compare (not in the TS checkout or the owner-approved packages).
 
-Reason: owner decision b.
+Reason: a deliberate choice for Go.
 
 ## Vercel OIDC token parse errors
 
@@ -178,7 +178,7 @@ TS WorkflowAgent reports its root telemetry in two ways, chosen by `isInWorkflow
 `StreamText` returns an invalid `Instructions` value (a non-system message) as its error, synchronously, as v0.5.2 did. TS `streamText` validates the prompt inside its async run, so the error arrives as an error part or a rejected promise (a Go function returns its argument errors synchronously; TS's async throw has no Go form).
 
 ## UI message stream: source failure writes an error chunk
-When the source of `ToUIMessageStream` fails (any error other than an abort), Go writes one `error` chunk (masked unless `OnError` returns other text) before it ends; TS errors the stream without it. The `StreamTextResult` SSE helpers then end without `data: [DONE]` and return the error, as TS. The chunk-channel helpers do the same when given `UIMessageStreamResponseInit.StreamErrors`, else they end with `[DONE]`. TS clients show the error chunk's text (owner decision, 2026-10-29).
+When the source of `ToUIMessageStream` fails (any error other than an abort), Go writes one `error` chunk (masked unless `OnError` returns other text) before it ends; TS errors the stream without it. The `StreamTextResult` SSE helpers then end without `data: [DONE]` and return the error, as TS. The chunk-channel helpers do the same when given `UIMessageStreamResponseInit.StreamErrors`, else they end with `[DONE]`. TS clients show the error chunk's text.
 
 ## UI message stream JSON key order
 UI SSE events write each chunk's keys in the TS order. Nested objects held in Go maps (provider metadata, tool input and output, data) and keys TS does not create are written in sorted order (Go map order).
@@ -196,7 +196,7 @@ source that starts with a start part (`StreamText`, harness and
 a `text-start` first, because Go providers may stream text without one; TS
 forwards the delta alone.
 
-Reason: owner 2026-10-30, option a + v0.5 providers may stream text without block parts.
+Reason: v0.5 providers may stream text without block parts.
 
 ## RuntimeContext defaults to nil
 
@@ -204,8 +204,7 @@ TS `generateText` and `streamText` default `runtimeContext` to `{}`, so
 `onStart`, `onStepStart`, the tool events and every step carry `{}` when the
 caller sets none. Go leaves `RuntimeContext` (and the deprecated
 `ExperimentalContext`) nil: a nil `interface{}` is the idiomatic "not set",
-and v0.5.x callers check it with `== nil` (owner preference, review round
-71). `ToolsContext` defaults to an empty map, as in TS.
+and v0.5.x callers check it with `== nil`. `ToolsContext` defaults to an empty map, as in TS.
 
 Reason: a nil `interface{}` is the idiomatic "not set" value in Go.
 
@@ -269,10 +268,9 @@ with `finish` and `onEnd`. Go ends the run with the `ValidationError`: the
 stream stops with no `finish-step` or `finish`, `OnEnd` is not called, and
 `Err()` returns the error. `OnError` is called once, as TS calls `onError`
 for the error part. This keeps StreamText in line with `GenerateText` and the
-agents, where a tool context failure fails the call (owner decision,
-2026-10-28).
+agents, where a tool context failure fails the call.
 
-Reason: owner decision, 2026-10-28.
+Reason: a deliberate choice for Go.
 
 ## StreamText reads the provider stream without a reader
 
@@ -492,9 +490,9 @@ Reason: JS UTF-16 strings + v0.5.2 `Encoding` string.
 
 ## AI Gateway OIDC token refresh
 
-TS refreshes the Vercel OIDC token by default and writes the refreshed token to the Vercel token cache and `process.env`, and refreshes (or clears) the Vercel CLI login. Go refreshes only when `Config.OIDCTokenFunc` is set to `gateway.VercelOIDCTokenFunc(...)`, keeps the token in memory, reads the CLI login and the token cache read only, and fails with an error asking for `vercel login` when the CLI login has expired (owner decision b).
+TS refreshes the Vercel OIDC token by default and writes the refreshed token to the Vercel token cache and `process.env`, and refreshes (or clears) the Vercel CLI login. Go refreshes only when `Config.OIDCTokenFunc` is set to `gateway.VercelOIDCTokenFunc(...)`, keeps the token in memory, reads the CLI login and the token cache read only, and fails with an error asking for `vercel login` when the CLI login has expired.
 
-Reason: owner decision b.
+Reason: a deliberate choice for Go.
 
 ## claude-code TurnStartTimeout zero
 TS `turnStartTimeoutMs: 0` fails a turn at once. Go `TurnStartTimeout: 0` is the 120 s default, the zero-value convention of the v0.5.2 `StartupTimeout`. A value below 1 ms other than zero, negative included, fails the turn the way TS does (a pointer field would be needed to tell zero from unset).

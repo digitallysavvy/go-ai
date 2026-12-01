@@ -1859,7 +1859,7 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
   with `HasOwnValidator` are not validated there (TS `jsonSchema()` without
   a validator). `Parameters` stays the map, and the exported
   `ValidateSerializableToolInput` still fills defaults and keeps the
-  `workflow: invalid input for ...` prefix (owner decision 2026-11-01), but it validates the JSON form of the defaulted input
+  `workflow: invalid input for ...` prefix, but it validates the JSON form of the defaulted input
   (what encoding/json makes of it) with Ajv's keyword semantics and error
   wording: its error text after `workflow: invalid input for <tool>: ` is
   Ajv's, one issue per violation joined by `, ` (v0.5.2 printed the first

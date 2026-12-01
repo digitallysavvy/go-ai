@@ -252,8 +252,7 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   automatically, the UI message stream of `StreamText` now carries one
   `tool-approval-request` / `tool-approval-response` pair before the
   `tool-output-available` chunk, as TS does. v0.5 sent the pair twice: once
-  for the approval parts and again when the tool result arrived (review round
-  72).
+  for the approval parts and again when the tool result arrived.
 - **Am I affected?** Clients that count or replay `"tool-approval-request"` /
   `"tool-approval-response"` chunks from `ToUIMessageStream` or
   `PipeUIMessageStreamToResponse` with `ToolApproval` set to approved (or a

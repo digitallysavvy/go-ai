@@ -938,8 +938,7 @@ _ = opts
   its `GenerateResult.ResponseHeaders` is set (gmicloud, zai), the step and
   result `Response.Headers` of `GenerateText`, the step-end and end events,
   and `GenerateObjectResult.Response.Headers` now carry those headers instead
-  of nil. TS `response.headers` is the HTTP response headers (review round
-  72).
+  of nil. TS `response.headers` is the HTTP response headers.
 - **Am I affected?** Code that expects nil `Response.Headers` from those
   providers or from a custom model built the same way.
 - **What to do:** no action.

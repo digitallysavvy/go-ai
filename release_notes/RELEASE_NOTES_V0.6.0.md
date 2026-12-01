@@ -1271,14 +1271,12 @@ also listed, with a link to their migration entry, under
   `ToolExecutionMs`. A stream retry fires `OnLanguageModelCallStart` again.
   So does each retried attempt to open the model stream (`MaxRetries`), which also restarts the model call's clock; the step
   start still fires once.
-- **`GenerateText` step performance starts at the model call** (review round
-  64). As TS, `GenerateText` and the legacy `ToolLoopAgent` loop take one
+- **`GenerateText` step performance starts at the model call**. As TS, `GenerateText` and the legacy `ToolLoopAgent` loop take one
   timestamp after `OnStepStart`, just before `OnLanguageModelCallStart`, and
   measure both `ResponseTimeMs` and `StepTimeMs` from it. `StepTimeMs` no
   longer includes `PrepareStep` or prompt conversion (file downloads), and
   `ResponseTimeMs` now includes the `OnLanguageModelCallStart` callback.
-- **UI stream `MessageMetadata` sees the call's finish part** (review round
-  63): the `finish` input's part carries the raw finish reason and total
+- **UI stream `MessageMetadata` sees the call's finish part**: the `finish` input's part carries the raw finish reason and total
   usage. A start chunk that gives the response another message id ends the
   continuation (`isContinuation` false, the original message kept).
 - **A provider tool-approval-request in a generate response takes its call**: in `GenerateText`, batch text results and the legacy
@@ -1323,8 +1321,7 @@ also listed, with a link to their migration entry, under
   `GenerateText`, `StreamText` and the legacy `ToolLoopAgent` loop the step
   start and the language model call start come first, and the step ends with
   `OnStepError`. `StreamText` used to ignore the failure on a later step.
-- **Deferred provider tool results carry the tool's metadata** (review round
-  59): a tool result or error with no call in the response takes
+- **Deferred provider tool results carry the tool's metadata**: a tool result or error with no call in the response takes
   `ToolMetadata` from the tool definition (TS `toolMetadata: tool.metadata`)
   in `GenerateText`, batch results and the legacy agent loop. Batch text
   results build their content like `GenerateText`: model tool results are
@@ -1574,8 +1571,7 @@ also listed, with a link to their migration entry, under
 - **The `GenerateText`/`StreamText` per-step timeout starts before
   `PrepareStep`**, as TS arms its step timer at the top of each step: time
   spent in `PrepareStep` counts toward `Timeout.PerStep`.
-- **Error text: names are quoted as TS template literals** (review round
-  66). Messages that quote a name use `"a"b"` instead of Go `%q` escaping,
+- **Error text: names are quoted as TS template literals**. Messages that quote a name use `"a"b"` instead of Go `%q` escaping,
   so the text changes only for a name containing `"`, `\`, a non-ASCII or
   a control character; the error types are unchanged. Messages from v0.5.2:
   `CreateIDGenerator`'s separator error, `ExperimentalToolCallers` ("unknown
@@ -1597,8 +1593,7 @@ also listed, with a link to their migration entry, under
 
 ### Providers
 
-- xAI Responses follows TS's schemas for hosted tool output (review round
-  59): a `web_search_call` action of an unknown type yields `{}`, a URL source
+- xAI Responses follows TS's schemas for hosted tool output: a `web_search_call` action of an unknown type yields `{}`, a URL source
   with an empty URL is kept and a null `url` or `pattern` stays null; a
   `url_citation` with an empty URL is a source, one with a null title or a
   non-string URL is not, and a malformed annotation no longer drops the
@@ -1622,8 +1617,7 @@ also listed, with a link to their migration entry, under
   Google Interactions compaction also links an assistant turn through a
   tool-result or reasoning-file part's `interactionId` (TS checks every
   part), and static video offsets use JavaScript number formatting (`1e-7s`,
-  `1e+21s`, `0s` for negative zero), as TS's template literal (review round
-  61).
+  `1e+21s`, `0s` for negative zero), as TS's template literal.
 - An Anthropic `message_stop` with no earlier `message_start` or
   `message_delta` reports `providerMetadata.anthropic.usage: null` and TS's
   initial usage object (zero token counts, `iterations: null`) as
@@ -2010,8 +2004,7 @@ in v0.5.3.
 - `WorkflowChatTransport` and `WorkflowRunMultiplexer` return a missing
   `x-workflow-run-id` header or an `OnChatSendMessage` error at once instead
   of reading the rest of the run's stream first (TS throws). The multiplexer
-  puts at most 4 KiB of a failed response's body into its error (review round
-  59).
+  puts at most 4 KiB of a failed response's body into its error.
 - fx `glob`: the pattern compile (brace expansion and minimatch's
   preprocessing) stops when the tool call's context ends, returning the
   context's error; a pattern such as `{a,b}` repeated 17 times took tens of
@@ -2134,14 +2127,14 @@ Notable ones:
 - A `StreamText` tool whose `ContextSchema` rejects its tool context ends the
   run with the `ValidationError` (no `finish-step`, `finish` or `OnEnd`;
   `OnError` once), as `GenerateText` and the agents fail the call. TS
-  enqueues an `error` part and finishes the run (owner decision).
+  enqueues an `error` part and finishes the run.
 - When the source stream of `ToUIMessageStream` fails (not an abort), Go
   writes one standard `error` chunk (masked text unless `OnError` says
   otherwise), ends the stream cleanly and returns the error; TS errors the
   stream and writes no `error` chunk. Same API and chunk protocol as TS, and
   `useChat` shows the error text. Caveat: client logic that reacts to a
   dropped connection (for example reconnect-on-network-error) sees a clean
-  end with an `error` chunk instead (v0.5.x behavior, owner decision). The SSE helpers then end without `data: [DONE]` and return the error, as TS.
+  end with an `error` chunk instead (v0.5.x behavior). The SSE helpers then end without `data: [DONE]` and return the error, as TS.
 - A `WorkflowAgent.Stream` run cancelled mid-stream ends its
   `ai.workflowAgent.stream` root with `OnAbort`; TS reports a thrown abort to
   the root `onError` and leaves the root open for an abort its iterator
@@ -2151,7 +2144,7 @@ Notable ones:
   finish-step, finish, incomplete-stream error); start-led sources map one to
   one as in TS.
 - `RuntimeContext` stays nil when the caller sets none; TS defaults it to
-  `{}` (owner preference for idiomatic Go).
+  `{}`.
 - **Abort keeps the parts produced before it**: the full and UI streams keep the aborted step's parts up to the abort part; TS drops parts still queued in its pipeline.
 - **Tool call input keeps undeclared keys**: Go strips undeclared keys only for the audited flat Anthropic provider tools; other provider tools keep them and user tools keep them, as TS `jsonSchema()` tools.
 - **Reasoning lists hold reasoning text only**: reasoning file parts are returned by `StepResult.ReasoningFiles()` and are in `Content` (TS includes them in `reasoning`).
@@ -2233,7 +2226,7 @@ Notable ones:
 - **Bedrock Converse request details**: empty user blocks, truthy `cachePoint` and top-level `anthropicBeta` are not sent as TS does.
 - **Anthropic empty string option fields**: `""` values of five string options are omitted.
 - **Anthropic Files byte size**: `ByteSize` truncates a fractional size.
-- **Video response header keys**: every provider result built with `providerutils.ExtractHeaders` keeps Go canonical keys (owner default keep; scope corrected in).
+- **Video response header keys**: every provider result built with `providerutils.ExtractHeaders` keeps Go canonical keys.
 - **Empty binary response**: Fireworks sync images reject an empty 200 body.
 - **SmoothStream Intl.Segmenter chunking**: `Chunking` takes word, line, a regexp or a `ChunkDetector`.
 - **Telemetry credential redaction of other providers' MCP tools**: every body with such a wire tool is redacted.
