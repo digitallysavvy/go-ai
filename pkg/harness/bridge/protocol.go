@@ -17,6 +17,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
@@ -601,7 +602,7 @@ var inboundOptionalKeys = map[string][]string{
 // values (JSON.parse reads 1e400 as Infinity, which z.json() rejects).
 func validateStartBase(b *StartBase, fields map[string]json.RawMessage) error {
 	invalid := func(format string, args ...any) error {
-		return fmt.Errorf("harness bridge: invalid start command: "+format, args...)
+		return cycleguard.Errorf("harness bridge: invalid start command: "+format, args...)
 	}
 	if _, ok := fields["permissionMode"]; ok && !b.PermissionMode.Valid() {
 		return invalid("permissionMode %q", b.PermissionMode)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -111,7 +112,7 @@ func normalizeUploadFileData(data interface{}) (types.FileData, error) {
 		}
 		return v, nil
 	default:
-		return types.FileData{}, fmt.Errorf("unsupported file data type %T", data)
+		return types.FileData{}, cycleguard.Errorf("unsupported file data type %T", data)
 	}
 }
 

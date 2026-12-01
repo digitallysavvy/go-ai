@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -372,7 +373,7 @@ func gatewayStreamServerError(payload interface{}, authMethod, streamLabel strin
 			if b, err := jsonstr.Marshal(v); err == nil {
 				msg = string(b)
 			} else {
-				msg = fmt.Sprint(v)
+				msg = cycleguard.Sprint(v)
 			}
 		}
 	}

@@ -1,9 +1,10 @@
 package qjs
 
 import (
-	"fmt"
 	"math"
 	"sync/atomic"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Handle represents a reference to a QuickJS value.
@@ -136,7 +137,7 @@ func ConvertToUnsigned[T Unsigned](h *Handle) T {
 
 	// Check for overflow by converting back and comparing
 	if uint64(result) != value {
-		panic(fmt.Sprintf("handle: overflow error - value %d exceeds range for %T", value, result))
+		panic(cycleguard.Sprintf("handle: overflow error - value %d exceeds range for %T", value, result))
 	}
 
 	return result

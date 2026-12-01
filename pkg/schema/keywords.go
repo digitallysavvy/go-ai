@@ -249,7 +249,7 @@ func normalizeForCanonicalKey(value interface{}, path *cycleguard.Path) (interfa
 		return out, nil
 	case reflect.Map:
 		if rv.Type().Key().Kind() != reflect.String {
-			return nil, fmt.Errorf("unsupported map key type %s", rv.Type().Key())
+			return nil, cycleguard.Errorf("unsupported map key type %s", rv.Type().Key())
 		}
 		out := make(map[string]interface{}, rv.Len())
 		iter := rv.MapRange()

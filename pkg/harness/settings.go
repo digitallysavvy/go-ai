@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -317,7 +318,7 @@ func instructionsText(v interface{}) (string, error) {
 		}
 		return harnessSystemMessageText(*t), nil
 	default:
-		return "", fmt.Errorf("harness: Instructions must be a string or *types.Message, got %T", v)
+		return "", cycleguard.Errorf("harness: Instructions must be a string or *types.Message, got %T", v)
 	}
 }
 

@@ -91,7 +91,7 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 	if v, ok := opts["responseModalities"]; ok && v != nil {
 		list, isList := toInterfaceSlice(v)
 		if !isList {
-			return fmt.Errorf("responseModalities: expected array, received %T", v)
+			return cycleguard.Errorf("responseModalities: expected array, received %T", v)
 		}
 		for i, e := range list {
 			if e == nil {
@@ -106,7 +106,7 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 	if v, ok := opts["thinkingConfig"]; ok && v != nil {
 		m, isMap := v.(map[string]interface{})
 		if !isMap {
-			return fmt.Errorf("thinkingConfig: expected object, received %T", v)
+			return cycleguard.Errorf("thinkingConfig: expected object, received %T", v)
 		}
 		if err := numberField("thinkingConfig.thinkingBudget", m["thinkingBudget"]); err != nil {
 			return err
@@ -127,12 +127,12 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 	if v, ok := opts["safetySettings"]; ok && v != nil {
 		list, isList := toInterfaceSlice(v)
 		if !isList {
-			return fmt.Errorf("safetySettings: expected array, received %T", v)
+			return cycleguard.Errorf("safetySettings: expected array, received %T", v)
 		}
 		for i, e := range list {
 			m, isMap := e.(map[string]interface{})
 			if !isMap {
-				return fmt.Errorf("safetySettings[%d]: expected object, received %T", i, e)
+				return cycleguard.Errorf("safetySettings[%d]: expected object, received %T", i, e)
 			}
 			if m["category"] == nil {
 				return fmt.Errorf("safetySettings[%d].category: required", i)
@@ -161,12 +161,12 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 				_ = sm
 				m = nil
 			} else {
-				return fmt.Errorf("labels: expected object, received %T", v)
+				return cycleguard.Errorf("labels: expected object, received %T", v)
 			}
 		}
 		for k, val := range m {
 			if _, isStr := val.(string); !isStr {
-				return fmt.Errorf("labels.%s: expected string, received %T", k, val)
+				return cycleguard.Errorf("labels.%s: expected string, received %T", k, val)
 			}
 		}
 	}
@@ -176,7 +176,7 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 	if v, ok := opts["imageConfig"]; ok && v != nil {
 		m, isMap := v.(map[string]interface{})
 		if !isMap {
-			return fmt.Errorf("imageConfig: expected object, received %T", v)
+			return cycleguard.Errorf("imageConfig: expected object, received %T", v)
 		}
 		if err := enumValue("imageConfig.aspectRatio", m["aspectRatio"], imageAspectRatios...); err != nil {
 			return err
@@ -195,7 +195,7 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 		if o, ok := m["imageOutputOptions"]; ok && o != nil {
 			om, isMap := o.(map[string]interface{})
 			if !isMap {
-				return fmt.Errorf("imageConfig.imageOutputOptions: expected object, received %T", o)
+				return cycleguard.Errorf("imageConfig.imageOutputOptions: expected object, received %T", o)
 			}
 			if err := enumValue("imageConfig.imageOutputOptions.mimeType", om["mimeType"], "image/jpeg", "image/png"); err != nil {
 				return err
@@ -208,12 +208,12 @@ func checkLanguageModelOptions(opts map[string]interface{}) error {
 	if v, ok := opts["retrievalConfig"]; ok && v != nil {
 		m, isMap := v.(map[string]interface{})
 		if !isMap {
-			return fmt.Errorf("retrievalConfig: expected object, received %T", v)
+			return cycleguard.Errorf("retrievalConfig: expected object, received %T", v)
 		}
 		if ll, ok := m["latLng"]; ok && ll != nil {
 			lm, isMap := ll.(map[string]interface{})
 			if !isMap {
-				return fmt.Errorf("retrievalConfig.latLng: expected object, received %T", ll)
+				return cycleguard.Errorf("retrievalConfig.latLng: expected object, received %T", ll)
 			}
 			for _, k := range []string{"latitude", "longitude"} {
 				if lm[k] == nil {
@@ -273,7 +273,7 @@ func boolField(field string, v interface{}) error {
 		return nil
 	}
 	if _, ok := v.(bool); !ok {
-		return fmt.Errorf("%s: expected boolean, received %T", field, v)
+		return cycleguard.Errorf("%s: expected boolean, received %T", field, v)
 	}
 	return nil
 }
@@ -283,7 +283,7 @@ func stringField(field string, v interface{}) error {
 		return nil
 	}
 	if _, ok := v.(string); !ok {
-		return fmt.Errorf("%s: expected string, received %T", field, v)
+		return cycleguard.Errorf("%s: expected string, received %T", field, v)
 	}
 	return nil
 }
@@ -303,7 +303,7 @@ func numberField(field string, v interface{}) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s: expected number, received %T", field, v)
+	return cycleguard.Errorf("%s: expected number, received %T", field, v)
 }
 
 // pickKeys is z.object({...}) output: only the declared keys survive the

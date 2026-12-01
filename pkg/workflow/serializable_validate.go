@@ -452,9 +452,9 @@ func (e *ajvEncodeError) Error() string { return e.issue("data") }
 
 func (e *ajvEncodeError) issue(root string) string {
 	if e.panicked {
-		return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T panicked: %s)", root, e.at, e.v, e.panicMsg)
+		return cycleguard.Sprintf("%s%s must be JSON-encodable (encoding %T panicked: %s)", root, e.at, e.v, e.panicMsg)
 	}
-	return fmt.Sprintf("%s%s must be JSON-encodable (encoding %T failed)", root, e.at, e.v)
+	return cycleguard.Sprintf("%s%s must be JSON-encodable (encoding %T failed)", root, e.at, e.v)
 }
 
 func (st *ajvViewState) encodeError(v interface{}, panicked bool) error {
@@ -723,7 +723,7 @@ func ajvPanicText(p interface{}) (s string) {
 	defer func() {
 		if r := recover(); r != nil {
 			ajvCallerPanic(r)
-			s = fmt.Sprintf("a %T", p) // its Error method panicked too
+			s = cycleguard.Sprintf("a %T", p) // its Error method panicked too
 		}
 	}()
 	switch t := p.(type) {
@@ -732,9 +732,9 @@ func ajvPanicText(p interface{}) (s string) {
 	case error:
 		s = strconv.Quote(ajvCut(t.Error()))
 	case bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
-		s = fmt.Sprint(t)
+		s = cycleguard.Sprint(t)
 	default:
-		s = fmt.Sprintf("a %T", p)
+		s = cycleguard.Sprintf("a %T", p)
 	}
 	return s
 }
@@ -756,7 +756,7 @@ func ajvJSONString(v interface{}) (s string) {
 	defer func() {
 		if p := recover(); p != nil {
 			ajvCallerPanic(p)
-			s = fmt.Sprintf("%T", v)
+			s = cycleguard.Sprintf("%T", v)
 		}
 	}()
 	return jsonString(v)

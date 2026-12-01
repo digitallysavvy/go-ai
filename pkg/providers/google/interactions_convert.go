@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 
@@ -723,7 +724,7 @@ func mergeAdjacentInteractionText(content []map[string]interface{}) []map[string
 			last = out[len(out)-1]
 		}
 		if block["type"] == "text" && last != nil && last["type"] == "text" {
-			last["text"] = fmt.Sprintf("%s\n\n%s", last["text"], block["text"])
+			last["text"] = cycleguard.Sprintf("%s\n\n%s", last["text"], block["text"])
 			continue
 		}
 		out = append(out, block)

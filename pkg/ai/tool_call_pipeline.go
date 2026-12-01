@@ -514,9 +514,9 @@ func toolCallInputArguments(call types.ToolCall) (map[string]interface{}, error)
 		if call.Arguments != nil {
 			return call.Arguments, nil
 		}
-		return nil, fmt.Errorf("%w, got %T", errToolInputNotObject, value)
+		return nil, cycleguard.Errorf("%w, got %T", errToolInputNotObject, value)
 	default:
-		return nil, fmt.Errorf("%w, got %T", errToolInputNotObject, value)
+		return nil, cycleguard.Errorf("%w, got %T", errToolInputNotObject, value)
 	}
 }
 

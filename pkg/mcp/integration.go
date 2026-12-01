@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -284,11 +284,11 @@ func normalizeMCPInputSchema(value interface{}) (map[string]interface{}, error) 
 	default:
 		data, err := json.Marshal(v)
 		if err != nil {
-			return nil, fmt.Errorf("unsupported MCP input schema type %T: %w", value, err)
+			return nil, cycleguard.Errorf("unsupported MCP input schema type %T: %w", value, err)
 		}
 		var out map[string]interface{}
 		if err := json.Unmarshal(data, &out); err != nil {
-			return nil, fmt.Errorf("unsupported MCP input schema type %T: %w", value, err)
+			return nil, cycleguard.Errorf("unsupported MCP input schema type %T: %w", value, err)
 		}
 		return out, nil
 	}
@@ -306,7 +306,7 @@ func normalizeMCPOutputSchema(value interface{}) (schema.Schema, error) {
 	case map[string]interface{}:
 		return schema.NewSimpleJSONSchema(v), nil
 	default:
-		return nil, fmt.Errorf("unsupported MCP output schema type %T", value)
+		return nil, cycleguard.Errorf("unsupported MCP output schema type %T", value)
 	}
 }
 

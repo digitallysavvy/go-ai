@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -80,7 +81,7 @@ func (m *LanguageModel) getProviderOptsNamed(opts *provider.GenerateOptions) (ma
 		v, ok := normalized.(map[string]interface{})
 		if !ok {
 			return nil, key, providererrors.NewArgumentError("providerOptions", fmt.Sprintf("invalid %s provider options", key),
-				fmt.Errorf("expected object, received %T", normalized))
+				cycleguard.Errorf("expected object, received %T", normalized))
 		}
 		return v, key, nil
 	}

@@ -3,7 +3,6 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"math"
 	"reflect"
 	"sort"
@@ -86,7 +85,7 @@ func marshalLoose(base interface{}, extra map[string]interface{}) ([]byte, error
 func marshalLooseWith(base interface{}, extra map[string]interface{}, keepNamed bool) ([]byte, error) {
 	// A value a caller put in a schema, metadata or Extra may carry its own
 	// MarshalJSON that panics: the encoding is an error that says so.
-	return cycleguard.CatchMarshal(fmt.Sprintf("mcp: encoding %T", base), func() ([]byte, error) {
+	return cycleguard.CatchMarshal(cycleguard.Sprintf("mcp: encoding %T", base), func() ([]byte, error) {
 		return marshalLooseUnguarded(base, extra, keepNamed)
 	})
 }

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // stripTypeScriptAnnotations removes type-only TypeScript syntax from
@@ -103,7 +105,7 @@ func stripWithRecover(src string, core func(string) (string, error)) (out string
 	defer func() {
 		if r := recover(); r != nil {
 			out = src
-			err = fmt.Errorf("codemode: TypeScript type stripper panicked: %v", r)
+			err = cycleguard.Errorf("codemode: TypeScript type stripper panicked: %v", r)
 		}
 	}()
 	return core(src)

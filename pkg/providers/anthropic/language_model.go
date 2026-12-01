@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -750,7 +751,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			}
 			if errResult, ok := parseAnthropicWebToolResultError(content.Content, "web_search_tool_result_error", isTrue(content.IsError)); ok {
 				trc.Result = errResult
-				trc.Error = fmt.Sprintf("%v", errResult["errorCode"])
+				trc.Error = cycleguard.Sprintf("%v", errResult["errorCode"])
 				trc.IsError = trueFlag()
 			} else if len(content.Content) > 0 {
 				mapped, sources := convertWebSearchToolResult(content.Content, m.provider.newID)
@@ -775,7 +776,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			}
 			if errResult, ok := parseAnthropicWebToolResultError(content.Content, "web_fetch_tool_result_error", isTrue(content.IsError)); ok {
 				trc.Result = errResult
-				trc.Error = fmt.Sprintf("%v", errResult["errorCode"])
+				trc.Error = cycleguard.Sprintf("%v", errResult["errorCode"])
 				trc.IsError = trueFlag()
 			} else if len(content.Content) > 0 {
 				trc.Result = convertWebFetchToolResult(content.Content)
@@ -808,7 +809,7 @@ func (m *LanguageModel) convertResponseWithOptions(response anthropicResponse, c
 			trc.IsError = content.IsError
 			trc.Result = mcpToolResultContentValue(parsed)
 			if isTrue(content.IsError) {
-				trc.Error = fmt.Sprintf("%v", parsed)
+				trc.Error = cycleguard.Sprintf("%v", parsed)
 			}
 			byBlock[blockIdx] = append(byBlock[blockIdx], trc)
 		case "code_execution_tool_result", "bash_code_execution_tool_result",
@@ -2304,7 +2305,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				tr.IsError = start.ContentBlock.IsError
 				tr.Result = mcpToolResultContentValue(mcpResultContent)
 				if isTrue(start.ContentBlock.IsError) {
-					tr.Error = fmt.Errorf("mcp tool error: %v", mcpResultContent)
+					tr.Error = cycleguard.Errorf("mcp tool error: %v", mcpResultContent)
 				}
 				// Track so content_block_stop is a clean no-op.
 				s.contentBlocks[start.Index] = &streamContentBlock{
@@ -2408,7 +2409,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				}
 				if errResult, ok := parseAnthropicWebToolResultError(start.ContentBlock.Content, "web_fetch_tool_result_error", isTrue(start.ContentBlock.IsError)); ok {
 					tr.Result = errResult
-					tr.Error = fmt.Errorf("%v", errResult["errorCode"])
+					tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
 					tr.IsError = trueFlag()
 				} else if len(start.ContentBlock.Content) > 0 {
 					tr.Result = convertWebFetchToolResult(start.ContentBlock.Content)
@@ -2439,7 +2440,7 @@ func (s *anthropicStream) nextEvent() (*provider.StreamChunk, error) {
 				var webSearchSources []types.SourceContent
 				if errResult, ok := parseAnthropicWebToolResultError(start.ContentBlock.Content, "web_search_tool_result_error", isTrue(start.ContentBlock.IsError)); ok {
 					tr.Result = errResult
-					tr.Error = fmt.Errorf("%v", errResult["errorCode"])
+					tr.Error = cycleguard.Errorf("%v", errResult["errorCode"])
 					tr.IsError = trueFlag()
 				} else if len(start.ContentBlock.Content) > 0 {
 					mapped, sources := convertWebSearchToolResult(start.ContentBlock.Content, s.newID)

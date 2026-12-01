@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -530,7 +531,7 @@ func youAPIHTTPError(endpoint endpointKind, resp *http.Response) error {
 		var body map[string]interface{}
 		if err := decodeYouJSON(resp, &body); err == nil {
 			if v, ok := body["detail"]; ok {
-				detail = fmt.Sprint(v)
+				detail = cycleguard.Sprint(v)
 			}
 		}
 		switch code {
@@ -586,7 +587,7 @@ func checkResponseForErrors(responseData interface{}) error {
 		}
 		data, err := jsonstr.Marshal(errValue)
 		if err != nil {
-			return fmt.Errorf("You.com API Error: %v", errValue) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
+			return cycleguard.Errorf("You.com API Error: %v", errValue) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
 		}
 		return fmt.Errorf("You.com API Error: %s", data) //nolint:staticcheck // leading proper noun (provider/brand name), not a capitalization issue
 	}

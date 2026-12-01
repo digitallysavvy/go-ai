@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -400,6 +401,6 @@ func decodeBase64Lenient(s string) ([]byte, error) {
 // like the TS `new Error(...)` messages (staticcheck ST1005 only inspects
 // literal error constructors).
 func mcpAppError(format string, args ...interface{}) error {
-	msg := fmt.Sprintf(format, args...)
+	msg := cycleguard.Sprintf(format, args...)
 	return errors.New(msg)
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // Context represents a QuickJS execution context with associated runtime.
@@ -312,7 +314,7 @@ func (c *Context) ThrowError(err error) *Value {
 
 // ThrowSyntaxError throws syntax error with given cause.
 func (c *Context) ThrowSyntaxError(format string, args ...any) *Value {
-	cause := fmt.Sprintf(format, args...)
+	cause := cycleguard.Sprintf(format, args...)
 
 	causePtr := c.NewStringHandle(cause)
 	defer causePtr.Free()
@@ -322,7 +324,7 @@ func (c *Context) ThrowSyntaxError(format string, args ...any) *Value {
 
 // ThrowTypeError throws type error with given cause.
 func (c *Context) ThrowTypeError(format string, args ...any) *Value {
-	cause := fmt.Sprintf(format, args...)
+	cause := cycleguard.Sprintf(format, args...)
 
 	causePtr := c.NewStringHandle(cause)
 	defer causePtr.Free()
@@ -332,7 +334,7 @@ func (c *Context) ThrowTypeError(format string, args ...any) *Value {
 
 // ThrowReferenceError throws reference error with given cause.
 func (c *Context) ThrowReferenceError(format string, args ...any) *Value {
-	cause := fmt.Sprintf(format, args...)
+	cause := cycleguard.Sprintf(format, args...)
 
 	causePtr := c.NewStringHandle(cause)
 	defer causePtr.Free()
@@ -342,7 +344,7 @@ func (c *Context) ThrowReferenceError(format string, args ...any) *Value {
 
 // ThrowRangeError throws range error with given cause.
 func (c *Context) ThrowRangeError(format string, args ...any) *Value {
-	cause := fmt.Sprintf(format, args...)
+	cause := cycleguard.Sprintf(format, args...)
 
 	causePtr := c.NewStringHandle(cause)
 	defer causePtr.Free()
@@ -352,7 +354,7 @@ func (c *Context) ThrowRangeError(format string, args ...any) *Value {
 
 // ThrowInternalError throws internal error with given cause.
 func (c *Context) ThrowInternalError(format string, args ...any) *Value {
-	cause := fmt.Sprintf(format, args...)
+	cause := cycleguard.Sprintf(format, args...)
 
 	causePtr := c.NewStringHandle(cause)
 	defer causePtr.Free()

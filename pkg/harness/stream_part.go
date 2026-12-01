@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -484,7 +485,7 @@ func MarshalTagged(typ string, v any) ([]byte, error) {
 	}
 	typeJSON, _ := json.Marshal(typ)
 	if len(body) < 2 || body[0] != '{' {
-		return nil, fmt.Errorf("harness: %T does not encode to a JSON object", v)
+		return nil, cycleguard.Errorf("harness: %T does not encode to a JSON object", v)
 	}
 	out := make([]byte, 0, intsafe.AddCap(intsafe.AddCap(len(body), len(typeJSON)), 10))
 	out = append(out, `{"type":`...)

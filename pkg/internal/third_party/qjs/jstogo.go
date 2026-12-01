@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"reflect"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 func ToGoValue[T any](input *Value, samples ...T) (v T, err error) {
@@ -16,7 +18,7 @@ func ToGoValue[T any](input *Value, samples ...T) (v T, err error) {
 		if ok {
 			val, ok := registryVal.(T)
 			if !ok {
-				return v, fmt.Errorf("type assertion failed for registry value: expected %T, got %T", v, registryVal)
+				return v, cycleguard.Errorf("type assertion failed for registry value: expected %T, got %T", v, registryVal)
 			}
 
 			return val, nil
@@ -682,7 +684,7 @@ func convertArgsToJS(
 		jsArg, convErr := ToJsValue(ctx, argValue)
 		if convErr != nil {
 			results[len(results)-1] = reflect.ValueOf(
-				fmt.Errorf(
+				cycleguard.Errorf(
 					"failed to convert go function argument at index %d '%T=%v' to JS: %w",
 					argIndex, argValue, argValue, convErr,
 				),
@@ -759,7 +761,7 @@ func handleJsFunctionResult(
 	targetType := fnType.Out(0)
 	if !goResultValue.CanConvert(targetType) {
 		results[len(results)-1] = reflect.ValueOf(
-			fmt.Errorf("failed to convert JS function return value from %T (%v) to %s", goResult, goResult, targetType),
+			cycleguard.Errorf("failed to convert JS function return value from %T (%v) to %s", goResult, goResult, targetType),
 		)
 
 		return results

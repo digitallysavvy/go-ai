@@ -613,7 +613,7 @@ func ParseToolCallArguments(args interface{}) (map[string]interface{}, error) {
 		}
 		return result, nil
 	default:
-		return nil, fmt.Errorf("unsupported tool arguments type: %T", args)
+		return nil, cycleguard.Errorf("unsupported tool arguments type: %T", args)
 	}
 }
 

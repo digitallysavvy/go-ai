@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 )
 
@@ -638,7 +639,7 @@ func setContainerValue(container interface{}, segments []interface{}, value inte
 }
 
 func errPathConflict(segment interface{}, container interface{}) error {
-	return fmt.Errorf("google json accumulator: cannot address %v inside %s", segment, describeJSONValue(container))
+	return cycleguard.Errorf("google json accumulator: cannot address %v inside %s", segment, describeJSONValue(container))
 }
 
 // growSlice extends arr with holes until index idx is addressable.

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -44,12 +45,12 @@ func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions)
 		// pollIntervalMs/pollTimeoutMs: positive number}, all nullish).
 		google, ok := raw.(map[string]interface{})
 		if !ok {
-			return nil, invalidGoogleFilesOptions(fmt.Errorf("expected object, received %T", raw))
+			return nil, invalidGoogleFilesOptions(cycleguard.Errorf("expected object, received %T", raw))
 		}
 		if v := google["displayName"]; v != nil {
 			s, isStr := v.(string)
 			if !isStr {
-				return nil, invalidGoogleFilesOptions(fmt.Errorf("displayName: expected string, received %T", v))
+				return nil, invalidGoogleFilesOptions(cycleguard.Errorf("displayName: expected string, received %T", v))
 			}
 			displayName = &s
 		}
@@ -63,7 +64,7 @@ func (f *FilesAPI) UploadFile(ctx context.Context, opts types.UploadFileOptions)
 			}
 			n, isNum := googleFilesNumber(v)
 			if !isNum {
-				return nil, invalidGoogleFilesOptions(fmt.Errorf("%s: expected number, received %T", f.key, v))
+				return nil, invalidGoogleFilesOptions(cycleguard.Errorf("%s: expected number, received %T", f.key, v))
 			}
 			if n <= 0 {
 				return nil, invalidGoogleFilesOptions(fmt.Errorf("%s: too small: expected number to be >0", f.key))

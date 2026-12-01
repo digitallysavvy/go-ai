@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -511,7 +512,7 @@ func describeOptionValue(v interface{}) string {
 	case reflect.Map, reflect.Struct:
 		return "object"
 	}
-	return fmt.Sprintf("%T", v)
+	return cycleguard.Sprintf("%T", v)
 }
 
 func typeIssue(path, expected string, v interface{}) error {

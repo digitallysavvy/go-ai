@@ -8,6 +8,7 @@ import (
 	"sync"
 	"weak"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -627,6 +628,6 @@ func errorMessage(cause any) string {
 		if data, err := json.Marshal(v); err == nil {
 			return string(data)
 		}
-		return fmt.Sprint(v)
+		return cycleguard.Sprint(v)
 	}
 }

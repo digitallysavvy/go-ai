@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -505,7 +506,7 @@ func jsErrorMessage(v interface{}) string {
 		}
 		return strings.Join(parts, ",")
 	}
-	return fmt.Sprint(v)
+	return cycleguard.Sprint(v)
 }
 
 // pumpAudio forwards audio chunks as input_audio_chunk messages (the first

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -209,7 +210,7 @@ func (m *azureMaiImageModel) doGenerate(ctx context.Context, opts *provider.Imag
 		Vals: map[string]interface{}{"model": m.modelID, "prompt": opts.Prompt},
 	}
 	addField := func(jsonKey string, value interface{}) {
-		formValue := fmt.Sprint(value)
+		formValue := cycleguard.Sprint(value)
 		if f, ok := value.(float64); ok {
 			// TS String(value) in the form; JSON.stringify writes a
 			// non-finite number as null.

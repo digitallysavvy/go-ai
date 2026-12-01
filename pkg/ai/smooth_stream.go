@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -123,7 +124,7 @@ func resolveSmoothStreamDetector(chunking interface{}) (smoothStreamDetector, er
 func newSmoothStreamChunkingError(chunking interface{}) error {
 	return &providererrors.InvalidArgumentError{
 		Field:   "chunking",
-		Message: fmt.Sprintf("chunking must be \"word\", \"line\", a *regexp.Regexp, or a ChunkDetector function. Received: %v", chunking),
+		Message: cycleguard.Sprintf("chunking must be \"word\", \"line\", a *regexp.Regexp, or a ChunkDetector function. Received: %v", chunking),
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -548,6 +549,6 @@ func streamPartCause(v interface{}) error {
 	case error:
 		return e
 	default:
-		return fmt.Errorf("%v", e)
+		return cycleguard.Errorf("%v", e)
 	}
 }

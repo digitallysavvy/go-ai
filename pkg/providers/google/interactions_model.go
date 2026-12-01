@@ -769,7 +769,7 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 	for _, k := range []string{"previousInteractionId", "mediaResolution", "systemInstruction", "serviceTier", "thinkingLevel", "thinkingSummaries", "agent", "signature", "interactionId"} {
 		if x, ok := v[k]; ok && x != nil {
 			if _, isStr := x.(string); !isStr {
-				return fmt.Errorf("google.interactions: %s: expected string, received %T", k, x)
+				return cycleguard.Errorf("google.interactions: %s: expected string, received %T", k, x)
 			}
 		}
 	}
@@ -782,7 +782,7 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 	for _, k := range []string{"background", "store"} {
 		if x, ok := v[k]; ok && x != nil {
 			if _, isBool := x.(bool); !isBool {
-				return fmt.Errorf("google.interactions: %s: expected boolean, received %T", k, x)
+				return cycleguard.Errorf("google.interactions: %s: expected boolean, received %T", k, x)
 			}
 		}
 	}
@@ -802,11 +802,11 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 			// TS z.array(z.enum(...)): every item must be one of the values.
 			for i, item := range list {
 				if _, isStr := item.(string); !isStr {
-					return fmt.Errorf("google.interactions: responseModalities[%d]: expected string, received %T", i, item)
+					return cycleguard.Errorf("google.interactions: responseModalities[%d]: expected string, received %T", i, item)
 				}
 			}
 		default:
-			return fmt.Errorf("google.interactions: responseModalities: expected array, received %T", x)
+			return cycleguard.Errorf("google.interactions: responseModalities: expected array, received %T", x)
 		}
 	}
 	// labels: z.record(z.string(), z.string()).nullish() (TS a210a29f9b).
@@ -825,13 +825,13 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 	}
 	if x, ok := v["imageConfig"]; ok && x != nil {
 		if _, isMap := x.(map[string]interface{}); !isMap {
-			return fmt.Errorf("google.interactions: imageConfig: expected object, received %T", x)
+			return cycleguard.Errorf("google.interactions: imageConfig: expected object, received %T", x)
 		}
 	}
 	if x, ok := v["agentConfig"]; ok && x != nil {
 		m, isMap := x.(map[string]interface{})
 		if !isMap {
-			return fmt.Errorf("google.interactions: agentConfig: expected object, received %T", x)
+			return cycleguard.Errorf("google.interactions: agentConfig: expected object, received %T", x)
 		}
 		if _, hasType := m["type"].(string); !hasType {
 			return fmt.Errorf("google.interactions: agentConfig.type: invalid input")
@@ -844,14 +844,14 @@ func checkInteractionsOptionTypes(v map[string]interface{}) error {
 			for i, item := range list {
 				m, isMap := item.(map[string]interface{})
 				if !isMap {
-					return fmt.Errorf("google.interactions: responseFormat[%d]: expected object, received %T", i, item)
+					return cycleguard.Errorf("google.interactions: responseFormat[%d]: expected object, received %T", i, item)
 				}
 				entries = append(entries, m)
 			}
 		case []map[string]interface{}:
 			entries = list
 		default:
-			return fmt.Errorf("google.interactions: responseFormat: expected array, received %T", x)
+			return cycleguard.Errorf("google.interactions: responseFormat: expected array, received %T", x)
 		}
 		for i, e := range entries {
 			if err := checkInteractionsResponseFormatEntry(i, e); err != nil {
@@ -882,7 +882,7 @@ func checkInteractionsResponseFormatEntry(i int, e map[string]interface{}) error
 	str := func(key string) error {
 		if x, ok := e[key]; ok && x != nil {
 			if _, isStr := x.(string); !isStr {
-				return fmt.Errorf("google.interactions: responseFormat[%d].%s: expected string, received %T", i, key, x)
+				return cycleguard.Errorf("google.interactions: responseFormat[%d].%s: expected string, received %T", i, key, x)
 			}
 		}
 		return nil
@@ -914,7 +914,7 @@ func checkInteractionsEnvironment(x interface{}) error {
 	}
 	env, isMap := x.(map[string]interface{})
 	if !isMap {
-		return fmt.Errorf("google.interactions: environment: expected string or object, received %T", x)
+		return cycleguard.Errorf("google.interactions: environment: expected string or object, received %T", x)
 	}
 	if env["type"] != "remote" {
 		return fmt.Errorf("google.interactions: environment.type: invalid input")
@@ -928,20 +928,20 @@ func checkInteractionsEnvironment(x interface{}) error {
 			return fmt.Errorf("google.interactions: %s.%s: required", path, key)
 		}
 		if _, isStr := val.(string); !isStr {
-			return fmt.Errorf("google.interactions: %s.%s: expected string, received %T", path, key, val)
+			return cycleguard.Errorf("google.interactions: %s.%s: expected string, received %T", path, key, val)
 		}
 		return nil
 	}
 	if srcs, ok := env["sources"]; ok && srcs != nil {
 		list, isList := srcs.([]interface{})
 		if !isList {
-			return fmt.Errorf("google.interactions: environment.sources: expected array, received %T", srcs)
+			return cycleguard.Errorf("google.interactions: environment.sources: expected array, received %T", srcs)
 		}
 		for i, item := range list {
 			path := fmt.Sprintf("environment.sources[%d]", i)
 			m, isMap := item.(map[string]interface{})
 			if !isMap {
-				return fmt.Errorf("google.interactions: %s: expected object, received %T", path, item)
+				return cycleguard.Errorf("google.interactions: %s: expected object, received %T", path, item)
 			}
 			switch m["type"] {
 			case "gcs", "repository":
@@ -978,7 +978,7 @@ func checkInteractionsEnvironment(x interface{}) error {
 				path := fmt.Sprintf("environment.network.allowlist[%d]", i)
 				m, isMap := item.(map[string]interface{})
 				if !isMap {
-					return fmt.Errorf("google.interactions: %s: expected object, received %T", path, item)
+					return cycleguard.Errorf("google.interactions: %s: expected object, received %T", path, item)
 				}
 				if err := needStr(path, m, "domain", false); err != nil {
 					return err
@@ -987,7 +987,7 @@ func checkInteractionsEnvironment(x interface{}) error {
 				if tr, ok := m["transform"]; ok && tr != nil {
 					records, isList := tr.([]interface{})
 					if !isList {
-						return fmt.Errorf("google.interactions: %s.transform: expected array, received %T", path, tr)
+						return cycleguard.Errorf("google.interactions: %s.transform: expected array, received %T", path, tr)
 					}
 					for j, rec := range records {
 						rm, isMap := rec.(map[string]interface{})
@@ -1051,7 +1051,7 @@ func validateInteractionsProviderOptions(opts GoogleInteractionsProviderOptions)
 			}
 			if c := firstMapValue(opts.AgentConfig, "collaborativePlanning", "collaborative_planning"); c != nil {
 				if _, isBool := c.(bool); !isBool {
-					return fmt.Errorf("google.interactions: agentConfig.collaborativePlanning: expected boolean, received %T", c)
+					return cycleguard.Errorf("google.interactions: agentConfig.collaborativePlanning: expected boolean, received %T", c)
 				}
 			}
 		default:

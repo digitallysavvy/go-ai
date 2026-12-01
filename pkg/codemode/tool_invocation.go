@@ -880,7 +880,7 @@ func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string,
 		return approvalStatusNeedsApproval(types.ToolApprovalStatus(v), toolName, input, options.ToolCallID)
 	}
 	return false, NewToolError(
-		fmt.Sprintf("Tool %q has an unsupported approval setting of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc.", toolName, setting),
+		cycleguard.Sprintf("Tool %q has an unsupported approval setting of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc.", toolName, setting),
 		map[string]interface{}{"toolName": toolName},
 	)
 }

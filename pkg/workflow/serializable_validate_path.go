@@ -1,6 +1,8 @@
 package workflow
 
-import "fmt"
+import (
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
 
 // ajvPath is an instance path ("data/items/0") as a chain of segments linked
 // to their parent. The walk makes a child per data edge and an ajvIssue per
@@ -112,7 +114,7 @@ func ajvf(path *ajvPath, format string, args ...interface{}) ajvIssue {
 	all := make([]interface{}, 0, len(args)+1)
 	all = append(all, "")
 	all = append(all, args...)
-	return ajvIssue{path, fmt.Sprintf(format, all...)}
+	return ajvIssue{path, cycleguard.Sprintf(format, all...)}
 }
 
 // len is the length of the text String returns.

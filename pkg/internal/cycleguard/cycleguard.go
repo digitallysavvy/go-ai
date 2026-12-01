@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"reflect"
 	"sort"
@@ -603,6 +604,62 @@ func Sprint(v interface{}) string {
 		return fmt.Sprintf("[circular %T]", v)
 	}
 	return fmt.Sprint(v)
+}
+
+// Sprintf is fmt.Sprintf for operands the caller built or a recovered panic
+// value: an operand that contains itself (or nests past MaxDepth) is replaced
+// by the text Sprint gives it ("[circular <type>]") before fmt sees it, so the
+// verb is applied to that text. Every other operand is passed through
+// unchanged, so the result is byte-identical to fmt.Sprintf for any value fmt
+// can print without end.
+func Sprintf(format string, a ...interface{}) string {
+	return fmt.Sprintf(format, guardArgs(a)...)
+}
+
+// Errorf is fmt.Errorf with the operand guard of Sprintf. A %w operand is an
+// error and passes through untouched, so wrapping is unchanged.
+func Errorf(format string, a ...interface{}) error {
+	return fmt.Errorf(format, guardArgs(a)...)
+}
+
+// Fprintf is fmt.Fprintf with the operand guard of Sprintf.
+func Fprintf(w io.Writer, format string, a ...interface{}) (int, error) {
+	return fmt.Fprintf(w, format, guardArgs(a)...)
+}
+
+// guardArgs returns args with every operand that fmt could not print
+// replaced by its Sprint text. The slice is copied only when one is.
+func guardArgs(args []interface{}) []interface{} {
+	var out []interface{}
+	for i, v := range args {
+		if !mayNest(v) {
+			continue
+		}
+		if _, err := check(v, false); err == nil {
+			continue
+		}
+		if out == nil {
+			out = append([]interface{}(nil), args...)
+		}
+		out[i] = Sprint(v)
+	}
+	if out == nil {
+		return args
+	}
+	return out
+}
+
+// mayNest reports whether v can hold a map, slice, array, pointer or
+// interface that fmt would follow. Scalars, strings and errors (fmt hands an
+// error to its Error method, which Sprint also treats as the end of the walk)
+// cannot.
+func mayNest(v interface{}) bool {
+	switch v.(type) {
+	case nil, string, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, uintptr,
+		float32, float64, complex64, complex128, error:
+		return false
+	}
+	return true
 }
 
 // maxPointerChain bounds the dereference loop over a caller-provided type.
