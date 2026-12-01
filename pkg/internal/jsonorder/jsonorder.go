@@ -548,11 +548,16 @@ type refKey struct {
 // or interfaces (a JS circular structure), or nests deeper than
 // maxParseDepth. Fully explored references are memoized, so shared
 // (acyclic) references are visited once.
-func isCyclic(v interface{}) bool {
+//
+// A test passes a counter to learn the number of walk calls (a shared DAG must
+// cost a number linear in its nodes).
+func isCyclic(v interface{}, count ...*int) bool {
+	steps := 0
 	onPath := map[refKey]bool{}
 	done := map[refKey]bool{}
 	var walk func(rv reflect.Value, depth int) bool
 	walk = func(rv reflect.Value, depth int) bool {
+		steps++
 		if depth > maxParseDepth {
 			return true
 		}
@@ -627,5 +632,9 @@ func isCyclic(v interface{}) bool {
 		}
 		return false
 	}
-	return walk(reflect.ValueOf(v), 0)
+	cyclic := walk(reflect.ValueOf(v), 0)
+	if len(count) > 0 {
+		*count[0] = steps
+	}
+	return cyclic
 }

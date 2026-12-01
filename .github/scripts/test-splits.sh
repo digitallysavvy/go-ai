@@ -10,6 +10,9 @@
 #   .github/scripts/test-splits.sh --check         the groups partition each package's
 #                                                  top-level tests (needs the Go toolchain)
 #
+# With SPLITS_FILE=<path> set, the groups come from that file instead of
+# test-splits.txt (norace-splits.txt: the non-race PR job, see norace.sh).
+#
 # With SPLIT_SKIP_ALSO=<Name1|Name2> set, "run" also leaves those top-level
 # tests out of every group (ci.yml runs TestAdversarialKinds in a step of its
 # own, without coverage).
@@ -20,7 +23,7 @@ set -euo pipefail
 export LC_ALL=C
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-splits="$here/test-splits.txt"
+splits="${SPLITS_FILE:-$here/test-splits.txt}"
 module="$(awk '$1 == "module" { print $2; exit }' "$here/../../go.mod")"
 
 entries() { # "<package> <group> <regex>" per line
