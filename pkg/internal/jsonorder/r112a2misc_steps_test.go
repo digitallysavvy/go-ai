@@ -14,7 +14,8 @@ func TestR112a2miscIsCyclicVisitsASharedDAGOncePerNode(t *testing.T) {
 		l := l
 		t.Run(l.Name, func(t *testing.T) {
 			adversarial.AssertLinearSteps(t, "jsonorder.isCyclic.walk", l.Name, 12, r112a2miscIsCyclicCap[l.Name], func(levels int) int {
-				cyclic, steps := isCyclicSteps(l.Build(levels))
+				var steps int
+				cyclic := isCyclic(l.Build(levels), &steps)
 				if cyclic {
 					t.Fatalf("ladder of %d levels reported cyclic", levels)
 				}
