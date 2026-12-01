@@ -552,8 +552,9 @@ func (s *deepgramSpeechStream) closeConn(clean bool) {
 	}
 	s.connClose.Do(func() {
 		if clean {
+			// Conn.Close sends the one 1000 frame itself: a WriteClose
+			// first would send two.
 			_ = conn.SetWriteDeadline(time.Now().Add(wsutil.CloseTimeout))
-			_ = conn.WriteClose(1000)
 		} else {
 			_ = conn.SetDeadline(time.Unix(1, 0))
 		}

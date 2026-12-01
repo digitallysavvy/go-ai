@@ -188,9 +188,9 @@ const CloseTimeout = 2 * time.Second
 // possibly with another write already blocked and holding the frame lock)
 // cannot hold the caller. The deadline also ends such a blocked write.
 func CloseNormal(conn *websocket.Conn) {
-	_ = conn.SetWriteDeadline(time.Now().Add(CloseTimeout))
-	_ = conn.WriteClose(1000)
-	_ = conn.Close()
+	// Conn.Close writes the one 1000 frame itself (defaultCloseStatus); a
+	// WriteClose(1000) first would put a second close frame on the wire.
+	_ = CloseConn(conn)
 }
 
 // CloseConn closes conn (x/net Close: a normal-closure frame, then the

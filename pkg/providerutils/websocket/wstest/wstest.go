@@ -389,3 +389,68 @@ func SilentPeer(t *testing.T, open Open, greeting ...string) {
 		})
 	}
 }
+
+type recConn struct {
+	net.Conn
+	mu  *sync.Mutex
+	buf *[]byte
+}
+
+func (c *recConn) Write(b []byte) (int, error) {
+	n, err := c.Conn.Write(b)
+	c.mu.Lock()
+	*c.buf = append(*c.buf, b[:n]...)
+	c.mu.Unlock()
+	return n, err
+}
+
+// RecordCloseFrames records every byte the client writes on connections
+// dialed until the test ends and returns a function that parses them (after
+// the handshake request) into the status codes of the close frames sent: -1
+// for a close frame without a status. Only short client frames (up to 125
+// bytes, masked) are parsed, which is all a close test sends.
+func RecordCloseFrames(t *testing.T) func() []int {
+	var mu sync.Mutex
+	var buf []byte
+	restore := wsutil.SetDialConnHookForTest(func(c net.Conn) net.Conn { return &recConn{Conn: c, mu: &mu, buf: &buf} })
+	t.Cleanup(restore)
+	return func() []int {
+		mu.Lock()
+		b := append([]byte(nil), buf...)
+		mu.Unlock()
+		if i := strings.Index(string(b), "\r\n\r\n"); i >= 0 {
+			b = b[i+4:]
+		} else {
+			return nil
+		}
+		var codes []int
+		for len(b) >= 2 {
+			n := int(b[1] & 0x7f)
+			off := 2
+			var key [4]byte
+			if b[1]&0x80 != 0 {
+				if len(b) < off+4 {
+					break
+				}
+				copy(key[:], b[off:off+4])
+				off += 4
+			}
+			if n >= 126 || len(b) < off+n {
+				break // not a short frame: not part of a close exchange
+			}
+			p := append([]byte(nil), b[off:off+n]...)
+			for i := range p {
+				p[i] ^= key[i%4]
+			}
+			if b[0]&0x0f == 8 {
+				code := -1
+				if len(p) >= 2 {
+					code = int(p[0])<<8 | int(p[1])
+				}
+				codes = append(codes, code)
+			}
+			b = b[off+n:]
+		}
+		return codes
+	}
+}
