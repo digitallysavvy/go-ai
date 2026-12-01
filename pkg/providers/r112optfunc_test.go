@@ -14,7 +14,9 @@ package providers_test
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/reflectfill"
@@ -153,4 +155,83 @@ func TestR112optfuncFuncMemberKeepsOtherOptions(t *testing.T) {
 		})
 	}
 	t.Log(fmt.Sprintf("r112optfunc cells=%d vacuous-structs=%d", cells, vacuous))
+}
+
+// TestR112optfuncEveryFamilyOmitsFuncMember runs every provider family and
+// every model kind / method of the conformance matrix: a func, chan or typed
+// nil func member of providerOptions[<family>] (unknown key, and as a member
+// of the pass-through keys the language models read) must send the same
+// requests as the options without that member.
+func TestR112optfuncEveryFamilyOmitsFuncMember(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs every provider")
+	}
+	type pos struct {
+		name string
+		with func(k interface{}) map[string]interface{}
+		base map[string]interface{}
+	}
+	positions := func(dir string) []pos {
+		o := func(m map[string]interface{}) map[string]interface{} { return map[string]interface{}{dir: m} }
+		e := map[string]interface{}{}
+		return []pos{
+			{"unknown-key", func(k interface{}) map[string]interface{} { return o(map[string]interface{}{"zzzExtra": k}) }, o(e)},
+			{"user", func(k interface{}) map[string]interface{} { return o(map[string]interface{}{"user": k}) }, o(e)},
+			{"temperature", func(k interface{}) map[string]interface{} { return o(map[string]interface{}{"temperature": k}) }, o(e)},
+			{"metadata-member", func(k interface{}) map[string]interface{} {
+				return o(map[string]interface{}{"metadata": map[string]interface{}{"a": k}})
+			}, o(map[string]interface{}{"metadata": map[string]interface{}{}})},
+			{"extra_body-member", func(k interface{}) map[string]interface{} {
+				return o(map[string]interface{}{"extra_body": map[string]interface{}{"x": k}})
+			}, o(map[string]interface{}{"extra_body": map[string]interface{}{}})},
+			{"thinking-member", func(k interface{}) map[string]interface{} {
+				return o(map[string]interface{}{"thinking": map[string]interface{}{"x": k}})
+			}, o(map[string]interface{}{"thinking": map[string]interface{}{}})},
+		}
+	}
+	var mu sync.Mutex
+	var failures []string
+	cells := 0
+	for _, dir := range confRegistryDirs(t) {
+		if _, ok := confProviderCtors[dir]; !ok {
+			continue
+		}
+		cs, err := confCells(dir)
+		if err != nil {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, cell := range cs {
+			key := cell.Kind + "/" + cell.Method
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			for _, p := range positions(dir) {
+				bc := r111prov2Call{po: p.base}
+				base := r111prov2Run(dir, cell.Kind, cell.Method, &bc)
+				for _, k := range r112optfuncKinds() {
+					c := r111prov2Call{po: p.with(k.val())}
+					o := r111prov2Run(dir, cell.Kind, cell.Method, &c)
+					mu.Lock()
+					cells++
+					switch {
+					case o.pnc != "" || o.hang != "":
+						failures = append(failures, fmt.Sprintf("%s %s %s %s: crash", dir, key, p.name, k.name))
+					case o.reqs != base.reqs || (o.err == nil) != (base.err == nil) || o.bodies != base.bodies:
+						failures = append(failures, fmt.Sprintf("%s %s %s %s: requests %d (want %d), err %v (want %v)", dir, key, p.name, k.name, o.reqs, base.reqs, o.err, base.err))
+					}
+					mu.Unlock()
+				}
+			}
+		}
+	}
+	if cells < 1000 {
+		t.Errorf("only %d cells ran: the sweep lost its providers", cells)
+	}
+	t.Logf("%d cells", cells)
+	sort.Strings(failures)
+	for _, f := range failures {
+		t.Error("CELL FAIL " + f)
+	}
 }

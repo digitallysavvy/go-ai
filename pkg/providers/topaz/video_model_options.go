@@ -219,7 +219,7 @@ func parseVideoModelOptionsErr(providerOptions map[string]interface{}) (*VideoMo
 	if !ok || raw == nil || topazOptionIsNil(raw) {
 		return nil, nil
 	}
-	data, err := jsonstr.StdMarshalRecovering(raw)
+	data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		// A value JSON cannot hold (a cycle, a channel, a function, NaN) must
 		// not drop the whole options object: the call fails before any request.

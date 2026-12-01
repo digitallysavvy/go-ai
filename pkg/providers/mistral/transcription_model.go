@@ -341,7 +341,7 @@ func parseMistralTranscriptionOptions(providerOptions map[string]interface{}) (*
 	if !ok || raw == nil {
 		return nil, nil
 	}
-	encoded, err := jsonstr.StdMarshalRecovering(raw)
+	encoded, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil, fmt.Errorf("invalid mistral provider options: %w", err)
 	}

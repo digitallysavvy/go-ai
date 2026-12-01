@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -49,6 +50,9 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 	if !isObj {
 		return nil, optionsError(provider, fmt.Errorf("invalid input: expected object, received %s", describeOptionValue(raw)))
 	}
+	// A func or chan member is omitted (as JSON.stringify omits it): the
+	// schema checks and the caller read the same view that is sent.
+	obj, _ = omitUnsupportedMembers(obj, 0).(map[string]interface{})
 	keys := make([]string, 0, len(schema))
 	for k := range schema {
 		keys = append(keys, k)
@@ -118,6 +122,97 @@ func isTypedNil(v interface{}) bool {
 		return rv.IsNil()
 	}
 	return false
+}
+
+// isFuncOrChan reports a func or chan value (typed nil included).
+func isFuncOrChan(v interface{}) bool {
+	if v == nil {
+		return false
+	}
+	k := reflect.TypeOf(v).Kind()
+	return k == reflect.Func || k == reflect.Chan
+}
+
+// omitUnsupportedMembers returns v with the func and chan members of every
+// map[string]interface{} in it left out and the ones of every []interface{}
+// turned into nil (JSON.stringify: omitted in an object, null in an array).
+// It copies a container only when it has to; the caller's values are never
+// modified. Other value types are returned as they are (the marshal that
+// follows omits what it cannot encode in them).
+func omitUnsupportedMembers(v interface{}, depth int) interface{} {
+	if depth > maxOptionCleanDepth {
+		return v
+	}
+	switch c := v.(type) {
+	case map[string]interface{}:
+		var out map[string]interface{}
+		for k, member := range c {
+			if isFuncOrChan(member) {
+				if out == nil {
+					out = make(map[string]interface{}, len(c))
+					for k2, v2 := range c {
+						out[k2] = v2
+					}
+				}
+				delete(out, k)
+				continue
+			}
+			if nested := omitUnsupportedMembers(member, depth+1); !sameContainer(nested, member) {
+				if out == nil {
+					out = make(map[string]interface{}, len(c))
+					for k2, v2 := range c {
+						out[k2] = v2
+					}
+				}
+				out[k] = nested
+			}
+		}
+		if out == nil {
+			return c
+		}
+		return out
+	case []interface{}:
+		var out []interface{}
+		for i, member := range c {
+			nested := member
+			if isFuncOrChan(member) {
+				nested = nil
+			} else {
+				nested = omitUnsupportedMembers(member, depth+1)
+			}
+			if !sameContainer(nested, member) {
+				if out == nil {
+					out = append([]interface{}(nil), c...)
+				}
+				out[i] = nested
+			}
+		}
+		if out == nil {
+			return c
+		}
+		return out
+	}
+	return v
+}
+
+// sameContainer reports whether a and b are the same map or slice (or are
+// both not containers and equal by identity of kind): omitUnsupportedMembers
+// returns its input itself when nothing was omitted.
+func sameContainer(a, b interface{}) bool {
+	switch x := a.(type) {
+	case map[string]interface{}:
+		y, ok := b.(map[string]interface{})
+		return ok && reflect.ValueOf(x).Pointer() == reflect.ValueOf(y).Pointer()
+	case []interface{}:
+		y, ok := b.([]interface{})
+		return ok && len(x) == len(y) && (len(x) == 0 || &x[0] == &y[0])
+	}
+	return a == nil && b == nil || isComparableSame(a, b)
+}
+
+func isComparableSame(a, b interface{}) bool {
+	defer func() { _ = recover() }()
+	return a == b
 }
 
 // withoutTypedNil returns m, or a copy without the members that are typed nil
@@ -375,6 +470,9 @@ func (c *optionCleaner) clean(v interface{}, depth int) (interface{}, bool) {
 	if isTypedNil(v) {
 		return nil, false
 	}
+	if isFuncOrChan(v) {
+		return nil, false // omitted from an object, null in an array
+	}
 	if depth > maxOptionCleanDepth {
 		return v, true
 	}
@@ -470,6 +568,9 @@ func marshalRecovering(v interface{}) ([]byte, error) {
 // isCycleMarshalError reports the json.Marshal error of a value that
 // contains itself.
 func isCycleMarshalError(err error) bool {
+	if errors.Is(err, cycleguard.ErrCycle) {
+		return true
+	}
 	var unsupported *json.UnsupportedValueError
 	return errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle")
 }
@@ -971,8 +1072,7 @@ func ValidateMapProviderOptions(provider string, providerOptions map[string]inte
 	if err != nil {
 		// A cyclic or unencodable value never reaches the wire as a silent
 		// cut: the call fails before a request is built.
-		var unsupported *json.UnsupportedValueError
-		if errors.As(err, &unsupported) && strings.Contains(unsupported.Str, "cycle") {
+		if isCycleMarshalError(err) {
 			return providererrors.NewArgumentError("providerOptions."+provider, "providerOptions."+provider+" must not contain a reference cycle.", err)
 		}
 		return providererrors.NewArgumentError("providerOptions."+provider, "providerOptions."+provider+" cannot be encoded as JSON: "+err.Error(), err)
