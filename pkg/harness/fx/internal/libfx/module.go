@@ -182,7 +182,7 @@ func loadHost(ctx context.Context, mod *Module, limitPages uint32) (*host, error
 	if errors.As(err, &bug) {
 		// An optimizing-compiler bug degrades to the interpreter instead of
 		// crashing the host (wazero v1.9-v1.11 panic on this module on arm64).
-		cycleguard.Fprintf(os.Stderr, "go-ai fx: wazero compiler failed on fx-core.wasm (%v); using the interpreter\n", bug.value)
+		_, _ = cycleguard.Fprintf(os.Stderr, "go-ai fx: wazero compiler failed on fx-core.wasm (%v); using the interpreter\n", bug.value)
 		h, err = newHost(mod.Bytes, limitPages, nil, true)
 	}
 	if err != nil {
