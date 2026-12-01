@@ -211,7 +211,7 @@ func TestR110s1TranscriptionFluxIsStreamingOnly(t *testing.T) {
 		if unsupported.Functionality != "non-streaming transcription with "+id {
 			t.Errorf("%s: functionality %q", id, unsupported.Functionality)
 		}
-		want := "Deepgram " + id + " is a streaming-only model; use ExperimentalStreamTranscribe instead."
+		want := "Deepgram " + id + " is a streaming-only model; use StreamTranscription instead."
 		if err.Error() != want {
 			t.Errorf("%s: message %q, want %q", id, err.Error(), want)
 		}

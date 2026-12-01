@@ -24,11 +24,19 @@ type SpeechTranslationModelResponseMetadata struct {
 // produces neither audio output nor a non-empty output text.
 type NoTranslationGeneratedError struct {
 	Response SpeechTranslationModelResponseMetadata
+
+	// Cause is the latest provider error part reported in the stream before
+	// it ended without a translation, if any (TS cause).
+	Cause error
 }
 
 func (e *NoTranslationGeneratedError) Error() string {
 	return "No translation generated."
 }
+
+// Unwrap returns the provider error reported before the stream ended, so
+// errors.Is / errors.As reach it.
+func (e *NoTranslationGeneratedError) Unwrap() error { return e.Cause }
 
 // IsNoTranslationGeneratedError reports whether err is a
 // NoTranslationGeneratedError.
@@ -37,8 +45,8 @@ func IsNoTranslationGeneratedError(err error) bool {
 	return errors.As(err, &target)
 }
 
-// StreamTranslateOptions configures ExperimentalStreamTranslate.
-type StreamTranslateOptions struct {
+// StreamSpeechTranslationOptions configures StreamSpeechTranslation.
+type StreamSpeechTranslationOptions struct {
 	// Model to use for speech-to-speech translation.
 	Model provider.SpeechTranslationModel
 
@@ -70,11 +78,11 @@ type StreamTranslateOptions struct {
 	IncludeRawChunks bool
 }
 
-// TranslationStreamPart is one part of ExperimentalStreamTranslate's
-// FullStream, mirroring TS TranslationStreamPart. stream-start,
+// SpeechTranslationStreamPart is one part of StreamSpeechTranslation's
+// FullStream, mirroring TS SpeechTranslationStreamPart. stream-start,
 // response-metadata and finish parts from the provider are consumed
 // internally and surfaced via the result accessors instead of appearing here.
-type TranslationStreamPart struct {
+type SpeechTranslationStreamPart struct {
 	// Type is one of "audio", "output-text-delta", "output-text-final",
 	// "source-transcript-delta", "source-transcript-partial",
 	// "source-transcript-final", "raw", or "error".
@@ -96,21 +104,21 @@ type TranslationStreamPart struct {
 	Err interface{}
 }
 
-// TranslationStream is a Next()-based stream of TranslationStreamPart,
+// TranslationStream is a Next()-based stream of SpeechTranslationStreamPart,
 // following the same convention as provider.TextStream.
 type TranslationStream interface {
-	Next() (*TranslationStreamPart, error)
+	Next() (*SpeechTranslationStreamPart, error)
 	Err() error
 	Close() error
 }
 
-// StreamTranslationResult is the result of ExperimentalStreamTranslate.
+// StreamSpeechTranslationResult is the result of StreamSpeechTranslation.
 //
 // FullStream is a single-consumer stream and can only be accessed once.
 // Access it before any result accessor when both stream parts and final
 // results are needed; calling a result accessor first consumes the stream
 // internally and makes FullStream unavailable.
-type StreamTranslationResult struct {
+type StreamSpeechTranslationResult struct {
 	sourceTextP       *streamPromise[string]
 	translationTextP  *streamPromise[string]
 	durationP         *streamPromise[*float64]
@@ -121,14 +129,14 @@ type StreamTranslationResult struct {
 
 	mu          sync.Mutex
 	streamOwner string
-	ch          chan TranslationStreamPart
+	ch          chan SpeechTranslationStreamPart
 	demand      *streamDemand
 	cancel      context.CancelCauseFunc
 	finalErr    *error
 	finalErrMu  sync.Mutex
 }
 
-func (r *StreamTranslationResult) setFinalErr(err error) {
+func (r *StreamSpeechTranslationResult) setFinalErr(err error) {
 	r.finalErrMu.Lock()
 	defer r.finalErrMu.Unlock()
 	if r.finalErr == nil {
@@ -136,7 +144,7 @@ func (r *StreamTranslationResult) setFinalErr(err error) {
 	}
 }
 
-func (r *StreamTranslationResult) getFinalErr() error {
+func (r *StreamSpeechTranslationResult) getFinalErr() error {
 	r.finalErrMu.Lock()
 	defer r.finalErrMu.Unlock()
 	if r.finalErr == nil {
@@ -145,7 +153,7 @@ func (r *StreamTranslationResult) getFinalErr() error {
 	return *r.finalErr
 }
 
-func (r *StreamTranslationResult) rejectAll(err error) {
+func (r *StreamSpeechTranslationResult) rejectAll(err error) {
 	r.sourceTextP.reject(err)
 	r.translationTextP.reject(err)
 	r.durationP.reject(err)
@@ -155,7 +163,7 @@ func (r *StreamTranslationResult) rejectAll(err error) {
 	r.providerMetadataP.reject(err)
 }
 
-func (r *StreamTranslationResult) consumeStream() {
+func (r *StreamSpeechTranslationResult) consumeStream() {
 	r.mu.Lock()
 	if r.streamOwner != "unclaimed" {
 		r.mu.Unlock()
@@ -171,7 +179,7 @@ func (r *StreamTranslationResult) consumeStream() {
 }
 
 // SourceText returns the final source-language transcript of the input audio.
-func (r *StreamTranslationResult) SourceText() (string, error) {
+func (r *StreamSpeechTranslationResult) SourceText() (string, error) {
 	r.consumeStream()
 	return r.sourceTextP.wait()
 }
@@ -179,44 +187,44 @@ func (r *StreamTranslationResult) SourceText() (string, error) {
 // TranslationText returns the final translated text in the target language.
 // May resolve to an empty string for providers that produce only audio
 // output.
-func (r *StreamTranslationResult) TranslationText() (string, error) {
+func (r *StreamSpeechTranslationResult) TranslationText() (string, error) {
 	r.consumeStream()
 	return r.translationTextP.wait()
 }
 
 // DurationInSeconds returns the duration of the source audio, if available.
-func (r *StreamTranslationResult) DurationInSeconds() (*float64, error) {
+func (r *StreamSpeechTranslationResult) DurationInSeconds() (*float64, error) {
 	r.consumeStream()
 	return r.durationP.wait()
 }
 
 // Usage returns usage information for the call, if reported by the provider.
-func (r *StreamTranslationResult) Usage() (*provider.SpeechTranslationUsage, error) {
+func (r *StreamSpeechTranslationResult) Usage() (*provider.SpeechTranslationUsage, error) {
 	r.consumeStream()
 	return r.usageP.wait()
 }
 
 // Warnings returns warnings for the call, e.g. unsupported settings.
-func (r *StreamTranslationResult) Warnings() ([]types.Warning, error) {
+func (r *StreamSpeechTranslationResult) Warnings() ([]types.Warning, error) {
 	r.consumeStream()
 	return r.warningsP.wait()
 }
 
 // Response returns response metadata.
-func (r *StreamTranslationResult) Response() (SpeechTranslationModelResponseMetadata, error) {
+func (r *StreamSpeechTranslationResult) Response() (SpeechTranslationModelResponseMetadata, error) {
 	r.consumeStream()
 	return r.responseP.wait()
 }
 
 // ProviderMetadata returns additional provider-specific metadata.
-func (r *StreamTranslationResult) ProviderMetadata() (map[string]interface{}, error) {
+func (r *StreamSpeechTranslationResult) ProviderMetadata() (map[string]interface{}, error) {
 	r.consumeStream()
 	return r.providerMetadataP.wait()
 }
 
 // FullStream returns the full stream of translation parts. It can only be
 // accessed once, and only before any result accessor has been called.
-func (r *StreamTranslationResult) FullStream() (TranslationStream, error) {
+func (r *StreamSpeechTranslationResult) FullStream() (TranslationStream, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch r.streamOwner {
@@ -234,12 +242,12 @@ func (r *StreamTranslationResult) FullStream() (TranslationStream, error) {
 var errTranslationStreamCancelled = errors.New("Translation stream was cancelled.") //nolint:staticcheck // matches TS SDK's exact error text
 
 type translationFullStream struct {
-	result    *StreamTranslationResult
+	result    *StreamSpeechTranslationResult
 	err       error
 	closeOnce sync.Once
 }
 
-func (s *translationFullStream) Next() (*TranslationStreamPart, error) {
+func (s *translationFullStream) Next() (*SpeechTranslationStreamPart, error) {
 	s.result.demand.request()
 	part, ok := <-s.result.ch
 	if !ok {
@@ -261,21 +269,21 @@ func (s *translationFullStream) Close() error {
 	return nil
 }
 
-// ExperimentalStreamTranslate streams speech-to-speech translations using a
+// StreamSpeechTranslation streams speech-to-speech translations using a
 // provider.SpeechTranslationModel.
 //
 // Result accessors resolve without the caller needing to consume FullStream:
 // calling any accessor drains the stream internally. Cancelling FullStream
 // (Close) aborts a still-pending DoStream setup or an in-flight provider
 // stream; failures cancel the caller's Audio stream.
-func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOptions) (*StreamTranslationResult, error) {
+func StreamSpeechTranslation(ctx context.Context, opts StreamSpeechTranslationOptions) (*StreamSpeechTranslationResult, error) {
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
 
 	pipeCtx, cancel := context.WithCancelCause(ctx)
 
-	result := &StreamTranslationResult{
+	result := &StreamSpeechTranslationResult{
 		sourceTextP:       newStreamPromise[string](),
 		translationTextP:  newStreamPromise[string](),
 		durationP:         newStreamPromise[*float64](),
@@ -284,7 +292,7 @@ func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOption
 		responseP:         newStreamPromise[SpeechTranslationModelResponseMetadata](),
 		providerMetadataP: newStreamPromise[map[string]interface{}](),
 		streamOwner:       "unclaimed",
-		ch:                make(chan TranslationStreamPart),
+		ch:                make(chan SpeechTranslationStreamPart),
 		demand:            newStreamDemand(),
 		cancel:            cancel,
 	}
@@ -294,13 +302,16 @@ func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOption
 	return result, nil
 }
 
-func runTranslationStreamPipe(pipeCtx context.Context, opts StreamTranslateOptions, result *StreamTranslationResult) {
+func runTranslationStreamPipe(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {
 	defer close(result.ch)
 
 	startedAt := time.Now()
 	response := SpeechTranslationModelResponseMetadata{Timestamp: startedAt, ModelID: opts.Model.ModelID()}
 	warningsResolved := false
 	hasAudioOutput := false
+	// providerErr is the latest provider error part, attached as the cause
+	// when the stream ends without a translation (TS providerError).
+	var providerErr error
 
 	fail := func(err error) {
 		// A nil Audio has no producer to cancel (and must not crash the
@@ -415,6 +426,9 @@ func runTranslationStreamPipe(pipeCtx context.Context, opts StreamTranslateOptio
 			provider.SpeechTranslationStreamPartTypeSourceTranscriptFinal,
 			provider.SpeechTranslationStreamPartTypeRaw,
 			provider.SpeechTranslationStreamPartTypeError:
+			if part.Type == provider.SpeechTranslationStreamPartTypeError {
+				providerErr = streamPartCause(part.Err)
+			}
 			if !sendTranslationPart(pipeCtx, result.ch, translationPartFromProvider(part)) {
 				fail(context.Cause(pipeCtx))
 				return
@@ -426,7 +440,7 @@ func runTranslationStreamPipe(pipeCtx context.Context, opts StreamTranslateOptio
 				resolveWarnings(nil)
 			}
 			if !hasAudioOutput && part.OutputText == "" {
-				fail(&NoTranslationGeneratedError{Response: response})
+				fail(&NoTranslationGeneratedError{Response: response, Cause: providerErr})
 				return
 			}
 			providerMetadata := part.ProviderMetadata
@@ -452,12 +466,12 @@ func runTranslationStreamPipe(pipeCtx context.Context, opts StreamTranslateOptio
 	}
 
 	if result.translationTextP.isPending() {
-		fail(&NoTranslationGeneratedError{Response: response})
+		fail(&NoTranslationGeneratedError{Response: response, Cause: providerErr})
 	}
 }
 
-func translationPartFromProvider(part *provider.SpeechTranslationStreamPart) TranslationStreamPart {
-	return TranslationStreamPart{
+func translationPartFromProvider(part *provider.SpeechTranslationStreamPart) SpeechTranslationStreamPart {
+	return SpeechTranslationStreamPart{
 		Type:             part.Type,
 		ID:               part.ID,
 		AudioData:        part.AudioData,
@@ -476,7 +490,7 @@ func translationPartFromProvider(part *provider.SpeechTranslationStreamPart) Tra
 // sendTranscriptionPart for the two cancellations (after FullStream.Close
 // nothing more is written; after the caller's ctx a waiting reader still gets
 // the part).
-func sendTranslationPart(ctx context.Context, ch chan<- TranslationStreamPart, part TranslationStreamPart) bool {
+func sendTranslationPart(ctx context.Context, ch chan<- SpeechTranslationStreamPart, part SpeechTranslationStreamPart) bool {
 	if ctx.Err() != nil {
 		if errors.Is(context.Cause(ctx), errTranslationStreamCancelled) {
 			return false
@@ -493,5 +507,47 @@ func sendTranslationPart(ctx context.Context, ch chan<- TranslationStreamPart, p
 		return true
 	case <-ctx.Done():
 		return false
+	}
+}
+
+// StreamTranslateOptions is the former name of StreamSpeechTranslationOptions.
+//
+// Deprecated: use StreamSpeechTranslationOptions.
+type StreamTranslateOptions = StreamSpeechTranslationOptions
+
+// StreamTranslationResult is the former name of StreamSpeechTranslationResult.
+//
+// Deprecated: use StreamSpeechTranslationResult.
+type StreamTranslationResult = StreamSpeechTranslationResult
+
+// TranslationStreamPart is the former name of SpeechTranslationStreamPart.
+//
+// Deprecated: use SpeechTranslationStreamPart.
+type TranslationStreamPart = SpeechTranslationStreamPart
+
+// ExperimentalStreamTranslate mirrors the TypeScript SDK's deprecated
+// experimental_streamTranslate export.
+//
+// Deprecated: use StreamSpeechTranslation.
+func ExperimentalStreamTranslate(ctx context.Context, opts StreamSpeechTranslationOptions) (*StreamSpeechTranslationResult, error) {
+	LogWarnings(LogWarningsOptions{Warnings: []types.Warning{{
+		Type:    "deprecated",
+		Setting: "experimental_streamTranslate",
+		Message: "Use streamSpeechTranslation instead.",
+	}}})
+	return StreamSpeechTranslation(ctx, opts)
+}
+
+// streamPartCause converts a provider error part payload into the cause of a
+// No*GeneratedError. A nil payload yields no cause (TS keeps `error: undefined`
+// as no cause); a non-error payload is wrapped so it stays inspectable.
+func streamPartCause(v interface{}) error {
+	switch e := v.(type) {
+	case nil:
+		return nil
+	case error:
+		return e
+	default:
+		return fmt.Errorf("%v", e)
 	}
 }

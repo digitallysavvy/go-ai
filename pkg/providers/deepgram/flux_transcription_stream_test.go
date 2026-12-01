@@ -592,7 +592,7 @@ func TestR110s2FluxStreamingTranscription(t *testing.T) {
 		s := r110s2NewWS(t)
 		_, err := r110s2Model(s, "flux-general-multi", Config{}).DoTranscribe(context.Background(), &provider.TranscriptionOptions{Audio: []byte{1}, MimeType: "audio/wav"})
 		var uf *providererrors.UnsupportedFunctionalityError
-		if !errors.As(err, &uf) || !strings.Contains(err.Error(), "ExperimentalStreamTranscribe") {
+		if !errors.As(err, &uf) || !strings.Contains(err.Error(), "StreamTranscription") {
 			t.Fatalf("err = %v", err)
 		}
 	})

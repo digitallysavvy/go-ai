@@ -15,8 +15,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
-// StreamTranscribeOptions configures ExperimentalStreamTranscribe.
-type StreamTranscribeOptions struct {
+// StreamTranscriptionOptions configures StreamTranscription.
+type StreamTranscriptionOptions struct {
 	// Model must implement provider.TranscriptionStreamer.
 	Model provider.TranscriptionModel
 
@@ -45,7 +45,7 @@ type StreamTranscribeOptions struct {
 	ExperimentalTelemetry *TelemetrySettings
 }
 
-// TranscriptionStreamPart is one part of ExperimentalStreamTranscribe's
+// TranscriptionStreamPart is one part of StreamTranscription's
 // FullStream, mirroring TS TranscriptionStreamPart. stream-start,
 // response-metadata and finish parts from the provider are consumed
 // internally and surfaced via the result accessors instead of appearing here.
@@ -70,7 +70,7 @@ type TranscriptionStreamPart struct {
 	Err interface{}
 }
 
-// StreamTranscriptionResult is the result of ExperimentalStreamTranscribe.
+// StreamTranscriptionResult is the result of StreamTranscription.
 //
 // FullStream is a single-consumer stream and can only be accessed once.
 // Access it before any result accessor when both stream parts and final
@@ -233,14 +233,14 @@ func (s *transcriptionFullStream) Close() error {
 	return nil
 }
 
-// ExperimentalStreamTranscribe streams transcripts using a transcription
+// StreamTranscription streams transcripts using a transcription
 // model that implements provider.TranscriptionStreamer.
 //
 // Result accessors (Text, Segments, ...) resolve without the caller needing
 // to consume FullStream: calling any accessor drains the stream internally.
 // Cancelling FullStream (Close) aborts a still-pending DoStream setup or an
 // in-flight provider stream; failures cancel the caller's Audio stream.
-func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscribeOptions) (*StreamTranscriptionResult, error) {
+func StreamTranscription(ctx context.Context, opts StreamTranscriptionOptions) (*StreamTranscriptionResult, error) {
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
@@ -301,11 +301,14 @@ func (s telemetryCountingAudioStream) Next(ctx context.Context) ([]byte, error) 
 
 func (s telemetryCountingAudioStream) Cancel(reason error) { s.inner.Cancel(reason) }
 
-func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscribeOptions, callID string, result *StreamTranscriptionResult) {
+func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {
 	defer close(result.ch)
 
 	startedAt := time.Now()
 	response := &TranscriptionModelResponseMetadata{Timestamp: startedAt, ModelID: opts.Model.ModelID()}
+	// providerErr is the latest provider error part, attached as the cause when
+	// the stream ends without a transcript (TS providerError).
+	var providerErr error
 	warningsResolved := false
 	telemetrySettled := false
 
@@ -444,6 +447,9 @@ func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.Trans
 			provider.TranscriptionStreamPartTypeFinal,
 			provider.TranscriptionStreamPartTypeRaw,
 			provider.TranscriptionStreamPartTypeError:
+			if part.Type == provider.TranscriptionStreamPartTypeError {
+				providerErr = streamPartCause(part.Err)
+			}
 			if !sendTranscriptionPart(ctx, result.ch, transcriptionPartFromProvider(part)) {
 				// ctx (derived from pipeCtx by FireOnStart) was cancelled
 				// while a send was pending (FullStream was closed, or the
@@ -462,7 +468,7 @@ func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.Trans
 				resolveWarnings(nil)
 			}
 			if part.FinishText == "" {
-				fail(&NoTranscriptGeneratedError{Responses: []TranscriptionModelResponseMetadata{*response}})
+				fail(&NoTranscriptGeneratedError{Responses: []TranscriptionModelResponseMetadata{*response}, Cause: providerErr})
 				return
 			}
 			segments := make([]TranscriptionSegment, 0, len(part.Segments))
@@ -521,7 +527,7 @@ func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.Trans
 	}
 
 	if result.textP.isPending() {
-		fail(&NoTranscriptGeneratedError{Responses: []TranscriptionModelResponseMetadata{*response}})
+		fail(&NoTranscriptGeneratedError{Responses: []TranscriptionModelResponseMetadata{*response}, Cause: providerErr})
 	}
 }
 
@@ -584,4 +590,22 @@ func nonEmptyString(s, fallback string) string {
 		return fallback
 	}
 	return s
+}
+
+// StreamTranscribeOptions is the former name of StreamTranscriptionOptions.
+//
+// Deprecated: use StreamTranscriptionOptions.
+type StreamTranscribeOptions = StreamTranscriptionOptions
+
+// ExperimentalStreamTranscribe mirrors the TypeScript SDK's deprecated
+// experimental_streamTranscribe export.
+//
+// Deprecated: use StreamTranscription.
+func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscriptionOptions) (*StreamTranscriptionResult, error) {
+	LogWarnings(LogWarningsOptions{Warnings: []types.Warning{{
+		Type:    "deprecated",
+		Setting: "experimental_streamTranscribe",
+		Message: "Use streamTranscription instead.",
+	}}})
+	return StreamTranscription(ctx, opts)
 }

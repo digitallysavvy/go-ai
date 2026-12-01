@@ -228,7 +228,7 @@ type vertexGeminiTranscriptionResponse struct {
 func (m *GeminiTranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.TranscriptionOptions) (*types.TranscriptionResult, error) {
 	if isLiveGeminiTranscriptionModelID(m.modelID) {
 		return nil, providererrors.NewArgumentError("modelId", fmt.Sprintf(
-			"Model '%s' only supports streaming transcription. Use ai.ExperimentalStreamTranscribe, or a unary model such as '%s'.",
+			"Model '%s' only supports streaming transcription. Use ai.StreamTranscription, or a unary model such as '%s'.",
 			m.modelID, ModelGemini35Transcribe,
 		), nil)
 	}

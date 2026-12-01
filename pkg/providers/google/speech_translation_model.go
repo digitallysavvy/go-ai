@@ -67,7 +67,16 @@ func (p *Provider) SpeechTranslationModel(modelID string) (provider.SpeechTransl
 	return NewSpeechTranslationModel(p, modelID), nil
 }
 
-// Translation is an alias for SpeechTranslationModel (TS provider.translation).
+// SpeechTranslation is the shortcut for SpeechTranslationModel (TS
+// provider.speechTranslation).
+func (p *Provider) SpeechTranslation(modelID string) (provider.SpeechTranslationModel, error) {
+	return p.SpeechTranslationModel(modelID)
+}
+
+// Translation is the former name of SpeechTranslation (TS provider.translation,
+// deprecated).
+//
+// Deprecated: use SpeechTranslation.
 func (p *Provider) Translation(modelID string) (provider.SpeechTranslationModel, error) {
 	return p.SpeechTranslationModel(modelID)
 }
