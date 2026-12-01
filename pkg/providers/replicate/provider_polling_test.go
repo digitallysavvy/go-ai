@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -252,8 +253,10 @@ func TestReplicateImagePollingRespectsCustomPollOptions(t *testing.T) {
 	// With a 5ms poll interval and 2 sleeps before success, this should complete
 	// almost immediately — well under the default 2s poll interval that would
 	// otherwise make this test take 4+ seconds.
-	if elapsed > time.Second {
-		t.Fatalf("elapsed = %v, want well under 1s with custom pollIntervalMillis", elapsed)
+	// The default 2s poll interval would make this take 4+ s; 3 s leaves a
+	// starved runner more than 2 s of scheduling delay.
+	if elapsed > 3*time.Second {
+		t.Fatalf("elapsed = %v, want well under the 4 s of the default poll interval", elapsed)
 	}
 }
 
@@ -285,20 +288,20 @@ type replicateRoundTripper func(*http.Request) (*http.Response, error)
 // went unnoticed until the next iteration, delaying cancellation by up to a
 // full poll interval.
 func TestPollPrediction_RespondsPromptlyToContextCancellation(t *testing.T) {
+	// The first poll response tells the test the loop is about to sleep for
+	// the default 2 s interval; the cancel is sent then (no sleep orders it).
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var once sync.Once
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"p1","status":"processing","urls":{"get":"https://replicate.example/predictions/p1"}}`))
+		once.Do(func() { go cancel() })
 	}))
 	defer srv.Close()
 
 	p := New(Config{APIKey: "test", BaseURL: srv.URL})
 	m := NewLanguageModel(p, "owner/model:version")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
 
 	start := time.Now()
 	_, err := m.pollPrediction(ctx, "p1", nil)
@@ -307,28 +310,30 @@ func TestPollPrediction_RespondsPromptlyToContextCancellation(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected context cancellation error")
 	}
-	if elapsed > 500*time.Millisecond {
-		t.Fatalf("pollPrediction took %v to notice ctx cancellation (expected <500ms)", elapsed)
+	// The bug slept out the whole 2 s interval; 1.5 s leaves a starved runner
+	// three times the old bound's scheduling slack.
+	if elapsed > 1500*time.Millisecond {
+		t.Fatalf("pollPrediction took %v to notice ctx cancellation (expected well under the 2 s poll interval)", elapsed)
 	}
 }
 
 // TestPollImagePrediction_RespondsPromptlyToContextCancellation is the
 // image-model analogue of TestPollPrediction_RespondsPromptlyToContextCancellation.
 func TestPollImagePrediction_RespondsPromptlyToContextCancellation(t *testing.T) {
+	// The first poll response tells the test the loop is about to sleep for
+	// the default 2 s interval; the cancel is sent then (no sleep orders it).
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var once sync.Once
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"p1","status":"processing","urls":{"get":"https://replicate.example/predictions/p1"}}`))
+		once.Do(func() { go cancel() })
 	}))
 	defer srv.Close()
 
 	p := New(Config{APIKey: "test", BaseURL: srv.URL})
 	m := NewImageModel(p, "owner/model:version")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
 
 	start := time.Now()
 	_, err := m.pollImagePrediction(ctx, replicateImagePrediction{ID: "p1", Status: "starting"}, nil, ReplicateImagePollOptions{})
@@ -337,8 +342,8 @@ func TestPollImagePrediction_RespondsPromptlyToContextCancellation(t *testing.T)
 	if err == nil {
 		t.Fatal("expected context cancellation error")
 	}
-	if elapsed > 500*time.Millisecond {
-		t.Fatalf("pollImagePrediction took %v to notice ctx cancellation (expected <500ms)", elapsed)
+	if elapsed > 1500*time.Millisecond {
+		t.Fatalf("pollImagePrediction took %v to notice ctx cancellation (expected well under the 2 s poll interval)", elapsed)
 	}
 }
 

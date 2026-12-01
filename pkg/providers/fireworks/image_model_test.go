@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -251,6 +252,7 @@ func TestDoGenerateAsync_TimesOutOnWallClockDeadline(t *testing.T) {
 	const requestID = "req-slow-poll"
 	const pollLatency = 30 * time.Millisecond
 	const pollTimeoutMs = 50
+	var polls atomic.Int32
 
 	mux := http.NewServeMux()
 	submitPath := "/v1/workflows/" + modelID
@@ -264,6 +266,7 @@ func TestDoGenerateAsync_TimesOutOnWallClockDeadline(t *testing.T) {
 		case pollPath:
 			// Always slow and always pending: a count-based budget of
 			// ceil(50ms/1ms) = 50 attempts at 30ms each would take ~1.5s.
+			polls.Add(1)
 			time.Sleep(pollLatency)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprintf(w, `{"id": %q, "status": "Pending", "result": null}`, requestID)
@@ -283,11 +286,9 @@ func TestDoGenerateAsync_TimesOutOnWallClockDeadline(t *testing.T) {
 	})
 	model := NewImageModel(prov, modelID)
 
-	start := time.Now()
 	_, err := model.DoGenerate(context.Background(), &provider.ImageGenerateOptions{
 		Prompt: "A slow sunset",
 	})
-	elapsed := time.Since(start)
 
 	if err == nil {
 		t.Fatal("expected a timeout error")
@@ -295,11 +296,12 @@ func TestDoGenerateAsync_TimesOutOnWallClockDeadline(t *testing.T) {
 	if !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("expected timeout error, got: %v", err)
 	}
-	// A count-based budget would need ~1.5s (50 attempts x 30ms); the
-	// wall-clock deadline must abort well before that, close to
-	// pollTimeoutMs plus one in-flight poll.
-	if elapsed > 500*time.Millisecond {
-		t.Fatalf("expected wall-clock deadline to abort quickly, took %v", elapsed)
+	// A count-based budget would poll 50 times (ceil(50ms/1ms)); the
+	// wall-clock deadline stops after the few polls that fit in 50 ms. The
+	// poll count does not grow when a runner is starved (each poll only takes
+	// longer), unlike an elapsed-time bound.
+	if n := polls.Load(); n >= 50 {
+		t.Fatalf("expected the wall-clock deadline to abort the polling, got %d polls (a count-based budget)", n)
 	}
 }
 
