@@ -423,7 +423,7 @@ func (c *recConn) Write(b []byte) (int, error) {
 func RecordCloseFrames(t *testing.T) func() []int {
 	var mu sync.Mutex
 	var buf []byte
-	restore := wsutil.SetDialConnHookForTest(func(c net.Conn) net.Conn { return &recConn{Conn: c, mu: &mu, buf: &buf} })
+	restore := testseam.SetDialConnHook(func(c net.Conn) net.Conn { return &recConn{Conn: c, mu: &mu, buf: &buf} })
 	t.Cleanup(restore)
 	return func() []int {
 		mu.Lock()
