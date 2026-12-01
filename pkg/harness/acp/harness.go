@@ -58,6 +58,11 @@ func CreateACP(settings Settings) (harness.Harness, error) {
 	if settings.ResolveHostToolCall == nil {
 		return nil, errors.New("ACP resolveHostToolCall must be a function.") //nolint:staticcheck // matches TS SDK exact error text
 	}
+	// The bridge receives these slices at DoStart: copy them so the values
+	// validated here are the values sent, whatever the caller later does to
+	// its own slices.
+	settings.WriteProtectedPaths = slices.Clone(settings.WriteProtectedPaths)
+	settings.CustomExtensionMethods = slices.Clone(settings.CustomExtensionMethods)
 	for _, entry := range settings.WriteProtectedPaths {
 		if err := validateWriteProtectedPath(entry); err != nil {
 			return nil, err
