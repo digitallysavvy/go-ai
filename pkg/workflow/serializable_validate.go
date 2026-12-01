@@ -117,8 +117,17 @@ func ajvCollect(value interface{}, sch map[string]interface{}, hint interface{},
 		// repeats one issue thousands of times): report the backstop alone.
 		return []string{path + " is too deeply nested or too complex to validate"}
 	}
+	if ajvIssueSink != nil {
+		ajvIssueSink(out)
+	}
 	return ajvBoundIssues(out)
 }
+
+// ajvIssueSink, when set, sees the issues of every call before the cap cuts
+// them and before any text is built. Tests only (the v0.5.2 matrix reads the
+// instance paths of a capped result through it without building hundreds of
+// MB of text); production never sets it (one comparison per call).
+var ajvIssueSink func(issues []ajvIssue)
 
 // ajvMaxIssueBytes bounds the issue text of one call. Ajv reports every
 // violation (allErrors) with its full instance path, so data nested n levels

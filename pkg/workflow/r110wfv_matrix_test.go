@@ -26,8 +26,12 @@ type r110wfvResult struct {
 	// full is the uncapped issue text when text ends with "and <n> more
 	// issues" (ajvMaxIssueBytes): the wording rule needs every path.
 	full string
-	// uncapped reads the same call again without the cap (see full); set on
-	// a capped result by r110wfvCurrentCapped.
+	// hasPath reads the same call again and reports whether an issue (before
+	// the cap) is at the instance path p, without building any text; set on a
+	// capped result by r110wfvCurrentCapped.
+	hasPath func(p string) bool
+	// uncapped is the whole issue text of the capped call (see full), set
+	// with hasPath.
 	uncapped func() string
 }
 
@@ -148,6 +152,24 @@ func r110wfvCurrentCapped(schema map[string]interface{}, input interface{}) r110
 		// it reads the same call again without the cap (hundreds of MB of
 		// text for a deep chain: not part of the cost of the call). Tests
 		// run this sequentially; production never changes the cap.
+		res.hasPath = func(p string) bool {
+			found := false
+			ajvIssueSink = func(issues []ajvIssue) {
+				for _, is := range issues {
+					switch {
+					case is.path == nil:
+						if ptr, ok := strings.CutPrefix(p, "$ref:"); ok && strings.HasPrefix(is.msg, "can't resolve reference "+ptr+" ") {
+							found = true
+						}
+					case is.path.len() == len(p) && is.path.String() == p:
+						found = true
+					}
+				}
+			}
+			defer func() { ajvIssueSink = nil }()
+			_, _ = ValidateSerializableToolInput(def, input)
+			return found
+		}
 		res.uncapped = func() string {
 			saved := ajvIssueBytesOverride.Swap(math.MaxInt64)
 			defer ajvIssueBytesOverride.Store(saved)
@@ -306,13 +328,17 @@ func r110wfvWording(old, cur r110wfvResult) bool {
 		return false
 	}
 	p := r110wfvOldPath(old.text)
+	if p == "" {
+		return false
+	}
+	if cur.hasPath != nil && cur.full == "" {
+		return cur.hasPath(p)
+	}
 	text := cur.text
 	if cur.full != "" {
 		text = cur.full
-	} else if cur.uncapped != nil {
-		text = cur.uncapped()
 	}
-	return p != "" && r110wfvCurPaths(text)[p]
+	return r110wfvCurPaths(text)[p]
 }
 
 // r110wfvLeafSchema returns the matrix leaf schema with this name, at the root.
