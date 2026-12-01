@@ -26,6 +26,7 @@ const (
 	envEntry   = "ADVERSARIAL_ENTRY"
 	envKinds   = "ADVERSARIAL_KINDS"
 	envTimeout = "ADVERSARIAL_PERKIND_MS"
+	envWallNet = "ADVERSARIAL_WALLNET_MS"
 	marker     = "ADVERSARIAL|"
 )
 
@@ -33,10 +34,19 @@ const (
 type RunOptions struct {
 	// ChildTest is the name of the child test function (default DefaultChildTest).
 	ChildTest string
-	// PerKind is the safety-net timeout for one call in the child (default 10 s;
-	// it must be generous, it only turns a hang into an attributed failure).
+	// PerKind bounds the CPU time (user plus system, process-wide) one call may
+	// use in the child (default 10 s). CPU time does not advance while a loaded
+	// runner keeps the child off the CPU, so a starved machine cannot fail a
+	// case that is cheap; a spin or an exponential blow-up still burns it. On a
+	// platform without getrusage it is a wall-clock bound.
 	PerKind time.Duration
-	// Overall bounds one child process (default 2 minutes).
+	// WallNet bounds the wall-clock time of one call (default max(6 x PerKind,
+	// 60 s)). It exists only to end a call that blocks without using CPU (a
+	// deadlock on a channel or a lock), so it is far above any starved runner's
+	// slowdown.
+	WallNet time.Duration
+	// Overall bounds one child process by wall clock (default 10 minutes; a
+	// hang net for the whole child, not a speed requirement).
 	Overall time.Duration
 	// Only restricts Matrix to these entry names (default all).
 	Only []string
@@ -51,8 +61,11 @@ func (o RunOptions) withDefaults() RunOptions {
 	if o.PerKind <= 0 {
 		o.PerKind = 10 * time.Second
 	}
+	if o.WallNet <= 0 {
+		o.WallNet = max(6*o.PerKind, time.Minute)
+	}
 	if o.Overall <= 0 {
-		o.Overall = 2 * time.Minute
+		o.Overall = 10 * time.Minute
 	}
 	return o
 }
@@ -114,6 +127,10 @@ func RunChild(t *testing.T) {
 	if ms, err := strconv.Atoi(os.Getenv(envTimeout)); err == nil && ms > 0 {
 		perKind = time.Duration(ms) * time.Millisecond
 	}
+	wallNet := time.Minute
+	if ms, err := strconv.Atoi(os.Getenv(envWallNet)); err == nil && ms > 0 {
+		wallNet = time.Duration(ms) * time.Millisecond
+	}
 	for _, kn := range strings.Split(os.Getenv(envKinds), ",") {
 		if kn == "" {
 			continue
@@ -130,15 +147,36 @@ func RunChild(t *testing.T) {
 		_, _ = fmt.Fprintf(os.Stdout, "%sBEGIN|%s\n", marker, kn)
 		done := make(chan Outcome, 1)
 		began := time.Now()
+		cpu0, haveCPU := processCPU()
 		go func() { done <- Invoke(e, kd) }()
-		select {
-		case o := <-done:
-			b, _ := json.Marshal(o)
-			_, _ = fmt.Fprintf(os.Stdout, "%sTIME|%s|%d\n", marker, kn, time.Since(began).Milliseconds())
-			_, _ = fmt.Fprintf(os.Stdout, "%sEND|%s|%s\n", marker, kn, b)
-		case <-time.After(perKind):
-			_, _ = fmt.Fprintf(os.Stdout, "%sTIMEOUT|%s\n", marker, kn)
-			os.Exit(3)
+		tick := time.NewTicker(50 * time.Millisecond)
+	wait:
+		for {
+			select {
+			case o := <-done:
+				tick.Stop()
+				b, _ := json.Marshal(o)
+				_, _ = fmt.Fprintf(os.Stdout, "%sTIME|%s|%d\n", marker, kn, time.Since(began).Milliseconds())
+				_, _ = fmt.Fprintf(os.Stdout, "%sEND|%s|%s\n", marker, kn, b)
+				break wait
+			case <-tick.C:
+				wall := time.Since(began)
+				if haveCPU {
+					if cpu, ok := processCPU(); ok && cpu-cpu0 > perKind {
+						_, _ = fmt.Fprintf(os.Stdout, "%sTIMEOUT|%s\n", marker, kn)
+						_, _ = fmt.Fprintf(os.Stdout, "adversarial: kind %q used %v of CPU (bound %v) after %v of wall time: a spin or a super-linear walk\n", kn, cpu-cpu0, perKind, wall)
+						os.Exit(3)
+					}
+				} else if wall > perKind {
+					_, _ = fmt.Fprintf(os.Stdout, "%sTIMEOUT|%s\n", marker, kn)
+					os.Exit(3)
+				}
+				if wall > wallNet {
+					_, _ = fmt.Fprintf(os.Stdout, "%sTIMEOUT|%s\n", marker, kn)
+					_, _ = fmt.Fprintf(os.Stdout, "adversarial: kind %q blocked for %v of wall time without finishing (hang net %v): a deadlock\n", kn, wall, wallNet)
+					os.Exit(3)
+				}
+			}
 		}
 	}
 }
@@ -198,6 +236,7 @@ func runChild(entry string, kinds []string, opts RunOptions) (map[string]Outcome
 		envEntry+"="+entry,
 		envKinds+"="+strings.Join(kinds, ","),
 		envTimeout+"="+strconv.Itoa(int(opts.PerKind/time.Millisecond)),
+		envWallNet+"="+strconv.Itoa(int(opts.WallNet/time.Millisecond)),
 	)
 	cmd.Stdin = nil
 	var buf bytes.Buffer
