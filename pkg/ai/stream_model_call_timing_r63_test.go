@@ -17,11 +17,20 @@ import (
 // finish) next to stepTimeMs, which also covers tool execution. Go measured
 // the response time to the end of the step (tool execution included) and
 // from after doStream had returned (connection time excluded).
+//
+// The times come from a fake clock (InternalOptions.now) that only the model
+// call (60 ms inside doStream) and the tool (200 ms) advance, so the bounds
+// are exact and independent of the scheduler (round 112: the wall-clock
+// version failed under GOMAXPROCS=1 -race on a loaded machine).
 func TestR63StreamStepPerformanceIsTheModelCallPerformance(t *testing.T) {
+	var clockMu sync.Mutex
+	fake := time.Unix(1_700_000_000, 0)
+	now := func() time.Time { clockMu.Lock(); defer clockMu.Unlock(); return fake }
+	advance := func(d time.Duration) { clockMu.Lock(); fake = fake.Add(d); clockMu.Unlock() }
 	calls := 0
 	model := &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
 		calls++
-		time.Sleep(60 * time.Millisecond)
+		advance(60 * time.Millisecond)
 		if calls == 1 {
 			return testutil.NewMockTextStream([]provider.StreamChunk{
 				{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "c1", ToolName: "slow", Arguments: map[string]interface{}{}}},
@@ -42,7 +51,7 @@ func TestR63StreamStepPerformanceIsTheModelCallPerformance(t *testing.T) {
 		Model:    model,
 		StopWhen: []StopCondition{StepCountIs(3)},
 		Tools: []types.Tool{{Name: "slow", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-			time.Sleep(200 * time.Millisecond)
+			advance(200 * time.Millisecond)
 			return "ok", nil
 		}}},
 		OnLanguageModelCallEnd: func(_ context.Context, e LanguageModelCallEndEvent) {
@@ -50,6 +59,7 @@ func TestR63StreamStepPerformanceIsTheModelCallPerformance(t *testing.T) {
 			callEnds = append(callEnds, e.Performance.ResponseTimeMs)
 			mu.Unlock()
 		},
+		Internal: &InternalOptions{now: now},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -65,15 +75,15 @@ func TestR63StreamStepPerformanceIsTheModelCallPerformance(t *testing.T) {
 	defer mu.Unlock()
 	for i, step := range steps {
 		p := step.Performance
-		if p.ResponseTimeMs < 55 {
+		if p.ResponseTimeMs < 60 {
 			t.Fatalf("step %d ResponseTimeMs = %d, want the model call's time including doStream (>= 60ms)", i, p.ResponseTimeMs)
 		}
 		if p.ResponseTimeMs != callEnds[i] {
 			t.Fatalf("step %d ResponseTimeMs = %d, model call end ResponseTimeMs = %d; want the same", i, p.ResponseTimeMs, callEnds[i])
 		}
 	}
-	if p := steps[0].Performance; p.ResponseTimeMs >= 200 || p.StepTimeMs < 250 {
-		t.Fatalf("step 0 ResponseTimeMs = %d, StepTimeMs = %d; want the response time without the 200ms tool and the step time with it", p.ResponseTimeMs, p.StepTimeMs)
+	if p := steps[0].Performance; p.ResponseTimeMs != 60 || p.StepTimeMs != 260 {
+		t.Fatalf("step 0 ResponseTimeMs = %d, StepTimeMs = %d; want 60 (the model call without the 200ms tool) and 260 (the step with it)", p.ResponseTimeMs, p.StepTimeMs)
 	}
 }
 
