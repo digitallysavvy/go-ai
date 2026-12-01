@@ -61,6 +61,16 @@ func (s *Server) Send(msg string) {
 	}
 }
 
+// SendRaw writes b verbatim to every accepted connection (a partial frame, for
+// a read that stops mid-frame).
+func (s *Server) SendRaw(b []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.conns {
+		_, _ = c.Write(b)
+	}
+}
+
 // TextFrame is an unmasked server-to-client text frame.
 func TextFrame(msg string) []byte {
 	b := []byte{0x81}
