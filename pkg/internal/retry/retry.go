@@ -188,7 +188,13 @@ func msToDuration(ms float64) time.Duration {
 	case ms >= float64(math.MaxInt64)/float64(time.Millisecond):
 		return maxDelay
 	}
-	return time.Duration(ms * float64(time.Millisecond))
+	// Whole milliseconds in integer arithmetic plus the sub-millisecond
+	// part: the result does not depend on how the platform converts an
+	// out-of-range float, so the saturation case above is what keeps a huge
+	// delay from wrapping on every GOARCH (a hardware float conversion
+	// saturates on arm64 but not on amd64).
+	whole := math.Floor(ms)
+	return time.Duration(whole)*time.Millisecond + time.Duration((ms-whole)*float64(time.Millisecond))
 }
 
 // StreamDelay is TS getRetryDelayInMs as streamText's stream retry uses it:

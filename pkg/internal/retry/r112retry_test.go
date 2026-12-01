@@ -92,6 +92,13 @@ func TestR112retryMsToDuration(t *testing.T) {
 	for in, want := range map[float64]time.Duration{
 		math.NaN(): 0, -1: 0, 0: 0, 1.5: 1500 * time.Microsecond,
 		math.Inf(1): time.Duration(math.MaxInt64), 1e300: time.Duration(math.MaxInt64),
+		math.Inf(-1): 0, -1e300: 0, 0.1: 100 * time.Microsecond, 1e12: time.Duration(1e18),
+		// The boundary: the largest delay that fits is used exactly (to the
+		// float's precision); one past it and 2^63 ns saturate.
+		9223372036854: time.Duration(9223372036854000000),
+		float64(math.MaxInt64) / float64(time.Millisecond):                            time.Duration(math.MaxInt64),
+		math.Nextafter(float64(math.MaxInt64)/float64(time.Millisecond), math.Inf(1)): time.Duration(math.MaxInt64),
+		2 * float64(math.MaxInt64) / float64(time.Millisecond):                        time.Duration(math.MaxInt64),
 	} {
 		if got := msToDuration(in); got != want {
 			t.Errorf("msToDuration(%v) = %v, want %v", in, got, want)
