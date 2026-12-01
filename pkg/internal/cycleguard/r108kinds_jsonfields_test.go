@@ -313,7 +313,8 @@ func TestR108kindsJSONFieldsMatchEncodingJSONOnHandWrittenTypes(t *testing.T) {
 func TestR108kindsCheckFollowsWrittenFieldsOnGeneratedTypes(t *testing.T) {
 	rng := rand.New(rand.NewSource(1080))
 	var cyclicCases, acyclicCases int
-	for i := 0; i < 3000; i++ {
+	n := r111gIterations(3000, 1000)
+	for i := 0; i < n; i++ {
 		inner := r108kRandomType(rng)
 		// outer has one interface field that json writes only if not shadowed
 		// or tagged away; put a self-cycle in it and ask both sides.
@@ -336,7 +337,7 @@ func TestR108kindsCheckFollowsWrittenFieldsOnGeneratedTypes(t *testing.T) {
 			acyclicCases++
 		}
 	}
-	if cyclicCases < 100 || acyclicCases < 100 {
+	if cyclicCases < n/30 || acyclicCases < n/30 { // 100 of 3000
 		t.Fatalf("cases: %d cyclic, %d acyclic, want both well represented", cyclicCases, acyclicCases)
 	}
 }

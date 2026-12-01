@@ -150,7 +150,8 @@ func r107cgJSONCycle(v interface{}) (cyclic bool, other error) {
 func TestR107cgCheckAgreesWithEncodingJSON(t *testing.T) {
 	rng := rand.New(rand.NewSource(107))
 	sawCycle, sawOK := 0, 0
-	for i := 0; i < 24000; i++ {
+	n := r111gIterations(24000, 4000)
+	for i := 0; i < n; i++ {
 		g := &r107cgGen{rng: rng}
 		for j := 0; j < 3; j++ {
 			g.pool = append(g.pool, g.any(3))
@@ -181,7 +182,7 @@ func TestR107cgCheckAgreesWithEncodingJSON(t *testing.T) {
 			sawOK++
 		}
 	}
-	if sawCycle < 1000 || sawOK < 1000 {
+	if sawCycle < n/24 || sawOK < n/24 { // 1000 of 24000
 		t.Fatalf("generator did not exercise both outcomes: cycle %d ok %d", sawCycle, sawOK)
 	}
 }
