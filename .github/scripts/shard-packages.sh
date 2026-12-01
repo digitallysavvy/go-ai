@@ -61,13 +61,18 @@ if [ "${1:-}" = "--check" ]; then
   total="${2:?usage: shard-packages.sh --check <total>}"
   list="$(cat)"
   want="$(printf '%s\n' "$list" | drop_split | sort)"
-  for p in $("$here/test-splits.sh" packages); do
-    if ! printf '%s\n' "$list" | grep -q -x -F "$p"; then
-      echo "test-splits.txt names $p, which go list ./... does not list" >&2
-      exit 1
-    fi
-    echo "split job pair (test-splits.sh): $p"
-  done
+  # Only for a list of this module's packages (wire-groups.sh --check passes
+  # "tswire/<pkg>" recordings, which no split package is part of).
+  module="$(awk '$1 == "module" { print $2; exit }' "$here/../../go.mod")"
+  if grep -q -E "^$module(/|\$)" <<< "$list"; then
+    for p in $("$here/test-splits.sh" packages); do
+      if ! grep -q -x -F "$p" <<< "$list"; then
+        echo "test-splits.txt names $p, which go list ./... does not list" >&2
+        exit 1
+      fi
+      echo "split job pair (test-splits.sh): $p"
+    done
+  fi
   assigned="$(printf '%s\n' "$list" | split_all "$total")"
   got="$(printf '%s\n' "$assigned" | awk '{ print $2 }' | sort)"
   if [ "$want" != "$got" ]; then
