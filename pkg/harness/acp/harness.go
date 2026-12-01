@@ -63,6 +63,9 @@ func CreateACP(settings Settings) (harness.Harness, error) {
 			return nil, err
 		}
 	}
+	if err := validateCustomExtensionMethods(settings.CustomExtensionMethods, askUserQuestionsRequestMethod(settings.AskUserQuestions)); err != nil {
+		return nil, err
+	}
 	impl := newImplementation(settings)
 	if err := validateImplementation(impl); err != nil {
 		return nil, err
@@ -709,7 +712,7 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 		ProviderEnvironment: providerEnvironment, SessionMeta: settings.SessionMeta,
 		ClientCapabilities: settings.ClientCapabilities, AskUserQuestionsRequestMethod: askUserQuestionsRequestMethod(settings.AskUserQuestions),
 		HostToolMCPTransport: settings.HostToolMCPTransport, NonTextContentTypes: settings.NonTextContentTypes,
-		WriteProtectedPaths: settings.WriteProtectedPaths,
+		WriteProtectedPaths: settings.WriteProtectedPaths, CustomExtensionMethods: settings.CustomExtensionMethods,
 	}) {
 		env[k] = v
 	}

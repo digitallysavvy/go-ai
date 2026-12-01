@@ -35,9 +35,12 @@ func TestBuildConfig_Recipe(t *testing.T) {
 	if cfg.ModelMapping != (acp.ModelMapping{Type: acp.ModelMappingSessionConfigOption, Path: "model"}) {
 		t.Errorf("ModelMapping = %+v", cfg.ModelMapping)
 	}
-	wantCaps := map[string]any{"_meta": map[string]any{"parameterizedModelPicker": true}}
+	wantCaps := map[string]any{"subagents": true, "_meta": map[string]any{"parameterizedModelPicker": true, "subagents": true}}
 	if !reflect.DeepEqual(cfg.ClientCapabilities, wantCaps) {
 		t.Errorf("ClientCapabilities = %+v", cfg.ClientCapabilities)
+	}
+	if !reflect.DeepEqual(cfg.CustomExtensionMethods, []string{"cursor/task"}) {
+		t.Errorf("CustomExtensionMethods = %v", cfg.CustomExtensionMethods)
 	}
 	if cfg.Auth.Mode != "" || len(cfg.Auth.Environment) != 0 {
 		t.Errorf("Auth = %+v, want zero value (undefined)", cfg.Auth)

@@ -18,13 +18,14 @@ type bridgeConfiguration struct {
 	SessionMeta                   map[string]any       `json:"sessionMeta,omitempty"`
 	ClientCapabilities            map[string]any       `json:"clientCapabilities,omitempty"`
 	AskUserQuestionsRequestMethod string               `json:"askUserQuestionsRequestMethod,omitempty"`
+	CustomExtensionMethods        []string             `json:"customExtensionMethods,omitempty"`
 	HostToolMCPTransport          HostToolMCPTransport `json:"hostToolMcpTransport,omitempty"`
 	NonTextContentTypes           []NonTextContentType `json:"nonTextContentTypes,omitempty"`
 	WriteProtectedPaths           []string             `json:"writeProtectedPaths,omitempty"`
 }
 
-// MarshalJSON emits sessionMeta, clientCapabilities, nonTextContentTypes and
-// writeProtectedPaths
+// MarshalJSON emits sessionMeta, clientCapabilities, customExtensionMethods,
+// nonTextContentTypes and writeProtectedPaths
 // whenever they are non-nil, even when empty: TS spreads each one under a
 // `== null` check, so an empty record or array still reaches the bridge (an
 // empty sessionMeta becomes `_meta: {}` on session/new).
@@ -37,6 +38,7 @@ func (c bridgeConfiguration) MarshalJSON() ([]byte, error) {
 		SessionMeta                   *map[string]any       `json:"sessionMeta,omitempty"`
 		ClientCapabilities            *map[string]any       `json:"clientCapabilities,omitempty"`
 		AskUserQuestionsRequestMethod string                `json:"askUserQuestionsRequestMethod,omitempty"`
+		CustomExtensionMethods        *[]string             `json:"customExtensionMethods,omitempty"`
 		HostToolMCPTransport          HostToolMCPTransport  `json:"hostToolMcpTransport,omitempty"`
 		NonTextContentTypes           *[]NonTextContentType `json:"nonTextContentTypes,omitempty"`
 		WriteProtectedPaths           *[]string             `json:"writeProtectedPaths,omitempty"`
@@ -51,6 +53,9 @@ func (c bridgeConfiguration) MarshalJSON() ([]byte, error) {
 	}
 	if c.ClientCapabilities != nil {
 		w.ClientCapabilities = &c.ClientCapabilities
+	}
+	if c.CustomExtensionMethods != nil {
+		w.CustomExtensionMethods = &c.CustomExtensionMethods
 	}
 	if c.NonTextContentTypes != nil {
 		w.NonTextContentTypes = &c.NonTextContentTypes
