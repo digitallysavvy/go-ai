@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridges"
 )
@@ -213,5 +214,16 @@ func TestR112infraBridgeControllerBlocksProtectedWrites(t *testing.T) {
 	}
 	if got := runScript(mutated, "allow-edits", []testCase{{"edit", "config.json"}}); got[0] != approved {
 		t.Errorf("without the guard the protected write was %s, want %s: the test cannot see a missing guard", got[0], approved)
+	}
+}
+
+// r112infraAwait waits for a signal from the bridge test server; the 30 s is a
+// hang net, never a pause the test depends on.
+func r112infraAwait(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
 	}
 }
