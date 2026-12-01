@@ -38,6 +38,12 @@ type DecisionModel struct {
 
 var _ provider.DecisionModel = (*DecisionModel)(nil)
 
+// Format implements fmt.Formatter so that no verb prints the provider's
+// credential through the model's unexported fields.
+func (m DecisionModel) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(f, "subquadratic.DecisionModel{ModelID:%q}", m.modelID)
+}
+
 // NewDecisionModel creates a SubQ decision model.
 func NewDecisionModel(p *Provider, modelID string) *DecisionModel {
 	return &DecisionModel{provider: p, modelID: modelID}

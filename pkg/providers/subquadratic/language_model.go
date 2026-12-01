@@ -3,6 +3,7 @@ package subquadratic
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -23,6 +24,12 @@ type LanguageModel struct {
 }
 
 var _ provider.LanguageModel = (*LanguageModel)(nil)
+
+// Format implements fmt.Formatter so that no verb prints the provider's
+// credential through the model's unexported fields.
+func (m LanguageModel) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(f, "subquadratic.LanguageModel{ModelID:%q}", m.modelID)
+}
 
 // SpecificationVersion returns "v4".
 func (m *LanguageModel) SpecificationVersion() string { return "v4" }

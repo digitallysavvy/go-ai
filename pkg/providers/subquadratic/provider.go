@@ -120,10 +120,10 @@ func CreateSubquadratic(cfg Config) *Provider { return New(cfg) }
 func (p *Provider) Name() string { return "subquadratic" }
 
 // String describes the provider without its credential.
-func (p *Provider) String() string { return "subquadratic.Provider{" + p.config.String() + "}" }
+func (p Provider) String() string { return "subquadratic.Provider{" + p.config.String() + "}" }
 
 // Format implements fmt.Formatter so that no verb prints the credential.
-func (p *Provider) Format(f fmt.State, _ rune) { _, _ = fmt.Fprint(f, p.String()) }
+func (p Provider) Format(f fmt.State, _ rune) { _, _ = fmt.Fprint(f, p.String()) }
 
 // resolveHeaders is TS getHeaders: {Authorization: Bearer <key>,
 // ...options.headers} with the ai-sdk-subquadratic user-agent suffix. The key
@@ -131,6 +131,10 @@ func (p *Provider) Format(f fmt.State, _ rune) { _, _ = fmt.Fprint(f, p.String()
 // caller that sets its own Authorization header keeps that credential and the
 // key is not required (as for the chat model).
 func (p *Provider) resolveHeaders(ctx context.Context) (map[string]string, error) {
+	// A base URL of only whitespace fails every request, as for the chat model.
+	if err := providerutils.ValidateBaseURL(p.baseURL); err != nil {
+		return nil, err
+	}
 	auth, err := providerutils.RequestAuthHeaderFunc(ctx, p.config.Headers, providerutils.ResolveAPIKeyOptions{
 		APIKey:      p.config.APIKey,
 		APIKeyFunc:  p.config.APIKeyFunc,
