@@ -56,7 +56,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*VideoModelOption
 		return nil, err
 	}
 
-	jsonData, err := jsonstr.StdMarshalRecovering(mmOpts)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(mmOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal minimax video provider options: %w", err)
 	}

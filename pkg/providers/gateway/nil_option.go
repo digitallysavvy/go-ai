@@ -49,6 +49,17 @@ func isNilProviderOption(v interface{}) bool {
 	return false
 }
 
+// isFuncOrChanOption reports whether v is a func or chan value (typed nil
+// included): JSON.stringify omits such a member of an object, so it is
+// absent from the wire options and the other options still apply.
+func isFuncOrChanOption(v interface{}) bool {
+	if v == nil {
+		return false
+	}
+	k := reflect.TypeOf(v).Kind()
+	return k == reflect.Func || k == reflect.Chan
+}
+
 // gatewayWireProviderOptions returns providerOptions without the members that
 // hold a typed nil pointer or a nil map or slice (absent, like a TS undefined
 // member), at any depth of nested map[string]interface{} / []interface{}
@@ -118,7 +129,7 @@ func (p *gatewayPruner) prune(v interface{}, depth int) (interface{}, bool) {
 		defer p.leave(key)
 		var out map[string]interface{}
 		for k, member := range c {
-			if isNilProviderOption(member) {
+			if isNilProviderOption(member) || isFuncOrChanOption(member) {
 				if out == nil {
 					out = copyGatewayMembers(c)
 				}
@@ -145,7 +156,14 @@ func (p *gatewayPruner) prune(v interface{}, depth int) (interface{}, bool) {
 		var out []interface{}
 		for i, element := range c {
 			// A nil element of a list is kept (a JS null); only containers
-			// inside it are cleaned.
+			// inside it are cleaned. A func or chan element is a JS null too.
+			if isFuncOrChanOption(element) {
+				if out == nil {
+					out = append([]interface{}(nil), c...)
+				}
+				out[i] = nil
+				continue
+			}
 			if pruned, changed := p.prune(element, depth+1); changed {
 				if out == nil {
 					out = append([]interface{}(nil), c...)

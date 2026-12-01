@@ -153,7 +153,7 @@ func parseLabels(raw interface{}) map[string]string {
 		return out
 	}
 	out := map[string]string{}
-	if encoded, err := jsonstr.StdMarshalRecovering(raw); err == nil {
+	if encoded, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {
 		_ = json.Unmarshal(encoded, &out)
 	}
 	return out

@@ -73,7 +73,7 @@ func extractImageProviderOptions(opts map[string]interface{}) (*ImageModelOption
 		return nil, err
 	}
 
-	jsonData, err := jsonstr.StdMarshalRecovering(bdOpts)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(bdOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal bytedance image provider options: %w", err)
 	}

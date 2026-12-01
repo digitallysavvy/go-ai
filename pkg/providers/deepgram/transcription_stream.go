@@ -239,7 +239,7 @@ func rawTranscriptionOptions(providerOptions map[string]interface{}) map[string]
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		m, _ := raw.(map[string]interface{})
 		return m

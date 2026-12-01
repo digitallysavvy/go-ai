@@ -76,7 +76,7 @@ func extractVideoProviderOptions(opts *provider.VideoModelV3CallOptions) *Prodia
 	if !ok || raw == nil {
 		return nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}

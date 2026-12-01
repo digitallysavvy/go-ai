@@ -205,7 +205,7 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 		delete(working, "fallbacks")
 	}
 
-	data, err := jsonstr.StdMarshalRecovering(working)
+	data, err := jsonstr.StdMarshalOmittingUnsupported(working)
 	if err != nil {
 		return nil, err
 	}

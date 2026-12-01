@@ -115,7 +115,7 @@ func extractOptions(providerOptions map[string]interface{}) map[string]interface
 		}
 		raw = *v
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil
 	}

@@ -260,7 +260,7 @@ func extractXAITranscriptionProviderOptions(providerOptions map[string]interface
 	if !ok || raw == nil {
 		return opts, nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw) // caller options: a non-finite number is invalid (zod), not null
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw) // caller options: a non-finite number is invalid (zod), not null
 	if err != nil {
 		return opts, invalidXAIProviderOptions(err)
 	}

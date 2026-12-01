@@ -61,10 +61,16 @@ func TestR110provfixCheckResponseFormatSchema(t *testing.T) {
 func TestR110provfixValidateMapProviderOptionsRejectsCycle(t *testing.T) {
 	cyc := map[string]interface{}{"x": 1}
 	cyc["self"] = cyc
-	for name, v := range map[string]interface{}{"top": cyc, "nested": map[string]interface{}{"k": []interface{}{cyc}}, "chan": map[string]interface{}{"k": make(chan int)}} {
+	for name, v := range map[string]interface{}{"top": cyc, "nested": map[string]interface{}{"k": []interface{}{cyc}}} {
 		err := ValidateMapProviderOptions("p", map[string]interface{}{"p": v}, OptionSchema{})
 		if err == nil || !strings.Contains(err.Error(), "providerOptions.p") {
 			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	// R112: a chan or func member is omitted (as JSON.stringify omits it), not an error.
+	for name, v := range map[string]interface{}{"chan": make(chan int), "func": func() {}} {
+		if err := ValidateMapProviderOptions("p", map[string]interface{}{"p": map[string]interface{}{"k": v, "a": 1}}, OptionSchema{}); err != nil {
+			t.Errorf("%s member: %v", name, err)
 		}
 	}
 	if err := ValidateMapProviderOptions("p", map[string]interface{}{"p": map[string]interface{}{"a": 1}}, OptionSchema{}); err != nil {

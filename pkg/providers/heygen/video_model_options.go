@@ -143,7 +143,7 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) (*VideoModel
 			}
 		}
 	}
-	data, err := jsonstr.StdMarshalRecovering(raw)
+	data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil, invalidOptions(err.Error())
 	}

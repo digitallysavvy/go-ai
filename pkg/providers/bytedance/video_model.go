@@ -695,7 +695,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 	}
 
 	// Convert to JSON and back to get proper typed struct
-	jsonData, err := jsonstr.StdMarshalRecovering(bdOpts)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(bdOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal bytedance provider options: %w", err)
 	}

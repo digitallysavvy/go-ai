@@ -85,7 +85,7 @@ func gladiaOptionsObject(providerOptions map[string]interface{}) (map[string]int
 	if !ok || raw == nil {
 		return nil, false
 	}
-	b, err := jsonstr.StdMarshalRecovering(raw)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		m, isMap := raw.(map[string]interface{})
 		return m, isMap

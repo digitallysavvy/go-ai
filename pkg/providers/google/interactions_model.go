@@ -1096,7 +1096,7 @@ func interactionsEnvironment(raw interface{}) interface{} {
 	case map[string]interface{}:
 		env = v
 	default:
-		b, err := jsonstr.StdMarshalRecovering(raw)
+		b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 		if err != nil || json.Unmarshal(b, &env) != nil {
 			return raw
 		}

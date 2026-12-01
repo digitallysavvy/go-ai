@@ -1107,7 +1107,7 @@ func parseVideoProviderOptions(opts map[string]interface{}) (*XAIVideoProviderOp
 	}
 
 	// Convert to JSON and back to struct
-	jsonData, err := jsonstr.StdMarshalRecovering(xaiRaw)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(xaiRaw)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal provider options: %w", err)
 	}
