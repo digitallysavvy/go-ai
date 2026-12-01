@@ -465,20 +465,22 @@ func TestXNetWebSocketConn_LockSendRespectsContext(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	start := time.Now()
-	err := c.lockSend(ctx)
-	elapsed := time.Since(start)
-
+	// The lock is held for the whole test, so lockSend returning at all proves
+	// it respects the 50ms deadline. The 30 s wait is a hang net, not a speed
+	// bound: a starved runner cannot fail it.
+	result := make(chan error, 1)
+	go func() { result <- c.lockSend(ctx) }()
+	var err error
+	select {
+	case err = <-result:
+	case <-time.After(30 * time.Second):
+		t.Fatal("lockSend blocked past a 50ms ctx deadline; it did not respect context cancellation while waiting for the lock")
+	}
 	if err == nil {
 		t.Fatal("lockSend returned nil error while the lock was held elsewhere, want ctx.Err()")
 	}
 	if ctxErr := ctx.Err(); err != ctxErr {
 		t.Fatalf("lockSend error = %v, want %v", err, ctxErr)
-	}
-	// Generous upper bound: the call must return close to the 50ms
-	// deadline, not block indefinitely waiting on the held lock.
-	if elapsed > time.Second {
-		t.Fatalf("lockSend blocked for %v past a 50ms ctx deadline; it did not respect context cancellation while waiting for the lock", elapsed)
 	}
 }
 

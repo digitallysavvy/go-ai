@@ -329,14 +329,16 @@ func TestGenerateVideo_PollFlow_TimesOut(t *testing.T) {
 // when a provider's DoStatus ignores ctx cancellation and eventually resolves
 // with a valid "completed" result after the deadline has passed.
 func TestGenerateVideo_PollFlow_TimesOutEvenWhenDoStatusIgnoresContext(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
 	model := &mockAsyncVideoModel{
 		startFn: func(ctx context.Context, opts *provider.VideoModelV3StartOptions) (*provider.VideoModelV3OperationStartResult, error) {
 			return &provider.VideoModelV3OperationStartResult{Operation: json.RawMessage(`{}`), Response: defaultVideoResponseInfo()}, nil
 		},
 		statusFn: func(ctx context.Context, opts *provider.VideoModelV3StatusOptions) (*provider.VideoModelV3OperationStatusResult, error) {
-			// Ignores ctx entirely and sleeps well past the configured
-			// timeout before returning a valid completed result.
-			time.Sleep(300 * time.Millisecond)
+			// Ignores ctx entirely and blocks past the configured timeout
+			// (until the test ends) before returning a valid completed result.
+			<-release
 			return &provider.VideoModelV3OperationStatusResult{
 				Status:   provider.VideoOperationStatusCompleted,
 				Videos:   []provider.VideoModelV3VideoData{{Type: "binary", Binary: []byte{0, 0, 0, 0}, MediaType: "video/mp4"}},
@@ -347,18 +349,25 @@ func TestGenerateVideo_PollFlow_TimesOutEvenWhenDoStatusIgnoresContext(t *testin
 
 	zero := 0
 	timeout := 50
-	start := time.Now()
-	_, err := GenerateVideo(context.Background(), GenerateVideoOptions{
-		Model:  model,
-		Prompt: VideoPrompt{Text: "x"},
-		Poll:   &VideoPollOptions{IntervalMs: &zero, TimeoutMs: &timeout},
-	})
-	elapsed := time.Since(start)
-	if err == nil {
-		t.Fatal("expected a polling timeout error even though DoStatus eventually returned a completed result")
-	}
-	if elapsed >= 250*time.Millisecond {
-		t.Fatalf("GenerateVideo took %v to return the timeout error; want it to return promptly instead of waiting for the uncooperative DoStatus call", elapsed)
+	// DoStatus blocks until the test ends, so GenerateVideo returning at all
+	// proves it does not wait for the uncooperative call. The 30 s wait is a
+	// hang net, not a speed bound.
+	errc := make(chan error, 1)
+	go func() {
+		_, err := GenerateVideo(context.Background(), GenerateVideoOptions{
+			Model:  model,
+			Prompt: VideoPrompt{Text: "x"},
+			Poll:   &VideoPollOptions{IntervalMs: &zero, TimeoutMs: &timeout},
+		})
+		errc <- err
+	}()
+	select {
+	case err := <-errc:
+		if err == nil {
+			t.Fatal("expected a polling timeout error even though DoStatus eventually returned a completed result")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("GenerateVideo did not return the timeout error: it waits for the uncooperative DoStatus call")
 	}
 }
 

@@ -118,24 +118,26 @@ func TestPort2genSteeringInterruptKeepsTheStepTimeoutRunningAcrossTheRedo(t *tes
 	perStep := 400 * time.Millisecond
 	var mu sync.Mutex
 	calls := 0
+	var deadlines []time.Time
 	model := &testutil.MockLanguageModel{ProviderName: "p", ModelName: "m",
 		DoGenerateFunc: func(ctx context.Context, _ *provider.GenerateOptions) (*types.GenerateResult, error) {
 			mu.Lock()
 			calls++
+			n := calls
+			d, _ := ctx.Deadline()
+			deadlines = append(deadlines, d)
 			mu.Unlock()
+			if n == 1 {
+				// Steer as soon as the first call runs (no sleep ordering it).
+				go steering.Steer("Use Paris, Texas instead.", WithSteerInterrupt())
+			}
 			<-ctx.Done()
 			return nil, context.Cause(ctx)
 		}}
-	started := time.Now()
-	go func() {
-		time.Sleep(240 * time.Millisecond)
-		steering.Steer("Use Paris, Texas instead.", WithSteerInterrupt())
-	}()
 	_, err := GenerateText(context.Background(), GenerateTextOptions{
 		Model: model, Prompt: "What is the weather in Paris?", ExperimentalSteering: steering,
 		Timeout: &TimeoutConfig{PerStep: &perStep}, MaxRetries: intPtr(0),
 	})
-	elapsed := time.Since(started)
 	if err == nil {
 		t.Fatal("expected the step timeout")
 	}
@@ -144,9 +146,11 @@ func TestPort2genSteeringInterruptKeepsTheStepTimeoutRunningAcrossTheRedo(t *tes
 	if calls != 2 {
 		t.Fatalf("calls = %d, want the redo to run once", calls)
 	}
-	// A timeout that started again with the redo would end at about 640ms.
-	if elapsed < 380*time.Millisecond || elapsed > 560*time.Millisecond {
-		t.Fatalf("elapsed = %v, want about the original %v", elapsed, perStep)
+	// A timeout that started again with the redo would give the second call a
+	// later deadline. The deadline is read from the call's context, not from
+	// the wall clock, so a starved runner cannot move it.
+	if len(deadlines) != 2 || deadlines[0].IsZero() || !deadlines[1].Equal(deadlines[0]) {
+		t.Fatalf("step deadlines = %v, want the redo to run under the original deadline", deadlines)
 	}
 }
 
