@@ -252,6 +252,9 @@ type cycleWalk struct {
 	nested bool
 	// err is why the walk stopped: ErrCycle or ErrTooDeep.
 	err error
+	// steps counts calls of walk; a test asserts that a shared DAG is
+	// walked in a number of steps linear in its size (the done memo).
+	steps int
 }
 
 // smallLeaf is the length up to which a container with no container inside
@@ -483,6 +486,7 @@ func scalarKind(k reflect.Kind) bool {
 }
 
 func (w *cycleWalk) walk(rv reflect.Value) bool {
+	w.steps++
 	switch rv.Kind() {
 	case reflect.Interface:
 		if rv.IsNil() {
