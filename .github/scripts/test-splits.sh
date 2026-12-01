@@ -6,8 +6,13 @@
 #   .github/scripts/test-splits.sh groups          group names, one per line
 #   .github/scripts/test-splits.sh run <group> [go test flags...]
 #                                                  go test the group's part of its package
+#   .github/scripts/test-splits.sh package <group> the group's package (./pkg/...)
 #   .github/scripts/test-splits.sh --check         the groups partition each package's
 #                                                  top-level tests (needs the Go toolchain)
+#
+# With SPLIT_SKIP_ALSO=<Name1|Name2> set, "run" also leaves those top-level
+# tests out of every group (ci.yml runs TestAdversarialKinds in a step of its
+# own, without coverage).
 #
 # A regex is "^Name$" or "^(Name1|Name2|...)$" with Go identifiers only, so
 # --check can require that it selects exactly the names it lists.
@@ -32,6 +37,12 @@ rest_regex() { # $1 = package; the union of its regexes, as ^(A|B|...)$
   printf '^(%s)$\n' "$(entries | awk -v p="$1" '$1 == p { print $3 }' | while read -r r; do names "$r"; done | paste -sd'|' -)"
 }
 
+package_of() { # $1 = group; prints the package path, or nothing
+  entries | awk -v g="$1" '$2 == g { print $1; exit }'
+  pkgs | while read -r p; do [ "${p##*/}-rest" = "$1" ] && echo "$p"; done
+  true
+}
+
 case "${1:-}" in
   packages)
     pkgs | while read -r pkg; do printf '%s/%s\n' "$module" "$pkg"; done
@@ -48,18 +59,32 @@ case "${1:-}" in
     while read -r pkg g regex; do
       if [ "$g" = "$group" ]; then
         set -x
+        if [ -n "${SPLIT_SKIP_ALSO:-}" ]; then
+          exec go test "$@" -run "$regex" -skip "^(${SPLIT_SKIP_ALSO})\$" "./$pkg"
+        fi
         exec go test "$@" -run "$regex" "./$pkg"
       fi
     done < <(entries)
     while read -r pkg; do
       if [ "${pkg##*/}-rest" = "$group" ]; then
         regex="$(rest_regex "$pkg")"
+        if [ -n "${SPLIT_SKIP_ALSO:-}" ]; then
+          regex="${regex%)\$}|${SPLIT_SKIP_ALSO})\$"
+        fi
         set -x
         exec go test "$@" -skip "$regex" "./$pkg"
       fi
     done < <(pkgs)
     echo "unknown split group: $group (see $splits)" >&2
     exit 1
+    ;;
+  package)
+    pkg="$(package_of "${2:?usage: test-splits.sh package <group>}")"
+    if [ -z "$pkg" ]; then
+      echo "unknown split group: $2 (see $splits)" >&2
+      exit 1
+    fi
+    printf './%s\n' "$pkg"
     ;;
   --check)
     status=0

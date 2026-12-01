@@ -169,7 +169,13 @@ jobs:
         # when it cannot be prepared.
         env:
           GOAI_FX_WASM_TEST: '1'
-        run: xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out < "$RUNNER_TEMP/packages.txt"
+        run: xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt"
+
+      # The kind matrices run each kind in a child process that writes no
+      # coverage; without -cover the child is not slowed about 3x by atomic
+      # counters under -race (see kinds-matrix.sh).
+      - name: Run the kind matrices (no coverage)
+        run: .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
 
       - name: Upload coverage profile
         if: matrix.go == 'mod'
@@ -214,7 +220,15 @@ jobs:
         run: go mod download
 
       - name: Run tests
+        env:
+          SPLIT_SKIP_ALSO: TestAdversarialKinds
         run: .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out
+
+      # As in the shards: the rest group's package runs its kind matrix
+      # without coverage (the named groups never select it).
+      - name: Run the kind matrix (no coverage)
+        if: endsWith(matrix.group, '-rest')
+        run: .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT"
 
       - name: Upload coverage profile
         if: matrix.go == 'mod'

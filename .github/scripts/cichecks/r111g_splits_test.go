@@ -97,6 +97,24 @@ func TestTestSplitsMatchWorkflows(t *testing.T) {
 		t.Errorf("ci.yml gate needs %v", ci.Jobs["gate"].Needs)
 	}
 
+	// The coverage runs skip TestAdversarialKinds and a step runs it without
+	// coverage (kinds-matrix.sh), in the shards and in the split groups.
+	b, err := os.ReadFile(filepath.Join("..", "..", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	for _, want := range []string{
+		`-coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt"`,
+		`.github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"`,
+		`SPLIT_SKIP_ALSO: TestAdversarialKinds`,
+		`.github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ci.yml lacks %s", want)
+		}
+	}
+
 	// Nightly full gate: one include row per shard, split group, providers
 	// group and wire group, with the kind its run step expects.
 	var got []string
