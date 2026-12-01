@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"encoding/json"
 	"errors"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -91,7 +90,7 @@ func MarshalSchema(v interface{}) (data []byte, ok bool, err error) {
 		if isNilValue(s) {
 			return nil, false, nil
 		}
-		data, err = json.Marshal(s)
+		data, err = marshalCaller("schema", s)
 		return data, true, err
 	case Schema:
 		// A typed nil schema or validator is no schema (TS
@@ -103,13 +102,13 @@ func MarshalSchema(v interface{}) (data []byte, ok bool, err error) {
 		if isNilValue(val) {
 			return nil, false, nil
 		}
-		data, err = json.Marshal(val.JSONSchema())
+		data, err = marshalCaller("schema", val.JSONSchema())
 		return data, true, err
 	case Validator:
 		if isNilValue(s) {
 			return nil, false, nil
 		}
-		data, err = json.Marshal(s.JSONSchema())
+		data, err = marshalCaller("schema", s.JSONSchema())
 		return data, true, err
 	}
 	return nil, false, nil
@@ -154,5 +153,5 @@ func marshalSchemaMap(m map[string]interface{}) ([]byte, error) {
 	if m == nil {
 		return []byte("{}"), nil
 	}
-	return json.Marshal(m)
+	return marshalCaller("schema", m)
 }

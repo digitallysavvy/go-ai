@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -62,7 +63,7 @@ func realtimeToolParameters(parameters interface{}) (map[string]interface{}, err
 	if schemaValue, ok := parameters.(schema.Schema); ok {
 		return cloneStringAnyMap(schemaValue.Validator().JSONSchema()), nil
 	}
-	raw, err := json.Marshal(parameters)
+	raw, err := jsonstr.StdMarshalRecovering(parameters)
 	if err != nil {
 		return nil, err
 	}

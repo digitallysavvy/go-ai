@@ -283,7 +283,7 @@ func toArgumentsMap(value interface{}) (map[string]interface{}, error) {
 	if m, ok := value.(map[string]interface{}); ok {
 		return m, nil
 	}
-	data, err := json.Marshal(value)
+	data, err := jsonstr.StdMarshalRecovering(value)
 	if err != nil {
 		return nil, err
 	}

@@ -278,7 +278,10 @@ func convertUIAssistantBlock(ctx context.Context, message UIMessage, block []UIM
 			if p.State == ToolStateOutputError && input == nil {
 				input = p.RawInput
 			}
-			call := uiToolCallContent(p.ToolCallID, toolName, input, isTrue(p.ProviderExecuted), callProviderMetadata)
+			call, err := uiToolCallContent(p.ToolCallID, toolName, input, isTrue(p.ProviderExecuted), callProviderMetadata)
+			if err != nil {
+				return msg, &MessageConversionError{OriginalMessage: message, Message: fmt.Sprintf("tool call %q: the input cannot be encoded as JSON: %v", p.ToolCallID, err), Cause: err}
+			}
 			msg.Content = append(msg.Content, call)
 			if !isTrue(p.ProviderExecuted) {
 				msg.ToolCalls = append(msg.ToolCalls, toolCallFromContentPart(call))
@@ -414,7 +417,7 @@ func convertUIToolBlock(ctx context.Context, block []UIMessagePart, options Conv
 	return msg, nil
 }
 
-func uiToolCallContent(toolCallID, toolName string, input interface{}, providerExecuted bool, providerOptions map[string]interface{}) types.ToolCallContent {
+func uiToolCallContent(toolCallID, toolName string, input interface{}, providerExecuted bool, providerOptions map[string]interface{}) (types.ToolCallContent, error) {
 	call := types.ToolCallContent{
 		ToolCallID:       toolCallID,
 		ToolName:         toolName,
@@ -427,15 +430,21 @@ func uiToolCallContent(toolCallID, toolName string, input interface{}, providerE
 		call.Input = v
 	case map[string]interface{}:
 		call.Arguments = v
-		if data, err := jsonstr.Marshal(v); err == nil {
-			call.Input = string(data)
+		data, err := jsonstr.Marshal(v)
+		if err != nil {
+			return call, err
 		}
+		call.Input = string(data)
 	default:
-		if data, err := jsonstr.Marshal(v); err == nil {
-			call.Input = string(data)
+		// An input that cannot be encoded is an error, not a tool call sent
+		// with an empty input.
+		data, err := jsonstr.Marshal(v)
+		if err != nil {
+			return call, err
 		}
+		call.Input = string(data)
 	}
-	return call
+	return call, nil
 }
 
 // createUIPartModelOutput mirrors the TS createModelOutput helper in

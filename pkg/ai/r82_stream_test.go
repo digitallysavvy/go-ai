@@ -1548,9 +1548,9 @@ func TestR82streamChunkTimeoutProviderExecutedTool(t *testing.T) {
 		return &r82streamTimedStream{ctx: ctx, chunks: []delayedChunk{
 			{chunk: provider.StreamChunk{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "call-1", ToolName: "slow", Arguments: map[string]interface{}{}, RawArguments: "{}", ProviderExecuted: true, ProviderExecutedSet: true}}},
 			{delay: 400 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeToolResult, ToolResult: &types.ToolResult{ToolCallID: "call-1", ToolName: "slow", Result: "progress", ProviderExecuted: true, Preliminary: true}}},
+			{delay: 400 * time.Millisecond, chunk: provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop, Usage: r72streamTestUsage}},
 		}}, nil
 	}}
-	start := time.Now()
 	r, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "test",
 		Tools:   []types.Tool{{Name: "slow", Parameters: map[string]interface{}{"type": "object"}}},
 		Timeout: &TimeoutConfig{PerChunk: r82streamDur(500)}, OnError: func(context.Context, error) {}})
@@ -1562,14 +1562,10 @@ func TestR82streamChunkTimeoutProviderExecutedTool(t *testing.T) {
 	if !errors.As(r.Err(), &te) || te.Reason != TimeoutReasonChunk {
 		t.Fatalf("Err() = %v, want a chunk timeout", r.Err())
 	}
-	// The scenario is scaled up tenfold (chunk timeout 500 ms, result at 400 ms)
-	// so a loaded runner's scheduling delay stays far below the 400 ms gap
-	// between "not reset" (ends at 500 ms) and "reset" (ends at 900 ms). The
-	// timer semantics are the assertion, and the repo has no injectable clock
-	// for the chunk timer.
-	if el := time.Since(start); el > 700*time.Millisecond {
-		t.Fatalf("timed out after %v: the provider tool result reset chunkMs", el)
-	}
+	// The finish chunk arrives 800 ms in. A result that reset the chunk timer
+	// (500 ms) at 400 ms would let it through (no error); the timer that is not
+	// reset fires at 500 ms whatever the load, so the error is the assertion
+	// and no elapsed time is measured.
 }
 
 // r82streamStepToolChoices runs StreamText with per-call legacy OTel and

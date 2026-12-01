@@ -700,11 +700,11 @@ func validateSerializableInputWith(def SerializableToolDef, input interface{}, a
 	if params == nil {
 		// No schema accepts any JSON value, but a value that cannot be sent
 		// is still an issue (round-110 ruling 2), as under every schema.
+		// The view also reports a JSON form nested past the depth limit (a
+		// marshaler's output the input guard above does not see) or a cycle
+		// the defaults would show: the same issues ajvCollect reports.
 		if _, _, err := ajvInputView(input); err != nil {
-			var ee *ajvEncodeError
-			if errors.As(err, &ee) {
-				return nil, ee.issue("data"), nil
-			}
+			return nil, ajvViewIssue(err, "data"), nil
 		}
 		return input, "", nil
 	}

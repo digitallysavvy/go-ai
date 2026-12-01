@@ -23,7 +23,7 @@ func scalar(v interface{}) string {
 	if b, err := jsonstr.Marshal(v); err == nil {
 		return string(b)
 	}
-	b, _ := json.Marshal(v) //nolint:errcheck // fallback for unencodable values
+	b, _ := jsonstr.StdMarshalRecovering(v) //nolint:errcheck // fallback for unencodable values
 	return string(b)
 }
 
@@ -398,7 +398,7 @@ func ToJSONValue(value interface{}) interface{} {
 	if ordered, ok := Normalize(value); ok {
 		return ordered
 	}
-	data, err := json.Marshal(value)
+	data, err := jsonstr.StdMarshalRecovering(value)
 	if err != nil {
 		// JSON.stringify writes NaN and Infinity as null; encoding/json
 		// rejects the whole value. Retry with them replaced in plain trees.
@@ -408,7 +408,7 @@ func ToJSONValue(value interface{}) interface{} {
 			// recurse through the cycle).
 			return nil
 		}
-		data, err = json.Marshal(nullNonFinite(value))
+		data, err = jsonstr.StdMarshalRecovering(nullNonFinite(value))
 		if err != nil {
 			// A NaN in a struct field: marshal a copy holding a sentinel and
 			// null it after decoding (cr-r87e-gen-to-carry 3).

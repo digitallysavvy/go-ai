@@ -581,12 +581,6 @@ func (c *xNetWebSocketConn) ReceiveFrame(ctx context.Context) ([]byte, bool, err
 	return frame.data, frame.binary, nil
 }
 
-// checkRealtimeConnection mirrors TS validateConnection(): the connection
-// kind ConnectRealtime is about to use must be one the model declares
-// (RealtimeConnectionsProvider), and a continuous model must declare
-// client-secret-websocket explicitly before it connects with a client secret
-// (the legacy default does not count). It runs before any client secret is
-// minted or socket dialed.
 // checkRealtimeSessionOptions rejects a session provider option that contains
 // itself before anything is dialed or requested: the session config is sent
 // as the first frame after the dial, so without this check the socket (or the
@@ -610,6 +604,12 @@ func checkRealtimeSessionOptions(config *provider.RealtimeSessionConfig) error {
 	return nil
 }
 
+// checkRealtimeConnection mirrors TS validateConnection(): the connection
+// kind ConnectRealtime is about to use must be one the model declares
+// (RealtimeConnectionsProvider), and a continuous model must declare
+// client-secret-websocket explicitly before it connects with a client secret
+// (the legacy default does not count). It runs before any client secret is
+// minted or socket dialed.
 func checkRealtimeConnection(model provider.Experimental_RealtimeModelV4, opts RealtimeSessionOptions) error {
 	connection := RealtimeConnectionClientSecretWebSocket
 	if _, ok := model.(provider.RealtimeServerWebSocketConfigProvider); opts.Intent != "" || ok {

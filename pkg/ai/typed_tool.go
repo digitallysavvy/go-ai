@@ -10,6 +10,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -228,7 +229,7 @@ func decodeToolInput[In any](input interface{}) (In, error) {
 	if input == nil {
 		input = map[string]interface{}{}
 	}
-	data, err := json.Marshal(input)
+	data, err := jsonstr.StdMarshalRecovering(input)
 	if err != nil {
 		return in, fmt.Errorf("$: %w", err)
 	}

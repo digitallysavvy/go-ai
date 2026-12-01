@@ -89,6 +89,19 @@ func collectActionableErrors(value interface{}, sch map[string]interface{}, hint
 	return ajvCollect(value, sch, hint, path, ajvOptions{})
 }
 
+// ajvViewIssue is the issue for an error of ajvInputView: the input cannot be
+// sent (an encode error), nests past the depth limit, or holds a cycle.
+func ajvViewIssue(err error, path string) string {
+	var ee *ajvEncodeError
+	if errors.As(err, &ee) {
+		return ee.issue(path)
+	}
+	if errors.Is(err, cycleguard.ErrTooDeep) {
+		return path + " must not be nested more than 10000 levels deep"
+	}
+	return path + " must not contain a reference cycle"
+}
+
 // ajvOptions are test-only settings of one walk; production passes the zero
 // value.
 type ajvOptions struct {
@@ -100,14 +113,7 @@ type ajvOptions struct {
 func ajvCollect(value interface{}, sch map[string]interface{}, hint interface{}, path string, opt ajvOptions) []string {
 	view, n, err := ajvInputView(value)
 	if err != nil {
-		var ee *ajvEncodeError
-		if errors.As(err, &ee) {
-			return []string{ee.issue(path)}
-		}
-		if errors.Is(err, cycleguard.ErrTooDeep) {
-			return []string{path + " must not be nested more than 10000 levels deep"}
-		}
-		return []string{path + " must not contain a reference cycle"}
+		return []string{ajvViewIssue(err, path)}
 	}
 	w := &ajvWalker{root: sch, rootHint: hint, budget: ajvBaseSteps + ajvStepsPerValue*n, hook: ajvHook, memoOn: !opt.memoOff}
 	if opt.budget > 0 {

@@ -23,7 +23,7 @@ func ParametersMap(p interface{}) (map[string]interface{}, bool) {
 		if m, ok := v.V.(map[string]interface{}); ok {
 			return m, true
 		}
-		raw, err := json.Marshal(v.V)
+		raw, err := marshalCaller("tool parameters", v.V)
 		if err != nil {
 			return nil, false
 		}

@@ -2,6 +2,7 @@ package jsonstr
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"reflect"
 	"unsafe"
@@ -17,24 +18,28 @@ const nonFiniteDepth = 512
 // encoding/json's (tags, omitempty, embedding, custom marshalers and key
 // order stay). ok is false when no sentinel fits, a custom marshaler hides a
 // sentinel (or rewrites it) or the copy does not marshal.
-func marshalNullNonFinite(v interface{}) ([]byte, bool) {
+func marshalNullNonFinite(v interface{}) ([]byte, bool, error) {
 	for i := 0; i < 16; i++ {
 		s := math.Ldexp(1+float64(i)/64, 103)
 		replaced := 0
 		cp, ok := replaceNonFinite(reflect.ValueOf(v), s, &replaced, 0)
 		if !ok || replaced == 0 {
-			return nil, false
+			return nil, false, nil
 		}
 		b, err := marshal(cp.Interface())
 		if err != nil {
-			return nil, false
+			var pe *MarshalPanicError
+			if errors.As(err, &pe) {
+				return nil, false, pe // a marshaler of the caller's value panicked
+			}
+			return nil, false, nil
 		}
 		out, found := nullSentinelTokens(b, sentinelTexts(s))
 		if found == replaced {
-			return out, true
+			return out, true, nil
 		}
 	}
-	return nil, false
+	return nil, false, nil
 }
 
 // sentinelTexts is the text encoding/json writes for s as a float64 and as a

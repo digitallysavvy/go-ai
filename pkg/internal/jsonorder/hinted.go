@@ -1,8 +1,9 @@
 package jsonorder
 
 import (
-	"encoding/json"
 	"sort"
+
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Hinted is a value that marshals with the object key order of Hint, the
@@ -20,7 +21,7 @@ type Hinted struct {
 
 // MarshalJSON implements json.Marshaler.
 func (h Hinted) MarshalJSON() ([]byte, error) {
-	b, err := json.Marshal(h.V)
+	b, err := jsonstr.StdMarshalRecovering(h.V)
 	if err != nil {
 		return nil, err
 	}

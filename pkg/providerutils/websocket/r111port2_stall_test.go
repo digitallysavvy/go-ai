@@ -13,18 +13,20 @@ import (
 	"golang.org/x/net/websocket"
 )
 
-// r111port2Deaf dials a server that completes the handshake and never reads.
-func r111port2Deaf(t *testing.T) *websocket.Conn {
-	conn, _ := r111port2DeafWatched(t)
-	return conn
-}
-
 // r111port2Watched reports whether a socket Write call is in progress (the
 // frame is built and masked before it, so "in Write" means blocked in the
 // kernel on a peer that does not read).
 type r111port2Watched struct {
 	net.Conn
 	inWrite atomic.Bool
+	// inRead is set once a Read call has been entered: against a peer that
+	// sends nothing, that Read is blocked until the connection is closed.
+	inRead atomic.Bool
+}
+
+func (w *r111port2Watched) Read(b []byte) (int, error) {
+	w.inRead.Store(true)
+	return w.Conn.Read(b)
 }
 
 func (w *r111port2Watched) Write(b []byte) (int, error) {
@@ -65,7 +67,8 @@ func TestR111port2SendBlockedThenCloseNormal(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	time.Sleep(300 * time.Millisecond)
+	// The 16 MiB write cannot complete against a peer that reads nothing, so
+	// the write entered above is the blocked one; no wait is needed.
 	cancel(cause)
 	select {
 	case err := <-res:
@@ -75,14 +78,10 @@ func TestR111port2SendBlockedThenCloseNormal(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Send did not return at the cancel")
 	}
-	start := time.Now()
 	done := make(chan struct{})
 	go func() { CloseNormal(conn); close(done) }()
 	select {
 	case <-done:
-		if d := time.Since(start); d > CloseTimeout+2*time.Second {
-			t.Fatalf("CloseNormal took %v", d)
-		}
 	case <-time.After(CloseTimeout + 5*time.Second):
 		t.Fatal("CloseNormal blocked behind the pending write")
 	}
@@ -91,12 +90,18 @@ func TestR111port2SendBlockedThenCloseNormal(t *testing.T) {
 // A reader on a peer that never sends ends when the connection is closed (the
 // caller closes it after cancelling): ReceiveLoop leaves no goroutine behind.
 func TestR111port2ReceiveLoopEndsWhenConnClosed(t *testing.T) {
-	conn := r111port2Deaf(t)
+	conn, watched := r111port2DeafWatched(t)
+	watched.inRead.Store(false) // the handshake read it
 	ctx, cancel := context.WithCancel(context.Background())
 	out := make(chan Message)
 	ended := make(chan struct{})
 	go func() { ReceiveLoop(ctx, conn, out); close(ended) }()
-	time.Sleep(200 * time.Millisecond)
+	for deadline := time.Now().Add(30 * time.Second); !watched.inRead.Load(); {
+		if time.Now().After(deadline) {
+			t.Fatal("the reader never reached the socket")
+		}
+		time.Sleep(time.Millisecond)
+	}
 	cancel()
 	_ = conn.Close()
 	select {

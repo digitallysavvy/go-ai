@@ -5,7 +5,10 @@
 // in production and read with one atomic load.
 package testseam
 
-import "sync/atomic"
+import (
+	"net"
+	"sync/atomic"
+)
 
 var vertexLiveOrigin atomic.Pointer[func(baseURL string) string]
 
@@ -31,4 +34,27 @@ func VertexLiveOrigin(baseURL string) string {
 		return (*f)(baseURL)
 	}
 	return ""
+}
+
+var dialConnHook atomic.Pointer[func(net.Conn) net.Conn]
+
+// SetDialConnHook makes every later pkg/providerutils/websocket Dial wrap its
+// connection with hook (nil clears it) and returns the function that restores
+// the previous hook. It lets a provider test watch the socket Write calls of a
+// stream it cannot reach the connection of. Tests only.
+func SetDialConnHook(hook func(net.Conn) net.Conn) (restore func()) {
+	var next *func(net.Conn) net.Conn
+	if hook != nil {
+		next = &hook
+	}
+	prev := dialConnHook.Swap(next)
+	return func() { dialConnHook.Store(prev) }
+}
+
+// DialConnHook is the hook set by SetDialConnHook, or nil.
+func DialConnHook() func(net.Conn) net.Conn {
+	if f := dialConnHook.Load(); f != nil {
+		return *f
+	}
+	return nil
 }

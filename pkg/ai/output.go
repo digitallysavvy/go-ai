@@ -1002,7 +1002,7 @@ func (e *NoObjectGeneratedError) Unwrap() error {
 // JSON.stringify text, where a non-finite number is null (ruling 4).
 func outputValueAs[T any](v interface{}) (T, error) {
 	var typed T
-	data, err := json.Marshal(v)
+	data, err := jsonstr.StdMarshalRecovering(v)
 	if err != nil {
 		var unsupported *json.UnsupportedValueError
 		if !errors.As(err, &unsupported) {

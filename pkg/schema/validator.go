@@ -167,7 +167,7 @@ func validateDecodedIntoStruct(data interface{}, target reflect.Type) error {
 		// (type P *P) for ever: such a type cannot be decoded into.
 		return fmt.Errorf("$: type %s holds a pointer type that points to itself", target)
 	}
-	raw, err := json.Marshal(data)
+	raw, err := marshalCaller("$", data)
 	if err != nil {
 		return fmt.Errorf("$: %w", err)
 	}
@@ -561,6 +561,13 @@ func encodesItself(v interface{}) bool {
 	return false
 }
 
+// marshalCaller is json.Marshal over a caller's value: a panic of the value's
+// own MarshalJSON / MarshalText is an error (cycleguard.ErrMarshalPanic), not
+// a crash of the validation call.
+func marshalCaller(what string, v interface{}) ([]byte, error) {
+	return cycleguard.CatchMarshal(what, func() ([]byte, error) { return json.Marshal(v) })
+}
+
 // maxDefaultsDerefs bounds the pointer levels followed to an object.
 const maxDefaultsDerefs = 64
 
@@ -592,7 +599,9 @@ func defaultsObject(value interface{}) (map[string]interface{}, bool) {
 		}
 		return asMap(rv.Interface())
 	case reflect.Struct:
-		b, err := json.Marshal(rv.Interface())
+		// A marshaler that fails or panics: not an object defaults reach
+		// into (the encoder that sends the value reports it).
+		b, err := marshalCaller("defaults", rv.Interface())
 		if err != nil {
 			return nil, false
 		}

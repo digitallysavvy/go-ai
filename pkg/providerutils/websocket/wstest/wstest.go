@@ -22,12 +22,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 )
 
 // Bound is how long a public call may take once the peer is stuck. The
-// product bound is wsutil.CloseTimeout (2 s) per blocked close; the test
+// product bound is the close timeout (2 s) per blocked close; the test
 // bound only has to tell that from "forever".
 const Bound = 12 * time.Second
 
@@ -161,10 +161,11 @@ func (c *watchedConn) Write(b []byte) (int, error) {
 }
 
 // Watch makes every connection dialed until the test ends report into the
-// returned Watcher.
+// returned Watcher (through the internal testseam dial hook, which no
+// importer outside this module can set).
 func Watch(t *testing.T) *Watcher {
 	w := &Watcher{big: make(chan struct{})}
-	restore := wsutil.SetDialConnHookForTest(func(c net.Conn) net.Conn { return &watchedConn{Conn: c, w: w} })
+	restore := testseam.SetDialConnHook(func(c net.Conn) net.Conn { return &watchedConn{Conn: c, w: w} })
 	t.Cleanup(restore)
 	return w
 }
