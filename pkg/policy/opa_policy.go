@@ -383,11 +383,15 @@ type toolCloneKey struct {
 
 type toolCloner struct {
 	memo map[toolCloneKey]reflect.Value
+	// steps counts calls of value and reflected (a test asserts that a shared
+	// DAG is copied once per node).
+	steps int
 }
 
 // value copies a value held in an interface. The JSON shapes (what a decoded
 // tool call carries) take the fast path.
 func (c *toolCloner) value(v interface{}) interface{} {
+	c.steps++
 	switch x := v.(type) {
 	case nil, string, bool, float64, float32, int, int64, int32, uint, uint64, uint32, json.Number:
 		return v
@@ -424,6 +428,7 @@ func (c *toolCloner) value(v interface{}) interface{} {
 }
 
 func (c *toolCloner) reflected(v reflect.Value) reflect.Value {
+	c.steps++
 	switch v.Kind() {
 	case reflect.Interface:
 		if v.IsNil() {
