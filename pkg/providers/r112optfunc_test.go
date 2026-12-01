@@ -219,7 +219,7 @@ func TestR112optfuncEveryFamilyOmitsFuncMember(t *testing.T) {
 					case o.pnc != "" || o.hang != "":
 						failures = append(failures, fmt.Sprintf("%s %s %s %s: crash", dir, key, p.name, k.name))
 					case o.reqs != base.reqs || (o.err == nil) != (base.err == nil) || o.bodies != base.bodies:
-						failures = append(failures, fmt.Sprintf("%s %s %s %s: requests %d (want %d), err %v (want %v)", dir, key, p.name, k.name, o.reqs, base.reqs, o.err, base.err))
+						failures = append(failures, fmt.Sprintf("%s %s %s %s: requests %d (want %d), err %v (want %v)\n  got:  %s\n  want: %s", dir, key, p.name, k.name, o.reqs, base.reqs, o.err, base.err, o.bodies, base.bodies))
 					}
 					mu.Unlock()
 				}
