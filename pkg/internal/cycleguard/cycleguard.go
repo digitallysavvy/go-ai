@@ -613,26 +613,35 @@ func Sprint(v interface{}) string {
 // unchanged, so the result is byte-identical to fmt.Sprintf for any value fmt
 // can print without end.
 func Sprintf(format string, a ...interface{}) string {
-	return fmt.Sprintf(format, guardArgs(a)...)
+	return fmt.Sprintf(format, guardArgs(format, a)...)
 }
 
 // Errorf is fmt.Errorf with the operand guard of Sprintf. A %w operand is an
 // error and passes through untouched, so wrapping is unchanged.
 func Errorf(format string, a ...interface{}) error {
-	return fmt.Errorf(format, guardArgs(a)...)
+	return fmt.Errorf(format, guardArgs(format, a)...)
 }
 
 // Fprintf is fmt.Fprintf with the operand guard of Sprintf.
 func Fprintf(w io.Writer, format string, a ...interface{}) (int, error) {
-	return fmt.Fprintf(w, format, guardArgs(a)...)
+	return fmt.Fprintf(w, format, guardArgs(format, a)...)
 }
 
 // guardArgs returns args with every operand that fmt could not print
-// replaced by its Sprint text. The slice is copied only when one is.
-func guardArgs(args []interface{}) []interface{} {
+// replaced by its Sprint text. The slice is copied only when one is. An
+// operand of a %T verb is left alone: %T prints the type name and never walks
+// the value.
+func guardArgs(format string, args []interface{}) []interface{} {
+	var typeOnly []bool
 	var out []interface{}
 	for i, v := range args {
 		if !mayNest(v) {
+			continue
+		}
+		if typeOnly == nil {
+			typeOnly = typeOnlyOperands(format, len(args))
+		}
+		if typeOnly[i] {
 			continue
 		}
 		if _, err := check(v, false); err == nil {
@@ -647,6 +656,45 @@ func guardArgs(args []interface{}) []interface{} {
 		return args
 	}
 	return out
+}
+
+// typeOnlyOperands reports, for each of n operands, whether the format prints
+// it with %T only. A format with a * width or an explicit [n] index is not
+// parsed: every operand then counts as printed in full.
+func typeOnlyOperands(format string, n int) []bool {
+	res := make([]bool, n)
+	seen := make([]bool, n) // operand used by a verb other than %T
+	arg := 0
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		for i < len(format) && strings.IndexByte("+-# 0123456789.", format[i]) >= 0 {
+			i++
+		}
+		if i >= len(format) {
+			break
+		}
+		switch format[i] {
+		case '%':
+			continue
+		case '*', '[':
+			return make([]bool, n)
+		}
+		if arg < n {
+			if format[i] == 'T' {
+				res[arg] = true
+			} else {
+				seen[arg] = true
+			}
+		}
+		arg++
+	}
+	for i := range res {
+		res[i] = res[i] && !seen[i]
+	}
+	return res
 }
 
 // mayNest reports whether v can hold a map, slice, array, pointer or

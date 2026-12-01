@@ -105,3 +105,20 @@ func TestR112fmtcycleCyclicOperandReadsAsMarker(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// %T prints the type name and never walks the value, so a cyclic operand of a
+// %T verb keeps its own type name (it is not replaced by the marker's string
+// type); an operand that is also printed in full is still guarded.
+func TestR112fmtcycleTypeVerbKeepsTheType(t *testing.T) {
+	m := map[string]any{}
+	m["self"] = m
+	if got, want := Sprintf("got %T", m), "got map[string]interface {}"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := Sprintf("%T %d %v", m, 3, m); got != "map[string]interface {} 3 [circular map[string]interface {}]" {
+		t.Errorf("got %q", got)
+	}
+	if got := Sprintf("%[1]T %[1]v", m); got != "[circular map[string]interface {}] [circular map[string]interface {}]" && got != "string [circular map[string]interface {}]" {
+		t.Errorf("explicit index form: %q", got)
+	}
+}

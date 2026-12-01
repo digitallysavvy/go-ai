@@ -49,3 +49,26 @@ func TestR112fmtcycleHostToolPanicTextUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// r112fmtcycleStrip runs the TypeScript stripper with a core that panics with
+// v and returns the error text.
+func r112fmtcycleStrip(v any) string {
+	_, err := stripWithRecover("let x = 1", func(string) (string, error) { panic(v) })
+	if err == nil {
+		return "<nil>"
+	}
+	return err.Error()
+}
+
+func init() {
+	fmtcheck.Child(fmtcheck.Entry("codemode.r112fmtcycleStrip", r112fmtcycleStrip))
+	fmtcheck.Child(fmtcheck.ChainEntry("codemode.r112fmtcycleStripChain", r112fmtcycleStrip))
+}
+
+func TestR112fmtcycleStripperPanicValue(t *testing.T) {
+	fmtcheck.Run(t, fmtcheck.Entry("codemode.r112fmtcycleStrip", r112fmtcycleStrip))
+	fmtcheck.Run(t, fmtcheck.ChainEntry("codemode.r112fmtcycleStripChain", r112fmtcycleStrip))
+	if got := r112fmtcycleStrip("boom"); got != "codemode: TypeScript type stripper panicked: boom" {
+		t.Errorf("ordinary panic text changed: %q", got)
+	}
+}
