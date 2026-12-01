@@ -93,6 +93,9 @@ func r110wfvGuard(f func() r110wfvResult) (res r110wfvResult, cost r110wfvCost) 
 	prev := ajvHook
 	steps := 0
 	ajvHook = func(ev ajvEvent) {
+		if prev != nil {
+			prev(ev) // a test that counts events itself still sees them
+		}
 		if (ev.kind == 's' || ev.kind == 'h') && ev.steps > steps {
 			steps = ev.steps
 		}
