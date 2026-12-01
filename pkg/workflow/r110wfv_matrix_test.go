@@ -3,6 +3,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"sort"
@@ -20,6 +21,9 @@ import (
 type r110wfvResult struct {
 	class string // valid, invalid, error, panic, hang, skipped
 	text  string
+	// full is the uncapped issue text when text ends with "and <n> more
+	// issues" (ajvMaxIssueBytes): the wording rule needs every path.
+	full string
 }
 
 const r110wfvCaseBound = time.Second
@@ -54,7 +58,20 @@ func r110wfvCurrent(schema map[string]interface{}, input interface{}) r110wfvRes
 	case strings.HasPrefix(err.Error(), "workflow: invalid schema"):
 		return r110wfvResult{class: "error", text: err.Error()}
 	}
-	return r110wfvResult{class: "invalid", text: err.Error()}
+	res := r110wfvResult{class: "invalid", text: err.Error()}
+	if strings.HasSuffix(res.text, " more issues") {
+		// The 1 MiB issue cap (round 111) lists the leading issues only; the
+		// wording rule compares v0.5.2's one path with every current path, so
+		// read the same call again without the cap. Tests run this
+		// sequentially; production never changes the cap.
+		saved := ajvIssueBytesOverride.Swap(math.MaxInt64)
+		_, err2 := ValidateSerializableToolInput(def, input)
+		ajvIssueBytesOverride.Store(saved)
+		if err2 != nil {
+			res.full = err2.Error()
+		}
+	}
+	return res
 }
 
 func r110wfvOracle(schema map[string]interface{}, input interface{}) r110wfvResult {
@@ -203,7 +220,11 @@ func r110wfvWording(old, cur r110wfvResult) bool {
 		return false
 	}
 	p := r110wfvOldPath(old.text)
-	return p != "" && r110wfvCurPaths(cur.text)[p]
+	text := cur.text
+	if cur.full != "" {
+		text = cur.full
+	}
+	return p != "" && r110wfvCurPaths(text)[p]
 }
 
 // r110wfvLeafSchema returns the matrix leaf schema with this name, at the root.

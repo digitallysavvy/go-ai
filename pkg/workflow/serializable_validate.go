@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -126,13 +127,22 @@ func ajvCollect(value interface{}, sch map[string]interface{}, hint interface{},
 // counted, not listed.
 const ajvMaxIssueBytes = 1 << 20
 
+// ajvIssueBytesOverride, when non-zero, replaces ajvMaxIssueBytes. Tests only:
+// the v0.5.2 matrix oracle lifts it to read the whole issue list of a capped
+// result; production never writes it (one atomic load per call).
+var ajvIssueBytesOverride atomic.Int64
+
 // ajvBoundIssues keeps the leading issues whose text fits in
 // ajvMaxIssueBytes and replaces the rest by "and <n> more issues".
 func ajvBoundIssues(out []string) []string {
+	limit := ajvMaxIssueBytes
+	if o := ajvIssueBytesOverride.Load(); o != 0 {
+		limit = int(o)
+	}
 	total := 0
 	for i, s := range out {
 		total += len(s) + 2
-		if total > ajvMaxIssueBytes && i > 0 {
+		if total > limit && i > 0 {
 			return append(out[:i:i], fmt.Sprintf("and %d more issues", len(out)-i))
 		}
 	}

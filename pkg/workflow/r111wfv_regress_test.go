@@ -8,7 +8,6 @@ import (
 	"math/big"
 	"strings"
 	"testing"
-	"time"
 	"unsafe"
 )
 
@@ -221,21 +220,31 @@ func TestR111wfvMarshalerOutputDepth(t *testing.T) {
 }
 
 // TestR111wfvDoublingDAGEndsFast: a schema DAG that doubles at every level
-// (24 levels, no loop) applied to each of 100,000 values ends in under 1 s
-// with the one "too complex" issue (at b76bcba2e 8 s: the per-call budget
-// grows with the input; the per-value run cap ends it at the first value).
+// (24 levels, no loop) applied to each of 100,000 values ends with the one
+// "too complex" issue after the same number of steps whatever the input size:
+// the per-value run cap ends it at the first value (at b76bcba2e the per-call
+// budget, which grows with the input, ended it: 8 s for 100,000 values). The
+// bound is the step count, not the wall clock (CI run 46525042743: the former
+// 1 s bound failed under -race on a loaded runner, mostly building the view of
+// 100,000 values).
 func TestR111wfvDoublingDAGEndsFast(t *testing.T) {
 	sch := r110wfvJS(r110wfvDoubling(24))()
 	sch = map[string]interface{}{"$defs": sch["$defs"], "type": "array", "items": map[string]interface{}{"$ref": "#/$defs/d0"}}
+	first := -1
 	for _, n := range []int{1, 1000, 100000} {
 		in := make([]interface{}, n)
-		start := time.Now()
-		got := r110wfvValidate(sch, in)
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("n=%d: took %v", n, d)
-		}
+		got, steps, _, _, d := r111wfvmemoSteps(sch, in)
+		t.Logf("n=%d: %d steps in %v", n, steps, d)
 		if got != "data is too deeply nested or too complex to validate" {
 			t.Errorf("n=%d: %q", n, got)
+		}
+		if steps > ajvRunSteps+2 {
+			t.Errorf("n=%d: %d steps, want the per-value run cap (%d) to end the walk at the first value", n, steps, ajvRunSteps)
+		}
+		if first < 0 {
+			first = steps
+		} else if steps != first {
+			t.Errorf("n=%d: %d steps, n=1 took %d: the walk grows with the input", n, steps, first)
 		}
 	}
 }

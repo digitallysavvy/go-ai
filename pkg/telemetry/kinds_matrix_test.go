@@ -83,16 +83,19 @@ func init() {
 	})
 }
 
-// accumulatorSkip: the accumulator runs on every deep kind (termination on the
-// 10k and 20k chains is what the matrix is for; its output is long, not
-// unbounded: 0.6 s each without -race). Under -race the pointer chain alone
-// (1.4 s plain, 7 s race at load 70, against the 10 s bound) is left to the
-// plain run (release.yml `go test ./...`), the way fuzzkit defers heavy seeds.
+// accumulatorSkip: the accumulator runs on every deep kind in the plain build
+// (termination on the 10k and 20k chains is what the matrix is for; its
+// output is long, not unbounded: 0.6 s each without -race). Under -race the
+// three deep chains are left to the plain run (release.yml `go test ./...`),
+// the way fuzzkit defers heavy seeds: the race detector multiplies their cost
+// past the 10 s child bound on a loaded CI runner (CI run 46525042743: both
+// map chains died at the bound; the pointer chain was already deferred).
 func accumulatorSkip(race bool) map[string]string {
 	if !race {
 		return nil
 	}
-	return map[string]string{"deep-chain-ptr-10k": "race: 5x slower under -race, runs in the plain go test (release.yml); the map chains run here"}
+	why := "race: 5x slower under -race, past the 10 s child bound on a CI runner; runs in the plain go test (release.yml)"
+	return map[string]string{"deep-chain-map-10k": why, "deep-chain-map-20k": why, "deep-chain-ptr-10k": why}
 }
 
 // selfPointer is a pointer type that points to itself (type P *P).
@@ -139,14 +142,19 @@ func TestCloneNoAliasing(t *testing.T) {
 	})
 }
 
-// The accumulator keeps the two long map chains in every build and defers only
-// the pointer chain under -race; with no race it defers nothing.
-func TestAccumulatorSkipOnlyDefersThePointerChainUnderRace(t *testing.T) {
+// The accumulator runs every deep chain in the plain build and defers exactly
+// the three deep chains under -race.
+func TestAccumulatorSkipDefersTheDeepChainsUnderRace(t *testing.T) {
 	if got := accumulatorSkip(false); len(got) != 0 {
 		t.Fatalf("plain build defers %v, want nothing", got)
 	}
 	got := accumulatorSkip(true)
-	if _, ok := got["deep-chain-ptr-10k"]; !ok || len(got) != 1 {
-		t.Fatalf("race build defers %v, want only deep-chain-ptr-10k", got)
+	for _, k := range []string{"deep-chain-map-10k", "deep-chain-map-20k", "deep-chain-ptr-10k"} {
+		if _, ok := got[k]; !ok {
+			t.Fatalf("race build defers %v, want %s among them", got, k)
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("race build defers %v, want exactly the three deep chains", got)
 	}
 }

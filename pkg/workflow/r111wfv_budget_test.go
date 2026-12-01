@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 func r111wfvSchemaOf(s string) map[string]interface{} { return r110wfvJS(s)() }
@@ -51,34 +50,43 @@ func TestR111wfvBudgetsKeepLegitimateInputs(t *testing.T) {
 		sch     map[string]interface{}
 		in      func(bad bool) interface{}
 		badPath string
-		limit   time.Duration
+		// perValue is the most subschema applications one value of the row
+		// needs, read off the schema (anyOf: the anyOf node and its 100
+		// branches; allOf-chain-50: 50 allOf nodes, 50 minimum branches and
+		// the type; recursive: two per level): the walk must stay linear.
+		perValue int
 	}{
-		{"1e6-scalars", r111wfvSchemaOf(`{"type":"array","items":{"type":"number","minimum":0}}`), func(bad bool) interface{} { return ints(1000000, 7, bad) }, "data/999999", 20 * time.Second},
-		{"1e5-objects-x10", r111wfvSchemaOf(`{"type":"array","items":{"type":"object","additionalProperties":{"type":"number"}}}`), func(bad bool) interface{} { return objs(100000, bad) }, "data/99999/p9", 20 * time.Second},
+		{"1e6-scalars", r111wfvSchemaOf(`{"type":"array","items":{"type":"number","minimum":0}}`), func(bad bool) interface{} { return ints(1000000, 7, bad) }, "data/999999", 1},
+		{"1e5-objects-x10", r111wfvSchemaOf(`{"type":"array","items":{"type":"object","additionalProperties":{"type":"number"}}}`), func(bad bool) interface{} { return objs(100000, bad) }, "data/99999/p9", 1},
 		{"9999-deep-recursive", r110wfvRecursive(), func(bad bool) interface{} {
 			if bad {
 				return r110wfvNest(9998, 5.0)
 			}
 			return r110wfvNest(9998, map[string]interface{}{})
-		}, "data" + strings.Repeat("/x", 9998), 20 * time.Second},
-		{"anyOf-100-over-1e4", r111wfvSchemaOf(`{"type":"array","items":{"anyOf":[` + strings.Join(branches, ",") + `]}}`), func(bad bool) interface{} { return ints(10000, 100, bad) }, "data/9999", 20 * time.Second},
+		}, "data" + strings.Repeat("/x", 9998), 2},
+		{"anyOf-100-over-1e4", r111wfvSchemaOf(`{"type":"array","items":{"anyOf":[` + strings.Join(branches, ",") + `]}}`), func(bad bool) interface{} { return ints(10000, 100, bad) }, "data/9999", 101},
 		{"oneOf-overlapping", r111wfvSchemaOf(`{"type":"array","items":{"oneOf":[{"type":"integer","minimum":0},{"type":"integer","maximum":-1},{"type":"string"}]}}`), func(bad bool) interface{} {
 			s := ints(10000, 50, false).([]interface{})
 			if bad {
 				s[9999] = 1.5 // matches none
 			}
 			return s
-		}, "data/9999", 20 * time.Second},
-		{"allOf-chain-50", r111wfvSchemaOf(`{"type":"array","items":` + allOf + `}`), func(bad bool) interface{} { return ints(10000, 9, bad) }, "data/9999", 20 * time.Second},
+		}, "data/9999", 4},
+		{"allOf-chain-50", r111wfvSchemaOf(`{"type":"array","items":` + allOf + `}`), func(bad bool) interface{} { return ints(10000, 9, bad) }, "data/9999", 101},
 	}
 	for _, r := range rows {
 		for _, bad := range []bool{false, true} {
-			start := time.Now()
-			_, err := ValidateSerializableToolInput(SerializableToolDef{Name: "t", Parameters: r.sch}, r.in(bad))
-			d := time.Since(start)
-			got := ""
+			in := r.in(bad)
+			_, values, err := ajvInputView(in)
 			if err != nil {
-				got = err.Error()
+				t.Fatalf("%s: input view: %v", r.name, err)
+			}
+			// The step count is the work bound, deterministic on any machine
+			// (CI run 46525042743: the former 20 s wall-clock bound failed under
+			// -race on a loaded runner, 26 to 33 s, with the same walk).
+			got, steps, _, _, d := r111wfvmemoSteps(r.sch, in)
+			if got != "" {
+				got = r110wfvPrefix + got
 			}
 			switch {
 			case strings.Contains(got, "too complex") || strings.Contains(got, "nested more than"):
@@ -88,10 +96,10 @@ func TestR111wfvBudgetsKeepLegitimateInputs(t *testing.T) {
 			case bad && !strings.Contains(got, r.badPath+" "):
 				t.Errorf("%s: invalid input: %.300s, want an issue at %.60s", r.name, got, r.badPath)
 			}
-			if d > r.limit {
-				t.Errorf("%s bad=%v: took %v", r.name, bad, d)
+			if steps > r.perValue*values+1 {
+				t.Errorf("%s bad=%v: %d steps for %d values, want at most %d per value", r.name, bad, steps, values, r.perValue)
 			}
-			t.Logf("%s bad=%v: %v", r.name, bad, d)
+			t.Logf("%s bad=%v: %d steps for %d values in %v", r.name, bad, steps, values, d)
 		}
 	}
 }
