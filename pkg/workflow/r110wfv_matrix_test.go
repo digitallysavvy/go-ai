@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
@@ -639,4 +640,37 @@ func r110wfvUniqueTypedSkip(shape string, old, cur r110wfvResult, p interface{})
 		return false
 	}
 	return r110wfvCurPaths(cur.text)[fmt.Sprintf("data%s/%d", base, i)]
+}
+
+// TestR111integOracleReadsUncappedIssues: a result cut by the 1 MiB issue cap
+// carries the whole issue list for the wording rule (CI run 46525042743, fuzz
+// input 9a10f05929f90d15: the v0.5.2 path was among the issues the cap cut).
+func TestR111integOracleReadsUncappedIssues(t *testing.T) {
+	var sh r110wfvShape
+	for _, s := range r110wfvShapes() {
+		if s.name == "loop/loop-addl@root" {
+			sh = s
+		}
+	}
+	if sh.name == "" {
+		t.Fatal("shape loop/loop-addl@root not found")
+	}
+	k, ok := adversarial.KindByName("deep-chain-map-10k")
+	if !ok {
+		t.Fatal("kind deep-chain-map-10k not found")
+	}
+	cur := r110wfvCurrent(sh.schema(), sh.place(k.Build()))
+	if !strings.HasSuffix(cur.text, " more issues") {
+		t.Fatalf("expected a capped result, got %d bytes", len(cur.text))
+	}
+	if len(cur.full) <= len(cur.text) || strings.HasSuffix(cur.full, " more issues") {
+		t.Fatalf("full list: %d bytes (capped text %d)", len(cur.full), len(cur.text))
+	}
+	full, capped := r110wfvCurPaths(cur.full), r110wfvCurPaths(cur.text)
+	if len(full) <= len(capped) {
+		t.Fatalf("full list has %d paths, capped %d", len(full), len(capped))
+	}
+	if ajvIssueBytesOverride.Load() != 0 {
+		t.Fatal("the cap override was left set")
+	}
 }
