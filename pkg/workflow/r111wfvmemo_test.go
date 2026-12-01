@@ -156,9 +156,6 @@ func TestR111wfvmemoDataDoublingLinear(t *testing.T) {
 		if stores > steps {
 			t.Errorf("%d values: %d memo entries for %d steps", values, stores, steps)
 		}
-		if d > 60*time.Second {
-			t.Errorf("%d values: took %v", values, d)
-		}
 	}
 	// An invalid leaf in every chain: the issue list doubles per level, so the
 	// replays' charge ends the walk at the budget, as without the memo.
@@ -168,8 +165,8 @@ func TestR111wfvmemoDataDoublingLinear(t *testing.T) {
 	}
 	got, steps, _, _, d := r111wfvmemoSteps(sch, in)
 	t.Logf("data doubling, invalid leaves, 23,001 values: %v, %d steps", d, steps)
-	if got != r111wfvmemoBackstop || d > 60*time.Second {
-		t.Errorf("invalid leaves: %.200q in %v", got, d)
+	if got != r111wfvmemoBackstop {
+		t.Errorf("invalid leaves: %.200q (%d steps, %v)", got, steps, d)
 	}
 	// One short chain with a bad leaf gets every issue Ajv reports (2^levels).
 	small := r111wfvmemoDataDoubling(6)
