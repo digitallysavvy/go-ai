@@ -17,7 +17,7 @@ import (
 )
 
 // TestExperimentalStreamTranscribe_WithOpenAIProvider is an end-to-end check
-// that ai.ExperimentalStreamTranscribe drives the OpenAI gpt-realtime-whisper
+// that ai.StreamTranscription drives the OpenAI gpt-realtime-whisper
 // provider.TranscriptionStreamer implementation correctly: the ai-level
 // orchestration (stream-start/response-metadata/finish handling, FullStream
 // pass-through) composes with the provider's real WebSocket transport.
@@ -60,7 +60,7 @@ func TestExperimentalStreamTranscribe_WithOpenAIProvider(t *testing.T) {
 	audioCh <- []byte{1, 2, 3}
 	close(audioCh)
 
-	result, err := ai.ExperimentalStreamTranscribe(context.Background(), ai.StreamTranscribeOptions{
+	result, err := ai.StreamTranscription(context.Background(), ai.StreamTranscriptionOptions{
 		Model:            model,
 		Audio:            ai.NewChannelAudioStream(audioCh, nil),
 		InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"},

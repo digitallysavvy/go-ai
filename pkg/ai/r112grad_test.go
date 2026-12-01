@@ -228,7 +228,7 @@ func TestR112GradExperimentalStreamTranscribe_WarnsOnceAndMatchesStable(t *testi
 		t.Fatal(err)
 	}
 	var old *StreamTranscriptionResult
-	var oldOpts StreamTranscribeOptions = r112gradTranscribe(parts...) // deprecated alias type
+	var oldOpts StreamTranscribeOptions = r112gradTranscribe(parts...) //nolint:staticcheck // QF1011: the deprecated alias type is the point // deprecated alias type
 	for i := 0; i < 2; i++ {
 		old, err = ExperimentalStreamTranscribe(context.Background(), oldOpts)
 		if err != nil {
@@ -274,7 +274,7 @@ func TestR112GradExperimentalStreamTranslate_WarnsOnceAndMatchesStable(t *testin
 	}
 	var old *StreamTranslationResult // deprecated alias type
 	for i := 0; i < 2; i++ {
-		var oldOpts StreamTranslateOptions = r112gradTranslate(parts...)
+		var oldOpts StreamTranslateOptions = r112gradTranslate(parts...) //nolint:staticcheck // QF1011: the deprecated alias type is the point
 		old, err = ExperimentalStreamTranslate(context.Background(), oldOpts)
 		if err != nil {
 			t.Fatal(err)
