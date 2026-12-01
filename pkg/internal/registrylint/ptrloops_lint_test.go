@@ -342,6 +342,13 @@ func TestPtrLoopsAreBoundedOrListed(t *testing.T) {
 	rlRequireAtLeast(t, "ptrloops", "pointer-dereference loop", len(loops), 1)
 	rows := ptrloopsReadTable(t)
 	rlRequireAtLeast(t, "ptrloops table "+ptrloopsTable, "row", len(rows), 1)
+	ptrloopsCheck(t, loops, rows)
+}
+
+// ptrloopsCheck compares the scanned loops with the table (split out so the
+// self-test can see what a drifted table reports).
+func ptrloopsCheck(t rlT, loops []ptrLoop, rows []ptrloopsRow) {
+	t.Helper()
 	listed := map[string]int{}
 	for _, r := range rows {
 		listed[r.file+"\t"+r.fn]++

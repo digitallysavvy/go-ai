@@ -650,6 +650,13 @@ func TestWalkersRegistryListsEveryWalker(t *testing.T) {
 	rlRequireAtLeast(t, "walkers", "recursive walker", len(s.walkers), 1)
 	rows := walkersReadTable(t)
 	rlRequireAtLeast(t, "walkers table "+walkersTable, "row", len(rows), 1)
+	walkersCheckListed(t, s, rows)
+}
+
+// walkersCheckListed compares the scanned walkers with the table (split out so
+// the self-test can see what a drifted table reports).
+func walkersCheckListed(t rlT, s *walkersScan, rows []walkersRow) {
+	t.Helper()
 	listed := map[string]bool{}
 	for _, r := range rows {
 		if listed[r.key] {
