@@ -406,6 +406,15 @@ func (m *VideoModel) buildRequest(opts *provider.VideoModelV3CallOptions) *aliba
 			if wan3 {
 				supportedTiers = []string{"480P", "720P", "1080P"}
 			}
+			// A tier that differs from a supported one only by letter case is
+			// sent in the API's form (TS 2a231338a6).
+			lowerTier := strings.ToLower(resolutionTier)
+			for _, tier := range supportedTiers {
+				if strings.ToLower(tier) == lowerTier {
+					resolutionTier = tier
+					break
+				}
+			}
 			if tieredProtocol && !containsString(supportedTiers, resolutionTier) {
 				modelName := "wan2.7"
 				if wan3 {
