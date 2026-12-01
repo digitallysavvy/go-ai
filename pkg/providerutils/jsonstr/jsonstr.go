@@ -46,21 +46,27 @@ func StdMarshalRecovering(v interface{}) ([]byte, error) {
 func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
-				panic(r)
-			}
-			t := cycleguard.Sprint(r)
-			if len(t) > maxPanicText {
-				t = t[:maxPanicText]
-				for !utf8.ValidString(t) {
-					t = t[:len(t)-1]
-				}
-				t += "..."
-			}
-			b, err = nil, &MarshalPanicError{Text: t}
+			b, err = nil, panicError(r)
 		}
 	}()
 	return marshal(v)
+}
+
+// panicError is the error for a panic r raised under an encoder call; it
+// re-panics http.ErrAbortHandler, which is not a property of the value.
+func panicError(r interface{}) error {
+	if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
+		panic(r)
+	}
+	t := cycleguard.Sprint(r)
+	if len(t) > maxPanicText {
+		t = t[:maxPanicText]
+		for !utf8.ValidString(t) {
+			t = t[:len(t)-1]
+		}
+		t += "..."
+	}
+	return &MarshalPanicError{Text: t}
 }
 
 // Marshal is json.Marshal without HTML escaping and without a trailing
@@ -75,7 +81,7 @@ func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []b
 // as a *MarshalPanicError, never raised to the caller, except
 // http.ErrAbortHandler, which is re-panicked.
 func Marshal(v interface{}) ([]byte, error) {
-	return recovering(marshalNullable, v)
+	return marshalNullable(v)
 }
 
 func marshalNullable(v interface{}) ([]byte, error) {
@@ -92,7 +98,11 @@ func marshalNullable(v interface{}) ([]byte, error) {
 	default:
 		return nil, err
 	}
-	if out, ok := marshalNullNonFinite(v); ok {
+	out, ok, perr := marshalNullNonFinite(v)
+	if perr != nil {
+		return nil, perr
+	}
+	if ok {
 		return out, nil
 	}
 	return nil, err
@@ -102,7 +112,7 @@ func marshal(v interface{}) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	if _, err := recovering(func(v interface{}) ([]byte, error) { return nil, enc.Encode(v) }, v); err != nil {
 		return nil, err
 	}
 	return positiveZero(unescapeLineSeparators(bytes.TrimRight(buf.Bytes(), "\n"))), nil
