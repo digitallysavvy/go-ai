@@ -1,0 +1,11 @@
+# Split of pkg/workflow for the "Test without -race" job of ci.yml (norace.sh;
+# the format and the partition rules are those of test-splits.txt, which
+# test-splits.sh reads with SPLITS_FILE pointing here).
+#
+# Round 112, go test -json without -race, one machine, pkg/workflow alone:
+# 119 s wall (108 s of test time, 507 top-level tests). The tests below are the
+# ones a -race binary skips or reduces (r110wfvRace: the matrix defers its
+# heavy kinds, TestR110wfvLargeInputsNotTooComplex skips); together 70 s. The
+# other group, "workflow-rest", also runs the other packages with a race build
+# tag (norace.sh others: cycleguard, fuzzkit, perfgate, tsfixture, telemetry).
+pkg/workflow workflow-racedeferred ^(TestR110wfvMatrixAgainstV052|TestR111wfvSecondOracleMatrix|TestR111gwfvDifferentialMatrix|TestR110wfvLargeInputsNotTooComplex|FuzzValidateSerializableToolInputV052)$

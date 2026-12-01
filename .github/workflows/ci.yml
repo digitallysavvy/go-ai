@@ -70,6 +70,9 @@ jobs:
       - name: Check the split packages (test-splits.txt)
         run: .github/scripts/test-splits.sh --check
 
+      - name: Check the non-race groups (norace-splits.txt)
+        run: .github/scripts/norace.sh --check
+
       - name: Check that the wire groups cover every recording once
         run: .github/scripts/wire-groups.sh --check "$WIRE_GROUPS"
 
@@ -237,6 +240,40 @@ jobs:
           name: coverage-shard-${{ matrix.group }}
           path: coverage.out
           retention-days: 1
+
+  # go test WITHOUT -race of the packages that have a file with a `race` or
+  # `!race` build tag (pkg/workflow, pkg/telemetry, pkg/internal/{cycleguard,
+  # fuzzkit,perfgate,tsfixture}): a -race binary skips or reduces some of their
+  # tests (the workflow validator's large ordinary inputs and heavy matrix
+  # kinds, cycleguard's seeded differentials at full count, telemetry's deep
+  # accumulator chains), and every other job here runs with -race, so those
+  # tests would run only in the nightly job of the same name. The groups are
+  # `norace.sh groups` (pkg/workflow in two halves by test name, the second
+  # half with the other five packages); TestR112a2miscNoRacePRJob checks the
+  # matrix and the gate.
+  test-norace:
+    name: Test without -race (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [workflow-racedeferred, workflow-rest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the tests without -race
+        run: .github/scripts/norace.sh run "${{ matrix.group }}" -v -count=1 -timeout "$TEST_TIMEOUT"
 
   # go test -race of pkg/providers, split by test name into parallel groups: the
   # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
@@ -676,7 +713,7 @@ jobs:
   gate:
     name: Gate
     if: always()
-    needs: [shards-prove, test, test-split, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
+    needs: [shards-prove, test, test-split, test-norace, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
