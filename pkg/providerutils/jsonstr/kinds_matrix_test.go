@@ -18,10 +18,22 @@ func init() {
 			return string(b), err
 		},
 	})
+	// StdMarshalOmittingUnsupported (round 112) walks the value itself to
+	// skip func / chan members: a cycle is an error from its cycleguard.Check
+	// before the walk, never a stack overflow.
+	adversarial.Register(adversarial.Entry{
+		Name:  "providerutils/jsonstr.StdMarshalOmittingUnsupported",
+		Check: kindsmatrix.ErrorOnCycle("", adversarial.GroupMarshaler),
+		Call: func(v any) (any, error) {
+			b, err := StdMarshalOmittingUnsupported(map[string]any{"v": v})
+			return string(b), err
+		},
+	})
 }
 
 var references = map[string]string{
-	"providerutils/jsonstr.replaceNonFinite": kindsmatrix.ReferenceCommit,
+	"providerutils/jsonstr.replaceNonFinite":              kindsmatrix.ReferenceCommit,
+	"providerutils/jsonstr.StdMarshalOmittingUnsupported": "none: new in round 112 (108492886); v0.5.2 has no omitting encoder",
 }
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
