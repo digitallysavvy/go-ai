@@ -38,14 +38,25 @@ type r110wfvResult struct {
 // The cost of one case is bounded by what it allocates and the schema
 // applications it makes, which do not depend on how fast the machine is
 // (CI run 46673173040: the former 1 s wall-clock bound failed on a starved
-// runner for a cell that takes 20 ms). The costliest case of the matrix
-// takes 31 MB and 65,650 schema applications (logged by the matrix test);
-// r110wfvCaseAllocBound is 16x that and far below the quadratic walk of round
-// 111 (8.5 GB for a 60 KB input), r110wfvCaseStepBound 30x (the per-call
-// budget of the largest input, 100,005 values, is 20 million).
+// runner for a cell that takes 20 ms).
+//
+// Matrix cells (r110wfvEvaluate: the matrix and the fuzz target's kind x
+// shape cases): the costliest cell takes 31 MB (kind=adv/bytes-5mb
+// shape=root/type-object, the input built inside the guarded call; 6 MB is
+// the maximum under -race, where heavy kinds are deferred) and 65,650 schema
+// applications (kind=deep-chain-any-70 shape=loop/dag-doubling-data-22@root,
+// plain and -race), measured on the round-111 integration tree (r111g-wfv
+// merged). The matrix bounds are about 2x that: 64 MB and 132,000 steps.
+//
+// Arbitrary inputs (the fuzz target's decoded bytes, the deep-data test):
+// r110wfvCaseAllocBound and r110wfvCaseStepBound, 512 MB and 2,000,000 steps,
+// far below the quadratic walk of round 111 (8.5 GB for a 60 KB input); the
+// per-call budget of the largest input, 100,005 values, is 20 million steps.
 const (
-	r110wfvCaseAllocBound = 512 << 20
-	r110wfvCaseStepBound  = 2000000
+	r110wfvMatrixAllocBound = 64 << 20
+	r110wfvMatrixStepBound  = 132000
+	r110wfvCaseAllocBound   = 512 << 20
+	r110wfvCaseStepBound    = 2000000
 	// r110wfvSafetyNet is not a bound on the cost of a case: it only ends
 	// the wait for a case that never returns (a hang), which is then
 	// reported by name. No case comes within a factor of 100 of it.
@@ -77,13 +88,20 @@ func (m *r110wfvMaxCosts) note(name string, c r110wfvCost) {
 	}
 }
 
-// over describes the bound the call broke, or "".
-func (c r110wfvCost) over() string {
+// over describes the arbitrary-input bound the call broke, or "".
+func (c r110wfvCost) over() string { return c.overBounds(r110wfvCaseAllocBound, r110wfvCaseStepBound) }
+
+// overMatrix describes the matrix-cell bound the call broke, or "".
+func (c r110wfvCost) overMatrix() string {
+	return c.overBounds(r110wfvMatrixAllocBound, r110wfvMatrixStepBound)
+}
+
+func (c r110wfvCost) overBounds(alloc uint64, steps int) string {
 	switch {
-	case c.alloc > r110wfvCaseAllocBound:
-		return fmt.Sprintf("allocated %d MB, bound %d MB", c.alloc>>20, r110wfvCaseAllocBound>>20)
-	case c.steps > r110wfvCaseStepBound:
-		return fmt.Sprintf("%d steps, bound %d", c.steps, r110wfvCaseStepBound)
+	case c.alloc > alloc:
+		return fmt.Sprintf("allocated %d MB, bound %d MB", c.alloc>>20, alloc>>20)
+	case c.steps > steps:
+		return fmt.Sprintf("%d steps, bound %d", c.steps, steps)
 	}
 	return ""
 }
@@ -474,7 +492,7 @@ func r110wfvEvaluate(c r110wfvCase, skipped map[string]string) r110wfvOutcome {
 		return r110wfvOutcome{fail: fmt.Sprintf("current %s: %s", cur.class, cur.text)}
 	}
 	r110wfvMax.note(c.name(), cost)
-	if o := cost.over(); o != "" {
+	if o := cost.overMatrix(); o != "" {
 		return r110wfvOutcome{fail: "current " + o}
 	}
 	if strings.Contains(cur.text, "too complex to validate") && cur.text != r110wfvPrefix+"data is too deeply nested or too complex to validate" {
