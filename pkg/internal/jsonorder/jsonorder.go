@@ -549,10 +549,19 @@ type refKey struct {
 // maxParseDepth. Fully explored references are memoized, so shared
 // (acyclic) references are visited once.
 func isCyclic(v interface{}) bool {
+	cyclic, _ := isCyclicSteps(v)
+	return cyclic
+}
+
+// isCyclicSteps is isCyclic that also returns the number of walk calls (a
+// test asserts that a shared DAG costs a number linear in its size).
+func isCyclicSteps(v interface{}) (bool, int) {
+	steps := 0
 	onPath := map[refKey]bool{}
 	done := map[refKey]bool{}
 	var walk func(rv reflect.Value, depth int) bool
 	walk = func(rv reflect.Value, depth int) bool {
+		steps++
 		if depth > maxParseDepth {
 			return true
 		}
@@ -627,5 +636,6 @@ func isCyclic(v interface{}) bool {
 		}
 		return false
 	}
-	return walk(reflect.ValueOf(v), 0)
+	cyclic := walk(reflect.ValueOf(v), 0)
+	return cyclic, steps
 }
