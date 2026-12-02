@@ -139,6 +139,7 @@ var Targets = []Target{
 		Funcs: []string{"cloneSettingsValue", "settingsCloner.clone", "cloneCallerSettings"},
 		Cases: true,
 		Tests: []string{"./pkg/harness/acp"},
+		Run:   "Clone|R116mut",
 		Why:   "ACP settings cloner: depth and cycle limits",
 	},
 	{
@@ -154,6 +155,7 @@ var Targets = []Target{
 		Funcs: []string{"workflowToolDeclaresApproval", "workflowApprovalValue", "workflowToolApproval", "workflowToolCallbackMessages", "workflowMessageHoldsCall"},
 		Cases: true,
 		Tests: []string{"./pkg/workflow"},
+		Run:   "Approv|R115integ|R116mut",
 		Why:   "workflow approval on resume: a tool that declares approval must not run unapproved",
 	},
 }
