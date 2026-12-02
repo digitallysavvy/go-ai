@@ -574,6 +574,19 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 		// findutils may lack it, which would make every edit ask).
 		`  links=$(stat -c %h -- "$target") || exit 1`,
 		`  [ "$links" = 1 ] || exit 1`,
+		// A file that is itself a mount point (a single-file bind mount)
+		// cannot be renamed over (EBUSY) but can be written in place: ask.
+		// /proc/self/mountinfo escapes space, tab, newline and backslash in
+		// the mount point as octal.
+		`  if [ -r /proc/self/mountinfo ]; then`,
+		`    rp=$(realpath -- "$target") || exit 1`,
+		`    rp=${rp//\\/\\134}; rp=${rp// /\\040}; rp=${rp//$'\t'/\\011}`,
+		`    set -f`,
+		`    while IFS= read -r mi; do`,
+		`      set -- $mi`,
+		`      if [ "${5:-}" = "$rp" ]; then exit 1; fi`,
+		`    done < /proc/self/mountinfo`,
+		`  fi`,
 		`fi`,
 		`printf '%s' go-ai-guarded-write-replaceable`,
 	}, "\n")

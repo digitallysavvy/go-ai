@@ -392,3 +392,43 @@ func TestR116revguardShortWriteIsNotRenamedOverTheTarget(t *testing.T) {
 		e.noTempLeft()
 	})
 }
+
+// r116revguardRewrite runs a sandbox command with one string replaced.
+type r116revguardRewrite struct {
+	providerutils.SandboxSession
+	from, to string
+}
+
+func (r r116revguardRewrite) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+	opts.Command = strings.ReplaceAll(opts.Command, r.from, r.to)
+	return r.SandboxSession.Run(ctx, opts)
+}
+
+// A file that is a mount point (a single-file bind mount) cannot be renamed
+// over: the guarded write would fail with EBUSY after the edit was
+// auto-approved, although an in-place write works. GuardedWriteReplaceable
+// reads /proc/self/mountinfo and reports such a file as not replaceable (the
+// edit asks). The test points the script at a mountinfo fixture; it does not
+// create a real mount (that needs root).
+func TestR116revguardReplaceableAsksForAMountPointFile(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, e *r115guardEnv) {
+		for _, name := range []string{"plain.txt", "with space.txt", `back\slash.txt`, "tab\there.txt"} {
+			e.f.file("m/"+name, "x")
+			e.f.file("m/other-"+name, "x")
+			target := e.f.p("m/" + name)
+			esc := strings.NewReplacer(`\`, `\134`, " ", `\040`, "\t", `\011`).Replace(target)
+			fixture := t.TempDir() + "/mountinfo"
+			lines := "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n36 22 8:2 /f " + esc + " rw,relatime - ext4 /dev/sdb1 rw\n"
+			if err := os.WriteFile(fixture, []byte(lines), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sb := r116revguardRewrite{SandboxSession: e.sb, from: "/proc/self/mountinfo", to: fixture}
+			if ok, err := GuardedWriteReplaceable(t.Context(), sb, target); err != nil || ok {
+				t.Errorf("%q: the mount point is replaceable = %v (err %v)", name, ok, err)
+			}
+			if ok, err := GuardedWriteReplaceable(t.Context(), sb, e.f.p("m/other-"+name)); err != nil || !ok {
+				t.Errorf("%q: a file that is not a mount point is replaceable = %v (err %v)", name, ok, err)
+			}
+		}
+	})
+}
