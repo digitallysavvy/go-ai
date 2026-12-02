@@ -237,8 +237,11 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 		}
 		isSettled = true
 		turnMu.Unlock()
-		c.settleSuccess()
+		// finishTurn first: a caller woken by Done may compact at once, and
+		// must not see the turn still active (TS resolves the promise before
+		// finishTurn too, but its awaiting caller runs only afterwards).
 		finishTurn()
+		c.settleSuccess()
 	}
 	settleError := func(err error) {
 		turnMu.Lock()
@@ -248,8 +251,8 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 		}
 		isSettled = true
 		turnMu.Unlock()
-		c.settleError(err)
 		finishTurn()
+		c.settleError(err)
 	}
 
 	for _, t := range eventTypes {
