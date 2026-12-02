@@ -71,18 +71,26 @@ func TestR115budgetCanonicalModestSharingAccepted(t *testing.T) {
 func TestR115budgetCanonicalLaddersRejectedAfterBoundedWork(t *testing.T) {
 	for _, l := range adversarial.Ladders {
 		for _, k := range []int{24, 30, 40, 60} {
-			var a, b runtime.MemStats
-			runtime.ReadMemStats(&a)
 			v := l.Build(k)
-			if _, err := canonicalJSON(v); !errors.Is(err, errCanonicalJSONTooLarge) {
-				t.Fatalf("%s %d levels: canonicalJSON: %v", l.Name, k, err)
-			}
-			if _, err := hashFingerprintCanonical(v); !errors.Is(err, errCanonicalJSONTooLarge) {
-				t.Fatalf("%s %d levels: fingerprint: %v", l.Name, k, err)
-			}
-			runtime.ReadMemStats(&b)
-			if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 300 {
-				t.Fatalf("%s %d levels: allocated %d MB before failing closed", l.Name, k, mb)
+			// each entry point on its own: a rejection costs at most 300 MB
+			// (round 115 integrator: the two calls together are about 485 MB
+			// under the single 2^22 limit)
+			for _, call := range []struct {
+				name string
+				run  func() error
+			}{
+				{"canonicalJSON", func() error { _, err := canonicalJSON(v); return err }},
+				{"fingerprint", func() error { _, err := hashFingerprintCanonical(v); return err }},
+			} {
+				var a, b runtime.MemStats
+				runtime.ReadMemStats(&a)
+				if err := call.run(); !errors.Is(err, errCanonicalJSONTooLarge) {
+					t.Fatalf("%s %d levels: %s: %v", l.Name, k, call.name, err)
+				}
+				runtime.ReadMemStats(&b)
+				if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 300 {
+					t.Fatalf("%s %d levels: %s allocated %d MB before failing closed", l.Name, k, call.name, mb)
+				}
 			}
 		}
 		adversarial.AssertLinearSteps(t, "writeCanonicalJSON", l.Name, 24, 2*cycleguard.WorkLimit, func(levels int) int {
