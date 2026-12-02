@@ -1,6 +1,7 @@
 package cycleguard
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
@@ -28,5 +29,31 @@ func TestR113integSharedRepeats(t *testing.T) {
 	}
 	if n := SharedRepeats(nil, 5); n != 0 {
 		t.Fatalf("nil: %d", n)
+	}
+}
+
+type r113integStringerMap map[string]interface{}
+
+func (r113integStringerMap) String() string { return "stringer" }
+
+type r113integHolder struct {
+	inner r113integStringerMap // unexported: fmt cannot call String on it and walks the map
+}
+
+// fmt does not call String on a value it cannot Interface (an unexported
+// field), it walks it: a self-containing map there must still be a cycle for
+// Sprint (kills the leaf mutant `!rv.IsValid() || !rv.CanInterface()` -> &&,
+// which made such a field a leaf).
+func TestR113integUnexportedStringerFieldIsWalked(t *testing.T) {
+	m := r113integStringerMap{}
+	m["self"] = m
+	got := Sprint(r113integHolder{inner: m})
+	if !strings.HasPrefix(got, "[circular") {
+		t.Fatalf("Sprint = %q, want the circular text", got)
+	}
+	// An exported Stringer field is printed through String: not walked.
+	type exported struct{ Inner r113integStringerMap }
+	if got := Sprint(exported{Inner: m}); got != "{stringer}" {
+		t.Fatalf("exported Stringer field: %q", got)
 	}
 }
