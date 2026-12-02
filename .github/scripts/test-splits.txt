@@ -27,3 +27,18 @@ pkg/codemode codemode-heavy ^TestStripTypeScriptBoundedOnAdversarialInput$
 # about 67 s.
 pkg/workflow workflow-budgets ^(TestR111wfvBudgetsKeepLegitimateInputs|TestR111wfvmemoEquivalence)$
 pkg/workflow workflow-differential ^(TestR111gwfvDifferentialMatrix|TestR111gwfvDifferentialRandom|TestR111gwfvFuzzOpenInputsAreLinear)$
+#
+# Shared-value budget gate (CI run 46976659142, -race with coverage on the
+# runner): pkg/provider took 1467 s in shard 1 (TestR115budgetConfigLaddersDroppedWholeAfterBoundedWork
+# 537 s, TestR113dagSerializableConfigIsBoundedOnASharedLadder 263 s,
+# TestR115budgetConfigLadderAtTheRealLimit 155 s, TestR114revdagSerializableConfigCountsInterfaceHeldLadders
+# 113 s) and pkg/ai 1310 s in shard 3 (TestR115budgetCanonicalLaddersRejectedAfterBoundedWork 380 s,
+# TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes 299 s,
+# TestR115budgetrevCanonicalAdversarialRejected 269 s, TestR115budgetCanonicalModestSharingAccepted 149 s):
+# shards 1 and 3 ran 27.6 and 24.7 minutes. Each ladder test walks up to the
+# 2^22-unit budget, which the race detector and the coverage counters slow
+# down; the groups below keep each job near 10 minutes.
+pkg/provider provider-budget-ladders ^TestR115budgetConfigLaddersDroppedWholeAfterBoundedWork$
+pkg/provider provider-budget-limits ^(TestR113dagSerializableConfigIsBoundedOnASharedLadder|TestR115budgetConfigLadderAtTheRealLimit|TestR114revdagSerializableConfigCountsInterfaceHeldLadders)$
+pkg/ai ai-budget-ladders ^(TestR115budgetCanonicalLaddersRejectedAfterBoundedWork|TestR115budgetCanonicalModestSharingAccepted)$
+pkg/ai ai-budget-adversarial ^(TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes|TestR115budgetrevCanonicalAdversarialRejected)$

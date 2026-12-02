@@ -200,6 +200,12 @@ jobs:
           - {name: workflow-budgets, kind: split, index: 0}
           - {name: workflow-differential, kind: split, index: 0}
           - {name: workflow-rest, kind: split, index: 0}
+          - {name: provider-budget-ladders, kind: split, index: 0}
+          - {name: provider-budget-limits, kind: split, index: 0}
+          - {name: provider-rest, kind: split, index: 0}
+          - {name: ai-budget-ladders, kind: split, index: 0}
+          - {name: ai-budget-adversarial, kind: split, index: 0}
+          - {name: ai-rest, kind: split, index: 0}
           - {name: providers-heavy, kind: heavy, index: 0}
           - {name: providers-rest, kind: rest, index: 0}
           - {name: wire-0, kind: wire, index: 0}
