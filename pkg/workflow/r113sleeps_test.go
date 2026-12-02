@@ -69,7 +69,7 @@ func (s *r113sleepsBlockStream) Close() error { return nil }
 // and the run error. Each abort point of TS workflow-agent.ts is covered:
 // before the first step (no stream, the abort reason), inside the model
 // stream, inside a tool call, between steps and after the last step.
-func r113sleepsRun(t *testing.T, point string) (callErr error, ui, full []string, runErr error, ran map[string]int) {
+func r113sleepsRun(t *testing.T, point string) (ui, full []string, ran map[string]int, callErr, runErr error) {
 	t.Helper()
 	for _, wantUI := range []bool{true, false} {
 		ctx, cancel := context.WithCancelCause(context.Background())
@@ -109,7 +109,7 @@ func r113sleepsRun(t *testing.T, point string) (callErr error, ui, full []string
 			if !errors.Is(err, cause) {
 				t.Fatalf("%s: call error = %v, want the cancellation cause", point, err)
 			}
-			return err, nil, nil, nil, ran
+			return nil, nil, ran, err, nil
 		}
 		if wantUI {
 			ch, errc := ai.ToUIMessageStream(context.Background(), res.Stream())
@@ -125,7 +125,7 @@ func r113sleepsRun(t *testing.T, point string) (callErr error, ui, full []string
 		}
 		cancel(nil)
 	}
-	return nil, ui, full, runErr, ran
+	return ui, full, ran, nil, runErr
 }
 
 func r113sleepsIsCause(err error) bool { return err != nil && err.Error() == "r113sleeps cause" }
@@ -136,7 +136,7 @@ func r113sleepsJoin(p []string) string { return strings.Join(p, " ") }
 // writes no part (no finish, no close): stream() rejects with the abort
 // reason (Go: the call returns context.Cause).
 func TestR113sleepsAbortBeforeFirstStep(t *testing.T) {
-	callErr, ui, full, _, _ := r113sleepsRun(t, "before")
+	ui, full, _, callErr, _ := r113sleepsRun(t, "before")
 	if callErr == nil || len(ui)+len(full) != 0 {
 		t.Fatalf("err=%v ui=%v full=%v", callErr, ui, full)
 	}
@@ -147,7 +147,7 @@ func TestR113sleepsAbortBeforeFirstStep(t *testing.T) {
 // abort (Go: Err() carries the cause; the UI stream ends with `finish`, never
 // an `abort` part).
 func TestR113sleepsAbortMidModelStream(t *testing.T) {
-	_, ui, full, runErr, _ := r113sleepsRun(t, "midmodel")
+	ui, full, _, _, runErr := r113sleepsRun(t, "midmodel")
 	wantUI := "start start-step tool-input-available tool-input-available tool-output-available tool-output-available finish-step start-step text-start text-delta finish"
 	if r113sleepsJoin(ui) != wantUI {
 		t.Fatalf("ui = %s", r113sleepsJoin(ui))
@@ -160,7 +160,7 @@ func TestR113sleepsAbortMidModelStream(t *testing.T) {
 // TS "rejects with the abort and finishes the stream" (abort from inside the
 // tool): the second tool never runs, the stream ends with `finish`.
 func TestR113sleepsAbortInsideToolCall(t *testing.T) {
-	_, ui, full, runErr, ran := r113sleepsRun(t, "intool")
+	ui, full, ran, _, runErr := r113sleepsRun(t, "intool")
 	if got := r113sleepsJoin(ui); !strings.HasSuffix(got, "tool-input-available finish") || strings.Contains(got, "abort") {
 		t.Fatalf("ui = %s", got)
 	}
@@ -172,7 +172,7 @@ func TestR113sleepsAbortInsideToolCall(t *testing.T) {
 // TS: an abort noticed between steps ends after the finished step with
 // `finish`.
 func TestR113sleepsAbortBetweenSteps(t *testing.T) {
-	_, ui, _, runErr, _ := r113sleepsRun(t, "betweensteps")
+	ui, _, _, _, runErr := r113sleepsRun(t, "betweensteps")
 	if got := r113sleepsJoin(ui); !strings.HasSuffix(got, "tool-output-available finish-step finish") || strings.Contains(got, "abort") {
 		t.Fatalf("ui = %s", got)
 	}
@@ -184,7 +184,7 @@ func TestR113sleepsAbortBetweenSteps(t *testing.T) {
 // TS: an abort after the last step has finished is not an abort: the stream
 // ends with the one `finish` and the call succeeds.
 func TestR113sleepsAbortAfterLastStep(t *testing.T) {
-	_, ui, _, runErr, _ := r113sleepsRun(t, "afterlast")
+	ui, _, _, _, runErr := r113sleepsRun(t, "afterlast")
 	if got := r113sleepsJoin(ui); !strings.HasSuffix(got, "text-end finish-step finish") || strings.Contains(got, "abort") {
 		t.Fatalf("ui = %s", got)
 	}
