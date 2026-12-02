@@ -1556,10 +1556,9 @@ func approvedResumeMessages(ids ...string) []types.Message {
 // TS #22135 (workflow half): approved calls resumed by the agent honor
 // ToolCallConcurrency; the default runs them concurrently.
 func TestWorkflowResumeApprovedToolCallConcurrency(t *testing.T) {
-	run := func(t *testing.T, limit *int) (maxActive int) {
+	run := func(t *testing.T, limit *int, want int) (maxActive int) {
 		t.Helper()
-		var mu sync.Mutex
-		active := 0
+		ov := newR113revharnOverlap(want)
 		agent, err := NewWorkflowAgent(WorkflowAgent{
 			Model:               &wfMockModel{},
 			ToolCallConcurrency: limit,
@@ -1567,16 +1566,7 @@ func TestWorkflowResumeApprovedToolCallConcurrency(t *testing.T) {
 				Name:         "slow",
 				ToolApproval: true,
 				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-					mu.Lock()
-					active++
-					if active > maxActive {
-						maxActive = active
-					}
-					mu.Unlock()
-					time.Sleep(40 * time.Millisecond)
-					mu.Lock()
-					active--
-					mu.Unlock()
+					ov.hold(t)
 					return "ok", nil
 				},
 			}},
@@ -1589,18 +1579,16 @@ func TestWorkflowResumeApprovedToolCallConcurrency(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = res
-		mu.Lock()
-		defer mu.Unlock()
-		return maxActive
+		return int(ov.peak.Load())
 	}
 	one, two := 1, 2
-	if got := run(t, &one); got != 1 {
+	if got := run(t, &one, 1); got != 1 {
 		t.Fatalf("limit 1: max concurrent = %d, want 1", got)
 	}
-	if got := run(t, &two); got != 2 {
+	if got := run(t, &two, 2); got != 2 {
 		t.Fatalf("limit 2: max concurrent = %d, want 2", got)
 	}
-	if got := run(t, nil); got != 3 {
+	if got := run(t, nil, 3); got != 3 {
 		t.Fatalf("default: max concurrent = %d, want 3", got)
 	}
 }
@@ -1622,18 +1610,22 @@ func TestWorkflowRejectsInvalidToolCallConcurrency(t *testing.T) {
 // TS #22135: approved calls resumed concurrently still yield results and
 // stream events in model order, regardless of completion order.
 func TestWorkflowResumeApprovedToolResultsStayInCallOrder(t *testing.T) {
-	delays := map[string]time.Duration{"a": 60 * time.Millisecond, "b": 30 * time.Millisecond, "c": 0}
-	tool := types.Tool{
-		Name:         "slow",
-		ToolApproval: true,
-		Execute: func(_ context.Context, _ map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
-			time.Sleep(delays[o.ToolCallID])
-			return "result-" + o.ToolCallID, nil
-		},
-	}
 	two := 2
+	// Completion order is forced against call order, by explicit gates: all
+	// three at once finish c, b, a; with a limit of two, c cannot start before
+	// a slot frees, so b finishes first, then c, then a.
+	finish := map[string][]string{"unbounded": {"c", "b", "a"}, "limit 2": {"b", "c", "a"}}
 	for name, limit := range map[string]int{"unbounded": 0, "limit 2": two} {
 		limit := limit
+		gates := newR113revharnFinishOrder(finish[name]...)
+		tool := types.Tool{
+			Name:         "slow",
+			ToolApproval: true,
+			Execute: func(_ context.Context, _ map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
+				gates.finish(t, o.ToolCallID)
+				return "result-" + o.ToolCallID, nil
+			},
+		}
 		t.Run(name, func(t *testing.T) {
 			messages, chunks, err := processWorkflowApprovalResume(context.Background(), workflowApprovalResumeOptions{
 				messages:            approvedResumeMessages("a", "b", "c"),

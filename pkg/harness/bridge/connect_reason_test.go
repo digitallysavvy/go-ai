@@ -63,13 +63,14 @@ func TestNewBridgeConnectFunc_RetriesOnlyTheInitialOpen(t *testing.T) {
 		t.Fatal("the message must not embed the last error")
 	}
 
-	start := time.Now()
+	// A retrying reconnect would end with the retry-budget error above, so
+	// the message alone proves the single attempt (no elapsed-time bound).
 	_, err = connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonReconnect))
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	if strings.Contains(err.Error(), "did not complete the WebSocket handshake") || time.Since(start) > 400*time.Millisecond {
-		t.Fatalf("reconnect retried: %v after %v", err, time.Since(start))
+	if strings.Contains(err.Error(), "did not complete the WebSocket handshake") {
+		t.Fatalf("reconnect retried: %v", err)
 	}
 }
 
@@ -79,12 +80,13 @@ func TestNewBridgeConnectFunc_StartContextCancelsOnlyTheInitialOpen(t *testing.T
 	cause := errors.New("start aborted")
 	cancel(cause)
 	connect := bridge.NewBridgeConnectFunc(closedEndpoint(t), bridge.BridgeConnectOptions{
-		Name: "test bridge", OpenRetryTimeout: 5 * time.Second, StartContext: startCtx,
+		// An hour: ignoring the start abort would retry for that long, so
+		// the test hangs instead of passing by speed.
+		Name: "test bridge", OpenRetryTimeout: time.Hour, StartContext: startCtx,
 	})
-	start := time.Now()
 	_, err := connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonOpen))
-	if !errors.Is(err, cause) || time.Since(start) > time.Second {
-		t.Fatalf("initial open err = %v after %v, want the start abort cause promptly", err, time.Since(start))
+	if !errors.Is(err, cause) {
+		t.Fatalf("initial open err = %v, want the start abort cause", err)
 	}
 	_, err = connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonReconnect))
 	if errors.Is(err, cause) {
@@ -158,9 +160,8 @@ func TestNewBridgeConnectFunc_BadTokenFailsFast(t *testing.T) {
 		t.Fatal(err)
 	}
 	connect := bridge.NewBridgeConnectFunc(endpoint, bridge.BridgeConnectOptions{
-		Name: "test bridge", OpenRetryTimeout: 20 * time.Second,
+		Name: "test bridge", OpenRetryTimeout: time.Hour,
 	})
-	start := time.Now()
 	_, err = connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonOpen))
 	want := "The harness bridge rejected the WebSocket connection as unauthorized (code 1008)."
 	if err == nil || err.Error() != want {
@@ -169,9 +170,6 @@ func TestNewBridgeConnectFunc_BadTokenFailsFast(t *testing.T) {
 	var unauthorized *bridge.UnauthorizedError
 	if !errors.As(err, &unauthorized) || unauthorized.Code != 1008 {
 		t.Fatalf("err = %T, want *UnauthorizedError", err)
-	}
-	if time.Since(start) > 3*time.Second {
-		t.Fatalf("took %v, want a fast failure", time.Since(start))
 	}
 }
 

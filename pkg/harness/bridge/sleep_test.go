@@ -22,9 +22,11 @@ func TestSleep_ReturnsWhenContextIsCancelled(t *testing.T) {
 func TestSleep_ReturnsImmediatelyForCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	start := time.Now()
-	Sleep(ctx, time.Minute)
-	if time.Since(start) > time.Second {
+	done := make(chan struct{})
+	go func() { Sleep(ctx, time.Hour); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second): // hang net
 		t.Fatal("Sleep waited on a cancelled context")
 	}
 }
