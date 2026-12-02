@@ -25,7 +25,7 @@ func r115guardTurn(t *testing.T, setup func(work string, fake map[string]string)
 		t.Fatal(err)
 	}
 	sb := &r113symlinkSandbox{fakeSandbox: newFakeSandbox(), shim: r113symlinkShim(t), swap: func() {}, work: work}
-	setup(work, sb.fakeSandbox.files)
+	setup(work, sb.files)
 	h, m := newMockHarness(t, Settings{})
 	m.setRun(func(_ context.Context, o runtimeOptions) error {
 		_, toolErr = invoke(o, tool, "call-id", input)
@@ -154,8 +154,10 @@ func TestR115guardProbeCaching(t *testing.T) {
 		return providerutils.SandboxRunResult{ExitCode: 1}, nil
 	}
 	ops = newRemoteOps(unsupported, "/work")
-	if ops.guardedWriteSupported(context.Background()) || ops.guardedWriteSupported(context.Background()) {
-		t.Fatal("an unsupported userland read as supported")
+	for i := 0; i < 2; i++ {
+		if ops.guardedWriteSupported(context.Background()) {
+			t.Fatal("an unsupported userland read as supported")
+		}
 	}
 	if n != 1 {
 		t.Fatalf("%d probes for an unsupported userland, want 1", n)

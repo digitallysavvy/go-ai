@@ -114,32 +114,6 @@ func (f *r113symlinkFS) exists(rel string) bool {
 	return err == nil
 }
 
-// protectedTouched lists entries (files and directories) below the protected directories.
-func (f *r113symlinkFS) protectedTouched(want map[string]bool) []string {
-	var got []string
-	for _, root := range []string{".fx", ".agents/skills"} {
-		_ = filepath.Walk(f.p(root), func(p string, info os.FileInfo, err error) error {
-			if err == nil {
-				rel, _ := filepath.Rel(f.work, p)
-				if rel != ".fx" && rel != ".agents/skills" && !want[rel] {
-					got = append(got, rel)
-				}
-			}
-			return nil
-		})
-	}
-	return got
-}
-
-// r113symlinkExisting is the set of protected entries present after setup.
-func r113symlinkExisting(f *r113symlinkFS) map[string]bool {
-	have := map[string]bool{}
-	for _, p := range f.protectedTouched(nil) {
-		have[p] = true
-	}
-	return have
-}
-
 func (f *r113symlinkFS) guard(sb providerutils.SandboxSession, rel, content string, skipDecision bool) error {
 	return guardedWriteTextFile(f.t.Context(), GuardedWriteOptions{
 		Sandbox: sb, WorkDir: f.work, Path: f.p(rel), Content: content, WriteProtectedPaths: r113symlinkEntries,
@@ -237,23 +211,3 @@ func TestR113symlinkOptionIsWhatRefuses(t *testing.T) {
 }
 
 // --- the guarded write ---
-
-type r113symlinkFailSandbox struct{ providerutils.SandboxSession }
-
-func (*r113symlinkFailSandbox) Run(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	return providerutils.SandboxRunResult{ExitCode: 1}, nil
-}
-func (*r113symlinkFailSandbox) WriteTextFile(context.Context, providerutils.SandboxWriteTextFileOptions) error {
-	panic("must not write when the decision cannot run")
-}
-
-// --- portability: a userland without what the guarded write needs ---
-
-type r113symlinkFixedSandbox struct {
-	providerutils.SandboxSession
-	result providerutils.SandboxRunResult
-}
-
-func (s *r113symlinkFixedSandbox) Run(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	return s.result, nil
-}
