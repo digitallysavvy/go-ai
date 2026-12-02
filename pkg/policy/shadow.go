@@ -45,7 +45,7 @@ func NewShadow(approval types.ToolApprovalConfig, opts ...ShadowOptions) *Shadow
 // does; it returns nil otherwise (see CanApplyApprovalFallback).
 func (s *ShadowApproval) ApplyApprovalFallback(fallback types.ToolApprovalStatus) types.GenericToolApprovalFunc {
 	inner, ok := s.approval.(FallbackApproval)
-	if !ok {
+	if !ok || nilApprovalObject(s.approval) {
 		return s.Func()
 	}
 	return NewShadow(inner.ApplyApprovalFallback(fallback), s.opts...).Func()

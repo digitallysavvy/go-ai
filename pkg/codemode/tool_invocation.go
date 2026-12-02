@@ -850,7 +850,8 @@ func (b *toolBridge) resolveApproval(tool types.Tool, toolName string, input map
 // needs approval, ToolApprovalStatusDenied (or "denied") fails the call with
 // *ToolApprovalDeniedError, and approved / not-applicable / "" need none.
 // Any other value fails closed with *ToolError instead of running the tool
-// unapproved.
+// unapproved. A typed nil function is called like any other (as in pkg/ai):
+// the nil call panics and a panic is a denial.
 func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string, input map[string]interface{}, options types.ToolExecutionOptions) (needs bool, err error) {
 	// A needs-approval function that panics denies the call (fail closed,
 	// round 114 ruling): *ToolApprovalDeniedError with the panic as reason.
@@ -875,14 +876,8 @@ func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string,
 	case bool:
 		return v, nil
 	case types.NeedsApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-		if v == nil {
-			return false, nil
-		}
 		return v(ctx, input), nil
 	case types.ToolNeedsApprovalFunc:
-		if v == nil {
-			return false, nil
-		}
 		return v(ctx, input, types.ToolNeedsApprovalOptions{
 			ToolCallID: options.ToolCallID,
 			Messages:   options.Messages,

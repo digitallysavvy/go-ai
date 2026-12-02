@@ -61,19 +61,12 @@ func decisionFromApproval(value any) PolicyDecision {
 		}
 		return decisionFromStatus(v.Status, derefString(v.Reason))
 	case PolicyDecision:
-		if v.Type == "" {
-			v.Type = types.ToolApprovalStatusNotApplicable
-		}
-		return v
+		return decisionFromStatus(v.Type, v.Reason)
 	case *PolicyDecision:
 		if v == nil {
 			return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
 		}
-		out := *v
-		if out.Type == "" {
-			out.Type = types.ToolApprovalStatusNotApplicable
-		}
-		return out
+		return decisionFromStatus(v.Type, v.Reason)
 	case map[string]any:
 		return decisionFromObject(v)
 	case map[string]string:
@@ -86,15 +79,32 @@ func decisionFromApproval(value any) PolicyDecision {
 }
 
 func decisionFromObject(record any) PolicyDecision {
-	status, ok := recordString(record, "type")
-	if !ok {
-		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+	var raw any
+	var present bool
+	switch v := record.(type) {
+	case map[string]any:
+		raw, present = v["type"]
+	case map[string]string:
+		var s string
+		s, present = v["type"]
+		raw = s
 	}
 	reason, _ := recordString(record, "reason")
-	if status == "" {
+	if !present {
 		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
 	}
-	return PolicyDecision{Type: types.ToolApprovalStatus(status), Reason: reason}
+	switch status := raw.(type) {
+	case nil:
+		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+	case string:
+		return decisionFromStatus(types.ToolApprovalStatus(status), reason)
+	case types.ToolApprovalStatus:
+		return decisionFromStatus(status, reason)
+	default:
+		// A "type" that is not a status string (a number, a bool, a list)
+		// is not a decision the SDK understands: denied, never "no opinion".
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("unsupported tool approval decision type of type %T", raw)}
+	}
 }
 
 func decisionFromStatus(status types.ToolApprovalStatus, reason string) PolicyDecision {

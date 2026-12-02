@@ -3,6 +3,7 @@ package opencode
 import (
 	"context"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,18 +33,30 @@ func TestR115integTurnFinishedBeforeDoneCloses(t *testing.T) {
 
 		s.mu.Lock()
 		conn.in <- []byte(finish)
-		closedEarly := false
-		// The reader goroutine delivers the finish (its listener settles
-		// the turn) while the lock is held. The window only bounds how long
-		// the old order had to show itself: the fixed order never closes
-		// Done here, so this cannot fail falsely.
-		for i := 0; i < 2000000 && !closedEarly; i++ {
-			select {
-			case <-pc.Done():
-				closedEarly = true
-			default:
+		// Wait until the reader goroutine is blocked on the session lock
+		// inside wireTurn (that is finishTurn: it is the only lock the
+		// turn's listeners take). Only then is the question "is Done
+		// already closed" decided: in the old order the turn settled before
+		// finishTurn, so Done is closed by now; in the fixed order it cannot
+		// be. The wait ends on this condition, never on a count of
+		// scheduler rounds, so a starved scheduler fails with a timeout
+		// instead of passing.
+		reached := false
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !reached; {
+			reached = r115integReaderBlockedInFinishTurn()
+			if !reached {
 				runtime.Gosched()
 			}
+		}
+		if !reached {
+			s.mu.Unlock()
+			t.Fatalf("%s: the reader goroutine never blocked on the session lock in finishTurn", finish[:20])
+		}
+		closedEarly := false
+		select {
+		case <-pc.Done():
+			closedEarly = true
+		default:
 		}
 		active := s.activeTurn
 		s.mu.Unlock()
@@ -63,4 +76,17 @@ func TestR115integTurnFinishedBeforeDoneCloses(t *testing.T) {
 		}
 		ch.Close()
 	}
+}
+
+// r115integReaderBlockedInFinishTurn reports whether a goroutine is blocked
+// on a mutex inside (*session).wireTurn's closures.
+func r115integReaderBlockedInFinishTurn() bool {
+	buf := make([]byte, 1<<20)
+	n := runtime.Stack(buf, true)
+	for _, g := range strings.Split(string(buf[:n]), "\n\n") {
+		if strings.Contains(g, "[sync.Mutex.Lock") && strings.Contains(g, "(*session).wireTurn.func") {
+			return true
+		}
+	}
+	return false
 }
