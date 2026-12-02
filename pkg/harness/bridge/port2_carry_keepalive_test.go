@@ -34,6 +34,8 @@ func TestPort2carryKeepAliveDeadPeerClosesAfterReconnectBudget(t *testing.T) {
 			mu.Unlock()
 		},
 	})
+	k := newPortcarryharTicks()
+	k.install(ch)
 	t.Cleanup(ch.Close)
 	type closed struct {
 		code   int
@@ -42,6 +44,9 @@ func TestPort2carryKeepAliveDeadPeerClosesAfterReconnectBudget(t *testing.T) {
 	closes := make(chan closed, 4)
 	ch.OnClose(func(code int, reason string) { closes <- closed{code, reason} })
 	mustOpen(t, ch)
+	k.fire(t, 0)
+	k.fire(t, 0)
+	k.fire(t, 0) // two pings unanswered: the silent socket is terminated
 
 	select {
 	case c := <-closes:
@@ -60,7 +65,7 @@ func TestPort2carryKeepAliveDeadPeerClosesAfterReconnectBudget(t *testing.T) {
 	if got := first.pings.Load(); got != 2 {
 		t.Fatalf("pings on the dead socket = %d, want 2", got)
 	}
-	time.Sleep(3 * portcarryharTick)
+	k.waitStopped(t, 0) // the heartbeat of the dead socket is over
 	if got := first.pings.Load(); got != 2 {
 		t.Fatalf("pings after the channel closed = %d, want 2 (heartbeat still running)", got)
 	}
