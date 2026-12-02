@@ -5508,7 +5508,7 @@ func (s *abortAsFinishStream) Next() (*provider.StreamChunk, error) {
 	}
 	chunk, err := s.base.Next()
 	if err != nil {
-		if chunk == nil && isAbortErr(nil, err) {
+		if chunk == nil && isAbortErr(context.Background(), err) {
 			// The abort error without its `abort` part (a cursor that read
 			// the part already): the same end.
 			return s.endAborted()
