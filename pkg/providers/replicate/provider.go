@@ -1,10 +1,12 @@
 package replicate
 
 import (
+	"context"
 	"fmt"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"os"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -20,6 +22,23 @@ import (
 type Provider struct {
 	config Config
 	client *http.Client
+	// pollWaitFn replaces the wait between two prediction polls. Tests only.
+	pollWaitFn func(ctx context.Context, d time.Duration) error
+}
+
+// pollWait waits d between two polls, or until ctx ends (its error).
+func (p *Provider) pollWait(ctx context.Context, d time.Duration) error {
+	if p.pollWaitFn != nil {
+		return p.pollWaitFn(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Config contains configuration for the Replicate provider
