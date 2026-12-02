@@ -163,14 +163,14 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action unless you rely on the old fallback; an array `visibility` behaves as before.
 - **Kind:** silent behavior change
 
-### MCP and sandbox: error codes, capability extras and endpoint paths {#tools-r96-details}
+### MCP and sandbox: error codes, capability extras and endpoint paths {#mcp-sandbox-error-codes-capability-extras}
 
 - **What changed:** A JSON-RPC error `code` that is a quoted number (`"-32000"`) fails the message, and a terminated event's `error.code` accepts any integer-valued number (`1.0`, `-3.2e4`) and rejects strings and integers beyond 2^53 (zod `z.number().int()`). Loose capability and server info extras keep the server's member text, so a member Go cannot re-encode is no longer dropped (`Extra()` decodes member by member). An unknown tool-result content part reaches the model as `JSON.stringify` of the parsed part (integer-like keys first, JS number text). An SSE `endpoint` event with a scheme-relative URL (`//host/path`) resolves against the server URL like `new URL` instead of failing. A tool result without `content` whose `structuredContent` holds a non-finite number fails like TS `z.json()`. Vercel Sandbox `ListDirectory` takes a record without a space minus its last UTF-16 unit as the type, as `record.slice(0, -1)`.
 - **Am I affected?** MCP servers that send these shapes, and code that reads loose extras or `ListDirectory` types of unusual records.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### MCP, harness adapters and tool providers: `__proto__` results and non-finite values {#tools-r97-details}
+### MCP, harness adapters and tool providers: `__proto__` results and non-finite values {#mcp-harness-adapters-tool-providers-proto}
 
 - **What changed:** The MCP HTTP transport accepts a `__proto__` key in an `application/json` POST response and in results re-read after the transport (TS `response.json()`); SSE, stdio, the webhook and OAuth error bodies keep rejecting it. The `Mcp-Name` header is sent for a tool with an argument named `__proto__`. `MCPAppResource`, `GetPromptParams` and `CompleteRequestParams` JSON keeps `<`, `>` and `&` literal and writes NaN / ±Inf as `null`. An elicitation issue names a non-finite number by its value (`received Infinity`). ACP writes a NaN / ±Inf in session meta, client capabilities or the provider environment as `null` (v0.5 panicked in `DoStart`), writes non-string profile values with `JSON.stringify`, and gives `"undefined"` for an unknown `$source`. Codex fingerprints a tool schema holding NaN / ±Inf like `JSON.stringify`. Cerebras keeps the request body's key order and appends its extras. A MiniMax video error with a non-finite `http_code` does not match the error schema.
 - **Am I affected?** MCP servers or ACP and Codex configurations with these values, and proxies that compare Cerebras request bytes.
@@ -184,14 +184,14 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action unless your server requires the legacy version: set `OAuthDiscoveryOptions.ProtocolVersion` to `mcp.ProtocolVersion`.
 - **Kind:** wire/protocol change
 
-### MCP, Vercel Sandbox and Prodia: `__proto__` results and empty bodies {#tools-r98-details}
+### MCP, Vercel Sandbox and Prodia: `__proto__` results and empty bodies {#mcp-vercel-sandbox-prodia-proto-results-empty}
 
 - **What changed:** MCP modern results read over `application/json` (TS `response.json()`) with a `__proto__` key: `resultType`, the `input_required` loop, elicitation requests and loose passthrough members now read like TS instead of failing with "Modern MCP result is missing resultType" or rejecting the request; an `ElicitResult` whose content holds such a key validates (zod issues for an invalid one). The Vercel Sandbox client reads API responses, ndjson log lines and stdin responses with plain `JSON.parse` (`__proto__` kept), and an empty body of `fs/mkdir`, `fs/write` or a stdin response is `{}` instead of "unexpected end of JSON input". The Prodia language model warns about `StopSequences` set to an empty, non-nil slice (TS `!== undefined`).
 - **Am I affected?** MCP servers or Vercel Sandbox endpoints that send `__proto__` keys or empty bodies, and Prodia callers that pass `StopSequences: []string{}`.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### MCP, Vercel Sandbox and tool providers: schema responses and large numbers {#tools-r99-details}
+### MCP, Vercel Sandbox and tool providers: schema responses and large numbers {#mcp-vercel-sandbox-tool-providers-schema}
 
 - **What changed:** The Vercel Sandbox client validates every API response, command record and log line against the @vercel/sandbox schemas: a response outside the API contract fails with `Response JSON is not valid: <ZodError>` (an APIError holding the session) instead of reading missing fields as zero values, and an empty stdin response is invalid. MCP modern-era `tools/call`, `prompts/get` and `resources/read` report a final result-schema failure as `Failed to process server response` (TS's request loop) instead of `Failed to parse server response`. A QuiverAI error `status` beyond the safe-integer range fails the error schema (status text, no data), and QuiverAI SVG integers decode as int64. MiniMax image token counts, Parallel decision usage and the Topaz derived `frameCount` are JS numbers or clamped instead of wrapping.
 - **Am I affected?** Vercel Sandbox mocks or proxies that send incomplete responses; code that matches MCP error texts; QuiverAI, MiniMax, Parallel and Topaz edge values.
@@ -214,7 +214,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Handle the error returned by `Send`.
 - **Kind:** silent behavior change
 
-### MCP tool results and prompts follow the TS schemas {#mcp-r100-details}
+### MCP tool results and prompts follow the TS schemas {#mcp-tool-results-prompts-schemas}
 
 - **What changed:** a `tools/call` result with `"isError": null` fails to
   decode (TS `z.boolean().default(false).optional()` rejects null; v0.5 read
@@ -677,14 +677,14 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Manage such policies with the native SDK, or implement `CurrentSessionNetworkPolicyMetadata(ctx) (json.RawMessage, error)` on your PolicySandbox.
 - **Kind:** silent behavior change
 
-### Vercel sandbox: template v3, persistent live sandboxes, relative working directories, cancel kills {#vercel-sandbox-r85}
+### Vercel sandbox: template v3, persistent live sandboxes, relative working directories, cancel kills {#vercel-sandbox-template-v3-persistent-live}
 
 - **What changed:** Template snapshots are named `ai-sdk-harness-v3-...` (TS `177291adce`; the first session per project builds a new template); `Persistent` reaches the live sandbox (TS `ea39523ce9`); a relative `WorkingDirectory` resolves against the session cwd instead of `/` (TS `5c247e9b85`); cancelling the ctx passed to `Spawn` kills the remote command (TS `269f4c0c32`).
 - **Am I affected?** Vercel sandbox users (`pkg/harness/sandbox/vercel`), especially callers passing a relative `WorkingDirectory` or a short-lived ctx to `Spawn`.
 - **What to do:** No action unless you passed a request-scoped ctx to `Spawn` for a process that must outlive it; pass a long-lived ctx.
 - **Kind:** silent behavior change
 
-### Cursor client-app version {#cursor-client-app-r86}
+### Cursor client-app version {#cursor-client-app-version}
 
 - **What changed:** The Cursor adapter reports client app `ai-sdk-harness-cursor/1.0.88` (TS @ai-sdk/harness-cursor at ai@7.0.162) instead of `1.0.78`.
 - **Am I affected?** Only if you match `cursor.ClientAppVersion` or the client-app string Cursor sessions send.
@@ -943,7 +943,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Unset `CODEX_HOME` instead of setting it to `""`.
 - **Kind:** silent behavior change
 
-### Harness auth files and lifecycle state follow TS {#harness-r90-details}
+### Harness auth files and lifecycle state follow TS {#harness-auth-files-lifecycle-state}
 
 - **What changed:** A refreshed Codex or OpenCode auth store keeps the stored key order (TS object spread) instead of sorted keys; ACP lifecycle state with a null `agentIdentity` / `configurationFingerprint` is rejected (zod `z.string()`).
 - **Am I affected?** Code reading the rewritten auth files byte for byte, or ACP lifecycle state with null strings.
@@ -978,21 +978,21 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Leave optional keys out instead of sending `null`.
 - **Kind:** silent behavior change
 
-### Workflow, harness and schema: transport chunks, frame keys and issue order {#carry-r97-details}
+### Workflow, harness and schema: transport chunks, frame keys and issue order {#workflow-harness-schema-transport-chunks-frame}
 
 - **What changed:** `WorkflowChatTransport` reads chunks like TS `safeParseJSON`: a `__proto__` key is a `JSONParseError`, `1e400` reads as Infinity, invalid UTF-8 is replaced (TextDecoder), and a chunk that is not a JSON object (`null` included) is a validation error instead of a nil chunk. `workflow.ToUIMessageChunk` keeps provider metadata holding ±Inf. `WorkflowAgent` `OnAbort` steps carry the deprecated `ResponseMessages` alias. Harness stream parts (`DecodeStreamPart`) and bridge frames match keys exactly (zod) and read `1e400` in `unknown` values; `harness.MarshalTagged` writes NaN / ±Inf as `null`. The `askUserQuestions` output JSON Schema has `propertyNames: {type: "string"}`, and a `null` `optionIds` element is rejected. OpenAI Responses `response.completed`, `incomplete` and `failed` chunks validate `prompt_cache_diagnostics` (TS 5a645e92d2): a malformed one is an error part with finish reason `error`. `jsonstr.Marshal` writes `-0` as `0`. Zod-style issues of records, catchalls and strict objects come in JS key order (array-index keys first, then wire order), which decides the issue a chunk or response error names first. A count past the int64 range in an integer field takes the nearest int64 instead of failing the decode.
 - **Am I affected?** Bridge implementations that send differently cased frame keys, `WorkflowChatTransport` servers that send non-object chunks, and code that matches schema error text with several bad keys.
 - **What to do:** No action unless you send differently cased bridge keys or match the issue order.
 - **Kind:** silent behavior change
 
-### Harness, bridge and workflow: invalid frames, infinities and key case {#carry-r98-details}
+### Harness, bridge and workflow: invalid frames, infinities and key case {#harness-bridge-workflow-invalid-frames}
 
 - **What changed:** The harness bridge reads a frame's `seq` from any parsed JSON object before validating it, as TS SandboxChannel (a frame that fails validation still advances the resume cursor; `1e400` is +Inf). `harness.DecodeStreamPart` rejects ±Inf (`1e400`) in a tool-result `result` and a usage `raw` (JSON values, `z.number()` rejects Infinity); error and raw parts keep it. The nested decoders of input and output token usage, error parts and `askUserQuestions` `allowFreeForm` match keys exactly (`{"Total":5}` no longer fills `total`). `WorkflowChatTransport` "Failed to fetch chat: \<status> \<body>" carries the whole body, UTF-8 decoded, instead of the first 4096 bytes, and a failed body read returns its own error. `providerutils.MediaSchemaParserPlain` reports a body with a `__proto__` key that fails the schema as the validation error (new `providerutils.ChunkParseFailurePlain`).
 - **Am I affected?** Bridge implementations that send malformed frames, harness stream parts holding ±Inf, differently cased nested keys, and code that matches the workflow transport's error text.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Harness and bridge: stream-start warnings and inbound frames {#carry-r99-details}
+### Harness and bridge: stream-start warnings and inbound frames {#harness-bridge-stream-start-warnings-inbound}
 
 - **What changed:** A harness `stream-start` warning keeps only the keys of the warning variant that matches, as the zod union (`{"type":"other","message":"m","details":5}` no longer fails the frame, and stray `details` / `setting` / `message` keys no longer reach `types.Warning`). `bridge.DecodeInbound` applies the inbound zod schemas: optional keys sent as `null`, invalid enums (`permissionMode`, `debug.level`, `builtinToolFiltering.mode`, `responseFormat.type`), a non-string tool `name`, `null` string-array elements and non-finite schema values fail; a text `responseFormat` ignores keys zod strips.
 - **Am I affected?** Harness adapters or bridge clients that send the frames above.
@@ -1086,7 +1086,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Read the detail in `OnToolExecutionEnd`.
 - **Kind:** silent behavior change
 
-### Claude Code bridge: AskUserQuestion notes and bare host tool names {#claudecode-bridge-r100}
+### Claude Code bridge: AskUserQuestion notes and bare host tool names {#claude-code-bridge-askuserquestion-notes-bare}
 
 - **What changed:** the embedded Claude Code bridge is resynced to TS
   3435be9d27 (ai@7.0.184). A free-form answer to an AskUserQuestion keeps
@@ -1133,7 +1133,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   rule.
 - **Kind:** silent behavior change
 
-### Shadow decisions are reported in order; OPA calls without a messages slice {#policy-r100-details}
+### Shadow decisions are reported in order; OPA calls without a messages slice {#shadow-decisions-reported-order-opa-calls}
 
 - **What changed:** `policy.Shadow` delivers `OnDecision` events in decision
   order, one at a time, from one goroutine per Shadow (TS calls `onDecision`

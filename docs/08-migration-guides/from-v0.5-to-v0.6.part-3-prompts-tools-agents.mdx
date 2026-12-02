@@ -1079,7 +1079,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### MCP, Vercel, Topaz, DeepInfra, OpenCode, Codex and Prodia details follow TS {#tools-r91-details}
+### MCP, Vercel, Topaz, DeepInfra, OpenCode, Codex and Prodia details follow TS {#mcp-vercel-topaz-deepinfra-opencode-codex-prodia}
 
 - **What changed:** Small TS alignments: MCP OAuth register / exchange / refresh take a developer-configured `TrustedOrigin` (new `RegisterOAuthClientWithOptions`); MCP Apps `csp.baseUriDomains`; MCP JSON-RPC key order and no `params` on cursor-less list calls; uncapped `tools/call` retry backoff; a closed client reports "closed client" before the capability error; cross-origin MCP and Vercel redirects drop `Proxy-Authorization` and `Cookie`; Vercel git / tarball sources, runtime + image rejected before any request and the stdin `bytesWritten` schema; Topaz video `InvalidResponseDataError`; DeepInfra image error `Data`; OpenCode GitLab null body is "invalid JSON"; Codex sends an empty `ChatGPT-Account-ID`; Prodia keeps large whole numbers as `int64`; typed provider-option literals read in quiverai / deepinfra / voyage / minimax / parallel.
 - **Am I affected?** Code that matches these texts or wire details.
@@ -1100,7 +1100,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Use an empty non-nil slice to hide a tool.
 - **Kind:** silent behavior change
 
-### MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS {#tools-r92-details}
+### MCP, MiniMax, Topaz, Vercel Sandbox and DeepInfra details follow TS {#mcp-minimax-topaz-vercel-sandbox-deepinfra}
 
 - **What changed:** Small TS alignments: MCP experimental events `Subscribe` sends `params: {}` on the first catalog page; input_required retries keep the TS key order; an already-aborted modern MCP request rejects with the abort reason; a failed reply to a server request is reported to `OnError`; MiniMax video null usage members stay null in `providerMetadata.minimax.usage`; Topaz video reports a missing API key before the input-video checks, sends non-integer or non-numeric resolution parts as JS `Number` does (fraction kept, NaN as null), and Topaz `InvalidResponseDataError` data is the schema-parsed response (undeclared keys stripped); Vercel Sandbox rejects runtime + image before resolving credentials; a DeepInfra image call without an API key returns `LoadAPIKeyError`, not a wrapped `ProviderError`.
 - **Am I affected?** Code that matches these texts, errors or wire details.
@@ -2156,7 +2156,7 @@ _ = msgs
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### WorkflowAgent approval-resume callbacks and finish reason {#workflow-r100-details}
+### WorkflowAgent approval-resume callbacks and finish reason {#workflowagent-approval-resume-callbacks-finish}
 
 - **What changed:** a resumed approved tool's `Execute`,
   `OnToolExecutionStart` and `OnToolExecutionEnd` get the conversation

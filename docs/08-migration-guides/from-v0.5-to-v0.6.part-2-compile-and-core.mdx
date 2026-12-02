@@ -572,7 +572,7 @@ _ = opts
   `errors.Is(err, myCause)` or `errors.As(err, &timeoutErr)`.
 - **Kind:** silent behavior change
 
-### Cancellations with a cause return the cause {#abort-cause-r94}
+### Cancellations with a cause return the cause {#cancellations-return-cause}
 
 - **What changed:** A context cancelled with `context.WithCancelCause` made `ExperimentalStartBatch`, the tool-input refinement of `GenerateText` (`ExperimentalRefineToolInput`), queued tool calls that were not started, a `WorkflowAgent` call cancelled before it starts, a `StreamText` run cancelled at any point (while the model stream is read, while a tool input callback or its tools run, during a step's end callbacks, or before its first model call opens; `Err()`, `ReadAll()` and `OutputErr()`; queued steering messages then end with `aborted`; the full stream still ends with the context error after its `abort` part), and the realtime and live WebSocket streams return `context.Canceled`. v0.6 returns the cause (`context.Cause(ctx)`), as TS `abortSignal.throwIfAborted()` throws `signal.reason`. A plain `cancel()` still returns `context.Canceled`, and a timeout keeps its `*ai.TimeoutError`.
   This also adds: with `ToolCallConcurrency` below the number of tool calls, an abort while the last calls run fails the step with the abort cause (TS mapWithConcurrency), also in a `WorkflowAgent` resume of approved calls. The ToolLoopAgent legacy loop returns the abort cause and, for a step timeout during tools, the step `*ai.TimeoutError` (still `errors.Is(err, context.DeadlineExceeded)`). Luma image, Rev.ai and fal transcription polling, and the `GenerateVideo` status wait return the cause. The Gateway speech and transcription streams fail with the cause itself, not a `GatewayResponseError` that wraps it. A WebSocket stream cancelled before or during its handshake fails with the cause. The Vercel sandbox stdin writer, the MCP HTTP and SSE transports' `Send`, the ACP and Grok Build `PrepareSandbox` and the bash tool return the cause.
@@ -813,21 +813,21 @@ _ = opts
 - **What to do:** No action unless you marshal provider values yourself: use `jsonstr.Marshal` from `pkg/providerutils/jsonstr`, which writes `null` like `JSON.stringify` (known difference "Infinity in provider values").
 - **Kind:** silent behavior change
 
-### Output number limits and LangGraph step, index and id details {#gen-r97-details}
+### Output number limits and LangGraph step, index and id details {#output-number-limits-langgraph-step-index-id}
 
 - **What changed:** `ObjectOutput` and `ArrayOutput` keep a model number beyond the double range, read as ±Inf as TS `safeParseJSON` does, when the result type can hold it (`interface{}`, a map or a slice); other types convert from its `JSON.stringify` text. v0.5 failed complete parsing with "response did not match schema" and dropped the partial output. The LangChain adapter compares `langgraph_step` as a number (`1` then `1.5` is a new step), keys tool call chunks by the TS `index ?? 0` map key (`1.5` and `"1"` are not `1`), writes a numeric source-document id with JS `String(number)` (`1e21`, `1e-7`), handles an action request named `""` like any name, and matches an interrupt's action request to an earlier tool call by name and arguments in wire key order, as TS `${name}:${JSON.stringify(args)}`.
 - **Am I affected?** Code that reads `Output` results holding numbers beyond the double range, or LangGraph streams with fractional steps, string or fractional tool chunk indexes, numeric document ids, or HITL interrupts whose arguments repeat an earlier tool call's keys in another order.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Tool error values, LangGraph event data and object metadata keys {#gen-r98-details}
+### Tool error values, LangGraph event data and object metadata keys {#tool-error-values-langgraph-event-data-object}
 
 - **What changed:** A tool error value that is neither a string nor an `error` is written into the tool-error message with `JSON.stringify` semantics, as TS `getErrorMessage`: `<`, `>` and `&` stay literal and NaN / ±Inf are `null` (v0.5 escaped them, and a value holding NaN / ±Inf gave `unknown error`). LangGraph remote run events keep a `__proto__` key in their data, as langgraph-sdk's plain `JSON.parse`, instead of failing the stream with "invalid event data". `StreamObject` finish provider metadata and the tool-call and tool-result provider metadata of `SimulateStreamingMiddleware` keep `__proto__` / `constructor.prototype` keys instead of dropping the whole metadata, as TS passes the object along.
 - **Am I affected?** Tools that fail with map or struct error values, LangGraph remote streams whose events hold `__proto__`, and provider metadata holding those keys.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Tool-call replay, approval metadata and LangGraph interrupts {#gen-r99-details}
+### Tool-call replay, approval metadata and LangGraph interrupts {#tool-call-replay-approval-metadata-langgraph}
 
 - **What changed:** An invalid tool call whose raw input `secureJsonParse` rejects (a `__proto__` key) or that is not an object replays as `{}` in the response messages, as TS `part.invalid && typeof part.input !== 'object' ? {} : part.input`; a never-decoded input parses with `safeParseJSON` semantics. A part's provider metadata holding `1e400` stays in the response-message provider options (TS JSON.parse reads Infinity) instead of being dropped. `json.Marshal` of a content part (`TextContent`, `ReasoningContent`, `ImageContent`, `FileContent`, `SourceContent`, `CustomContent`, `ToolErrorContent`, `TextContentBlock`) holding NaN or ±Inf writes `null` instead of failing, as `JSON.stringify`; `jsonstr.Marshal` now reaches fields promoted from an unexported embedded struct. The approval collection reads a tool-call part's provider metadata with `1e400` (kept) and parses its raw input with `safeParseJSON` semantics (a `__proto__` input gives no arguments). LangGraph: `GraphInterrupt.Interrupts` is `[]` for `{"__interrupt__":null}` (langgraph `interrupts ?? []`); remote SSE event names and data and HTTP error bodies are decoded like `TextDecoder` (one U+FFFD per invalid sequence, a leading BOM dropped from error bodies).
 - **Am I affected?** Code that reads the replay of invalid tool calls, approval tool calls with exotic metadata, `GraphInterrupt.Interrupts`, or marshals content parts holding NaN / ±Inf.

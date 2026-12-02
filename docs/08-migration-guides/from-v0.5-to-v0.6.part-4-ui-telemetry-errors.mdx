@@ -630,21 +630,21 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Match `*errors.ValidationError`.
 - **Kind:** error text only
 
-### UI message stream: non-object frames and non-finite metadata {#stream-r97-details}
+### UI message stream: non-object frames and non-finite metadata {#ui-message-stream-non-object-frames-non-finite}
 
 - **What changed:** `ReadUIMessageStream` rejects a `data:` frame that is JSON but not an object (`null`, a number, a string or an array) with a `ValidationError`, as TS validates each chunk against `uiMessageChunkSchema`; v0.5 returned a nil chunk for `null` and a Go decode error for the others. `SafeValidateUIMessages` ignores NaN / ±Inf in fields tagged `json:"-"`, which are never encoded. Tool call and tool result provider metadata holding a provider ±Inf is kept (written as `null` in JSON) in step content, response messages (`providerOptions`) and the next request instead of being dropped, and so is the `RerankOnFinishEvent` provider metadata.
 - **Am I affected?** Code that reads UI message streams with non-object frames, or provider metadata holding numbers beyond the double range.
 - **What to do:** Match the stream failure with `errors.As(err, &validationErr)`.
 - **Kind:** silent behavior change
 
-### StreamText provider metadata with `__proto__` keys {#stream-r98-details}
+### StreamText provider metadata with `__proto__` keys {#streamtext-provider-metadata-proto-keys}
 
 - **What changed:** Provider metadata that holds an own `__proto__` key or a `constructor.prototype` member (only metadata a caller or middleware builds: provider responses with such keys are rejected on entry) is kept in step results, `OnLanguageModelCallEnd`, `OnEnd` telemetry, provider tool results, UI message chunk `providerMetadata` and external stream steps, as TS passes the object along without parsing it again. v0.5 dropped the whole metadata. A stream transform's tool call whose input text holds a `__proto__` key keeps its text instead of being rewritten in Go key order.
 - **Am I affected?** Middleware or transforms that put `__proto__` or `constructor` keys in provider metadata or tool inputs.
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### External streams: empty deltas, tool metadata and OnError panics {#stream-r99-details}
+### External streams: empty deltas, tool metadata and OnError panics {#external-streams-empty-deltas-tool-metadata}
 
 - **What changed:** An external (harness) stream's empty text or reasoning delta without a start part opens the part, as TS `appendToCurrentStepContent`, so a terminal finish without a finish-step after it fails with `received terminal finish with unclosed step content`. UI message chunks write `"toolMetadata":{}` for a tool whose `Metadata` is a non-nil empty map (TS spreads it when not null). In `ToUIMessageStream` and `CreateUIMessageStreamWithOptions`, an `OnError` that panics while reporting an `OnStepEnd` error stops the stream before that finish-step, and `OnEnd` is not called; in `CreateUIMessageStreamWithOptions`, an `OnError` that panics ends the delivery of merged streams that are still open.
 - **Am I affected?** Adapters that send an empty delta without its start part; tools with `Metadata: map[string]interface{}{}`; `OnError` callbacks that panic.
@@ -1332,7 +1332,7 @@ OpenTelemetry exporters do not read them. See
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### Telemetry: tool-error text, legacy files and WorkflowAgent end model {#telemetry-r100-details}
+### Telemetry: tool-error text, legacy files and WorkflowAgent end model {#telemetry-tool-error-text-legacy-files}
 
 - **What changed:** the GenAI `gen_ai.output.messages` tool-error part
   writes the error as TS `error.toString()` (`Error: message`, or
@@ -1592,7 +1592,7 @@ OpenTelemetry exporters do not read them. See
 - **What to do:** Use `providererrors.IsLoadSettingError(err)` or `errors.As`.
 - **Kind:** error text only
 
-### Error and warning texts quote values like TS {#r90-template-quotes}
+### Error and warning texts quote values like TS {#error-warning-texts-quote-values}
 
 - **What changed:** Messages that quote a value use the TS template form `"value"` instead of Go `%q` escaping: registry `Files()` / `Skills()` unsupported errors, WorkflowAgent "does not require approval", the WorkflowChatTransport orphan warning (with TS's docs link); MiniMax video, QuiverAI, Topaz video, Vercel snapshot timeout and Cursor auth warnings; Google, Gateway and Perplexity errors (Perplexity's unknown role reads `Unsupported role: <role>`); OpenAI, Azure, xAI and the other provb provider warnings; BFL video and Cartesia texts.
 - **Am I affected?** Code matching these texts for values that contain quotes, backslashes or non-ASCII characters.
@@ -1726,7 +1726,7 @@ OpenTelemetry exporters do not read them. See
   `pe.ResponseHeader("retry-after")` on the `*ProviderError`.
 - **Kind:** silent behavior change
 
-### More HTTP failures are typed ProviderErrors {#typed-errors-r102}
+### More HTTP failures are typed ProviderErrors {#more-http-failures-typed-providererrors}
 
 - **What changed:** the Google realtime auth token request, the Bedrock
   instance-role (IMDS) token, role and credential lookups, the OpenAI model

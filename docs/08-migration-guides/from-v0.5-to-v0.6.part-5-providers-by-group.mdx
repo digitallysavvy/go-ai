@@ -1243,7 +1243,7 @@ _ = opts
   `Arguments` instead.
 - **Kind:** silent behavior change
 
-#### OpenAI Responses function and shell tool wire details follow TS {#openai-responses-tool-wire-r75}
+#### OpenAI Responses function and shell tool wire details follow TS {#openai-responses-function-shell-tool-wire}
 
 - **What changed:** (1) a function tool's `providerOptions.openai.outputSchema`
   is normalized like its input schema before sending (TS
@@ -1268,7 +1268,7 @@ _ = opts
   slice to keep a field out of the request.
 - **Kind:** wire/protocol change
 
-#### OpenAI Responses stream reads to the end of the stream {#openai-responses-stream-r76}
+#### OpenAI Responses stream reads to the end of the stream {#openai-responses-stream-reads-end-stream}
 
 - **What changed:** the Responses stream no longer stops at the first
   `response.completed` / `response.incomplete` / `response.failed`: like TS
@@ -1826,7 +1826,7 @@ _ = opts
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
-#### Cerebras: deprecated-key warning once {#cerebras-r85}
+#### Cerebras: deprecated-key warning once {#cerebras-deprecated-key-warning-once}
 
 - **What changed:** `DoGenerate` reported the deprecated `openai-compatible` provider-options key warning twice; now once, as TS. An explicit `reasoningEffort: nil` is sent as `reasoning_effort: null` (TS `5006d83c4e`).
 - **Am I affected?** Code counting Cerebras warnings or passing `reasoningEffort: nil`.
