@@ -4,8 +4,8 @@ Release date: set at tag time.
 
 ## Overview
 
-v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.185` (a94c76e688)** (two commits after the ai@7.0.185 release; up from
-`ai@7.0.127` in v0.5.x). It is built on v0.5.3 and includes every fix
+v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.187` (cb13b44329)** and is pinned to that TS release (up from
+`ai@7.0.127` in v0.5.x; later TypeScript changes go to v0.6.1). It is built on v0.5.3 and includes every fix
 shipped there.
 
 Most v0.5.x code compiles and runs unchanged. A few option types changed to
@@ -183,7 +183,7 @@ Also new:
 - **Claude Fable 5.2** (TS 84208104a4): `anthropic.ClaudeFable5_2`, Bedrock `ModelAnthropicClaudeFable5_2` / `ModelUSAnthropicClaudeFable5_2` / `ModelGlobalAnthropicClaudeFable5_2`, Vertex Anthropic `ClaudeFable5_2`, Gateway `anthropic/claude-fable-5.2` (+ `-batch`), with the Fable 5.1 capabilities (128k output, adaptive thinking only, xhigh / max effort, no sampling parameters, no forced tool use).
 - **OpenAI-compatible `PrepareRequest` / `ConvertResponse`** (TS c9c6402cbd): on `openai.LanguageModel` (the OpenAI-compatible chat model of the wrappers), Fireworks, Together, GMI Cloud and Cerebras chat models: the body and warnings `DoGenerate` would send, without a network call, and the generate result of a Chat Completions body. `providerutils.OpenAICompatibleErrorData` / `PickSchemaKeys`.
 - **Gateway**: takoSearch `VariableCost`, `MaxVariableCostUSD`, `NoMaxVariableCost`, `ExtraBody` (TS 0e869b40fa); typed `GatewayProviderOptions.Headquarters` (TS 44db2252f0); `meta/muse-ember` (TS 6d65092d9e). `anthropicaws.Config.APIKeyFunc` (TS `apiKey: Resolvable<string>`), `cohere.Config.GenerateID`, `mistral.Config.GenerateID`, `anthropic.Config.ResolveConfigHeaders` (per-call config headers for wrapper providers), `topaz.Error`, `providerutils.FormDataFilePartHeader` / `CreateFormDataFile` / `WriteFormDataField`, `InvalidToolApprovalSignatureError.ErrorName()`.
-- **Harness bridges resynced to TS a94c76e688**: acp 1.0.137, claude-code 1.0.201, codex 1.0.199, deepagents 1.0.197, github-copilot 1.0.94, grok-build 1.0.136, opencode 1.0.200. The earlier interim bridge pins (ai@7.0.162 to ai@7.0.170) are included.
+- **Harness bridges resynced to TS cb13b44329** (`ai@7.0.187`): acp 1.0.139, claude-code 1.0.203, codex 1.0.201, deepagents 1.0.199, github-copilot 1.0.96, grok-build 1.0.138, opencode 1.0.202. The earlier interim bridge pins (ai@7.0.162 to ai@7.0.170) are included.
 - **Tencent Cloud provider** (TS 1c7a311d53): `pkg/providers/tencent` with TokenHub chat, TokenHub Kling video and VOD AIGC video signed with Tencent Cloud API 3.0.
 - **Parallel provider**: `pkg/providers/parallel` exposes web-grounded decision models only (Liquid and ScaleDown, the other new decision providers, are listed under the TS ai@7.0.181 port).
 - **DeepSeek Responses API** (TS f9d43bdaa7): `deepseek.Provider.ResponsesModel`, `deepseek.NewResponsesLanguageModel`, `deepseek.ResponsesLanguageModel`, the `deepseek.WebSearch` tool (`WebSearchToolID`, `Provider.Tools()` / `DeepSeekTools`).
@@ -2347,5 +2347,5 @@ Notable ones:
 
 ---
 
-**TS SDK parity target:** `ai@7.0.185` (a94c76e688)
+**TS SDK parity target:** `ai@7.0.187` (cb13b44329) (v0.6.0 is pinned to it)
 **Base tag:** `v0.5.3`

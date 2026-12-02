@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] - Unreleased
 
-TS parity catch-up from `ai@7.0.127` to `ai@7.0.185` (a94c76e688), built on v0.5.3 (all
-v0.5.3 fixes are included). See
+TS parity catch-up from `ai@7.0.127` to `ai@7.0.187` (cb13b44329), built on v0.5.3 (all
+v0.5.3 fixes are included). v0.6.0 is pinned to that TS release; later TypeScript
+changes go to v0.6.1. See
 [`release_notes/RELEASE_NOTES_V0.6.0.md`](./release_notes/RELEASE_NOTES_V0.6.0.md)
 and the [v0.5 to v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx).
 The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
@@ -139,9 +140,10 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `github.com/pelletier/go-toml/v2` 2.4.3 is now a direct requirement, and
   chi 5.3.2 -> 5.5.0 and fiber/v2 2.52.15 -> 2.52.16 (examples only). The
   minimum Go version (1.26) and the module path are unchanged.
-- Harness bridges resynced to TS a94c76e688 (adapter versions acp 1.0.137,
-  claudecode 1.0.201, codex 1.0.199, deepagents 1.0.197, githubcopilot 1.0.94,
-  grokbuild 1.0.136, opencode 1.0.200).
+- Harness bridges resynced to TS cb13b44329 (`ai@7.0.187`; adapter versions
+  acp 1.0.139, claudecode 1.0.203, codex 1.0.201, deepagents 1.0.199,
+  githubcopilot 1.0.96, grokbuild 1.0.138, opencode 1.0.202). The ACP bridge
+  gains `customExtensionMethods`; the other bundles are unchanged.
 
 ### Removed
 
