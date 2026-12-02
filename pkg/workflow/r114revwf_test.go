@@ -582,3 +582,35 @@ func TestR114revwfSubAgentInsideAWorkflowKeepsAbort(t *testing.T) {
 		t.Fatalf("workflow UI types = %v, want a run ending with finish", outer)
 	}
 }
+
+// The caller who converts with the same context that drives the run and
+// cancels it is a consumer that stopped reading, not a run that wrote its end
+// (as for a plain StreamText run, and as a TS reader cancel): nothing more is
+// written, no `abort` part, and the UI error channel carries the cancellation.
+func TestR114revwfSameContextCancelIsAConsumerCancel(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	cause := errors.New("r114revwf cause")
+	m := &r114revwfModel{steps: [][]provider.StreamChunk{{{Type: provider.ChunkTypeText, Text: "par"}}}, blockStep: 1, hook: func() { cancel(cause) }}
+	a, err := NewWorkflowAgent(WorkflowAgent{Model: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := a.StreamWithOptions(ctx, WorkflowStreamOptions{Prompt: "go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, errc := ai.ToUIMessageStream(ctx, res.Stream())
+	var got []string
+	for c := range ch {
+		got = append(got, fmt.Sprint(c["type"]))
+	}
+	if uiErr := <-errc; uiErr == nil {
+		t.Fatalf("UI error channel = nil after the cancellation (types %v)", got)
+	}
+	for _, ty := range got {
+		if ty == "abort" {
+			t.Fatalf("UI types = %v contain abort", got)
+		}
+	}
+}

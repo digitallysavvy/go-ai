@@ -1569,9 +1569,10 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 		// provider stream has no call-level finish part, so its end writes
 		// one.
 		if sendFinish && (endedWithCallFinish || !sawStartStepChunk) {
-			finishEvent := map[string]interface{}{
-				"type":         "finish",
-				"finishReason": string(finishReason),
+			finishEvent := map[string]interface{}{"type": "finish"}
+			if finishReason != "" {
+				// TS finishReason is optional: undefined is not serialized.
+				finishEvent["finishReason"] = string(finishReason)
 			}
 			if finishMetadata != nil {
 				finishEvent["messageMetadata"] = finishMetadata
