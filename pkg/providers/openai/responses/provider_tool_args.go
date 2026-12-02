@@ -7,6 +7,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	openaitool "github.com/digitallysavvy/go-ai/pkg/providers/openai/tool"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // toolConfig fills cfg (a pointer to an openaitool config struct) with the
@@ -23,7 +24,7 @@ func toolConfig(t types.Tool, cfg interface{}) bool {
 	if t.Type != types.ToolTypeProviderDefined || t.ProviderArgs == nil {
 		return false
 	}
-	b, err := json.Marshal(t.ProviderArgs)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(t.ProviderArgs)
 	if err != nil {
 		return false
 	}

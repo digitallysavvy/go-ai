@@ -36,7 +36,7 @@ func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
 	if _, ok := t.ProviderOptions.(*ToolOptions); ok {
 		return t, nil
 	}
-	raw, err := jsonstr.StdMarshalRecovering(t.ProviderArgs)
+	raw, err := jsonstr.StdMarshalOmittingUnsupported(t.ProviderArgs)
 	if err != nil {
 		return t, &providererrors.TypeValidationError{Field: "args", Message: err.Error(), Cause: err}
 	}

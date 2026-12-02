@@ -271,7 +271,7 @@ func parseAdditionalToolEntries(raw interface{}, field string) ([]additionalTool
 	if raw == nil {
 		return nil, invalid("expected an array of tool definitions")
 	}
-	encoded, err := jsonstr.StdMarshalRecovering(raw)
+	encoded, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil, invalid(err.Error())
 	}

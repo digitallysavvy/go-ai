@@ -26,7 +26,7 @@ func validateOpenAIToolArgsSchema(t types.Tool) error {
 	if !ok {
 		return nil
 	}
-	b, err := jsonstr.StdMarshalRecovering(t.ProviderArgs)
+	b, err := jsonstr.StdMarshalOmittingUnsupported(t.ProviderArgs)
 	if err != nil {
 		return openAIToolArgsError(t.ProviderArgs, err.Error(), err)
 	}
