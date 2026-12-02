@@ -616,7 +616,7 @@ const (
 // the count is the walk's own; a plain config of any size has none. Each
 // re-visit costs at least one sanitized value, which bounds the memory of a
 // failing call.
-var maxConfigNodes = 1 << 18
+var maxConfigNodes = 1 << 16
 
 // configProbeNodes is the number of sanitized values after which the walk
 // starts to record the containers it enters.

@@ -33,7 +33,6 @@ type r114jT7 struct {
 	L *r114jT7 `json:"l,omitempty"`
 	R *r114jT7 `json:"r,omitempty"`
 }
-type r114jT8 struct{ L, R *r114jT8 }
 type r114jT9 struct{ L, R interface{} }
 type r114jT10 struct{ M map[string]*r114jT10 }
 type r114jT11 struct{ S []*r114jT11 }
@@ -43,7 +42,7 @@ type r114jT14 struct{ M map[int]*r114jT14 }
 type r114jT15 struct{ M map[r114jKey]*r114jT15 }
 type r114jT16 struct {
 	L *r114jT16 `json:"left"`
-	R *r114jT16 `json:"right,string"`
+	R *r114jT16 `json:"right"`
 }
 type r114jKey string
 
