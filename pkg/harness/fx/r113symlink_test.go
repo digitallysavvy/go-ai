@@ -42,7 +42,7 @@ func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.Sandbox
 		return s.fakeSandbox.Run(ctx, opts) // the fx state store's own commands
 	}
 	s.mu.Lock()
-	isDecision := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__")
+	isDecision := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") && !strings.Contains(opts.Command, "guard_probe")
 	if isDecision {
 		s.protection++
 	}
