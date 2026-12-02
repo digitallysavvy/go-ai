@@ -42,7 +42,10 @@ func TestR110provToolOutputSchemaNoneEqualsNil(t *testing.T) {
 					t.Skip(err)
 				}
 				for _, n := range names {
-					got, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return mk(forms[n]) })
+					got, err := r109provBodies(key, method, func() *provider.GenerateOptions { return mk(forms[n]) })
+					if err != nil {
+						t.Fatalf("%s OutputSchema %s: %v", method, n, err)
+					}
 					if strings.Join(got, "\n") != strings.Join(want, "\n") {
 						t.Errorf("%s OutputSchema %s: body differs from nil\n got: %.300s\nwant: %.300s", method, n, strings.Join(got, "|"), strings.Join(want, "|"))
 					}
@@ -145,7 +148,10 @@ func TestR110provNilToolParametersNeverNull(t *testing.T) {
 					}
 				}
 				for n, f := range forms {
-					got, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return mk(f) })
+					got, err := r109provBodies(key, method, func() *provider.GenerateOptions { return mk(f) })
+					if err != nil {
+						t.Fatalf("%s: form %s: %v", method, n, err)
+					}
 					if strings.Join(got, "\n") != strings.Join(want, "\n") {
 						t.Errorf("%s: form %s differs from nil", method, n)
 					}

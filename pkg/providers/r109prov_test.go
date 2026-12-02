@@ -46,10 +46,16 @@ func r109provBodies(key string, method string, opts func() *provider.GenerateOpt
 	if err != nil || lm == nil {
 		return nil, fmt.Errorf("no model: %v", err)
 	}
-	_ = r108provRun(lm, method, opts())
+	runErr := r108provRun(lm, method, opts())
 	out := make([]string, len(bodies.list))
 	for i, b := range bodies.list {
 		out[i] = r109provBoundary.ReplaceAllString(b, "--BOUNDARY")
+	}
+	// No request reached the server: report the run error (a transport
+	// failure, e.g. exhausted ephemeral ports) instead of an empty body list
+	// that would equal the "no schema" list.
+	if len(out) == 0 && runErr != nil {
+		return nil, fmt.Errorf("run failed: %w", runErr)
 	}
 	return out, nil
 }
@@ -103,7 +109,10 @@ func TestR109provTypedNilSchemaBodyEqualsNoSchema(t *testing.T) {
 						t.Skip(err)
 					}
 					for _, n := range names {
-						got, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(forms[n]) })
+						got, err := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(forms[n]) })
+						if err != nil {
+							t.Fatalf("%s %s %s: %v", method, sh.name, n, err)
+						}
 						if strings.Join(got, "\n") != strings.Join(want, "\n") {
 							t.Errorf("%s %s %s: body differs from no schema\n got: %.400s\nwant: %.400s", method, sh.name, n, strings.Join(got, "|"), strings.Join(want, "|"))
 						}
@@ -112,8 +121,13 @@ func TestR109provTypedNilSchemaBodyEqualsNoSchema(t *testing.T) {
 					// documented meaning, pinned by TestR109coreIsNone): it must
 					// build the same request as an empty schema map, never
 					// "schema": null.
-					wantEmpty, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(map[string]interface{}{}) })
-					gotOrdered, _ := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(&schema.OrderedSchema{}) })
+					// Both may be rejected before any request (moonshot MFJS needs
+					// type "object"): then the errors must be the same.
+					wantEmpty, errEmpty := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(map[string]interface{}{}) })
+					gotOrdered, errOrdered := r109provBodies(key, method, func() *provider.GenerateOptions { return sh.mk(&schema.OrderedSchema{}) })
+					if (errEmpty != nil || errOrdered != nil) && fmt.Sprint(errEmpty) != fmt.Sprint(errOrdered) {
+						t.Errorf("%s %s zeroOrdered: error %v, empty schema map: %v", method, sh.name, errOrdered, errEmpty)
+					}
 					if strings.Join(gotOrdered, "\n") != strings.Join(wantEmpty, "\n") {
 						t.Errorf("%s %s zeroOrdered: body differs from an empty schema map\n got: %.400s\nwant: %.400s", method, sh.name, strings.Join(gotOrdered, "|"), strings.Join(wantEmpty, "|"))
 					}
