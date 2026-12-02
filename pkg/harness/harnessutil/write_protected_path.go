@@ -293,6 +293,13 @@ type IsSandboxWriteProtectedPathOptions struct {
 	// WriteProtectedPaths entries are relative to WorkDir and must not contain
 	// empty, "." or ".." segments.
 	WriteProtectedPaths []string
+	// RejectSymlinkComponents reports a path as protected (approval needed)
+	// when any component of it below WorkDir is a symlink, dangling or not,
+	// and when a path is not normalized or lies outside WorkDir. A symlink
+	// component is what a process in the sandbox swaps in between this
+	// decision and the write, so a decision that auto-approves must not
+	// rest on one (round 113 symlink-swap window; no TS counterpart).
+	RejectSymlinkComponents bool
 }
 
 // IsSandboxWriteProtectedPath reports whether writing to any of opts.Paths
@@ -335,6 +342,15 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 		}
 	}
 
+	var symlinkProbes []string
+	if opts.RejectSymlinkComponents {
+		probes, ok := symlinkComponentProbes(opts.WorkDir, targetPaths)
+		if !ok {
+			return true
+		}
+		symlinkProbes = probes
+	}
+
 	quoted := func(values []string) string {
 		parts := make([]string, len(values))
 		for i, v := range values {
@@ -363,6 +379,9 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 		`  emit P "$root_exists" "$root_is_dir" "$(b64 "$resolved")"`,
 		`  identify "$resolved" || exit 3`,
 		`  identify "${canonical_workdir%/}/$entry" || exit 3`,
+		`done`,
+		"for probe in " + quoted(symlinkProbes) + "; do",
+		`  if [ -L "$probe" ]; then exit 3; fi`,
 		`done`,
 		"for target in " + quoted(targetPaths) + "; do",
 		`  resolve "$target" || exit 3`,
@@ -569,6 +588,46 @@ func decodeWriteProtectionPath(encoded string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimPrefix(string(raw), "\ufeff"), true
+}
+
+// symlinkComponentProbes lists every path prefix strictly below workDir of
+// each target, for the -L probe of RejectSymlinkComponents. ok is false for a
+// target that is not normalized or not below workDir (fail closed).
+func symlinkComponentProbes(workDir string, targets []string) (probes []string, ok bool) {
+	if !posixpath.IsAbs(workDir) {
+		return nil, false
+	}
+	root := withoutTrailingSlashes(posixpath.Normalize(workDir))
+	seen := map[string]bool{}
+	for _, target := range targets {
+		if posixpath.Normalize(target) != target {
+			return nil, false
+		}
+		var rest string
+		switch {
+		case target == root:
+			continue
+		case root == "/":
+			rest = strings.TrimPrefix(target, "/")
+		case strings.HasPrefix(target, root+"/"):
+			rest = target[len(root)+1:]
+		default:
+			return nil, false
+		}
+		prefix := root
+		for _, segment := range strings.Split(rest, "/") {
+			if prefix == "/" {
+				prefix = "/" + segment
+			} else {
+				prefix += "/" + segment
+			}
+			if !seen[prefix] {
+				seen[prefix] = true
+				probes = append(probes, prefix)
+			}
+		}
+	}
+	return probes, true
 }
 
 func withoutTrailingSlashes(filePath string) string {

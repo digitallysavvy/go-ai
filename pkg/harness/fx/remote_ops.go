@@ -179,7 +179,42 @@ func (r *remoteOps) read(ctx context.Context, filePath string) (string, error) {
 	return *content, nil
 }
 
+// fxWriteGuardKey marks a context whose writes must not reach a
+// write-protected path (an edit auto-approved in allow-edits mode).
+type fxWriteGuardKey struct{}
+
+func withFxWriteGuard(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fxWriteGuardKey{}, true)
+}
+
+func hasFxWriteGuard(ctx context.Context) bool {
+	guarded, _ := ctx.Value(fxWriteGuardKey{}).(bool)
+	return guarded
+}
+
+// guardedWrite writes through harnessutil.GuardedWriteTextFile: the decision
+// and the write act on the same pinned directory, so a path component swapped
+// for a symlink after the approval check cannot redirect the write into a
+// protected location. A symlink component or a protected target now fails the
+// call (the approval decision would have asked for approval).
+func (r *remoteOps) guardedWrite(ctx context.Context, filePath, content string) (string, error) {
+	candidate, err := assertContained(r.workDir, posixpath.Resolve(r.workDir, filePath))
+	if err != nil {
+		return "", err
+	}
+	if err := harnessutil.GuardedWriteTextFile(ctx, harnessutil.GuardedWriteOptions{
+		Sandbox: r.sandbox, WorkDir: r.workDir, Path: candidate, Content: content,
+		WriteProtectedPaths: fxWriteProtectedPaths,
+	}); err != nil {
+		return "", err
+	}
+	return "Wrote " + filePath, nil
+}
+
 func (r *remoteOps) write(ctx context.Context, filePath, content string) (string, error) {
+	if hasFxWriteGuard(ctx) {
+		return r.guardedWrite(ctx, filePath, content)
+	}
 	resolved, err := r.resolvePath(ctx, filePath)
 	if err != nil {
 		return "", err

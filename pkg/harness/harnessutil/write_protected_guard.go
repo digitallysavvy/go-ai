@@ -1,0 +1,277 @@
+package harnessutil
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+)
+
+// Exit codes of the guarded write script.
+const (
+	guardedWriteExitChanged   = 10 // pinned path differs from the checked path, or it is protected
+	guardedWriteExitViolation = 11 // the write completed and the post-write verification failed
+)
+
+// ErrWriteProtectedPath is returned (wrapped) by GuardedWriteTextFile when the
+// target is, or became, a write-protected location. Nothing was written.
+var ErrWriteProtectedPath = errors.New("write-protected path: the write was refused")
+
+// ErrWriteProtectionViolation is returned (wrapped) by GuardedWriteTextFile
+// when the post-write verification found the file in a protected location:
+// a security event. A file the call created has been removed; a file it
+// replaced is not restored.
+var ErrWriteProtectionViolation = errors.New("write-protected path: a write landed in a protected location")
+
+// GuardedWriteOptions are the options of GuardedWriteTextFile.
+type GuardedWriteOptions struct {
+	Sandbox providerutils.SandboxSession
+	// WorkDir is the session working directory (absolute, lexical).
+	WorkDir string
+	// Path is the absolute, normalized, lexical path of the file, below
+	// WorkDir.
+	Path    string
+	Content string
+	// WriteProtectedPaths entries are relative to WorkDir, as for
+	// IsSandboxWriteProtectedPath.
+	WriteProtectedPaths []string
+}
+
+// guardedWriteInlineLimit is the largest base64 content embedded in the
+// command line; larger content is staged through a private temp directory.
+const guardedWriteInlineLimit = 60000
+
+// guardedWriteScript pins the target's parent directory and writes through the
+// pinned directory. Every step uses the shell's current directory as the
+// handle: `cd -P` into one component at a time, each time comparing `pwd -P`
+// (the location of the inode actually entered) with the location expected
+// from the canonical working directory plus the components walked so far. A
+// component replaced by a symlink (or by anything that lands elsewhere) makes
+// the comparison fail, and the later steps (protected identity check, temp
+// file, rename of the temp file over the final name, which replaces a symlink
+// at that name and never follows it) all go through the pinned handle, so a
+// swap after the pin changes nothing. The check is repeated after the write.
+// GNU userland (stat -c, mv -T, mktemp) is required, as for the fx
+// realpath -m calls; any missing tool fails the script, which fails closed.
+const guardedWriteScript = `
+LC_ALL=C
+export LC_ALL
+fail=10
+violation=11
+here() {
+  here_framed=$(pwd -P; printf x) || return 1
+  here_path=${here_framed%x}
+  here_path=${here_path%$'\n'}
+}
+stat_id() { stat -c %d:%i -- "$1" 2>/dev/null || stat -f %d:%i "$1" 2>/dev/null; }
+stat_mode() { stat -c %a -- "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
+lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+is_ascii() { case "$1" in *[![:print:]]*) return 1 ;; esac; return 0; }
+no_newline() { case "$1" in *$'\n'*) exit $fail ;; esac; }
+# names_inside PARENT CANDIDATE: CANDIDATE is PARENT or below it, comparing
+# existing and missing names conservatively (ASCII case folded, any non-ASCII
+# difference counts as a match), as isInsideWriteProtectionPath does.
+names_inside() {
+  IFS=/ read -r -a ni_p <<< "$1"
+  IFS=/ read -r -a ni_c <<< "$2"
+  [ "${#ni_p[@]}" -le "${#ni_c[@]}" ] || return 1
+  ni_i=0
+  while [ "$ni_i" -lt "${#ni_p[@]}" ]; do
+    ni_a=${ni_p[$ni_i]}
+    ni_b=${ni_c[$ni_i]}
+    if [ "$ni_a" != "$ni_b" ] && is_ascii "$ni_a" && is_ascii "$ni_b"; then
+      [ "$(lc "$ni_a")" = "$(lc "$ni_b")" ] || return 1
+    fi
+    ni_i=$((ni_i + 1))
+  done
+  return 0
+}
+# verify [strict]: the pinned directory is not a protected directory or below
+# one and the target name is not protected; strict also requires it to be where
+# it was expected (before the write; after the write a directory moved
+# elsewhere is fine as long as it is not protected).
+verify() {
+  here || return 1
+  if [ "${1:-}" = strict ]; then [ "$here_path" = "$expected" ] || return 1; fi
+  verify_rel=.
+  while :; do
+    verify_id=$(stat_id "$verify_rel") || return 1
+    case "$prot_ids" in *"|$verify_id|"*) return 1 ;; esac
+    verify_up=$(stat_id "$verify_rel/..") || return 1
+    [ "$verify_up" != "$verify_id" ] || break
+    verify_rel=$verify_rel/..
+  done
+  verify_target=${here_path%/}/$base
+  for verify_prot in "${prot_names[@]}"; do
+    if names_inside "$verify_prot" "$verify_target" || names_inside "$verify_target" "$verify_prot"; then return 1; fi
+  done
+  return 0
+}
+` + writeProtectionShellFunctions
+
+// GuardedWriteTextFile writes opts.Content to opts.Path through one sandbox
+// command that decides and writes on the same pinned directory, so a process
+// in the sandbox cannot redirect the write into a protected location between
+// the decision and the write (round 113 symlink-swap window).
+//
+// It first runs the ordinary decision (IsSandboxWriteProtectedPath with
+// RejectSymlinkComponents) and refuses a protected target. The write then
+// pins every component below the canonical working directory one at a time
+// without trusting a name twice (see guardedWriteScript), creates missing
+// directories itself, verifies the protected identities and names on the
+// pinned directory, writes a temp file in it, renames it over the final name
+// and verifies again. An existing file keeps its permission bits; its inode
+// is replaced (a hard link is not written through).
+//
+// Residual: symlinks planted inside a protected directory (which protect
+// their targets in the decision) are evaluated at the first step only; a
+// process that can already write inside a protected directory needs no
+// swap. The pinned directory itself being renamed into a protected
+// location between the verification and the rename is detected only by the
+// post-write verification (ErrWriteProtectionViolation).
+func GuardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions) error {
+	return guardedWriteTextFile(ctx, opts, false)
+}
+
+// guardedWriteTextFile is GuardedWriteTextFile; skipDecision (tests only)
+// omits the preliminary decision so the script's own checks are exercised.
+func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDecision bool) error {
+	if err := AssertWriteProtectedPathEntries(opts.WriteProtectedPaths); err != nil {
+		return err
+	}
+	probes, ok := symlinkComponentProbes(opts.WorkDir, []string{opts.Path})
+	if !ok || len(probes) == 0 || opts.Path == "/" {
+		return fmt.Errorf("%w: %q is not a normalized path below the working directory", ErrWriteProtectedPath, opts.Path)
+	}
+	if len(opts.WriteProtectedPaths) == 0 {
+		return opts.Sandbox.WriteTextFile(ctx, providerutils.SandboxWriteTextFileOptions{Path: opts.Path, Content: opts.Content})
+	}
+	if !skipDecision {
+		protected, err := IsSandboxWriteProtectedPath(ctx, IsSandboxWriteProtectedPathOptions{
+			Sandbox: opts.Sandbox, WorkDir: opts.WorkDir, Paths: []string{opts.Path},
+			WriteProtectedPaths: opts.WriteProtectedPaths, RejectSymlinkComponents: true,
+		})
+		if err != nil {
+			return err
+		}
+		if protected {
+			return fmt.Errorf("%w: %s needs approval", ErrWriteProtectedPath, opts.Path)
+		}
+	}
+
+	root := withoutTrailingSlashes(posixpath.Normalize(opts.WorkDir))
+	rel := strings.TrimPrefix(strings.TrimPrefix(opts.Path, root), "/")
+	segments := strings.Split(rel, "/")
+	base := segments[len(segments)-1]
+	dirs := segments[:len(segments)-1]
+	for _, s := range append(append([]string{}, opts.WriteProtectedPaths...), opts.WorkDir, opts.Path) {
+		if strings.Contains(s, "\n") {
+			return fmt.Errorf("%w: a path contains a newline", ErrWriteProtectedPath)
+		}
+	}
+
+	quoted := func(values []string) string {
+		parts := make([]string, len(values))
+		for i, v := range values {
+			parts[i] = ShellQuote(v)
+		}
+		return strings.Join(parts, " ")
+	}
+
+	encoded := base64.StdEncoding.EncodeToString([]byte(opts.Content))
+	var contentCommand, stagedDir string
+	if len(encoded) <= guardedWriteInlineLimit {
+		contentCommand = `printf '%s' ` + ShellQuote(encoded) + ` | base64 -d > "$tmp"`
+	} else {
+		staged, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: `mktemp -d`})
+		stagedDir = strings.TrimSpace(staged.Stdout)
+		if err != nil || staged.ExitCode != 0 || !posixpath.IsAbs(stagedDir) || strings.ContainsAny(stagedDir, "\n'") {
+			return errors.New("write-protected path: cannot stage the content in the sandbox")
+		}
+		defer func() {
+			_, _ = opts.Sandbox.Run(context.WithoutCancel(ctx), providerutils.SandboxProcessOptions{Command: "rm -rf -- " + ShellQuote(stagedDir)})
+		}()
+		if err := opts.Sandbox.WriteTextFile(ctx, providerutils.SandboxWriteTextFileOptions{Path: stagedDir + "/content", Content: opts.Content}); err != nil {
+			return err
+		}
+		contentCommand = `cat -- ` + ShellQuote(stagedDir+"/content") + ` > "$tmp"`
+	}
+
+	script := strings.Join([]string{
+		guardedWriteScript,
+		"workdir=" + ShellQuote(opts.WorkDir),
+		"base=" + ShellQuote(base),
+		`no_newline "$workdir"; no_newline "$base"`,
+		`canonical "$workdir" || exit $fail`,
+		`cw=$canonical_path`,
+		`no_newline "$cw"`,
+		// Protected identities (existing entries) and names (every entry,
+		// at its literal and canonical location).
+		`prot_ids='|'`,
+		`prot_names=()`,
+		"for entry in " + quoted(opts.WriteProtectedPaths) + "; do",
+		`  no_newline "$entry"`,
+		`  resolve "$cw/$entry" || exit $fail`,
+		`  no_newline "$resolved"`,
+		`  prot_names+=("${cw%/}/$entry" "$resolved")`,
+		`  if [ -e "$resolved" ] || [ -L "$resolved" ]; then`,
+		`    entry_id=$(stat_id "$resolved") || exit $fail`,
+		`    prot_ids=$prot_ids$entry_id'|'`,
+		`  fi`,
+		`done`,
+		// Names first: a missing protected directory must not be created by
+		// the walk below.
+		`rel_target=${cw%/}/` + ShellQuote(rel),
+		`for prot_name in "${prot_names[@]}"; do`,
+		`  if names_inside "$prot_name" "$rel_target" || names_inside "$rel_target" "$prot_name"; then exit $fail; fi`,
+		`done`,
+		`cd -P -- "$cw" || exit $fail`,
+		`expected=$cw`,
+		`here || exit $fail`,
+		`[ "$here_path" = "$expected" ] || exit $fail`,
+		"for seg in " + quoted(dirs) + "; do",
+		`  if [ ! -e "./$seg" ] && [ ! -L "./$seg" ]; then mkdir -- "./$seg" || exit $fail; fi`,
+		`  cd -P -- "./$seg" || exit $fail`,
+		`  expected=${expected%/}/$seg`,
+		`  here || exit $fail`,
+		`  [ "$here_path" = "$expected" ] || exit $fail`,
+		`done`,
+		`verify strict || exit $fail`,
+		`existed=0`,
+		`if [ -e "./$base" ] || [ -L "./$base" ]; then existed=1; fi`,
+		`tmp=$(mktemp -- "./.go-ai-write.XXXXXX") || exit $fail`,
+		`trap 'rm -f -- "$tmp"' EXIT`,
+		contentCommand + ` || exit $fail`,
+		`if [ "$existed" = 1 ] && [ -f "./$base" ]; then`,
+		`  mode=$(stat_mode "./$base") || exit $fail`,
+		`else`,
+		`  um=$(umask)`,
+		`  mode=$(printf '%o' $((0666 & ~0$um)))`,
+		`fi`,
+		`chmod "$mode" "$tmp" || exit $fail`,
+		`mv -fT -- "$tmp" "./$base" || exit $fail`,
+		`trap - EXIT`,
+		`if ! verify; then`,
+		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
+		`  exit $violation`,
+		`fi`,
+	}, "\n")
+
+	res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	if err != nil {
+		return err
+	}
+	switch res.ExitCode {
+	case 0:
+		return nil
+	case guardedWriteExitChanged:
+		return fmt.Errorf("%w: %s changed or became protected after the approval check", ErrWriteProtectedPath, opts.Path)
+	case guardedWriteExitViolation:
+		return fmt.Errorf("%w: %s", ErrWriteProtectionViolation, opts.Path)
+	}
+	return fmt.Errorf("write-protected path: guarded write of %s failed (exit %d): %s", opts.Path, res.ExitCode, strings.TrimSpace(res.Stderr))
+}

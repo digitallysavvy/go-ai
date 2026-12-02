@@ -108,8 +108,15 @@ func TestPortToolsAllowEditsWriteApprovalForProtectedPaths(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if runs != 1 {
-				t.Fatalf("protection checks = %d, want 1 (decided once per call)", runs)
+			// Decided once per call at approval time; an auto-approved write
+			// then decides again and runs the guarded write script (both carry
+			// the protection frame): round 113 symlink-swap window.
+			wantRuns := 1
+			if !tc.approval {
+				wantRuns = 3
+			}
+			if runs != wantRuns {
+				t.Fatalf("protection checks = %d, want %d", runs, wantRuns)
 			}
 		})
 	}
