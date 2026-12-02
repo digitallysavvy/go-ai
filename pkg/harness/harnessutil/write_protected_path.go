@@ -108,6 +108,24 @@ func isInsideWriteProtectionPath(parent, candidate string, identities writeProte
 	return true
 }
 
+// asciiFoldInside is isInsideWriteProtectionPath by name only, where two
+// names are one when they are equal or equal after ASCII case folding (no
+// conservative match for non-ASCII names: the identity comparison decides
+// those).
+func asciiFoldInside(parent, candidate string) bool {
+	parentSegments := splitWriteProtectionSegments(parent)
+	candidateSegments := splitWriteProtectionSegments(candidate)
+	if len(parentSegments) > len(candidateSegments) {
+		return false
+	}
+	for i, parentSegment := range parentSegments {
+		if parentSegment != candidateSegments[i] && !(isASCIISegment(parentSegment) && isASCIISegment(candidateSegments[i]) && asciiLower(parentSegment) == asciiLower(candidateSegments[i])) {
+			return false
+		}
+	}
+	return true
+}
+
 func splitWriteProtectionSegments(p string) []string {
 	var segments []string
 	for _, segment := range strings.Split(posixpath.Normalize(p), "/") {
@@ -362,15 +380,15 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 			return true
 		}
 		symlinkProbes = probes
-		// The guarded write script compares names only (ASCII case folded,
-		// non-ASCII conservatively) and refuses a match; the identity
-		// comparison below tells two directories apart that differ only in
-		// case on a case-sensitive file system. An edit the decision
-		// auto-approves must not then be refused by the script: ask here.
+		// The guarded write script treats names that differ only in ASCII
+		// case as one name; the identity comparison below tells two
+		// directories apart that differ only in case on a case-sensitive file
+		// system. An edit the decision auto-approves must not then be refused
+		// by the script: ask here.
 		for _, target := range targetPaths {
 			for _, entry := range opts.WriteProtectedPaths {
 				protected := posixpath.Join(opts.WorkDir, entry)
-				if isInsideWriteProtectionPath(protected, target, nil) || isInsideWriteProtectionPath(target, protected, nil) {
+				if asciiFoldInside(protected, target) || asciiFoldInside(target, protected) {
 					return true
 				}
 			}

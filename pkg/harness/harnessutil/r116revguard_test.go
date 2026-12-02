@@ -432,3 +432,49 @@ func TestR116revguardReplaceableAsksForAMountPointFile(t *testing.T) {
 		}
 	})
 }
+
+// A non-ASCII name is not a protected name. The script used to treat any
+// non-ASCII component at the position of a protected component as that
+// component (a conservative match without looking at the file system), so an
+// edit of `文档/a.md` or `é.txt` was refused after the decision had
+// auto-approved it (the decision compares identities when both paths exist).
+// Now the script compares identities too: the same inode (a non-ASCII symlink
+// to .fx) still matches, a different one does not.
+func TestR116revguardNonASCIINamesAreOrdinaryEdits(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, e *r115guardEnv) {
+		// Both protected paths exist (a missing one is matched conservatively
+		// by the decision and the script alike: the edit then asks).
+		e.f.mkdir(".agents/skills")
+		for _, rel := range []string{"é.txt", "文档/a.md", "Ünï/x/y.txt", "src/é.go", "ÿ/z"} {
+			e.f.file(rel, "old")
+			if err := e.writeScript(rel, "NEW"); err != nil {
+				t.Errorf("%s: the script refused an ordinary non-ASCII name: %v", rel, err)
+			} else if e.read(rel) != "NEW" {
+				t.Errorf("%s: content %q", rel, e.read(rel))
+			}
+			// The decision and the script agree: what the decision
+			// auto-approves, the script writes.
+			protected, err := IsSandboxWriteProtectedPath(t.Context(), IsSandboxWriteProtectedPathOptions{
+				Sandbox: e.sb, WorkDir: e.f.work, Paths: []string{e.f.p(rel)},
+				WriteProtectedPaths: r113symlinkEntries, RejectSymlinkComponents: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !protected {
+				if err := e.write(rel, "NEXT"); err != nil {
+					t.Errorf("%s: auto-approved by the decision, then refused: %v", rel, err)
+				}
+			}
+		}
+		// The same inode under a non-ASCII name is still protected.
+		e.f.link(".fx", "é-link")
+		before := e.snapshot()
+		if err := e.writeScript("é-link/cfg", "pwn"); err == nil {
+			t.Error("a non-ASCII symlink to .fx was accepted")
+		}
+		if e.snapshot() != before {
+			t.Error("protected locations changed")
+		}
+	})
+}

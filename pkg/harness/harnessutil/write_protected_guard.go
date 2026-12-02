@@ -305,22 +305,34 @@ lc() {
 }
 is_ascii() { case "$1" in *[!$'\001'-$'\177']*) return 1 ;; esac; return 0; }
 no_newline() { case "$1" in *$'\n'*) exit $fail ;; esac; }
-# names_inside PARENT CANDIDATE: CANDIDATE is PARENT or below it, comparing
-# existing and missing names conservatively (ASCII case folded, any non-ASCII
-# difference counts as a match), as isInsideWriteProtectionPath does.
+# names_inside PARENT CANDIDATE: CANDIDATE is PARENT or below it. Component
+# names are compared as isInsideWriteProtectionPath does: ASCII names with
+# ASCII case folded; a pair that differs and is not all ASCII is one name on a
+# file system that folds case or normalizes names unless both paths exist and
+# are different inodes (a missing path or a failed stat counts as a match).
 names_inside() {
   IFS=/ read -r -a ni_p <<< "$1"
   IFS=/ read -r -a ni_c <<< "$2"
   [ "${#ni_p[@]}" -le "${#ni_c[@]}" ] || return 1
   ni_i=0
+  ni_pp=
+  ni_cp=
   while [ "$ni_i" -lt "${#ni_p[@]}" ]; do
     ni_a=${ni_p[$ni_i]}
     ni_b=${ni_c[$ni_i]}
-    if [ "$ni_a" != "$ni_b" ] && is_ascii "$ni_a" && is_ascii "$ni_b"; then
-      lc "$ni_a"
-      ni_la=$lc_out
-      lc "$ni_b"
-      [ "$ni_la" = "$lc_out" ] || return 1
+    if [ -n "$ni_a" ]; then ni_pp=$ni_pp/$ni_a; fi
+    if [ -n "$ni_b" ]; then ni_cp=$ni_cp/$ni_b; fi
+    if [ "$ni_a" != "$ni_b" ]; then
+      if is_ascii "$ni_a" && is_ascii "$ni_b"; then
+        lc "$ni_a"
+        ni_la=$lc_out
+        lc "$ni_b"
+        [ "$ni_la" = "$lc_out" ] || return 1
+      elif [ -e "$ni_pp" ] && [ -e "$ni_cp" ]; then
+        ni_x=$(stat -L -c %d:%i -- "$ni_pp") || return 0
+        ni_y=$(stat -L -c %d:%i -- "$ni_cp") || return 0
+        [ "$ni_x" = "$ni_y" ] || return 1
+      fi
     fi
     ni_i=$((ni_i + 1))
   done
