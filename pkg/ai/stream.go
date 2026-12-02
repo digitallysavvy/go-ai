@@ -5468,11 +5468,51 @@ func (r *StreamTextResult) ToUIMessageStream(ctx context.Context, opts ...UIMess
 // external results, the public stream otherwise. Each call is an independent
 // cursor (TS: every stream access is its own tee).
 func (r *StreamTextResult) uiStream() provider.TextStream {
+	var base provider.TextStream
 	if r.uiChunkBuf == nil {
-		return r.NewStream()
+		base = r.NewStream()
+	} else {
+		base = r.uiChunkBuf.reader()
 	}
-	return r.uiChunkBuf.reader()
+	if r.streamModeUsage {
+		// WorkflowAgent run (TS closeOutput): an aborted run ends its UI
+		// stream with the `finish` part, not an `abort` part.
+		return &abortAsFinishStream{base: base}
+	}
+	return base
 }
+
+// abortAsFinishStream ends a WorkflowAgent run's UI stream the way TS
+// WorkflowAgent.closeOutput does after an abort: the `abort` part and the
+// abort error that follows it become one `finish` part and a normal end.
+type abortAsFinishStream struct {
+	base provider.TextStream
+	done bool
+}
+
+func (s *abortAsFinishStream) Next() (*provider.StreamChunk, error) {
+	if s.done {
+		return nil, io.EOF
+	}
+	chunk, err := s.base.Next()
+	if err != nil {
+		return chunk, err
+	}
+	if chunk != nil && chunk.Type == provider.ChunkTypeAbort {
+		s.done = true
+		return &provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonOther}, nil
+	}
+	return chunk, nil
+}
+
+func (s *abortAsFinishStream) Err() error {
+	if s.done {
+		return nil
+	}
+	return s.base.Err()
+}
+
+func (s *abortAsFinishStream) Close() error { return s.base.Close() }
 
 // ToUIMessageStreamResponse creates an SSE response from the stream result.
 //
