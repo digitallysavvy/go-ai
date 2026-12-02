@@ -194,8 +194,9 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - fx libfx runtime, `allow-edits`: a `write` or `edit` whose path has a
   symlink component below the working directory asks for approval, and an
   edit approved by the mode is written through a guarded write (see
-  Security). A sandbox without bash and GNU `stat`, `mv -T`, `mktemp` and
-  `base64 -d` makes every edit ask for approval
+  Security). A sandbox without bash and GNU-compatible `stat`, `mv -T`,
+  `mktemp`, `base64 -d` and descriptor `chmod` (GNU coreutils, or the uutils
+  coreutils defaults of Ubuntu 26.04) makes every edit ask for approval
   (`harnessutil.GuardedWriteSupported`). The written file is replaced, so
   hard links to it keep the old content. An existing file the sandbox user
   cannot write fails with "write-protected path: ... exists and is not

@@ -1098,9 +1098,10 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - a sandbox command that reports success without the guarded write's
     confirmation (killed or truncated output) fails with `write-protected
     path: guarded write of <path> ended without confirmation`;
-  - a sandbox without bash and GNU `stat`, `mv -T`, `mktemp` and `base64 -d`
-    makes every edit ask for approval (checked once per sandbox by
-    `harnessutil.GuardedWriteSupported`).
+  - a sandbox without bash and GNU-compatible `stat`, `mv -T`, `mktemp`,
+    `base64 -d` and descriptor `chmod` makes every edit ask for approval
+    (checked once per sandbox by `harnessutil.GuardedWriteSupported`); GNU
+    coreutils and the uutils coreutils 0.10 defaults of Ubuntu 26.04 pass.
 
   Approved writes and `allow-all` are unchanged (they still follow
   symlinks). See the [security note](../10-build-a-chat-app/03-coding-agents-harness.mdx#write-protected-paths).
