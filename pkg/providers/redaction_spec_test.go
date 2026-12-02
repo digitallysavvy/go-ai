@@ -295,7 +295,7 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // TestRedactionConfigTypesComplete: every provider package that calls
-// provider.SerializableConfig is in redactionConfigTypes, and the other way.
+// provider.SerializableConfig (or SerializableConfigChecked) is in redactionConfigTypes, and the other way.
 func TestRedactionConfigTypesComplete(t *testing.T) {
 	found := map[string]bool{}
 	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
@@ -315,7 +315,7 @@ func TestRedactionConfigTypesComplete(t *testing.T) {
 			if !ok {
 				return true
 			}
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "SerializableConfig" {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "SerializableConfig" || sel.Sel.Name == "SerializableConfigChecked") {
 				found[filepath.ToSlash(filepath.Dir(path))] = true
 			}
 			return true
