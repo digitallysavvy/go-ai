@@ -431,6 +431,18 @@ func isZeroValue(v reflect.Value) bool {
 	return v.IsZero()
 }
 
+// marshalerOwnsValue reports whether encoding/json encodes fv with the type's
+// own marshaler, which ignores the ",string" option (the value is not quoted
+// again): a marshaler on the type, or on a pointer receiver of an addressable
+// field.
+func marshalerOwnsValue(fv reflect.Value) bool {
+	t := fv.Type()
+	if hasMarshaler(t) {
+		return true
+	}
+	return t.Kind() != reflect.Pointer && fv.CanAddr() && hasMarshaler(reflect.PointerTo(t))
+}
+
 func encodeStruct(buf *bytes.Buffer, v reflect.Value) error {
 	buf.WriteByte('{')
 	first := true
@@ -469,7 +481,7 @@ fields:
 			buf.Truncate(mark)
 			continue
 		}
-		if f.quoted {
+		if f.quoted && !marshalerOwnsValue(fv) {
 			// ",string" applies to scalar leaves only: the value is short.
 			val := append([]byte(nil), buf.Bytes()[valStart:]...)
 			buf.Truncate(valStart)
