@@ -84,7 +84,7 @@ func TestR113revcoreFuncMemberToolConfigRedactedInSpans(t *testing.T) {
 			_ = tp.Shutdown(context.Background())
 			for _, s := range rec.Ended() {
 				for _, kv := range s.Attributes() {
-					if strings.Contains(kv.Value.Emit(), secret) {
+					if strings.Contains(kv.Value.String(), secret) {
 						t.Errorf("legacy=%v %s: %s leaks in span attribute %s", legacy, where, secret, kv.Key)
 					}
 				}
