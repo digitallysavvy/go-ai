@@ -119,7 +119,11 @@ func asciiFoldInside(parent, candidate string) bool {
 		return false
 	}
 	for i, parentSegment := range parentSegments {
-		if parentSegment != candidateSegments[i] && !(isASCIISegment(parentSegment) && isASCIISegment(candidateSegments[i]) && asciiLower(parentSegment) == asciiLower(candidateSegments[i])) {
+		candidateSegment := candidateSegments[i]
+		if parentSegment == candidateSegment {
+			continue
+		}
+		if !isASCIISegment(parentSegment) || !isASCIISegment(candidateSegment) || asciiLower(parentSegment) != asciiLower(candidateSegment) {
 			return false
 		}
 	}
