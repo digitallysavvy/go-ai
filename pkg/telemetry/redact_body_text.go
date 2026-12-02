@@ -1,0 +1,436 @@
+package telemetry
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+)
+
+// maxStringUnwrap bounds how many times a JSON string that itself holds JSON
+// (a double-encoded body) is opened.
+const maxStringUnwrap = 3
+
+// placeholderJSON is what replaces a text the redactor cannot read.
+var placeholderJSON = []byte(`"` + redactedToolValue + `"`)
+
+// redactTextBody redacts a request or response body held as text or bytes.
+// The decision is made on the structure of the text, never on substrings:
+//
+//  1. Strip a UTF-8 byte order mark and JSON whitespace (space, tab, CR, LF)
+//     at both ends. An empty rest is returned unchanged.
+//  2. First byte `{`, `[` or `"` (the text claims to be JSON): it must be
+//     one or more JSON values separated by JSON whitespace (one value, JSON
+//     Lines, concatenated values). Each value is decoded, redacted on the
+//     decoded tree (redactDecoded) and, only when something changed,
+//     re-encoded in place; every other byte (formatting, key order, number
+//     spelling, escapes) is kept. A text that does not decode (truncated,
+//     trailing garbage, nested deeper than the decoder allows, a value that
+//     the decoder rejects) is replaced whole by the JSON string "[redacted]":
+//     the redactor cannot prove it is free of credentials.
+//  3. Otherwise, text made only of server-sent-event lines (`data:`,
+//     `event:`, `id:`, `retry:`, comments): each event's data payload is
+//     handled as in rule 2 when its first byte claims JSON (payload replaced
+//     by the string "[redacted]" when it does not decode), else kept. The
+//     payload `[DONE]` (the end-of-stream sentinel) is kept.
+//  4. Anything else (binary, multipart, form, plain text) is returned
+//     unchanged: it carries no structure under which a tool or BYOK
+//     credential lives (those exist only in JSON bodies).
+//
+// Duplicate object keys: the decoded view keeps the last value of a repeated
+// key. A value with a repeated key anywhere is therefore re-encoded from the
+// decoded view (the earlier values are dropped), never returned raw, because
+// the raw text still carries them. Invalid UTF-8 in a changed value becomes
+// U+FFFD (the decoder's view). Numbers keep their spelling (json.Number).
+// Every step is linear in the size of the text.
+func redactTextBody(raw []byte) ([]byte, bool) {
+	start, end := trimJSONSpace(raw)
+	if start >= end {
+		return raw, false
+	}
+	body := raw[start:end]
+	switch body[0] {
+	case '{', '[', '"':
+		out, changed, ok := redactJSONValues(body, 0)
+		if !ok {
+			return placeholderJSON, true
+		}
+		if !changed {
+			return raw, false
+		}
+		return splice(raw, start, end, out), true
+	}
+	if out, changed, ok := redactSSE(body); ok {
+		if !changed {
+			return raw, false
+		}
+		return splice(raw, start, end, out), true
+	}
+	return raw, false
+}
+
+func splice(raw []byte, start, end int, mid []byte) []byte {
+	out := make([]byte, 0, start+len(mid)+len(raw)-end)
+	out = append(out, raw[:start]...)
+	out = append(out, mid...)
+	return append(out, raw[end:]...)
+}
+
+func isJSONSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+// trimJSONSpace returns the bounds of raw without a leading BOM and JSON
+// whitespace at either end.
+func trimJSONSpace(raw []byte) (int, int) {
+	start, end := 0, len(raw)
+	if bytes.HasPrefix(raw, []byte("\xef\xbb\xbf")) {
+		start = 3
+	}
+	for start < end && isJSONSpace(raw[start]) {
+		start++
+	}
+	for end > start && isJSONSpace(raw[end-1]) {
+		end--
+	}
+	return start, end
+}
+
+// redactJSONValues redacts a text of one or more JSON values. ok is false
+// when text is not exactly that (nothing is returned then). out is only
+// meaningful when changed.
+func redactJSONValues(text []byte, unwrap int) (out []byte, changed, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(text))
+	dec.UseNumber()
+	var res []byte
+	last := 0 // end of the text already copied into res
+	for {
+		var v interface{}
+		valueStart := int(dec.InputOffset())
+		err := dec.Decode(&v)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, false, false
+		}
+		valueEnd := int(dec.InputOffset())
+		// InputOffset after a decode is the end of the value; the start is
+		// the first non-space byte at or after the previous end.
+		for valueStart < valueEnd && isJSONSpace(text[valueStart]) {
+			valueStart++
+		}
+		redacted, vChanged, vOK := redactDecodedTop(v, unwrap)
+		if !vOK {
+			return nil, false, false
+		}
+		if !vChanged && hasDuplicateKeys(text[valueStart:valueEnd]) {
+			// The raw value still carries the earlier values of a repeated
+			// key: give the decoded view instead.
+			redacted, vChanged = v, true
+		}
+		if !vChanged {
+			continue
+		}
+		enc, err := marshalNoHTMLEscape(redacted)
+		if err != nil {
+			return nil, false, false
+		}
+		res = append(res, text[last:valueStart]...)
+		res = append(res, enc...)
+		last = valueEnd
+		changed = true
+	}
+	if !changed {
+		return nil, false, true
+	}
+	res = append(res, text[last:]...)
+	return res, true, true
+}
+
+func marshalNoHTMLEscape(v interface{}) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+}
+
+// redactDecodedTop redacts one decoded top-level value: an object or array
+// (redactDecoded), or a string that itself holds JSON (a double-encoded body,
+// opened up to maxStringUnwrap times; a string whose first byte claims JSON
+// and does not decode is replaced). Other scalars are not credentials
+// containers. ok is false only when a nested text cannot be read and the
+// caller must replace the whole text.
+func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
+	s, isString := v.(string)
+	if !isString {
+		out, changed := redactDecoded(v, 0)
+		return out, changed, true
+	}
+	if unwrap >= maxStringUnwrap {
+		return v, false, true
+	}
+	start, end := trimJSONSpace([]byte(s))
+	b := []byte(s)[start:end]
+	if len(b) == 0 || (b[0] != '{' && b[0] != '[') {
+		return v, false, true
+	}
+	inner, changed, ok := redactJSONValues([]byte(s), unwrap+1)
+	if !ok {
+		return redactedToolValue, true, true
+	}
+	if !changed {
+		return v, false, true
+	}
+	return string(inner), true, true
+}
+
+// redactDecoded redacts a decoded JSON object or array: an object is a body
+// (redactBody: provider tool credentials in `tools`, gateway BYOK values), an
+// array is a list of bodies (each element object or array is redacted the
+// same way). A nesting past cycleguard.MaxDepth is replaced. The input is
+// never modified.
+func redactDecoded(v interface{}, depth int) (interface{}, bool) {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		out, changed := redactBody(x)
+		return out, changed
+	case []interface{}:
+		if depth >= cycleguard.MaxDepth {
+			return redactedToolValue, true
+		}
+		var out []interface{}
+		for i, item := range x {
+			r, changed := redactDecoded(item, depth+1)
+			if !changed {
+				continue
+			}
+			if out == nil {
+				out = append([]interface{}(nil), x...)
+			}
+			out[i] = r
+		}
+		if out == nil {
+			return v, false
+		}
+		return out, true
+	}
+	return v, false
+}
+
+// redactTypedList redacts a Go list or array body through its JSON form. A
+// value that cannot be encoded is replaced.
+func redactTypedList(body interface{}) (interface{}, bool) {
+	b, err := jsonstr.StdMarshalOmittingUnsupported(body)
+	if err != nil {
+		return redactedToolValue, true
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var tree interface{}
+	if dec.Decode(&tree) != nil {
+		return redactedToolValue, true
+	}
+	out, changed := redactDecoded(tree, 0)
+	if !changed {
+		return body, false
+	}
+	return out, true
+}
+
+// redactSSE redacts the data payloads of a server-sent-event text. ok is
+// false when text is not made only of SSE lines with at least one data line.
+func redactSSE(text []byte) (out []byte, changed, ok bool) {
+	lines := splitSSELines(text)
+	hasData := false
+	for _, l := range lines {
+		switch sseField(l.text) {
+		case sseData:
+			hasData = true
+		case sseOther, sseBlank:
+		default:
+			return nil, false, false
+		}
+	}
+	if !hasData {
+		return nil, false, false
+	}
+	var res bytes.Buffer
+	for i := 0; i < len(lines); {
+		if sseField(lines[i].text) != sseData {
+			res.Write(lines[i].text)
+			res.Write(lines[i].term)
+			i++
+			continue
+		}
+		// One event's data lines are contiguous data lines (any other field
+		// line or a blank line ends the group, which keeps the rewrite local;
+		// the SSE data of an event is the lines joined by "\n").
+		j := i
+		var payload []byte
+		for j < len(lines) && sseField(lines[j].text) == sseData {
+			if j > i {
+				payload = append(payload, '\n')
+			}
+			payload = append(payload, ssePayload(lines[j].text)...)
+			j++
+		}
+		repl, rChanged := redactSSEPayload(payload)
+		if !rChanged {
+			for k := i; k < j; k++ {
+				res.Write(lines[k].text)
+				res.Write(lines[k].term)
+			}
+		} else {
+			changed = true
+			res.WriteString("data: ")
+			res.Write(repl)
+			res.Write(lines[j-1].term)
+		}
+		i = j
+	}
+	if !changed {
+		return nil, false, true
+	}
+	return res.Bytes(), true, true
+}
+
+func redactSSEPayload(payload []byte) ([]byte, bool) {
+	start, end := trimJSONSpace(payload)
+	if start >= end {
+		return nil, false
+	}
+	switch payload[start] {
+	case '{', '[', '"':
+	default:
+		return nil, false
+	}
+	if string(payload[start:end]) == "[DONE]" {
+		// The end-of-stream sentinel of the OpenAI-style streams.
+		return nil, false
+	}
+	out, changed, ok := redactJSONValues(payload, 0)
+	if !ok {
+		return placeholderJSON, true
+	}
+	if !changed {
+		return nil, false
+	}
+	// An SSE data line cannot hold a newline: the re-encoded values are
+	// compact, but formatting kept from the raw payload could carry one.
+	return bytes.ReplaceAll(bytes.ReplaceAll(out, []byte("\r"), nil), []byte("\n"), []byte(" ")), true
+}
+
+type sseLine struct{ text, term []byte }
+
+// splitSSELines splits on CRLF, LF and CR (the SSE line terminators),
+// keeping each terminator.
+func splitSSELines(b []byte) []sseLine {
+	var lines []sseLine
+	start := 0
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\r' && b[i] != '\n' {
+			continue
+		}
+		end := i + 1
+		if b[i] == '\r' && i+1 < len(b) && b[i+1] == '\n' {
+			end = i + 2
+		}
+		lines = append(lines, sseLine{b[start:i], b[i:end]})
+		start, i = end, end-1
+	}
+	if start < len(b) {
+		lines = append(lines, sseLine{b[start:], nil})
+	}
+	return lines
+}
+
+type sseKind int
+
+const (
+	sseBlank sseKind = iota
+	sseData
+	sseOther // event, id, retry, comment
+	sseNotSSE
+)
+
+func sseField(line []byte) sseKind {
+	if len(line) == 0 {
+		return sseBlank
+	}
+	if line[0] == ':' {
+		return sseOther
+	}
+	name := line
+	if i := bytes.IndexByte(line, ':'); i >= 0 {
+		name = line[:i]
+	}
+	switch string(name) {
+	case "data":
+		return sseData
+	case "event", "id", "retry":
+		return sseOther
+	}
+	return sseNotSSE
+}
+
+// ssePayload is the value of a data line: after the first colon, minus one
+// leading space.
+func ssePayload(line []byte) []byte {
+	i := bytes.IndexByte(line, ':')
+	if i < 0 {
+		return nil
+	}
+	v := line[i+1:]
+	if len(v) > 0 && v[0] == ' ' {
+		v = v[1:]
+	}
+	return v
+}
+
+// hasDuplicateKeys reports whether any object in the JSON text repeats a key
+// (compared after decoding). A text that does not tokenize reports true (not
+// provably clean).
+func hasDuplicateKeys(text []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(text))
+	type frame struct {
+		keys    map[string]struct{}
+		isObj   bool
+		wantKey bool
+	}
+	var stack []frame
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return err != io.EOF
+		}
+		if d, ok := tok.(json.Delim); ok {
+			switch d {
+			case '{':
+				stack = append(stack, frame{keys: map[string]struct{}{}, isObj: true, wantKey: true})
+				continue
+			case '[':
+				stack = append(stack, frame{})
+				continue
+			default:
+				stack = stack[:len(stack)-1]
+			}
+		} else if n := len(stack); n > 0 && stack[n-1].isObj && stack[n-1].wantKey {
+			k, _ := tok.(string)
+			if _, dup := stack[n-1].keys[k]; dup {
+				return true
+			}
+			stack[n-1].keys[k] = struct{}{}
+			stack[n-1].wantKey = false
+			continue
+		}
+		// a value ended (scalar or closed container): the enclosing object
+		// wants a key next
+		if n := len(stack); n > 0 && stack[n-1].isObj {
+			stack[n-1].wantKey = true
+		}
+	}
+}
