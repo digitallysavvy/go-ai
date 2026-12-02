@@ -822,7 +822,14 @@ func (b *toolBridge) resolveApproval(tool types.Tool, toolName string, input map
 		return NewToolApprovalRequiredError(toolName, input, toolCallID)
 	}
 
-	decision, derr := raceAgainstAbort(b.toolCtx, func() (ApprovalDecision, error) {
+	decision, derr := raceAgainstAbort(b.toolCtx, func() (decision ApprovalDecision, err error) {
+		// A panic of the caller's approval function is a denial naming the
+		// panic (fail closed, round 114 ruling), not a tool failure.
+		defer func() {
+			if r := recover(); r != nil {
+				decision, err = ApprovalDecision{Reason: approvalPanicReason(r)}, nil
+			}
+		}()
 		return onApprovalRequired(b.toolCtx, ApprovalRequest{ToolName: toolName, Input: input, ToolCallID: toolCallID})
 	})
 	if derr != nil {
@@ -844,7 +851,14 @@ func (b *toolBridge) resolveApproval(tool types.Tool, toolName string, input map
 // *ToolApprovalDeniedError, and approved / not-applicable / "" need none.
 // Any other value fails closed with *ToolError instead of running the tool
 // unapproved.
-func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string, input map[string]interface{}, options types.ToolExecutionOptions) (bool, error) {
+func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string, input map[string]interface{}, options types.ToolExecutionOptions) (needs bool, err error) {
+	// A needs-approval function that panics denies the call (fail closed,
+	// round 114 ruling): *ToolApprovalDeniedError with the panic as reason.
+	defer func() {
+		if r := recover(); r != nil {
+			needs, err = false, NewToolApprovalDeniedError(toolName, input, options.ToolCallID, approvalPanicReason(r))
+		}
+	}()
 	setting := tool.ToolApproval
 	if setting == nil {
 		setting = tool.NeedsApproval
@@ -888,6 +902,12 @@ func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string,
 // approvalStatusNeedsApproval maps a static approval status on a host tool:
 // user-approval asks, denied rejects the call, approved / not-applicable /
 // "" run it, and an unknown status fails closed.
+// approvalPanicReason names the panic of a caller's approval function
+// (formatted with cycleguard: the value may contain itself).
+func approvalPanicReason(r any) string {
+	return cycleguard.Sprintf("approval function panicked: %v", r)
+}
+
 func approvalStatusNeedsApproval(status types.ToolApprovalStatus, toolName string, input map[string]interface{}, toolCallID string) (bool, error) {
 	switch status {
 	case types.ToolApprovalStatusUserApproval:
