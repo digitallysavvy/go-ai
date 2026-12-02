@@ -183,7 +183,24 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   omits it, and the other options still apply (before: an error, or every
   option of that provider silently ignored). In a list the element becomes
   `null`. Tool inputs, tool results and message content with a func or chan
-  still fail the call.
+  still fail the call. The same applies to the Anthropic `toolChanges`
+  option, OpenAI Responses `additionalTools` entries and the `ProviderArgs`
+  of OpenAI Responses and Anthropic provider tools (before: an error).
+- fx libfx runtime, `allow-edits`: a `write` or `edit` whose path has a
+  symlink component below the working directory asks for approval, and an
+  edit approved by the mode is written through a guarded write (see
+  Security). A sandbox without bash and GNU `stat`, `mv -T`, `mktemp` and
+  `base64 -d` makes every edit ask for approval
+  (`harnessutil.GuardedWriteSupported`). The written file is replaced, so
+  hard links to it keep the old content.
+- An aborted `WorkflowAgent` UI message stream ends with a `finish` part, as
+  TS `closeOutput` writes (was `abort`). The full stream keeps the `abort`
+  chunk and `Err()` returns the cancellation cause. Plain `StreamText` UI
+  streams still end with `abort`.
+- `acp.Settings.CustomExtensionMethods`: a name listed twice, or one that is a
+  built-in ACP client method, the ask-user-questions method, a `$/` or
+  `rpc.` name after trimming, NFKC normalization and lower-casing, fails
+  `CreateACP`.
 - `ai.ExperimentalStreamTranscribe`, `ai.ExperimentalStreamTranslate`,
   `StreamTranscribeOptions`, `StreamTranslateOptions`,
   `StreamTranslationResult` and `TranslationStreamPart` are deprecated
@@ -379,6 +396,25 @@ search for.
   overflow the stack on a value that contains itself.
 - `types.ImageContentBlock` decoding a JSON `null` leaves the value unchanged,
   like the other content decoders.
+- A caller `MarshalJSON` that panics is also an error instead of a crash in
+  `ai.ValidateUIMessages`, MCP tool input schemas, `CreateMCPTools` tool
+  definitions and MCP event subscription arguments, `policy.OPAPolicy` input,
+  telemetry runtime context and tool records, and code-mode interrupt values.
+- `workflow.ValidateSerializableToolInput`, the ACP profile credential check,
+  MCP header bindings, the Perplexity decision image count, the decision JSON
+  checks and the Anthropic schema checks visit a map, slice or pointer that
+  a Go value shares by many paths once (time linear in distinct containers;
+  the validator took time exponential in the depth). A value whose JSON form
+  repeats shared containers beyond a limit fails closed with an error
+  (canonical JSON past 256 MiB with more than 2^20 repeated values,
+  validator typed subtrees past 2^23 and ACP settings past 2^22 repeated
+  values, `NormalizeJSONSchemaForMFJS` past 2^22 repeated nodes;
+  `SerializableConfig` drops such a value). A plain value of any size is
+  unaffected.
+- xAI streaming transcription returns the caller's cancellation cause when
+  the audio read is cancelled (it could return `context.Canceled`).
+- `CreateACP` copies `AskUserQuestions` and `NonTextContentTypes`, so a later
+  change to the caller's settings cannot reach the bridge.
 
 ### Security
 
@@ -408,8 +444,29 @@ search for.
   as a live process, GitHub Copilot / Grok Build / Cursor are covered only
   through the acp bundle, and Windows and case-sensitive volumes were not run.
   Codex accepts only `allow-all`, where no path is write-protected. As
-  upstream, a path swapped for a symlink between the check and the write is
-  not caught.
+  upstream, in the bridge-backed adapters (Cursor, GitHub Copilot, Grok
+  Build, fx sandbox ACP and the others) a path swapped for a symlink between
+  the check and the write is not caught; the fx libfx runtime closes that
+  gap (next item).
+- fx libfx runtime: an edit auto-approved in `allow-edits` mode can no longer
+  be redirected into a write-protected path (`.fx`, `.agents/skills`) by
+  swapping a path component for a symlink between the approval check and the
+  write. The write goes through one pinned directory: the path is checked
+  again, each directory is entered without following symlinks, and a temp
+  file is renamed over the target. A path that changed fails with
+  `harnessutil.ErrWriteProtectedPath`; a write found in a protected location
+  afterwards fails the turn with `harnessutil.ErrWriteProtectionViolation`
+  (an overwritten file is not restored). TS harness-fx keeps the window. Not
+  covered: a process that can already write the protected directory,
+  approved and `allow-all` writes. Unreleased in v0.5.2 (no write protection
+  there).
+- Telemetry credential redaction fails closed: a provider tool config, tool
+  definition or body that cannot be read as JSON (a typed config with a func
+  member, for example) is replaced by `"[redacted]"` instead of reaching
+  integrations and diagnostic subscribers unredacted. A request or response
+  body that is not one JSON object is redacted line by line when it is JSON
+  Lines; any other unparseable body with a tools or BYOK key or a `\u`
+  escape becomes `"[redacted]"`.
 - Dependencies: chi 5.5.0 includes the fix for GHSA-j6qf-3m9c-vwj3
   (`ClientIPFrom*` middleware; chi is used by `examples/chi-server` only);
   fiber/v2 2.52.16 hardens CORS wildcard origins (`examples/fiber-server`

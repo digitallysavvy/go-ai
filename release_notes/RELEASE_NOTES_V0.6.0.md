@@ -230,6 +230,8 @@ earlier, upgrade to either.
 - **OpenCode GitLab credential brokering is limited to the chat token exchange** (TS 138d66eb78). The real `GITLAB_TOKEN` was injected into every sandbox request to the GitLab host that carried the placeholder bearer, so sandboxed code could call any GitLab API with the user's token. It is now injected only into `POST <instance>/api/v4/ai/third_party_agents/direct_access` with the exact placeholder header.
 - **Approval continuations rebuild the tool's metadata from the server tool** (TS 857ca45151). `ToolMetadata`, `Dynamic` and `Title` of an approved call came from client-supplied history, so a forged history could change what a `ToolApproval` policy, input refiner or the tool saw (for example a read-only flag a policy auto-approves on). They now come from the current server tool before signature checks, refinement and the policy.
 - **Topaz input-video uploads reject redirects** (TS c66402d340). net/http resent the whole video body to a 307/308 target.
+- **fx guarded writes close the symlink-swap window**. In the fx libfx runtime under `allow-edits`, a sandbox process could swap a path component for a symlink between the write-protection check and the write and redirect an auto-approved edit into `.fx` or `.agents/skills`. A path with a symlink component now needs approval, and an edit approved by the mode is written through one pinned directory (checked again, entered without following symlinks, temp file renamed over the target). It needs bash and a GNU userland in the sandbox; without one every edit asks for approval. The ACP bridge adapters (cursor, grokbuild, githubcopilot, fx sandbox ACP) check and write inside the bridge and keep the window, as TS does. See [Write-protected paths](../docs/10-build-a-chat-app/03-coding-agents-harness.mdx#write-protected-paths). Not in v0.5.2 (no write protection there).
+- **Telemetry credential redaction fails closed**. A provider tool config with a func member, a tool definition that cannot be encoded, or a request / response body that is not one JSON object (JSON Lines, a BOM, trailing text) reached integrations and diagnostic subscribers with its credentials. Such values are now redacted: JSON Lines line by line, any other unparseable body with a tools or BYOK key or a `\u` escape replaced by `"[redacted]"`.
 - **Vercel sandbox policy mutations no longer drop native response (deny) rules** (TS 44a4261e52), and an API-shaped custom session policy is no longer read as allow-all.
 - **Harness bridges resynced to ai@7.0.162**: Claude Code file tools outside the work directory need approval and skill files are trusted only under the new `readableSkillRoots` start-frame field; ACP file approvals are scoped to the workspace; OpenCode ignores a repository's `opencode.json` / `.opencode/` settings.
 - **Code mode: the TypeScript stripper is bounded.** It runs on model-written
@@ -2014,6 +2016,9 @@ in v0.5.3.
 
 ### Workflow, MCP, code mode and harness
 
+- `workflow.ValidateSerializableToolInput`, the ACP profile credential check, MCP header bindings, the Perplexity decision image count and the Anthropic schema checks visit a shared map, slice or pointer once; the validator took time exponential in the depth of a Go value that shares containers by many paths. Outputs that would repeat shared containers past a limit fail closed (see [known differences](../docs/08-migration-guides/known-differences.mdx#values-that-share-containers)); a plain value of any size is unaffected.
+- A panicking `MarshalJSON` is an error, not a crash, in `ai.ValidateUIMessages`, MCP tool input schemas, `CreateMCPTools`, MCP event subscription arguments, `policy.OPAPolicy` input, telemetry runtime context and tool records, and code-mode interrupt values.
+- xAI streaming transcription returns the caller's cancellation cause when the audio read is cancelled.
 - Codex, Deep Agents and OpenCode turns remove every listener when a replayed `finish` / `error` settles the turn while its listeners register; Deep Agents no longer delivered the next turn's error to the settled turn.
 - `workflow.ToUIMessageChunk` forwards a source's own `providerMetadata`
   and always writes a document source's `title` (required by the UI message
@@ -2118,8 +2123,13 @@ Notable ones:
 - A func or channel member of provider options is left out, where TS zod
   rejects a function under a key its schema types; in tool inputs, tool
   results and message content it fails the call before any request.
-- ACP `customExtensionMethods` names are validated before the bridge starts
-  (TS accepts any string).
+- ACP `customExtensionMethods` names are validated before the bridge starts,
+  duplicates and names that fold to a built-in method included (TS accepts
+  any string).
+- The fx libfx runtime guards auto-approved writes against a symlink swap;
+  TS harness-fx does not. The ACP bridge adapters keep the window, as TS.
+- An aborted `WorkflowAgent` returns the cause from `Err()` (TS rejects the
+  `stream()` promise); there is no `sendFinish` stream option.
 - Several empty-string options and IDs are treated as absent (for example
   an empty xAI `pagination_token` or an empty OpenAI Responses
   `encrypted_content`).
