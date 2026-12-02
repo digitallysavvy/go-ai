@@ -126,6 +126,23 @@ func portcarrywfFinishStop() provider.StreamChunk {
 // depending on how loaded the machine is.
 const portcarrywfHangNet = 30 * time.Second
 
+// portcarrywfReadAllWithin reads the run to its end, failing the test at the
+// hang net: a broken timeout or abort blocks ReadAll for ever, and the elapsed
+// checks after it would never run (round 114 revguard CR 2).
+func portcarrywfReadAllWithin(t *testing.T, res *WorkflowStreamResult) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = res.ReadAll()
+	}()
+	select {
+	case <-done:
+	case <-time.After(portcarrywfHangNet):
+		t.Fatalf("the run did not end within the %v hang net", portcarrywfHangNet)
+	}
+}
+
 func portcarrywfDur(ms int) *time.Duration {
 	d := time.Duration(ms) * time.Millisecond
 	return &d
@@ -158,7 +175,7 @@ func portcarrywfStreamWithTimeout(t *testing.T, model provider.LanguageModel, ti
 	if err != nil {
 		t.Fatalf("stream: %v", err)
 	}
-	_, _ = res.ReadAll()
+	portcarrywfReadAllWithin(t, res)
 	run.elapsed = time.Since(start)
 	mu.Lock()
 	defer mu.Unlock()
@@ -326,7 +343,7 @@ func TestPortcarrywfExternalAbortBeatsALongStepTimeout(t *testing.T) {
 	start := time.Now()
 	res, err := w.StreamWithOptions(ctx, WorkflowStreamOptions{Prompt: "hi", Timeout: &ai.TimeoutConfig{PerStep: portcarrywfDur(3600 * 1000)}, OnAbort: func(context.Context, []types.StepResult) { aborts++ }})
 	if err == nil {
-		_, _ = res.ReadAll()
+		portcarrywfReadAllWithin(t, res)
 	}
 	if time.Since(start) > portcarrywfHangNet || aborts != 1 {
 		t.Fatalf("elapsed %v aborts %d, want a prompt abort", time.Since(start), aborts)

@@ -84,13 +84,13 @@ func TestNewBridgeConnectFunc_StartContextCancelsOnlyTheInitialOpen(t *testing.T
 		// the test hangs instead of passing by speed.
 		Name: "test bridge", OpenRetryTimeout: time.Hour, StartContext: startCtx,
 	})
-	_, err := connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonOpen))
+	_, err := connect(bridge.WithConnectReason(r114integHangNet(t), bridge.ConnectReasonOpen))
 	if !errors.Is(err, cause) {
 		t.Fatalf("initial open err = %v, want the start abort cause", err)
 	}
-	_, err = connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonReconnect))
-	if errors.Is(err, cause) {
-		t.Fatalf("reconnect was cancelled by the start context: %v", err)
+	_, err = connect(bridge.WithConnectReason(r114integHangNet(t), bridge.ConnectReasonReconnect))
+	if errors.Is(err, cause) || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("reconnect err = %v: cancelled by the start context, or hung until the 30 s hang net", err)
 	}
 }
 
@@ -162,7 +162,7 @@ func TestNewBridgeConnectFunc_BadTokenFailsFast(t *testing.T) {
 	connect := bridge.NewBridgeConnectFunc(endpoint, bridge.BridgeConnectOptions{
 		Name: "test bridge", OpenRetryTimeout: time.Hour,
 	})
-	_, err = connect(bridge.WithConnectReason(context.Background(), bridge.ConnectReasonOpen))
+	_, err = connect(bridge.WithConnectReason(r114integHangNet(t), bridge.ConnectReasonOpen))
 	want := "The harness bridge rejected the WebSocket connection as unauthorized (code 1008)."
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
@@ -186,4 +186,15 @@ func TestDial_CloseBeforeHelloReportsCode(t *testing.T) {
 	if errors.As(err, &unauthorized) {
 		t.Fatalf("a refused connection is not an auth failure: %v", err)
 	}
+}
+
+// r114integHangNet is a context with a 30 s deadline for calls whose options
+// would otherwise retry or wait for an hour: a regression then fails with a
+// deadline error instead of hanging the package until the go test timeout
+// (round 114 revguard CR 1).
+func r114integHangNet(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	return ctx
 }
