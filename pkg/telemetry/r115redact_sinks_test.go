@@ -148,13 +148,13 @@ func r115redactFlow(t *testing.T, id string, in r115redactInput) (spans, integra
 		for _, kv := range s.Attributes() {
 			sb.WriteString(string(kv.Key))
 			sb.WriteByte('=')
-			sb.WriteString(kv.Value.Emit())
+			sb.WriteString(kv.Value.String())
 			sb.WriteByte('\n')
 		}
 		for _, ev := range s.Events() {
 			sb.WriteString(ev.Name)
 			for _, kv := range ev.Attributes {
-				sb.WriteString(kv.Value.Emit())
+				sb.WriteString(kv.Value.String())
 			}
 			sb.WriteByte('\n')
 		}
@@ -202,7 +202,7 @@ func TestR115redactSinks(t *testing.T) {
 				if gone && (r115redactHas(integ) || r115redactHas(diag)) {
 					t.Errorf("%s / %s / %s: body marker reached integration=%v subscriber=%v", tpl.name, enc.name, pos.desc, r115redactHas(integ), r115redactHas(diag))
 				}
-				if !gone && !(r115redactHas(integ) && r115redactHas(diag)) {
+				if !gone && (!r115redactHas(integ) || !r115redactHas(diag)) {
 					t.Errorf("%s / %s / %s: unredacted position missing from integration=%v subscriber=%v", tpl.name, enc.name, pos.desc, r115redactHas(integ), r115redactHas(diag))
 				}
 			}
