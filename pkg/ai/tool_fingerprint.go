@@ -241,7 +241,9 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		if err := dec.Decode(&generic); err != nil {
 			return err
 		}
-		return writeFingerprintCanonical(buf, generic, path, limit)
+		// generic is a fresh tree the pre-pass above has counted: no budget
+		// here, or every typed value would count twice.
+		return writeFingerprintCanonical(buf, generic, path, nil)
 	}
 	return nil
 }

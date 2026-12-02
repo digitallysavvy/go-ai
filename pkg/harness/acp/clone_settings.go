@@ -30,7 +30,16 @@ const maxSettingsCloneDepth = cycleguard.MaxDepth + 16
 // could not reach and an append to one window never writes into another. Functions, channels and unexported fields are shared (they cannot
 // be changed through the caller's value).
 func cloneSettingsValue[T any](v T) (T, error) {
-	c := &settingsCloner{seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}}
+	// Pass 1 finds the longest window of every backing array; pass 2 allocates
+	// each copied backing array at that length at once, so the windows
+	// a[:1]..a[:n] of one array share ONE copy (they alias each other as the
+	// caller's do) and a window costs its length, not the caller's capacity.
+	first := &settingsCloner{seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}, longest: map[settingsKey]int{}}
+	if _, err := first.clone(reflect.ValueOf(&v).Elem(), 0); err != nil {
+		var zero T
+		return zero, err
+	}
+	c := &settingsCloner{seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}, longest: first.longest, sized: true}
 	out, err := c.clone(reflect.ValueOf(&v).Elem(), 0)
 	if err != nil {
 		var zero T
@@ -57,6 +66,10 @@ type clonedBacking struct {
 type settingsCloner struct {
 	seen   map[settingsKey]reflect.Value
 	slices map[settingsKey]*clonedBacking
+	// longest is the longest window seen of each backing array (filled by
+	// pass 1); sized is set in pass 2, which allocates that length up front.
+	longest map[settingsKey]int
+	sized   bool
 }
 
 func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error) {
@@ -94,12 +107,19 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		key := settingsKey{v.Pointer(), v.Type()}
 		b, ok := c.slices[key]
 		if !ok {
-			b = &clonedBacking{out: reflect.MakeSlice(v.Type(), v.Len(), v.Len())}
+			n := v.Len()
+			if c.sized {
+				n = c.longest[key]
+			}
+			b = &clonedBacking{out: reflect.MakeSlice(v.Type(), n, n)}
 			c.slices[key] = b
+		}
+		if !c.sized && v.Len() > c.longest[key] {
+			c.longest[key] = v.Len()
 		}
 		if v.Len() > b.out.Len() {
 			// A longer window than the first one seen (a[:2], then a[:5]):
-			// grow the copy, doubling and never past the caller's capacity,
+			// grow the copy by doubling (pass 1 of the copy only; pass 2 never grows),
 			// so the copy is linear in the windows' lengths (chunks
 			// data[i:i+k] of one array have a capacity that runs to its end;
 			// allocating that for each chunk is quadratic). Windows returned
@@ -107,7 +127,7 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 			// values; only a window nested inside an element still being
 			// copied misses that element there, and such a window contains
 			// the element itself (a cycle, rejected by rejectCyclicSettings).
-			size := min(max(v.Len(), 2*b.out.Len()), v.Cap())
+			size := max(v.Len(), 2*b.out.Len())
 			grown := reflect.MakeSlice(v.Type(), size, size)
 			reflect.Copy(grown, b.out)
 			b.out = grown

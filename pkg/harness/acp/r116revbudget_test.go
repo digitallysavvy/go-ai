@@ -189,3 +189,57 @@ func TestR116revbudgetEveryEncodedSettingIsBudgeted(t *testing.T) {
 		}
 	}
 }
+
+// Prefix windows a[:1]..a[:n] of one array: the copy is linear, the windows
+// alias each other in the copy as in the original, and the start check sees
+// them as one container (so it rejects them for the same JSON size).
+func TestR116revbudgetPrefixWindowsLinearAliasedAndOneContainer(t *testing.T) {
+	const n = 3000 // n*(n+1)/2 = 4.5M values of JSON: past the budget
+	data := make([]any, n)
+	for i := range data {
+		data[i] = "x"
+	}
+	for _, capped := range []bool{false, true} {
+		windows := make([]any, n)
+		for i := range windows {
+			if capped {
+				windows[i] = data[: i+1 : i+1]
+			} else {
+				windows[i] = data[:i+1]
+			}
+		}
+		meta := map[string]any{"w": windows}
+		var cp map[string]any
+		alloc := r116revbudgetAlloc(func() {
+			var err error
+			if cp, err = cloneSettingsValue(meta); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if mb := alloc >> 20; mb > 20 { // linear: n windows of headers and n elements
+			t.Errorf("capped=%v: clone allocated %d MB", capped, mb)
+		}
+		cw := cp["w"].([]any)
+		if !capped {
+			a, b := cw[1].([]any), cw[n-1].([]any)
+			if &a[0] != &b[0] {
+				t.Errorf("prefix windows do not alias in the clone")
+			}
+		}
+		oe, ce := rejectCyclicSettings(Settings{SessionMeta: meta}), rejectCyclicSettings(Settings{SessionMeta: cp})
+		if (oe == nil) != (ce == nil) {
+			t.Errorf("capped=%v: the start check differs: original %v, clone %v", capped, oe, ce)
+		}
+		if capped {
+			continue // distinct capacities are distinct containers (as the round-115 test pins)
+		}
+		if ce == nil {
+			t.Errorf("clone of %d prefix windows accepted: they are not seen as one container", n)
+		}
+		o1, _ := encodeNoEscape(meta)
+		o2, _ := encodeNoEscape(cp)
+		if string(o1) != string(o2) {
+			t.Errorf("JSON of the clone differs from the original")
+		}
+	}
+}

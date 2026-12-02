@@ -306,7 +306,9 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		if err := json.Unmarshal(data, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded, path, limit)
+		// decoded is a fresh tree whose values the pre-pass above has counted:
+		// it is written without a budget, or every typed value would count twice.
+		return writeCanonicalJSON(buf, decoded, path, nil)
 	}
 }
 
