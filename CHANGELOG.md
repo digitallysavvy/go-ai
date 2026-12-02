@@ -89,6 +89,35 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - `websocket.ReceiveFrames` (binary-aware frame reader);
   `openai.Config.OptionsName` and `google.SpeechModelConfig.OptionCycleKeys`
   (the provider-options keys checked for reference cycles).
+- SubQ provider (`pkg/providers/subquadratic`, TS `@ai-sdk/subquadratic`):
+  `subquadratic.New` / `CreateSubquadratic`, Savant chat models
+  (`ModelSavant14`, `ModelSavantLatest`) with encrypted reasoning traces, and
+  Snap decision models (`DecisionModelSnap12`, `DecisionModelSnapLatest`) for
+  `ai.ExperimentalDecide`. Configuration through `SUBQUADRATIC_API_KEY`,
+  `Config.APIKey` or `Config.APIKeyFunc`.
+- `openai.Config.MapReasoning`: optional hook that maps the top-level
+  reasoning value to `reasoning_effort` for OpenAI-compatible chat models (TS
+  `mapReasoning`). When nil the reasoning value is sent unchanged, as before.
+- `ai.StreamTranscription` and `ai.StreamSpeechTranslation` (with
+  `StreamTranscriptionOptions`, `StreamSpeechTranslationOptions`,
+  `StreamSpeechTranslationResult`, `SpeechTranslationStreamPart`) are the
+  stable names of streaming transcription and speech translation. OpenAI and
+  Google gain `Provider.SpeechTranslation`.
+- `NoTranscriptGeneratedError` and `NoTranslationGeneratedError` carry the
+  provider error as `Cause` (`Unwrap`) when a stream ends without a result
+  after an error part.
+- xAI images: `responseFormat` (`url` or `b64_json`) and `storageOptions`
+  (store each image in the xAI Files API, optionally with a public URL) in
+  `XAIImageProviderOptions`; the image provider metadata gains `url`,
+  `fileOutput` and `storageError`.
+- `acp.Settings.CustomExtensionMethods` (TS `customExtensionMethods`; names are
+  validated). The Cursor harness advertises subagent support and the
+  `cursor/task` ACP extension method.
+- `WorkflowAgent.IncludeMessagesInToolExecution`, and the same field on
+  `WorkflowGenerateOptions` and `WorkflowStreamOptions` (`*bool`): when false,
+  tools receive no conversation in their execution options.
+- AI Gateway model IDs of `ai@7.0.187` (`GatewayLanguageModelScaledownToolcall`,
+  `GatewayLanguageModelStepfunStep5`).
 
 ### Changed
 
@@ -144,6 +173,50 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   acp 1.0.139, claudecode 1.0.203, codex 1.0.201, deepagents 1.0.199,
   githubcopilot 1.0.96, grokbuild 1.0.138, opencode 1.0.202). The ACP bridge
   gains `customExtensionMethods`; the other bundles are unchanged.
+- `StreamText` stream retries (`StreamRetries`, `OnErrorRetry`) wait before
+  the model is called again: exponential backoff of 2 s, 4 s, 8 s ...
+  (automatic and callback retries share the count), or the delay of a
+  reasonable `retry-after-ms` / `retry-after` response header (TS
+  a13a1daa1c). The wait ends at once on cancel, a timeout, a steering
+  interrupt or `Close`.
+- Provider options: a func or chan member is omitted, as `JSON.stringify`
+  omits it, and the other options still apply (before: an error, or every
+  option of that provider silently ignored). In a list the element becomes
+  `null`. Tool inputs, tool results and message content with a func or chan
+  still fail the call.
+- `ai.ExperimentalStreamTranscribe`, `ai.ExperimentalStreamTranslate`,
+  `StreamTranscribeOptions`, `StreamTranslateOptions`,
+  `StreamTranslationResult` and `TranslationStreamPart` are deprecated
+  wrappers / aliases of the stable names (deprecation codes
+  `AISDK_DEP_EXPERIMENTAL_STREAM_TRANSCRIBE`,
+  `AISDK_DEP_EXPERIMENTAL_STREAM_TRANSLATE`); OpenAI and Google
+  `Provider.Translation` is deprecated. The streaming-only error text of
+  Deepgram, Google and Google Vertex transcription models names
+  `StreamTranscription`.
+- Anthropic (also Anthropic AWS and Vertex Anthropic): budget thinking on
+  `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` and `claude-sonnet-5`
+  is sent as adaptive thinking with an `unsupported` warning (TS 13b242c3de).
+- Google and Vertex: results of parallel server-side tool calls keep their
+  own `toolResponse.id` as the tool call ID (TS 07a3cc225c).
+- Alibaba: video resolution tiers are accepted in any letter case (`720p`
+  is sent as `720P` on wan2.6 image-to-video) (TS 2a231338a6).
+- Perplexity: an empty model ID is sent as `"model": ""`.
+- Open Responses (and QuiverAI through it): a tool `Parameters` value that is
+  not a map or raw JSON (for example a typed struct) is sent as its JSON
+  schema instead of being dropped, and a bare number tool result is written as
+  JSON text (`100000000`, not `1e+08`; NaN is `null`).
+- `ConvertToModelMessages` returns a `*ai.MessageConversionError` for a UI tool
+  input that cannot be encoded as JSON (a func, a chan, a cycle) instead of
+  sending the tool call with an empty input.
+- `workflow.ValidateSerializableToolInput` rejects input nested more than
+  10,000 levels deep with every schema, also a nil schema.
+- `bridge.StartBase.Tools` is omitted from the JSON when nil (`omitzero`); an
+  empty slice is still written as `[]`.
+- AI Gateway: `GatewayLanguageModelGoogleGemini25FlashBatch`,
+  `GatewayLanguageModelGoogleGemini25ProBatch`,
+  `GatewayImageModelOpenaiGptImage1Mini` and `GatewayImageModelOpenaiGptImage15`
+  are no longer in the suggested ID lists; they are deprecated and still
+  compile.
 
 ### Removed
 
@@ -292,6 +365,20 @@ search for.
 - Mistral realtime sends an empty object schema for a tool with nil
   `Parameters`; OpenAI-compatible PDF file parts are sent as a `file_data` data
   URL with a filename (TS).
+- Error and warning texts built from a recovered panic value, a tool result or
+  a caller option no longer overflow the stack when the value contains
+  itself; they read `[circular <type>]` (or `[<type> nested more than 10000
+  levels deep]`), including the error of a host tool that panics with such a
+  value.
+- A caller `MarshalJSON` that panics is an error instead of a crash in schema
+  defaults (`schema.ApplyDefaults`, `ApplyDefaultsErr`,
+  `workflow.ValidateSerializableToolInput`), `ai.SignToolApproval`, typed
+  tool input decoding, UI message metadata, batch tool definitions and UI tool
+  outputs in `ConvertToModelMessages`.
+- `InvalidResponseDataError.Error()` and `ValidationError.Error()` no longer
+  overflow the stack on a value that contains itself.
+- `types.ImageContentBlock` decoding a JSON `null` leaves the value unchanged,
+  like the other content decoders.
 
 ### Security
 
