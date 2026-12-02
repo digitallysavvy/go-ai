@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -144,12 +143,7 @@ type jsUndefined struct{}
 
 func hashFingerprintCanonical(value interface{}) (string, error) {
 	var buf bytes.Buffer
-	err := writeFingerprintCanonical(&buf, value, cycleguard.New(), maxCanonicalJSONBytes)
-	if errors.Is(err, errCanonicalJSONTooLarge) && !canonicalRepeatsTooMuch(value) {
-		buf.Reset()
-		err = writeFingerprintCanonical(&buf, value, cycleguard.New(), 0)
-	}
-	if err != nil {
+	if err := writeFingerprintCanonical(&buf, value, cycleguard.New(), newCanonicalBudget(maxCanonicalJSONBytes)); err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(buf.Bytes())
@@ -162,12 +156,13 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 //
 // A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
 // is an error, as encoding/json reports it, not an unbounded recursion.
-func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit int) error {
-	if limit > 0 && buf.Len() > limit {
-		return errCanonicalJSONTooLarge
-	}
+func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *canonicalBudget) error {
 	ref, err := path.Enter(value)
 	if err != nil {
+		return err
+	}
+	if err := limit.enter(buf, value); err != nil {
+		path.Leave(ref)
 		return err
 	}
 	defer path.Leave(ref)

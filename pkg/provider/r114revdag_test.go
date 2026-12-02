@@ -20,8 +20,14 @@ func TestR114revdagSerializableConfigDropsASharedLadderWhole(t *testing.T) {
 	}
 	var a, b runtime.MemStats
 	runtime.ReadMemStats(&a)
-	got := SerializableConfig(map[string]interface{}{"x": n, "y": 1})
+	got, err := SerializableConfigChecked(map[string]interface{}{"x": n, "y": 1})
 	runtime.ReadMemStats(&b)
+	if err != ErrConfigTooShared {
+		t.Fatalf("err = %v, want ErrConfigTooShared", err)
+	}
+	if SerializableConfig(map[string]interface{}{"x": n}) != nil {
+		t.Fatal("SerializableConfig must drop it too")
+	}
 	if got != nil {
 		t.Fatalf("a shared ladder past the budget must be dropped whole, got %d keys", len(got))
 	}
@@ -39,5 +45,18 @@ func TestR114revdagSerializableConfigKeepsModestSharing(t *testing.T) {
 	}
 	if got := SerializableConfig(map[string]interface{}{"items": list}); got == nil || len(got["items"].([]interface{})) != 1000 {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// The sanitizer counts the re-visits itself, so a ladder held through an
+// interface or an unexported-embedded struct is counted as well.
+func TestR114revdagSerializableConfigCountsInterfaceHeldLadders(t *testing.T) {
+	type holder struct{ L, R interface{} }
+	var n interface{} = &holder{}
+	for i := 0; i < 40; i++ {
+		n = &holder{L: n, R: n}
+	}
+	if _, err := SerializableConfigChecked(map[string]interface{}{"x": n}); err != ErrConfigTooShared {
+		t.Fatalf("err = %v", err)
 	}
 }

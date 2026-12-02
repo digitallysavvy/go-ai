@@ -109,6 +109,7 @@ package provider
 import (
 	"encoding"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/url"
@@ -569,23 +570,34 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 // The full spec (GUARANTEED, BEST EFFORT, LOSS) is in this file's header
 // comment.
 func SerializableConfig(config interface{}) map[string]interface{} {
-	s := &configSanitizer{visiting: map[configVisit]bool{}, root: config}
+	out, _ := SerializableConfigChecked(config)
+	return out
+}
+
+// ErrConfigTooShared reports a config whose maps, slices or pointers are
+// shared by so many paths that its serialized form would repeat them more than
+// the budget (a Go-built "ladder": every level holds the level below twice).
+var ErrConfigTooShared = errors.New("provider: config repeats shared containers too many times to serialize")
+
+// SerializableConfigChecked is SerializableConfig that also reports why a
+// config was dropped when it repeats shared containers past the budget
+// (ErrConfigTooShared). In that case the result is nil: the whole config is
+// dropped, never a random part of it. A large plain config is never dropped
+// for its size.
+func SerializableConfigChecked(config interface{}) (map[string]interface{}, error) {
+	s := &configSanitizer{visiting: map[configVisit]bool{}}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
 	if s.tooShared {
-		// The whole config is dropped, not a random part of it (map order).
-		return nil
+		return nil, ErrConfigTooShared
 	}
 	if !ok || sanitized == nil {
-		return nil
+		return nil, nil
 	}
 	out, ok := sanitized.(map[string]interface{})
-	if !ok {
-		return nil
+	if !ok || len(out) == 0 {
+		return nil, nil
 	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
+	return out, nil
 }
 
 const (
@@ -597,16 +609,48 @@ const (
 	maxConfigDerefs = 64
 )
 
-// maxConfigNodes is the number of values one SerializableConfig call
-// sanitizes before it counts the values the config repeats (shared
-// containers); only a config that repeats more than maxConfigNodes values is
-// dropped. A large plain config is sanitized in full.
-var maxConfigNodes = 1 << 22
+// maxConfigNodes is the number of re-visits of containers (a map, slice or
+// pointer entered a second time through another path) one SerializableConfig
+// call allows once it has sanitized configProbeNodes values; past it the
+// config is dropped (ErrConfigTooShared). The sanitizer counts them itself, so
+// the count is the walk's own; a plain config of any size has none. Each
+// re-visit costs at least one sanitized value, which bounds the memory of a
+// failing call.
+var maxConfigNodes = 1 << 18
 
-// configProbeNodes is the number of sanitized values after which the repeats
-// of the config are counted (linear), so a shared ladder never builds more
-// than that many values before it is dropped.
+// configProbeNodes is the number of sanitized values after which the walk
+// starts to record the containers it enters.
 const configProbeNodes = 1 << 16
+
+// countRevisit counts the node and, past the probe, the re-visits; it reports
+// whether the config is over budget.
+func (s *configSanitizer) countRevisit(value reflect.Value) bool {
+	if s.tooShared {
+		return true
+	}
+	if s.nodes++; s.nodes <= min(maxConfigNodes, configProbeNodes) {
+		return false
+	}
+	if value.Kind() == reflect.Interface && !value.IsNil() {
+		value = value.Elem() // an interface holds a concrete value, never another interface
+	}
+	ref, ok := cycleguard.RefOfValue(value)
+	if !ok {
+		return false
+	}
+	if _, dup := s.seen[ref]; dup {
+		if s.revisits++; s.revisits > maxConfigNodes {
+			s.tooShared = true
+			return true
+		}
+		return false
+	}
+	if s.seen == nil {
+		s.seen = map[cycleguard.Ref]struct{}{}
+	}
+	s.seen[ref] = struct{}{}
+	return false
+}
 
 // configVisit identifies a map or slice on the current path, to detect a value
 // that contains itself.
@@ -626,8 +670,8 @@ type configSanitizer struct {
 	// other value that cannot be serialized safely is; otherwise (a large
 	// plain config) the count stops (unbounded).
 	nodes     int
-	root      interface{}
-	unbounded bool
+	seen      map[cycleguard.Ref]struct{}
+	revisits  int
 	tooShared bool
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
@@ -684,12 +728,8 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 }
 
 func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
-	if s.nodes++; s.nodes > min(maxConfigNodes, configProbeNodes) && !s.unbounded {
-		if s.tooShared || cycleguard.SharedRepeats(s.root, maxConfigNodes) > maxConfigNodes {
-			s.tooShared = true
-			return nil, false
-		}
-		s.unbounded = true
+	if s.countRevisit(value) {
+		return nil, false
 	}
 	value, release, ok := s.derefTrackedConfigValue(value)
 	defer release()

@@ -2,8 +2,6 @@ package moonshot
 
 import (
 	"fmt"
-	"math"
-	"reflect"
 	"regexp"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -39,18 +37,15 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("JSON schema: %w", err)
 	}
 	_, isMap := schema.(map[string]interface{})
-	// The first copy is a probe: past mfjsProbeNodes the repeats are counted
-	// (linear), so a shared ladder never builds more than the probe's nodes.
-	budget := min(mfjsMaxNodes, mfjsProbeNodes)
-	ordered := mfjsOrdered(schema, &budget)
-	if budget < 0 {
-		// Past the budget only a schema that repeats shared subschemas
-		// fails; a large plain schema is copied in full.
-		if mfjsRepeats(schema, mfjsMaxNodes) > mfjsMaxNodes {
-			return nil, fmt.Errorf("JSON schema repeats shared subschemas more than %d times counting every path", mfjsMaxNodes)
-		}
-		budget = math.MaxInt
-		ordered = mfjsOrdered(schema, &budget)
+	// The copy counts the re-visits of containers itself (mfjsCopy): past
+	// mfjsProbeNodes it records every container it enters and counts each
+	// entry of one it has already entered. A schema that shares a subschema by
+	// many paths re-enters it again and again and fails closed at
+	// mfjsMaxNodes re-visits; a plain schema of any size has none.
+	c := &mfjsCopy{probe: min(mfjsMaxNodes, mfjsProbeNodes)}
+	ordered := mfjsOrdered(schema, c)
+	if c.revisits > mfjsMaxNodes {
+		return nil, fmt.Errorf("JSON schema repeats shared subschemas more than %d times counting every path", mfjsMaxNodes)
 	}
 	out, err := normalizeMFJSDefinition(ordered, true)
 	if err != nil {
@@ -62,12 +57,13 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	return out, nil
 }
 
-// mfjsMaxNodes bounds the repeated nodes of the copy of one schema (the copy
-// is counted first; only past this size are the repeats counted). A schema that
-// shares a subschema by many paths (a Go caller can build one) copies it once
-// per path: 2^k nodes, which the three passes of the normalization turn into
-// gigabytes. Past the bound the call fails closed with an error.
-var mfjsMaxNodes = 1 << 22
+// mfjsMaxNodes bounds the re-visits of containers during the copy of one
+// schema (see mfjsCopy). A schema that shares a subschema by many paths (a Go
+// caller can build one) copies it once per path: 2^k nodes, which the three
+// passes of the normalization turn into gigabytes. Each re-visit costs at
+// least one copied node, so the bound also bounds the memory of a failing
+// call (about 120 MB). Past it the call fails closed with an error.
+var mfjsMaxNodes = 1 << 18
 
 // mfjsProbeNodes is the node count after which the copy stops to count the
 // repeats of the schema before it goes on (a plain schema is then copied in
@@ -77,8 +73,8 @@ const mfjsProbeNodes = 1 << 16
 // mfjsOrdered deep-copies a schema into ordered objects: a map's keys are
 // sorted (its JSON order), an ordered object keeps its order. Other values
 // are kept as they are.
-func mfjsOrdered(v interface{}, budget *int) interface{} {
-	if *budget--; *budget < 0 {
+func mfjsOrdered(v interface{}, c *mfjsCopy) interface{} {
+	if c.enter(v) {
 		return v // over budget: the caller reports it (the copy is abandoned)
 	}
 	switch x := v.(type) {
@@ -89,7 +85,7 @@ func mfjsOrdered(v interface{}, budget *int) interface{} {
 		o := jsonorder.FromMap(x)
 		for _, k := range o.Keys() {
 			child, _ := o.Get(k)
-			o.Set(k, mfjsOrdered(child, budget))
+			o.Set(k, mfjsOrdered(child, c))
 		}
 		return o
 	case *jsonorder.Object:
@@ -99,90 +95,49 @@ func mfjsOrdered(v interface{}, budget *int) interface{} {
 		o := jsonorder.New()
 		for _, k := range x.Keys() {
 			child, _ := x.Get(k)
-			o.Set(k, mfjsOrdered(child, budget))
+			o.Set(k, mfjsOrdered(child, c))
 		}
 		return o
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = mfjsOrdered(e, budget)
+			out[i] = mfjsOrdered(e, c)
 		}
 		return out
 	}
 	return v
 }
 
-// mfjsRepeats returns how many nodes the copy of mfjsOrdered repeats because
-// a map, slice or ordered object is reached by more than one path, saturated
-// at limit+1, in time linear in the distinct containers (0 for a tree). The
-// schema has passed cycleguard.Check, so the walk ends.
-func mfjsRepeats(v interface{}, limit int) int {
-	type key struct {
-		ptr uintptr
-		n   int
-		obj bool
+// mfjsCopy is the state of one copy: the nodes copied so far and, past the
+// probe, the identity of every container entered and the re-visits.
+type mfjsCopy struct {
+	probe    int
+	nodes    int
+	seen     map[cycleguard.Ref]struct{}
+	revisits int
+}
+
+// enter is called for every node; it reports whether the copy is over budget.
+func (c *mfjsCopy) enter(v interface{}) bool {
+	if c.revisits > mfjsMaxNodes {
+		return true
 	}
-	sizes := map[key]int{}
-	repeats := 0
-	sat := func(a, b int) int {
-		if a > math.MaxInt/2-b {
-			return math.MaxInt / 2
-		}
-		return a + b
+	if c.nodes++; c.nodes <= c.probe {
+		return false
 	}
-	var walk func(v interface{}) int
-	walk = func(v interface{}) int {
-		if repeats > limit {
-			return 1
-		}
-		var k key
-		switch x := v.(type) {
-		case map[string]interface{}:
-			if len(x) == 0 {
-				return 1
-			}
-			k = key{ptr: reflect.ValueOf(x).Pointer(), n: len(x)}
-		case *jsonorder.Object:
-			if x == nil || x.Len() == 0 {
-				return 1
-			}
-			k = key{ptr: reflect.ValueOf(x).Pointer(), n: x.Len(), obj: true}
-		case []interface{}:
-			if len(x) == 0 {
-				return 1
-			}
-			k = key{ptr: reflect.ValueOf(x).Pointer(), n: len(x)}
-		default:
-			return 1
-		}
-		if n, ok := sizes[k]; ok {
-			repeats = sat(repeats, n)
-			return n
-		}
-		n := 1
-		switch x := v.(type) {
-		case map[string]interface{}:
-			for _, child := range x {
-				n = sat(n, walk(child))
-			}
-		case *jsonorder.Object:
-			for _, key := range x.Keys() {
-				child, _ := x.Get(key)
-				n = sat(n, walk(child))
-			}
-		case []interface{}:
-			for _, e := range x {
-				n = sat(n, walk(e))
-			}
-		}
-		sizes[k] = n
-		return n
+	ref, ok := cycleguard.RefOf(v)
+	if !ok {
+		return false
 	}
-	walk(v)
-	if repeats > limit {
-		return limit + 1
+	if _, dup := c.seen[ref]; dup {
+		c.revisits++
+		return c.revisits > mfjsMaxNodes
 	}
-	return repeats
+	if c.seen == nil {
+		c.seen = map[cycleguard.Ref]struct{}{}
+	}
+	c.seen[ref] = struct{}{}
+	return false
 }
 
 // mfjsPlain turns the ordered objects of mfjsOrdered back into maps.

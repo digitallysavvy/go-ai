@@ -134,16 +134,55 @@ func hashCanonical(value interface{}) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(digest[:]), nil
 }
 
-// maxCanonicalJSONBytes bounds the canonical text of a value that repeats
-// shared containers. A value that shares one container by many paths (a Go
-// caller can build one) has a text of 2^k bytes; past this size, when the
-// value repeats more than maxCanonicalRepeats values, the encoder fails
-// closed with an error instead of growing the buffer until the process dies.
-// A plain value of any size is encoded in full.
+// canonicalBudget is the size budget of one canonical encoding. The walk
+// itself counts the re-visits of containers: once the buffer passes limit it
+// records the identity of every map / slice it enters and counts each entry of
+// a container it has already entered. A value that shares one container by
+// many paths re-enters it again and again, so past maxCanonicalRepeats
+// re-visits the encoder fails closed; a plain value (a tree of any size) has
+// none and is encoded in full. The counter cannot disagree with the walk: it
+// is the walk. A nil budget is no limit.
+type canonicalBudget struct {
+	limit    int
+	seen     map[cycleguard.Ref]struct{}
+	revisits int
+}
+
+func newCanonicalBudget(limit int) *canonicalBudget {
+	if limit <= 0 {
+		return nil
+	}
+	return &canonicalBudget{limit: limit}
+}
+
+// enter is called for every value the writer enters.
+func (b *canonicalBudget) enter(buf *bytes.Buffer, value interface{}) error {
+	if b == nil || buf.Len() <= b.limit {
+		return nil
+	}
+	ref, ok := cycleguard.RefOf(value)
+	if !ok {
+		return nil
+	}
+	if _, dup := b.seen[ref]; dup {
+		if b.revisits++; b.revisits > maxCanonicalRepeats {
+			return errCanonicalJSONTooLarge
+		}
+		return nil
+	}
+	if b.seen == nil {
+		b.seen = map[cycleguard.Ref]struct{}{}
+	}
+	b.seen[ref] = struct{}{}
+	return nil
+}
+
+// maxCanonicalJSONBytes is the size past which the encoder starts to count the
+// re-visits of containers (see canonicalBudget).
 var maxCanonicalJSONBytes = 256 << 20
 
-// maxCanonicalRepeats is the number of repeated values (cycleguard.
-// SharedRepeats) above which a value past maxCanonicalJSONBytes fails.
+// maxCanonicalRepeats is the number of re-visits above which a value past
+// maxCanonicalJSONBytes fails.
 var maxCanonicalRepeats = 1 << 20
 
 var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value is larger than 256 MiB and repeats shared containers (a value that shares containers repeats them in its JSON form)")
@@ -153,54 +192,47 @@ var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value is larger
 // means strings are NOT HTML-escaped and U+2028/U+2029 are NOT escaped.
 func canonicalJSON(value interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	err := writeCanonicalJSON(&buf, value, cycleguard.New(), maxCanonicalJSONBytes)
-	if errors.Is(err, errCanonicalJSONTooLarge) && !canonicalRepeatsTooMuch(value) {
-		// A large value that does not repeat shared containers: no limit.
-		buf.Reset()
-		err = writeCanonicalJSON(&buf, value, cycleguard.New(), 0)
-	}
-	if err != nil {
+	if err := writeCanonicalJSON(&buf, value, cycleguard.New(), newCanonicalBudget(maxCanonicalJSONBytes)); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
-// canonicalRepeatsTooMuch reports whether the JSON form of value repeats
-// shared containers more than maxCanonicalRepeats times. Only such a value
-// fails closed at maxCanonicalJSONBytes; a large plain value (a tree, however
-// big) is encoded in full, as before the budget.
-func canonicalRepeatsTooMuch(value interface{}) bool {
-	return cycleguard.SharedRepeats(value, maxCanonicalRepeats) > maxCanonicalRepeats
-}
-
 // canonicalTypedTooLarge reports whether a typed value (a struct, pointer,
-// typed map or slice, which the encoders marshal through encoding/json before
-// they write it) would take the output past limit AND repeats shared
-// containers. The marshal of such a value is a text of 2^k bytes that exists
-// before the writer's own size check runs, so the check is made first:
-// cycleguard.ExpandedSize counts the values of the JSON form (each at least one
-// byte) in time linear in the distinct containers. A large value that does not
-// repeat shared containers is marshaled as before. limit 0 is no limit.
-func canonicalTypedTooLarge(value interface{}, buf *bytes.Buffer, limit int) bool {
-	if limit <= 0 {
+// typed map or slice) would take the output past the budget AND repeats
+// shared containers. encoding/json writes such a value, not this walk, so the
+// walk cannot count its re-visits: the value is counted first with
+// cycleguard.ExpandedSize / SharedRepeats, which follow encoding/json's rules
+// (TestR114revdagSharedRepeatsAgreesWithEncodingJSON). A large value that does
+// not repeat shared containers is marshaled as before.
+func canonicalTypedTooLarge(value interface{}, buf *bytes.Buffer, b *canonicalBudget) bool {
+	if b == nil {
 		return false
 	}
-	remaining := max(limit-buf.Len(), 1)
+	remaining := max(b.limit-buf.Len(), 1)
 	if cycleguard.ExpandedSize(value, remaining) <= remaining {
 		return false
 	}
 	return canonicalRepeatsTooMuch(value)
 }
 
+// canonicalRepeatsTooMuch reports whether the JSON form of a typed value
+// (written by encoding/json) repeats shared containers more than
+// maxCanonicalRepeats times.
+func canonicalRepeatsTooMuch(value interface{}) bool {
+	return cycleguard.SharedRepeats(value, maxCanonicalRepeats) > maxCanonicalRepeats
+}
+
 // writeCanonicalJSON writes value as canonical JSON. A map or slice that
 // contains itself (or is nested past cycleguard.MaxDepth) is an error, as
 // encoding/json reports it, not an unbounded recursion.
-func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit int) error {
-	if limit > 0 && buf.Len() > limit {
-		return errCanonicalJSONTooLarge
-	}
+func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *canonicalBudget) error {
 	ref, err := path.Enter(value)
 	if err != nil {
+		return err
+	}
+	if err := limit.enter(buf, value); err != nil {
+		path.Leave(ref)
 		return err
 	}
 	defer path.Leave(ref)
