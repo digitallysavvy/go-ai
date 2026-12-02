@@ -12,7 +12,7 @@ import (
 // writer's size check runs: the budget must look at it first.
 func TestR114revdagCanonicalBudgetCoversTypedLadders(t *testing.T) {
 	oldR := maxCanonicalWork
-	maxCanonicalWork = 1<<8
+	maxCanonicalWork = 1 << 8
 	defer func() { maxCanonicalWork = oldR }()
 	for _, name := range []string{"pointer", "struct"} {
 		for _, l := range adversarial.Ladders {
@@ -39,7 +39,7 @@ func TestR114revdagCanonicalBudgetCoversTypedLadders(t *testing.T) {
 	for i := range list {
 		list[i] = shared
 	}
-	maxCanonicalWork = 1<<20
+	maxCanonicalWork = 1 << 20
 	if _, err := canonicalJSON(list); err != nil {
 		t.Fatalf("modest sharing rejected: %v", err)
 	}
@@ -63,7 +63,7 @@ type r114revdagNode struct {
 // never be built (the leaf's MarshalJSON is not called).
 func TestR114revdagCanonicalBudgetRunsBeforeTheMarshal(t *testing.T) {
 	oldR := maxCanonicalWork
-	maxCanonicalWork = 1<<8
+	maxCanonicalWork = 1 << 8
 	defer func() { maxCanonicalWork = oldR }()
 	n := &r114revdagNode{}
 	for i := 0; i < 16; i++ {

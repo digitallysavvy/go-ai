@@ -47,6 +47,10 @@ var (
 )
 
 func (w *jsonWalk) walk(rv reflect.Value) {
+	if rv.IsValid() && rv.Kind() == reflect.Interface && !rv.IsNil() {
+		w.walk(rv.Elem()) // the value inside is the one written: one unit, not two
+		return
+	}
 	w.b.Work(1)
 	if !rv.IsValid() {
 		return
@@ -57,10 +61,6 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 		return
 	}
 	switch rv.Kind() {
-	case reflect.Interface:
-		if !rv.IsNil() {
-			w.walk(rv.Elem())
-		}
 	case reflect.Pointer, reflect.Map, reflect.Slice:
 		if rv.IsNil() || (rv.Kind() != reflect.Pointer && rv.Len() == 0) {
 			return

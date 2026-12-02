@@ -45,7 +45,7 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	budget := cycleguard.NewBudget(mfjsMaxWork)
 	ordered := mfjsOrdered(schema, budget)
 	if budget.Exceeded() {
-		return nil, fmt.Errorf("JSON schema repeats shared subschemas too many times (more than %d values counting every path)", mfjsMaxWork)
+		return nil, fmt.Errorf("JSON schema repeats shared subschemas too many times (%d values copied inside subschemas reached by more than one path)", budget.Repeated())
 	}
 	out, err := normalizeMFJSDefinition(ordered, true)
 	if err != nil {

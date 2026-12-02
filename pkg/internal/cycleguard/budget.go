@@ -75,6 +75,7 @@ type Budget struct {
 	seen   map[Ref]struct{}
 	// reentered is set at the first re-entry of a recorded container.
 	reentered bool
+	over      bool // Exceeded has been true
 }
 
 // WorkLimit is the Hard limit of the SDK walkers: the work (one unit per value
@@ -202,9 +203,14 @@ func (b *Budget) Exceeded() bool {
 	if b == nil || !b.reentered {
 		return false
 	}
-	r := b.Repeated()
-	if r <= b.floor {
-		return false
+	if b.over {
+		return true
 	}
-	return r > b.limit || r/budgetAmp > b.work-b.base-r
+	r := b.Repeated()
+	if r > b.floor && (r > b.limit || r/budgetAmp > b.work-b.base-r) {
+		// sticky: a walker that goes on after the first answer (it unwinds
+		// through its siblings) adds distinct work, which must not undo it
+		b.over = true
+	}
+	return b.over
 }

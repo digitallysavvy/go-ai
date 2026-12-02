@@ -336,3 +336,51 @@ func CorpusGolden(t testing.TB, name string, lines []string) {
 		t.Errorf("%s: %d lines differ in all", name, bad)
 	}
 }
+
+// SharedObject is an object of c maps {"type": "string", "n": i} (3c+1 values),
+// the unit of the modest-sharing cases: one object referenced from many
+// places.
+func SharedObject(c int) map[string]any {
+	obj := make(map[string]any, c)
+	for i := 0; i < c; i++ {
+		obj[fmt.Sprintf("k%04d", i)] = map[string]any{"type": "string", "n": i}
+	}
+	return obj
+}
+
+// Places is a list of n references to obj.
+func Places(obj any, n int) []any {
+	out := make([]any, n)
+	for i := range out {
+		out[i] = obj
+	}
+	return out
+}
+
+// PlainTree is a list of n maps of ten string members each (11 values per
+// map, no shared container); n = 1,000,000 is the 11M-value tree.
+func PlainTree(n int) []any {
+	out := make([]any, n)
+	for i := range out {
+		m := make(map[string]any, 10)
+		for j := 0; j < 10; j++ {
+			m[fmt.Sprintf("k%d", j)] = "v"
+		}
+		out[i] = m
+	}
+	return out
+}
+
+// PlainTreeText is the canonical JSON text of PlainTree(n) (sorted keys).
+func PlainTreeText(n int) string {
+	var sb strings.Builder
+	sb.WriteByte('[')
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteString(`{"k0":"v","k1":"v","k2":"v","k3":"v","k4":"v","k5":"v","k6":"v","k7":"v","k8":"v","k9":"v"}`)
+	}
+	sb.WriteByte(']')
+	return sb.String()
+}

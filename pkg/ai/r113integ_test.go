@@ -26,7 +26,7 @@ func TestR113integCanonicalBudgetKeepsLargePlainValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldRepeats := maxCanonicalWork
-	maxCanonicalWork = 1<<8
+	maxCanonicalWork = 1 << 8
 	defer func() { maxCanonicalWork = oldRepeats }()
 	got, err := canonicalJSON(plain)
 	if err != nil || !bytes.Equal(got, wantText) {

@@ -38,12 +38,12 @@ func r115budgetWalk(b *Budget, v any) (exceeded bool) {
 
 // A plain tree is never exceeded, at any size, even far past the limit.
 func TestR115budgetPlainTreeNeverExceeded(t *testing.T) {
+	tree := make([]any, 0, 800000)
+	for i := 0; i < 800000; i++ {
+		tree = append(tree, map[string]any{"k": []any{i, "s", map[string]any{"z": 1}}})
+	}
 	for _, limit := range []int{100, 1 << 12, WorkLimit} {
 		b := NewBudget(limit)
-		tree := make([]any, 0, 800000)
-		for i := 0; i < 800000; i++ {
-			tree = append(tree, map[string]any{"k": []any{i, "s", map[string]any{"z": 1}}})
-		}
 		if r115budgetWalk(b, tree) || b.Exceeded() || b.Reentered() || b.Repeated() != 0 {
 			t.Fatalf("limit %d: plain tree of %d units: exceeded %v reentered %v repeated %d", limit, b.Total(), b.Exceeded(), b.Reentered(), b.Repeated())
 		}
