@@ -227,7 +227,7 @@ func TestR115budgetrevJSONAgreementMorePositions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if !(len(big) > 8*len(small)) || !JSONExceeds(mk(40), 100) {
+		if len(big) <= 8*len(small) || !JSONExceeds(mk(40), 100) {
 			t.Errorf("%s: json grows %d -> %d, pre-pass exceeded %v", name, len(small), len(big), JSONExceeds(mk(40), 100))
 		}
 	}
