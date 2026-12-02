@@ -151,7 +151,7 @@ transcription model instead of Chirp.
 - Unary (`gemini-3.5-transcribe`): calls `generateContent` once and returns
   the full transcript, usable with `ai.Transcribe`.
 - Live (any `-live` suffix, e.g. `gemini-3.5-transcribe-live`): streams over
-  the Vertex Live WebSocket and only supports `ai.ExperimentalStreamTranscribe`
+  the Vertex Live WebSocket and only supports `ai.StreamTranscription`
   (`DoStream`); it returns an error if you call the unary path.
 - Any other model ID still routes to Chirp (Speech-to-Text v2 `recognize`).
 
@@ -173,7 +173,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-stream, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+stream, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model: liveModel,
     Audio: audioStream,
 })

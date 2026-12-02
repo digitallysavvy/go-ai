@@ -7,7 +7,7 @@ description: "Setup guide for AssemblyAI in the Go AI SDK: batch and streaming t
 
 AssemblyAI provides speech-to-text and text-to-speech models. The Go provider
 implements `provider.TranscriptionModel` (batch through `ai.Transcribe`,
-streaming through `ai.ExperimentalStreamTranscribe`) and
+streaming through `ai.StreamTranscription`) and
 `provider.SpeechModel`.
 
 ## Setup
@@ -127,7 +127,7 @@ base64 string fails before any request.
 
 ## Streaming Transcription
 
-`ai.ExperimentalStreamTranscribe` with a streaming model sends audio to
+`ai.StreamTranscription` with a streaming model sends audio to
 AssemblyAI's `/v3/ws` WebSocket (`wss://streaming.assemblyai.com` by default;
 `Config.StreamingBaseURL` overrides the host: `wss`, or `ws` / `http` on a
 loopback host only, no user info). The API key goes in the `Authorization`
@@ -140,7 +140,7 @@ if err != nil {
 }
 
 rate := 16000
-stream, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+stream, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model:            liveModel,
     Audio:            ai.NewChannelAudioStream(chunks, nil), // chunks: <-chan []byte of 16-bit PCM
     InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate},

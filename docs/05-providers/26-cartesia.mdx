@@ -87,7 +87,7 @@ result, err := ai.Transcribe(ctx, ai.TranscribeOptions{
 
 `cartesia.ModelInk2` and every future model other than `ink-whisper` (and its dated
 snapshots such as `ink-whisper-2025-06-04`) is streaming-only — the
-batch `DoTranscribe` path rejects it. Use `ai.ExperimentalStreamTranscribe`
+batch `DoTranscribe` path rejects it. Use `ai.StreamTranscription`
 instead, which streams over Cartesia's Ink 2 WebSocket:
 
 ```go
@@ -96,7 +96,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-stream, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+stream, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model: liveModel,
     Audio: audioStream,
     ProviderOptions: map[string]interface{}{

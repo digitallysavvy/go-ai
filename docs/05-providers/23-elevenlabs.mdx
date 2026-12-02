@@ -249,7 +249,7 @@ available as `result.ProviderMetadata["elevenlabs"]["words"]`.
 ### Streaming Transcription (Scribe v2 Realtime)
 
 `scribe_v2_realtime` is a streaming-only model — `DoTranscribe` (the batch
-path) rejects it. Use `ai.ExperimentalStreamTranscribe` instead:
+path) rejects it. Use `ai.StreamTranscription` instead:
 
 ```go
 liveModel, err := provider.TranscriptionModel("scribe_v2_realtime")
@@ -257,7 +257,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-stream, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+stream, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model: liveModel,
     Audio: audioStream,
 })

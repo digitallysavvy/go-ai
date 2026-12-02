@@ -224,7 +224,7 @@ Input transcription events (`input-transcription-completed`) accumulate consecut
 
 `Provider.SpeechTranslationModel(modelID)` (alias `Provider.Translation`)
 returns a speech-to-speech translation model over the same Live API
-`BidiGenerateContent` WebSocket, for use with `ai.ExperimentalStreamTranslate`:
+`BidiGenerateContent` WebSocket, for use with `ai.StreamSpeechTranslation`:
 
 ```go
 translationModel, err := googleProvider.SpeechTranslationModel("gemini-3.5-live-translate-preview")
@@ -232,7 +232,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-result, err := ai.ExperimentalStreamTranslate(ctx, ai.StreamTranslateOptions{
+result, err := ai.StreamSpeechTranslation(ctx, ai.StreamSpeechTranslationOptions{
     Model:          translationModel,
     Audio:          audioStream,
     TargetLanguage: "es",

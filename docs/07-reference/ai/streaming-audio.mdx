@@ -1,16 +1,25 @@
 ---
 title: Streaming transcription and translation
-description: "Reference for the experimental Go AI SDK functions that stream audio to a model for live transcription and speech translation, with stream part types."
+description: "Reference for the Go AI SDK functions that stream audio to a model for live transcription and speech translation, with stream part types."
 ---
 
 # Streaming transcription and translation
 
-Two experimental functions send raw audio to a model as it arrives and stream results back.
+Two functions send raw audio to a model as it arrives and stream results back.
 
 ```go
-func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscribeOptions) (*StreamTranscriptionResult, error)
-func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOptions) (*StreamTranslationResult, error)
+func StreamTranscription(ctx context.Context, opts StreamTranscriptionOptions) (*StreamTranscriptionResult, error)
+func StreamSpeechTranslation(ctx context.Context, opts StreamSpeechTranslationOptions) (*StreamSpeechTranslationResult, error)
 ```
+
+The experimental names are deprecated and still work: `ai.ExperimentalStreamTranscribe` calls
+`StreamTranscription` and `ai.ExperimentalStreamTranslate` calls `StreamSpeechTranslation`
+(each logs a deprecation warning once per process, codes
+`AISDK_DEP_EXPERIMENTAL_STREAM_TRANSCRIBE` and `AISDK_DEP_EXPERIMENTAL_STREAM_TRANSLATE`).
+`ai.StreamTranscribeOptions`, `ai.StreamTranslateOptions`, `ai.StreamTranslationResult` and
+`ai.TranslationStreamPart` are deprecated aliases of `StreamTranscriptionOptions`,
+`StreamSpeechTranslationOptions`, `StreamSpeechTranslationResult` and
+`SpeechTranslationStreamPart`.
 
 `FullStream()` on each result is single-consumer. Read it before any other result accessor. An accessor such as `ProviderMetadata()` consumes the stream, and `FullStream()` is unavailable afterwards.
 
@@ -21,9 +30,9 @@ func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOption
 | `ai.NewChannelAudioStream(chunks <-chan []byte, onCancel func(reason error)) provider.AudioStream` | Wraps a channel of raw audio chunks, for live input. The producer closes the channel at the end of the audio. `onCancel` runs at most once if the consumer cancels. |
 | `ai.NewReaderAudioStream(r io.Reader, chunkSize int) provider.AudioStream` | Reads audio from `r` in `chunkSize`-byte chunks. `chunkSize` defaults to 4096. Cancel closes `r` when it is an `io.Closer`. |
 
-## StreamTranscribeOptions
+## StreamTranscriptionOptions
 
-{/* gen:fields ai.StreamTranscribeOptions */}
+{/* gen:fields ai.StreamTranscriptionOptions */}
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -38,9 +47,9 @@ func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOption
 
 {/* /gen:fields */}
 
-## StreamTranslateOptions
+## StreamSpeechTranslationOptions
 
-{/* gen:fields ai.StreamTranslateOptions */}
+{/* gen:fields ai.StreamSpeechTranslationOptions */}
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -82,11 +91,11 @@ func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOption
 
 {/* /gen:fields */}
 
-### TranslationStreamPart
+### SpeechTranslationStreamPart
 
 `Type` is one of `audio`, `output-text-delta`, `output-text-final`, `source-transcript-delta`, `source-transcript-partial`, `source-transcript-final`, `raw` or `error`.
 
-{/* gen:fields ai.TranslationStreamPart */}
+{/* gen:fields ai.SpeechTranslationStreamPart */}
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -119,3 +128,10 @@ func ExperimentalStreamTranslate(ctx context.Context, opts StreamTranslateOption
 ## Errors
 
 `ai.IsNoTranslationGeneratedError(err)` reports whether `err` is a `*ai.NoTranslationGeneratedError`.
+
+When a stream sends an `error` part and then ends without a result, the
+`*ai.NoTranscriptGeneratedError` (from `StreamTranscription`) or
+`*ai.NoTranslationGeneratedError` (from `StreamSpeechTranslation`) that the result
+accessors return carries the provider error as `Cause`, and `Unwrap` returns it, so
+`errors.Is` and `errors.As` reach the provider error. The latest error part wins.
+`Cause` is nil when the stream ended without a result and without an error part.

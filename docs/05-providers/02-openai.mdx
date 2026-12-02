@@ -727,7 +727,7 @@ ws := wsConfigProvider.GetWebSocketConfig(secret.Token, secret.URL)
 `Provider.SpeechTranslationModel(modelID)` (alias `Provider.Translation`)
 streams speech-to-speech translation over `/realtime/translations`
 (default model `"gpt-realtime-translate"`), for use with
-`ai.ExperimentalStreamTranslate`:
+`ai.StreamSpeechTranslation`:
 
 ```go
 translationModel, err := provider.SpeechTranslationModel("gpt-realtime-translate")
@@ -735,7 +735,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-result, err := ai.ExperimentalStreamTranslate(ctx, ai.StreamTranslateOptions{
+result, err := ai.StreamSpeechTranslation(ctx, ai.StreamSpeechTranslationOptions{
     Model:          translationModel,
     Audio:          audioStream,
     TargetLanguage: "es",

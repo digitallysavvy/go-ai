@@ -481,19 +481,19 @@ Several providers offer transcription models:
 | **Deepgram** | `nova` | Latest model |
 | **Deepgram** | `nova-2` | Nova 2nd generation |
 | **Deepgram** | `nova-3` | Nova 3rd generation (also streaming) |
-| **Deepgram** | `flux-general-en` | Streaming only (`ExperimentalStreamTranscribe`), English |
-| **Deepgram** | `flux-general-multi` | Streaming only (`ExperimentalStreamTranscribe`), multilingual |
+| **Deepgram** | `flux-general-en` | Streaming only (`StreamTranscription`), English |
+| **Deepgram** | `flux-general-multi` | Streaming only (`StreamTranscription`), multilingual |
 | **Gladia** | `default` | Standard transcription |
 | **AssemblyAI** | `assemblyai-stt-3-7` | Flagship transcription model |
 | **AssemblyAI** | `universal-2` | Supported; warns toward `assemblyai-stt-3-7` |
-| **AssemblyAI** | `assemblyai-stt-3-7-realtime` | Streaming only (`ExperimentalStreamTranscribe`) |
+| **AssemblyAI** | `assemblyai-stt-3-7-realtime` | Streaming only (`StreamTranscription`) |
 | **AssemblyAI** | `assemblyai-stt-3-7-realtime-agent` | Streaming only, voice agents |
 | **AssemblyAI** | `universal-3-6-pro` | Streaming only, previous generation |
 | **Fal** | `whisper` | Whisper model |
 | **Fal** | `wizper` | Optimized variant |
 
 Streaming-only models fail in `Transcribe` before any request; stream them with
-`ai.ExperimentalStreamTranscribe` (see the
+`ai.StreamTranscription` (see the
 [Deepgram](../05-providers/24-deepgram.mdx#streaming-transcription) and
 [AssemblyAI](../05-providers/25-assemblyai.mdx#streaming-transcription) pages).
 

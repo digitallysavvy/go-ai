@@ -35,7 +35,7 @@ An `AudioURL` is downloaded, validated, and sent as bytes. When the model implem
 
 ### Telemetry
 
-When a telemetry integration is registered (global via `telemetry.RegisterTelemetryIntegration`, or per-call via `Telemetry.Integrations`), `Transcribe` emits an `ai.transcribe` root span covering the whole call (including retries), with the input audio's size/media type (`ai.request.audio.*`, input-gated), the transcript text (`ai.response.text`, output-gated), and the provider's reported usage flattened into numeric `ai.usage.*` / `gen_ai.usage.*` attributes (e.g. `ai.usage.seconds` for a provider that reports `{"seconds": N}`; see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription) for the key-normalization rules). A failed call — including a provider response with no transcript — ends the span with `codes.Error` status. `ExperimentalStreamTranscribe` (below) emits the analogous `ai.streamTranscribe` span.
+When a telemetry integration is registered (global via `telemetry.RegisterTelemetryIntegration`, or per-call via `Telemetry.Integrations`), `Transcribe` emits an `ai.transcribe` root span covering the whole call (including retries), with the input audio's size/media type (`ai.request.audio.*`, input-gated), the transcript text (`ai.response.text`, output-gated), and the provider's reported usage flattened into numeric `ai.usage.*` / `gen_ai.usage.*` attributes (e.g. `ai.usage.seconds` for a provider that reports `{"seconds": N}`; see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription) for the key-normalization rules). A failed call — including a provider response with no transcript — ends the span with `codes.Error` status. `StreamTranscription` (below) emits the analogous `ai.streamTranscribe` span.
 
 ## TranscribeResult
 
@@ -107,17 +107,20 @@ if ai.IsNoTranscriptGeneratedError(err) {
 }
 ```
 
-## ExperimentalStreamTranscribe
+## StreamTranscription
 
 Streams transcripts using a transcription model that implements `provider.TranscriptionStreamer`.
+`ai.ExperimentalStreamTranscribe` and `ai.StreamTranscribeOptions` are deprecated names for
+`StreamTranscription` and `StreamTranscriptionOptions` (see
+[Streaming transcription and translation](./streaming-audio.mdx)).
 
 ### Signature
 
 ```go
-func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscribeOptions) (*StreamTranscriptionResult, error)
+func StreamTranscription(ctx context.Context, opts StreamTranscriptionOptions) (*StreamTranscriptionResult, error)
 ```
 
-### StreamTranscribeOptions
+### StreamTranscriptionOptions
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -131,13 +134,13 @@ func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscribeOpti
 
 ### Telemetry
 
-When a telemetry integration is registered, `ExperimentalStreamTranscribe` emits an `ai.streamTranscribe` root span spanning the whole stream (from before `DoStream` is called until the final `finish` part), with `gen_ai.request.stream: true`, the input audio's accumulated byte length/media type, the final transcript text, and the provider's reported usage flattened into `ai.usage.*` / `gen_ai.usage.*` attributes — the same shape as `Transcribe`'s `ai.transcribe` span (see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription)). The span ends with `codes.Error` status, and `OnError` fires, if the stream fails or is cancelled before a `finish` part arrives.
+When a telemetry integration is registered, `StreamTranscription` emits an `ai.streamTranscribe` root span spanning the whole stream (from before `DoStream` is called until the final `finish` part), with `gen_ai.request.stream: true`, the input audio's accumulated byte length/media type, the final transcript text, and the provider's reported usage flattened into `ai.usage.*` / `gen_ai.usage.*` attributes — the same shape as `Transcribe`'s `ai.transcribe` span (see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription)). The span ends with `codes.Error` status, and `OnError` fires, if the stream fails or is cancelled before a `finish` part arrives.
 
 ### Example
 
 ```go
 sampleRate := 16000
-result, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+result, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model:            streamingTranscriptionModel,
     Audio:            audioStream,
     InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &sampleRate},

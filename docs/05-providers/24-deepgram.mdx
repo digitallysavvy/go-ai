@@ -7,7 +7,7 @@ description: "Setup guide for Deepgram in the Go AI SDK: batch and streaming tra
 
 Deepgram provides speech-to-text and text-to-speech models. The Go provider
 implements `provider.TranscriptionModel` (batch through `ai.Transcribe`,
-streaming through `ai.ExperimentalStreamTranscribe`) and
+streaming through `ai.StreamTranscription`) and
 `provider.SpeechModel` (batch through `ai.GenerateSpeech`, streaming through
 `ai.ExperimentalStreamSpeech` for Flux voices).
 
@@ -110,8 +110,8 @@ Common Deepgram transcription model IDs:
 Every model ID that starts with `flux` is a Flux model. `DoTranscribe` (and so
 `ai.Transcribe`) on a Flux model fails before any request with an
 `UnsupportedFunctionalityError` ("Deepgram `<id>` is a streaming-only model;
-use ExperimentalStreamTranscribe instead."); use
-`ai.ExperimentalStreamTranscribe`.
+use StreamTranscription instead."); use
+`ai.StreamTranscription`.
 
 `TranscriptionOptions.AudioBase64` is decoded before the upload (standard and
 URL-safe base64, padding optional, ASCII whitespace ignored); a malformed
@@ -144,7 +144,7 @@ comma-joined form with a 400. The other query options (`replace`, `search`,
 
 ## Streaming Transcription
 
-`ai.ExperimentalStreamTranscribe` streams raw audio to Deepgram over a
+`ai.StreamTranscription` streams raw audio to Deepgram over a
 WebSocket. Nova models (and every other ID that does not start with `flux`)
 use `/v1/listen`; Flux models use the turn-based `/v2/listen`. Input is
 `audio/pcm`, `audio/pcmu` or `audio/pcma` with a positive integer sample rate.
@@ -158,7 +158,7 @@ if err != nil {
 }
 
 rate := 16000
-stream, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+stream, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model:            liveModel,
     Audio:            ai.NewChannelAudioStream(chunks, nil), // chunks: <-chan []byte of 16-bit PCM
     InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &rate},
