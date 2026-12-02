@@ -946,6 +946,9 @@ func validateWriteProtectedPath(entry string) error {
 	return nil
 }
 
+// maxACPSettingValues bounds the JSON values of one setting.
+const maxACPSettingValues = 1 << 22
+
 // rejectCyclicSettings returns an error for a setting that contains itself.
 // The identity digests and the turn-start fingerprint canonically encode
 // these values, and that encoding panics on a cycle; a start fails with an
@@ -984,6 +987,12 @@ func rejectCyclicSettings(settings Settings) error {
 	digested := map[string]bool{"mcpServers": true, "sessionMeta": true, "authentication": true,
 		"permissionModeMapping": true, "modelMapping": true, "instructionMapping": true, "outputSchemaMapping": true}
 	encodable := func(c setting) error {
+		// A value that shares one container by many paths has a JSON text of
+		// 2^k bytes: count it first (linear in the distinct containers) and
+		// fail closed instead of encoding it.
+		if cycleguard.ExpandedSize(c.value, maxACPSettingValues) > maxACPSettingValues {
+			return fmt.Errorf("ACP %s is too large: its JSON form holds more than %d values (a value that shares containers repeats them)", c.name, maxACPSettingValues)
+		}
 		if _, err := encodeNoEscape(c.value); err != nil {
 			return fmt.Errorf("ACP %s is not JSON-serializable: %w", c.name, err)
 		}

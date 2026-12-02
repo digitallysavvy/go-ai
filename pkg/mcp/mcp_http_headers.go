@@ -54,6 +54,10 @@ func EncodeMCPHeaderValue(value string) string {
 	return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(value)) + "?="
 }
 
+// headerBindingsProbe, when set by a test, sees the walk's path (and so its
+// memo) when GetMCPToolHeaderBindings returns.
+var headerBindingsProbe func(walk *cycleguard.Path)
+
 // GetMCPToolHeaderBindings walks a tool's JSON Schema input schema for
 // `x-mcp-header`-annotated properties reachable only through `properties`
 // nesting (an array's `items`, `additionalProperties`, or any other
@@ -73,12 +77,27 @@ func GetMCPToolHeaderBindings(inputSchema interface{}) (bindings []MCPToolHeader
 
 	headerNames := map[string]bool{}
 	walk := cycleguard.New()
+	// clean holds the subschemas visited without finding an x-mcp-header
+	// anywhere below: the result for one does not depend on its path or on
+	// whether it is statically reachable, so a schema that shares a subschema
+	// by many paths (a Go caller can build one) is visited once per node. A
+	// subschema that holds a header is never visited twice without an error
+	// (the name is then not unique).
+	clean := walk.Done()
+	if headerBindingsProbe != nil {
+		defer func() { headerBindingsProbe(walk) }()
+	}
 	var visit func(value interface{}, path []string, staticallyReachable bool) error
 	visit = func(value interface{}, path []string, staticallyReachable bool) error {
 		node, ok := value.(map[string]interface{})
 		if !ok {
 			return nil
 		}
+		tok, skip := clean.Visit(node, walk)
+		if skip {
+			return nil
+		}
+		boundBefore := len(bindings)
 		// The schema is the caller's own map: one that contains itself (or is
 		// nested past cycleguard.MaxDepth) is an error, not a walk until the
 		// stack overflows.
@@ -132,6 +151,9 @@ func GetMCPToolHeaderBindings(inputSchema interface{}) (bindings []MCPToolHeader
 			if visitErr := visit(child, path, false); visitErr != nil {
 				return visitErr
 			}
+		}
+		if len(bindings) == boundBefore {
+			clean.Finish(tok, walk)
 		}
 		return nil
 	}

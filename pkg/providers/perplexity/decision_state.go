@@ -174,6 +174,16 @@ func countDecisionImages(value interface{}) (int, error) {
 // it gets here; a provider called directly can still be handed one, which is
 // an argument error here, not a recursion until the stack overflows.
 func countDecisionImagesPath(value interface{}, path *cycleguard.Path) (int, error) {
+	// done remembers the image count of every container walked to its end
+	// without an error: the count of a container does not depend on the path
+	// to it, so a state that shares a container by many paths (a Go caller can
+	// build one) is counted once per container. A hit is used only where a
+	// fresh walk would not reach the nesting limit (cycleguard.Done.Visit).
+	done := path.Done()
+	tok, skip := done.Visit(value, path)
+	if skip {
+		return done.Hit(value), nil
+	}
 	ref, err := path.Enter(value)
 	if err != nil {
 		if errors.Is(err, cycleguard.ErrTooDeep) {
@@ -192,6 +202,7 @@ func countDecisionImagesPath(value interface{}, path *cycleguard.Path) (int, err
 			}
 			total += n
 		}
+		done.FinishVal(tok, path, total)
 		return total, nil
 	case map[string]interface{}:
 		if v["type"] == "image_url" {
@@ -204,6 +215,7 @@ func countDecisionImagesPath(value interface{}, path *cycleguard.Path) (int, err
 					Functionality: "Perplexity decision images require PNG, JPEG, or WebP base64 data URLs",
 				}
 			}
+			done.FinishVal(tok, path, 1)
 			return 1, nil
 		}
 		total := 0
@@ -214,6 +226,7 @@ func countDecisionImagesPath(value interface{}, path *cycleguard.Path) (int, err
 			}
 			total += n
 		}
+		done.FinishVal(tok, path, total)
 		return total, nil
 	case nil, string, bool, float64, int, int64, json.Number:
 		return 0, nil

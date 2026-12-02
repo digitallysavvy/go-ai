@@ -591,6 +591,8 @@ const (
 	// maxConfigDerefs bounds a chain of pointers / interfaces (a pointer to
 	// an interface holding itself never ends).
 	maxConfigDerefs = 64
+	// maxConfigNodes bounds the values one SerializableConfig call sanitizes.
+	maxConfigNodes = 1 << 22
 )
 
 // configVisit identifies a map or slice on the current path, to detect a value
@@ -604,6 +606,11 @@ type configVisit struct {
 type configSanitizer struct {
 	visiting map[configVisit]bool
 	depth    int
+	// nodes counts the values sanitized in this call: a value that shares one
+	// container by many paths (a Go caller can build one) is sanitized once
+	// per path, 2^k values; past maxConfigNodes the value is dropped, as any
+	// other value that cannot be serialized safely is.
+	nodes int
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
 	behavior bool
@@ -659,6 +666,9 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 }
 
 func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
+	if s.nodes++; s.nodes > maxConfigNodes {
+		return nil, false
+	}
 	value, release, ok := s.derefTrackedConfigValue(value)
 	defer release()
 	if !ok {

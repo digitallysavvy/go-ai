@@ -37,7 +37,12 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("JSON schema: %w", err)
 	}
 	_, isMap := schema.(map[string]interface{})
-	out, err := normalizeMFJSDefinition(mfjsOrdered(schema), true)
+	budget := mfjsMaxNodes
+	ordered := mfjsOrdered(schema, &budget)
+	if budget < 0 {
+		return nil, fmt.Errorf("JSON schema holds more than %d nodes counting every path to a shared subschema", mfjsMaxNodes)
+	}
+	out, err := normalizeMFJSDefinition(ordered, true)
 	if err != nil {
 		return nil, err
 	}
@@ -47,10 +52,19 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	return out, nil
 }
 
+// mfjsMaxNodes bounds the nodes of the copy of one schema. A schema that
+// shares a subschema by many paths (a Go caller can build one) copies it once
+// per path: 2^k nodes, which the three passes of the normalization turn into
+// gigabytes. Past the bound the call fails closed with an error.
+var mfjsMaxNodes = 1 << 22
+
 // mfjsOrdered deep-copies a schema into ordered objects: a map's keys are
 // sorted (its JSON order), an ordered object keeps its order. Other values
 // are kept as they are.
-func mfjsOrdered(v interface{}) interface{} {
+func mfjsOrdered(v interface{}, budget *int) interface{} {
+	if *budget--; *budget < 0 {
+		return v // over budget: the caller reports it (the copy is abandoned)
+	}
 	switch x := v.(type) {
 	case map[string]interface{}:
 		if x == nil {
@@ -59,7 +73,7 @@ func mfjsOrdered(v interface{}) interface{} {
 		o := jsonorder.FromMap(x)
 		for _, k := range o.Keys() {
 			child, _ := o.Get(k)
-			o.Set(k, mfjsOrdered(child))
+			o.Set(k, mfjsOrdered(child, budget))
 		}
 		return o
 	case *jsonorder.Object:
@@ -69,13 +83,13 @@ func mfjsOrdered(v interface{}) interface{} {
 		o := jsonorder.New()
 		for _, k := range x.Keys() {
 			child, _ := x.Get(k)
-			o.Set(k, mfjsOrdered(child))
+			o.Set(k, mfjsOrdered(child, budget))
 		}
 		return o
 	case []interface{}:
 		out := make([]interface{}, len(x))
 		for i, e := range x {
-			out[i] = mfjsOrdered(e)
+			out[i] = mfjsOrdered(e, budget)
 		}
 		return out
 	}

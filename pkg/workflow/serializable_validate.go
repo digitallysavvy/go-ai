@@ -99,6 +99,9 @@ func ajvViewIssue(err error, path string) string {
 	if errors.Is(err, cycleguard.ErrTooDeep) {
 		return path + " must not be nested more than 10000 levels deep"
 	}
+	if errors.Is(err, errAjvViewTooLarge) {
+		return path + " is too large to validate (shared values repeat in its JSON form)"
+	}
 	return path + " must not contain a reference cycle"
 }
 
@@ -216,6 +219,10 @@ type ajvWalker struct {
 	memoOn    bool
 	memo      map[ajvMemoKey]ajvMemoEntry
 	memoBytes int
+	// clean holds the applications that found no issue, keyed without the
+	// instance path (r113dag): an issue-free result does not depend on the
+	// path, so a container shared by many paths is applied once.
+	clean map[ajvMemoKey]ajvMemoEntry
 	// memoRefs counts the times a memo entry's issues came to share a backing
 	// array with a slice the walk goes on appending to: an entry stored (it is
 	// a subslice of the walk's out) or replayed as the whole of out.
@@ -241,6 +248,13 @@ type ajvMemoKey struct {
 	plen int
 	tail string
 }
+
+// ajvCleanMemoMinSteps is the size (applications the walk would take without
+// the memo) from which an issue-free application is remembered without its
+// path: smaller ones cost less to walk again than to remember, so an
+// ordinary input allocates nothing for it, and a shared DAG pays at most this
+// many steps per node of the lowest levels.
+const ajvCleanMemoMinSteps = 64
 
 // ajvMemoTail is how many trailing bytes of the path the key holds.
 const ajvMemoTail = 32
@@ -410,14 +424,14 @@ var (
 // hides from cycleguard.Check), and this walk must not follow it.
 func ajvInputView(value interface{}) (view interface{}, n int, err error) {
 	st := &ajvViewState{path: cycleguard.New()}
-	view, _, err = st.view(value)
+	view, _, _, err = st.viewMemo(value)
 	var ee *ajvEncodeError
 	if errors.As(err, &ee) {
 		// Walk again recording the instance path (only now: it costs a
 		// string per level); keep the first error if the second walk does
 		// not end at the same kind of error.
 		again := &ajvViewState{path: cycleguard.New(), track: true}
-		if _, _, err2 := again.view(value); errors.As(err2, &ee) {
+		if _, _, _, err2 := again.viewMemo(value); errors.As(err2, &ee) {
 			err = err2
 		}
 	}
@@ -432,6 +446,51 @@ type ajvViewState struct {
 	path  *cycleguard.Path
 	track bool // record segs (the walk after an encode error)
 	segs  []string
+	// done memoizes the generic maps and slices whose view was built without
+	// error (r113dag): a caller can share one container by 2^k paths, and a
+	// walk that only guards the current path visits it once per path. The
+	// view of a container does not depend on the path down to it (the issue
+	// path of an error is only read when the walk fails, and a failed walk
+	// stores nothing), except for the nesting limit: reach is the number of
+	// path levels the subtree needs, checked again at every hit. steps counts
+	// the values actually visited (not memo hits).
+	done  map[ajvViewKey]ajvViewDone
+	steps int
+	// marshaled counts the JSON values of the typed subtrees marshaled so far
+	// (see ajvMarshaledValues).
+	marshaled int
+}
+
+// ajvViewKey identifies a non-empty generic container by address and length,
+// as cycleguard.Path does.
+type ajvViewKey struct {
+	ptr uintptr
+	len int
+	typ reflect.Type
+}
+
+type ajvViewDone struct {
+	view    interface{}
+	changed bool
+	n       int // values of the subtree, one per path (the step budget counts paths), saturated
+	reach   int // path levels the subtree needs below its parent (cycleguard.Path.Depth rule)
+}
+
+// ajvViewMemoAfter is the number of visited values after which the view starts
+// to remember finished containers. A tree of an ordinary input (decoded JSON
+// is one) finishes before it and allocates no memo; a shared DAG pays at most
+// this many extra visits, then each container once more.
+const ajvViewMemoAfter = 32768
+
+// ajvMaxCount saturates the value count so the budget never overflows int.
+const ajvMaxCount = (math.MaxInt - ajvBaseSteps) / ajvStepsPerValue
+
+func (st *ajvViewState) addCount(c int) {
+	if c > ajvMaxCount-st.n {
+		st.n = ajvMaxCount
+		return
+	}
+	st.n += c
 }
 
 // ajvEncodeError reports a value in the input that encoding/json cannot
@@ -521,40 +580,79 @@ func ajvCoerceUTF8(s string) string {
 }
 
 // view returns the view of v and whether it differs from v.
-func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
-	st.n++
+func (st *ajvViewState) viewMemo(v interface{}) (interface{}, bool, int, error) {
+	var key ajvViewKey
+	switch t := v.(type) {
+	case map[string]interface{}:
+		if len(t) > 0 {
+			key = ajvViewKey{reflect.ValueOf(v).Pointer(), len(t), ajvMapType}
+		}
+	case []interface{}:
+		if len(t) > 0 {
+			key = ajvViewKey{reflect.ValueOf(v).Pointer(), len(t), ajvSliceType}
+		}
+	}
+	if key.typ != nil {
+		if d, ok := st.done[key]; ok {
+			// Done and clean, so not on the path (a container on the path is
+			// not done yet and Enter reports the cycle).
+			if st.path.Depth()+d.reach > cycleguard.MaxDepth {
+				return nil, false, 0, cycleguard.ErrTooDeep
+			}
+			st.addCount(d.n)
+			return d.view, d.changed, d.reach, nil
+		}
+	}
+	before := st.n
+	st.steps++
+	view, changed, reach, err := st.view(v)
+	if err == nil && key.typ != nil && st.steps > ajvViewMemoAfter {
+		if st.done == nil {
+			st.done = make(map[ajvViewKey]ajvViewDone)
+		}
+		st.done[key] = ajvViewDone{view: view, changed: changed, n: st.n - before, reach: reach}
+	}
+	return view, changed, reach, err
+}
+
+// view builds the view of one value whose children go through viewMemo; reach
+// is the path levels the value needs (a non-empty container 1 + its deepest
+// child, a value below a marshaler its decoded depth, a scalar 0).
+func (st *ajvViewState) view(v interface{}) (interface{}, bool, int, error) {
+	st.addCount(1)
 	switch t := v.(type) {
 	case nil, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return v, false, nil
+		return v, false, 0, nil
 	case string:
 		if c := ajvCoerceUTF8(t); c != t {
-			return c, true, nil
+			return c, true, 0, nil
 		}
-		return v, false, nil
+		return v, false, 0, nil
 	case float64:
 		if math.IsNaN(t) || math.IsInf(t, 0) {
-			return nil, false, st.encodeError(v, false) // encoding/json: UnsupportedValueError
+			return nil, false, 0, st.encodeError(v, false) // encoding/json: UnsupportedValueError
 		}
-		return v, false, nil
+		return v, false, 0, nil
 	case float32:
 		if math.IsNaN(float64(t)) || math.IsInf(float64(t), 0) {
-			return nil, false, st.encodeError(v, false)
+			return nil, false, 0, st.encodeError(v, false)
 		}
-		return v, false, nil
+		return v, false, 0, nil
 	case json.Number:
 		if _, ok, _, _ := ajvMarshal(t); !ok {
-			return nil, false, st.encodeError(v, false) // not a JSON number
+			return nil, false, 0, st.encodeError(v, false) // not a JSON number
 		}
-		return v, false, nil
+		return v, false, 0, nil
 	case map[string]interface{}:
 		if t == nil {
-			return nil, true, nil // encodes as null
+			return nil, true, 0, nil // encodes as null
 		}
 		ref, err := st.path.Enter(v)
 		if err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
 		defer st.path.Leave(ref)
+		reach := 0
 		for k := range t {
 			if !utf8.ValidString(k) {
 				return st.viewCoercedKeys(t)
@@ -565,13 +663,14 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 			if st.track {
 				st.segs = append(st.segs, ajvEscapeKey(k))
 			}
-			ne, changed, err := st.view(e)
+			ne, changed, r, err := st.viewMemo(e)
 			if st.track {
 				st.segs = st.segs[:len(st.segs)-1]
 			}
 			if err != nil {
-				return nil, false, err
+				return nil, false, 0, err
 			}
+			reach = max(reach, r)
 			if changed {
 				if out == nil {
 					out = make(map[string]interface{}, len(t))
@@ -582,31 +681,36 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 				out[k] = ne
 			}
 		}
-		if out != nil {
-			return out, true, nil
+		if len(t) > 0 {
+			reach++ // an empty container is not on the path (cycleguard.Path.Enter)
 		}
-		return v, false, nil
+		if out != nil {
+			return out, true, reach, nil
+		}
+		return v, false, reach, nil
 	case []interface{}:
 		if t == nil {
-			return nil, true, nil // encodes as null
+			return nil, true, 0, nil // encodes as null
 		}
 		ref, err := st.path.Enter(v)
 		if err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
 		defer st.path.Leave(ref)
 		var out []interface{}
+		reach := 0
 		for i, e := range t {
 			if st.track {
 				st.segs = append(st.segs, strconv.Itoa(i))
 			}
-			ne, changed, err := st.view(e)
+			ne, changed, r, err := st.viewMemo(e)
 			if st.track {
 				st.segs = st.segs[:len(st.segs)-1]
 			}
 			if err != nil {
-				return nil, false, err
+				return nil, false, 0, err
 			}
+			reach = max(reach, r)
 			if changed {
 				if out == nil {
 					out = append([]interface{}(nil), t...)
@@ -614,17 +718,23 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 				out[i] = ne
 			}
 		}
-		if out != nil {
-			return out, true, nil
+		if len(t) > 0 {
+			reach++ // an empty container is not on the path (cycleguard.Path.Enter)
 		}
-		return v, false, nil
+		if out != nil {
+			return out, true, reach, nil
+		}
+		return v, false, reach, nil
+	}
+	if st.marshaled = ajvSatAdd(st.marshaled, st.marshaledValues(v)); st.marshaled > ajvMaxMarshaledValues {
+		return nil, false, 0, errAjvViewTooLarge
 	}
 	b, ok, pv, panicked := ajvMarshal(v)
 	if panicked {
-		return nil, false, st.panicError(v, pv)
+		return nil, false, 0, st.panicError(v, pv)
 	}
 	if !ok {
-		return nil, false, st.encodeError(v, false)
+		return nil, false, 0, st.encodeError(v, false)
 	}
 	var out interface{}
 	if err := json.Unmarshal(b, &out); err != nil {
@@ -635,7 +745,7 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 		d := json.NewDecoder(bytes.NewReader(b))
 		d.UseNumber()
 		if d.Decode(&out) != nil {
-			return nil, false, cycleguard.ErrTooDeep
+			return nil, false, 0, cycleguard.ErrTooDeep
 		}
 	}
 	// The subtree is walked as the decoded value: count its values for the
@@ -644,38 +754,40 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, error) {
 	// the input (json.Unmarshal of the whole input would fail past it).
 	c, depth := ajvCount(out)
 	if st.path.Depth()+depth > cycleguard.MaxDepth {
-		return nil, false, cycleguard.ErrTooDeep
+		return nil, false, 0, cycleguard.ErrTooDeep
 	}
-	st.n += c - 1
-	return out, true, nil
+	st.addCount(c - 1)
+	return out, true, depth, nil
 }
 
 // viewCoercedKeys is the view of a map with a key that is not valid UTF-8.
 // encoding/json writes the keys sorted by their Go bytes and coerces each to
 // valid UTF-8, so two keys can become one; the decoder keeps the last, which
 // is the one whose Go key sorts last.
-func (st *ajvViewState) viewCoercedKeys(t map[string]interface{}) (interface{}, bool, error) {
+func (st *ajvViewState) viewCoercedKeys(t map[string]interface{}) (interface{}, bool, int, error) {
 	keys := make([]string, 0, len(t))
 	for k := range t {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	out := make(map[string]interface{}, len(t))
+	reach := 0
 	for _, k := range keys {
 		ck := ajvCoerceUTF8(k)
 		if st.track {
 			st.segs = append(st.segs, ajvEscapeKey(ck))
 		}
-		ne, _, err := st.view(t[k])
+		ne, _, r, err := st.viewMemo(t[k])
 		if st.track {
 			st.segs = st.segs[:len(st.segs)-1]
 		}
 		if err != nil {
-			return nil, false, err
+			return nil, false, 0, err
 		}
+		reach = max(reach, r)
 		out[ck] = ne
 	}
-	return out, true, nil
+	return out, true, reach + 1, nil
 }
 
 // ajvMarshal is json.Marshal that reports a panicking MarshalJSON (or
@@ -1061,6 +1173,10 @@ func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint
 		return w.applyErrors(value, sch, hint, path, out, depth)
 	}
 	key := ajvMemoKeyOf(sch, id, hint, path)
+	ckey := ajvMemoKey{sch: key.sch, val: id, hint: key.hint}
+	if e, hit := w.clean[ckey]; hit {
+		return w.replayMemo(e, ckey, out, depth)
+	}
 	if e, hit := w.memo[key]; hit && ajvPathEqual(e.path, path) {
 		return w.replayMemo(e, key, out, depth)
 	}
@@ -1071,6 +1187,15 @@ func (w *ajvWalker) errorsAt(value interface{}, sch map[string]interface{}, hint
 	e := ajvMemoEntry{path: path, virt: w.virt, run: w.run - run + 1, reach: w.peak - depth}
 	w.virt, w.peak = ajvSatAdd(virt, e.virt-1), max(peak, w.peak)
 	w.storeMemo(key, e, out[before:len(out):len(out)], w.skips == skips && w.missingRef == missing, depth)
+	if e.virt >= ajvCleanMemoMinSteps && len(out) == before && w.skips == skips && w.missingRef == missing && !w.exceeded && w.memoBytes <= ajvMemoMaxBytes {
+		// No issue: the same for every path (the path is only the text and the
+		// order of issues; see storeMemo for why nothing else matters).
+		if w.clean == nil {
+			w.clean = map[ajvMemoKey]ajvMemoEntry{}
+		}
+		w.clean[ckey] = e
+		w.memoBytes += ajvMemoEntryBytes
+	}
 	return out
 }
 

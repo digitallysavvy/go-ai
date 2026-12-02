@@ -1092,8 +1092,16 @@ func containsJSONSchemaReference(value interface{}) bool {
 // path. A value that contains itself cannot be searched to its end, so it
 // answers true: the caller then stringifies it, and that reports the cycle.
 func containsJSONSchemaReferenceWith(value interface{}, p *cycleguard.Path) bool {
+	// done remembers the containers searched without finding a "$ref" (the
+	// answer does not depend on the path), so a value that shares a container
+	// by many paths is searched once per container.
+	done := p.Done()
 	switch v := value.(type) {
 	case []interface{}:
+		tok, skip := done.Visit(value, p)
+		if skip {
+			return false
+		}
 		ref, err := p.Enter(v)
 		if err != nil {
 			return true
@@ -1104,8 +1112,13 @@ func containsJSONSchemaReferenceWith(value interface{}, p *cycleguard.Path) bool
 				return true
 			}
 		}
+		done.Finish(tok, p)
 		return false
 	case map[string]interface{}:
+		tok, skip := done.Visit(value, p)
+		if skip {
+			return false
+		}
 		ref, err := p.Enter(v)
 		if err != nil {
 			return true
@@ -1116,6 +1129,7 @@ func containsJSONSchemaReferenceWith(value interface{}, p *cycleguard.Path) bool
 				return true
 			}
 		}
+		done.Finish(tok, p)
 		return false
 	default:
 		return false

@@ -56,6 +56,18 @@ type Ref struct {
 type Path struct {
 	stack []Ref
 	set   map[Ref]struct{}
+	peak  int // the longest the stack has been since Done.Visit reset it
+	done  *Done
+}
+
+// Done is the memo of finished containers that belongs to this path: a walk
+// that already carries a Path asks it for the memo instead of taking one more
+// argument (see Done).
+func (p *Path) Done() *Done {
+	if p.done == nil {
+		p.done = &Done{}
+	}
+	return p.done
 }
 
 // smallPath is the path length up to which Enter scans the stack instead of
@@ -106,6 +118,9 @@ func (p *Path) EnterValue(rv reflect.Value) (Ref, error) {
 		p.stack = make([]Ref, 0, 8)
 	}
 	p.stack = append(p.stack, ref)
+	if len(p.stack) > p.peak {
+		p.peak = len(p.stack)
+	}
 	if p.set != nil {
 		p.set[ref] = struct{}{}
 	} else if len(p.stack) > smallPath {
@@ -842,4 +857,172 @@ func CatchMarshal(what string, fn func() ([]byte, error)) (b []byte, err error) 
 		}
 	}()
 	return fn()
+}
+
+// Done remembers the containers whose walk is finished and found nothing, for
+// a pure check (a predicate over a caller value that stops at the first hit):
+// a value that shares one container by many paths (a "ladder": every level
+// holds the level below twice) is then checked once per container, not once
+// per path. Use it next to a Path, which still reports the cycles (a
+// container on the path is not done yet).
+//
+// Two ways to ask, by what limits the walk:
+//   - Visit / Finish, for a walk limited by the Path itself (ErrTooDeep): a
+//     container done below p is skipped only where a fresh walk would not
+//     reach MaxDepth, so the skip never hides the error the walk would give.
+//   - Covered / Add (and the Value forms), for a walk that cuts itself off at
+//     a depth of its own and calls what is below clean: a container done at
+//     depth d covers a visit at any depth >= d (the walk at d saw at least as
+//     much), but not a visit at a smaller depth, which is walked again and
+//     its entry replaced.
+//
+// A result that depends on the path (an issue text naming it) must not be
+// memoized with Done; store only "clean".
+type Done struct {
+	m     map[Ref]doneEntry
+	calls int
+}
+
+type doneEntry struct {
+	depth int // Covered / Add: the depth the walk started at
+	reach int // Visit / Finish: path levels the walk used, its own container included
+	val   int // FinishVal: the result of a walk that counts something
+}
+
+// Calls is the number of Visit / Covered / CoveredValue queries so far: one
+// per visit of a container (a hit included), so a test can count the steps of
+// a walk and prove it linear in the distinct containers
+// (adversarial.AssertLinearSteps).
+func (d *Done) Calls() int { return d.calls }
+
+// Len is the number of containers recorded.
+func (d *Done) Len() int { return len(d.m) }
+
+// DoneToken is what Visit returns for Finish.
+type DoneToken struct {
+	ref          Ref
+	keyed        bool
+	start, outer int
+}
+
+// Visit is called before the walk of the container v (a map, slice or
+// pointer) on path p, before p.Enter. skip is true when v was walked clean
+// before and a walk from here would not reach MaxDepth: the caller returns
+// its "clean" result without walking. Otherwise the caller walks and, when
+// the walk found nothing, calls Finish with the token.
+func (d *Done) Visit(v interface{}, p *Path) (tok DoneToken, skip bool) {
+	d.calls++
+	ref, ok := refOf(reflect.ValueOf(v))
+	if !ok {
+		return DoneToken{}, false
+	}
+	if e, done := d.m[ref]; done && e.reach > 0 && len(p.stack)+e.reach <= MaxDepth {
+		if h := len(p.stack) + e.reach; h > p.peak {
+			p.peak = h
+		}
+		return DoneToken{}, true
+	}
+	tok = DoneToken{ref: ref, keyed: true, start: len(p.stack), outer: p.peak}
+	p.peak = len(p.stack)
+	return tok, false
+}
+
+// Finish records that the walk Visit started found nothing.
+func (d *Done) Finish(tok DoneToken, p *Path) { d.FinishVal(tok, p, 0) }
+
+// FinishVal is Finish for a walk whose result is a number that does not
+// depend on the path to the container (a count): Hit returns it after a
+// skipped Visit.
+func (d *Done) FinishVal(tok DoneToken, p *Path, val int) {
+	if !tok.keyed {
+		return
+	}
+	if d.m == nil {
+		d.m = make(map[Ref]doneEntry)
+	}
+	d.m[tok.ref] = doneEntry{reach: max(p.peak-tok.start, 1), val: val}
+	p.peak = max(p.peak, tok.outer)
+}
+
+// Hit is the value FinishVal recorded for the container of the Visit that
+// just returned skip.
+func (d *Done) Hit(v interface{}) int {
+	ref, _ := refOf(reflect.ValueOf(v))
+	return d.m[ref].val
+}
+
+// Covered reports whether the container v was walked clean from a depth <=
+// depth. Other values are never covered.
+func (d *Done) Covered(v interface{}, depth int) bool {
+	if d == nil {
+		return false
+	}
+	d.calls++
+	if d.m == nil {
+		return false
+	}
+	ref, ok := refOf(reflect.ValueOf(v))
+	if !ok {
+		return false
+	}
+	e, done := d.m[ref]
+	return done && e.reach == 0 && e.depth <= depth
+}
+
+// CoveredValue is Covered for a reflect.Value.
+func (d *Done) CoveredValue(rv reflect.Value, depth int) bool {
+	if d == nil {
+		return false
+	}
+	d.calls++
+	if d.m == nil {
+		return false
+	}
+	ref, ok := refOf(rv)
+	if !ok {
+		return false
+	}
+	e, done := d.m[ref]
+	return done && e.reach == 0 && e.depth <= depth
+}
+
+// Add records that the walk of the container v, started at depth, is
+// finished and found nothing.
+func (d *Done) Add(v interface{}, depth int) { d.AddValue(reflect.ValueOf(v), depth) }
+
+// AddValue is Add for a reflect.Value.
+func (d *Done) AddValue(rv reflect.Value, depth int) {
+	ref, ok := refOf(rv)
+	if !ok {
+		return
+	}
+	if d.m == nil {
+		d.m = make(map[Ref]doneEntry)
+	}
+	if e, done := d.m[ref]; !done || depth < e.depth {
+		d.m[ref] = doneEntry{depth: depth}
+	}
+}
+
+// RefOf is the identity a Path tracks for v: a non-empty map or slice (by
+// address, length and type) or a non-nil pointer. ok is false for any other
+// value. A memo of finished containers keys on it.
+func RefOf(v interface{}) (ref Ref, ok bool) { return refOf(reflect.ValueOf(v)) }
+
+// refOf is the Ref a Path tracks for rv: a non-empty map or slice, a non-nil
+// pointer.
+func refOf(rv reflect.Value) (Ref, bool) {
+	switch rv.Kind() {
+	case reflect.Map, reflect.Slice:
+		if rv.Len() == 0 {
+			return Ref{}, false
+		}
+		return Ref{ptr: rv.Pointer(), len: rv.Len(), typ: rv.Type()}, true
+	case reflect.Pointer:
+		if rv.IsNil() {
+			return Ref{}, false
+		}
+		return Ref{ptr: rv.Pointer(), typ: rv.Type()}, true
+	}
+	return Ref{}, false
 }

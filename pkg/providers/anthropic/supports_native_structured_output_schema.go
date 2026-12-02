@@ -1,6 +1,10 @@
 package anthropic
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
 
 // maxNativeStructuredOutputOptionalProperties mirrors TS
 // MAX_OPTIONAL_PROPERTIES: Anthropic rejects schemas with more than 24
@@ -41,18 +45,32 @@ func SupportsNativeStructuredOutputSchema(schema interface{}) bool {
 	if hasCircularSchemaReference(root) {
 		return false
 	}
-	stats := nativeSOStats(root, root, map[string]nativeSOSchemaStats{})
+	stats := nativeSOStats(root, root, map[string]nativeSOSchemaStats{}, map[cycleguard.Ref]nativeSOSchemaStats{})
 	return !stats.hasOpenObject && stats.optionalProperties <= maxNativeStructuredOutputOptionalProperties
 }
 
-func nativeSOStats(node, root interface{}, refStats map[string]nativeSOSchemaStats) nativeSOSchemaStats {
+func nativeSOStats(node, root interface{}, refStats map[string]nativeSOSchemaStats, nodes map[cycleguard.Ref]nativeSOSchemaStats) nativeSOSchemaStats {
+	// nodes holds the stats of every container already counted: they do not
+	// depend on the path to it (the schema has no cycles here), so a subschema
+	// shared by many paths (a Go caller can build one) is counted once.
+	key, keyed := cycleguard.RefOf(node)
+	if keyed {
+		if st, done := nodes[key]; done {
+			return st
+		}
+	}
 	stats := nativeSOSchemaStats{}
+	defer func() {
+		if keyed {
+			nodes[key] = stats
+		}
+	}()
 	n, ok := node.(map[string]interface{})
 	if !ok {
 		return stats
 	}
 	add := func(child interface{}) {
-		c := nativeSOStats(child, root, refStats)
+		c := nativeSOStats(child, root, refStats, nodes)
 		stats.optionalProperties += c.optionalProperties
 		stats.hasOpenObject = stats.hasOpenObject || c.hasOpenObject
 	}
@@ -62,7 +80,7 @@ func nativeSOStats(node, root interface{}, refStats map[string]nativeSOSchemaSta
 		resolved, seen := refStats[ref]
 		if !seen {
 			target, _ := resolveSchemaPointer(root, ref)
-			resolved = nativeSOStats(target, root, refStats)
+			resolved = nativeSOStats(target, root, refStats, nodes)
 			refStats[ref] = resolved
 		}
 		stats.optionalProperties += resolved.optionalProperties

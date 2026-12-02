@@ -392,8 +392,15 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 // as the same invalid-value issue), so a self-referencing value ends the walk
 // in linear time instead of 2^depth steps. A field the JSON encoding skips is
 // not walked, so a back pointer in such a field is not a cycle here.
-func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) bool {
+func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) (found bool) {
 	if depth > 512 || !rv.IsValid() {
+		return false
+	}
+	// done remembers the containers searched without a hit (the answer does
+	// not depend on the path to a container, and a visit deeper than the first
+	// one sees no more): a shared DAG is searched once per container.
+	done := path.Done()
+	if done.CoveredValue(rv, depth) {
 		return false
 	}
 	ref, err := path.EnterValue(rv)
@@ -401,6 +408,11 @@ func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) boo
 		return false
 	}
 	defer path.Leave(ref)
+	defer func() {
+		if !found {
+			done.AddValue(rv, depth)
+		}
+	}()
 	switch rv.Kind() {
 	case reflect.Float32, reflect.Float64:
 		f := rv.Float()
