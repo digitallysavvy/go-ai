@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -160,7 +161,9 @@ func SelectOAuthAuthorizationServerURL(ctx context.Context, serverURL string, op
 		}
 	}
 	if opts.ValidateAuthorizationServerURL != nil {
-		if err := opts.ValidateAuthorizationServerURL(serverURL, authServerURL); err != nil {
+		if err := validateASURLRecovering(func() error {
+			return opts.ValidateAuthorizationServerURL(serverURL, authServerURL)
+		}); err != nil {
 			return "", nil, err
 		}
 	}
@@ -666,4 +669,17 @@ func isSafeOAuthURL(raw string) bool {
 // *MCPClientError (existing callers).
 func oauthClientError(message string) error {
 	return &MCPClientOAuthError{Message: message, Cause: NewMCPClientError(0, message, nil)}
+}
+
+// validateASURLRecovering runs a caller's authorization-server URL validator.
+// A validator that panics rejects the URL (fail closed, like every caller
+// supplied approval or policy function) instead of unwinding through the
+// OAuth flow.
+func validateASURLRecovering(call func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("authorization server URL validator panicked: %s", cycleguard.Sprint(r))
+		}
+	}()
+	return call()
 }
