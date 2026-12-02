@@ -101,7 +101,7 @@ func holdsFuncOrChan(v reflect.Value) bool {
 		}
 		return holdsFuncOrChan(v.Elem())
 	case reflect.Slice, reflect.Array:
-		if !needsWalk(v.Type().Elem()) {
+		if !needsWalk(v.Type().Elem(), v.Kind() == reflect.Slice || v.CanAddr()) {
 			return false
 		}
 		for i := 0; i < v.Len(); i++ {
@@ -110,7 +110,7 @@ func holdsFuncOrChan(v reflect.Value) bool {
 			}
 		}
 	case reflect.Map:
-		if !needsWalk(v.Type().Elem()) {
+		if !needsWalk(v.Type().Elem(), false) {
 			return false
 		}
 		for it := v.MapRange(); it.Next(); {
@@ -119,7 +119,7 @@ func holdsFuncOrChan(v reflect.Value) bool {
 			}
 		}
 	case reflect.Struct:
-		if !needsWalk(v.Type()) {
+		if !needsWalk(v.Type(), v.CanAddr()) {
 			return false
 		}
 	fields:
@@ -142,34 +142,47 @@ func holdsFuncOrChan(v reflect.Value) bool {
 	return false
 }
 
-var needsWalkCache sync.Map // reflect.Type -> bool
+// needsWalkKey is a type and whether its value is addressable: encoding/json
+// calls a pointer-receiver marshaler only of an addressable value, and walks
+// the fields of a non-addressable one (where a func member must be omitted).
+type needsWalkKey struct {
+	t    reflect.Type
+	addr bool
+}
+
+var needsWalkCache sync.Map // needsWalkKey -> bool
 
 // needsWalk reports whether a value of type t can hold, below a marshaler, a
-// func, chan or interface (whose dynamic value may be one).
-func needsWalk(t reflect.Type) bool {
-	if c, ok := needsWalkCache.Load(t); ok {
+// func, chan or interface (whose dynamic value may be one). addr says whether
+// the value is addressable (a pointer-receiver marshaler then owns it).
+func needsWalk(t reflect.Type, addr bool) bool {
+	key := needsWalkKey{t, addr}
+	if c, ok := needsWalkCache.Load(key); ok {
 		return c.(bool)
 	}
-	r := computeNeedsWalk(t, map[reflect.Type]bool{})
-	needsWalkCache.Store(t, r)
+	r := computeNeedsWalk(t, addr, map[needsWalkKey]bool{})
+	needsWalkCache.Store(key, r)
 	return r
 }
 
-func computeNeedsWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
-	if seen[t] {
+func computeNeedsWalk(t reflect.Type, addr bool, seen map[needsWalkKey]bool) bool {
+	key := needsWalkKey{t, addr}
+	if seen[key] {
 		return false
 	}
-	seen[t] = true
-	if hasMarshaler(t) || hasMarshaler(reflect.PointerTo(t)) {
+	seen[key] = true
+	if hasMarshaler(t) || (addr && hasMarshaler(reflect.PointerTo(t))) {
 		return false
 	}
 	switch t.Kind() {
 	case reflect.Func, reflect.Chan, reflect.Interface:
 		return true
-	case reflect.Pointer, reflect.Slice, reflect.Array:
-		return computeNeedsWalk(t.Elem(), seen)
+	case reflect.Pointer, reflect.Slice:
+		return computeNeedsWalk(t.Elem(), true, seen)
+	case reflect.Array:
+		return computeNeedsWalk(t.Elem(), addr, seen)
 	case reflect.Map:
-		return computeNeedsWalk(t.Elem(), seen)
+		return computeNeedsWalk(t.Elem(), false, seen)
 	case reflect.Struct:
 		for i := 0; i < t.NumField(); i++ {
 			f := t.Field(i)
@@ -179,7 +192,7 @@ func computeNeedsWalk(t reflect.Type, seen map[reflect.Type]bool) bool {
 			if !f.IsExported() && (!f.Anonymous || f.Type.Kind() != reflect.Struct) {
 				continue
 			}
-			if computeNeedsWalk(f.Type, seen) {
+			if computeNeedsWalk(f.Type, addr, seen) {
 				return true
 			}
 		}
@@ -213,7 +226,7 @@ func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
 	}
 	// A value reached through an unexported embedded struct cannot be handed
 	// to encoding/json as an interface; its exported fields are walked here.
-	if !needsWalk(t) && (v.CanInterface() || v.Kind() != reflect.Struct) {
+	if !needsWalk(t, v.CanAddr()) && (v.CanInterface() || v.Kind() != reflect.Struct) {
 		return false, delegate(buf, v)
 	}
 	switch v.Kind() {
