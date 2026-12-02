@@ -164,7 +164,7 @@ func TestR116revbudgetCloneSharesNoContainerWithTheCaller(t *testing.T) {
 	if cp.A[0]["k"].([]any)[0] != 1 || reflect.ValueOf(cp.A[0]).Pointer() != reflect.ValueOf(cp.A[1]).Pointer() {
 		t.Errorf("sharing inside the value is not kept")
 	}
-	if cp.win != nil && len(cp.win) > 0 && &cp.win[0] != &v.win[0] {
+	if len(cp.win) > 0 && &cp.win[0] != &v.win[0] {
 		t.Errorf("unexported field must be shared as documented")
 	}
 }
