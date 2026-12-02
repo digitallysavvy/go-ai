@@ -136,14 +136,6 @@ func TestR115redactrevBodyKinds(t *testing.T) {
 	}
 }
 
-func r115redactrevMarshal(v interface{}) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "<err>"
-	}
-	return string(b)
-}
-
 // r115redactrevFlatten renders every string and byte slice reachable from v
 // (pointers followed, bytes as text), so a credential cannot hide in base64.
 func r115redactrevFlatten(v reflect.Value, depth int) string {

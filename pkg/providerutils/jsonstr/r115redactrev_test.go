@@ -1,3 +1,4 @@
+//nolint:staticcheck // malformed and unusual json tags are the point of this differential
 package jsonstr
 
 import (
