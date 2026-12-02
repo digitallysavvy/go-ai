@@ -145,11 +145,17 @@ func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
 		}
 		return omitEncode(buf, v.Elem())
 	}
-	if !needsWalk(t) {
+	// A value reached through an unexported embedded struct cannot be handed
+	// to encoding/json as an interface; its exported fields are walked here.
+	if !needsWalk(t) && (v.CanInterface() || v.Kind() != reflect.Struct) {
 		return false, delegate(buf, v)
 	}
 	switch v.Kind() {
 	case reflect.Map:
+		if !mapKeyKindOK(t.Key()) {
+			// encoding/json fails on the type, whether the map is nil or not.
+			return false, &json.UnsupportedTypeError{Type: t}
+		}
 		if v.IsNil() {
 			buf.WriteString("null")
 			return false, nil
@@ -179,6 +185,16 @@ func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
 		return false, encodeStruct(buf, v)
 	}
 	return false, delegate(buf, v)
+}
+
+// mapKeyKindOK reports whether encoding/json can use a map key of type k.
+func mapKeyKindOK(k reflect.Type) bool {
+	switch k.Kind() {
+	case reflect.String, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return true
+	}
+	return k.Implements(textMarshalerType)
 }
 
 func mapKeyString(k reflect.Value) (string, error) {
@@ -278,7 +294,7 @@ func structFields(t reflect.Type) []fieldInfo {
 			if name == "" && ft.Kind() == reflect.Struct {
 				continue // its fields are listed on their own
 			}
-			if !f.IsExported() {
+			if !f.IsExported() && ft.Kind() != reflect.Struct {
 				continue
 			}
 		} else if !f.IsExported() {
