@@ -221,10 +221,8 @@ func (m *LanguageModel) pollPrediction(ctx context.Context, predictionID string,
 		// select on ctx.Done() during the wait (not a plain time.Sleep), so
 		// cancellation/timeout is honored promptly instead of being delayed
 		// by up to a full poll interval (mirrors revai's pollJobStatus).
-		select {
-		case <-ctx.Done():
-			return replicatePrediction{}, ctx.Err()
-		case <-time.After(pollInterval):
+		if err := m.provider.pollWait(ctx, pollInterval); err != nil {
+			return replicatePrediction{}, err
 		}
 	}
 

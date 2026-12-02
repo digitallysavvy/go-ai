@@ -577,35 +577,61 @@ func TestR82streamKeepAlivePreservesChunks(t *testing.T) {
 }
 
 // create-sse-stream-with-keep-alive.test.ts 88: should reset the keep-alive
-// timer after source activity.
+// timer after source activity. The timer is the test's own (no clock): the
+// writer reads the next chunk only after it has reset the timer for the last
+// one, so once a send on the unbuffered chunk channel returns, the reset that
+// belongs to everything before it is already recorded.
 func TestR82streamKeepAliveResetsAfterChunk(t *testing.T) {
 	keepAlive := 400 * time.Millisecond
+	timer := &r114keepAliveTimer{c: make(chan time.Time, 1), resets: make(chan time.Duration, 64)}
 	buf := &syncBuffer{}
 	chunks := make(chan UIMessageChunk)
 	done := make(chan error, 1)
 	go func() {
-		done <- PipeUIMessageChunksToResponse(chunks, buf, &UIMessageStreamResponseInit{KeepAliveMs: &keepAlive})
+		done <- PipeUIMessageChunksToResponse(chunks, buf, &UIMessageStreamResponseInit{KeepAliveMs: &keepAlive,
+			newKeepAliveTimer: func(time.Duration) uiKeepAliveTimer { return timer }})
 	}()
 	waitForContains(t, buf, []byte(sseStreamOpenComment), 30*time.Second)
-	// The gap between the open and the chunk is the input of this test (a
-	// timer that is not reset fires keepAlive after the open): a longer gap
-	// only makes the bug easier to see.
-	time.Sleep(200 * time.Millisecond)
-	sent := time.Now() // before the send: the reset happens after this instant
-	chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "data"}
-	waitForContains(t, buf, []byte("data"), 30*time.Second)
-	waitForContains(t, buf, []byte(sseKeepAliveComment), 30*time.Second)
-	// A timer cannot fire early, so this lower bound holds at any load (a slow
-	// runner only makes the elapsed time longer); a timer that was not reset
-	// by the chunk fired at the open + keepAlive, 200 ms before it.
-	if elapsed := time.Since(sent); elapsed < keepAlive {
-		t.Fatalf("keep-alive %v after the chunk, want at least the reset interval %v", elapsed, keepAlive)
+	expectResets := func(what string, n int) {
+		t.Helper()
+		for i := 0; i < n; i++ {
+			select {
+			case d := <-timer.resets:
+				if d != keepAlive {
+					t.Fatalf("%s: timer reset with %v, want %v", what, d, keepAlive)
+				}
+			default:
+				t.Fatalf("%s: %d of %d timer resets missing", what, n-i, n)
+			}
+		}
 	}
+	chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "one"}
+	chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "two"}
+	expectResets("after chunk one", 1)
+	waitForContains(t, buf, []byte("two"), 30*time.Second)
+	if strings.Contains(buf.String(), sseKeepAliveComment) {
+		t.Fatalf("keep-alive written before the timer fired: %q", buf.String())
+	}
+	timer.c <- time.Time{}
+	waitForContains(t, buf, []byte(sseKeepAliveComment), 30*time.Second)
+	chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "three"}
+	expectResets("after chunk two and the keep-alive tick", 2)
 	close(chunks)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 }
+
+// r114keepAliveTimer is a keep-alive timer that fires only when a test sends
+// on c and reports each Reset on resets.
+type r114keepAliveTimer struct {
+	c      chan time.Time
+	resets chan time.Duration
+}
+
+func (k *r114keepAliveTimer) C() <-chan time.Time   { return k.c }
+func (k *r114keepAliveTimer) Reset(d time.Duration) { k.resets <- d }
+func (k *r114keepAliveTimer) Stop()                 {}
 
 // pipe-ui-message-stream-to-response.test.ts 31 (headers, status and the
 // encoded stream), 123 (an error chunk) and 151 (a toUIMessageStream source

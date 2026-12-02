@@ -5483,30 +5483,69 @@ func (r *StreamTextResult) uiStream() provider.TextStream {
 }
 
 // abortAsFinishStream ends a WorkflowAgent run's UI stream the way TS
-// WorkflowAgent.closeOutput does after an abort: the `abort` part and the
-// abort error that follows it become one `finish` part and a normal end.
+// WorkflowAgent.closeOutput and createModelCallToUIChunkTransform do after an
+// abort: the `abort` part and the abort error that follow it become the end of
+// the open step (`finish-step`) and one `finish` part without a finish reason
+// (TS writes `{type: 'finish'}`), then a normal end. Open text, reasoning and
+// tool-input parts are not closed (TS does not close them either). TS always
+// has a step open at the end (the transform's `start-step` and the
+// `finish-step, start-step` pair written after each step's tool results), so a
+// run aborted between steps or before its first chunk gets an empty step.
 type abortAsFinishStream struct {
-	base provider.TextStream
-	done bool
+	base     provider.TextStream
+	pending  []provider.StreamChunk
+	stepOpen bool
+	done     bool
+	// synthetic: the chunk the last Next returned is one this stream made up.
+	synthetic bool
 }
 
 func (s *abortAsFinishStream) Next() (*provider.StreamChunk, error) {
+	s.synthetic = false
+	if len(s.pending) > 0 {
+		s.synthetic = true
+		next := s.pending[0]
+		s.pending = s.pending[1:]
+		return &next, nil
+	}
 	if s.done {
 		return nil, io.EOF
 	}
 	chunk, err := s.base.Next()
 	if err != nil {
+		if chunk == nil && isAbortErr(context.Background(), err) {
+			// The abort error without its `abort` part (a cursor that read
+			// the part already): the same end.
+			return s.endAborted()
+		}
 		return chunk, err
 	}
-	if chunk != nil && chunk.Type == provider.ChunkTypeAbort {
-		s.done = true
-		return &provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonOther}, nil
+	if chunk == nil {
+		return chunk, nil
+	}
+	switch chunk.Type {
+	case provider.ChunkTypeStartStep:
+		s.stepOpen = true
+	case provider.ChunkTypeFinishStep:
+		s.stepOpen = false
+	case provider.ChunkTypeAbort:
+		return s.endAborted()
 	}
 	return chunk, nil
 }
 
+// endAborted queues the end of an aborted run and returns its first part.
+func (s *abortAsFinishStream) endAborted() (*provider.StreamChunk, error) {
+	s.done = true
+	if !s.stepOpen {
+		s.pending = append(s.pending, provider.StreamChunk{Type: provider.ChunkTypeStartStep})
+	}
+	s.pending = append(s.pending, provider.StreamChunk{Type: provider.ChunkTypeFinishStep}, provider.StreamChunk{Type: provider.ChunkTypeFinish})
+	return s.Next()
+}
+
 func (s *abortAsFinishStream) Err() error {
-	if s.done {
+	if s.done && len(s.pending) == 0 {
 		return nil
 	}
 	return s.base.Err()

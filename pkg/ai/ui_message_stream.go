@@ -211,6 +211,9 @@ type UIMessageStreamResponseInit struct {
 	// zero, a negative duration or one above 2147483647ms is an error, as in
 	// TS createSseStreamWithKeepAlive's `keepAliveMs` option (TS #21672).
 	KeepAliveMs *time.Duration //nolint:revive,staticcheck // name matches TS SDK field "keepAliveMs" for parity
+
+	// newKeepAliveTimer replaces the keep-alive timer. Tests only.
+	newKeepAliveTimer func(time.Duration) uiKeepAliveTimer
 	// StreamErrors, when set, is the error channel returned with the chunks
 	// passed to PipeUIMessageChunksToResponse or CreateUIMessageChunksResponse
 	// (CreateUIMessageStreamWithOptions, CreateUIMessageStream,
@@ -728,9 +731,11 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 			errCh <- fmt.Errorf("stream is required")
 			return
 		}
+		var abortWrap *abortAsFinishStream
 		if m, ok := stream.(interface{ uiAbortAsFinish() bool }); ok && m.uiAbortAsFinish() {
 			// WorkflowAgent run (TS closeOutput): an aborted run ends with `finish`.
-			stream = &abortAsFinishStream{base: stream}
+			abortWrap = &abortAsFinishStream{base: stream}
+			stream = abortWrap
 		}
 
 		options := UIMessageStreamResultOptions{}
@@ -1295,9 +1300,11 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 				}
 				allowStepStartUI = true
 				if sendFinish {
-					finishEvent := map[string]interface{}{
-						"type":         "finish",
-						"finishReason": string(chunk.FinishReason),
+					finishEvent := map[string]interface{}{"type": "finish"}
+					if chunk.FinishReason != "" {
+						// TS finishReason: undefined is not serialized (the abort
+						// `finish` of a WorkflowAgent run has none).
+						finishEvent["finishReason"] = string(chunk.FinishReason)
 					}
 					if metadata != nil {
 						finishEvent["messageMetadata"] = metadata
@@ -1386,7 +1393,10 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 					reasoningID = ""
 				}
 			case provider.ChunkTypeFinish, provider.ChunkTypeFinishStep:
-				if !callLevelFinish {
+				// The finish-step of an aborted WorkflowAgent run is TS
+				// closeOutput's: it leaves open text, reasoning and tool-input
+				// parts open.
+				if !callLevelFinish && (abortWrap == nil || !abortWrap.synthetic) {
 					closeOpenParts()
 				}
 			}
@@ -1559,9 +1569,10 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 		// provider stream has no call-level finish part, so its end writes
 		// one.
 		if sendFinish && (endedWithCallFinish || !sawStartStepChunk) {
-			finishEvent := map[string]interface{}{
-				"type":         "finish",
-				"finishReason": string(finishReason),
+			finishEvent := map[string]interface{}{"type": "finish"}
+			if finishReason != "" {
+				// TS finishReason is optional: undefined is not serialized.
+				finishEvent["finishReason"] = string(finishReason)
 			}
 			if finishMetadata != nil {
 				finishEvent["messageMetadata"] = finishMetadata
@@ -1606,7 +1617,10 @@ func ToUIMessageChunk(part provider.StreamChunk, opts UIMessageStreamResultOptio
 		if !boolOption(opts.SendFinish, true) {
 			return nil, false
 		}
-		chunk := UIMessageChunk{"type": "finish", "finishReason": string(part.FinishReason)}
+		chunk := UIMessageChunk{"type": "finish"}
+		if part.FinishReason != "" {
+			chunk["finishReason"] = string(part.FinishReason)
+		}
 		if opts.MessageMetadata != nil {
 			if metadata := opts.MessageMetadata(map[string]interface{}{"type": "finish", "part": part}); metadata != nil {
 				chunk["messageMetadata"] = metadata
@@ -3494,7 +3508,11 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 		return nil
 	}
 
-	writeFailed, err := writeUISSEEvents(chunks, keepAlive, true, nil, failure, emit)
+	var newTimer func(time.Duration) uiKeepAliveTimer
+	if init != nil {
+		newTimer = init.newKeepAliveTimer
+	}
+	writeFailed, err := writeUISSEEvents(chunks, keepAlive, true, nil, failure, emit, newTimer)
 	if !writeFailed || side == nil || side.stopped() {
 		if side != nil {
 			if writeFailed {
@@ -3511,7 +3529,7 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 		_, drainErr := writeUISSEEvents(chunks, keepAlive, false, side.done, failure, func(event []byte) error {
 			_, _ = side.Write(event)
 			return nil
-		})
+		}, newTimer)
 		side.closeWithError(drainErr)
 	}()
 	return err
@@ -3524,7 +3542,10 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 // error is returned instead). It stops early when stop closes. writeFailed
 // reports whether err came from emit rather than from the source or from
 // encoding a chunk.
-func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, open bool, stop <-chan struct{}, failure func() error, emit func([]byte) error) (writeFailed bool, err error) {
+//
+// newTimer makes the keep-alive timer (nil: a time.Timer); tests inject one
+// they fire and observe themselves.
+func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, open bool, stop <-chan struct{}, failure func() error, emit func([]byte) error, newTimer func(time.Duration) uiKeepAliveTimer) (writeFailed bool, err error) {
 	if keepAlive > 0 && open {
 		// Flush an opening comment immediately, before the first real chunk
 		// is available, so a reverse proxy sees the response start right
@@ -3535,11 +3556,15 @@ func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, ope
 		}
 	}
 	var tick <-chan time.Time
-	var timer *time.Timer
+	var timer uiKeepAliveTimer
 	if keepAlive > 0 {
-		timer = time.NewTimer(keepAlive)
+		if newTimer != nil {
+			timer = newTimer(keepAlive)
+		} else {
+			timer = realUIKeepAliveTimer{time.NewTimer(keepAlive)}
+		}
 		defer timer.Stop()
-		tick = timer.C
+		tick = timer.C()
 	}
 	for {
 		// A stop wins over a chunk or a keep-alive tick that is ready at the
@@ -3584,6 +3609,20 @@ func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, ope
 		}
 	}
 }
+
+// uiKeepAliveTimer is the timer of the SSE keep-alive comments: a *time.Timer
+// in production, a hand-fired one in tests.
+type uiKeepAliveTimer interface {
+	C() <-chan time.Time
+	Reset(time.Duration)
+	Stop()
+}
+
+type realUIKeepAliveTimer struct{ t *time.Timer }
+
+func (r realUIKeepAliveTimer) C() <-chan time.Time   { return r.t.C }
+func (r realUIKeepAliveTimer) Reset(d time.Duration) { r.t.Reset(d) }
+func (r realUIKeepAliveTimer) Stop()                 { r.t.Stop() }
 
 // ReadUIMessageStream reads Server-Sent Events whose data are JSON UI
 // message chunks, as TS DefaultChatTransport does with parseJsonEventStream:

@@ -512,10 +512,8 @@ func (m *ImageModel) pollImagePredictionOnce(ctx context.Context, current replic
 		return replicateImagePrediction{}, fmt.Errorf("failed to decode status response: %w", err)
 	}
 	if wait {
-		select {
-		case <-ctx.Done():
-			return replicateImagePrediction{}, ctx.Err()
-		case <-time.After(pollInterval):
+		if err := m.provider.pollWait(ctx, pollInterval); err != nil {
+			return replicateImagePrediction{}, err
 		}
 	}
 	return next, nil

@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 )
 
 // streamDemand is the reader demand of a single-owner audio stream pipe
@@ -18,6 +19,9 @@ type streamDemand struct {
 	pull      chan struct{}
 	drain     chan struct{}
 	drainOnce sync.Once
+	// waiting counts the pipes parked in wait: tests observe it instead of
+	// sleeping until the pipe has blocked.
+	waiting atomic.Int32
 }
 
 func newStreamDemand() *streamDemand {
@@ -50,6 +54,8 @@ func (d *streamDemand) wait(ctx context.Context) bool {
 		return true
 	default:
 	}
+	d.waiting.Add(1)
+	defer d.waiting.Add(-1)
 	select {
 	case <-d.drain:
 		return true

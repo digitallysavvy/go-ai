@@ -22,13 +22,17 @@ type blockingCloseAwareStream struct {
 	mu      sync.Mutex
 	closed  bool
 	closeCh chan struct{}
+	// nextReturned is closed when a Next call returns.
+	nextReturned chan struct{}
+	returnOnce   sync.Once
 }
 
 func newBlockingCloseAwareStream() *blockingCloseAwareStream {
-	return &blockingCloseAwareStream{closeCh: make(chan struct{})}
+	return &blockingCloseAwareStream{closeCh: make(chan struct{}), nextReturned: make(chan struct{})}
 }
 
 func (s *blockingCloseAwareStream) Next() (*provider.StreamChunk, error) {
+	defer s.returnOnce.Do(func() { close(s.nextReturned) })
 	select {
 	case <-s.closeCh:
 		return nil, io.ErrClosedPipe
@@ -112,8 +116,12 @@ func TestNextChunk_AbandonedGoroutineDoesNotRaceClose(t *testing.T) {
 		t.Fatal("Close() did not return promptly while a Next() call was abandoned")
 	}
 
-	// Give the abandoned Next() goroutine a moment to observe the close and
-	// return, so -race has a chance to see its (now-safe) field accesses
-	// land before the test process exits.
-	time.Sleep(50 * time.Millisecond)
+	// Wait for the abandoned Next() goroutine to observe the close and return
+	// (its hand-off into the result channel is the access -race must see), so
+	// it has run before the test ends, not after a delay.
+	select {
+	case <-stream.nextReturned:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("the abandoned Next() call did not return after Close()")
+	}
 }
