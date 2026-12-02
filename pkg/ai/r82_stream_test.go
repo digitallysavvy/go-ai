@@ -1633,6 +1633,8 @@ func TestR82streamTelemetryStepToolChoiceDefaultsToAuto(t *testing.T) {
 type r82streamStalledStream struct {
 	sent  int
 	block chan struct{}
+	// reading, when set, is closed when Next first blocks on the stalled read.
+	reading chan struct{}
 }
 
 func (s *r82streamStalledStream) Next() (*provider.StreamChunk, error) {
@@ -1642,6 +1644,10 @@ func (s *r82streamStalledStream) Next() (*provider.StreamChunk, error) {
 		return &provider.StreamChunk{Type: provider.ChunkTypeTextStart, ID: "1"}, nil
 	case 2:
 		return &provider.StreamChunk{Type: provider.ChunkTypeText, ID: "1", Text: "Hello"}, nil
+	}
+	if s.reading != nil {
+		close(s.reading)
+		s.reading = nil
 	}
 	<-s.block
 	return nil, io.EOF
@@ -1658,9 +1664,10 @@ func TestR82streamAbortEndsStalledRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	aborted := make(chan struct{}, 1)
+	reading := make(chan struct{})
 	r, err := StreamText(ctx, StreamTextOptions{Prompt: "p",
 		Model: &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-			return &r82streamStalledStream{block: block}, nil
+			return &r82streamStalledStream{block: block, reading: reading}, nil
 		}},
 		OnAbortEvent: func(context.Context, GenerateTextAbortEvent) { aborted <- struct{}{} },
 	})
@@ -1669,7 +1676,12 @@ func TestR82streamAbortEndsStalledRead(t *testing.T) {
 	}
 	done := make(chan []string, 1)
 	go func() { done <- r82streamLastPart(t, r) }()
-	time.Sleep(50 * time.Millisecond)
+	// Abort once the provider read is stalled, not after a delay.
+	select {
+	case <-reading:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("the provider read never started")
+	}
 	cancel()
 	select {
 	case parts := <-done:
