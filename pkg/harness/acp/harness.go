@@ -63,6 +63,14 @@ func CreateACP(settings Settings) (harness.Harness, error) {
 	// its own slices.
 	settings.WriteProtectedPaths = slices.Clone(settings.WriteProtectedPaths)
 	settings.CustomExtensionMethods = slices.Clone(settings.CustomExtensionMethods)
+	settings.NonTextContentTypes = slices.Clone(settings.NonTextContentTypes)
+	if settings.AskUserQuestions != nil {
+		// The request method is compared with the custom method names here
+		// and sent to the bridge at DoStart: copy the struct so a caller
+		// changing it later cannot make the two collide.
+		ask := *settings.AskUserQuestions
+		settings.AskUserQuestions = &ask
+	}
 	for _, entry := range settings.WriteProtectedPaths {
 		if err := validateWriteProtectedPath(entry); err != nil {
 			return nil, err

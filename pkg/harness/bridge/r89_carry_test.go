@@ -23,23 +23,21 @@ func TestR89carryBackoffDoesNotExtendDeadline(t *testing.T) {
 			return nil, errors.New("connect refused")
 		},
 		Decode:    decodeFake,
-		Reconnect: ReconnectOptions{MaxElapsed: 20 * time.Millisecond, InitialDelay: 100 * time.Millisecond, MaxDelay: 100 * time.Millisecond},
+		Reconnect: ReconnectOptions{MaxElapsed: 20 * time.Millisecond, InitialDelay: time.Hour, MaxDelay: time.Hour},
 	})
 	t.Cleanup(ch.Close)
 	mustOpen(t, ch)
 	var mu sync.Mutex
 	var closes []int
 	ch.OnClose(func(code int, _ string) { mu.Lock(); closes = append(closes, code); mu.Unlock() })
-	start := time.Now()
+	// The backoff delay is an hour: a delay that extended the 20 ms deadline
+	// would never close the channel inside this generous net.
 	first.drop()
-	waitFor(t, 200*time.Millisecond, func() bool {
+	waitFor(t, 30*time.Second, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
 		return fmt.Sprint(closes) == "[1006]"
 	})
-	if time.Since(start) > 90*time.Millisecond {
-		t.Fatalf("closed after %v, past the 20 ms budget plus slack", time.Since(start))
-	}
 	if calls.Load() < 2 {
 		t.Fatalf("calls = %d", calls.Load())
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"golang.org/x/text/unicode/norm"
 )
 
 // SourceType discriminates Source. Mirrors TS `ACPSource`.
@@ -385,7 +386,8 @@ type Settings struct {
 	// bridge key; a non-nil empty slice sends `[]`. Each name must be a
 	// non-blank string without control characters and must not be a
 	// built-in ACP client method, the askUserQuestions request method, or a
-	// JSON-RPC reserved name ("$/..." or "rpc.*"): the bridge registers a
+	// JSON-RPC reserved name (also after trimming, NFKC and case folding), and
+	// no name may be listed twice ("$/..." or "rpc.*"): the bridge registers a
 	// handler per name, and a colliding name could replace the permission
 	// or question handler. TS accepts any string (z.string()); the stricter
 	// check is a Go-only guard, and the error is returned before any bridge
@@ -442,17 +444,33 @@ var reservedACPClientMethods = map[string]bool{
 	"terminal/kill":              true,
 }
 
+// foldACPMethod maps a method name to the form compared with the reserved
+// names: trimmed like JS trim(), Unicode NFKC, lower case. A name that folds
+// to a reserved name is rejected even though a case-sensitive exact-match
+// handler table would keep it apart: the ACP library that registers the
+// handlers (a JS package inside the bridge bundle, not readable here) is not
+// known to match exactly.
+func foldACPMethod(m string) string {
+	return strings.ToLower(norm.NFKC.String(providerutils.JSTrim(m)))
+}
+
 // validateCustomExtensionMethods rejects a customExtensionMethods entry the
 // bridge must not register: a blank name, a name with a control character
 // (including NUL and line breaks), a built-in ACP client method, the
-// askUserQuestions request method, or a JSON-RPC reserved name. TS accepts
-// any string; the extra checks are a Go-only guard because the bridge
-// registers one handler per name and a collision would replace the
-// permission or question handler. Duplicates are accepted (same handler).
+// askUserQuestions request method (each also after trimming, NFKC and case
+// folding), a JSON-RPC reserved name, or a name listed twice. TS accepts any
+// string; the extra checks are a Go-only guard because the bridge registers
+// one handler per name through client.onRequest(name, ...) and how the
+// library treats a second registration of one name (replace or reject) could
+// not be verified, so a duplicate is rejected rather than relied on.
 func validateCustomExtensionMethods(methods []string, askUserQuestionsMethod string) error {
+	seen := map[string]bool{}
+	foldedAsk := foldACPMethod(askUserQuestionsMethod)
 	for _, m := range methods {
-		invalid := providerutils.JSTrim(m) == "" || strings.HasPrefix(m, "$/") || strings.HasPrefix(m, "rpc.") ||
-			reservedACPClientMethods[m] || (askUserQuestionsMethod != "" && m == askUserQuestionsMethod)
+		f := foldACPMethod(m)
+		invalid := f == "" || seen[m] || strings.HasPrefix(f, "$/") || strings.HasPrefix(f, "rpc.") ||
+			reservedACPClientMethods[f] || (foldedAsk != "" && f == foldedAsk)
+		seen[m] = true
 		if !invalid {
 			for _, r := range m {
 				if r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == 0x2028 || r == 0x2029 {
@@ -463,7 +481,7 @@ func validateCustomExtensionMethods(methods []string, askUserQuestionsMethod str
 		}
 		if invalid {
 			b, _ := json.Marshal(m)
-			return fmt.Errorf("ACP customExtensionMethods entries must be non-blank method names without control characters that do not replace a built-in ACP method; received %s.", b) //nolint:staticcheck // user-facing message in TS style
+			return fmt.Errorf("ACP customExtensionMethods entries must be unique non-blank method names without control characters that do not replace a built-in ACP method; received %s.", b) //nolint:staticcheck // user-facing message in TS style
 		}
 	}
 	return nil

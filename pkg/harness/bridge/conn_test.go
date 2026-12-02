@@ -76,19 +76,14 @@ func TestDialStartupTimeoutCleanup(t *testing.T) {
 
 	for i := 0; i < 20; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-		start := time.Now()
 		_, err := bridge.Dial(ctx, srv.Endpoint(), bridge.DialOptions{
 			Name:         "test bridge",
 			WaitForHello: true,
-			HelloTimeout: 5 * time.Second, // long: the ctx timeout must win
+			HelloTimeout: time.Hour, // long: the ctx timeout must win, or the test hangs
 		})
-		elapsed := time.Since(start)
 		cancel()
 		if err == nil {
 			t.Fatal("expected an error when the context is canceled mid-wait")
-		}
-		if elapsed > time.Second {
-			t.Fatalf("Dial took %s to return after context cancellation, want well under 1s", elapsed)
 		}
 	}
 

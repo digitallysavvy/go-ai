@@ -84,8 +84,7 @@ func TestR112harnportCustomExtensionMethodsReachSpawnEnvironment(t *testing.T) {
 }
 
 // A method name is caller data the bridge registers as a JSON-RPC handler:
-// unsafe names fail CreateACP (no bridge, no request), duplicates and
-// ordinary names pass. TS accepts any string (security question in the
+// unsafe names fail CreateACP (no bridge, no request), ordinary names pass (duplicates: r113revharn). TS accepts any string (security question in the
 // report).
 func TestR112harnportValidateCustomExtensionMethods(t *testing.T) {
 	for _, bad := range []string{
@@ -102,7 +101,7 @@ func TestR112harnportValidateCustomExtensionMethods(t *testing.T) {
 			t.Errorf("entry %q: err = %v", bad, err)
 		}
 	}
-	for _, good := range [][]string{nil, {}, {"cursor/task"}, {"cursor/task", "cursor/task"}, {"example/task", "_vendor/x", "Cursor/Task"}} {
+	for _, good := range [][]string{nil, {}, {"cursor/task"}, {"example/task", "_vendor/x", "Cursor/Task"}} {
 		if _, err := CreateACP(testSettings(func(s *Settings) { s.CustomExtensionMethods = good })); err != nil {
 			t.Errorf("%v: %v", good, err)
 		}

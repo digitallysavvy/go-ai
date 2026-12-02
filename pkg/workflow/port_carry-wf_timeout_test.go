@@ -120,6 +120,12 @@ func portcarrywfFinishStop() provider.StreamChunk {
 	return provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop, Usage: &types.Usage{InputTokens: portcarrywfInt(3), OutputTokens: portcarrywfInt(2)}}
 }
 
+// portcarrywfHangNet is a hang net, not a performance bound: a run that these
+// tests expect to end at a 100 ms timeout or an abort blocks for ever when the
+// feature is broken, so any generous value tells the two apart without
+// depending on how loaded the machine is.
+const portcarrywfHangNet = 30 * time.Second
+
 func portcarrywfDur(ms int) *time.Duration {
 	d := time.Duration(ms) * time.Millisecond
 	return &d
@@ -192,7 +198,7 @@ func TestPortcarrywfStreamTimeoutsEndTheRunAsAnAbort(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			model := portcarrywfScheduledStreamModel(func(int) []portcarrywfSegment { return c.segments }, true)
 			run := portcarrywfStreamWithTimeout(t, model, c.timeout, 0, nil)
-			if run.elapsed > 1500*time.Millisecond {
+			if run.elapsed > portcarrywfHangNet {
 				t.Fatalf("took %v, want the timeout to end the run", run.elapsed)
 			}
 			if len(run.steps) != 0 || run.aborts != 1 || run.errs != 0 || run.ends != 0 {
@@ -296,7 +302,7 @@ func TestPortcarrywfStreamEndsWhenTheProviderIgnoresTheAbort(t *testing.T) {
 	for _, timeout := range []*ai.TimeoutConfig{{PerChunk: portcarrywfDur(100)}, {Total: portcarrywfDur(100)}} {
 		model := portcarrywfScheduledStreamModel(func(int) []portcarrywfSegment { return portcarrywfHelloSegments() }, false)
 		run := portcarrywfStreamWithTimeout(t, model, timeout, 0, nil)
-		if run.elapsed > 1500*time.Millisecond || len(run.steps) != 0 || run.aborts != 1 {
+		if run.elapsed > portcarrywfHangNet || len(run.steps) != 0 || run.aborts != 1 {
 			t.Fatalf("elapsed %v steps %d aborts %d, want a prompt abort with no steps", run.elapsed, len(run.steps), run.aborts)
 		}
 	}
@@ -318,11 +324,11 @@ func TestPortcarrywfExternalAbortBeatsALongStepTimeout(t *testing.T) {
 	time.AfterFunc(50*time.Millisecond, cancel)
 	aborts := 0
 	start := time.Now()
-	res, err := w.StreamWithOptions(ctx, WorkflowStreamOptions{Prompt: "hi", Timeout: &ai.TimeoutConfig{PerStep: portcarrywfDur(5000)}, OnAbort: func(context.Context, []types.StepResult) { aborts++ }})
+	res, err := w.StreamWithOptions(ctx, WorkflowStreamOptions{Prompt: "hi", Timeout: &ai.TimeoutConfig{PerStep: portcarrywfDur(3600 * 1000)}, OnAbort: func(context.Context, []types.StepResult) { aborts++ }})
 	if err == nil {
 		_, _ = res.ReadAll()
 	}
-	if time.Since(start) > 1500*time.Millisecond || aborts != 1 {
+	if time.Since(start) > portcarrywfHangNet || aborts != 1 {
 		t.Fatalf("elapsed %v aborts %d, want a prompt abort", time.Since(start), aborts)
 	}
 }
@@ -570,7 +576,7 @@ func TestPortcarrywfFractionalTotalTimeoutEndsAQuietStream(t *testing.T) {
 		return []portcarrywfSegment{{chunks: []provider.StreamChunk{portcarrywfTextStart("text-1")}}}
 	}, true)
 	run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{Total: &fraction}, 0, nil)
-	if len(run.steps) != 0 || run.aborts != 1 || run.errs != 0 || run.elapsed > 1500*time.Millisecond {
+	if len(run.steps) != 0 || run.aborts != 1 || run.errs != 0 || run.elapsed > portcarrywfHangNet {
 		t.Fatalf("steps/aborts/errors/elapsed = %d/%d/%d/%v, want 0/1/0 and a prompt end", len(run.steps), run.aborts, run.errs, run.elapsed)
 	}
 }

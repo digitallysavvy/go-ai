@@ -6,7 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -165,17 +164,10 @@ func TestWorkflowPrepareCallToolCallConcurrency(t *testing.T) {
 				name += "/stream"
 			}
 			t.Run(name, func(t *testing.T) {
-				var running, peak atomic.Int32
+				ov := newR113revharnOverlap(int(tc.want))
+				peak := &ov.peak
 				exec := func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-					n := running.Add(1)
-					for {
-						p := peak.Load()
-						if n <= p || peak.CompareAndSwap(p, n) {
-							break
-						}
-					}
-					time.Sleep(40 * time.Millisecond)
-					running.Add(-1)
+					ov.hold(t)
 					return "ok", nil
 				}
 				w, err := NewWorkflowAgent(WorkflowAgent{
