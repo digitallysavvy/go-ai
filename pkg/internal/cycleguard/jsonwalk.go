@@ -16,9 +16,9 @@ import (
 //
 // It follows encoding/json's rules for what is written: a value with a
 // MarshalJSON or MarshalText method counts 1 (its output is its own), a
-// []byte counts 1, a `json:"-"` field is skipped, the promoted exported fields
-// of an embedded unexported struct (or pointer to one) are walked, other
-// unexported fields are not. A cycle or a value nested past MaxDepth counts 1
+// []byte counts 1, and the fields of a struct are the ones jsonFields
+// resolves (tags, `json:"-"`, the promoted exported fields of embedded
+// structs, name conflicts). A cycle or a value nested past MaxDepth counts 1
 // (the serializer reports it).
 // TestR115budgetJSONPositions checks the agreement: the JSON text of a ladder
 // at every field position grows 2^k if and only if CountJSON reports it.
@@ -92,23 +92,24 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 			w.walk(rv.Index(i))
 		}
 	case reflect.Struct:
-		for i := 0; i < rv.NumField() && !w.b.Exceeded(); i++ {
-			f := t.Field(i)
-			if f.Tag.Get("json") == "-" {
-				continue
+		// The fields encoding/json writes: its own resolution of tags,
+		// promoted fields of embedded structs and name conflicts (jsonFields).
+	fields:
+		for _, index := range jsonFields(t) {
+			if w.b.Exceeded() {
+				return
 			}
-			if !f.IsExported() {
-				// encoding/json also writes the promoted exported fields of an
-				// embedded unexported struct (or pointer to one).
-				ft := f.Type
-				if ft.Kind() == reflect.Pointer {
-					ft = ft.Elem()
+			f := rv
+			for _, i := range index {
+				if f.Kind() == reflect.Pointer {
+					if f.IsNil() {
+						continue fields // a nil embedded pointer: its fields are not written
+					}
+					f = f.Elem()
 				}
-				if !f.Anonymous || ft.Kind() != reflect.Struct {
-					continue
-				}
+				f = f.Field(i)
 			}
-			w.walk(rv.Field(i))
+			w.walk(f)
 		}
 	}
 }
