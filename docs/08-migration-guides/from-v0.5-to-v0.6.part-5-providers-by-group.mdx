@@ -51,6 +51,26 @@ This page is part 5 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action unless you pass such values; handle the returned error.
 - **Kind:** silent behavior change
 
+#### Func and chan members of provider options are omitted {#func-chan-provider-options-omitted}
+
+- **What changed:** a func or chan value inside provider options (a map member or a struct field, at any depth) failed the call on most providers, and on Cartesia, Fish Audio, Gladia, OpenAI images, Prodia, Rev.ai, xAI Responses and Open Responses (QuiverAI too) made the provider ignore every other option, so the request went out with defaults. v0.6 leaves the member out, as `JSON.stringify` does, and the other options apply; a func or chan element of a list becomes `null`. A reference cycle, NaN or an infinity, and a `MarshalJSON` that fails or panics are still errors with no request. Tool inputs, tool results and message content that hold a func or chan still fail the call.
+- **Am I affected?** Provider options that carry a func or chan value (a callback stored next to the options, a struct with a func field).
+- **What to do:** No action; remove such members if you relied on the call failing:
+
+```go
+opts := ai.GenerateSpeechOptions{
+	Model: model,
+	Text:  "Hello",
+	ProviderOptions: map[string]interface{}{
+		// v0.5: Cartesia ignored "container" and sent its defaults.
+		// v0.6: "container" applies and "onDone" is left out.
+		"cartesia": map[string]interface{}{"container": "mp3", "onDone": func() {}},
+	},
+}
+_ = opts
+```
+- **Kind:** silent behavior change
+
 #### Unencodable tool-call arguments and tool results are an error {#unencodable-tool-part-error}
 
 - **What changed:** a tool-call argument or tool-result value in the prompt that cannot be encoded as JSON (a func or channel member, a reference cycle, a `MarshalJSON` that returns an error or panics) was sent as an empty string (`"arguments": ""`) or a debug rendering. It is now an error naming the message index, the tool call id, the tool and the part, for example `messages[2]: the tool result output value (json) of tool call "c1" (tool "t") cannot be encoded as JSON, so it cannot be sent to the model: ...`, with no request sent, on every language model (`DoGenerate` and `DoStream`) and in every prompt converter. NaN and infinities are still `null`, as in `JSON.stringify`; text tool outputs, error texts and execution-denied results are not encoded and are unaffected. v0.5.2 dropped such a tool call or failed later when the body was encoded. TS writes a cycle as `[Circular]` in some providers and omits a function member: see [Unencodable tool-call arguments and tool results](./known-differences.mdx).

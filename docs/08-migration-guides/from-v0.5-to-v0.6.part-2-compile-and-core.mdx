@@ -1540,9 +1540,47 @@ _ = out
 
 ### A panicking MarshalJSON is an error, not a crash {#marshaler-panic-error}
 
-- **What changed:** a `MarshalJSON` or `MarshalText` method of yours that panics, inside a value the SDK encodes, crashed the process (v0.5.2 too). It is now an error naming the value, with no request or frame sent: in provider options (`invalid <provider> provider options`; `providerutils.ValidateMapProviderOptions` returns `providerOptions.<provider> cannot be encoded as JSON: a marshaler panicked (<type>)`; a member the provider does not read is not part of the request), response schemas (an error naming `responseFormat.schema`), ordered request bodies, tool-call arguments and tool results (see [Unencodable tool parts](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx#unencodable-tool-part-error)), Deepgram and AssemblyAI options, `workflow.MarshalSchema` / `SerializeToolSet` (`schema is not serializable: MarshalJSON or MarshalText panicked at schema.<path>`), code-mode tool prompts and MCP messages. The error unwraps to the shared sentinel for marshaler panics, and an `http.ErrAbortHandler` panic is passed on (re-panicked), as `net/http` expects.
+- **What changed:** a `MarshalJSON` or `MarshalText` method of yours that panics, inside a value the SDK encodes, crashed the process (v0.5.2 too). It is now an error naming the value, with no request or frame sent: in provider options (`invalid <provider> provider options`; `providerutils.ValidateMapProviderOptions` returns `providerOptions.<provider> cannot be encoded as JSON: a marshaler panicked (<type>)`; a member the provider does not read is not part of the request), response schemas (an error naming `responseFormat.schema`), ordered request bodies, tool-call arguments and tool results (see [Unencodable tool parts](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx#unencodable-tool-part-error)), Deepgram and AssemblyAI options, `workflow.MarshalSchema` / `SerializeToolSet` (`schema is not serializable: MarshalJSON or MarshalText panicked at schema.<path>`), code-mode tool prompts, MCP messages, schema defaults (`schema.ApplyDefaults` / `ApplyDefaultsErr`, also through `workflow.ValidateSerializableToolInput`), `ai.SignToolApproval`, typed tool input decoding, UI message metadata, batch tool definitions and UI tool outputs in `ConvertToModelMessages`. The error unwraps to the shared sentinel for marshaler panics, and an `http.ErrAbortHandler` panic is passed on (re-panicked), as `net/http` expects.
 - **Am I affected?** Types with a `MarshalJSON` / `MarshalText` that can panic, used in options, schemas, tool values or workflow schemas.
 - **What to do:** No action; handle the returned error.
+- **Kind:** silent behavior change
+
+### StreamText stream retries wait with exponential backoff {#stream-retries-backoff}
+
+- **What changed:** with `StreamRetries` set (or `OnErrorRetry` returning true), v0.5 called the model again right after a stream error part, so `n` retries were used up in milliseconds. v0.6 waits before each retry, as TS `streamText` does (TS a13a1daa1c): 2 s, 4 s, 8 s and so on (automatic retries and callback-directed retries count together), or the delay of a `retry-after-ms` or `retry-after` header (seconds or an HTTP date) when it is not negative and is under 60 s or under the backoff delay. The header is read from the error's `ProviderError.ResponseHeaders`, else from the failed stream's `ResponseHeaders()`. Cancelling the context, a step or total timeout, a steering interrupt (the step is made again at once) or `result.Close()` ends the wait at once; the model is not called again after a cancel, a timeout or `Close`. `Timeout.PerStep` also covers the wait.
+- **Am I affected?** Calls that set `StreamRetries` or `OnErrorRetry`; tests that expect retries to happen instantly; a `Timeout.PerStep` shorter than the backoff.
+- **What to do:** No code change is needed. Size `Timeout.PerStep` / `Timeout.Total` for the backoff, and in tests use a fake model that does not fail, or a short context deadline:
+
+```go
+// v0.5: three immediate retries. v0.6: waits 2 s, 4 s and 8 s (or the
+// retry-after delay) before them, so give the step time for the backoff.
+retries := 3
+perStep := 30 * time.Second
+result, err := ai.StreamText(ctx, ai.StreamTextOptions{
+	Model:         model,
+	Prompt:        "Summarize the report.",
+	StreamRetries: &retries,
+	Timeout:       &ai.TimeoutConfig{PerStep: &perStep},
+})
+```
+- **Kind:** silent behavior change
+
+### Streaming transcription and translation errors carry the provider error {#stream-transcription-error-cause}
+
+- **What changed:** when a streaming transcription or speech translation stream sent an `error` part and then ended without a result, `Text()` / `TranslationText()` and the other result accessors returned a `*ai.NoTranscriptGeneratedError` / `*ai.NoTranslationGeneratedError` with no link to the provider error. v0.6 sets the new `Cause` field to the latest provider error part and `Unwrap` returns it (TS `cause`), so `errors.Is` and `errors.As` reach the provider error. A stream that recovers after the error part still returns its result. The stable names `ai.StreamTranscription` and `ai.StreamSpeechTranslation` replace `ai.ExperimentalStreamTranscribe` and `ai.ExperimentalStreamTranslate` (see [Deprecated](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#deprecated)).
+- **Am I affected?** Code that checks `errors.As` / `errors.Is` on these errors and expected no match; unkeyed literals of the two error structs.
+- **What to do:** No action unless you build these errors with unkeyed literals. To read the provider error:
+
+```go
+// v0.5: the provider error of the stream was not reachable from err.
+text, err := result.Text()
+// v0.6: err wraps it.
+var noTranscript *ai.NoTranscriptGeneratedError
+if errors.As(err, &noTranscript) && noTranscript.Cause != nil {
+	log.Printf("provider error: %v", noTranscript.Cause)
+}
+_ = text
+```
 - **Kind:** silent behavior change
 
 ### `schema.Validate` reports a schema that nests itself without end {#schema-validate-deep-self-nesting}

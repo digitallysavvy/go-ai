@@ -2152,3 +2152,98 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 - **Am I affected?** Servers or mocks that parse the multipart parts in order or require `response_format`.
 - **What to do:** No action.
 - **Kind:** wire/protocol change
+
+### Anthropic budget thinking becomes adaptive thinking on Opus 4.7, Opus 4.8, Opus 5 and Sonnet 5 {#anthropic-budget-thinking-adaptive}
+
+- **What changed:** `providerOptions.anthropic.thinking` `{type: "enabled", budgetTokens: N}` on `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` and `claude-sonnet-5` was sent as `thinking: {type: "enabled", budget_tokens: N}`, which the API rejects for these models. v0.6 sends `thinking: {type: "adaptive"}` with an `unsupported` warning for `providerOptions.anthropic.thinking` ("budget-based thinking is not supported by <id>. Using adaptive thinking instead. Use 'effort' to control how much the model thinks."), as TS 13b242c3de does. `output_config.effort` is unchanged. The same applies through Anthropic AWS and Vertex Anthropic.
+- **Am I affected?** Calls that set a thinking budget for one of these four model IDs.
+- **What to do:** Control thinking with `effort` instead of a budget:
+
+```go
+// v0.5: rejected by the API for these models. v0.6: sent as adaptive, with a warning.
+before := map[string]interface{}{
+	"anthropic": map[string]interface{}{
+		"thinking": map[string]interface{}{"type": "enabled", "budgetTokens": 4096},
+	},
+}
+// v0.6: no warning.
+after := map[string]interface{}{
+	"anthropic": map[string]interface{}{"effort": "high"},
+}
+_, _ = before, after
+```
+- **Kind:** wire/protocol change
+
+### Alibaba video resolution tiers in any letter case {#alibaba-resolution-tier-case}
+
+- **What changed:** a `Resolution` tier that differs from a supported one only by letter case (`"720p"`) was sent unchanged on wan2.6 image-to-video and dropped with an `unsupported` warning on wan2.7 and wan3. v0.6 sends the API form (`"720P"`) on all of them (TS 2a231338a6). Other values behave as before.
+- **Am I affected?** Alibaba video calls with a lower-case or mixed-case tier.
+- **What to do:** No action:
+
+```go
+opts := ai.GenerateVideoOptions{
+	Model:      model, // wan2.7-t2v
+	Prompt:     "A lighthouse at dawn",
+	Resolution: "720p", // v0.5: dropped with a warning; v0.6: sent as "720P"
+}
+_ = opts
+```
+- **Kind:** wire/protocol change
+
+### xAI image provider metadata gains url, fileOutput and storageError {#xai-image-url-metadata}
+
+- **What changed:** `ProviderMetadata["xai"].Images[i]` (`xai.XAIImageItemMetadata`) held only `revisedPrompt`. v0.6 adds `url` (when xAI returned a hosted URL; with the new `responseFormat: "url"` the image is still downloaded and the URL kept), `fileOutput` and `storageError` (with the new `storageOptions`). xAI's `file_output` and `storage_error` response members are validated as in TS: a `file_output` without `file_id` or `filename` is a response validation error.
+- **Am I affected?** Code that compares the whole image metadata or builds `XAIImageItemMetadata` with unkeyed literals.
+- **What to do:** No action unless you use unkeyed literals; read the new fields where useful:
+
+```go
+// v0.5: XAIImageItemMetadata{RevisedPrompt: p}. v0.6 adds URL, FileOutput, StorageError.
+meta := xai.XAIImageItemMetadata{RevisedPrompt: &prompt}
+if meta.URL != nil {
+	log.Printf("hosted image: %s", *meta.URL)
+}
+```
+- **Kind:** silent behavior change
+
+### Perplexity sends an empty model ID {#perplexity-empty-model-id}
+
+- **What changed:** `perplexity.Provider.LanguageModel("")` sent a request with no `model` key. v0.6 sends `"model": ""`, as TS does with the ID it is given.
+- **Am I affected?** Perplexity calls with an empty model ID, or mocks that check for a missing `model` key.
+- **What to do:** Pass a model ID:
+
+```go
+// v0.5: body without "model". v0.6: "model": "" (Perplexity rejects it).
+model, err := prov.LanguageModel("") // pass "sonar" or another ID instead
+_, _ = model, err
+```
+- **Kind:** wire/protocol change
+
+### Open Responses sends typed tool parameters and writes number tool results as JSON {#openresponses-tool-parameters-json}
+
+- **What changed:** on Open Responses models (and QuiverAI, which uses them), a tool whose `Parameters` was not a map or raw JSON (for example a struct or a `schema` value) was sent without a schema, and one that could not be encoded was dropped too. v0.6 sends its JSON, and a value that cannot be encoded fails the call before any request. A tool result that is a bare number was written with Go `%v` (`100000000` became `1e+08`, NaN became `NaN`); v0.6 writes JSON text like `JSON.stringify` (`100000000`, NaN and infinities `null`).
+- **Am I affected?** Open Responses or QuiverAI calls with typed tool parameters or number tool results; mocks that match the old body.
+- **What to do:** No action:
+
+```go
+// v0.5: sent as "1e+08". v0.6: sent as "100000000".
+result := types.ToolResultContent{ToolCallID: "call_1", ToolName: "count", Result: 100000000.0}
+_ = result
+```
+- **Kind:** wire/protocol change
+
+### Streaming-only transcription errors name StreamTranscription {#streaming-only-transcription-error-text}
+
+- **What changed:** calling `DoTranscribe` (through `ai.Transcribe`) on a streaming-only model returned a text that named `ai.ExperimentalStreamTranscribe`. v0.6 names the stable function: Deepgram `Deepgram <id> is a streaming-only model; use StreamTranscription instead.`; Google and Google Vertex live models `... Use ai.StreamTranscription, or a unary model such as '<id>'.`
+- **Am I affected?** Code that matches these error texts.
+- **What to do:** Match the new text, and call the stable function:
+
+```go
+// v0.5: ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{...})
+// v0.6:
+result, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
+	Model: model,
+	Audio: audio,
+})
+_, _ = result, err
+```
+- **Kind:** error text only

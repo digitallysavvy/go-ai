@@ -485,13 +485,27 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 ### JSON tags changed on wire structs {#json-tags-wire-structs}
 
 - **What changed:** serialization tags of structs that are sent or stored as JSON changed:
-  - `bridge.StartBase.Tools` is always written (`"tools"`, was `omitempty`). The adapters send `[]` when a turn has no tools, as TS; a hand-built `StartBase` with a nil `Tools` marshals `"tools":null`.
+  - `bridge.StartBase.Tools` is `omitzero` (was `omitempty`): an empty non-nil slice is written as `"tools":[]` (was omitted), and a nil slice is left out as before, because the TS bridge schema rejects `null`. The adapters send `[]` when a turn has no tools, as TS.
   - `responses.ComputerCall.PendingSafetyChecks` (`pending_safety_checks`) and `responses.ToolSearchOutputItem.Tools` (`tools`) are always written (were `omitempty`; a nil slice is `null`).
   - `responses.ParallelToolCallMetadata.Input` is omitted when empty (was always written).
   - `workflow.SerializableToolDef.InputExamples` is `omitzero`: a nil slice is omitted as before, an empty non-nil slice is written as `"inputExamples":[]` (was omitted).
-  - `openai.Config.OmitStreamUsage` no longer has the `json:"-"` tag that v0.5.3 gave it, so `json.Marshal` and `provider.SerializableConfig` include it, like `IncludeUsage`.
+  - `openai.Config.OmitStreamUsage` no longer has the `json:"-"` tag that v0.5.3 gave it, so `json.Marshal` and `provider.SerializableConfig` include it, like `IncludeUsage`. This is intended: a serialized Vercel model is an `openai` chat model, and the restored model must keep the Vercel wire (no `stream_options`), as the sibling `OpenAICompatible` and `IncludeUsage` flags do.
 - **Am I affected?** Code that marshals these structs itself, compares golden JSON, or restores a serialized `openai.Config`.
 - **What to do:** update golden JSON; no change for ordinary use.
+- **Kind:** wire/protocol change
+
+### The Cursor harness advertises subagents and the cursor/task method {#cursor-subagents}
+
+- **What changed:** the Cursor adapter now sends `subagents: true` (top level and in `_meta`) in its ACP client capabilities and registers the `cursor/task` ACP extension request method through the new `acp.Settings.CustomExtensionMethods` (TS harness-cursor), so Cursor runs background subagents inside a prompt and their task requests reach the host as raw stream events. ACP adapters reject an unsafe extension method name in `CreateACP` (see known differences).
+- **Am I affected?** Cursor harness sessions; servers or tests that check the capability list or the bridge environment.
+- **What to do:** No action. The capabilities the bridge sends:
+
+```json
+// v0.5
+{"_meta": {"parameterizedModelPicker": true}}
+// v0.6
+{"subagents": true, "_meta": {"parameterizedModelPicker": true, "subagents": true}}
+```
 - **Kind:** wire/protocol change
 
 ### With AgentSettings.Telemetry unset, the harness agent fires no telemetry {#harness-telemetry-unset}
@@ -1213,7 +1227,7 @@ the replacement when convenient. `staticcheck` (SA1019) reports their use.
 | `gateway.EvaluationModel`, `gateway.NewEvaluationModel`, `typesafeai.EvaluationModel`, `typesafeai.NewEvaluationModel` | `DecisionModel`, `NewDecisionModel` |
 | `gateway.EvaluationFallbackCondition`, `EvaluationFallbackAtLeast`, `EvaluationFallbackMaxConditionDepth`, `EvaluationFallbackMaxConditionsPerList`, `EvaluationFallbackMaxQuestionLength` | `DecisionFallbackCondition`, `DecisionFallbackAtLeast`, `DecisionFallbackMaxConditionDepth`, `DecisionFallbackMaxConditionsPerList`, `DecisionFallbackMaxQuestionLength` |
 | `gateway.GatewayEvaluationModelID`, `GatewayEvaluationModelIDs`, `GatewayEvaluationModelLiquidD1`, `GatewayEvaluationModelTypesafeAiJev` | `GatewayDecisionModelID`, `GatewayDecisionModelIDs`, `GatewayDecisionModelLiquidD1`, `GatewayDecisionModelTypesafeAiJev` |
-| 60 `gateway.Gateway*Model*` constants (language, image, video, transcription, realtime and decision IDs, for example `GatewayLanguageModelAlibabaQwen3Max`) that are no longer in the TS Gateway model ID lists. They are not removed: they stay in `model_ids_deprecated.go`, marked Deprecated, and keep compiling | Any current Gateway model ID; the old strings still work |
+| 64 `gateway.Gateway*Model*` constants (language, image, video, transcription, realtime and decision IDs, for example `GatewayLanguageModelAlibabaQwen3Max`; new in this list with `ai@7.0.187`: `GatewayLanguageModelGoogleGemini25FlashBatch`, `GatewayLanguageModelGoogleGemini25ProBatch`, `GatewayImageModelOpenaiGptImage1Mini`, `GatewayImageModelOpenaiGptImage15`) that are no longer in the TS Gateway model ID lists. They are not removed: they stay in `model_ids_deprecated.go`, marked Deprecated, and keep compiling | Any current Gateway model ID; the old strings still work |
 | `gateway.GatewayLanguageModelAlibabaQwen3MaxThinking`, `GatewayLanguageModelAnthropicClaudeSonnet45Batch`, `GatewayDecisionModelLiquidD1Ultra`, `GatewayDecisionModelNaceAiDrexV20` (TS ff3b8658ed / c39dedf99d / 3d45b091f3) | Any current Gateway model ID; the old strings still work |
 | `registry.ResolveEvaluationModel`, `(*Registry).ResolveEvaluationModel`, custom provider `EvaluationModels` / `EvaluationModel` | `ResolveDecisionModel`, `DecisionModels` / `DecisionModel` |
 | `telemetry.EvaluateStartEvent`, `EvaluateEndEvent`, `EvaluationModelCallStartEvent`, `EvaluationModelCallEndEvent` | `DecideStartEvent`, `DecideEndEvent`, `DecisionModelCallStartEvent`, `DecisionModelCallEndEvent` |
@@ -1222,6 +1236,11 @@ the replacement when convenient. `staticcheck` (SA1019) reports their use.
 | `telemetry.OpenTelemetry.ExperimentalEvaluation` | `ExperimentalDecision` |
 | `telemetry.TracerName` (unused) | `telemetry.LegacyTracerName`, `telemetry.GenAITracerName`, or your own `Tracer` |
 | `acp.TextContentBlock` | `acp.ContentBlock` |
+| `ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{...})` (logs `AISDK_DEP_EXPERIMENTAL_STREAM_TRANSCRIBE` once) | `ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{...})` |
+| `ai.ExperimentalStreamTranslate(ctx, ai.StreamTranslateOptions{...})` (logs `AISDK_DEP_EXPERIMENTAL_STREAM_TRANSLATE` once) | `ai.StreamSpeechTranslation(ctx, ai.StreamSpeechTranslationOptions{...})` |
+| `ai.StreamTranslationResult` (type alias, no warning) | `ai.StreamSpeechTranslationResult` |
+| `ai.TranslationStreamPart` (type alias, no warning) | `ai.SpeechTranslationStreamPart` |
+| `Provider.Translation(modelID)` on the `openai` and `google` providers | `Provider.SpeechTranslation(modelID)` or `SpeechTranslationModel(modelID)` |
 | `harness` stream part `StepToolCallCount` (ignored by the host since TS #23260) | No replacement |
 | `openai/tool.WebSearchPreview`, `azure.WebSearchPreview` | `WebSearch` |
 | `gateway/tools.ParallelSearchModeOneShot`, `ParallelSearchModeAgentic`, the nested `MaxCharsTotal` option | `ParallelSearchModeBasic`, `ParallelSearchModeAdvanced`, `ParallelSearchConfig.MaxCharsTotal` |
