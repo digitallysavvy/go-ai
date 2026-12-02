@@ -109,11 +109,23 @@ func (a *activeTurn) toolRequiresApprovalFor(recordID, approvalID string, input 
 // approval.
 func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 	var fields struct {
-		FilePath json.RawMessage `json:"file_path"`
+		FilePath  json.RawMessage `json:"file_path"`
+		Content   json.RawMessage `json:"content"`
+		NewString json.RawMessage `json:"new_string"`
 	}
 	var filePath string
 	if json.Unmarshal(input, &fields) != nil || json.Unmarshal(fields.FilePath, &filePath) != nil {
 		return true
+	}
+	// The guarded write carries the content in its command line: content over
+	// its limit cannot be written by it and needs approval (an edit whose
+	// result grows past the limit fails at write time with
+	// ErrGuardedWriteTooLarge; the content is not known here).
+	for _, raw := range []json.RawMessage{fields.Content, fields.NewString} {
+		var text string
+		if len(raw) > 0 && json.Unmarshal(raw, &text) == nil && !harnessutil.GuardedWriteContentFits(text) {
+			return true
+		}
 	}
 	workDir := a.s.start.SessionWorkDir
 	protected, err := harnessutil.IsSandboxWriteProtectedPath(a.ctx, harnessutil.IsSandboxWriteProtectedPathOptions{
@@ -130,7 +142,35 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 	}
 	// Without the tools the guarded write needs, an auto-approved write would
 	// be unguarded: ask for approval instead (round 113).
-	return !a.s.remote.guardedWriteSupported(a.ctx)
+	if !a.s.remote.guardedWriteSupported(a.ctx) {
+		return true
+	}
+	// A target the guarded write cannot replace faithfully (a writable file in
+	// a directory the user cannot write, a hard-linked file, a file of another
+	// user, read-only, special) was writable in place before the guarded
+	// write: ask for approval; the approved write is the ordinary one.
+	target := posixpath.Resolve(workDir, filePath)
+	replaceable, err := harnessutil.GuardedWriteReplaceable(a.ctx, a.s.remote.sandbox, target)
+	if err != nil || !replaceable {
+		return true
+	}
+	// An edit's result is the file with old_string replaced by new_string:
+	// when that cannot fit the guarded write the edit asks for approval now
+	// (the approved write is the ordinary one) instead of failing at write
+	// time (round 115 review).
+	var edit struct {
+		OldString *string `json:"old_string"`
+		NewString *string `json:"new_string"`
+	}
+	if json.Unmarshal(input, &edit) == nil && edit.OldString != nil && edit.NewString != nil {
+		size, err := harnessutil.GuardedWriteFileSize(a.ctx, a.s.remote.sandbox, target)
+		if err != nil {
+			return true
+		}
+		result := size - int64(len(*edit.OldString)) + int64(len(*edit.NewString))
+		return result > 0 && (result > int64(^uint(0)>>1) || !harnessutil.GuardedWriteSizeFits(int(result)))
+	}
+	return false
 }
 
 func newPlaceholderCredential() string {

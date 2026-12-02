@@ -37,18 +37,21 @@ type r113symlinkSandbox struct {
 }
 
 func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	real := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") || strings.Contains(opts.Command, "realpath") || strings.Contains(opts.Command, "guard_probe")
+	real := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") || strings.Contains(opts.Command, "realpath") || strings.Contains(opts.Command, "guard_probe") || strings.Contains(opts.Command, "go-ai-guarded-write-replaceable") || strings.Contains(opts.Command, "go-ai-size:")
 	if !real {
 		return s.fakeSandbox.Run(ctx, opts) // the fx state store's own commands
 	}
 	s.mu.Lock()
-	isDecision := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__")
+	isDecision := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") && !strings.Contains(opts.Command, "guard_probe")
 	if isDecision {
 		s.protection++
 	}
 	// The first sandbox call after the approval-time decision is where a
 	// concurrent process swaps the path.
-	if s.decided && !s.swapped {
+	// The approval-time capability probe and replaceability check are part of
+	// the decision; the swap happens at the first call after them.
+	approvalTime := strings.Contains(opts.Command, harnessutil.GuardedWriteProbeOutput) || strings.Contains(opts.Command, "go-ai-guarded-write-replaceable") || strings.Contains(opts.Command, "go-ai-size:")
+	if s.decided && !s.swapped && !approvalTime {
 		s.swapped = true
 		s.swap()
 	}

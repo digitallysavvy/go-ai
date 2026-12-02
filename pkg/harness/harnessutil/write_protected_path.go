@@ -168,10 +168,44 @@ func matchesWriteProtectedPath(targets []writeProtectionTarget, protectedPaths [
 // emitted base64 encoded, one record per line. identify records the device and
 // inode of a path and each of its ancestors (I records) when the sandbox stat
 // supports them, and otherwise leaves matching to the conservative name
-// comparison; an inspection failure fails the script. Verbatim from TS
-// WRITE_PROTECTION_SHELL_FUNCTIONS.
-const writeProtectionShellFunctions = `
+// comparison; an inspection failure fails the script. The text is TS
+// WRITE_PROTECTION_SHELL_FUNCTIONS, split in three constants (the guarded
+// write script needs only the resolve part). This script (the decision) is
+// advisory for an auto-approved write: it names every path by absolute name
+// and its answer only decides whether to ask; the guarded write enforces.
+const writeProtectionShellFunctions = writeProtectionResolveFunctions + writeProtectionIdentifyFunctions + writeProtectionScanFunctions
+
+// writeProtectionResolveFunctions are the canonical / resolve functions (and the
+// frame they use); the guarded write script needs only these.
+const writeProtectionResolveFunctions = `
 frame=__AI_SDK_WRITE_PROTECTION_FRAME__
+canonical() {
+  canonical_framed=$(realpath "$1" 2>/dev/null; canonical_status=$?; printf '%s' "$frame"; exit "$canonical_status") || return 1
+  canonical_path=${canonical_framed%"$frame"}
+  canonical_path=${canonical_path%$'\n'}
+  case "$canonical_path" in /*) ;; *) return 1 ;; esac
+}
+resolve() {
+  resolve_target=$1
+  resolve_missing=
+  while [ ! -e "$resolve_target" ] && [ ! -L "$resolve_target" ]; do
+    resolve_parent=${resolve_target%/*}
+    [ -n "$resolve_parent" ] || resolve_parent=/
+    resolve_segment=${resolve_target##*/}
+    if [ "$resolve_parent" = "$resolve_target" ] || [ -z "$resolve_segment" ] || [ "$resolve_segment" = . ] || [ "$resolve_segment" = .. ]; then
+      return 1
+    fi
+    resolve_missing=/$resolve_segment$resolve_missing
+    resolve_target=$resolve_parent
+  done
+  if [ -L "$resolve_target" ] && [ ! -e "$resolve_target" ]; then return 1; fi
+  canonical "$resolve_target" || return 1
+  resolved=${canonical_path%/}$resolve_missing
+  [ -n "$resolved" ] || resolved=/
+}
+`
+
+const writeProtectionIdentifyFunctions = `
 b64() { printf '%s' "$1" | base64 | tr -d '\r\n'; }
 emit() {
   printf '%s' "$1"
@@ -229,30 +263,9 @@ identify() {
     [ -n "$identity_path" ] || identity_path=/
   done
 }
-canonical() {
-  canonical_framed=$(realpath "$1" 2>/dev/null; canonical_status=$?; printf '%s' "$frame"; exit "$canonical_status") || return 1
-  canonical_path=${canonical_framed%"$frame"}
-  canonical_path=${canonical_path%$'\n'}
-  case "$canonical_path" in /*) ;; *) return 1 ;; esac
-}
-resolve() {
-  resolve_target=$1
-  resolve_missing=
-  while [ ! -e "$resolve_target" ] && [ ! -L "$resolve_target" ]; do
-    resolve_parent=${resolve_target%/*}
-    [ -n "$resolve_parent" ] || resolve_parent=/
-    resolve_segment=${resolve_target##*/}
-    if [ "$resolve_parent" = "$resolve_target" ] || [ -z "$resolve_segment" ] || [ "$resolve_segment" = . ] || [ "$resolve_segment" = .. ]; then
-      return 1
-    fi
-    resolve_missing=/$resolve_segment$resolve_missing
-    resolve_target=$resolve_parent
-  done
-  if [ -L "$resolve_target" ] && [ ! -e "$resolve_target" ]; then return 1; fi
-  canonical "$resolve_target" || return 1
-  resolved=${canonical_path%/}$resolve_missing
-  [ -n "$resolved" ] || resolved=/
-}
+`
+
+const writeProtectionScanFunctions = `
 scan() {
   (
     set -o pipefail
