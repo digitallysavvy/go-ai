@@ -16,6 +16,7 @@ type WrappedMCPTools struct {
 // fac1d6a588). The plain function carries no hook in Go, so the wrapper hands
 // the fallback to the function in the options of each call.
 func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig, defaults ...types.ToolApprovalStatus) WrappedMCPTools {
+	approval = namedApproval(approval)
 	fallback := types.ToolApprovalStatusUserApproval
 	if len(defaults) > 0 && defaults[0] != "" {
 		fallback = defaults[0]
@@ -91,7 +92,7 @@ func wrapPerToolApproval(value types.ToolApprovalValue, fallback types.ToolAppro
 		}
 		return result
 	}
-	switch fn := value.(type) {
+	switch fn := namedApproval(value).(type) {
 	case types.SingleToolApprovalFunc:
 		return types.SingleToolApprovalFunc(func(args map[string]interface{}, opts types.SingleToolApprovalOptions) types.ToolApprovalResult {
 			return orFallback(func() types.ToolApprovalResult { return fn(args, opts) })

@@ -1209,7 +1209,7 @@ func AddO11yHeaders(headers map[string]string, o11y O11yHeaders) {
 
 // MarshalJSONField is a helper to marshal a field to JSON
 func MarshalJSONField(v interface{}) (string, error) {
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshalRecovering(v)
 	if err != nil {
 		return "", err
 	}

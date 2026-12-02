@@ -42,6 +42,11 @@ type acpHarness struct {
 // (`acp-harness.ts`), minus the concrete per-implementation configs (Cursor,
 // fx, GitHub Copilot, Grok Build — WG12).
 func CreateACP(settings Settings) (harness.Harness, error) {
+	// Copy the caller's nested containers first: every check below reads the
+	// values the harness will later start with.
+	if err := cloneCallerSettings(&settings); err != nil {
+		return nil, err
+	}
 	if (settings.CredentialEnv == nil) != (settings.CredentialBrokering == nil && settings.CredentialBrokeringErr == nil) {
 		return nil, fmt.Errorf("ACP credentialEnv and credentialBrokering must be configured together.") //nolint:staticcheck // matches TS SDK's exact error text
 	}
@@ -66,11 +71,11 @@ func CreateACP(settings Settings) (harness.Harness, error) {
 	settings.CustomExtensionMethods = slices.Clone(settings.CustomExtensionMethods)
 	settings.NonTextContentTypes = slices.Clone(settings.NonTextContentTypes)
 	// The remaining caller-owned containers that are read after CreateACP
-	// returns (the identity hash above and every DoStart): shallow copies,
-	// so a later change to the caller's slices / maps / structs does not
-	// change what this harness starts or hashes. Values nested inside the
-	// map[string]any settings (MCPServers, ClientCapabilities, SessionMeta,
-	// GatewayEnv) are not deep-copied.
+	// returns (the identity hash above and every DoStart) are copied, so a
+	// later change to the caller's slices / maps / structs does not change
+	// what this harness starts or hashes. The map[string]any settings
+	// (MCPServers, ClientCapabilities, SessionMeta, Authentication,
+	// ProviderAuthentication, the permission targets) are deep copies.
 	settings.Args = slices.Clone(settings.Args)
 	settings.ForwardEnv = slices.Clone(settings.ForwardEnv)
 	settings.CredentialEnv = slices.Clone(settings.CredentialEnv)
@@ -85,10 +90,6 @@ func CreateACP(settings Settings) (harness.Harness, error) {
 		om := *settings.OutputSchemaMapping
 		om.Path = slices.Clone(om.Path)
 		settings.OutputSchemaMapping = &om
-	}
-	if settings.PermissionModeMapping != nil {
-		pm := *settings.PermissionModeMapping
-		settings.PermissionModeMapping = &pm
 	}
 	if settings.AskUserQuestions != nil {
 		// The request method is compared with the custom method names here

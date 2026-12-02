@@ -298,6 +298,11 @@ type Channel struct {
 	maxDelay     time.Duration
 	grace        time.Duration
 	keepAlive    time.Duration // <= 0: heartbeat disabled
+	// newTicker makes a connection's heartbeat ticker (nil: time.NewTicker);
+	// tickSettled, when set, runs after each tick has been handled. Tests
+	// only: they drive the heartbeat tick by tick instead of waiting for it.
+	newTicker   func(time.Duration) (<-chan time.Time, func())
+	tickSettled func()
 
 	mu sync.Mutex
 	// listeners
@@ -726,19 +731,26 @@ func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func
 	if !ok || c.keepAlive <= 0 {
 		return
 	}
-	go func() {
+	var ticks <-chan time.Time
+	var stopTicker func()
+	if c.newTicker != nil {
+		ticks, stopTicker = c.newTicker(c.keepAlive)
+	} else {
 		ticker := time.NewTicker(c.keepAlive)
-		defer ticker.Stop()
+		ticks, stopTicker = ticker.C, ticker.Stop
+	}
+	settled := c.tickSettled
+	go func() {
+		defer stopTicker()
 		unanswered := 0
 		lastBytes := hb.BytesRead()
-		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
+		// handle runs one tick and reports whether the heartbeat is over.
+		handle := func() (over bool) {
+			if settled != nil {
+				defer settled()
 			}
 			if !connIsOpen(conn) {
-				continue
+				return false
 			}
 			// Pongs queue behind a large frame still transferring on a slow
 			// link, so inbound bytes also count as a sign of life. Ending a
@@ -750,11 +762,22 @@ func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func
 			}
 			if unanswered >= 2 {
 				onTimeout()
-				return
+				return true
 			}
 			unanswered++
 			if err := hb.Ping(); err != nil {
 				onTimeout()
+				return true
+			}
+			return false
+		}
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticks:
+			}
+			if handle() {
 				return
 			}
 		}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/google/uuid"
 )
@@ -247,7 +248,7 @@ func (r *AgentTUIRunner) Run(ctx context.Context) error {
 					return fmt.Errorf("Tool approval was requested, but the renderer does not support tool approval input.") //nolint:staticcheck // matches TS SDK's exact error text
 				}
 				for _, request := range approvalRequests {
-					response, err := approvalReader.ReadToolApproval(ctx, request, TerminalSessionOptions{Title: r.title, TitleSet: r.title != ""})
+					response, err := readToolApprovalRecovering(ctx, approvalReader, request, TerminalSessionOptions{Title: r.title, TitleSet: r.title != ""})
 					if err != nil {
 						if errors.Is(err, errInterrupted) || errors.Is(err, context.Canceled) {
 							return nil
@@ -373,4 +374,16 @@ func applyToolApprovalResponse(messages []types.Message, request AgentTUIToolApp
 		ProviderExecuted: request.ProviderExecuted,
 	}
 	return nil
+}
+
+// readToolApprovalRecovering calls the renderer's ReadToolApproval. A panic is
+// an error that ends the run with the call unapproved (fail closed), never an
+// answer.
+func readToolApprovalRecovering(ctx context.Context, reader AgentTUIToolApprovalReader, request AgentTUIToolApprovalRequest, opts TerminalSessionOptions) (response AgentTUIToolApprovalResponse, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			response, err = AgentTUIToolApprovalResponse{}, fmt.Errorf("tool approval input panicked: %s", cycleguard.Sprint(r))
+		}
+	}()
+	return reader.ReadToolApproval(ctx, request, opts)
 }

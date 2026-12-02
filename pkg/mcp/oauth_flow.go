@@ -223,7 +223,9 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 	}
 
 	if validator, ok := provider.(OAuthAuthorizationServerURLValidator); ok {
-		if err := validator.ValidateAuthorizationServerURL(ctx, options.ServerURL, authorizationServerURL); err != nil {
+		if err := validateASURLRecovering(func() error {
+			return validator.ValidateAuthorizationServerURL(ctx, options.ServerURL, authorizationServerURL)
+		}); err != nil {
 			return "", err
 		}
 	}

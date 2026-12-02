@@ -70,7 +70,100 @@ func (c *portcarryharHBConnector) count() int {
 	return len(c.conns)
 }
 
-func portcarryharChannel(t *testing.T, keepAlive time.Duration, onDebug func(ChannelDebugEvent)) (*Channel, *portcarryharHBConnector) {
+// portcarryharHang is a hang net for waits on events (a tick handled, a
+// ticker stopped); nothing in these tests waits for a heartbeat interval.
+const portcarryharHang = 30 * time.Second
+
+// portcarryharTick is an interval the channel is configured with; the fake
+// ticker never waits for it, the tests deliver every tick themselves.
+const portcarryharTick = time.Hour
+
+type portcarryharTicker struct {
+	c       chan time.Time
+	stopped chan struct{}
+	once    sync.Once
+}
+
+func (t *portcarryharTicker) isStopped() bool {
+	select {
+	case <-t.stopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// portcarryharTicks replaces the channel's heartbeat ticker: one fake ticker
+// per connection, ticks delivered by fire and handled before fire returns.
+type portcarryharTicks struct {
+	mu      sync.Mutex
+	tickers []*portcarryharTicker
+	settled chan struct{}
+}
+
+func newPortcarryharTicks() *portcarryharTicks {
+	return &portcarryharTicks{settled: make(chan struct{}, 1024)}
+}
+
+func (k *portcarryharTicks) install(ch *Channel) {
+	ch.newTicker = func(time.Duration) (<-chan time.Time, func()) {
+		tk := &portcarryharTicker{c: make(chan time.Time), stopped: make(chan struct{})}
+		k.mu.Lock()
+		k.tickers = append(k.tickers, tk)
+		k.mu.Unlock()
+		return tk.c, func() { tk.once.Do(func() { close(tk.stopped) }) }
+	}
+	ch.tickSettled = func() {
+		select {
+		case k.settled <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (k *portcarryharTicks) count() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return len(k.tickers)
+}
+
+func (k *portcarryharTicks) at(i int) *portcarryharTicker {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.tickers[i]
+}
+
+// fire delivers one tick to ticker i and returns once the heartbeat has
+// handled it (a heartbeat that ended instead fails the test).
+func (k *portcarryharTicks) fire(t *testing.T, i int) {
+	t.Helper()
+	tk := k.at(i)
+	select {
+	case tk.c <- time.Now():
+	case <-tk.stopped:
+		t.Fatalf("ticker %d is stopped: its heartbeat ended", i)
+	case <-time.After(portcarryharHang):
+		t.Fatalf("ticker %d: the heartbeat did not take the tick", i)
+	}
+	select {
+	case <-k.settled:
+	case <-time.After(portcarryharHang):
+		t.Fatalf("ticker %d: the tick was not handled", i)
+	}
+}
+
+// waitStopped returns once ticker i has been stopped (its heartbeat goroutine
+// returned).
+func (k *portcarryharTicks) waitStopped(t *testing.T, i int) {
+	t.Helper()
+	select {
+	case <-k.at(i).stopped:
+	case <-time.After(portcarryharHang):
+		t.Fatalf("ticker %d was never stopped: the heartbeat is still running", i)
+	}
+}
+
+func portcarryharChannel(t *testing.T, keepAlive time.Duration, onDebug func(ChannelDebugEvent)) (*Channel, *portcarryharHBConnector, *portcarryharTicks) {
 	t.Helper()
 	c := &portcarryharHBConnector{}
 	ch := NewChannel(ChannelOptions{
@@ -80,65 +173,65 @@ func portcarryharChannel(t *testing.T, keepAlive time.Duration, onDebug func(Cha
 		Reconnect: ReconnectOptions{InitialDelay: time.Millisecond, MaxDelay: time.Millisecond, MaxElapsed: 2 * time.Second},
 		OnDebug:   onDebug,
 	})
+	k := newPortcarryharTicks()
+	k.install(ch)
 	t.Cleanup(ch.Close)
-	return ch, c
+	return ch, c, k
 }
-
-const portcarryharTick = 20 * time.Millisecond
 
 // TS: "terminates after two unanswered pings and starts a fresh heartbeat on reconnect"
 func TestPortcarryharKeepAliveTerminatesSilentPeer(t *testing.T) {
 	var mu sync.Mutex
 	var events []string
-	ch, c := portcarryharChannel(t, portcarryharTick, func(e ChannelDebugEvent) {
+	ch, c, k := portcarryharChannel(t, portcarryharTick, func(e ChannelDebugEvent) {
 		mu.Lock()
 		events = append(events, e.Event)
 		mu.Unlock()
 	})
 	mustOpen(t, ch)
 	first := c.at(0)
-	waitFor(t, 2*time.Second, func() bool { return c.count() == 2 })
+	k.fire(t, 0)
+	k.fire(t, 0)
+	if first.isClosed() {
+		t.Fatal("the socket was closed before the third tick")
+	}
+	k.fire(t, 0) // two pings unanswered, no bytes: terminated
 	if !first.isClosed() {
 		t.Fatal("silent socket was not closed")
 	}
 	if got := first.pings.Load(); got != 2 {
 		t.Fatalf("pings on the dead socket = %d, want 2", got)
 	}
-	waitFor(t, 2*time.Second, func() bool { return c.at(1).pings.Load() >= 1 })
-	// The retired socket's heartbeat is gone: no third ping.
-	time.Sleep(3 * portcarryharTick)
+	// The retired socket's heartbeat is gone.
+	k.waitStopped(t, 0)
+	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 && k.count() == 2 })
+	k.fire(t, 1)
+	if got := c.at(1).pings.Load(); got != 1 {
+		t.Fatalf("pings on the new socket = %d, want 1 (a fresh heartbeat)", got)
+	}
 	if got := first.pings.Load(); got != 2 {
 		t.Fatalf("pings after termination = %d, want 2", got)
 	}
+	waitFor(t, portcarryharHang, func() bool { mu.Lock(); defer mu.Unlock(); return len(events) >= 2 })
 	mu.Lock()
 	defer mu.Unlock()
-	if len(events) < 2 || events[0] != DebugReconnectAttempt || events[1] != DebugReconnected {
+	if events[0] != DebugReconnectAttempt || events[1] != DebugReconnected {
 		t.Fatalf("debug events = %v", events)
 	}
 }
 
 // TS: "keeps a responsive socket connected at the configured interval"
 func TestPortcarryharKeepAliveKeepsRespondingPeer(t *testing.T) {
-	ch, c := portcarryharChannel(t, portcarryharTick, nil)
+	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
 	mustOpen(t, ch)
 	s := c.at(0)
-	stop := make(chan struct{})
-	t.Cleanup(func() { close(stop) })
-	go func() { // the pong for each ping
-		var seen int32
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(time.Millisecond):
-			}
-			if n := s.pings.Load(); n != seen {
-				seen = n
-				s.bytes.Add(2)
-			}
+	for i := 1; i <= 6; i++ {
+		k.fire(t, 0)
+		if got := s.pings.Load(); got != int32(i) {
+			t.Fatalf("pings after tick %d = %d", i, got)
 		}
-	}()
-	waitFor(t, 2*time.Second, func() bool { return s.pings.Load() >= 6 })
+		s.bytes.Add(2) // the pong for that ping
+	}
 	if s.isClosed() || c.count() != 1 {
 		t.Fatal("a responsive socket was terminated")
 	}
@@ -146,39 +239,36 @@ func TestPortcarryharKeepAliveKeepsRespondingPeer(t *testing.T) {
 
 // TS (3334b4d34b): "does not terminate a socket that is still receiving bytes"
 func TestPortcarryharKeepAliveCountsInboundBytes(t *testing.T) {
-	ch, c := portcarryharChannel(t, portcarryharTick, nil)
+	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
 	mustOpen(t, ch)
 	s := c.at(0)
-	stop := make(chan struct{})
-	var stopOnce sync.Once
-	t.Cleanup(func() { stopOnce.Do(func() { close(stop) }) })
-	go func() { // a large frame still transferring: no pongs, bytes keep arriving
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(portcarryharTick / 4):
-				s.bytes.Add(1024)
-			}
-		}
-	}()
-	time.Sleep(10 * portcarryharTick)
+	// A large frame still transferring: no pongs, bytes keep arriving.
+	for i := 0; i < 10; i++ {
+		s.bytes.Add(1024)
+		k.fire(t, 0)
+	}
 	if s.isClosed() || c.count() != 1 {
 		t.Fatal("a socket that still receives bytes was terminated")
 	}
 	// The transfer stalls: the usual two-unanswered-pings deadline applies.
-	stopOnce.Do(func() { close(stop) })
-	waitFor(t, 2*time.Second, func() bool { return c.count() == 2 })
+	k.fire(t, 0)
+	if s.isClosed() {
+		t.Fatal("terminated one tick early")
+	}
+	k.fire(t, 0)
 	if !s.isClosed() {
 		t.Fatal("a stalled socket was not terminated")
 	}
+	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 })
 }
 
 // TS: "disables keepalive when keepAliveMs is zero"
 func TestPortcarryharKeepAliveDisabled(t *testing.T) {
-	ch, c := portcarryharChannel(t, -1, nil)
+	ch, c, k := portcarryharChannel(t, -1, nil)
 	mustOpen(t, ch)
-	time.Sleep(5 * portcarryharTick)
+	if k.count() != 0 {
+		t.Fatalf("a disabled heartbeat made %d tickers", k.count())
+	}
 	if c.at(0).pings.Load() != 0 || c.at(0).isClosed() {
 		t.Fatal("a disabled heartbeat pinged or closed the socket")
 	}
@@ -189,8 +279,12 @@ func TestPortcarryharKeepAliveSkipsConnWithoutPing(t *testing.T) {
 	cn := newConnector()
 	ch := newTestChannel(t, cn, nil)
 	ch.keepAlive = portcarryharTick
+	k := newPortcarryharTicks()
+	k.install(ch)
 	mustOpen(t, ch)
-	time.Sleep(5 * portcarryharTick)
+	if k.count() != 0 {
+		t.Fatalf("a connection without ping support got %d heartbeats", k.count())
+	}
 	if cn.count() != 1 || cn.current().isClosedForTest() {
 		t.Fatal("a connection without ping support was reconnected")
 	}
@@ -205,12 +299,16 @@ func (c *fakeConn) isClosedForTest() bool {
 	}
 }
 
-// TS: "cleans up keepalive on close / suspend / beginClose"
+// TS: "cleans up keepalive on close / suspend / beginClose": the heartbeat
+// goroutine is over (its ticker stopped) and the socket was not pinged.
 func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 	for _, method := range []string{"close", "suspend", "beginClose"} {
 		t.Run(method, func(t *testing.T) {
-			ch, c := portcarryharChannel(t, portcarryharTick, nil)
+			ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
 			mustOpen(t, ch)
+			if k.at(0).isStopped() {
+				t.Fatal("the heartbeat was not running before the call")
+			}
 			switch method {
 			case "close":
 				ch.Close()
@@ -219,11 +317,9 @@ func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 			case "beginClose":
 				ch.BeginClose()
 			}
-			s := c.at(0)
-			before := s.pings.Load()
-			time.Sleep(6 * portcarryharTick)
-			if got := s.pings.Load(); got != before {
-				t.Fatalf("pinged %d more times after %s", got-before, method)
+			k.waitStopped(t, 0)
+			if got := c.at(0).pings.Load(); got != 0 {
+				t.Fatalf("pinged %d times after %s", got, method)
 			}
 			if c.count() != 1 {
 				t.Fatalf("reconnected after %s", method)
@@ -234,12 +330,16 @@ func TestPortcarryharKeepAliveStopsOnClose(t *testing.T) {
 
 // TS: "cleans up a dropped socket on close / error"
 func TestPortcarryharKeepAliveStopsOnDrop(t *testing.T) {
-	ch, c := portcarryharChannel(t, portcarryharTick, nil)
+	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
 	mustOpen(t, ch)
 	first := c.at(0)
 	first.drop()
-	waitFor(t, 2*time.Second, func() bool { return c.count() == 2 })
-	waitFor(t, 2*time.Second, func() bool { return c.at(1).pings.Load() >= 1 })
+	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 && k.count() == 2 })
+	k.waitStopped(t, 0)
+	k.fire(t, 1)
+	if got := c.at(1).pings.Load(); got != 1 {
+		t.Fatalf("pings on the new socket = %d, want 1", got)
+	}
 	if first.pings.Load() != 0 {
 		t.Fatalf("the dropped socket was pinged %d times", first.pings.Load())
 	}
@@ -247,15 +347,16 @@ func TestPortcarryharKeepAliveStopsOnDrop(t *testing.T) {
 
 // TS: "reconnects if sending a ping throws"
 func TestPortcarryharKeepAlivePingErrorReconnects(t *testing.T) {
-	ch, c := portcarryharChannel(t, portcarryharTick, nil)
+	ch, c, k := portcarryharChannel(t, portcarryharTick, nil)
 	mustOpen(t, ch)
 	first := c.at(0)
 	e := errors.New("socket error")
 	first.pingErr.Store(&e)
-	waitFor(t, 2*time.Second, func() bool { return c.count() == 2 })
+	k.fire(t, 0)
 	if !first.isClosed() {
 		t.Fatal("the socket whose ping failed was not closed")
 	}
+	waitFor(t, portcarryharHang, func() bool { return c.count() == 2 })
 }
 
 // TS: "does not ping sockets that are no longer open" (a conn that reports
@@ -274,9 +375,13 @@ func TestPortcarryharKeepAliveSkipsClosedConn(t *testing.T) {
 		Decode:    decodeFake,
 		KeepAlive: portcarryharTick,
 	})
+	k := newPortcarryharTicks()
+	k.install(ch)
 	t.Cleanup(ch.Close)
 	mustOpen(t, ch)
-	time.Sleep(6 * portcarryharTick)
+	for i := 0; i < 6; i++ {
+		k.fire(t, 0)
+	}
 	if hc.pings.Load() != 0 || hc.isClosed() {
 		t.Fatal("a closed socket was pinged or terminated")
 	}
