@@ -64,8 +64,14 @@ func hasMarshaler(t reflect.Type) bool {
 }
 
 // delegate encodes v with encoding/json (v is a leaf for this walk).
+//
+// An addressable v is handed over as its address: encoding/json calls a
+// pointer-receiver marshaler of v, or of any value below v, only when it
+// reaches the value through a pointer (a field of a struct behind a pointer,
+// an element of a slice or of an array behind a pointer), and json.Marshal of
+// a copy would lose that.
 func delegate(buf *bytes.Buffer, v reflect.Value) error {
-	if v.CanAddr() && !hasMarshaler(v.Type()) && hasMarshaler(reflect.PointerTo(v.Type())) {
+	if v.CanAddr() && v.CanInterface() {
 		v = v.Addr()
 	}
 	b, err := json.Marshal(v.Interface())
