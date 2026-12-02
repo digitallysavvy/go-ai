@@ -52,7 +52,7 @@ Any model ID is accepted; an empty ID defaults to `moonshot-v1-32k`.
 export MOONSHOT_API_KEY=...
 ```
 
-> **Breaking change (this cycle):** the default base URL is now
+> **Breaking change:** the default base URL is now
 > `https://api.moonshot.ai/v1` (was the China-region
 > `https://api.moonshot.cn/v1`). Set `Config.BaseURL` explicitly to the
 > `.cn` host if you relied on the previous default.
@@ -90,7 +90,7 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 
 ## Provider Options And Metadata
 
-> **Breaking change (this cycle):** result metadata moved from
+> **Breaking change:** result metadata moved from
 > `ProviderMetadata["moonshot"]` to `ProviderMetadata["moonshotai"]`
 > (matching the TypeScript SDK's key). `providerOptions.moonshotai` is now
 > honored alongside the package's own `providerOptions.moonshot` key.

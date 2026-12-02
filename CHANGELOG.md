@@ -465,7 +465,7 @@ search for.
   the audio read is cancelled (it could return `context.Canceled`).
 - `CreateACP` copies `AskUserQuestions` and `NonTextContentTypes`, and
   deep-copies `MCPServers`, `ClientCapabilities`, `SessionMeta`,
-  `Authentication`, `ProviderAuthentication`, `PortEndpoint` and the
+  `Authentication`, `ProviderAuthentication`, `Auth`, `PortEndpoint` and the
   permission mapping targets, so a later change to the caller's settings
   cannot reach the harness. Slices that share one backing array are copied
   once (prefix windows of one array were copied once per window).
@@ -542,10 +542,10 @@ search for.
   approved and `allow-all` writes. The temp file is created exclusively
   under a fresh name and written through its open descriptor (a symlink
   swapped in at the temp name could redirect the content into a protected
-  file), and targets it cannot replace faithfully ask for approval. The guard assumes honest sandbox
-  tools: a process that can replace `stat`, `mv` or the sandbox environment
-  already has the sandbox user's rights. Unreleased in v0.5.2 (no write
-  protection there).
+  file), and targets it cannot replace faithfully ask for approval. The
+  guard assumes honest sandbox tools: a process that can replace `stat`,
+  `mv` or the sandbox environment already has the sandbox user's rights.
+  New in v0.6.0 (v0.5.x has no write protection in fx).
 - Telemetry credential redaction fails closed: a provider tool config, tool
   definition or body that cannot be read as JSON (a typed config with a func
   member, for example) is replaced by `"[redacted]"` instead of reaching
@@ -557,8 +557,8 @@ search for.
   part is passed on as it is.
 - Telemetry: credential header values (authorization, cookie, x-api-key,
   names containing token / secret / password / credential / signature /
-  authorization, a key / apikey / auth suffix; not rate-limit or count
-  headers) are replaced by `"[redacted]"` in events, spans
+  authorization, a `key` / `auth` word at the end (`x-signing-key`) or an
+  `apikey` suffix; not rate-limit or count headers) are replaced by `"[redacted]"` in events, spans
   (`ai.request.headers.*`), provider error headers and diagnostic payloads;
   names stay (`telemetry.IsCredentialHeader`). TS records them; Go redacts.
 - Telemetry: the decide and extract End events no longer carry the embedded
@@ -575,11 +575,6 @@ search for.
   `map[string]interface{}{"tool": types.GenericToolApprovalFunc(f)}`) and
   return only the four documented status strings. See
   [the advisory](./docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
-- fx: the guarded write no longer stages large content through the host
-  file API (a swapped symlink redirected that write into a protected path;
-  such content now asks for approval), and its capability probe no longer
-  creates or modifies files through a name it did not pin. Neither was in
-  a release.
 - A panicking approval or policy function denies the tool call (see
   Changed) instead of crashing the process.
 - Dependencies: chi 5.5.0 includes the fix for GHSA-j6qf-3m9c-vwj3
