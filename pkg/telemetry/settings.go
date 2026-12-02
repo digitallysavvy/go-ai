@@ -1,6 +1,62 @@
 // Package telemetry provides OpenTelemetry integration for the AI SDK.
 // It allows tracking and monitoring of AI operations including generation,
 // embedding, and streaming with customizable spans and attributes.
+//
+// # Credential redaction contract
+//
+// Every event leaves the Fire* dispatchers through FilterEvent, which ends in
+// redactCredentials; the integrations (spans, custom integrations) and the
+// diagnostic channel only ever see that telemetry-only copy. The provider
+// request and the values returned to the application keep the real
+// credentials. What is redacted (TS redact-telemetry-credentials.ts,
+// redact-openai-tool-credentials.ts, redact-tool-definition.ts,
+// redact-google-tool-credentials.ts, redact-gateway-request-credentials.ts at
+// ai@7.0.187, where TS has a rule):
+//
+//   - Provider tool definitions (event Tools / StepTools; JSON tool
+//     definitions with `id` and `args`; the typed OpenAI config kept in a
+//     tool's ProviderOptions): openai.mcp `authorization` (any non-null
+//     value) and every header value (names kept); openai.code_interpreter
+//     `container` and openai.shell `environment`: the `value` of each
+//     network policy domain secret; google.mcp_server: every header value.
+//   - Request / response Body (event Request, Response, Responses,
+//     FinalResponse, and the same in Steps / FinalStep): the OpenAI Responses
+//     wire tools (`type` mcp, code_interpreter, shell, with `network_policy` /
+//     `domain_secrets`), Google Interactions `mcp_server` headers, forwarded
+//     provider tool definitions (`id` and `args`), all in the body's `tools`;
+//     and every value (leaves) under `providerOptions.gateway.byok` and under
+//     each `requests[].options.providerOptions.gateway.byok` (provider names
+//     and the shape stay). TS applies these only to bodies a provider
+//     annotated; Go has no annotation and applies them to every body (known
+//     difference).
+//   - Errors: a DownloadError's URL (signed query strings).
+//   - Stricter than TS (security over parity): the call-level event
+//     ProviderOptions field gets the same gateway.byok rule; header values and
+//     domain secrets that are typed values the redactor cannot read are
+//     replaced, and so is any body or tool value it cannot read.
+//
+// Not redacted, by contract (TS parity): prompts, messages and their provider
+// options, tool call inputs and results, user context, caller-supplied
+// request headers (recorded as ai.request.headers.* as given), and any
+// credential in a body outside the positions above (other headers, form
+// fields, query strings, `server_url`).
+//
+// A text body (string, []byte, json.RawMessage) is classified by structure,
+// never by substring: after an optional byte order mark and JSON whitespace,
+// (1) a text starting with `{`, `[` or `"` must be one or more JSON values
+// (one value, JSON Lines, concatenated values); each is decoded, redacted on
+// the decoded tree and re-encoded in place only when something changed, and
+// a text that does not decode (truncated, trailing bytes, nested past the
+// decoder's 10000 levels) is replaced whole by "[redacted]"; (2) a text of
+// server-sent-event lines has each `data:` payload that starts with `{`, `[`
+// or `"` handled the same way (`[DONE]` is kept); (3) anything else (binary,
+// multipart, form, plain text) is returned unchanged. A repeated object key
+// keeps its last value in the decoded view, so a value with a repeated key
+// is re-encoded from that view and the earlier values are dropped. A JSON
+// string that holds JSON is opened up to three levels. Invalid UTF-8 in a
+// re-encoded value becomes U+FFFD. Typed Go bodies (maps, structs, lists) are
+// read through their JSON form; one that cannot be read is replaced. Cost is
+// linear in the size of the text.
 package telemetry
 
 import (
