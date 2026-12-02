@@ -23,8 +23,8 @@ func r114integSubschema(c int) map[string]interface{} {
 // subschema shared by 1,000 properties normalizes exactly like the same
 // schema built without sharing (measured on exports: 100-map subschemas x
 // 1,000 accepted as at 8c5fdb72b; 1,000-map subschemas x 1,000, a 45 MB
-// schema, exceed the 2^18 re-visit budget where 8c5fdb72b and v0.5.2 accept
-// it).
+// schema, exceeded round 114's 2^18 re-visit budget where 8c5fdb72b and
+// v0.5.2 accept it; round 115's cycleguard.Budget accepts it).
 func TestR114integMFJSKeepsASubschemaSharedByAThousandProperties(t *testing.T) {
 	for _, c := range []int{10, 100} {
 		shared := r114integSubschema(c)

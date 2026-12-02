@@ -28,9 +28,10 @@ func r114integSharedObject(c int) map[string]interface{} {
 // config object referenced from 1,000 places is kept, and its serialized form
 // equals the form of the same config built without sharing (a plain tree,
 // which is sanitized exactly as at 8c5fdb72b: checked at 11M values on
-// exports of both). Up to 65 maps per object fit the 2^16 re-visit budget
-// (measured: 66 kept, 100 dropped, where 8c5fdb72b and v0.5.2 keep it); the
-// row below pins the 50-map case.
+// exports of both). Round 114 had a 2^16 re-visit budget here (66 maps kept,
+// 100 dropped, where 8c5fdb72b and v0.5.2 keep it); round 115 replaced it by
+// cycleguard.Budget, which keeps the 100- and 1,000-map cases too. The row
+// below pins the 50-map case.
 func TestR114integSerializableConfigKeepsAnObjectSharedByAThousandPlaces(t *testing.T) {
 	for _, c := range []int{1, 10, 50} {
 		shared := r114integSharedObject(c)
