@@ -952,6 +952,9 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 	if opts.Internal != nil {
 		result.onStreamDone = opts.Internal.onStreamDone
 		result.streamModeUsage = opts.Internal.streamModeUsage
+		if result.chunkBuf != nil {
+			result.chunkBuf.workflowRun = opts.Internal.streamModeUsage
+		}
 		result.endOnError = opts.Internal.EndOnError
 		result.clock = opts.Internal.now
 		result.callerOwnsTelemetryRoot = opts.Internal.onStreamDone != nil
@@ -5473,6 +5476,38 @@ func (r *StreamTextResult) uiStream() provider.TextStream {
 	}
 	return r.uiChunkBuf.reader()
 }
+
+// abortAsFinishStream ends a WorkflowAgent run's UI stream the way TS
+// WorkflowAgent.closeOutput does after an abort: the `abort` part and the
+// abort error that follows it become one `finish` part and a normal end.
+type abortAsFinishStream struct {
+	base provider.TextStream
+	done bool
+}
+
+func (s *abortAsFinishStream) Next() (*provider.StreamChunk, error) {
+	if s.done {
+		return nil, io.EOF
+	}
+	chunk, err := s.base.Next()
+	if err != nil {
+		return chunk, err
+	}
+	if chunk != nil && chunk.Type == provider.ChunkTypeAbort {
+		s.done = true
+		return &provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonOther}, nil
+	}
+	return chunk, nil
+}
+
+func (s *abortAsFinishStream) Err() error {
+	if s.done {
+		return nil
+	}
+	return s.base.Err()
+}
+
+func (s *abortAsFinishStream) Close() error { return s.base.Close() }
 
 // ToUIMessageStreamResponse creates an SSE response from the stream result.
 //

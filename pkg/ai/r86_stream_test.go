@@ -92,26 +92,22 @@ func r86streamParallelToolsRun(t *testing.T, ctx context.Context, concurrency *i
 			{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, Usage: r72streamTestUsage},
 		}), nil
 	}}
+	// The slow call settles only after the consumer has seen the fast call's
+	// result (or at once when the calls run in order), so the completion order
+	// does not depend on a delay.
 	release := make(chan struct{})
+	if concurrency != nil {
+		close(release)
+	}
 	r, err := StreamText(ctx, StreamTextOptions{Model: model, Prompt: "x", ToolCallConcurrency: concurrency, Tools: []types.Tool{
 		{Name: "slow", Execute: func(execCtx context.Context, _ map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
 			select {
 			case <-release:
-			case <-time.After(300 * time.Millisecond):
+			case <-time.After(10 * time.Second): // hang net: the consumer releases it
 			}
 			return "S", nil
 		}},
 		{Name: "fast", Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
-			if fastDone != nil {
-				go func() {
-					time.Sleep(50 * time.Millisecond)
-					fastDone()
-					time.Sleep(50 * time.Millisecond)
-					close(release)
-				}()
-			} else {
-				go func() { time.Sleep(50 * time.Millisecond); close(release) }()
-			}
 			return "F", nil
 		}},
 	}})
@@ -130,6 +126,14 @@ func r86streamParallelToolsRun(t *testing.T, ctx context.Context, concurrency *i
 			parts = append(parts, "tool-call:"+c.ToolCall.ID)
 		case provider.ChunkTypeToolResult:
 			parts = append(parts, "tool-result:"+c.ToolResult.ToolCallID)
+			if c.ToolResult.ToolCallID == "b" {
+				if fastDone != nil {
+					fastDone()
+				}
+				if concurrency == nil {
+					close(release)
+				}
+			}
 		case provider.ChunkTypeAbort:
 			parts = append(parts, "abort")
 		}

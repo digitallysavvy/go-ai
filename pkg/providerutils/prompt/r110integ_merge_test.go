@@ -3,7 +3,6 @@ package prompt
 import (
 	"reflect"
 	"testing"
-	"time"
 )
 
 func r110integChain(depth int) map[string]interface{} {
@@ -16,29 +15,37 @@ func r110integChain(depth int) map[string]interface{} {
 
 // The cycle check of the merge scanned the whole path at every level, so a
 // chain of depth d cost d*d/2 frame comparisons (CI ci/r110: the 10,000- and
-// 20,000-level kinds timed out at 10 s under -race). The frames are now also
-// in a set. Same-run ratio: 8x the depth may cost at most 24x (quadratic
-// would be 64x). The merged result is checked too.
+// 20,000-level kinds timed out at 10 s under -race). From mergeSetFrom frames
+// on the frames are also in a set, and the check asks the set instead of
+// scanning. Proved without a clock: a long path gets a set, a short one does
+// not, and with a set the check answers from the set alone (a path slice that
+// lacks the frame does not hide it, a frame that is in the path only is not
+// found through the set). The merged result of a deep chain is checked too.
 func TestR110integMergeCostIsLinear(t *testing.T) {
-	cost := func(d int) time.Duration {
-		a, b := r110integChain(d), r110integChain(d)
-		best := time.Duration(1 << 62)
-		for i := 0; i < 3; i++ {
-			start := time.Now()
-			out := mergeProviderOptionsDeepWith(a, b, nil)
-			if el := time.Since(start); el < best {
-				best = el
-			}
-			if !reflect.DeepEqual(out, b) {
-				t.Fatalf("depth %d: merged chain differs from the override chain", d)
-			}
-		}
-		return best
+	long := make([]mergeFrame, mergeSetFrom)
+	for i := range long {
+		long[i] = mergeFrame{ptr: uintptr(i + 1), n: 1}
 	}
-	small, large := cost(1000), cost(8000)
-	t.Logf("cost 1000 %v, 8000 %v", small, large)
-	if large > 24*small && large > 5*time.Millisecond {
-		t.Fatalf("depth 8000 cost %v, over 24x depth 1000 (%v): not linear", large, small)
+	if mergeSetFor(long[:mergeSetFrom-1]) != nil {
+		t.Fatal("a path shorter than mergeSetFrom got a frame set")
+	}
+	on := mergeSetFor(long)
+	if on == nil {
+		t.Fatal("a path of mergeSetFrom frames got no frame set: the check scans the path at every level")
+	}
+	inSetOnly := mergeFrame{ptr: 1000, n: 1}
+	on[inSetOnly]++
+	if !onMergePath(nil, on, inSetOnly) {
+		t.Fatal("onMergePath did not answer from the frame set")
+	}
+	if onMergePath(long, on, long[0]) != true || onMergePath(long, map[mergeFrame]int{}, long[0]) {
+		t.Fatal("onMergePath scans the path although the frame set exists")
+	}
+	for _, d := range []int{1000, 8000} {
+		a, b := r110integChain(d), r110integChain(d)
+		if out := mergeProviderOptionsDeepWith(a, b, nil); !reflect.DeepEqual(out, b) {
+			t.Fatalf("depth %d: merged chain differs from the override chain", d)
+		}
 	}
 }
 

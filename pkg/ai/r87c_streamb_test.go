@@ -2674,7 +2674,7 @@ func TestR87cstreambDelayedMergedStreams(t *testing.T) {
 	ch2 := make(chan UIMessageChunk)
 	writer.Merge(ch2)
 	close(ch1)
-	time.Sleep(10 * time.Millisecond) // relinquish control
+	// No delay: ch2's chunk arrives whether or not the merge has already seen ch1 close.
 	ch2 <- UIMessageChunk{"type": "text-delta", "id": "2", "delta": "2a"}
 	close(ch2)
 	result = append(result, pull())

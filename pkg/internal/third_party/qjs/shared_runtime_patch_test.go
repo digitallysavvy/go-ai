@@ -168,6 +168,13 @@ func TestSharedRuntime_CancelOneRunLeavesOthers(t *testing.T) {
 	}
 	defer closeRuntimeForTest(other)
 
+	// The guest tells the host when it is running, so the cancel arrives while
+	// the loop spins, not after a guess.
+	spinning := make(chan struct{})
+	victim.Context().SetFunc("spinning", func(this *This) (*Value, error) {
+		close(spinning)
+		return this.Context().NewUndefined(), nil
+	})
 	done := make(chan error, 1)
 	go func() {
 		defer func() {
@@ -175,10 +182,14 @@ func TestSharedRuntime_CancelOneRunLeavesOthers(t *testing.T) {
 				done <- fmt.Errorf("%v", r)
 			}
 		}()
-		_, err := victim.Eval("spin.js", Code(`for (;;) {}`))
+		_, err := victim.Eval("spin.js", Code(`spinning(); for (;;) {}`))
 		done <- err
 	}()
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-spinning:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("the guest never started")
+	}
 	cancel()
 	select {
 	case err := <-done:

@@ -626,7 +626,7 @@ func TestStreamText_OnChunkCallback(t *testing.T) {
 
 	var mu sync.Mutex
 	chunkCallbackCount := 0
-	_, err := StreamText(context.Background(), StreamTextOptions{
+	res, err := StreamText(context.Background(), StreamTextOptions{
 		Model:  model,
 		Prompt: "Hello",
 		OnChunk: func(chunk provider.StreamChunk) {
@@ -640,8 +640,10 @@ func TestStreamText_OnChunkCallback(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Wait for stream processing
-	time.Sleep(100 * time.Millisecond)
+	// Reading the stream to its end is the synchronization point.
+	if _, err := res.ReadAll(); err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -785,6 +787,7 @@ func TestStreamText_OnFinishCallback(t *testing.T) {
 	finishCalled := false
 	var capturedResult *StreamTextResult
 
+	finished := make(chan struct{})
 	_, err := StreamText(context.Background(), StreamTextOptions{
 		Model:  model,
 		Prompt: "Hello",
@@ -793,6 +796,7 @@ func TestStreamText_OnFinishCallback(t *testing.T) {
 			defer mu.Unlock()
 			finishCalled = true
 			capturedResult = result
+			close(finished)
 		},
 	})
 
@@ -800,8 +804,11 @@ func TestStreamText_OnFinishCallback(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Wait for stream processing
-	time.Sleep(100 * time.Millisecond)
+	select {
+	case <-finished:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("OnFinish was not called")
+	}
 
 	mu.Lock()
 	defer mu.Unlock()

@@ -491,19 +491,22 @@ type slowSendConn struct {
 	mockRealtimeConn
 	inFlight   int32
 	overlapped int32
+	entered    chan struct{} // closed when the first Send starts
+	once       sync.Once
 }
 
 func (c *slowSendConn) Send(ctx context.Context, message []byte) error {
 	if atomic.AddInt32(&c.inFlight, 1) > 1 {
 		atomic.StoreInt32(&c.overlapped, 1)
 	}
-	time.Sleep(40 * time.Millisecond)
+	c.once.Do(func() { close(c.entered) })
+	time.Sleep(40 * time.Millisecond) // mock delay: keeps the first Send in flight
 	atomic.AddInt32(&c.inFlight, -1)
 	return c.mockRealtimeConn.Send(ctx, message)
 }
 
 func TestRealtimeSessionHealthCheckResponseDoesNotOverlapSend(t *testing.T) {
-	conn := &slowSendConn{mockRealtimeConn: mockRealtimeConn{incoming: [][]byte{[]byte(`{"type":"ping"}`), []byte(`{"type":"server-event"}`)}}}
+	conn := &slowSendConn{entered: make(chan struct{}), mockRealtimeConn: mockRealtimeConn{incoming: [][]byte{[]byte(`{"type":"ping"}`), []byte(`{"type":"server-event"}`)}}}
 	session, err := ConnectRealtime(context.Background(), mockRealtimeModel{}, RealtimeSessionOptions{Dialer: &mockRealtimeDialer{conn: conn}})
 	if err != nil {
 		t.Fatal(err)
@@ -513,7 +516,12 @@ func TestRealtimeSessionHealthCheckResponseDoesNotOverlapSend(t *testing.T) {
 	go func() {
 		done <- session.Send(context.Background(), provider.RealtimeClientEvent{Type: "input-audio-append", Audio: "abc"})
 	}()
-	time.Sleep(10 * time.Millisecond)
+	// Read only once the first Send is in flight.
+	select {
+	case <-conn.entered:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("the first Send never started")
+	}
 	if _, err := session.Read(context.Background()); err != nil {
 		t.Fatal(err)
 	}

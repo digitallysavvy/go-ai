@@ -2361,10 +2361,12 @@ func TestR87cstreamChunkTimeoutAbortsModelCall(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
 	var received context.Context
+	modelCtx := make(chan context.Context, 1)
 	model := &testutil.MockLanguageModel{ProviderName: "mock-provider", ModelName: "mock-model-id", DoStreamFunc: func(c context.Context, _ *provider.GenerateOptions) (provider.TextStream, error) {
 		mu.Lock()
 		received = c
 		mu.Unlock()
+		modelCtx <- c
 		return &r87cstreamStallStream{
 			first:   []provider.StreamChunk{{Type: provider.ChunkTypeTextStart, ID: "1"}, {Type: provider.ChunkTypeText, ID: "1", Text: "Hello"}},
 			rest:    []provider.StreamChunk{{Type: provider.ChunkTypeTextEnd, ID: "1"}, r87cstreamFinish(types.FinishReasonStop, "stop")},
@@ -2377,7 +2379,18 @@ func TestR87cstreamChunkTimeoutAbortsModelCall(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() { _ = r.ConsumeStream(); close(done) }()
-	time.Sleep(100 * time.Millisecond)
+	// Release the stalled stream only after the chunk timeout has aborted the
+	// model call's context.
+	select {
+	case c := <-modelCtx:
+		select {
+		case <-c.Done():
+		case <-time.After(30 * time.Second): // hang net: the timeout is 50 ms
+			t.Fatal("the chunk timeout did not abort the model call")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the model was never called")
+	}
 	close(release)
 	<-done
 	mu.Lock()

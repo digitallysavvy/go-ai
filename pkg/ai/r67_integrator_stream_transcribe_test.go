@@ -75,7 +75,8 @@ func TestR67IntegratorStreamTranscribeCallerCancelWhileSendBlocked(t *testing.T)
 	if _, err := stream.Next(); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	// No delay: the outcome is the same whether the pipe goroutine is still
+	// before, or already blocked in, the provider read.
 	cancel(cause)
 	done := make(chan error, 1)
 	go func() { _, err := result.Text(); done <- err }()
