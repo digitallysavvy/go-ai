@@ -337,7 +337,17 @@ func redactOrderedToolDefinition(def *jsonorder.Object) (*jsonorder.Object, bool
 	idValue, _ := def.Get("id")
 	id, _ := idValue.(string)
 	argsValue, _ := def.Get("args")
-	args, ok := asToolRecord(argsValue)
+	args, ok, failed := asToolRecordChecked(argsValue)
+	if failed {
+		// Not readable, so not provably free of credentials: replace it.
+		out := jsonorder.New()
+		for _, k := range def.Keys() {
+			v, _ := def.Get(k)
+			out.Set(k, v)
+		}
+		out.Set("args", redactedToolValue)
+		return out, true
+	}
 	if id == "" || !ok {
 		return def, false
 	}
@@ -391,7 +401,10 @@ func redactProviderToolOptions(id string, options interface{}) (interface{}, boo
 	default:
 		return options, false
 	}
-	rec, ok := asToolRecord(options)
+	rec, ok, failed := asToolRecordChecked(options)
+	if failed {
+		return redactedToolValue, true
+	}
 	if !ok {
 		return options, false
 	}
@@ -425,7 +438,14 @@ func redactProviderToolOptions(id string, options interface{}) (interface{}, boo
 func redactToolDefinitions(list []interface{}, wire bool) ([]interface{}, bool) {
 	var out []interface{}
 	for i, item := range list {
-		rec, ok := asToolRecord(item)
+		rec, ok, failed := asToolRecordChecked(item)
+		if failed {
+			if out == nil {
+				out = append([]interface{}(nil), list...)
+			}
+			out[i] = redactedToolValue
+			continue
+		}
 		if !ok {
 			continue
 		}
@@ -439,7 +459,13 @@ func redactToolDefinitions(list []interface{}, wire bool) ([]interface{}, bool) 
 			}
 		}
 		if id, _ := next["id"].(string); id != "" {
-			if args, ok := asToolRecord(next["args"]); ok {
+			if args, ok, failed := asToolRecordChecked(next["args"]); failed {
+				if !changed {
+					next = copyRecord(next)
+				}
+				next["args"] = redactedToolValue
+				changed = true
+			} else if ok {
 				if redacted, argsChanged := redactProviderToolArgsChanged(id, args); argsChanged {
 					if !changed {
 						next = copyRecord(next)
@@ -504,7 +530,10 @@ func redactBody(body interface{}) (interface{}, bool) {
 	default:
 		return body, false
 	}
-	rec, ok := asToolRecord(body)
+	rec, ok, failed := asToolRecordChecked(body)
+	if failed {
+		return redactedToolValue, true
+	}
 	if !ok {
 		return body, false
 	}

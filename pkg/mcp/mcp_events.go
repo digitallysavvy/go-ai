@@ -3,11 +3,11 @@ package mcp
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // MCPEventCallbackKey is the query parameter that routes a webhook delivery
@@ -317,7 +317,7 @@ func cloneJSONMap(in map[string]interface{}) map[string]interface{} {
 	if in == nil {
 		return nil
 	}
-	data, err := json.Marshal(in)
+	data, err := jsonstr.StdMarshalRecovering(in)
 	if err != nil {
 		return in
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 	"sync"
 	"weak"
@@ -265,8 +266,8 @@ func (a *OPAApproval) moreRestrictive(decision, other PolicyDecision) PolicyDeci
 }
 
 func isSameOPAInput(a, b any) bool {
-	x, err1 := json.Marshal(a)
-	y, err2 := json.Marshal(b)
+	x, err1 := jsonstr.StdMarshalRecovering(a)
+	y, err2 := jsonstr.StdMarshalRecovering(b)
 	return err1 == nil && err2 == nil && string(x) == string(y)
 }
 
@@ -630,7 +631,7 @@ func errorMessage(cause any) string {
 	case string:
 		return v
 	default:
-		if data, err := json.Marshal(v); err == nil {
+		if data, err := jsonstr.StdMarshalRecovering(v); err == nil {
 			return string(data)
 		}
 		return cycleguard.Sprint(v)

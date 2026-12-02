@@ -145,11 +145,17 @@ func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
 		}
 		return omitEncode(buf, v.Elem())
 	}
-	if !needsWalk(t) {
+	// A value reached through an unexported embedded struct cannot be handed
+	// to encoding/json as an interface; its exported fields are walked here.
+	if !needsWalk(t) && (v.CanInterface() || v.Kind() != reflect.Struct) {
 		return false, delegate(buf, v)
 	}
 	switch v.Kind() {
 	case reflect.Map:
+		if !mapKeyKindOK(t.Key()) {
+			// encoding/json fails on the type, whether the map is nil or not.
+			return false, &json.UnsupportedTypeError{Type: t}
+		}
 		if v.IsNil() {
 			buf.WriteString("null")
 			return false, nil
@@ -179,6 +185,16 @@ func omitEncode(buf *bytes.Buffer, v reflect.Value) (omit bool, err error) {
 		return false, encodeStruct(buf, v)
 	}
 	return false, delegate(buf, v)
+}
+
+// mapKeyKindOK reports whether encoding/json can use a map key of type k.
+func mapKeyKindOK(k reflect.Type) bool {
+	switch k.Kind() {
+	case reflect.String, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return true
+	}
+	return k.Implements(textMarshalerType)
 }
 
 func mapKeyString(k reflect.Value) (string, error) {
@@ -264,7 +280,7 @@ func structFields(t reflect.Type) []fieldInfo {
 	}
 	byName := map[string][]fieldInfo{}
 	tagged := map[string]map[int]bool{}
-	for _, f := range reflect.VisibleFields(t) {
+	for _, f := range jsonCandidateFields(t, nil, map[reflect.Type]bool{t: true}) {
 		tag := f.Tag.Get("json")
 		if tag == "-" {
 			continue
@@ -278,7 +294,7 @@ func structFields(t reflect.Type) []fieldInfo {
 			if name == "" && ft.Kind() == reflect.Struct {
 				continue // its fields are listed on their own
 			}
-			if !f.IsExported() {
+			if !f.IsExported() && ft.Kind() != reflect.Struct {
 				continue
 			}
 		} else if !f.IsExported() {
@@ -296,7 +312,11 @@ func structFields(t reflect.Type) []fieldInfo {
 			case "omitzero":
 				info.omitZero = true
 			case "string":
-				switch f.Type.Kind() {
+				qt := f.Type
+				if qt.Kind() == reflect.Pointer {
+					qt = qt.Elem()
+				}
+				switch qt.Kind() {
 				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 					reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
 					reflect.Float32, reflect.Float64, reflect.String:
@@ -350,6 +370,36 @@ func structFields(t reflect.Type) []fieldInfo {
 		return len(a) < len(b)
 	})
 	structFieldsCache.Store(t, out)
+	return out
+}
+
+// jsonCandidateFields lists every field of t and of the structs embedded in it
+// at any depth, each with its full index. Unlike reflect.VisibleFields it does
+// not drop a promoted field because a shallower field has the same Go name:
+// encoding/json decides by JSON name, and structFields does the same.
+func jsonCandidateFields(t reflect.Type, prefix []int, onPath map[reflect.Type]bool) []reflect.StructField {
+	var out []reflect.StructField
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		f.Index = append(append([]int(nil), prefix...), i)
+		out = append(out, f)
+		if !f.Anonymous || f.Tag.Get("json") == "-" {
+			continue
+		}
+		ft := f.Type
+		if ft.Kind() == reflect.Pointer {
+			ft = ft.Elem()
+		}
+		if ft.Kind() != reflect.Struct || onPath[ft] {
+			continue
+		}
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" {
+			continue
+		}
+		onPath[ft] = true
+		out = append(out, jsonCandidateFields(ft, f.Index, onPath)...)
+		delete(onPath, ft)
+	}
 	return out
 }
 
@@ -423,9 +473,16 @@ fields:
 			// ",string" applies to scalar leaves only: the value is short.
 			val := append([]byte(nil), buf.Bytes()[valStart:]...)
 			buf.Truncate(valStart)
-			if fv.Kind() == reflect.String {
+			qv := fv
+			if qv.Kind() == reflect.Pointer && !qv.IsNil() {
+				qv = qv.Elem()
+			}
+			switch {
+			case fv.Kind() == reflect.Pointer && fv.IsNil():
+				// a nil pointer stays null
+			case qv.Kind() == reflect.String:
 				val, _ = json.Marshal(string(val))
-			} else {
+			default:
 				val = append(append([]byte{'"'}, val...), '"')
 			}
 			buf.Write(val)

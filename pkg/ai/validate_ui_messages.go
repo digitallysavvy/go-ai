@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"reflect"
 	"sort"
@@ -355,7 +356,7 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 		if uiValueHasNonFinite(reflect.ValueOf(v), 0, cycleguard.New()) {
 			return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, nil, &providererrors.ValidationContext{})
 		}
-		encoded, err := json.Marshal(v)
+		encoded, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			// TS reports a non-finite number in metadata as one issue
 			// (11323f9894); a Go value cannot reach JSON with one, so the

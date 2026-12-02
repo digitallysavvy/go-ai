@@ -534,7 +534,7 @@ func anthropicInlineTool(v interface{}) (types.Tool, bool) {
 	}
 	m, ok := v.(map[string]interface{})
 	if !ok {
-		if encoded, err := jsonstr.StdMarshalRecovering(v); err == nil {
+		if encoded, err := jsonstr.StdMarshalOmittingUnsupported(v); err == nil {
 			_ = json.Unmarshal(encoded, &m)
 		}
 		if m == nil {
@@ -628,7 +628,7 @@ func validateAnthropicSystemMessageOptions(sysOpts map[string]interface{}) ([]an
 	toolChanges := interfaceSlice(raw)
 	if toolChanges == nil {
 		// Typed slices (e.g. []map[string]string) normalise through JSON.
-		if encoded, err := jsonstr.StdMarshalRecovering(raw); err == nil {
+		if encoded, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {
 			_ = json.Unmarshal(encoded, &toolChanges)
 		}
 		if toolChanges == nil {
@@ -639,7 +639,7 @@ func validateAnthropicSystemMessageOptions(sysOpts map[string]interface{}) ([]an
 	for i, change := range toolChanges {
 		m, isMap := change.(map[string]interface{})
 		if !isMap {
-			if encoded, err := jsonstr.StdMarshalRecovering(change); err == nil {
+			if encoded, err := jsonstr.StdMarshalOmittingUnsupported(change); err == nil {
 				_ = json.Unmarshal(encoded, &m)
 			}
 			if m == nil {
