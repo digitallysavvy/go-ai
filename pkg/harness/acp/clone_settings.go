@@ -14,10 +14,16 @@ const maxSettingsCloneDepth = 10000
 // Value). Maps, slices, arrays, pointers, interfaces and the exported fields of
 // structs are copied; an identity reached twice (a shared or cyclic container)
 // is copied once, so the walk is linear in the distinct containers and ends on
-// a cycle. Functions, channels and unexported fields are shared (they cannot
+// a cycle. Slices that share a backing array from the same first element (the
+// prefix windows a[:1], a[:2], ... of one array) share one copied backing
+// array too: each element is copied once, and the budget of
+// rejectCyclicSettings still sees the windows as one container. Elements past
+// the longest window reached are not read, and every copied window has its
+// length as its capacity, so the copy exposes nothing the caller's windows
+// could not reach and an append to one window never writes into another. Functions, channels and unexported fields are shared (they cannot
 // be changed through the caller's value).
 func cloneSettingsValue[T any](v T) (T, error) {
-	c := &settingsCloner{seen: map[settingsKey]reflect.Value{}}
+	c := &settingsCloner{seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}}
 	out, err := c.clone(reflect.ValueOf(&v).Elem(), 0)
 	if err != nil {
 		var zero T
@@ -28,12 +34,21 @@ func cloneSettingsValue[T any](v T) (T, error) {
 
 type settingsKey struct {
 	ptr uintptr
-	len int
 	typ reflect.Type
 }
 
+// clonedBacking is the copy of one caller backing array: out has the
+// caller's capacity, and elements [0, n) have been copied (or are being
+// copied: n is raised before an element is walked, so a window nested inside
+// that element returns the shared backing and ends on a cycle).
+type clonedBacking struct {
+	out reflect.Value
+	n   int
+}
+
 type settingsCloner struct {
-	seen map[settingsKey]reflect.Value
+	seen   map[settingsKey]reflect.Value
+	slices map[settingsKey]*clonedBacking
 }
 
 func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error) {
@@ -45,7 +60,7 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		if v.IsNil() {
 			return v, nil
 		}
-		key := settingsKey{v.Pointer(), 0, v.Type()}
+		key := settingsKey{v.Pointer(), v.Type()}
 		if done, ok := c.seen[key]; ok {
 			return done, nil
 		}
@@ -68,20 +83,33 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		if v.IsNil() {
 			return v, nil
 		}
-		key := settingsKey{v.Pointer(), v.Len(), v.Type()}
-		if done, ok := c.seen[key]; ok {
-			return done, nil
+		key := settingsKey{v.Pointer(), v.Type()}
+		b, ok := c.slices[key]
+		if !ok {
+			b = &clonedBacking{out: reflect.MakeSlice(v.Type(), v.Cap(), v.Cap())}
+			c.slices[key] = b
 		}
-		out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
-		c.seen[key] = out
-		for i := 0; i < v.Len(); i++ {
+		if v.Cap() > b.out.Len() {
+			// A window with a larger capacity than the first one seen
+			// (a[:2:2], then a[:5]): grow the copy. Windows returned before
+			// keep the old copy, whose elements are the same copied values;
+			// only a window nested inside an element still being copied
+			// misses that element there, and such a window contains the
+			// element itself (a cycle, rejected by rejectCyclicSettings).
+			grown := reflect.MakeSlice(v.Type(), v.Cap(), v.Cap())
+			reflect.Copy(grown, b.out)
+			b.out = grown
+		}
+		for b.n < v.Len() {
+			i := b.n
+			b.n++
 			e, err := c.clone(v.Index(i), depth+1)
 			if err != nil {
 				return reflect.Value{}, err
 			}
-			out.Index(i).Set(e)
+			b.out.Index(i).Set(e)
 		}
-		return out, nil
+		return b.out.Slice3(0, v.Len(), v.Len()), nil
 	case reflect.Array:
 		out := reflect.New(v.Type()).Elem()
 		for i := 0; i < v.Len(); i++ {
@@ -96,7 +124,7 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		if v.IsNil() {
 			return v, nil
 		}
-		key := settingsKey{v.Pointer(), 0, v.Type()}
+		key := settingsKey{v.Pointer(), v.Type()}
 		if done, ok := c.seen[key]; ok {
 			return done, nil
 		}
