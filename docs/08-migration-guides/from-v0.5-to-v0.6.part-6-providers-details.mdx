@@ -2183,7 +2183,7 @@ _, _ = before, after
 ```go
 opts := ai.GenerateVideoOptions{
 	Model:      model, // wan2.7-t2v
-	Prompt:     "A lighthouse at dawn",
+	Prompt:     ai.VideoPrompt{Text: "A lighthouse at dawn"},
 	Resolution: "720p", // v0.5: dropped with a warning; v0.6: sent as "720P"
 }
 _ = opts
