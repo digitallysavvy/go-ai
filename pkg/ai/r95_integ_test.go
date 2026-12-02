@@ -22,7 +22,7 @@ func TestR95integSSEWriterStopWinsOverReadyChunk(t *testing.T) {
 				close(stop)
 			}
 			return nil
-		})
+		}, nil)
 		if writeFailed || err != nil {
 			t.Fatalf("writeFailed = %v, err = %v", writeFailed, err)
 		}

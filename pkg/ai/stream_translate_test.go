@@ -400,7 +400,9 @@ func TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FullStream error = %v", err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	// Close once the pipe is parked on the demand wait, with the part the
+	// provider returned held back (not after a delay).
+	r114waitPipeParked(t, result.demand)
 	if err := stream.Close(); err != nil {
 		t.Fatalf("stream.Close() error = %v", err)
 	}
@@ -415,21 +417,14 @@ func TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // hang net
 		t.Fatal("TranslationText() deadlocked after FullStream was cancelled mid-send")
 	}
 	if translationErr == nil {
 		t.Fatalf("TranslationText() = %q, want an error after cancellation", translationText)
 	}
 
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if cancelled, _ := audio.wasCancelled(); cancelled {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("expected audio stream to be cancelled after mid-send cancellation")
+	r114waitAudioCancelled(t, audio)
 }
 
 // TestStreamTranslate_ProviderErrorMidStream_RejectsAndCancelsAudio mirrors
