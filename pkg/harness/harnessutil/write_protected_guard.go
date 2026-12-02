@@ -225,6 +225,18 @@ type GuardedWriteOptions struct {
 // bash features it needs are those of bash 3.2: arrays and +=, here-strings,
 // $'..', $(( )) with hex, exec N>, set -C, trap EXIT, -ef.
 const guardedWriteScript = `
+# Guarded write (go-ai). Adversary: a process in the sandbox that renames,
+# replaces and deletes anything the agent can, concurrently, at any instant.
+# Invariant: an auto-approved write never creates or modifies a file whose
+# final resolved location is write-protected; on any doubt nothing is written
+# and the exit code says why. After the directory is pinned (cd -P, then the
+# kernel's physical path of the entered inode must equal the expected one) no
+# command names anything except descriptor 3 or one ./component with
+# no-follow semantics; the content goes through descriptor 3 (O_EXCL, random
+# name); the last step is one rename. Not promised: an adversary that writes
+# protected paths itself; the pinned directory moved into a protected
+# location after the last check (detected afterwards: exit 11 / 13); honest
+# bash, PATH and tools; ACLs, xattrs, watches on the old inode.
 fail=10
 lc_up=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 lc_lo=abcdefghijklmnopqrstuvwxyz
