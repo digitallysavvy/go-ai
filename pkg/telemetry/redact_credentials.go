@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -655,8 +656,8 @@ func redactByokValuePath(v interface{}, path *cycleguard.Path) interface{} {
 func redactJSONTextBody(raw []byte) ([]byte, bool) {
 	trimmed := bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(raw), []byte("\ufeff")))
 	// A body that may hold a provider tool or BYOK credential: the key in
-	// plain form, or any \u escape (a key can be spelled escaped).
-	if len(trimmed) == 0 || (!bytes.Contains(trimmed, []byte(`"tools"`)) && !bytes.Contains(trimmed, []byte(`"byok"`)) && !bytes.Contains(trimmed, []byte(`\u`))) {
+	// plain form, or spelled with \uXXXX escapes.
+	if len(trimmed) == 0 || !mayHoldCredentialKey(trimmed) {
 		return raw, false
 	}
 	if out, ok, parsed := redactJSONObjectText(trimmed); parsed {
@@ -690,7 +691,14 @@ func redactJSONObjectText(text []byte) (out []byte, changed, parsed bool) {
 	}
 	redacted, ok := redactBody(decoded)
 	if !ok {
-		return text, false, true
+		if hasDuplicateKeys(text) {
+			// The decoded view keeps the last of a repeated key; the text
+			// still carries the others, which may hold a credential. Give
+			// the decoded view instead.
+			redacted = decoded
+		} else {
+			return text, false, true
+		}
 	}
 	b, err := json.Marshal(redacted)
 	if err != nil {
@@ -878,5 +886,93 @@ func redactDownloadError(e *providererrors.DownloadError) *providererrors.Downlo
 		StatusCode: e.StatusCode,
 		StatusText: e.StatusText,
 		Message:    "Failed to download a file.",
+	}
+}
+
+// mayHoldCredentialKey reports whether text may contain the JSON key "tools"
+// or "byok": spelled plainly, or with \uXXXX escapes (the only escape that can
+// spell a letter). A text with neither (an SSE stream or binary payload with
+// an unrelated \u escape) is passed on as it is.
+func mayHoldCredentialKey(text []byte) bool {
+	if bytes.Contains(text, []byte(`"tools"`)) || bytes.Contains(text, []byte(`"byok"`)) {
+		return true
+	}
+	if !bytes.Contains(text, []byte(`\u`)) {
+		return false
+	}
+	// Decode the \uXXXX escapes below U+0080 (the key letters and the quote)
+	// and look again.
+	dec := make([]byte, 0, len(text))
+	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+5 < len(text) && text[i+1] == 'u' {
+			if r, ok := hex4(text[i+2 : i+6]); ok && r < 0x80 {
+				dec = append(dec, byte(r))
+				i += 5
+				continue
+			}
+		}
+		dec = append(dec, text[i])
+	}
+	return bytes.Contains(dec, []byte(`"tools"`)) || bytes.Contains(dec, []byte(`"byok"`))
+}
+
+func hex4(b []byte) (rune, bool) {
+	var r rune
+	for _, c := range b {
+		switch {
+		case c >= '0' && c <= '9':
+			r = r<<4 | rune(c-'0')
+		case c >= 'a' && c <= 'f':
+			r = r<<4 | rune(c-'a'+10)
+		case c >= 'A' && c <= 'F':
+			r = r<<4 | rune(c-'A'+10)
+		default:
+			return 0, false
+		}
+	}
+	return r, true
+}
+
+// hasDuplicateKeys reports whether any object in the JSON text repeats a key
+// (compared after decoding). A text that does not tokenize reports true (not
+// provably clean).
+func hasDuplicateKeys(text []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(text))
+	type frame struct {
+		keys    map[string]struct{}
+		isObj   bool
+		wantKey bool
+	}
+	var stack []frame
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return err != io.EOF
+		}
+		if d, ok := tok.(json.Delim); ok {
+			switch d {
+			case '{':
+				stack = append(stack, frame{keys: map[string]struct{}{}, isObj: true, wantKey: true})
+				continue
+			case '[':
+				stack = append(stack, frame{})
+				continue
+			default:
+				stack = stack[:len(stack)-1]
+			}
+		} else if n := len(stack); n > 0 && stack[n-1].isObj && stack[n-1].wantKey {
+			k, _ := tok.(string)
+			if _, dup := stack[n-1].keys[k]; dup {
+				return true
+			}
+			stack[n-1].keys[k] = struct{}{}
+			stack[n-1].wantKey = false
+			continue
+		}
+		// a value ended (scalar or closed container): the enclosing object
+		// wants a key next
+		if n := len(stack); n > 0 && stack[n-1].isObj {
+			stack[n-1].wantKey = true
+		}
 	}
 }
