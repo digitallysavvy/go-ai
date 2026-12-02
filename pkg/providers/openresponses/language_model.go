@@ -257,7 +257,10 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 // buildRequestBody builds the Open Responses API request body
 func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream bool) (map[string]interface{}, []types.Warning, error) {
 	var warnings []types.Warning
-	provOpts := extractOpenResponsesProviderOptions(opts.ProviderOptions, m.provider.config.Name)
+	provOpts, optErr := extractOpenResponsesProviderOptions(opts.ProviderOptions, m.provider.config.Name)
+	if optErr != nil {
+		return nil, nil, optErr
+	}
 	// TS parseProviderOptions(openResponsesLanguageModelOptions): a mistyped
 	// reasoningEffort / reasoningSummary is an InvalidArgumentError.
 	if provOpts.Raw != nil {
@@ -484,9 +487,9 @@ func openResponsesSupportsPriorityProcessing(modelID string) bool {
 		strings.HasPrefix(modelID, "o4-mini")
 }
 
-func extractOpenResponsesProviderOptions(providerOptions map[string]interface{}, providerName string) OpenResponsesProviderOptions {
+func extractOpenResponsesProviderOptions(providerOptions map[string]interface{}, providerName string) (OpenResponsesProviderOptions, error) {
 	if providerOptions == nil {
-		return OpenResponsesProviderOptions{}
+		return OpenResponsesProviderOptions{}, nil
 	}
 	// TS reads providerOptions[providerOptionsName]; the v0.5 aliases follow,
 	// so the TS key wins when both are given (open-responses-language-model.ts:333).
@@ -497,7 +500,9 @@ func extractOpenResponsesProviderOptions(providerOptions map[string]interface{},
 		}
 		data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 		if err != nil {
-			continue
+			// A value JSON cannot hold (a cycle, NaN) must not silently drop
+			// the options: the call fails before any request.
+			return OpenResponsesProviderOptions{}, providererrors.NewArgumentError("providerOptions."+key, "invalid provider options: "+err.Error(), err)
 		}
 		// A nil value (untyped nil, typed nil pointer, nil map or slice) is
 		// absent, like undefined in TS: the next key is tried.
@@ -521,9 +526,9 @@ func extractOpenResponsesProviderOptions(providerOptions map[string]interface{},
 				}
 			}
 		}
-		return opts
+		return opts, nil
 	}
-	return OpenResponsesProviderOptions{}
+	return OpenResponsesProviderOptions{}, nil
 }
 
 func addOpenResponsesProviderOptionBodyFields(body map[string]interface{}, raw map[string]interface{}) {

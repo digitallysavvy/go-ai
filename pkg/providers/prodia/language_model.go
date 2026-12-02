@@ -140,6 +140,9 @@ func (m *ProdiaLanguageModel) DoGenerate(ctx context.Context, opts *provider.Gen
 		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "reasoning", Details: "This provider does not support reasoning configuration.", Message: "reasoning is not supported"})
 	}
 
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "prodia"); err != nil {
+		return nil, err
+	}
 	provOpts := extractLanguageProviderOptions(opts)
 
 	// Validate aspect ratio if provided.

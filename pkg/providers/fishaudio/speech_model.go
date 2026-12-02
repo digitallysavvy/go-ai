@@ -56,6 +56,9 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	if err := validateSpeechOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "fishaudio"); err != nil {
+		return nil, err
+	}
 	currentDate := time.Now()
 	requestBody, warnings := m.buildRequestBody(opts)
 

@@ -102,6 +102,9 @@ func (m *ProdiaVideoModel) DoGenerate(ctx context.Context, opts *provider.VideoM
 	if err := validateVideoOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "prodia"); err != nil {
+		return nil, err
+	}
 	provOpts := extractVideoProviderOptions(opts)
 	currentDate := time.Now() // TS: taken before the request is built and sent
 
