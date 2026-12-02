@@ -1222,7 +1222,16 @@ func isTelemetryCredentialHeader(container, key string, v reflect.Value) bool {
 		return false
 	}
 	d, ok := derefConfigValue(v)
-	if !ok || (d.Kind() != reflect.String && !((d.Kind() == reflect.Slice || d.Kind() == reflect.Array) && d.Type().Elem().Kind() == reflect.String)) {
+	if !ok {
+		return false
+	}
+	switch d.Kind() {
+	case reflect.String:
+	case reflect.Slice, reflect.Array:
+		if d.Type().Elem().Kind() != reflect.String {
+			return false
+		}
+	default:
 		return false
 	}
 	// redaction-rule: G1.header-telemetry
