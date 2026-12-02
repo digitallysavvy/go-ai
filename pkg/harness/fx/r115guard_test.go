@@ -2,6 +2,7 @@ package fx
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // r115guardTurn runs one built-in tool call in allow-edits mode on the real
@@ -113,5 +115,49 @@ func TestR115guardSmallEditIsAutoApproved(t *testing.T) {
 	info, _ := os.Stat(filepath.Join(work, "a", "f.txt"))
 	if b, _ := os.ReadFile(filepath.Join(work, "a", "f.txt")); string(b) != "hello world\n" || info.Mode().Perm() != 0o640 {
 		t.Fatalf("content %q mode %v", b, info.Mode())
+	}
+}
+
+// The capability probe is remembered once it ran (supported or not), and
+// never remembered when it could not run: a transport error, or a canceled
+// context, asks for approval this time and probes again next time.
+func TestR115guardProbeCaching(t *testing.T) {
+	calls := 0
+	failFirst := true
+	sb := newFakeSandbox()
+	sb.handle = func(_ context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+		if !strings.Contains(opts.Command, harnessutil.GuardedWriteProbeOutput) {
+			return providerutils.SandboxRunResult{}, nil
+		}
+		calls++
+		if failFirst {
+			failFirst = false
+			return providerutils.SandboxRunResult{}, errors.New("transport")
+		}
+		return providerutils.SandboxRunResult{Stdout: harnessutil.GuardedWriteProbeOutput}, nil
+	}
+	ops := newRemoteOps(sb, "/work")
+	if ops.guardedWriteSupported(context.Background()) {
+		t.Fatal("a probe that could not run read as supported")
+	}
+	if !ops.guardedWriteSupported(context.Background()) {
+		t.Fatal("the second probe did not run (a failure was remembered)")
+	}
+	if !ops.guardedWriteSupported(context.Background()) || calls != 2 {
+		t.Fatalf("a successful probe was not remembered: %d probes", calls)
+	}
+	// An unsupported answer is remembered too.
+	unsupported := newFakeSandbox()
+	n := 0
+	unsupported.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+		n++
+		return providerutils.SandboxRunResult{ExitCode: 1}, nil
+	}
+	ops = newRemoteOps(unsupported, "/work")
+	if ops.guardedWriteSupported(context.Background()) || ops.guardedWriteSupported(context.Background()) {
+		t.Fatal("an unsupported userland read as supported")
+	}
+	if n != 1 {
+		t.Fatalf("%d probes for an unsupported userland, want 1", n)
 	}
 }

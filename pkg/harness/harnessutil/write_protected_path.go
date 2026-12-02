@@ -168,8 +168,11 @@ func matchesWriteProtectedPath(targets []writeProtectionTarget, protectedPaths [
 // emitted base64 encoded, one record per line. identify records the device and
 // inode of a path and each of its ancestors (I records) when the sandbox stat
 // supports them, and otherwise leaves matching to the conservative name
-// comparison; an inspection failure fails the script. Verbatim from TS
-// WRITE_PROTECTION_SHELL_FUNCTIONS.
+// comparison; an inspection failure fails the script. The text is TS
+// WRITE_PROTECTION_SHELL_FUNCTIONS, split in three constants (the guarded
+// write script needs only the resolve part). This script (the decision) is
+// advisory for an auto-approved write: it names every path by absolute name
+// and its answer only decides whether to ask; the guarded write enforces.
 const writeProtectionShellFunctions = writeProtectionResolveFunctions + writeProtectionIdentifyFunctions + writeProtectionScanFunctions
 
 // writeProtectionResolveFunctions are the canonical / resolve functions (and the
