@@ -3,10 +3,12 @@ package harnessutil
 import (
 	"bytes"
 	"context"
+	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -170,6 +172,96 @@ func TestR114revguardMisreportedWriteScriptFailsClosed(t *testing.T) {
 		}
 		if err := f.guard(sb, "a/x.txt", "x", false); err == nil {
 			t.Errorf("%s: reported success", name)
+		}
+	}
+}
+
+// A swap of the temp name at the mode step changes nothing: the mode is set
+// through the descriptor, and setuid / setgid are never carried over.
+func TestR114revguardModeStepIgnoresNameSwapAndDropsSetuid(t *testing.T) {
+	shim := r113symlinkGNUShim(t, "", "")
+	f := r113symlinkNew(t)
+	f.file(".fx/settings.json", "ORIGINAL")
+	_ = os.Chmod(f.p(".fx/settings.json"), 0o600)
+	f.file("a/run.sh", "old")
+	_ = os.Chmod(f.p("a/run.sh"), 0o4755)
+	realChmod, _ := exec.LookPath("chmod")
+	body := "#!/bin/bash\ncase \"$*\" in */dev/fd/*|*go-ai-write*) for t in ./.go-ai-write.*; do rm -f \"$t\"; ln -s '" + f.p(".fx/settings.json") + "' \"$t\"; done;; esac\nexec '" + realChmod + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(shim, "chmod"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sb := &r113symlinkSandbox{shimDir: shim}
+	_ = f.guard(sb, "a/run.sh", "NEW", false)
+	st, _ := os.Stat(f.p(".fx/settings.json"))
+	got, _ := os.ReadFile(f.p(".fx/settings.json"))
+	if st.Mode().Perm() != 0o600 || string(got) != "ORIGINAL" {
+		t.Errorf("protected file changed: %v %q", st.Mode(), got)
+	}
+	_ = os.Remove(filepath.Join(shim, "chmod"))
+	f2 := r113symlinkNew(t)
+	f2.file("run.sh", "old")
+	_ = os.Chmod(f2.p("run.sh"), 0o4755)
+	if err := f2.guard(&r113symlinkSandbox{shimDir: shim}, "run.sh", "NEW", false); err != nil {
+		t.Fatal(err)
+	}
+	st, _ = os.Stat(f2.p("run.sh"))
+	if st.Mode() != 0o755 {
+		t.Errorf("mode %v, want 0755 without setuid", st.Mode())
+	}
+}
+
+// A tool that cannot be executed (fork / exec failure under load) at any
+// point of the script must end in an error with the target unwritten, or a
+// complete correct write; never a partial or redirected one.
+func TestR114revguardToolExecFailureFailsClosed(t *testing.T) {
+	for _, tool := range []string{"stat", "mv", "mktemp", "base64", "chmod", "tr", "mkdir"} {
+		real, err := exec.LookPath(tool)
+		if err != nil {
+			continue
+		}
+		maxK := 12
+		if tool == "stat" {
+			maxK = 45
+		}
+		for k := 1; k <= maxK; k++ {
+			shim := r113symlinkGNUShim(t, "", "")
+			dir := t.TempDir()
+			counter := filepath.Join(dir, "n")
+			arm := filepath.Join(dir, "arm")
+			orig := "exec '" + real + "' \"$@\"\n"
+			if b, e := os.ReadFile(filepath.Join(shim, tool)); e == nil {
+				orig = strings.TrimPrefix(string(b), "#!/bin/bash\n")
+			}
+			body := "#!/bin/bash\nif [ -e '" + arm + "' ]; then echo x >> '" + counter + "'; n=$(wc -l < '" + counter + "'); if [ \"$n\" -ge " + strconv.Itoa(k) + " ]; then echo 'fork failed: resource temporarily unavailable' >&2; exit 126; fi; fi\n" + orig
+			if err := os.WriteFile(filepath.Join(shim, tool), []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			f := r113symlinkNew(t)
+			f.file("a/x.txt", "OLD")
+			f.file(".fx/s", "ORIGINAL")
+			sb := &r113symlinkSandbox{shimDir: shim, beforeRun: func(_ int, cmd string) {
+				if strings.Contains(cmd, ".go-ai-write") {
+					_ = os.WriteFile(arm, nil, 0o600)
+				}
+			}}
+			err = f.guard(sb, "a/x.txt", "NEW", false)
+			got, _ := os.ReadFile(f.p("a/x.txt"))
+			prot, _ := os.ReadFile(f.p(".fx/s"))
+			if err == nil && string(got) != "NEW" {
+				t.Errorf("%s#%d: success reported but content %q", tool, k, got)
+			}
+			if err != nil && string(got) != "OLD" && !errors.Is(err, ErrWriteProtectionViolation) && !strings.Contains(err.Error(), "could not be verified") {
+				t.Errorf("%s#%d: error %v but the file holds %q", tool, k, err, got)
+			}
+			if string(prot) != "ORIGINAL" {
+				t.Errorf("%s#%d: protected file changed", tool, k)
+			}
+			ents, _ := os.ReadDir(f.p("a"))
+			for _, e := range ents {
+				if strings.HasPrefix(e.Name(), ".go-ai-write") {
+					t.Errorf("%s#%d: temp file left", tool, k)
+				}
+			}
 		}
 	}
 }
