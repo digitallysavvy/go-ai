@@ -79,13 +79,15 @@ type Budget struct {
 }
 
 // WorkLimit is the Hard limit of the SDK walkers: the work (one unit per value
-// a walker visits, scalar or container; a walker whose output costs more per
-// value weighs its units, see the sanitizer of SerializableConfig) a walk may
-// spend inside re-entered containers. It is chosen so that an object of 1,000
-// maps whose maps hold three values, referenced from 1,000 places (3.0M
-// repeated units, an amplification of about 750), is accepted, and so that
-// the memory of any call that fails is bounded by it (about 230 bytes a unit
-// for the MFJS copy). A ladder is rejected at Floor = WorkLimit / 8.
+// a walker visits, scalar or container) a walk may spend inside re-entered
+// containers. It is chosen so that an object of 1,000 maps whose maps hold
+// three values, referenced from 1,000 places (3.0M repeated units, an
+// amplification of about 750), is accepted by every walker (v0.5.2 accepted
+// it), and so that the memory of any call that fails is bounded by it (a
+// copy costs 230 to 380 bytes a unit: about 1 to 1.6 GB at worst, for a value
+// built just under both numbers). A ladder is rejected at Floor =
+// WorkLimit / 8 units: 67 MB for SerializableConfig, 133 MB for the MFJS copy,
+// under 10 MB for the canonical writers.
 const WorkLimit = 1 << 22
 
 // budgetAmp is the amplification (Repeated divided by the distinct work) past

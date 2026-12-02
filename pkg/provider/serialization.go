@@ -609,17 +609,12 @@ const (
 	maxConfigDerefs = 64
 )
 
-// maxConfigWork is the work (values sanitized, each weighing configUnitWeight)
+// maxConfigWork is the work (values sanitized)
 // one SerializableConfig call may spend inside containers the config
 // re-enters (see cycleguard.Budget); past it the config is dropped
 // (ErrConfigTooShared). A plain config of any size never re-enters a
 // container, so it is never dropped. It bounds the memory of a failing call.
 var maxConfigWork = cycleguard.WorkLimit
-
-// configUnitWeight is the work one sanitized value weighs: a sanitized value
-// costs about four times the 230 bytes of a unit of the MFJS copy
-// (cycleguard.WorkLimit is measured on that one).
-const configUnitWeight = 4
 
 // sanitizeBudget counts the value (and the container it holds) the sanitizer
 // is about to enter; it reports whether the config is over budget.
@@ -627,7 +622,7 @@ func (s *configSanitizer) sanitizeBudget(value reflect.Value) (cycleguard.Budget
 	if s.tooShared {
 		return cycleguard.BudgetToken{}, true
 	}
-	s.budget.Work(configUnitWeight)
+	s.budget.Work(1)
 	if value.Kind() == reflect.Interface && !value.IsNil() {
 		value = value.Elem() // an interface holds a concrete value, never another interface
 	}
