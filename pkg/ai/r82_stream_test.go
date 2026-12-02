@@ -586,16 +586,21 @@ func TestR82streamKeepAliveResetsAfterChunk(t *testing.T) {
 	go func() {
 		done <- PipeUIMessageChunksToResponse(chunks, buf, &UIMessageStreamResponseInit{KeepAliveMs: &keepAlive})
 	}()
-	waitForContains(t, buf, []byte(sseStreamOpenComment), time.Second)
+	waitForContains(t, buf, []byte(sseStreamOpenComment), 30*time.Second)
+	// The gap between the open and the chunk is the input of this test (a
+	// timer that is not reset fires keepAlive after the open): a longer gap
+	// only makes the bug easier to see.
 	time.Sleep(200 * time.Millisecond)
+	sent := time.Now() // before the send: the reset happens after this instant
 	chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "data"}
-	waitForContains(t, buf, []byte("data"), time.Second)
-	// The original timer would fire 200ms from here; the reset one 400ms.
-	time.Sleep(300 * time.Millisecond)
-	if strings.Contains(buf.String(), sseKeepAliveComment) {
-		t.Fatalf("keep-alive before the reset interval elapsed: %q", buf.String())
+	waitForContains(t, buf, []byte("data"), 30*time.Second)
+	waitForContains(t, buf, []byte(sseKeepAliveComment), 30*time.Second)
+	// A timer cannot fire early, so this lower bound holds at any load (a slow
+	// runner only makes the elapsed time longer); a timer that was not reset
+	// by the chunk fired at the open + keepAlive, 200 ms before it.
+	if elapsed := time.Since(sent); elapsed < keepAlive {
+		t.Fatalf("keep-alive %v after the chunk, want at least the reset interval %v", elapsed, keepAlive)
 	}
-	waitForContains(t, buf, []byte(sseKeepAliveComment), 2*time.Second)
 	close(chunks)
 	if err := <-done; err != nil {
 		t.Fatal(err)
