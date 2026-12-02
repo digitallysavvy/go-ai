@@ -5,7 +5,7 @@ description: Behavior that is intentionally different in Go, and features that o
 
 # Known differences from the TypeScript AI SDK
 
-The Go AI SDK tracks the TypeScript AI SDK (`ai@7.0.185` (a94c76e688) as of v0.6.0) closely, but a
+The Go AI SDK tracks the TypeScript AI SDK closely (v0.6.0 is pinned to `ai@7.0.187` (cb13b44329)), but a
 few areas are intentionally different, either because the Go runtime has no
 equivalent primitive or because a decision was made to diverge. This page is
 the reference for both.
@@ -173,6 +173,9 @@ Streaming requests send `Accept: text/event-stream` (the Bedrock Converse event 
 
 ## WorkflowAgent root telemetry outside a durable run
 TS WorkflowAgent reports its root telemetry in two ways, chosen by `isInWorkflow()`. In a Workflow DevKit run it records the events and reports them when the run ends, with a `call-…` call ID, the final step's fields on the end event, and an `onAbort` for a run that never closed. Outside one it dispatches live: the call ID is the literal `'workflow-agent'`, the end event has no `finalStep` (both TS OTel integrations throw on it), and an abort returned by the model step leaves the root open. Go has no Workflow DevKit and always behaves like the durable report (the Node-only Workflow DevKit runtime).
+
+## WorkflowAgent durable-runtime internals
+Go has no durable workflow runtime that re-executes steps, so three TS changes of `ai@7.0.187` have no Go counterpart: the `attemptId` / `commitAttemptId` / `writeId` filtering of `createModelCallToUIChunkTransform` (nothing in Go produces those fields), the per-schema JSON Schema cache of `serializeToolSet` (performance only, no observable behavior), and the early model-step start and telemetry-context capture. `includeMessagesInToolExecution` is ported: `WorkflowAgent.IncludeMessagesInToolExecution`, and the same field on `WorkflowGenerateOptions` and `WorkflowStreamOptions` (all `*bool`, so a call can override the agent in both directions).
 
 ## Option validation timing
 `StreamText` returns an invalid `Instructions` value (a non-system message) as its error, synchronously, as v0.5.2 did. TS `streamText` validates the prompt inside its async run, so the error arrives as an error part or a rejected promise (a Go function returns its argument errors synchronously; TS's async throw has no Go form).
@@ -871,7 +874,7 @@ Fireworks "should handle empty response body": the TS mock serves `new Response(
 Reason: the recording cannot carry the mock's null body on a 200.
 
 ## Decision and extraction model serialization drops the API key
-The Liquid, ScaleDown and Baseten decision models, the AssemblyAI speech and transcription models and the ScaleDown extraction model serialize their base URL and static headers but no API key: the restored model reads `LIQUID_API_KEY`, `SCALEDOWN_API_KEY`, `ASSEMBLYAI_API_KEY` or `BASETEN_API_KEY`. The Anthropic, OpenAI and Google extraction models serialize their wrapped language model the same way. TS resolves the provider headers, `Authorization` / `x-api-key` included, into the workflow payload (Go keeps credentials out of serialized state, as for TypeSafe AI and Perplexity; port waves 1 and 2).
+The Liquid, ScaleDown, Baseten and SubQ decision models, the SubQ chat models, the AssemblyAI speech and transcription models and the ScaleDown extraction model serialize their base URL and static headers but no API key: the restored model reads `LIQUID_API_KEY`, `SCALEDOWN_API_KEY`, `SUBQUADRATIC_API_KEY`, `ASSEMBLYAI_API_KEY` or `BASETEN_API_KEY`. The Anthropic, OpenAI and Google extraction models serialize their wrapped language model the same way. TS resolves the provider headers, `Authorization` / `x-api-key` included, into the workflow payload (Go keeps credentials out of serialized state, as for TypeSafe AI and Perplexity).
 
 ## Gateway BYOK redaction by body shape
 Telemetry copies redact every value under `providerOptions.gateway.byok` (and each batch request's `options.providerOptions.gateway.byok`) in any request body that has that key. TS redacts only bodies the Gateway provider annotates; Go request bodies carry no annotation, so the rule applies by shape, as the existing OpenAI tool rule does (TS 83026e8e0f).
@@ -976,13 +979,19 @@ An extraction model built over a language model (`providerutils` extraction lang
 The host-side credential writers of the coding-agent harnesses (claudecode, codex, opencode, grokbuild, fx) write through a random, exclusively created temp file (`os.CreateTemp`, mode 0600 from creation) in the target's directory, fsync it and rename it over the target; a missing auth directory is created with mode 0700, and the temp file is removed on any error. TS writes `<path>.<pid>.tmp`, creates missing directories with the default mode (umask) and chmods after the write. Go is stricter on purpose: a predictable temp name lets a local process that can write the auth directory plant a symlink there and receive the refreshed token (security).
 
 ## Unencodable tool-call arguments and tool results
-A tool-call argument or tool-result value that `encoding/json` cannot encode (a reference cycle, a func or channel member, a `MarshalJSON` that fails or panics) is an error naming the message index, the tool call id and the part, with no request sent, on every language model (`messages[2]: the tool result output value (json) of tool call "c1" (tool "t") cannot be encoded as JSON, ...`). TS writes a cyclic value as the text `[Circular]` in the OpenAI, OpenAI-compatible, Anthropic, Google, Bedrock, Cohere, Groq, Mistral, DeepSeek and OpenAI Responses converters (`stringifyWithBigIntAndCycles`), throws a `TypeError` in the Alibaba, Moonshot, DeepSeek Responses, Google Interactions and Open Responses converters (`JSON.stringify`), and omits a function member everywhere. Go has no `[Circular]` text and reports a func member instead of omitting it. NaN and infinities are `null`, as in `JSON.stringify` (a Go func or channel has no JSON form, and of makes an unencodable caller value an error).
+A tool-call argument or tool-result value that `encoding/json` cannot encode (a reference cycle, a func or channel member, a `MarshalJSON` that fails or panics) is an error naming the message index, the tool call id and the part, with no request sent, on every language model (`messages[2]: the tool result output value (json) of tool call "c1" (tool "t") cannot be encoded as JSON, ...`). TS writes a cyclic value as the text `[Circular]` in the OpenAI, OpenAI-compatible, Anthropic, Google, Bedrock, Cohere, Groq, Mistral, DeepSeek and OpenAI Responses converters (`stringifyWithBigIntAndCycles`), throws a `TypeError` in the Alibaba, Moonshot, DeepSeek Responses, Google Interactions and Open Responses converters (`JSON.stringify`), and omits a function member everywhere. Go has no `[Circular]` text and reports a func member instead of omitting it. NaN and infinities are `null`, as in `JSON.stringify` (a Go func or channel has no JSON form, and Go makes an unencodable caller value an error). Tool inputs, tool results and message content keep this rule: a func or channel member there fails the call before any request, unlike provider options (next section), so a value that cannot be encoded never reaches a model silently.
 
 ## Function and channel members of provider options
-A func or channel member under `providerOptions.<provider>` that the provider does not read is not part of the request, as TS `JSON.stringify` omits a function. A member the provider reads and cannot encode fails the call with `invalid <provider> provider options`, and `providerutils.ValidateMapProviderOptions` reports it as `providerOptions.<provider> cannot be encoded as JSON`. Deepgram and AssemblyAI read their whole option object as one JSON value, so there any member that cannot be encoded, read or not, fails the call before the request or dial. A reference cycle under the provider key is an error on every model kind, read or not (see the migration entry `#unencodable-request-value-error`).
+A func or channel member under `providerOptions.<provider>` (in a map or a typed options struct) is left out of the request on every provider and model kind, as TS `JSON.stringify` omits a function; the other options still apply, and a func or channel element of a list becomes `null`. TS validates provider options with zod before it serializes them, so a function under a key its schema types fails there; Go omits it, and the key is then absent. `providerutils.ValidateMapProviderOptions` accepts such a member. A reference cycle, NaN or an infinity, and a value whose `MarshalJSON` fails or panics are still errors with no request, on every model kind, read or not (see the migration entries `#unencodable-request-value-error` and `#func-chan-provider-options-omitted`).
 
 ## Object prototype names as option values
-AssemblyAI speech `language` and `outputFormat` values such as `"constructor"`, `"__proto__"`, `"toString"` or `"hasOwnProperty"` find a member of the JavaScript object prototype in TS (a plain-object lookup), with no defined result. Go looks them up in Go maps: they get the ordinary unsupported-value warning, the language is left out of the body and the format falls back to mp3 (a Go map has no prototype).
+AssemblyAI speech `language` and `outputFormat` values such as `"constructor"`, `"__proto__"`, `"toString"` or `"hasOwnProperty"` find a member of the JavaScript object prototype in TS (a plain-object lookup), with no defined result. Go looks them up in Go maps: they get the ordinary unsupported-value warning, the language is left out of the body and the format falls back to mp3 (a Go map has no prototype). The same holds for Alibaba wan2.6 image-to-video `Resolution` values such as `"constructor"`, `"toString"` or `"__proto__"`: TS leaves the key out because its tier-map lookup finds an inherited member; Go sends the string as given, like any other resolution it does not map.
+
+## ACP `customExtensionMethods` names are validated
+`acp.Settings.CustomExtensionMethods` (TS `customExtensionMethods`, used by the Cursor adapter for `cursor/task`) is checked before the bridge starts: each name must be non-blank, have no control characters, and not be a built-in ACP client method, the ask-user-questions request method, a `$/...` name or an `rpc.*` name; otherwise `CreateACP` fails. TS accepts any string (`z.string()`); its bridge registers the built-in handlers first, so a custom name equal to a built-in method is ignored there, not a security hole. Go is stricter so a mistyped name fails early. The slices are copied when the harness is created, so a later change to the caller's slice does not reach the bridge.
+
+## SubQ provider
+`pkg/providers/subquadratic` never serializes the API key (the restored model reads `SUBQUADRATIC_API_KEY`); `Config.APIKeyFunc` is the TS function form of `apiKey` and is not serialized. An `Authorization` header in `Config.Headers` counts as the credential for both model kinds, so no key is required then. A whitespace-only `BaseURL` fails every request. Decision file parts other than inline image data (a URL, a provider file reference, text) are rejected before any request. `%v`, `%+v` and `%#v` of `Config`, `Provider` and the models never print the key or a header value.
 
 ## AssemblyAI streaming base URL check
 `assemblyai.Config.StreamingBaseURL` is checked where TS has no check: only `wss` is accepted (`https` is read as `wss`), `ws` and `http` only for localhost and loopback addresses, a URL with userinfo is rejected, and the error never repeats the URL (the URL receives the API key). Deepgram has no such check: its streaming URL follows `Config.BaseURL`, like its HTTP requests, and like every provider base URL it is not restricted: the API key goes to whatever host it names, unencrypted over `http://` or `ws://`.
@@ -1003,7 +1012,13 @@ Every streaming transcription, speech and speech-translation model and every rea
 - **`@ai-sdk/harness-cline` and `@ai-sdk/harness-pi`** — these harness
   adapters run vendor Node SDKs in-process (they embed a Node.js runtime and
   the vendor's own TypeScript SDK). There is no Go equivalent; use the
-  TypeScript SDK for Cline or Pi harness integrations.
+  TypeScript SDK for Cline or Pi harness integrations. The TS `@ai-sdk/harness-pi`
+  fix that escapes provider `apiKey` and header values and MCP `headers` / `env`
+  values (so Pi's config-value resolver does not run a value starting with `!` as
+  a shell command or expand `$VAR` / `${VAR}`) therefore has no Go counterpart.
+  The Go harnesses pass caller-supplied credential, header and environment
+  values to their bridges and sandbox processes as plain JSON or environment
+  values, with no resolver, shell or template expansion.
 - **Exported model catalogs (`googleVertexAnthropicModelCatalog` and the
   other `ModelEntry` catalogs)** — TS exports capability metadata objects; Go
   has no catalog API. Runtime behavior (for example Claude Fable 5.2 on Vertex

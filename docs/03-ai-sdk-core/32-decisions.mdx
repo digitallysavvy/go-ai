@@ -135,6 +135,7 @@ Decision models represent a refusal as an answer of `Type: "refusal"`, which is 
 | AI Gateway | `gateway.Provider.DecisionModel(id)` | Calls `POST /decision-model`. Supports conditional model fallbacks. |
 | Perplexity | `perplexity.Provider.DecisionModel(id)` | Calls `POST /v1/decisions`. Choice, score and boolean; PNG/JPEG/WebP images. |
 | TypeSafe AI | `typesafeai.Provider.DecisionModel(id)` | Supports choice, score, boolean and box questions; PNG/JPEG images. |
+| SubQ | `subquadratic.Provider.DecisionModel(id)` | Calls `POST /systemone` (`subquadratic.DecisionModelSnap12`). Choice, score and boolean; box is rejected; inline JPEG/PNG/WebP images only. Choice and score confidence are in `result.ProviderMetadata["subquadratic"]["confidence"]` and score legends in `...["legend"]`, both keyed by question ID; both keys are always present. |
 
 Pass a model ID string as `Model` to resolve it through `DecisionProvider` (a `provider.DecisionModelProvider`), or the AI Gateway when it is nil. The deprecated `Provider` field (a `provider.EvaluationModelProvider`) is used only when `DecisionProvider` is nil. The model registry and `registry.NewCustomProvider` resolve decision models through `ResolveDecisionModel` and `CustomProviderOptions.DecisionModels`.
 
