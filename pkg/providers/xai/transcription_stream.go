@@ -286,11 +286,19 @@ func (s *xaiTranscriptionStream) pumpAudio(conn *websocket.Conn, audio provider.
 				}
 				return
 			}
-			wsutil.ReportError(s.Context(), sendErrCh, err)
+			// A read or send that failed because the stream was cancelled
+			// is not reported: run() fails with the cancellation cause (TS
+			// onAbort(abortSignal.reason)); reporting it here would race
+			// that and could replace the cause with context.Canceled.
+			if s.Context().Err() == nil {
+				wsutil.ReportError(s.Context(), sendErrCh, err)
+			}
 			return
 		}
 		if err := s.sendBinary(conn, chunk); err != nil {
-			wsutil.ReportError(s.Context(), sendErrCh, err)
+			if s.Context().Err() == nil {
+				wsutil.ReportError(s.Context(), sendErrCh, err)
+			}
 			return
 		}
 	}
