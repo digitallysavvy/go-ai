@@ -1,0 +1,462 @@
+{
+ "anthropic request#0": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"claude\\\",\\\"max_tokens\\\":10,\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"hi\\\"}]}],\\\"tools\\\":[{\\\"name\\\":\\\"get\\\",\\\"description\\\":\\\"d\\\",\\\"input_schema\\\":{\\\"type\\\":\\\"object\\\"}}]}\""
+ },
+ "anthropic request#1": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"claude\\\",\\\"max_tokens\\\":10,\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"hi\\\"}]}],\\\"tools\\\":[{\\\"name\\\":\\\"get\\\",\\\"description\\\":\\\"d\\\",\\\"input_schema\\\":{\\\"type\\\":\\\"object\\\"}}]}\""
+ },
+ "anthropic request#2": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"claude\\\",\\\"max_tokens\\\":10,\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"hi\\\"}]}],\\\"tools\\\":[{\\\"name\\\":\\\"get\\\",\\\"description\\\":\\\"d\\\",\\\"input_schema\\\":{\\\"type\\\":\\\"object\\\"}}]}\""
+ },
+ "anthropic sse crlf#0": {
+  "changed": false,
+  "out": "\"event: ping\\r\\ndata: {}\\r\\n\\r\\n\""
+ },
+ "anthropic sse crlf#1": {
+  "changed": false,
+  "out": "\"event: ping\\r\\ndata: {}\\r\\n\\r\\n\""
+ },
+ "anthropic sse crlf#2": {
+  "changed": false,
+  "out": "\"event: ping\\r\\ndata: {}\\r\\n\\r\\n\""
+ },
+ "anthropic sse#0": {
+  "changed": false,
+  "out": "\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\",\\\"message\\\":{\\\"id\\\":\\\"m\\\"}}\\n\\nevent: content_block_delta\\ndata: {\\\"type\\\":\\\"content_block_delta\\\",\\\"delta\\\":{\\\"text\\\":\\\"h\\\"}}\\n\\nevent: ping\\ndata: {}\\n\\n\""
+ },
+ "anthropic sse#1": {
+  "changed": false,
+  "out": "\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\",\\\"message\\\":{\\\"id\\\":\\\"m\\\"}}\\n\\nevent: content_block_delta\\ndata: {\\\"type\\\":\\\"content_block_delta\\\",\\\"delta\\\":{\\\"text\\\":\\\"h\\\"}}\\n\\nevent: ping\\ndata: {}\\n\\n\""
+ },
+ "anthropic sse#2": {
+  "changed": false,
+  "out": "\"event: message_start\\ndata: {\\\"type\\\":\\\"message_start\\\",\\\"message\\\":{\\\"id\\\":\\\"m\\\"}}\\n\\nevent: content_block_delta\\ndata: {\\\"type\\\":\\\"content_block_delta\\\",\\\"delta\\\":{\\\"text\\\":\\\"h\\\"}}\\n\\nevent: ping\\ndata: {}\\n\\n\""
+ },
+ "bedrock converse#0": {
+  "changed": false,
+  "out": "\"{\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":[{\\\"text\\\":\\\"hi\\\"}]}],\\\"toolConfig\\\":{\\\"tools\\\":[{\\\"toolSpec\\\":{\\\"name\\\":\\\"f\\\"}}]}}\""
+ },
+ "bedrock converse#1": {
+  "changed": false,
+  "out": "\"{\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":[{\\\"text\\\":\\\"hi\\\"}]}],\\\"toolConfig\\\":{\\\"tools\\\":[{\\\"toolSpec\\\":{\\\"name\\\":\\\"f\\\"}}]}}\""
+ },
+ "bedrock converse#2": {
+  "changed": false,
+  "out": "\"{\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":[{\\\"text\\\":\\\"hi\\\"}]}],\\\"toolConfig\\\":{\\\"tools\\\":[{\\\"toolSpec\\\":{\\\"name\\\":\\\"f\\\"}}]}}\""
+ },
+ "binary audio#0": {
+  "changed": false,
+  "out": "\"RIFF\\x00\\x00\\x00\\x00WAVEfmt \\x01\\x02\\xff\\xfe\\\"tools\\\"\\\\u0000\""
+ },
+ "binary audio#1": {
+  "changed": false,
+  "out": "\"RIFF\\x00\\x00\\x00\\x00WAVEfmt \\x01\\x02\\xff\\xfe\\\"tools\\\"\\\\u0000\""
+ },
+ "binary audio#2": {
+  "changed": false,
+  "out": "\"RIFF\\x00\\x00\\x00\\x00WAVEfmt \\x01\\x02\\xff\\xfe\\\"tools\\\"\\\\u0000\""
+ },
+ "bytes json#0": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"m\\\"}\""
+ },
+ "embedding request#0": {
+  "changed": false,
+  "out": "\"{\\\"input\\\":[\\\"a\\\",\\\"b\\\"],\\\"model\\\":\\\"emb\\\",\\\"dimensions\\\":256}\""
+ },
+ "embedding request#1": {
+  "changed": false,
+  "out": "\"{\\\"input\\\":[\\\"a\\\",\\\"b\\\"],\\\"model\\\":\\\"emb\\\",\\\"dimensions\\\":256}\""
+ },
+ "embedding request#2": {
+  "changed": false,
+  "out": "\"{\\\"input\\\":[\\\"a\\\",\\\"b\\\"],\\\"model\\\":\\\"emb\\\",\\\"dimensions\\\":256}\""
+ },
+ "empty#0": {
+  "changed": false,
+  "out": "\"\""
+ },
+ "empty#1": {
+  "changed": false,
+  "out": "\"\""
+ },
+ "empty#2": {
+  "changed": false,
+  "out": "\"\""
+ },
+ "form body#0": {
+  "changed": false,
+  "out": "\"a=1\u0026b=caf%C3%A9\u0026api_key_name=x\""
+ },
+ "form body#1": {
+  "changed": false,
+  "out": "\"a=1\u0026b=caf%C3%A9\u0026api_key_name=x\""
+ },
+ "form body#2": {
+  "changed": false,
+  "out": "\"a=1\u0026b=caf%C3%A9\u0026api_key_name=x\""
+ },
+ "function tool with marker named fields#0": {
+  "changed": false,
+  "out": "\"{\\\"tools\\\":[{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"R115-MARKER-credential-0123456789\\\"}],\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}\""
+ },
+ "function tool with marker named fields#1": {
+  "changed": false,
+  "out": "\"{\\\"tools\\\":[{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"R115-MARKER-credential-0123456789\\\"}],\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}\""
+ },
+ "function tool with marker named fields#2": {
+  "changed": false,
+  "out": "\"{\\\"tools\\\":[{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"R115-MARKER-credential-0123456789\\\"}],\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}\""
+ },
+ "gateway batch byok#0": {
+  "changed": true,
+  "out": "\"{\\\"requests\\\":[{\\\"custom_id\\\":\\\"1\\\",\\\"options\\\":{\\\"prompt\\\":[],\\\"providerOptions\\\":{\\\"gateway\\\":{\\\"byok\\\":{\\\"openai\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}]}}}}},{\\\"custom_id\\\":\\\"2\\\",\\\"options\\\":{\\\"prompt\\\":[]}}]}\""
+ },
+ "gateway batch byok#1": {
+  "changed": true,
+  "out": "\"{\\\"requests\\\":[{\\\"custom_id\\\":\\\"1\\\",\\\"options\\\":{\\\"prompt\\\":[],\\\"providerOptions\\\":{\\\"gateway\\\":{\\\"byok\\\":{\\\"openai\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}]}}}}},{\\\"custom_id\\\":\\\"2\\\",\\\"options\\\":{\\\"prompt\\\":[]}}]}\""
+ },
+ "gateway batch byok#2": {
+  "changed": true,
+  "out": "\"{\\\"requests\\\":[{\\\"custom_id\\\":\\\"1\\\",\\\"options\\\":{\\\"prompt\\\":[],\\\"providerOptions\\\":{\\\"gateway\\\":{\\\"byok\\\":{\\\"openai\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}]}}}}},{\\\"custom_id\\\":\\\"2\\\",\\\"options\\\":{\\\"prompt\\\":[]}}]}\""
+ },
+ "gateway byok#0": {
+  "changed": true,
+  "out": "\"{\\\"prompt\\\":[{\\\"content\\\":\\\"hi\\\",\\\"role\\\":\\\"user\\\"}],\\\"providerOptions\\\":{\\\"anthropic\\\":{\\\"thinking\\\":{\\\"type\\\":\\\"enabled\\\"}},\\\"gateway\\\":{\\\"byok\\\":{\\\"anthropic\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}],\\\"openai\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}]},\\\"order\\\":[\\\"anthropic\\\"]}}}\""
+ },
+ "gateway byok#1": {
+  "changed": true,
+  "out": "\"{\\\"prompt\\\":[{\\\"content\\\":\\\"hi\\\",\\\"role\\\":\\\"user\\\"}],\\\"providerOptions\\\":{\\\"anthropic\\\":{\\\"thinking\\\":{\\\"type\\\":\\\"enabled\\\"}},\\\"gateway\\\":{\\\"byok\\\":{\\\"anthropic\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}],\\\"openai\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}]},\\\"order\\\":[\\\"anthropic\\\"]}}}\""
+ },
+ "gateway byok#2": {
+  "changed": true,
+  "out": "\"{\\\"prompt\\\":[{\\\"content\\\":\\\"hi\\\",\\\"role\\\":\\\"user\\\"}],\\\"providerOptions\\\":{\\\"anthropic\\\":{\\\"thinking\\\":{\\\"type\\\":\\\"enabled\\\"}},\\\"gateway\\\":{\\\"byok\\\":{\\\"anthropic\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}],\\\"openai\\\":[{\\\"apiKey\\\":\\\"[redacted]\\\"}]},\\\"order\\\":[\\\"anthropic\\\"]}}}\""
+ },
+ "gateway forwarded tools#0": {
+  "changed": true,
+  "out": "\"{\\\"tools\\\":[{\\\"args\\\":{\\\"authorization\\\":\\\"[redacted]\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"[redacted]\\\"},\\\"serverLabel\\\":\\\"docs\\\"},\\\"id\\\":\\\"openai.mcp\\\",\\\"name\\\":\\\"docs\\\",\\\"type\\\":\\\"provider\\\"},{\\\"name\\\":\\\"f\\\",\\\"type\\\":\\\"function\\\"}]}\""
+ },
+ "gateway forwarded tools#1": {
+  "changed": true,
+  "out": "\"{\\\"tools\\\":[{\\\"args\\\":{\\\"authorization\\\":\\\"[redacted]\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"[redacted]\\\"},\\\"serverLabel\\\":\\\"docs\\\"},\\\"id\\\":\\\"openai.mcp\\\",\\\"name\\\":\\\"docs\\\",\\\"type\\\":\\\"provider\\\"},{\\\"name\\\":\\\"f\\\",\\\"type\\\":\\\"function\\\"}]}\""
+ },
+ "gateway forwarded tools#2": {
+  "changed": true,
+  "out": "\"{\\\"tools\\\":[{\\\"args\\\":{\\\"authorization\\\":\\\"[redacted]\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"[redacted]\\\"},\\\"serverLabel\\\":\\\"docs\\\"},\\\"id\\\":\\\"openai.mcp\\\",\\\"name\\\":\\\"docs\\\",\\\"type\\\":\\\"provider\\\"},{\\\"name\\\":\\\"f\\\",\\\"type\\\":\\\"function\\\"}]}\""
+ },
+ "google interactions mcp_server#0": {
+  "changed": true,
+  "out": "\"{\\\"input\\\":\\\"hi\\\",\\\"model\\\":\\\"gemini-3\\\",\\\"tools\\\":[{\\\"headers\\\":{\\\"Authorization\\\":\\\"[redacted]\\\"},\\\"name\\\":\\\"s\\\",\\\"type\\\":\\\"mcp_server\\\",\\\"url\\\":\\\"https://m.example\\\"},{\\\"type\\\":\\\"google_search\\\"}]}\""
+ },
+ "google interactions mcp_server#1": {
+  "changed": true,
+  "out": "\"{\\\"input\\\":\\\"hi\\\",\\\"model\\\":\\\"gemini-3\\\",\\\"tools\\\":[{\\\"headers\\\":{\\\"Authorization\\\":\\\"[redacted]\\\"},\\\"name\\\":\\\"s\\\",\\\"type\\\":\\\"mcp_server\\\",\\\"url\\\":\\\"https://m.example\\\"},{\\\"type\\\":\\\"google_search\\\"}]}\""
+ },
+ "google interactions mcp_server#2": {
+  "changed": true,
+  "out": "\"{\\\"input\\\":\\\"hi\\\",\\\"model\\\":\\\"gemini-3\\\",\\\"tools\\\":[{\\\"headers\\\":{\\\"Authorization\\\":\\\"[redacted]\\\"},\\\"name\\\":\\\"s\\\",\\\"type\\\":\\\"mcp_server\\\",\\\"url\\\":\\\"https://m.example\\\"},{\\\"type\\\":\\\"google_search\\\"}]}\""
+ },
+ "google request#0": {
+  "changed": false,
+  "out": "\"{\\\"contents\\\":[{\\\"role\\\":\\\"user\\\",\\\"parts\\\":[{\\\"text\\\":\\\"hi\\\"}]}],\\\"tools\\\":[{\\\"functionDeclarations\\\":[{\\\"name\\\":\\\"f\\\"}]},{\\\"googleSearch\\\":{}}]}\""
+ },
+ "google request#1": {
+  "changed": false,
+  "out": "\"{\\\"contents\\\":[{\\\"role\\\":\\\"user\\\",\\\"parts\\\":[{\\\"text\\\":\\\"hi\\\"}]}],\\\"tools\\\":[{\\\"functionDeclarations\\\":[{\\\"name\\\":\\\"f\\\"}]},{\\\"googleSearch\\\":{}}]}\""
+ },
+ "google request#2": {
+  "changed": false,
+  "out": "\"{\\\"contents\\\":[{\\\"role\\\":\\\"user\\\",\\\"parts\\\":[{\\\"text\\\":\\\"hi\\\"}]}],\\\"tools\\\":[{\\\"functionDeclarations\\\":[{\\\"name\\\":\\\"f\\\"}]},{\\\"googleSearch\\\":{}}]}\""
+ },
+ "google response#0": {
+  "changed": false,
+  "out": "\"{\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"x\\\"}]},\\\"finishReason\\\":\\\"STOP\\\"}],\\\"usageMetadata\\\":{\\\"promptTokenCount\\\":1}}\""
+ },
+ "google response#1": {
+  "changed": false,
+  "out": "\"{\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"x\\\"}]},\\\"finishReason\\\":\\\"STOP\\\"}],\\\"usageMetadata\\\":{\\\"promptTokenCount\\\":1}}\""
+ },
+ "google response#2": {
+  "changed": false,
+  "out": "\"{\\\"candidates\\\":[{\\\"content\\\":{\\\"parts\\\":[{\\\"text\\\":\\\"x\\\"}]},\\\"finishReason\\\":\\\"STOP\\\"}],\\\"usageMetadata\\\":{\\\"promptTokenCount\\\":1}}\""
+ },
+ "image request#0": {
+  "changed": false,
+  "out": "\"{\\\"prompt\\\":\\\"a \\\\u201cquoted\\\\u201d \u003cb\u003e\\\",\\\"n\\\":1,\\\"size\\\":\\\"1024x1024\\\"}\""
+ },
+ "image request#1": {
+  "changed": false,
+  "out": "\"{\\\"prompt\\\":\\\"a \\\\u201cquoted\\\\u201d \u003cb\u003e\\\",\\\"n\\\":1,\\\"size\\\":\\\"1024x1024\\\"}\""
+ },
+ "image request#2": {
+  "changed": false,
+  "out": "\"{\\\"prompt\\\":\\\"a \\\\u201cquoted\\\\u201d \u003cb\u003e\\\",\\\"n\\\":1,\\\"size\\\":\\\"1024x1024\\\"}\""
+ },
+ "int#0": {
+  "changed": false,
+  "out": "7"
+ },
+ "json array#0": {
+  "changed": false,
+  "out": "\"[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"hi\\\"},{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"yo\\\"}]\""
+ },
+ "json array#1": {
+  "changed": false,
+  "out": "\"[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"hi\\\"},{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"yo\\\"}]\""
+ },
+ "json array#2": {
+  "changed": false,
+  "out": "\"[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"hi\\\"},{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"yo\\\"}]\""
+ },
+ "json lines no credential#0": {
+  "changed": false,
+  "out": "\"{\\\"custom_id\\\":\\\"1\\\",\\\"body\\\":{\\\"model\\\":\\\"m\\\"}}\\n{\\\"custom_id\\\":\\\"2\\\",\\\"body\\\":{\\\"model\\\":\\\"m\\\"}}\\n\""
+ },
+ "json lines no credential#1": {
+  "changed": false,
+  "out": "\"{\\\"custom_id\\\":\\\"1\\\",\\\"body\\\":{\\\"model\\\":\\\"m\\\"}}\\n{\\\"custom_id\\\":\\\"2\\\",\\\"body\\\":{\\\"model\\\":\\\"m\\\"}}\\n\""
+ },
+ "json lines no credential#2": {
+  "changed": false,
+  "out": "\"{\\\"custom_id\\\":\\\"1\\\",\\\"body\\\":{\\\"model\\\":\\\"m\\\"}}\\n{\\\"custom_id\\\":\\\"2\\\",\\\"body\\\":{\\\"model\\\":\\\"m\\\"}}\\n\""
+ },
+ "json string#0": {
+  "changed": false,
+  "out": "\"\\\"just a string \\\\u00e9\\\"\""
+ },
+ "json string#1": {
+  "changed": false,
+  "out": "\"\\\"just a string \\\\u00e9\\\"\""
+ },
+ "json string#2": {
+  "changed": false,
+  "out": "\"\\\"just a string \\\\u00e9\\\"\""
+ },
+ "leak at 8c5fdb72b: array#0": {
+  "changed": false,
+  "out": "\"[{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}]\""
+ },
+ "leak at 8c5fdb72b: array#1": {
+  "changed": false,
+  "out": "\"[{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}]\""
+ },
+ "leak at 8c5fdb72b: array#2": {
+  "changed": false,
+  "out": "\"[{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}]\""
+ },
+ "leak at 8c5fdb72b: bom pretty#0": {
+  "changed": false,
+  "out": "\"\\ufeff\\n  {\\\"model\\\":\\\"gpt-5\\\",\\n \\\"input\\\":\\\"hi\\\",\\n \\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\n \\\"server_label\\\":\\\"docs\\\",\\n \\\"server_url\\\":\\\"https://m.example/mcp\\\",\\n \\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\n \\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\n \\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\n \\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\n \\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\n \\\"allowed_domains\\\":[\\\"a.example\\\"],\\n \\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\n \\\"name\\\":\\\"K\\\",\\n \\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\n \\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\n \\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\n \\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\n \\\"name\\\":\\\"K\\\",\\n \\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\n \\\"name\\\":\\\"f\\\",\\n \\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\n \\\"stream\\\":false}\\n\""
+ },
+ "leak at 8c5fdb72b: bom pretty#1": {
+  "changed": false,
+  "out": "\"\\ufeff\\n  {\\\"model\\\":\\\"gpt-5\\\",\\n \\\"input\\\":\\\"hi\\\",\\n \\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\n \\\"server_label\\\":\\\"docs\\\",\\n \\\"server_url\\\":\\\"https://m.example/mcp\\\",\\n \\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\n \\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\n \\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\n \\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\n \\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\n \\\"allowed_domains\\\":[\\\"a.example\\\"],\\n \\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\n \\\"name\\\":\\\"K\\\",\\n \\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\n \\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\n \\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\n \\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\n \\\"name\\\":\\\"K\\\",\\n \\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\n \\\"name\\\":\\\"f\\\",\\n \\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\n \\\"stream\\\":false}\\n\""
+ },
+ "leak at 8c5fdb72b: bom pretty#2": {
+  "changed": false,
+  "out": "\"\\ufeff\\n  {\\\"model\\\":\\\"gpt-5\\\",\\n \\\"input\\\":\\\"hi\\\",\\n \\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\n \\\"server_label\\\":\\\"docs\\\",\\n \\\"server_url\\\":\\\"https://m.example/mcp\\\",\\n \\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\n \\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\n \\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\n \\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\n \\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\n \\\"allowed_domains\\\":[\\\"a.example\\\"],\\n \\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\n \\\"name\\\":\\\"K\\\",\\n \\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\n \\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\n \\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\n \\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\n \\\"name\\\":\\\"K\\\",\\n \\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\n \\\"name\\\":\\\"f\\\",\\n \\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\n \\\"stream\\\":false}\\n\""
+ },
+ "leak at 8c5fdb72b: bom#0": {
+  "changed": false,
+  "out": "\"\\ufeff{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\""
+ },
+ "leak at 8c5fdb72b: bom#1": {
+  "changed": false,
+  "out": "\"\\ufeff{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\""
+ },
+ "leak at 8c5fdb72b: bom#2": {
+  "changed": false,
+  "out": "\"\\ufeff{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\""
+ },
+ "leak at 8c5fdb72b: duplicate keys#0": {
+  "changed": false,
+  "out": "\"{\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\"}],\\\"tools\\\":[]}\""
+ },
+ "leak at 8c5fdb72b: duplicate keys#1": {
+  "changed": false,
+  "out": "\"{\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\"}],\\\"tools\\\":[]}\""
+ },
+ "leak at 8c5fdb72b: duplicate keys#2": {
+  "changed": false,
+  "out": "\"{\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\"}],\\\"tools\\\":[]}\""
+ },
+ "leak at 8c5fdb72b: escaped key#0": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"to\\\\u006fls\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\""
+ },
+ "leak at 8c5fdb72b: escaped key#1": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"to\\\\u006fls\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\""
+ },
+ "leak at 8c5fdb72b: escaped key#2": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"to\\\\u006fls\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\""
+ },
+ "leak at 8c5fdb72b: json lines#0": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n\""
+ },
+ "leak at 8c5fdb72b: json lines#1": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n\""
+ },
+ "leak at 8c5fdb72b: json lines#2": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n{\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n\""
+ },
+ "leak at 8c5fdb72b: sse#0": {
+  "changed": false,
+  "out": "\"data: {\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n\\n\""
+ },
+ "leak at 8c5fdb72b: sse#1": {
+  "changed": false,
+  "out": "\"data: {\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n\\n\""
+ },
+ "leak at 8c5fdb72b: sse#2": {
+  "changed": false,
+  "out": "\"data: {\\\"model\\\":\\\"gpt-5\\\",\\\"input\\\":\\\"hi\\\",\\\"tools\\\":[{\\\"type\\\":\\\"mcp\\\",\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"authorization\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"R115-MARKER-credential-0123456789\\\",\\\"X-Other\\\":\\\"v\\\"}},{\\\"type\\\":\\\"code_interpreter\\\",\\\"container\\\":{\\\"type\\\":\\\"auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"shell\\\",\\\"environment\\\":{\\\"type\\\":\\\"container_auto\\\",\\\"network_policy\\\":{\\\"type\\\":\\\"allowlist\\\",\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"R115-MARKER-credential-0123456789\\\"}]}}},{\\\"type\\\":\\\"function\\\",\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"}}],\\\"stream\\\":false}\\n\\n\""
+ },
+ "map function tools#0": {
+  "changed": false,
+  "out": "{\"model\":\"m\",\"tools\":[{\"name\":\"f\",\"type\":\"function\"}]}"
+ },
+ "map gateway byok#0": {
+  "changed": true,
+  "out": "{\"providerOptions\":{\"gateway\":{\"byok\":{\"openai\":[{\"apiKey\":\"[redacted]\"}]}}}}"
+ },
+ "map openai tools#0": {
+  "changed": true,
+  "out": "{\"model\":\"m\",\"tools\":[{\"authorization\":\"[redacted]\",\"headers\":{\"X\":\"[redacted]\"},\"type\":\"mcp\"}]}"
+ },
+ "map plain#0": {
+  "changed": false,
+  "out": "{\"model\":\"m\",\"n\":1}"
+ },
+ "multipart#0": {
+  "changed": false,
+  "out": "\"--b\\r\\nContent-Disposition: form-data; name=\\\"model\\\"\\r\\n\\r\\nwhisper-1\\r\\n--b\\r\\nContent-Disposition: form-data; name=\\\"file\\\"; filename=\\\"a.wav\\\"\\r\\n\\r\\nRIFF\\\\u0000\\\"tools\\\"\\r\\n--b--\\r\\n\""
+ },
+ "multipart#1": {
+  "changed": false,
+  "out": "\"--b\\r\\nContent-Disposition: form-data; name=\\\"model\\\"\\r\\n\\r\\nwhisper-1\\r\\n--b\\r\\nContent-Disposition: form-data; name=\\\"file\\\"; filename=\\\"a.wav\\\"\\r\\n\\r\\nRIFF\\\\u0000\\\"tools\\\"\\r\\n--b--\\r\\n\""
+ },
+ "multipart#2": {
+  "changed": false,
+  "out": "\"--b\\r\\nContent-Disposition: form-data; name=\\\"model\\\"\\r\\n\\r\\nwhisper-1\\r\\n--b\\r\\nContent-Disposition: form-data; name=\\\"file\\\"; filename=\\\"a.wav\\\"\\r\\n\\r\\nRIFF\\\\u0000\\\"tools\\\"\\r\\n--b--\\r\\n\""
+ },
+ "number#0": {
+  "changed": false,
+  "out": "\"42\""
+ },
+ "number#1": {
+  "changed": false,
+  "out": "\"42\""
+ },
+ "number#2": {
+  "changed": false,
+  "out": "\"42\""
+ },
+ "openai chat request pretty#0": {
+  "changed": false,
+  "out": "\"{\\n  \\\"model\\\": \\\"gpt-4o\\\",\\n  \\\"messages\\\": [\\n    {\\\"role\\\": \\\"user\\\", \\\"content\\\": \\\"hi\\\"}\\n  ]\\n}\\n\""
+ },
+ "openai chat request pretty#1": {
+  "changed": false,
+  "out": "\"{\\n  \\\"model\\\": \\\"gpt-4o\\\",\\n  \\\"messages\\\": [\\n    {\\\"role\\\": \\\"user\\\", \\\"content\\\": \\\"hi\\\"}\\n  ]\\n}\\n\""
+ },
+ "openai chat request pretty#2": {
+  "changed": false,
+  "out": "\"{\\n  \\\"model\\\": \\\"gpt-4o\\\",\\n  \\\"messages\\\": [\\n    {\\\"role\\\": \\\"user\\\", \\\"content\\\": \\\"hi\\\"}\\n  ]\\n}\\n\""
+ },
+ "openai chat request#0": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-4o\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"caf\\\\u00e9 \\\\u2019 \u003cb\u003e \u0026 x\\\"}],\\\"temperature\\\":0.7,\\\"max_tokens\\\":10}\""
+ },
+ "openai chat request#1": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-4o\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"caf\\\\u00e9 \\\\u2019 \u003cb\u003e \u0026 x\\\"}],\\\"temperature\\\":0.7,\\\"max_tokens\\\":10}\""
+ },
+ "openai chat request#2": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"gpt-4o\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"caf\\\\u00e9 \\\\u2019 \u003cb\u003e \u0026 x\\\"}],\\\"temperature\\\":0.7,\\\"max_tokens\\\":10}\""
+ },
+ "openai chat response#0": {
+  "changed": false,
+  "out": "\"{\\\"id\\\":\\\"chatcmpl-1\\\",\\\"object\\\":\\\"chat.completion\\\",\\\"created\\\":1,\\\"model\\\":\\\"gpt-4o\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"message\\\":{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"hello\\\",\\\"tool_calls\\\":[{\\\"id\\\":\\\"c1\\\",\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"f\\\",\\\"arguments\\\":\\\"{\\\\\\\"tools\\\\\\\":1}\\\"}}]},\\\"finish_reason\\\":\\\"stop\\\"}],\\\"usage\\\":{\\\"prompt_tokens\\\":1,\\\"completion_tokens\\\":2,\\\"total_tokens\\\":3}}\""
+ },
+ "openai chat response#1": {
+  "changed": false,
+  "out": "\"{\\\"id\\\":\\\"chatcmpl-1\\\",\\\"object\\\":\\\"chat.completion\\\",\\\"created\\\":1,\\\"model\\\":\\\"gpt-4o\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"message\\\":{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"hello\\\",\\\"tool_calls\\\":[{\\\"id\\\":\\\"c1\\\",\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"f\\\",\\\"arguments\\\":\\\"{\\\\\\\"tools\\\\\\\":1}\\\"}}]},\\\"finish_reason\\\":\\\"stop\\\"}],\\\"usage\\\":{\\\"prompt_tokens\\\":1,\\\"completion_tokens\\\":2,\\\"total_tokens\\\":3}}\""
+ },
+ "openai chat response#2": {
+  "changed": false,
+  "out": "\"{\\\"id\\\":\\\"chatcmpl-1\\\",\\\"object\\\":\\\"chat.completion\\\",\\\"created\\\":1,\\\"model\\\":\\\"gpt-4o\\\",\\\"choices\\\":[{\\\"index\\\":0,\\\"message\\\":{\\\"role\\\":\\\"assistant\\\",\\\"content\\\":\\\"hello\\\",\\\"tool_calls\\\":[{\\\"id\\\":\\\"c1\\\",\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"f\\\",\\\"arguments\\\":\\\"{\\\\\\\"tools\\\\\\\":1}\\\"}}]},\\\"finish_reason\\\":\\\"stop\\\"}],\\\"usage\\\":{\\\"prompt_tokens\\\":1,\\\"completion_tokens\\\":2,\\\"total_tokens\\\":3}}\""
+ },
+ "openai chat sse#0": {
+  "changed": false,
+  "out": "\"data: {\\\"id\\\":\\\"1\\\",\\\"choices\\\":[{\\\"delta\\\":{\\\"content\\\":\\\"\\\\u00e9\\\"}}]}\\n\\ndata: {\\\"id\\\":\\\"1\\\",\\\"choices\\\":[{\\\"delta\\\":{},\\\"finish_reason\\\":\\\"stop\\\"}]}\\n\\ndata: [DONE]\\n\\n\""
+ },
+ "openai chat sse#1": {
+  "changed": false,
+  "out": "\"data: {\\\"id\\\":\\\"1\\\",\\\"choices\\\":[{\\\"delta\\\":{\\\"content\\\":\\\"\\\\u00e9\\\"}}]}\\n\\ndata: {\\\"id\\\":\\\"1\\\",\\\"choices\\\":[{\\\"delta\\\":{},\\\"finish_reason\\\":\\\"stop\\\"}]}\\n\\ndata: [DONE]\\n\\n\""
+ },
+ "openai chat sse#2": {
+  "changed": false,
+  "out": "\"data: {\\\"id\\\":\\\"1\\\",\\\"choices\\\":[{\\\"delta\\\":{\\\"content\\\":\\\"\\\\u00e9\\\"}}]}\\n\\ndata: {\\\"id\\\":\\\"1\\\",\\\"choices\\\":[{\\\"delta\\\":{},\\\"finish_reason\\\":\\\"stop\\\"}]}\\n\\ndata: [DONE]\\n\\n\""
+ },
+ "openai chat tools function only#0": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"m\\\",\\\"tools\\\":[{\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"authorization\\\":{\\\"type\\\":\\\"string\\\"}}}}}]}\""
+ },
+ "openai chat tools function only#1": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"m\\\",\\\"tools\\\":[{\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"authorization\\\":{\\\"type\\\":\\\"string\\\"}}}}}]}\""
+ },
+ "openai chat tools function only#2": {
+  "changed": false,
+  "out": "\"{\\\"model\\\":\\\"m\\\",\\\"tools\\\":[{\\\"type\\\":\\\"function\\\",\\\"function\\\":{\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\",\\\"properties\\\":{\\\"authorization\\\":{\\\"type\\\":\\\"string\\\"}}}}}]}\""
+ },
+ "openai responses wire tools#0": {
+  "changed": true,
+  "out": "\"{\\\"input\\\":\\\"hi\\\",\\\"model\\\":\\\"gpt-5\\\",\\\"stream\\\":false,\\\"tools\\\":[{\\\"authorization\\\":\\\"[redacted]\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"[redacted]\\\",\\\"X-Other\\\":\\\"[redacted]\\\"},\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"type\\\":\\\"mcp\\\"},{\\\"container\\\":{\\\"network_policy\\\":{\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"[redacted]\\\"}],\\\"type\\\":\\\"allowlist\\\"},\\\"type\\\":\\\"auto\\\"},\\\"type\\\":\\\"code_interpreter\\\"},{\\\"environment\\\":{\\\"network_policy\\\":{\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"[redacted]\\\"}],\\\"type\\\":\\\"allowlist\\\"},\\\"type\\\":\\\"container_auto\\\"},\\\"type\\\":\\\"shell\\\"},{\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"},\\\"type\\\":\\\"function\\\"}]}\""
+ },
+ "openai responses wire tools#1": {
+  "changed": true,
+  "out": "\"{\\\"input\\\":\\\"hi\\\",\\\"model\\\":\\\"gpt-5\\\",\\\"stream\\\":false,\\\"tools\\\":[{\\\"authorization\\\":\\\"[redacted]\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"[redacted]\\\",\\\"X-Other\\\":\\\"[redacted]\\\"},\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"type\\\":\\\"mcp\\\"},{\\\"container\\\":{\\\"network_policy\\\":{\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"[redacted]\\\"}],\\\"type\\\":\\\"allowlist\\\"},\\\"type\\\":\\\"auto\\\"},\\\"type\\\":\\\"code_interpreter\\\"},{\\\"environment\\\":{\\\"network_policy\\\":{\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"[redacted]\\\"}],\\\"type\\\":\\\"allowlist\\\"},\\\"type\\\":\\\"container_auto\\\"},\\\"type\\\":\\\"shell\\\"},{\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"},\\\"type\\\":\\\"function\\\"}]}\""
+ },
+ "openai responses wire tools#2": {
+  "changed": true,
+  "out": "\"{\\\"input\\\":\\\"hi\\\",\\\"model\\\":\\\"gpt-5\\\",\\\"stream\\\":false,\\\"tools\\\":[{\\\"authorization\\\":\\\"[redacted]\\\",\\\"headers\\\":{\\\"X-Key\\\":\\\"[redacted]\\\",\\\"X-Other\\\":\\\"[redacted]\\\"},\\\"server_label\\\":\\\"docs\\\",\\\"server_url\\\":\\\"https://m.example/mcp\\\",\\\"type\\\":\\\"mcp\\\"},{\\\"container\\\":{\\\"network_policy\\\":{\\\"allowed_domains\\\":[\\\"a.example\\\"],\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"[redacted]\\\"}],\\\"type\\\":\\\"allowlist\\\"},\\\"type\\\":\\\"auto\\\"},\\\"type\\\":\\\"code_interpreter\\\"},{\\\"environment\\\":{\\\"network_policy\\\":{\\\"domain_secrets\\\":[{\\\"domain\\\":\\\"a.example\\\",\\\"name\\\":\\\"K\\\",\\\"value\\\":\\\"[redacted]\\\"}],\\\"type\\\":\\\"allowlist\\\"},\\\"type\\\":\\\"container_auto\\\"},\\\"type\\\":\\\"shell\\\"},{\\\"name\\\":\\\"f\\\",\\\"parameters\\\":{\\\"type\\\":\\\"object\\\"},\\\"type\\\":\\\"function\\\"}]}\""
+ },
+ "plain text#0": {
+  "changed": false,
+  "out": "\"hello world\""
+ },
+ "plain text#1": {
+  "changed": false,
+  "out": "\"hello world\""
+ },
+ "plain text#2": {
+  "changed": false,
+  "out": "\"hello world\""
+ },
+ "raw json#0": {
+  "changed": true,
+  "out": "\"{\\\"model\\\":\\\"m\\\",\\\"tools\\\":[{\\\"authorization\\\":\\\"[redacted]\\\",\\\"type\\\":\\\"mcp\\\"}]}\""
+ },
+ "whitespace#0": {
+  "changed": false,
+  "out": "\" \\n\\t \""
+ },
+ "whitespace#1": {
+  "changed": false,
+  "out": "\" \\n\\t \""
+ },
+ "whitespace#2": {
+  "changed": false,
+  "out": "\" \\n\\t \""
+ }
+}

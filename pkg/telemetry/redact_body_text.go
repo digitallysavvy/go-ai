@@ -160,8 +160,8 @@ func marshalNoHTMLEscape(v interface{}) ([]byte, error) {
 
 // redactDecodedTop redacts one decoded top-level value: an object or array
 // (redactDecoded), or a string that itself holds JSON (a double-encoded body,
-// opened up to maxStringUnwrap times; a string whose first byte claims JSON
-// and does not decode is replaced). Other scalars are not credentials
+// opened up to maxStringUnwrap times; a string whose first byte is `{` and
+// does not decode is replaced, one starting with `[` or a quote is kept). Other scalars are not credentials
 // containers. ok is false only when a nested text cannot be read and the
 // caller must replace the whole text.
 func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
@@ -173,13 +173,22 @@ func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 	if unwrap >= maxStringUnwrap {
 		return v, false, true
 	}
-	start, end := trimJSONSpace([]byte(s))
-	b := []byte(s)[start:end]
-	if len(b) == 0 || (b[0] != '{' && b[0] != '[') {
+	text := []byte(s)
+	start, end := trimJSONSpace(text)
+	if start >= end {
 		return v, false, true
 	}
-	inner, changed, ok := redactJSONValues([]byte(s), unwrap+1)
+	first := text[start]
+	if first != '{' && first != '[' && first != '"' {
+		return v, false, true
+	}
+	inner, changed, ok := redactJSONValues(text, unwrap+1)
 	if !ok {
+		if first != '{' {
+			// Text inside a string that starts like an array or a string but
+			// does not decode (`[DONE]`, prose): it is text, not a claim.
+			return v, false, true
+		}
 		return redactedToolValue, true, true
 	}
 	if !changed {

@@ -720,17 +720,35 @@ func redactProviderToolArgsChanged(id string, args map[string]interface{}) (map[
 // kept); args without a headers record pass through unchanged. args itself is
 // never modified.
 func redactGoogleMCPServerArgs(args map[string]interface{}) (map[string]interface{}, bool) {
-	headers, ok := asToolRecord(args["headers"])
-	if !ok {
+	headers, changed := redactHeadersValue(args["headers"])
+	if !changed {
 		return args, false
 	}
-	redacted := make(map[string]interface{}, len(headers))
-	for name := range headers {
+	out := copyRecord(args)
+	out["headers"] = headers
+	return out, true
+}
+
+// redactHeadersValue redacts a tool's headers (TS): a record keeps its header
+// names and every value becomes "[redacted]". Headers that are absent, null
+// or not a record are left as they are, as in TS; headers that are a typed
+// value that cannot be read are replaced whole (fail closed).
+func redactHeadersValue(headers interface{}) (interface{}, bool) {
+	if headers == nil || isNilValue(headers) {
+		return headers, false
+	}
+	rec, ok, failed := asToolRecordChecked(headers)
+	if failed {
+		return redactedToolValue, true
+	}
+	if !ok {
+		return headers, false
+	}
+	redacted := make(map[string]interface{}, len(rec))
+	for name := range rec {
 		redacted[name] = redactedToolValue
 	}
-	out := copyRecord(args)
-	out["headers"] = redacted
-	return out, true
+	return redacted, true
 }
 
 // redactOpenAIToolArgs is TS redactOpenAIToolArgs
@@ -746,15 +764,11 @@ func redactOpenAIToolArgs(kind string, args map[string]interface{}, wire bool) (
 			out = copyRecord(args)
 			out["authorization"] = redactedToolValue
 		}
-		if headers, ok := asToolRecord(args["headers"]); ok {
+		if headers, changed := redactHeadersValue(args["headers"]); changed {
 			if out == nil {
 				out = copyRecord(args)
 			}
-			redacted := make(map[string]interface{}, len(headers))
-			for name := range headers {
-				redacted[name] = redactedToolValue
-			}
-			out["headers"] = redacted
+			out["headers"] = headers
 		}
 		if out == nil {
 			return args, false
@@ -774,37 +788,64 @@ func redactOpenAIToolArgs(kind string, args map[string]interface{}, wire bool) (
 	if wire {
 		policyKey, secretsKey = "network_policy", "domain_secrets"
 	}
-	container, ok := asToolRecord(args[containerKey])
+	container, ok, failed := asToolRecordChecked(args[containerKey])
+	if failed {
+		out := copyRecord(args)
+		out[containerKey] = redactedToolValue
+		return out, true
+	}
 	if !ok {
 		return args, false
 	}
-	policy, ok := asToolRecord(container[policyKey])
+	policy, ok, failed := asToolRecordChecked(container[policyKey])
+	if failed {
+		out := copyRecord(args)
+		newContainer := copyRecord(container)
+		newContainer[policyKey] = redactedToolValue
+		out[containerKey] = newContainer
+		return out, true
+	}
 	if !ok {
 		return args, false
 	}
-	secrets, ok := asToolList(policy[secretsKey])
+	rawSecrets, present := policy[secretsKey]
+	if !present || rawSecrets == nil || isNilValue(rawSecrets) {
+		return args, false
+	}
+	secrets, ok := asToolList(rawSecrets)
 	if !ok {
 		return args, false
 	}
 	redacted := make([]interface{}, len(secrets))
 	for i, secret := range secrets {
-		if rec, ok := asToolRecord(secret); ok {
+		rec, isRec, failed := asToolRecordChecked(secret)
+		switch {
+		case failed:
+			// A secret that cannot be read: replaced whole.
+			redacted[i] = redactedToolValue
+		case isRec:
 			if _, has := rec["value"]; has {
 				cp := copyRecord(rec)
 				cp["value"] = redactedToolValue
 				redacted[i] = cp
-				continue
+			} else {
+				redacted[i] = secret
 			}
+		default:
+			redacted[i] = secret
 		}
-		redacted[i] = secret
 	}
+	return redactNetworkPolicy(args, containerKey, container, policyKey, policy, secretsKey, redacted), true
+}
+
+func redactNetworkPolicy(args map[string]interface{}, containerKey string, container map[string]interface{}, policyKey string, policy map[string]interface{}, secretsKey string, secrets interface{}) map[string]interface{} {
 	newPolicy := copyRecord(policy)
-	newPolicy[secretsKey] = redacted
+	newPolicy[secretsKey] = secrets
 	newContainer := copyRecord(container)
 	newContainer[policyKey] = newPolicy
 	out := copyRecord(args)
 	out[containerKey] = newContainer
-	return out, true
+	return out
 }
 
 // redactErrorValue is TS redactDownloadError (15bfd6b262): an error that is
