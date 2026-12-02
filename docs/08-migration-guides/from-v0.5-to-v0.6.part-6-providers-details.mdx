@@ -2155,7 +2155,7 @@ model, _ = google.New(google.Config{}).DecisionModel(google.ModelGeminiDecision1
 
 ### Anthropic budget thinking becomes adaptive thinking on Opus 4.7, Opus 4.8, Opus 5 and Sonnet 5 {#anthropic-budget-thinking-adaptive}
 
-- **What changed:** `providerOptions.anthropic.thinking` `{type: "enabled", budgetTokens: N}` on `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` and `claude-sonnet-5` was sent as `thinking: {type: "enabled", budget_tokens: N}`, which the API rejects for these models. v0.6 sends `thinking: {type: "adaptive"}` with an `unsupported` warning for `providerOptions.anthropic.thinking` ("budget-based thinking is not supported by <id>. Using adaptive thinking instead. Use 'effort' to control how much the model thinks."), as TS 13b242c3de does. `output_config.effort` is unchanged. The same applies through Anthropic AWS and Vertex Anthropic.
+- **What changed:** `providerOptions.anthropic.thinking` `{type: "enabled", budgetTokens: N}` on `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5` and `claude-sonnet-5` was sent as `thinking: {type: "enabled", budget_tokens: N}`, which the API rejects for these models. v0.6 sends `thinking: {type: "adaptive"}` with an `unsupported` warning for `providerOptions.anthropic.thinking` (`budget-based thinking is not supported by <id>. Using adaptive thinking instead. Use 'effort' to control how much the model thinks.`), as TS 13b242c3de does. `output_config.effort` is unchanged. The same applies through Anthropic AWS and Vertex Anthropic.
 - **Am I affected?** Calls that set a thinking budget for one of these four model IDs.
 - **What to do:** Control thinking with `effort` instead of a budget:
 
