@@ -441,7 +441,7 @@ func uiValueHasNonFinite(rv reflect.Value, depth int, path *cycleguard.Path) boo
 // decodeValidatedUIMessages decodes structurally valid messages and drops
 // fields the TS schema does not declare for a part's state (zod strips them).
 func decodeValidatedUIMessages(raw interface{}) ([]UIMessage, error) {
-	data, err := jsonstr.StdMarshalRecovering(raw)
+	data, err := json.Marshal(raw)
 	if err != nil {
 		return nil, err
 	}

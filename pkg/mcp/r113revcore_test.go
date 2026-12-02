@@ -48,3 +48,15 @@ func TestR113revcoreCreateMCPToolsMarshalerPanic(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+func TestR113revcoreCloneJSONMapMarshalerPanic(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("panic escaped: %v", r)
+		}
+	}()
+	in := map[string]interface{}{"k": r113revcorePanicker{}}
+	if out := cloneJSONMap(in); out == nil {
+		t.Fatal("want the input back")
+	}
+}
