@@ -17,7 +17,10 @@ const (
 	guardedWriteExitViolation   = 11 // the write completed, the verification failed, a file it created was removed
 	guardedWriteExitUnsupported = 12 // the sandbox userland cannot run the guarded write; nothing was touched
 	guardedWriteExitOverwritten = 13 // as 11, but an existing file was replaced and is NOT restored
+	guardedWriteExitReadOnly    = 14 // the existing file is not writable by the sandbox user: nothing was touched
 )
+
+const guardedWriteDoneOutput = "go-ai-guarded-write-done"
 
 // GuardedWriteProbeOutput is what the capability probe prints when the sandbox
 // userland supports the guarded write.
@@ -122,7 +125,7 @@ here() {
   here_path=${here_path%$'\n'}
 }
 lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
-is_ascii() { case "$1" in *[![:print:]]*) return 1 ;; esac; return 0; }
+is_ascii() { case "$1" in *[!$'\001'-$'\177']*) return 1 ;; esac; return 0; }
 no_newline() { case "$1" in *$'\n'*) exit $fail ;; esac; }
 # names_inside PARENT CANDIDATE: CANDIDATE is PARENT or below it, comparing
 # existing and missing names conservatively (ASCII case folded, any non-ASCII
@@ -238,7 +241,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 	encoded := base64.StdEncoding.EncodeToString([]byte(opts.Content))
 	var contentCommand, stagedDir string
 	if len(encoded) <= guardedWriteInlineLimit {
-		contentCommand = `printf '%s' ` + ShellQuote(encoded) + ` | base64 -d > "$tmp"`
+		contentCommand = `printf '%s' ` + ShellQuote(encoded) + ` | base64 -d >&3`
 	} else {
 		staged, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: `mktemp -d`})
 		stagedDir = strings.TrimSpace(staged.Stdout)
@@ -251,7 +254,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		if err := opts.Sandbox.WriteTextFile(ctx, providerutils.SandboxWriteTextFileOptions{Path: stagedDir + "/content", Content: opts.Content}); err != nil {
 			return err
 		}
-		contentCommand = `cat -- ` + ShellQuote(stagedDir+"/content") + ` > "$tmp"`
+		contentCommand = `cat -- ` + ShellQuote(stagedDir+"/content") + ` >&3`
 	}
 
 	script := strings.Join([]string{
@@ -297,22 +300,43 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`verify || exit $fail`,
 		`existed=0`,
 		`if [ -e "./$base" ] || [ -L "./$base" ]; then existed=1; fi`,
-		`tmp=$(mktemp -- "./.go-ai-write.XXXXXX") || exit $fail`,
-		`trap 'rm -f -- "$tmp"' EXIT`,
-		contentCommand + ` || exit $fail`,
+		// An existing file the sandbox user cannot write stays unwritten, as
+		// with a plain write (a rename over it would bypass the mode).
+		`if [ "$existed" = 1 ] && [ -f "./$base" ] && [ ! -w "./$base" ]; then exit 14; fi`,
+		// The temp file is created with O_EXCL (noclobber) under a fresh name
+		// and written through the open descriptor, never through its name
+		// again: a process that swaps the name for a symlink after the
+		// creation redirects nothing (round 114).
+		`tmp=$(mktemp -u -- "./.go-ai-write.XXXXXX") || exit $fail`,
+		`mode_umask=$(umask)`,
 		`if [ "$existed" = 1 ] && [ -f "./$base" ]; then`,
 		`  mode=$(stat_mode "./$base") || exit $fail`,
+		`  umask $(printf '%03o' $(( ~0$mode & 0777 )))`,
 		`else`,
-		`  um=$(umask)`,
-		`  mode=$(printf '%o' $((0666 & ~0$um)))`,
+		`  mode=$(printf '%o' $((0666 & ~0$mode_umask)))`,
 		`fi`,
-		`chmod "$mode" "$tmp" || exit $fail`,
+		`set -C`,
+		`exec 3>"$tmp" || exit $fail`,
+		`set +C`,
+		`umask "$mode_umask"`,
+		`trap 'rm -f -- "$tmp"' EXIT`,
+		contentCommand + ` || exit $fail`,
+		// Bits beyond rw (execute, setuid): by the descriptor where the
+		// platform allows, else by name after a symlink check.
+		`if [ $(( 0$mode & ~0666 )) != 0 ]; then`,
+		`  chmod "$mode" /dev/fd/3 2>/dev/null`,
+		`  if [ "$(stat_mode "$tmp")" != "$mode" ]; then`,
+		`    [ ! -L "$tmp" ] && chmod "$mode" "$tmp" || exit $fail`,
+		`  fi`,
+		`fi`,
+		`exec 3>&-`,
 		`mv -fT -- "$tmp" "./$base" || exit $fail`,
 		`trap - EXIT`,
 		`if ! verify; then`,
 		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; exit $violation; fi`,
 		`  exit 13`,
 		`fi`,
+		`printf '%s' ` + ShellQuote(guardedWriteDoneOutput),
 	}, "\n")
 
 	res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
@@ -321,9 +345,17 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 	}
 	switch res.ExitCode {
 	case 0:
+		// Success is exit 0 AND the closing token: a sandbox that reports
+		// exit 0 for a script that never finished (kill, truncation) is not
+		// a successful write.
+		if strings.TrimSpace(res.Stdout) != guardedWriteDoneOutput {
+			return fmt.Errorf("write-protected path: guarded write of %s ended without confirmation", opts.Path)
+		}
 		return nil
 	case guardedWriteExitChanged:
 		return fmt.Errorf("%w: %s changed or became protected after the approval check", ErrWriteProtectedPath, opts.Path)
+	case guardedWriteExitReadOnly:
+		return fmt.Errorf("write-protected path: %s exists and is not writable (permission denied)", opts.Path)
 	case guardedWriteExitUnsupported:
 		return fmt.Errorf("%w (%s)", ErrGuardedWriteUnsupported, opts.Path)
 	case guardedWriteExitViolation:

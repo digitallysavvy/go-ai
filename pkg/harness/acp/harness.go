@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -64,6 +65,31 @@ func CreateACP(settings Settings) (harness.Harness, error) {
 	settings.WriteProtectedPaths = slices.Clone(settings.WriteProtectedPaths)
 	settings.CustomExtensionMethods = slices.Clone(settings.CustomExtensionMethods)
 	settings.NonTextContentTypes = slices.Clone(settings.NonTextContentTypes)
+	// The remaining caller-owned containers that are read after CreateACP
+	// returns (the identity hash above and every DoStart): shallow copies,
+	// so a later change to the caller's slices / maps / structs does not
+	// change what this harness starts or hashes. Values nested inside the
+	// map[string]any settings (MCPServers, ClientCapabilities, SessionMeta,
+	// GatewayEnv) are not deep-copied.
+	settings.Args = slices.Clone(settings.Args)
+	settings.ForwardEnv = slices.Clone(settings.ForwardEnv)
+	settings.CredentialEnv = slices.Clone(settings.CredentialEnv)
+	settings.Env = maps.Clone(settings.Env)
+	settings.BuiltinTools = maps.Clone(settings.BuiltinTools)
+	if settings.InstructionMapping != nil {
+		im := *settings.InstructionMapping
+		im.Path = slices.Clone(im.Path)
+		settings.InstructionMapping = &im
+	}
+	if settings.OutputSchemaMapping != nil {
+		om := *settings.OutputSchemaMapping
+		om.Path = slices.Clone(om.Path)
+		settings.OutputSchemaMapping = &om
+	}
+	if settings.PermissionModeMapping != nil {
+		pm := *settings.PermissionModeMapping
+		settings.PermissionModeMapping = &pm
+	}
 	if settings.AskUserQuestions != nil {
 		// The request method is compared with the custom method names here
 		// and sent to the bridge at DoStart: copy the struct so a caller
