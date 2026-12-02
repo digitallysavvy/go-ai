@@ -101,13 +101,12 @@ func trimJSONSpace(raw []byte) (int, int) {
 // meaningful when changed.
 func redactJSONValues(text []byte, unwrap int) (out []byte, changed, ok bool) {
 	dec := json.NewDecoder(bytes.NewReader(text))
-	dec.UseNumber()
 	var res []byte
 	last := 0 // end of the text already copied into res
 	for {
-		var v interface{}
+		var raw json.RawMessage
 		valueStart := int(dec.InputOffset())
-		err := dec.Decode(&v)
+		err := dec.Decode(&raw)
 		if err == io.EOF {
 			break
 		}
@@ -115,26 +114,17 @@ func redactJSONValues(text []byte, unwrap int) (out []byte, changed, ok bool) {
 			return nil, false, false
 		}
 		valueEnd := int(dec.InputOffset())
-		// InputOffset after a decode is the end of the value; the start is
-		// the first non-space byte at or after the previous end.
+		// The value starts at the first non-space byte after the previous
+		// value.
 		for valueStart < valueEnd && isJSONSpace(text[valueStart]) {
 			valueStart++
 		}
-		redacted, vChanged, vOK := redactDecodedTop(v, unwrap)
+		enc, vChanged, vOK := redactJSONValue(raw, unwrap)
 		if !vOK {
 			return nil, false, false
 		}
-		if !vChanged && hasDuplicateKeys(text[valueStart:valueEnd]) {
-			// The raw value still carries the earlier values of a repeated
-			// key: give the decoded view instead.
-			redacted, vChanged = v, true
-		}
 		if !vChanged {
 			continue
-		}
-		enc, err := marshalNoHTMLEscape(redacted)
-		if err != nil {
-			return nil, false, false
 		}
 		res = append(res, text[last:valueStart]...)
 		res = append(res, enc...)
@@ -146,6 +136,169 @@ func redactJSONValues(text []byte, unwrap int) (out []byte, changed, ok bool) {
 	}
 	res = append(res, text[last:]...)
 	return res, true, true
+}
+
+// credentialBodyKeys are the keys of a body object the redaction reads
+// (redactBody): provider tool definitions, and the Gateway request options.
+var credentialBodyKeys = map[string]bool{"tools": true, "providerOptions": true, "requests": true}
+
+// redactJSONValue redacts one valid JSON value (raw has no surrounding
+// space). Only the credential keys of an object are decoded; the rest of an
+// ordinary body is skipped over, so an unchanged body costs one scan, not a
+// decode. When something changes, the value is decoded whole, redacted on the
+// tree and re-encoded (out is that encoding). A repeated key inside the
+// credential positions is a change too: the earlier values are dropped (the
+// decoded view keeps the last), never left in raw text.
+func redactJSONValue(raw []byte, unwrap int) (out []byte, changed, ok bool) {
+	switch raw[0] {
+	case '{':
+		if !objectHoldsCredentials(raw) {
+			return nil, false, true
+		}
+	case '[':
+		anyChanged := false
+		for i := 1; ; {
+			i = skipSpace(raw, i)
+			if raw[i] == ']' {
+				break
+			}
+			end := skipValue(raw, i)
+			if raw[i] == '{' || raw[i] == '[' {
+				if _, c, _ := redactJSONValue(raw[i:end], unwrap); c {
+					anyChanged = true
+					break
+				}
+			}
+			i = skipSpace(raw, end)
+			if raw[i] == ',' {
+				i++
+			}
+		}
+		if !anyChanged {
+			return nil, false, true
+		}
+	case '"':
+		var v string
+		if json.Unmarshal(raw, &v) != nil {
+			return nil, false, false
+		}
+		red, c, vOK := redactDecodedTop(v, unwrap)
+		if !vOK || !c {
+			return nil, false, vOK
+		}
+		enc, err := marshalNoHTMLEscape(red)
+		return enc, err == nil, err == nil
+	default:
+		return nil, false, true
+	}
+	// Changed (or duplicated credential keys): the whole value, decoded.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var tree interface{}
+	if dec.Decode(&tree) != nil {
+		return nil, false, false
+	}
+	red, c := redactDecoded(tree, 0)
+	if !c {
+		red = tree // duplicated keys only: the decoded view
+	}
+	enc, err := marshalNoHTMLEscape(red)
+	if err != nil {
+		return nil, false, false
+	}
+	return enc, true, true
+}
+
+// objectHoldsCredentials reports whether the object text raw must be
+// re-encoded: one of its credential keys is repeated, holds a repeated key,
+// or is redacted by redactBody. Other members are skipped, not decoded.
+func objectHoldsCredentials(raw []byte) bool {
+	partial := map[string]interface{}{}
+	seen := map[string]bool{}
+	for i := 1; ; {
+		i = skipSpace(raw, i)
+		if raw[i] == '}' {
+			break
+		}
+		keyEnd := skipValue(raw, i)
+		key := raw[i:keyEnd]
+		i = skipSpace(raw, keyEnd) + 1 // the colon
+		i = skipSpace(raw, i)
+		end := skipValue(raw, i)
+		var name string
+		if bytes.IndexByte(key, '\\') < 0 {
+			name = string(key[1 : len(key)-1])
+		} else if json.Unmarshal(key, &name) != nil {
+			return true
+		}
+		if credentialBodyKeys[name] {
+			if seen[name] || hasDuplicateKeys(raw[i:end]) {
+				return true
+			}
+			seen[name] = true
+			dec := json.NewDecoder(bytes.NewReader(raw[i:end]))
+			dec.UseNumber()
+			var v interface{}
+			if dec.Decode(&v) != nil {
+				return true
+			}
+			partial[name] = v
+		}
+		i = skipSpace(raw, end)
+		if raw[i] == ',' {
+			i++
+		}
+	}
+	_, changed := redactBody(partial)
+	return changed
+}
+
+func skipSpace(b []byte, i int) int {
+	for i < len(b) && isJSONSpace(b[i]) {
+		i++
+	}
+	return i
+}
+
+// skipValue returns the index after the JSON value that starts at b[i] (b is
+// valid JSON, checked by the decoder before).
+func skipValue(b []byte, i int) int {
+	switch b[i] {
+	case '"':
+		return skipString(b, i)
+	case '{', '[':
+		depth := 0
+		for ; i < len(b); i++ {
+			switch b[i] {
+			case '"':
+				i = skipString(b, i) - 1
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return i + 1
+				}
+			}
+		}
+		return i
+	}
+	for i < len(b) && b[i] != ',' && b[i] != '}' && b[i] != ']' && !isJSONSpace(b[i]) {
+		i++
+	}
+	return i
+}
+
+func skipString(b []byte, i int) int {
+	for i++; i < len(b); i++ {
+		switch b[i] {
+		case '\\':
+			i++
+		case '"':
+			return i + 1
+		}
+	}
+	return i
 }
 
 func marshalNoHTMLEscape(v interface{}) ([]byte, error) {

@@ -94,8 +94,28 @@ func TestR115redactLinearAllocations(t *testing.T) {
 			return testing.AllocsPerRun(3, func() { _, _ = redactBody(s) })
 		}
 		a, b := run(small), run(large)
-		if ratio := b / a; ratio > 5 || (ratio < 2.5 && name != "unreadable") {
+		if ratio := b / a; ratio > 5 || (ratio < 2.5 && name != "unreadable" && name != "no credential, ordinary") {
 			t.Errorf("%s: allocations 2000 -> 8000 items: %.0f -> %.0f (ratio %.2f, want about 4)", name, a, b, ratio)
+		}
+	}
+}
+
+// A repeated key outside the credential positions is not a credential risk:
+// the text is returned as it is. Inside them it is re-encoded from the
+// decoded view (the last value).
+func TestR115redactDuplicateKeyScope(t *testing.T) {
+	plain := `{"model":"a","model":"b","messages":[{"role":"x","role":"y"}]}`
+	if out, changed := redactBody(plain); changed || out.(string) != plain {
+		t.Errorf("non-credential duplicates changed: %v %q", changed, out)
+	}
+	for name, text := range map[string]string{
+		"root tools":       `{"tools":[{"type":"mcp","authorization":"` + r115redactMarker + `"}],"tools":[]}`,
+		"inside a tool":    `{"tools":[{"type":"mcp","authorization":"` + r115redactMarker + `","authorization":null}]}`,
+		"in provider opts": `{"providerOptions":{"gateway":{"byok":{"a":"` + r115redactMarker + `"},"byok":{}}}}`,
+	} {
+		out, changed := redactBody(text)
+		if !changed || strings.Contains(out.(string), r115redactMarker) {
+			t.Errorf("%s: changed=%v out=%q", name, changed, out)
 		}
 	}
 }

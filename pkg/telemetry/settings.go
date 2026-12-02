@@ -37,9 +37,11 @@
 //
 // Not redacted, by contract (TS parity): prompts, messages and their provider
 // options, tool call inputs and results, user context, caller-supplied
-// request headers (recorded as ai.request.headers.* as given), and any
-// credential in a body outside the positions above (other headers, form
-// fields, query strings, `server_url`).
+// request headers (recorded as ai.request.headers.* as given, in the legacy
+// convention always and in the GenAI one when Headers is set), the
+// ResponseBody text of a provider error, and any credential in a body outside
+// the positions above (other headers, form fields, query strings,
+// `server_url`).
 //
 // A text body (string, []byte, json.RawMessage) is classified by structure,
 // never by substring: after an optional byte order mark and JSON whitespace,
@@ -51,8 +53,11 @@
 // server-sent-event lines has each `data:` payload that starts with `{`, `[`
 // or `"` handled the same way (`[DONE]` is kept); (3) anything else (binary,
 // multipart, form, plain text) is returned unchanged. A repeated object key
-// keeps its last value in the decoded view, so a value with a repeated key
-// is re-encoded from that view and the earlier values are dropped. A JSON
+// keeps its last value in the decoded view, so a value in which a credential
+// position (`tools`, `providerOptions`, `requests` of an object, and
+// everything below them) repeats a key is re-encoded from that view and the
+// earlier values are dropped; a repeated key anywhere else is no credential
+// position, and the text is kept as it is. A JSON
 // string that holds JSON is opened up to three levels. Invalid UTF-8 in a
 // re-encoded value becomes U+FFFD. Typed Go bodies (maps, structs, lists) are
 // read through their JSON form; one that cannot be read is replaced. Cost is
