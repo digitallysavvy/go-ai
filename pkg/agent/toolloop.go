@@ -13,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -2594,8 +2595,8 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 		}
 		approverDenied := false
 		if a.config.ToolApprovalRequired && a.config.ToolApprover != nil && approval.Status == types.ToolApprovalStatusNotApplicable {
-			if !a.config.ToolApprover(call) {
-				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied}
+			if ok, panicReason := callToolApprover(a.config.ToolApprover, call); !ok {
+				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: panicReason}
 				approverDenied = true
 			}
 		}
@@ -3628,6 +3629,19 @@ func (a *ToolLoopAgent) resolveToolApproval(ctx context.Context, call types.Tool
 	// Shared with ai.GenerateText so the loop fails closed the same way: an
 	// unknown status or unsupported configuration is an error, not a pass.
 	return aibridge.ResolveToolApproval(ctx, call, tools, messages, runtimeContext, toolsContext, toolApproval)
+}
+
+// callToolApprover calls the caller's ToolApprover. A panic denies the call
+// (fail closed, round 114 ruling) with a reason naming the panic (formatted
+// with cycleguard: the value may contain itself).
+func callToolApprover(approver func(types.ToolCall) bool, call types.ToolCall) (ok bool, panicReason *string) {
+	defer func() {
+		if r := recover(); r != nil {
+			reason := cycleguard.Sprintf("tool %q: ToolApprover panicked: %v", call.ToolName, r)
+			ok, panicReason = false, &reason
+		}
+	}()
+	return approver(call), nil
 }
 
 func findAgentTool(toolName string, tools []types.Tool) *types.Tool {
