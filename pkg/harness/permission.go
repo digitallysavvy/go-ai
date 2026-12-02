@@ -1,6 +1,10 @@
 package harness
 
-import "github.com/digitallysavvy/go-ai/pkg/ai"
+import (
+	"strconv"
+
+	"github.com/digitallysavvy/go-ai/pkg/ai"
+)
 
 // DefaultPermissionMode is the baseline permission mode when unset. Mirrors
 // TS `DEFAULT_PERMISSION_MODE`.
@@ -60,6 +64,8 @@ func ResolveCustomToolApproval(toolName string, toolApproval ToolApprovalConfigu
 	case ai.ToolApprovalStatusUserApproval:
 		return CustomToolApprovalDecision{Type: CustomToolApprovalRequest}
 	default:
-		return CustomToolApprovalDecision{Type: CustomToolApprovalAllow}
+		// TS types the status; a Go string can be a typo ("deny", "Denied").
+		// An unknown status fails closed, as pkg/ai's resolveToolApproval does.
+		return CustomToolApprovalDecision{Type: CustomToolApprovalDeny, Reason: "unknown tool approval status " + strconv.Quote(string(status))}
 	}
 }
