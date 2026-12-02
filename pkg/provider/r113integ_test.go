@@ -20,9 +20,9 @@ func TestR113integSerializableConfigBudgetKeepsLargePlainConfigs(t *testing.T) {
 	if len(want["opts"].([]interface{})) != 1000 {
 		t.Fatalf("baseline: %v", want)
 	}
-	old := maxConfigNodes
-	maxConfigNodes = 100
-	defer func() { maxConfigNodes = old }()
+	old := maxConfigWork
+	maxConfigWork = 100
+	defer func() { maxConfigWork = old }()
 	if got := SerializableConfig(cfg); !reflect.DeepEqual(got, want) {
 		t.Fatalf("plain config past the budget changed: %d entries", len(got))
 	}

@@ -11,9 +11,9 @@ import (
 // A typed ladder (pointer / struct) is marshaled by encoding/json before the
 // writer's size check runs: the budget must look at it first.
 func TestR114revdagCanonicalBudgetCoversTypedLadders(t *testing.T) {
-	oldB, oldR := maxCanonicalJSONBytes, maxCanonicalRepeats
-	maxCanonicalJSONBytes, maxCanonicalRepeats = 1<<14, 1<<8
-	defer func() { maxCanonicalJSONBytes, maxCanonicalRepeats = oldB, oldR }()
+	oldR := maxCanonicalWork
+	maxCanonicalWork = 1<<8
+	defer func() { maxCanonicalWork = oldR }()
 	for _, name := range []string{"pointer", "struct"} {
 		for _, l := range adversarial.Ladders {
 			if l.Name != name {
@@ -39,7 +39,7 @@ func TestR114revdagCanonicalBudgetCoversTypedLadders(t *testing.T) {
 	for i := range list {
 		list[i] = shared
 	}
-	maxCanonicalJSONBytes, maxCanonicalRepeats = 1<<10, 1<<20
+	maxCanonicalWork = 1<<20
 	if _, err := canonicalJSON(list); err != nil {
 		t.Fatalf("modest sharing rejected: %v", err)
 	}
@@ -62,9 +62,9 @@ type r114revdagNode struct {
 // The check runs BEFORE the marshal: the ladder's JSON text (2^k bytes) must
 // never be built (the leaf's MarshalJSON is not called).
 func TestR114revdagCanonicalBudgetRunsBeforeTheMarshal(t *testing.T) {
-	oldB, oldR := maxCanonicalJSONBytes, maxCanonicalRepeats
-	maxCanonicalJSONBytes, maxCanonicalRepeats = 1<<12, 1<<8
-	defer func() { maxCanonicalJSONBytes, maxCanonicalRepeats = oldB, oldR }()
+	oldR := maxCanonicalWork
+	maxCanonicalWork = 1<<8
+	defer func() { maxCanonicalWork = oldR }()
 	n := &r114revdagNode{}
 	for i := 0; i < 16; i++ {
 		n = &r114revdagNode{A: n, B: n}

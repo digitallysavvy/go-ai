@@ -16,9 +16,9 @@ type r113integTyped struct {
 // as at 489b7b995, a shared ladder still fails closed.
 func TestR113integTypedBudgetKeepsLargePlainValues(t *testing.T) {
 	def := SerializableToolDef{Name: "t", Parameters: map[string]interface{}{"type": "object"}}
-	old := ajvMaxMarshaledValues
-	ajvMaxMarshaledValues = 100
-	defer func() { ajvMaxMarshaledValues = old }()
+	old := ajvMaxMarshaledWork
+	ajvMaxMarshaledWork = 100
+	defer func() { ajvMaxMarshaledWork = old }()
 	in := map[string]interface{}{"v": r113integTyped{Items: make([]int, 1000)}, "w": &r113integTyped{Items: make([]int, 1000)}}
 	if _, err := ValidateSerializableToolInput(def, in); err != nil {
 		t.Fatalf("plain typed value of 2,000 values over a budget of 100: %v", err)

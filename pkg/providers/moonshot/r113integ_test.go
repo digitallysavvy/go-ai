@@ -20,14 +20,14 @@ func TestR113integMFJSBudgetKeepsLargePlainSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := mfjsMaxNodes
-	mfjsMaxNodes = 100
-	defer func() { mfjsMaxNodes = old }()
+	old := mfjsMaxWork
+	mfjsMaxWork = 100
+	defer func() { mfjsMaxWork = old }()
 	got, err := NormalizeJSONSchemaForMFJS(schema)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("plain schema of 600 nodes over a budget of 100: err %v, equal %v", err, reflect.DeepEqual(got, want))
 	}
-	if _, err := NormalizeJSONSchemaForMFJS(r113dagSchema(30)); err == nil || !strings.Contains(err.Error(), "more than") {
+	if _, err := NormalizeJSONSchemaForMFJS(r113dagSchema(30)); err == nil || !strings.Contains(err.Error(), "too many times") {
 		t.Fatalf("shared schema ladder: %v", err)
 	}
 }

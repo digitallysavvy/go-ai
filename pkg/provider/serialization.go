@@ -585,7 +585,7 @@ var ErrConfigTooShared = errors.New("provider: config repeats shared containers 
 // dropped, never a random part of it. A large plain config is never dropped
 // for its size.
 func SerializableConfigChecked(config interface{}) (map[string]interface{}, error) {
-	s := &configSanitizer{visiting: map[configVisit]bool{}}
+	s := &configSanitizer{visiting: map[configVisit]bool{}, budget: cycleguard.NewBudget(maxConfigWork)}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
 	if s.tooShared {
 		return nil, ErrConfigTooShared
@@ -609,47 +609,30 @@ const (
 	maxConfigDerefs = 64
 )
 
-// maxConfigNodes is the number of re-visits of containers (a map, slice or
-// pointer entered a second time through another path) one SerializableConfig
-// call allows once it has sanitized configProbeNodes values; past it the
-// config is dropped (ErrConfigTooShared). The sanitizer counts them itself, so
-// the count is the walk's own; a plain config of any size has none. Each
-// re-visit costs at least one sanitized value, which bounds the memory of a
-// failing call.
-var maxConfigNodes = 1 << 16
+// maxConfigWork is the work (values sanitized) one SerializableConfig call may
+// spend inside containers the config re-enters (see cycleguard.Budget); past
+// it the config is dropped (ErrConfigTooShared). A plain config of any size
+// never re-enters a container, so it is never dropped. Each unit costs a
+// sanitized value, which bounds the memory of a failing call.
+var maxConfigWork = cycleguard.WorkLimit
 
-// configProbeNodes is the number of sanitized values after which the walk
-// starts to record the containers it enters.
-const configProbeNodes = 1 << 16
-
-// countRevisit counts the node and, past the probe, the re-visits; it reports
-// whether the config is over budget.
-func (s *configSanitizer) countRevisit(value reflect.Value) bool {
+// sanitizeBudget counts the value (and the container it holds) the sanitizer
+// is about to enter; it reports whether the config is over budget.
+func (s *configSanitizer) sanitizeBudget(value reflect.Value) (cycleguard.BudgetToken, bool) {
 	if s.tooShared {
-		return true
+		return cycleguard.BudgetToken{}, true
 	}
-	if s.nodes++; s.nodes <= min(maxConfigNodes, configProbeNodes) {
-		return false
-	}
+	s.budget.Work(1)
 	if value.Kind() == reflect.Interface && !value.IsNil() {
 		value = value.Elem() // an interface holds a concrete value, never another interface
 	}
-	ref, ok := cycleguard.RefOfValue(value)
-	if !ok {
-		return false
+	tok := s.budget.EnterValue(value)
+	if s.budget.Exceeded() {
+		s.tooShared = true
+		s.budget.Leave(tok)
+		return cycleguard.BudgetToken{}, true
 	}
-	if _, dup := s.seen[ref]; dup {
-		if s.revisits++; s.revisits > maxConfigNodes {
-			s.tooShared = true
-			return true
-		}
-		return false
-	}
-	if s.seen == nil {
-		s.seen = map[cycleguard.Ref]struct{}{}
-	}
-	s.seen[ref] = struct{}{}
-	return false
+	return tok, false
 }
 
 // configVisit identifies a map or slice on the current path, to detect a value
@@ -663,15 +646,10 @@ type configVisit struct {
 type configSanitizer struct {
 	visiting map[configVisit]bool
 	depth    int
-	// nodes counts the values sanitized in this call: a value that shares one
-	// container by many paths (a Go caller can build one) is sanitized once
-	// per path, 2^k values. Past maxConfigNodes the repeats of root are
-	// counted once: past maxConfigNodes repeats the value is dropped, as any
-	// other value that cannot be serialized safely is; otherwise (a large
-	// plain config) the count stops (unbounded).
-	nodes     int
-	seen      map[cycleguard.Ref]struct{}
-	revisits  int
+	// budget counts the values sanitized and the containers re-entered: a
+	// value that shares one container by many paths (a Go caller can build
+	// one) is sanitized once per path, 2^k values.
+	budget    *cycleguard.Budget
 	tooShared bool
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
@@ -728,9 +706,11 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 }
 
 func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
-	if s.countRevisit(value) {
+	tok, over := s.sanitizeBudget(value)
+	if over {
 		return nil, false
 	}
+	defer s.budget.Leave(tok)
 	value, release, ok := s.derefTrackedConfigValue(value)
 	defer release()
 	if !ok {

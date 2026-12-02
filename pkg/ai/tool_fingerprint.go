@@ -143,7 +143,7 @@ type jsUndefined struct{}
 
 func hashFingerprintCanonical(value interface{}) (string, error) {
 	var buf bytes.Buffer
-	if err := writeFingerprintCanonical(&buf, value, cycleguard.New(), newCanonicalBudget(maxCanonicalJSONBytes)); err != nil {
+	if err := writeFingerprintCanonical(&buf, value, cycleguard.New(), newCanonicalBudget()); err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(buf.Bytes())
@@ -156,16 +156,18 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 //
 // A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
 // is an error, as encoding/json reports it, not an unbounded recursion.
-func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *canonicalBudget) error {
+func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) error {
 	ref, err := path.Enter(value)
 	if err != nil {
 		return err
 	}
-	if err := limit.enter(buf, value); err != nil {
-		path.Leave(ref)
-		return err
-	}
 	defer path.Leave(ref)
+	limit.Work(1)
+	tok := limit.Enter(value)
+	defer limit.Leave(tok)
+	if limit.Exceeded() {
+		return errCanonicalJSONTooLarge
+	}
 	switch v := value.(type) {
 	case jsUndefined:
 		buf.WriteString("undefined")
@@ -224,7 +226,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		buf.WriteByte(']')
 	default:
 		// Structs, typed maps and slices: normalize through encoding/json.
-		if canonicalTypedTooLarge(v, buf, limit) {
+		if canonicalTypedTooLarge(v, limit) {
 			return errCanonicalJSONTooLarge
 		}
 		raw, err := jsonstr.StdMarshalRecovering(v)

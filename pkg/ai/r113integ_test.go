@@ -25,12 +25,9 @@ func TestR113integCanonicalBudgetKeepsLargePlainValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldBytes, oldRepeats := maxCanonicalJSONBytes, maxCanonicalRepeats
-	maxCanonicalJSONBytes, maxCanonicalRepeats = 1<<12, 1<<8
-	defer func() { maxCanonicalJSONBytes, maxCanonicalRepeats = oldBytes, oldRepeats }()
-	if len(wantText) <= maxCanonicalJSONBytes {
-		t.Fatalf("fixture too small: %d bytes", len(wantText))
-	}
+	oldRepeats := maxCanonicalWork
+	maxCanonicalWork = 1<<8
+	defer func() { maxCanonicalWork = oldRepeats }()
 	got, err := canonicalJSON(plain)
 	if err != nil || !bytes.Equal(got, wantText) {
 		t.Fatalf("plain value past the budget: err %v, equal %v", err, bytes.Equal(got, wantText))
@@ -39,10 +36,10 @@ func TestR113integCanonicalBudgetKeepsLargePlainValues(t *testing.T) {
 		t.Fatalf("plain fingerprint past the budget: %q, %v", h, err)
 	}
 	l := adversarial.LadderMap(30)
-	if _, err := canonicalJSON(l); err == nil || !strings.Contains(err.Error(), "larger than") {
+	if _, err := canonicalJSON(l); err == nil || !strings.Contains(err.Error(), "repeats shared containers") {
 		t.Fatalf("ladder: %v", err)
 	}
-	if _, err := hashFingerprintCanonical(l); err == nil || !strings.Contains(err.Error(), "larger than") {
+	if _, err := hashFingerprintCanonical(l); err == nil || !strings.Contains(err.Error(), "repeats shared containers") {
 		t.Fatalf("ladder fingerprint: %v", err)
 	}
 }

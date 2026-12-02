@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Agreement of SharedRepeats with encoding/json: for every position of a
-// ladder, the JSON text grows 2^k if and only if SharedRepeats reports the
+// Agreement of the CountJSON pre-pass with encoding/json: for every position of a
+// ladder, the JSON text grows 2^k if and only if JSONExceeds reports the
 // repeats. Each builder makes a typed k-level ladder with the children in one
 // kind of position.
 
@@ -77,7 +77,7 @@ func r114jBuild[T any](k int, mk func(below *T) *T) *T {
 	return n
 }
 
-func TestR114revdagSharedRepeatsAgreesWithEncodingJSON(t *testing.T) {
+func TestR114revdagJSONExceedsAgreesWithEncodingJSON(t *testing.T) {
 	cases := map[string]func(k int) any{
 		"exported":   func(k int) any { return r114jBuild(k, func(b *r114jT1) *r114jT1 { return &r114jT1{b, b} }) },
 		"unexported": func(k int) any { return r114jBuild(k, func(b *r114jT2) *r114jT2 { return &r114jT2{l: b, r: b} }) },
@@ -139,9 +139,9 @@ func TestR114revdagSharedRepeatsAgreesWithEncodingJSON(t *testing.T) {
 			continue
 		}
 		grows := len(big) > 8*len(small)
-		repeats := SharedRepeats(build(10), 100) > 100
+		repeats := JSONExceeds(build(10), 100)
 		if grows != repeats {
-			t.Errorf("%s: json grows 2^k = %v (%d -> %d bytes) but SharedRepeats reports repeats = %v", name, grows, len(small), len(big), repeats)
+			t.Errorf("%s: json grows 2^k = %v (%d -> %d bytes) but JSONExceeds reports repeats = %v", name, grows, len(small), len(big), repeats)
 		}
 	}
 }

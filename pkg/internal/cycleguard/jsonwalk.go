@@ -1,0 +1,114 @@
+package cycleguard
+
+import (
+	"encoding"
+	"encoding/json"
+	"reflect"
+)
+
+// CountJSON is the one pre-pass of the budget: where encoding/json is the
+// walker (a typed struct, pointer, map or slice reached by json.Marshal) its
+// traversal cannot be intercepted, so this function mirrors it and feeds b the
+// same pair a walker of ours feeds it: one unit of Work per value json would
+// write, Enter / Leave for every container it would enter. It stops as soon as
+// b is Exceeded, so its cost is bounded by the limit, and it reports
+// b.Exceeded().
+//
+// It follows encoding/json's rules for what is written: a value with a
+// MarshalJSON or MarshalText method counts 1 (its output is its own), a
+// []byte counts 1, a `json:"-"` field is skipped, the promoted exported fields
+// of an embedded unexported struct (or pointer to one) are walked, other
+// unexported fields are not. A cycle or a value nested past MaxDepth counts 1
+// (the serializer reports it).
+// TestR115budgetJSONPositions checks the agreement: the JSON text of a ladder
+// at every field position grows 2^k if and only if CountJSON reports it.
+func (b *Budget) CountJSON(v interface{}) bool {
+	if b == nil {
+		return false
+	}
+	w := jsonWalk{b: b, on: New()}
+	w.walk(reflect.ValueOf(v))
+	return b.Exceeded()
+}
+
+// JSONExceeds is CountJSON on a fresh Budget with the given limit.
+func JSONExceeds(v interface{}, limit int) bool {
+	return NewBudget(limit).CountJSON(v)
+}
+
+type jsonWalk struct {
+	b  *Budget
+	on *Path
+}
+
+var (
+	jsonWalkMarshaler     = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	jsonWalkTextMarshaler = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
+)
+
+func (w *jsonWalk) walk(rv reflect.Value) {
+	w.b.Work(1)
+	if !rv.IsValid() {
+		return
+	}
+	t := rv.Type()
+	if t.Implements(jsonWalkMarshaler) || t.Implements(jsonWalkTextMarshaler) ||
+		(rv.CanAddr() && reflect.PointerTo(t).Implements(jsonWalkMarshaler)) {
+		return
+	}
+	switch rv.Kind() {
+	case reflect.Interface:
+		if !rv.IsNil() {
+			w.walk(rv.Elem())
+		}
+	case reflect.Pointer, reflect.Map, reflect.Slice:
+		if rv.IsNil() || (rv.Kind() != reflect.Pointer && rv.Len() == 0) {
+			return
+		}
+		if rv.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+			return
+		}
+		ref, err := w.on.EnterValue(rv)
+		if err != nil {
+			return
+		}
+		defer w.on.Leave(ref)
+		tok := w.b.EnterValue(rv)
+		defer w.b.Leave(tok)
+		switch rv.Kind() {
+		case reflect.Pointer:
+			w.walk(rv.Elem())
+		case reflect.Map:
+			for it := rv.MapRange(); it.Next() && !w.b.Exceeded(); {
+				w.walk(it.Value())
+			}
+		case reflect.Slice:
+			for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
+				w.walk(rv.Index(i))
+			}
+		}
+	case reflect.Array:
+		for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
+			w.walk(rv.Index(i))
+		}
+	case reflect.Struct:
+		for i := 0; i < rv.NumField() && !w.b.Exceeded(); i++ {
+			f := t.Field(i)
+			if f.Tag.Get("json") == "-" {
+				continue
+			}
+			if !f.IsExported() {
+				// encoding/json also writes the promoted exported fields of an
+				// embedded unexported struct (or pointer to one).
+				ft := f.Type
+				if ft.Kind() == reflect.Pointer {
+					ft = ft.Elem()
+				}
+				if !f.Anonymous || ft.Kind() != reflect.Struct {
+					continue
+				}
+			}
+			w.walk(rv.Field(i))
+		}
+	}
+}
