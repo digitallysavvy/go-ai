@@ -77,7 +77,15 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 // through the fallback instead of letting the tool run unapproved (TS
 // 47bd0a6). Static statuses the user configured are kept as-is.
 func wrapPerToolApproval(value types.ToolApprovalValue, fallback types.ToolApprovalStatus) types.ToolApprovalValue {
-	orFallback := func(result types.ToolApprovalResult) types.ToolApprovalResult {
+	// orFallback calls the caller's function; a panic is a denial (fail
+	// closed, round 114 ruling), never the fallback.
+	orFallback := func(call func() types.ToolApprovalResult) (result types.ToolApprovalResult) {
+		defer func() {
+			if r := recover(); r != nil {
+				result = approvalPanicDenied(r)
+			}
+		}()
+		result = call()
 		if result.Status == "" || result.Status == types.ToolApprovalStatusNotApplicable {
 			return types.ToolApprovalResult{Status: fallback}
 		}
@@ -86,15 +94,15 @@ func wrapPerToolApproval(value types.ToolApprovalValue, fallback types.ToolAppro
 	switch fn := value.(type) {
 	case types.SingleToolApprovalFunc:
 		return types.SingleToolApprovalFunc(func(args map[string]interface{}, opts types.SingleToolApprovalOptions) types.ToolApprovalResult {
-			return orFallback(fn(args, opts))
+			return orFallback(func() types.ToolApprovalResult { return fn(args, opts) })
 		})
 	case types.GenericToolApprovalFunc:
 		return types.GenericToolApprovalFunc(func(opts types.ToolApprovalOptions) types.ToolApprovalResult {
-			return orFallback(fn(opts))
+			return orFallback(func() types.ToolApprovalResult { return fn(opts) })
 		})
 	case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		return types.ToolApprovalFunc(func(toolCall types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
-			return orFallback(fn(toolCall, tools, messages, runtimeCtx, toolsCtx))
+			return orFallback(func() types.ToolApprovalResult { return fn(toolCall, tools, messages, runtimeCtx, toolsCtx) })
 		})
 	default:
 		return value

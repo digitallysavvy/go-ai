@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -85,7 +86,8 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 	}
 }
 
-func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) any {
+func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
+	defer recoverApprovalPanic(&result)
 	switch v := approval.(type) {
 	case nil:
 		return nil
@@ -106,7 +108,8 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 	}
 }
 
-func evaluateApprovalValue(value any, args types.ToolApprovalOptions) any {
+func evaluateApprovalValue(value any, args types.ToolApprovalOptions) (result any) {
+	defer recoverApprovalPanic(&result)
 	switch v := value.(type) {
 	case nil:
 		return nil
@@ -182,4 +185,19 @@ func (q *shadowEventQueue) run() {
 // both the same object on one thread.
 func shadowEventInput(in map[string]interface{}) any {
 	return cloneToolInput(in)
+}
+
+// recoverApprovalPanic turns a panic of a caller's approval function into a
+// denial (fail closed; round 114 ruling). The reason names the panic value,
+// formatted with cycleguard because it may contain itself. Deferred directly
+// by every function that calls a caller-supplied approval function.
+func recoverApprovalPanic(result *any) {
+	if r := recover(); r != nil {
+		*result = approvalPanicDenied(r)
+	}
+}
+
+func approvalPanicDenied(r any) types.ToolApprovalResult {
+	reason := cycleguard.Sprintf("approval function panicked: %v", r)
+	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
