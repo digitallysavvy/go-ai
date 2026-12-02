@@ -119,7 +119,15 @@ func resolveToolApprovalValue(
 	runtimeCtx interface{},
 	toolsCtx map[string]interface{},
 	toolApproval interface{},
-) (types.ToolApprovalResult, error) {
+) (result types.ToolApprovalResult, err error) {
+	// A caller's approval function (ToolApproval, a per-tool entry,
+	// NeedsApproval) that panics denies the call: fail closed, the run goes
+	// on and the tool does not execute (round 114 ruling).
+	defer func() {
+		if r := recover(); r != nil {
+			result, err = approvalPanicDenied(call.ToolName, r), nil
+		}
+	}()
 	tool := findToolForCall(call, tools)
 	if toolApproval != nil {
 		switch v := namedApprovalFunc(toolApproval).(type) {
@@ -192,6 +200,14 @@ func resolveToolApprovalValue(
 	}
 
 	return types.ToolApprovalResult{}, cycleguard.Errorf("tool %q: unsupported ToolApproval value of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc", call.ToolName, setting)
+}
+
+// approvalPanicDenied is the denial for an approval function that panicked;
+// the reason names the panic value (formatted with cycleguard: it may contain
+// itself).
+func approvalPanicDenied(toolName string, r any) types.ToolApprovalResult {
+	reason := cycleguard.Sprintf("tool %q: approval function panicked: %v", toolName, r)
+	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
 
 func findToolForCall(call types.ToolCall, tools []types.Tool) *types.Tool {
