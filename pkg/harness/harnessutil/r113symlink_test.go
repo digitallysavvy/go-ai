@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -89,7 +90,14 @@ func r113symlinkGNUShim(t *testing.T, mktempHook, mvAfterHook string) string {
 	}
 	stat, mv, mktemp := find("stat", "gstat"), find("mv", "gmv"), find("mktemp", "gmktemp")
 	if stat == "" || mv == "" || mktemp == "" {
-		t.Skip("GNU stat, mv and mktemp are required")
+		if runtime.GOOS == "linux" {
+			t.Fatal("GNU stat, mv and mktemp are required on Linux (CI)")
+		}
+		// macOS and other non-GNU hosts run the GNU path with Homebrew
+		// coreutils (gstat, gmv, gmktemp); without them this test is skipped
+		// here and runs on the Linux CI. The non-GNU userland is covered on
+		// every host by TestR113symlinkNonGNUUserland.
+		t.Skip("GNU stat, mv and mktemp not installed: the GNU-path tests run on Linux CI")
 	}
 	w := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/bash\n"+body), 0o755); err != nil {
@@ -553,6 +561,111 @@ func TestR113symlinkWorkDirBehindSymlink(t *testing.T) {
 	}
 	err := GuardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: sb, WorkDir: link, Path: link + "/.fx/cfg", Content: "no", WriteProtectedPaths: r113symlinkEntries})
 	if !errors.Is(err, ErrWriteProtectedPath) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// --- portability: a userland without what the guarded write needs ---
+
+// r113symlinkBrokenShim returns a PATH directory whose named tool behaves like
+// the userland that lacks it: "mv-no-T" is BSD / old BusyBox mv (rejects -T),
+// "no-mktemp" has no mktemp, "base64-no-d" rejects -d, "stat-broken" has a stat
+// that prints nothing.
+func r113symlinkBrokenShim(t *testing.T, kind string) string {
+	t.Helper()
+	dir := t.TempDir()
+	body := map[string]string{
+		"mv-no-T":     "mv:case \" $* \" in *\" -fT \"*|*\" -T \"*) echo 'mv: illegal option -- T' >&2; exit 64;; esac\nexec /bin/mv \"$@\"\n",
+		"no-mktemp":   "mktemp:echo 'mktemp: not found' >&2\nexit 127\n",
+		"base64-no-d": "base64:case \" $* \" in *\" -d \"*) echo 'base64: illegal option -- d' >&2; exit 64;; esac\nexec /usr/bin/base64 \"$@\"\n",
+		"stat-broken": "stat:exit 1\n",
+	}[kind]
+	name, script, _ := strings.Cut(body, ":")
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/bash\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// The sandbox lacks a tool the guarded write needs: the probe says so, and
+// the write itself touches nothing and returns ErrGuardedWriteUnsupported
+// (fx turns that into "needs approval" before it ever gets here).
+func TestR113symlinkNonGNUUserland(t *testing.T) {
+	for _, kind := range []string{"mv-no-T", "no-mktemp", "base64-no-d", "stat-broken"} {
+		t.Run(kind, func(t *testing.T) {
+			f := r113symlinkNew(t)
+			f.mkdir("a")
+			sb := &r113symlinkSandbox{shimDir: r113symlinkBrokenShim(t, kind)}
+			ok, err := GuardedWriteSupported(t.Context(), sb)
+			if err != nil || ok {
+				t.Fatalf("GuardedWriteSupported = %v, %v; want false, nil", ok, err)
+			}
+			err = f.guard(sb, "a/new/dir/x.txt", "payload", false)
+			// A stat that reports nothing already fails the decision script
+			// (needs approval); the others reach the guarded script.
+			want := ErrGuardedWriteUnsupported
+			if kind == "stat-broken" {
+				want = ErrWriteProtectedPath
+			}
+			if !errors.Is(err, want) {
+				t.Fatalf("err = %v, want %v", err, want)
+			}
+			if f.exists("a/new") || f.exists("a/x.txt") {
+				t.Fatal("the unsupported sandbox was written to")
+			}
+			if left, _ := filepath.Glob(f.p("a/.go-ai-write.*")); len(left) != 0 {
+				t.Fatalf("temp files left: %v", left)
+			}
+		})
+	}
+}
+
+// What the probe prints cannot be produced by sandbox output without the
+// probe succeeding: a run that exits 0 with other output is "unsupported".
+func TestR113symlinkProbeIsNotForgedByOddOutput(t *testing.T) {
+	for _, res := range []providerutils.SandboxRunResult{
+		{}, {Stdout: GuardedWriteProbeOutput + "\n"}, {Stdout: GuardedWriteProbeOutput, ExitCode: 1}, {Stdout: "ok"},
+	} {
+		sb := &r113symlinkFixedSandbox{result: res}
+		if ok, err := GuardedWriteSupported(t.Context(), sb); err != nil || ok {
+			t.Fatalf("result %+v: supported = %v, %v", res, ok, err)
+		}
+	}
+	if ok, _ := GuardedWriteSupported(t.Context(), &r113symlinkFixedSandbox{result: providerutils.SandboxRunResult{Stdout: GuardedWriteProbeOutput}}); !ok {
+		t.Fatal("the exact probe output must read as supported")
+	}
+}
+
+type r113symlinkFixedSandbox struct {
+	providerutils.SandboxSession
+	result providerutils.SandboxRunResult
+}
+
+func (s *r113symlinkFixedSandbox) Run(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+	return s.result, nil
+}
+
+// The probe passes on a GNU userland and the script really ran there.
+func TestR113symlinkProbeOnGNUUserland(t *testing.T) {
+	shim := r113symlinkGNUShim(t, "", "")
+	ok, err := GuardedWriteSupported(t.Context(), &r113symlinkSandbox{shimDir: shim})
+	if err != nil || !ok {
+		t.Fatalf("GuardedWriteSupported = %v, %v", ok, err)
+	}
+}
+
+// An existing file overwritten while the pinned directory is moved into a
+// protected location: the error names the path and says the old content is
+// not restored (fx fails the turn on it).
+func TestR113symlinkPostWriteOverwriteIsReported(t *testing.T) {
+	f := r113symlinkNew(t)
+	f.file("a/cfg", "old")
+	f.mkdir(".fx")
+	shim := r113symlinkGNUShim(t, "", `
+d=$(pwd -P)
+case "$d" in */a) mv "$d" "`+f.p(".fx")+`/a" ;; esac`)
+	err := f.guard(&r113symlinkSandbox{shimDir: shim}, "a/cfg", "payload", false)
+	if !errors.Is(err, ErrWriteProtectionViolation) || !strings.Contains(err.Error(), f.p("a/cfg")) || !strings.Contains(err.Error(), "NOT restored") {
 		t.Fatalf("err = %v", err)
 	}
 }

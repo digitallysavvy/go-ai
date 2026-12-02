@@ -14,11 +14,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -35,7 +37,7 @@ type r113symlinkSandbox struct {
 }
 
 func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
-	real := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") || strings.Contains(opts.Command, "realpath")
+	real := strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") || strings.Contains(opts.Command, "realpath") || strings.Contains(opts.Command, "guard_probe")
 	if !real {
 		return s.fakeSandbox.Run(ctx, opts) // the fx state store's own commands
 	}
@@ -80,8 +82,17 @@ func (s *r113symlinkSandbox) WriteTextFile(ctx context.Context, opts provideruti
 	return os.WriteFile(opts.Path, []byte(opts.Content), 0o644)
 }
 
-func r113symlinkShim(t *testing.T) string {
+type r113symlinkShimOptions struct {
+	mvRejectT bool   // mv behaves like BSD / old BusyBox mv: no -T
+	mvAfter   string // shell run after every mv
+}
+
+func r113symlinkShim(t *testing.T, opts ...r113symlinkShimOptions) string {
 	t.Helper()
+	var o r113symlinkShimOptions
+	if len(opts) > 0 {
+		o = opts[0]
+	}
 	dir := t.TempDir()
 	for _, tool := range []string{"stat", "mv", "mktemp", "realpath"} {
 		var gnu string
@@ -94,9 +105,22 @@ func r113symlinkShim(t *testing.T) string {
 			}
 		}
 		if gnu == "" {
-			t.Skipf("GNU %s is required", tool)
+			if runtime.GOOS == "linux" {
+				t.Fatalf("GNU %s is required on Linux (CI)", tool)
+			}
+			// Non-Linux hosts need Homebrew coreutils for these tests; the
+			// non-GNU path is tested without them (the unsupported-userland
+			// test below uses broken shims on top of the host tools).
+			t.Skipf("GNU %s not installed: runs on Linux CI", tool)
 		}
-		if err := os.WriteFile(filepath.Join(dir, tool), []byte("#!/bin/bash\nexec '"+gnu+"' \"$@\"\n"), 0o755); err != nil {
+		body := "exec '" + gnu + "' \"$@\"\n"
+		if tool == "mv" {
+			body = "if [ -n \"${R113_MV_REJECT_T:-}\" ]; then case \" $* \" in *\" -fT \"*|*\" -T \"*) echo 'mv: illegal option -- T' >&2; exit 64;; esac; fi\n'" + gnu + "' \"$@\"; status=$?\n" + o.mvAfter + "\nexit $status\n"
+			if o.mvRejectT {
+				body = "case \" $* \" in *\" -fT \"*|*\" -T \"*) echo 'mv: illegal option -- T' >&2; exit 64;; esac\n" + body
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, tool), []byte("#!/bin/bash\n"+body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -216,5 +240,139 @@ func TestR113symlinkSymlinkComponentNeedsApproval(t *testing.T) {
 	approval.wait(t)
 	if _, err := os.Stat(filepath.Join(work, "real", "x.txt")); err == nil {
 		t.Fatal("written before approval")
+	}
+}
+
+// r113symlinkTurn runs one write call in allow-edits mode. approve answers an
+// approval request with yes. It returns the approval-request count, the tool
+// error and the turn error.
+func r113symlinkTurn(t *testing.T, shim string, setup func(work string), filePath string, approve bool) (work string, approvals int, toolErr, turnErr error) {
+	t.Helper()
+	work, err := evalSymlinksDir(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup(work)
+	sb := &r113symlinkSandbox{fakeSandbox: newFakeSandbox(), shim: shim, swap: func() {}, work: work}
+	h, m := newMockHarness(t, Settings{})
+	m.setRun(func(_ context.Context, o runtimeOptions) error {
+		_, toolErr = invoke(o, "write", "write-id", map[string]any{"file_path": filePath, "content": "payload"})
+		return toolErr
+	})
+	s, err := h.DoStart(context.Background(), harness.StartOptions{SandboxSession: sb, SessionID: "r113symlink-turn", SessionWorkDir: work, PermissionMode: harness.PermissionModeAllowEdits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DoDestroy(context.Background()) //nolint:errcheck
+	var mu sync.Mutex
+	var submit func()
+	approved := newSignal()
+	var control harness.PromptControl
+	control, err = s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(p harness.StreamPart) {
+		if p.PartType() == harness.PartTypeToolApprovalRequest {
+			mu.Lock()
+			approvals++
+			mu.Unlock()
+			approved.fire()
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = submit
+	if approve {
+		approved.wait(t)
+		if err := control.(harness.ToolApprovalSubmitter).SubmitToolApproval(context.Background(), harness.ToolApprovalSubmission{ApprovalID: "fx:write-id", Approved: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turnErr = waitDone(t, control)
+	mu.Lock()
+	defer mu.Unlock()
+	return work, approvals, toolErr, turnErr
+}
+
+// A sandbox whose mv has no -T (BSD, old BusyBox): the guarded write cannot
+// run, so an edit that would have been auto-approved asks for approval first
+// and nothing is written before the answer. After approval the ordinary write
+// goes ahead.
+func TestR113symlinkUnsupportedUserlandAsksForApproval(t *testing.T) {
+	shim := r113symlinkShim(t, r113symlinkShimOptions{mvRejectT: true})
+	mk := func(work string) { _ = os.MkdirAll(filepath.Join(work, "a"), 0o755) }
+	work, approvals, toolErr, _ := r113symlinkTurn(t, shim, mk, "a/x.txt", true)
+	if approvals != 1 {
+		t.Fatalf("approval requests = %d, want 1 (fail closed to approval)", approvals)
+	}
+	if toolErr != nil {
+		t.Fatalf("approved write failed: %v", toolErr)
+	}
+	if b, err := os.ReadFile(filepath.Join(work, "a", "x.txt")); err != nil || string(b) != "payload" {
+		t.Fatalf("a/x.txt = %q, %v", b, err)
+	}
+}
+
+// The same call on a supported userland is auto-approved (no request).
+func TestR113symlinkSupportedUserlandIsAutoApproved(t *testing.T) {
+	mk := func(work string) { _ = os.MkdirAll(filepath.Join(work, "a"), 0o755) }
+	work, approvals, toolErr, _ := r113symlinkTurn(t, r113symlinkShim(t), mk, "a/x.txt", false)
+	if approvals != 0 || toolErr != nil {
+		t.Fatalf("approvals = %d, err = %v", approvals, toolErr)
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, "a", "x.txt")); string(b) != "payload" {
+		t.Fatalf("a/x.txt = %q", b)
+	}
+}
+
+// After the user approves, nothing changes: the write goes through a symlink
+// component as before round 113 (the guard applies to auto-approved edits only).
+func TestR113symlinkApprovedWriteFollowsSymlinks(t *testing.T) {
+	mk := func(work string) {
+		_ = os.MkdirAll(filepath.Join(work, "real"), 0o755)
+		_ = os.Symlink("real", filepath.Join(work, "dir"))
+	}
+	work, approvals, toolErr, _ := r113symlinkTurn(t, r113symlinkShim(t), mk, "dir/x.txt", true)
+	if approvals != 1 || toolErr != nil {
+		t.Fatalf("approvals = %d, err = %v", approvals, toolErr)
+	}
+	if b, err := os.ReadFile(filepath.Join(work, "real", "x.txt")); err != nil || string(b) != "payload" {
+		t.Fatalf("real/x.txt = %q, %v", b, err)
+	}
+	if info, err := os.Lstat(filepath.Join(work, "dir")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the symlink was replaced")
+	}
+}
+
+// An approved write to a protected path is allowed (the user said yes) and is
+// not blocked by the guard.
+func TestR113symlinkApprovedProtectedWriteStillWrites(t *testing.T) {
+	mk := func(work string) { _ = os.MkdirAll(filepath.Join(work, ".fx"), 0o755) }
+	work, approvals, toolErr, _ := r113symlinkTurn(t, r113symlinkShim(t), mk, ".fx/settings.json", true)
+	if approvals != 1 || toolErr != nil {
+		t.Fatalf("approvals = %d, err = %v", approvals, toolErr)
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, ".fx", "settings.json")); string(b) != "payload" {
+		t.Fatalf("settings = %q", b)
+	}
+}
+
+// A write that is found in a protected location after the rename fails the
+// turn loudly, with the path, not just the tool call.
+func TestR113symlinkViolationFailsTheTurn(t *testing.T) {
+	mk := func(w string) {
+		_ = os.MkdirAll(filepath.Join(w, ".fx"), 0o755)
+		_ = os.MkdirAll(filepath.Join(w, "a"), 0o755)
+		_ = os.WriteFile(filepath.Join(w, "a", "cfg"), []byte("old"), 0o644)
+	}
+	// The directory is moved into .fx right after the rename.
+	shim := r113symlinkShim(t, r113symlinkShimOptions{mvAfter: `d=$(pwd -P)
+case "$d" in */a) /bin/mv "$d" "$d/../.fx/a" ;; esac`})
+	_, approvals, toolErr, turnErr := r113symlinkTurn(t, shim, mk, "a/cfg", false)
+	if approvals != 0 {
+		t.Fatalf("approvals = %d", approvals)
+	}
+	for name, err := range map[string]error{"tool": toolErr, "turn": turnErr} {
+		if !errors.Is(err, harnessutil.ErrWriteProtectionViolation) || !strings.Contains(err.Error(), "a/cfg") {
+			t.Fatalf("%s error = %v, want ErrWriteProtectionViolation naming the path", name, err)
+		}
 	}
 }

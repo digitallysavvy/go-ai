@@ -33,6 +33,10 @@ type remoteOps struct {
 	rootDone bool
 	root     string
 	rootErr  error
+
+	guardMu        sync.Mutex
+	guardProbed    bool
+	guardSupported bool
 }
 
 func newRemoteOps(sandbox providerutils.SandboxSession, workDir string) *remoteOps {
@@ -190,6 +194,24 @@ func withFxWriteGuard(ctx context.Context) context.Context {
 func hasFxWriteGuard(ctx context.Context) bool {
 	guarded, _ := ctx.Value(fxWriteGuardKey{}).(bool)
 	return guarded
+}
+
+// guardedWriteSupported probes once per sandbox whether its userland can run
+// the guarded write (harnessutil.GuardedWriteSupported). A probe that could not
+// run (an error, a canceled context) is not remembered and reports false, so
+// the edit asks for approval.
+func (r *remoteOps) guardedWriteSupported(ctx context.Context) bool {
+	r.guardMu.Lock()
+	defer r.guardMu.Unlock()
+	if r.guardProbed {
+		return r.guardSupported
+	}
+	supported, err := harnessutil.GuardedWriteSupported(ctx, r.sandbox)
+	if err != nil {
+		return false
+	}
+	r.guardProbed, r.guardSupported = true, supported
+	return supported
 }
 
 // guardedWrite writes through harnessutil.GuardedWriteTextFile: the decision

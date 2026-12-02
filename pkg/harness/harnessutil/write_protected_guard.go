@@ -13,9 +13,20 @@ import (
 
 // Exit codes of the guarded write script.
 const (
-	guardedWriteExitChanged   = 10 // pinned path differs from the checked path, or it is protected
-	guardedWriteExitViolation = 11 // the write completed and the post-write verification failed
+	guardedWriteExitChanged     = 10 // pinned path differs from the checked path, or it is protected
+	guardedWriteExitViolation   = 11 // the write completed, the verification failed, a file it created was removed
+	guardedWriteExitUnsupported = 12 // the sandbox userland cannot run the guarded write; nothing was touched
+	guardedWriteExitOverwritten = 13 // as 11, but an existing file was replaced and is NOT restored
 )
+
+// GuardedWriteProbeOutput is what the capability probe prints when the sandbox
+// userland supports the guarded write.
+const GuardedWriteProbeOutput = "go-ai-guarded-write-supported"
+
+// ErrGuardedWriteUnsupported is returned (wrapped) by GuardedWriteTextFile
+// when the sandbox userland lacks what the guarded write needs (a mv that
+// supports -T, mktemp, base64 -d, stat). Nothing was written.
+var ErrGuardedWriteUnsupported = errors.New("write-protected path: the sandbox userland cannot run the guarded write")
 
 // ErrWriteProtectedPath is returned (wrapped) by GuardedWriteTextFile when the
 // target is, or became, a write-protected location. Nothing was written.
@@ -26,6 +37,49 @@ var ErrWriteProtectedPath = errors.New("write-protected path: the write was refu
 // a security event. A file the call created has been removed; a file it
 // replaced is not restored.
 var ErrWriteProtectionViolation = errors.New("write-protected path: a write landed in a protected location")
+
+// guardedWriteProbeFunctions probes the tools the guarded write uses by
+// behaviour, in a private temp directory, not by name or version string:
+// mv -fT must replace a symlink-to-directory with a file, mktemp, chmod,
+// base64 -d and a stat that prints an identity must work.
+const guardedWriteProbeFunctions = `
+guard_probe() {
+  probe_dir=$(mktemp -d 2>/dev/null) || return 1
+  case "$probe_dir" in /*) ;; *) return 1 ;; esac
+  (
+    cd "$probe_dir" &&
+    mkdir d && : > f && ln -s d l &&
+    mv -fT -- f l && [ -f l ] && [ ! -L l ] &&
+    [ -n "$(stat_id l)" ] && [ -n "$(stat_mode l)" ] &&
+    probe_tmp=$(mktemp -- "./t.XXXXXX") && chmod 600 "$probe_tmp" &&
+    [ "$(printf 'eA==' | base64 -d)" = x ]
+  ) >/dev/null 2>&1
+  probe_status=$?
+  rm -rf -- "$probe_dir" >/dev/null 2>&1
+  return $probe_status
+}
+`
+
+// GuardedWriteSupported reports whether the sandbox userland can run
+// GuardedWriteTextFile. A failed or odd run reports false with a nil error
+// (the caller then asks for approval); only a failure to run the probe at all
+// (the Run error, a canceled context) is returned as an error.
+func GuardedWriteSupported(ctx context.Context, sandbox providerutils.SandboxSession) (bool, error) {
+	script := strings.Join([]string{
+		guardedWriteStatFunctions, guardedWriteProbeFunctions,
+		`guard_probe && printf '%s' ` + ShellQuote(GuardedWriteProbeOutput),
+	}, "\n")
+	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	if err != nil {
+		return false, err
+	}
+	return res.ExitCode == 0 && res.Stdout == GuardedWriteProbeOutput, nil
+}
+
+const guardedWriteStatFunctions = `
+stat_id() { stat -c %d:%i -- "$1" 2>/dev/null || stat -f %d:%i "$1" 2>/dev/null; }
+stat_mode() { stat -c %a -- "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
+`
 
 // GuardedWriteOptions are the options of GuardedWriteTextFile.
 type GuardedWriteOptions struct {
@@ -67,8 +121,6 @@ here() {
   here_path=${here_framed%x}
   here_path=${here_path%$'\n'}
 }
-stat_id() { stat -c %d:%i -- "$1" 2>/dev/null || stat -f %d:%i "$1" 2>/dev/null; }
-stat_mode() { stat -c %a -- "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
 lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 is_ascii() { case "$1" in *[![:print:]]*) return 1 ;; esac; return 0; }
 no_newline() { case "$1" in *$'\n'*) exit $fail ;; esac; }
@@ -90,13 +142,14 @@ names_inside() {
   done
   return 0
 }
-# verify [strict]: the pinned directory is not a protected directory or below
-# one and the target name is not protected; strict also requires it to be where
-# it was expected (before the write; after the write a directory moved
-# elsewhere is fine as long as it is not protected).
+# verify: the pinned directory is not a protected directory or below one (by
+# dev:inode chain up to /) and the target name, at the pinned directory's
+# current location, is not protected. Before the write this repeats what the
+# walk's pwd -P comparisons and the name pre-check already guarantee (defense
+# in depth: it also covers an alias of a protected directory that neither
+# comparison sees, such as a bind mount); after the write it is the detection.
 verify() {
   here || return 1
-  if [ "${1:-}" = strict ]; then [ "$here_path" = "$expected" ] || return 1; fi
   verify_rel=.
   while :; do
     verify_id=$(stat_id "$verify_rel") || return 1
@@ -111,7 +164,7 @@ verify() {
   done
   return 0
 }
-` + writeProtectionShellFunctions
+` + guardedWriteStatFunctions + guardedWriteProbeFunctions + writeProtectionShellFunctions
 
 // GuardedWriteTextFile writes opts.Content to opts.Path through one sandbox
 // command that decides and writes on the same pinned directory, so a process
@@ -205,6 +258,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		guardedWriteScript,
 		"workdir=" + ShellQuote(opts.WorkDir),
 		"base=" + ShellQuote(base),
+		`guard_probe || exit 12`,
 		`no_newline "$workdir"; no_newline "$base"`,
 		`canonical "$workdir" || exit $fail`,
 		`cw=$canonical_path`,
@@ -240,7 +294,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`  here || exit $fail`,
 		`  [ "$here_path" = "$expected" ] || exit $fail`,
 		`done`,
-		`verify strict || exit $fail`,
+		`verify || exit $fail`,
 		`existed=0`,
 		`if [ -e "./$base" ] || [ -L "./$base" ]; then existed=1; fi`,
 		`tmp=$(mktemp -- "./.go-ai-write.XXXXXX") || exit $fail`,
@@ -256,8 +310,8 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`mv -fT -- "$tmp" "./$base" || exit $fail`,
 		`trap - EXIT`,
 		`if ! verify; then`,
-		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
-		`  exit $violation`,
+		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; exit $violation; fi`,
+		`  exit 13`,
 		`fi`,
 	}, "\n")
 
@@ -270,8 +324,12 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		return nil
 	case guardedWriteExitChanged:
 		return fmt.Errorf("%w: %s changed or became protected after the approval check", ErrWriteProtectedPath, opts.Path)
+	case guardedWriteExitUnsupported:
+		return fmt.Errorf("%w (%s)", ErrGuardedWriteUnsupported, opts.Path)
 	case guardedWriteExitViolation:
-		return fmt.Errorf("%w: %s", ErrWriteProtectionViolation, opts.Path)
+		return fmt.Errorf("%w: %s was created, found in a protected location after the write, and removed", ErrWriteProtectionViolation, opts.Path)
+	case guardedWriteExitOverwritten:
+		return fmt.Errorf("%w: %s replaced an existing file that is now in a protected location; the previous content was NOT restored", ErrWriteProtectionViolation, opts.Path)
 	}
 	return fmt.Errorf("write-protected path: guarded write of %s failed (exit %d): %s", opts.Path, res.ExitCode, strings.TrimSpace(res.Stderr))
 }
