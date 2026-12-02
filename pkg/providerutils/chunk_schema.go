@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"strconv"
 	"strings"
@@ -622,7 +623,7 @@ func unmarshalChunkNumbers(data []byte, v interface{}) error {
 			return err
 		}
 		fixed[key] = true
-		normalized, merr := json.Marshal(truncateNumbersUnder(tree, key, false))
+		normalized, merr := jsonstr.StdMarshalRecovering(truncateNumbersUnder(tree, key, false))
 		if merr != nil {
 			return err
 		}

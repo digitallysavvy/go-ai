@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
 	"mime/multipart"
@@ -402,11 +403,11 @@ func chunkingStrategyWireFormat(cs map[string]interface{}) json.RawMessage {
 	if !ok || typ == nil {
 		typ = "server_vad"
 	}
-	tb, _ := json.Marshal(typ)
+	tb, _ := jsonstr.StdMarshalRecovering(typ)
 	buf.Write(tb)
 	for _, f := range [][2]string{{"threshold", "threshold"}, {"prefixPaddingMs", "prefix_padding_ms"}, {"silenceDurationMs", "silence_duration_ms"}} {
 		if v, ok := cs[f[0]]; ok && v != nil {
-			vb, _ := json.Marshal(v)
+			vb, _ := jsonstr.StdMarshalRecovering(v)
 			buf.WriteString(`,"` + f[1] + `":`)
 			buf.Write(vb)
 		}
@@ -416,7 +417,7 @@ func chunkingStrategyWireFormat(cs map[string]interface{}) json.RawMessage {
 }
 
 func formatFloat(f float64) string {
-	encoded, _ := json.Marshal(f)
+	encoded, _ := jsonstr.StdMarshalRecovering(f)
 	return string(encoded)
 }
 

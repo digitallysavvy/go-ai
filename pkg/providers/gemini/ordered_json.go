@@ -47,7 +47,7 @@ func marshalJSONCompact(v interface{}) string {
 	// jsonstr also writes U+2028/U+2029 raw, like JSON.stringify.
 	b, err := jsonstr.Marshal(v)
 	if err != nil {
-		b, _ = json.Marshal(v)
+		b, _ = jsonstr.StdMarshalRecovering(v)
 	}
 	return string(b)
 }

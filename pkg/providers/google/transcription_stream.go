@@ -296,7 +296,11 @@ func (s *googleLiveTranscriptionStream) pumpAudio(conn *websocket.Conn, audio pr
 	// With manual activity detection, the audio stream is one user turn.
 	if manual {
 		if err := s.send(conn, []byte(`{"realtimeInput":{"activityStart":{}}}`)); err != nil {
-			errCh <- err
+			// A send that failed because the stream was cancelled is not
+			// reported: run() fails with the cancellation cause.
+			if s.Context().Err() == nil {
+				wsutil.ReportError(s.Context(), errCh, err)
+			}
 			return
 		}
 	}

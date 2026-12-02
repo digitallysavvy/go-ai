@@ -3,9 +3,9 @@ package lmnt
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"net/http"
 	"time"
@@ -60,7 +60,7 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	}
 	reqBody, warnings := m.buildRequestBody(opts)
 
-	jsonData, err := json.Marshal(reqBody)
+	jsonData, err := jsonstr.StdMarshalRecovering(reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}

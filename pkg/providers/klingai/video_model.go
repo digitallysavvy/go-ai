@@ -152,7 +152,7 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 		return nil, newVideoGenerationErrorText("No task_id returned from KlingAI API. Response: " + zodStringify(submitBody, klingaiCreateSpec))
 	}
 
-	operation, _ := json.Marshal(klingaiOperation{TaskID: createResp.Data.TaskID, EndpointPath: endpointPath})
+	operation, _ := jsonstr.StdMarshalRecovering(klingaiOperation{TaskID: createResp.Data.TaskID, EndpointPath: endpointPath})
 
 	return &provider.VideoModelV3OperationStartResult{
 		Operation: operation,
@@ -1203,7 +1203,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 				known[k] = v
 			}
 		}
-		if decoded, mErr := json.Marshal(known); mErr == nil {
+		if decoded, mErr := jsonstr.StdMarshalRecovering(known); mErr == nil {
 			jsonData = decoded
 		}
 	}

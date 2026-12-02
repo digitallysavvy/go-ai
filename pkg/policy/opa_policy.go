@@ -162,11 +162,23 @@ func (a *OPAApproval) decide(input any) PolicyDecision {
 	if a.client == nil {
 		return approvalDecision(denied(fmt.Errorf("policy client is nil")))
 	}
-	result, err := a.client.Evaluate(context.Background(), a.opts.Path, input)
+	result, err := evaluateRecovering(context.Background(), a.client, a.opts.Path, input)
 	if err != nil {
 		return approvalDecision(denied(err))
 	}
 	return NormalizeOPADecision(result)
+}
+
+// evaluateRecovering is client.Evaluate with a panic (a caller value whose
+// MarshalJSON panics while the input is encoded, a policy engine bug) turned
+// into an error: callers treat an error as a denial, never as an approval.
+func evaluateRecovering(ctx context.Context, client PolicyClient, path string, input any) (result any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			result, err = nil, fmt.Errorf("policy evaluation panicked: %s", cycleguard.Sprint(r))
+		}
+	}()
+	return client.Evaluate(ctx, path, input)
 }
 
 func approvalDecision(r types.ToolApprovalResult) PolicyDecision {

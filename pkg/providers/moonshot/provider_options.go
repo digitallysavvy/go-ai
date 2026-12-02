@@ -2,6 +2,7 @@ package moonshot
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -388,7 +389,7 @@ func encodesToJSONObject(v interface{}) bool {
 	case map[string]interface{}:
 		return true
 	}
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshalRecovering(v)
 	if err != nil {
 		return false
 	}

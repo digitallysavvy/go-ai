@@ -106,7 +106,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVertexVide
 	// zod matches keys exactly (and strips the declared objects' unknown
 	// keys): encoding/json would apply "PersonGeneration" or a nested
 	// "GcsUri" case-insensitively, so decode only the exact keys.
-	exactData, err := json.Marshal(exactVideoOptionKeys(rawMap, []string{"personGeneration", "negativePrompt", "generateAudio", "gcsOutputDirectory"}))
+	exactData, err := jsonstr.StdMarshalRecovering(exactVideoOptionKeys(rawMap, []string{"personGeneration", "negativePrompt", "generateAudio", "gcsOutputDirectory"}))
 	if err != nil {
 		return nil, nil, invalidVertexVideoOptions(err)
 	}
@@ -385,7 +385,7 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 		return nil, providererrors.NewVideoGenerationError("google-vertex", m.modelID, "No operation name returned from API", nil)
 	}
 
-	op, _ := json.Marshal(vertexVideoOperation{OperationName: operation.Name})
+	op, _ := jsonstr.StdMarshalRecovering(vertexVideoOperation{OperationName: operation.Name})
 
 	return &provider.VideoModelV3OperationStartResult{
 		Operation: op,
@@ -456,7 +456,7 @@ func (m *VideoModel) buildCompletedResult(operation *vertexVideoOperationWire, b
 		// parse result (schema keys in schema order, nulls kept).
 		text, ok := zodStripText(body, vertexOperationShape)
 		if !ok {
-			raw, _ := json.Marshal(operation)
+			raw, _ := jsonstr.StdMarshalRecovering(operation)
 			text = string(raw)
 		}
 		return nil, providererrors.NewVideoGenerationError("google-vertex", m.modelID, fmt.Sprintf("No videos in response. Response: %s", text), nil)

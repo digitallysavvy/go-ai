@@ -37,7 +37,7 @@ func OPACapabilityMiddleware(client PolicyClient, opts ...CapabilityMiddlewareOp
 				cloned.Tools = nil
 				return &cloned, nil
 			}
-			result, err := client.Evaluate(ctx, cfg.Path, capabilityInput(params, cfg.ToInput))
+			result, err := evaluateRecovering(ctx, client, cfg.Path, capabilityInput(params, cfg.ToInput))
 			if err != nil {
 				cloned := *params
 				cloned.Tools = nil

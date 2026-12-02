@@ -3,6 +3,7 @@ package anthropic
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -20,7 +21,7 @@ func (cm *ContextManagement) MarshalJSON() ([]byte, error) {
 		editsJSON = append(editsJSON, editMap)
 	}
 
-	return json.Marshal(map[string]interface{}{
+	return jsonstr.StdMarshalRecovering(map[string]interface{}{
 		"edits": editsJSON,
 	})
 }
@@ -43,7 +44,7 @@ func (e *ClearThinkingEdit) MarshalJSON() ([]byte, error) {
 		}
 	}
 
-	return json.Marshal(result)
+	return jsonstr.StdMarshalRecovering(result)
 }
 
 // marshalEdit converts a ContextManagementEdit to a map for JSON serialization

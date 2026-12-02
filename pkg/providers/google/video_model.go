@@ -102,7 +102,7 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*GoogleVideoModel
 	// zod matches keys exactly (and strips the declared objects' unknown
 	// keys): encoding/json would apply "PersonGeneration" or a nested
 	// "GcsUri" case-insensitively, so decode only the exact keys.
-	exactData, err := json.Marshal(exactVideoOptionKeys(rawMap, []string{"personGeneration", "negativePrompt"}))
+	exactData, err := jsonstr.StdMarshalRecovering(exactVideoOptionKeys(rawMap, []string{"personGeneration", "negativePrompt"}))
 	if err != nil {
 		return nil, nil, invalidGoogleFilesOptions(err)
 	}
@@ -380,7 +380,7 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 		return nil, providererrors.NewVideoGenerationError("google", m.modelID, "No operation name returned from API", nil)
 	}
 
-	op, _ := json.Marshal(googleVideoOperation{OperationName: operation.Name})
+	op, _ := jsonstr.StdMarshalRecovering(googleVideoOperation{OperationName: operation.Name})
 
 	return &provider.VideoModelV3OperationStartResult{
 		Operation: op,
@@ -448,7 +448,7 @@ func (m *VideoModel) buildCompletedResult(ctx context.Context, operation *google
 		// result (schema keys in schema order, nulls kept).
 		text, ok := zodStripText(body, googleOperationShape)
 		if !ok {
-			raw, _ := json.Marshal(operation)
+			raw, _ := jsonstr.StdMarshalRecovering(operation)
 			text = string(raw)
 		}
 		return nil, providererrors.NewVideoGenerationError("google", m.modelID, fmt.Sprintf("No videos in response. Response: %s", text), nil)

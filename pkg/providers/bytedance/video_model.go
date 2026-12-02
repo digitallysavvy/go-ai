@@ -264,7 +264,7 @@ func (m *VideoModel) DoStart(ctx context.Context, opts *provider.VideoModelV3Sta
 		return nil, newVideoGenerationErrorText("No task ID returned from API")
 	}
 
-	operation, _ := json.Marshal(bytedanceOperation{TaskID: createResp.ID})
+	operation, _ := jsonstr.StdMarshalRecovering(bytedanceOperation{TaskID: createResp.ID})
 
 	return &provider.VideoModelV3OperationStartResult{
 		Operation: operation,
@@ -673,7 +673,7 @@ func exactKeyJSON(data []byte, keys map[string]bool) []byte {
 			kept[k] = v
 		}
 	}
-	out, err := json.Marshal(kept)
+	out, err := jsonstr.StdMarshalRecovering(kept)
 	if err != nil {
 		return data
 	}
@@ -714,7 +714,7 @@ func extractProviderOptions(opts map[string]interface{}) (*ProviderOptions, erro
 			}
 		}
 		if changed {
-			if fixed, mErr := json.Marshal(pollFix); mErr == nil {
+			if fixed, mErr := jsonstr.StdMarshalRecovering(pollFix); mErr == nil {
 				jsonData = fixed
 			}
 		}

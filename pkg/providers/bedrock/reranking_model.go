@@ -3,7 +3,6 @@ package bedrock
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -49,7 +48,7 @@ func (o RerankingOptions) MarshalJSON() ([]byte, error) {
 		}
 		members["additionalModelRequestFields"] = fields
 	}
-	return json.Marshal(members)
+	return jsonstr.StdMarshalRecovering(members)
 }
 
 // NewRerankingModel creates a new Amazon Bedrock reranking model.

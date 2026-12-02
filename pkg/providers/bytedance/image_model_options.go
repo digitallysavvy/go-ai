@@ -113,7 +113,7 @@ func (o ImageModelOptions) MarshalJSON() ([]byte, error) {
 // marshalWithAdditional encodes base (a struct without its own MarshalJSON)
 // and adds the additional members whose key base does not already set.
 func marshalWithAdditional(base interface{}, additional map[string]interface{}) ([]byte, error) {
-	encoded, err := json.Marshal(base)
+	encoded, err := jsonstr.StdMarshalRecovering(base)
 	if err != nil || len(additional) == 0 {
 		return encoded, err
 	}
@@ -125,11 +125,11 @@ func marshalWithAdditional(base interface{}, additional map[string]interface{}) 
 		if _, set := members[k]; set {
 			continue
 		}
-		raw, err := json.Marshal(v)
+		raw, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil, err
 		}
 		members[k] = raw
 	}
-	return json.Marshal(members)
+	return jsonstr.StdMarshalRecovering(members)
 }

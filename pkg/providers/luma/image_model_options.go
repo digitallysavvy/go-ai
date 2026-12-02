@@ -1,7 +1,7 @@
 package luma
 
 import (
-	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -78,7 +78,7 @@ func (o ImageModelOptions) MarshalJSON() ([]byte, error) {
 	case o.MaxPollAttempts != nil:
 		out["maxPollAttempts"] = *o.MaxPollAttempts
 	}
-	return json.Marshal(out)
+	return jsonstr.StdMarshalRecovering(out)
 }
 
 var lumaHandledOptionKeys = map[string]bool{
