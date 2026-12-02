@@ -226,6 +226,25 @@ Codex supports only `allow-all`; starting a session in another mode fails with a
 
 For tools you define on the harness agent, use `harness.AgentSettings.ToolApproval`, a map from tool name to a static `ToolApprovalStatus`.
 
+### Write-protected paths {#write-protected-paths}
+
+Under `allow-reads` and `allow-edits`, a write to a path that holds agent configuration or skills needs approval even when edits run without asking: the adapter defaults (`.cursor`, `.grok`, `.github/mcp.json`, `.agents/skills`, `.fx` and others) and ACP `Settings.WriteProtectedPaths`. The check compares paths by filesystem identity, so a case or Unicode variant of a protected path is protected too. See the [adapter notes](../07-reference/harness/adapters.mdx#adapter-notes).
+
+**Security note: fx libfx runtime.** With `fx.Settings{Runtime: fx.RuntimeLibfx}`, the host enforces write protection in two steps:
+
+1. The approval decision. A path that is protected, that is not a normalized path below the working directory, or that has a symlink component below the working directory (a dangling one too) needs approval.
+2. For an edit approved automatically in `allow-edits` mode, a guarded write. One sandbox command makes the decision again, enters each directory of the path one at a time and checks that it arrived where the path says (a component swapped for a symlink lands elsewhere and fails), refuses a target that matches a protected entry, writes a temp file in that directory and renames it over the target. A symlink at the final name is replaced, not followed, the mode of an existing file is kept, and the file gets a new inode, so hard links to it keep the old content.
+
+This closes the window in which a process in the sandbox swaps a path component for a symlink between the check and the write to redirect an approved-by-mode edit into `.fx` or `.agents/skills`. If that happens, the tool call fails with `harnessutil.ErrWriteProtectedPath` ("write-protected path: ... changed or became protected after the approval check") and nothing is written. If the directory itself is moved into a protected location after the final check and before the rename, the write is detected afterwards: a file it created is removed, a file it replaced is NOT restored, and the turn fails with `harnessutil.ErrWriteProtectionViolation`.
+
+What it does not cover:
+
+- A process that can already write inside a protected directory does not need to swap anything; mount protected directories read-only in the sandbox if that matters.
+- Writes you approve, and every write under `allow-all`, are not guarded: they follow symlinks as before.
+- The guarded write needs bash and a GNU userland in the sandbox: GNU `stat -c`, `mv -T`, `mktemp` and `base64 -d`, besides the GNU `realpath -m` the runtime already needs. The host probes the sandbox once (`harnessutil.GuardedWriteSupported`). Where the probe fails (Alpine or BusyBox without coreutils, for example), every edit asks for approval and the approved write runs as before; an edit is never written automatically without the guard.
+
+**ACP bridge adapters.** The cursor, grokbuild, githubcopilot and fx sandbox ACP (`fx.RuntimeSandboxACP`) adapters protect these paths inside the sandbox bridge: the bridge checks the path and the agent process writes it later. The check and the write both run inside the bridge, so the host cannot guard them, and a process in the sandbox that swaps a path component for a symlink between the two can still redirect the write. This is the same as the TypeScript SDK at ai@7.0.187. For untrusted prompts use the fx libfx runtime or the `allow-reads` or default approval modes, and mount protected directories read-only in the sandbox. See [known differences](../08-migration-guides/known-differences.mdx#acp-bridge-write-protection-window).
+
 ## Seed files with OnSession
 
 `SandboxConfig.OnSession` runs after the sandbox exists and the work directory has been created, and before the agent starts. Use it to copy the project in:

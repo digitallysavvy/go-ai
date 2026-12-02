@@ -1060,6 +1060,47 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **Kind:** silent behavior change
 
 
+### fx allow-edits asks approval for symlinked paths {#fx-symlink-components-need-approval}
+
+- **What changed:** in the fx libfx runtime (`fx.RuntimeLibfx`) under
+  `allow-edits`, a `write` or `edit` whose path has a symlink component below
+  the working directory (a dangling symlink too) now asks for approval; v0.5
+  wrote it without asking. An edit approved by the mode is written by a
+  guarded write: the host checks the path again and writes through each
+  directory without following symlinks, then renames a temp file over the
+  target. So:
+  - a write whose path became a symlink after the approval check fails with
+    `write-protected path: <path> changed or became protected after the
+    approval check` (`harnessutil.ErrWriteProtectedPath`) and writes nothing;
+  - a write that lands in a protected location after the final check (its
+    directory was moved there) fails the turn with
+    `harnessutil.ErrWriteProtectionViolation`; a file it created is removed,
+    a file it overwrote is NOT restored;
+  - the file is replaced, not written in place: hard links to it keep the
+    old content, and a symlink at the final name is replaced, not followed;
+  - a sandbox without bash and GNU `stat`, `mv -T`, `mktemp` and `base64 -d`
+    makes every edit ask for approval (checked once per sandbox by
+    `harnessutil.GuardedWriteSupported`).
+
+  Approved writes and `allow-all` are unchanged (they still follow
+  symlinks). See the [security note](../10-build-a-chat-app/03-coding-agents-harness.mdx#write-protected-paths).
+
+  Before and after, with `link -> real/` in the working directory:
+
+  ```text
+  write {"file_path": "link/x.txt", ...}
+  v0.5: written to real/x.txt without asking
+  v0.6: tool approval request; after approval, written to real/x.txt
+  ```
+
+- **Am I affected?** fx libfx sessions in `allow-edits` mode whose
+  workspace has symlinked directories or files, sandboxes without a GNU
+  userland (Alpine, BusyBox), and code that hard-links files the agent edits.
+- **What to do:** answer the approval requests, or point the agent at the
+  real directory (`real/x.txt`) in the prompt so no symlink is in the path.
+  Install GNU coreutils in the sandbox image to keep edits automatic.
+- **Kind:** silent behavior change
+
 ### The terminal UI shows the input each approval applies to {#tui-approval-input}
 
 - **What changed:** In `pkg/tui`, a tool call waiting for approval is always

@@ -2170,6 +2170,35 @@ _ = msgs
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
+### An aborted WorkflowAgent UI stream ends with finish {#workflow-abort-ui-finish}
+
+- **What changed:** when a `WorkflowAgent` stream is cancelled after its
+  first step started, its UI message stream (`ToUIMessageStream` and the UI
+  response and pipe helpers) now ends with a `finish` part, as TS
+  `closeOutput` writes; v0.5 ended it with an `abort` part. The full stream
+  (`Stream()`) still ends with the `abort` chunk, and `Err()` returns the
+  cancellation cause. Cancelled before the first step, the call returns the
+  cause with no stream, as TS `stream()` rejects. Plain `ai.StreamText` UI
+  streams still end with `abort`, as TS `streamText` does.
+
+  UI parts before: `..., text-delta, abort`; after: `..., text-delta,
+  finish`.
+- **Am I affected?** UI clients or handlers that treat an `abort` part as
+  the sign that a `WorkflowAgent` run was cancelled.
+- **What to do:** ask the stream result, not the last UI part:
+
+  ```go
+  // v0.5: for c := range uiChunks { if c["type"] == "abort" { aborted = true } }
+  // v0.6: the UI stream ends with "finish" either way.
+  for range uiChunks {
+  }
+  if err := res.Err(); err != nil && errors.Is(err, context.Cause(ctx)) {
+  	aborted = true
+  }
+  ```
+
+- **Kind:** wire/protocol change
+
 ### A deprecated per-call tool callback is ignored when a stable one is set {#agent-deprecated-per-call-tool-callbacks}
 
 - **What changed:** on `ToolLoopAgent` calls, `AgentGenerateOptions.OnToolCallStart` / `OnToolCallFinish` (deprecated) no longer fire when `OnToolExecutionStart` / `OnToolExecutionEnd` (or its deprecated settings alias) is set on the agent settings or the call; v0.5 fired both, the settings callback first. TS reads `onToolExecutionStart ?? experimental_onToolCallStart`. With no stable callback at either level the deprecated per-call callback still runs.

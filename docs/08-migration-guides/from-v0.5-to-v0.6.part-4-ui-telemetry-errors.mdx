@@ -143,7 +143,9 @@ This page is part 4 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   v0.5 wrote a second one when the stream then closed with the abort error.
   A source that ends after an `abort` part gets nothing more (v0.5 added an
   error chunk, `finish-step` and `finish`), and its `OnEnd` outcome is
-  `aborted`. TS writes `finish` for a `finish` part only and records an
+  `aborted`. A `WorkflowAgent` run is the exception: its UI stream ends
+  an abort with `finish` (see
+  [aborted WorkflowAgent UI stream](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-abort-ui-finish)). TS writes `finish` for a `finish` part only and records an
   `abort` part as the aborted outcome. A raw provider
   stream passed to `ToUIMessageStream` still gets a synthesized `finish`.
 - **Am I affected?** Clients or tests that expect a `"type":"finish"` chunk
@@ -1212,7 +1214,7 @@ OpenTelemetry exporters do not read them. See
 
 ### Telemetry copies redact provider tool credentials {#telemetry-credential-redaction}
 
-- **What changed:** Custom telemetry integrations and diagnostic subscribers received the OpenAI code interpreter / shell network policy domain secrets and MCP `authorization` / header values (in `StepTools`, model-call `Tools`, `Tool.ProviderOptions` and request / response bodies). v0.6 replaces them with `"[redacted]"` in every telemetry copy, as TS 7.0.167 does (404ce3b14d, 9f37b45262). Provider requests and application results are unchanged.
+- **What changed:** Custom telemetry integrations and diagnostic subscribers received the OpenAI code interpreter / shell network policy domain secrets and MCP `authorization` / header values (in `StepTools`, model-call `Tools`, `Tool.ProviderOptions` and request / response bodies). v0.6 replaces them with `"[redacted]"` in every telemetry copy, as TS 7.0.167 does (404ce3b14d, 9f37b45262). Redaction fails closed: a tool config, tool definition or body that cannot be read as JSON (for example a typed config with a func member) is replaced by `"[redacted]"` as a whole instead of being passed on. A request or response body that is not one JSON object is redacted line by line when it is JSON Lines; any other body that cannot be parsed and contains a tools or BYOK key or a `\u` escape becomes `"[redacted]"`. Provider requests and application results are unchanged.
 - **Am I affected?** A `telemetry.TelemetryIntegration` or `telemetry.SubscribeDiagnostic` handler that reads `ProviderArgs`, `ProviderOptions` or `Body` of `openai.mcp`, `openai.code_interpreter` or `openai.shell` tools.
 - **What to do:** No action unless you read those credentials from telemetry; read them from your own configuration.
 - **Kind:** silent behavior change
