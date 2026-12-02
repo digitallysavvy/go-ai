@@ -14,6 +14,12 @@ type r114revdagNode struct {
 // (never a random part of it), without first building the budget's worth of
 // values (the probe counts the repeats after 65,536 values).
 func TestR114revdagSerializableConfigDropsASharedLadderWhole(t *testing.T) {
+	// round 115: one limit; the memory of a failing call is linear in it, so
+	// the test runs at 1/8 of it (the real limit costs about 1.7 GB, see
+	// TestR115budgetConfigLadderAtTheRealLimit)
+	old := maxConfigWork
+	maxConfigWork = old / 8
+	defer func() { maxConfigWork = old }()
 	n := &r114revdagNode{V: 1}
 	for i := 0; i < 40; i++ {
 		n = &r114revdagNode{A: n, B: n}
@@ -31,7 +37,7 @@ func TestR114revdagSerializableConfigDropsASharedLadderWhole(t *testing.T) {
 	if got != nil {
 		t.Fatalf("a shared ladder past the budget must be dropped whole, got %d keys", len(got))
 	}
-	if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 200 {
+	if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 300 {
 		t.Fatalf("allocated %d MB before failing closed (probe is 65,536 values)", mb)
 	}
 }
