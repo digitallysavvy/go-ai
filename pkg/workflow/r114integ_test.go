@@ -24,7 +24,10 @@ func TestR114integWorkflowApprovalPanicDenies(t *testing.T) {
 		boom()
 		return types.ToolApprovalResult{}
 	})
-	needs := types.ToolNeedsApprovalFunc(func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool { boom(); return false })
+	needs := types.ToolNeedsApprovalFunc(func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool {
+		boom()
+		return false
+	})
 	for _, tc := range []struct {
 		name     string
 		approval types.ToolApprovalConfig
