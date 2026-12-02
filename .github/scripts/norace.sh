@@ -50,7 +50,11 @@ case "${1:-}" in
       # Two go test runs: the first must not hide the second's failure.
       status=0
       "$here/test-splits.sh" run "$group" "$@" || status=$?
-      others | xargs go test "$@" || status=$?
+      # xargs runs its command once on empty input: never "go test" of the root.
+      others_list="$(others)"
+      if [ -n "$others_list" ]; then
+        printf '%s\n' "$others_list" | xargs go test "$@" || status=$?
+      fi
       exit "$status"
     fi
     exec "$here/test-splits.sh" run "$group" "$@"

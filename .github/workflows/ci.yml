@@ -254,7 +254,8 @@ jobs:
   test-norace:
     name: Test without -race (${{ matrix.group }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Longer than TEST_TIMEOUT (40m), so a hang ends in go test's goroutine dump.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
