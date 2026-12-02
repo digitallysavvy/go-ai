@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -19,6 +20,10 @@ import (
 // path they ask about.
 func porttoolsProtectionSandbox(sb *fakeSandbox, workDir string, protectionRuns *int, mu *sync.Mutex) {
 	sb.handle = func(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+		if strings.Contains(opts.Command, "guard_probe") && !strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") {
+			// The guarded-write capability probe (round 113).
+			return providerutils.SandboxRunResult{Stdout: harnessutil.GuardedWriteProbeOutput}, nil
+		}
 		if strings.Contains(opts.Command, "__AI_SDK_WRITE_PROTECTION_FRAME__") {
 			mu.Lock()
 			*protectionRuns++
@@ -108,8 +113,15 @@ func TestPortToolsAllowEditsWriteApprovalForProtectedPaths(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if runs != 1 {
-				t.Fatalf("protection checks = %d, want 1 (decided once per call)", runs)
+			// Decided once per call at approval time; an auto-approved write
+			// then decides again and runs the guarded write script (both carry
+			// the protection frame): round 113 symlink-swap window.
+			wantRuns := 1
+			if !tc.approval {
+				wantRuns = 3
+			}
+			if runs != wantRuns {
+				t.Fatalf("protection checks = %d, want %d", runs, wantRuns)
 			}
 		})
 	}

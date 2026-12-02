@@ -121,8 +121,16 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 		WorkDir:             workDir,
 		Paths:               []string{posixpath.Resolve(workDir, filePath)},
 		WriteProtectedPaths: fxWriteProtectedPaths,
+		// A symlink component is what a process in the sandbox swaps in
+		// between this decision and the write: it needs approval (round 113).
+		RejectSymlinkComponents: true,
 	})
-	return err != nil || protected
+	if err != nil || protected {
+		return true
+	}
+	// Without the tools the guarded write needs, an auto-approved write would
+	// be unguarded: ask for approval instead (round 113).
+	return !a.s.remote.guardedWriteSupported(a.ctx)
 }
 
 func newPlaceholderCredential() string {
@@ -1042,7 +1050,19 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				if err := a.abortErr(); err != nil {
 					return nil, err
 				}
-				output, execErr := impl(a.ctx, value)
+				// An edit the allow-edits mode auto-approved is written through
+				// the guarded write: the decision above was made earlier and
+				// the sandbox can change in between.
+				execCtx := a.ctx
+				if !needsApproval && a.permissionMode() == harness.PermissionModeAllowEdits && kind == harness.BuiltinToolUseKindEdit {
+					execCtx = withFxWriteGuard(execCtx)
+				}
+				output, execErr := impl(execCtx, value)
+				if errors.Is(execErr, harnessutil.ErrWriteProtectionViolation) {
+					// A write landed in a protected location: a security
+					// event, the turn fails loudly with the path.
+					a.cancel(execErr)
+				}
 				if execErr != nil {
 					if aerr := a.abortErr(); aerr != nil {
 						return nil, aerr

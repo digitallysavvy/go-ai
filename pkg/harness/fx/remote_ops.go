@@ -33,6 +33,10 @@ type remoteOps struct {
 	rootDone bool
 	root     string
 	rootErr  error
+
+	guardMu        sync.Mutex
+	guardProbed    bool
+	guardSupported bool
 }
 
 func newRemoteOps(sandbox providerutils.SandboxSession, workDir string) *remoteOps {
@@ -179,7 +183,60 @@ func (r *remoteOps) read(ctx context.Context, filePath string) (string, error) {
 	return *content, nil
 }
 
+// fxWriteGuardKey marks a context whose writes must not reach a
+// write-protected path (an edit auto-approved in allow-edits mode).
+type fxWriteGuardKey struct{}
+
+func withFxWriteGuard(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fxWriteGuardKey{}, true)
+}
+
+func hasFxWriteGuard(ctx context.Context) bool {
+	guarded, _ := ctx.Value(fxWriteGuardKey{}).(bool)
+	return guarded
+}
+
+// guardedWriteSupported probes once per sandbox whether its userland can run
+// the guarded write (harnessutil.GuardedWriteSupported). A probe that could not
+// run (an error, a canceled context) is not remembered and reports false, so
+// the edit asks for approval.
+func (r *remoteOps) guardedWriteSupported(ctx context.Context) bool {
+	r.guardMu.Lock()
+	defer r.guardMu.Unlock()
+	if r.guardProbed {
+		return r.guardSupported
+	}
+	supported, err := harnessutil.GuardedWriteSupported(ctx, r.sandbox)
+	if err != nil {
+		return false
+	}
+	r.guardProbed, r.guardSupported = true, supported
+	return supported
+}
+
+// guardedWrite writes through harnessutil.GuardedWriteTextFile: the decision
+// and the write act on the same pinned directory, so a path component swapped
+// for a symlink after the approval check cannot redirect the write into a
+// protected location. A symlink component or a protected target now fails the
+// call (the approval decision would have asked for approval).
+func (r *remoteOps) guardedWrite(ctx context.Context, filePath, content string) (string, error) {
+	candidate, err := assertContained(r.workDir, posixpath.Resolve(r.workDir, filePath))
+	if err != nil {
+		return "", err
+	}
+	if err := harnessutil.GuardedWriteTextFile(ctx, harnessutil.GuardedWriteOptions{
+		Sandbox: r.sandbox, WorkDir: r.workDir, Path: candidate, Content: content,
+		WriteProtectedPaths: fxWriteProtectedPaths,
+	}); err != nil {
+		return "", err
+	}
+	return "Wrote " + filePath, nil
+}
+
 func (r *remoteOps) write(ctx context.Context, filePath, content string) (string, error) {
+	if hasFxWriteGuard(ctx) {
+		return r.guardedWrite(ctx, filePath, content)
+	}
 	resolved, err := r.resolvePath(ctx, filePath)
 	if err != nil {
 		return "", err
