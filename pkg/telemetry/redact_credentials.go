@@ -653,24 +653,81 @@ func redactByokValuePath(v interface{}, path *cycleguard.Path) interface{} {
 }
 
 func redactJSONTextBody(raw []byte) ([]byte, bool) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '{' || (!bytes.Contains(trimmed, []byte(`"tools"`)) && !bytes.Contains(trimmed, []byte(`"byok"`))) {
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(raw), []byte("\ufeff")))
+	// A body that may hold a provider tool or BYOK credential: the key in
+	// plain form, or any \u escape (a key can be spelled escaped).
+	if len(trimmed) == 0 || (!bytes.Contains(trimmed, []byte(`"tools"`)) && !bytes.Contains(trimmed, []byte(`"byok"`)) && !bytes.Contains(trimmed, []byte(`\u`))) {
 		return raw, false
 	}
+	if out, ok, parsed := redactJSONObjectText(trimmed); parsed {
+		if !ok {
+			return raw, false
+		}
+		return out, true
+	}
+	// JSON Lines (batch request bodies): redact each object line.
+	if lines, ok := redactJSONLines(trimmed); ok {
+		if lines == nil {
+			return raw, false
+		}
+		return lines, true
+	}
+	// Not one JSON object nor JSON Lines (an array, a truncated or prefixed
+	// text): it cannot be redacted by key, so it is not passed on (fail
+	// closed: a credential inside must not reach a subscriber or exporter).
+	return []byte(`"` + redactedToolValue + `"`), true
+}
+
+// redactJSONObjectText redacts one JSON object text. parsed is false when
+// text is not exactly one JSON object.
+func redactJSONObjectText(text []byte) (out []byte, changed, parsed bool) {
+	if len(text) == 0 || text[0] != '{' {
+		return nil, false, false
+	}
 	var decoded map[string]interface{}
-	if json.Unmarshal(trimmed, &decoded) != nil {
-		return raw, false
+	if json.Unmarshal(text, &decoded) != nil || decoded == nil {
+		return nil, false, false
 	}
 	redacted, ok := redactBody(decoded)
 	if !ok {
-		return raw, false
+		return text, false, true
 	}
-	out, err := json.Marshal(redacted)
+	b, err := json.Marshal(redacted)
 	if err != nil {
 		// Never fall back to the unredacted text.
-		return []byte("{}"), true
+		return []byte("{}"), true, true
 	}
-	return out, true
+	return b, true, true
+}
+
+// redactJSONLines redacts a JSON Lines text whose every non-blank line is a
+// JSON object. ok is false when a line is not; out is nil when no line
+// changed.
+func redactJSONLines(text []byte) (out []byte, ok bool) {
+	lines := bytes.Split(text, []byte("\n"))
+	if len(lines) < 2 {
+		return nil, false
+	}
+	changed := false
+	for i, line := range lines {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			lines[i] = line
+			continue
+		}
+		red, lineChanged, parsed := redactJSONObjectText(line)
+		if !parsed {
+			return nil, false
+		}
+		if lineChanged {
+			changed = true
+		}
+		lines[i] = red
+	}
+	if !changed {
+		return nil, true
+	}
+	return append(bytes.Join(lines, []byte("\n")), '\n'), true
 }
 
 // redactProviderToolArgs removes provider credentials from a telemetry-only
