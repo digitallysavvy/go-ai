@@ -189,7 +189,7 @@ func computeNeedsWalk(t reflect.Type, addr bool, seen map[needsWalkKey]bool) boo
 			if f.Tag.Get("json") == "-" {
 				continue
 			}
-			if !f.IsExported() && (!f.Anonymous || f.Type.Kind() != reflect.Struct) {
+			if !f.IsExported() && (!f.Anonymous || !isStructOrPointerToStruct(f.Type)) {
 				continue
 			}
 			if computeNeedsWalk(f.Type, addr, seen) {
@@ -198,6 +198,16 @@ func computeNeedsWalk(t reflect.Type, addr bool, seen map[needsWalkKey]bool) boo
 		}
 	}
 	return false
+}
+
+// isStructOrPointerToStruct reports whether t is a struct or a pointer to one:
+// the types of an embedded field whose exported fields encoding/json promotes
+// even when the embedded type itself is unexported.
+func isStructOrPointerToStruct(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct
 }
 
 // omitEncode writes v; omit is true (nothing written) for a func or chan.

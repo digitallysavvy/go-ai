@@ -356,7 +356,11 @@ func (m *TranscriptionModel) buildMultipartBody(opts *provider.TranscriptionOpti
 		if !openaiOpts.HasTemperature {
 			temperature = 0
 		}
-		if err := writeField("temperature", formatFloat(temperature)); err != nil {
+		temperatureText, err := formatFloat(temperature)
+		if err != nil {
+			return nil, "", err
+		}
+		if err := writeField("temperature", temperatureText); err != nil {
 			return nil, "", err
 		}
 	}
@@ -376,7 +380,11 @@ func (m *TranscriptionModel) buildMultipartBody(opts *provider.TranscriptionOpti
 		case string:
 			value = cs
 		case map[string]interface{}:
-			value = string(chunkingStrategyWireFormat(cs))
+			wire, err := chunkingStrategyWireFormat(cs)
+			if err != nil {
+				return nil, "", err
+			}
+			value = string(wire)
 		}
 		if value != "" {
 			if err := providerutils.WriteFormDataField(writer, "chunking_strategy", value); err != nil {
@@ -396,29 +404,41 @@ func (m *TranscriptionModel) buildMultipartBody(opts *provider.TranscriptionOpti
 // snake_case server_vad object OpenAI expects, in TS key order
 // (type, threshold, prefix_padding_ms, silence_duration_ms) and skipping
 // null members like TS's `!= null` spreads.
-func chunkingStrategyWireFormat(cs map[string]interface{}) json.RawMessage {
+//
+// A member JSON cannot hold (a cycle, NaN) is an error: the field is never
+// written half-encoded.
+func chunkingStrategyWireFormat(cs map[string]interface{}) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	buf.WriteString(`{"type":`)
 	typ, ok := cs["type"]
 	if !ok || typ == nil {
 		typ = "server_vad"
 	}
-	tb, _ := jsonstr.StdMarshalRecovering(typ)
+	tb, err := jsonstr.StdMarshalRecovering(typ)
+	if err != nil {
+		return nil, fmt.Errorf("invalid chunkingStrategy.type: %w", err)
+	}
 	buf.Write(tb)
 	for _, f := range [][2]string{{"threshold", "threshold"}, {"prefixPaddingMs", "prefix_padding_ms"}, {"silenceDurationMs", "silence_duration_ms"}} {
 		if v, ok := cs[f[0]]; ok && v != nil {
-			vb, _ := jsonstr.StdMarshalRecovering(v)
+			vb, err := jsonstr.StdMarshalRecovering(v)
+			if err != nil {
+				return nil, fmt.Errorf("invalid chunkingStrategy.%s: %w", f[0], err)
+			}
 			buf.WriteString(`,"` + f[1] + `":`)
 			buf.Write(vb)
 		}
 	}
 	buf.WriteByte('}')
-	return buf.Bytes()
+	return buf.Bytes(), nil
 }
 
-func formatFloat(f float64) string {
-	encoded, _ := jsonstr.StdMarshalRecovering(f)
-	return string(encoded)
+func formatFloat(f float64) (string, error) {
+	encoded, err := jsonstr.StdMarshalRecovering(f)
+	if err != nil {
+		return "", fmt.Errorf("invalid temperature: %w", err)
+	}
+	return string(encoded), nil
 }
 
 // transcriptionOpenAIOptionsValue holds providerOptions.openai transcription

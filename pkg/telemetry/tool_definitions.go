@@ -208,6 +208,14 @@ func asToolList(v interface{}) ([]interface{}, bool) {
 		return l, l != nil
 	}
 	rv := reflect.ValueOf(v)
+	// A list behind pointers or interfaces is a list; an endless chain is not
+	// followed.
+	for i := 0; (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) && i < maxBodyIndirections; i++ {
+		if rv.IsNil() {
+			return nil, false
+		}
+		rv = rv.Elem()
+	}
 	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
 		return nil, false
 	}

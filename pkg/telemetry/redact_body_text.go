@@ -164,7 +164,7 @@ func redactJSONValue(raw []byte, unwrap int) (out []byte, changed, ok bool) {
 				break
 			}
 			end := skipValue(raw, i)
-			if raw[i] == '{' || raw[i] == '[' {
+			if raw[i] == '{' || raw[i] == '[' || raw[i] == '"' {
 				if _, c, _ := redactJSONValue(raw[i:end], unwrap); c {
 					anyChanged = true
 					break
@@ -199,7 +199,7 @@ func redactJSONValue(raw []byte, unwrap int) (out []byte, changed, ok bool) {
 	if dec.Decode(&tree) != nil {
 		return nil, false, false
 	}
-	red, c := redactDecoded(tree, 0)
+	red, c := redactDecoded(tree, 0, unwrap)
 	if !c {
 		red = tree // duplicated keys only: the decoded view
 	}
@@ -321,7 +321,7 @@ func marshalNoHTMLEscape(v interface{}) ([]byte, error) {
 func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 	s, isString := v.(string)
 	if !isString {
-		out, changed := redactDecoded(v, 0)
+		out, changed := redactDecoded(v, 0, unwrap)
 		return out, changed, true
 	}
 	if unwrap >= maxStringUnwrap {
@@ -353,13 +353,21 @@ func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 
 // redactDecoded redacts a decoded JSON object or array: an object is a body
 // (redactBody: provider tool credentials in `tools`, gateway BYOK values), an
-// array is a list of bodies (each element object or array is redacted the
-// same way). A nesting past cycleguard.MaxDepth is replaced. The input is
+// array is a list of bodies (each element object, array or string that holds
+// JSON, opened as a double-encoded body would be, is redacted the same way;
+// unwrap counts the strings already opened). A nesting past cycleguard.MaxDepth is replaced. The input is
 // never modified.
-func redactDecoded(v interface{}, depth int) (interface{}, bool) {
+func redactDecoded(v interface{}, depth, unwrap int) (interface{}, bool) {
 	switch x := v.(type) {
 	case map[string]interface{}:
 		out, changed := redactBody(x)
+		return out, changed
+	case string:
+		// A list element: a double-encoded body.
+		out, changed, ok := redactDecodedTop(x, unwrap)
+		if !ok {
+			return redactedToolValue, true
+		}
 		return out, changed
 	case []interface{}:
 		if depth >= cycleguard.MaxDepth {
@@ -367,7 +375,7 @@ func redactDecoded(v interface{}, depth int) (interface{}, bool) {
 		}
 		var out []interface{}
 		for i, item := range x {
-			r, changed := redactDecoded(item, depth+1)
+			r, changed := redactDecoded(item, depth+1, unwrap)
 			if !changed {
 				continue
 			}
@@ -509,7 +517,7 @@ func redactTypedElement(item interface{}) (interface{}, bool) {
 	if dec.Decode(&tree) != nil {
 		return redactedToolValue, true
 	}
-	out, changed := redactDecoded(tree, 0)
+	out, changed := redactDecoded(tree, 0, 0)
 	if !changed {
 		return item, false
 	}
