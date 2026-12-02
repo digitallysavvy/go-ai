@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
 	"mime/multipart"
@@ -469,7 +470,7 @@ func (m *azureMaiImageModel) call(ctx context.Context, baseHeaders, extra map[st
 		body = &buf
 		contentType = w.FormDataContentType()
 	} else {
-		raw, err := json.Marshal(jsonBody)
+		raw, err := jsonstr.StdMarshalRecovering(jsonBody)
 		if err != nil {
 			return azureMaiImageCallResult{}, err
 		}

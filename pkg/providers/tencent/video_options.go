@@ -1,7 +1,7 @@
 package tencent
 
 import (
-	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -157,7 +157,7 @@ func parseVideoOptions(providerOptions map[string]interface{}) (*parsedVideoOpti
 		return nil, err
 	}
 	var opts VideoModelOptions
-	encoded, err := json.Marshal(obj)
+	encoded, err := jsonstr.StdMarshalRecovering(obj)
 	if err != nil {
 		return nil, err
 	}

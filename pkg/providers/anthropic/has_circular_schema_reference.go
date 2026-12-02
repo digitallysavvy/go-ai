@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"math"
 	"net/url"
 	"strings"
@@ -34,7 +35,7 @@ var schemaDataKeywords = map[string]bool{
 // used (a map, *schema.OrderedSchema, a schema.Schema). ok is false when the
 // schema does not encode to JSON.
 func genericSchema(schema interface{}) (interface{}, bool) {
-	raw, err := json.Marshal(providerutils.ResponseFormatJSONSchemaOrdered(schema))
+	raw, err := jsonstr.StdMarshalRecovering(providerutils.ResponseFormatJSONSchemaOrdered(schema))
 	if err != nil {
 		return nil, false
 	}

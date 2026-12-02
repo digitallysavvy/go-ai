@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"regexp"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -74,7 +75,7 @@ func isNativeDecisionState(v interface{}) bool {
 	case string, map[string]interface{}, []interface{}:
 		return true
 	}
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshalRecovering(v)
 	if err != nil {
 		return false
 	}
@@ -249,7 +250,7 @@ func decisionJSONForm(v interface{}) interface{} {
 	case nil, map[string]interface{}, []interface{}, string, bool, float64:
 		return v
 	}
-	b, err := json.Marshal(v)
+	b, err := jsonstr.StdMarshalRecovering(v)
 	if err != nil {
 		return nil
 	}

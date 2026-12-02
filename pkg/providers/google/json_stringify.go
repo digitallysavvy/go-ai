@@ -1,7 +1,7 @@
 package google
 
 import (
-	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -13,6 +13,6 @@ func jsonStringify(v interface{}) string {
 	if s, err := prompt.JSONStringify(v); err == nil {
 		return s
 	}
-	b, _ := json.Marshal(v) //nolint:errcheck // fallback for unencodable values
+	b, _ := jsonstr.StdMarshalRecovering(v) //nolint:errcheck // fallback for unencodable values
 	return string(b)
 }

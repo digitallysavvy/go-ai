@@ -2,6 +2,7 @@ package klingai
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 )
 
@@ -207,7 +208,7 @@ type taskStatusResponse struct {
 // typed option is ignored: the typed field wins.
 func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 	type plain ProviderOptions
-	b, err := json.Marshal(plain(o))
+	b, err := jsonstr.StdMarshalRecovering(plain(o))
 	if err != nil || len(o.Additional) == 0 {
 		return b, err
 	}
@@ -223,11 +224,11 @@ func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 		if rv := reflect.ValueOf(v); rv.IsValid() && (rv.Kind() == reflect.Func || rv.Kind() == reflect.Chan) {
 			continue
 		}
-		raw, err := json.Marshal(v)
+		raw, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil, err
 		}
 		members[k] = raw
 	}
-	return json.Marshal(members)
+	return jsonstr.StdMarshalRecovering(members)
 }

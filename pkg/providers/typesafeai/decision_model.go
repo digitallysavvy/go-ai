@@ -662,7 +662,7 @@ func jsonStringsPath(value interface{}, path *cycleguard.Path) []string {
 		return out
 	default:
 		// Other Go types (structs, typed slices/maps): look at their JSON form.
-		encoded, err := json.Marshal(v)
+		encoded, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil
 		}

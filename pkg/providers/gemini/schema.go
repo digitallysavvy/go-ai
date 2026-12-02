@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -33,7 +34,7 @@ func toSchemaMap(schema interface{}) (map[string]interface{}, bool) {
 		}
 		return m, true
 	}
-	data, err := json.Marshal(schema)
+	data, err := jsonstr.StdMarshalRecovering(schema)
 	if err != nil {
 		return nil, false
 	}

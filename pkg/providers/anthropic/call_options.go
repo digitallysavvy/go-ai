@@ -1,7 +1,6 @@
 package anthropic
 
 import (
-	"encoding/json"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"strings"
@@ -223,7 +222,7 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 			}
 			overlay.FallbacksDefault = true
 		case []interface{}:
-			b, err := json.Marshal(v)
+			b, err := jsonstr.StdMarshalRecovering(v)
 			if err != nil {
 				return nil, err
 			}

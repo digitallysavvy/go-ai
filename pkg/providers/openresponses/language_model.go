@@ -71,7 +71,7 @@ func (o OpenResponsesProviderOptions) MarshalJSON() ([]byte, error) {
 	if o.TextVerbosity != "" {
 		out["textVerbosity"] = o.TextVerbosity
 	}
-	return json.Marshal(out)
+	return jsonstr.StdMarshalRecovering(out)
 }
 
 // NewLanguageModel creates a new Open Responses language model

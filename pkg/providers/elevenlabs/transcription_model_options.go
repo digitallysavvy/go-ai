@@ -3,6 +3,7 @@ package elevenlabs
 import (
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 	"unicode/utf16"
 
@@ -129,7 +130,7 @@ func extractTranscriptionOptions(providerOptions map[string]interface{}) (opts *
 	// z.object strips a key it does not declare; encoding/json would match
 	// "LanguageCode" or "NUMSPEAKERS" case-insensitively, so keep only the
 	// exact keys, at the top level and inside streaming.
-	if b, err := json.Marshal(exactTranscriptionKeys(rawMap)); err == nil {
+	if b, err := jsonstr.StdMarshalRecovering(exactTranscriptionKeys(rawMap)); err == nil {
 		_ = json.Unmarshal(b, opts)
 	}
 

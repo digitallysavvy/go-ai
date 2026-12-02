@@ -113,3 +113,16 @@ func TestR114revcoreOrdinaryBodiesGolden(t *testing.T) {
 		}
 	}
 }
+
+// A message part whose value has a panicking marshaler is an encode error.
+func TestR114revcoreSemConvPartMarshalPanic(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("panic escaped: %v", r)
+		}
+	}()
+	part := SemConvPart{"type": "text", "content": r113revcorePanicker{}}
+	if _, err := part.MarshalJSON(); err == nil {
+		t.Fatal("expected an error")
+	}
+}
