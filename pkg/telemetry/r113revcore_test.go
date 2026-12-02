@@ -1,7 +1,13 @@
 package telemetry
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -43,5 +49,105 @@ func TestR113revcoreRedactToolConfigWithFuncMember(t *testing.T) {
 	}
 	if m, _ := out.ProviderOptions.(map[string]interface{}); m["authorization"] != "[redacted]" {
 		t.Fatalf("authorization kept: %#v", out.ProviderOptions)
+	}
+}
+
+// End to end: a provider tool whose typed config holds a func member reaches
+// the span exporter with its credentials redacted (never raw).
+func TestR113revcoreFuncMemberToolConfigRedactedInSpans(t *testing.T) {
+	const secret = "sk-r113-secret-token-value-1234567890"
+	for _, legacy := range []bool{true, false} {
+		for _, where := range []string{"options", "args"} {
+			tool := types.Tool{Type: types.ToolTypeProviderDefined, Name: "connector", ProviderID: "openai.mcp"}
+			cfg := &r113revcoreMCPConfig{ServerURL: "https://x", Authorization: secret, Hook: func() {}}
+			if where == "options" {
+				tool.ProviderOptions = cfg
+			} else {
+				tool.ProviderArgs = map[string]interface{}{"server_url": "https://x", "authorization": secret, "hook": func() {}}
+			}
+			rec := tracetest.NewSpanRecorder()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+			var integ TelemetryIntegration
+			if legacy {
+				integ = NewLegacyOpenTelemetry(LegacyOpenTelemetryOptions{Tracer: tp.Tracer("t")})
+			} else {
+				integ = NewOpenTelemetry(OpenTelemetryOptions{Tracer: tp.Tracer("t")})
+			}
+			set := &Settings{Integrations: []TelemetryIntegration{integ}}
+			id := t.Name() + where
+			ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "m", ModelProvider: "openai.responses"})
+			ctx = FireOnStepStart(ctx, TelemetryStepStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", StepTools: []types.Tool{tool}})
+			ctx = FireOnLanguageModelCallStart(ctx, LanguageModelCallStartEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "openai.responses", Tools: []types.Tool{tool}})
+			FireOnLanguageModelCallEnd(ctx, LanguageModelCallEndEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "openai.responses", FinishReason: "stop"})
+			FireOnStepEnd(ctx, TelemetryStepEndEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+			FireOnEnd(ctx, TelemetryFinishEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+			_ = tp.Shutdown(context.Background())
+			for _, s := range rec.Ended() {
+				for _, kv := range s.Attributes() {
+					if strings.Contains(kv.Value.Emit(), secret) {
+						t.Errorf("legacy=%v %s: %s leaks in span attribute %s", legacy, where, secret, kv.Key)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A diagnostic subscriber receives the redacted tool config, not the raw one,
+// when the typed config holds a func member.
+func TestR113revcoreFuncMemberToolConfigRedactedForSubscribers(t *testing.T) {
+	const secret = "sk-r113-secret-token-value-1234567890"
+	var seen []string
+	unsub := SubscribeDiagnostic(func(_ context.Context, msg DiagnosticMessage) error {
+		var tools []types.Tool
+		switch e := msg.Event.(type) {
+		case LanguageModelCallStartEvent:
+			tools, _ = e.Tools.([]types.Tool)
+		case *LanguageModelCallStartEvent:
+			tools, _ = e.Tools.([]types.Tool)
+		case TelemetryStepStartEvent:
+			tools = e.StepTools
+		case *TelemetryStepStartEvent:
+			tools = e.StepTools
+		}
+		for _, tl := range tools {
+			seen = append(seen, fmt.Sprintf("%+v", tl.ProviderOptions))
+			if c, ok := tl.ProviderOptions.(*r113revcoreMCPConfig); ok {
+				seen = append(seen, c.Authorization)
+			}
+		}
+		return nil
+	})
+	defer unsub()
+	tool := types.Tool{Type: types.ToolTypeProviderDefined, Name: "connector", ProviderID: "openai.mcp",
+		ProviderOptions: &r113revcoreMCPConfig{ServerURL: "https://x", Authorization: secret, Hook: func() {}}}
+	set := &Settings{IsEnabled: Bool(true)}
+	id := t.Name()
+	ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText"})
+	ctx = FireOnStepStart(ctx, TelemetryStepStartEvent{Settings: set, CallID: id, StepTools: []types.Tool{tool}})
+	FireOnLanguageModelCallStart(ctx, LanguageModelCallStartEvent{Settings: set, CallID: id, Tools: []types.Tool{tool}})
+	if len(seen) == 0 {
+		t.Fatal("subscriber saw no event")
+	}
+	for _, s := range seen {
+		if strings.Contains(s, secret) {
+			t.Fatalf("subscriber received the raw credential: %.200s", s)
+		}
+	}
+}
+
+// A redaction step that cannot read a value fails closed: the value is
+// replaced, never passed on raw.
+func TestR113revcoreRedactionFailsClosed(t *testing.T) {
+	tool := types.Tool{ProviderID: "openai.mcp", ProviderOptions: r113revcorePanicker{}}
+	if out, changed := redactTool(tool); !changed || out.ProviderOptions != "[redacted]" {
+		t.Errorf("redactTool: changed=%v options=%#v", changed, out.ProviderOptions)
+	}
+	list, changed := redactToolDefinitions([]interface{}{r113revcorePanicker{}, map[string]interface{}{"id": "openai.mcp", "args": r113revcorePanicker{}}}, false)
+	if !changed || list[0] != "[redacted]" || list[1].(map[string]interface{})["args"] != "[redacted]" {
+		t.Errorf("redactToolDefinitions: changed=%v list=%#v", changed, list)
+	}
+	if body, changed := redactBody(r113revcorePanicker{}); !changed || body != "[redacted]" {
+		t.Errorf("redactBody: changed=%v body=%#v", changed, body)
 	}
 }
