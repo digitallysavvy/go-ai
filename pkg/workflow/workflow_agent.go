@@ -894,6 +894,10 @@ func workflowToolDeclaresApproval(tool *types.Tool) bool {
 		return status == types.ToolApprovalStatusUserApproval || status == types.ToolApprovalStatusApproved || status == types.ToolApprovalStatusDenied
 	case types.ToolNeedsApprovalFunc, types.NeedsApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		return true
+	case func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool, func(context.Context, map[string]interface{}) bool:
+		// Unnamed function literals: pkg/ai calls them like the named types,
+		// so they declare approval too.
+		return true
 	default:
 		return false
 	}
@@ -966,6 +970,8 @@ func workflowApprovalValue(value interface{}) interface{} {
 		return types.ToolApprovalFunc(func(call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
 			return fn(call, tools, workflowToolCallbackMessages(messages, call.ID), runtimeCtx, toolsCtx)
 		})
+	case func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult:
+		return workflowApprovalValue(types.ToolApprovalFunc(fn)) //nolint:staticcheck // legacy function type still accepted for backward compatibility
 	}
 	return value
 }
