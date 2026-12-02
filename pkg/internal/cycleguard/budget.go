@@ -143,7 +143,7 @@ func (b *Budget) Enter(v interface{}) BudgetToken {
 	if b == nil || b.work < b.probe {
 		return BudgetToken{}
 	}
-	ref, ok := refOf(reflect.ValueOf(v))
+	ref, ok := budgetRefOf(reflect.ValueOf(v))
 	return b.enter(ref, ok)
 }
 
@@ -152,8 +152,22 @@ func (b *Budget) EnterValue(rv reflect.Value) BudgetToken {
 	if b == nil || b.work < b.probe {
 		return BudgetToken{}
 	}
-	ref, ok := refOf(rv)
+	ref, ok := budgetRefOf(rv)
 	return b.enter(ref, ok)
+}
+
+// budgetRefOf is refOf without the containers of zero-size values (a pointer to
+// struct{} or [0]T, a slice of struct{}): the runtime gives every one of them the
+// same address, so distinct ones would look like one container met again, and
+// they hold nothing a ladder could hide in.
+func budgetRefOf(rv reflect.Value) (Ref, bool) {
+	switch rv.Kind() {
+	case reflect.Slice, reflect.Pointer:
+		if rv.Type().Elem().Size() == 0 {
+			return Ref{}, false
+		}
+	}
+	return refOf(rv)
 }
 
 func (b *Budget) enter(ref Ref, ok bool) BudgetToken {

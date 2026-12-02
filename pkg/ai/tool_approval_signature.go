@@ -167,7 +167,9 @@ func canonicalJSON(value interface{}) ([]byte, error) {
 // (Budget.CountJSON) walks it the way encoding/json does and feeds the same
 // budget.
 func canonicalTypedTooLarge(value interface{}, b *cycleguard.Budget) bool {
-	return b.CountJSON(value)
+	// the writer has entered value with b already (a container is a re-entry
+	// only when it is met twice)
+	return b.CountJSONEntered(value)
 }
 
 // writeCanonicalJSON writes value as canonical JSON. A map or slice that

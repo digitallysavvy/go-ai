@@ -1,12 +1,18 @@
 package acp
 
-import "reflect"
+import (
+	"reflect"
 
-// maxSettingsCloneDepth bounds the recursion of the copy: below it a value is
-// shared, not copied (a stack overflow is fatal). DoStart rejects a value that
-// deep through rejectCyclicSettings (the depth cap named in its error), so the
-// shared part is never sent.
-const maxSettingsCloneDepth = 10000
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
+
+// maxSettingsCloneDepth bounds the recursion of the copy in nested containers
+// (maps, slices, pointers; interfaces, structs and arrays add no level): below
+// it a value is shared, not copied (a stack overflow is fatal). DoStart rejects
+// a value that deep through rejectCyclicSettings (the depth cap named in its
+// error, cycleguard.MaxDepth containers, counted from the setting's own root,
+// so a few levels less than here), so the shared part is never sent.
+const maxSettingsCloneDepth = cycleguard.MaxDepth + 16
 
 // cloneSettingsValue is a deep copy of a caller-owned settings value (the
 // map[string]any / []any trees of MCPServers, ClientCapabilities, SessionMeta,
@@ -18,8 +24,9 @@ const maxSettingsCloneDepth = 10000
 // prefix windows a[:1], a[:2], ... of one array) share one copied backing
 // array too: each element is copied once, and the budget of
 // rejectCyclicSettings still sees the windows as one container. Elements past
-// the longest window reached are not read, and every copied window has its
-// length as its capacity, so the copy exposes nothing the caller's windows
+// the longest window reached are neither read nor allocated (a window costs
+// its length, not the capacity of the caller's array), and every copied
+// window has its length as its capacity, so the copy exposes nothing the caller's windows
 // could not reach and an append to one window never writes into another. Functions, channels and unexported fields are shared (they cannot
 // be changed through the caller's value).
 func cloneSettingsValue[T any](v T) (T, error) {
@@ -37,8 +44,9 @@ type settingsKey struct {
 	typ reflect.Type
 }
 
-// clonedBacking is the copy of one caller backing array: out has the
-// caller's capacity, and elements [0, n) have been copied (or are being
+// clonedBacking is the copy of one caller backing array from the first
+// element of a window: out is as long as the longest window seen (at most the
+// caller's capacity), and elements [0, n) have been copied (or are being
 // copied: n is raised before an element is walked, so a window nested inside
 // that element returns the shared backing and ends on a cycle).
 type clonedBacking struct {
@@ -86,17 +94,21 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		key := settingsKey{v.Pointer(), v.Type()}
 		b, ok := c.slices[key]
 		if !ok {
-			b = &clonedBacking{out: reflect.MakeSlice(v.Type(), v.Cap(), v.Cap())}
+			b = &clonedBacking{out: reflect.MakeSlice(v.Type(), v.Len(), v.Len())}
 			c.slices[key] = b
 		}
-		if v.Cap() > b.out.Len() {
-			// A window with a larger capacity than the first one seen
-			// (a[:2:2], then a[:5]): grow the copy. Windows returned before
-			// keep the old copy, whose elements are the same copied values;
-			// only a window nested inside an element still being copied
-			// misses that element there, and such a window contains the
-			// element itself (a cycle, rejected by rejectCyclicSettings).
-			grown := reflect.MakeSlice(v.Type(), v.Cap(), v.Cap())
+		if v.Len() > b.out.Len() {
+			// A longer window than the first one seen (a[:2], then a[:5]):
+			// grow the copy, doubling and never past the caller's capacity,
+			// so the copy is linear in the windows' lengths (chunks
+			// data[i:i+k] of one array have a capacity that runs to its end;
+			// allocating that for each chunk is quadratic). Windows returned
+			// before keep the old copy, whose elements are the same copied
+			// values; only a window nested inside an element still being
+			// copied misses that element there, and such a window contains
+			// the element itself (a cycle, rejected by rejectCyclicSettings).
+			size := min(max(v.Len(), 2*b.out.Len()), v.Cap())
+			grown := reflect.MakeSlice(v.Type(), size, size)
 			reflect.Copy(grown, b.out)
 			b.out = grown
 		}
@@ -113,7 +125,7 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 	case reflect.Array:
 		out := reflect.New(v.Type()).Elem()
 		for i := 0; i < v.Len(); i++ {
-			e, err := c.clone(v.Index(i), depth+1)
+			e, err := c.clone(v.Index(i), depth)
 			if err != nil {
 				return reflect.Value{}, err
 			}
@@ -140,7 +152,7 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		if v.IsNil() {
 			return v, nil
 		}
-		e, err := c.clone(v.Elem(), depth+1)
+		e, err := c.clone(v.Elem(), depth)
 		if err != nil {
 			return reflect.Value{}, err
 		}
@@ -154,7 +166,7 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 			if !v.Type().Field(i).IsExported() {
 				continue
 			}
-			e, err := c.clone(v.Field(i), depth+1)
+			e, err := c.clone(v.Field(i), depth)
 			if err != nil {
 				return reflect.Value{}, err
 			}

@@ -27,7 +27,20 @@ func (b *Budget) CountJSON(v interface{}) bool {
 		return false
 	}
 	w := jsonWalk{b: b, on: New()}
-	w.walk(reflect.ValueOf(v))
+	w.walk(reflect.ValueOf(v), false)
+	return b.Exceeded()
+}
+
+// CountJSONEntered is CountJSON for a caller that has already entered v with
+// b (Enter / EnterValue): the root container is not entered a second time, or
+// the caller's own entry would make every container it counts look like a
+// re-entry (a plain tree would then be rejected for its size).
+func (b *Budget) CountJSONEntered(v interface{}) bool {
+	if b == nil {
+		return false
+	}
+	w := jsonWalk{b: b, on: New()}
+	w.walk(reflect.ValueOf(v), true)
 	return b.Exceeded()
 }
 
@@ -46,9 +59,9 @@ var (
 	jsonWalkTextMarshaler = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
 )
 
-func (w *jsonWalk) walk(rv reflect.Value) {
+func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 	if rv.IsValid() && rv.Kind() == reflect.Interface && !rv.IsNil() {
-		w.walk(rv.Elem()) // the value inside is the one written: one unit, not two
+		w.walk(rv.Elem(), entered) // the value inside is the one written: one unit, not two
 		return
 	}
 	w.b.Work(1)
@@ -79,26 +92,28 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 			return
 		}
 		defer w.on.Leave(ref)
-		tok := w.b.EnterValue(rv)
-		defer w.b.Leave(tok)
+		if !entered {
+			tok := w.b.EnterValue(rv)
+			defer w.b.Leave(tok)
+		}
 		switch rv.Kind() {
 		case reflect.Pointer:
-			w.walk(rv.Elem())
+			w.walk(rv.Elem(), false)
 		case reflect.Map:
 			for it := rv.MapRange(); it.Next() && !w.b.Exceeded(); {
 				if k := it.Key(); k.Kind() == reflect.String {
 					w.b.WorkBytes(k.Len())
 				}
-				w.walk(it.Value())
+				w.walk(it.Value(), false)
 			}
 		case reflect.Slice:
 			for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
-				w.walk(rv.Index(i))
+				w.walk(rv.Index(i), false)
 			}
 		}
 	case reflect.Array:
 		for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
-			w.walk(rv.Index(i))
+			w.walk(rv.Index(i), false)
 		}
 	case reflect.Struct:
 		// The fields encoding/json writes: its own resolution of tags,
@@ -118,7 +133,7 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 				}
 				f = f.Field(i)
 			}
-			w.walk(f)
+			w.walk(f, false)
 		}
 	}
 }
