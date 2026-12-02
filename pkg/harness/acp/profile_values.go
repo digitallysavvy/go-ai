@@ -177,6 +177,15 @@ func containsProviderCredential(value any) bool {
 }
 
 func containsProviderCredentialPath(value any, path *cycleguard.Path) bool {
+	// done remembers the containers searched without finding the credential:
+	// a value that shares one container by many paths (a Go caller can build
+	// one) is searched once per container (the answer for a container does not
+	// depend on the path to it).
+	done := path.Done()
+	tok, skip := done.Visit(value, path)
+	if skip {
+		return false
+	}
 	ref, err := path.Enter(value)
 	if err != nil {
 		return true
@@ -199,5 +208,6 @@ func containsProviderCredentialPath(value any, path *cycleguard.Path) bool {
 			}
 		}
 	}
+	done.Finish(tok, path)
 	return false
 }

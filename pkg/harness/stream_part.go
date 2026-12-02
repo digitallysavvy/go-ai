@@ -660,6 +660,14 @@ func requireJSONValues(part StreamPart) error {
 // hasNonFinite reports whether a decoded JSON value holds a NaN or +-Inf
 // number at any depth.
 func hasNonFinite(v any, depth int) bool {
+	return hasNonFiniteDone(v, depth, &cycleguard.Done{})
+}
+
+// hasNonFiniteDone also remembers the containers searched without a hit (the
+// answer does not depend on the path to a container; a visit deeper than the
+// first sees no more), so a value that shares a container by many paths is
+// searched once per container.
+func hasNonFiniteDone(v any, depth int, done *cycleguard.Done) bool {
 	if depth > 10000 {
 		return false
 	}
@@ -667,17 +675,25 @@ func hasNonFinite(v any, depth int) bool {
 	case float64:
 		return math.IsInf(x, 0) || math.IsNaN(x)
 	case map[string]any:
+		if done.Covered(v, depth) {
+			return false
+		}
 		for _, e := range x {
-			if hasNonFinite(e, depth+1) {
+			if hasNonFiniteDone(e, depth+1, done) {
 				return true
 			}
 		}
+		done.Add(v, depth)
 	case []any:
+		if done.Covered(v, depth) {
+			return false
+		}
 		for _, e := range x {
-			if hasNonFinite(e, depth+1) {
+			if hasNonFiniteDone(e, depth+1, done) {
 				return true
 			}
 		}
+		done.Add(v, depth)
 	}
 	return false
 }
