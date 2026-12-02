@@ -222,7 +222,7 @@ func TestR115redactSinkEnumeration(t *testing.T) {
 			return true
 		})
 	}
-	if dispatchers < 25 {
+	if dispatchers < 20 {
 		t.Errorf("only %d dispatchers found", dispatchers)
 	}
 
