@@ -527,9 +527,20 @@ func isDecisionRecord(value interface{}) (map[string]interface{}, bool) {
 	return m, ok
 }
 
-func isJSONCompatible(value interface{}) bool {
+// isJSONCompatible reports whether value is JSON-compatible. The optional
+// argument is the set of containers already found compatible (decisionJSONRef
+// with done set): a value that shares one container by many paths (a Go
+// caller can build one) is checked once per container, not once per path. A
+// caller passes none.
+func isJSONCompatible(value interface{}, memo ...map[decisionJSONRef]bool) bool {
 	if value == nil {
 		return true
+	}
+	var done map[decisionJSONRef]bool
+	if len(memo) > 0 {
+		done = memo[0]
+	} else {
+		done = map[decisionJSONRef]bool{}
 	}
 	switch v := value.(type) {
 	case string, bool:
@@ -541,17 +552,31 @@ func isJSONCompatible(value interface{}) bool {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return true
 	case []interface{}:
+		key := decisionJSONRef{ptr: reflect.ValueOf(v).Pointer(), len: len(v), done: true}
+		if len(v) > 0 && done[key] {
+			return true
+		}
 		for _, item := range v {
-			if !isJSONCompatible(item) {
+			if !isJSONCompatible(item, done) {
 				return false
 			}
 		}
+		if len(v) > 0 {
+			done[key] = true
+		}
 		return true
 	case map[string]interface{}:
+		key := decisionJSONRef{ptr: reflect.ValueOf(v).Pointer(), len: -1, done: true}
+		if len(v) > 0 && done[key] {
+			return true
+		}
 		for _, item := range v {
-			if !isJSONCompatible(item) {
+			if !isJSONCompatible(item, done) {
 				return false
 			}
+		}
+		if len(v) > 0 {
+			done[key] = true
 		}
 		return true
 	default:
@@ -574,6 +599,9 @@ func isSerializableDecisionJSON(value interface{}) bool {
 type decisionJSONRef struct {
 	ptr uintptr
 	len int
+	// done marks a container whose check finished clean (never on the path):
+	// a shared container is then checked once, not once per path.
+	done bool
 }
 
 func serializableDecisionJSON(value interface{}, ancestors map[decisionJSONRef]bool) bool {
@@ -587,6 +615,10 @@ func serializableDecisionJSON(value interface{}, ancestors map[decisionJSONRef]b
 			return true
 		}
 		key := decisionJSONRef{ptr: reflect.ValueOf(v).Pointer(), len: len(v)}
+		doneKey := decisionJSONRef{ptr: key.ptr, len: key.len, done: true}
+		if ancestors[doneKey] {
+			return true
+		}
 		if ancestors[key] {
 			return false
 		}
@@ -597,11 +629,16 @@ func serializableDecisionJSON(value interface{}, ancestors map[decisionJSONRef]b
 				return false
 			}
 		}
+		ancestors[doneKey] = true
 	case map[string]interface{}:
 		if v == nil {
 			return true
 		}
 		key := decisionJSONRef{ptr: reflect.ValueOf(v).Pointer(), len: -1}
+		doneKey := decisionJSONRef{ptr: key.ptr, len: -1, done: true}
+		if ancestors[doneKey] {
+			return true
+		}
 		if ancestors[key] {
 			return false
 		}
@@ -612,6 +649,7 @@ func serializableDecisionJSON(value interface{}, ancestors map[decisionJSONRef]b
 				return false
 			}
 		}
+		ancestors[doneKey] = true
 	}
 	return true
 }

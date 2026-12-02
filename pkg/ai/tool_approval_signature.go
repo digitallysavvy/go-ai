@@ -134,6 +134,14 @@ func hashCanonical(value interface{}) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(digest[:]), nil
 }
 
+// maxCanonicalJSONBytes bounds the canonical text of one value. A value that
+// shares one container by many paths (a Go caller can build one) has a text
+// of 2^k bytes; past this size the encoder fails closed with an error instead
+// of growing the buffer until the process dies.
+var maxCanonicalJSONBytes = 256 << 20
+
+var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value is larger than 256 MiB (a value that shares containers repeats them in its JSON form)")
+
 // canonicalJSON serializes value with sorted object keys. The output is
 // byte-identical to TS canonicalJSON (JSON.stringify for primitives), which
 // means strings are NOT HTML-escaped and U+2028/U+2029 are NOT escaped.
@@ -149,6 +157,9 @@ func canonicalJSON(value interface{}) ([]byte, error) {
 // contains itself (or is nested past cycleguard.MaxDepth) is an error, as
 // encoding/json reports it, not an unbounded recursion.
 func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path) error {
+	if buf.Len() > maxCanonicalJSONBytes {
+		return errCanonicalJSONTooLarge
+	}
 	ref, err := path.Enter(value)
 	if err != nil {
 		return err

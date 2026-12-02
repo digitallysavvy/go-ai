@@ -75,7 +75,7 @@ func hasCircularSchemaReference(root interface{}) bool {
 		}
 		visiting[pointer] = true
 		circular := false
-		for _, ref := range collectLocalRefs(target, nil) {
+		for _, ref := range collectLocalRefs(target, nil, map[cycleguard.Ref]bool{}) {
 			if visit(ref) {
 				circular = true
 				break
@@ -89,11 +89,20 @@ func hasCircularSchemaReference(root interface{}) bool {
 	return visit("#")
 }
 
-func collectLocalRefs(node interface{}, refs []string) []string {
+func collectLocalRefs(node interface{}, refs []string, seen map[cycleguard.Ref]bool) []string {
+	// seen holds the containers already collected: the refs of a container do
+	// not depend on the path to it, so one shared by many paths (a Go caller
+	// can build one) is collected once.
+	if ref, ok := cycleguard.RefOf(node); ok {
+		if seen[ref] {
+			return refs
+		}
+		seen[ref] = true
+	}
 	switch n := node.(type) {
 	case []interface{}:
 		for _, item := range n {
-			refs = collectLocalRefs(item, refs)
+			refs = collectLocalRefs(item, refs, seen)
 		}
 	case map[string]interface{}:
 		for key, value := range n {
@@ -105,11 +114,11 @@ func collectLocalRefs(node interface{}, refs []string) []string {
 				}
 			case schemaMapKeywords[key] && isRecord:
 				for _, sub := range m {
-					refs = collectLocalRefs(sub, refs)
+					refs = collectLocalRefs(sub, refs, seen)
 				}
 			case key != "$defs" && key != "definitions" && !schemaDataKeywords[key]:
 				// definitions are only reached through a $ref.
-				refs = collectLocalRefs(value, refs)
+				refs = collectLocalRefs(value, refs, seen)
 			}
 		}
 	}

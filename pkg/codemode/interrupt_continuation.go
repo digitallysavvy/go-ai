@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -201,6 +202,24 @@ func resolveSecurityArg(security []ContinuationSecurityOptions) ContinuationSecu
 // to one) and it passes assertInterruptMatchesLedger + continuation
 // verification.
 func asInterrupt(value interface{}, security ContinuationSecurityOptions) (*Interrupt, bool) {
+	// A map is converted through its JSON text, which is 2^k bytes for a value
+	// that shares one container by many paths; one whose "type" is not the
+	// interrupt type is rejected below whatever else it holds, so it is not
+	// converted.
+	if m, isMap := value.(map[string]interface{}); isMap {
+		// encoding/json matches the key without regard to case, so any
+		// spelling of "type" holding the interrupt type keeps the value.
+		typed := false
+		for k, e := range m {
+			if t, _ := e.(string); t == InterruptTypeValue && strings.EqualFold(k, "type") {
+				typed = true
+				break
+			}
+		}
+		if !typed {
+			return nil, false
+		}
+	}
 	interrupt, ok := toInterrupt(value)
 	if !ok {
 		return nil, false

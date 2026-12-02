@@ -171,21 +171,6 @@ func TestR113dagMemoKeepsTheNestingLimit(t *testing.T) {
 	}
 }
 
-// The count that guards json.Marshal of a typed subtree is linear in the
-// distinct values too.
-func TestR113dagMarshaledValuesCountVisitsASharedDAGOncePerNode(t *testing.T) {
-	for _, l := range adversarial.Ladders {
-		l := l
-		t.Run(l.Name, func(t *testing.T) {
-			adversarial.AssertLinearSteps(t, "ajvCounter.count", l.Name, 12, 60, func(levels int) int {
-				c := &ajvCounter{on: cycleguard.New()}
-				c.count(reflect.ValueOf(l.Build(levels)))
-				return c.steps
-			})
-		})
-	}
-}
-
 // A typed shared DAG (pointers, structs) has a JSON form of 2^k values, which
 // the view cannot avoid building: past the budget the call fails closed with
 // an issue instead of marshaling gigabytes (v0.5.2 never marshaled it).

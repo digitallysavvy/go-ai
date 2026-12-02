@@ -157,6 +157,9 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 // A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
 // is an error, as encoding/json reports it, not an unbounded recursion.
 func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path) error {
+	if buf.Len() > maxCanonicalJSONBytes {
+		return errCanonicalJSONTooLarge
+	}
 	ref, err := path.Enter(value)
 	if err != nil {
 		return err

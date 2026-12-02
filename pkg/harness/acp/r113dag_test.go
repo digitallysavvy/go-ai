@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
@@ -59,5 +60,15 @@ func TestR113dagContainsProviderCredentialFindsTheCredentialInADAG(t *testing.T)
 	}
 	if containsProviderCredential(adversarial.LadderMap(40)) {
 		t.Fatal("false positive")
+	}
+}
+
+func TestR113dagRejectCyclicSettingsFailsClosedOnASharedLadder(t *testing.T) {
+	err := rejectCyclicSettings(Settings{MCPServers: map[string]any{"s": adversarial.LadderMap(60)}})
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := rejectCyclicSettings(Settings{MCPServers: map[string]any{"s": adversarial.LadderMap(4)}}); err != nil {
+		t.Fatalf("small value: %v", err)
 	}
 }

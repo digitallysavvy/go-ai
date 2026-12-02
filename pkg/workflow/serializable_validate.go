@@ -459,7 +459,6 @@ type ajvViewState struct {
 	// marshaled counts the JSON values of the typed subtrees marshaled so far
 	// (see ajvMarshaledValues).
 	marshaled int
-	counter   *ajvCounter
 }
 
 // ajvViewKey identifies a non-empty generic container by address and length,
