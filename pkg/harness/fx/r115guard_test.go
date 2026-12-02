@@ -163,3 +163,43 @@ func TestR115guardProbeCaching(t *testing.T) {
 		t.Fatalf("%d probes for an unsupported userland, want 1", n)
 	}
 }
+
+// A writable file in a directory the sandbox user cannot write: the in-place
+// write of 8c5fdb72b worked, a rename cannot. The edit asks for approval and
+// the approved (ordinary) write then succeeds; it is never a failed edit nor a
+// protection violation.
+func TestR115guardWritableFileInReadOnlyDirectoryAsksForApproval(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write the directory")
+	}
+	mk := func(work string, _ map[string]string) {
+		_ = os.MkdirAll(filepath.Join(work, "ro"), 0o755)
+		_ = os.WriteFile(filepath.Join(work, "ro", "f.txt"), []byte("old"), 0o644)
+		_ = os.Chmod(filepath.Join(work, "ro"), 0o555)
+	}
+	work, approvals, toolErr := r115guardTurn(t, mk, "write", map[string]any{"file_path": "ro/f.txt", "content": "new"}, true)
+	_ = os.Chmod(filepath.Join(work, "ro"), 0o755)
+	if approvals != 1 || toolErr != nil {
+		t.Fatalf("approvals = %d, err = %v", approvals, toolErr)
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, "ro", "f.txt")); string(b) != "new" {
+		t.Fatalf("content %q", b)
+	}
+}
+
+// A hard-linked file asks for approval even when no protected path exists; the
+// approved write is in place (every link sees it, as before).
+func TestR115guardHardLinkedFileAsksForApproval(t *testing.T) {
+	mk := func(work string, _ map[string]string) {
+		_ = os.MkdirAll(filepath.Join(work, "a"), 0o755)
+		_ = os.WriteFile(filepath.Join(work, "a", "f.txt"), []byte("old"), 0o644)
+		_ = os.Link(filepath.Join(work, "a", "f.txt"), filepath.Join(work, "a", "g.txt"))
+	}
+	work, approvals, toolErr := r115guardTurn(t, mk, "write", map[string]any{"file_path": "a/f.txt", "content": "new"}, true)
+	if approvals != 1 || toolErr != nil {
+		t.Fatalf("approvals = %d, err = %v", approvals, toolErr)
+	}
+	if b, _ := os.ReadFile(filepath.Join(work, "a", "g.txt")); string(b) != "new" {
+		t.Fatalf("the other link = %q", b)
+	}
+}

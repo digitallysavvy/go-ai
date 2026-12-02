@@ -260,6 +260,7 @@ var r115guardRows = []struct {
 	{"ProbeSwapAndCleanup", r115guardProbeSwap},
 	{"ToolFailureAtEveryCall", r115guardToolFailures},
 	{"SignalLeavesNoTemp", r115guardSignal},
+	{"NoSpaceOnTempFile", r115guardNoSpace},
 }
 
 // r115guardRun runs every row on one tool set. A set whose userland the probe
@@ -1160,6 +1161,7 @@ func TestR115guardOutcomeTable(t *testing.T) {
 		{name: "exit 14 cannot be replaced", res: providerutils.SandboxRunResult{ExitCode: 14}, want: ErrWriteProtectedPath},
 		{name: "exit 15 unverified", res: providerutils.SandboxRunResult{ExitCode: 15}, wantText: "could not be verified"},
 		{name: "exit 16 tool failed", res: providerutils.SandboxRunResult{ExitCode: 16, Stderr: "boom"}, wantText: "boom"},
+		{name: "exit 17 temp file could not be created or filled", res: providerutils.SandboxRunResult{ExitCode: 17, Stderr: "No space left on device"}, want: ErrGuardedWriteNoTemp},
 		{name: "exit 1", res: providerutils.SandboxRunResult{ExitCode: 1, Stderr: "x"}, wantText: "failed (exit 1)"},
 		{name: "exit 2", res: providerutils.SandboxRunResult{ExitCode: 2}, wantText: "failed (exit 2)"},
 		{name: "exit 126 not executable", res: providerutils.SandboxRunResult{ExitCode: 126}, wantText: "failed (exit 126)"},
@@ -1405,5 +1407,81 @@ func TestR115guardNoByNameWrites(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing noclobber before: %q", want)
 		}
+	}
+}
+
+// The temp file cannot be filled (ENOSPC, quota, EROFS look the same to the
+// script): its own outcome, nothing written at the target name, the old
+// content intact, no temp file left.
+func r115guardNoSpace(t *testing.T, ts r115guardTools) {
+	e := ts.env(t, map[string]r115hook{"base64": {before: r115inWork(`case "$*" in *-d*) echo 'base64: write error: No space left on device' >&2; exit 1 ;; esac`)}})
+	e.f.file("a/x.txt", "OLD")
+	err := e.write("a/x.txt", "NEW")
+	if !errors.Is(err, ErrGuardedWriteNoTemp) {
+		t.Fatalf("err = %v, want ErrGuardedWriteNoTemp", err)
+	}
+	if !strings.Contains(err.Error(), "No space left") || !strings.Contains(err.Error(), "needs approval") {
+		t.Errorf("error text: %v", err)
+	}
+	if e.read("a/x.txt") != "OLD" {
+		t.Fatalf("a/x.txt = %q", e.read("a/x.txt"))
+	}
+	e.noTempLeft()
+}
+
+// GuardedWriteReplaceable: what the guarded write can replace faithfully, and
+// what it hands to approval (an in-place write of 8c5fdb72b worked for each of
+// the refused ones except the special files).
+func TestR115guardReplaceable(t *testing.T) {
+	f := r113symlinkNew(t)
+	sb := &r113symlinkSandbox{}
+	f.file("ok/f.txt", "x")
+	f.file("ro/f.txt", "x")
+	_ = os.Chmod(f.p("ro/f.txt"), 0o444)
+	f.file("hl/a", "x")
+	if err := os.Link(f.p("hl/a"), f.p("hl/b")); err != nil {
+		t.Fatal(err)
+	}
+	f.file("nw/f.txt", "x")
+	_ = os.Chmod(f.p("nw"), 0o555)
+	defer os.Chmod(f.p("nw"), 0o755) //nolint:errcheck
+	f.file("real.txt", "x")
+	f.link("real.txt", "sym")
+	if err := syscall.Mkfifo(f.p("fifo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.mkdir("dir")
+	cases := []struct {
+		path string
+		want bool
+		root bool // outcome differs for root
+	}{
+		{"ok/f.txt", true, false}, {"ok/new.txt", true, false}, {"ok/new/deep/x.txt", true, false}, {"hl/a", false, false},
+		{"sym", false, false}, {"fifo", false, false}, {"dir", false, false}, {"ro/f.txt", false, true},
+		{"nw/f.txt", false, true}, {"nw/new.txt", false, true}, {"relative", false, false},
+	}
+	for _, tc := range cases {
+		if tc.root && os.Getuid() == 0 {
+			continue
+		}
+		p := f.p(tc.path)
+		if tc.path == "relative" {
+			p = "relative"
+		}
+		got, err := GuardedWriteReplaceable(t.Context(), sb, p)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: replaceable = %v (err %v), want %v", tc.path, got, err, tc.want)
+		}
+	}
+	// Failure modes: all "false" or an error, never true.
+	for name, res := range map[string]providerutils.SandboxRunResult{"exit 1": {ExitCode: 1}, "empty": {}, "extra": {Stdout: "x go-ai-guarded-write-replaceable"}, "killed": {ExitCode: -1}} {
+		if ok, err := GuardedWriteReplaceable(t.Context(), &r115guardFake{run: func(context.Context, string) (providerutils.SandboxRunResult, error) { return res, nil }}, f.p("ok/f.txt")); ok || err != nil {
+			t.Errorf("%s: = %v, %v", name, ok, err)
+		}
+	}
+	if ok, err := GuardedWriteReplaceable(t.Context(), &r115guardFake{run: func(context.Context, string) (providerutils.SandboxRunResult, error) {
+		return providerutils.SandboxRunResult{}, context.DeadlineExceeded
+	}}, f.p("ok/f.txt")); ok || err == nil {
+		t.Errorf("run error: = %v, %v", ok, err)
 	}
 }

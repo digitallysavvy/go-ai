@@ -142,7 +142,15 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 	}
 	// Without the tools the guarded write needs, an auto-approved write would
 	// be unguarded: ask for approval instead (round 113).
-	return !a.s.remote.guardedWriteSupported(a.ctx)
+	if !a.s.remote.guardedWriteSupported(a.ctx) {
+		return true
+	}
+	// A target the guarded write cannot replace faithfully (a writable file in
+	// a directory the user cannot write, a hard-linked file, a file of another
+	// user, read-only, special) was writable in place before the guarded
+	// write: ask for approval; the approved write is the ordinary one.
+	replaceable, err := harnessutil.GuardedWriteReplaceable(a.ctx, a.s.remote.sandbox, posixpath.Resolve(workDir, filePath))
+	return err != nil || !replaceable
 }
 
 func newPlaceholderCredential() string {

@@ -70,6 +70,7 @@ const (
 	guardedWriteExitReadOnly    = 14 // the target cannot be replaced faithfully (read-only, hard-linked, special, foreign owner, unwritable directory): nothing was touched
 	guardedWriteExitUnverified  = 15 // the result could not be verified (tool failure, concurrent replacement): a file this call created at the target name was removed
 	guardedWriteExitToolFailed  = 16 // a tool failed before the rename: nothing was written at the target name
+	guardedWriteExitNoTemp      = 17 // the temp file could not be created or filled in the pinned directory (permission, read-only file system, no space, quota): nothing was written at the target name
 )
 
 const guardedWriteDoneOutput = "go-ai-guarded-write-done"
@@ -100,6 +101,13 @@ var ErrGuardedWriteUnsupported = errors.New("write-protected path: the sandbox u
 // content over about 67 KB (GuardedWriteContentFits). Nothing was written;
 // the edit needs approval.
 var ErrGuardedWriteTooLarge = errors.New("write-protected path: the content is too large for the guarded write")
+
+// ErrGuardedWriteNoTemp is returned (wrapped) by GuardedWriteTextFile when a
+// temp file could not be created or filled in the target's directory
+// (permission denied, read-only file system, no space, quota). Nothing was
+// written at the target name; an in-place write may still work, so the edit
+// needs approval (fx asks beforehand, see GuardedWriteReplaceable).
+var ErrGuardedWriteNoTemp = errors.New("write-protected path: a temp file could not be created in the target's directory")
 
 // ErrWriteProtectedPath is returned (wrapped) by GuardedWriteTextFile when the
 // target is, or became, a write-protected location, or cannot be replaced
@@ -416,7 +424,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`case "$tmp" in .go-ai-write.????????????) ;; *) exit 16 ;; esac`,
 		`trap 'rm -f -- "./$tmp"' EXIT`,
 		`set -C`,
-		`exec 3>"./$tmp" || exit 16`,
+		`exec 3>"./$tmp" || exit 17`,
 		`set +C`,
 		// The name must be a plain regular file: bash opens a pre-existing
 		// non-regular file (or a symlink to one) at the name without O_EXCL.
@@ -429,7 +437,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`  [ "$own" = "$snap_ug" ] || exit 14`,
 		`  chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 || exit 16`,
 		`fi`,
-		`printf '%s' ` + ShellQuote(encoded) + ` | base64 -d >&3 || exit 16`,
+		`printf '%s' ` + ShellQuote(encoded) + ` | base64 -d >&3 || exit 17`,
 		`mv -fT -- "$tmp" "./$base" || exit 16`,
 		`trap - EXIT`,
 		`verify; verify_rc=$?`,
@@ -473,8 +481,44 @@ func guardedWriteOutcome(path string, res providerutils.SandboxRunResult, err er
 		return fmt.Errorf("%w: %s was created, found in a protected location after the write, and removed", ErrWriteProtectionViolation, path)
 	case guardedWriteExitOverwritten:
 		return fmt.Errorf("%w: %s replaced an existing file that is now in a protected location; the previous content was NOT restored", ErrWriteProtectionViolation, path)
+	case guardedWriteExitNoTemp:
+		return fmt.Errorf("%w: %s (nothing was written; permission, read-only file system, no space or quota; the edit needs approval): %s", ErrGuardedWriteNoTemp, path, strings.TrimSpace(res.Stderr))
 	case guardedWriteExitToolFailed:
 		return fmt.Errorf("write-protected path: guarded write of %s failed before anything was written at that name: %s", path, strings.TrimSpace(res.Stderr))
 	}
 	return fmt.Errorf("write-protected path: guarded write of %s failed (exit %d): %s", path, res.ExitCode, strings.TrimSpace(res.Stderr))
+}
+
+// GuardedWriteReplaceable reports whether the guarded write can replace path
+// faithfully: its directory (or, for a new path, the nearest existing
+// ancestor) is writable and searchable, and an existing target is a regular
+// file with one link, writable, owned by the sandbox user and group, and not a
+// symlink. When it reports false (or an error), an in-place write might still
+// work (a writable file in a directory the user cannot write, a hard-linked
+// file), so the caller asks for approval and runs the ordinary write after it,
+// instead of failing an edit that worked before the guarded write. It is a
+// static check made with shell builtins and find; the guarded script repeats
+// the checks that matter and fails loudly if the files changed since.
+func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxSession, path string) (bool, error) {
+	if !posixpath.IsAbs(path) || strings.Contains(path, "\n") {
+		return false, nil
+	}
+	script := strings.Join([]string{
+		"target=" + ShellQuote(path),
+		`d=${target%/*}`,
+		`[ -n "$d" ] || d=/`,
+		`while [ ! -e "$d" ] && [ ! -L "$d" ]; do d=${d%/*}; [ -n "$d" ] || d=/; done`,
+		`[ -d "$d" ] && [ -w "$d" ] && [ -x "$d" ] || exit 1`,
+		`if [ -e "$target" ] || [ -L "$target" ]; then`,
+		`  [ -f "$target" ] && [ ! -L "$target" ] && [ -w "$target" ] && [ -O "$target" ] && [ -G "$target" ] || exit 1`,
+		`  links=$(find "$target" -prune -links +1 -print) || exit 1`,
+		`  [ -z "$links" ] || exit 1`,
+		`fi`,
+		`printf '%s' go-ai-guarded-write-replaceable`,
+	}, "\n")
+	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	if err != nil {
+		return false, err
+	}
+	return res.ExitCode == 0 && isExactToken(res.Stdout, "go-ai-guarded-write-replaceable"), nil
 }

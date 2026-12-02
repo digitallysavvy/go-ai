@@ -20,6 +20,9 @@ import (
 // path they ask about.
 func porttoolsProtectionSandbox(sb *fakeSandbox, workDir string, protectionRuns *int, mu *sync.Mutex) {
 	sb.handle = func(ctx context.Context, opts providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+		if strings.Contains(opts.Command, "go-ai-guarded-write-replaceable") {
+			return providerutils.SandboxRunResult{Stdout: "go-ai-guarded-write-replaceable"}, nil
+		}
 		if strings.Contains(opts.Command, harnessutil.GuardedWriteProbeOutput) {
 			// The guarded-write capability probe (round 113).
 			return providerutils.SandboxRunResult{Stdout: harnessutil.GuardedWriteProbeOutput}, nil
