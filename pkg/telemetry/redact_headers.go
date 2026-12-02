@@ -18,9 +18,9 @@ import (
 // token-ttl / token-limit, an idempotency or cache key, the websocket
 // handshake key). Unknown ordinary names stay visible. Telemetry keeps the
 // name and replaces the value of such a header by "[redacted]" in every
-// event, span attribute and subscriber payload. This is the single list:
-// pkg/provider imports this package, so its config sanitizer can call it (CR)
-// instead of keeping its own.
+// event, span attribute and subscriber payload. provider.SerializableConfig
+// also drops the entries of a header container that this rule matches, in
+// addition to its own credential-name rules.
 func IsCredentialHeader(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
 	switch n {

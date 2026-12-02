@@ -66,3 +66,4 @@ L10.depth-cycle	LOSS	nesting deeper than 64 or a value that contains itself	drop
 P1.plain-data	PASS	bool, ints, uints, finite floats, plain strings, nested plain structs / maps / slices	kept byte-identical
 P2.scalar-under-name	PASS	bool or number under a credential-looking name that is not in the any-type list (NoAPIKey, budget_tokens, numeric Password)	kept
 P3.nil-absent	PASS	typed nil map or slice, nil pointer	absent (null inside a list or nested map)
+G1.header-telemetry	GUARANTEED-1	string / string-list entry of a Headers / Header container whose name telemetry.IsCredentialHeader matches (X-Credential-Id, X-Token-Id); a union with the other header rules	dropped

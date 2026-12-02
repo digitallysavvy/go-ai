@@ -25,7 +25,7 @@ func TestR115budgetACPSettings(t *testing.T) {
 	for _, l := range adversarial.Ladders {
 		for _, k := range []int{24, 40, 60} {
 			err := rejectCyclicSettings(Settings{MCPServers: map[string]any{"s": l.Build(k)}})
-			if err == nil || !strings.Contains(err.Error(), "repeats shared containers") {
+			if err == nil || !strings.Contains(err.Error(), "repeats shared containers (more than 4194304 values inside them)") {
 				t.Fatalf("%s %d levels: %v", l.Name, k, err)
 			}
 		}

@@ -656,6 +656,8 @@ func rsDirectCases() []rsCase {
 	add("G1.header-secret", "drop", "", "client_secret", 12345, nil)
 	add("G1.header-x-key", "drop", "", "X-Functions-Key", 12345, nil)
 	add("G1.header-suffix", "drop", "", "vendor-api-key", true, nil)
+	add("G1.header-telemetry", "drop", "headers", "X-Credential-Id", "abc123", nil)
+	add("G1.header-telemetry", "drop", "headers", "X-Token-Id", "abc123", nil)
 	// G1.auth-tag: judged by the JSON name (see TestRedactionAuthTag).
 	// G1.endless-pointer, G1.embedded-name: TestRedactionEmbeddedAndEndless.
 	// G2.map-key-shape / G2.map-value-scheme.

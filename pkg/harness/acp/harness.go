@@ -1020,7 +1020,7 @@ func rejectCyclicSettings(settings Settings) error {
 		// 2^k bytes: count it first (linear in the distinct containers) and
 		// fail closed instead of encoding it.
 		if cycleguard.JSONExceeds(c.value, maxACPSettingWork) {
-			return fmt.Errorf("ACP %s is too large: its JSON form repeats shared containers more than %d values", c.name, maxACPSettingWork)
+			return fmt.Errorf("ACP %s is too large: its JSON form repeats shared containers (more than %d values inside them)", c.name, maxACPSettingWork)
 		}
 		if _, err := encodeNoEscape(c.value); err != nil {
 			return fmt.Errorf("ACP %s is not JSON-serializable: %w", c.name, err)

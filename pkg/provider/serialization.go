@@ -121,6 +121,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
 // SerializedModel is the JSON-friendly representation of a provider model used
@@ -801,7 +802,8 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 			key := iter.Key().String()
 			s.budget.Work(len(key) >> configByteShift)
 			// redaction-rule: G1.map-key-name
-			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) {
+			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) ||
+				isTelemetryCredentialHeader(fieldName, key, iter.Value()) {
 				continue
 			}
 			// redaction-rule: G2.map-key-shape
@@ -1203,6 +1205,28 @@ func isSensitiveHeaderName(key string) bool {
 	}
 	// redaction-rule: G1.header-suffix
 	return strings.HasSuffix(normalized, "-api-key") || strings.HasSuffix(normalized, "-token")
+}
+
+// isTelemetryCredentialHeader applies the telemetry header rule
+// (telemetry.IsCredentialHeader, the list telemetry redacts in events and
+// spans) to the string entries of an HTTP header container (a field or map
+// called Headers / Header, http.Header), so a header telemetry treats as a
+// credential (X-Credential-Id, X-Token-Id) is never serialized either. It is a
+// union with the rules above, not a replacement: they also drop names the
+// telemetry rule keeps (X-Cache-Key, X-Ratelimit-Token-Secret), and they apply
+// to every field name, where the telemetry rule would drop settings such as
+// MaxTokens, so it is limited to header containers.
+func isTelemetryCredentialHeader(container, key string, v reflect.Value) bool {
+	c := compactConfigName(container)
+	if !strings.HasSuffix(c, "headers") && !strings.HasSuffix(c, "header") {
+		return false
+	}
+	d, ok := derefConfigValue(v)
+	if !ok || (d.Kind() != reflect.String && !((d.Kind() == reflect.Slice || d.Kind() == reflect.Array) && d.Type().Elem().Kind() == reflect.String)) {
+		return false
+	}
+	// redaction-rule: G1.header-telemetry
+	return telemetry.IsCredentialHeader(key)
 }
 
 // isLiteralCredentialHeader reports whether key is one of the standard
