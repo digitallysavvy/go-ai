@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // providerArgs renders a typed tool config as the TS args object of the
@@ -13,7 +14,7 @@ import (
 // tool's `args` (TS `{type: "provider", id, name, args}`).
 func providerArgs(config interface{}) map[string]interface{} {
 	out := map[string]interface{}{}
-	b, err := json.Marshal(config)
+	b, err := jsonstr.StdMarshalRecovering(config)
 	if err != nil {
 		return out
 	}
