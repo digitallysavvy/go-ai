@@ -30,15 +30,17 @@
 //     annotated; Go has no annotation and applies them to every body (known
 //     difference).
 //   - Errors: a DownloadError's URL (signed query strings).
+//   - Headers (event Headers, request / response metadata headers, a provider
+//     error's ResponseHeaders, hence ai.request.headers.* spans): the value of
+//     every credential header (IsCredentialHeader) becomes "[redacted]", the
+//     name stays. TS records them as given; Go redacts (security over parity).
 //   - Stricter than TS (security over parity): the call-level event
 //     ProviderOptions field gets the same gateway.byok rule; header values and
 //     domain secrets that are typed values the redactor cannot read are
 //     replaced, and so is any body or tool value it cannot read.
 //
 // Not redacted, by contract (TS parity): prompts, messages and their provider
-// options, tool call inputs and results, user context, caller-supplied
-// request headers (recorded as ai.request.headers.* as given, in the legacy
-// convention always and in the GenAI one when Headers is set), the
+// options, tool call inputs and results, user context, the
 // ResponseBody text of a provider error, and any credential in a body outside
 // the positions above (other headers, form fields, query strings,
 // `server_url`).
