@@ -66,8 +66,13 @@ func TestR106coreIteratorCloseVariants(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close did not wake Next")
 	}
-	time.Sleep(50 * time.Millisecond)
-	if after := runtime.NumGoroutine(); after > before {
+	// The woken goroutine exits right after it sends: poll until the count
+	// settles (hang net 30 s) instead of sleeping a fixed time.
+	after := runtime.NumGoroutine()
+	for deadline := time.Now().Add(30 * time.Second); after > before && time.Now().Before(deadline); after = runtime.NumGoroutine() {
+		runtime.Gosched()
+	}
+	if after > before {
 		t.Fatalf("goroutines %d -> %d", before, after)
 	}
 }

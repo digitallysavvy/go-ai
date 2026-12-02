@@ -77,3 +77,36 @@ func TestR113revharnConcurrentCreateSharesSettings(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// Duplicates and names that fold to a built-in (trim, NFKC, case) are
+// rejected; the library's behaviour for a second registration is unknown, so
+// the guard does not rely on it. Names differing only by case from a
+// non-reserved name stay valid and distinct.
+func TestR113revharnCustomMethodDuplicatesAndFoldedBuiltins(t *testing.T) {
+	bad := []struct {
+		name    string
+		methods []string
+	}{
+		{"duplicate", []string{"cursor/task", "cursor/task"}},
+		{"duplicate apart", []string{"a/b", "cursor/task", "a/b"}},
+		{"upper-case built-in", []string{"Session/Update"}},
+		{"padded built-in", []string{" session/request_permission "}},
+		{"nbsp padded built-in", []string{" fs/read_text_file"}},
+		{"fullwidth built-in", []string{"ｔｅｒｍｉｎａｌ/create"}},
+		{"upper $/ prefix", []string{"$/Cancel"}},
+		{"upper RPC prefix", []string{"RPC.x"}},
+		{"ask method folded", []string{"Q/ASK"}},
+	}
+	for _, c := range bad {
+		_, err := CreateACP(testSettings(func(s *Settings) {
+			s.AskUserQuestions = &AskUserQuestionsSettings{RequestMethod: "q/ask"}
+			s.CustomExtensionMethods = c.methods
+		}))
+		if err == nil || !strings.Contains(err.Error(), "ACP customExtensionMethods entries must be") {
+			t.Errorf("%s: err = %v", c.name, err)
+		}
+	}
+	if _, err := CreateACP(testSettings(func(s *Settings) { s.CustomExtensionMethods = []string{"cursor/task", "Cursor/Task", "x/y"} })); err != nil {
+		t.Errorf("case-distinct non-reserved names: %v", err)
+	}
+}

@@ -3,12 +3,16 @@ package workflow
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
 
 // TS workflow-agent-concurrency.test.ts > "WorkflowAgent.stream abort while
@@ -122,4 +126,71 @@ func (f *r113revharnFinishOrder) finish(t *testing.T, id string) {
 		}
 	}
 	close(f.done[id])
+}
+
+// TS model-call-iterator.test.ts > "tool set passed to model steps" > "follows
+// the active tools and tools context of each step": step 0 limits the tools to
+// weather with a celsius context, step 1 only changes the context (so every
+// tool is sent again: an activeTools override does not carry over) and the
+// description function sees the new context.
+func TestR113revharnToolSetFollowsActiveToolsAndToolsContextOfEachStep(t *testing.T) {
+	var mu sync.Mutex
+	var seen [][]types.Tool
+	call := 0
+	m := &testutil.MockLanguageModel{ProviderName: "mock", ModelName: "m", ToolSupport: true}
+	m.DoGenerateFunc = func(_ context.Context, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, append([]types.Tool(nil), o.Tools...))
+		call++
+		if call == 1 {
+			return &types.GenerateResult{FinishReason: types.FinishReasonToolCalls, ToolCalls: []types.ToolCall{{ID: "call-1", ToolName: "weather", Arguments: map[string]interface{}{"city": "Berlin"}}}}, nil
+		}
+		return &types.GenerateResult{Text: "done", FinishReason: types.FinishReasonStop}, nil
+	}
+	weather := types.Tool{
+		Name:       "weather",
+		Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{"city": map[string]interface{}{"type": "string"}}},
+		DescriptionFunc: func(_ context.Context, o types.ToolDescriptionOptions) string {
+			ctx, _ := o.Context.(map[string]interface{})
+			return fmt.Sprint("Weather, unit ", ctx["unit"])
+		},
+		Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+			return "sunny", nil
+		},
+	}
+	search := types.Tool{Name: "search", Description: "Search", Parameters: map[string]interface{}{"type": "object"}}
+	a, err := NewWorkflowAgent(WorkflowAgent{Model: m, Tools: []types.Tool{weather, search}, PrepareStep: func(_ context.Context, o LanguageModelCallOptions) (LanguageModelCallOptions, error) {
+		if len(o.PreviousSteps) == 0 {
+			o.ActiveTools = []string{"weather"}
+			o.ToolsContext = map[string]interface{}{"weather": map[string]interface{}{"unit": "celsius"}}
+		} else {
+			o.ToolsContext = map[string]interface{}{"weather": map[string]interface{}{"unit": "fahrenheit"}}
+		}
+		return o, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 {
+		t.Fatalf("model calls = %d, want 2", len(seen))
+	}
+	names := func(ts []types.Tool) string {
+		var n []string
+		for _, x := range ts {
+			n = append(n, x.Name)
+		}
+		return strings.Join(n, ",")
+	}
+	if names(seen[0]) != "weather" || names(seen[1]) != "weather,search" {
+		t.Fatalf("tools per step = %q, %q; want weather, then weather,search", names(seen[0]), names(seen[1]))
+	}
+	if seen[0][0].Description != "Weather, unit celsius" || seen[1][0].Description != "Weather, unit fahrenheit" {
+		t.Fatalf("descriptions = %q, %q", seen[0][0].Description, seen[1][0].Description)
+	}
 }
