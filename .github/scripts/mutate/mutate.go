@@ -28,6 +28,9 @@ type Mutant struct {
 	New   string
 	Kind  string // flip, guard, bound
 	Tests []string
+	// Run, when set, is passed to go test as -run: only tests matching it
+	// run against the mutant.
+	Run string
 }
 
 // Describe is the one-line description printed with a survivor.
@@ -41,6 +44,14 @@ type Target struct {
 	File  string
 	Funcs []string // "name" or "Recv.name"; every function must exist in the file
 	Tests []string // package patterns for go test, relative to the module root
+	// Run is an optional `go test -run` pattern: when the package's whole suite
+	// is slow, name the tests that carry the target's behaviour.
+	Run string
+	// Cases adds a fourth kind of mutant: each non-default clause of a switch
+	// or type switch is deleted (its values then fall to the default or to
+	// nothing). It is opt-in because it adds mutants to the target's list and
+	// so moves the ids of its capped sample.
+	Cases bool
 	Why   string
 	// Max caps the mutants of this target (0: no cap); the kept ones are
 	// spread evenly over the target's functions. `-all` ignores it.
@@ -93,8 +104,14 @@ func funcName(fd *ast.FuncDecl) string {
 //	flip:  == != < <= > >= && || swapped for their neighbor;
 //	guard: the condition of an if statement replaced by false (the guard is
 //	       removed; the branch never runs);
-//	bound: an integer literal compared with something moved by one, both ways.
-func Generate(file string, src []byte, funcs []string, tests []string) ([]Mutant, error) {
+//	bound: an integer literal compared with something moved by one, both ways;
+//	case:  (Target.Cases only) a non-default switch clause deleted. Its id has
+//	       its own counter, `c1`, `c2`, ..., so it never moves the other ids.
+func Generate(file string, src []byte, funcs []string, tests []string, run ...string) ([]Mutant, error) {
+	return generate(file, src, funcs, tests, strings.Join(run, ""), false)
+}
+
+func generate(file string, src []byte, funcs []string, tests []string, pattern string, cases bool) ([]Mutant, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)
 	if err != nil {
@@ -112,7 +129,7 @@ func Generate(file string, src []byte, funcs []string, tests []string) ([]Mutant
 		if !ok {
 			return nil, fmt.Errorf("%s: no function %q (renamed or removed: update targets.go)", file, name)
 		}
-		ordinal := 0
+		ordinal, caseOrdinal := 0, 0
 		add := func(kind string, from, to ast.Node, repl string) {
 			s, e := fset.Position(from.Pos()).Offset, fset.Position(to.End()).Offset
 			old := string(src[s:e])
@@ -123,13 +140,25 @@ func Generate(file string, src []byte, funcs []string, tests []string) ([]Mutant
 			out = append(out, Mutant{
 				ID:   fmt.Sprintf("%s:%s:%d:%s", file, name, ordinal, compact(old)+" => "+compact(repl)),
 				File: file, Func: name, Line: fset.Position(from.Pos()).Line,
-				Start: s, End: e, Old: old, New: repl, Kind: kind, Tests: tests,
+				Start: s, End: e, Old: old, New: repl, Kind: kind, Tests: tests, Run: pattern,
 			})
 		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.FuncLit:
 				return true
+			case *ast.CaseClause:
+				if !cases || x.List == nil || len(x.Body) == 0 {
+					return true
+				}
+				from, to := fset.Position(x.Pos()).Offset, fset.Position(x.Body[len(x.Body)-1].End()).Offset
+				first := string(src[fset.Position(x.List[0].Pos()).Offset:fset.Position(x.List[len(x.List)-1].End()).Offset])
+				caseOrdinal++
+				out = append(out, Mutant{
+					ID:   fmt.Sprintf("%s:%s:c%d:case %s => deleted", file, name, caseOrdinal, compact(first)),
+					File: file, Func: name, Line: fset.Position(x.Pos()).Line,
+					Start: from, End: to, Old: string(src[from:to]), New: "", Kind: "case", Tests: tests, Run: pattern,
+				})
 			case *ast.IfStmt:
 				if id, ok := x.Cond.(*ast.Ident); !ok || id.Name != "false" {
 					add("guard", x.Cond, x.Cond, "false")
@@ -143,7 +172,7 @@ func Generate(file string, src []byte, funcs []string, tests []string) ([]Mutant
 					out = append(out, Mutant{
 						ID:   fmt.Sprintf("%s:%s:%d:%s => %s", file, name, ordinal, x.Op, to),
 						File: file, Func: name, Line: fset.Position(x.OpPos).Line,
-						Start: opStart, End: opEnd, Old: x.Op.String(), New: to.String(), Kind: "flip", Tests: tests,
+						Start: opStart, End: opEnd, Old: x.Op.String(), New: to.String(), Kind: "flip", Tests: tests, Run: pattern,
 					})
 				}
 				if isComparison(x.Op) {
@@ -197,7 +226,7 @@ func All(root string, targets []Target, ignoreMax bool) ([]Mutant, error) {
 		if err != nil {
 			return nil, err
 		}
-		ms, err := Generate(t.File, src, t.Funcs, t.Tests)
+		ms, err := generate(t.File, src, t.Funcs, t.Tests, t.Run, t.Cases)
 		if err != nil {
 			return nil, err
 		}

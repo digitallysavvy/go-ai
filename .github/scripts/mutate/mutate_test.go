@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -190,7 +192,7 @@ func TestRunMutantsRestoresTheFileAndPassesTheMutantToTheRunner(t *testing.T) {
 	}
 	ms, _ := Generate("p/p.go", []byte(fixtureSrc), []string{"Check"}, []string{"./p"})
 	var seen []string
-	run := func(_ context.Context, d string, pkgs []string) (string, error) {
+	run := func(_ context.Context, d string, pkgs []string, _ string) (string, error) {
 		b, _ := os.ReadFile(filepath.Join(d, "p", "p.go"))
 		if string(b) == fixtureSrc {
 			t.Error("the runner saw the original file, not the mutant")
@@ -219,7 +221,7 @@ func TestRunMutantsStopsWhenTheSourceDrifted(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "p", "p.go"), []byte("package p\n"), 0o644)
 	ms, _ := Generate("p/p.go", []byte(fixtureSrc), []string{"Check"}, nil)
 	called := false
-	_, err := RunMutants(context.Background(), dir, ms, func(context.Context, string, []string) (string, error) { called = true; return "", nil }, nil)
+	_, err := RunMutants(context.Background(), dir, ms, func(context.Context, string, []string, string) (string, error) { called = true; return "", nil }, nil)
 	if err == nil || called {
 		t.Fatalf("err = %v, runner called = %v: a drifted file must be an error, not a pass", err, called)
 	}
@@ -267,5 +269,106 @@ func TestEndToEnd(t *testing.T) {
 	}
 	if !v.Failed() || v.Survived == 0 || v.Killed == 0 {
 		t.Fatalf("verdict %+v", v)
+	}
+}
+
+// TestRunPatternSelectsTests: a target's Run pattern reaches go test as -run,
+// so the mutant is judged by the named tests only. TestUnrelated always fails;
+// without the pattern every mutant would count as killed by it.
+func TestRunPatternSelectsTests(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	root := t.TempDir()
+	write := func(name, body string) {
+		p := filepath.Join(root, name)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.22\n")
+	write("p/p.go", "package p\n\nfunc Loose(n int) bool {\n\tif n > 3 {\n\t\treturn true\n\t}\n\treturn false\n}\n")
+	write("p/p_test.go", "package p\n\nimport \"testing\"\n\nfunc TestPinned(t *testing.T) {\n\tif !Loose(4) {\n\t\tt.Fatal(\"wrong\")\n\t}\n}\n\nfunc TestUnrelated(t *testing.T) { t.Fatal(\"always\") }\n")
+	for _, tc := range []struct {
+		run  string
+		want Result
+	}{{"", Killed}, {"^TestPinned$", Survived}} {
+		targets := []Target{{File: "p/p.go", Funcs: []string{"Loose"}, Tests: []string{"./p"}, Run: tc.run}}
+		all, err := All(root, targets, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmp := t.TempDir()
+		if err := CopyModule(root, tmp); err != nil {
+			t.Fatal(err)
+		}
+		// Only the `> => >=` mutant, which TestPinned cannot tell apart.
+		var sel []Mutant
+		for _, m := range all {
+			if m.Kind == "flip" && m.New == ">=" {
+				sel = append(sel, m)
+			}
+		}
+		if len(sel) != 1 || sel[0].Run != tc.run {
+			t.Fatalf("selected %d mutants (want 1 with Run %q)", len(sel), tc.run)
+		}
+		outs, err := RunMutants(context.Background(), tmp, sel, GoTest, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outs[0].Result != tc.want {
+			t.Errorf("run %q: %v, want %v\n%s", tc.run, outs[0].Result, tc.want, outs[0].Output)
+		}
+	}
+}
+
+// TestCaseMutantsAreOptInAndKeepOtherIDs: Cases adds one deleted-clause mutant
+// per non-default clause, every one parses, and the ids of the other kinds do
+// not move (the capped sample and the allow-list depend on that).
+func TestCaseMutantsAreOptInAndKeepOtherIDs(t *testing.T) {
+	src := "package p\n\nfunc F(v interface{}, n int) int {\n\tswitch x := v.(type) {\n\tcase int, int8:\n\t\treturn int(x.(int))\n\tcase string:\n\t\treturn len(x)\n\tdefault:\n\t\treturn 0\n\t}\n}\n\nfunc G(n int) int {\n\tswitch n {\n\tcase 1:\n\t\treturn 1\n\tcase 2:\n\t}\n\treturn n\n}\n"
+	plain, err := generate("p/p.go", []byte(src), []string{"F", "G"}, nil, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := generate("p/p.go", []byte(src), []string{"F", "G"}, nil, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []Mutant
+	var rest []string
+	for _, m := range with {
+		if m.Kind == "case" {
+			cases = append(cases, m)
+		} else {
+			rest = append(rest, m.ID)
+		}
+	}
+	var want []string
+	for _, m := range plain {
+		want = append(want, m.ID)
+	}
+	if strings.Join(rest, "\n") != strings.Join(want, "\n") {
+		t.Errorf("ids moved:\n%v\n%v", rest, want)
+	}
+	// F: int,int8 and string; G: case 1 (case 2 has no body: nothing to delete).
+	if len(cases) != 3 {
+		t.Fatalf("%d case mutants: %v", len(cases), cases)
+	}
+	for _, m := range cases {
+		out, err := Apply([]byte(src), m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), m.Old) || !strings.HasPrefix(m.Old, "case ") {
+			t.Errorf("%s did not delete its clause", m.ID)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), "p.go", out, 0); err != nil {
+			t.Errorf("%s: %v", m.ID, err)
+		}
+	}
+	if cases[0].ID != "p/p.go:F:c1:case int, int8 => deleted" {
+		t.Errorf("id %q", cases[0].ID)
 	}
 }

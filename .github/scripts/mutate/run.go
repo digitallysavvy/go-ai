@@ -32,11 +32,15 @@ func (r Result) String() string { return [...]string{"killed", "survived", "inva
 // Runner runs the test packages of a mutant inside dir (a copy of the module
 // with the mutant applied) and returns the combined output and error of the
 // go test command.
-type Runner func(ctx context.Context, dir string, pkgs []string) (string, error)
+type Runner func(ctx context.Context, dir string, pkgs []string, run string) (string, error)
 
 // GoTest is the Runner that runs `go test` in dir.
-func GoTest(ctx context.Context, dir string, pkgs []string) (string, error) {
-	args := append([]string{"test", "-count=1", "-failfast", "-timeout", "4m"}, pkgs...)
+func GoTest(ctx context.Context, dir string, pkgs []string, run string) (string, error) {
+	args := []string{"test", "-count=1", "-failfast", "-timeout", "4m"}
+	if run != "" {
+		args = append(args, "-run", run)
+	}
+	args = append(args, pkgs...)
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
 	cmd.Stdin = nil
@@ -145,7 +149,7 @@ func runOne(ctx context.Context, dir string, m Mutant, run Runner) (Outcome, err
 	defer func() { _ = os.WriteFile(path, orig, 0o644) }()
 	mctx, cancel := context.WithTimeout(ctx, 6*time.Minute)
 	defer cancel()
-	out, runErr := run(mctx, dir, m.Tests)
+	out, runErr := run(mctx, dir, m.Tests, m.Run)
 	if ctx.Err() != nil {
 		return Outcome{}, ctx.Err()
 	}
