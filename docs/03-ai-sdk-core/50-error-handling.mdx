@@ -132,6 +132,34 @@ func main() {
 }
 ```
 
+### Stream retries {#stream-retries}
+
+`StreamTextOptions.StreamRetries` sets how many times `StreamText` calls the
+model again after a provider error part arrives mid-stream, and
+`OnErrorRetry` can ask for one retry when the budget is used up. Each stream
+retry waits before the model is called again. The wait is an exponential
+backoff that starts at 2 seconds (2 s, 4 s, 8 s, ...; automatic retries and
+one callback-directed retry count together). If the failed call's error or
+response carries a `retry-after-ms` or `retry-after` header (seconds or an
+HTTP date) with a reasonable delay, that delay is used instead: it must not be
+negative, and it must be under 60 seconds or under the backoff delay. The
+wait is cut short when the request context is cancelled, a timeout passes, a
+steering interrupt arrives (the step is made again at once) or the result is
+closed; the model is not called again after a cancel, a timeout or `Close`.
+`Timeout.PerStep` also covers the wait, so size it for the backoff.
+
+### Values that contain themselves
+
+An error or warning text built from a value of yours (a recovered panic value,
+a tool result, a provider option) never overflows the stack, even when the
+value contains itself: such a value is printed as `[circular <type>]`, and a
+value nested more than 10,000 levels as `[<type> nested more than 10000 levels
+deep]`. Ordinary values print as `fmt` prints them. For example, a harness host
+tool that panics with a map holding itself fails the tool call with the text
+`tool "boom" panicked: [circular map[string]interface {}]` instead of ending
+the process. A `MarshalJSON` of yours that panics inside a value the
+SDK encodes is an error, not a crash.
+
 ## Handling Context Cancellation
 
 Go uses `context.Context` for cancellation and timeouts. When a context is canceled, operations return a context error:

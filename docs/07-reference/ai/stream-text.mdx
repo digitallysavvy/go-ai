@@ -106,6 +106,10 @@ func StreamText(ctx context.Context, opts StreamTextOptions) (*StreamTextResult,
 
 {/* /gen:fields */}
 
+`StreamRetries` / `OnErrorRetry`: each retry waits with exponential backoff starting at 2 seconds,
+or for the delay from a reasonable `retry-after-ms` or `retry-after` response header. See
+[Stream retries](../../03-ai-sdk-core/50-error-handling.mdx#stream-retries).
+
 ## Return Value
 
 ### StreamTextResult
