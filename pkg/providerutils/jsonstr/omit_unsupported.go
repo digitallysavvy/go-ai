@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
@@ -42,6 +43,10 @@ func marshalOmitting(v interface{}) ([]byte, error) {
 	rv := reflect.ValueOf(v)
 	if !rv.IsValid() {
 		return []byte("null"), nil
+	}
+	if !holdsFuncOrChan(rv) {
+		// Nothing to omit: the result is encoding/json's by construction.
+		return json.Marshal(v)
 	}
 	var buf bytes.Buffer
 	omit, err := omitEncode(&buf, rv)
@@ -80,6 +85,61 @@ func delegate(buf *bytes.Buffer, v reflect.Value) error {
 	}
 	buf.Write(b)
 	return nil
+}
+
+// holdsFuncOrChan reports whether v holds a func or chan at a position
+// encoding/json would encode (below a marshaler it never looks). The walk is
+// type-guided (needsWalk), so a slice, map or struct of plain types costs
+// O(1). A value without one is encoded by json.Marshal itself.
+func holdsFuncOrChan(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Func, reflect.Chan:
+		return true
+	case reflect.Interface, reflect.Pointer:
+		if v.IsNil() || hasMarshaler(v.Type()) {
+			return false
+		}
+		return holdsFuncOrChan(v.Elem())
+	case reflect.Slice, reflect.Array:
+		if !needsWalk(v.Type().Elem()) {
+			return false
+		}
+		for i := 0; i < v.Len(); i++ {
+			if holdsFuncOrChan(v.Index(i)) {
+				return true
+			}
+		}
+	case reflect.Map:
+		if !needsWalk(v.Type().Elem()) {
+			return false
+		}
+		for it := v.MapRange(); it.Next(); {
+			if holdsFuncOrChan(it.Value()) {
+				return true
+			}
+		}
+	case reflect.Struct:
+		if !needsWalk(v.Type()) {
+			return false
+		}
+	fields:
+		for _, f := range structFields(v.Type()) {
+			fv := v
+			for i, x := range f.index {
+				if i > 0 && fv.Kind() == reflect.Pointer {
+					if fv.IsNil() {
+						continue fields
+					}
+					fv = fv.Elem()
+				}
+				fv = fv.Field(x)
+			}
+			if holdsFuncOrChan(fv) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var needsWalkCache sync.Map // reflect.Type -> bool
@@ -292,6 +352,9 @@ func structFields(t reflect.Type) []fieldInfo {
 			continue
 		}
 		name, opts, _ := strings.Cut(tag, ",")
+		if !isValidTag(name) {
+			name = "" // encoding/json ignores a name it cannot use
+		}
 		if f.Anonymous {
 			ft := f.Type
 			if ft.Kind() == reflect.Pointer {
@@ -319,8 +382,8 @@ func structFields(t reflect.Type) []fieldInfo {
 				info.omitZero = true
 			case "string":
 				qt := f.Type
-				if qt.Kind() == reflect.Pointer {
-					qt = qt.Elem()
+				if qt.Name() == "" && qt.Kind() == reflect.Pointer {
+					qt = qt.Elem() // encoding/json follows an unnamed pointer type only
 				}
 				switch qt.Kind() {
 				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
@@ -399,7 +462,7 @@ func jsonCandidateFields(t reflect.Type, prefix []int, onPath map[reflect.Type]b
 		if ft.Kind() != reflect.Struct || onPath[ft] {
 			continue
 		}
-		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" {
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); isValidTag(name) {
 			continue
 		}
 		onPath[ft] = true
@@ -427,14 +490,46 @@ func isEmptyValue(v reflect.Value) bool {
 	return false
 }
 
+type isZeroer interface{ IsZero() bool }
+
+var isZeroerType = reflect.TypeFor[isZeroer]()
+
+// isZeroValue is encoding/json's omitzero test: the field type's IsZero
+// method (on the value, or on its address for a value type whose pointer has
+// the method), else reflect.Value.IsZero.
 func isZeroValue(v reflect.Value) bool {
-	if v.Type().Implements(reflect.TypeFor[interface{ IsZero() bool }]()) {
-		if (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) && v.IsNil() {
-			return true
+	t := v.Type()
+	switch {
+	case t.Kind() == reflect.Interface && t.Implements(isZeroerType):
+		return v.IsNil() || (v.Elem().Kind() == reflect.Pointer && v.Elem().IsNil()) || v.Interface().(isZeroer).IsZero()
+	case t.Kind() == reflect.Pointer && t.Implements(isZeroerType):
+		return v.IsNil() || v.Interface().(isZeroer).IsZero()
+	case t.Implements(isZeroerType):
+		return v.Interface().(isZeroer).IsZero()
+	case reflect.PointerTo(t).Implements(isZeroerType):
+		if !v.CanAddr() {
+			v2 := reflect.New(t).Elem()
+			v2.Set(v)
+			v = v2
 		}
-		return v.Interface().(interface{ IsZero() bool }).IsZero()
+		return v.Addr().Interface().(isZeroer).IsZero()
 	}
 	return v.IsZero()
+}
+
+// isValidTag is encoding/json's test of a struct tag name.
+func isValidTag(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
+		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
+			return false
+		}
+	}
+	return true
 }
 
 // marshalerOwnsValue reports whether encoding/json encodes fv with the type's
