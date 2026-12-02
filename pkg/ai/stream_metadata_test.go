@@ -6,7 +6,6 @@ import (
 	"errors"
 	"reflect"
 	"testing"
-	"time"
 
 	"go.opentelemetry.io/otel/sdk/trace"
 
@@ -336,8 +335,7 @@ func TestTelemetryUsageAttributesComplete(t *testing.T) {
 		t.Fatalf("GenerateText failed: %v", err)
 	}
 
-	// Small sleep to allow async spans to flush
-	time.Sleep(10 * time.Millisecond)
+	// GenerateText has returned, so its spans have ended.
 
 	spans := spanRecorder.Ended()
 	if len(spans) == 0 {

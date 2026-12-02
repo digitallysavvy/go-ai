@@ -93,7 +93,7 @@ func TestElementStream_AbandonedConsumerExitsOnClose(t *testing.T) {
 	}
 	ch := ElementStream[item](res, ElementStreamOptions[item]{ElementSchema: schema.NewSimpleJSONSchema(map[string]interface{}{"type": "object"})})
 	<-ch
-	time.Sleep(100 * time.Millisecond)
+	// No delay: Close must not leak whether the producer is mid-flight or parked.
 	_ = res.Close()
 	_, _ = res.ReadAll()
 	waitGoroutines(t, base)
@@ -109,7 +109,18 @@ func TestChunksContext_CancelLeavesStreamUsable(t *testing.T) {
 	ch := res.ChunksContext(ctx)
 	<-ch
 	cancel()
-	time.Sleep(100 * time.Millisecond)
+	// The consumer goroutine has processed the cancel once its channel closes.
+	drained := make(chan struct{})
+	go func() {
+		for range ch {
+		}
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("the ChunksContext channel did not close after cancel")
+	}
 	st := res.Stream()
 	sawFinish := false
 	for {
