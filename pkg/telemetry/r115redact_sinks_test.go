@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -104,6 +105,7 @@ type r115redactInput struct {
 	ToolsAny   interface{}            // call tools as JSON definitions or prepared definitions
 	Body       interface{}            // request and response bodies
 	ProviderOp map[string]interface{} // call provider options
+	Headers    map[string]string      // request headers, response headers and a provider error's response headers
 }
 
 // r115redactFlow drives every event kind that carries a body, a tool list or
@@ -118,7 +120,7 @@ func r115redactFlow(t *testing.T, id string, in r115redactInput) (spans, integra
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
 	set := &Settings{IsEnabled: Bool(true), Integrations: []TelemetryIntegration{
 		NewLegacyOpenTelemetry(LegacyOpenTelemetryOptions{Tracer: tp.Tracer("legacy")}),
-		NewOpenTelemetry(OpenTelemetryOptions{Tracer: tp.Tracer("new")}),
+		NewOpenTelemetry(OpenTelemetryOptions{Tracer: tp.Tracer("new"), Headers: true}),
 		r115redactCapture{mu: &mu, seen: &seenInteg},
 	}}
 	unsub := SubscribeDiagnostic(func(_ context.Context, msg DiagnosticMessage) error {
@@ -129,9 +131,9 @@ func r115redactFlow(t *testing.T, id string, in r115redactInput) (spans, integra
 	})
 	defer unsub()
 	meta := types.StepRequest{Body: in.Body}
-	resp := types.StepResponse{Body: in.Body}
+	resp := types.StepResponse{Body: in.Body, Headers: in.Headers}
 	step := types.StepResult{Request: meta, Response: resp}
-	ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "m", ModelProvider: "openai.responses", ProviderOptions: in.ProviderOp})
+	ctx := FireOnStart(context.Background(), TelemetryStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", ModelID: "m", ModelProvider: "openai.responses", ProviderOptions: in.ProviderOp, Headers: in.Headers})
 	ctx = FireOnStepStart(ctx, TelemetryStepStartEvent{Settings: set, CallID: id, OperationType: "ai.generateText", StepTools: in.Tools})
 	toolsAny := in.ToolsAny
 	if toolsAny == nil && in.Tools != nil {
@@ -141,6 +143,9 @@ func r115redactFlow(t *testing.T, id string, in r115redactInput) (spans, integra
 	FireOnLanguageModelCallEnd(ctx, LanguageModelCallEndEvent{Settings: set, CallID: id, ModelID: "m", ModelProvider: "openai.responses", FinishReason: "stop"})
 	FireOnStepEnd(ctx, TelemetryStepEndEvent{Settings: set, CallID: id, OperationType: "ai.generateText", Request: meta, Response: resp})
 	FireOnEnd(ctx, TelemetryFinishEvent{Settings: set, CallID: id, OperationType: "ai.generateText", Request: meta, FinalResponse: resp, Steps: []types.StepResult{step}, FinalStep: &step})
+	if in.Headers != nil {
+		FireOnError(ctx, TelemetryErrorEvent{Settings: set, CallID: id, Error: &providererrors.ProviderError{Provider: "p", Message: "failed", ResponseHeaders: in.Headers}})
+	}
 	FireOnAbort(ctx, TelemetryAbortEvent{Settings: set, CallID: id, Steps: []types.StepResult{step}})
 	_ = tp.Shutdown(context.Background())
 	var sb strings.Builder
@@ -328,3 +333,5 @@ func TestR115redactSinksCallProviderOptions(t *testing.T) {
 		t.Fatalf("only %d runs", runs)
 	}
 }
+
+func r115redactHasText(s, sub string) bool { return strings.Contains(r115redactNormalize(s), sub) }

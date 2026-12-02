@@ -1028,8 +1028,9 @@ func TestBoundaryPathsDecideExtractRedaction(t *testing.T) {
 			}
 			// Decide: TS's dispatcher passes headers and provider options through and does not touch the state.
 			for _, e := range rec.dStart {
-				if e.Headers["X-Secret"] != tcOpsHeaderSecret {
-					t.Errorf("decide start lost its headers (TS keeps them): %v", e.Headers)
+				// Go redacts credential header values (round 115): the name stays.
+				if v, ok := e.Headers["X-Secret"]; !ok || v != "[redacted]" {
+					t.Errorf("decide start headers: want X-Secret kept with a redacted value: %v", e.Headers)
 				}
 				if len(e.ProviderOptions) == 0 {
 					t.Errorf("decide start lost its provider options (TS keeps them)")

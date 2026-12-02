@@ -96,6 +96,8 @@ func redactStructValue(s reflect.Value) (reflect.Value, bool) {
 			out, ok = redactMetadataValue(f)
 		case "ProviderOptions":
 			out, ok = redactCallProviderOptions(f)
+		case "Headers", "RequestHeaders", "ResponseHeaders":
+			out, ok = redactHeaderMap(f)
 		case "Steps":
 			out, ok = redactStepsValue(f)
 		case "FinalStep":
@@ -202,24 +204,35 @@ func redactMetadataValue(f reflect.Value) (reflect.Value, bool) {
 		}
 		return out, true
 	case reflect.Struct:
-		body := f.FieldByName("Body")
-		if !body.IsValid() || body.Kind() != reflect.Interface || body.IsNil() {
-			return f, false
-		}
-		redacted, ok := redactBody(body.Interface())
-		if !ok {
-			return f, false
-		}
 		cp := reflect.New(f.Type()).Elem()
 		cp.Set(f)
-		bf := cp.FieldByName("Body")
-		if !bf.CanSet() {
-			return f, false
+		changed := false
+		if body := f.FieldByName("Body"); body.IsValid() && body.Kind() == reflect.Interface && !body.IsNil() {
+			if redacted, ok := redactBody(body.Interface()); ok {
+				if bf := cp.FieldByName("Body"); bf.CanSet() {
+					if redacted == nil {
+						bf.Set(reflect.Zero(bf.Type()))
+					} else {
+						bf.Set(reflect.ValueOf(redacted))
+					}
+					changed = true
+				}
+			}
 		}
-		if redacted == nil {
-			bf.Set(reflect.Zero(bf.Type()))
-		} else {
-			bf.Set(reflect.ValueOf(redacted))
+		for _, name := range []string{"Headers", "ResponseHeaders", "RequestHeaders"} {
+			hf := f.FieldByName(name)
+			if !hf.IsValid() {
+				continue
+			}
+			if redacted, ok := redactHeaderMap(hf); ok {
+				if cf := cp.FieldByName(name); cf.CanSet() {
+					cf.Set(redacted)
+					changed = true
+				}
+			}
+		}
+		if !changed {
+			return f, false
 		}
 		return cp, true
 	case reflect.Pointer:
@@ -866,6 +879,14 @@ func redactErrorValue(f reflect.Value) (reflect.Value, bool) {
 	}
 	var download *providererrors.DownloadError
 	if !errors.As(err, &download) || download == nil {
+		var pe *providererrors.ProviderError
+		if errors.As(err, &pe) {
+			if cp, ok := redactProviderErrorHeaders(pe); ok {
+				out := reflect.New(f.Type()).Elem()
+				out.Set(reflect.ValueOf(error(cp)))
+				return out, true
+			}
+		}
 		return f, false
 	}
 	out := reflect.New(f.Type()).Elem()
