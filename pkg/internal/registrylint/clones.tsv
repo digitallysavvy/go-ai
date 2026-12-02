@@ -47,3 +47,6 @@ pkg/harness/sandbox/vercel.cloneKeyValueMatchers	-	pkg/harness/sandbox/vercel:Te
 pkg/harness/sandbox/vercel.clonePolicyKeyValueMatchers	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/network_policy_types.go:306
 pkg/harness/sandbox/vercel.clonePolicyRuleMatcher	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/network_policy_types.go:298
 pkg/harness/sandbox/vercel.cloneStringMatcher	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/policy_manager.go:632
+pkg/harness/acp.cloneCallerSettings	-	pkg/harness/acp:TestR115revrestCreateACPDeepCopiesNestedSettings	# pkg/harness/acp/clone_settings.go:142 (round 115)
+pkg/harness/acp.cloneSettingsValue	-	pkg/harness/acp:TestR115revrestCreateACPDeepCopiesNestedSettings,pkg/harness/acp:TestR115revrestCreateACPCloneCyclesAndDepth	# pkg/harness/acp/clone_settings.go:19 (round 115)
+pkg/harness/acp.settingsCloner.clone	-	pkg/harness/acp:TestR115revrestCreateACPCloneCyclesAndDepth	# pkg/harness/acp/clone_settings.go:39 (round 115)
