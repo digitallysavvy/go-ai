@@ -2170,26 +2170,45 @@ _ = msgs
 - **What to do:** No action.
 - **Kind:** silent behavior change
 
-### An aborted WorkflowAgent UI stream ends with finish {#workflow-abort-ui-finish}
+### An aborted WorkflowAgent UI stream ends with finish-step and finish {#workflow-abort-ui-finish}
 
 - **What changed:** when a `WorkflowAgent` stream is cancelled after its
-  first step started, its UI message stream (`ToUIMessageStream` and the UI
-  response and pipe helpers) now ends with a `finish` part, as TS
-  `closeOutput` writes; v0.5 ended it with an `abort` part. The full stream
-  (`Stream()`) still ends with the `abort` chunk, and `Err()` returns the
-  cancellation cause. Cancelled before the first step, the call returns the
-  cause with no stream, as TS `stream()` rejects. Plain `ai.StreamText` UI
-  streams still end with `abort`, as TS `streamText` does.
+  first step started, its UI message stream (`ai.ToUIMessageStream` over
+  `res.Stream()`, `res.ToUIMessageStream`, `ai.CreateUIMessageStream`,
+  `ai.CreateUIMessageStreamResponse[WithInit]`,
+  `ai.PipeUIMessageStreamToResponse[WithInit]`,
+  `res.ToUIMessageStreamResponse` and `res.PipeUIMessageStreamToResponse`)
+  now ends with a `finish-step` part and a `finish` part without a finish
+  reason, as TS `closeOutput` writes after its step transform; v0.5 ended
+  it with an `abort` part. Details:
+  - Open text, reasoning and tool-input parts are not closed (TS does not
+    close them).
+  - A run cancelled between steps, or before its first chunk, ends with an
+    empty step (`start-step`, `finish-step`, `finish` after the earlier
+    `finish-step`).
+  - `SendFinish` set to false in the UI stream options leaves the `finish`
+    part out, as TS `sendFinish: false` does; `SendStart` false drops
+    `start` as for every run.
+  - The UI stream's `OnEnd` runs once with the `finish` as its end (outcome
+    completed, empty finish reason); its `OnError` is not called. The
+    agent's `OnAbort` runs once; its `OnError` and `OnEnd` do not.
+  - The full stream (`res.Stream()` read directly, `Chunks()`) still ends
+    with the `abort` chunk, and `res.Err()` returns the cancellation cause.
+    Cancelled before the first step, the call returns the cause with no
+    stream, as TS `stream()` rejects.
+  - Plain `ai.StreamText` UI streams still end with `abort`, as TS
+    `streamText` does.
 
-  UI parts before: `..., text-delta, abort`; after: `..., text-delta,
-  finish`.
+  UI parts, v0.5: `..., text-delta, {"type":"abort"}`. v0.6:
+  `..., text-delta, {"type":"finish-step"}, {"type":"finish"}`.
 - **Am I affected?** UI clients or handlers that treat an `abort` part as
-  the sign that a `WorkflowAgent` run was cancelled.
+  the sign that a `WorkflowAgent` run was cancelled, or that read
+  `finishReason` from its last `finish` part.
 - **What to do:** ask the stream result, not the last UI part:
 
   ```go
   // v0.5: for c := range uiChunks { if c["type"] == "abort" { aborted = true } }
-  // v0.6: the UI stream ends with "finish" either way.
+  // v0.6: the UI stream ends with finish-step and finish either way.
   for range uiChunks {
   }
   if err := res.Err(); err != nil && errors.Is(err, context.Cause(ctx)) {
@@ -2198,6 +2217,37 @@ _ = msgs
   ```
 
 - **Kind:** wire/protocol change
+
+### A panicking approval or policy function denies the tool call {#approval-function-panic-denies}
+
+- **What changed:** when a function you supply to decide a tool approval
+  panics, the SDK recovers and treats the call as denied, with the panic
+  value in the reason. This covers `ToolApproval` in every form (the
+  call-level function, a per-tool entry, a tool's own approval or
+  `NeedsApproval` function, also through `WorkflowAgent`), the functions
+  wrapped by `policy.Shadow` and `policy.WrapMCPTools` (a panic denies and
+  does not take the fallback), a `PolicyClient.Evaluate` behind
+  `policy.OPAPolicy` / `NewOPAPolicy` (denied, reason `policy evaluation
+  panicked: ...`) and `OPACapabilityMiddleware` (no tool is offered to the
+  model), code mode `OnApprovalRequired` and needs-approval
+  functions (a `*codemode.ToolApprovalDeniedError`) and the agent
+  `ToolApprover`. v0.5 let the panic through: `GenerateText` re-panicked
+  and `StreamText` crashed the process. In `policy.Shadow` audit mode the
+  decision event reports the denial and the tool keeps its effective
+  approval, as for any other denial.
+
+  ```text
+  v0.5: panic: boom   (GenerateText re-panics; StreamText ends the process)
+  v0.6: tool call denied, reason: tool "deploy": approval function panicked: boom
+        (agent ToolApprover: tool "deploy": ToolApprover panicked: boom)
+  ```
+
+- **Am I affected?** Code that relied on a panic in an approval or policy
+  function stopping the run, or that recovered it around `GenerateText`.
+- **What to do:** no action for most callers. Return an error or a denial
+  yourself if you need a specific reason; read the denial reason to detect
+  a panic.
+- **Kind:** silent behavior change
 
 ### A deprecated per-call tool callback is ignored when a stable one is set {#agent-deprecated-per-call-tool-callbacks}
 

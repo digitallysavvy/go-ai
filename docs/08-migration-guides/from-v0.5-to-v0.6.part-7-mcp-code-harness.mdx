@@ -1078,6 +1078,26 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
     a file it overwrote is NOT restored;
   - the file is replaced, not written in place: hard links to it keep the
     old content, and a symlink at the final name is replaced, not followed;
+  - an existing file the sandbox user cannot write (read-only, for example
+    mode 0444) is not replaced: the call fails with `write-protected path:
+    <path> exists and is not writable (permission denied)` and nothing is
+    touched, as a plain write fails with a permission error; a writable file
+    in a directory the sandbox user cannot write also fails (the temp file
+    is created in that directory);
+  - an existing file keeps its permission bits (`rwx` for owner, group and
+    others); setuid, setgid and sticky bits are never carried over to the
+    new file;
+  - the temp file is created exclusively under a fresh name and written
+    through its open descriptor, so swapping the temp name for a symlink
+    cannot redirect the content;
+  - if a tool in the sandbox fails while the write is checked (for example a
+    fork failure under load), the check could not be made and the call
+    fails with `write-protected path: the guarded write of <path> could not
+    be verified because a tool failed in the sandbox ...`: a file it created
+    was removed, an existing file may have been replaced;
+  - a sandbox command that reports success without the guarded write's
+    confirmation (killed or truncated output) fails with `write-protected
+    path: guarded write of <path> ended without confirmation`;
   - a sandbox without bash and GNU `stat`, `mv -T`, `mktemp` and `base64 -d`
     makes every edit ask for approval (checked once per sandbox by
     `harnessutil.GuardedWriteSupported`).
@@ -1094,8 +1114,9 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   ```
 
 - **Am I affected?** fx libfx sessions in `allow-edits` mode whose
-  workspace has symlinked directories or files, sandboxes without a GNU
-  userland (Alpine, BusyBox), and code that hard-links files the agent edits.
+  workspace has symlinked directories or files, read-only or setuid /
+  setgid files the agent edits, sandboxes without a GNU userland (Alpine,
+  BusyBox), and code that hard-links files the agent edits.
 - **What to do:** answer the approval requests, or point the agent at the
   real directory (`real/x.txt`) in the prompt so no symlink is in the path.
   Install GNU coreutils in the sandbox image to keep edits automatic.

@@ -118,6 +118,11 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   tools receive no conversation in their execution options.
 - AI Gateway model IDs of `ai@7.0.187` (`GatewayLanguageModelScaledownToolcall`,
   `GatewayLanguageModelStepfunStep5`).
+- `provider.SerializableConfigChecked` and `provider.ErrConfigTooShared`:
+  `SerializableConfig` that reports why a config was dropped when it repeats
+  shared containers too often (the result is then nil: the whole config is
+  dropped, never a part). Open Responses and QuiverAI `SerializeStrict`
+  return it wrapped in a serialization error.
 
 ### Changed
 
@@ -192,11 +197,28 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   Security). A sandbox without bash and GNU `stat`, `mv -T`, `mktemp` and
   `base64 -d` makes every edit ask for approval
   (`harnessutil.GuardedWriteSupported`). The written file is replaced, so
-  hard links to it keep the old content.
-- An aborted `WorkflowAgent` UI message stream ends with a `finish` part, as
-  TS `closeOutput` writes (was `abort`). The full stream keeps the `abort`
-  chunk and `Err()` returns the cancellation cause. Plain `StreamText` UI
-  streams still end with `abort`.
+  hard links to it keep the old content. An existing file the sandbox user
+  cannot write fails with "write-protected path: ... exists and is not
+  writable (permission denied)" and is not touched; an existing file keeps
+  its permission bits, and setuid, setgid and sticky bits are never carried
+  over. A write whose check could not be made because a sandbox tool failed
+  fails with "... could not be verified because a tool failed in the
+  sandbox ..." (a file it created is removed), and a sandbox command that
+  reports success without the guarded write's confirmation is an error.
+- An aborted `WorkflowAgent` UI message stream ends with `finish-step` and a
+  `finish` part without a finish reason, as TS `closeOutput` writes (was
+  `abort`); open parts are not closed, and `SendFinish: false` leaves the
+  `finish` part out. The full stream keeps the `abort` chunk and `Err()`
+  returns the cancellation cause. Plain `StreamText` UI streams still end
+  with `abort`.
+- A UI `finish` part whose finish reason is empty no longer carries
+  `"finishReason":""` (TS leaves the optional key out).
+- A tool approval or policy function that panics (`ToolApproval` in every
+  form, `NeedsApproval`, functions wrapped by `policy.Shadow` and
+  `policy.WrapMCPTools`, `PolicyClient.Evaluate` behind `policy.OPAPolicy`
+  and `OPACapabilityMiddleware`, code mode `OnApprovalRequired`, the agent
+  `ToolApprover`) denies the tool call, with the panic value in the reason;
+  `GenerateText` re-panicked and `StreamText` crashed the process.
 - `acp.Settings.CustomExtensionMethods`: a name listed twice, or one that is a
   built-in ACP client method, the ask-user-questions method, a `$/` or
   `rpc.` name after trimming, NFKC normalization and lower-casing, fails
@@ -399,18 +421,26 @@ search for.
 - A caller `MarshalJSON` that panics is also an error instead of a crash in
   `ai.ValidateUIMessages`, MCP tool input schemas, `CreateMCPTools` tool
   definitions and MCP event subscription arguments, `policy.OPAPolicy` input,
-  telemetry runtime context and tool records, and code-mode interrupt values.
+  telemetry runtime context and tool records, and code-mode interrupt values;
+  and in provider options, schemas and parts of Anthropic, ByteDance,
+  ElevenLabs, Gemini, Google, Google Vertex, KlingAI, Luma, Moonshot, Open
+  Responses, Tencent, Bedrock, Perplexity, TypeSafe, OpenAI, Azure and LMNT,
+  harness prompts, call options and response formats, Grok Build question
+  output, workflow schemas, terminal UI rendering, and decision and
+  extraction parts.
 - `workflow.ValidateSerializableToolInput`, the ACP profile credential check,
   MCP header bindings, the Perplexity decision image count, the decision JSON
   checks and the Anthropic schema checks visit a map, slice or pointer that
   a Go value shares by many paths once (time linear in distinct containers;
-  the validator took time exponential in the depth). A value whose JSON form
-  repeats shared containers beyond a limit fails closed with an error
-  (canonical JSON past 256 MiB with more than 2^20 repeated values,
-  validator typed subtrees past 2^23 and ACP settings past 2^22 repeated
-  values, `NormalizeJSONSchemaForMFJS` past 2^22 repeated nodes;
-  `SerializableConfig` drops such a value). A plain value of any size is
-  unaffected.
+  the validator took time exponential in the depth). A value that repeats
+  shared containers too often while it is walked fails closed with an error
+  in the validators, the canonical encoders (typed structs and pointers
+  included, counted before they are encoded), the ACP settings check and
+  `NormalizeJSONSchemaForMFJS`; `SerializableConfig` drops such a config
+  whole. The walks also count the promoted fields of embedded unexported
+  structs. A plain value of any size is unaffected. The cloning, merging and
+  redacting helpers have no error path and still copy every path of such a
+  value, as in v0.5.
 - xAI streaming transcription returns the caller's cancellation cause when
   the audio read is cancelled (it could return `context.Canceled`).
 - `CreateACP` copies `AskUserQuestions` and `NonTextContentTypes`, so a later
@@ -458,15 +488,27 @@ search for.
   afterwards fails the turn with `harnessutil.ErrWriteProtectionViolation`
   (an overwritten file is not restored). TS harness-fx keeps the window. Not
   covered: a process that can already write the protected directory,
-  approved and `allow-all` writes. Unreleased in v0.5.2 (no write protection
-  there).
+  approved and `allow-all` writes. The temp file is created exclusively
+  under a fresh name and written through its open descriptor (a symlink
+  swapped in at the temp name could redirect the content into a protected
+  file), and read-only targets are refused. The guard assumes honest sandbox
+  tools: a process that can replace `stat`, `mv` or the sandbox environment
+  already has the sandbox user's rights. Unreleased in v0.5.2 (no write
+  protection there).
 - Telemetry credential redaction fails closed: a provider tool config, tool
   definition or body that cannot be read as JSON (a typed config with a func
   member, for example) is replaced by `"[redacted]"` instead of reaching
   integrations and diagnostic subscribers unredacted. A request or response
   body that is not one JSON object is redacted line by line when it is JSON
-  Lines; any other unparseable body with a tools or BYOK key or a `\u`
-  escape becomes `"[redacted]"`.
+  Lines; any other text body with a `tools` or `byok` key (also spelled with
+  `\uXXXX` escapes) becomes `"[redacted]"`. A JSON body with a repeated key
+  is re-encoded from its last values instead of being passed on as raw text;
+  a body that merely contains a `\u` escape is no longer replaced.
+  Redaction covers provider tool credentials and Gateway BYOK values only:
+  a key in a header-like line, a form field or a multipart part is passed on
+  as it is.
+- A panicking approval or policy function denies the tool call (see
+  Changed) instead of crashing the process.
 - Dependencies: chi 5.5.0 includes the fix for GHSA-j6qf-3m9c-vwj3
   (`ClientIPFrom*` middleware; chi is used by `examples/chi-server` only);
   fiber/v2 2.52.16 hardens CORS wildcard origins (`examples/fiber-server`
