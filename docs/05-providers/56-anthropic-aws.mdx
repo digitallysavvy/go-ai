@@ -121,6 +121,15 @@ fmt.Println(result.Text)
 
 `provider.LanguageModelWithOptions(id, *anthropic.ModelOptions)` sets construction-time defaults, as on the Anthropic provider. `provider.Files()` and `provider.Skills()` return the Files and Skills APIs, signed or keyed the same way.
 
+### Model capability notes
+
+The Anthropic model rules apply here too: budget thinking on `claude-opus-4-7`,
+`claude-opus-4-8`, `claude-opus-5` and `claude-sonnet-5` is sent as adaptive
+thinking with an `unsupported` warning, and the sampling, effort, task budget,
+context management and computer use notes of the
+[Anthropic provider](03-anthropic.mdx#model-capability-notes) hold for the same
+model IDs. `claude-opus-4-0`, `claude-opus-4-1`, and `claude-sonnet-4-0` are hidden from the TS model catalog because requests returned 404s. Their historical capability declarations could not be revalidated and may be outdated. Their constants and request settings are kept for compatibility.
+
 ## Provider Options
 
 Language model options are the Anthropic ones (thinking, effort, cache control, MCP servers, containers and Agent Skills, fallbacks, `anthropicBeta`, message threads, and so on). See [Anthropic](03-anthropic.mdx) for the full list. Pass them under `ProviderOptions["anthropic"]`; the model also reads `ProviderOptions["anthropic-aws"]`, which wins field by field.

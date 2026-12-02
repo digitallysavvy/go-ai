@@ -117,6 +117,25 @@ In `Stream`, the `OnEnd` `Usage` and `TotalUsage`, the result's `Usage()` and th
 stream-mode total: input and output tokens summed over the steps (a missing count is 0) and `TotalTokens` their sum.
 The counts are set even when no step reported usage. `Generate` adds the steps' usage as `GenerateText` does.
 
+### Conversation messages in tool steps
+
+By default a tool's execution options carry the conversation (`Messages`), as in `GenerateText`. When a tool's
+arguments are stored as a durable step input, that copies the whole conversation into every tool step. Set
+`IncludeMessagesInToolExecution` to `false` (a `*bool`) on the agent, or on `WorkflowGenerateOptions` /
+`WorkflowStreamOptions` for one call, and tools receive an empty `Messages` instead. Tool callbacks and approval
+policies keep the conversation. A per-call value wins over the agent's in both directions. The setting also applies
+to tools that a `PrepareCall` or `PrepareStep` hook returns and to approved tools resumed from history
+(TS `includeMessagesInToolExecution`).
+
+```go
+off := false
+agent, err := workflow.NewWorkflowAgent(workflow.WorkflowAgent{
+    Model:                          model,
+    Tools:                          tools,
+    IncludeMessagesInToolExecution: &off,
+})
+```
+
 ### Continuing the conversation
 
 `WorkflowResult.ResponseMessages` holds the messages the run added: first the tool message with the results of any

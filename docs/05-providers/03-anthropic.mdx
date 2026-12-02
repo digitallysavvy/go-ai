@@ -114,6 +114,8 @@ These IDs still have constants. Prefer the current models above for new code.
 
 Dated variants such as `claude-sonnet-4-5-20250929` and `claude-haiku-4-5-20251001` also have constants. The Claude 3 and 3.5 models are deprecated by Anthropic.
 
+`claude-opus-4-0`, `claude-opus-4-1`, and `claude-sonnet-4-0` are hidden from the TS model catalog because requests returned 404s. Their historical capability declarations could not be revalidated and may be outdated. Their constants and request settings are kept for compatibility.
+
 ## Provider-Specific Features
 
 ### Inference Region
@@ -289,6 +291,47 @@ model, err := provider.LanguageModelWithOptions(anthropic.ClaudeSonnet5_5, &anth
     Effort:   anthropic.EffortMedium,
 })
 ```
+
+### Model capability notes
+
+These notes follow the TS model catalog of `ai@7.0.187`. Go does not reject
+the combinations itself except where noted; the API does.
+
+- **Thinking budgets:** `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5`
+  and `claude-sonnet-5` support adaptive thinking but reject thinking token
+  budgets. The SDK converts `thinking: {type: "enabled", budgetTokens}` to
+  `{type: "adaptive"}` and emits an `unsupported` warning. Use `effort` to
+  control how much these models think.
+- **Sampling:** `claude-opus-4-7`, `claude-opus-4-8` and Claude 5 models do not
+  support configurable `temperature`, `topP` or `topK`; the SDK omits these
+  settings with a warning. A fixed temperature of `1` may be accepted with
+  adaptive thinking, but does not provide a configurable sampling control.
+  Claude 4.5 and 4.6 models accept sampling settings when thinking is
+  disabled; the SDK omits sampling settings when thinking is enabled.
+- **Effort:** `claude-opus-4-5` accepts `low`, `medium` and `high`.
+  `claude-opus-4-6` and `claude-sonnet-4-6` also accept `max`, but reject
+  `xhigh`. `claude-haiku-4-5` and `claude-sonnet-4-5` do not support the
+  effort option.
+- **Fast mode:** available for `claude-opus-4-6`, `claude-opus-4-8`,
+  `claude-opus-5`, `claude-opus-5-5` and `claude-fable-5-2`.
+- **Task budgets:** `claude-opus-4-5`, `claude-opus-4-6`, `claude-sonnet-4-6`,
+  `claude-haiku-4-5` and `claude-sonnet-4-5` reject task budgets.
+- **Inference geography:** `claude-opus-4-5`, `claude-haiku-4-5` and
+  `claude-sonnet-4-5` do not support this option.
+- **Context management:** `claude-opus-4-5`, `claude-haiku-4-5` and
+  `claude-sonnet-4-5` accept tool-use clearing configuration, but reject
+  compaction edits and the `compaction` provider option.
+- **Mid-conversation system messages:** `claude-opus-4-5`, `claude-opus-4-6`,
+  `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5` and
+  `claude-sonnet-4-5` reject system messages inside the message history.
+- **Computer use:** `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`
+  and `claude-fable-5-2` require `computer_toolset_20260801`;
+  `claude-opus-5`, `claude-sonnet-5`, `claude-fable-5-1`, `claude-fable-5`
+  and `claude-opus-4-8` require `computer_20251124` or
+  `computer_toolset_20260801`; `claude-opus-4-7`, `claude-opus-4-6` and
+  `claude-sonnet-4-6` require `computer_20251124`; `claude-opus-4-5` requires
+  `computer_20250124` or `computer_20251124`; `claude-haiku-4-5` and
+  `claude-sonnet-4-5` require `computer_20250124`.
 
 ### Context Management (Beta)
 

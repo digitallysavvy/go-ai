@@ -203,6 +203,80 @@ result, _ := ai.GenerateImage(ctx, ai.GenerateImageOptions{
 
 Supports multiple input images for editing, b64_json output format, and `CostInUsdTicks` in provider metadata.
 
+Image provider options (`ProviderOptions["xai"]`, or `xai.XAIImageProviderOptions`) also accept:
+
+- **responseFormat** _'url' | 'b64_json'_
+
+  Format in which xAI returns the generated images. Defaults to `b64_json`.
+  With `url`, xAI returns a temporary hosted URL for each image. The image is
+  still downloaded, so the image bytes work as usual, and the URL is available
+  in the provider metadata. Batch image requests always use `b64_json`.
+
+- **storageOptions** _object_
+
+  Stores each generated image in the xAI Files API. Works for generation and
+  editing, with either `responseFormat`. Set `filename` (required, not empty)
+  and optionally `expiresAfter` (integer seconds, 3600 to 2592000; omit to keep
+  the file) and `publicUrl` (`true` / `false`, or `{ expiresAfter }` in integer
+  seconds, 3600 to 2592000; an empty object `{}` requests a public URL with the
+  default lifetime and is sent as `public_url: {}`). Stored-file details and
+  storage errors are returned per image in the provider metadata. Not supported
+  for batch image requests: the option is dropped with an `unsupported` warning
+  (`providerOptions.xai.storageOptions`); `responseFormat: "url"` is dropped
+  with `providerOptions.xai.responseFormat` and the details
+  "Batch image requests always use `b64_json`.". An invalid value is an
+  `invalid xai provider options` error and no request is sent.
+
+### Image URLs
+
+Set `responseFormat` to `url` to get the xAI-hosted URL of each generated image
+in `ProviderMetadata["xai"].Images[i].URL` (JSON key `url`). The URLs are
+temporary: keep the downloaded image bytes if you need the image later.
+
+```go
+result, err := ai.GenerateImage(ctx, ai.GenerateImageOptions{
+    Model:  imageModel,
+    Prompt: "A futuristic cityscape at sunset",
+    ProviderOptions: map[string]interface{}{
+        "xai": map[string]interface{}{"responseFormat": "url"},
+    },
+})
+```
+
+### Storing images in xAI Files
+
+Set `storageOptions` to keep a copy of each generated image in the xAI Files
+API, optionally with a public URL. The image is returned as usual. If xAI
+cannot store it, the call still succeeds and `StorageError` explains why. If
+only the public URL could not be created, `FileOutput.PublicURLError` is set
+and the file is still stored. xAI does not store outputs for Zero Data
+Retention teams, so `storageOptions` and `responseFormat: "url"` are not
+available to them.
+
+```go
+expires := 86400
+result, err := ai.GenerateImage(ctx, ai.GenerateImageOptions{
+    Model:  imageModel,
+    Prompt: "A futuristic cityscape at sunset",
+    ProviderOptions: map[string]interface{}{
+        "xai": &xai.XAIImageProviderOptions{
+            StorageOptions: &xai.XAIImageStorageOptions{
+                Filename:     "cityscape.jpg",
+                ExpiresAfter: &expires,
+                PublicURL:    true,
+            },
+        },
+    },
+})
+```
+
+### Image provider metadata
+
+`ProviderMetadata["xai"].Images` has one entry per generated image. Each entry
+may contain `revisedPrompt`, `url` (when xAI returned one), `fileOutput`
+(`fileId`, `filename`, and when present `expiresAt`, `publicUrl`,
+`publicUrlExpiresAt` in Unix seconds, `publicUrlError`) and `storageError`.
+
 ## Video generation
 
 ```go

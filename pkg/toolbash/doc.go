@@ -1,5 +1,5 @@
 // Package toolbash is a first-party, provider-independent bash tool. It
-// ports TypeScript @ai-sdk/tool-bash (experimental).
+// ports TypeScript @ai-sdk/tool-bash.
 //
 // The tool runs the model's commands in a sandbox session you supply
 // (providerutils.SandboxSession, for example a Vercel sandbox from

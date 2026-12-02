@@ -11,7 +11,8 @@ tool with a URL. HTML pages are converted to markdown with the main content
 extracted, and text formats are returned as is. JavaScript is not executed.
 Failures are returned as results so the model can recover.
 
-**Experimental:** this package may change in a minor version.
+The TypeScript export is `createWebFetchTool`, stable since `ai@7.0.187`
+(`experimental_createWebFetchTool` is a deprecated alias there).
 
 ```go
 import "github.com/digitallysavvy/go-ai/pkg/toolwebfetch"
