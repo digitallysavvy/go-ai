@@ -569,7 +569,7 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 // The full spec (GUARANTEED, BEST EFFORT, LOSS) is in this file's header
 // comment.
 func SerializableConfig(config interface{}) map[string]interface{} {
-	s := &configSanitizer{visiting: map[configVisit]bool{}}
+	s := &configSanitizer{visiting: map[configVisit]bool{}, root: config}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
 	if !ok || sanitized == nil {
 		return nil
@@ -591,9 +591,13 @@ const (
 	// maxConfigDerefs bounds a chain of pointers / interfaces (a pointer to
 	// an interface holding itself never ends).
 	maxConfigDerefs = 64
-	// maxConfigNodes bounds the values one SerializableConfig call sanitizes.
-	maxConfigNodes = 1 << 22
 )
+
+// maxConfigNodes is the number of values one SerializableConfig call
+// sanitizes before it counts the values the config repeats (shared
+// containers); only a config that repeats more than maxConfigNodes values is
+// dropped. A large plain config is sanitized in full.
+var maxConfigNodes = 1 << 22
 
 // configVisit identifies a map or slice on the current path, to detect a value
 // that contains itself.
@@ -608,9 +612,14 @@ type configSanitizer struct {
 	depth    int
 	// nodes counts the values sanitized in this call: a value that shares one
 	// container by many paths (a Go caller can build one) is sanitized once
-	// per path, 2^k values; past maxConfigNodes the value is dropped, as any
-	// other value that cannot be serialized safely is.
-	nodes int
+	// per path, 2^k values. Past maxConfigNodes the repeats of root are
+	// counted once: past maxConfigNodes repeats the value is dropped, as any
+	// other value that cannot be serialized safely is; otherwise (a large
+	// plain config) the count stops (unbounded).
+	nodes     int
+	root      interface{}
+	unbounded bool
+	tooShared bool
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
 	behavior bool
@@ -666,8 +675,12 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 }
 
 func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
-	if s.nodes++; s.nodes > maxConfigNodes {
-		return nil, false
+	if s.nodes++; s.nodes > maxConfigNodes && !s.unbounded {
+		if s.tooShared || cycleguard.SharedRepeats(s.root, maxConfigNodes) > maxConfigNodes {
+			s.tooShared = true
+			return nil, false
+		}
+		s.unbounded = true
 	}
 	value, release, ok := s.derefTrackedConfigValue(value)
 	defer release()

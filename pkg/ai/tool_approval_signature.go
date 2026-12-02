@@ -134,30 +134,50 @@ func hashCanonical(value interface{}) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(digest[:]), nil
 }
 
-// maxCanonicalJSONBytes bounds the canonical text of one value. A value that
-// shares one container by many paths (a Go caller can build one) has a text
-// of 2^k bytes; past this size the encoder fails closed with an error instead
-// of growing the buffer until the process dies.
+// maxCanonicalJSONBytes bounds the canonical text of a value that repeats
+// shared containers. A value that shares one container by many paths (a Go
+// caller can build one) has a text of 2^k bytes; past this size, when the
+// value repeats more than maxCanonicalRepeats values, the encoder fails
+// closed with an error instead of growing the buffer until the process dies.
+// A plain value of any size is encoded in full.
 var maxCanonicalJSONBytes = 256 << 20
 
-var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value is larger than 256 MiB (a value that shares containers repeats them in its JSON form)")
+// maxCanonicalRepeats is the number of repeated values (cycleguard.
+// SharedRepeats) above which a value past maxCanonicalJSONBytes fails.
+var maxCanonicalRepeats = 1 << 20
+
+var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value is larger than 256 MiB and repeats shared containers (a value that shares containers repeats them in its JSON form)")
 
 // canonicalJSON serializes value with sorted object keys. The output is
 // byte-identical to TS canonicalJSON (JSON.stringify for primitives), which
 // means strings are NOT HTML-escaped and U+2028/U+2029 are NOT escaped.
 func canonicalJSON(value interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := writeCanonicalJSON(&buf, value, cycleguard.New()); err != nil {
+	err := writeCanonicalJSON(&buf, value, cycleguard.New(), maxCanonicalJSONBytes)
+	if errors.Is(err, errCanonicalJSONTooLarge) && !canonicalRepeatsTooMuch(value) {
+		// A large value that does not repeat shared containers: no limit.
+		buf.Reset()
+		err = writeCanonicalJSON(&buf, value, cycleguard.New(), 0)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
 
+// canonicalRepeatsTooMuch reports whether the JSON form of value repeats
+// shared containers more than maxCanonicalRepeats times. Only such a value
+// fails closed at maxCanonicalJSONBytes; a large plain value (a tree, however
+// big) is encoded in full, as before the budget.
+func canonicalRepeatsTooMuch(value interface{}) bool {
+	return cycleguard.SharedRepeats(value, maxCanonicalRepeats) > maxCanonicalRepeats
+}
+
 // writeCanonicalJSON writes value as canonical JSON. A map or slice that
 // contains itself (or is nested past cycleguard.MaxDepth) is an error, as
 // encoding/json reports it, not an unbounded recursion.
-func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path) error {
-	if buf.Len() > maxCanonicalJSONBytes {
+func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit int) error {
+	if limit > 0 && buf.Len() > limit {
 		return errCanonicalJSONTooLarge
 	}
 	ref, err := path.Enter(value)
@@ -238,7 +258,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 			}
 			writeJSString(buf, key)
 			buf.WriteByte(':')
-			if err := writeCanonicalJSON(buf, v[key], path); err != nil {
+			if err := writeCanonicalJSON(buf, v[key], path, limit); err != nil {
 				return err
 			}
 		}
@@ -250,7 +270,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			if err := writeCanonicalJSON(buf, item, path); err != nil {
+			if err := writeCanonicalJSON(buf, item, path, limit); err != nil {
 				return err
 			}
 		}
@@ -261,7 +281,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded, path)
+		return writeCanonicalJSON(buf, decoded, path, limit)
 	default:
 		rv := reflect.ValueOf(value)
 		if (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface || rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice) && rv.IsNil() {
@@ -278,7 +298,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		if err := json.Unmarshal(data, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded, path)
+		return writeCanonicalJSON(buf, decoded, path, limit)
 	}
 }
 

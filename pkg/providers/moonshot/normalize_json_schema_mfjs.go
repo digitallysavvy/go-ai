@@ -2,6 +2,8 @@ package moonshot
 
 import (
 	"fmt"
+	"math"
+	"reflect"
 	"regexp"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -40,7 +42,13 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	budget := mfjsMaxNodes
 	ordered := mfjsOrdered(schema, &budget)
 	if budget < 0 {
-		return nil, fmt.Errorf("JSON schema holds more than %d nodes counting every path to a shared subschema", mfjsMaxNodes)
+		// Past the budget only a schema that repeats shared subschemas
+		// fails; a large plain schema is copied in full.
+		if mfjsRepeats(schema, mfjsMaxNodes) > mfjsMaxNodes {
+			return nil, fmt.Errorf("JSON schema repeats shared subschemas more than %d times counting every path", mfjsMaxNodes)
+		}
+		budget = math.MaxInt
+		ordered = mfjsOrdered(schema, &budget)
 	}
 	out, err := normalizeMFJSDefinition(ordered, true)
 	if err != nil {
@@ -52,7 +60,8 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	return out, nil
 }
 
-// mfjsMaxNodes bounds the nodes of the copy of one schema. A schema that
+// mfjsMaxNodes bounds the repeated nodes of the copy of one schema (the copy
+// is counted first; only past this size are the repeats counted). A schema that
 // shares a subschema by many paths (a Go caller can build one) copies it once
 // per path: 2^k nodes, which the three passes of the normalization turn into
 // gigabytes. Past the bound the call fails closed with an error.
@@ -94,6 +103,79 @@ func mfjsOrdered(v interface{}, budget *int) interface{} {
 		return out
 	}
 	return v
+}
+
+// mfjsRepeats returns how many nodes the copy of mfjsOrdered repeats because
+// a map, slice or ordered object is reached by more than one path, saturated
+// at limit+1, in time linear in the distinct containers (0 for a tree). The
+// schema has passed cycleguard.Check, so the walk ends.
+func mfjsRepeats(v interface{}, limit int) int {
+	type key struct {
+		ptr uintptr
+		n   int
+		obj bool
+	}
+	sizes := map[key]int{}
+	repeats := 0
+	sat := func(a, b int) int {
+		if a > math.MaxInt/2-b {
+			return math.MaxInt / 2
+		}
+		return a + b
+	}
+	var walk func(v interface{}) int
+	walk = func(v interface{}) int {
+		if repeats > limit {
+			return 1
+		}
+		var k key
+		switch x := v.(type) {
+		case map[string]interface{}:
+			if len(x) == 0 {
+				return 1
+			}
+			k = key{ptr: reflect.ValueOf(x).Pointer(), n: len(x)}
+		case *jsonorder.Object:
+			if x == nil || x.Len() == 0 {
+				return 1
+			}
+			k = key{ptr: reflect.ValueOf(x).Pointer(), n: x.Len(), obj: true}
+		case []interface{}:
+			if len(x) == 0 {
+				return 1
+			}
+			k = key{ptr: reflect.ValueOf(x).Pointer(), n: len(x)}
+		default:
+			return 1
+		}
+		if n, ok := sizes[k]; ok {
+			repeats = sat(repeats, n)
+			return n
+		}
+		n := 1
+		switch x := v.(type) {
+		case map[string]interface{}:
+			for _, child := range x {
+				n = sat(n, walk(child))
+			}
+		case *jsonorder.Object:
+			for _, key := range x.Keys() {
+				child, _ := x.Get(key)
+				n = sat(n, walk(child))
+			}
+		case []interface{}:
+			for _, e := range x {
+				n = sat(n, walk(e))
+			}
+		}
+		sizes[k] = n
+		return n
+	}
+	walk(v)
+	if repeats > limit {
+		return limit + 1
+	}
+	return repeats
 }
 
 // mfjsPlain turns the ordered objects of mfjsOrdered back into maps.

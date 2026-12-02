@@ -456,8 +456,8 @@ type ajvViewState struct {
 	// the values actually visited (not memo hits).
 	done  map[ajvViewKey]ajvViewDone
 	steps int
-	// marshaled counts the JSON values of the typed subtrees marshaled so far
-	// (see ajvMarshaledValues).
+	// marshaled counts the repeated JSON values of the typed subtrees
+	// marshaled so far (see marshaledValues).
 	marshaled int
 }
 

@@ -10,11 +10,11 @@ import (
 // level of an array nest, under a root wrapped in lead more allOf edges: the
 // deepest path of validating levels nested arrays is a function of lead.
 func r113mutDeepSchema(hops, lead int) map[string]interface{} {
-	var n map[string]interface{} = map[string]interface{}{"items": map[string]interface{}{"$ref": "#/$defs/n"}}
+	n := map[string]interface{}{"items": map[string]interface{}{"$ref": "#/$defs/n"}}
 	for i := 0; i < hops; i++ {
 		n = map[string]interface{}{"allOf": []interface{}{n}}
 	}
-	var root map[string]interface{} = map[string]interface{}{"$ref": "#/$defs/n"}
+	root := map[string]interface{}{"$ref": "#/$defs/n"}
 	for i := 0; i < lead; i++ {
 		root = map[string]interface{}{"allOf": []interface{}{root}}
 	}

@@ -3,6 +3,7 @@ package cycleguard
 import (
 	"encoding"
 	"encoding/json"
+	"math"
 	"reflect"
 )
 
@@ -32,6 +33,35 @@ type expandedCounter struct {
 	limit int
 	memo  map[expandedKey]int
 	on    *Path
+	// repeats sums the counts of memo hits: the values the JSON form
+	// repeats because a container is reached by more than one path.
+	// repeatLimit > 0 ends the walk once repeats passes it.
+	repeats     int
+	repeatLimit int
+}
+
+// SharedRepeats returns how many of the values encoding/json would write for
+// v are repeats of a container reached by more than one path (the expanded
+// size minus the values counted once), saturated at limit+1, in time linear
+// in the distinct containers. A tree, however large, has 0: a budget on this
+// number fails closed only for a value whose JSON form is much larger than
+// the value itself (a "ladder"), never for a large plain value.
+func SharedRepeats(v interface{}, limit int) int {
+	if limit < 0 {
+		limit = 0
+	}
+	c := expandedCounter{limit: math.MaxInt / 2, on: New(), repeatLimit: limit + 1}
+	c.count(reflect.ValueOf(v))
+	if c.repeats > limit {
+		return limit + 1
+	}
+	return c.repeats
+}
+
+// full reports whether the walk can stop: the count n passed the limit, or
+// the repeats passed the repeat limit.
+func (c *expandedCounter) full(n int) bool {
+	return n > c.limit || (c.repeatLimit > 0 && c.repeats >= c.repeatLimit)
 }
 
 var (
@@ -74,6 +104,9 @@ func (c *expandedCounter) count(rv reflect.Value) int {
 			key.len = rv.Len()
 		}
 		if n, ok := c.memo[key]; ok {
+			if c.repeatLimit > 0 {
+				c.repeats = c.add(c.repeats, n)
+			}
 			return n
 		}
 		ref, err := c.on.EnterValue(rv)
@@ -86,11 +119,11 @@ func (c *expandedCounter) count(rv reflect.Value) int {
 		case reflect.Pointer:
 			n = c.count(rv.Elem())
 		case reflect.Map:
-			for it := rv.MapRange(); it.Next() && n <= c.limit; {
+			for it := rv.MapRange(); it.Next() && !c.full(n); {
 				n = c.add(n, c.count(it.Value()))
 			}
 		case reflect.Slice:
-			for i := 0; i < rv.Len() && n <= c.limit; i++ {
+			for i := 0; i < rv.Len() && !c.full(n); i++ {
 				n = c.add(n, c.count(rv.Index(i)))
 			}
 		}
@@ -101,13 +134,13 @@ func (c *expandedCounter) count(rv reflect.Value) int {
 		return n
 	case reflect.Array:
 		n := 1
-		for i := 0; i < rv.Len() && n <= c.limit; i++ {
+		for i := 0; i < rv.Len() && !c.full(n); i++ {
 			n = c.add(n, c.count(rv.Index(i)))
 		}
 		return n
 	case reflect.Struct:
 		n := 1
-		for i := 0; i < rv.NumField() && n <= c.limit; i++ {
+		for i := 0; i < rv.NumField() && !c.full(n); i++ {
 			f := t.Field(i)
 			if !f.IsExported() || f.Tag.Get("json") == "-" {
 				continue

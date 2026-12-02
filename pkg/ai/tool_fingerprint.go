@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -143,7 +144,12 @@ type jsUndefined struct{}
 
 func hashFingerprintCanonical(value interface{}) (string, error) {
 	var buf bytes.Buffer
-	if err := writeFingerprintCanonical(&buf, value, cycleguard.New()); err != nil {
+	err := writeFingerprintCanonical(&buf, value, cycleguard.New(), maxCanonicalJSONBytes)
+	if errors.Is(err, errCanonicalJSONTooLarge) && !canonicalRepeatsTooMuch(value) {
+		buf.Reset()
+		err = writeFingerprintCanonical(&buf, value, cycleguard.New(), 0)
+	}
+	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(buf.Bytes())
@@ -156,8 +162,8 @@ func hashFingerprintCanonical(value interface{}) (string, error) {
 //
 // A map or slice that contains itself (or is nested past cycleguard.MaxDepth)
 // is an error, as encoding/json reports it, not an unbounded recursion.
-func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path) error {
-	if buf.Len() > maxCanonicalJSONBytes {
+func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit int) error {
+	if limit > 0 && buf.Len() > limit {
 		return errCanonicalJSONTooLarge
 	}
 	ref, err := path.Enter(value)
@@ -201,7 +207,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 			}
 			writeJSString(buf, k)
 			buf.WriteByte(':')
-			if err := writeFingerprintCanonical(buf, v[k], path); err != nil {
+			if err := writeFingerprintCanonical(buf, v[k], path, limit); err != nil {
 				return err
 			}
 		}
@@ -216,7 +222,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 				buf.WriteString("null")
 				continue
 			}
-			if err := writeFingerprintCanonical(buf, e, path); err != nil {
+			if err := writeFingerprintCanonical(buf, e, path, limit); err != nil {
 				return err
 			}
 		}
@@ -233,7 +239,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		if err := dec.Decode(&generic); err != nil {
 			return err
 		}
-		return writeFingerprintCanonical(buf, generic, path)
+		return writeFingerprintCanonical(buf, generic, path, limit)
 	}
 	return nil
 }

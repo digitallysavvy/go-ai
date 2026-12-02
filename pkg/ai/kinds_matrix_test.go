@@ -43,7 +43,7 @@ func init() {
 		OnCycle: adversarial.CycleError,
 		Call: func(v any) (any, error) {
 			var buf bytes.Buffer
-			err := writeCanonicalJSON(&buf, v, cycleguard.New())
+			err := writeCanonicalJSON(&buf, v, cycleguard.New(), maxCanonicalJSONBytes)
 			return buf.String(), err
 		},
 	})
@@ -52,7 +52,7 @@ func init() {
 		OnCycle: adversarial.CycleError,
 		Call: func(v any) (any, error) {
 			var buf bytes.Buffer
-			err := writeFingerprintCanonical(&buf, v, cycleguard.New())
+			err := writeFingerprintCanonical(&buf, v, cycleguard.New(), maxCanonicalJSONBytes)
 			return buf.String(), err
 		},
 	})
