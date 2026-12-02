@@ -105,6 +105,10 @@ func redactStructValue(s reflect.Value) (reflect.Value, bool) {
 		default:
 			if sf.Type == errorInterface {
 				out, ok = redactErrorValue(f)
+			} else if sf.Anonymous && (f.Kind() == reflect.Struct || f.Kind() == reflect.Pointer) {
+				// An event that embeds another (DecideEndEvent embeds
+				// DecideStartEvent): its promoted fields are redacted too.
+				out, ok = redactAnyValue(f)
 			}
 		}
 		if ok {
@@ -573,10 +577,13 @@ func redactBody(body interface{}) (interface{}, bool) {
 	if isNilValue(body) {
 		return body, false
 	}
+	if out, ok, handled := redactTextKind(body); handled {
+		return out, ok
+	}
 	switch reflect.Indirect(reflect.ValueOf(body)).Kind() {
 	case reflect.Map, reflect.Struct:
 	case reflect.Slice, reflect.Array:
-		// A list of bodies: each object element is a body.
+		// A list of bodies: each element is a body.
 		return redactTypedList(body)
 	default:
 		return body, false

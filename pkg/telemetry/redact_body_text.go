@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -383,10 +384,113 @@ func redactDecoded(v interface{}, depth int) (interface{}, bool) {
 	return v, false
 }
 
-// redactTypedList redacts a Go list or array body through its JSON form. A
-// value that cannot be encoded is replaced.
+// maxBodyIndirections bounds how many pointers / interfaces are followed from
+// a body to its text (a pointer cycle is replaced, never followed).
+const maxBodyIndirections = 8
+
+// textBodyKind unwraps pointers and reports whether body is text: a string or
+// a byte slice of any named type (json.RawMessage included).
+func textBodyKind(body interface{}) (rv reflect.Value, isText, tooDeep bool) {
+	rv = reflect.ValueOf(body)
+	for i := 0; ; i++ {
+		if rv.Kind() != reflect.Pointer && rv.Kind() != reflect.Interface {
+			break
+		}
+		if rv.IsNil() {
+			return rv, false, false
+		}
+		if i >= maxBodyIndirections {
+			return rv, false, true
+		}
+		rv = rv.Elem()
+	}
+	switch rv.Kind() {
+	case reflect.String:
+		return rv, true, false
+	case reflect.Slice:
+		return rv, rv.Type().Elem().Kind() == reflect.Uint8, false
+	}
+	return rv, false, false
+}
+
+// redactTextKind redacts a body that is text held in a named string / byte
+// slice type or behind pointers (the plain string, []byte and RawMessage are
+// handled by redactBody before). The result has the dynamic type of the
+// text (pointers are dropped). handled is false when body is not such text.
+func redactTextKind(body interface{}) (out interface{}, changed, handled bool) {
+	rv, isText, tooDeep := textBodyKind(body)
+	if tooDeep {
+		return redactedToolValue, true, true
+	}
+	if !isText {
+		return body, false, false
+	}
+	var text []byte
+	if rv.Kind() == reflect.String {
+		text = []byte(rv.String())
+	} else {
+		text = rv.Bytes()
+	}
+	res, ok := redactTextBody(text)
+	if !ok {
+		return body, false, true
+	}
+	if rv.Kind() == reflect.String {
+		return reflect.ValueOf(string(res)).Convert(rv.Type()).Interface(), true, true
+	}
+	cp := reflect.MakeSlice(rv.Type(), len(res), len(res))
+	reflect.Copy(cp, reflect.ValueOf(res))
+	return cp.Interface(), true, true
+}
+
+// redactTypedList redacts a Go list or array of bodies: an element that is
+// text (string, bytes, json.RawMessage, named or behind pointers) is redacted
+// as a text body; any other element is read through its JSON form (an element
+// that cannot be encoded is replaced) and walked as a decoded tree. A list
+// that holds nothing to redact is returned as it is.
 func redactTypedList(body interface{}) (interface{}, bool) {
-	b, err := jsonstr.StdMarshalOmittingUnsupported(body)
+	rv := reflect.ValueOf(body)
+	for rv.Kind() == reflect.Pointer {
+		rv = rv.Elem()
+	}
+	var out []interface{}
+	for i := 0; i < rv.Len(); i++ {
+		e := rv.Index(i)
+		if !e.CanInterface() {
+			continue
+		}
+		item := e.Interface()
+		var r interface{}
+		var changed bool
+		if _, isText, tooDeep := textBodyKind(item); isText || tooDeep {
+			r, changed = redactBody(item)
+		} else {
+			r, changed = redactTypedElement(item)
+		}
+		if !changed {
+			continue
+		}
+		if out == nil {
+			out = make([]interface{}, rv.Len())
+			for j := range out {
+				out[j] = rv.Index(j).Interface()
+			}
+		}
+		out[i] = r
+	}
+	if out == nil {
+		return body, false
+	}
+	return out, true
+}
+
+func redactTypedElement(item interface{}) (interface{}, bool) {
+	switch reflect.Indirect(reflect.ValueOf(item)).Kind() {
+	case reflect.Map, reflect.Struct, reflect.Slice, reflect.Array:
+	default:
+		return item, false
+	}
+	b, err := jsonstr.StdMarshalOmittingUnsupported(item)
 	if err != nil {
 		return redactedToolValue, true
 	}
@@ -398,7 +502,7 @@ func redactTypedList(body interface{}) (interface{}, bool) {
 	}
 	out, changed := redactDecoded(tree, 0)
 	if !changed {
-		return body, false
+		return item, false
 	}
 	return out, true
 }

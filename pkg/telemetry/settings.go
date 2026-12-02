@@ -61,8 +61,12 @@
 // earlier values are dropped; a repeated key anywhere else is no credential
 // position, and the text is kept as it is. A JSON
 // string that holds JSON is opened up to three levels. Invalid UTF-8 in a
-// re-encoded value becomes U+FFFD. Typed Go bodies (maps, structs, lists) are
-// read through their JSON form; one that cannot be read is replaced. Cost is
+// re-encoded value becomes U+FFFD. Typed Go bodies (maps, structs) are read
+// through their JSON form, one that cannot be read is replaced; text held in a
+// named string / byte type or behind pointers is read as text; a list is a
+// list of bodies, each element read on its own. Fields promoted from an
+// embedded event (DecideEndEvent embeds DecideStartEvent) are redacted like
+// the event's own. Cost is
 // linear in the size of the text.
 package telemetry
 

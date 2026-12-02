@@ -27,7 +27,7 @@ func TestR115redactUnreadableValuesFailClosed(t *testing.T) {
 	if !changed || got["environment"] != redactedToolValue {
 		t.Errorf("environment: %#v changed=%v", got["environment"], changed)
 	}
-	if out, changed := redactBody([]interface{}{bad}); !changed || out != redactedToolValue {
+	if out, changed := redactBody([]interface{}{bad}); !changed || out.([]interface{})[0] != redactedToolValue {
 		t.Errorf("list body: %#v changed=%v", out, changed)
 	}
 }

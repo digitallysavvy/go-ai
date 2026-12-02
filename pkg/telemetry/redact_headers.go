@@ -8,15 +8,19 @@ import (
 )
 
 // IsCredentialHeader reports whether an HTTP header name carries a
-// credential, case-insensitively: authorization, proxy-authorization, cookie,
-// set-cookie, x-api-key, api-key, x-goog-api-key, x-amz-security-token,
-// x-auth-token; any name containing token, secret, password, credential or
-// signature; any name ending in -key, _key or apikey (names containing
-// "idempotency" are not credentials). Telemetry keeps the name and replaces
-// the value of such a header by "[redacted]" in every event, span attribute
-// and subscriber payload. This is the single list: pkg/provider imports this
-// package, so its config sanitizer can call it (CR) instead of keeping its
-// own.
+// credential, case-insensitively and ignoring surrounding spaces. The rule in
+// one sentence: a header is a credential when its name is one of
+// authorization, proxy-authorization, cookie, set-cookie, x-api-key, api-key,
+// x-goog-api-key, x-amz-security-token, x-auth-token, or contains token,
+// secret, password, credential, signature or authorization, or ends in
+// key / apikey / auth, unless the name is a count or a limit
+// (ratelimit / rate-limit anywhere, a plural "tokens" word, token-count /
+// token-ttl / token-limit, an idempotency or cache key, the websocket
+// handshake key). Unknown ordinary names stay visible. Telemetry keeps the
+// name and replaces the value of such a header by "[redacted]" in every
+// event, span attribute and subscriber payload. This is the single list:
+// pkg/provider imports this package, so its config sanitizer can call it (CR)
+// instead of keeping its own.
 func IsCredentialHeader(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
 	switch n {
@@ -24,15 +28,47 @@ func IsCredentialHeader(name string) bool {
 		"x-goog-api-key", "x-amz-security-token", "x-auth-token":
 		return true
 	}
-	if strings.Contains(n, "idempotency") {
+	n = strings.ReplaceAll(n, "_", "-")
+	if isCountOrLimitHeader(n) {
 		return false
 	}
-	for _, w := range []string{"token", "secret", "password", "credential", "signature"} {
+	for _, w := range []string{"token", "secret", "password", "credential", "signature", "authorization"} {
 		if strings.Contains(n, w) {
 			return true
 		}
 	}
-	return strings.HasSuffix(n, "-key") || strings.HasSuffix(n, "_key") || strings.HasSuffix(n, "apikey")
+	if strings.HasSuffix(n, "apikey") {
+		return true
+	}
+	for _, w := range []string{"key", "auth"} {
+		if n == w || strings.HasSuffix(n, "-"+w) {
+			return true
+		}
+	}
+	return false
+}
+
+// isCountOrLimitHeader reports names that mention a token / key word but carry
+// a number or a non-secret identifier (n is lower case, hyphen separated).
+func isCountOrLimitHeader(n string) bool {
+	if strings.Contains(n, "ratelimit") || strings.Contains(n, "rate-limit") ||
+		strings.Contains(n, "idempotency") || strings.Contains(n, "cache-key") ||
+		strings.HasPrefix(n, "sec-websocket-") {
+		return true
+	}
+	segs := strings.Split(n, "-")
+	for i, s := range segs {
+		if s == "tokens" {
+			return true
+		}
+		if s == "token" && i+1 < len(segs) {
+			switch segs[i+1] {
+			case "count", "ttl", "limit", "remaining", "reset", "usage":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // redactHeaderMap redacts the credential header values of a map keyed by
