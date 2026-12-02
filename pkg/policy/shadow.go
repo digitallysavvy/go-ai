@@ -88,7 +88,7 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 
 func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
 	defer recoverApprovalPanic(&result)
-	switch v := approval.(type) {
+	switch v := namedApproval(approval).(type) {
 	case nil:
 		return nil
 	case *OPAApproval:
@@ -110,7 +110,7 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 
 func evaluateApprovalValue(value any, args types.ToolApprovalOptions) (result any) {
 	defer recoverApprovalPanic(&result)
-	switch v := value.(type) {
+	switch v := namedApproval(value).(type) {
 	case nil:
 		return nil
 	case types.GenericToolApprovalFunc:
@@ -200,4 +200,20 @@ func recoverApprovalPanic(result *any) {
 func approvalPanicDenied(r any) types.ToolApprovalResult {
 	reason := cycleguard.Sprintf("approval function panicked: %v", r)
 	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+}
+
+// namedApproval converts an unnamed approval function literal to the named
+// type with the same signature, as pkg/ai does before it calls one. Without it
+// a literal passed to Shadow or WrapMCPTools matches no case: it is never
+// called and an enforced deny becomes not-applicable (the tool runs).
+func namedApproval(v any) any {
+	switch fn := v.(type) {
+	case func(types.ToolApprovalOptions) types.ToolApprovalResult:
+		return types.GenericToolApprovalFunc(fn)
+	case func(map[string]interface{}, types.SingleToolApprovalOptions) types.ToolApprovalResult:
+		return types.SingleToolApprovalFunc(fn)
+	case func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult:
+		return types.ToolApprovalFunc(fn) //nolint:staticcheck // legacy function type still accepted for backward compatibility
+	}
+	return v
 }
