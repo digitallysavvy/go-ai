@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
@@ -194,7 +195,8 @@ pin() {
 // creating the target, mv -fT replacing a symlink-to-directory with a file,
 // the mktemp -u name shape without creating it, stat -c %f %h %u %g %a,
 // chmod through /dev/fd/3 (changes the mode of the file the descriptor
-// refers to), base64 -d, realpath through a symlink.
+// refers to), stat of /dev/fd/3 against a name (the inode the descriptor
+// refers to), the size of /dev/fd/3, base64 -d, realpath through a symlink.
 const guardedWriteProbeFunctions = `
 guard_probe() {
   probe_dir=$(mktemp -d 2>/dev/null) || return 1
@@ -221,8 +223,10 @@ guard_probe() {
       set -- $(stat -c '%f %h %u %g' -- "./$probe_tmp") && [ $# = 4 ] &&
       case "$1" in 81[0-9a-f][0-9a-f]) ;; *) false ;; esac &&
       [ "$2" = 1 ] && [ "$3:$4" = "$(stat -c %u:%g -- l)" ] &&
+      [ "$(stat -L -c %i -- /dev/fd/3)" = "$(stat -c %i -- "./$probe_tmp")" ] && [ "$(stat -c %i -- l)" != "$(stat -L -c %i -- /dev/fd/3)" ] &&
       chmod 751 /dev/fd/3 && [ "$(stat -c %a -- "./$probe_tmp")" = 751 ] &&
-      printf 'eA==' | base64 -d >&3 && [ "$(<"./$probe_tmp")" = x ]
+      printf 'eA==' | base64 -d >&3 && [ "$(<"./$probe_tmp")" = x ] &&
+      [ "$(stat -L -c %s -- /dev/fd/3)" = 1 ]
     ) >/dev/null 2>&1 && probe_status=0
   fi
   rm -rf -- "$probe_dir" >/dev/null 2>&1
@@ -476,8 +480,22 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`  chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 || exit 16`,
 		`fi`,
 		`printf '%s' ` + ShellQuote(encoded) + ` | base64 -d >&3 || exit 17`,
+		// The descriptor must now hold exactly the content (a decoder that
+		// exits 0 after a short write, a deferred write error): nothing is
+		// renamed over the target otherwise.
+		`[ "$(stat -L -c %s -- /dev/fd/3)" = ` + strconv.Itoa(len(opts.Content)) + ` ] || exit 17`,
 		`mv -fT -- "$tmp" "./$base" || exit 16`,
 		`trap - EXIT`,
+		// What the rename moved must be the file the content went into: the
+		// temp NAME can be swapped for another file between its creation and
+		// the rename (the content went to the descriptor, never to the name).
+		// The name must now be a regular file that is the same inode as
+		// descriptor 3; otherwise the content is not at the name: nothing is
+		// reported as written, and a name this call made appear is removed.
+		`if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3)" ]; then`,
+		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
+		`  exit 15`,
+		`fi`,
 		`verify; verify_rc=$?`,
 		`if [ "$verify_rc" != 0 ]; then`,
 		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
@@ -549,6 +567,9 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 		`[ -d "$d" ] && [ -w "$d" ] && [ -x "$d" ] || exit 1`,
 		`if [ -e "$target" ] || [ -L "$target" ]; then`,
 		`  [ -f "$target" ] && [ ! -L "$target" ] && [ -w "$target" ] && [ -O "$target" ] && [ -G "$target" ] || exit 1`,
+		// A setgid directory gives the temp file the directory's group; the
+		// script refuses a file whose group differs from it (exit 14).
+		`  if [ -g "$d" ] && [ ! -G "$d" ]; then exit 1; fi`,
 		// stat -c is the tool the probe checks (find -links is not: uutils
 		// findutils may lack it, which would make every edit ask).
 		`  links=$(stat -c %h -- "$target") || exit 1`,

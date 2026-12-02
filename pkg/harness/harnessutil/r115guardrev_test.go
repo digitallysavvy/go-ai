@@ -178,7 +178,7 @@ func r115guardrevModes(t *testing.T, ts r115guardTools) {
 		t.Errorf("new file mode %v, want 0600 under umask 077", info.Mode().Perm())
 	}
 	e.f.file("n/ex", "old")
-	if err := os.Chmod(e.f.p("n/ex"), 0o2755); err != nil {
+	if err := os.Chmod(e.f.p("n/ex"), os.ModeSetgid|0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.write("n/ex", "new"); err != nil {

@@ -362,6 +362,19 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 			return true
 		}
 		symlinkProbes = probes
+		// The guarded write script compares names only (ASCII case folded,
+		// non-ASCII conservatively) and refuses a match; the identity
+		// comparison below tells two directories apart that differ only in
+		// case on a case-sensitive file system. An edit the decision
+		// auto-approves must not then be refused by the script: ask here.
+		for _, target := range targetPaths {
+			for _, entry := range opts.WriteProtectedPaths {
+				protected := posixpath.Join(opts.WorkDir, entry)
+				if isInsideWriteProtectionPath(protected, target, nil) || isInsideWriteProtectionPath(target, protected, nil) {
+					return true
+				}
+			}
+		}
 	}
 
 	quoted := func(values []string) string {
