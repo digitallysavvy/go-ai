@@ -234,6 +234,18 @@ go-ai/
 
 CI runs the release gate as parallel jobs, so the wall time is about the slowest job: `-race` tests in 5 shards of every package except `pkg/providers` (`.github/scripts/shard-packages.sh`, weights in `.github/scripts/shard-weights.txt`), `pkg/providers` in 5 parallel groups (the `TestTSWire` recordings in 4 groups chosen by `.github/scripts/wire-groups.sh` through the `TSWIRE_PKG` variable, which takes a comma-separated list of TS packages, plus one group for every other test), every `go test` run with `-timeout 40m`, lint (with gofmt), build and vet, 32-bit vet (386 and arm), examples, and the docs checks (Deploy Docs workflow). The `Gate` job needs all of the CI jobs, so one status says pass or fail.
 
+Some tests run in full only without the race detector, because the race build is 5 to 15 times slower (they skip heavy cases, or run fewer iterations, under `-race`). The **Test without -race** job (`test-norace`, in the gate, on every push and pull request) runs the packages that carry race build tags (`pkg/workflow`, `pkg/internal/cycleguard`, `pkg/telemetry`, `pkg/internal/fuzzkit`, `pkg/internal/perfgate`, `pkg/internal/tsfixture`) without `-race`, in two groups listed in `.github/scripts/norace-splits.txt`: `workflow-racedeferred` (the workflow validator matrices and large-input tests that skip heavy kinds under race) and `workflow-rest` (every other test of those packages). Run a group locally with `.github/scripts/norace.sh run <group>`; `.github/scripts/norace.sh --check` (run by the shard-proof job) proves that the groups cover every test exactly once and that the package list matches the race build tags. Heavy fuzz seeds that `fuzzkit` defers under race run in the Fuzz job. The Nightly workflow also runs these packages without `-race`.
+
+Differential tests that read the TypeScript sources (the Anthropic catalog tests, the Gemini, Google Vertex and AI Gateway catalog tests) skip unless `AI_SDK_TS_DIR` names an export of the pinned TS commit:
+
+```bash
+mkdir -p /tmp/ai-ts
+git -C ../ai archive cb13b44329 packages/anthropic packages/gateway packages/google packages/google-vertex | tar -x -C /tmp/ai-ts
+AI_SDK_TS_DIR=/tmp/ai-ts go test ./pkg/providers/anthropic ./pkg/providers/gateway ./pkg/providers/google ./pkg/providers/googlevertex
+```
+
+The Gateway model ID generator reads the same variable (`AI_SDK_TS_DIR=/tmp/ai-ts go generate ./pkg/providers/gateway`). It rewrites `model_ids.go` and deletes the IDs TS removed, so append each removed constant to `model_ids_deprecated.go` with a `// Deprecated:` comment by hand.
+
 To run the full gate on a branch before updating the pull request branch, push it to a scratch `ci/` branch:
 
 ```bash
