@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 func r115budgetSubschema(c, places int) map[string]interface{} {
@@ -79,6 +80,11 @@ func TestR115budgetMFJSModestSharingAccepted(t *testing.T) {
 }
 
 func TestR115budgetMFJSLaddersRejectedAfterBoundedWork(t *testing.T) {
+	// the memory of a failing call is linear in the limit: the matrix runs at
+	// 1/8 of it (the real limit costs about 1.2 GB, measured, round 115 review)
+	old := mfjsMaxWork
+	mfjsMaxWork = cycleguard.WorkLimit / 8
+	defer func() { mfjsMaxWork = old }()
 	for _, k := range []int{24, 30, 40, 60} {
 		var a, b runtime.MemStats
 		runtime.ReadMemStats(&a)

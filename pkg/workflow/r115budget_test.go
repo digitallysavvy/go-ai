@@ -74,7 +74,7 @@ func TestR115budgetValidatorTypedLaddersFailClosedAfterBoundedWork(t *testing.T)
 				t.Fatalf("%s %d levels: issues = %v", l.Name, k, got)
 			}
 		}
-		adversarial.AssertLinearSteps(t, "marshaledTooLarge", l.Name, 24, cycleguard.WorkLimit/4, func(levels int) int {
+		adversarial.AssertLinearSteps(t, "marshaledTooLarge", l.Name, 24, 2*cycleguard.WorkLimit, func(levels int) int {
 			st := &ajvViewState{}
 			if !st.marshaledTooLarge(l.Build(levels)) {
 				t.Fatalf("%s %d levels not too large", l.Name, levels)

@@ -57,15 +57,21 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 	}
 	t := rv.Type()
 	if t.Implements(jsonWalkMarshaler) || t.Implements(jsonWalkTextMarshaler) ||
-		(rv.CanAddr() && reflect.PointerTo(t).Implements(jsonWalkMarshaler)) {
+		(rv.CanAddr() && (reflect.PointerTo(t).Implements(jsonWalkMarshaler) || reflect.PointerTo(t).Implements(jsonWalkTextMarshaler))) {
+		if rv.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+			w.b.WorkBytes(rv.Len()) // json.RawMessage and kin: the text is the bytes
+		}
 		return
 	}
 	switch rv.Kind() {
+	case reflect.String:
+		w.b.WorkBytes(rv.Len())
 	case reflect.Pointer, reflect.Map, reflect.Slice:
 		if rv.IsNil() || (rv.Kind() != reflect.Pointer && rv.Len() == 0) {
 			return
 		}
 		if rv.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+			w.b.WorkBytes(rv.Len())
 			return
 		}
 		ref, err := w.on.EnterValue(rv)
@@ -80,6 +86,9 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 			w.walk(rv.Elem())
 		case reflect.Map:
 			for it := rv.MapRange(); it.Next() && !w.b.Exceeded(); {
+				if k := it.Key(); k.Kind() == reflect.String {
+					w.b.WorkBytes(k.Len())
+				}
 				w.walk(it.Value())
 			}
 		case reflect.Slice:

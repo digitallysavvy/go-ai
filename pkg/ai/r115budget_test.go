@@ -85,7 +85,7 @@ func TestR115budgetCanonicalLaddersRejectedAfterBoundedWork(t *testing.T) {
 				t.Fatalf("%s %d levels: allocated %d MB before failing closed", l.Name, k, mb)
 			}
 		}
-		adversarial.AssertLinearSteps(t, "writeCanonicalJSON", l.Name, 24, cycleguard.WorkLimit/4, func(levels int) int {
+		adversarial.AssertLinearSteps(t, "writeCanonicalJSON", l.Name, 24, 2*cycleguard.WorkLimit, func(levels int) int {
 			budget := newCanonicalBudget()
 			var buf bytes.Buffer
 			if err := writeCanonicalJSON(&buf, l.Build(levels), cycleguard.New(), budget); !errors.Is(err, errCanonicalJSONTooLarge) {

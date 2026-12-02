@@ -22,32 +22,41 @@ import (
 //     Exceeded. Exceeded is true only when the walk has RE-ENTERED a
 //     container it had already seen (Reentered) AND the work done inside
 //     such re-entered containers (Repeated, at most the total work) has
-//     passed a large fixed budget. The budget is two numbers over Repeated:
-//     - Hard (the limit given to NewBudget, WorkLimit for the SDK walkers):
-//     Repeated above it is rejected whatever the shape; this is the bound on
-//     the work and the memory of any call;
-//     - Floor (Hard/8) together with an amplification of more than 4096: below
-//     Hard, a walk is rejected once Repeated has passed Floor AND is more
-//     than 4096 times the distinct work (the work done outside re-visits
-//     since identities were recorded: the size of the value itself). A ladder has an amplification of 2^k/k, so
-//     it is rejected after Floor units of work (a small fraction of Hard),
-//     whereas an object referenced from a thousand places has an
-//     amplification of about a thousand and is accepted up to Hard.
+//     passed ONE large fixed budget (the limit given to NewBudget, WorkLimit
+//     for the SDK walkers). Said as one sentence a caller can predict: "a value
+//     is rejected when the walk has met a container twice and has written more
+//     than 4,194,304 units inside containers it met twice".
+//     Round 115 review: an earlier draft added a second number (a floor of
+//     Hard/8 with an amplification above 4096 over the rest of the value). It was
+//     removed: it rejected polynomial sharing three levels deep (fan 40: 700,000
+//     values, 7 MB of text, accepted at v0.5.2) because a small value that expands
+//     a thousand-fold looks the same as a ladder, and it was evaded by padding
+//     (2,000 distinct maps in front of a ladder: rejected at Hard anyway, after
+//     1.2 GB). One number is what the walker can actually promise.
 //     Consequences, all tested:
 //     - a plain tree is never rejected, at any size: it never re-enters a
 //     container, so Repeated is 0;
 //     - modest sharing is never rejected: one object referenced from a
-//     thousand places repeats that object's size a thousand times, below
-//     both numbers; a large tree that also shares one small object repeats
-//     only that object;
-//     - a ladder is rejected after bounded work (at most Hard units of work,
-//     in practice Floor), whatever the number of levels.
+//     thousand places repeats that object's size a thousand times, below the
+//     budget; a large tree that also shares one small object repeats only that
+//     object;
+//     - a ladder is rejected after bounded work (Hard units, whatever the
+//     number of levels), and so is anything else that expands past it.
+//     A unit is one value visited, plus one per 64 bytes of text a string,
+//     map key or byte slice adds (WorkBytes): a ladder of large strings is as
+//     rejected by the text it would write as a ladder of small values is by its
+//     count.
 //     Repeated counts the work of the OUTERMOST open re-visit only, so a
 //     re-visit nested in a re-visit is not counted twice.
 //     Identities are recorded only after the first budgetProbe units of
 //     work, so a small value pays nothing and the memory of the seen set is
 //     bounded by the containers of the value; a container first entered
 //     before the probe is detected at its second entry after it.
+//     A container is identified by its address and type (not its length): the
+//     windows a[:1], a[:2], ... of one backing array overlap, so the second
+//     one is a re-entry. Overlap that starts at another element (sliding
+//     windows) is not detected; its expansion is at most quadratic in the size
+//     of the value.
 //
 //  3. A rejection is an error where the caller has an error path (the
 //     canonical writers, the MFJS normalizer, the ACP settings check, the
@@ -65,34 +74,27 @@ import (
 // Budget is not safe for concurrent use.
 type Budget struct {
 	limit  int // Hard
-	floor  int // Hard / 8
 	probe  int // work before identities are recorded
 	work   int // all units of work, saturating
 	repeat int // units of work of closed outermost re-visits
 	open   int // re-visits open now (nested ones included)
 	from   int // value of work when the outermost open re-visit began
-	base   int // work when identities began to be recorded
 	seen   map[Ref]struct{}
 	// reentered is set at the first re-entry of a recorded container.
 	reentered bool
 	over      bool // Exceeded has been true
 }
 
-// WorkLimit is the Hard limit of the SDK walkers: the work (one unit per value
-// a walker visits, scalar or container) a walk may spend inside re-entered
+// WorkLimit is the limit of the SDK walkers: the work (one unit per value a
+// walker visits, scalar or container) a walk may spend inside re-entered
 // containers. It is chosen so that an object of 1,000 maps whose maps hold
-// three values, referenced from 1,000 places (3.0M repeated units, an
-// amplification of about 750), is accepted by every walker (v0.5.2 accepted
-// it), and so that the memory of any call that fails is bounded by it (a
-// copy costs 230 to 380 bytes a unit: about 1 to 1.6 GB at worst, for a value
-// built just under both numbers). A ladder is rejected at Floor =
-// WorkLimit / 8 units: 67 MB for SerializableConfig, 133 MB for the MFJS copy,
-// under 10 MB for the canonical writers.
+// three values, referenced from 1,000 places (3.0M repeated units), is accepted
+// by every walker (v0.5.2 accepted it), and it bounds the work and the memory
+// of any call that fails: a copying walker costs 100 to 470 bytes a unit, so a
+// rejected ladder costs up to about 1.7 GB and 3 s in SerializableConfig, 1.2
+// GB in the MFJS copy and 250 to 550 MB in the canonical writers (measured,
+// round 115 review). That is also the cost of the accepted 1,000-map case.
 const WorkLimit = 1 << 22
-
-// budgetAmp is the amplification (Repeated divided by the distinct work) past
-// Floor that is rejected.
-const budgetAmp = 1 << 12
 
 // budgetProbe is the work after which a Budget starts to record container
 // identities (at most; a Budget with a smaller limit starts at its limit).
@@ -101,7 +103,7 @@ const budgetProbe = 1 << 16
 // NewBudget returns a Budget that is Exceeded once more than limit units of
 // work were done inside re-entered containers.
 func NewBudget(limit int) *Budget {
-	return &Budget{limit: limit, floor: limit / 8, probe: min(limit, budgetProbe)}
+	return &Budget{limit: limit, probe: min(limit, budgetProbe)}
 }
 
 // BudgetToken is returned by Enter and handed back to Leave.
@@ -114,6 +116,16 @@ func satAdd(a, b, max int) int {
 	}
 	return a + b
 }
+
+// budgetByteShift is the size of a unit of text: 64 bytes (the limit of
+// 4,194,304 units is then 256 MiB of text, the size past which the canonical
+// writer of round 114 started to count).
+const budgetByteShift = 6
+
+// WorkBytes records the text of n bytes (a string, a map key, a byte slice) a
+// walker writes or scans: one unit per 64 bytes. The value that holds the text
+// is charged one unit by Work as well.
+func (b *Budget) WorkBytes(n int) { b.Work(n >> budgetByteShift) }
 
 // Work records n units of work (n >= 0).
 func (b *Budget) Work(n int) {
@@ -148,10 +160,10 @@ func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
 	if !ok {
 		return BudgetToken{}
 	}
+	ref.len = 0 // windows of one backing array overlap whatever their length
 	if _, dup := b.seen[ref]; !dup {
 		if b.seen == nil {
 			b.seen = map[Ref]struct{}{}
-			b.base = b.work
 		}
 		b.seen[ref] = struct{}{}
 		return BudgetToken{}
@@ -199,8 +211,7 @@ func (b *Budget) Repeated() int {
 }
 
 // Exceeded reports whether the walk has re-entered a container and the work
-// inside re-entered containers has passed Hard, or has passed Floor at an
-// amplification above budgetAmp. It stays true.
+// inside re-entered containers has passed the limit. It stays true.
 func (b *Budget) Exceeded() bool {
 	if b == nil || !b.reentered {
 		return false
@@ -208,11 +219,8 @@ func (b *Budget) Exceeded() bool {
 	if b.over {
 		return true
 	}
-	r := b.Repeated()
-	if r > b.floor && (r > b.limit || r/budgetAmp > b.work-b.base-r) {
-		// sticky: a walker that goes on after the first answer (it unwinds
-		// through its siblings) adds distinct work, which must not undo it
-		b.over = true
-	}
+	// sticky: a walker that goes on after the first answer (it unwinds through
+	// its siblings) must not see it undone
+	b.over = b.Repeated() > b.limit
 	return b.over
 }

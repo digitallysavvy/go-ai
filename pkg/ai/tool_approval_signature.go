@@ -190,6 +190,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		buf.WriteString("null")
 		return nil
 	case string:
+		limit.WorkBytes(len(v))
 		writeJSString(buf, v)
 		return nil
 	case bool:
@@ -256,6 +257,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 			if i > 0 {
 				buf.WriteByte(',')
 			}
+			limit.WorkBytes(len(key))
 			writeJSString(buf, key)
 			buf.WriteByte(':')
 			if err := writeCanonicalJSON(buf, v[key], path, limit); err != nil {
@@ -277,6 +279,7 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		buf.WriteByte(']')
 		return nil
 	case json.RawMessage:
+		limit.WorkBytes(len(v))
 		var decoded interface{}
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return err

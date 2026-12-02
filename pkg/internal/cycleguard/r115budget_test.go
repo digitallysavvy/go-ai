@@ -90,7 +90,7 @@ func TestR115budgetModestSharingNeverExceeded(t *testing.T) {
 func TestR115budgetLaddersExceededAfterBoundedWork(t *testing.T) {
 	for _, l := range []string{"map", "slice"} {
 		l := l
-		adversarial.AssertLinearSteps(t, "Budget", l, 24, WorkLimit+1024, func(levels int) int {
+		adversarial.AssertLinearSteps(t, "Budget", l, 24, 2*WorkLimit, func(levels int) int {
 			b := NewBudget(WorkLimit)
 			var v any
 			if l == "map" {
@@ -109,8 +109,8 @@ func TestR115budgetLaddersExceededAfterBoundedWork(t *testing.T) {
 		if !r115budgetWalk(b, adversarial.LadderMap(k)) {
 			t.Fatalf("%d levels not exceeded", k)
 		}
-		if b.Total() > WorkLimit/4 {
-			t.Fatalf("%d levels: %d units before rejection, want at most Floor + slack (%d)", k, b.Total(), WorkLimit/4)
+		if b.Total() > WorkLimit+WorkLimit/8 {
+			t.Fatalf("%d levels: %d units before rejection, want at most the limit + slack (%d)", k, b.Total(), WorkLimit+WorkLimit/8)
 		}
 	}
 }
@@ -178,7 +178,7 @@ func TestR115budgetRepeatedAndNil(t *testing.T) {
 func TestR115budgetCountJSONBoundedWork(t *testing.T) {
 	for _, l := range adversarial.Ladders {
 		l := l
-		adversarial.AssertLinearSteps(t, "CountJSON", l.Name, 24, WorkLimit+1024, func(levels int) int {
+		adversarial.AssertLinearSteps(t, "CountJSON", l.Name, 24, 2*WorkLimit, func(levels int) int {
 			b := NewBudget(WorkLimit)
 			if !b.CountJSON(l.Build(levels)) {
 				t.Fatalf("%s ladder of %d levels not exceeded", l.Name, levels)

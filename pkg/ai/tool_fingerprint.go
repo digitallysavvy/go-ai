@@ -174,6 +174,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 	case nil:
 		buf.WriteString("null")
 	case string:
+		limit.WorkBytes(len(v))
 		writeJSString(buf, v)
 	case bool:
 		buf.WriteString(strconv.FormatBool(v))
@@ -202,6 +203,7 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 			if i > 0 {
 				buf.WriteByte(',')
 			}
+			limit.WorkBytes(len(k))
 			writeJSString(buf, k)
 			buf.WriteByte(':')
 			if err := writeFingerprintCanonical(buf, v[k], path, limit); err != nil {

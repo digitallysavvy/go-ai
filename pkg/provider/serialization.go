@@ -616,6 +616,13 @@ const (
 // container, so it is never dropped. It bounds the memory of a failing call.
 var maxConfigWork = cycleguard.WorkLimit
 
+// configByteShift is the size of a unit of text for the sanitizer: 16 bytes.
+// The credential scan of a string costs about 50 ns a byte, a copied value
+// about 800 ns, so a unit of text is smaller here than for a writer
+// (cycleguard.WorkBytes: 64 bytes) to keep a rejected call near the time of a
+// ladder of small values (3 s) instead of minutes.
+const configByteShift = 4
+
 // sanitizeBudget counts the value (and the container it holds) the sanitizer
 // is about to enter; it reports whether the config is over budget.
 func (s *configSanitizer) sanitizeBudget(value reflect.Value) (cycleguard.BudgetToken, bool) {
@@ -741,6 +748,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		}
 		return f, true
 	case reflect.String:
+		s.budget.Work(value.Len() >> configByteShift) // the string is scanned for credentials on every visit
 		return sanitizeConfigString(value.String(), fieldName)
 	case reflect.Slice, reflect.Array:
 		if value.Type().Elem().Kind() == reflect.Uint8 {
@@ -791,6 +799,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 		iter := value.MapRange()
 		for iter.Next() {
 			key := iter.Key().String()
+			s.budget.Work(len(key) >> configByteShift)
 			// redaction-rule: G1.map-key-name
 			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) {
 				continue
