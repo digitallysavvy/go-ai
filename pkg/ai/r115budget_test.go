@@ -88,7 +88,7 @@ func TestR115budgetCanonicalLaddersRejectedAfterBoundedWork(t *testing.T) {
 					t.Fatalf("%s %d levels: %s: %v", l.Name, k, call.name, err)
 				}
 				runtime.ReadMemStats(&b)
-				if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 300 {
+				if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 300*r115integAllocFactor {
 					t.Fatalf("%s %d levels: %s allocated %d MB before failing closed", l.Name, k, call.name, mb)
 				}
 			}

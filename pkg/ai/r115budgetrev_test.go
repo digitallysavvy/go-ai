@@ -30,7 +30,7 @@ func TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes(t *testing.T) 
 			t.Fatalf("%s: canonical %v, fingerprint %v", name, err1, err2)
 		}
 		// 256 MiB of text, written twice, plus the growth of two buffers
-		if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 2048 {
+		if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 2048*r115integAllocFactor {
 			t.Fatalf("%s: allocated %d MB before failing closed", name, mb)
 		}
 	}
