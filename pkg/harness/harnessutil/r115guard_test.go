@@ -1433,8 +1433,24 @@ func r115guardNoSpace(t *testing.T, ts r115guardTools) {
 // what it hands to approval (an in-place write of 8c5fdb72b worked for each of
 // the refused ones except the special files).
 func TestR115guardReplaceable(t *testing.T) {
-	f := r113symlinkNew(t)
-	sb := &r113symlinkSandbox{}
+	// The check uses stat -c (the tool the probe validates), so it runs with
+	// the tools of a set that passes the probe, as in production where the
+	// probe comes first.
+	var env *r115guardEnv
+	for _, ts := range r115guardToolsets() {
+		if e := ts.env(t, nil); e.supported() {
+			env = e
+			break
+		}
+	}
+	if env == nil {
+		if runtime.GOOS == "linux" {
+			t.Fatal("no tool set passed the probe on Linux")
+		}
+		t.Skip("no tool set passes the probe on this host")
+	}
+	f := env.f
+	sb := env.sb
 	f.file("ok/f.txt", "x")
 	f.file("ro/f.txt", "x")
 	_ = os.Chmod(f.p("ro/f.txt"), 0o444)

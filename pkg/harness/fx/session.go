@@ -149,8 +149,28 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 	// a directory the user cannot write, a hard-linked file, a file of another
 	// user, read-only, special) was writable in place before the guarded
 	// write: ask for approval; the approved write is the ordinary one.
-	replaceable, err := harnessutil.GuardedWriteReplaceable(a.ctx, a.s.remote.sandbox, posixpath.Resolve(workDir, filePath))
-	return err != nil || !replaceable
+	target := posixpath.Resolve(workDir, filePath)
+	replaceable, err := harnessutil.GuardedWriteReplaceable(a.ctx, a.s.remote.sandbox, target)
+	if err != nil || !replaceable {
+		return true
+	}
+	// An edit's result is the file with old_string replaced by new_string:
+	// when that cannot fit the guarded write the edit asks for approval now
+	// (the approved write is the ordinary one) instead of failing at write
+	// time (round 115 review).
+	var edit struct {
+		OldString *string `json:"old_string"`
+		NewString *string `json:"new_string"`
+	}
+	if json.Unmarshal(input, &edit) == nil && edit.OldString != nil && edit.NewString != nil {
+		size, err := harnessutil.GuardedWriteFileSize(a.ctx, a.s.remote.sandbox, target)
+		if err != nil {
+			return true
+		}
+		result := size - int64(len(*edit.OldString)) + int64(len(*edit.NewString))
+		return result > 0 && (result > int64(^uint(0)>>1) || !harnessutil.GuardedWriteSizeFits(int(result)))
+	}
+	return false
 }
 
 func newPlaceholderCredential() string {

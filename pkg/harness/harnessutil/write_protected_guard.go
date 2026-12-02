@@ -89,7 +89,47 @@ const guardedWriteMaxEncoded = 90000
 // GuardedWriteContentFits reports whether content can be written by
 // GuardedWriteTextFile (see ErrGuardedWriteTooLarge).
 func GuardedWriteContentFits(content string) bool {
-	return base64.StdEncoding.EncodedLen(len(content)) <= guardedWriteMaxEncoded
+	return GuardedWriteSizeFits(len(content))
+}
+
+// GuardedWriteSizeFits reports whether n bytes of content can be written by
+// GuardedWriteTextFile.
+func GuardedWriteSizeFits(n int) bool {
+	return n >= 0 && base64.StdEncoding.EncodedLen(n) <= guardedWriteMaxEncoded
+}
+
+// GuardedWriteFileSize reports the size in bytes of the regular file at path
+// (0 when nothing is there). The caller uses it to decide, before an edit is
+// auto-approved, whether the edited file will fit GuardedWriteTextFile: an
+// edit's result is only known at write time, and a result over the limit
+// would fail an ordinary edit that worked before the guarded write. It is
+// advisory (the file can change afterwards; the write then fails loudly with
+// ErrGuardedWriteTooLarge). A failure reports an error: the caller asks for
+// approval.
+func GuardedWriteFileSize(ctx context.Context, sandbox providerutils.SandboxSession, path string) (int64, error) {
+	if !posixpath.IsAbs(path) || strings.Contains(path, "\n") {
+		return 0, errors.New("write-protected path: not an absolute single-line path")
+	}
+	const prefix = "go-ai-size:"
+	script := strings.Join([]string{
+		"target=" + ShellQuote(path),
+		`size=0`,
+		`if [ -e "$target" ] || [ -L "$target" ]; then size=$(stat -c %s -- "$target") || exit 1; fi`,
+		`printf '%s' "` + prefix + `$size"`,
+	}, "\n")
+	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	if err != nil {
+		return 0, err
+	}
+	digits := strings.TrimSuffix(strings.TrimPrefix(res.Stdout, prefix), "\n")
+	if res.ExitCode != 0 || !strings.HasPrefix(res.Stdout, prefix) || digits == "" || len(digits) > 15 || strings.Trim(digits, "0123456789") != "" {
+		return 0, fmt.Errorf("write-protected path: the size of %s could not be read", path)
+	}
+	var n int64
+	for _, c := range digits {
+		n = n*10 + int64(c-'0')
+	}
+	return n, nil
 }
 
 // ErrGuardedWriteUnsupported is returned (wrapped) by GuardedWriteTextFile
@@ -122,10 +162,10 @@ var ErrWriteProtectionViolation = errors.New("write-protected path: a write land
 
 // guardedWriteBaseFunctions are shared by the probe and the write script.
 // here sets here_path to the physical location of the current directory (the
-// inode the shell is in), framed so trailing newlines survive. The cd -P first
-// makes bash ask the kernel (getcwd) instead of resolving its cached path
-// string by name, which pwd -P may do and which cannot see a directory that
-// was renamed away. pin enters a
+// inode the process is in) by running realpath, a separate process whose only
+// source is the kernel (getcwd(2)): bash's own pwd -P / cd -P may resolve a
+// cached path string by name (bash 5), which cannot see a directory that was
+// renamed away and replaced by a decoy at the old name. pin enters a
 // directory and requires that the entered inode is at the expected physical
 // location: a name that was swapped for a symlink, or for another directory,
 // lands elsewhere and fails.
@@ -133,10 +173,8 @@ const guardedWriteBaseFunctions = `
 LC_ALL=C
 export LC_ALL
 here() {
-  here_framed=$(cd -P . && pwd -P; printf x) || return 1
-  here_path=${here_framed%x}
-  here_path=${here_path%$'\n'}
-  case "$here_path" in /*) ;; *) return 1 ;; esac
+  canonical . || return 1
+  here_path=$canonical_path
 }
 pin() {
   cd -P -- "$1" || return 1
@@ -511,8 +549,10 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 		`[ -d "$d" ] && [ -w "$d" ] && [ -x "$d" ] || exit 1`,
 		`if [ -e "$target" ] || [ -L "$target" ]; then`,
 		`  [ -f "$target" ] && [ ! -L "$target" ] && [ -w "$target" ] && [ -O "$target" ] && [ -G "$target" ] || exit 1`,
-		`  links=$(find "$target" -prune -links +1 -print) || exit 1`,
-		`  [ -z "$links" ] || exit 1`,
+		// stat -c is the tool the probe checks (find -links is not: uutils
+		// findutils may lack it, which would make every edit ask).
+		`  links=$(stat -c %h -- "$target") || exit 1`,
+		`  [ "$links" = 1 ] || exit 1`,
 		`fi`,
 		`printf '%s' go-ai-guarded-write-replaceable`,
 	}, "\n")
