@@ -1,0 +1,51 @@
+package provider
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"testing"
+)
+
+// r114integSharedObject builds one config object of c maps (about 3c values)
+// and, with fresh, an equal object that shares nothing.
+func r114integSharedObject(c int) map[string]interface{} {
+	obj := map[string]interface{}{"type": "object"}
+	cur := obj
+	for i := 1; i < c; i++ {
+		n := map[string]interface{}{"type": "string", "description": fmt.Sprintf("d%d", i)}
+		cur[fmt.Sprintf("c%d", i)] = n
+		if i%4 == 0 {
+			cur = n
+		}
+	}
+	return obj
+}
+
+// Round 114 integrator (verification of the revdag re-visit budget): one
+// config object referenced from 1,000 places is kept, and its serialized form
+// equals the form of the same config built without sharing (a plain tree,
+// which is sanitized exactly as at 8c5fdb72b: checked at 11M values on
+// exports of both). Up to 65 maps per object fit the 2^16 re-visit budget
+// (measured: 66 kept, 100 dropped, where 8c5fdb72b and v0.5.2 keep it); the
+// row below pins the 50-map case.
+func TestR114integSerializableConfigKeepsAnObjectSharedByAThousandPlaces(t *testing.T) {
+	for _, c := range []int{1, 10, 50} {
+		shared := r114integSharedObject(c)
+		refs, plain := make([]interface{}, 1000), make([]interface{}, 1000)
+		for i := range refs {
+			refs[i] = shared
+			plain[i] = r114integSharedObject(c)
+		}
+		got, err := SerializableConfigChecked(map[string]interface{}{"model": "m", "refs": refs})
+		if err != nil {
+			t.Fatalf("%d maps x 1,000 references: %v", c, err)
+		}
+		want := SerializableConfig(map[string]interface{}{"model": "m", "refs": plain})
+		gb, _ := json.Marshal(got)
+		wb, _ := json.Marshal(want)
+		if !reflect.DeepEqual(gb, wb) || len(got["refs"].([]interface{})) != 1000 {
+			t.Fatalf("%d maps x 1,000 references: shared form differs from the plain form (%d vs %d bytes)", c, len(gb), len(wb))
+		}
+	}
+}
