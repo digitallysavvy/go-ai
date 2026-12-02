@@ -18,22 +18,6 @@ type r114revcoreP1 struct{ r114revcoreProbe }
 type r114revcoreP2 struct{ r114revcoreProbe }
 type r114revcoreP3 struct{ r114revcoreProbe }
 
-type r114revcoreProbeInt struct {
-	seen *bool
-	n    int
-}
-
-func (p r114revcoreProbeInt) Format(f fmt.State, verb rune) {
-	*p.seen = true
-	_, _ = f.Write([]byte("I"))
-}
-
-// Kind int through an embedded-less trick: fmt's intFromArg accepts any int
-// kind, so a named int is a legal width operand.
-type r114revcoreWidth int
-
-func (w r114revcoreWidth) Format(f fmt.State, verb rune) { _, _ = f.Write([]byte("W")) }
-
 func r114revcoreFormat(r *rand.Rand, valid bool) string {
 	var b strings.Builder
 	for n := r.Intn(5); n >= 0; n-- {

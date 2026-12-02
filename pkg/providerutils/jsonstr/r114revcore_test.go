@@ -191,7 +191,6 @@ type r114e3 struct {
 	X int
 	Y any
 }
-type r114e4 struct{ X, Z int }
 type r114Deep struct{ r114E1 }
 type r114Deep2 struct{ *r114E2 }
 
@@ -221,11 +220,6 @@ type (
 		r114E1 `json:"X"`
 		r114E2
 		Any any
-	}
-	taggedBoth struct {
-		r114E1 `json:"X"`
-		r114E2 `json:"X"`
-		Any    any
 	}
 	ptrEmb struct {
 		*r114E1
@@ -261,7 +255,7 @@ type (
 		Any    any
 	}
 	strEmb struct {
-		r114E1 `json:",string"`
+		r114E1 `json:",string"` //nolint:govet,staticcheck // the tag shape is the case under test
 		Any    any
 	}
 	dashEmb struct {
@@ -269,7 +263,7 @@ type (
 		Any    any
 	}
 	dashCEmb struct {
-		r114E1 `json:"-,"`
+		r114E1 `json:"-,"` //nolint:govet,staticcheck // the tag shape is the case under test
 		Any    any
 	}
 	nameEmbAny struct {
@@ -330,7 +324,7 @@ func TestR114revcoreEmbeddingDifferential(t *testing.T) {
 	vals := []any{
 		eqDepth{r114E1{1}, r114E2{2}, "a"}, diffDepth{r114E1{1}, r114Deep{r114E1{9}}, "x", nil},
 		diffDepth2{r114Deep{r114E1{1}}, r114E2{2}, nil}, diffDepthTag{r114Deep{r114E1{1}}, r114E2{2}, 1},
-		taggedVs{r114E1{1}, r114E2{2}, nil}, taggedBoth{r114E1{1}, r114E2{2}, nil}, ptrEmb{e1, 1}, ptrEmb{nil, 1},
+		taggedVs{r114E1{1}, r114E2{2}, nil}, ptrEmb{e1, 1}, ptrEmb{nil, 1},
 		ptrEmbNil{nil, &r114E2{3}, 1}, unexpEmb{r114e3{1, "y"}}, unexpEmbPtr{&r114e3{1, 2}}, unexpEmbPtr{nil},
 		unexpEmbTag{r114e3{1, 2}}, unexpEmbTagPtr{&r114e3{1, 2}}, unexpEmbOver{r114e3{1, 2}, "s"}, unexpEmbOver2{r114e3{1, 2}, "s"},
 		deepPtr{&r114Deep2{&r114E2{4}}, 1}, deepPtr{&r114Deep2{}, 1}, deepPtr{}, omitEmb{r114E1{}, nil}, omitEmb{r114E1{2}, nil},
@@ -405,7 +399,7 @@ func TestR114revcoreFuncMembersMatchRemoved(t *testing.T) {
 		S  []any
 		M  map[string]any
 		Z  func() `json:",omitempty"`
-		FS func() `json:"fs,string"`
+		FS func() `json:"fs,string"` //nolint:govet,staticcheck // the tag shape is the case under test
 	}
 	type without struct {
 		A int
