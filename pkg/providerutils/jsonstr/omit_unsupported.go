@@ -264,7 +264,7 @@ func structFields(t reflect.Type) []fieldInfo {
 	}
 	byName := map[string][]fieldInfo{}
 	tagged := map[string]map[int]bool{}
-	for _, f := range reflect.VisibleFields(t) {
+	for _, f := range jsonCandidateFields(t, nil, map[reflect.Type]bool{t: true}) {
 		tag := f.Tag.Get("json")
 		if tag == "-" {
 			continue
@@ -296,7 +296,11 @@ func structFields(t reflect.Type) []fieldInfo {
 			case "omitzero":
 				info.omitZero = true
 			case "string":
-				switch f.Type.Kind() {
+				qt := f.Type
+				if qt.Kind() == reflect.Pointer {
+					qt = qt.Elem()
+				}
+				switch qt.Kind() {
 				case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 					reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
 					reflect.Float32, reflect.Float64, reflect.String:
@@ -350,6 +354,36 @@ func structFields(t reflect.Type) []fieldInfo {
 		return len(a) < len(b)
 	})
 	structFieldsCache.Store(t, out)
+	return out
+}
+
+// jsonCandidateFields lists every field of t and of the structs embedded in it
+// at any depth, each with its full index. Unlike reflect.VisibleFields it does
+// not drop a promoted field because a shallower field has the same Go name:
+// encoding/json decides by JSON name, and structFields does the same.
+func jsonCandidateFields(t reflect.Type, prefix []int, onPath map[reflect.Type]bool) []reflect.StructField {
+	var out []reflect.StructField
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		f.Index = append(append([]int(nil), prefix...), i)
+		out = append(out, f)
+		if !f.Anonymous || f.Tag.Get("json") == "-" {
+			continue
+		}
+		ft := f.Type
+		if ft.Kind() == reflect.Pointer {
+			ft = ft.Elem()
+		}
+		if ft.Kind() != reflect.Struct || onPath[ft] {
+			continue
+		}
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" {
+			continue
+		}
+		onPath[ft] = true
+		out = append(out, jsonCandidateFields(ft, f.Index, onPath)...)
+		delete(onPath, ft)
+	}
 	return out
 }
 
@@ -423,9 +457,16 @@ fields:
 			// ",string" applies to scalar leaves only: the value is short.
 			val := append([]byte(nil), buf.Bytes()[valStart:]...)
 			buf.Truncate(valStart)
-			if fv.Kind() == reflect.String {
+			qv := fv
+			if qv.Kind() == reflect.Pointer && !qv.IsNil() {
+				qv = qv.Elem()
+			}
+			switch {
+			case fv.Kind() == reflect.Pointer && fv.IsNil():
+				// a nil pointer stays null
+			case qv.Kind() == reflect.String:
 				val, _ = json.Marshal(string(val))
-			} else {
+			default:
 				val = append(append([]byte{'"'}, val...), '"')
 			}
 			buf.Write(val)

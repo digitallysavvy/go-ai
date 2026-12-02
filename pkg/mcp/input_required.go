@@ -327,7 +327,7 @@ func (c *MCPClient) inputRequiredRound(ctx context.Context, method string, param
 			return false, wrap(err)
 		}
 		// TS ElicitResultSchema.parse(answer): the ZodError message.
-		encoded, encErr := json.Marshal(answer)
+		encoded, encErr := jsonstr.StdMarshalRecovering(answer)
 		if encErr != nil {
 			return false, wrap(encErr)
 		}

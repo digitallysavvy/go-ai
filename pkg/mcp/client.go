@@ -1475,7 +1475,7 @@ func (c *MCPClient) handleElicitationRequest(msg *MCPMessage) {
 	result, err := handler(c.ctx, request)
 	if err == nil {
 		// TS ElicitResultSchema.parse: the ZodError message.
-		encoded, encErr := json.Marshal(result)
+		encoded, encErr := jsonstr.StdMarshalRecovering(result)
 		if encErr != nil {
 			err = encErr
 		} else if message, _ := zodIssues(elicitResultSchema, encoded); message != "" {

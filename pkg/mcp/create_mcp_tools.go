@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
@@ -33,7 +34,7 @@ func CreateMCPTools(definitions interface{}) ([]types.Tool, error) {
 			v = []MCPTool{}
 		}
 		tools = v
-		encoded, err := json.Marshal(v)
+		encoded, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil, &MCPClientError{Message: "Invalid MCP tool definitions", Cause: err}
 		}
@@ -48,7 +49,7 @@ func CreateMCPTools(definitions interface{}) ([]types.Tool, error) {
 		if rv := reflect.ValueOf(definitions); rv.Kind() == reflect.Slice && rv.IsNil() {
 			definitions = reflect.MakeSlice(rv.Type(), 0, 0).Interface()
 		}
-		encoded, err := json.Marshal(definitions)
+		encoded, err := jsonstr.StdMarshalRecovering(definitions)
 		if err != nil {
 			return nil, &MCPClientError{Message: "Invalid MCP tool definitions", Cause: err}
 		}

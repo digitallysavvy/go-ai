@@ -2,7 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -2023,7 +2022,7 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		}
 		return jsonorder.FromMap(out).Keys(), func(k string) interface{} { return out[k] }, true
 	case reflect.Struct:
-		b, err := json.Marshal(rv.Interface())
+		b, err := jsonstr.StdMarshalRecovering(rv.Interface())
 		if err != nil {
 			return nil, nil, false
 		}

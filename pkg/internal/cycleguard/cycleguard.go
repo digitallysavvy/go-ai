@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -663,37 +664,84 @@ func guardArgs(format string, args []interface{}) []interface{} {
 }
 
 // typeOnlyOperands reports, for each of n operands, whether the format prints
-// it with %T only. A format with a * width or an explicit [n] index is not
-// parsed: every operand then counts as printed in full.
+// it with %T only. It follows fmt's own operand numbering: flags, an explicit
+// [n] index before the width, the precision or the verb, and a * width or
+// precision that takes an operand of its own. A format it cannot follow (a
+// malformed index) counts every operand as printed in full.
 func typeOnlyOperands(format string, n int) []bool {
 	res := make([]bool, n)
-	seen := make([]bool, n) // operand used by a verb other than %T
+	seen := make([]bool, n) // operand used by a verb other than %T, or as a * width
 	arg := 0
-	for i := 0; i < len(format); i++ {
-		if format[i] != '%' {
-			continue
-		}
-		i++
-		for i < len(format) && strings.IndexByte("+-# 0123456789.", format[i]) >= 0 {
-			i++
-		}
-		if i >= len(format) {
-			break
-		}
-		switch format[i] {
-		case '%':
-			continue
-		case '*', '[':
-			return make([]bool, n)
-		}
-		if arg < n {
-			if format[i] == 'T' {
+	use := func(typeOnly bool) {
+		if arg >= 0 && arg < n {
+			if typeOnly {
 				res[arg] = true
 			} else {
 				seen[arg] = true
 			}
 		}
 		arg++
+	}
+	index := func(i int) (int, bool) {
+		if i >= len(format) || format[i] != '[' {
+			return i, true
+		}
+		end := strings.IndexByte(format[i:], ']')
+		if end < 0 {
+			return i, false
+		}
+		k, err := strconv.Atoi(format[i+1 : i+end])
+		if err != nil || k < 1 {
+			return i, false
+		}
+		arg = k - 1
+		return i + end + 1, true
+	}
+	allSeen := func() []bool { return make([]bool, n) }
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		i++
+		for i < len(format) && strings.IndexByte("+-# 0", format[i]) >= 0 {
+			i++
+		}
+		var ok bool
+		if i, ok = index(i); !ok {
+			return allSeen()
+		}
+		if i < len(format) && format[i] == '*' {
+			use(false)
+			i++
+		} else {
+			for i < len(format) && format[i] >= '0' && format[i] <= '9' {
+				i++
+			}
+		}
+		if i < len(format) && format[i] == '.' {
+			i++
+			if i, ok = index(i); !ok {
+				return allSeen()
+			}
+			if i < len(format) && format[i] == '*' {
+				use(false)
+				i++
+			} else {
+				for i < len(format) && format[i] >= '0' && format[i] <= '9' {
+					i++
+				}
+			}
+		}
+		if i, ok = index(i); !ok {
+			return allSeen()
+		}
+		if i >= len(format) {
+			break
+		}
+		if format[i] == '%' {
+			continue
+		}
+		use(format[i] == 'T')
 	}
 	for i := range res {
 		res[i] = res[i] && !seen[i]

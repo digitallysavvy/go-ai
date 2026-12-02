@@ -282,7 +282,7 @@ func normalizeMCPInputSchema(value interface{}) (map[string]interface{}, error) 
 	case map[string]interface{}:
 		return copyMap(v), nil
 	default:
-		data, err := json.Marshal(v)
+		data, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil, cycleguard.Errorf("unsupported MCP input schema type %T: %w", value, err)
 		}

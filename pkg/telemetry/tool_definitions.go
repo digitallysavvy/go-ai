@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 	"strings"
 
@@ -182,7 +183,7 @@ func asToolRecord(v interface{}) (map[string]interface{}, bool) {
 		return nil, false
 	}
 	var out interface{}
-	if b, err := json.Marshal(v); err != nil || json.Unmarshal(b, &out) != nil {
+	if b, err := jsonstr.StdMarshalRecovering(v); err != nil || json.Unmarshal(b, &out) != nil {
 		return nil, false
 	}
 	m, ok := out.(map[string]interface{})
