@@ -124,8 +124,27 @@ func r113symlinkGNUShim(t *testing.T, mktempHook, mvAfterHook string) string {
 		}
 	}
 	w("stat", "exec '"+stat+"' \"$@\"\n")
-	w("mv", "'"+mv+"' \"$@\"; status=$?\n"+mvAfterHook+"\nexit $status\n")
-	w("mktemp", mktempHook+"\nexec '"+mktemp+"' \"$@\"\n")
+	// A hook runs once per script command, never for the commands of a hook:
+	// a hook that calls mv again (the post-write tests move the pinned
+	// directory with mv) would otherwise run itself without end, a fork chain
+	// that only the per-user process limit stops (macOS stops it within a
+	// second; a Linux CI runner ran out of memory and lost the job).
+	runs := filepath.Join(t.TempDir(), "hook-runs")
+	hook := func(body string) string {
+		if body == "" {
+			return ""
+		}
+		return "printf 'x\\n' >> '" + runs + "'\nif [ -z \"${R113_IN_SHIM_HOOK:-}\" ]; then\nexport R113_IN_SHIM_HOOK=1\n" + body + "\nfi\n"
+	}
+	t.Cleanup(func() {
+		// One guarded write runs mv and mktemp a few times (probe, temp file,
+		// rename); a hook that recursed runs hundreds of times.
+		if b, err := os.ReadFile(runs); err == nil && strings.Count(string(b), "\n") > 20 {
+			t.Errorf("a shim hook ran %d times: it calls itself", strings.Count(string(b), "\n"))
+		}
+	})
+	w("mv", "'"+mv+"' \"$@\"; status=$?\n"+hook(mvAfterHook)+"exit $status\n")
+	w("mktemp", hook(mktempHook)+"exec '"+mktemp+"' \"$@\"\n")
 	return dir
 }
 
