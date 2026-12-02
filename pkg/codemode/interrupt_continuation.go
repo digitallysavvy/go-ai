@@ -212,7 +212,7 @@ func asInterrupt(value interface{}, security ContinuationSecurityOptions) (*Inte
 		// spelling of "type" holding the interrupt type keeps the value.
 		typed := false
 		for k, e := range m {
-			if t, _ := e.(string); t == InterruptTypeValue && strings.EqualFold(k, "type") {
+			if strings.EqualFold(k, "type") && mayEncodeAsInterruptType(e) {
 				typed = true
 				break
 			}
@@ -237,6 +237,23 @@ func asInterrupt(value interface{}, security ContinuationSecurityOptions) (*Inte
 		return nil, false
 	}
 	return interrupt, true
+}
+
+// mayEncodeAsInterruptType reports whether e, the value of a "type" key, can
+// encode (encoding/json) as the interrupt type string: a plain string equal to
+// it, or any value whose JSON form this does not tell from its Go type (a
+// named string type, a pointer, a json.RawMessage, a type with MarshalJSON). A
+// plain number, bool, nil, map or slice cannot.
+func mayEncodeAsInterruptType(e interface{}) bool {
+	switch v := e.(type) {
+	case string:
+		return v == InterruptTypeValue
+	case nil, bool, float64, float32, int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64, json.Number,
+		map[string]interface{}, []interface{}:
+		return false
+	}
+	return true
 }
 
 // toInterrupt converts value to an *Interrupt without validating it,

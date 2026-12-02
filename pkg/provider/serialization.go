@@ -571,6 +571,10 @@ func SerializeExtractionModel(model ExtractionModel) (SerializedModel, error) {
 func SerializableConfig(config interface{}) map[string]interface{} {
 	s := &configSanitizer{visiting: map[configVisit]bool{}, root: config}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
+	if s.tooShared {
+		// The whole config is dropped, not a random part of it (map order).
+		return nil
+	}
 	if !ok || sanitized == nil {
 		return nil
 	}
@@ -598,6 +602,11 @@ const (
 // containers); only a config that repeats more than maxConfigNodes values is
 // dropped. A large plain config is sanitized in full.
 var maxConfigNodes = 1 << 22
+
+// configProbeNodes is the number of sanitized values after which the repeats
+// of the config are counted (linear), so a shared ladder never builds more
+// than that many values before it is dropped.
+const configProbeNodes = 1 << 16
 
 // configVisit identifies a map or slice on the current path, to detect a value
 // that contains itself.
@@ -675,7 +684,7 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 }
 
 func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLevel bool) (interface{}, bool) {
-	if s.nodes++; s.nodes > maxConfigNodes && !s.unbounded {
+	if s.nodes++; s.nodes > min(maxConfigNodes, configProbeNodes) && !s.unbounded {
 		if s.tooShared || cycleguard.SharedRepeats(s.root, maxConfigNodes) > maxConfigNodes {
 			s.tooShared = true
 			return nil, false

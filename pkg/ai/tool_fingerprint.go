@@ -229,6 +229,9 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		buf.WriteByte(']')
 	default:
 		// Structs, typed maps and slices: normalize through encoding/json.
+		if canonicalTypedTooLarge(v, buf, limit) {
+			return errCanonicalJSONTooLarge
+		}
 		raw, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return err

@@ -173,6 +173,25 @@ func canonicalRepeatsTooMuch(value interface{}) bool {
 	return cycleguard.SharedRepeats(value, maxCanonicalRepeats) > maxCanonicalRepeats
 }
 
+// canonicalTypedTooLarge reports whether a typed value (a struct, pointer,
+// typed map or slice, which the encoders marshal through encoding/json before
+// they write it) would take the output past limit AND repeats shared
+// containers. The marshal of such a value is a text of 2^k bytes that exists
+// before the writer's own size check runs, so the check is made first:
+// cycleguard.ExpandedSize counts the values of the JSON form (each at least one
+// byte) in time linear in the distinct containers. A large value that does not
+// repeat shared containers is marshaled as before. limit 0 is no limit.
+func canonicalTypedTooLarge(value interface{}, buf *bytes.Buffer, limit int) bool {
+	if limit <= 0 {
+		return false
+	}
+	remaining := max(limit-buf.Len(), 1)
+	if cycleguard.ExpandedSize(value, remaining) <= remaining {
+		return false
+	}
+	return canonicalRepeatsTooMuch(value)
+}
+
 // writeCanonicalJSON writes value as canonical JSON. A map or slice that
 // contains itself (or is nested past cycleguard.MaxDepth) is an error, as
 // encoding/json reports it, not an unbounded recursion.
@@ -290,6 +309,9 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		}
 		// Structs, typed maps and slices: normalize through encoding/json to
 		// the generic JSON value model, then canonicalize.
+		if canonicalTypedTooLarge(value, buf, limit) {
+			return errCanonicalJSONTooLarge
+		}
 		data, err := jsonstr.StdMarshalRecovering(value)
 		if err != nil {
 			return err

@@ -39,7 +39,9 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("JSON schema: %w", err)
 	}
 	_, isMap := schema.(map[string]interface{})
-	budget := mfjsMaxNodes
+	// The first copy is a probe: past mfjsProbeNodes the repeats are counted
+	// (linear), so a shared ladder never builds more than the probe's nodes.
+	budget := min(mfjsMaxNodes, mfjsProbeNodes)
 	ordered := mfjsOrdered(schema, &budget)
 	if budget < 0 {
 		// Past the budget only a schema that repeats shared subschemas
@@ -66,6 +68,11 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 // per path: 2^k nodes, which the three passes of the normalization turn into
 // gigabytes. Past the bound the call fails closed with an error.
 var mfjsMaxNodes = 1 << 22
+
+// mfjsProbeNodes is the node count after which the copy stops to count the
+// repeats of the schema before it goes on (a plain schema is then copied in
+// full).
+const mfjsProbeNodes = 1 << 16
 
 // mfjsOrdered deep-copies a schema into ordered objects: a map's keys are
 // sorted (its JSON order), an ordered object keeps its order. Other values

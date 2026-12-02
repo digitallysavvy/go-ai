@@ -1,0 +1,43 @@
+package provider
+
+import (
+	"runtime"
+	"testing"
+)
+
+type r114revdagNode struct {
+	A, B *r114revdagNode
+	V    int
+}
+
+// A config that repeats shared containers past the budget is dropped whole
+// (never a random part of it), without first building the budget's worth of
+// values (the probe counts the repeats after 65,536 values).
+func TestR114revdagSerializableConfigDropsASharedLadderWhole(t *testing.T) {
+	n := &r114revdagNode{V: 1}
+	for i := 0; i < 40; i++ {
+		n = &r114revdagNode{A: n, B: n}
+	}
+	var a, b runtime.MemStats
+	runtime.ReadMemStats(&a)
+	got := SerializableConfig(map[string]interface{}{"x": n, "y": 1})
+	runtime.ReadMemStats(&b)
+	if got != nil {
+		t.Fatalf("a shared ladder past the budget must be dropped whole, got %d keys", len(got))
+	}
+	if mb := (b.TotalAlloc - a.TotalAlloc) >> 20; mb > 200 {
+		t.Fatalf("allocated %d MB before failing closed (probe is 65,536 values)", mb)
+	}
+}
+
+// Modest sharing (one object referenced from 1,000 places) is kept.
+func TestR114revdagSerializableConfigKeepsModestSharing(t *testing.T) {
+	shared := &r114revdagNode{V: 7}
+	list := make([]interface{}, 1000)
+	for i := range list {
+		list[i] = shared
+	}
+	if got := SerializableConfig(map[string]interface{}{"items": list}); got == nil || len(got["items"].([]interface{})) != 1000 {
+		t.Fatalf("got %v", got)
+	}
+}
