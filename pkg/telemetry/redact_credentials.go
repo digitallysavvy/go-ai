@@ -580,7 +580,7 @@ func redactBody(body interface{}) (interface{}, bool) {
 	if out, ok, handled := redactTextKind(body); handled {
 		return out, ok
 	}
-	switch reflect.Indirect(reflect.ValueOf(body)).Kind() {
+	switch kindBehindPointers(body) {
 	case reflect.Map, reflect.Struct:
 	case reflect.Slice, reflect.Array:
 		// A list of bodies: each element is a body.

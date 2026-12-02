@@ -450,8 +450,17 @@ func redactTextKind(body interface{}) (out interface{}, changed, handled bool) {
 // that holds nothing to redact is returned as it is.
 func redactTypedList(body interface{}) (interface{}, bool) {
 	rv := reflect.ValueOf(body)
-	for rv.Kind() == reflect.Pointer {
+	for i := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; i++ {
+		if rv.IsNil() {
+			return body, false
+		}
+		if i >= maxBodyIndirections {
+			return redactedToolValue, true
+		}
 		rv = rv.Elem()
+	}
+	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
+		return body, false
 	}
 	var out []interface{}
 	for i := 0; i < rv.Len(); i++ {
@@ -699,4 +708,18 @@ func hasDuplicateKeys(text []byte) bool {
 			stack[n-1].wantKey = true
 		}
 	}
+}
+
+// kindBehindPointers is the kind of body after its pointers / interfaces
+// (at most maxBodyIndirections; a deeper chain or a nil pointer reports
+// reflect.Invalid). A list behind two pointers is still a list of bodies.
+func kindBehindPointers(body interface{}) reflect.Kind {
+	rv := reflect.ValueOf(body)
+	for i := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; i++ {
+		if rv.IsNil() || i >= maxBodyIndirections {
+			return reflect.Invalid
+		}
+		rv = rv.Elem()
+	}
+	return rv.Kind()
 }
