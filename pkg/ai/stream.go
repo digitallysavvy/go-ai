@@ -364,9 +364,14 @@ type StreamTextOptions struct {
 	// onErrorArg != null). A negative value is rejected synchronously by
 	// StreamText (TS "streamRetries must be >= 0").
 	//
+	// Each retry waits before the model is called again (TS a13a1daa1c):
+	// exponential backoff of 2 s, 4 s, 8 s ... (automatic and OnErrorRetry
+	// retries share the count), or the delay of a reasonable
+	// retry-after-ms / retry-after header of the failed response. The wait
+	// ends at once on cancel, a timeout, a steering interrupt or Close.
+	//
 	// A ToolChoiceViolationError is never retried, automatically or via
-	// OnErrorRetry (TS stream-text.ts isToolChoiceViolation check). Audit
-	// row 802af1e / WG8.
+	// OnErrorRetry (TS stream-text.ts isToolChoiceViolation check).
 	StreamRetries *int
 
 	// OnErrorRetry is called for a mid-stream provider error (after
