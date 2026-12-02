@@ -1,6 +1,10 @@
 package policy
 
-import "github.com/digitallysavvy/go-ai/pkg/provider/types"
+import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+)
 
 // WrappedMCPTools is the result returned by WrapMCPTools.
 type WrappedMCPTools struct {
@@ -29,6 +33,7 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 	if fa, ok := approval.(FallbackApproval); ok {
 		approval = fa.ApplyApprovalFallback(fallback)
 	}
+	approval = perToolMapOf(approval)
 	switch v := approval.(type) {
 	case types.GenericToolApprovalFunc, types.ToolApprovalFunc, *OPAApproval, *ShadowApproval: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		return WrappedMCPTools{
@@ -67,10 +72,37 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 	default:
 		filled := make(map[string]interface{}, len(tools))
 		for name := range tools {
-			filled[name] = string(fallback)
+			if v != nil {
+				// A configuration of a type pkg/ai does not accept denies
+				// every tool (pkg/ai would fail the call); it never takes
+				// the fallback, which may be approved.
+				filled[name] = unsupportedApprovalDenied(v)
+			} else {
+				filled[name] = string(fallback)
+			}
 		}
 		return WrappedMCPTools{Tools: tools, ToolApproval: filled}
 	}
+}
+
+// perToolMapOf turns a map keyed by strings of any other value type (for
+// example map[string]types.GenericToolApprovalFunc) into the
+// map[string]interface{} form; other values are returned unchanged.
+func perToolMapOf(v any) any {
+	switch v.(type) {
+	case nil, map[string]interface{}, map[string]types.ToolApprovalValue:
+		return v
+	}
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {
+		return v
+	}
+	out := make(map[string]interface{}, rv.Len())
+	iter := rv.MapRange()
+	for iter.Next() {
+		out[iter.Key().String()] = iter.Value().Interface()
+	}
+	return out
 }
 
 // wrapPerToolApproval mirrors the generic-function form for per-tool approval

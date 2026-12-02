@@ -3,6 +3,8 @@ package policy
 import (
 	"context"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -77,7 +79,9 @@ func decisionFromApproval(value any) PolicyDecision {
 	case map[string]string:
 		return decisionFromObject(v)
 	default:
-		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+		// Only the evaluators above produce these values; anything else is
+		// not a decision and fails closed.
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("unsupported tool approval value of type %T", value)}
 	}
 }
 
@@ -100,8 +104,13 @@ func decisionFromStatus(status types.ToolApprovalStatus, reason string) PolicyDe
 		types.ToolApprovalStatusUserApproval,
 		types.ToolApprovalStatusNotApplicable:
 		return PolicyDecision{Type: status, Reason: reason}
-	default:
+	case "":
 		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+	default:
+		// An unknown status (a typo such as "deny") fails the call in
+		// pkg/ai; here it denies instead of becoming not-applicable, which
+		// an enforced Shadow would turn into running the tool.
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("unknown tool approval status %q", string(status))}
 	}
 }
 

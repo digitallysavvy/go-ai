@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"reflect"
 	"sync"
 	"time"
 
@@ -104,7 +105,14 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 	case map[string]interface{}:
 		return evaluateApprovalValue(v[args.ToolCall.ToolName], args)
 	default:
-		return v
+		// Any other map keyed by strings is a per-tool map too (TS: every
+		// object is one); a value of another type is no approval
+		// configuration pkg/ai accepts (it fails the call there), so it
+		// denies here instead of becoming not-applicable.
+		if value, ok := stringKeyedLookup(v, args.ToolCall.ToolName); ok {
+			return evaluateApprovalValue(value, args)
+		}
+		return unsupportedApprovalDenied(v)
 	}
 }
 
@@ -123,8 +131,15 @@ func evaluateApprovalValue(value any, args types.ToolApprovalOptions) (result an
 			ToolCallID:     args.ToolCall.ID,
 			Messages:       args.Messages,
 		})
-	default:
+	case string, types.ToolApprovalStatus, types.ToolApprovalResult, *types.ToolApprovalResult, PolicyDecision, *PolicyDecision, map[string]any, map[string]string:
+		// A per-tool decision object ({"type": ..., "reason": ...}) is TS
+		// parity: decisionFromApproval reads it.
 		return v
+	default:
+		// pkg/ai fails the call on a per-tool value of another type; under
+		// Shadow it denies (never not-applicable, which would let an
+		// enforced policy run the tool).
+		return unsupportedApprovalDenied(v)
 	}
 }
 
@@ -216,4 +231,30 @@ func namedApproval(v any) any {
 		return types.ToolApprovalFunc(fn) //nolint:staticcheck // legacy function type still accepted for backward compatibility
 	}
 	return v
+}
+
+// stringKeyedLookup reads entry name of a map whose key kind is string (for
+// example map[string]types.GenericToolApprovalFunc or a map of unnamed
+// function literals). ok is false for a value that is not such a map. A
+// missing entry is (nil, true): not configured.
+func stringKeyedLookup(v any, name string) (any, bool) {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Map || rv.Type().Key().Kind() != reflect.String {
+		return nil, false
+	}
+	if rv.IsNil() {
+		return nil, true
+	}
+	e := rv.MapIndex(reflect.ValueOf(name).Convert(rv.Type().Key()))
+	if !e.IsValid() {
+		return nil, true
+	}
+	return e.Interface(), true
+}
+
+// unsupportedApprovalDenied is the decision for an approval value of a type
+// no case accepts: denied, naming the type (fail closed).
+func unsupportedApprovalDenied(v any) types.ToolApprovalResult {
+	reason := cycleguard.Sprintf("unsupported tool approval value of type %T", v)
+	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
