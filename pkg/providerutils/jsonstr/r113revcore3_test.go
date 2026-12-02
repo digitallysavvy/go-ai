@@ -34,14 +34,14 @@ type r113tagsAll struct {
 	PF  *float64 `json:"pf,string"`
 	PS  *string  `json:"ps,string"`
 	NPI *int     `json:"npi,string"`
-	Sl  []int    `json:"sl,string"`
+	Sl  []int    `json:"sl,string"` //nolint:staticcheck // the string option on a slice is part of the differential
 	Any any
 }
 
 type r113names struct {
 	unexp int
 	Dash  int    `json:"-"`
-	DashC int    `json:"-,"`
+	DashC int    `json:"-,"` //nolint:staticcheck // "-," names the field "-"
 	Empty string `json:",omitempty"`
 	Any   any
 }

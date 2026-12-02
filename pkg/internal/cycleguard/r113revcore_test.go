@@ -16,7 +16,7 @@ func (r113G) GoString() string { return "G!" }
 
 type r113F struct{ A any }
 
-func (r113F) Format(f fmt.State, c rune) { fmt.Fprintf(f, "F<%c>", c) }
+func (r113F) Format(f fmt.State, c rune) { _, _ = fmt.Fprintf(f, "F<%c>", c) }
 
 type r113E struct{ A any }
 
