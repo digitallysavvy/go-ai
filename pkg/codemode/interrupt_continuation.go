@@ -13,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // replayRecord is one completed host tool call's recorded (tool name,
@@ -252,7 +253,7 @@ func toInterrupt(value interface{}) (*Interrupt, bool) {
 	case Interrupt:
 		return &v, true
 	case map[string]interface{}:
-		data, err := json.Marshal(v)
+		data, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			return nil, false
 		}
@@ -295,8 +296,8 @@ func jsonEqual(a, b interface{}) bool {
 	if reflect.DeepEqual(a, b) {
 		return true
 	}
-	aj, aerr := json.Marshal(a)
-	bj, berr := json.Marshal(b)
+	aj, aerr := jsonstr.StdMarshalRecovering(a)
+	bj, berr := jsonstr.StdMarshalRecovering(b)
 	if aerr != nil || berr != nil {
 		return false
 	}
