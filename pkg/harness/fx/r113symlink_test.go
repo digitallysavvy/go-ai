@@ -87,6 +87,35 @@ type r113symlinkShimOptions struct {
 	mvAfter   string // shell run after every mv
 }
 
+// r113symlinkCoreutil finds a coreutils implementation of tool that the
+// guarded write supports: GNU coreutils (tool, Homebrew g<tool>, gnu<tool>) or
+// uutils coreutils, the default coreutils of Ubuntu 26.04 and the CI runner.
+// GNU is preferred when both are installed. "" when neither is found.
+func r113symlinkCoreutil(t *testing.T, tool string) string {
+	t.Helper()
+	var uutils string
+	for _, name := range []string{tool, "g" + tool, "gnu" + tool} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		out, err := exec.Command(p, "--version").CombinedOutput()
+		if err != nil {
+			continue
+		}
+		first, _, _ := strings.Cut(string(out), "\n")
+		switch {
+		case strings.Contains(string(out), "GNU"):
+			t.Logf("%s: %s (%s)", tool, p, first)
+			return p
+		case strings.Contains(string(out), "uutils") && uutils == "":
+			uutils = p
+			t.Logf("%s: %s (%s)", tool, p, first)
+		}
+	}
+	return uutils
+}
+
 func r113symlinkShim(t *testing.T, opts ...r113symlinkShimOptions) string {
 	t.Helper()
 	var o r113symlinkShimOptions
@@ -95,18 +124,10 @@ func r113symlinkShim(t *testing.T, opts ...r113symlinkShimOptions) string {
 	}
 	dir := t.TempDir()
 	for _, tool := range []string{"stat", "mv", "mktemp", "realpath"} {
-		var gnu string
-		for _, name := range []string{tool, "g" + tool} {
-			if p, err := exec.LookPath(name); err == nil {
-				if out, err := exec.Command(p, "--version").CombinedOutput(); err == nil && strings.Contains(string(out), "GNU") {
-					gnu = p
-					break
-				}
-			}
-		}
+		gnu := r113symlinkCoreutil(t, tool)
 		if gnu == "" {
 			if runtime.GOOS == "linux" {
-				t.Fatalf("GNU %s is required on Linux (CI)", tool)
+				t.Fatalf("GNU (or uutils) %s is required on Linux (CI)", tool)
 			}
 			// Non-Linux hosts need Homebrew coreutils for these tests; the
 			// non-GNU path is tested without them (the unsupported-userland

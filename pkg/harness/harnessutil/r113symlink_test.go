@@ -75,23 +75,42 @@ func (s *r113symlinkSandbox) WriteTextFile(_ context.Context, opts providerutils
 // ones (the script needs GNU userland, as the fx realpath -m calls do), or
 // skips. hook, when non-empty, names a shim command that first runs the given
 // shell snippet (after the real work for "mv-after").
+// r113symlinkCoreutil finds a coreutils implementation of tool that the
+// guarded write supports: GNU coreutils (tool, Homebrew g<tool>, gnu<tool>) or
+// uutils coreutils, the default coreutils of Ubuntu 26.04 and the CI runner.
+// GNU is preferred when both are installed. "" when neither is found.
+func r113symlinkCoreutil(t *testing.T, tool string) string {
+	t.Helper()
+	var uutils string
+	for _, name := range []string{tool, "g" + tool, "gnu" + tool} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		out, err := exec.Command(p, "--version").CombinedOutput()
+		if err != nil {
+			continue
+		}
+		first, _, _ := strings.Cut(string(out), "\n")
+		switch {
+		case strings.Contains(string(out), "GNU"):
+			t.Logf("%s: %s (%s)", tool, p, first)
+			return p
+		case strings.Contains(string(out), "uutils") && uutils == "":
+			uutils = p
+			t.Logf("%s: %s (%s)", tool, p, first)
+		}
+	}
+	return uutils
+}
+
 func r113symlinkGNUShim(t *testing.T, mktempHook, mvAfterHook string) string {
 	t.Helper()
 	dir := t.TempDir()
-	find := func(names ...string) string {
-		for _, n := range names {
-			if p, err := exec.LookPath(n); err == nil {
-				if out, err := exec.Command(p, "--version").CombinedOutput(); err == nil && strings.Contains(string(out), "GNU") {
-					return p
-				}
-			}
-		}
-		return ""
-	}
-	stat, mv, mktemp := find("stat", "gstat"), find("mv", "gmv"), find("mktemp", "gmktemp")
+	stat, mv, mktemp := r113symlinkCoreutil(t, "stat"), r113symlinkCoreutil(t, "mv"), r113symlinkCoreutil(t, "mktemp")
 	if stat == "" || mv == "" || mktemp == "" {
 		if runtime.GOOS == "linux" {
-			t.Fatal("GNU stat, mv and mktemp are required on Linux (CI)")
+			t.Fatal("GNU (or uutils) stat, mv and mktemp are required on Linux (CI)")
 		}
 		// macOS and other non-GNU hosts run the GNU path with Homebrew
 		// coreutils (gstat, gmv, gmktemp); without them this test is skipped
