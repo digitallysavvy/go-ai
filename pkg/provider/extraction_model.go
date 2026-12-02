@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // Extraction field types, mirroring the TypeScript
@@ -165,7 +166,7 @@ func (a ExtractionAnswer) MarshalJSON() ([]byte, error) {
 			Type string `json:"type"`
 		}{a.Type})
 	}
-	return json.Marshal(struct {
+	return jsonstr.StdMarshalRecovering(struct {
 		Type       string               `json:"type"`
 		Value      interface{}          `json:"value"`
 		Guess      interface{}          `json:"guess,omitempty"`

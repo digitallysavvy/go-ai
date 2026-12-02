@@ -25,6 +25,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // SpecificationVersion is the literal spec version implemented by adapters.
@@ -155,7 +156,7 @@ func TextPrompt(text string) Prompt { return Prompt{Text: text} }
 // MarshalJSON encodes the prompt as a JSON string or a user message object.
 func (p Prompt) MarshalJSON() ([]byte, error) {
 	if p.Message != nil {
-		return json.Marshal(p.Message)
+		return jsonstr.StdMarshalRecovering(p.Message)
 	}
 	return json.Marshal(p.Text)
 }

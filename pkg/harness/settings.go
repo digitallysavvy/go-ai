@@ -13,6 +13,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	jsonschema "github.com/digitallysavvy/go-ai/pkg/schema"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
@@ -418,7 +419,7 @@ func responseFormatSchemaMap(s interface{}) map[string]any {
 	case map[string]any:
 		return v
 	}
-	raw, err := json.Marshal(s)
+	raw, err := jsonstr.StdMarshalRecovering(s)
 	if err != nil {
 		return nil
 	}

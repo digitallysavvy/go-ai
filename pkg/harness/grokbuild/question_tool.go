@@ -12,6 +12,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 type grokBuildQuestionOption struct {
@@ -203,7 +204,7 @@ func parseQuestionsOutput(toolResult types.ToolResultContent) (*harness.Question
 	if toolResult.Output == nil || (toolResult.Output.Type != types.ToolResultOutputJSON && toolResult.Output.Type != types.ToolResultOutputErrorJSON) {
 		return nil, errInvalidToolResult
 	}
-	data, err := json.Marshal(toolResult.Output.Value)
+	data, err := jsonstr.StdMarshalRecovering(toolResult.Output.Value)
 	if err != nil {
 		return nil, err
 	}

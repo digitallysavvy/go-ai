@@ -71,3 +71,24 @@ func TestR114integWorkflowApprovalPanicDenies(t *testing.T) {
 		})
 	}
 }
+
+type r114integPanicker struct{}
+
+func (r114integPanicker) MarshalJSON() ([]byte, error) { panic("r114 marshal boom") }
+
+// Round 114 integrator (revcore CR 3): UnmarshalSchema and marshalOrdered
+// (SerializableToolDef.MarshalJSON) return an error for a caller value whose
+// MarshalJSON panics.
+func TestR114integSchemaMarshalSitesRecover(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("panic escaped: %v", r)
+		}
+	}()
+	if _, err := UnmarshalSchema(map[string]interface{}{"x": r114integPanicker{}}); err == nil {
+		t.Error("UnmarshalSchema: want an error")
+	}
+	if _, err := marshalOrdered(map[string]interface{}{"x": r114integPanicker{}}, nil); err == nil {
+		t.Error("marshalOrdered: want an error")
+	}
+}

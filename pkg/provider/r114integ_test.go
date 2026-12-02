@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 // r114integSharedObject builds one config object of c maps (about 3c values)
@@ -47,5 +49,33 @@ func TestR114integSerializableConfigKeepsAnObjectSharedByAThousandPlaces(t *test
 		if !reflect.DeepEqual(gb, wb) || len(got["refs"].([]interface{})) != 1000 {
 			t.Fatalf("%d maps x 1,000 references: shared form differs from the plain form (%d vs %d bytes)", c, len(gb), len(wb))
 		}
+	}
+}
+
+type r114integPanicker struct{}
+
+func (r114integPanicker) MarshalJSON() ([]byte, error) { panic("r114 marshal boom") }
+
+// Round 114 integrator (revcore CR 3): DecisionStatePart and ExtractionAnswer
+// MarshalJSON return an error for a caller value whose MarshalJSON panics
+// (text provider options, json value, file provider options; answer value).
+func TestR114integDecisionAndExtractionMarshalPanic(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("panic escaped: %v", r)
+		}
+	}()
+	bad := map[string]interface{}{"x": r114integPanicker{}}
+	for name, p := range map[string]DecisionStatePart{
+		"text": {Type: "text", Text: "t", ProviderOptions: bad},
+		"json": {Type: "json", Value: r114integPanicker{}},
+		"file": {Type: "file", File: &types.FileContent{MediaType: "text/plain", Data: []byte("x"), ProviderOptions: bad}},
+	} {
+		if _, err := p.MarshalJSON(); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+	if _, err := (ExtractionAnswer{Type: "value", Value: r114integPanicker{}}).MarshalJSON(); err == nil {
+		t.Error("ExtractionAnswer: want an error")
 	}
 }

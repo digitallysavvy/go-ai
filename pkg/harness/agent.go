@@ -15,6 +15,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	jsonschema "github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
@@ -1056,7 +1057,7 @@ func validateHarnessCallOptions(callOptionsSchema jsonschema.Schema, callOptions
 	// Go-typed values (a struct, map[string]string, int64) are validated as
 	// the plain JSON object TS validates.
 	value := callOptions
-	if b, err := json.Marshal(callOptions); err == nil {
+	if b, err := jsonstr.StdMarshalRecovering(callOptions); err == nil {
 		var plain interface{}
 		if json.Unmarshal(b, &plain) == nil {
 			value = plain

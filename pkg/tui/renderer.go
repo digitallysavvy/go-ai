@@ -1350,7 +1350,7 @@ func orderedInputTree(raw string, want interface{}) (interface{}, bool) {
 	if want == nil {
 		want = map[string]interface{}{}
 	}
-	a, errA := json.Marshal(want)
+	a, errA := jsonstr.StdMarshalRecovering(want)
 	b, errB := json.Marshal(jsonorder.Plain(tree))
 	if errA != nil || errB != nil || !bytes.Equal(a, b) {
 		return nil, false
@@ -1574,10 +1574,16 @@ func boxLine(line string, width int) string {
 	return "│ " + visible + padding + " │"
 }
 
-func formatValue(value interface{}) string {
+func formatValue(value interface{}) (out string) {
 	if s, ok := value.(string); ok {
 		return s
 	}
+	// A value whose MarshalJSON panics is shown like an unencodable one.
+	defer func() {
+		if r := recover(); r != nil {
+			out = cycleguard.Sprint(value)
+		}
+	}()
 	// JSON.stringify(value, null, 2): no HTML escaping of <, > and &.
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

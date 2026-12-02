@@ -3,13 +3,13 @@ package provider
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // DecisionQuestion is one judgment to make about the shared decision
@@ -108,13 +108,13 @@ type DecisionStatePart struct {
 func (p DecisionStatePart) MarshalJSON() ([]byte, error) {
 	switch p.Type {
 	case "text":
-		return json.Marshal(struct {
+		return jsonstr.StdMarshalRecovering(struct {
 			Type            string                 `json:"type"`
 			Text            string                 `json:"text"`
 			ProviderOptions map[string]interface{} `json:"providerOptions,omitempty"`
 		}{"text", p.Text, p.ProviderOptions})
 	case "json":
-		return json.Marshal(struct {
+		return jsonstr.StdMarshalRecovering(struct {
 			Type  string      `json:"type"`
 			Value interface{} `json:"value"`
 		}{"json", p.Value})
@@ -164,7 +164,7 @@ func (p DecisionStatePart) MarshalJSON() ([]byte, error) {
 				}
 			}
 		}
-		return json.Marshal(out)
+		return jsonstr.StdMarshalRecovering(out)
 	default:
 		return nil, fmt.Errorf("unknown decision state part type %q", p.Type)
 	}

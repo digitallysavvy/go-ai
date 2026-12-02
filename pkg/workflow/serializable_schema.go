@@ -119,7 +119,7 @@ func UnmarshalSchema(data map[string]interface{}) (interface{}, error) {
 	if data == nil {
 		return nil, nil
 	}
-	raw, err := json.Marshal(data)
+	raw, err := jsonstr.StdMarshalRecovering(data)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +202,7 @@ func marshalOrdered(m map[string]interface{}, hint interface{}) (json.RawMessage
 		return nil, nil
 	}
 	if hint == nil {
-		return json.Marshal(m)
+		return jsonstr.StdMarshalRecovering(m)
 	}
 	return jsonorder.Hinted{V: m, Hint: hint}.MarshalJSON()
 }
