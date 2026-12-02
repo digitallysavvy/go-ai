@@ -112,6 +112,13 @@ type promptControl struct {
 	settled bool
 	err     error
 	done    chan struct{}
+
+	// fail finishes the turn and then settles the control with err (wireTurn's
+	// settleError). The Do* start paths use it when the turn cannot start: a
+	// bare settleError would leave the turn active and its drain open, and
+	// every later prompt, continue or compaction would be refused or wait
+	// forever.
+	fail func(error)
 }
 
 func (c *promptControl) settleSuccess() {
@@ -232,7 +239,14 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 	settleSuccess := func() {
 		turnMu.Lock()
 		if isSettled {
+			// An abort that landed after the finish listener read its
+			// draining flag settled the turn first. The finish has arrived:
+			// no later event finishes the turn, so finish it here.
+			draining := drainingAfterAbort
 			turnMu.Unlock()
+			if draining {
+				finishTurn()
+			}
 			return
 		}
 		isSettled = true
@@ -254,6 +268,8 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 		finishTurn()
 		c.settleError(err)
 	}
+
+	c.fail = settleError
 
 	for _, t := range eventTypes {
 		unsub.Add(s.p.channel.On(t, func(e bridge.Event) {
@@ -441,7 +457,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	}
 	content, err := harnessutil.ExtractPromptContent(opts.Prompt)
 	if err != nil {
-		control.settleError(err)
+		control.fail(err)
 		return nil, err
 	}
 	turnModel := opts.Model
@@ -455,7 +471,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 
 	msg, err := s.startBase(turnModel)
 	if err != nil {
-		control.settleError(err)
+		control.fail(err)
 		return nil, err
 	}
 	msg.Operation = OperationPrompt
@@ -469,7 +485,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	msg.SkillsChanged = skillResult.Changed
 	msg.ReadableSkillRoots = s.readableSkillRoots(opts.Skills)
 	if err := s.p.channel.Send(msg); err != nil {
-		control.settleError(err)
+		control.fail(err)
 		return nil, err
 	}
 	s.mu.Lock()
@@ -503,7 +519,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 
 		msg, err := s.startBase(turnModel)
 		if err != nil {
-			control.settleError(err)
+			control.fail(err)
 			return nil, err
 		}
 		msg.Operation = OperationPrompt
@@ -514,7 +530,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 		msg.SkillsChanged = skillResult.Changed
 		msg.ReadableSkillRoots = s.readableSkillRoots(opts.Skills)
 		if err := s.p.channel.Send(msg); err != nil {
-			control.settleError(err)
+			control.fail(err)
 			return nil, err
 		}
 		s.mu.Lock()
