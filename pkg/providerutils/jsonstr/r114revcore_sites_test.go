@@ -25,6 +25,22 @@ var r114revcoreRecoveringFiles = []string{
 	"providers/perplexity/decision_state.go", "providers/typesafeai/decision_model.go",
 	"providers/openai/transcription_model.go", "providers/azure/azure_mai_image_model.go",
 	"providers/lmnt/speech_model.go", "providerutils/chunk_schema.go",
+	// round 114 integrator 0ff68b5a3 and round 115 revrest
+	"harness/spec.go", "harness/agent.go", "harness/settings.go", "harness/grokbuild/question_tool.go",
+	"workflow/serializable_schema.go", "tui/renderer.go", "provider/decision_model.go",
+	"provider/extraction_model.go", "providers/openai/tool/provider_tool.go", "providers/gateway/provider.go",
+}
+
+// r115integNoCallerValue lists, per file, the functions whose direct
+// json.Marshal reads no caller value (SDK strings / structs of SDK types, a
+// decoded tree) or that recover themselves; read by the round-114 integrator
+// (0ff68b5a3) and the round-115 integrator.
+var r115integNoCallerValue = map[string]map[string]string{
+	"harness/grokbuild/question_tool.go": {"fingerprintJSON": "decoded question records", "parseGrokBuildQuestionRequest": "behind its own recover (round 114)"},
+	"harness/spec.go":                    {"MarshalJSON": "Prompt text, filtering lists and warning records are SDK strings"},
+	"provider/extraction_model.go":       {"MarshalJSON": "SDK source records (strings); the answer value goes through StdMarshalRecovering"},
+	"tui/renderer.go":                    {"orderedInputTree": "a tree decoded from JSON text"},
+	"workflow/serializable_schema.go":    {"MarshalJSON": "serializable tool definitions (SDK records)", "marshalCatching": "recovers itself", "jsonString": "reached only through ajvJSONString, which recovers"},
 }
 
 func TestR114revcoreCallerValueSitesRecover(t *testing.T) {
@@ -32,6 +48,12 @@ func TestR114revcoreCallerValueSitesRecover(t *testing.T) {
 		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "..", filepath.FromSlash(rel)), nil, 0)
 		if err != nil {
 			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if ok && r115integNoCallerValue[rel][fd.Name.Name] != "" {
+				fd.Body = nil // listed: its direct calls read no caller value
+			}
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			c, ok := n.(*ast.CallExpr)

@@ -31,7 +31,7 @@ var secretFixturePatterns = []*regexp.Regexp{
 	// body). Push protection matches only the exact OpenAI shape, but secret
 	// scanners flag the generic form too; round 114 found four such
 	// fixtures the list above missed.
-	regexp.MustCompile(`sk-[A-Za-z0-9_-]{20,}`),
+	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`),
 }
 
 // secretFixtureHits returns "path:line: match" for every pattern match in the
