@@ -71,10 +71,6 @@ func (s *r113symlinkSandbox) WriteTextFile(_ context.Context, opts providerutils
 	return os.WriteFile(opts.Path, []byte(opts.Content), 0o644)
 }
 
-// r113symlinkGNUShim returns a directory whose stat / mv / mktemp are the GNU
-// ones (the script needs GNU userland, as the fx realpath -m calls do), or
-// skips. hook, when non-empty, names a shim command that first runs the given
-// shell snippet (after the real work for "mv-after").
 // r113symlinkCoreutil finds a coreutils implementation of tool that the
 // guarded write supports: GNU coreutils (tool, Homebrew g<tool>, gnu<tool>) or
 // uutils coreutils, the default coreutils of Ubuntu 26.04 and the CI runner.
@@ -104,6 +100,10 @@ func r113symlinkCoreutil(t *testing.T, tool string) string {
 	return uutils
 }
 
+// r113symlinkGNUShim returns a directory whose stat / mv / mktemp are GNU or uutils
+// coreutils (the script needs GNU userland, as the fx realpath -m calls do), or
+// skips. hook, when non-empty, names a shim command that first runs the given
+// shell snippet (after the real work for "mv-after").
 func r113symlinkGNUShim(t *testing.T, mktempHook, mvAfterHook string) string {
 	t.Helper()
 	dir := t.TempDir()
