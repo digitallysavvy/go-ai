@@ -142,8 +142,19 @@ func (c *expandedCounter) count(rv reflect.Value) int {
 		n := 1
 		for i := 0; i < rv.NumField() && !c.full(n); i++ {
 			f := t.Field(i)
-			if !f.IsExported() || f.Tag.Get("json") == "-" {
+			if f.Tag.Get("json") == "-" {
 				continue
+			}
+			if !f.IsExported() {
+				// encoding/json also writes the promoted exported fields of an
+				// embedded unexported struct (or pointer to one).
+				ft := f.Type
+				if ft.Kind() == reflect.Pointer {
+					ft = ft.Elem()
+				}
+				if !f.Anonymous || ft.Kind() != reflect.Struct {
+					continue
+				}
 			}
 			n = c.add(n, c.count(rv.Field(i)))
 		}

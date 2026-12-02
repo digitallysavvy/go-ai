@@ -1028,6 +1028,10 @@ func (d *Done) AddValue(rv reflect.Value, depth int) {
 // value. A memo of finished containers keys on it.
 func RefOf(v interface{}) (ref Ref, ok bool) { return refOf(reflect.ValueOf(v)) }
 
+// RefOfValue is RefOf for a reflect.Value (it needs no Interface call, so it
+// works on a value reached through an unexported field).
+func RefOfValue(rv reflect.Value) (ref Ref, ok bool) { return refOf(rv) }
+
 // refOf is the Ref a Path tracks for rv: a non-empty map or slice, a non-nil
 // pointer.
 func refOf(rv reflect.Value) (Ref, bool) {
