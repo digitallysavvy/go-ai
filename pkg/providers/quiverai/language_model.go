@@ -111,10 +111,14 @@ func (m *LanguageModel) SerializeStrict() (provider.SerializedModel, error) {
 			return provider.SerializedModel{}, err
 		}
 	}
+	cfg, err := provider.SerializableConfigChecked(m.config)
+	if err != nil {
+		return provider.SerializedModel{}, providererrors.NewSerializationError(err.Error(), err)
+	}
 	return provider.SerializedModel{
 		Provider: m.Provider(),
 		ModelID:  m.modelID,
-		Config:   provider.SerializableConfig(m.config),
+		Config:   cfg,
 	}, nil
 }
 
