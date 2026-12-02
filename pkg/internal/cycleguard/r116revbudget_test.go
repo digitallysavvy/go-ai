@@ -79,7 +79,7 @@ type r116Node struct {
 	L         map[r116key]any `json:"l"`
 	M         map[int]any     `json:"m"`
 	N         any             `json:"-"`
-	O         any             `json:"o,string"`
+	O         any             `json:"o"`
 	hidden    any
 }
 
