@@ -147,8 +147,8 @@ func TestElementStream_WithCallbacks(t *testing.T) {
 	for range elementCh {
 	}
 
-	// Give callbacks time to execute
-	time.Sleep(10 * time.Millisecond)
+	// The callbacks run on the producer goroutine before it closes the channel,
+	// so the drain above is the synchronization point.
 
 	if elementCallbackCount != 1 {
 		t.Errorf("element callback count = %d, want 1", elementCallbackCount)

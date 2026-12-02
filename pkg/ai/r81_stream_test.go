@@ -408,7 +408,8 @@ func TestR81streamTranslationCancellation(t *testing.T) {
 		return &liveProviderTranslationStream{ctx: ctx, parts: make(chan provider.SpeechTranslationStreamPart)}
 	}
 	result, stream := r81streamTranslationRun(t, context.Background(), blocking)
-	time.Sleep(2 * time.Millisecond)
+	// No delay: the outcome is the same whether the pipe goroutine is still
+	// before, or already blocked in, the provider read.
 	_ = stream.Close()
 	if _, err := result.TranslationText(); err == nil || err.Error() != "Translation stream was cancelled." {
 		t.Fatalf("TranslationText after Close = %v, want the cancel reason", err)
@@ -426,7 +427,8 @@ func TestR81streamTranslationCancellation(t *testing.T) {
 	if _, err := stream.Next(); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(10 * time.Millisecond)
+	// No delay: the outcome is the same whether the pipe goroutine is still
+	// before, or already blocked in, the provider read.
 	ccancel(cause)
 	if _, err := result.TranslationText(); !errors.Is(err, cause) {
 		t.Fatalf("TranslationText after the caller cancelled = %v, want the ctx cause", err)

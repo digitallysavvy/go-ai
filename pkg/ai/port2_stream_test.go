@@ -807,7 +807,7 @@ func TestPort2streamSteerWithoutInterruptDoesNotCancel(t *testing.T) {
 			stream := port2streamHang(ctx, release, provider.StreamChunk{Type: provider.ChunkTypeStreamStart})
 			handle = steering.Steer(port2streamSteerText)
 			go func() {
-				time.Sleep(5 * time.Millisecond)
+				// release is buffered and the steer above has already happened.
 				release <- []provider.StreamChunk{
 					{Type: provider.ChunkTypeTextStart, ID: "1"},
 					{Type: provider.ChunkTypeText, ID: "1", Text: "Sunny."},

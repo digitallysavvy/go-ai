@@ -400,7 +400,8 @@ func TestStreamTranslate_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FullStream error = %v", err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	// No delay: the outcome is the same whether the pipe goroutine is still
+	// before, or already blocked in, the provider read.
 	if err := stream.Close(); err != nil {
 		t.Fatalf("stream.Close() error = %v", err)
 	}

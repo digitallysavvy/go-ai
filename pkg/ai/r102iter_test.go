@@ -19,6 +19,12 @@ import (
 // r102iterGateModel is iterGateModel that also reports the provider stream it
 // handed out, so a test can see whether the provider connection was closed.
 func r102iterGateModel(elements bool) (*testutil.MockLanguageModel, <-chan struct{}, chan struct{}) {
+	return r102iterGateModelAt(elements, nil)
+}
+
+// r102iterGateModelAt calls atGate when the provider stream first waits at the
+// gate, so a test can act once the consumer is blocked there.
+func r102iterGateModelAt(elements bool, atGate func()) (*testutil.MockLanguageModel, <-chan struct{}, chan struct{}) {
 	release := make(chan struct{})
 	closed := make(chan struct{})
 	var once sync.Once
@@ -28,7 +34,7 @@ func r102iterGateModel(elements bool) (*testutil.MockLanguageModel, <-chan struc
 	}
 	model := &testutil.MockLanguageModel{
 		DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-			s := &iterGateStream{chunks: chunks, release: release, closed: make(chan struct{})}
+			s := &iterGateStream{chunks: chunks, release: release, closed: make(chan struct{}), atGate: atGate}
 			go func() {
 				<-s.closed
 				once.Do(func() { close(closed) })
@@ -65,14 +71,11 @@ func TestR102iterAllElementsSingleConsumerBreakReleasesProvider(t *testing.T) {
 
 func TestR102iterAllElementsSingleConsumerErrorAndCancelRelease(t *testing.T) {
 	t.Run("context cancelled", func(t *testing.T) {
-		model, closed, release := r102iterGateModel(true)
+		ctx, cancel := context.WithCancel(context.Background())
+		// Cancel once the provider stream is blocked at the gate, not after a delay.
+		model, closed, release := r102iterGateModelAt(true, cancel)
 		defer close(release)
 		res := startSingle(t, model)
-		ctx, cancel := context.WithCancel(context.Background())
-		go func() {
-			time.Sleep(50 * time.Millisecond)
-			cancel()
-		}()
 		for range AllElementsSingleConsumer(ctx, res, ElementStreamOptions[string]{ElementSchema: iterElemSchema}) {
 		}
 		r102iterWaitClosed(t, closed, "cancelled ctx")

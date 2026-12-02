@@ -83,10 +83,16 @@ type iterGateStream struct {
 	release <-chan struct{}
 	closed  chan struct{}
 	once    sync.Once
+	// atGate, when set, is called once when Next first waits at the gate.
+	atGate func()
 }
 
 func (s *iterGateStream) Next() (*provider.StreamChunk, error) {
 	if s.next == 2 { // after text-start and the delta
+		if s.atGate != nil {
+			s.atGate()
+			s.atGate = nil
+		}
 		select {
 		case <-s.release:
 		case <-s.closed:
