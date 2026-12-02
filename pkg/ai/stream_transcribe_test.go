@@ -445,8 +445,11 @@ func TestStreamTranscribe_RejectsPendingPromisesOnMidSendCancel(t *testing.T) {
 		t.Fatalf("FullStream error = %v", err)
 	}
 
-	// No delay: cancelling before the pipe goroutine reaches the blocked send
-	// and after it are both legitimate paths and must end the same way.
+	// Give the pipe goroutine a chance to reach the blocked send before we
+	// cancel; this is best-effort (the test still passes if the send hasn't
+	// started yet, since cancelling before the send also exercises a
+	// legitimate path).
+	time.Sleep(20 * time.Millisecond)
 	if err := stream.Close(); err != nil {
 		t.Fatalf("stream.Close() error = %v", err)
 	}

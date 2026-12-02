@@ -112,6 +112,8 @@ func TestNextChunk_AbandonedGoroutineDoesNotRaceClose(t *testing.T) {
 		t.Fatal("Close() did not return promptly while a Next() call was abandoned")
 	}
 
-	// No delay: the abandoned Next() goroutine runs concurrently with the
-	// Close above, which is the interleaving -race checks.
+	// Give the abandoned Next() goroutine a moment to observe the close and
+	// return, so -race has a chance to see its (now-safe) field accesses
+	// land before the test process exits.
+	time.Sleep(50 * time.Millisecond)
 }

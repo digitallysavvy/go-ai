@@ -72,10 +72,17 @@ func TestR102iterAllElementsSingleConsumerBreakReleasesProvider(t *testing.T) {
 func TestR102iterAllElementsSingleConsumerErrorAndCancelRelease(t *testing.T) {
 	t.Run("context cancelled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
-		// Cancel once the provider stream is blocked at the gate, not after a delay.
-		model, closed, release := r102iterGateModelAt(true, cancel)
+		// Cancel once the provider stream is at the gate and the consumer is
+		// parked waiting for the next chunk, not after a delay.
+		atGate := make(chan struct{})
+		model, closed, release := r102iterGateModelAt(true, func() { close(atGate) })
 		defer close(release)
 		res := startSingle(t, model)
+		go func() {
+			<-atGate
+			r113sleepsWaitBlocked(t, "chunkBufferReader).nextUnless", 1)
+			cancel()
+		}()
 		for range AllElementsSingleConsumer(ctx, res, ElementStreamOptions[string]{ElementSchema: iterElemSchema}) {
 		}
 		r102iterWaitClosed(t, closed, "cancelled ctx")
