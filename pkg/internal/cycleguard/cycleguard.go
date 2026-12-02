@@ -697,20 +697,23 @@ func typeOnlyOperands(format string, n int) []bool {
 		}
 		arg++
 	}
-	index := func(i int) (int, bool) {
+	// index parses an explicit [n] at i. had reports whether one was there.
+	index := func(i int) (next int, had, ok bool) {
 		if i >= len(format) || format[i] != '[' {
-			return i, true
+			return i, false, true
 		}
 		end := strings.IndexByte(format[i:], ']')
 		if end < 0 {
-			return i, false
+			return i, false, false
 		}
 		k, err := strconv.Atoi(format[i+1 : i+end])
-		if err != nil || k < 1 {
-			return i, false
+		if err != nil || k < 1 || k > n {
+			// fmt keeps its operand number on a bad index and prints
+			// %!v(BADINDEX); counting every operand as printed is safe.
+			return i, false, false
 		}
 		arg = k - 1
-		return i + end + 1, true
+		return i + end + 1, true, true
 	}
 	allSeen := func() []bool { return make([]bool, n) }
 	for i := 0; i < len(format); i++ {
@@ -721,39 +724,55 @@ func typeOnlyOperands(format string, n int) []bool {
 		for i < len(format) && strings.IndexByte("+-# 0", format[i]) >= 0 {
 			i++
 		}
-		var ok bool
-		if i, ok = index(i); !ok {
+		var ok, afterIndex bool
+		// badIndex: fmt prints %!v(BADINDEX) and takes no operand ("%[1]5d",
+		// "%[1].2d": an index directly before a width or precision).
+		badIndex := false
+		if i, afterIndex, ok = index(i); !ok {
 			return allSeen()
 		}
 		if i < len(format) && format[i] == '*' {
 			use(false)
 			i++
+			afterIndex = false
 		} else {
+			start := i
 			for i < len(format) && format[i] >= '0' && format[i] <= '9' {
 				i++
+			}
+			if afterIndex && i > start {
+				badIndex = true
 			}
 		}
 		if i < len(format) && format[i] == '.' {
 			i++
-			if i, ok = index(i); !ok {
+			if afterIndex {
+				badIndex = true
+			}
+			if i, afterIndex, ok = index(i); !ok {
 				return allSeen()
 			}
 			if i < len(format) && format[i] == '*' {
 				use(false)
 				i++
+				afterIndex = false
 			} else {
 				for i < len(format) && format[i] >= '0' && format[i] <= '9' {
 					i++
 				}
 			}
 		}
-		if i, ok = index(i); !ok {
-			return allSeen()
+		// fmt reads a second index (before the verb) only when no index
+		// directly precedes: "%[1][2]d" takes '[' as the verb.
+		if !afterIndex {
+			if i, _, ok = index(i); !ok {
+				return allSeen()
+			}
 		}
 		if i >= len(format) {
 			break
 		}
-		if format[i] == '%' {
+		if format[i] == '%' || badIndex {
 			continue
 		}
 		use(format[i] == 'T')
