@@ -51,14 +51,14 @@ func nanForR113dag() float64 { z := 0.0; return z / z }
 // The canonical encoders fail closed past the output budget instead of
 // growing a buffer for a value that repeats shared containers.
 func TestR113dagCanonicalJSONFailsClosedPastTheBudget(t *testing.T) {
-	old := maxCanonicalJSONBytes
-	maxCanonicalJSONBytes = 1 << 16
-	defer func() { maxCanonicalJSONBytes = old }()
+	old := maxCanonicalWork
+	maxCanonicalWork = 1 << 10
+	defer func() { maxCanonicalWork = old }()
 	l := adversarial.LadderMap(40)
-	if _, err := canonicalJSON(l); err == nil || !strings.Contains(err.Error(), "larger than") {
+	if _, err := canonicalJSON(l); err == nil || !strings.Contains(err.Error(), "repeats shared containers") {
 		t.Fatalf("canonicalJSON: %v", err)
 	}
-	if _, err := hashFingerprintCanonical(l); err == nil || !strings.Contains(err.Error(), "larger than") {
+	if _, err := hashFingerprintCanonical(l); err == nil || !strings.Contains(err.Error(), "repeats shared containers") {
 		t.Fatalf("hashFingerprintCanonical: %v", err)
 	}
 	if _, err := canonicalJSON(adversarial.LadderMap(4)); err != nil {

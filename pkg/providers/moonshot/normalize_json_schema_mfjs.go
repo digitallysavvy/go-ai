@@ -37,15 +37,15 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("JSON schema: %w", err)
 	}
 	_, isMap := schema.(map[string]interface{})
-	// The copy counts the re-visits of containers itself (mfjsCopy): past
-	// mfjsProbeNodes it records every container it enters and counts each
-	// entry of one it has already entered. A schema that shares a subschema by
-	// many paths re-enters it again and again and fails closed at
-	// mfjsMaxNodes re-visits; a plain schema of any size has none.
-	c := &mfjsCopy{probe: min(mfjsMaxNodes, mfjsProbeNodes)}
-	ordered := mfjsOrdered(schema, c)
-	if c.revisits > mfjsMaxNodes {
-		return nil, fmt.Errorf("JSON schema repeats shared subschemas more than %d times counting every path", mfjsMaxNodes)
+	// The copy is a budgeted walker (cycleguard.Budget): it counts the values
+	// it copies and the containers it re-enters. A schema that shares a
+	// subschema by many paths (a Go caller can build one) re-enters it again
+	// and again and fails closed once the work inside re-entered containers
+	// passes mfjsMaxWork; a plain schema of any size never does.
+	budget := cycleguard.NewBudget(mfjsMaxWork)
+	ordered := mfjsOrdered(schema, budget)
+	if budget.Exceeded() {
+		return nil, fmt.Errorf("JSON schema repeats shared subschemas too many times (%d values copied inside subschemas reached by more than one path)", budget.Repeated())
 	}
 	out, err := normalizeMFJSDefinition(ordered, true)
 	if err != nil {
@@ -57,24 +57,19 @@ func NormalizeJSONSchemaForMFJS(schema interface{}) (interface{}, error) {
 	return out, nil
 }
 
-// mfjsMaxNodes bounds the re-visits of containers during the copy of one
-// schema (see mfjsCopy). A schema that shares a subschema by many paths (a Go
-// caller can build one) copies it once per path: 2^k nodes, which the three
-// passes of the normalization turn into gigabytes. Each re-visit costs at
-// least one copied node, so the bound also bounds the memory of a failing
-// call (about 120 MB). Past it the call fails closed with an error.
-var mfjsMaxNodes = 1 << 18
-
-// mfjsProbeNodes is the node count after which the copy stops to count the
-// repeats of the schema before it goes on (a plain schema is then copied in
-// full).
-const mfjsProbeNodes = 1 << 16
+// mfjsMaxWork is the work (values copied) the normalization may spend inside
+// containers the schema re-enters (see cycleguard.Budget). Each unit costs a
+// copied node, so the bound also bounds the memory of a failing call.
+var mfjsMaxWork = cycleguard.WorkLimit
 
 // mfjsOrdered deep-copies a schema into ordered objects: a map's keys are
 // sorted (its JSON order), an ordered object keeps its order. Other values
 // are kept as they are.
-func mfjsOrdered(v interface{}, c *mfjsCopy) interface{} {
-	if c.enter(v) {
+func mfjsOrdered(v interface{}, c *cycleguard.Budget) interface{} {
+	c.Work(1)
+	tok := c.Enter(v)
+	defer c.Leave(tok)
+	if c.Exceeded() {
 		return v // over budget: the caller reports it (the copy is abandoned)
 	}
 	switch x := v.(type) {
@@ -106,38 +101,6 @@ func mfjsOrdered(v interface{}, c *mfjsCopy) interface{} {
 		return out
 	}
 	return v
-}
-
-// mfjsCopy is the state of one copy: the nodes copied so far and, past the
-// probe, the identity of every container entered and the re-visits.
-type mfjsCopy struct {
-	probe    int
-	nodes    int
-	seen     map[cycleguard.Ref]struct{}
-	revisits int
-}
-
-// enter is called for every node; it reports whether the copy is over budget.
-func (c *mfjsCopy) enter(v interface{}) bool {
-	if c.revisits > mfjsMaxNodes {
-		return true
-	}
-	if c.nodes++; c.nodes <= c.probe {
-		return false
-	}
-	ref, ok := cycleguard.RefOf(v)
-	if !ok {
-		return false
-	}
-	if _, dup := c.seen[ref]; dup {
-		c.revisits++
-		return c.revisits > mfjsMaxNodes
-	}
-	if c.seen == nil {
-		c.seen = map[cycleguard.Ref]struct{}{}
-	}
-	c.seen[ref] = struct{}{}
-	return false
 }
 
 // mfjsPlain turns the ordered objects of mfjsOrdered back into maps.

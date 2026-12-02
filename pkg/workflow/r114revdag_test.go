@@ -15,9 +15,9 @@ type r114revdagLevel struct {
 }
 
 func TestR114revdagTypedLadderBehindEmbeddedUnexportedStructFailsClosed(t *testing.T) {
-	old := ajvMaxMarshaledValues
-	ajvMaxMarshaledValues = 1 << 10
-	defer func() { ajvMaxMarshaledValues = old }()
+	old := ajvMaxMarshaledWork
+	ajvMaxMarshaledWork = 1 << 10
+	defer func() { ajvMaxMarshaledWork = old }()
 	l := &r114revdagLevel{N: 1}
 	for i := 0; i < 16; i++ {
 		l = &r114revdagLevel{r114revdagInner: r114revdagInner{L: l, R: l}}

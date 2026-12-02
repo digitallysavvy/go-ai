@@ -1,10 +1,7 @@
 package cycleguard
 
 import (
-	"reflect"
 	"testing"
-
-	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 )
 
 func r113dagChain(depth int, leaf interface{}) interface{} {
@@ -99,29 +96,5 @@ func TestR113dagDoneCoveredDepth(t *testing.T) {
 	}
 	if d.Covered(1.5, 0) || d.Covered(map[string]interface{}{}, 0) {
 		t.Fatal("a scalar or an empty map is never covered")
-	}
-}
-
-func TestR113dagExpandedSizeVisitsASharedDAGOncePerNode(t *testing.T) {
-	for _, l := range adversarial.Ladders {
-		l := l
-		t.Run(l.Name, func(t *testing.T) {
-			adversarial.AssertLinearSteps(t, "expandedCounter.count", l.Name, 12, 100, func(levels int) int {
-				c := expandedCounter{limit: 1 << 30, on: New()}
-				c.count(reflect.ValueOf(l.Build(levels)))
-				return c.steps
-			})
-		})
-	}
-	// The size is the JSON form's: 2^k leaves plus the containers.
-	// LadderMap(k): 2^k leaf maps {"leaf": 1} of 2 values each, 2^k - 1 inner maps.
-	if n, want := ExpandedSize(adversarial.LadderMap(10), 1<<30), (1<<10)*2+(1<<10)-1; n != want {
-		t.Fatalf("size %d, want %d", n, want)
-	}
-	if n := ExpandedSize(adversarial.LadderMap(60), 1000); n != 1001 {
-		t.Fatalf("saturated size %d, want 1001", n)
-	}
-	if n := ExpandedSize(map[string]interface{}{"a": []interface{}{1.0, "x"}}, 100); n != 4 {
-		t.Fatalf("size %d, want 4", n)
 	}
 }

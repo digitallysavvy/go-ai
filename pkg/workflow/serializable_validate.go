@@ -456,9 +456,9 @@ type ajvViewState struct {
 	// the values actually visited (not memo hits).
 	done  map[ajvViewKey]ajvViewDone
 	steps int
-	// marshaled counts the repeated JSON values of the typed subtrees
-	// marshaled so far (see marshaledValues).
-	marshaled int
+	// budget counts the JSON values of the typed subtrees marshaled so far
+	// (see marshaledTooLarge).
+	budget *cycleguard.Budget
 }
 
 // ajvViewKey identifies a non-empty generic container by address and length,
@@ -726,7 +726,7 @@ func (st *ajvViewState) view(v interface{}) (interface{}, bool, int, error) {
 		}
 		return v, false, reach, nil
 	}
-	if st.marshaled = ajvSatAdd(st.marshaled, st.marshaledValues(v)); st.marshaled > ajvMaxMarshaledValues {
+	if st.marshaledTooLarge(v) {
 		return nil, false, 0, errAjvViewTooLarge
 	}
 	b, ok, pv, panicked := ajvMarshal(v)
