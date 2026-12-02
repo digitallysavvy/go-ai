@@ -802,8 +802,7 @@ func (s *configSanitizer) sanitize(value reflect.Value, fieldName string, topLev
 			key := iter.Key().String()
 			s.budget.Work(len(key) >> configByteShift)
 			// redaction-rule: G1.map-key-name
-			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) ||
-				isTelemetryCredentialHeader(fieldName, key, iter.Value()) {
+			if isSensitiveConfigField(key) || isSensitiveValueName(key, iter.Value(), headerLike) {
 				continue
 			}
 			// redaction-rule: G2.map-key-shape
@@ -1080,9 +1079,46 @@ const (
 	notHeaders headerKind = iota
 	stringMap
 	declaredHeaders
+	// httpHeaders is a declaredHeaders container called headers or header
+	// (not query or params): there the telemetry header rule applies too.
+	httpHeaders
 )
 
+// isHTTPHeaderContainerName reports whether a field or map key names an HTTP
+// header container (Headers, Header, ExtraHeaders, http.Header fields).
+func isHTTPHeaderContainerName(fieldName string) bool {
+	return compactHasSuffix(fieldName, "headers") || compactHasSuffix(fieldName, "header")
+}
+
+// compactHasSuffix reports strings.HasSuffix(compactConfigName(name), suffix)
+// for a lower-case ASCII suffix without allocating: it is asked for every
+// field name the sanitizer visits.
+func compactHasSuffix(name, suffix string) bool {
+	j := len(suffix)
+	for i := len(name) - 1; i >= 0 && j > 0; i-- {
+		b := name[i]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		switch {
+		case b >= 'a' && b <= 'z', b >= '0' && b <= '9':
+		case b < 0x80:
+			continue // compactConfigName drops ASCII punctuation
+		default:
+			return strings.HasSuffix(compactConfigName(name), suffix)
+		}
+		j--
+		if b != suffix[j] {
+			return false
+		}
+	}
+	return j == 0
+}
+
 func headerKindOfName(fieldName string) headerKind {
+	if isHTTPHeaderContainerName(fieldName) {
+		return httpHeaders
+	}
 	if isHeaderLikeName(fieldName) {
 		return declaredHeaders
 	}
@@ -1102,6 +1138,9 @@ func configElemType(t reflect.Type) reflect.Type {
 // headerKindOfMap classifies the keys of a map: a field called headers, query
 // or params, or a map of strings (or of string lists, like http.Header).
 func headerKindOfMap(t reflect.Type, fieldName string) headerKind {
+	if isHTTPHeaderContainerName(fieldName) {
+		return httpHeaders
+	}
 	if isHeaderLikeName(fieldName) {
 		return declaredHeaders
 	}
@@ -1207,37 +1246,6 @@ func isSensitiveHeaderName(key string) bool {
 	return strings.HasSuffix(normalized, "-api-key") || strings.HasSuffix(normalized, "-token")
 }
 
-// isTelemetryCredentialHeader applies the telemetry header rule
-// (telemetry.IsCredentialHeader, the list telemetry redacts in events and
-// spans) to the string entries of an HTTP header container (a field or map
-// called Headers / Header, http.Header), so a header telemetry treats as a
-// credential (X-Credential-Id, X-Token-Id) is never serialized either. It is a
-// union with the rules above, not a replacement: they also drop names the
-// telemetry rule keeps (X-Cache-Key, X-Ratelimit-Token-Secret), and they apply
-// to every field name, where the telemetry rule would drop settings such as
-// MaxTokens, so it is limited to header containers.
-func isTelemetryCredentialHeader(container, key string, v reflect.Value) bool {
-	c := compactConfigName(container)
-	if !strings.HasSuffix(c, "headers") && !strings.HasSuffix(c, "header") {
-		return false
-	}
-	d, ok := derefConfigValue(v)
-	if !ok {
-		return false
-	}
-	switch d.Kind() {
-	case reflect.String:
-	case reflect.Slice, reflect.Array:
-		if d.Type().Elem().Kind() != reflect.String {
-			return false
-		}
-	default:
-		return false
-	}
-	// redaction-rule: G1.header-telemetry
-	return telemetry.IsCredentialHeader(key)
-}
-
 // isLiteralCredentialHeader reports whether key is one of the standard
 // credential headers themselves (Authorization, Proxy-Authorization, X-Api-Key,
 // Api-Key, X-Goog-Api-Key, Cookie, Set-Cookie), not a name that only matches a
@@ -1291,7 +1299,22 @@ func isSensitiveValueName(name string, v reflect.Value, headerLike headerKind) b
 	if isSensitiveGenericName(c) {
 		return true
 	}
-	return headerLike != notHeaders && isSensitiveHeaderLikeName(c, headerLike == declaredHeaders)
+	if headerLike == notHeaders {
+		return false
+	}
+	if isSensitiveHeaderLikeName(c, headerLike >= declaredHeaders) {
+		return true
+	}
+	// The telemetry header rule (telemetry.IsCredentialHeader, the list
+	// telemetry redacts in events and spans) also applies to the entries of an
+	// HTTP header container, so a header telemetry treats as a credential
+	// (X-Credential-Id, X-Token-Id) is never serialized either. It is a union
+	// with the rules above, not a replacement: they also drop names the
+	// telemetry rule keeps (X-Cache-Key, X-Ratelimit-Token-Secret), and they
+	// apply to every field name, where the telemetry rule would drop settings
+	// such as MaxTokens, so it is limited to header containers.
+	// redaction-rule: G1.header-telemetry
+	return headerLike == httpHeaders && telemetry.IsCredentialHeader(name)
 }
 
 // isSensitiveGenericName reports whether a compacted name is a credential

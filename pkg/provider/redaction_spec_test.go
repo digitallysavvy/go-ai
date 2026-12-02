@@ -503,6 +503,7 @@ func nameFamilies() []nameFamily {
 		{rule: "G1.header-like", bases: [][]string{{"key"}, {"sort", "key"}}, forms: []string{"lower", "camel", "kebab", "title-kebab", "upper"}, parent: "headers"},
 		{rule: "G1.header-like", bases: [][]string{{"key"}, {"sort", "key"}}, forms: []string{"lower", "kebab"}, parent: "query"},
 		{rule: "G1.header-like-sig", bases: [][]string{{"x", "sig"}, {"request", "sig"}, {"x", "auth"}}, forms: []string{"lower", "kebab", "title-kebab", "snake"}, parent: "headers"},
+		{rule: "G1.header-telemetry", bases: [][]string{{"x", "credential", "id"}, {"x", "token", "id"}}, forms: []string{"kebab", "title-kebab", "lower", "snake"}, parent: "headers"},
 	}
 }
 

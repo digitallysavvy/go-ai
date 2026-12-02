@@ -56,19 +56,25 @@ func isCountOrLimitHeader(n string) bool {
 		strings.HasPrefix(n, "sec-websocket-") {
 		return true
 	}
-	segs := strings.Split(n, "-")
-	for i, s := range segs {
-		if s == "tokens" {
+	// Walk the hyphen-separated words without allocating (strings.Split
+	// would allocate once per header on every telemetry event).
+	prev := ""
+	for rest := n; ; {
+		seg, tail, more := strings.Cut(rest, "-")
+		if seg == "tokens" {
 			return true
 		}
-		if s == "token" && i+1 < len(segs) {
-			switch segs[i+1] {
+		if prev == "token" {
+			switch seg {
 			case "count", "ttl", "limit", "remaining", "reset", "usage":
 				return true
 			}
 		}
+		if !more {
+			return false
+		}
+		prev, rest = seg, tail
 	}
-	return false
 }
 
 // redactHeaderMap redacts the credential header values of a map keyed by
