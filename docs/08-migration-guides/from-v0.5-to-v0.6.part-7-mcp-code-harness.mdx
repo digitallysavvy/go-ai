@@ -23,6 +23,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `OAuthAuthorizationServerInformationStore`.
 - **Kind:** silent behavior change
 
+### A panicking MCP authorization server URL validator rejects the server {#mcp-oauth-validator-panic}
+
+- **What changed:** when the `OAuthDiscoveryOptions.ValidateAuthorizationServerURL` function you supply panics, the OAuth flow recovers and treats the URL as rejected, with the error `authorization server URL validator panicked: <value>`. v0.5 let the panic unwind through the OAuth flow.
+- **Am I affected?** Code that relied on a panic in `ValidateAuthorizationServerURL` stopping the process, or that recovered it around the MCP client.
+- **What to do:** No action. Return an error from the validator to reject a URL with your own message.
+- **Kind:** silent behavior change
+
 ### MCP ListEventsResult writes an empty events list {#mcp-list-events-empty-array}
 
 - **What changed:** `json.Marshal` of a zero `mcp.ListEventsResult` (nil `Events`) wrote `{"events":null}`; it now writes `{"events":[]}`, as the TS schema expects.
@@ -1078,12 +1085,10 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
     a file it overwrote is NOT restored;
   - the file is replaced, not written in place: hard links to it keep the
     old content, and a symlink at the final name is replaced, not followed;
-  - an existing file the sandbox user cannot write (read-only, for example
-    mode 0444) is not replaced: the call fails with `write-protected path:
-    <path> exists and is not writable (permission denied)` and nothing is
-    touched, as a plain write fails with a permission error; a writable file
-    in a directory the sandbox user cannot write also fails (the temp file
-    is created in that directory);
+  - a file the guarded write cannot replace faithfully (read-only, hard
+    linked, not a regular file, another user's, or in a directory the
+    sandbox user cannot write) and content over 67,500 bytes ask for
+    approval (see [the next entry](#fx-guarded-write-limits));
   - an existing file keeps its permission bits (`rwx` for owner, group and
     others); setuid, setgid and sticky bits are never carried over to the
     new file;
@@ -1093,15 +1098,17 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - if a tool in the sandbox fails while the write is checked (for example a
     fork failure under load), the check could not be made and the call
     fails with `write-protected path: the guarded write of <path> could not
-    be verified because a tool failed in the sandbox ...`: a file it created
-    was removed, an existing file may have been replaced;
+    be verified (a tool failed in the sandbox, ...)`: a file it created was
+    removed, an existing file may have been replaced;
   - a sandbox command that reports success without the guarded write's
     confirmation (killed or truncated output) fails with `write-protected
     path: guarded write of <path> ended without confirmation`;
   - a sandbox without bash and GNU-compatible `stat`, `mv -T`, `mktemp`,
-    `base64 -d` and descriptor `chmod` makes every edit ask for approval
-    (checked once per sandbox by `harnessutil.GuardedWriteSupported`); GNU
-    coreutils and the uutils coreutils 0.10 defaults of Ubuntu 26.04 pass.
+    `realpath`, `base64 -d` and descriptor `chmod` makes every edit ask for
+    approval (checked once per sandbox, by behaviour, with
+    `harnessutil.GuardedWriteSupported`); GNU coreutils and uutils coreutils
+    pass (uutils 0.10.0 is checked on CI), macOS / BSD tools and BusyBox do
+    not.
 
   Approved writes and `allow-all` are unchanged (they still follow
   symlinks). See the [security note](../10-build-a-chat-app/03-coding-agents-harness.mdx#write-protected-paths).
@@ -1115,12 +1122,25 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   ```
 
 - **Am I affected?** fx libfx sessions in `allow-edits` mode whose
-  workspace has symlinked directories or files, read-only or setuid /
-  setgid files the agent edits, sandboxes without a GNU userland (Alpine,
-  BusyBox), and code that hard-links files the agent edits.
+  workspace has symlinked directories or files, setuid / setgid files the
+  agent edits, and sandboxes without GNU or uutils coreutils (macOS / BSD
+  tools, Alpine with BusyBox).
 - **What to do:** answer the approval requests, or point the agent at the
   real directory (`real/x.txt`) in the prompt so no symlink is in the path.
   Install GNU coreutils in the sandbox image to keep edits automatic.
+- **Kind:** silent behavior change
+
+### fx allow-edits asks approval for files the guarded write cannot replace and for large content {#fx-guarded-write-limits}
+
+- **What changed:** in the fx libfx runtime under `allow-edits`, an edit approved by the mode is written by renaming a new file over the old one (see the previous entry). These edits now ask for approval instead:
+  - a target that has other hard links, is not a regular file, belongs to another user or group, is read-only, or sits in a directory the sandbox user cannot write (checked with `harnessutil.GuardedWriteReplaceable`). The approved write is the ordinary in-place write, so these edits behave as in v0.5 once approved. If the file changes between the approval check and the write, the edit fails with `write-protected path: <path> cannot be replaced in place (...); the edit needs approval`;
+  - content over 67,500 bytes: a `write` whose content is that large, or an `edit` whose result is (estimated from the file size and `old_string` / `new_string`). Only a file that grows after the approval check fails at write time, with `harnessutil.ErrGuardedWriteTooLarge` (`the content is too large for the guarded write`).
+
+  A replaced file drops setuid, setgid and sticky bits, does not get the old file's ACLs or extended attributes, and is a new inode: a process watching the old inode (`tail -f`, an editor's open handle) no longer sees changes, while directory watchers do. The approval request carries no reason text (as in TS): the user sees the tool call only.
+
+  The guarded write needs bash with GNU coreutils or uutils coreutils (uutils 0.10.0 is checked on CI). With macOS or BSD tools, or BusyBox, the capability probe fails and every edit asks for approval. When the sandbox runs as root, a file owned by another user or group is not replaceable, so every edit of it asks for approval.
+- **Am I affected?** fx libfx sessions in `allow-edits` mode that edit hard-linked, read-only or other users' files, files in read-only directories, or files over 67,500 bytes; tools that watch a file's inode.
+- **What to do:** Answer the approval requests, or give the agent writable regular files of the sandbox user. Watch the directory instead of the file's inode.
 - **Kind:** silent behavior change
 
 ### The terminal UI shows the input each approval applies to {#tui-approval-input}
@@ -1136,6 +1156,27 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Update the snapshots.
 - **Kind:** silent behavior change
 
+
+### A panicking terminal approval reader ends the run unapproved {#tui-approval-reader-panic}
+
+- **What changed:** in `pkg/tui`, when the renderer's `ReadToolApproval` (`AgentTUIToolApprovalReader`) panics, the agent runner recovers and ends the run with the error `tool approval input panicked: <value>`; the tool call is not approved. v0.5 let the panic through.
+- **Am I affected?** Custom `AgentTUIToolApprovalReader` implementations that panic.
+- **What to do:** No action. Return an error from `ReadToolApproval` to end the run with your own message.
+- **Kind:** silent behavior change
+
+### An unknown host-tool approval status denies the call {#harness-unknown-approval-status-denies}
+
+- **What changed:** `harness.ResolveCustomToolApproval` (used for `AgentSettings.ToolApproval`, a `harness.ToolApprovalConfiguration`) treated a status it does not know (a typo such as `"deny"` or `"Denied"`) as allowed. It now denies the host tool call with the reason `unknown tool approval status "<status>"`, as `pkg/ai` fails the call for an unknown status. TS types the status, so it has no such value.
+
+  ```text
+  ToolApproval: harness.ToolApprovalConfiguration{"deploy": "deny"}
+  v0.5: deploy runs
+  v0.6: deploy denied, reason: unknown tool approval status "deny"
+  ```
+
+- **Am I affected?** `harness.ToolApprovalConfiguration` values that are not `approved`, `denied`, `user-approval`, `not-applicable` or empty.
+- **What to do:** Use the `ai.ToolApprovalStatus*` constants.
+- **Kind:** silent behavior change
 
 ### Harness port details {#harness-port1-details}
 
@@ -1184,6 +1225,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Handle the error; pass JSON-encodable settings.
 - **Kind:** silent behavior change
 
+### CreateACP copies nested settings {#acp-settings-deep-copy}
+
+- **What changed:** `acp.CreateACP` deep-copies `MCPServers`, `ClientCapabilities`, `SessionMeta`, `Authentication`, `ProviderAuthentication`, `PortEndpoint` and the permission mapping targets. In v0.5 the harness kept the caller's maps and slices, so a change the caller made after `CreateACP` reached later sessions. Slices that share one backing array are copied once.
+- **Am I affected?** Code that changes these settings after `CreateACP` and expects running or later sessions to see the change.
+- **What to do:** Call `CreateACP` again with the new settings.
+- **Kind:** silent behavior change
+
 ## Policy {#policy}
 
 ### An OPA HTTP policy response without result is not-applicable {#opa-undefined-result}
@@ -1194,6 +1242,28 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **Am I affected?** OPA policies that rely on "no match means deny".
 - **What to do:** return an explicit deny, for example with a Rego `default`
   rule.
+- **Kind:** silent behavior change
+
+### Shadow and WrapMCPTools call every approval form; unknown values deny (security) {#policy-approval-values-fail-closed}
+
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3, `policy.Shadow` and `policy.WrapMCPTools` recognised only approval values of the named function types (`types.GenericToolApprovalFunc`, `types.SingleToolApprovalFunc`, `types.ToolApprovalFunc`) and the untyped per-tool maps. These forms matched none of their cases:
+  - an unnamed function literal, a declared function or a method value passed directly (not converted to a named type);
+  - a typed per-tool map such as `map[string]types.GenericToolApprovalFunc` or a map of function literals;
+  - a static status inside such a typed map;
+  - a function that returned a status other than the four documented ones;
+  - an approval value of any other type.
+
+  With `ShadowOptions{Enforce: true}` the result was not-applicable, so the tool ran even when the function would have denied it, and `WrapMCPTools` gave such a tool the fallback approval. v0.6 calls every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies with `unsupported tool approval value of type <T>`. Audit mode reports these denials in the decision event like any other.
+
+  ```text
+  policy.Shadow(func(o types.ToolApprovalOptions) types.ToolApprovalResult { /* denies */ },
+      policy.ShadowOptions{Enforce: true})
+  v0.5.0 to v0.5.3: the function is never called; the tool runs
+  v0.6: the function is called; the tool is denied
+  ```
+
+- **Am I affected?** Every caller of `policy.Shadow` or `policy.WrapMCPTools` that passes an approval function without converting it to a named type, a typed per-tool map, or a status string other than `approved`, `denied`, `user-approval` and `not-applicable`. Calls that were silently allowed are now denied where the function says so.
+- **What to do:** Nothing on v0.6. On v0.5.x, convert the function yourself so the policy calls it: `types.GenericToolApprovalFunc(f)`, and for a per-tool map use `map[string]interface{}{"deploy": types.GenericToolApprovalFunc(f)}`; return only the four documented status strings. See the [security advisory](../security/ADVISORY-Policy-Approval-Fail-Open.md).
 - **Kind:** silent behavior change
 
 ### Shadow decisions are reported in order; OPA calls without a messages slice {#shadow-decisions-reported-order-opa-calls}

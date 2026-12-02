@@ -118,9 +118,9 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 		return true
 	}
 	// The guarded write carries the content in its command line: content over
-	// its limit cannot be written by it and needs approval (an edit whose
-	// result grows past the limit fails at write time with
-	// ErrGuardedWriteTooLarge; the content is not known here).
+	// its limit cannot be written by it and needs approval (an edit's result
+	// size is estimated below; only a file that grows after the approval
+	// fails at write time with ErrGuardedWriteTooLarge).
 	for _, raw := range []json.RawMessage{fields.Content, fields.NewString} {
 		var text string
 		if len(raw) > 0 && json.Unmarshal(raw, &text) == nil && !harnessutil.GuardedWriteContentFits(text) {
@@ -134,14 +134,14 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 		Paths:               []string{posixpath.Resolve(workDir, filePath)},
 		WriteProtectedPaths: fxWriteProtectedPaths,
 		// A symlink component is what a process in the sandbox swaps in
-		// between this decision and the write: it needs approval (round 113).
+		// between this decision and the write: it needs approval.
 		RejectSymlinkComponents: true,
 	})
 	if err != nil || protected {
 		return true
 	}
 	// Without the tools the guarded write needs, an auto-approved write would
-	// be unguarded: ask for approval instead (round 113).
+	// be unguarded: ask for approval instead.
 	if !a.s.remote.guardedWriteSupported(a.ctx) {
 		return true
 	}
@@ -157,7 +157,7 @@ func (a *activeTurn) isFxWriteProtected(input json.RawMessage) bool {
 	// An edit's result is the file with old_string replaced by new_string:
 	// when that cannot fit the guarded write the edit asks for approval now
 	// (the approved write is the ordinary one) instead of failing at write
-	// time (round 115 review).
+	// time.
 	var edit struct {
 		OldString *string `json:"old_string"`
 		NewString *string `json:"new_string"`

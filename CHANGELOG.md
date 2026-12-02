@@ -120,8 +120,8 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `GatewayLanguageModelStepfunStep5`).
 - `provider.SerializableConfigChecked` and `provider.ErrConfigTooShared`:
   `SerializableConfig` that reports why a config was dropped when it repeats
-  shared containers too often (the result is then nil: the whole config is
-  dropped, never a part). Open Responses and QuiverAI `SerializeStrict`
+  shared containers past the shared-value budget (see Fixed; the result is
+  then nil: the whole config is dropped, never a part). Open Responses and QuiverAI `SerializeStrict`
   return it wrapped in a serialization error.
 
 ### Changed
@@ -194,18 +194,27 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - fx libfx runtime, `allow-edits`: a `write` or `edit` whose path has a
   symlink component below the working directory asks for approval, and an
   edit approved by the mode is written through a guarded write (see
-  Security). A sandbox without bash and GNU-compatible `stat`, `mv -T`,
-  `mktemp`, `base64 -d` and descriptor `chmod` (GNU coreutils, or the uutils
-  coreutils defaults of Ubuntu 26.04) makes every edit ask for approval
-  (`harnessutil.GuardedWriteSupported`). The written file is replaced, so
-  hard links to it keep the old content. An existing file the sandbox user
-  cannot write fails with "write-protected path: ... exists and is not
-  writable (permission denied)" and is not touched; an existing file keeps
-  its permission bits, and setuid, setgid and sticky bits are never carried
-  over. A write whose check could not be made because a sandbox tool failed
-  fails with "... could not be verified because a tool failed in the
-  sandbox ..." (a file it created is removed), and a sandbox command that
-  reports success without the guarded write's confirmation is an error.
+  Security). A sandbox without bash and GNU coreutils or uutils coreutils
+  (macOS / BSD tools, BusyBox) makes every edit ask for approval
+  (`harnessutil.GuardedWriteSupported`, a behavioural probe; uutils 0.10.0
+  is checked on CI). A file the guarded write cannot replace faithfully
+  (other hard links, not a regular file, another user's or group's,
+  read-only, or in a directory the sandbox user cannot write) and content
+  over 67,500 bytes (a `write`, or an `edit` whose result is that large) ask
+  for approval; the approved write is the ordinary in-place write. A
+  replaced file keeps its permission bits but drops setuid, setgid and
+  sticky bits, does not get ACLs or extended attributes, and is a new inode
+  (watchers of the old inode stop seeing changes). A write whose check
+  could not be made because a sandbox tool failed fails with "... could not
+  be verified (a tool failed in the sandbox, ...)" (a file it created is
+  removed), and a sandbox command that reports success without the guarded
+  write's confirmation is an error.
+- `harness.ToolApprovalConfiguration`: an unknown status string (`"deny"`,
+  `"Denied"`) denies the host tool call with `unknown tool approval status
+  "<status>"` (was allowed).
+- `policy.Shadow` and `policy.WrapMCPTools`: an approval function that
+  returns an unknown status, and an approval value of a type they do not
+  accept, deny the call with a reason (see Security).
 - An aborted `WorkflowAgent` UI message stream ends with `finish-step` and a
   `finish` part without a finish reason, as TS `closeOutput` writes (was
   `abort`); open parts are not closed, and `SendFinish: false` leaves the
@@ -433,19 +442,60 @@ search for.
   MCP header bindings, the Perplexity decision image count, the decision JSON
   checks and the Anthropic schema checks visit a map, slice or pointer that
   a Go value shares by many paths once (time linear in distinct containers;
-  the validator took time exponential in the depth). A value that repeats
-  shared containers too often while it is walked fails closed with an error
-  in the validators, the canonical encoders (typed structs and pointers
-  included, counted before they are encoded), the ACP settings check and
-  `NormalizeJSONSchemaForMFJS`; `SerializableConfig` drops such a config
-  whole. The walks also count the promoted fields of embedded unexported
+  the validator took time exponential in the depth). A value whose
+  maps, slices or pointers are shared by exponentially many paths fails
+  closed with an error in the validators, the canonical encoders (typed
+  structs and pointers included, counted before they are encoded), the ACP
+  settings check and `NormalizeJSONSchemaForMFJS`, and `SerializableConfig`
+  drops such a config whole, instead of allocating until the process runs
+  out of memory. A value is rejected only when the walk meets an
+  already-visited container again and has written more than 4,194,304
+  units (2^22) inside such containers; a unit is a value plus one per 64
+  bytes of a string, map key or byte slice (16 bytes in
+  `SerializableConfig`, which scans every byte). Plain trees of any size
+  and ordinary sharing (one object referenced from thousands of places, a
+  subschema reused by a thousand properties, polynomial sharing a few levels
+  deep) are accepted exactly as in v0.5; slices that start at the same
+  element of one array are one container. A rejected value costs memory up
+  to the limit (see known differences). The walks also count the promoted fields of embedded unexported
   structs. A plain value of any size is unaffected. The cloning, merging and
   redacting helpers have no error path and still copy every path of such a
   value, as in v0.5.
 - xAI streaming transcription returns the caller's cancellation cause when
   the audio read is cancelled (it could return `context.Canceled`).
-- `CreateACP` copies `AskUserQuestions` and `NonTextContentTypes`, so a later
-  change to the caller's settings cannot reach the bridge.
+- `CreateACP` copies `AskUserQuestions` and `NonTextContentTypes`, and
+  deep-copies `MCPServers`, `ClientCapabilities`, `SessionMeta`,
+  `Authentication`, `ProviderAuthentication`, `PortEndpoint` and the
+  permission mapping targets, so a later change to the caller's settings
+  cannot reach the harness. Slices that share one backing array are copied
+  once (prefix windows of one array were copied once per window).
+- `WorkflowAgent` resumes an approved call of a tool whose `NeedsApproval`
+  or `ToolApproval` is an unnamed function literal (it was answered with
+  `Tool "<name>" does not require approval`); a legacy approval literal gets
+  the callback messages.
+- MCP OAuth: a panicking `ValidateAuthorizationServerURL` rejects the server
+  URL with an error instead of unwinding through the flow.
+- `pkg/tui`: a panicking `ReadToolApproval` ends the run with an error and
+  the tool call unapproved.
+- opencode: a turn is finished before its `Done` channel closes, so a
+  compaction requested right after `Done` is accepted.
+- fx `allow-edits`: parallel edits that create files in the same new
+  directory no longer fail.
+- Telemetry: request / response bodies are redacted by structure (JSON
+  values, JSON Lines, concatenated values, server-sent event `data:`
+  payloads, double-encoded JSON strings, lists of bodies, bodies in named
+  string / byte types or behind pointers) instead of by searching the text;
+  an SSE body is redacted per payload instead of being replaced whole;
+  undecodable JSON-looking text is replaced; unreadable header and secret
+  values are replaced; a call's `ProviderOptions` gets the Gateway BYOK
+  rule; rate-limit and token-count headers are not treated as credentials.
+- Provider options with a func or chan member are encoded exactly like
+  `encoding/json` apart from leaving that member out: pointer-receiver
+  `MarshalJSON` / `MarshalText` below a pointer and on addressable values
+  only, struct tag names (an invalid name falls back to the field name),
+  `omitzero` with pointer-receiver `IsZero` methods and nil pointers in
+  interfaces, and `,string` on named pointer types; a value without a func
+  or chan is encoded by `json.Marshal` itself.
 
 ### Security
 
@@ -492,22 +542,44 @@ search for.
   approved and `allow-all` writes. The temp file is created exclusively
   under a fresh name and written through its open descriptor (a symlink
   swapped in at the temp name could redirect the content into a protected
-  file), and read-only targets are refused. The guard assumes honest sandbox
+  file), and targets it cannot replace faithfully ask for approval. The guard assumes honest sandbox
   tools: a process that can replace `stat`, `mv` or the sandbox environment
   already has the sandbox user's rights. Unreleased in v0.5.2 (no write
   protection there).
 - Telemetry credential redaction fails closed: a provider tool config, tool
   definition or body that cannot be read as JSON (a typed config with a func
   member, for example) is replaced by `"[redacted]"` instead of reaching
-  integrations and diagnostic subscribers unredacted. A request or response
-  body that is not one JSON object is redacted line by line when it is JSON
-  Lines; any other text body with a `tools` or `byok` key (also spelled with
-  `\uXXXX` escapes) becomes `"[redacted]"`. A JSON body with a repeated key
-  is re-encoded from its last values instead of being passed on as raw text;
-  a body that merely contains a `\u` escape is no longer replaced.
-  Redaction covers provider tool credentials and Gateway BYOK values only:
-  a key in a header-like line, a form field or a multipart part is passed on
-  as it is.
+  integrations and diagnostic subscribers unredacted. Text bodies are read
+  by structure (see Fixed); a text that starts like JSON and does not decode
+  is replaced whole. A key repeated inside a credential position keeps its
+  last value. Redaction covers provider tool credentials and Gateway BYOK
+  values in bodies: a key in a header-like line, a form field or a multipart
+  part is passed on as it is.
+- Telemetry: credential header values (authorization, cookie, x-api-key,
+  names containing token / secret / password / credential / signature /
+  authorization, a key / apikey / auth suffix; not rate-limit or count
+  headers) are replaced by `"[redacted]"` in events, spans
+  (`ai.request.headers.*`), provider error headers and diagnostic payloads;
+  names stay (`telemetry.IsCredentialHeader`). TS records them; Go redacts.
+- Telemetry: the decide and extract End events no longer carry the embedded
+  Start event's credential headers and Gateway BYOK values to integrations
+  and subscribers.
+- `policy.Shadow` and `policy.WrapMCPTools` (affects v0.5.0 to v0.5.3): an
+  approval passed as an unnamed function literal, a declared function or a
+  method value, a typed per-tool map (or a static status in one), a
+  function returning an unknown status, or a value of an unsupported type
+  was never called or applied: with `Enforce` the tool ran, and
+  `WrapMCPTools` gave the fallback. Every form is now called; unknown
+  statuses and unsupported values deny with a reason. Workaround on v0.5.x:
+  wrap the function as `types.GenericToolApprovalFunc(f)` (per tool:
+  `map[string]interface{}{"tool": types.GenericToolApprovalFunc(f)}`) and
+  return only the four documented status strings. See
+  [the advisory](./docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
+- fx: the guarded write no longer stages large content through the host
+  file API (a swapped symlink redirected that write into a protected path;
+  such content now asks for approval), and its capability probe no longer
+  creates or modifies files through a name it did not pin. Neither was in
+  a release.
 - A panicking approval or policy function denies the tool call (see
   Changed) instead of crashing the process.
 - Dependencies: chi 5.5.0 includes the fix for GHSA-j6qf-3m9c-vwj3

@@ -2031,6 +2031,13 @@ _ = msgs
 - **What to do:** No action unless you match that text; match the suffix.
 - **Kind:** error text only
 
+### WorkflowAgent resumes approvals of tools whose approval is a function literal {#workflow-resume-literal-approval}
+
+- **What changed:** when a `workflow.WorkflowAgent` run resumes with an approved tool call, it checks that the tool declares an approval setting (`Tool.ToolApproval` or `Tool.NeedsApproval`). A setting given as an unnamed function literal (`func(ctx context.Context, input map[string]interface{}) bool { ... }`, or the form with `types.ToolNeedsApprovalOptions`) did not count, so the approved call was answered with `Tool "<name>" does not require approval` and never ran. v0.6 treats such a literal like the named function types, as `GenerateText` does; a legacy approval literal also receives the callback messages.
+- **Am I affected?** `WorkflowAgent` tools whose `NeedsApproval` or `ToolApproval` is a function literal not converted to a named type, and code that matched the `does not require approval` result for them.
+- **What to do:** No action. Approved resumes of these tools now run the tool.
+- **Kind:** silent behavior change
+
 ### WorkflowAgent returns step errors without the step prefix {#workflow-agent-errors-unwrapped}
 
 - **What changed:** A `WorkflowAgent` run returned its model, approval or abort error wrapped as `step N failed: <error>`. v0.6 returns the error itself, as TS workflow-agent.ts; `Execute` and `GenerateAgent` of the legacy agent keep the prefix.

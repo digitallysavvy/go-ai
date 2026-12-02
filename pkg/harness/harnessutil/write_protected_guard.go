@@ -11,7 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
-// The guarded write: threat model and invariant (round 115).
+// The guarded write: threat model and invariant.
 //
 // Adversary: a process in the sandbox that runs as the sandbox user, can
 // create, rename, replace and delete anything the agent can, and does so
@@ -83,7 +83,7 @@ const GuardedWriteProbeOutput = "go-ai-guarded-write-supported"
 // line (the script is one argument of bash -c; Linux limits one argument to
 // 128 KiB). Larger content is not written by the guarded write: the content
 // used to be staged through a host file API write into a temp directory,
-// which a swapped symlink redirects (round 115), so it is refused instead.
+// which a swapped symlink redirects, so it is refused instead.
 const guardedWriteMaxEncoded = 90000
 
 // GuardedWriteContentFits reports whether content can be written by
@@ -341,7 +341,7 @@ verify() {
 // GuardedWriteTextFile writes opts.Content to opts.Path through one sandbox
 // command that decides and writes on the same pinned directory, so a process
 // in the sandbox cannot redirect the write into a protected location between
-// the decision and the write (round 113 symlink-swap window). The threat model
+// the decision and the write (a symlink swapped in between). The threat model
 // and the invariant are at the top of this file.
 //
 // It first runs the ordinary decision (IsSandboxWriteProtectedPath with
@@ -535,7 +535,7 @@ func guardedWriteOutcome(path string, res providerutils.SandboxRunResult, err er
 // work (a writable file in a directory the user cannot write, a hard-linked
 // file), so the caller asks for approval and runs the ordinary write after it,
 // instead of failing an edit that worked before the guarded write. It is a
-// static check made with shell builtins and find; the guarded script repeats
+// static check made with shell builtins and stat; the guarded script repeats
 // the checks that matter and fails loudly if the files changed since.
 func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxSession, path string) (bool, error) {
 	if !posixpath.IsAbs(path) || strings.Contains(path, "\n") {
