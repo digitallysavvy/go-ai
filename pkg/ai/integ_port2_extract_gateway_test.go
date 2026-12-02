@@ -167,7 +167,7 @@ func (i *integPort2ErrorIntegration) OnError(_ context.Context, e telemetry.Tele
 // credentials out of telemetry integration errors on extraction" (SECURITY,
 // TS 83026e8e0f).
 func TestIntegPort2ExtractKeepsGatewayBYOKCredentialsOutOfTelemetryErrors(t *testing.T) {
-	const secret = "sk-byok-telemetry-secret"
+	secret := r114integFakeSecret("sk-", "byok-telemetry-secret")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")

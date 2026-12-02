@@ -42,7 +42,7 @@ type r113revcoreMCPConfig struct {
 // provider option (the member is omitted) so its credentials are redacted
 // instead of being passed through unredacted.
 func TestR113revcoreRedactToolConfigWithFuncMember(t *testing.T) {
-	tool := types.Tool{ProviderID: "openai.mcp", ProviderOptions: &r113revcoreMCPConfig{ServerURL: "https://x", Authorization: "sk-secret-token-value-1234567890", Hook: func() {}}}
+	tool := types.Tool{ProviderID: "openai.mcp", ProviderOptions: &r113revcoreMCPConfig{ServerURL: "https://x", Authorization: r114integFakeSecret("sk-", "FAKE-secret-token-value-1234567890"), Hook: func() {}}}
 	out, changed := redactTool(tool)
 	if !changed {
 		t.Fatalf("not redacted: %#v", out.ProviderOptions)
@@ -55,7 +55,7 @@ func TestR113revcoreRedactToolConfigWithFuncMember(t *testing.T) {
 // End to end: a provider tool whose typed config holds a func member reaches
 // the span exporter with its credentials redacted (never raw).
 func TestR113revcoreFuncMemberToolConfigRedactedInSpans(t *testing.T) {
-	const secret = "sk-r113-secret-token-value-1234567890"
+	secret := r114integFakeSecret("sk-", "r113-FAKE-secret-token-value-1234567890")
 	for _, legacy := range []bool{true, false} {
 		for _, where := range []string{"options", "args"} {
 			tool := types.Tool{Type: types.ToolTypeProviderDefined, Name: "connector", ProviderID: "openai.mcp"}
@@ -96,7 +96,7 @@ func TestR113revcoreFuncMemberToolConfigRedactedInSpans(t *testing.T) {
 // A diagnostic subscriber receives the redacted tool config, not the raw one,
 // when the typed config holds a func member.
 func TestR113revcoreFuncMemberToolConfigRedactedForSubscribers(t *testing.T) {
-	const secret = "sk-r113-secret-token-value-1234567890"
+	secret := r114integFakeSecret("sk-", "r113-FAKE-secret-token-value-1234567890")
 	var seen []string
 	unsub := SubscribeDiagnostic(func(_ context.Context, msg DiagnosticMessage) error {
 		var tools []types.Tool

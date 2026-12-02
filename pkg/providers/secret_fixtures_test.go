@@ -27,6 +27,11 @@ var secretFixturePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`sk_live_[0-9A-Za-z]{10,}`),
 	regexp.MustCompile(`rk_test_[0-9A-Za-z]{10,}`),
 	regexp.MustCompile(`sk-ant-[A-Za-z0-9-]{20,}`),
+	// OpenAI-style keys (sk-, sk-proj-, sk-svcacct-, sk-admin- and a long
+	// body). Push protection matches only the exact OpenAI shape, but secret
+	// scanners flag the generic form too; round 114 found four such
+	// fixtures the list above missed.
+	regexp.MustCompile(`sk-[A-Za-z0-9_-]{20,}`),
 }
 
 // secretFixtureHits returns "path:line: match" for every pattern match in the

@@ -34,7 +34,7 @@ func TestIntegPort2ExtractionRegistryKeys(t *testing.T) {
 // boundary), restores it with provider.DeserializeExtractionModel, and checks
 // identity, maxFieldsPerCall and that no API key travels.
 func TestIntegPort2ExtractionFactoriesRoundTripThroughJSON(t *testing.T) {
-	const secret = "sk-integ-port2-extraction-secret"
+	secret := r114integFakeSecret("sk-", "integ-port2-extraction-secret")
 	gw, err := gateway.New(gateway.Config{APIKey: secret})
 	if err != nil {
 		t.Fatal(err)

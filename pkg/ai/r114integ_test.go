@@ -104,3 +104,7 @@ func TestR114integApprovalPanicDeniesThroughGenerateAndStream(t *testing.T) {
 		t.Fatal("StreamText: the tool ran although its approval function panicked")
 	}
 }
+
+// r114integFakeSecret: Generated test fixture, not a credential. Built from
+// parts so that no source literal matches a token pattern.
+func r114integFakeSecret(prefix, body string) string { return prefix + body }
