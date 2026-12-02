@@ -952,6 +952,9 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 	if opts.Internal != nil {
 		result.onStreamDone = opts.Internal.onStreamDone
 		result.streamModeUsage = opts.Internal.streamModeUsage
+		if result.chunkBuf != nil {
+			result.chunkBuf.workflowRun = opts.Internal.streamModeUsage
+		}
 		result.endOnError = opts.Internal.EndOnError
 		result.clock = opts.Internal.now
 		result.callerOwnsTelemetryRoot = opts.Internal.onStreamDone != nil
@@ -5468,18 +5471,10 @@ func (r *StreamTextResult) ToUIMessageStream(ctx context.Context, opts ...UIMess
 // external results, the public stream otherwise. Each call is an independent
 // cursor (TS: every stream access is its own tee).
 func (r *StreamTextResult) uiStream() provider.TextStream {
-	var base provider.TextStream
 	if r.uiChunkBuf == nil {
-		base = r.NewStream()
-	} else {
-		base = r.uiChunkBuf.reader()
+		return r.NewStream()
 	}
-	if r.streamModeUsage {
-		// WorkflowAgent run (TS closeOutput): an aborted run ends its UI
-		// stream with the `finish` part, not an `abort` part.
-		return &abortAsFinishStream{base: base}
-	}
-	return base
+	return r.uiChunkBuf.reader()
 }
 
 // abortAsFinishStream ends a WorkflowAgent run's UI stream the way TS

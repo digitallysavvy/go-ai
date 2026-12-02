@@ -728,6 +728,10 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 			errCh <- fmt.Errorf("stream is required")
 			return
 		}
+		if m, ok := stream.(interface{ uiAbortAsFinish() bool }); ok && m.uiAbortAsFinish() {
+			// WorkflowAgent run (TS closeOutput): an aborted run ends with `finish`.
+			stream = &abortAsFinishStream{base: stream}
+		}
 
 		options := UIMessageStreamResultOptions{}
 		if len(opts) > 0 {

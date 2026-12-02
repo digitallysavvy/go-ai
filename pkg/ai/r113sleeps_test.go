@@ -44,43 +44,51 @@ func r113sleepsWaitBlocked(t *testing.T, frag string, n int) {
 // ends its UI stream with the `abort` part; only a WorkflowAgent run (TS
 // closeOutput) ends with `finish`. The plain StreamText path is unchanged.
 func TestR113sleepsPlainStreamTextUIAbortEndsWithAbort(t *testing.T) {
-	for _, workflow := range []bool{false, true} {
-		block := make(chan struct{})
-		reading := make(chan struct{})
-		ctx, cancel := context.WithCancel(context.Background())
-		internal := &InternalOptions{}
-		if workflow {
-			aibridge.SetWorkflowStreamHooks(internal, func(aibridge.StreamDoneInfo) {})
-		}
-		r, err := StreamText(ctx, StreamTextOptions{Prompt: "p", Internal: internal,
-			Model: &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
-				return &r82streamStalledStream{block: block, reading: reading}, nil
-			}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ch, errc := r.ToUIMessageStream(context.Background())
-		select {
-		case <-reading:
-		case <-time.After(30 * time.Second): // hang net
-			t.Fatal("the provider read never started")
-		}
-		cancel()
-		var types []string
-		for c := range ch {
-			types = append(types, fmt.Sprint(c["type"]))
-		}
-		<-errc
-		close(block)
-		want := "abort"
-		if workflow {
-			want = "finish"
-		}
-		if got := types[len(types)-1]; got != want {
-			t.Fatalf("workflow=%v: UI stream ends with %q, want %q (%v)", workflow, got, want, types)
-		}
-		if err := r.Err(); err == nil {
-			t.Fatalf("workflow=%v: Err() = nil after the abort", workflow)
+	for _, form := range []string{"standalone", "method"} {
+		for _, workflow := range []bool{false, true} {
+			block := make(chan struct{})
+			reading := make(chan struct{})
+			ctx, cancel := context.WithCancel(context.Background())
+			internal := &InternalOptions{}
+			if workflow {
+				aibridge.SetWorkflowStreamHooks(internal, func(aibridge.StreamDoneInfo) {})
+			}
+			r, err := StreamText(ctx, StreamTextOptions{Prompt: "p", Internal: internal,
+				Model: &testutil.MockLanguageModel{DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+					return &r82streamStalledStream{block: block, reading: reading}, nil
+				}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ch <-chan UIMessageChunk
+			var errc <-chan error
+			if form == "method" {
+				ch, errc = r.ToUIMessageStream(context.Background()) //nolint:staticcheck // the deprecated form must agree
+			} else {
+				ch, errc = ToUIMessageStream(context.Background(), r.Stream())
+			}
+			select {
+			case <-reading:
+			case <-time.After(30 * time.Second): // hang net
+				t.Fatal("the provider read never started")
+			}
+			cancel()
+			var types []string
+			for c := range ch {
+				types = append(types, fmt.Sprint(c["type"]))
+			}
+			<-errc
+			close(block)
+			want := "abort"
+			if workflow {
+				want = "finish"
+			}
+			if got := types[len(types)-1]; got != want {
+				t.Fatalf("workflow=%v: UI stream ends with %q, want %q (%v)", workflow, got, want, types)
+			}
+			if err := r.Err(); err == nil {
+				t.Fatalf("workflow=%v: Err() = nil after the abort", workflow)
+			}
 		}
 	}
 }

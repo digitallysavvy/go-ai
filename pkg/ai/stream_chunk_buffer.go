@@ -24,6 +24,9 @@ type chunkBuffer struct {
 	chunks []provider.StreamChunk
 	closed bool
 	err    error
+	// workflowRun marks the chunks of a WorkflowAgent run: its UI stream ends an
+	// abort with `finish` (see abortAsFinishStream).
+	workflowRun bool
 
 	// single switches the buffer to single-consumer mode (low-memory
 	// streaming): a chunk is removed once its reader took it, there is no
@@ -212,3 +215,7 @@ func (r *chunkBufferReader) Close() error {
 	r.buf.mu.Unlock()
 	return nil
 }
+
+// uiAbortAsFinish reports whether the cursor reads a WorkflowAgent run, whose
+// UI stream ends an abort with `finish` (TS closeOutput).
+func (r *chunkBufferReader) uiAbortAsFinish() bool { return r.buf.workflowRun }

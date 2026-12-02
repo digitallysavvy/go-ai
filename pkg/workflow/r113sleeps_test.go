@@ -112,7 +112,7 @@ func r113sleepsRun(t *testing.T, point string) (callErr error, ui, full []string
 			return err, nil, nil, nil, ran
 		}
 		if wantUI {
-			ch, errc := res.ToUIMessageStream(context.Background())
+			ch, errc := ai.ToUIMessageStream(context.Background(), res.Stream())
 			for c := range ch {
 				ui = append(ui, fmt.Sprint(c["type"]))
 			}
