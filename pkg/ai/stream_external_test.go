@@ -40,17 +40,25 @@ func TestNewStreamTextResultFromParts_TwoSteps(t *testing.T) {
 		{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
 	})
 
-	var finishedResult *StreamTextResult
+	// OnEnd runs on the processing goroutine after the status is Done, so
+	// Err() can return before it does: wait for the callback, do not read a
+	// variable it writes (AGENTS.md test rule).
+	ended := make(chan *StreamTextResult, 1)
 	result := NewStreamTextResultFromParts(context.Background(), src, ExternalStreamOptions{
 		Provider: "harness", ModelID: "claude-code",
-		OnEnd: func(r *StreamTextResult) { finishedResult = r },
+		OnEnd: func(r *StreamTextResult) { ended <- r },
 	})
 
 	if err := result.Err(); err != nil {
 		t.Fatalf("Err() = %v, want nil", err)
 	}
-	if finishedResult != result {
-		t.Fatal("OnEnd was not called with the result")
+	select {
+	case finishedResult := <-ended:
+		if finishedResult != result {
+			t.Fatal("OnEnd was not called with the result")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("OnEnd was not called")
 	}
 	if result.Status() != StreamStatusDone {
 		t.Fatalf("Status() = %v, want done", result.Status())
