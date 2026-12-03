@@ -90,6 +90,16 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if err != nil {
 		return nil, m.handleError(err)
 	}
+	// TS openai-compatible: function.name is z.string(), required; a call with
+	// no name fails the response (the streaming path already says so) instead
+	// of becoming a call to a tool called "".
+	for _, c := range response.Choices {
+		for _, tc := range c.Message.ToolCalls {
+			if tc.Function.Name == "" {
+				return nil, providererrors.NewInvalidResponseDataError(nil, "Expected 'function.name' to be a string.")
+			}
+		}
+	}
 	result := m.convertResponse(response)
 	if err := streaming.ApplyOpenAICompatibleChatResponse(result, resp.Body, providerutils.ExtractHeaders(resp.Headers), "ollama"); err != nil {
 		return nil, err

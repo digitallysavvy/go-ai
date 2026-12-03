@@ -28,11 +28,14 @@ import (
 	"go/token"
 	"io/fs"
 	"math"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,6 +43,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
 	"github.com/digitallysavvy/go-ai/pkg/providers/youcom"
+
+	httpint "github.com/digitallysavvy/go-ai/pkg/internal/http"
 )
 
 // r116noConstructor: provider directories with no provider constructor.
@@ -519,5 +524,119 @@ func TestR116sweep2TokenAndReportEntries(t *testing.T) {
 				t.Errorf("Extend with duration %v sent %s: a non-finite duration must not become another number", d, r.Body)
 			}
 		}
+	}
+}
+
+// r116blockTransport fails every request that does not go to a loopback host
+// and records its host: a provider that answers an unusable base URL by
+// falling back to its default host (a real API with the fake key) shows here
+// without sending anything.
+type r116blockTransport struct {
+	inner http.RoundTripper
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (b *r116blockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	h := req.URL.Hostname()
+	if h == "127.0.0.1" || h == "localhost" || h == "::1" {
+		return b.inner.RoundTrip(req)
+	}
+	b.mu.Lock()
+	b.hosts = append(b.hosts, req.URL.String())
+	b.mu.Unlock()
+	return nil, fmt.Errorf("R116BLOCKED %s", req.URL.Host)
+}
+
+// r116fellBack: a request left for a real host (a dotted host name that is not
+// the bad base URL's own): the provider replaced the base URL by its default.
+func r116fellBack(urls []string) bool {
+	for _, raw := range urls {
+		u, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		h := u.Hostname()
+		if strings.Contains(h, ".") && h != "example.com" && h != "exa mple.com" {
+			return true
+		}
+	}
+	return false
+}
+
+// TestR116sweep2BaseURLThatCannotBeUsedFailsTheCall: an unparsable or unusable
+// base URL must fail the call; it must not be replaced by the provider's default
+// host. Every provider, every model kind with a live cell, seven spellings.
+// R116_BASEURL_TSV=<file> writes every row.
+func TestR116sweep2BaseURLThatCannotBeUsedFailsTheCall(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs every provider")
+	}
+	bad := []string{"not a url", "://x", "http://[::1", "ftp://example.com", "http://", "file:///etc/passwd", "http://exa mple.com"}
+	var rows, failures []string
+	for _, dir := range confRegistryDirs(t) {
+		if _, ok := confProviderCtors[dir]; !ok {
+			continue
+		}
+		cells, err := confCells(dir)
+		if err != nil {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, cell := range cells {
+			ck := cell.Kind + "/" + cell.Method
+			if seen[ck] || cell.Kind != "language" && cell.Kind != "embedding" || cell.Method == "stream" || cell.Method == "embedMany" {
+				continue
+			}
+			seen[ck] = true
+			for _, u := range bad {
+				blocker := &r116blockTransport{inner: httpint.DefaultHTTPClient.Transport}
+				old := httpint.DefaultHTTPClient.Transport
+				httpint.DefaultHTTPClient.Transport = blocker
+				p, perr := confBuild(dir, u, nil)
+				verdict := ""
+				switch {
+				case perr != nil:
+					verdict = "construct-error"
+				default:
+					m := r116model(p, dir, cell.Kind)
+					if m == nil {
+						verdict = "no-model"
+						break
+					}
+					ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+					var callErr error
+					pnc, hang := confGuard("call", 6*time.Second, func() {
+						_, callErr = r116callModel(ctx, dir, m, cell, r111prov2Call{})
+					})
+					cancel()
+					switch {
+					case pnc != "":
+						verdict = "PANIC " + confShort(pnc)
+					case hang != "":
+						verdict = "HANG"
+					case r116fellBack(blocker.hosts):
+						verdict = "DEFAULT-HOST " + blocker.hosts[0]
+					case callErr != nil:
+						verdict = "error"
+					default:
+						verdict = "NO-ERROR"
+					}
+				}
+				httpint.DefaultHTTPClient.Transport = old
+				rows = append(rows, fmt.Sprintf("%s\t%s\t%q\t%s", dir, ck, u, verdict))
+				if strings.HasPrefix(verdict, "DEFAULT-HOST") || verdict == "NO-ERROR" || strings.HasPrefix(verdict, "PANIC") || verdict == "HANG" {
+					failures = append(failures, fmt.Sprintf("%s %s base URL %q: %s", dir, ck, u, verdict))
+				}
+			}
+		}
+	}
+	sort.Strings(rows)
+	if path := os.Getenv("R116_BASEURL_TSV"); path != "" {
+		_ = os.WriteFile(path, []byte("provider\tcell\tbase-url\tverdict\n"+strings.Join(rows, "\n")+"\n"), 0o644)
+	}
+	sort.Strings(failures)
+	for _, f := range failures {
+		t.Error(f)
 	}
 }

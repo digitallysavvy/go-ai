@@ -122,6 +122,30 @@ func r116respFixtures() []r116respFixture {
 		}
 		out = append(out, r116respFixture{"cohere", c.name, true, r116sse(coh...), "text/event-stream"})
 	}
+	// a chunk of the stream that is not JSON (cut off) in the middle of a
+	// stream: the call must say so (an error chunk or an error), not skip it
+	for _, f := range append([]r116respFixture{}, out...) {
+		if !f.stream || f.name != "control" {
+			continue
+		}
+		lines := strings.Split(strings.TrimSuffix(f.body, "\n\n"), "\n\n")
+		if len(lines) < 4 {
+			continue
+		}
+		i := 2 // the second argument delta
+		last := lines[i][strings.LastIndex(lines[i], "data: "):]
+		lines[i] = strings.Replace(lines[i], last, last[:len(last)/2], 1)
+		out = append(out, r116respFixture{f.family, "corrupt-chunk", true, strings.Join(lines, "\n\n") + "\n\n", f.ctype})
+	}
+	// Gemini: the function call arrives whole; a cut chunk is the only failure
+	gem := `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"t","args":{"city":"Paris","n":[1,2]}}}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":4,"totalTokenCount":7}}`
+	out = append(out,
+		r116respFixture{"gemini", "control", true, "data: " + gem + "\n\n", "text/event-stream"},
+		r116respFixture{"gemini", "corrupt-chunk", true, "data: " + gem[:len(gem)/2] + "\n\n" + "data: " + gem + "\n\n", "text/event-stream"},
+		r116respFixture{"gemini", "truncated-eof", true, "data: " + gem[:len(gem)/2] + "\n\n", "text/event-stream"},
+		r116respFixture{"gemini", "control", false, gem, "application/json"},
+		r116respFixture{"gemini", "truncated", false, gem[:len(gem)/2], "application/json"},
+	)
 	// non-streaming: the arguments string is cut
 	for _, c := range []struct{ name, args string }{{"truncated", `{"city":"Paris","n":[1,2`}, {"control", `{"city":"Paris","n":[1,2]}`}} {
 		out = append(out,
@@ -238,10 +262,13 @@ func TestR116sweep2ResponseToolCalls(t *testing.T) {
 		}
 		for i := range fixtures {
 			fx := fixtures[i]
+			if fx.family == "gemini" && dir != "google" && dir != "googlevertex" {
+				continue // only the Gemini providers speak this wire
+			}
 			cur = &fx
 			o := r116respCollect(rig, fx)
 			// a family the provider does not speak decodes to nothing
-			decoded := len(o.calls) > 0 || o.inputs > 0
+			decoded := len(o.calls) > 0 || o.inputs > 0 || (fx.family == "gemini" && (o.finish == "tool-calls" || o.finish == "stop"))
 			status := "not-this-wire"
 			if decoded {
 				status = "ok"
@@ -284,6 +311,14 @@ func TestR116sweep2ResponseToolCalls(t *testing.T) {
 			if decoded && fx.name == "control" && len(o.calls) == 0 {
 				bad = append(bad, "I4: control stream produced no tool call")
 			}
+			// I5: a chunk that is not JSON must surface: an error chunk, an error,
+			// or a finish reason that says the stream is not whole
+			if decoded && fx.name == "corrupt-chunk" && o.errChunks == 0 && o.err == nil && o.finish != "error" && o.finish != "interrupted" {
+				bad = append(bad, fmt.Sprintf("I5: a corrupt chunk in the middle of the stream was skipped silently (finish=%q, %d calls)", o.finish, len(o.calls)))
+			}
+			if fx.family == "gemini" && (fx.name == "truncated" || fx.name == "truncated-eof") && o.err == nil && o.errChunks == 0 && o.finish != "error" && o.finish != "interrupted" {
+				bad = append(bad, fmt.Sprintf("I5: a truncated Gemini body was accepted (finish=%q, %d calls)", o.finish, len(o.calls)))
+			}
 			rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\tcalls=%d inputs=%d errs=%d err=%v finish=%s\t%s", dir, fx.family, fx.name, status, len(o.calls), o.inputs, o.errChunks, o.err != nil, o.finish, strings.Join(bad, "; ")))
 			for _, b := range bad {
 				failures = append(failures, fmt.Sprintf("%s %s %s: %s", dir, fx.family, fx.name, b))
@@ -306,4 +341,116 @@ func r116normJSON(v interface{}) interface{} {
 	var out interface{}
 	_ = json.Unmarshal(b, &out)
 	return out
+}
+
+// r116respMutations: non-streaming bodies with one field of the wrong type.
+// TS parses every response with a zod schema (usage counts z.number(),
+// finish_reason z.string(), tool-call arguments z.string(), ...), so a
+// provider that decodes the control must fail the call on each of these.
+func r116respMutations() []r116respFixture {
+	var out []r116respFixture
+	usage := `{"prompt_tokens":3,"completion_tokens":4,"total_tokens":7}`
+	chat := func(msg, finish, usg string) string {
+		return `{"id":"c1","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":` + msg + `,"finish_reason":` + finish + `}],"usage":` + usg + `}`
+	}
+	call := func(args string) string {
+		return `{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"t","arguments":` + args + `}}]}`
+	}
+	good := r116js(`{"city":"Paris"}`)
+	out = append(out,
+		r116respFixture{"openai-chat", "control", false, chat(call(good), `"tool_calls"`, usage), "application/json"},
+		r116respFixture{"openai-chat", "usage-string", false, chat(call(good), `"tool_calls"`, `{"prompt_tokens":"three","completion_tokens":4,"total_tokens":7}`), "application/json"},
+		r116respFixture{"openai-chat", "finish-object", false, chat(call(good), `{"x":1}`, usage), "application/json"},
+		r116respFixture{"openai-chat", "arguments-object", false, chat(call(`{"city":"Paris"}`), `"tool_calls"`, usage), "application/json"},
+		r116respFixture{"openai-chat", "content-number", false, chat(`{"role":"assistant","content":7}`, `"stop"`, usage), "application/json"},
+		r116respFixture{"openai-chat", "choices-empty", false, `{"id":"c1","object":"chat.completion","created":1,"model":"m","choices":[],"usage":` + usage + `}`, "application/json"},
+		r116respFixture{"openai-chat", "choices-missing", false, `{"id":"c1","object":"chat.completion","created":1,"model":"m","usage":` + usage + `}`, "application/json"},
+		r116respFixture{"openai-chat", "name-missing", false, chat(`{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"arguments":`+good+`}}]}`, `"tool_calls"`, usage), "application/json"},
+	)
+	resp := func(item, usg string) string {
+		return `{"id":"r1","object":"response","created_at":1,"model":"m","status":"completed","output":[` + item + `],"usage":` + usg + `}`
+	}
+	fc := func(args string) string {
+		return `{"type":"function_call","id":"fc_1","call_id":"call_1","name":"t","arguments":` + args + `,"status":"completed"}`
+	}
+	rusage := `{"input_tokens":3,"output_tokens":4,"total_tokens":7}`
+	out = append(out,
+		r116respFixture{"openai-responses", "control", false, resp(fc(good), rusage), "application/json"},
+		r116respFixture{"openai-responses", "usage-string", false, resp(fc(good), `{"input_tokens":"three","output_tokens":4,"total_tokens":7}`), "application/json"},
+		r116respFixture{"openai-responses", "arguments-object", false, resp(fc(`{"city":"Paris"}`), rusage), "application/json"},
+		r116respFixture{"openai-responses", "output-not-array", false, `{"id":"r1","object":"response","created_at":1,"model":"m","status":"completed","output":"x","usage":` + rusage + `}`, "application/json"},
+	)
+	return out
+}
+
+func TestR116sweep2ResponseWrongTypedFields(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs every provider")
+	}
+	fixtures := r116respMutations()
+	only := os.Getenv("R116_DROPPED_ONLY")
+	var rows, failures []string
+	for _, dir := range confRegistryDirs(t) {
+		if _, ok := confProviderCtors[dir]; !ok {
+			continue
+		}
+		if only != "" && !strings.Contains(","+only+",", ","+dir+",") {
+			continue
+		}
+		var cur *r116respFixture
+		reply := func(r *http.Request, body []byte) (int, string, string, bool) {
+			if cur == nil || strings.Contains(string(body), `"stream":true`) {
+				return 0, "", "", false
+			}
+			return 200, cur.ctype, cur.body, true
+		}
+		rig, err := r116newRigReply(dir, reply)
+		if err != nil || r116model(rig.p, dir, "language") == nil {
+			if rig != nil {
+				rig.stop()
+			}
+			continue
+		}
+		decodes := map[string]bool{}
+		for i := range fixtures {
+			fx := fixtures[i]
+			cur = &fx
+			o := r116respCollect(rig, fx)
+			if fx.name == "control" {
+				decodes[fx.family] = len(o.calls) == 1 && o.err == nil
+				continue
+			}
+			if !decodes[fx.family] {
+				continue
+			}
+			verdict := "error"
+			if o.err == nil {
+				verdict = fmt.Sprintf("ACCEPTED calls=%d finish=%s", len(o.calls), o.finish)
+				failures = append(failures, fmt.Sprintf("%s %s %s: the call succeeded (%s); TS rejects the response", dir, fx.family, fx.name, verdict))
+			}
+			rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s", dir, fx.family, fx.name, verdict))
+		}
+		rig.stop()
+	}
+	sort.Strings(rows)
+	if path := os.Getenv("R116_RESPTYPES_TSV"); path != "" {
+		_ = os.WriteFile(path, []byte("provider\tfamily\tcase\tresult\n"+strings.Join(rows, "\n")+"\n"), 0o644)
+	}
+	sort.Strings(failures)
+	for _, f := range failures {
+		if why := r116respAccepted(f); why != "" {
+			t.Logf("ALLOWED (%s): %s", why, f)
+			continue
+		}
+		t.Error(f)
+	}
+}
+
+// r116respAccepted: wrong-typed response fields a provider accepts on purpose.
+func r116respAccepted(f string) string {
+	switch {
+	case (strings.HasPrefix(f, "openresponses ") || strings.HasPrefix(f, "quiverai ")) && strings.Contains(f, "openai-responses"):
+		return "parity: TS open-responses parses the response with jsonSchema<OpenResponsesResponseBody>(() => ...), a type-only schema that accepts any body (open-responses-language-model.ts:403)"
+	}
+	return ""
 }
