@@ -1,0 +1,96 @@
+# lifecycle sweep (round 116, slice sweep-lifecycle): every struct type under pkg/ that holds a mutex or a channel together with a state / pending / closed field or a map of in-flight requests.
+# Class: a stateful session has an exit path that does not release its state, so everything after it waits forever or is refused.
+# Columns: key<TAB>sig (the type's state fields)<TAB>covered_by<TAB>note. covered_by: [pkg/dir:]TestName[,...] | uncovered:W16 (sweep still to do) | skip:<reason>.
+# A new session-like type with no row fails TestRegistryLifecycle. Exit events to sweep for each: success, peer error, send failure, read failure / EOF / malformed frame, peer exit with and without a final frame, ctx cancel and deadline at each blocking point, Close in each state, abort racing completion, panic in a caller callback, a second call from a callback or a woken waiter.
+pkg/agent.agentToolStartGate	done	skip:read: release is a sync.Once per call run from a defer after the ordered wait; waits are ctx-bounded	
+pkg/ai.RealtimeSession	done	pkg/ai:TestR116SweepLifecycleRealtimeSession	12 cells: startup send failure, peer EOF, Close during Read / blocked Send / stuck finalization, ctx cancel, failed health reply, concurrent Close
+pkg/ai.SteerHandle	done	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	resolved by Steering.end on every exit
+pkg/ai.Steering	pending	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	DEFECT FIXED: a panic in PrepareStep left the run (and every SteerHandle) unresolved; GenerateText and StreamText now end the run on a panic
+pkg/ai.StreamSpeechResult	cancel,pipeDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.StreamSpeechTranslationResult	cancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.StreamTextResult	cancelBootstrap,closedCh,closedFlag,endOnError,initialStepCancel,onStreamDone,pendingSteering,processingDone,stepCallStartedAt,stepStartedAt,streamDoneOnce	pkg/ai:TestR116SweepLifecycleStreamTextCallbackPanic	PARTIAL: ten caller callbacks panicking (DEFECT FIXED: PrepareStep crashed the process); provider error / cancel / abandon cells not swept beyond streams.tsv Close contract
+pkg/ai.StreamTranscriptionResult	cancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.chanAudioStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.chanSpeechTextStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.chunkBuffer	closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.partialLog	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.readerAudioStream	cancelled	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.shellSandboxProcess	waitDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.simulatedReadableStream	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.singleSpeechTextStream	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.stepInterrupt	cancels,windowClosed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.streamPromise	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.stringSpeechTextStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.toolCallEventCallbacks	startDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.uiSSETeeBuffer	closed,done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.xNetWebSocketConn	pending	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/codemode.cpuBudget	running	skip:pkg/codemode is owned by another round-116 slice	
+pkg/codemode.toolBridge	cancelTools,closed,done,finished,inFlight,pendingBatch,resumePendings,resumePendings	skip:pkg/codemode is owned by another round-116 slice	
+pkg/harness.AgentSession	activeHandoff,activePromptDone,activeTurn,activeTurnID,pendingApprovals,pendingApprovals,pendingResults,pendingResults,turnSeq,turnSettings,turnState	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits,pkg/harness:TestR116SweepLifecycleHarnessAgentOpenTurnExits	start error, nil control (DEFECT FIXED: crash), error end, no-part end, ctx cancel, stream Close, Destroy mid-turn, next turn
+pkg/harness.FileReporter	closed,turns	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness.TraceTreeReporter	turns	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness.chunkChannelStream	closed,done	pkg/harness:TestR116SweepLifecycleHarnessAgentOpenTurnExits	via the AgentSession cells
+pkg/harness.runPromptOutput	Done	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits	via the AgentSession cells
+pkg/harness.sandboxSetupGate	done,inflight	pkg/harness:TestR116SweepLifecycleSandboxSetupGate	DEFECT FIXED: a panicking setup crashed the process
+pkg/harness.sandboxSetupRun	finished	pkg/harness:TestR116SweepLifecycleSandboxSetupGate	see sandboxSetupGate
+pkg/harness.steerHandoff	turnID	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness.suspendCall	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness.turnDriver	activeToolSet,pendingApprovalsByApprovalID,pendingApprovalsByApprovalID,pendingApprovalsByToolCallID,pendingApprovalsByToolCallID,pendingFinishChunk,pendingResultsByToolCallID,pendingResultsByToolCallID,pendingStopBoundary,rawToolCallsByID,startedToolExecutions,telModelCallStartedAt,toolCallsByID,validatedHostCallsByID	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits	via the AgentSession cells
+pkg/harness/acp.promptControl	activeQuestions,done,dynamicToolCalls	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/acp.session	turnInFlight,turnStartConfig	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/bridge.Channel	activeConnect,done,pendingSends,qRunning	pkg/harness/claudecode:TestR116SweepLifecycleSession	PARTIAL: driven by every adapter cell (peer EOF, drop, Close, Suspend); reconnect loop internals not swept
+pkg/harness/bridge.ExperimentalUserMessageSubmitter	closed,pending,pending	pkg/harness/bridge:TestR116SweepLifecycleUserMessageSubmitter	9 cells: accepted, rejected, send failure, ctx cancel, Close with and without error, response racing Close, reconnect then Close
+pkg/harness/bridge.Launched	StderrDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/bridge.StartupErrorOptions	StderrDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/bridge.wsConn	closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/bridge/bridgetest.Process	doneCh	skip:test double	
+pkg/harness/bridge/bridgetest.Server	active	skip:test double	
+pkg/harness/bridge/bridgetest.memConn	closed	skip:test double	
+pkg/harness/bridge/bridgetest.memStream	closed	skip:test double	
+pkg/harness/claudecode.promptControl	done,pendingStart,turnStartTimeout	pkg/harness/claudecode:TestR116SweepLifecycleSession	17 cells
+pkg/harness/claudecode.session	activeStartID,pendingResumeFlag	pkg/harness/claudecode:TestR116SweepLifecycleSession,pkg/harness/claudecode:TestR116SweepLifecycleFailedStopReleasesBridge	17 cells; DEFECT FIXED: a failed DoStop left the bridge process and channel running
+pkg/harness/codex.promptControl	done	pkg/harness/codex:TestR116SweepLifecycleSession	17 cells
+pkg/harness/codex.session	latestTurnConfigurationFingerprint,pendingResumeThreadID	pkg/harness/codex:TestR116SweepLifecycleSession,pkg/harness/codex:TestR116SweepLifecycleFailedStopReleasesBridge	17 cells; DEFECTS FIXED: late finish of an aborted turn ended the next turn empty; a failed DoStop left the bridge running
+pkg/harness/deepagents.promptControl	done	pkg/harness/deepagents:TestR116SweepLifecycleSession	17 cells; DEFECT FIXED: late finish of an aborted turn ended the next turn empty
+pkg/harness/fx.activeTurn	cancel,controlWaiters,done,emitClosed,pendingOutput,pendingSteers,runtimeTurn,suspending,turn	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx.framePipe	closed	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx.libfxSession	active	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx.remoteOps	rootDone	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx.transportOptions	turn	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.Agent	active	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.Engine	done,pending,pending,pendingDone,runCancel	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.Turn	cancelled,done,finished,started	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.byteQueue	closed	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.instance	pendingToolResult	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.refreshTask	done	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/opencode.promptControl	done	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/opencode.session	abortedTurnDrain,activeTurn,pendingCompaction,pendingResumeSessionID,pendingTurnDrain	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/sandbox/local.process	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/sandbox/vercel.RemoteProcess	cancelLogs,logsDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/sandbox/vercel.commandStdin	closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/sandbox/vercel.sandboxProcessAdapter	stopKillOnCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/sandbox/vercel.streamBuffer	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/mcp.HTTPTransport	refreshCanceled,sseConnCancel,sseLifecycleCancel,started	pkg/mcp:TestR116SweepLifecycleMCPHTTP,pkg/mcp:TestR116SweepLifecycleMCPHTTPNoReconnectAfterClose	9 cells + reconnect after Close
+pkg/mcp.MCPClient	cancel,pending,pending	pkg/mcp:TestR116SweepLifecycleMCPClient,pkg/mcp:TestR116SweepLifecycleMCPConnectFailures	12 + 4 cells; DEFECT FIXED: a panicking elicitation handler or OnError ended the process
+pkg/mcp.SSETransport	cancel,refreshCanceled	pkg/mcp:TestR116SweepLifecycleMCPSSE	5 cells
+pkg/mcp.authFlight	canceled,done	skip:read: runFlight always releases the flight, also on panic (errAuthFlowPanicked); waiters woken after the flight is cleared	
+pkg/mcp.bgTracker	running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
+pkg/mcp.transportAuth	inflight	skip:read: see authFlight	
+pkg/policy.shadowEventQueue	pending,running	skip:pkg/policy is owned by another round-116 slice	
+pkg/providers/cartesia.RealtimeModel	useTurnDetection	skip:provider package owned by another round-116 slice	
+pkg/providers/deepgram.deepgramSpeechStream	awaitingTurnEnd,cancel,cancelText,closed,done,finished	skip:provider package owned by another round-116 slice	
+pkg/providers/deepgram.fluxTranscriptionStream	finished	skip:provider package owned by another round-116 slice	
+pkg/providers/gateway.Provider	pendingMetadata	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/providers/gateway.metadataFetch	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/providers/google.interactionsStream	cancelSent,closed,finished,pendingOpen	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/providers/openai.openAIBatchResultsStream	cancel,closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/providerutils/websocket.Session	cancel,closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/testutil.MockTextStream	closed	skip:test double	
+pkg/tui.StreamRenderSource	closed,started	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/tui.TerminalRenderer	interactive,pendingToolResults	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/tui.transportTextStream	closed,done,finished	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/workflow.StreamTextIterator	closed,done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/workflow.prepareCallState	started	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/workflow.runState	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/workflow.suspendGate	doneCh	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/workflow.workflowApprovalResumeOptions	startDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
