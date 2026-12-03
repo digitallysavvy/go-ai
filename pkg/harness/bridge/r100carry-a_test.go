@@ -336,6 +336,9 @@ func TestR100carryaKeepAliveResumeCarriesCursorAndNewHeartbeat(t *testing.T) {
 	mustOpen(t, ch)
 	first := c.at(0)
 	first.deliverRaw([]byte(`{"type":"finish","seq":7}`))
+	// The frame is handled on the channel's queue: the cursor must have
+	// moved before the socket is terminated, or the resume carries the old one.
+	waitFor(t, 2*time.Second, func() bool { return ch.LastSeenEventID() == 7 })
 	k.fire(t, 0)
 	k.fire(t, 0)
 	k.fire(t, 0) // two pings unanswered: the silent socket is terminated
