@@ -558,7 +558,7 @@ func TestR116sweep2TSOptions(t *testing.T) {
 	for _, r := range rows {
 		c := strings.Split(r, "\t")
 		v := c[9]
-		if !(strings.HasPrefix(v, "M1") || v == "M3-dropped" || v == "CRASH") {
+		if !strings.HasPrefix(v, "M1") && v != "M3-dropped" && v != "CRASH" {
 			continue
 		}
 		if why := r116tsAllowed(c); why != "" {
