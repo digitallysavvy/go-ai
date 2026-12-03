@@ -59,4 +59,20 @@
 // IncludeHeavy. A walker that reads an unexported embedded struct sees
 // read-only values (CanInterface is false); that is a property of reflect,
 // not of the kind.
+//
+// # The budget model (round 116)
+//
+// The shared-value budget (pkg/internal/cycleguard: Budget, CountJSON) is
+// checked as a model, not by hand-picked shapes. recipe.go and recipe_kinds.go
+// define recipes (a tree of nodes of a fixed alphabet, plus REFs to earlier
+// nodes) and build two values from one: Shared (a REF is aliasing) and
+// Unshared (a REF is rebuilt, nothing aliases). recipe_spec.go is the spec, pure
+// functions of the recipe: Units, SharedUnits, HasRef, MustAccept, MustReject,
+// with the Weights of each class of entry point. recipe_gen.go enumerates every
+// small recipe, draws random ones and builds the P5 ladders. budget_model.go
+// runs the properties P0 to P6 of an entry point (BudgetAdapter) at small
+// injected limits (cycleguard.SetWorkLimitForTest); budget_slots.go finds the
+// positions of an input struct that can hold a container, by reflection. A
+// lint in pkg/internal/registrylint fails for a budgeted walker without an
+// adapter. The packages' r116budgetmodel_test.go files hold the adapters.
 package adversarial

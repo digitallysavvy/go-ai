@@ -1012,15 +1012,22 @@ func rejectCyclicSettings(settings Settings) error {
 	// encode every one of these values and panic on such an encoding error, so
 	// each is encoded here and a failure ends the start with an error.
 	// providerAuthentication and clientCapabilities are not encoded by a digest
-	// as they are, so a value there only has to be acyclic.
+	// as they are, so a value there has to be acyclic and within the budget.
 	digested := map[string]bool{"mcpServers": true, "sessionMeta": true, "authentication": true,
 		"permissionModeMapping": true, "modelMapping": true, "instructionMapping": true, "outputSchemaMapping": true}
-	encodable := func(c setting) error {
-		// A value that shares one container by many paths has a JSON text of
-		// 2^k bytes: count it first (linear in the distinct containers) and
-		// fail closed instead of encoding it.
+	// A value that shares one container by many paths has a JSON text of
+	// 2^k bytes: count it first (the pre-pass of the budget) and fail closed
+	// instead of encoding it. Every setting is counted, the two that no digest
+	// encodes as well (the bridge environment and the initialize request do).
+	tooShared := func(c setting) error {
 		if cycleguard.JSONExceeds(c.value, maxACPSettingWork) {
 			return fmt.Errorf("ACP %s is too large: its JSON form repeats shared containers (more than %d values inside them)", c.name, maxACPSettingWork)
+		}
+		return nil
+	}
+	encodable := func(c setting) error {
+		if err := tooShared(c); err != nil {
+			return err
 		}
 		if _, err := encodeNoEscape(c.value); err != nil {
 			return fmt.Errorf("ACP %s is not JSON-serializable: %w", c.name, err)
@@ -1035,7 +1042,16 @@ func rejectCyclicSettings(settings Settings) error {
 			return err
 		}
 	}
-	for _, c := range []setting{
+	// The input schema of a builtin tool is sent in the turn start
+	// configuration (serializeBuiltinTools reads nothing else that holds a
+	// container): it has to be acyclic and within the budget like the rest.
+	var builtin []setting
+	for _, name := range slices.Sorted(maps.Keys(settings.BuiltinTools)) {
+		if p := settings.BuiltinTools[name].Parameters; p != nil {
+			builtin = append(builtin, setting{"builtinTools." + name + ".parameters", p})
+		}
+	}
+	for _, c := range append(builtin, []setting{
 		{"providerAuthentication", settings.ProviderAuthentication},
 		{"clientCapabilities", settings.ClientCapabilities},
 		{"mcpServers", settings.MCPServers},
@@ -1045,14 +1061,16 @@ func rejectCyclicSettings(settings Settings) error {
 		{"modelMapping", settings.ModelMapping},
 		{"instructionMapping", settings.InstructionMapping},
 		{"outputSchemaMapping", settings.OutputSchemaMapping},
-	} {
+	}...) {
 		if err := cycleguard.Check(c.value); err != nil {
 			return fmt.Errorf("ACP %s: %w", c.name, err)
 		}
+		check := tooShared
 		if digested[c.name] {
-			if err := encodable(c); err != nil {
-				return err
-			}
+			check = encodable
+		}
+		if err := check(c); err != nil {
+			return err
 		}
 	}
 	return nil

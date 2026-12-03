@@ -588,6 +588,12 @@ var ErrConfigTooShared = errors.New("provider: config repeats shared containers 
 func SerializableConfigChecked(config interface{}) (map[string]interface{}, error) {
 	s := &configSanitizer{visiting: map[configVisit]bool{}, budget: cycleguard.NewBudget(maxConfigWork)}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
+	if s.budget.Exceeded() {
+		// the check at the entry of a value comes before the work after it is
+		// counted: the last values (a map key, a skipped nil) can be the ones
+		// that pass the budget
+		s.tooShared = true
+	}
 	if s.tooShared {
 		return nil, ErrConfigTooShared
 	}
@@ -631,9 +637,8 @@ func (s *configSanitizer) sanitizeBudget(value reflect.Value) (cycleguard.Budget
 		return cycleguard.BudgetToken{}, true
 	}
 	s.budget.Work(1)
-	if value.Kind() == reflect.Interface && !value.IsNil() {
-		value = value.Elem() // an interface holds a concrete value, never another interface
-	}
+	// EnterValue takes an interface value for what it holds: the pointer, map or
+	// slice, or the box of a struct or array value (never another interface)
 	tok := s.budget.EnterValue(value)
 	if s.budget.Exceeded() {
 		s.tooShared = true
@@ -658,6 +663,7 @@ type configSanitizer struct {
 	// value that shares one container by many paths (a Go caller can build
 	// one) is sanitized once per path, 2^k values.
 	budget    *cycleguard.Budget
+	toks      []cycleguard.BudgetToken // open tokens of derefTrackedConfigValue chains
 	tooShared bool
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
@@ -684,16 +690,47 @@ func derefConfigValue(v reflect.Value) (reflect.Value, bool) {
 // derefTrackedConfigValue is derefConfigValue that also marks every pointer on
 // the way as being visited, so a struct that reaches itself through a pointer
 // is dropped instead of followed forever. release must always be called.
+//
+// It also enters, with the budget, every container and box the chain passes
+// after the first one (sanitizeBudget entered that): a pointer to an interface
+// that holds a map, a slice, a pointer or a struct value, or a pointer to a
+// map or slice, is as much a container the value can share as the first one
+// is; two such pointers to variables that hold one map, or to one box, are a
+// re-entry. The chain ends over budget (ok false, s.tooShared set).
 func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.Value, release func(), ok bool) {
 	var marked []configVisit
+	// the tokens live on the sanitizer's own stack (no allocation per call);
+	// start is never reassigned, so the closure holds a copy of it
+	start := len(s.toks)
 	release = func() {
+		for i := len(s.toks) - 1; i >= start; i-- {
+			s.budget.Leave(s.toks[i])
+		}
+		s.toks = s.toks[:start]
 		for _, k := range marked {
 			delete(s.visiting, k)
 		}
 	}
+	firstIsInterface := v.IsValid() && v.Kind() == reflect.Interface
 	for i := 0; ; i++ {
 		if !v.IsValid() {
 			return v, release, false
+		}
+		if i >= 1 && (i != 1 || !firstIsInterface) {
+			// i == 1 after an interface is what sanitizeBudget entered
+			var tok cycleguard.BudgetToken
+			if v.Kind() == reflect.Interface {
+				tok = s.budget.EnterBox(v)
+			} else {
+				tok = s.budget.EnterValue(v)
+			}
+			if tok != (cycleguard.BudgetToken{}) { // an empty token needs no Leave
+				s.toks = append(s.toks, tok)
+			}
+			if s.budget.Exceeded() {
+				s.tooShared = true
+				return v, release, false
+			}
 		}
 		if v.Kind() != reflect.Interface && v.Kind() != reflect.Pointer {
 			return v, release, true
@@ -920,9 +957,20 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 		if isSensitiveConfigField(field.Name) || isSensitiveGenericName(compactConfigName(field.Name)) {
 			continue
 		}
+		// an embedded pointer is a container the value can share like any other
+		// (derefTrackedConfigValue enters the ones after the first, and nothing
+		// has entered this one): a ladder of structs that embed a pointer to the
+		// struct below would otherwise be copied once per path
+		etok := s.budget.EnterValue(value.Field(i))
+		if s.budget.Exceeded() {
+			s.tooShared = true
+			s.budget.Leave(etok)
+			break
+		}
 		fv, release, ok := s.derefTrackedConfigValue(value.Field(i))
 		if !ok || fv.Kind() != reflect.Struct || isOpaqueConfigStruct(fv.Type()) || s.depth >= maxConfigDepth {
 			release()
+			s.budget.Leave(etok)
 			continue
 		}
 		s.depth++
@@ -932,6 +980,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 		}
 		s.depth--
 		release()
+		s.budget.Leave(etok)
 		for k, v := range inner {
 			if _, exists := out[k]; !exists {
 				out[k] = v

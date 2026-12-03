@@ -48,10 +48,11 @@ import (
 //     count.
 //     Repeated counts the work of the OUTERMOST open re-visit only, so a
 //     re-visit nested in a re-visit is not counted twice.
-//     Identities are recorded only after the first budgetProbe units of
-//     work, so a small value pays nothing and the memory of the seen set is
-//     bounded by the containers of the value; a container first entered
-//     before the probe is detected at its second entry after it.
+//     A re-entry is counted only after the first budgetProbe units of work
+//     (the work of a small value is never repeated work, and its containers
+//     only fill a few inline slots, not a map); containers entered before the
+//     probe are remembered all the same, so a container first met before the
+//     probe and met again after it is a re-entry too.
 //     A container is identified by its address and type (not its length): the
 //     windows a[:1], a[:2], ... of one backing array overlap, so the second
 //     one is a re-entry. Overlap that starts at another element (sliding
@@ -80,9 +81,21 @@ type Budget struct {
 	open   int // re-visits open now (nested ones included)
 	from   int // value of work when the outermost open re-visit began
 	seen   map[Ref]struct{}
+	// stack holds the containers entered before the probe and not left yet (a
+	// closed one is marked by len = 1 once the probe has passed): the ones that
+	// are open or are left after the probe are remembered at the next Enter, so a
+	// large container met again is a re-entry wherever its first entry came; it
+	// costs the depth of the value, not a map.
+	stack  []Ref
+	inline [budgetEarly]Ref
+	// boxes keeps the interface values whose box identity was taken (boxid.go):
+	// the identity is an address, and the box must not be freed and its address
+	// reused by another box while the identity is remembered.
+	boxes []any
 	// reentered is set at the first re-entry of a recorded container.
 	reentered bool
 	over      bool // Exceeded has been true
+	bound     int  // the test step bound (budget_hook.go): 0 in production
 }
 
 // WorkLimit is the limit of the SDK walkers: the work (one unit per value a
@@ -96,18 +109,41 @@ type Budget struct {
 // round 115 review). That is also the cost of the accepted 1,000-map case.
 const WorkLimit = 1 << 22
 
-// budgetProbe is the work after which a Budget starts to record container
-// identities (at most; a Budget with a smaller limit starts at its limit).
+// budgetProbe is the work after which a Budget starts to count re-entries (at
+// most; a Budget with a smaller limit starts at its limit): the work of a
+// small value is never repeated work, and its containers only fill budgetEarly
+// inline slots, no map.
 const budgetProbe = 1 << 16
+
+// budgetEarly is the number of containers a Budget remembers before the probe
+// without allocating a map.
+const budgetEarly = 16
 
 // NewBudget returns a Budget that is Exceeded once more than limit units of
 // work were done inside re-entered containers.
+//
+// A limit equal to WorkLimit (every SDK walker passes it) is replaced by the
+// test hook (SetWorkLimitForTest) when one is installed: the one place where
+// the limit and the probe start are read.
 func NewBudget(limit int) *Budget {
-	return &Budget{limit: limit, probe: min(limit, budgetProbe)}
+	b := &Budget{limit: limit, probe: min(limit, budgetProbe), bound: int(stepBound.Load())}
+	b.stack = b.inline[:0]
+	hook.mu.Lock()
+	if hook.on && limit == WorkLimit {
+		b.limit, b.probe = hook.limit, hook.probe
+	}
+	if hook.track {
+		hook.made = append(hook.made, b)
+	}
+	hook.mu.Unlock()
+	return b
 }
 
 // BudgetToken is returned by Enter and handed back to Leave.
-type BudgetToken struct{ revisit bool }
+type BudgetToken struct {
+	revisit bool
+	early   bool // entered before the probe: it is on the stack
+}
 
 // satAdd is a + b for a, b >= 0, saturating at max.
 func satAdd(a, b, max int) int {
@@ -133,27 +169,90 @@ func (b *Budget) Work(n int) {
 		return
 	}
 	b.work = satAdd(b.work, n, math.MaxInt)
+	if b.bound > 0 && b.work > b.bound {
+		panic(stepBoundPanic{int64(b.work)})
+	}
 }
 
 // Enter records that the walk enters the container v (a non-empty map or
 // slice, a non-nil pointer; any other value is ignored) and reports, in the
 // token, whether it had already entered it. Every Enter must be paired with a
 // Leave of its token.
+//
+// A struct or array value held by v (a "boxed value", see boxid.go) is a
+// container too when it has an identity: the same box met twice is a re-entry.
 func (b *Budget) Enter(v interface{}) BudgetToken {
-	if b == nil || b.work < b.probe {
+	if b == nil {
 		return BudgetToken{}
 	}
-	ref, ok := refOf(reflect.ValueOf(v))
+	ref, ok := budgetRefOf(reflect.ValueOf(v))
+	if !ok {
+		return b.enterBox(v)
+	}
 	return b.enter(ref, ok)
 }
 
-// EnterValue is Enter for a reflect.Value (no Interface call).
+// EnterValue is Enter for a reflect.Value (no Interface call). A value of
+// interface kind is entered for what it holds: the pointer, map or slice, or
+// the box of a struct or array value (the caller passes the interface value
+// before calling Elem, so the box is the one the interface holds).
 func (b *Budget) EnterValue(rv reflect.Value) BudgetToken {
-	if b == nil || b.work < b.probe {
+	if b == nil {
 		return BudgetToken{}
 	}
-	ref, ok := refOf(rv)
+	if rv.Kind() == reflect.Interface {
+		if rv.IsNil() {
+			return BudgetToken{}
+		}
+		if k := rv.Elem().Kind(); k == reflect.Struct || k == reflect.Array {
+			return b.EnterBox(rv)
+		}
+		rv = rv.Elem()
+	}
+	ref, ok := budgetRefOf(rv)
 	return b.enter(ref, ok)
+}
+
+// EnterBox enters the box held by the interface value rv (struct or array
+// dynamic kind only; any other value, a nil interface and a box without an
+// identity give an empty token, which Leave ignores). The walker that descends
+// through an interface calls it before Elem, and the pointer, map or slice
+// inside is entered by the walker's own call when it reaches it.
+func (b *Budget) EnterBox(rv reflect.Value) BudgetToken {
+	if b == nil {
+		return BudgetToken{}
+	}
+	x, ref, ok := boxIdentityOf(rv)
+	if !ok {
+		return BudgetToken{}
+	}
+	b.boxes = append(b.boxes, x)
+	return b.enter(ref, true)
+}
+
+// enterBox is EnterBox for the interface value x itself (a walker that holds
+// its values as interface{}); it is the call for roots.
+func (b *Budget) enterBox(x interface{}) BudgetToken {
+	ref, ok := boxIdentity(x)
+	if !ok {
+		return BudgetToken{}
+	}
+	b.boxes = append(b.boxes, x)
+	return b.enter(ref, true)
+}
+
+// budgetRefOf is refOf without the containers of zero-size values (a pointer to
+// struct{} or [0]T, a slice of struct{}): the runtime gives every one of them the
+// same address, so distinct ones would look like one container met again, and
+// they hold nothing a ladder could hide in.
+func budgetRefOf(rv reflect.Value) (Ref, bool) {
+	switch rv.Kind() {
+	case reflect.Slice, reflect.Pointer:
+		if rv.Type().Elem().Size() == 0 {
+			return Ref{}, false
+		}
+	}
+	return refOf(rv)
 }
 
 func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
@@ -161,11 +260,18 @@ func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
 		return BudgetToken{}
 	}
 	ref.len = 0 // windows of one backing array overlap whatever their length
-	if _, dup := b.seen[ref]; !dup {
-		if b.seen == nil {
-			b.seen = map[Ref]struct{}{}
-		}
-		b.seen[ref] = struct{}{}
+	if b.work < b.probe {
+		// before the probe a re-entry is not counted (the work so far is under
+		// the probe), but the container is on the stack of the open ones
+		b.stack = append(b.stack, ref)
+		return BudgetToken{early: true}
+	}
+	for _, r := range b.stack { // the probe has passed: the ones opened before it are remembered
+		r.len = 0
+		b.record(r)
+	}
+	b.stack = b.stack[:0]
+	if !b.record(ref) {
 		return BudgetToken{}
 	}
 	b.reentered = true
@@ -176,9 +282,42 @@ func (b *Budget) enter(ref Ref, ok bool) BudgetToken {
 	return BudgetToken{revisit: true}
 }
 
+// record remembers ref and reports whether it had been remembered (a re-entry).
+func (b *Budget) record(ref Ref) bool {
+	if _, dup := b.seen[ref]; dup {
+		return true
+	}
+	if b.seen == nil {
+		b.seen = map[Ref]struct{}{}
+	}
+	b.seen[ref] = struct{}{}
+	return false
+}
+
 // Leave closes the container Enter opened.
 func (b *Budget) Leave(t BudgetToken) {
-	if b == nil || !t.revisit {
+	if b == nil {
+		return
+	}
+	if t.early {
+		n := len(b.stack)
+		if b.work < b.probe {
+			if n > 0 {
+				b.stack = b.stack[:n-1]
+			}
+			return
+		}
+		// opened before the probe, closed after it: kept (marked closed) until the
+		// next Enter, which records it; a walk that ends here allocates nothing
+		for i := n - 1; i >= 0; i-- {
+			if b.stack[i].len == 0 {
+				b.stack[i].len = 1
+				break
+			}
+		}
+		return
+	}
+	if !t.revisit {
 		return
 	}
 	if b.open--; b.open == 0 {

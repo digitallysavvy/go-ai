@@ -205,7 +205,7 @@ func CheckValidate(v interface{}) error {
 	if v == nil {
 		return nil
 	}
-	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, tags: true}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, tags: true, bound: int(stepBound.Load())}
 	rv := reflect.ValueOf(v)
 	// Struct on anything but a struct or a pointer to one returns at once.
 	if k := rv.Kind(); k != reflect.Struct && k != reflect.Pointer {
@@ -226,7 +226,7 @@ func CheckContainers(v interface{}) error {
 	if v == nil {
 		return nil
 	}
-	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, plain: true}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, plain: true, bound: int(stepBound.Load())}
 	if w.walk(reflect.ValueOf(v)) {
 		return w.err
 	}
@@ -242,7 +242,7 @@ func check(v interface{}, jsonView bool) (bool, error) {
 	if v == nil {
 		return false, nil
 	}
-	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, json: jsonView}
+	w := cycleWalk{path: New(), done: map[Ref]struct{}{}, json: jsonView, bound: int(stepBound.Load())}
 	if w.walk(reflect.ValueOf(v)) {
 		return true, w.err
 	}
@@ -272,6 +272,8 @@ type cycleWalk struct {
 	// steps counts calls of walk; a test asserts that a shared DAG is
 	// walked in a number of steps linear in its size (the done memo).
 	steps int
+	// bound is the step bound of the test hook (budget_hook.go): 0 in production.
+	bound int
 }
 
 // smallLeaf is the length up to which a container with no container inside
@@ -401,6 +403,51 @@ func computeJSONFields(t reflect.Type) [][]int {
 	return out
 }
 
+// jsonItem is a step of the fields encoding/json writes for a struct: a field
+// the struct holds itself (rest == nil) or an embedded field with the paths of
+// the fields it promotes (rest). Grouping the paths by their first element
+// lets a walker enter an embedded pointer once, not once per promoted field.
+type jsonItem struct {
+	first int
+	rest  [][]int
+	sub   []jsonItem // rest, grouped: computed once per type
+}
+
+var jsonItemCache sync.Map // reflect.Type -> []jsonItem
+
+func jsonItems(t reflect.Type) []jsonItem {
+	if v, ok := jsonItemCache.Load(t); ok {
+		return v.([]jsonItem)
+	}
+	out := groupJSONPaths(jsonFields(t))
+	jsonItemCache.Store(t, out)
+	return out
+}
+
+func groupJSONPaths(paths [][]int) []jsonItem {
+	var out []jsonItem
+	at := map[int]int{}
+	for _, p := range paths {
+		if len(p) == 1 {
+			out = append(out, jsonItem{first: p[0]})
+			continue
+		}
+		i, ok := at[p[0]]
+		if !ok {
+			i = len(out)
+			at[p[0]] = i
+			out = append(out, jsonItem{first: p[0], rest: [][]int{}})
+		}
+		out[i].rest = append(out[i].rest, p[1:])
+	}
+	for i := range out {
+		if out[i].rest != nil {
+			out[i].sub = groupJSONPaths(out[i].rest)
+		}
+	}
+	return out
+}
+
 func indexLess(a, b []int) bool {
 	for k, x := range a {
 		if k >= len(b) {
@@ -504,32 +551,42 @@ func scalarKind(k reflect.Kind) bool {
 
 func (w *cycleWalk) walk(rv reflect.Value) bool {
 	w.steps++
+	if w.bound > 0 && w.steps > w.bound {
+		panic(stepBoundPanic{int64(w.steps)})
+	}
 	switch rv.Kind() {
 	case reflect.Interface:
 		if rv.IsNil() {
 			return false
 		}
-		return w.walk(rv.Elem())
+		// A struct or array value held by the interface is a box that other
+		// interfaces may hold too (boxid.go): a box walked clean is remembered
+		// like a container, or a value that holds one box twice at every level
+		// is walked once per path.
+		if w.plain { // a struct is a leaf there
+			return w.walk(rv.Elem())
+		}
+		ref, _, isBox := BoxIdentity(rv)
+		if !isBox {
+			return w.walk(rv.Elem())
+		}
+		if _, ok := w.done[ref]; ok {
+			w.nested = true
+			return false
+		}
+		w.nested = false
+		if w.walk(rv.Elem()) {
+			return true
+		}
+		w.done[ref] = struct{}{}
+		w.nested = true
+		return false
 	case reflect.Struct:
 		if w.leaf(rv) || w.plain {
 			return false
 		}
 		if w.json {
-			for _, index := range jsonFields(rv.Type()) {
-				f := rv.Field(index[0])
-				if len(index) > 1 {
-					var err error
-					// A nil embedded pointer on the way: json writes
-					// none of its fields.
-					if f, err = rv.FieldByIndexErr(index); err != nil {
-						continue
-					}
-				}
-				if w.walk(f) {
-					return true
-				}
-			}
-			return false
+			return w.walkItems(rv, jsonItems(rv.Type()))
 		}
 		if w.tags {
 			return w.walkTagged(rv)
@@ -607,6 +664,53 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		w.done[ref] = struct{}{}
 	}
 	w.nested = true
+	return false
+}
+
+// walkItems walks the fields encoding/json writes for the struct rv. An embedded
+// pointer on the way is a container like any other (a cycle can run through
+// it, and a value that holds it twice must not be walked twice): it is entered
+// on the path once, however many of its fields are promoted, and remembered
+// when finished, under a key that names the embedding struct type too (the
+// promoted set depends on it).
+func (w *cycleWalk) walkItems(rv reflect.Value, items []jsonItem) bool {
+	for _, it := range items {
+		f := rv.Field(it.first)
+		if it.rest == nil {
+			if w.walk(f) {
+				return true
+			}
+			continue
+		}
+		if f.Kind() != reflect.Pointer {
+			if w.walkItems(f, it.sub) {
+				return true
+			}
+			continue
+		}
+		if f.IsNil() { // json writes none of its fields
+			continue
+		}
+		w.steps++
+		ref, err := w.path.EnterValue(f)
+		if err != nil {
+			w.err = err
+			return true
+		}
+		key := Ref{ptr: ref.ptr, len: -1, typ: rv.Type()}
+		if _, ok := w.done[key]; ok {
+			w.path.Leave(ref)
+			w.nested = true
+			continue
+		}
+		bad := w.walkItems(f.Elem(), it.sub)
+		w.path.Leave(ref)
+		if bad {
+			return true
+		}
+		w.done[key] = struct{}{}
+		w.nested = true
+	}
 	return false
 }
 
@@ -1046,6 +1150,13 @@ func refOf(rv reflect.Value) (Ref, bool) {
 			return Ref{}, false
 		}
 		return Ref{ptr: rv.Pointer(), typ: rv.Type()}, true
+	case reflect.Interface:
+		// the box of a struct or array value the interface holds (boxid.go): a
+		// memo of finished containers (Done) keys on it, so a value that holds one
+		// box through many paths is walked once. A Path does not track it (a box
+		// cannot contain itself without a pointer, map or slice on the way).
+		_, ref, ok := boxIdentityOf(rv)
+		return ref, ok
 	}
 	return Ref{}, false
 }

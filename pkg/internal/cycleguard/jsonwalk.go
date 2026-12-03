@@ -27,7 +27,25 @@ func (b *Budget) CountJSON(v interface{}) bool {
 		return false
 	}
 	w := jsonWalk{b: b, on: New()}
-	w.walk(reflect.ValueOf(v))
+	// a struct or array root is a box other calls of the same budget can meet
+	// again (a generic walker hands each typed value it finds to its own call)
+	defer b.Leave(b.enterBox(v))
+	w.walk(reflect.ValueOf(v), false)
+	return b.Exceeded()
+}
+
+// CountJSONEntered is CountJSON for a caller that has already entered v with
+// b (Enter / EnterValue) and counted it (Work(1)): the root is neither entered
+// nor counted a second time, or the caller's own entry would make every
+// container it counts look like a re-entry (a plain tree would then be
+// rejected for its size) and every typed value would weigh one unit more than
+// the same value spelled as maps.
+func (b *Budget) CountJSONEntered(v interface{}) bool {
+	if b == nil {
+		return false
+	}
+	w := jsonWalk{b: b, on: New()}
+	w.walk(reflect.ValueOf(v), true)
 	return b.Exceeded()
 }
 
@@ -46,12 +64,18 @@ var (
 	jsonWalkTextMarshaler = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
 )
 
-func (w *jsonWalk) walk(rv reflect.Value) {
+func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 	if rv.IsValid() && rv.Kind() == reflect.Interface && !rv.IsNil() {
-		w.walk(rv.Elem()) // the value inside is the one written: one unit, not two
+		// a struct or array value inside is a box this interface may share with
+		// another: the identity is taken here, before Elem (the work of the
+		// value inside is then counted inside the re-entry)
+		defer w.b.Leave(w.b.EnterBox(rv))
+		w.walk(rv.Elem(), entered) // the value inside is the one written: one unit, not two
 		return
 	}
-	w.b.Work(1)
+	if !entered {
+		w.b.Work(1) // the caller of CountJSONEntered has counted the root value itself
+	}
 	if !rv.IsValid() {
 		return
 	}
@@ -79,46 +103,64 @@ func (w *jsonWalk) walk(rv reflect.Value) {
 			return
 		}
 		defer w.on.Leave(ref)
-		tok := w.b.EnterValue(rv)
-		defer w.b.Leave(tok)
+		if !entered {
+			tok := w.b.EnterValue(rv)
+			defer w.b.Leave(tok)
+		}
 		switch rv.Kind() {
 		case reflect.Pointer:
-			w.walk(rv.Elem())
+			w.walk(rv.Elem(), false)
 		case reflect.Map:
 			for it := rv.MapRange(); it.Next() && !w.b.Exceeded(); {
 				if k := it.Key(); k.Kind() == reflect.String {
 					w.b.WorkBytes(k.Len())
 				}
-				w.walk(it.Value())
+				w.walk(it.Value(), false)
 			}
 		case reflect.Slice:
 			for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
-				w.walk(rv.Index(i))
+				w.walk(rv.Index(i), false)
 			}
 		}
 	case reflect.Array:
 		for i := 0; i < rv.Len() && !w.b.Exceeded(); i++ {
-			w.walk(rv.Index(i))
+			w.walk(rv.Index(i), false)
 		}
 	case reflect.Struct:
 		// The fields encoding/json writes: its own resolution of tags,
 		// promoted fields of embedded structs and name conflicts (jsonFields).
-	fields:
-		for _, index := range jsonFields(t) {
-			if w.b.Exceeded() {
-				return
-			}
-			f := rv
-			for _, i := range index {
-				if f.Kind() == reflect.Pointer {
-					if f.IsNil() {
-						continue fields // a nil embedded pointer: its fields are not written
-					}
-					f = f.Elem()
-				}
-				f = f.Field(i)
-			}
-			w.walk(f)
+		w.items(rv, jsonItems(t))
+	}
+}
+
+// items walks the fields encoding/json writes for the struct rv (see
+// cycleWalk.walkItems): an embedded pointer is entered once, however many of
+// its fields are promoted, so that a value that holds it twice is a re-entry
+// and one that holds it once is not.
+func (w *jsonWalk) items(rv reflect.Value, items []jsonItem) {
+	for _, it := range items {
+		if w.b.Exceeded() {
+			return
 		}
+		f := rv.Field(it.first)
+		if it.rest == nil {
+			w.walk(f, false)
+			continue
+		}
+		if f.Kind() != reflect.Pointer {
+			w.items(f, it.sub)
+			continue
+		}
+		if f.IsNil() { // json writes none of its fields
+			continue
+		}
+		ref, err := w.on.EnterValue(f)
+		if err != nil {
+			continue
+		}
+		tok := w.b.EnterValue(f)
+		w.items(f.Elem(), it.sub)
+		w.b.Leave(tok)
+		w.on.Leave(ref)
 	}
 }

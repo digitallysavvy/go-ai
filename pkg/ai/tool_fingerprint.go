@@ -143,8 +143,13 @@ type jsUndefined struct{}
 
 func hashFingerprintCanonical(value interface{}) (string, error) {
 	var buf bytes.Buffer
-	if err := writeFingerprintCanonical(&buf, value, cycleguard.New(), newCanonicalBudget()); err != nil {
+	budget := newCanonicalBudget()
+	if err := writeFingerprintCanonical(&buf, value, cycleguard.New(), budget); err != nil {
 		return "", err
+	}
+	if budget.Exceeded() {
+		// the check at the entry of a value comes before its text is counted
+		return "", errCanonicalJSONTooLarge
 	}
 	sum := sha256.Sum256(buf.Bytes())
 	return base64.RawURLEncoding.EncodeToString(sum[:]), nil
@@ -241,7 +246,9 @@ func writeFingerprintCanonical(buf *bytes.Buffer, value interface{}, path *cycle
 		if err := dec.Decode(&generic); err != nil {
 			return err
 		}
-		return writeFingerprintCanonical(buf, generic, path, limit)
+		// generic is a fresh tree the pre-pass above has counted: no budget
+		// here, or every typed value would count twice.
+		return writeFingerprintCanonical(buf, generic, path, nil)
 	}
 	return nil
 }
