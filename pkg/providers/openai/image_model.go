@@ -640,6 +640,12 @@ func openAIImageOptionsSchema(edit bool) providerutils.OptionSchema {
 		"outputCompression": providerutils.OptInt(&zero, &hundred),
 		"user":              providerutils.OptString,
 		"safetyIdentifier":  providerutils.OptStringMax(128),
+		// size is read as a string (OpenAIImageModelOptions.Size) and was
+		// ignored in any other type, with a request sent without it. TS
+		// spreads providerOptions.openai into the body (any type is sent,
+		// an unencodable one fails JSON.stringify); Go fails the call with
+		// the type error, never a silent drop (round 116, class "dropped").
+		"size": providerutils.OptString,
 	}
 	// TS 5f9bb8eea4 / 6549344e0a: edits add markup and moderation;
 	// generation adds gif and the frame options.
