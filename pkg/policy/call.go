@@ -130,14 +130,16 @@ func (c *policyCaller) call(ctx context.Context, input any) (any, error) {
 	if c.client == nil {
 		return nil, errors.New("policy client is nil")
 	}
+	// The size check runs first: it is linear in the distinct containers, the
+	// copy below must not be the first walk of a value that expands past it.
+	if cycleguard.JSONExceeds(input, cycleguard.WorkLimit) {
+		return nil, errors.New("policy input is too large once its shared values are expanded")
+	}
 	// The client may outlive this call and the caller goes on writing what the
 	// input holds (the tool arguments, the provider options): it gets a copy.
 	input, err := snapshotPolicyInput(input)
 	if err != nil {
 		return nil, err
-	}
-	if cycleguard.JSONExceeds(input, cycleguard.WorkLimit) {
-		return nil, errors.New("policy input is too large once its shared values are expanded")
 	}
 	if c.maxLate > 0 {
 		if n := c.lateCount(); n >= c.maxLate {
