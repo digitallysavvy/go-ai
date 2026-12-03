@@ -130,7 +130,7 @@ func TestR116budgetboxIdentityRules(t *testing.T) {
 		{"(a) map", map[string]any{"a": 1}, false},
 		{"(a) slice", []any{1, 2}, false},
 		{"(a) string", "a long enough string to be boxed somewhere", false},
-		{"(a) int", 1 << 40, false},
+		{"(a) int", int64(1) << 40, false},
 		{"(a) func", func() {}, false},
 		{"(b) zero-size struct", bxZero{}, false},
 		{"(b) zero-size array", [0]*int{}, false},

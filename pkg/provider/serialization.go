@@ -663,6 +663,7 @@ type configSanitizer struct {
 	// value that shares one container by many paths (a Go caller can build
 	// one) is sanitized once per path, 2^k values.
 	budget    *cycleguard.Budget
+	toks      []cycleguard.BudgetToken // open tokens of derefTrackedConfigValue chains
 	tooShared bool
 	// behavior is set when a non-nil function or channel is met inside the
 	// value being sanitized; collectStructFields reads it per field.
@@ -698,11 +699,14 @@ func derefConfigValue(v reflect.Value) (reflect.Value, bool) {
 // re-entry. The chain ends over budget (ok false, s.tooShared set).
 func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.Value, release func(), ok bool) {
 	var marked []configVisit
-	var toks []cycleguard.BudgetToken
+	// the tokens live on the sanitizer's own stack (no allocation per call);
+	// start is never reassigned, so the closure holds a copy of it
+	start := len(s.toks)
 	release = func() {
-		for i := len(toks) - 1; i >= 0; i-- {
-			s.budget.Leave(toks[i])
+		for i := len(s.toks) - 1; i >= start; i-- {
+			s.budget.Leave(s.toks[i])
 		}
+		s.toks = s.toks[:start]
 		for _, k := range marked {
 			delete(s.visiting, k)
 		}
@@ -714,10 +718,14 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 		}
 		if i >= 1 && !(i == 1 && firstIsInterface) {
 			// i == 1 after an interface is what sanitizeBudget entered
+			var tok cycleguard.BudgetToken
 			if v.Kind() == reflect.Interface {
-				toks = append(toks, s.budget.EnterBox(v))
+				tok = s.budget.EnterBox(v)
 			} else {
-				toks = append(toks, s.budget.EnterValue(v))
+				tok = s.budget.EnterValue(v)
+			}
+			if tok != (cycleguard.BudgetToken{}) { // an empty token needs no Leave
+				s.toks = append(s.toks, tok)
 			}
 			if s.budget.Exceeded() {
 				s.tooShared = true
