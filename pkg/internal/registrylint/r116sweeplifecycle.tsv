@@ -150,4 +150,4 @@ pkg/workflow.suspendGate	doneCh,stopped	pkg/workflow:TestR116Sweep2bRunHarnessAg
 pkg/workflow.workflowApprovalResumeOptions	startDone	pkg/workflow:TestR116SweepLifecycle3ApprovalResumeStartGate	generated matrix, no defect
 pkg/workflow.workflowFinalMessages	ok	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
 pkg/workflow.workflowStepTools	set	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
-pkg/harness/opencode.turn	drain	skip:the per-turn state machine of chain 3 (turn_fsm.go); its session-level lifecycle cells are change-request text (cr-r116-opencode-fsm CR-1, bridgetest.RunSessionLifecycle) applied in the CR phase	
+pkg/harness/opencode.turn	drain	pkg/harness/opencode:TestR116crharnessOpencodeSessionLifecycle,pkg/harness/opencode:TestR116opencodefsmTableIsTotal	the per-turn state machine (turn_fsm.go): 18 session-level cells through the shared runner (DrainAbortedTurn) plus the total-table test

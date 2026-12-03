@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -802,7 +801,10 @@ func TestR116verifyguardTrapDoesNotChangeSemantics(t *testing.T) {
 			sem := make(chan struct{}, 3)
 			var total, stops atomic.Int32
 			t.Run("classes", func(t *testing.T) {
-				for _, c := range gmFSClasses(t) {
+				for ci, c := range gmFSClasses(t) {
+					if !gmFull() && ci%3 != 0 {
+						continue // the default run takes every third class (round 116 crharness); FULL runs all
+					}
 					t.Run(c.name, func(t *testing.T) {
 						t.Parallel()
 						sem <- struct{}{}
@@ -916,6 +918,9 @@ func TestR116verifyguardAdversaryChosenNames(t *testing.T) {
 		}
 		sem := make(chan struct{}, 3)
 		for i, name := range names {
+			if !gmFull() && i > 11 && i%3 != 0 {
+				continue // the default run keeps the first twelve names and every third after; FULL runs all
+			}
 			for _, pos := range []string{"file", "dir"} {
 				if (pos == "dir" && i%3 != 0) || name == "." || name == ".." {
 					continue
@@ -1247,6 +1252,8 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 		edit    func(t *testing.T) func(string) string
 		reach   func(c gmCase) bool // the rows that can reach the defect (exhaustive check)
 		survive bool                // an equivalent mutant under the ruling: may survive
+		// defaultSample: the default run (small sample) must catch it too
+		defaultSample bool
 	}
 	mutants := []mutant{
 		{name: "mv without -T (a symlink to a directory at the target is entered)",
@@ -1263,6 +1270,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			edit: func(t *testing.T) func(string) string {
 				return gmEdit(t, "  same_location \"$here_path\" \"$2\"\n}", "  true\n}")
 			},
+			defaultSample: true,
 			reach: func(c gmCase) bool {
 				return (gmEvRole(c) == "anc1" || gmEvRole(c) == "parent") && gmEvAct(c) == "symlink-to-protected-dir"
 			}},
@@ -1292,15 +1300,19 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 				return
 			}
 			var outs []gmOutcome
-			if !perfgate.RaceEnabled {
-				// The stratified sample is a non-race feature (a race run
-				// keeps a plain one-eighth sample: far too thin and too slow to
-				// judge); under -race only the rows that reach the defect run,
-				// which still shows that the oracle sees it.
-				sample := gmSample(cases, census, gmCap(500), gmSeed, true)
+			if gmFull() {
+				// The larger stratified sample is the nightly run
+				// (R116_GUARDMODEL_FULL): it must catch each defect. The
+				// default run only runs the rows that reach the defect,
+				// which shows that the oracle sees it, and keeps one mutant
+				// (the pin) against the default small sample below.
+				sample := gmSample(cases, census, 500, gmSeed, true)
 				outs = gmRunAll(t, env, "write", sample)
-				aba := gmABA(cases, census, gmCap(gmABACap), gmSeed)
+				aba := gmABA(cases, census, gmABACap, gmSeed)
 				outs = append(outs, gmRunAll(t, env, "write", aba)...)
+			} else if m.defaultSample {
+				sample := gmSample(cases, census, gmCap(500), gmSeed, false)
+				outs = gmRunAll(t, env, "write", sample)
 			}
 			hits, first := count(outs)
 			// The rows that reach the defect run only when the sample missed
@@ -1319,7 +1331,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			if hits == 0 && exh == 0 && !m.survive {
 				t.Errorf("not even the exhaustive rows that reach the defect catch it: the oracle is blind to it")
 			}
-			if hits == 0 && !m.survive && !perfgate.RaceEnabled {
+			if hits == 0 && !m.survive && (gmFull() || m.defaultSample) {
 				t.Errorf("the default sample (%d runs) misses a defect the exhaustive rows catch in %d of %d: the sample is too thin", len(outs), exh, len(rows))
 			}
 		})
