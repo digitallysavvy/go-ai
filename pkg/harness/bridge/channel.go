@@ -433,6 +433,15 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 		cancel(nil)
 		return err
 	}
+	if c.terminal || c.closing {
+		// Close / Suspend / BeginClose ran between the connect succeeding and
+		// here: it did not see this socket, so close it and fail Open instead
+		// of wiring a reader onto a channel that has already ended.
+		c.mu.Unlock()
+		cancel(nil)
+		_ = conn.Close()
+		return errors.New("SandboxChannel: closed while opening.") //nolint:staticcheck // matches the TS SDK's error style
+	}
 	c.ws = conn
 	c.connected = true
 	c.wire(conn)

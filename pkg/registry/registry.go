@@ -208,24 +208,12 @@ func (r *Registry) RegisterAlias(alias, target string) {
 //   - "gpt-4" -> uses registered aliases
 //   - "openai:gpt-4" -> provider:model format
 func (r *Registry) ResolveLanguageModel(model string) (provider.LanguageModel, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	// Check if it's an alias
-	if target, ok := r.aliases[model]; ok {
-		model = target
-	}
-
-	// Parse provider:model format
-	providerName, modelID, err := parseModelString(model, r.separator, "languageModel")
+	// The lookup holds the lock; the provider's own factory runs outside it,
+	// so a factory that registers into (or resolves from) this registry
+	// cannot deadlock the call.
+	p, model, modelID, err := r.resolveProviderAndModel(model, "languageModel")
 	if err != nil {
 		return nil, err
-	}
-
-	// Get provider
-	p, ok := r.providers[providerName]
-	if !ok {
-		return nil, r.noSuchProviderLocked(providerName, "languageModel")
 	}
 
 	// Get model from provider
@@ -248,24 +236,9 @@ func (r *Registry) ResolveLanguageModel(model string) (provider.LanguageModel, e
 
 // ResolveEmbeddingModel resolves a model string to an EmbeddingModel
 func (r *Registry) ResolveEmbeddingModel(model string) (provider.EmbeddingModel, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	// Check if it's an alias
-	if target, ok := r.aliases[model]; ok {
-		model = target
-	}
-
-	// Parse provider:model format
-	providerName, modelID, err := parseModelString(model, r.separator, "embeddingModel")
+	p, model, modelID, err := r.resolveProviderAndModel(model, "embeddingModel")
 	if err != nil {
 		return nil, err
-	}
-
-	// Get provider
-	p, ok := r.providers[providerName]
-	if !ok {
-		return nil, r.noSuchProviderLocked(providerName, "embeddingModel")
 	}
 
 	// Get model from provider
@@ -350,18 +323,9 @@ func (r *Registry) ResolveRerankingModel(model string) (provider.RerankingModel,
 }
 
 func (r *Registry) ResolveVideoModel(model string) (provider.VideoModelV3, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if target, ok := r.aliases[model]; ok {
-		model = target
-	}
-	providerName, modelID, err := parseModelString(model, r.separator, "videoModel")
+	p, model, modelID, err := r.resolveProviderAndModel(model, "videoModel")
 	if err != nil {
 		return nil, err
-	}
-	p, ok := r.providers[providerName]
-	if !ok {
-		return nil, r.noSuchProviderLocked(providerName, "videoModel")
 	}
 	vp, ok := p.(interface {
 		VideoModel(string) (provider.VideoModelV3, error)
@@ -386,18 +350,9 @@ func (r *Registry) ResolveVideoModel(model string) (provider.VideoModelV3, error
 // provider.DecisionModelProvider (mirrors TypeScript's registry
 // `decisionModel`).
 func (r *Registry) ResolveDecisionModel(model string) (provider.DecisionModel, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if target, ok := r.aliases[model]; ok {
-		model = target
-	}
-	providerName, modelID, err := parseModelString(model, r.separator, "decisionModel")
+	p, model, modelID, err := r.resolveProviderAndModel(model, "decisionModel")
 	if err != nil {
 		return nil, err
-	}
-	p, ok := r.providers[providerName]
-	if !ok {
-		return nil, r.noSuchProviderLocked(providerName, "decisionModel")
 	}
 	resolved, ok, err := provider.DecisionModelFromProvider(p, modelID)
 	if err != nil {
@@ -419,18 +374,9 @@ func (r *Registry) ResolveDecisionModel(model string) (provider.DecisionModel, e
 // NoSuchModelError for the full registry ID; the model's specification
 // version is checked.
 func (r *Registry) ResolveExtractionModel(model string) (provider.ExtractionModel, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if target, ok := r.aliases[model]; ok {
-		model = target
-	}
-	providerName, modelID, err := parseModelString(model, r.separator, "extractionModel")
+	p, model, modelID, err := r.resolveProviderAndModel(model, "extractionModel")
 	if err != nil {
 		return nil, err
-	}
-	p, ok := r.providers[providerName]
-	if !ok {
-		return nil, r.noSuchProviderLocked(providerName, "extractionModel")
 	}
 	factory, ok := p.(provider.ExtractionModelProvider)
 	if !ok {
@@ -448,19 +394,21 @@ func (r *Registry) ResolveExtractionModel(model string) (provider.ExtractionMode
 
 func (r *Registry) Files(providerID string) (provider.FilesAPI, error) {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
 	p, ok := r.providers[providerID]
 	if !ok {
 		// TS files()/skills() call getProvider(id, 'languageModel').
-		return nil, r.noSuchProviderLocked(providerID, "languageModel")
+		err := r.noSuchProviderLocked(providerID, "languageModel")
+		r.mu.RUnlock()
+		return nil, err
 	}
-	api, err := provider.ResolveFilesAPI(p)
+	r.mu.RUnlock()
+	api, err := provider.ResolveFilesAPI(p) // the provider's factory: outside the lock
 	if err != nil {
 		return nil, &NoSuchProviderError{
 			ProviderID:         providerID,
 			ModelID:            providerID,
 			ModelType:          "languageModel",
-			AvailableProviders: r.listProvidersLocked(),
+			AvailableProviders: r.ListProviders(),
 			Reason:             fmt.Sprintf("The provider \"%s\" does not support file uploads. Make sure it exposes a Files() method.", providerID),
 		}
 	}
@@ -469,19 +417,21 @@ func (r *Registry) Files(providerID string) (provider.FilesAPI, error) {
 
 func (r *Registry) Skills(providerID string) (provider.SkillsAPI, error) {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
 	p, ok := r.providers[providerID]
 	if !ok {
 		// TS files()/skills() call getProvider(id, 'languageModel').
-		return nil, r.noSuchProviderLocked(providerID, "languageModel")
+		err := r.noSuchProviderLocked(providerID, "languageModel")
+		r.mu.RUnlock()
+		return nil, err
 	}
-	api, err := provider.ResolveSkillsAPI(p)
+	r.mu.RUnlock()
+	api, err := provider.ResolveSkillsAPI(p) // the provider's factory: outside the lock
 	if err != nil {
 		return nil, &NoSuchProviderError{
 			ProviderID:         providerID,
 			ModelID:            providerID,
 			ModelType:          "languageModel",
-			AvailableProviders: r.listProvidersLocked(),
+			AvailableProviders: r.ListProviders(),
 			Reason:             fmt.Sprintf("The provider \"%s\" does not support skills. Make sure it exposes a Skills() method.", providerID),
 		}
 	}

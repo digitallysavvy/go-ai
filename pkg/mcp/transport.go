@@ -142,3 +142,16 @@ type TransportConfig struct {
 	// Set to MCPRedirectFollow to allow the transport to follow redirects.
 	Redirect MCPRedirectMode
 }
+
+// guardOnError wraps a transport's OnError callback so a panic in it is
+// dropped (the error is already being reported; the callback runs on the
+// transport's read goroutines, where an escaping panic ends the process).
+func guardOnError(fn func(error)) func(error) {
+	if fn == nil {
+		return nil
+	}
+	return func(err error) {
+		defer func() { _ = recover() }()
+		fn(err)
+	}
+}
