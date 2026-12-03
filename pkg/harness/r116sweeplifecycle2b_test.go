@@ -7,6 +7,8 @@ package harness
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/telemetry"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -222,5 +224,140 @@ func TestR116Sweep2bSuspendWaiterCtx(t *testing.T) {
 		if _, err := session.SuspendTurn(ctx); err == nil {
 			t.Error("waiter returned nil")
 		}
+	})
+}
+
+// ---- reporters ---------------------------------------------------------------
+
+func TestR116Sweep2bReporterExits(t *testing.T) {
+	t.Run("trace-tree/panicking-write-then-next-turn", func(t *testing.T) {
+		var lines []string
+		var mu sync.Mutex
+		calls := 0
+		r := NewTraceTreeReporter(TraceTreeReporterOptions{Write: func(s string) {
+			mu.Lock()
+			calls++
+			n := calls
+			lines = append(lines, s)
+			mu.Unlock()
+			if n == 1 {
+				panic("write panic")
+			}
+		}})
+		ctx := context.Background()
+		r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: "a"})
+		r.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: "a"})
+		r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: "b"})
+		r.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: "b"})
+		mu.Lock()
+		defer mu.Unlock()
+		if len(lines) != 2 {
+			t.Fatalf("writes = %d, want 2: a panicking write wedged the reporter", len(lines))
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if len(r.turns) != 0 {
+			t.Errorf("turns retained: %d", len(r.turns))
+		}
+	})
+	t.Run("trace-tree/every-exit-event-releases-the-turn", func(t *testing.T) {
+		r := NewTraceTreeReporter(TraceTreeReporterOptions{Write: func(string) {}})
+		ctx := context.Background()
+		for i, end := range []func(id string){
+			func(id string) { r.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: id}) },
+			func(id string) { r.OnError(ctx, telemetry.TelemetryErrorEvent{CallID: id}) },
+			func(id string) { r.OnAbort(ctx, telemetry.TelemetryAbortEvent{CallID: id}) },
+		} {
+			id := string(rune('a' + i))
+			r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: id})
+			r.OnStepStart(ctx, telemetry.TelemetryStepStartEvent{CallID: id})
+			r.OnToolExecutionStart(ctx, telemetry.TelemetryToolCallStartEvent{CallID: id, ToolCallID: "t"})
+			end(id)
+			end(id) // twice, and an unknown id
+			end("unknown")
+			r.OnToolExecutionEnd(ctx, telemetry.TelemetryToolCallFinishEvent{CallID: id, ToolCallID: "t"}) // late event of an ended turn
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if len(r.turns) != 0 {
+			t.Errorf("turns retained: %d", len(r.turns))
+		}
+	})
+	t.Run("file/every-exit-event-releases-the-turn-and-close-is-final", func(t *testing.T) {
+		r, err := NewFileReporter(FileReporterOptions{Dir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		for i, end := range []func(id string){
+			func(id string) { r.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: id}) },
+			func(id string) { r.OnError(ctx, telemetry.TelemetryErrorEvent{CallID: id}) },
+			func(id string) { r.OnAbort(ctx, telemetry.TelemetryAbortEvent{CallID: id}) },
+		} {
+			id := string(rune('a' + i))
+			r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: id})
+			end(id)
+			end(id)
+		}
+		r.mu.Lock()
+		if len(r.turns) != 0 || r.hasLast {
+			t.Errorf("turns retained: %d, hasLast %v", len(r.turns), r.hasLast)
+		}
+		r.mu.Unlock()
+		// a turn that never ends is flushed by Close and then dropped
+		r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: "open"})
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r.mu.Lock()
+		if len(r.turns) != 0 {
+			t.Errorf("Close left %d turns", len(r.turns))
+		}
+		r.mu.Unlock()
+		r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: "after-close"})
+		r.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: "after-close"})
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if len(r.turns) != 0 {
+			t.Errorf("an event after Close was retained: %d", len(r.turns))
+		}
+	})
+	t.Run("file/unwritable-dir-never-fails-the-turn", func(t *testing.T) {
+		f := t.TempDir() + "/file"
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r, _ := NewFileReporter(FileReporterOptions{Dir: f + "/sub"}) // a file in the way
+		ctx := context.Background()
+		r.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: "a"})
+		r.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: "a"})
+		if r.Err() == nil {
+			t.Error("write failure not observable through Err")
+		}
+		_ = r.Close()
+	})
+	t.Run("both/concurrent", func(t *testing.T) {
+		fr, _ := NewFileReporter(FileReporterOptions{Dir: t.TempDir()})
+		tr := NewTraceTreeReporter(TraceTreeReporterOptions{Write: func(string) {}})
+		var wg sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				id := string(rune('a' + i))
+				ctx := context.Background()
+				for _, in := range []telemetry.TelemetryIntegration{fr, tr} {
+					in.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: id})
+					in.OnStepStart(ctx, telemetry.TelemetryStepStartEvent{CallID: id})
+					in.OnFinish(ctx, telemetry.TelemetryFinishEvent{CallID: id})
+				}
+			}(i)
+		}
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = fr.Close() }()
+		wg.Wait()
 	})
 }
