@@ -219,7 +219,7 @@ func TestR116verifyrevpolicyDecisionObjectWhitelist(t *testing.T) {
 		for _, v := range []string{"approved", "denied", "user-approval", "not-applicable", "", "deny", "Approved"} {
 			d := decisionFromApproval(map[string]string{k: v})
 			ok := k == "type" && (v == "approved" || v == "not-applicable" || v == "")
-			if (d.Type == types.ToolApprovalStatusApproved || d.Type == types.ToolApprovalStatusNotApplicable) && !ok && !(k == "reason") {
+			if (d.Type == types.ToolApprovalStatusApproved || d.Type == types.ToolApprovalStatusNotApplicable) && !ok && k != "reason" {
 				t.Fatalf("string map {%q:%q}: %q", k, v, d.Type)
 			}
 		}
@@ -243,7 +243,7 @@ func TestR116verifyrevpolicyNormalizeOPAWhitelist(t *testing.T) {
 		wantApprove := false
 		switch {
 		case hasDec && dec != nil:
-			wantApprove = word == "allow" && !(hasAl && !al)
+			wantApprove = word == "allow" && (!hasAl || al)
 		case hasAl:
 			wantApprove = al
 		}
@@ -321,7 +321,7 @@ func TestR116verifyrevpolicyTopLevelAgreesWithPkgAI(t *testing.T) {
 			if aiRan || shRan {
 				// pkg/ai refuses a top-level static value (an error, the tool does not run)
 				// except a per-tool-looking object, which both read as a map
-				if !(name == "object" && aiRan == shRan) {
+				if name != "object" || aiRan != shRan {
 					t.Errorf("%s/%q: pkg/ai ran=%v, Shadow ran=%v: a refused top-level value must not run", name, s, aiRan, shRan)
 				}
 			}

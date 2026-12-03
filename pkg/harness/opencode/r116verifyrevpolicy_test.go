@@ -325,7 +325,7 @@ func TestR116verifyrevpolicyEventLandsWhileTerminalFrameIsEmitting(t *testing.T)
 						conn.in <- r116vFrame("finish", seq)
 					}
 					// open only when an abort was followed by an error frame and no finish
-					mustFinish := !(frame == "error" && second == "cancel" && then == "")
+					mustFinish := frame != "error" || second != "cancel" || then != ""
 					deadline := time.Now().Add(3 * time.Second)
 					for time.Now().Before(deadline) {
 						s.mu.Lock()

@@ -173,15 +173,6 @@ func derefString(value *string) string {
 	return *value
 }
 
-func isStringKeyedRecord(value any) bool {
-	switch value.(type) {
-	case map[string]any, map[string]string, map[string]bool:
-		return true
-	default:
-		return false
-	}
-}
-
 func recordString(record any, key string) (string, bool) {
 	switch v := record.(type) {
 	case map[string]any:
