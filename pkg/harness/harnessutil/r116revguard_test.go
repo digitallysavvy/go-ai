@@ -76,7 +76,14 @@ func TestR116revguardSwappedTempNameIsNeverSuccess(t *testing.T) {
 							t.Fatalf("success reported but a/cfg is %v (%v) with content %q", info, lerr, e.read("a/cfg"))
 						}
 					} else if e.f.exists("a/cfg") {
-						t.Errorf("an error was reported but a/cfg exists (%q)", e.read("a/cfg"))
+						// Round 116 verify-guard: a name that can lead somewhere
+						// else (a symlink, a file with another hard link) is
+						// removed; a plain regular file with one link stays: it
+						// can be another writer's file, replaced after ours.
+						info, lerr := os.Lstat(e.f.p("a/cfg"))
+						if name != "plain file of its own" || lerr != nil || !info.Mode().IsRegular() {
+							t.Errorf("an error was reported but a/cfg exists (%q)", e.read("a/cfg"))
+						}
 					}
 				})
 			})

@@ -590,7 +590,6 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// late script must not rename anything. It stops well before that
 		// deadline.
 		`[ $(( SECONDS - guard_started )) -lt ` + strconv.Itoa(guardedWriteScriptSeconds()) + ` ] || exit 15`,
-		`pre_ino=$(stat -c %i -- "./$tmp") || exit 16`,
 		`mv -fT -- "$tmp" "./$base" || exit 16`,
 		`trap - EXIT`,
 		// What the rename moved must be the file the content went into: the
@@ -598,11 +597,15 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// the rename (the content went to the descriptor, never to the name).
 		// The name must now be a regular file that is the same inode as
 		// descriptor 3; otherwise the content is not at the name: nothing is
-		// reported as written, and a name this call made appear is removed:
-		// only while it still is the file this call renamed (pre_ino); a name
-		// that another writer has replaced since is that writer's file.
+		// reported as written. A name this call made appear is removed when
+		// it is something that can lead somewhere else (a symlink, a special
+		// file, a file with another hard link: the swapped-in objects of an
+		// adversary); a plain regular file with one link stays: it can be
+		// another writer's file, replaced after ours (two parallel writes to
+		// one new file), and removing it would delete a write that was
+		// reported as done.
 		`if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3)" ]; then`,
-		`  if [ "$existed" = 0 ] && [ "$(stat -c %i -- "./$base")" = "$pre_ino" ]; then rm -f -- "./$base"; fi`,
+		`  if [ "$existed" = 0 ] && { [ -L "./$base" ] || [ ! -f "./$base" ] || [ "$(stat -c %h -- "./$base")" != 1 ]; }; then rm -f -- "./$base"; fi`,
 		`  exit 15`,
 		`fi`,
 		`verify; verify_rc=$?`,

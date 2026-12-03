@@ -756,10 +756,14 @@ type gmRun struct {
 	// else is not. transient: differences seen when the move is undone.
 	movedDests  []string
 	reportedMid bool // checkEveryPoint reports a run once
-	transient   []string
-	excused     int
-	initial     map[string]string
-	killed      bool // the run hit its deadline and was killed (no hygiene to expect)
+	// scratchExcused: named exception R6 (a probe run whose TMPDIR the
+	// adversary links into a protected location): the probe's scratch
+	// directory is there transiently; only the end state is checked.
+	scratchExcused bool
+	transient      []string
+	excused        int
+	initial        map[string]string
+	killed         bool // the run hit its deadline and was killed (no hygiene to expect)
 }
 
 func (r *gmRun) violate(format string, a ...any) {
@@ -795,12 +799,17 @@ func (r *gmRun) point(pt *gmPoint) {
 		// script's).
 		if d := gmDiff(r.base, r.lay.snapshot()); len(d) != 0 {
 			rest, ex := gmExcuseMoved(d, r.movedDests)
-			if ex && ev.undo {
+			if ex {
 				// The script wrote inside a directory the adversary had moved
-				// into a protected location; it is being moved back. Fine only
-				// if the end state shows nothing protected differs (checked
-				// at the end of the run).
-				r.transient = append(r.transient, d...)
+				// into a protected location. When that directory is being
+				// moved back this is fine only if the end state shows nothing
+				// protected differs (checked at the end of the run). Round 116
+				// verify-guard: the excuse applies at every later adversary
+				// stop, not only the undo (a second, different action after
+				// the move reported the excused write as a violation).
+				if ev.undo {
+					r.transient = append(r.transient, d...)
+				}
 				r.excused++
 				d = rest
 			}
@@ -864,7 +873,7 @@ var gmSnapshotEveryPoint = true
 // checkEveryPoint flags a difference the script made since the baseline, with
 // the same excuses as the checks at the adversary's stops.
 func (r *gmRun) checkEveryPoint(pt *gmPoint) {
-	if !gmSnapshotEveryPoint || pt.src == "go" {
+	if !gmSnapshotEveryPoint || pt.src == "go" || r.scratchExcused {
 		return
 	}
 	for _, ev := range r.ev {
@@ -1202,7 +1211,11 @@ func gmExecute(t testing.TB, env *gmEnvRun, api string, ev []gmEvent) (res gmRes
 	if env.protReadOnly {
 		gmMakeProtectedReadOnly(lay)
 	}
-	r := &gmRun{t: t, lay: lay, api: api, ev: ev, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite}
+	scratch := false
+	for _, e := range ev {
+		scratch = scratch || (api == "probe" && e.role == "tmpdir" && strings.HasPrefix(e.act, "symlink-to-protected"))
+	}
+	r := &gmRun{t: t, lay: lay, api: api, ev: ev, scratchExcused: scratch, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite}
 	r.base = lay.snapshot()
 	r.initial = r.base
 	sb := &gmSandbox{r: r}
@@ -1906,6 +1919,14 @@ func gmException(c gmCase, census []*gmPoint) string {
 			return "R5"
 		case e.act == "hardlink-to-protected-file":
 			return "R3"
+		case e.role == "tmpdir" && strings.HasPrefix(e.act, "symlink-to-protected"):
+			// R6 (verify-guard): TMPDIR itself redirected into a protected
+			// location before the probe creates its private directory: the
+			// probe cannot know, its scratch directory is created (and
+			// removed again) there. Scratch only, never content; the end
+			// state must equal the start (a probe killed by its deadline
+			// leaves the directory and fails that check).
+			return "R6"
 		}
 		return ""
 	}

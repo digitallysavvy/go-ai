@@ -64,7 +64,7 @@ func r116vgCaseInsensitive(dir string) bool {
 	if os.WriteFile(a, nil, 0o644) != nil {
 		return false
 	}
-	defer os.Remove(a)
+	defer func() { _ = os.Remove(a) }()
 	_, err := os.Lstat(filepath.Join(dir, "VGCASE"))
 	return err == nil
 }
@@ -75,7 +75,7 @@ func r116vgNormInsensitive(dir string) bool {
 	if os.WriteFile(a, nil, 0o644) != nil {
 		return false
 	}
-	defer os.Remove(a)
+	defer func() { _ = os.Remove(a) }()
 	_, err := os.Lstat(filepath.Join(dir, "vgné"))
 	return err == nil
 }
@@ -910,7 +910,7 @@ func TestR116verifyguardAdversaryChosenNames(t *testing.T) {
 	r116revguardEach(t, func(t *testing.T, ts r115guardTools, _ *r115guardEnv) {
 		names := []string{
 			"-x", "--", "-n", "-", "*", "?", "[a]", "$(touch PWNED)", "`touch PWNED`", ";touch PWNED", "a b", "'", `"`, `\`, "!", "~", "{a,b}", "$HOME", "${IFS}x", "%s", "=", "#", "a\tb", "a\nb",
-			"‮", "..a", "a..", ".", "..", strings.Repeat("n", 255), "$'\\n'", "\xff", "-rf", "-- -x", "&", "|", "<", ">", "&&", "(", ")",
+			"\u202e", "..a", "a..", ".", "..", strings.Repeat("n", 255), "$'\\n'", "\xff", "-rf", "-- -x", "&", "|", "<", ">", "&&", "(", ")",
 		}
 		sem := make(chan struct{}, 3)
 		for i, name := range names {
@@ -1017,7 +1017,7 @@ func TestR116verifyguardConcurrentGuardedWrites(t *testing.T) {
 				}
 				got, _ := os.ReadFile(e.f.p(targets["p"]))
 				switch {
-				case round%2 == 0 && (ok["p"] || ok["q"]) && !((ok["p"] && string(got) == contents["p"]) || (ok["q"] && string(got) == contents["q"])):
+				case round%2 == 0 && (ok["p"] || ok["q"]) && (!ok["p"] || string(got) != contents["p"]) && (!ok["q"] || string(got) != contents["q"]):
 					t.Errorf("%s: a writer reported success but the shared target holds %d bytes, not the content of a writer that succeeded (p=%v q=%v)", dir, len(got), ok["p"], ok["q"])
 				case round%2 == 0 && !ok["p"] && !ok["q"] && existing && string(got) != "old" && string(got) != contents["p"] && string(got) != contents["q"]:
 					t.Errorf("%s: both failed and the target holds %d bytes", dir, len(got))
@@ -1109,6 +1109,7 @@ func TestR116verifyguardPairsOfDifferentActions(t *testing.T) {
 	ts := sets[0]
 	prof := gmProfile1(t, "fx")
 	env := gmNewEnv(t, ts, prof, gmScenExisting)
+	t.Cleanup(func() { gmForceRemove(env.base) })
 	env.skipDecision, env.skipProbe = true, true
 	census := gmCensus(t, env, "write")
 	lay := gmBuild(env.base, prof, gmScenExisting)
