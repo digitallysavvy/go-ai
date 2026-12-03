@@ -22,6 +22,7 @@ package providers_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 	"math"
 	"os"
 	"sort"
@@ -399,6 +400,7 @@ func TestR116sweep2TSOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	only := os.Getenv("R116_DROPPED_ONLY")
+	raceSample := adversarial.RaceEnabled && only == "" && os.Getenv("R116_RACE_FULL") == ""
 	var rows []string
 	counts := map[string]int{}
 	rigs := map[string]*r116rig{}
@@ -464,7 +466,12 @@ func TestR116sweep2TSOptions(t *testing.T) {
 			counts["slow cell"]++
 			continue
 		}
-		for _, leaf := range r116tsLeaves(sc.Type, nil, 1) {
+		for li, leaf := range r116tsLeaves(sc.Type, nil, 1) {
+			// Under -race the default run takes every third leaf (136 s otherwise);
+			// R116_RACE_FULL=1 runs them all.
+			if raceSample && li%3 != 0 {
+				continue
+			}
 			// the same call without the leaf: what "ignored" is compared with
 			r0, _ := sc.Type.build(leaf.path, r116tsOmit).(map[string]interface{})
 			if r0 == nil {
@@ -552,7 +559,11 @@ func TestR116sweep2TSOptions(t *testing.T) {
 		_ = os.WriteFile(path, []byte("provider\tkind\tschema\tpath\tts-type\tprobe\tts\tgo\tcontrol\tverdict\n"+strings.Join(rows, "\n")+"\n"), 0o644)
 	}
 	t.Logf("%d probes; verdict counts: %v", len(rows), counts)
-	if only == "" && len(rows) < 9000 {
+	minProbes := 9000
+	if raceSample {
+		minProbes = 3000
+	}
+	if only == "" && len(rows) < minProbes {
 		t.Errorf("only %d probes ran: the table lost its coverage (about 10,700 expected)", len(rows))
 	}
 	for _, r := range rows {

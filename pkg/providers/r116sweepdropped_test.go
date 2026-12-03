@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"go/ast"
@@ -355,7 +356,13 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 				if !full {
 					posKeys = recorded[dir+"|"+ck+"|"+pos.name]
 				}
-				for _, key := range posKeys {
+				for ki, key := range posKeys {
+					// Under -race (3x slower) the default run tries every other
+					// recorded key of a position (it took 79 s); R116_RACE_FULL=1 or
+					// R116_DROPPED_FULL=1 runs all of them.
+					if adversarial.RaceEnabled && !full && os.Getenv("R116_RACE_FULL") == "" && ki%2 == 1 {
+						continue
+					}
 					// the position reaches the request when a probe (a string, an
 					// object or an array holding the marker) is in a request body
 					sent, rejected := false, false
