@@ -2,6 +2,7 @@ package cycleguard
 
 import (
 	"reflect"
+	"runtime"
 	"testing"
 	"unsafe"
 )
@@ -487,5 +488,32 @@ func TestR116budgetboxIdentityDoesNotAllocate(t *testing.T) {
 	rv := reflect.ValueOf(&struct{ A any }{live}).Elem().Field(0)
 	if n := testing.AllocsPerRun(200, func() { boxIdentityOf(rv) }); n != 0 {
 		t.Errorf("boxIdentityOf allocates %v per call", n)
+	}
+}
+
+// The Budget keeps the interface values whose box identity it recorded: a
+// temporary box (a value converted to an interface for one call) that was
+// freed could have its address reused by the next one, and the second would
+// look like a re-entry of the first. Many short-lived boxes, with a collection
+// in between, are never a re-entry.
+func TestR116budgetboxKeepAliveNoFalseReentry(t *testing.T) {
+	b := NewBudget(1)
+	b.Work(10) // past the probe: every entry is recorded from here
+	holder := &struct{ A any }{}
+	for i := 0; i < 3000; i++ {
+		x := i
+		tok := b.Enter(bxTwo{A: &x, B: i}) // a temporary box
+		b.Leave(tok)
+		holder.A = bxTwo{A: &x, B: -i} // and one behind an interface field
+		tok = b.EnterBox(reflect.ValueOf(holder).Elem().Field(0))
+		b.Leave(tok)
+		holder.A = nil
+		if i%8 == 0 {
+			runtime.GC()
+		}
+		b.Work(1)
+	}
+	if b.Reentered() {
+		t.Errorf("a temporary box that was freed and its address reused is a re-entry (repeated %d of %d)", b.Repeated(), b.Total())
 	}
 }
