@@ -34,12 +34,12 @@ func cloneSettingsValue[T any](v T) (T, error) {
 	// each copied backing array at that length at once, so the windows
 	// a[:1]..a[:n] of one array share ONE copy (they alias each other as the
 	// caller's do) and a window costs its length, not the caller's capacity.
-	first := &settingsCloner{seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}, longest: map[settingsKey]int{}}
+	first := &settingsCloner{steps: cycleguard.NewStepCounter(), seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}, longest: map[settingsKey]int{}}
 	if _, err := first.clone(reflect.ValueOf(&v).Elem(), 0); err != nil {
 		var zero T
 		return zero, err
 	}
-	c := &settingsCloner{seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}, longest: first.longest, sized: true}
+	c := &settingsCloner{steps: cycleguard.NewStepCounter(), seen: map[settingsKey]reflect.Value{}, slices: map[settingsKey]*clonedBacking{}, longest: first.longest, sized: true}
 	out, err := c.clone(reflect.ValueOf(&v).Elem(), 0)
 	if err != nil {
 		var zero T
@@ -70,9 +70,16 @@ type settingsCloner struct {
 	// pass 1); sized is set in pass 2, which allocates that length up front.
 	longest map[settingsKey]int
 	sized   bool
+	// boxes memoizes the copy of a struct or array value held by an interface
+	// by the identity of its box (cycleguard.BoxIdentity): a value that holds
+	// one box from many places is copied once, as for a shared pointer.
+	boxes   map[cycleguard.Ref]reflect.Value
+	boxKeep []any // the boxes of the identities above stay alive with the copy
+	steps   cycleguard.StepCounter
 }
 
 func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error) {
+	c.steps.Step() // counts under a test bound only
 	if depth > maxSettingsCloneDepth {
 		return v, nil
 	}
@@ -172,9 +179,27 @@ func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error
 		if v.IsNil() {
 			return v, nil
 		}
-		e, err := c.clone(v.Elem(), depth)
-		if err != nil {
-			return reflect.Value{}, err
+		// A struct or array value is held in a box the interface words share:
+		// the copy of it is made once per box (the memo holds the copied value;
+		// every interface that held the box gets its own shallow copy of it,
+		// which points at the same copied parts).
+		boxRef, boxKeep, isBox := cycleguard.BoxIdentity(v)
+		var e reflect.Value
+		if isBox {
+			e = c.boxes[boxRef]
+		}
+		if !e.IsValid() {
+			var err error
+			if e, err = c.clone(v.Elem(), depth); err != nil {
+				return reflect.Value{}, err
+			}
+			if isBox {
+				if c.boxes == nil {
+					c.boxes = map[cycleguard.Ref]reflect.Value{}
+				}
+				c.boxes[boxRef] = e
+				c.boxKeep = append(c.boxKeep, boxKeep)
+			}
 		}
 		out := reflect.New(v.Type()).Elem()
 		out.Set(e)

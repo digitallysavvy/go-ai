@@ -13,7 +13,9 @@ import (
 
 func r116budgetmodelEnv() adversarial.Env {
 	return adversarial.Env{
-		SetLimit: cycleguard.SetWorkLimitForTest,
+		SetStepBound: cycleguard.SetStepBoundForTest,
+		IsStepBound:  cycleguard.IsStepBound,
+		SetLimit:     cycleguard.SetWorkLimitForTest,
 		Track: func() func() []adversarial.BudgetView {
 			stop := cycleguard.TrackBudgetsForTest()
 			return func() []adversarial.BudgetView {
@@ -49,7 +51,11 @@ func TestR116budgetmodelSerializableConfig(t *testing.T) {
 		Kinds: []adversarial.RK{adversarial.RkMap, adversarial.RkSlice, adversarial.RkPtr, adversarial.RkTSlice, adversarial.RkTMap,
 			adversarial.RkEmbed, adversarial.RkBox, adversarial.RkArr, adversarial.RkBacking, adversarial.RkWindow,
 			adversarial.RkStr, adversarial.RkFloat, adversarial.RkBool, adversarial.RkNull, adversarial.RkNilMap, adversarial.RkEmptyMap,
-			adversarial.RkNilSlice, adversarial.RkEmptySlice, adversarial.RkEmptyTMap},
+			adversarial.RkNilSlice, adversarial.RkEmptySlice, adversarial.RkEmptyTMap,
+			// boxed values (round 116): a box with a pointer to an interface, an array of maps, a
+			// non-empty interface, a one-word box, and the boxes that must have no identity
+			adversarial.RkEmbedPtr, adversarial.RkBoxMaps, adversarial.RkBoxSmall, adversarial.RkBoxPtrs, adversarial.RkBoxNE,
+			adversarial.RkBoxNil, adversarial.RkBoxFree},
 		Skip: adversarial.NoLongStrings,
 	}
 	cfg := adversarial.StandardConfig(adversarial.ClassTyped, adversarial.CostHeavy)

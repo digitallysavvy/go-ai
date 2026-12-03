@@ -637,9 +637,8 @@ func (s *configSanitizer) sanitizeBudget(value reflect.Value) (cycleguard.Budget
 		return cycleguard.BudgetToken{}, true
 	}
 	s.budget.Work(1)
-	if value.Kind() == reflect.Interface && !value.IsNil() {
-		value = value.Elem() // an interface holds a concrete value, never another interface
-	}
+	// EnterValue takes an interface value for what it holds: the pointer, map or
+	// slice, or the box of a struct or array value (never another interface)
 	tok := s.budget.EnterValue(value)
 	if s.budget.Exceeded() {
 		s.tooShared = true
@@ -690,16 +689,40 @@ func derefConfigValue(v reflect.Value) (reflect.Value, bool) {
 // derefTrackedConfigValue is derefConfigValue that also marks every pointer on
 // the way as being visited, so a struct that reaches itself through a pointer
 // is dropped instead of followed forever. release must always be called.
+//
+// It also enters, with the budget, every container and box the chain passes
+// after the first one (sanitizeBudget entered that): a pointer to an interface
+// that holds a map, a slice, a pointer or a struct value, or a pointer to a
+// map or slice, is as much a container the value can share as the first one
+// is; two such pointers to variables that hold one map, or to one box, are a
+// re-entry. The chain ends over budget (ok false, s.tooShared set).
 func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.Value, release func(), ok bool) {
 	var marked []configVisit
+	var toks []cycleguard.BudgetToken
 	release = func() {
+		for i := len(toks) - 1; i >= 0; i-- {
+			s.budget.Leave(toks[i])
+		}
 		for _, k := range marked {
 			delete(s.visiting, k)
 		}
 	}
+	firstIsInterface := v.IsValid() && v.Kind() == reflect.Interface
 	for i := 0; ; i++ {
 		if !v.IsValid() {
 			return v, release, false
+		}
+		if i >= 1 && !(i == 1 && firstIsInterface) {
+			// i == 1 after an interface is what sanitizeBudget entered
+			if v.Kind() == reflect.Interface {
+				toks = append(toks, s.budget.EnterBox(v))
+			} else {
+				toks = append(toks, s.budget.EnterValue(v))
+			}
+			if s.budget.Exceeded() {
+				s.tooShared = true
+				return v, release, false
+			}
 		}
 		if v.Kind() != reflect.Interface && v.Kind() != reflect.Pointer {
 			return v, release, true
