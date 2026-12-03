@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -39,6 +40,17 @@ import (
 // name over the target name, which replaces whatever is at the target name
 // (a symlink included) and never follows it.
 //
+// Threat model of "not promised" (round 116 ruling): the guard protects
+// against an auto-approved edit landing in a protected location. An adversary
+// that itself moves or links something INTO a protected location must already
+// be able to write there and gains nothing from the guard's write, so runs in
+// which the adversary's own rename or link has its destination inside a
+// protected location are outside the invariant; they must still never be
+// reported as success unless, at the final verify, the target is outside every
+// protected location and holds exactly the content. (A hard link the adversary
+// made to a protected file loses its link count when the script replaces or
+// removes the adversary's own name; that is the same class.)
+//
 // Not promised: (1) the adversary may write protected paths itself; this
 // guard prevents the host's auto-approved edit from becoming such a write, it
 // is not an access control. (2) The pinned directory itself being renamed
@@ -61,6 +73,33 @@ import (
 // coreutils when and only when the probe passes (the probe runs the exact
 // commands in a private directory); BusyBox, macOS / BSD tools and any other
 // userland: unsupported, the edit needs approval.
+
+// Deadlines of the guard's sandbox commands, on top of the caller's context.
+// A command that does not return in time (a FIFO planted where the probe opens
+// a file for writing, a realpath that spins on a symlink that contains itself,
+// a hung sandbox) is a failure of the check: callers ask for approval, a write
+// is never reported as done. Variables so the tests can shorten them.
+var (
+	guardedWriteCapWrite       = 30 * time.Second
+	guardedWriteCapProbe       = 15 * time.Second
+	guardedWriteCapReplaceable = 10 * time.Second
+	guardedWriteCapSize        = 10 * time.Second
+)
+
+// guardedWriteRun runs one guard command in the sandbox under a deadline of
+// cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
+// context, as every Run of this SDK must.
+func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: command})
+	if err == nil && ctx.Err() != nil {
+		// The sandbox returned a result although the deadline passed: it
+		// cannot be trusted to be the whole command's outcome.
+		return res, fmt.Errorf("write-protected path: the guard command exceeded its %v deadline: %w", limit, ctx.Err())
+	}
+	return res, err
+}
 
 // Exit codes of the guarded write script.
 const (
@@ -118,7 +157,7 @@ func GuardedWriteFileSize(ctx context.Context, sandbox providerutils.SandboxSess
 		`if [ -e "$target" ] || [ -L "$target" ]; then size=$(stat -c %s -- "$target") || exit 1; fi`,
 		`printf '%s' "` + prefix + `$size"`,
 	}, "\n")
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), guardedWriteCapSize)
 	if err != nil {
 		return 0, err
 	}
@@ -248,7 +287,7 @@ const guardedWriteProbeScript = guardedWriteBaseFunctions + guardedWriteProbeFun
 // (the caller then asks for approval); only a failure to run the probe at all
 // (the Run error, a canceled context) is returned as an error.
 func GuardedWriteSupported(ctx context.Context, sandbox providerutils.SandboxSession) (bool, error) {
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(guardedWriteProbeScript)})
+	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(guardedWriteProbeScript), guardedWriteCapProbe)
 	if err != nil {
 		return false, err
 	}
@@ -527,7 +566,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`printf '%s' ` + ShellQuote(guardedWriteDoneOutput),
 	}, "\n")
 
-	res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	res, err := guardedWriteRun(ctx, opts.Sandbox, "bash -c "+ShellQuote(script), guardedWriteCapWrite)
 	return guardedWriteOutcome(opts.Path, res, err)
 }
 
@@ -612,7 +651,7 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 		`fi`,
 		`printf '%s' go-ai-guarded-write-replaceable`,
 	}, "\n")
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), guardedWriteCapReplaceable)
 	if err != nil {
 		return false, err
 	}

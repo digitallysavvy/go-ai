@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -43,6 +45,11 @@ func (s *r113symlinkSandbox) Run(ctx context.Context, opts providerutils.Sandbox
 		hook(index, opts.Command)
 	}
 	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
+	// Round 116: a canceled command is killed with its whole process group and
+	// does not wait for a child that keeps the pipes open.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Env = append(os.Environ(), s.env...)
 	if s.shimDir != "" {
 		cmd.Env = append(cmd.Env, "PATH="+s.shimDir+":"+os.Getenv("PATH"))

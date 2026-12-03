@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
@@ -20,6 +21,10 @@ import (
 // instead of an unbounded filesystem walk. Mirrors TS
 // WRITE_PROTECTION_SCAN_LIMIT.
 const WriteProtectionScanLimit = 2000
+
+// writeProtectionCapDecision is the deadline of each decision command (a
+// variable so tests can shorten it).
+var writeProtectionCapDecision = 20 * time.Second
 
 // AssertWriteProtectedPathEntries rejects an entry that is not a relative path
 // without empty, "." or ".." segments. Mirrors TS
@@ -570,7 +575,9 @@ var (
 // It returns nil for a failed run or output that is not exactly the expected
 // framing, which every caller reads as "protected".
 func runWriteProtectionScript(ctx context.Context, sandbox providerutils.SandboxSession, script string) []writeProtectionRecord {
-	result, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	// A decision command that does not return (a realpath that spins on a
+	// symlink that contains itself) is a failed check: protected, ask.
+	result, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), writeProtectionCapDecision)
 	if err != nil || result.ExitCode != 0 {
 		return nil
 	}

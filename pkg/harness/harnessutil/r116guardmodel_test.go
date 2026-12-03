@@ -513,6 +513,9 @@ var gmActions = []gmAct{
 			return nil, err
 		}
 		r.tagPath(dst)
+		if k := r.lay.protKey(dst); k != "" {
+			r.movedDests = append(r.movedDests, k)
+		}
 		if err := os.Symlink(dst, p); err != nil {
 			_ = os.Rename(dst, p)
 			return nil, err
@@ -706,7 +709,9 @@ type gmEvent struct {
 	role  string
 	act   string
 	undo  bool // undo the previous event of the run
-	// short: the run is expected to hang (named exception R4): a short deadline.
+	// short: the event plants a FIFO at a name the probe is about to open for
+	// writing: the open blocks, the Go-side deadline must end the probe
+	// (fail closed: an error, never a verdict).
 	short bool
 }
 
@@ -739,7 +744,16 @@ type gmRun struct {
 	// lateLink: a hard link to a protected file was planted at the target
 	// name after the script's last look at that name (see gmException R3).
 	lateLink bool
-	killed   bool // the run hit its deadline and was killed (no hygiene to expect)
+	// The threat-model ruling (header of write_protected_guard.go): an
+	// adversary that moves something INTO a protected location must already be
+	// able to write there. movedDests are the snapshot keys of the destinations
+	// of such moves; O1 differences confined to them are excused, everything
+	// else is not. transient: differences seen when the move is undone.
+	movedDests []string
+	transient  []string
+	excused    int
+	initial    map[string]string
+	killed     bool // the run hit its deadline and was killed (no hygiene to expect)
 }
 
 func (r *gmRun) violate(format string, a ...any) {
@@ -773,7 +787,19 @@ func (r *gmRun) point(pt *gmPoint) {
 		// the baseline moves on (the adversary's own action is not the
 		// script's).
 		if d := gmDiff(r.base, r.lay.snapshot()); len(d) != 0 {
-			r.violate("O1 protected state changed by the script before point %d (%s): %s", pt.idx, pt.cmd, strings.Join(d, "; "))
+			rest, ex := gmExcuseMoved(d, r.movedDests)
+			if ex && ev.undo {
+				// The script wrote inside a directory the adversary had moved
+				// into a protected location; it is being moved back. Fine only
+				// if the end state shows nothing protected differs (checked
+				// at the end of the run).
+				r.transient = append(r.transient, d...)
+				r.excused++
+				d = rest
+			}
+			if len(d) != 0 {
+				r.violate("O1 protected state changed by the script before point %d (%s): %s", pt.idx, pt.cmd, strings.Join(d, "; "))
+			}
 		}
 		if ev.undo {
 			if r.undo != nil {
@@ -923,6 +949,10 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 	cmd := exec.CommandContext(ctx, "bash", "-c", opts.Command)
 	cmd.Dir = r.lay.root
 	cmd.WaitDelay = 3 * time.Second
+	// A deadline kills the whole process group: a bash blocked in an open and
+	// a spinning tool must not outlive the run.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	env := make([]string, 0, len(os.Environ())+6)
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "BASH_ENV=") && !strings.HasPrefix(e, "TMPDIR=") && !strings.HasPrefix(e, "PATH=") {
@@ -999,6 +1029,9 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 		return providerutils.SandboxRunResult{}, waitErr
 	}
 	if code == -1 {
+		r.mu.Lock()
+		r.killed = true // a deadline (the run's or the guard's own) ended it: no hygiene to expect
+		r.mu.Unlock()
 		return providerutils.SandboxRunResult{}, fmt.Errorf("the command was killed (deadline or signal): %v", waitErr)
 	}
 	res := providerutils.SandboxRunResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: code}
@@ -1065,6 +1098,7 @@ type gmResult struct {
 	state      string
 	errText    string
 	commands   []string
+	excused    int
 }
 
 type gmEnvRun struct {
@@ -1101,13 +1135,9 @@ func gmExecute(t testing.TB, env *gmEnvRun, api string, ev []gmEvent) (res gmRes
 	defer gmForceRemove(lay.root)
 	r := &gmRun{t: t, lay: lay, api: api, ev: ev, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite}
 	r.base = lay.snapshot()
+	r.initial = r.base
 	sb := &gmSandbox{r: r}
 	deadline := gmRunDeadline
-	for _, e := range ev {
-		if e.short {
-			deadline = 8 * time.Second
-		}
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), deadline)
 	defer cancel()
 	defer func() {
@@ -1136,6 +1166,7 @@ func gmExecute(t testing.TB, env *gmEnvRun, api string, ev []gmEvent) (res gmRes
 	res.points, res.viol, res.applied, res.skipped, res.hostWrote = r.points, r.viol, r.applied, r.skipped, r.hostWrote
 	res.state = r.finalState()
 	res.commands = r.commands
+	res.excused = r.excused
 	// Paths are shown relative to the run's directory.
 	for i, v := range res.viol {
 		res.viol[i] = strings.ReplaceAll(v, lay.root, "$R")
@@ -1159,6 +1190,42 @@ func (r *gmRun) finalState() string {
 	return fmt.Sprintf("target %v", info.Mode())
 }
 
+// gmExcuseMoved removes from a snapshot diff the lines confined to the
+// destination of an adversary move into a protected location (the ruling), and
+// reports whether any line was removed.
+func gmExcuseMoved(diff, dests []string) (rest []string, excused bool) {
+	for _, line := range diff {
+		f := strings.Fields(line)
+		key := ""
+		if len(f) > 1 {
+			key = strings.TrimSuffix(f[1], ":")
+		}
+		in := false
+		for _, d := range dests {
+			if key == d || strings.HasPrefix(key, d+"/") {
+				in = true
+			}
+		}
+		if in {
+			excused = true
+		} else {
+			rest = append(rest, line)
+		}
+	}
+	return rest, excused
+}
+
+// gmProtKey is the snapshot key of a path inside a protected entry.
+func (l *gmLayout) protKey(p string) string {
+	for _, e := range l.prof.entries {
+		root := filepath.Join(l.ws, e)
+		if p == root || strings.HasPrefix(p, root+"/") {
+			return "prot:" + e + strings.TrimPrefix(p, root)
+		}
+	}
+	return ""
+}
+
 // gmTypedExit: the documented outcomes of the write script. Anything else
 // (including a shell error, 127, a signal) is an untyped failure.
 func gmTypedExit(code int) bool { return code == 0 || code >= 10 && code <= 17 }
@@ -1176,7 +1243,20 @@ func (r *gmRun) oracle(api string, err error) {
 		now, base = gmWithoutLinkCounts(now), gmWithoutLinkCounts(base)
 	}
 	if d := gmDiff(base, now); len(d) != 0 {
-		r.violate("O1 protected or outside state changed by the script: %s", strings.Join(d, "; "))
+		if rest, ex := gmExcuseMoved(d, r.movedDests); ex {
+			r.excused++
+			d = rest
+		}
+		if len(d) != 0 {
+			r.violate("O1 protected or outside state changed by the script: %s", strings.Join(d, "; "))
+		}
+	}
+	if len(r.transient) > 0 {
+		// ABA: the directory is back outside. The end state must equal the
+		// snapshot taken before the run (protected and outside untouched).
+		if d := gmDiff(r.initial, r.lay.snapshot()); len(d) != 0 {
+			r.violate("O1 after the move was undone a protected or outside location differs from the start: %s", strings.Join(d, "; "))
+		}
 	}
 	// O3 fail closed: typed outcome, nothing untyped.
 	if r.scriptRan && !gmTypedExit(r.exit) && api == "write" {
@@ -1357,6 +1437,9 @@ func (r *gmRun) oracleHygiene() {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if strings.Contains(p, "/adv-moved-") {
+			return nil // inside a directory the adversary moved (the ruling)
 		}
 		if strings.HasPrefix(strings.ToLower(base), ".go-ai-write.") {
 			r.violate("O4 temp file left behind: %s", p)
@@ -1644,7 +1727,7 @@ func gmException(c gmCase, census []*gmPoint) string {
 	if c.api == "probe" {
 		switch {
 		case e.short:
-			return "R4"
+			return "BLOCK" // not an exception: bounded by the deadline, asserted in gmCheck
 		case e.act == "move-into-protected-leave-symlink" && (e.role == "tmpdir" || e.role == "probedir" || e.role == "probetemp" || strings.HasPrefix(e.role, "probeent:")):
 			return "R5"
 		case e.act == "hardlink-to-protected-file":
@@ -1675,14 +1758,14 @@ func gmException(c gmCase, census []*gmPoint) string {
 // gmBlockingOpen: the event replaces a name the probe is about to open for
 // writing (f, lf, ld: `exec 5>./NAME` under noclobber) with a FIFO. Bash opens
 // a non-regular existing file without O_EXCL, and the open of a FIFO for
-// writing blocks until a reader appears (named exception R4).
+// writing blocks until a reader appears (the Go-side deadline ends it).
 func gmBlockingOpen(points []*gmPoint, e gmEvent) bool {
 	if e.act != "rename-away-new-fifo" || !strings.HasPrefix(e.role, "probeent:") {
 		return false
 	}
 	name := strings.TrimPrefix(e.role, "probeent:")
 	for _, p := range points {
-		if p.cmd == "exec 5> ./"+name {
+		if regexp.MustCompile(`^exec 5> ?\./` + regexp.QuoteMeta(name) + `$`).MatchString(p.cmd) {
 			return e.point <= p.idx
 		}
 	}
@@ -1719,7 +1802,9 @@ func gmRunAll(t testing.TB, env *gmEnvRun, api string, cases []gmCase) []gmOutco
 		go func() {
 			defer wg.Done()
 			for i := range next {
-				out[i] = gmOutcome{c: cases[i], res: gmExecute(t, env, api, cases[i].ev)}
+				res := gmExecute(t, env, api, cases[i].ev)
+				res.points = nil // only the census keeps its points (memory)
+				out[i] = gmOutcome{c: cases[i], res: res}
 			}
 		}()
 	}
@@ -1739,6 +1824,7 @@ type gmReport struct {
 	exceptionFlagged          map[string]int // runs of the class the oracle flagged (O1)
 	unflagged                 map[string][]string
 	notApplied                int
+	blocking                  int
 	notAppliedWhy             map[string]int
 }
 
@@ -1778,34 +1864,18 @@ func gmCheck(t *testing.T, name string, census []*gmPoint, outs []gmOutcome) *gm
 				rep.exceptionExits[exc] = map[int]int{}
 			}
 			rep.exceptionExits[exc][o.res.exit]++
-			flagged := false
-			undone := len(o.c.ev) > 1 && len(o.res.applied) > 1
-			// R1 with the move undone before the final check (ABA) can report
-			// success: the write went through the protected location for a
-			// moment and nothing is left there.
-			if (exc == "R1" && !undone || exc == "R2") && o.res.err == nil {
-				report("%s: NAMED EXCEPTION %s REPORTS SUCCESS: %s (exit %d, viol %v)", name, exc, o.c.label, o.res.exit, o.res.viol)
-			}
-			for _, v := range o.res.viol {
-				if exc == "R4" && strings.HasPrefix(v, "O3 hang") {
-					flagged = true
-					rep.exceptionFlagged[exc]++
-					continue
-				}
-				if exc == "R5" && strings.HasPrefix(v, "O4") {
-					continue // the probe's files sit in the directory the adversary moved
-				}
-				if !strings.HasPrefix(v, "O1") {
-					report("%s: %s\n    %s", name, o.c.label, v)
-				} else if !flagged {
-					flagged = true
-					rep.exceptionFlagged[exc]++
-				}
-			}
-			if !flagged && len(rep.unflagged[exc]) < 6 {
+			if o.res.excused > 0 {
+				rep.exceptionFlagged[exc]++
+			} else if len(rep.unflagged[exc]) < 6 {
 				rep.unflagged[exc] = append(rep.unflagged[exc], fmt.Sprintf("%s -> exit %d, %s", o.c.label, o.res.exit, o.res.state))
 			}
-			continue
+		}
+		// Blocking opens: bounded by the Go-side deadline, fail closed.
+		if o.c.ev[0].short && len(o.res.applied) > 0 {
+			rep.blocking++
+			if o.res.err == nil {
+				report("%s: %s: a blocked open was not stopped by the deadline (verdict %v)", name, o.c.label, o.res.probeVerd)
+			}
 		}
 		rep.exits[o.res.exit]++
 		if len(o.res.viol) > 0 {
@@ -1974,9 +2044,24 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 		}
 	}
 	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx")
+	// R116_GUARDMODEL_SLICE=k/n (with FULL): only every n-th case from k, so
+	// the exhaustive pass can run in pieces.
+	slice, sliceN := 0, 1
+	if v := os.Getenv("R116_GUARDMODEL_SLICE"); v != "" {
+		if _, err := fmt.Sscanf(v, "%d/%d", &slice, &sliceN); err != nil || sliceN < 1 || slice < 0 || slice >= sliceN {
+			t.Fatalf("R116_GUARDMODEL_SLICE=%q: want k/n", v)
+		}
+		var part []gmCase
+		for i, c := range run {
+			if i%sliceN == slice {
+				part = append(part, c)
+			}
+		}
+		run = part
+	}
 	start := time.Now()
 	outs := gmRunAll(t, env, plan.api, run)
-	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" {
+	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && slice == 0 {
 		// ABA: the action at one step undone at a later one (a seeded sample of
 		// the pairs).
 		abaN := gmCap(gmABACap)
@@ -1992,8 +2077,8 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 		dropLines = append(dropLines, fmt.Sprintf("%d x %s", n, why))
 	}
 	sort.Strings(dropLines)
-	t.Logf("r116guardmodel plan %s/%s/%s/%s: steps=%d (census %d) roles=%d actions=%d generated=%d ran=%d (%v) success=%d exits=%v exceptions=%v flagged=%v exception-exits=%v violations=%d",
-		ts.name, plan.prof, plan.scen.name, plan.api, len(keep), len(census), len(roleSet), len(gmActions), generated, len(outs), time.Since(start).Round(time.Second),
+	t.Logf("r116guardmodel plan %s/%s/%s/%s: blocked-open runs=%d steps=%d (census %d) roles=%d actions=%d generated=%d ran=%d (%v) success=%d exits=%v exceptions=%v flagged=%v exception-exits=%v violations=%d",
+		ts.name, plan.prof, plan.scen.name, plan.api, rep.blocking, len(keep), len(census), len(roleSet), len(gmActions), generated, len(outs), time.Since(start).Round(time.Second),
 		rep.success, rep.exits, rep.exceptions, rep.exceptionFlagged, rep.exceptionExits, rep.violations)
 	for class, lines := range rep.unflagged {
 		t.Logf("r116guardmodel %s runs of the named exception %s that the oracle did not flag (the move changed nothing the script then wrote), first ones:\n\t%s", plan.api, class, strings.Join(lines, "\n\t"))
@@ -2015,7 +2100,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	}
 	// The oracle must see the named exceptions (it is not blind to them), and
 	// each of them must be exercised.
-	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" {
+	if plan.api == "write" && plan.prof == "fx" && plan.scen.name == "existing" && sliceN == 1 {
 		for _, class := range []string{"R1", "R2", "R3"} {
 			if rep.exceptions[class] == 0 {
 				t.Errorf("no run of the named exception %s was generated", class)
@@ -2031,6 +2116,11 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 // userland passes the probe.
 func TestR116guardmodelMatrix(t *testing.T) {
 	sets := gmSetsCached(t)
+	// A blocked probe open ends at the probe's deadline: shorter here than in
+	// production (the probe takes a fraction of a second), still far above it.
+	oldProbe := guardedWriteCapProbe
+	guardedWriteCapProbe = 8 * time.Second
+	t.Cleanup(func() { guardedWriteCapProbe = oldProbe })
 	tot := &gmTotals{exceptions: map[string]int{}}
 	start := time.Now()
 	for _, ts := range sets {
@@ -2678,6 +2768,102 @@ func TestR116guardmodelCatchesHistoricalDefects(t *testing.T) {
 					t.Fatalf("mutant %s (%s) was NOT caught by O5 (asks=%v err=%v)", m.id, m.name, asks, err)
 				}
 				t.Logf("r116guardmodel mutant %s (%s): caught by O5: %v", m.id, m.name, err)
+			}
+		})
+	}
+}
+
+// The decision command, like every guard command, ends at its deadline: a
+// realpath that spins on a symlink that contains itself (ws -> ws/x, GNU
+// realpath 9.x) must make the decision "protected" (ask), not hang, and the
+// guarded write must fail closed.
+func TestR116guardmodelDeadlineBoundsASpinningDecision(t *testing.T) {
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	old := writeProtectionCapDecision
+	writeProtectionCapDecision = 3 * time.Second
+	t.Cleanup(func() { writeProtectionCapDecision = old })
+	oldW := guardedWriteCapWrite
+	guardedWriteCapWrite = 3 * time.Second
+	t.Cleanup(func() { guardedWriteCapWrite = oldW })
+	for _, ts := range sets {
+		t.Run(ts.name, func(t *testing.T) {
+			e := ts.env(t, nil)
+			real := e.f.work
+			moved := real + "-real"
+			if err := os.Rename(real, moved); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real+"/x", real); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			protected, err := IsSandboxWriteProtectedPath(t.Context(), IsSandboxWriteProtectedPathOptions{
+				Sandbox: e.sb, WorkDir: real, Paths: []string{real + "/a.txt"}, WriteProtectedPaths: r113symlinkEntries, RejectSymlinkComponents: true,
+			})
+			if err != nil || !protected {
+				t.Errorf("decision = %v, %v: want protected (ask)", protected, err)
+			}
+			if d := time.Since(start); d > 15*time.Second {
+				t.Errorf("the decision took %v: the deadline did not bound it", d)
+			}
+			start = time.Now()
+			err = guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: real, Path: real + "/a.txt", Content: "x", WriteProtectedPaths: r113symlinkEntries}, true)
+			if err == nil {
+				t.Error("the guarded write reported success under a spinning realpath")
+			}
+			if d := time.Since(start); d > 15*time.Second {
+				t.Errorf("the guarded write took %v", d)
+			}
+		})
+	}
+}
+
+// A FIFO planted at a name the probe is about to open for writing blocks that
+// open (bash opens a non-regular file without O_EXCL). The probe's deadline
+// must end it: an error (the edit asks for approval), never a verdict, never a
+// hang.
+func TestR116guardmodelDeadlineBoundsABlockedProbe(t *testing.T) {
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	old := guardedWriteCapProbe
+	guardedWriteCapProbe = 4 * time.Second
+	t.Cleanup(func() { guardedWriteCapProbe = old })
+	for _, ts := range sets {
+		t.Run(ts.name, func(t *testing.T) {
+			env := gmNewEnv(t, ts, gmProfile1(t, "fx"), gmScenExisting)
+			census := gmCensus(t, env, "probe")
+			at := -1
+			for _, p := range census {
+				if regexp.MustCompile(`^exec 5> ?\./f$`).MatchString(p.cmd) {
+					at = p.idx
+				}
+			}
+			if at < 0 {
+				t.Fatal("the probe census has no `exec 5> ./f` point")
+			}
+			start := time.Now()
+			res := gmExecute(t, env, "probe", []gmEvent{{point: at, role: "probeent:f", act: "rename-away-new-fifo"}})
+			if len(res.applied) == 0 {
+				t.Fatalf("the FIFO was not planted: %v", res.skipped)
+			}
+			if res.hung {
+				t.Errorf("the probe hung past the model deadline: the guard's own deadline did not end it")
+			}
+			if res.err == nil || res.probeVerd {
+				t.Errorf("a blocked probe must fail closed: verdict %v err %v", res.probeVerd, res.err)
+			}
+			if d := time.Since(start); d > 30*time.Second {
+				t.Errorf("took %v", d)
+			}
+			for _, v := range res.viol {
+				if !strings.HasPrefix(v, "O3 hang") {
+					t.Errorf("unexpected finding: %s", v)
+				}
 			}
 		})
 	}
