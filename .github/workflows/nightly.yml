@@ -7,11 +7,19 @@ name: Nightly
 #     (.github/scripts/cichecks benchcmp; no benchstat is installed);
 #   - full-gate: every test of the CI gate, run twice (-count=2), to catch
 #     order and state dependence a single run hides;
-#   - mutate: about 150 targeted mutants (operator flips, removed guards,
+#   - guard-model-full: the exhaustive pass of the fx guarded-write model
+#     (R116_GUARDMODEL_FULL=1: stratified samples, the mutant self-test, every
+#     trap class, every adversary name), the fx/existing/write plan in 8
+#     slices, the other plans and the verifier tests in their own jobs;
+#   - providers-full: the full provider-option tables of pkg/providers that
+#     the pull request gate samples (R116_DROPPED_FULL, R116_ATOMICITY without
+#     -race; R116_RACE_FULL, R116_RESP_FULL with -race);
+#   - mutate: about 650 targeted mutants (operator flips, removed guards,
 #     off-by-one bounds) of the cycle guard, the redaction rules, the
-#     sanitizers, CheckOptionCycle and the workflow validator budget, each run
-#     against the tests named for it (.github/scripts/mutate); a mutant that
-#     survives fails the job.
+#     sanitizers, CheckOptionCycle, the workflow validator budget, the policy
+#     caller, telemetry redaction and the harness guards, each run against the
+#     tests named for it (.github/scripts/mutate); a mutant that survives fails
+#     the job.
 # A failing job fails the run; no issue is opened (that would need
 # issues: write). Run it by hand on any branch with "Run workflow".
 on:
@@ -206,6 +214,11 @@ jobs:
           - {name: ai-budget-ladders, kind: split, index: 0}
           - {name: ai-budget-adversarial, kind: split, index: 0}
           - {name: ai-rest, kind: split, index: 0}
+          - {name: harnessutil-guardmodel, kind: split, index: 0}
+          - {name: harnessutil-verifyguard, kind: split, index: 0}
+          - {name: harnessutil-rest, kind: split, index: 0}
+          - {name: providerutils-budgetmodel, kind: split, index: 0}
+          - {name: providerutils-rest, kind: split, index: 0}
           - {name: providers-heavy, kind: heavy, index: 0}
           - {name: providers-rest, kind: rest, index: 0}
           - {name: wire-0, kind: wire, index: 0}
@@ -302,6 +315,84 @@ jobs:
           test -s "$RUNNER_TEMP/packages.txt"
           xargs go test -count=1 -p 2 -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
 
+  # The fx guarded-write model's exhaustive pass (round 116). The pull request
+  # gate runs the default sample; the full product is too long for one job, so
+  # the fx/existing/write plan runs in 8 slices (R116_GUARDMODEL_SLICE=k/8).
+  guard-model-full:
+    name: Guard model full (${{ matrix.name }})
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: fx-write-0, plan: '^fx/existing/write', slice: '0/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-1, plan: '^fx/existing/write', slice: '1/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-2, plan: '^fx/existing/write', slice: '2/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-3, plan: '^fx/existing/write', slice: '3/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-4, plan: '^fx/existing/write', slice: '4/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-5, plan: '^fx/existing/write', slice: '5/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-6, plan: '^fx/existing/write', slice: '6/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-write-7, plan: '^fx/existing/write', slice: '7/8', run: '^TestR116guardmodelMatrix$'}
+          - {name: other-plans, plan: 'newdirs|top|probe', slice: '', run: '^TestR116guardmodelMatrix$'}
+          - {name: verifier, plan: '', slice: '', run: '^(TestR116verifyguardDefaultSampleCatchesUnlistedDefects|TestR116verifyguardTrapDoesNotChangeSemantics|TestR116verifyguardAdversaryChosenNames|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing|TestR116guardmodelCatchesHistoricalDefects)$'}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the full model
+        env:
+          R116_GUARDMODEL_FULL: '1'
+          R116_GUARDMODEL_PLAN: ${{ matrix.plan }}
+          R116_GUARDMODEL_SLICE: ${{ matrix.slice }}
+          RUN: ${{ matrix.run }}
+        run: go test -v -count=1 -timeout 140m -run "$RUN" ./pkg/harness/harnessutil
+
+  # The provider-option tables of pkg/providers in full (round 116): the pull
+  # request gate runs the recorded positions (r116dropped_positions.tsv), every
+  # third leaf / every other key under -race and one provider per response
+  # family.
+  providers-full:
+    name: Provider tables full (${{ matrix.name }})
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: dropped-and-atomicity, race: '', env: 'R116_DROPPED_FULL=1 R116_ATOMICITY=1', run: '^(TestR116sweepDroppedUnencodableOptionMembers|TestR116sweepWSOptionMembers|TestR116verifyAtomicityOfUnencodableDocumentedOptions)$'}
+          - {name: race-samples, race: '-race', env: 'R116_RACE_FULL=1 R116_RESP_FULL=1', run: '^(TestR116sweepDroppedUnencodableOptionMembers|TestR116sweep2TSOptions|TestR116sweep2ResponseWrongTypedFields)$'}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the full tables
+        env:
+          RACE: ${{ matrix.race }}
+          SWITCHES: ${{ matrix.env }}
+          RUN: ${{ matrix.run }}
+        run: env $SWITCHES go test $RACE -v -count=1 -timeout 110m -run "$RUN" ./pkg/providers
+
   mutate:
     name: Mutation (${{ matrix.name }})
     if: github.repository_owner == 'digitallysavvy'
@@ -316,6 +407,9 @@ jobs:
           - {name: sanitizers, only: 'pkg/providers/'}
           - {name: options-and-tool-schema, only: 'pkg/providerutils/'}
           - {name: workflow, only: 'pkg/workflow/'}
+          - {name: policy, only: 'pkg/policy/'}
+          - {name: telemetry, only: 'pkg/telemetry/'}
+          - {name: harness, only: 'pkg/harness/'}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

@@ -42,3 +42,13 @@ pkg/provider provider-budget-ladders ^TestR115budgetConfigLaddersDroppedWholeAft
 pkg/provider provider-budget-limits ^(TestR113dagSerializableConfigIsBoundedOnASharedLadder|TestR115budgetConfigLadderAtTheRealLimit|TestR114revdagSerializableConfigCountsInterfaceHeldLadders)$
 pkg/ai ai-budget-ladders ^(TestR115budgetCanonicalLaddersRejectedAfterBoundedWork|TestR115budgetCanonicalModestSharingAccepted)$
 pkg/ai ai-budget-adversarial ^(TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes|TestR115budgetrevCanonicalAdversarialRejected)$
+# Round 116: pkg/harness/harnessutil runs real bash scripts against the fx
+# guarded-write model and its verifier (race run about 40 minutes alone before
+# the crharness sample cut). The guard model and the heaviest verifier tests
+# run in groups of their own; harnessutil-rest keeps the round-115 guard
+# matrices and everything else.
+pkg/harness/harnessutil harnessutil-guardmodel ^(TestR116guardmodelMatrix|TestR116guardmodelCatchesHistoricalDefects|TestR116guardmodelDecisionAgreesWithTheScript)$
+pkg/harness/harnessutil harnessutil-verifyguard ^(TestR116verifyguardOrdinaryEditMatrix|TestR116verifyguardEnvironmentOfTheScript|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing)$
+# Round 116 crprov: the four budget-model tests of pkg/providerutils (about
+# 70 s together without -race, several times that with it).
+pkg/providerutils providerutils-budgetmodel ^(TestR116budgetmodelCheckOptionCycle|TestR116budgetmodelNormalizeOptionsJSON|TestR116budgetmodelNormalizeOptionsJSONChecked|TestR116budgetmodelStringifyOrderedErr)$
