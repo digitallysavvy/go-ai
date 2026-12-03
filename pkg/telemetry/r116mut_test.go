@@ -30,6 +30,10 @@ func TestR116mutCountOrLimitExemptionsAreIndependent(t *testing.T) {
 
 type r116mutHeaderValue string
 
+// A key type whose Go name contains a credential word: reflect's String() of a
+// non-string key reads "<pkg.r116mutTokenKey Value>".
+type r116mutTokenKey int
+
 // redactHeaderMap leaves everything that is not a string-keyed non-nil map
 // alone (no panic), and redacts values of every header value type.
 // Kills redact_headers.go redactHeaderMap guard / `||` mutants and
@@ -38,7 +42,7 @@ func TestR116mutRedactHeaderMap(t *testing.T) {
 	var nilMap map[string]string
 	for name, v := range map[string]reflect.Value{
 		"invalid": {}, "string": reflect.ValueOf("Authorization"), "nil map": reflect.ValueOf(nilMap),
-		"int keys": reflect.ValueOf(map[int]string{1: "secret"}), "nil interface map": reflect.ValueOf(map[string]interface{}(nil)),
+		"int keys": reflect.ValueOf(map[int]string{1: "secret"}), "int keys of a credential-looking type": reflect.ValueOf(map[r116mutTokenKey]string{1: "v"}), "nil interface map": reflect.ValueOf(map[string]interface{}(nil)),
 	} {
 		out, changed := redactHeaderMap(v)
 		if changed || out.IsValid() != v.IsValid() {
