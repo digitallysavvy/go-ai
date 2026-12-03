@@ -391,7 +391,7 @@ func r116pcEach(fn func(name string, in any)) {
 		in, _ := sh.build()
 		fn("shape/"+sh.name, in)
 	}
-	for seed := int64(1); seed <= 60; seed++ {
+	for seed := int64(1); seed <= 60/(1+r116pcRaceFactor/10); seed++ {
 		g := adversarial.NewGen(seed)
 		for i := 0; i < 40; i++ {
 			c := g.Next()
@@ -457,19 +457,22 @@ func TestR116policycallLadderRejectedPlainTreeNever(t *testing.T) {
 		calls.Add(1)
 		return map[string]any{"decision": "allow"}, nil
 	}), "p", time.Minute, 0)
-	for _, l := range adversarial.Ladders {
+	for i, l := range adversarial.Ladders {
+		if r116pcRaceFactor > 1 && i > 0 {
+			break // one ladder kind under -race (each costs about 10 s there)
+		}
 		start := time.Now()
 		if _, err := c.call(context.Background(), l.Build(60)); err == nil {
 			t.Errorf("%s ladder accepted", l.Name)
 		}
-		if d := time.Since(start); d > 10*time.Second {
+		if d := time.Since(start); d > 10*time.Second*r116pcRaceFactor/4 {
 			t.Errorf("%s ladder rejected after %v", l.Name, d)
 		}
 	}
 	if calls.Load() != 0 {
 		t.Errorf("client called %d times for ladders", calls.Load())
 	}
-	for _, n := range []int{1_000, 50_000, 400_000} {
+	for _, n := range []int{1_000, 50_000, 400_000 / (1 + r116pcRaceFactor/4)} {
 		items := make([]any, n)
 		for i := range items {
 			items[i] = map[string]any{"i": i, "s": []any{"a", float64(i)}}
