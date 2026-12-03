@@ -45,7 +45,7 @@ func r116pWalk(v reflect.Value, path string, steps []r116pStep, out *[]r116pLeaf
 		return
 	}
 	switch v.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if v.IsNil() {
 			if !v.CanSet() || v.Type().Elem().Kind() != reflect.Struct {
 				return
@@ -72,7 +72,7 @@ func r116pWalk(v reflect.Value, path string, steps []r116pStep, out *[]r116pLeaf
 				} else if f.Type.Elem().Kind() == reflect.Struct && fv.Len() > 0 {
 					r116pWalk(fv.Index(0), np+"[0]", append(ns[:len(ns):len(ns)], r116pStep{-1, 0}), out, depth+1)
 				}
-			case reflect.Struct, reflect.Ptr:
+			case reflect.Struct, reflect.Pointer:
 				r116pWalk(fv, np, ns, out, depth+1)
 			}
 		}
@@ -145,7 +145,7 @@ func r116pLeaves(entry string) []r116pLeaf {
 func r116pApply(root reflect.Value, l r116pLeaf, flag *atomic.Bool) error {
 	v := root
 	for _, s := range l.steps[:len(l.steps)-1] {
-		for v.Kind() == reflect.Ptr {
+		for v.Kind() == reflect.Pointer {
 			if v.IsNil() {
 				v.Set(reflect.New(v.Type().Elem()))
 			}
@@ -157,7 +157,7 @@ func r116pApply(root reflect.Value, l r116pLeaf, flag *atomic.Bool) error {
 			v = v.Index(s.idx)
 		}
 	}
-	for v.Kind() == reflect.Ptr {
+	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
 			v.Set(reflect.New(v.Type().Elem()))
 		}
