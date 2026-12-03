@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -249,11 +248,11 @@ func TestR116Sweep2bLocalProcessExits(t *testing.T) {
 			t.Fatalf("no grandchild pid in %q", line[:n])
 		}
 		deadline := time.Now().Add(3 * time.Second)
-		for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		for r116pidAlive(pid) && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
-		if syscall.Kill(pid, 0) == nil {
-			_ = syscall.Kill(pid, syscall.SIGKILL) // clean up the PID this cell started
+		if r116pidAlive(pid) {
+			r116pidKill(pid) // clean up the PID this cell started
 			t.Errorf("grandchild %d survived the group kill", pid)
 		}
 	})
@@ -273,9 +272,9 @@ func TestR116Sweep2bLocalProcessExits(t *testing.T) {
 		if pid <= 0 {
 			t.Fatalf("no grandchild pid in %q", line[:n])
 		}
-		alive := syscall.Kill(pid, 0) == nil
+		alive := r116pidAlive(pid)
 		if alive {
-			_ = syscall.Kill(pid, syscall.SIGKILL) // the PID this cell started
+			r116pidKill(pid) // the PID this cell started
 			// KNOWN LIMITATION (low, not fixed): once the leader exited the session
 			// forgets the process group; killing it by number later could hit an
 			// unrelated group that reused the number, which is worse than the leak.
