@@ -539,3 +539,36 @@ func TestR116mutRedactDecodedDepthBoundAndNoOp(t *testing.T) {
 		t.Errorf("an array with nothing to redact changed: %v %#v", changed, out)
 	}
 }
+
+// Pointers are followed up to maxBodyIndirections from a body to its text or to
+// its list; one more is replaced by the marker (a pointer cycle is never
+// followed). A list with nothing to redact comes back as it was.
+// Kills redact_body_text.go textBodyKind / redactTypedList `i >= maxBodyIndirections`
+// -> `>` and redactTypedList `out == nil` -> `false`.
+func TestR116mutBodyIndirectionBoundAndNoOpList(t *testing.T) {
+	wrap := func(v any, pointers int) any {
+		for i := 0; i < pointers; i++ {
+			p := reflect.New(reflect.TypeOf(v))
+			p.Elem().Set(reflect.ValueOf(v))
+			v = p.Interface()
+		}
+		return v
+	}
+	if _, isText, tooDeep := textBodyKind(wrap("text", maxBodyIndirections)); !isText || tooDeep {
+		t.Errorf("%d pointers: isText=%v tooDeep=%v", maxBodyIndirections, isText, tooDeep)
+	}
+	if _, isText, tooDeep := textBodyKind(wrap("text", maxBodyIndirections+1)); isText || !tooDeep {
+		t.Errorf("%d pointers: isText=%v tooDeep=%v", maxBodyIndirections+1, isText, tooDeep)
+	}
+	list := []map[string]any{{"providerOptions": r116mutByokOptions()}}
+	if out, ok := redactTypedList(wrap(list, maxBodyIndirections)); !ok || r116mutHolds(out) || out == redactedToolValue {
+		t.Errorf("a list behind %d pointers must be read and redacted: %v %v", maxBodyIndirections, ok, out)
+	}
+	if out, ok := redactTypedList(wrap(list, maxBodyIndirections+1)); !ok || out != redactedToolValue {
+		t.Errorf("a list behind %d pointers is replaced: %v %v", maxBodyIndirections+1, ok, out)
+	}
+	clean := []map[string]any{{"a": 1}}
+	if out, ok := redactTypedList(clean); ok || !reflect.DeepEqual(out, clean) {
+		t.Errorf("a clean list changed: %v %#v", ok, out)
+	}
+}
