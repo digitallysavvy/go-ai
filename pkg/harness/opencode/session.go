@@ -93,7 +93,7 @@ func newSession(p sessionParams) *session {
 		s.mu.Unlock()
 		for _, t := range turns {
 			if reason == bridge.CloseReasonSuspended {
-				t.fire(evSuspend, nil, nil)
+				t.fire(evExit, nil, nil)
 			} else {
 				t.fire(evExit, errBridgeClosed, nil)
 			}
@@ -253,7 +253,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, opts ...w
 	on(harness.PartTypeFinish, func(e bridge.Event) {
 		part, _ := partOf(e)
 		t.fire(evFinishFrame, nil, part)
-		t.fire(evFinishEmitted, nil, nil)
+		t.fire(evEmitted, nil, nil)
 	})
 	on(harness.PartTypeError, func(e bridge.Event) {
 		part, ok := partOf(e)
@@ -264,7 +264,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, opts ...w
 			err = ep.AsError()
 		}
 		t.fire(evErrorFrame, nil, part)
-		t.fire(evErrorEmitted, err, nil)
+		t.fire(evEmitted, err, nil)
 	})
 	if s.p.channel.IsClosed() {
 		// The channel was closed before this turn was wired: no close event will come.
@@ -487,7 +487,10 @@ func (s *session) DoCompact(ctx context.Context, customInstructions string) erro
 		return harness.NewCapabilityUnsupportedError(
 			"Harness 'opencode' supports native manual compaction, but OpenCode does not expose custom compaction instructions through the supported API.", HarnessID, nil)
 	}
-	if s.compactionRefused() {
+	s.mu.Lock()
+	active := s.activeTurn
+	s.mu.Unlock()
+	if active {
 		return harness.NewCapabilityUnsupportedError(
 			"Harness 'opencode' supports manual compaction between turns; compacting during an active turn is not supported by the bridge transport.", HarnessID, nil)
 	}

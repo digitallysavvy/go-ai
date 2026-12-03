@@ -44,15 +44,18 @@ import (
 
 // ---- level 1 ----
 
+var r116fsmStateNames = [tsCount]string{"", "wired", "live", "cancelWired", "aborted", "term", "done"}
+var r116fsmEventNames = [evCount]string{"startOK", "startFail", "cancel", "part", "finishFrame", "errorFrame", "emitted", "exit"}
+
+func (s tstate) String() string { return r116fsmStateNames[s] }
+func (e tevent) String() string { return r116fsmEventNames[e] }
+
 func TestR116opencodefsmTableIsTotal(t *testing.T) {
 	for s := tsWired; s < tsCount; s++ {
 		for e := tevent(0); e < evCount; e++ {
 			c := table[s][e]
 			if !c.set {
 				t.Errorf("no entry for (%v, %v): decide it", s, e)
-			}
-			if c.next == 0 && c.why == "" && c.acts[0] == 0 && c.set {
-				t.Errorf("(%v, %v): a cell that does nothing needs a reason", s, e)
 			}
 			if c.next >= tsCount {
 				t.Errorf("(%v, %v): bad next state", s, e)
@@ -76,7 +79,7 @@ func newRef(st tstate) *refModel { return &refModel{st: st, started: st != tsWir
 
 func (m *refModel) apply(ev tevent, part string) {
 	next, acts := transition(m.st, ev)
-	finishedBefore := m.st >= tsTermOK
+	finishedBefore := m.st >= tsTerm
 	switch ev {
 	case evStartOK:
 		if m.st == tsWired || m.st == tsCancelWired {
@@ -86,7 +89,7 @@ func (m *refModel) apply(ev tevent, part string) {
 		if m.st == tsWired || m.st == tsLive || m.st == tsCancelWired {
 			m.terminalSeen = true
 		}
-	case evExit, evSuspend:
+	case evExit:
 		if !finishedBefore {
 			m.exited = true
 		}
@@ -107,7 +110,7 @@ func (m *refModel) apply(ev tevent, part string) {
 			}
 		case aFinish:
 			m.finishes++
-		case aSettleOK, aSettleErr, aSettleCancel:
+		case aSettle, aSettleCancel:
 			m.settles++
 		case aForward:
 			if part != "" {
@@ -118,7 +121,7 @@ func (m *refModel) apply(ev tevent, part string) {
 }
 
 func (m *refModel) check() error {
-	finished := m.st >= tsTermOK
+	finished := m.st >= tsTerm
 	switch {
 	case m.aborts > 1:
 		return errors.New("I2: more than one abort frame")
@@ -142,13 +145,8 @@ func (m *refModel) check() error {
 		return errors.New("I1: done without finishing the turn")
 	case m.st == tsAborted && (m.settles != 1 || m.finishes != 0):
 		return errors.New("aborted must be settled and unfinished")
-	case (m.st == tsTermOK || m.st == tsTermErr) && m.settles != 0:
+	case m.st == tsTerm && m.settles != 0:
 		return errors.New("terminal state settled early")
-	}
-	// I4: a compaction is refused exactly while the turn is unfinished.
-	_, acts := transition(m.st, evCompactReq)
-	if refused := acts[0] == aRefuse; refused == finished {
-		return fmt.Errorf("I4: compaction refused=%v in state %v (finished=%v)", refused, m.st, finished)
 	}
 	return nil
 }
@@ -174,7 +172,7 @@ func r116fsmN() int {
 // bridge saying the rest (start, finish) reaches done (liveness).
 func TestR116opencodefsmEverySequence(t *testing.T) {
 	n := r116fsmN()
-	evs := []tevent{evStartOK, evStartFail, evCancel, evPart, evFinishFrame, evFinishEmitted, evErrorFrame, evErrorEmitted, evExit, evSuspend}
+	evs := []tevent{evStartOK, evStartFail, evCancel, evPart, evFinishFrame, evErrorFrame, evEmitted, evExit}
 	var count, bad int
 	var rec func(m *refModel, trail []tevent)
 	rec = func(m *refModel, trail []tevent) {
@@ -186,7 +184,7 @@ func TestR116opencodefsmEverySequence(t *testing.T) {
 		}
 		// liveness: the rest of the bridge's story ends the turn
 		q := m.clone()
-		for _, e := range []tevent{evStartOK, evFinishFrame, evFinishEmitted, evErrorEmitted} {
+		for _, e := range []tevent{evStartOK, evFinishFrame, evEmitted} {
 			q.apply(e, "")
 		}
 		if q.st != tsDone || q.check() != nil {
@@ -317,6 +315,18 @@ func (g *r116fsmRig) emitted() []string {
 	return append([]string(nil), g.emits...)
 }
 
+// The spec's two columns, written down here and not read from the table's
+// action lists: finished = listeners gone, drain closed, activeTurn cleared;
+// settled = Done closed.
+func r116fsmFinished(st tstate) bool { return st == tsTerm || st == tsDone }
+func r116fsmSettled(st tstate) bool  { return st == tsDone || st == tsAborted }
+
+func (g *r116fsmRig) activeTurn() bool {
+	g.s.mu.Lock()
+	defer g.s.mu.Unlock()
+	return g.s.activeTurn
+}
+
 func closedChan(c <-chan struct{}) bool {
 	select {
 	case <-c:
@@ -334,8 +344,9 @@ func (g *r116fsmRig) converge(step string) {
 		fwd := g.emitted()
 		ok := g.state() == g.m.st &&
 			g.count("abort") == g.m.aborts &&
-			closedChan(g.c.done) == (g.m.settles > 0) &&
-			closedChan(g.tn.drain) == (g.m.finishes > 0) &&
+			closedChan(g.c.done) == r116fsmSettled(g.m.st) &&
+			closedChan(g.tn.drain) == r116fsmFinished(g.m.st) &&
+			g.activeTurn() == !r116fsmFinished(g.m.st) &&
 			strings.Join(fwd, ",") == strings.Join(g.m.fwd, ",")
 		if ok {
 			return
@@ -424,10 +435,10 @@ func (g *r116fsmRig) step(name string, queuedBehindEmit bool) {
 		}
 		if name == "finish" {
 			g.m.apply(evFinishFrame, "finish")
-			g.m.apply(evFinishEmitted, "")
+			g.m.apply(evEmitted, "")
 		} else {
 			g.m.apply(evErrorFrame, "error")
-			g.m.apply(evErrorEmitted, "")
+			g.m.apply(evEmitted, "")
 		}
 		g.barrier()
 		g.m.apply(evPart, "p")
@@ -448,11 +459,7 @@ func (g *r116fsmRig) step(name string, queuedBehindEmit bool) {
 			runtime.Gosched()
 		}
 		g.closed = true
-		if name == "suspend" {
-			g.m.apply(evSuspend, "")
-		} else {
-			g.m.apply(evExit, "")
-		}
+		g.m.apply(evExit, "")
 		g.wireAtExit = -1
 	}
 	g.converge(name)
@@ -495,9 +502,6 @@ func (g *r116fsmRig) finishAndCheck(name string) {
 		t.Fatalf("%s: model not done after the suffix: %v", name, g.m.st)
 	}
 	g.converge("suffix")
-	if g.s.compactionRefused() {
-		t.Fatalf("%s: compaction refused after done", name)
-	}
 	g.s.mu.Lock()
 	active, nturns := g.s.activeTurn, len(g.s.turns)
 	g.s.mu.Unlock()
@@ -588,11 +592,7 @@ func TestR116opencodefsmRealMatchesTable(t *testing.T) {
 				g.block = nil
 				g.mu.Unlock()
 				close(blk)
-				if p.blockOn == "finish" {
-					g.m.apply(evFinishEmitted, "")
-				} else {
-					g.m.apply(evErrorEmitted, "")
-				}
+				g.m.apply(evEmitted, "")
 				g.converge("emit released")
 				for _, st := range queued {
 					g.step(st, false)
@@ -723,7 +723,10 @@ func TestR116opencodefsmTransformModelPanicAndError(t *testing.T) {
 				_, _ = s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("hi"), Emit: func(harness.StreamPart) {}})
 			}()
 			r116turnIsFinished(t, s)
-			if s.compactionRefused() {
+			s.mu.Lock()
+			active := s.activeTurn
+			s.mu.Unlock()
+			if active {
 				t.Fatal("compaction refused after a failed start")
 			}
 		})
@@ -785,5 +788,27 @@ func TestR116opencodefsmStopTimeoutAbandonsTheBridge(t *testing.T) {
 	proc.mu.Unlock()
 	if !killed {
 		t.Error("the bridge process is still running after a failed stop")
+	}
+}
+
+// A suspend settles an unfinished turn with success, any other exit with the
+// bridge-closed error (both are the table's exit event).
+func TestR116opencodefsmSuspendIsSuccessExitIsError(t *testing.T) {
+	for _, how := range []string{"suspend", "close"} {
+		s, ch, _ := r116vSession(t)
+		pc := s.wireTurn(context.Background(), func(harness.StreamPart) {})
+		if how == "suspend" {
+			ch.Suspend()
+		} else {
+			ch.Close()
+		}
+		select {
+		case <-pc.Done():
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s: turn never settled", how)
+		}
+		if (pc.Err() == nil) != (how == "suspend") {
+			t.Errorf("%s: err = %v", how, pc.Err())
+		}
 	}
 }

@@ -21,15 +21,14 @@ import (
 // "finished": listeners removed, drain closed, activeTurn cleared) and the
 // caller's wait (the control is "settled": Done closes). Finishing comes first
 // ("release the state, then wake the waiters"), so a caller woken by Done may
-// compact or prompt at once.
+// compact or prompt at once. A compaction is refused while a turn is unfinished.
 //
 //	state       finished  settled  meaning
 //	wired       no        no       start frame not yet written (a Do* start path is running)
 //	live        no        no       start written (or a continue attached): the bridge's turn runs
 //	cancelWired no        no       ctx cancelled before the start result is known; the abort decision waits for it
 //	aborted     no        yes      cancelled and the caller released; waiting for the bridge's finish / exit (TS #21683)
-//	termOK      yes       no       finish frame received, its part is being emitted
-//	termErr     yes       no       error frame received, its part is being emitted
+//	term        yes       no       a terminal frame (finish or error) was received; its part is being emitted
 //	done        yes       yes
 //
 // aborted is the only state in which the caller has returned and the turn is
@@ -44,59 +43,38 @@ const (
 	tsLive
 	tsCancelWired
 	tsAborted
-	// finished states (tsTermOK on)
-	tsTermOK
-	tsTermErr
+	tsTerm // from here on the turn is finished
 	tsDone
 	tsCount
 )
 
-var stateNames = [tsCount]string{"", "wired", "live", "cancelWired", "aborted", "termOK", "termErr", "done"}
-
-func (s tstate) String() string { return stateNames[s] }
-
 type tevent uint8
 
 const (
-	evStartOK       tevent = iota // the start frame is written (or a continue attaches)
-	evStartFail                   // the start path failed or panicked
-	evCancel                      // the turn's context is done
-	evPart                        // a non-terminal stream frame
-	evFinishFrame                 // the bridge's finish frame arrived
-	evFinishEmitted               // ... and its part was handed to the caller's Emit
-	evErrorFrame                  // the bridge's error frame arrived (well formed or not)
-	evErrorEmitted                // ... and its part was handed to Emit
-	evExit                        // the bridge channel closed (Close, Destroy, Stop, peer exit, reconnect failed)
-	evSuspend                     // the bridge channel closed because the session suspended
-	evCompactReq                  // a compaction asks whether a turn is active
+	evStartOK     tevent = iota // the start frame is written (or a continue attaches)
+	evStartFail                 // the start path failed or panicked
+	evCancel                    // the turn's context is done
+	evPart                      // a non-terminal stream frame
+	evFinishFrame               // the bridge's finish frame arrived
+	evErrorFrame                // the bridge's error frame arrived (well formed or not)
+	evEmitted                   // the terminal frame's part was handed to the caller's Emit (err: the turn's outcome)
+	evExit                      // the bridge channel closed (err nil: it suspended)
 	evCount
 )
-
-var eventNames = [evCount]string{"startOK", "startFail", "cancel", "part", "finishFrame", "finishEmitted", "errorFrame", "errorEmitted", "exit", "suspend", "compactReq"}
-
-func (e tevent) String() string { return eventNames[e] }
 
 type act uint8
 
 const (
-	aMarkAborted  act = iota + 1 // under the lock: abortedTurnDrain = this turn's drain (a continue waits on it)
-	aAbort                       // send the abort frame
+	aAbort        act = iota + 1 // send the abort frame
 	aFinish                      // remove the listeners, close the drain (activeTurn is cleared under the lock)
 	aForward                     // hand the event's part to Emit
-	aSettleOK                    // settle the control with success
-	aSettleErr                   // settle the control with the event's error
+	aSettle                      // settle the control with the event's error (nil: success)
 	aSettleCancel                // settle the control with the context's cancellation
-	aRefuse                      // compaction: refused, a turn is active
 )
-
-var actNames = [...]string{"", "markAborted", "abort", "finish", "forward", "settleOK", "settleErr", "settleCancel", "refuse"}
-
-func (a act) String() string { return actNames[a] }
 
 type trans struct {
 	next tstate // 0: stay in the current state
-	acts [3]act
-	why  string // for a cell that does nothing: why that is right
+	acts [2]act
 	set  bool
 }
 
@@ -106,107 +84,77 @@ func to(next tstate, acts ...act) trans {
 	return t
 }
 
-func keep(why string) trans { return trans{why: why, set: true} }
+// keep is a cell that does nothing; the comment beside it says why that is right.
+func keep() trans { return trans{set: true} }
 
 var errBridgeClosed = errors.New("OpenCode bridge closed before the turn finished.") //nolint:staticcheck // matches TS SDK's exact error text
 
 // table is total: every (state, event) pair has an entry.
 var table = [tsCount][evCount]trans{
 	tsWired: {
-		evStartOK:       to(tsLive),
-		evStartFail:     to(tsDone, aFinish, aSettleErr),
-		evCancel:        to(tsCancelWired, aMarkAborted), // an abort before the start frame would hit a bridge with no turn
-		evPart:          to(tsWired, aForward),
-		evFinishFrame:   to(tsTermOK, aFinish, aForward),
-		evFinishEmitted: keep("only follows a finish frame that moved the turn to termOK"),
-		evErrorFrame:    to(tsTermErr, aFinish, aForward),
-		evErrorEmitted:  keep("only follows an error frame that moved the turn to termErr"),
-		evExit:          to(tsDone, aFinish, aSettleErr),
-		evSuspend:       to(tsDone, aFinish, aSettleOK),
-		evCompactReq:    to(tsWired, aRefuse),
+		evStartOK:     to(tsLive),
+		evStartFail:   to(tsDone, aFinish, aSettle),
+		evCancel:      to(tsCancelWired), // an abort before the start frame would hit a bridge with no turn
+		evPart:        to(tsWired, aForward),
+		evFinishFrame: to(tsTerm, aFinish, aForward),
+		evErrorFrame:  to(tsTerm, aFinish, aForward),
+		evEmitted:     keep(), // only follows a terminal frame that moved the turn to term
+		evExit:        to(tsDone, aFinish, aSettle),
 	},
 	tsLive: {
-		evStartOK:       keep("already started (a turn wired without a start path, or a fast bridge)"),
-		evStartFail:     to(tsDone, aFinish, aSettleErr),
-		evCancel:        to(tsAborted, aMarkAborted, aAbort, aSettleCancel),
-		evPart:          to(tsLive, aForward),
-		evFinishFrame:   to(tsTermOK, aFinish, aForward),
-		evFinishEmitted: keep("only follows a finish frame that moved the turn to termOK"),
-		evErrorFrame:    to(tsTermErr, aFinish, aForward),
-		evErrorEmitted:  keep("only follows an error frame that moved the turn to termErr"),
-		evExit:          to(tsDone, aFinish, aSettleErr),
-		evSuspend:       to(tsDone, aFinish, aSettleOK),
-		evCompactReq:    to(tsLive, aRefuse),
+		evStartOK:     keep(), // already started (a turn wired without a start path, or a fast bridge)
+		evStartFail:   to(tsDone, aFinish, aSettle),
+		evCancel:      to(tsAborted, aAbort, aSettleCancel),
+		evPart:        to(tsLive, aForward),
+		evFinishFrame: to(tsTerm, aFinish, aForward),
+		evErrorFrame:  to(tsTerm, aFinish, aForward),
+		evEmitted:     keep(), // only follows a terminal frame that moved the turn to term
+		evExit:        to(tsDone, aFinish, aSettle),
 	},
 	tsCancelWired: {
-		evStartOK:       to(tsAborted, aAbort, aSettleCancel), // the start frame is out: now the abort may follow it
-		evStartFail:     to(tsDone, aFinish, aSettleCancel),   // no start frame, no bridge turn: no abort
-		evCancel:        keep("the context fires once"),
-		evPart:          keep("the caller is claimed: parts are dropped"),
-		evFinishFrame:   to(tsDone, aFinish, aSettleCancel), // the bridge's turn is over: nothing to abort
-		evFinishEmitted: keep("only follows a finish frame that moved the turn to termOK"),
-		evErrorFrame:    to(tsDone, aFinish, aSettleCancel), // over as well; its finish frame follows and finds no turn
-		evErrorEmitted:  keep("only follows an error frame that moved the turn to termErr"),
-		evExit:          to(tsDone, aFinish, aSettleCancel),
-		evSuspend:       to(tsDone, aFinish, aSettleCancel),
-		evCompactReq:    to(tsCancelWired, aRefuse),
+		evStartOK:     to(tsAborted, aAbort, aSettleCancel), // the start frame is out: now the abort may follow it
+		evStartFail:   to(tsDone, aFinish, aSettleCancel),   // no start frame, no bridge turn: no abort
+		evCancel:      keep(),                               // the context fires once
+		evPart:        keep(),                               // the caller is claimed: parts are dropped
+		evFinishFrame: to(tsDone, aFinish, aSettleCancel),   // the bridge's turn is over: nothing to abort
+		evErrorFrame:  to(tsDone, aFinish, aSettleCancel),   // over as well; its finish frame finds no turn
+		evEmitted:     keep(),                               // only follows a terminal frame that moved the turn to term
+		evExit:        to(tsDone, aFinish, aSettleCancel),
 	},
 	tsAborted: {
-		evStartOK:       keep("the start result was already used by the abort"),
-		evStartFail:     keep("the abort was only sent after a successful start"),
-		evCancel:        keep("the context fires once"),
-		evPart:          keep("the caller is released: parts are dropped"),
-		evFinishFrame:   to(tsDone, aFinish), // the bridge stopped: the drain may close
-		evFinishEmitted: keep("the finish frame was handled in this state: nothing is being emitted"),
-		evErrorFrame:    keep("the bridge emits finish from its finally block after an error: that frame finishes the turn"),
-		evErrorEmitted:  keep("nothing is being emitted"),
-		evExit:          to(tsDone, aFinish), // nothing more can arrive
-		evSuspend:       to(tsDone, aFinish),
-		evCompactReq:    to(tsAborted, aRefuse),
+		evStartOK:     keep(),              // the start result was already used by the abort
+		evStartFail:   keep(),              // the abort was only sent after a successful start
+		evCancel:      keep(),              // the context fires once
+		evPart:        keep(),              // the caller is released: parts are dropped
+		evFinishFrame: to(tsDone, aFinish), // the bridge stopped: the drain may close
+		evErrorFrame:  keep(),              // the bridge emits finish from its finally block after an error: that frame finishes the turn
+		evEmitted:     keep(),              // the terminal frame was handled in this state: nothing is being emitted
+		evExit:        to(tsDone, aFinish), // nothing more can arrive
 	},
-	tsTermOK: {
-		evStartOK:       keep("the terminal frame won"),
-		evStartFail:     keep("the terminal frame won"),
-		evCancel:        to(tsDone, aSettleCancel), // the bridge's turn is over: the caller gets the cancellation, no abort frame
-		evPart:          keep("after the terminal frame"),
-		evFinishFrame:   keep("duplicate terminal frame"),
-		evFinishEmitted: to(tsDone, aSettleOK),
-		evErrorFrame:    keep("duplicate terminal frame"),
-		evErrorEmitted:  keep("not this turn's terminal frame"),
-		evExit:          keep("the terminal frame was received: the emit's completion settles"),
-		evSuspend:       keep("the terminal frame was received: the emit's completion settles"),
-		evCompactReq:    to(tsTermOK),
-	},
-	tsTermErr: {
-		evStartOK:       keep("the terminal frame won"),
-		evStartFail:     keep("the terminal frame won"),
-		evCancel:        to(tsDone, aSettleCancel),
-		evPart:          keep("after the terminal frame"),
-		evFinishFrame:   keep("the bridge's finish after its error: the turn is already finished"),
-		evFinishEmitted: keep("not this turn's terminal frame"),
-		evErrorFrame:    keep("duplicate terminal frame"),
-		evErrorEmitted:  to(tsDone, aSettleErr),
-		evExit:          keep("the terminal frame was received: the emit's completion settles"),
-		evSuspend:       keep("the terminal frame was received: the emit's completion settles"),
-		evCompactReq:    to(tsTermErr),
+	tsTerm: {
+		evStartOK:     keep(),                    // the terminal frame won
+		evStartFail:   keep(),                    // the terminal frame won
+		evCancel:      to(tsDone, aSettleCancel), // the bridge's turn is over: the caller gets the cancellation, no abort frame
+		evPart:        keep(),                    // after the terminal frame
+		evFinishFrame: keep(),                    // duplicate terminal frame, or the bridge's finish after its error: the turn is already finished
+		evErrorFrame:  keep(),                    // duplicate terminal frame
+		evEmitted:     to(tsDone, aSettle),       // the emit returned: the caller gets the frame's outcome
+		evExit:        keep(),                    // the terminal frame was received: the emit's completion settles
 	},
 	tsDone: {
-		evStartOK:       keep("settled"),
-		evStartFail:     keep("settled"),
-		evCancel:        keep("settled: a late abort frame would hit the bridge's next turn"),
-		evPart:          keep("settled"),
-		evFinishFrame:   keep("settled"),
-		evFinishEmitted: keep("settled"),
-		evErrorFrame:    keep("settled"),
-		evErrorEmitted:  keep("settled"),
-		evExit:          keep("settled"),
-		evSuspend:       keep("settled"),
-		evCompactReq:    to(tsDone),
+		evStartOK:     keep(), // settled
+		evStartFail:   keep(), // settled
+		evCancel:      keep(), // settled: a late abort frame would hit the bridge's next turn
+		evPart:        keep(), // settled
+		evFinishFrame: keep(), // settled
+		evErrorFrame:  keep(), // settled
+		evEmitted:     keep(), // settled
+		evExit:        keep(), // settled
 	},
 }
 
 // transition is the pure step: the next state and the actions, in order.
-func transition(st tstate, ev tevent) (tstate, [3]act) {
+func transition(st tstate, ev tevent) (tstate, [2]act) {
 	tr := table[st][ev]
 	if tr.next == 0 {
 		return st, tr.acts
@@ -226,14 +174,17 @@ type turn struct {
 }
 
 // fire applies one event: one lookup, the state change (and the session's view
-// of it) under the lock, then the table's actions in order. It reports whether
-// a compaction was refused.
-func (t *turn) fire(ev tevent, err error, part harness.StreamPart) (refused bool) {
+// of it) under the lock, then the table's actions in order. err is the outcome
+// an aSettle action settles with.
+func (t *turn) fire(ev tevent, err error, part harness.StreamPart) {
 	s := t.s
 	s.mu.Lock()
-	var acts [3]act
+	var acts [2]act
 	t.st, acts = transition(t.st, ev)
-	if t.st >= tsTermOK {
+	if t.st == tsCancelWired || t.st == tsAborted {
+		s.abortedTurnDrain = t.drain // a continue waits on it
+	}
+	if t.st >= tsTerm {
 		for i, o := range s.turns {
 			if o == t {
 				s.turns = append(s.turns[:i:i], s.turns[i+1:]...)
@@ -241,9 +192,6 @@ func (t *turn) fire(ev tevent, err error, part harness.StreamPart) (refused bool
 			}
 		}
 		s.activeTurn = len(s.turns) > 0
-	}
-	if acts[0] == aMarkAborted {
-		s.abortedTurnDrain = t.drain
 	}
 	s.mu.Unlock()
 	for _, a := range acts {
@@ -260,28 +208,10 @@ func (t *turn) fire(ev tevent, err error, part harness.StreamPart) (refused bool
 					t.emit(part)
 				}()
 			}
-		case aSettleOK:
-			t.c.settle(nil)
-		case aSettleErr:
+		case aSettle:
 			t.c.settle(err)
 		case aSettleCancel:
 			t.c.settle(context.Cause(t.ctx))
-		case aRefuse:
-			refused = true
 		}
 	}
-	return refused
-}
-
-// compactionRefused reports whether a compaction must wait: some wired turn is
-// in a state whose evCompactReq cell says refuse.
-func (s *session) compactionRefused() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, t := range s.turns {
-		if table[t.st][evCompactReq].acts[0] == aRefuse {
-			return true
-		}
-	}
-	return false
 }
