@@ -847,7 +847,11 @@ func (r *gmRun) point(pt *gmPoint) {
 					r.lateLink = true
 				}
 				for _, q := range r.points {
-					if strings.HasPrefix(q.cmd, "tmp=$(mktemp") {
+					// After the script's first look at the name (round 116
+					// verify-guard: the look, not mktemp: in a new-file
+					// scenario `[ -e ]` is false and `[ -L ]` follows, and a
+					// link planted between them is replaced by the rename).
+					if (strings.HasPrefix(q.cmd, "tmp=$(mktemp") || strings.Contains(q.cmd, `-e "./$base"`)) && q.idx < pt.idx {
 						r.lateLink = true
 					}
 				}
@@ -1939,8 +1943,8 @@ func gmException(c gmCase, census []*gmPoint) string {
 		return "R3"
 	case e.role == "target" && e.act == "hardlink-to-protected-file":
 		for _, p := range census {
-			if strings.HasPrefix(p.cmd, "tmp=$(mktemp") {
-				if e.point >= p.idx {
+			if strings.Contains(p.cmd, `-e "./$base"`) {
+				if e.point > p.idx {
 					return "R3"
 				}
 				break
