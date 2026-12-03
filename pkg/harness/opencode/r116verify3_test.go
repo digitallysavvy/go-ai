@@ -12,29 +12,30 @@ import (
 )
 
 // r116v3AbortGoroutineDecided reports whether the turn's abort goroutine has
-// reached its decision point: parked waiting for the start frame (fixed code)
-// or already past it (an abort frame reached the connection). Observed, not
-// slept for: it polls the goroutine stacks and the wire.
-func r116v3AbortGoroutineDecided(conn *r116vConn) bool {
+// reached its decision point: the turn is claimed and waits for the start
+// result (state cancelWired; before the state machine the goroutine parked on
+// a channel) or already past it (an abort frame reached the connection).
+// Observed, not slept for: it reads the turn state and the wire.
+func r116v3AbortGoroutineDecided(s *session, conn *r116vConn) bool {
 	for _, f := range conn.frames() {
 		if strings.Contains(f, `"type":"abort"`) {
 			return true
 		}
 	}
-	buf := make([]byte, 1<<20)
-	buf = buf[:runtime.Stack(buf, true)]
-	for _, g := range strings.Split(string(buf), "\n\n") {
-		if strings.Contains(g, "(*session).wireTurn.func") && strings.Contains(g, "[chan receive") {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.turns {
+		if t.st == tsCancelWired {
 			return true
 		}
 	}
 	return false
 }
 
-func r116v3WaitDecided(t *testing.T, conn *r116vConn) {
+func r116v3WaitDecided(t *testing.T, s *session, conn *r116vConn) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second) // failure net only
-	for !r116v3AbortGoroutineDecided(conn) {
+	for !r116v3AbortGoroutineDecided(s, conn) {
 		if time.Now().After(deadline) {
 			t.Fatal("the abort goroutine never reached its decision point")
 		}
@@ -97,7 +98,7 @@ func TestR116verify3AbortFrameFollowsStartFrame(t *testing.T) {
 			}()
 			<-inTransform
 			cancel()
-			r116v3WaitDecided(t, conn)
+			r116v3WaitDecided(t, s, conn)
 			close(release)
 			r := <-out
 			if r.err != nil {
@@ -164,7 +165,7 @@ func TestR116verify3StartFailsWhileCancelled(t *testing.T) {
 			}()
 			<-inTransform
 			cancel()
-			r116v3WaitDecided(t, conn)
+			r116v3WaitDecided(t, s, conn)
 			close(release)
 			if err := <-errc; err == nil {
 				t.Fatal("expected the start to fail")
