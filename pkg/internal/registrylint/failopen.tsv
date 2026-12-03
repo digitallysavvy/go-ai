@@ -34,7 +34,7 @@ pkg/ai/ui_message_stream.go	uiMessageCallbackState.findToolPartByApprovalID	asse
 pkg/ai/validate_download_url.go	isIPv4NumberPart	prefix	syntax test of an IPv4 number part: false sends the host on to the DNS / literal checks, which now refuse an unreadable address
 pkg/ai/validate_download_url.go	validateDownloadURL	ipparse	localhost suffix list is a deny rule and the ParseIP result is refused when nil or unreadable (round 116 fix, r116sweepfailopen_test.go)
 pkg/ai/validate_download_url.go	validateDownloadURL	prefix	localhost suffix list is a deny rule and the ParseIP result is refused when nil or unreadable (round 116 fix, r116sweepfailopen_test.go)
-pkg/ai/validate_tool_approvals.go	cloneApprovalJSONPath	typeswitch	walks message content parts to collect, filter or convert them; a part of another type is not an approval or a decision and is correctly passed over; the approval decision itself is made by resolveToolApproval / the approval validators, which deny unknown values
+pkg/ai/validate_tool_approvals.go	cloneApprovalJSONOnPath	typeswitch	walks message content parts to collect, filter or convert them; a part of another type is not an approval or a decision and is correctly passed over; the approval decision itself is made by resolveToolApproval / the approval validators, which deny unknown values
 pkg/ai/validate_tool_approvals.go	toArgumentsMap	assert	walks message content parts to collect, filter or convert them; a part of another type is not an approval or a decision and is correctly passed over; the approval decision itself is made by resolveToolApproval / the approval validators, which deny unknown values
 pkg/ai/validate_ui_messages.go	approvalIssue	boolany	UI message shape validation: an unknown approval kind falls through to the explicit approved-boolean checks that follow, and any non-boolean is reported as an issue (reject)
 pkg/ai/validate_ui_messages.go	approvalIssue	exactcase	UI message shape validation: an unknown approval kind falls through to the explicit approved-boolean checks that follow, and any non-boolean is reported as an issue (reject)
@@ -141,8 +141,9 @@ pkg/internal/fileutil/validate_download_url.go	parseWHATWGIPv4Host	prefix	SSRF v
 pkg/internal/fileutil/validate_download_url.go	ValidateDownloadURL	exactcase	SSRF validator: scheme is an allow list (http, https, data), hosts that do not parse are refused, localhost / .local / .internal suffixes are an extra deny rule on top of the IP checks, IP literals that fail to parse return invalid
 pkg/internal/fileutil/validate_download_url.go	ValidateDownloadURL	ipparse	SSRF validator: scheme is an allow list (http, https, data), hosts that do not parse are refused, localhost / .local / .internal suffixes are an extra deny rule on top of the IP checks, IP literals that fail to parse return invalid
 pkg/internal/fileutil/validate_download_url.go	ValidateDownloadURL	prefix	SSRF validator: scheme is an allow list (http, https, data), hosts that do not parse are refused, localhost / .local / .internal suffixes are an extra deny rule on top of the IP checks, IP literals that fail to parse return invalid
-pkg/internal/jsonexact/prototype.go	forbiddenPrototype	assert	walker / tag helper over caller values: rejects or ignores, gates no action
-pkg/internal/jsonexact/prototype.go	forbiddenPrototype	lookup	option or wire field read: an absent key is "not set" and the provider default applies; the value is not a security guard (the OpenAI MCP filter shapes are validated by mcpFilterShapeIssue)
+pkg/internal/jsonexact/prototype.go	forbiddenPrototypeContainer	assert	walker / tag helper over caller values: rejects or ignores, gates no action
+pkg/internal/jsonexact/prototype.go	forbiddenPrototypeContainer	typeswitch	walker / tag helper over caller values: rejects or ignores, gates no action
+pkg/internal/jsonexact/prototype.go	forbiddenPrototypeContainer	lookup	option or wire field read: an absent key is "not set" and the provider default applies; the value is not a security guard (the OpenAI MCP filter shapes are validated by mcpFilterShapeIssue)
 pkg/internal/jsonexact/prototype.go	forbiddenPrototype	typeswitch	walker / tag helper over caller values: rejects or ignores, gates no action
 pkg/internal/sigv4check/sigv4check.go	Verify	hmackey	test-support or dev-tool code: never reached by a caller value that gates an action in the SDK
 pkg/internal/sigv4check/sigv4check.go	Verify	prefix	test-support or dev-tool code: never reached by a caller value that gates an action in the SDK
@@ -189,8 +190,9 @@ pkg/mcp/oauth.go	oauthURLHref	prefix	IPv6 host bracketing for origin serializati
 pkg/mcp/oauth.go	origin	prefix	IPv6 host bracketing for origin serialization
 pkg/mcp/oauth.go	parseOAuthURL	valueswitch	special schemes need a host; other schemes parse as-is: a parser, the allow decision is isWebOAuthURL / isSafeOAuthURL
 pkg/mcp/oauth.go	SelectOAuthAuthorizationServerURL	prefix	falls back to the default authorization server only for the exact "does not implement" error of the client itself; any other error is returned
-pkg/mcp/safe_json.go	rejectUnsafeJSONWalk	assert	walk over a decoded JSON value rejecting prototype-pollution keys; scalar values need no check
-pkg/mcp/safe_json.go	rejectUnsafeJSONWalk	lookup	wire object field read while parsing: an absent field is a field that was not sent; the validators and the guards on the result reject malformed objects
+pkg/mcp/safe_json.go	rejectUnsafeJSONContainer	assert	walk over a decoded JSON value rejecting prototype-pollution keys; scalar values need no check
+pkg/mcp/safe_json.go	rejectUnsafeJSONContainer	typeswitch	walk over a decoded JSON value rejecting prototype-pollution keys; scalar values need no check
+pkg/mcp/safe_json.go	rejectUnsafeJSONContainer	lookup	wire object field read while parsing: an absent field is a field that was not sent; the validators and the guards on the result reject malformed objects
 pkg/mcp/safe_json.go	rejectUnsafeJSONWalk	typeswitch	walk over a decoded JSON value rejecting prototype-pollution keys; scalar values need no check
 pkg/mcp/sse_transport.go	SSETransport.Send	gatecall	transport state predicates (context Err, protocol era, oauth configured): they choose retry / close behaviour, no authorization is decided
 pkg/mcp/types.go	validateToolContentBlock	valueswitch	content block validation: unknown types are handled by the default branch of the switch that follows the listed cases (accepted by the TS schema as passthrough content, no action is gated on it)

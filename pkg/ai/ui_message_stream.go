@@ -2254,12 +2254,14 @@ func uiJSONObject(v interface{}) (map[string]interface{}, bool) {
 	case nil, string, bool, float64, json.Number, []interface{}, []UIMessageChunk:
 		return nil, false
 	}
-	if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
-		// its JSON form would expand shared values past the limit: not read
-		// as an object (the value is kept as it is)
-		return nil, false
+	// A value whose JSON form would expand shared values past the limit is not
+	// read as an object (the value is kept as it is): the size-limited encoder
+	// goes first, the plain one only for a value it could not drop members of.
+	b, err := jsonstr.StdMarshalOmittingUnsupported(v)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
+		b, err = jsonstr.Marshal(v)
 	}
-	b, err := jsonstr.Marshal(v)
 	if err != nil || len(b) == 0 || b[0] != '{' {
 		return nil, false
 	}

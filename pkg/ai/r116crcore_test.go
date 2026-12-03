@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 	"github.com/digitallysavvy/go-ai/pkg/internal/vboracle"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -161,4 +162,25 @@ func TestR116crcoreToolProviderOptionsLadderIsAnError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+func r116crcoreUIMessagesCall(v any) adversarial.CallOutcome {
+	out, err := uiMessagesToJSONValue(v)
+	return adversarial.CallOutcome{Out: out, Err: err, Rejected: err != nil && strings.Contains(err.Error(), "too large once their shared values")}
+}
+
+// The budget model for the messages converter: the size check runs before the
+// marshal.
+func TestR116crcoreBudgetModelUIMessages(t *testing.T) {
+	a := adversarial.BudgetAdapter{
+		Name:      "ai.uiMessagesToJSONValue",
+		Covers:    []string{"pkg/ai.uiMessagesToJSONValue"},
+		Class:     adversarial.ClassMarshal,
+		Weights:   adversarial.DefaultWeights,
+		Positions: []adversarial.Position{{Name: "messages", Call: r116crcoreUIMessagesCall}},
+		// an unencodable or non-finite member is an error of its own, not a rejection
+		UnitsAtMost: true,
+	}
+	cfg := adversarial.StandardConfig(adversarial.ClassMarshal, adversarial.CostLight)
+	adversarial.RunModel(t, a, r116budgetmodelEnv(), cfg).Report(t, a.Name)
 }

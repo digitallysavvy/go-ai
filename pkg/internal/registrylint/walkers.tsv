@@ -428,3 +428,11 @@ pkg/internal/vboracle.cp	decoded:test oracle: values built by the generator of t
 pkg/internal/vboracle.twin	decoded:test oracle: values built by the generator of the verifier, acyclic by construction (a pool of finished values), never a caller value	-	-	pkg/internal/vboracle/vboracle.go
 pkg/internal/cycleguard.cycleWalk.walkItems	bounded:path	internal/cycleguard.cycleWalk.walk	pkg/internal/cycleguard:TestR116verifybudgetEmbeddedPointerCycle,pkg/internal/cycleguard:TestR116verifybudgetEmbeddedPointerLadder	pkg/internal/cycleguard/cycleguard.go (round 116 verify-budget)
 pkg/internal/cycleguard.jsonWalk.items	guarded:EnterValue	-	pkg/internal/cycleguard:TestR116verifybudgetEmbeddedPointerLadder	pkg/internal/cycleguard/jsonwalk.go (round 116 verify-budget)
+pkg/ai.cloneApprovalJSONOnPath	guarded:cycleguard.CopyOf	-	pkg/ai:TestR116verifybudgetRegistryLadders,pkg/ai:TestR116crcoreCloneKeepsSharing	pkg/ai/validate_tool_approvals.go:345
+pkg/ai.uiJSONObject	guarded:jsonstr.StdMarshalOmittingUnsupported	-	pkg/ai:TestR116crcoreUIMessagesTooLarge	pkg/ai/ui_message_stream.go:2249
+pkg/internal/jsonexact.CheckPrototype	guarded:cycleguard.Done	-	pkg/internal/jsonexact:TestR116crcoreForbiddenPrototypeShared	pkg/internal/jsonexact/prototype.go:22
+pkg/internal/jsonexact.forbiddenPrototypeContainer	guarded:cycleguard.Done	-	pkg/internal/jsonexact:TestR116crcoreForbiddenPrototypeShared	pkg/internal/jsonexact/prototype.go:60
+pkg/internal/jsonorder.plainOnPath	guarded:cycleguard.CopyOf	-	pkg/internal/jsonorder:TestR116verifybudgetRegistryLadders	pkg/internal/jsonorder/jsonorder.go:368
+pkg/mcp.newUnsafeJSONMemo	guarded:cycleguard.Done	-	pkg/mcp:TestR116crcoreSharedContainerDepthStillChecked	pkg/mcp/safe_json.go:115
+pkg/mcp.rejectUnsafeJSONContainer	bounded:depth+maxDepth	-	pkg/mcp:TestR116crcoreSharedContainerDepthStillChecked,pkg/mcp:TestR116verifybudgetRegistryLadders	pkg/mcp/safe_json.go:140
+pkg/policy.toolCloner.rememberBox	guarded:cycleguard.Ref	-	pkg/policy:TestR116crcoreSnapshotBoxedLadder	pkg/policy/opa_policy.go:480
