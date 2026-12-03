@@ -792,7 +792,7 @@ func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
 }
 
 func (w *partialWalk) write(buf *bytes.Buffer, rv reflect.Value) {
-	w.b.Work(1)
+	workUnit(w.b, rv)
 	if !rv.IsValid() || w.b.Exceeded() {
 		w.leaf(buf, rv)
 		return
@@ -825,7 +825,7 @@ func (w *partialWalk) write(buf *bytes.Buffer, rv reflect.Value) {
 			buf.WriteString(`"` + redactedToolValue + `"`)
 			return
 		}
-		tok := w.b.EnterValue(rv)
+		tok := enterBudget(w.b, rv)
 		defer w.b.Leave(tok)
 		defer w.path.Leave(ref)
 	}
@@ -1097,7 +1097,7 @@ type kindWalk struct {
 }
 
 func (w *kindWalk) walk(rv reflect.Value) (reflect.Value, bool) {
-	w.b.Work(1)
+	workUnit(w.b, rv)
 	if !rv.IsValid() || w.b.Exceeded() || w.failed {
 		return rv, false
 	}
@@ -1114,7 +1114,7 @@ func (w *kindWalk) walk(rv reflect.Value) (reflect.Value, bool) {
 			w.failed = true
 			return rv, false
 		}
-		tok := w.b.EnterValue(rv)
+		tok := enterBudget(w.b, rv)
 		defer w.b.Leave(tok)
 		defer w.path.Leave(ref)
 	}
@@ -1188,4 +1188,26 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 		}
 	}
 	return out, out.IsValid()
+}
+
+// enterBudget enters rv for the budget. An interface is only a slot: the box it
+// holds (a struct or array) is a container of its own, a pointer, map or slice
+// inside is entered when the walk reaches it (entering it here as well counted
+// every container held by an interface as met twice, and a plain tree past the
+// limit was rejected).
+func enterBudget(b *cycleguard.Budget, rv reflect.Value) cycleguard.BudgetToken {
+	if rv.Kind() == reflect.Interface {
+		return b.EnterBox(rv)
+	}
+	return b.EnterValue(rv)
+}
+
+// workUnit counts one unit for the value rv. An interface slot that holds a
+// value is not a unit of its own (the value it holds is counted when the walk
+// reaches it): one unit per value, as every other walker counts.
+func workUnit(b *cycleguard.Budget, rv reflect.Value) {
+	if rv.IsValid() && rv.Kind() == reflect.Interface && !rv.IsNil() {
+		return
+	}
+	b.Work(1)
 }
