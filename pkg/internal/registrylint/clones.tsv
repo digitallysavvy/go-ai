@@ -41,7 +41,6 @@ pkg/registry.cloneMapPath	-	pkg/registry:TestCloneNoAliasing
 pkg/registry.cloneToolEntry	-	pkg/registry:TestR106integCycleTrackingPinned
 pkg/schema.cloneJSONValue	-	pkg/schema:TestR106coreUniqueItemsKeyMatchesOldAndIsCheap,pkg/schema:TestR106coreCloneJSONValueDeepAndEqual
 pkg/schema.cloneJSONValuePath	-	pkg/schema:TestCloneNoAliasing
-pkg/telemetry.copyRecord	-	pkg/telemetry:TestCloneNoAliasing
 pkg/workflow.cloneChunk	-	pkg/workflow:TestCloneNoAliasing
 pkg/harness/sandbox/vercel.cloneKeyValueMatchers	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/policy_manager.go:640
 pkg/harness/sandbox/vercel.clonePolicyKeyValueMatchers	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/network_policy_types.go:306

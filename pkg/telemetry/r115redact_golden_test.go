@@ -45,7 +45,9 @@ func TestR115redactGoldenAgainst8c5fdb72b(t *testing.T) {
 				}
 				continue
 			}
-			if changed != want.Changed || got != want.Out {
+			// r116 redact-normal: a re-encoded text keeps its key order (8c5fdb72b
+			// sorted the keys), so text outputs compare modulo key order.
+			if changed != want.Changed || (got != want.Out && !r116rnSameModuloKeyOrder(got, want.Out)) {
 				t.Errorf("%s: differs from 8c5fdb72b\n got  changed=%v %.300s\n want changed=%v %.300s", key, changed, got, want.Changed, want.Out)
 			}
 		}

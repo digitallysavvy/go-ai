@@ -125,6 +125,9 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 		}
 	}
 
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "prodia"); err != nil {
+		return nil, err
+	}
 	provOpts := extractProviderOptions(opts)
 
 	reqBody := m.buildRequestBody(opts, provOpts)

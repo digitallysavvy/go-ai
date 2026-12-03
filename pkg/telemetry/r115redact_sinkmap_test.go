@@ -285,8 +285,8 @@ func TestR115redactSinkEnumeration(t *testing.T) {
 		"languageModelToolDefinition": "redactProviderToolArgs",
 		"toolDefinitionsList":         "redactOrderedToolDefinition",
 		"FilterEvent":                 "redactCredentials",
-		"redactMetadataValue":         "redactBody",
-		"redactBody":                  "redactTextBody",
+		"redactMetadataStruct":        "redactBody", // r116: the container walk (redactMetadataValue -> walkKinds) rewrites Body through this leaf
+		"redactBody":                  "redactValue",
 		"redactStructValue":           "redactMetadataValue",
 	}
 	for fn, callee := range needs {

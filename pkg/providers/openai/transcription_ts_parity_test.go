@@ -36,9 +36,13 @@ func TestTranscriptionProviderOptionsValidatedLikeTS(t *testing.T) {
 }
 
 func TestChunkingStrategyWireOrderAndNulls(t *testing.T) {
-	got := string(chunkingStrategyWireFormat(map[string]interface{}{
+	wire, err := chunkingStrategyWireFormat(map[string]interface{}{
 		"type": "server_vad", "silenceDurationMs": 5.0, "threshold": 0.5, "prefixPaddingMs": nil,
-	}))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(wire)
 	if want := `{"type":"server_vad","threshold":0.5,"silence_duration_ms":5}`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}

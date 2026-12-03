@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"strconv"
@@ -36,9 +37,19 @@ func StdMarshalOmittingUnsupported(v interface{}) ([]byte, error) {
 	return recovering(marshalOmitting, v)
 }
 
+// ErrSharedValueTooLarge is the error for a value whose JSON form repeats shared
+// containers (more than cycleguard.WorkLimit values inside them).
+var ErrSharedValueTooLarge = errors.New("value is too large: its JSON form repeats shared containers")
+
 func marshalOmitting(v interface{}) ([]byte, error) {
 	if err := cycleguard.Check(v); err != nil {
 		return nil, err
+	}
+	// A value that holds one container through many paths has a JSON text of
+	// 2^k bytes: count it first (linear in the distinct containers) and fail
+	// closed instead of encoding it.
+	if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+		return nil, ErrSharedValueTooLarge
 	}
 	rv := reflect.ValueOf(v)
 	if !rv.IsValid() {
@@ -189,7 +200,7 @@ func computeNeedsWalk(t reflect.Type, addr bool, seen map[needsWalkKey]bool) boo
 			if f.Tag.Get("json") == "-" {
 				continue
 			}
-			if !f.IsExported() && (!f.Anonymous || f.Type.Kind() != reflect.Struct) {
+			if !f.IsExported() && (!f.Anonymous || !isStructOrPointerToStruct(f.Type)) {
 				continue
 			}
 			if computeNeedsWalk(f.Type, addr, seen) {
@@ -198,6 +209,16 @@ func computeNeedsWalk(t reflect.Type, addr bool, seen map[needsWalkKey]bool) boo
 		}
 	}
 	return false
+}
+
+// isStructOrPointerToStruct reports whether t is a struct or a pointer to one:
+// the types of an embedded field whose exported fields encoding/json promotes
+// even when the embedded type itself is unexported.
+func isStructOrPointerToStruct(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct
 }
 
 // omitEncode writes v; omit is true (nothing written) for a func or chan.

@@ -64,13 +64,6 @@ func init() {
 		Call:    func(v any) (any, error) { return redactByokValue(v), nil },
 	})
 	adversarial.Register(adversarial.Entry{
-		Name:    "telemetry.redactByokValuePath",
-		OnCycle: adversarial.CycleTerminates,
-		Call: func(v any) (any, error) {
-			return redactByokValuePath(map[string]any{"k": []any{v}}, cycleguard.New()), nil
-		},
-	})
-	adversarial.Register(adversarial.Entry{
 		Name:    "telemetry.runtimeContextAccumulator.add",
 		OnCycle: adversarial.CycleTerminates,
 		Skip:    accumulatorSkip(raceBuild),
@@ -128,7 +121,6 @@ var references = map[string]string{
 	"telemetry.legacyMergeObjects":                  kindsmatrix.ReferenceCommit,
 	"telemetry.legacyMergeObjectsPath":              "none: Path variant added in round 105 (legacyMergeObjects is the reference)",
 	"telemetry.redactByokValue":                     kindsmatrix.ReferenceCommit,
-	"telemetry.redactByokValuePath":                 "none: Path variant added in round 105 (redactByokValue is the reference)",
 	"telemetry.runtimeContextAccumulator.add":       kindsmatrix.ReferenceCommit,
 }
 
@@ -138,7 +130,6 @@ func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 func TestCloneNoAliasing(t *testing.T) {
 	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		// one level: the values are shared on purpose
-		{Row: "pkg/telemetry.copyRecord", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: func(v any) any { return copyRecord(v.(map[string]any)) }},
 	})
 }
 

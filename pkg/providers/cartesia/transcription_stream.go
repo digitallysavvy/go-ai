@@ -176,6 +176,9 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	if err := validateTranscriptionOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "cartesia"); err != nil {
+		return nil, err
+	}
 	cartesiaOpts := extractTranscriptionModelOptions(opts.ProviderOptions)
 
 	// TS `language != null && language !== 'en'`: an empty string is

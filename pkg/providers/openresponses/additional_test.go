@@ -47,7 +47,7 @@ func TestProviderBasicsAndOptionsExtractors(t *testing.T) {
 		t.Fatal("expected unsupported reranking error")
 	}
 
-	opts := extractOpenResponsesProviderOptions(map[string]interface{}{
+	opts, _ := extractOpenResponsesProviderOptions(map[string]interface{}{
 		"openai":         map[string]interface{}{"reasoningSummary": "detailed"},
 		"open-responses": map[string]interface{}{"reasoningSummary": "legacy"},
 	}, "open-responses")

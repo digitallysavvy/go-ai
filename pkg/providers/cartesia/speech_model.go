@@ -170,6 +170,9 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	if err := validateSpeechOptions(opts.ProviderOptions); err != nil {
 		return nil, err
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "cartesia"); err != nil {
+		return nil, err
+	}
 	if opts.Voice == "" {
 		return nil, errors.New("Cartesia speech models require a `voice` to be set.") //nolint:staticcheck // matches TS SDK's exact error text
 	}

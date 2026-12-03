@@ -123,6 +123,9 @@ func (m *TranscriptionModel) buildMultipartBody(opts *provider.TranscriptionOpti
 	if err := validateTranscriptionOptions(opts.ProviderOptions); err != nil {
 		return nil, "", nil, err
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "cartesia"); err != nil {
+		return nil, "", nil, err
+	}
 	cartesiaOpts := extractTranscriptionModelOptions(opts.ProviderOptions)
 
 	if cartesiaOpts != nil && cartesiaOpts.Streaming != nil {

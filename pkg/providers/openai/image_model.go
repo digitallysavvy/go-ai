@@ -670,6 +670,9 @@ func validateOpenAIImageProviderOptions(providerOptions map[string]interface{}, 
 	if raw == nil {
 		return nil
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(providerOptions, "openai"); err != nil {
+		return err
+	}
 	// Typed option structs (OpenAIImageModelOptions) validate through their
 	// JSON form too: an out-of-range value in a struct is as invalid as in a map.
 	if encoded, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {

@@ -1,8 +1,6 @@
 package telemetry
 
 import (
-	"encoding/json"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 	"strings"
 
@@ -149,74 +147,4 @@ func isNilValue(v interface{}) bool {
 		return rv.IsNil()
 	}
 	return false
-}
-
-func copyRecord(m map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}
-
-// asToolRecord gives v as a JSON object (TS isRecord: non-null, an object,
-// not an array). Values that are not a map[string]interface{} (typed maps,
-// structs, pointers) are read through their JSON form, so a credential in
-// any Go shape is found.
-func asToolRecord(v interface{}) (map[string]interface{}, bool) {
-	m, ok, _ := asToolRecordChecked(v)
-	return m, ok
-}
-
-// asToolRecordChecked is asToolRecord that also reports failed: v is a struct,
-// map or pointer that could not be read through its JSON form (a marshaler that
-// fails or panics, a value that contains itself). A redaction step that cannot
-// read a value must not pass it on as it is: the caller replaces it.
-func asToolRecordChecked(v interface{}) (rec map[string]interface{}, ok, failed bool) {
-	switch m := v.(type) {
-	case nil:
-		return nil, false, false
-	case map[string]interface{}:
-		return m, m != nil, false
-	case map[string]string:
-		if m == nil {
-			return nil, false, false
-		}
-		out := make(map[string]interface{}, len(m))
-		for k, s := range m {
-			out[k] = s
-		}
-		return out, true, false
-	}
-	if isNilValue(v) {
-		return nil, false, false
-	}
-	var out interface{}
-	if b, err := jsonstr.StdMarshalOmittingUnsupported(v); err != nil || json.Unmarshal(b, &out) != nil {
-		return nil, false, true
-	}
-	rec, ok = out.(map[string]interface{})
-	return rec, ok, false
-}
-
-// asToolList gives v as a JSON array (TS Array.isArray).
-func asToolList(v interface{}) ([]interface{}, bool) {
-	switch l := v.(type) {
-	case nil:
-		return nil, false
-	case []interface{}:
-		return l, l != nil
-	}
-	rv := reflect.ValueOf(v)
-	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
-		return nil, false
-	}
-	if rv.Kind() == reflect.Slice && rv.IsNil() {
-		return nil, false
-	}
-	out := make([]interface{}, rv.Len())
-	for i := range out {
-		out[i] = rv.Index(i).Interface()
-	}
-	return out, true
 }
