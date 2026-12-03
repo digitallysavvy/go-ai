@@ -35,7 +35,7 @@ func main() {
 		os.Exit(2)
 	}
 	ignoreMax := os.Getenv("MUTATE_ALL") != ""
-	all, err := All(root, Targets, ignoreMax)
+	all, full, err := Lists(root, Targets, ignoreMax)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mutate:", err)
 		os.Exit(2)
@@ -47,18 +47,19 @@ func main() {
 		}
 		fmt.Fprintf(os.Stderr, "%d mutants\n", len(all))
 	case "run":
-		os.Exit(runCmd(root, all, os.Args[2:]))
+		os.Exit(runCmd(root, all, full, os.Args[2:]))
 	default:
 		fmt.Fprintln(os.Stderr, "usage: mutate list | run [flags]")
 		os.Exit(2)
 	}
 }
 
-func runCmd(root string, all []Mutant, args []string) int {
+func runCmd(root string, all, full []Mutant, args []string) int {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	sample := fs.Int("sample", 0, "run only this many mutants, spread over every target (0: all)")
 	seed := fs.Int64("seed", 1, "offset of the sample")
 	only := fs.String("only", "", "run only mutants whose id contains this text")
+	idsFile := fs.String("ids", "", "run only the mutants whose exact id is a line of this file (after a run: the survivors)")
 	allowFile := fs.String("allow", filepath.Join(root, ".github", "scripts", "mutate", "allow.tsv"), "allow-list of equivalent mutants")
 	keep := fs.Bool("keep", false, "keep the temp copy of the module")
 	_ = fs.Parse(args)
@@ -82,6 +83,14 @@ func runCmd(root string, all []Mutant, args []string) int {
 				sel = append(sel, m)
 			}
 		}
+	}
+	if *idsFile != "" {
+		b, err := os.ReadFile(*idsFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mutate:", err)
+			return 2
+		}
+		sel = ByIDs(sel, strings.Split(string(b), "\n"))
 	}
 	sel = Sample(sel, *sample, *seed)
 	tmp, err := os.MkdirTemp("", "mutate-")
@@ -107,7 +116,7 @@ func runCmd(root string, all []Mutant, args []string) int {
 		fmt.Fprintln(os.Stderr, "mutate:", err)
 		return 2
 	}
-	v := Judge(outs, all, allow)
+	v := Judge(outs, full, allow)
 	for _, line := range v.Failures {
 		fmt.Println(line)
 	}
