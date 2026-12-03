@@ -1802,7 +1802,7 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 		// Internal is per-call only and flows through PrepareCall.
 		c.Internal = opts.Internal
 	}
-	if !override.Unset(opts.ToolApproval) {
+	if !override.UnsetApproval(opts.ToolApproval) {
 		c.ToolApproval = opts.ToolApproval
 	}
 	if !override.Unset(opts.ExperimentalSandbox) {

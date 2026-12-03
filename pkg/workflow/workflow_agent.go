@@ -3075,10 +3075,10 @@ func (w *WorkflowAgent) effectiveRefineToolInput(ovr WorkflowStreamOptions, govr
 
 // effectiveToolApproval is TS `options.toolApproval ?? this.toolApproval`.
 func (w *WorkflowAgent) effectiveToolApproval(ovr WorkflowStreamOptions, govr WorkflowGenerateOptions) types.ToolApprovalConfig {
-	if !override.Unset(ovr.ToolApproval) {
+	if !override.UnsetApproval(ovr.ToolApproval) {
 		return ovr.ToolApproval
 	}
-	if !override.Unset(govr.ToolApproval) {
+	if !override.UnsetApproval(govr.ToolApproval) {
 		return govr.ToolApproval
 	}
 	return w.ToolApproval

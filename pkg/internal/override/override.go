@@ -6,7 +6,8 @@
 // call panics and the panic denies, never a silent fall back to a looser
 // agent value); an empty non-nil map or slice is set (a deliberate clear).
 // Secrets are the exception: an empty secret is unset (a zero-length HMAC key
-// would sign with nothing). A test in pkg/agent lints that no per-call merge of
+// would sign with nothing), and a tool approval configuration has its own
+// rule (UnsetApproval). A test in pkg/agent lints that no per-call merge of
 // an interface-typed field bypasses this package.
 package override
 
@@ -42,4 +43,16 @@ func Secret(secrets ...[]byte) []byte {
 		}
 	}
 	return nil
+}
+
+// UnsetApproval is Unset for a tool approval configuration: only nil and a nil
+// map are unset. A typed nil policy object (*OPAApproval, *ShadowApproval,
+// *ToolApprovalResult) stays SET: using it denies (fail closed), it never
+// silently falls back to the agent's looser configuration.
+func UnsetApproval(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Map && rv.IsNil()
 }
