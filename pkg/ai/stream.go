@@ -881,11 +881,20 @@ func StreamText(ctx context.Context, opts StreamTextOptions) (*StreamTextResult,
 	if err != nil {
 		return nil, err
 	}
+	started := false
+	defer func() {
+		if !started {
+			// A panic before the stream goroutine took over the run (a caller
+			// callback the caller recovers further up).
+			steeringRun.end(SteeringError)
+		}
+	}()
 	result, err := streamTextInternal(ctx, opts, steeringRun)
 	if err != nil {
 		steeringRun.end(SteeringError)
 		return nil, err
 	}
+	started = true
 	return result, nil
 }
 
@@ -969,6 +978,19 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 	go result.bootstrapAndStream(bootstrapCtx, opts, instructionMessages)
 
 	return result, nil
+}
+
+// callPrepareStep runs the caller's PrepareStep on StreamText's own goroutine,
+// where a panic would end the process and no caller could recover it: the
+// panic becomes the step's error, which fails the stream like any other
+// PrepareStep failure.
+func callPrepareStep(fn func(context.Context, PrepareStepOptions) PrepareStepOptions, ctx context.Context, opts PrepareStepOptions) (prepared PrepareStepOptions, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("PrepareStep panicked: %v", r)
+		}
+	}()
+	return fn(ctx, opts), nil
 }
 
 // bootstrapAndStream runs everything that TS's streamText() does inside its
@@ -1269,7 +1291,7 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 	stepAllowSystem := allowSystem
 	if opts.PrepareStep != nil {
 		givenInstructions := stepSystem
-		prepared := opts.PrepareStep(ctx, PrepareStepOptions{
+		prepared, prepErr := callPrepareStep(opts.PrepareStep, ctx, PrepareStepOptions{
 			Model:                        stepModel,
 			System:                       stepSystem,
 			Instructions:                 &givenInstructions,
@@ -1301,6 +1323,14 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 			Seed:                         stepSeed,
 			Reasoning:                    stepReasoningLevel,
 		})
+		if prepErr != nil {
+			if stepCancel != nil {
+				stepCancel()
+			}
+			r.fireRootError(telemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: prepErr})
+			r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, prepErr)
+			return
+		}
 		if prepared.Model != nil {
 			stepModel = prepared.Model
 		}
@@ -2411,7 +2441,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 		if opts.PrepareStep != nil {
 			initialSystem := r.cbInitialSystem
 			givenInstructions := nextSystem
-			prepared := opts.PrepareStep(ctx, PrepareStepOptions{
+			prepared, prepErr := callPrepareStep(opts.PrepareStep, ctx, PrepareStepOptions{
 				Model:                        nextModel,
 				System:                       nextSystem,
 				Instructions:                 &givenInstructions,
@@ -2444,6 +2474,11 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 				Seed:                         nextSeed,
 				Reasoning:                    nextReasoningLevel,
 			})
+			if prepErr != nil {
+				nextStepCancel()
+				failNextStep(prepErr)
+				return false
+			}
 			if prepared.Model != nil {
 				nextModel = prepared.Model
 			}
