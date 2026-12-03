@@ -1375,8 +1375,23 @@ func (c *MCPClient) sendReply(response *MCPMessage) bool {
 
 func (c *MCPClient) reportError(err error) {
 	if c.config.OnError != nil {
+		// A panicking callback must not kill the receive goroutine (the
+		// process with it): the error is already being reported, drop it.
+		defer func() { _ = recover() }()
 		c.config.OnError(err)
 	}
+}
+
+// callElicitationHandler runs the caller's handler; a panic becomes an error
+// so the server's request is still answered (TS: a throw is answered with
+// -32603).
+func callElicitationHandler(handler func(context.Context, ElicitationRequest) (ElicitResult, error), ctx context.Context, request ElicitationRequest) (result ElicitResult, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			result, err = ElicitResult{}, fmt.Errorf("elicitation handler panicked: %v", r)
+		}
+	}()
+	return handler(ctx, request)
 }
 
 // pendingKey converts a response ID decoded from JSON into the uint64 key
@@ -1472,7 +1487,7 @@ func (c *MCPClient) handleElicitationRequest(msg *MCPMessage) {
 		return
 	}
 
-	result, err := handler(c.ctx, request)
+	result, err := callElicitationHandler(handler, c.ctx, request)
 	if err == nil {
 		// TS ElicitResultSchema.parse: the ZodError message.
 		encoded, encErr := json.Marshal(result)
