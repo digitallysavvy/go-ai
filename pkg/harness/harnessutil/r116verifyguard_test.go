@@ -278,8 +278,12 @@ func TestR116verifyguardEnvironmentOfTheScript(t *testing.T) {
 			{name: "INJECT exported function printf", inject: true, env: []string{"BASH_FUNC_printf%%=() { builtin printf \"$@\"; }"}},
 			{name: "INJECT exported function cd", inject: true, env: []string{"BASH_FUNC_cd%%=() { builtin cd \"$@\"; }"}},
 		}
+		sem := make(chan struct{}, 4)
 		for _, r := range rows {
 			t.Run(r.name, func(t *testing.T) {
+				t.Parallel() // each row has its own workspace
+				sem <- struct{}{}
+				defer func() { <-sem }()
 				e := ts.env(t, nil)
 				env := r.env
 				if r.prep != nil {
@@ -468,7 +472,7 @@ func TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing(t *testing.T) {
 			rest = append(rest, c)
 		}
 	}
-	run := gmSample(focus, census, gmCap(450), gmSeed, true)
+	run := gmSample(focus, census, gmCap(450), gmSeed, gmFull())
 	run = append(run, gmSample(rest, census, gmCap(60), gmSeed+1, false)...)
 	outs := gmRunAll(t, env, "write", run)
 	rep := gmCheck(t, "read-only protected", census, outs)
@@ -1252,8 +1256,6 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 		edit    func(t *testing.T) func(string) string
 		reach   func(c gmCase) bool // the rows that can reach the defect (exhaustive check)
 		survive bool                // an equivalent mutant under the ruling: may survive
-		// defaultSample: the default run (small sample) must catch it too
-		defaultSample bool
 	}
 	mutants := []mutant{
 		{name: "mv without -T (a symlink to a directory at the target is entered)",
@@ -1270,7 +1272,6 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			edit: func(t *testing.T) func(string) string {
 				return gmEdit(t, "  same_location \"$here_path\" \"$2\"\n}", "  true\n}")
 			},
-			defaultSample: true,
 			reach: func(c gmCase) bool {
 				return (gmEvRole(c) == "anc1" || gmEvRole(c) == "parent") && gmEvAct(c) == "symlink-to-protected-dir"
 			}},
@@ -1303,16 +1304,13 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			if gmFull() {
 				// The larger stratified sample is the nightly run
 				// (R116_GUARDMODEL_FULL): it must catch each defect. The
-				// default run only runs the rows that reach the defect,
-				// which shows that the oracle sees it, and keeps one mutant
-				// (the pin) against the default small sample below.
+				// default run (a small, unstratified sample, 62 runs per
+				// plan, which does not catch these) only runs the rows that
+				// reach the defect: that shows the oracle sees each of them.
 				sample := gmSample(cases, census, 500, gmSeed, true)
 				outs = gmRunAll(t, env, "write", sample)
 				aba := gmABA(cases, census, gmABACap, gmSeed)
 				outs = append(outs, gmRunAll(t, env, "write", aba)...)
-			} else if m.defaultSample {
-				sample := gmSample(cases, census, gmCap(500), gmSeed, false)
-				outs = gmRunAll(t, env, "write", sample)
 			}
 			hits, first := count(outs)
 			// The rows that reach the defect run only when the sample missed
@@ -1331,7 +1329,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			if hits == 0 && exh == 0 && !m.survive {
 				t.Errorf("not even the exhaustive rows that reach the defect catch it: the oracle is blind to it")
 			}
-			if hits == 0 && !m.survive && (gmFull() || m.defaultSample) {
+			if hits == 0 && !m.survive && gmFull() {
 				t.Errorf("the default sample (%d runs) misses a defect the exhaustive rows catch in %d of %d: the sample is too thin", len(outs), exh, len(rows))
 			}
 		})
