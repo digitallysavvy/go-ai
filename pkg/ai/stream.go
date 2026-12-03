@@ -1008,6 +1008,20 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 	// parent context. processStream runs synchronously below, so nothing
 	// uses ctx after this returns. Close() may also call it; that's a no-op.
 	defer r.cancelBootstrap()
+	// A panic in a caller function that runs before processStream takes over
+	// (the tool resume, download, message conversion, tool functions...)
+	// would end the process: nothing above this goroutine can recover it. It
+	// fails the stream instead, like any other bootstrap error.
+	defer func() {
+		if rec := recover(); rec != nil {
+			select {
+			case <-r.processingDone: // the run had settled already
+				return
+			default:
+			}
+			r.fail(ctx, cycleguard.Errorf("stream callback panicked: %v", rec))
+		}
+	}()
 	telemetrySettings := effectiveTelemetrySettings(opts.Telemetry, opts.ExperimentalTelemetry)
 	runtimeContext := effectiveRuntimeContext(opts.RuntimeContext, opts.ExperimentalContext)
 	system := effectiveSystem(opts.System, opts.Instructions)
@@ -2019,6 +2033,25 @@ func (r *StreamTextResult) fail(ctx context.Context, err error) {
 	}
 }
 
+// settlePanic ends a run whose processing goroutine panicked in a caller
+// function: the panic is the stream's error (the first error wins), the
+// provider stream is closed and the waiting steering messages are resolved.
+// The caller's deferred cleanups close the buffers and processingDone.
+func (r *StreamTextResult) settlePanic(ctx context.Context, rec interface{}) {
+	err := cycleguard.Errorf("stream callback panicked: %v", rec)
+	if r.err == nil {
+		r.err = err
+	}
+	r.mu.Lock()
+	r.setStreamFailureOutputErr(r.err)
+	r.status = StreamStatusDone
+	r.mu.Unlock()
+	r.steering.end(steeringEndReasonFor(ctx, r.err))
+	if s := r.currentStream(); s != nil {
+		_ = s.Close()
+	}
+}
+
 // now is the clock of step and model-call timings: InternalOptions.now (TS
 // _internal.now), else time.Now.
 func (r *StreamTextResult) now() time.Time {
@@ -2119,6 +2152,16 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 	}
 	defer func() { r.partials.close(r.err) }()
 	defer r.notifyStreamDone()
+	// A panic in a caller function that runs on this goroutine (a tool's
+	// Execute, ValidateInput, ToModelOutput, DescriptionFunc,
+	// OnInputAvailable, a StopWhen condition, a refiner, the download, ...)
+	// ends the run with an error, state released and waiters woken by the
+	// deferred cleanups above and below, instead of ending the process.
+	defer func() {
+		if rec := recover(); rec != nil {
+			r.settlePanic(ctx, rec)
+		}
+	}()
 	opts := r.cbStreamOpts
 	currentMessages := r.cbMessages
 	currentTools := append([]types.Tool(nil), r.cbTools...)

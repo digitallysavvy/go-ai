@@ -37,6 +37,10 @@ func prepareToolCallConcurrency(toolCallConcurrency *int) (int, error) {
 // shared state; the totals are merged into usage and
 // callbacks.toolExecutionMs once every worker has finished. Mirrors TS
 // mapWithConcurrency applied to tool execution.
+// errToolCallPanicked stops the remaining calls of a parallel run after one
+// panicked (the panic itself is re-raised by executeToolsLimited).
+var errToolCallPanicked = errors.New("tool call panicked")
+
 func executeToolsLimited(ctx context.Context, calls []types.ToolCall, tools []types.Tool, runtimeContext interface{}, toolsContext map[string]interface{}, toolApproval interface{}, usage *types.Usage, callbacks toolCallEventCallbacks, limit int) ([]types.ToolResult, error) {
 	if len(calls) <= 1 {
 		results, err := executeTools(ctx, calls, tools, runtimeContext, toolsContext, toolApproval, usage, callbacks)
@@ -64,7 +68,27 @@ func executeToolsLimited(ctx context.Context, calls []types.ToolCall, tools []ty
 	}
 	releaseStart := func(i int) { startOnce[i].Do(func() { close(startGates[i]) }) }
 
-	started := ordered.Run(ctx, len(calls), limit, func(i int) error {
+	// A panic in a call (a tool's Execute and the other tool functions) is
+	// caught on the worker, where nothing can recover it, and re-raised on
+	// this goroutine once every worker returned: a sequential run panics in
+	// the caller's goroutine the same way, and StreamText turns it into the
+	// stream's error. The first panic wins; no further call starts.
+	var (
+		panicMu  sync.Mutex
+		panicked bool
+		panicVal interface{}
+	)
+	started := ordered.Run(ctx, len(calls), limit, func(i int) (callErr error) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				panicMu.Lock()
+				if !panicked {
+					panicked, panicVal = true, rec
+				}
+				panicMu.Unlock()
+				callErr = errToolCallPanicked
+			}
+		}()
 		defer func() {
 			if i > 0 {
 				waitToolStartGate(ctx, startGates[i-1])
@@ -94,6 +118,9 @@ func executeToolsLimited(ctx context.Context, calls []types.ToolCall, tools []ty
 		return err
 	})
 
+	if panicked {
+		panic(panicVal)
+	}
 	merged := usage.Add(types.Usage{})
 	out := make([]types.ToolResult, 0, len(calls))
 	notStarted := false
