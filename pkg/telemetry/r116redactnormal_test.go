@@ -1284,3 +1284,87 @@ func TestR116rnPrefilterIsSound(t *testing.T) {
 		t.Fatal("the generator must produce both")
 	}
 }
+
+// The same differential over random trees whose keys are drawn from the rule
+// vocabulary, escaped and plain, so the clean verdict is exercised too.
+func TestR116rnPrefilterIsSoundOnRandomTrees(t *testing.T) {
+	r := rand.New(rand.NewSource(5))
+	keys := []string{"tools", "requests", "providerOptions", "gateway", "byok", "x", "y", "authorization", "headers", "id", "args", "type", "container", "options"}
+	var gen func(d int) any
+	gen = func(d int) any {
+		switch n := r.Intn(8); {
+		case d > 3 || n < 2:
+			return []any{"v", "{\"tools\":[]}", "[1]", json.Number("1")}[r.Intn(4)]
+		case n < 5:
+			l := make([]any, r.Intn(3))
+			for i := range l {
+				l[i] = gen(d + 1)
+			}
+			return l
+		default:
+			m := map[string]any{}
+			for i := 0; i < r.Intn(4); i++ {
+				m[keys[r.Intn(len(keys))]] = gen(d + 1)
+			}
+			if r.Intn(4) == 0 {
+				m["type"] = []any{"mcp", "shell", "code_interpreter", "mcp_server"}[r.Intn(4)]
+			}
+			return m
+		}
+	}
+	clean := 0
+	for i := 0; i < 3000; i++ {
+		text := string(rnEnc(gen(0)))
+		if i%3 == 0 {
+			text = r115redactEscapeAll(text)
+		}
+		tree, ok := decodeTree([]byte(text))
+		if !ok {
+			t.Fatalf("invalid %s", text)
+		}
+		_, changed := bodyNode(tree, 0, 0)
+		if !mayRedact([]byte(text), true, bodyWords...) {
+			clean++
+			if changed {
+				t.Errorf("clean but changed: %.200s", text)
+			}
+		}
+		// the object-root verdict used for texts
+		if text[0] == '{' && !mayRedact([]byte(text), false, bodyWords...) {
+			tree, _ := decodeTree([]byte(text))
+			if _, ch := redactRoot(tree, scopeBody); ch {
+				t.Errorf("object clean but changed: %.200s", text)
+			}
+		}
+	}
+	t.Logf("clean verdicts: %d", clean)
+}
+
+// A key repeated at a rule position: the decoded view keeps the last value,
+// the raw text still carries the first, so the text is re-encoded from the
+// view (the earlier value is dropped), whichever of the two holds the
+// credential.
+func TestR116rnRepeatedKeysAtRulePositions(t *testing.T) {
+	texts := []string{
+		`{"tools":[{"type":"mcp","authorization":"SECRETDUP"}],"tools":[]}`,
+		`{"tools":[],"tools":[{"type":"mcp","authorization":"SECRETDUP"}]}`,
+		`{"tools":[{"type":"mcp","authorization":"SECRETDUP","authorization":"x"}]}`,
+		`{"tools":[{"type":"mcp","headers":{"A":"SECRETDUP"},"headers":{}}]}`,
+		`{"tools":[{"type":"mcp","headers":{"A":"SECRETDUP","A":"y"}}]}`,
+		`{"tools":[{"id":"openai.mcp","args":{"authorization":"SECRETDUP"},"args":{}}]}`,
+		`{"providerOptions":{"gateway":{"byok":{"a":"SECRETDUP"}}},"providerOptions":{}}`,
+		`{"providerOptions":{"gateway":{"byok":{"a":"SECRETDUP"},"byok":{}}}}`,
+		`{"providerOptions":{"gateway":{"byok":{"a":"SECRETDUP","a":"z"}}}}`,
+		`{"requests":[{"options":{"providerOptions":{"gateway":{"byok":{"a":"SECRETDUP"}}}}}],"requests":[]}`,
+		`{"tools":[{"type":"shell","environment":{"network_policy":{"domain_secrets":[{"value":"SECRETDUP"}]},"network_policy":{}}}]}`,
+		`[{"tools":[{"type":"mcp","authorization":"SECRETDUP"}],"tools":[]}]`,
+	}
+	for i, text := range texts {
+		for name, v := range map[string]any{"string": text, "bytes": []byte(text), "layer": rnLayers([]byte(text), 1), "sse": "data: " + text + "\n\n"} {
+			out, _ := redactBody(v)
+			if strings.Contains(rnText(out), "SECRETDUP") {
+				t.Errorf("text %d (%s): the repeated key leaks: %.200s", i, name, rnText(out))
+			}
+		}
+	}
+}
