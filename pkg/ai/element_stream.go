@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
@@ -75,23 +76,41 @@ func ElementStream[ELEMENT any](result *StreamTextResult, opts ElementStreamOpti
 
 	go func() {
 		defer close(ch)
+		// A panic in a caller callback must not end the process: OnElement and
+		// OnComplete failures go to OnError (a panic in OnError itself is
+		// dropped); an OnElement failure also ends the element stream. The
+		// deferred calls run on runtime.Goexit too, so the channel always closes.
+		reportError := func(err error) {
+			if opts.OnError != nil {
+				safeInvoke(func() { opts.OnError(err) })
+			}
+		}
 		defer func() {
 			if opts.OnComplete != nil {
-				opts.OnComplete()
+				if perr := elementCallbackPanic(opts.OnComplete); perr != nil {
+					reportError(perr)
+				}
 			}
 		}()
+		var callbackErr error
 		closed := result.closedSignal()
 		err := streamArrayElements(result, nil, arr, arr.ParsePartialOutput, arr.maxItems, func(elem ElementStreamResult[ELEMENT]) bool {
 			if !sendUnlessClosed(ch, elem, closed) {
 				return false
 			}
 			if opts.OnElement != nil {
-				opts.OnElement(elem)
+				if perr := elementCallbackPanic(func() { opts.OnElement(elem) }); perr != nil {
+					callbackErr = perr
+					return false
+				}
 			}
 			return true
 		})
-		if err != nil && opts.OnError != nil {
-			opts.OnError(err)
+		if err == nil {
+			err = callbackErr
+		}
+		if err != nil {
+			reportError(err)
 		}
 	}()
 
@@ -298,4 +317,16 @@ func sendUnlessClosed[T any](ch chan<- T, v T, closed <-chan struct{}) bool {
 	case <-closed:
 		return false
 	}
+}
+
+// elementCallbackPanic runs fn and returns an error describing a panic in it,
+// nil when it returned.
+func elementCallbackPanic(fn func()) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = cycleguard.Errorf("element stream callback panicked: %v", r)
+		}
+	}()
+	fn()
+	return nil
 }

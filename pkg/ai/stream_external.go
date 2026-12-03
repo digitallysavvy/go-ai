@@ -443,7 +443,7 @@ func (r *StreamTextResult) consumeExternalParts(ctx context.Context, src provide
 		step = &externalStepAccum{}
 		stepStarted = false
 		if opts.OnStep != nil {
-			opts.OnStep(result)
+			safeInvoke(func() { opts.OnStep(result) })
 		}
 	}
 
@@ -478,7 +478,7 @@ consumeLoop:
 			failure := fmt.Errorf("%s", errExternalUnclosedFinish)
 			errChunk := provider.StreamChunk{Type: provider.ChunkTypeError, Text: failure.Error(), Err: failure}
 			if opts.OnChunk != nil {
-				opts.OnChunk(errChunk)
+				safeInvoke(func() { opts.OnChunk(errChunk) })
 			}
 			if r.uiChunkBuf != nil {
 				r.uiChunkBuf.push(errChunk)
@@ -491,7 +491,7 @@ consumeLoop:
 		}
 
 		if opts.OnChunk != nil {
-			opts.OnChunk(*chunk)
+			safeInvoke(func() { opts.OnChunk(*chunk) })
 		}
 		r.mu.Lock()
 		if r.status == StreamStatusSubmitted {
@@ -822,7 +822,7 @@ consumeLoop:
 	r.mu.Unlock()
 
 	if onEnd != nil {
-		onEnd(r)
+		safeInvoke(func() { onEnd(r) })
 	}
 }
 
