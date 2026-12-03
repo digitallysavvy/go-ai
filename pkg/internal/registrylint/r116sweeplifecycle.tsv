@@ -6,20 +6,20 @@ pkg/agent.agentToolStartGate	done	skip:read: release is a sync.Once per call run
 pkg/ai.RealtimeSession	done	pkg/ai:TestR116SweepLifecycleRealtimeSession	12 cells: startup send failure, peer EOF, Close during Read / blocked Send / stuck finalization, ctx cancel, failed health reply, concurrent Close
 pkg/ai.SteerHandle	done	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	resolved by Steering.end on every exit
 pkg/ai.Steering	pending	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	DEFECT FIXED: a panic in PrepareStep left the run (and every SteerHandle) unresolved; GenerateText and StreamText now end the run on a panic
-pkg/ai.StreamSpeechResult	cancel,pipeDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.StreamSpeechResult	cancel,pipeDone	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	same table as transcription over FullStream / AudioStream / Usage, string and channel text	
 pkg/ai.StreamSpeechTranslationResult	cancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.StreamTextResult	cancelBootstrap,closedCh,closedFlag,endOnError,initialStepCancel,onStreamDone,pendingSteering,processingDone,stepCallStartedAt,stepStartedAt,streamDoneOnce	pkg/ai:TestR116SweepLifecycleStreamTextCallbackPanic	PARTIAL: ten caller callbacks panicking (DEFECT FIXED: PrepareStep crashed the process); provider error / cancel / abandon cells not swept beyond streams.tsv Close contract
-pkg/ai.StreamTranscriptionResult	cancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.StreamTranscriptionResult	cancel	pkg/ai:TestR116SweepLifecycle2aStreamTranscription	provider error / error part / EOF / finish / stall / DoStream error / DoStream blocked x consumers (FullStream, Text, abandoned, abandoned after one part) x none / cancel / Close; a result nobody reads is demand driven (TS) and is released by cancelling ctx: documented limit	
 pkg/ai.chanAudioStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.chanSpeechTextStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.chunkBuffer	closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.chanSpeechTextStream	cancelled,onCancel	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	cancelled by the pipe on every failure path (channel text cells)	
+pkg/ai.chunkBuffer	closed	pkg/ai:TestR116SweepLifecycle2aStreamText	StreamText table: provider error / EOF / finish / stall / error-chunk retry at 0, 1, 3 chunks x Stream, ReadAll, UI stream, Chunks, abandoned, second view only x none / cancel / Close	
 pkg/ai.partialLog	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.readerAudioStream	cancelled	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.shellSandboxProcess	waitDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.simulatedReadableStream	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.singleSpeechTextStream	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.stepInterrupt	cancels,windowClosed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.streamPromise	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.stepInterrupt	cancels,windowClosed	pkg/ai:TestR116SweepLifecycle2aStreamText	retry wait cancelled / closed (retry cells); also r112retry tests	
+pkg/ai.streamPromise	done	pkg/ai:TestR116SweepLifecycle2aStreamTranscription	rejected on every failure path (Text consumer cells)	
 pkg/ai.stringSpeechTextStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.toolCallEventCallbacks	startDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/ai.uiSSETeeBuffer	closed,done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
@@ -42,7 +42,7 @@ pkg/harness/bridge.Channel	activeConnect,done,pendingSends,qRunning	pkg/harness/
 pkg/harness/bridge.ExperimentalUserMessageSubmitter	closed,pending,pending	pkg/harness/bridge:TestR116SweepLifecycleUserMessageSubmitter	9 cells: accepted, rejected, send failure, ctx cancel, Close with and without error, response racing Close, reconnect then Close
 pkg/harness/bridge.Launched	StderrDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/harness/bridge.StartupErrorOptions	StderrDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/harness/bridge.wsConn	closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/harness/bridge.wsConn	closed	pkg/harness/bridge:TestR116SweepLifecycle2aBridgeWsConn	peer drop / Close during Receive, send blocked then Close, Close twice concurrent with Send, Dial never answered (open timeout, cancel)	
 pkg/harness/bridge/bridgetest.Process	doneCh	skip:test double	
 pkg/harness/bridge/bridgetest.Server	active	skip:test double	
 pkg/harness/bridge/bridgetest.memConn	closed	skip:test double	
@@ -70,6 +70,8 @@ pkg/harness/sandbox/vercel.RemoteProcess	cancelLogs,logsDone	uncovered:W16	NOT S
 pkg/harness/sandbox/vercel.commandStdin	closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/harness/sandbox/vercel.sandboxProcessAdapter	stopKillOnCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/harness/sandbox/vercel.streamBuffer	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/internal/wslifecycle.Source	cancel	skip:test fixture (the caller source of the lifecycle cells)	
+pkg/internal/wslifecycle.env	cancel,done	skip:test fixture	
 pkg/mcp.HTTPTransport	refreshCanceled,sseConnCancel,sseLifecycleCancel,started	pkg/mcp:TestR116SweepLifecycleMCPHTTP,pkg/mcp:TestR116SweepLifecycleMCPHTTPNoReconnectAfterClose	9 cells + reconnect after Close
 pkg/mcp.MCPClient	cancel,pending,pending	pkg/mcp:TestR116SweepLifecycleMCPClient,pkg/mcp:TestR116SweepLifecycleMCPConnectFailures	12 + 4 cells; DEFECT FIXED: a panicking elicitation handler or OnError ended the process
 pkg/mcp.SSETransport	cancel,refreshCanceled	pkg/mcp:TestR116SweepLifecycleMCPSSE	5 cells
@@ -84,7 +86,7 @@ pkg/providers/gateway.Provider	pendingMetadata	uncovered:W16	NOT SWEPT in round 
 pkg/providers/gateway.metadataFetch	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/providers/google.interactionsStream	cancelSent,closed,finished,pendingOpen	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/providers/openai.openAIBatchResultsStream	cancel,closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/providerutils/websocket.Session	cancel,closed	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/providerutils/websocket.Session	cancel,closed	pkg/providers/openai:TestR116SweepLifecycle2aOpenAITranscription	Session and every provider run loop built on it (openai x2, xai, mistral, azure, google x2, googlevertex, assemblyai, gateway x2, elevenlabs x2; cartesia and deepgram x3 via the CR): ~45 cells each from pkg/internal/wslifecycle (peer close / RST / FIN / malformed / oversized / fragmented / bad UTF-8 / provider error and done frames x malformed event shapes, handshake refused / never answered, cancel / Close / abandon at each state, write failure mid-send, source error / EOF / panic). DEFECTS FIXED: the caller source was not cancelled on a finished stream; a panicking source crashed the process (wsguard). DEFECT in the CR: ReceiveMessage returned a frame cut by a dropped connection as a whole message	
 pkg/testutil.MockTextStream	closed	skip:test double	
 pkg/tui.StreamRenderSource	closed,started	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
 pkg/tui.TerminalRenderer	interactive,pendingToolResults	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
