@@ -403,6 +403,45 @@ func computeJSONFields(t reflect.Type) [][]int {
 	return out
 }
 
+// jsonItem is a step of the fields encoding/json writes for a struct: a field
+// the struct holds itself (rest == nil) or an embedded field with the paths of
+// the fields it promotes (rest). Grouping the paths by their first element
+// lets a walker enter an embedded pointer once, not once per promoted field.
+type jsonItem struct {
+	first int
+	rest  [][]int
+}
+
+var jsonItemCache sync.Map // reflect.Type -> []jsonItem
+
+func jsonItems(t reflect.Type) []jsonItem {
+	if v, ok := jsonItemCache.Load(t); ok {
+		return v.([]jsonItem)
+	}
+	out := groupJSONPaths(jsonFields(t))
+	jsonItemCache.Store(t, out)
+	return out
+}
+
+func groupJSONPaths(paths [][]int) []jsonItem {
+	var out []jsonItem
+	at := map[int]int{}
+	for _, p := range paths {
+		if len(p) == 1 {
+			out = append(out, jsonItem{first: p[0]})
+			continue
+		}
+		i, ok := at[p[0]]
+		if !ok {
+			i = len(out)
+			at[p[0]] = i
+			out = append(out, jsonItem{first: p[0], rest: [][]int{}})
+		}
+		out[i].rest = append(out[i].rest, p[1:])
+	}
+	return out
+}
+
 func indexLess(a, b []int) bool {
 	for k, x := range a {
 		if k >= len(b) {
@@ -541,21 +580,7 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 			return false
 		}
 		if w.json {
-			for _, index := range jsonFields(rv.Type()) {
-				f := rv.Field(index[0])
-				if len(index) > 1 {
-					var err error
-					// A nil embedded pointer on the way: json writes
-					// none of its fields.
-					if f, err = rv.FieldByIndexErr(index); err != nil {
-						continue
-					}
-				}
-				if w.walk(f) {
-					return true
-				}
-			}
-			return false
+			return w.walkItems(rv, jsonItems(rv.Type()))
 		}
 		if w.tags {
 			return w.walkTagged(rv)
@@ -633,6 +658,53 @@ func (w *cycleWalk) walk(rv reflect.Value) bool {
 		w.done[ref] = struct{}{}
 	}
 	w.nested = true
+	return false
+}
+
+// walkItems walks the fields encoding/json writes for the struct rv. An embedded
+// pointer on the way is a container like any other (a cycle can run through
+// it, and a value that holds it twice must not be walked twice): it is entered
+// on the path once, however many of its fields are promoted, and remembered
+// when finished, under a key that names the embedding struct type too (the
+// promoted set depends on it).
+func (w *cycleWalk) walkItems(rv reflect.Value, items []jsonItem) bool {
+	for _, it := range items {
+		f := rv.Field(it.first)
+		if it.rest == nil {
+			if w.walk(f) {
+				return true
+			}
+			continue
+		}
+		if f.Kind() != reflect.Pointer {
+			if w.walkItems(f, groupJSONPaths(it.rest)) {
+				return true
+			}
+			continue
+		}
+		if f.IsNil() { // json writes none of its fields
+			continue
+		}
+		w.steps++
+		ref, err := w.path.EnterValue(f)
+		if err != nil {
+			w.err = err
+			return true
+		}
+		key := Ref{ptr: ref.ptr, len: -1, typ: rv.Type()}
+		if _, ok := w.done[key]; ok {
+			w.path.Leave(ref)
+			w.nested = true
+			continue
+		}
+		bad := w.walkItems(f.Elem(), groupJSONPaths(it.rest))
+		w.path.Leave(ref)
+		if bad {
+			return true
+		}
+		w.done[key] = struct{}{}
+		w.nested = true
+	}
 	return false
 }
 

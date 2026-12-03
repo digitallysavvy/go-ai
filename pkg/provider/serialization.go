@@ -957,9 +957,20 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 		if isSensitiveConfigField(field.Name) || isSensitiveGenericName(compactConfigName(field.Name)) {
 			continue
 		}
+		// an embedded pointer is a container the value can share like any other
+		// (derefTrackedConfigValue enters the ones after the first, and nothing
+		// has entered this one): a ladder of structs that embed a pointer to the
+		// struct below would otherwise be copied once per path
+		etok := s.budget.EnterValue(value.Field(i))
+		if s.budget.Exceeded() {
+			s.tooShared = true
+			s.budget.Leave(etok)
+			break
+		}
 		fv, release, ok := s.derefTrackedConfigValue(value.Field(i))
 		if !ok || fv.Kind() != reflect.Struct || isOpaqueConfigStruct(fv.Type()) || s.depth >= maxConfigDepth {
 			release()
+			s.budget.Leave(etok)
 			continue
 		}
 		s.depth++
@@ -969,6 +980,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 		}
 		s.depth--
 		release()
+		s.budget.Leave(etok)
 		for k, v := range inner {
 			if _, exists := out[k]; !exists {
 				out[k] = v

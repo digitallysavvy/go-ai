@@ -129,22 +129,38 @@ func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 	case reflect.Struct:
 		// The fields encoding/json writes: its own resolution of tags,
 		// promoted fields of embedded structs and name conflicts (jsonFields).
-	fields:
-		for _, index := range jsonFields(t) {
-			if w.b.Exceeded() {
-				return
-			}
-			f := rv
-			for _, i := range index {
-				if f.Kind() == reflect.Pointer {
-					if f.IsNil() {
-						continue fields // a nil embedded pointer: its fields are not written
-					}
-					f = f.Elem()
-				}
-				f = f.Field(i)
-			}
-			w.walk(f, false)
+		w.items(rv, jsonItems(t))
+	}
+}
+
+// items walks the fields encoding/json writes for the struct rv (see
+// cycleWalk.walkItems): an embedded pointer is entered once, however many of
+// its fields are promoted, so that a value that holds it twice is a re-entry
+// and one that holds it once is not.
+func (w *jsonWalk) items(rv reflect.Value, items []jsonItem) {
+	for _, it := range items {
+		if w.b.Exceeded() {
+			return
 		}
+		f := rv.Field(it.first)
+		if it.rest == nil {
+			w.walk(f, false)
+			continue
+		}
+		if f.Kind() != reflect.Pointer {
+			w.items(f, groupJSONPaths(it.rest))
+			continue
+		}
+		if f.IsNil() { // json writes none of its fields
+			continue
+		}
+		ref, err := w.on.EnterValue(f)
+		if err != nil {
+			continue
+		}
+		tok := w.b.EnterValue(f)
+		w.items(f.Elem(), groupJSONPaths(it.rest))
+		w.b.Leave(tok)
+		w.on.Leave(ref)
 	}
 }
