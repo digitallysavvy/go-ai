@@ -10,6 +10,13 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
+// UnitsOff in every adapter below: each entry point runs two budgeted passes
+// over the value (the JSONExceeds pre-pass and the cleaner / encoder), so the
+// total the budgets record is a multiple of the model's Units, not Units
+// (CheckOptionCycle recorded 5 units for a value of 3). P1 (a plain tree is
+// never rejected), P2 (sharing never changes the output), P3 (the band), P4
+// (a rejection is bounded) and P5 (ladders) are all checked.
+//
 // The budget model (round 116) for the budgeted entry points of this package:
 // CheckOptionCycle, NormalizeOptionsJSON(Checked) and StringifyOrderedErr
 // reject a value that repeats shared containers past the work budget and
