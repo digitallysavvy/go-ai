@@ -54,10 +54,11 @@ type Ref struct {
 // stack searched linearly; only a path longer than smallPath containers gets
 // a map as well, which keeps the common walk free of map operations.
 type Path struct {
-	stack []Ref
-	set   map[Ref]struct{}
-	peak  int // the longest the stack has been since Done.Visit reset it
-	done  *Done
+	stack  []Ref
+	set    map[Ref]struct{}
+	peak   int // the longest the stack has been since Done.Visit reset it
+	done   *Done
+	copies *Copies
 }
 
 // Done is the memo of finished containers that belongs to this path: a walk
