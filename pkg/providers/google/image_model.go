@@ -139,7 +139,10 @@ func (m *ImageModel) doGenerateGemini(ctx context.Context, opts *provider.ImageG
 	if err != nil {
 		return nil, err
 	}
-	providerOptions, googleSearch := geminiImageProviderOptions(opts)
+	providerOptions, googleSearch, err := geminiImageProviderOptions(opts)
+	if err != nil {
+		return nil, err
+	}
 	lmOpts := &provider.GenerateOptions{
 		Prompt: types.Prompt{
 			Messages: []types.Message{{
@@ -152,8 +155,7 @@ func (m *ImageModel) doGenerateGemini(ctx context.Context, opts *provider.ImageG
 		ProviderOptions: providerOptions,
 	}
 	if googleSearch != nil {
-		googleSearchArgs, _ := googleSearch.(map[string]interface{})
-		lmOpts.Tools = []types.Tool{gemini.GoogleSearchTool(googleSearchArgs)}
+		lmOpts.Tools = []types.Tool{gemini.GoogleSearchTool(googleSearch.args)}
 	}
 
 	lmResult, err := NewLanguageModel(m.prov, m.modelID).DoGenerate(ctx, lmOpts)
@@ -244,9 +246,20 @@ func googleGeminiImageContent(opts *provider.ImageGenerateOptions) ([]types.Cont
 	return parts, nil
 }
 
-func geminiImageProviderOptions(opts *provider.ImageGenerateOptions) (map[string]interface{}, interface{}) {
-	googleOpts, googleSearch := gemini.ImageCallOptions(extractGoogleOptions(opts.ProviderOptions), opts.AspectRatio, "imageSize")
-	return map[string]interface{}{"google": googleOpts}, googleSearch
+// googleImageSearch is the validated googleSearch image option.
+type googleImageSearch struct{ args map[string]interface{} }
+
+func geminiImageProviderOptions(opts *provider.ImageGenerateOptions) (map[string]interface{}, *googleImageSearch, error) {
+	user := extractGoogleOptions(opts.ProviderOptions)
+	args, set, err := gemini.ImageGoogleSearchArgs(user)
+	if err != nil {
+		return nil, nil, err
+	}
+	googleOpts, _ := gemini.ImageCallOptions(user, opts.AspectRatio, "imageSize")
+	if !set {
+		return map[string]interface{}{"google": googleOpts}, nil, nil
+	}
+	return map[string]interface{}{"google": googleOpts}, &googleImageSearch{args: args}, nil
 }
 
 func googleImageProviderMetadata(providerMetadata map[string]interface{}, finishReason string) map[string]interface{} {

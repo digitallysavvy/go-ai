@@ -478,14 +478,22 @@ func parseGoogleSpeechOptions(raw interface{}) (GoogleSpeechModelOptions, error)
 		return validateGoogleSpeechModelOptions(*v)
 	case map[string]interface{}:
 		out := GoogleSpeechModelOptions{}
-		if rawMeta, ok := v["speechMetadata"]; ok && rawMeta != nil {
+		// zod .optional() accepts an absent key and rejects null (TS
+		// googleSpeechProviderOptionsSchema): a null member is not "absent"
+		if rawMeta, ok := v["speechMetadata"]; ok {
+			if rawMeta == nil {
+				return GoogleSpeechModelOptions{}, fmt.Errorf("invalid google speech speechMetadata: expected object, received null")
+			}
 			meta, err := parseGoogleSpeechMetadata(rawMeta)
 			if err != nil {
 				return GoogleSpeechModelOptions{}, err
 			}
 			out.SpeechMetadata = meta
 		}
-		if rawTurns, ok := v["turns"]; ok && rawTurns != nil {
+		if rawTurns, ok := v["turns"]; ok {
+			if rawTurns == nil {
+				return GoogleSpeechModelOptions{}, fmt.Errorf("invalid google speech turns: expected array, received null")
+			}
 			turns, err := parseGoogleSpeechTurns(rawTurns)
 			if err != nil {
 				return GoogleSpeechModelOptions{}, err
@@ -520,7 +528,7 @@ func parseGoogleSpeechMetadata(raw interface{}) (*GoogleSpeechMetadata, error) {
 		return validateGoogleSpeechMetadata(*v)
 	case map[string]interface{}:
 		out := GoogleSpeechMetadata{}
-		if sp, ok := v["speaker"]; ok && sp != nil {
+		if sp, ok := v["speaker"]; ok {
 			s, ok := sp.(string)
 			if !ok {
 				return nil, fmt.Errorf("invalid google speech speechMetadata.speaker: expected string")
@@ -530,7 +538,7 @@ func parseGoogleSpeechMetadata(raw interface{}) (*GoogleSpeechMetadata, error) {
 				return nil, fmt.Errorf("invalid google speech speechMetadata.speaker: expected a non-empty string")
 			}
 		}
-		if st, ok := v["style"]; ok && st != nil {
+		if st, ok := v["style"]; ok {
 			s, ok := st.(string)
 			if !ok {
 				return nil, fmt.Errorf("invalid google speech speechMetadata.style: expected string")
@@ -578,7 +586,10 @@ func parseGoogleSpeechTurns(raw interface{}) ([]GoogleSpeechTurn, error) {
 				return nil, fmt.Errorf("invalid google speech turns[%d].text: expected string", i)
 			}
 			turn := GoogleSpeechTurn{Text: text}
-			if rawMeta, ok := t["speechMetadata"]; ok && rawMeta != nil {
+			if rawMeta, ok := t["speechMetadata"]; ok {
+				if rawMeta == nil {
+					return nil, fmt.Errorf("invalid google speech turns[%d].speechMetadata: expected object, received null", i)
+				}
 				meta, err := parseGoogleSpeechMetadata(rawMeta)
 				if err != nil {
 					return nil, err

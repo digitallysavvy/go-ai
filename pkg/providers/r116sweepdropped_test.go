@@ -19,6 +19,7 @@ package providers_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"time"
 
@@ -148,6 +149,13 @@ func r116sweepHarvest(dir string) (keys, families []string) {
 	// (gemini for google / googlevertex, openai for azure / vercel, ...)
 	for _, d := range r116sweepLibDirs(dir) {
 		_ = filepath.WalkDir(d, walk)
+	}
+	// the provider's own name (TS providerOptionsName): open-responses,
+	// google-vertex, ... a family key the code reads through a variable
+	if p, err := confBuild(dir, "http://127.0.0.1:1", nil); err == nil {
+		n := p.Name()
+		famSeen[n] = true
+		famSeen[strings.Split(n, ".")[0]] = true
 	}
 	for k := range seen {
 		keys = append(keys, k)
@@ -541,14 +549,20 @@ type r116rig struct {
 }
 
 func r116newRig(dir string) (*r116rig, error) {
+	return r116newRigReply(dir, r116replies[dir])
+}
+
+// r116newRigReply is r116newRig with the given reply function in front of the
+// conformance server (nil: the union JSON).
+func r116newRigReply(dir string, reply func(r *http.Request, body []byte) (int, string, string, bool)) (*r116rig, error) {
 	srv := newConfServer(confOK)
 	rig := &r116rig{dir: dir, srv: srv}
 	url := srv.URL
-	rig.url = url
-	if reply := r116replies[dir]; reply != nil {
+	if reply != nil {
 		rig.front = r116newFront(srv, reply)
 		url = rig.front.URL
 	}
+	rig.url = url
 	if hosts := r116hostsOf(dir); len(hosts) > 0 {
 		rig.restore = r116redirectHosts(hosts, url)
 	}

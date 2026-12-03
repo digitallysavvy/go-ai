@@ -180,6 +180,12 @@ func vertexTranscriptionOptionsChecked(providerOptions map[string]interface{}) (
 			return vertexTranscriptionProviderOptions{}, invalid(key, cycleguard.Errorf("%s: expected object, received %T", key, rawAny))
 		}
 		var out vertexTranscriptionProviderOptions
+		// every member is z.<type>().optional(): absent is fine, null is not
+		for _, name := range []string{"region", "languageCodes", "enableWordTimeOffsets", "enableAutomaticPunctuation"} {
+			if v, has := raw[name]; has && v == nil {
+				return out, invalid(key, cycleguard.Errorf("%s: invalid input, received null", name))
+			}
+		}
 		if v, has := raw["region"]; has && v != nil {
 			region, isStr := v.(string)
 			if !isStr {

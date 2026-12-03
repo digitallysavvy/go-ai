@@ -57,8 +57,10 @@ var r116cellSpecs = map[string]r116cellSpec{
 	}},
 	"googlevertex/transcription": {model: "gemini-2.5-flash", build: func(base string) (provider.Provider, error) {
 		// express mode (the conformance key) has no transcription model
-		return googlevertex.New(googlevertex.Config{AccessToken: confSecret(), Project: "conf-project", Location: "us-central1", BaseURL: base})
+		return googlevertex.New(googlevertex.Config{AccessToken: confSecret(), Project: "conf-project", Location: "us-central1", BaseURL: base, HTTPClient: &http.Client{Transport: r116allTo(base)}})
 	}},
+	"gateway/realtime:ExperimentalLive": {skip: map[string]string{
+		"event": "the Live model rejects session-update (the only event with caller maps); its secret and session cells are live", "eventIntent": "same"}},
 	"cartesia/realtime": {skip: map[string]string{
 		"session": "Ink has no session frame (BuildSessionConfig returns nil)", "sessionIntent": "same", "event": "session-update is ignored and the one frame built from caller data is binary audio; the secret cell (HTTP) is live",
 		"eventIntent": "same"}},
@@ -77,7 +79,32 @@ var r116cellSpecs = map[string]r116cellSpec{
 
 // r116replies: per provider, an answer for requests the union JSON of the
 // conformance server does not suit (nil: the union JSON).
-var r116replies = map[string]func(r *http.Request, body []byte) (status int, ctype, resp string, ok bool){}
+var r116replies = map[string]func(r *http.Request, body []byte) (status int, ctype, resp string, ok bool){
+	// two-step transcription flows: the options travel with the second
+	// request, which the union JSON of the conformance server never reaches
+	"assemblyai": func(r *http.Request, _ []byte) (int, string, string, bool) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/upload"):
+			return 200, "application/json", `{"upload_url":"https://example.invalid/a.wav"}`, true
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/transcript"):
+			return 200, "application/json", `{"id":"t1","status":"queued"}`, true
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/transcript/"):
+			return 200, "application/json", `{"id":"t1","status":"completed","text":"hi","words":[],"utterances":[]}`, true
+		}
+		return 0, "", "", false
+	},
+	"gladia": func(r *http.Request, _ []byte) (int, string, string, bool) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/upload"):
+			return 200, "application/json", `{"audio_url":"https://example.invalid/a.wav"}`, true
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/pre-recorded"):
+			return 200, "application/json", `{"id":"j1","result_url":"http://` + r.Host + `/v2/pre-recorded/j1"}`, true
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/pre-recorded/"):
+			return 200, "application/json", `{"status":"done","result":{"transcription":{"full_transcript":"hi","utterances":[],"languages":["en"]}}}`, true
+		}
+		return 0, "", "", false
+	},
+}
 
 func r116hostsOf(dir string) []string {
 	var out []string
@@ -96,40 +123,76 @@ func r116hostsOf(dir string) []string {
 	return out
 }
 
+// r116rewriter sends the requests for the hosts of r116hostMap to the fake
+// server of the rig that asked for them.
 type r116rewriter struct {
-	inner  http.RoundTripper
-	hosts  map[string]bool
-	target *url.URL
+	inner http.RoundTripper
 }
 
+var (
+	r116hostMu    sync.Mutex
+	r116hostMap   = map[string]*url.URL{}
+	r116hostCount int
+	r116hostOld   http.RoundTripper
+)
+
 func (t *r116rewriter) RoundTrip(req *http.Request) (*http.Response, error) {
-	if t.hosts[req.URL.Hostname()] {
+	r116hostMu.Lock()
+	target := r116hostMap[req.URL.Hostname()]
+	r116hostMu.Unlock()
+	if target != nil {
 		r2 := req.Clone(req.Context())
-		r2.URL.Scheme, r2.URL.Host, r2.Host = t.target.Scheme, t.target.Host, t.target.Host
+		r2.URL.Scheme, r2.URL.Host, r2.Host = target.Scheme, target.Host, target.Host
 		return t.inner.RoundTrip(r2)
 	}
 	return t.inner.RoundTrip(req)
 }
 
-var r116redirectMu sync.Mutex
-
-// r116redirectHosts sends requests for the named hosts to target for as long
-// as the returned function has not been called. It swaps the transport of the
-// SDK's shared default HTTP client, so it must not run beside a test that
-// makes requests of its own (the tables of this file run one after another).
+// r116redirectHosts sends requests for the named hosts to target until the
+// returned function has been called. It swaps the transport of the SDK's shared
+// default HTTP client (once, however many rigs ask), so it must not run beside
+// a test that makes requests of its own: the tables of these files run one
+// after another.
 func r116redirectHosts(hosts []string, target string) (restore func()) {
-	r116redirectMu.Lock()
 	u, _ := url.Parse(target)
-	m := map[string]bool{}
+	r116hostMu.Lock()
+	defer r116hostMu.Unlock()
+	if r116hostCount == 0 {
+		r116hostOld = httpint.DefaultHTTPClient.Transport
+		httpint.DefaultHTTPClient.Transport = &r116rewriter{inner: r116hostOld}
+	}
+	r116hostCount++
 	for _, h := range hosts {
-		m[h] = true
+		r116hostMap[h] = u
 	}
-	old := httpint.DefaultHTTPClient.Transport
-	httpint.DefaultHTTPClient.Transport = &r116rewriter{inner: old, hosts: m, target: u}
 	return func() {
-		httpint.DefaultHTTPClient.Transport = old
-		r116redirectMu.Unlock()
+		r116hostMu.Lock()
+		defer r116hostMu.Unlock()
+		for _, h := range hosts {
+			if r116hostMap[h] == u {
+				delete(r116hostMap, h)
+			}
+		}
+		r116hostCount--
+		if r116hostCount == 0 {
+			httpint.DefaultHTTPClient.Transport = r116hostOld
+		}
 	}
+}
+
+// r116allTo is a transport that sends every request to target (a provider
+// whose hosts are fixed in code and that takes its own HTTP client).
+type r116allToT struct{ target *url.URL }
+
+func (t r116allToT) RoundTrip(req *http.Request) (*http.Response, error) {
+	r2 := req.Clone(req.Context())
+	r2.URL.Scheme, r2.URL.Host, r2.Host = t.target.Scheme, t.target.Host, t.target.Host
+	return http.DefaultTransport.RoundTrip(r2)
+}
+
+func r116allTo(target string) http.RoundTripper {
+	u, _ := url.Parse(target)
+	return r116allToT{u}
 }
 
 // r116newFront is a server in front of the conformance server: a request the
@@ -160,6 +223,11 @@ func (r *r116rig) providerFor(kind string) provider.Provider {
 	return p
 }
 
+// r116forceModelID, when set, is the model id every r116model call uses (a
+// schema that belongs to another model of the same kind: Vertex chirp vs Gemini
+// transcription). The tables run one after another, never in parallel.
+var r116forceModelID string
+
 // r116model is confModel with the model id of the cell spec. A kind of the
 // form "language:CompletionModel" names a constructor of the provider that is
 // not one of the standard kinds (openai CompletionModel, ResponsesModel,
@@ -168,6 +236,9 @@ func r116model(p provider.Provider, dir, kind string) (m interface{}) {
 	id := "m"
 	if sp, ok := r116cellSpecs[dir+"/"+kind]; ok && sp.model != "" {
 		id = sp.model
+	}
+	if r116forceModelID != "" {
+		id = r116forceModelID
 	}
 	switch kind {
 	case "files", "skills", "batch", "realtime", "mistralsessions":
@@ -247,13 +318,27 @@ func r116accessor(p provider.Provider, dir, kind, id string) (m interface{}) {
 // r116stdConstructors are the constructors the conformance kinds call.
 var r116stdConstructors = map[string]bool{"LanguageModel": true, "EmbeddingModel": true, "ImageModel": true, "SpeechModel": true, "TranscriptionModel": true, "RerankingModel": true, "VideoModel": true, "DecisionModel": true}
 
+// r116isModelConstructor: a method (id string, options...) returning a model
+// (a value whose type has a ModelID method), alone or with an error, whatever
+// it is called (LanguageModel, CompletionModel, Interactions, ...).
+func r116isModelConstructor(mt reflect.Type) bool {
+	if mt.NumIn() < 2 || mt.In(1).Kind() != reflect.String || mt.NumOut() < 1 || mt.NumOut() > 2 {
+		return false
+	}
+	if mt.NumOut() == 2 && !mt.Out(1).Implements(reflect.TypeOf((*error)(nil)).Elem()) {
+		return false
+	}
+	_, ok := mt.Out(0).MethodByName("ModelID")
+	return ok
+}
+
 // r116extraConstructors returns the other constructors of a provider that
 // return a model whose concrete type none of the standard constructors
 // returns: name -> concrete type. Aliases (TextEmbeddingModel, ChatModel of a
 // provider whose LanguageModel is the same type) are not listed.
 func r116extraConstructors(p provider.Provider, dir string) map[string]string {
 	std := map[string]bool{}
-	for _, k := range confKinds {
+	for _, k := range append(append([]string{}, confKinds...), "files", "skills", "batch", "realtime", "mistralsessions") {
 		if m := r116model(p, dir, k); m != nil {
 			std[fmt.Sprintf("%T", m)] = true
 		}
@@ -265,10 +350,7 @@ func r116extraConstructors(p provider.Provider, dir string) map[string]string {
 	for i := 0; i < ty.NumMethod(); i++ {
 		n := ty.Method(i).Name
 		mt := ty.Method(i).Type
-		if r116stdConstructors[n] || mt.NumIn() != 2 || mt.In(1).Kind() != reflect.String || mt.NumOut() < 1 || mt.NumOut() > 2 {
-			continue
-		}
-		if !strings.HasSuffix(n, "Model") && !strings.HasSuffix(n, "Models") {
+		if r116stdConstructors[n] || !r116isModelConstructor(mt) {
 			continue
 		}
 		m := r116model(p, dir, ":"+n)
@@ -417,9 +499,25 @@ func r116cells(dir string) ([]confCell, error) {
 			cells = append(cells, confCell{Kind: "decision:" + n, Method: "generate"})
 		case provider.ExtractionModel:
 			cells = append(cells, confCell{Kind: "extraction:" + n, Method: "generate"})
+		case provider.Experimental_RealtimeModelV4:
+			for _, me := range []string{"secret", "session", "event", "sessionIntent", "eventIntent"} {
+				if me == "secret" {
+					if _, ok := m.(provider.RealtimeClientSecretCreator); !ok {
+						continue
+					}
+				}
+				if strings.HasSuffix(me, "Intent") {
+					if _, ok := m.(provider.RealtimeIntentCodec); !ok {
+						continue
+					}
+				}
+				if _, skipped := r116cellSpecs[dir+"/realtime:"+n].skip[me]; skipped {
+					continue
+				}
+				cells = append(cells, confCell{Kind: "realtime:" + n, Method: me})
+			}
 		default:
-			// streaming / realtime constructors: the WebSocket table and the
-			// builder table (r116sweep2NotACell) own them
+			// streaming constructors (SpeechTranslation): the WebSocket table
 		}
 	}
 	return cells, nil

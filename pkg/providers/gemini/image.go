@@ -2,10 +2,46 @@ package gemini
 
 import (
 	"encoding/base64"
+	"fmt"
 	"strings"
 
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
+
+// googleSearchArgsSchema is googleSearchToolArgsBaseSchema() (TS
+// google-search.ts): a loose object (unknown keys pass), searchTypes and
+// timeRangeFilter optional objects (null rejected like .optional()), both
+// timeRangeFilter members required strings.
+var googleSearchArgsSchema = providerutils.OptObject(providerutils.OptionSchema{
+	"searchTypes": providerutils.OptObject(providerutils.OptionSchema{
+		"webSearch":   providerutils.OptObject(providerutils.OptionSchema{}),
+		"imageSearch": providerutils.OptObject(providerutils.OptionSchema{}),
+	}),
+	"timeRangeFilter": providerutils.OptObjectWith(providerutils.OptionSchema{
+		"startTime": providerutils.OptString,
+		"endTime":   providerutils.OptString,
+	}, "startTime", "endTime"),
+})
+
+// ImageGoogleSearchArgs validates the image option googleSearch (the args of
+// the google_search provider tool the image model adds to its language-model
+// call) and returns them. set is false when the option is absent. A value of
+// another type, or one that breaks the args schema, is an InvalidArgumentError:
+// TS parses it with googleImageModelOptionsSchema, and a string used to turn
+// into a search tool with default args.
+func ImageGoogleSearchArgs(user map[string]interface{}) (args map[string]interface{}, set bool, err error) {
+	v, present := user["googleSearch"]
+	if !present {
+		return nil, false, nil
+	}
+	if err := googleSearchArgsSchema("googleSearch", v); err != nil {
+		return nil, false, providererrors.NewArgumentError("providerOptions", fmt.Sprintf("invalid googleSearch image option: %v", err), err)
+	}
+	m, _ := providerutils.NormalizeOptionsJSON(map[string]interface{}{"v": v})["v"].(map[string]interface{})
+	return m, true, nil
+}
 
 // ImageCallOptions builds the language-model provider options an image model
 // passes to its underlying Gemini language model. It ports the TS

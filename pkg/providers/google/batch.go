@@ -352,7 +352,10 @@ func (b *Batch) prepareImageBatchRequest(req *provider.ImageBatchV4Request) (map
 	if err != nil {
 		return nil, nil, err
 	}
-	providerOptions, googleSearch := geminiImageProviderOptions(&opts)
+	providerOptions, googleSearch, err := geminiImageProviderOptions(&opts)
+	if err != nil {
+		return nil, nil, err
+	}
 	lmOpts := &provider.GenerateOptions{
 		Prompt: types.Prompt{
 			Messages: []types.Message{{
@@ -364,8 +367,7 @@ func (b *Batch) prepareImageBatchRequest(req *provider.ImageBatchV4Request) (map
 		ProviderOptions: providerOptions,
 	}
 	if googleSearch != nil {
-		googleSearchArgs, _ := googleSearch.(map[string]interface{})
-		lmOpts.Tools = []types.Tool{gemini.GoogleSearchTool(googleSearchArgs)}
+		lmOpts.Tools = []types.Tool{gemini.GoogleSearchTool(googleSearch.args)}
 	}
 
 	lm := NewLanguageModel(b.provider, req.ModelID)

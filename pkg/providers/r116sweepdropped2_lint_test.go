@@ -21,18 +21,25 @@ package providers_test
 // fails here.
 
 import (
+	"context"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/xai"
+	"github.com/digitallysavvy/go-ai/pkg/providers/youcom"
 )
 
 // r116noConstructor: provider directories with no provider constructor.
@@ -148,50 +155,26 @@ func TestR116sweep2EveryModelHasACell(t *testing.T) {
 		rv := reflect.ValueOf(p)
 		ty := rv.Type()
 		extras := r116extraConstructors(p, dir)
-		for i := 0; i < ty.NumMethod(); i++ {
-			n := ty.Method(i).Name
-			mt := ty.Method(i).Type
-			isCtor := (strings.HasSuffix(n, "Model") || strings.HasSuffix(n, "Models")) && mt.NumIn() >= 2 && mt.In(1).Kind() == reflect.String
-			if !isCtor || r116stdConstructors[n] {
-				continue
-			}
-			switch n {
-			case "RealtimeModel", "ExperimentalRealtimeModel":
-				if !have["realtime/session"] && !have["realtime/secret"] && !have["realtime/event"] {
-					if m := r116model(p, dir, "realtime"); m != nil {
-						t.Errorf("%s: %s returns a model but there is no realtime cell", dir, n)
-					}
+		for n, et := range extras {
+			if strings.HasPrefix(n, "SpeechTranslation") {
+				if !ws[dir]["speech-translation-stream"] {
+					t.Errorf("%s: %s (%s) has no entry in the WebSocket table (r111prov2WSEntries / r116extraWSEntries)", dir, n, et)
 				}
-			case "SpeechTranslationModel":
-				if m := r116model(p, dir, ":"+n); m != nil && !ws[dir]["speech-translation-stream"] {
-					t.Errorf("%s: %s has no entry in the WebSocket table (r111prov2WSEntries / r116extraWSEntries)", dir, n)
-				}
-			default:
-				if m := r116model(p, dir, ":"+n); m != nil {
-					_, listed := extras[n]
-					covered := listed
-					if !covered {
-						// an alias: a constructor of a type a standard one returns
-						covered = true
-					}
-					_ = covered
-				}
-			}
-		}
-		for n, ty := range extras {
-			if strings.Contains(n, "Realtime") || n == "SpeechTranslationModel" {
 				continue
 			}
 			found := false
 			for k := range have {
-				if strings.HasSuffix(k, ":"+n+"/generate") || strings.Contains(k, ":"+n+"/") {
+				if strings.Contains(k, ":"+n+"/") {
 					found = true
 				}
 			}
 			if !found {
-				t.Errorf("%s: model constructor %s (%s) has no cell in r116cells", dir, n, ty)
+				t.Errorf("%s: model constructor %s (%s) has no cell in r116cells", dir, n, et)
 			}
 		}
+		// the standard constructors that return a model need their cell too (the
+		// Do* check below reaches them by method)
+		_ = ty
 		// request builders hung off the provider
 		for _, acc := range []struct{ method, kind string }{{"Files", "files"}, {"Skills", "skills"}, {"ExperimentalBatch", "batch"}, {"ExperimentalRealtime", "mistralsessions"}} {
 			if mt := rv.MethodByName(acc.method); mt.IsValid() && mt.Type().NumIn() == 0 {
@@ -452,3 +435,89 @@ func TestR116sweep2NonModelEntriesAreAccountedFor(t *testing.T) {
 }
 
 var _ provider.Provider
+
+// TestR116sweep2YoucomTools: the You.com tool factories build an HTTP request
+// from the model's tool input. An input member that cannot be encoded (and a
+// func, which a tool input never holds) must fail the call before any request;
+// the same input without the member sends one.
+func TestR116sweep2YoucomTools(t *testing.T) {
+	srv := newConfServer(confOK)
+	defer srv.Stop()
+	cfg := youcom.YouToolsConfig{APIKey: confSecret(), SearchURL: srv.URL + "/search", ResearchURL: srv.URL + "/research", ContentsURL: srv.URL + "/contents"}
+	tools := map[string]struct {
+		tool  types.Tool
+		input map[string]interface{}
+	}{
+		"search":   {youcom.YouSearch(cfg), map[string]interface{}{"query": "go"}},
+		"research": {youcom.YouResearch(cfg), map[string]interface{}{"input": "go"}},
+		"contents": {youcom.YouContents(cfg), map[string]interface{}{"urls": []interface{}{"https://example.com"}}},
+	}
+	for name, tc := range tools {
+		for _, kind := range r116sweepKinds() {
+			if kind.want != "error" && kind.name != "func" && kind.name != "chan" {
+				continue
+			}
+			for _, key := range []string{"query", "zzz"} {
+				in := map[string]interface{}{}
+				for k, v := range tc.input {
+					in[k] = v
+				}
+				in[key] = kind.v()
+				srv.mu.Lock()
+				srv.reqs = nil
+				srv.mu.Unlock()
+				_, err := tc.tool.Execute(context.Background(), in, types.ToolExecutionOptions{})
+				if n := len(srv.Requests()); err == nil || n != 0 {
+					t.Errorf("youcom %s: member %q of kind %s: err=%v requests=%d, want an error and zero requests", name, key, kind.name, err, n)
+				}
+			}
+		}
+		srv.mu.Lock()
+		srv.reqs = nil
+		srv.mu.Unlock()
+		_, _ = tc.tool.Execute(context.Background(), tc.input, types.ToolExecutionOptions{})
+		if len(srv.Requests()) != 1 {
+			t.Errorf("youcom %s: the control call sent %d requests, want 1", name, len(srv.Requests()))
+		}
+	}
+}
+
+// TestR116sweep2TokenAndReportEntries: the request builders outside a model
+// call whose caller values are plain strings and numbers (xai Extend, the
+// gateway token and report calls). A string always encodes; a float that is
+// NaN or infinite must not crash and must not turn into a different value.
+func TestR116sweep2TokenAndReportEntries(t *testing.T) {
+	srv := newConfServer(confOK)
+	defer srv.Stop()
+	p := xai.New(xai.Config{APIKey: confSecret(), BaseURL: srv.URL})
+	m, err := p.VideoModel("grok-imagine-video")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vm := m.(*xai.VideoModel)
+	for _, d := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		d := d
+		srv.mu.Lock()
+		srv.reqs = nil
+		srv.mu.Unlock()
+		var perr string
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					perr = fmt.Sprint(r)
+				}
+			}()
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_, _ = vm.Extend(ctx, xai.VideoExtendOptions{Video: "https://example.com/v.mp4", Prompt: "more", Duration: &d})
+		}()
+		if perr != "" {
+			t.Errorf("Extend with duration %v panicked: %s", d, perr)
+		}
+		for _, r := range srv.Requests() {
+			if strings.Contains(string(r.Body), `"duration"`) && !strings.Contains(string(r.Body), `"duration":null`) {
+				t.Errorf("Extend with duration %v sent %s: a non-finite duration must not become another number", d, r.Body)
+			}
+		}
+	}
+}
