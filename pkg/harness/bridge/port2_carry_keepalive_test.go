@@ -74,9 +74,24 @@ func TestPort2carryKeepAliveDeadPeerClosesAfterReconnectBudget(t *testing.T) {
 		t.Fatalf("second close notification %+v, want exactly one", c)
 	default:
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(events) == 0 || events[len(events)-1] != DebugReconnectFailed {
-		t.Fatalf("debug events = %v, want reconnect-failed last", events)
+	// failReconnect runs the close handlers (finalizeClose) before it emits
+	// the reconnect-failed debug event, so the event can land just after the
+	// close notification: wait for it (the bound only tells "never").
+	last := func() (string, []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(events) == 0 {
+			return "", nil
+		}
+		return events[len(events)-1], append([]string(nil), events...)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		ev, all := last()
+		if ev == DebugReconnectFailed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("debug events = %v, want reconnect-failed last", all)
+		}
 	}
 }

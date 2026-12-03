@@ -757,15 +757,28 @@ func TestR116Sweep2bWSConnWriteToPeerThatStopsReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Send 1 MB messages until one fails: the kernel buffers hold a few MB
+	// at most whatever the platform (Linux grows a loopback socket's buffers
+	// past a single 1 MB message), so a Send soon blocks and its write
+	// deadline ends it. The work is bounded by what the buffers hold, not by
+	// one huge message (64 MB took over 10 s to mask under -race at load 50).
 	big := []byte(strings.Repeat("x", r116blockedSendSize))
 	done := make(chan error, 1)
-	go func() { done <- conn.Send(big) }()
+	go func() {
+		for i := 0; i < 64; i++ {
+			if err := conn.Send(big); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
 	select {
 	case err := <-done:
 		if err == nil {
-			t.Fatal("a 1 MB write to a peer that never reads (small socket buffers) succeeded")
+			t.Fatal("64 writes of 1 MB to a peer that never reads all succeeded")
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Send blocked for ever against a peer that stopped reading")
 	}
 	cl := make(chan struct{})

@@ -99,7 +99,15 @@ func TestR116SweepLifecycle2aBridgeWsConn(t *testing.T) {
 		{"send-blocked-then-close", func(t *testing.T, srv *wstest.Server, c bridge.Conn) {
 			big := make([]byte, r116blockedSendSize)
 			errc := make(chan error, 1)
-			go func() { errc <- c.Send(big) }()
+			go func() { // until a write blocks: the buffers hold a few MB at most
+				for i := 0; i < 64; i++ {
+					if err := c.Send(big); err != nil {
+						errc <- err
+						return
+					}
+				}
+				errc <- nil
+			}()
 			// The peer reads nothing: the write fails at its timeout, or Close
 			// ends it, whichever is first; nothing waits forever.
 			r116within(t, "Close with a send in flight", func() { _ = c.Close() })
