@@ -513,7 +513,7 @@ func klingaiResolveStartImage(opts *provider.VideoModelV3CallOptions, warnings *
 // klingaiResolveImageTail resolves the end (last) frame image URL/data URI,
 // preferring a frameImages last_frame over the legacy imageTail provider
 // option, and rejecting (with a warning) a video file (TS resolveImageTail).
-func klingaiResolveImageTail(opts *provider.VideoModelV3CallOptions, provOpts *ProviderOptions, warnings *[]types.Warning) *string {
+func klingaiResolveImageTail(opts *provider.VideoModelV3CallOptions, provOpts *ProviderOptions, warnings *[]types.Warning) (*string, error) {
 	lastFrame := klingaiGetLastFrameImage(opts)
 	if lastFrame != nil {
 		if klingaiIsVideoFile(lastFrame) {
@@ -522,15 +522,17 @@ func klingaiResolveImageTail(opts *provider.VideoModelV3CallOptions, provOpts *P
 				Feature: "frameImages",
 				Details: "KlingAI does not accept video as a frame image; it was ignored.",
 			})
-			return nil
+			return nil, nil
 		}
 		encoded, err := klingaiEncodeImage(lastFrame)
 		if err != nil {
-			return nil
+			// a last frame that cannot be encoded fails the call, like the
+			// start frame; the request is not sent without it
+			return nil, fmt.Errorf("failed to encode last frame image: %w", err)
 		}
-		return &encoded
+		return &encoded, nil
 	}
-	return provOpts.ImageTail
+	return provOpts.ImageTail, nil
 }
 
 // klingaiGetReferenceImages resolves inputReferences into reference-to-video
@@ -726,7 +728,11 @@ func (m *VideoModel) buildI2VBody(opts *provider.VideoModelV3CallOptions, provOp
 
 	// End frame image: prefer top-level frameImages (last_frame), fall back
 	// to providerOptions.klingai.imageTail.
-	if imageTail := klingaiResolveImageTail(opts, provOpts, &warnings); imageTail != nil {
+	imageTail, tailErr := klingaiResolveImageTail(opts, provOpts, &warnings)
+	if tailErr != nil {
+		return nil, nil, tailErr
+	}
+	if imageTail != nil {
 		body["image_tail"] = *imageTail
 	}
 
@@ -864,7 +870,11 @@ func (m *VideoModel) buildMultiImageBody(opts *provider.VideoModelV3CallOptions,
 		})
 	}
 
-	if klingaiResolveImageTail(opts, provOpts, &warnings) != nil {
+	tail, tailErr := klingaiResolveImageTail(opts, provOpts, &warnings)
+	if tailErr != nil {
+		return nil, nil, tailErr
+	}
+	if tail != nil {
 		warnings = append(warnings, types.Warning{
 			Type:    "unsupported",
 			Feature: "frameImages",

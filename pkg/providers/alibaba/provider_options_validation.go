@@ -4,11 +4,27 @@ import "github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 // alibabaChatOptionsSchema mirrors alibabaLanguageModelChatOptions (TS
 // alibaba-chat-language-model-options.ts).
-var alibabaChatOptionsSchema = providerutils.OptionSchema{
+var alibabaChatOptionsSchema = alibabaChatOptionsWithLegacyAliases(providerutils.OptionSchema{
 	"enableThinking":    providerutils.OptBool,
 	"thinkingBudget":    providerutils.OptPositive(false),
 	"preserveThinking":  providerutils.OptBool,
 	"parallelToolCalls": providerutils.OptBool,
+})
+
+// alibabaChatOptionsWithLegacyAliases gives the deprecated snake_case and
+// kebab-case spellings (read, with a deprecation warning, by the chat model)
+// the check of their camelCase option. A wrong-typed value under an alias was
+// ignored and the request went out without it (round 116, class "dropped").
+func alibabaChatOptionsWithLegacyAliases(schema providerutils.OptionSchema) providerutils.OptionSchema {
+	for _, alias := range []struct{ legacy, option string }{
+		{"enable_thinking", "enableThinking"}, {"enable-thinking", "enableThinking"},
+		{"thinking_budget", "thinkingBudget"}, {"thinking-budget", "thinkingBudget"},
+		{"preserve_thinking", "preserveThinking"}, {"preserve-thinking", "preserveThinking"},
+		{"parallel_tool_calls", "parallelToolCalls"}, {"parallel-tool-calls", "parallelToolCalls"},
+	} {
+		schema[alias.legacy] = schema[alias.option]
+	}
+	return schema
 }
 
 func validateChatProviderOptions(providerOptions map[string]interface{}) error {

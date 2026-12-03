@@ -159,9 +159,15 @@ func (t cerebrasTransformTransport) RoundTrip(req *http.Request) (*http.Response
 			for _, key := range cerebrasExtrasKeyOrder(extras) {
 				obj.Set(key, extras[key])
 			}
-			if transformed, err := obj.MarshalJSON(); err == nil {
-				body = transformed
+			// The extras were made encodable before the call (a failure
+			// there is an error with no request): a failure here is a bug,
+			// and sending the body without the caller's options is not an
+			// answer to it.
+			transformed, err := obj.MarshalJSON()
+			if err != nil {
+				return nil, internalhttp.RejectFetch(err)
 			}
+			body = transformed
 		}
 	}
 	clone := req.Clone(req.Context())

@@ -278,6 +278,13 @@ func (m *LanguageModel) buildRequestBodyChecked(opts *provider.GenerateOptions, 
 
 	if len(promptMessages) > 0 {
 		if legacyCacheControl {
+			// The legacy converter has no error result: a file part the model
+			// cannot take was skipped and the request sent without it. The
+			// converter that reports errors checks the same messages first
+			// (round 116, class "dropped"); its output is not used here.
+			if _, err := ConvertToAlibabaChatMessagesWithError(promptMessages, NewPartCacheControlValidator(), preserveThinkingForConverter); err != nil {
+				return nil, nil, err
+			}
 			allMessages = append(allMessages,
 				ConvertToAlibabaChatMessages(promptMessages, validator, preserveThinkingForConverter)...,
 			)

@@ -72,7 +72,14 @@ func (m *OpenAIRealtimeModelLive) BuildSessionConfigForIntent(config provider.Re
 	if err := liveConversationIntent(intent); err != nil {
 		return nil, err
 	}
-	return m.BuildSessionConfig(config), nil
+	// BuildSessionConfig has no error result: a configuration Live rejects
+	// (an unsupported setting, an invalid option) must be reported here, not
+	// turned into an empty session (round 116, class "dropped").
+	session, err := buildOpenAILiveSessionConfig(config, m.modelID)
+	if err != nil {
+		return nil, err
+	}
+	return session, nil
 }
 
 // SerializeClientEventForIntent is SerializeClientEvent for an intent.

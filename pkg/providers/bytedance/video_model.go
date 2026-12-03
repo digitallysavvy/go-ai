@@ -106,9 +106,9 @@ func bytedanceIsVideoFile(f *provider.VideoModelV3File) bool {
 // content entries, preferring inputReferences over the legacy
 // referenceImages/referenceVideos provider options, and skipping all
 // reference content when frameImages are provided (TS resolveReferenceContent).
-func bytedanceResolveReferenceContent(opts *provider.VideoModelV3CallOptions, provOpts *ProviderOptions, warnings *[]types.Warning) []map[string]interface{} {
+func bytedanceResolveReferenceContent(opts *provider.VideoModelV3CallOptions, provOpts *ProviderOptions, warnings *[]types.Warning) ([]map[string]interface{}, error) {
 	if len(opts.FrameImages) > 0 {
-		return nil
+		return nil, nil
 	}
 
 	if len(opts.InputReferences) > 0 {
@@ -125,7 +125,10 @@ func bytedanceResolveReferenceContent(opts *provider.VideoModelV3CallOptions, pr
 
 			url, err := encodeImage(reference)
 			if err != nil {
-				continue
+				// A reference that cannot be encoded fails the call: sending the
+				// request without it would give a video that ignores the caller's
+				// reference (the start frame already fails the same way).
+				return nil, fmt.Errorf("failed to encode input reference %d: %w", i, err)
 			}
 			if bytedanceIsVideoFile(reference) {
 				content = append(content, map[string]interface{}{
@@ -141,7 +144,7 @@ func bytedanceResolveReferenceContent(opts *provider.VideoModelV3CallOptions, pr
 				})
 			}
 		}
-		return content
+		return content, nil
 	}
 
 	var content []map[string]interface{}
@@ -159,20 +162,23 @@ func bytedanceResolveReferenceContent(opts *provider.VideoModelV3CallOptions, pr
 			"role":      "reference_video",
 		})
 	}
-	return content
+	return content, nil
 }
 
 // bytedanceResolveLastFrameImage resolves the last_frame image URL/data URI,
 // preferring a frameImages last_frame over the (legacy) lastFrameImage
 // provider option.
-func bytedanceResolveLastFrameImage(opts *provider.VideoModelV3CallOptions, provOpts *ProviderOptions) *string {
+func bytedanceResolveLastFrameImage(opts *provider.VideoModelV3CallOptions, provOpts *ProviderOptions) (*string, error) {
 	if lastFrame := bytedanceGetLastFrameImage(opts); lastFrame != nil {
 		encoded, err := encodeImage(lastFrame)
-		if err == nil {
-			return &encoded
+		if err != nil {
+			// not the legacy option in its place: the caller's frame image is
+			// the one that cannot be sent
+			return nil, fmt.Errorf("failed to encode last frame image: %w", err)
 		}
+		return &encoded, nil
 	}
-	return provOpts.LastFrameImage
+	return provOpts.LastFrameImage, nil
 }
 
 // DoStart starts an asynchronous video generation via ByteDance's task
@@ -507,8 +513,14 @@ func (m *VideoModel) buildRequestBodyWithWarnings(opts *provider.VideoModelV3Cal
 	}
 
 	startImage := bytedanceResolveStartImage(opts)
-	lastFrameImageURL := bytedanceResolveLastFrameImage(opts, provOpts)
-	referenceContent := bytedanceResolveReferenceContent(opts, provOpts, &warnings)
+	lastFrameImageURL, err := bytedanceResolveLastFrameImage(opts, provOpts)
+	if err != nil {
+		return nil, nil, err
+	}
+	referenceContent, err := bytedanceResolveReferenceContent(opts, provOpts, &warnings)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	if startImage != nil {
 		imageURL, err := encodeImage(startImage)
