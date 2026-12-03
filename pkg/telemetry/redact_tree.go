@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -753,7 +754,7 @@ func jsonView(v any) ([]byte, bool) {
 // partialWorkLimit is the size budget of the partial view: each unit costs a
 // reflect step and often an encode, so it is far below cycleguard.WorkLimit
 // (a value past it is replaced whole).
-const partialWorkLimit = 1 << 16
+var partialWorkLimit = 1 << 16
 
 func partialView(v any) (enc []byte, lossy, ok bool) {
 	w := partialWalk{b: cycleguard.NewBudget(partialWorkLimit), path: cycleguard.New()}
@@ -782,9 +783,15 @@ func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
 				return
 			}
 		}
-		if enc, ok := jsonView(rv.Interface()); ok {
-			buf.Write(enc)
-			return
+		// a leaf that is a struct (or any value the walk does not descend into)
+		// is encoded whole by the encoder, under its own budget: count its JSON
+		// form into this walk's budget first, so the sum of the leaves stays
+		// within the limit of the view (a value past it is replaced whole)
+		if !w.b.CountJSONEntered(rv.Interface()) {
+			if enc, ok := jsonView(rv.Interface()); ok {
+				buf.Write(enc)
+				return
+			}
 		}
 	}
 	w.lossy = true
@@ -792,7 +799,11 @@ func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
 }
 
 func (w *partialWalk) write(buf *bytes.Buffer, rv reflect.Value) {
-	w.b.Work(1)
+	// one unit per value: an interface slot that holds a value is not a unit of its
+	// own (the value it holds is counted when the walk reaches it)
+	if !rv.IsValid() || rv.Kind() != reflect.Interface || rv.IsNil() {
+		w.b.Work(1)
+	}
 	if !rv.IsValid() || w.b.Exceeded() {
 		w.leaf(buf, rv)
 		return
@@ -825,7 +836,15 @@ func (w *partialWalk) write(buf *bytes.Buffer, rv reflect.Value) {
 			buf.WriteString(`"` + redactedToolValue + `"`)
 			return
 		}
-		tok := w.b.EnterValue(rv)
+		// an interface is only a slot: the box it holds (a struct or array) is a
+		// container of its own, a pointer, map or slice inside is entered when the
+		// walk reaches it (entering it here as well counted every container held by
+		// an interface as met twice: a plain tree past the limit was rejected)
+		enter := w.b.EnterValue
+		if rv.Kind() == reflect.Interface {
+			enter = w.b.EnterBox
+		}
+		tok := enter(rv)
 		defer w.b.Leave(tok)
 		defer w.path.Leave(ref)
 	}
@@ -1094,10 +1113,20 @@ type kindWalk struct {
 	path   *cycleguard.Path
 	leaf   func(reflect.Value) (reflect.Value, bool, bool)
 	failed bool
+	// free is the number of values the next walk calls do not count as a unit:
+	// the promoted fields of an embedded struct belong to the outer object, so
+	// the embedded struct (and the pointer to it) is not a value of its own.
+	free int
 }
 
 func (w *kindWalk) walk(rv reflect.Value) (reflect.Value, bool) {
-	w.b.Work(1)
+	// one unit per value: an interface slot that holds a value is not a unit of its
+	// own (the value it holds is counted when the walk reaches it)
+	if w.free > 0 {
+		w.free--
+	} else if !rv.IsValid() || rv.Kind() != reflect.Interface || rv.IsNil() {
+		w.b.Work(1)
+	}
 	if !rv.IsValid() || w.b.Exceeded() || w.failed {
 		return rv, false
 	}
@@ -1114,7 +1143,15 @@ func (w *kindWalk) walk(rv reflect.Value) (reflect.Value, bool) {
 			w.failed = true
 			return rv, false
 		}
-		tok := w.b.EnterValue(rv)
+		// an interface is only a slot: the box it holds (a struct or array) is a
+		// container of its own, a pointer, map or slice inside is entered when the
+		// walk reaches it (entering it here as well counted every container held by
+		// an interface as met twice: a plain tree past the limit was rejected)
+		enter := w.b.EnterValue
+		if rv.Kind() == reflect.Interface {
+			enter = w.b.EnterBox
+		}
+		tok := enter(rv)
 		defer w.b.Leave(tok)
 		defer w.path.Leave(ref)
 	}
@@ -1176,7 +1213,14 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 	}
 	var out reflect.Value
 	for i := 0; i < rv.NumField(); i++ {
-		if !rv.Type().Field(i).IsExported() {
+		if sf := rv.Type().Field(i); !sf.IsExported() {
+			// encoding/json promotes the exported fields of an embedded
+			// unexported struct (or pointer to one) into the outer object, so a
+			// value in one is part of the tree: walk it as the exported
+			// embedded struct would be.
+			if sf.Anonymous {
+				w.walkHiddenEmbedded(rv, i, &out)
+			}
 			continue
 		}
 		if f, ch := w.walk(rv.Field(i)); ch {
@@ -1188,4 +1232,40 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 		}
 	}
 	return out, out.IsValid()
+}
+
+// walkHiddenEmbedded walks field i of rv, an embedded struct (or pointer to a
+// struct) whose type name is unexported. reflect treats such a field as
+// read-only; the field is read and written through its address instead, on a
+// copy of rv when rv is not addressable, so the value the caller holds is
+// never written.
+func (w *kindWalk) walkHiddenEmbedded(rv reflect.Value, i int, out *reflect.Value) {
+	ft := rv.Type().Field(i).Type
+	st := ft
+	if st.Kind() == reflect.Pointer {
+		st = st.Elem()
+	}
+	if st.Kind() != reflect.Struct {
+		return
+	}
+	src := rv
+	if !src.CanAddr() {
+		src = reflect.New(rv.Type()).Elem()
+		src.Set(rv)
+	}
+	read := reflect.NewAt(ft, unsafe.Pointer(src.Field(i).UnsafeAddr())).Elem()
+	w.free = 1
+	if ft.Kind() == reflect.Pointer {
+		w.free = 2
+	}
+	f, ch := w.walk(read)
+	w.free = 0
+	if !ch {
+		return
+	}
+	if !out.IsValid() {
+		*out = reflect.New(rv.Type()).Elem()
+		out.Set(rv)
+	}
+	reflect.NewAt(ft, unsafe.Pointer(out.Field(i).UnsafeAddr())).Elem().Set(f)
 }

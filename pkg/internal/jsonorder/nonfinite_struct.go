@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"math"
 	"reflect"
+	"runtime"
 	"strconv"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -96,100 +98,205 @@ func nullSentinels(v interface{}, texts map[string]bool, found *int) interface{}
 // replaceNonFinite returns a deep copy of rv with every NaN / ±Inf float
 // that encoding/json can reach (exported struct fields, map values, slice
 // and array elements, pointer and interface targets) replaced by s, and
-// counts the replacements. ok is false past the depth bound.
+// counts the replacements. ok is false past the depth bound. A map, slice or
+// pointer held from many places is copied once (cycleguard.Copies); the
+// replacements counted for it are added at each place it is held, as the
+// encoded copy repeats them there.
 func replaceNonFinite(rv reflect.Value, s float64, n *int, depth int) (reflect.Value, bool) {
+	w := &replaceWalk{s: s, copies: cycleguard.New().Copies()}
+	out, _, ok := w.walk(rv, depth)
+	runtime.KeepAlive(w.keep)
+	*n += w.n
+	return out, ok
+}
+
+type replaceInfo struct{ height, n int }
+
+type replaceWalk struct {
+	s      float64
+	n      int
+	copies *cycleguard.Copies
+	info   map[cycleguard.Ref]replaceInfo
+	// boxes: a struct or array value held by an interface is a heap box other
+	// interfaces may hold too; the copy of one is made once (keep holds the
+	// boxes so an address is not reused).
+	boxes map[cycleguard.Ref]replaceBox
+	keep  []any
+}
+
+type replaceBox struct {
+	val reflect.Value
+	replaceInfo
+}
+
+// satAdd adds without overflow (a count past 1<<30 only has to differ from the
+// count of sentinels found).
+func satAdd(a, b int) int {
+	if a+b > 1<<30 || a+b < 0 {
+		return 1 << 30
+	}
+	return a + b
+}
+
+// walk returns the copy of rv and its height (the most levels any value below
+// it sits under it).
+func (w *replaceWalk) walk(rv reflect.Value, depth int) (reflect.Value, int, bool) {
 	if depth > nonFiniteSentinelDepth {
-		return reflect.Value{}, false
+		return reflect.Value{}, 0, false
 	}
 	if !rv.IsValid() {
-		return rv, true
+		return rv, 0, true
 	}
+	var key interface{}
+	switch rv.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		if rv.CanInterface() && !rv.IsNil() {
+			key = rv.Interface()
+			if got, ok := cycleguard.CopyOf[interface{}](w.copies, key); ok {
+				ref, _ := cycleguard.RefOf(key)
+				in := w.info[ref]
+				if depth+in.height > nonFiniteSentinelDepth {
+					return reflect.Value{}, 0, false
+				}
+				w.n = satAdd(w.n, in.n)
+				return got.(reflect.Value), in.height, true
+			}
+		}
+	}
+	before := w.n
+	out, h, ok := w.walkOne(rv, depth)
+	if !ok {
+		return reflect.Value{}, 0, false
+	}
+	if key != nil {
+		c := w.copies.Len()
+		cycleguard.RecordCopy[interface{}](w.copies, key, out)
+		if w.copies.Len() > c {
+			if ref, ok := cycleguard.RefOf(key); ok {
+				if w.info == nil {
+					w.info = map[cycleguard.Ref]replaceInfo{}
+				}
+				w.info[ref] = replaceInfo{h, w.n - before}
+			}
+		}
+	}
+	return out, h, true
+}
+
+func (w *replaceWalk) walkOne(rv reflect.Value, depth int) (reflect.Value, int, bool) {
+	s := w.s
 	switch rv.Kind() {
 	case reflect.Float32, reflect.Float64:
 		if f := rv.Float(); math.IsNaN(f) || math.IsInf(f, 0) {
-			*n++
+			w.n = satAdd(w.n, 1)
 			out := reflect.New(rv.Type()).Elem()
 			out.SetFloat(s)
-			return out, true
+			return out, 0, true
 		}
-		return rv, true
+		return rv, 0, true
 	case reflect.Pointer:
 		if rv.IsNil() {
-			return rv, true
+			return rv, 0, true
 		}
-		elem, ok := replaceNonFinite(rv.Elem(), s, n, depth+1)
+		elem, h, ok := w.walk(rv.Elem(), depth+1)
 		if !ok {
-			return reflect.Value{}, false
+			return reflect.Value{}, 0, false
 		}
 		out := reflect.New(rv.Type().Elem())
 		out.Elem().Set(elem)
-		return out, true
+		return out, h + 1, true
 	case reflect.Interface:
 		if rv.IsNil() {
-			return rv, true
+			return rv, 0, true
 		}
-		elem, ok := replaceNonFinite(rv.Elem(), s, n, depth+1)
+		ref, boxed, isBox := cycleguard.BoxIdentity(rv)
+		if isBox {
+			if b, ok := w.boxes[ref]; ok {
+				if depth+b.height > nonFiniteSentinelDepth {
+					return reflect.Value{}, 0, false
+				}
+				w.n = satAdd(w.n, b.n)
+				return b.val, b.height, true
+			}
+		}
+		before := w.n
+		elem, h, ok := w.walk(rv.Elem(), depth+1)
 		if !ok {
-			return reflect.Value{}, false
+			return reflect.Value{}, 0, false
 		}
 		out := reflect.New(rv.Type()).Elem()
 		out.Set(elem)
-		return out, true
+		if isBox {
+			if w.boxes == nil {
+				w.boxes = map[cycleguard.Ref]replaceBox{}
+			}
+			w.boxes[ref] = replaceBox{out, replaceInfo{h + 1, w.n - before}}
+			w.keep = append(w.keep, boxed)
+		}
+		return out, h + 1, true
 	case reflect.Struct:
 		out := reflect.New(rv.Type()).Elem()
 		out.Set(rv)
+		height := 0
 		for i := 0; i < rv.NumField(); i++ {
 			f := out.Field(i)
 			if !f.CanSet() {
 				continue
 			}
-			v, ok := replaceNonFinite(rv.Field(i), s, n, depth+1)
+			v, h, ok := w.walk(rv.Field(i), depth+1)
 			if !ok {
-				return reflect.Value{}, false
+				return reflect.Value{}, 0, false
 			}
 			f.Set(v)
+			height = max(height, h+1)
 		}
-		return out, true
+		return out, height, true
 	case reflect.Map:
 		if rv.IsNil() {
-			return rv, true
+			return rv, 0, true
 		}
 		out := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+		height := 0
 		iter := rv.MapRange()
 		for iter.Next() {
-			v, ok := replaceNonFinite(iter.Value(), s, n, depth+1)
+			v, h, ok := w.walk(iter.Value(), depth+1)
 			if !ok {
-				return reflect.Value{}, false
+				return reflect.Value{}, 0, false
 			}
 			out.SetMapIndex(iter.Key(), v)
+			height = max(height, h+1)
 		}
-		return out, true
+		return out, height, true
 	case reflect.Slice:
 		if rv.IsNil() || rv.Type().Elem().Kind() == reflect.Uint8 {
-			return rv, true
+			return rv, 0, true
 		}
 		out := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+		height := 0
 		for i := 0; i < rv.Len(); i++ {
-			v, ok := replaceNonFinite(rv.Index(i), s, n, depth+1)
+			v, h, ok := w.walk(rv.Index(i), depth+1)
 			if !ok {
-				return reflect.Value{}, false
+				return reflect.Value{}, 0, false
 			}
 			out.Index(i).Set(v)
+			height = max(height, h+1)
 		}
-		return out, true
+		return out, height, true
 	case reflect.Array:
 		if rv.Type().Elem().Kind() == reflect.Uint8 {
-			return rv, true
+			return rv, 0, true
 		}
 		out := reflect.New(rv.Type()).Elem()
+		height := 0
 		for i := 0; i < rv.Len(); i++ {
-			v, ok := replaceNonFinite(rv.Index(i), s, n, depth+1)
+			v, h, ok := w.walk(rv.Index(i), depth+1)
 			if !ok {
-				return reflect.Value{}, false
+				return reflect.Value{}, 0, false
 			}
 			out.Index(i).Set(v)
+			height = max(height, h+1)
 		}
-		return out, true
+		return out, height, true
 	}
-	return rv, true
+	return rv, 0, true
 }

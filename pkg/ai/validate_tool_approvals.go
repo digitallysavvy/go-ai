@@ -328,11 +328,21 @@ func cloneApprovalJSON(value interface{}) interface{} {
 }
 
 func cloneApprovalJSONPath(value interface{}, path *cycleguard.Path) interface{} {
+	copies := path.Copies()
+	if done, ok := cycleguard.CopyOf(copies, value); ok {
+		return done
+	}
 	ref, err := path.Enter(value)
 	if err != nil {
 		return value
 	}
-	defer path.Leave(ref)
+	out := cloneApprovalJSONOnPath(value, path)
+	path.Leave(ref)
+	cycleguard.RecordCopy(copies, value, out)
+	return out
+}
+
+func cloneApprovalJSONOnPath(value interface{}, path *cycleguard.Path) interface{} {
 	switch v := value.(type) {
 	case nil:
 		return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1338,8 +1339,11 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				Seed:                         stepSeed,
 				Reasoning:                    stepReasoningLevel,
 			})
-			if prepared.Model != nil {
+			if !override.Unset(prepared.Model) {
 				stepModel = prepared.Model
+			}
+			if err := checkPreparedRoutedOptions(prepared, opts.Tools, resolvedToolCallers); err != nil {
+				return nil, err
 			}
 			if len(prepared.InstructionMessages) > 0 {
 				if err := validateInstructionMessages(prepared.InstructionMessages); err != nil {
@@ -1376,13 +1380,13 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				// the returned options deep-merge onto the call's options.
 				stepProviderOptions = promptutils.MergeProviderOptions(opts.ProviderOptions, prepared.ProviderOptions)
 			}
-			if prepared.RuntimeContext != nil {
+			if !override.Unset(prepared.RuntimeContext) {
 				runtimeContext = prepared.RuntimeContext
 			}
 			if prepared.ToolsContext != nil {
 				toolsContext = prepared.ToolsContext
 			}
-			if prepared.ExperimentalSandbox != nil {
+			if !override.Unset(prepared.ExperimentalSandbox) {
 				stepSandbox = prepared.ExperimentalSandbox
 			}
 			if prepared.MaxOutputTokens != nil {

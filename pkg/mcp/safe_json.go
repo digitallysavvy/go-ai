@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 )
 
@@ -92,21 +93,54 @@ func checkServerJSON(data []byte, checkPrototype bool) error {
 		return err
 	}
 	fields := 0
-	return rejectUnsafeJSONWalk(raw, 1, defaultJSONMaxDepth, defaultJSONMaxFields, &fields, checkPrototype)
+	return rejectUnsafeJSONWalk(raw, 1, defaultJSONMaxDepth, defaultJSONMaxFields, &fields, checkPrototype, newUnsafeJSONMemo())
 }
 
 // rejectUnsafeJSON applies the depth and field limits and the prototype
 // check to a decoded value.
 func rejectUnsafeJSON(value interface{}, maxDepth, maxFields int) error {
 	fields := 0
-	return rejectUnsafeJSONWalk(value, 1, maxDepth, maxFields, &fields, true)
+	return rejectUnsafeJSONWalk(value, 1, maxDepth, maxFields, &fields, true, newUnsafeJSONMemo())
 }
 
-func rejectUnsafeJSONWalk(value interface{}, depth, maxDepth, maxFields int, fields *int, checkPrototype bool) error {
+// unsafeJSONMemo is the done memo of one check: a container found clean is not
+// walked again (a value that holds one container from many places is checked
+// once, in work linear in the distinct containers), unless a fresh walk from
+// the new, deeper place would pass the depth limit.
+type unsafeJSONMemo struct {
+	path *cycleguard.Path
+	done *cycleguard.Done
+}
+
+func newUnsafeJSONMemo() *unsafeJSONMemo {
+	return &unsafeJSONMemo{path: cycleguard.New(), done: &cycleguard.Done{}}
+}
+
+func rejectUnsafeJSONWalk(value interface{}, depth, maxDepth, maxFields int, fields *int, checkPrototype bool, memo *unsafeJSONMemo) error {
 	if depth > maxDepth {
 		return fmt.Errorf("JSON nesting exceeds maximum depth %d", maxDepth)
 	}
 
+	switch value.(type) {
+	case map[string]interface{}, []interface{}:
+		tok, skip := memo.done.VisitLimit(value, memo.path, maxDepth-1)
+		if skip {
+			return nil
+		}
+		ref, err := memo.path.Enter(value)
+		if err != nil {
+			return err
+		}
+		defer memo.path.Leave(ref)
+		if err := rejectUnsafeJSONContainer(value, depth, maxDepth, maxFields, fields, checkPrototype, memo); err != nil {
+			return err
+		}
+		memo.done.Finish(tok, memo.path)
+	}
+	return nil
+}
+
+func rejectUnsafeJSONContainer(value interface{}, depth, maxDepth, maxFields int, fields *int, checkPrototype bool, memo *unsafeJSONMemo) error {
 	switch v := value.(type) {
 	case map[string]interface{}:
 		if checkPrototype {
@@ -124,13 +158,13 @@ func rejectUnsafeJSONWalk(value interface{}, depth, maxDepth, maxFields int, fie
 			if *fields > maxFields {
 				return fmt.Errorf("JSON field count exceeds maximum %d", maxFields)
 			}
-			if err := rejectUnsafeJSONWalk(nested, depth+1, maxDepth, maxFields, fields, checkPrototype); err != nil {
+			if err := rejectUnsafeJSONWalk(nested, depth+1, maxDepth, maxFields, fields, checkPrototype, memo); err != nil {
 				return err
 			}
 		}
 	case []interface{}:
 		for _, nested := range v {
-			if err := rejectUnsafeJSONWalk(nested, depth+1, maxDepth, maxFields, fields, checkPrototype); err != nil {
+			if err := rejectUnsafeJSONWalk(nested, depth+1, maxDepth, maxFields, fields, checkPrototype, memo); err != nil {
 				return err
 			}
 		}

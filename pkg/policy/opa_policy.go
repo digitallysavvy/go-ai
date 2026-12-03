@@ -418,6 +418,12 @@ type toolCloneKey struct {
 
 type toolCloner struct {
 	memo map[toolCloneKey]reflect.Value
+	// boxes memoizes the copy of a struct or array value held by an interface
+	// by the identity of its box (cycleguard.BoxIdentity): a value that holds one
+	// box from many places is copied once, as for a shared pointer. keep holds
+	// the boxes of the identities, so none is freed and its address reused.
+	boxes map[cycleguard.Ref]reflect.Value
+	keep  []any
 	// steps counts calls of value and reflected (a test asserts that a shared
 	// DAG is copied once per node).
 	steps int
@@ -459,7 +465,24 @@ func (c *toolCloner) value(v interface{}) interface{} {
 		}
 		return out
 	}
+	// a struct or array value in an interface slot is a box that other slots may hold
+	if ref, keep, ok := cycleguard.BoxIdentity(reflect.ValueOf(&v).Elem()); ok {
+		if done, ok := c.boxes[ref]; ok {
+			return done.Interface()
+		}
+		out := c.reflected(reflect.ValueOf(v))
+		c.rememberBox(ref, keep, out)
+		return out.Interface()
+	}
 	return c.reflected(reflect.ValueOf(v)).Interface()
+}
+
+func (c *toolCloner) rememberBox(ref cycleguard.Ref, keep any, out reflect.Value) {
+	if c.boxes == nil {
+		c.boxes = map[cycleguard.Ref]reflect.Value{}
+	}
+	c.boxes[ref] = out
+	c.keep = append(c.keep, keep)
 }
 
 func (c *toolCloner) reflected(v reflect.Value) reflect.Value {
@@ -469,8 +492,19 @@ func (c *toolCloner) reflected(v reflect.Value) reflect.Value {
 		if v.IsNil() {
 			return v
 		}
+		ref, keep, isBox := cycleguard.BoxIdentity(v)
+		var e reflect.Value
+		if isBox {
+			e = c.boxes[ref]
+		}
+		if !e.IsValid() {
+			e = c.reflected(v.Elem())
+			if isBox {
+				c.rememberBox(ref, keep, e)
+			}
+		}
 		out := reflect.New(v.Type()).Elem()
-		out.Set(c.reflected(v.Elem()))
+		out.Set(e)
 		return out
 	case reflect.Pointer:
 		if v.IsNil() {

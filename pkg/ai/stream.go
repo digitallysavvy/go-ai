@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"io"
 	"math"
 	"net/http"
@@ -1358,8 +1359,16 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, prepErr)
 			return
 		}
-		if prepared.Model != nil {
+		if !override.Unset(prepared.Model) {
 			stepModel = prepared.Model
+		}
+		if err := checkPreparedRoutedOptions(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
+			if stepCancel != nil {
+				stepCancel()
+			}
+			r.fireRootError(telemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: err})
+			r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, err)
+			return
 		}
 		if len(prepared.InstructionMessages) > 0 {
 			if err := validateInstructionMessages(prepared.InstructionMessages); err != nil {
@@ -1395,13 +1404,13 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 			// TS mergeObjects(providerOptions, prepareStepResult.providerOptions).
 			stepProviderOptions = promptutils.MergeProviderOptions(opts.ProviderOptions, prepared.ProviderOptions)
 		}
-		if prepared.RuntimeContext != nil {
+		if !override.Unset(prepared.RuntimeContext) {
 			runtimeContext = prepared.RuntimeContext
 		}
 		if prepared.ToolsContext != nil {
 			toolsContext = prepared.ToolsContext
 		}
-		if prepared.ExperimentalSandbox != nil {
+		if !override.Unset(prepared.ExperimentalSandbox) {
 			stepSandbox = prepared.ExperimentalSandbox
 		}
 		if prepared.MaxOutputTokens != nil {
@@ -2549,8 +2558,13 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				failNextStep(prepErr)
 				return false
 			}
-			if prepared.Model != nil {
+			if !override.Unset(prepared.Model) {
 				nextModel = prepared.Model
+			}
+			if err := checkPreparedRoutedOptions(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
+				nextStepCancel()
+				failNextStep(err)
+				return false
 			}
 			if len(prepared.InstructionMessages) > 0 {
 				if err := validateInstructionMessages(prepared.InstructionMessages); err != nil {
@@ -2583,13 +2597,13 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				// TS mergeObjects(providerOptions, prepareStepResult.providerOptions).
 				nextProviderOptions = promptutils.MergeProviderOptions(opts.ProviderOptions, prepared.ProviderOptions)
 			}
-			if prepared.RuntimeContext != nil {
+			if !override.Unset(prepared.RuntimeContext) {
 				r.cbRuntimeCtx = prepared.RuntimeContext
 			}
 			if prepared.ToolsContext != nil {
 				r.cbToolsCtx = prepared.ToolsContext
 			}
-			if prepared.ExperimentalSandbox != nil {
+			if !override.Unset(prepared.ExperimentalSandbox) {
 				nextSandbox = prepared.ExperimentalSandbox
 			}
 			if prepared.MaxOutputTokens != nil {

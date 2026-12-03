@@ -7,6 +7,7 @@ pkg/ai.cloneApprovalArguments	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneApprovalElem	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneApprovalJSON	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
 pkg/ai.cloneApprovalJSONPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneApprovalJSONOnPath	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneInstructionMessages	-	pkg/ai:TestCloneNoAliasing
 pkg/ai.cloneSchemaMap	-	pkg/ai:TestR105cycCloneKeepsTheCyclicMemberAndCopiesTheRest,pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
 pkg/ai.cloneSchemaMapPath	-	pkg/ai:TestCloneNoAliasing

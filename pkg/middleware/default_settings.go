@@ -15,6 +15,20 @@ func DefaultSettingsMiddleware(settings *provider.GenerateOptions) *LanguageMode
 	return &LanguageModelMiddleware{
 		SpecificationVersion: "v3",
 		TransformParams: func(ctx context.Context, callType string, params *provider.GenerateOptions, model provider.LanguageModel) (*provider.GenerateOptions, error) {
+			// A provider option whose JSON form expands shared values past the
+			// limit (or that contains itself) fails the call before any request:
+			// the merge below reads typed members through their JSON form and
+			// would otherwise leave such a member out.
+			for _, opts := range []*provider.GenerateOptions{settings, params} {
+				if opts == nil {
+					continue
+				}
+				for name, v := range opts.ProviderOptions {
+					if err := providerutils.CheckOptionCycle(name, v); err != nil {
+						return nil, err
+					}
+				}
+			}
 			// Merge settings with params, params take precedence
 			merged := mergeGenerateOptions(settings, params)
 			return merged, nil
@@ -167,7 +181,7 @@ func deepMergeProviderOptionsWith(base, overrides map[string]interface{}, path [
 	// of a scan of the path (a 10,000-level chain was 5e7 frame comparisons,
 	// over the 10 s kind-matrix bound under -race on CI ci/r110). Ordinary
 	// options never reach the set and allocate nothing more.
-	return deepMergeProviderOptionsWithSet(base, overrides, path, mergeSetFor(path))
+	return deepMergeProviderOptionsWithSet(base, overrides, path, mergeSetFor(path), &cycleguard.Copies{})
 }
 
 // mergeSetFrom is the path length from which the frames are kept in a set.
@@ -202,7 +216,7 @@ func onMergePath(path []mergeFrame, on map[mergeFrame]int, f mergeFrame) bool {
 	return false
 }
 
-func deepMergeProviderOptionsWithSet(base, overrides map[string]interface{}, path []mergeFrame, on map[mergeFrame]int) map[string]interface{} {
+func deepMergeProviderOptionsWithSet(base, overrides map[string]interface{}, path []mergeFrame, on map[mergeFrame]int, done *cycleguard.Copies) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -213,6 +227,11 @@ func deepMergeProviderOptionsWithSet(base, overrides map[string]interface{}, pat
 		return base
 	}
 
+	// the same pair met again (an object held from many places on both sides) is
+	// merged once: the work is linear in the distinct pairs
+	if merged, ok := cycleguard.PairOf(done, base, overrides); ok {
+		return merged
+	}
 	result := make(map[string]interface{}, len(base)+len(overrides))
 	for k, v := range base {
 		result[k] = v
@@ -231,11 +250,11 @@ func deepMergeProviderOptionsWithSet(base, overrides map[string]interface{}, pat
 					if frame, _ := newMergeFrame(overrideMap); !onMergePath(path, on, frame) && len(path) < cycleguard.MaxDepth {
 						next := append(path, frame)
 						if on == nil {
-							result[k] = deepMergeProviderOptionsWithSet(baseMap, overrideMap, next, mergeSetFor(next))
+							result[k] = deepMergeProviderOptionsWithSet(baseMap, overrideMap, next, mergeSetFor(next), done)
 							continue
 						}
 						on[frame]++
-						result[k] = deepMergeProviderOptionsWithSet(baseMap, overrideMap, next, on)
+						result[k] = deepMergeProviderOptionsWithSet(baseMap, overrideMap, next, on, done)
 						on[frame]--
 						continue
 					}
@@ -244,6 +263,7 @@ func deepMergeProviderOptionsWithSet(base, overrides map[string]interface{}, pat
 		}
 		result[k] = v
 	}
+	cycleguard.RecordPair(done, base, overrides, result)
 	return result
 }
 

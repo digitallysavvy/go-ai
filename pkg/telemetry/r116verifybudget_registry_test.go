@@ -15,12 +15,4 @@ func TestR116verifybudgetRegistryLadders(t *testing.T) {
 }
 
 // known hangs (CR section 4 of cr-r116-verify-budget-to-integrator.md); delete an entry when fixed.
-var r116verifybudgetKnownHangs = map[string]string{
-	"telemetry.getProviderUsageAttributes":          "ladder map",
-	"telemetry.getProviderUsageAttributes.addValue": "ladder map",
-	"telemetry.legacyMergeObjects":                  "ladder map",
-	"telemetry.legacyMergeObjectsPath":              "ladder map",
-	"telemetry.redactByokValue":                     "ladder map",
-	"telemetry.redactByokValuePath":                 "ladder map",
-	"telemetry.runtimeContextAccumulator.add":       "ladder map",
-}
+var r116verifybudgetKnownHangs = map[string]string{}

@@ -191,6 +191,9 @@ func cloneSchemaMapPath(in map[string]interface{}, path *cycleguard.Path) map[st
 	if in == nil {
 		return nil
 	}
+	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+		return done
+	}
 	ref, err := path.Enter(in)
 	if err != nil {
 		return in
@@ -200,6 +203,7 @@ func cloneSchemaMapPath(in map[string]interface{}, path *cycleguard.Path) map[st
 	for key, value := range in {
 		out[key] = cloneSchemaValue(value, path)
 	}
+	cycleguard.RecordCopy(path.Copies(), in, out)
 	return out
 }
 
@@ -208,6 +212,9 @@ func cloneSchemaValue(value interface{}, path *cycleguard.Path) interface{} {
 	case map[string]interface{}:
 		return cloneSchemaMapPath(v, path)
 	case []interface{}:
+		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+			return done
+		}
 		ref, err := path.Enter(v)
 		if err != nil {
 			return v
@@ -217,6 +224,7 @@ func cloneSchemaValue(value interface{}, path *cycleguard.Path) interface{} {
 		for i, item := range v {
 			out[i] = cloneSchemaValue(item, path)
 		}
+		cycleguard.RecordCopy(path.Copies(), v, out)
 		return out
 	case []string:
 		out := make([]string, len(v))

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // ErrForbiddenPrototype is secure-json-parse's SyntaxError text, which TS
@@ -29,16 +31,33 @@ func CheckPrototype(data []byte) error {
 	if dec.Decode(&v) != nil {
 		return nil
 	}
-	if forbiddenPrototype(v, 0) {
+	if forbiddenPrototype(v, 0, &cycleguard.Done{}) {
 		return ErrForbiddenPrototype
 	}
 	return nil
 }
 
-func forbiddenPrototype(v any, depth int) bool {
+// forbiddenPrototype walks v; done remembers the containers found clean (a
+// value that holds one container from many places is walked once, in work
+// linear in the distinct containers).
+func forbiddenPrototype(v any, depth int, done *cycleguard.Done) bool {
 	if depth > maxDepth {
 		return false
 	}
+	switch v.(type) {
+	case map[string]any, []any:
+		if done.Covered(v, depth) {
+			return false
+		}
+		if forbiddenPrototypeContainer(v, depth, done) {
+			return true
+		}
+		done.Add(v, depth)
+	}
+	return false
+}
+
+func forbiddenPrototypeContainer(v any, depth int, done *cycleguard.Done) bool {
 	switch x := v.(type) {
 	case map[string]any:
 		if _, ok := x["__proto__"]; ok {
@@ -50,13 +69,13 @@ func forbiddenPrototype(v any, depth int) bool {
 			}
 		}
 		for _, e := range x {
-			if forbiddenPrototype(e, depth+1) {
+			if forbiddenPrototype(e, depth+1, done) {
 				return true
 			}
 		}
 	case []any:
 		for _, e := range x {
-			if forbiddenPrototype(e, depth+1) {
+			if forbiddenPrototype(e, depth+1, done) {
 				return true
 			}
 		}

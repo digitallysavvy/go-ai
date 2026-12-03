@@ -54,10 +54,11 @@ type Ref struct {
 // stack searched linearly; only a path longer than smallPath containers gets
 // a map as well, which keeps the common walk free of map operations.
 type Path struct {
-	stack []Ref
-	set   map[Ref]struct{}
-	peak  int // the longest the stack has been since Done.Visit reset it
-	done  *Done
+	stack  []Ref
+	set    map[Ref]struct{}
+	peak   int // the longest the stack has been since Done.Visit reset it
+	done   *Done
+	copies Copies
 }
 
 // Done is the memo of finished containers that belongs to this path: a walk
@@ -1034,12 +1035,19 @@ type DoneToken struct {
 // its "clean" result without walking. Otherwise the caller walks and, when
 // the walk found nothing, calls Finish with the token.
 func (d *Done) Visit(v interface{}, p *Path) (tok DoneToken, skip bool) {
+	return d.VisitLimit(v, p, MaxDepth)
+}
+
+// VisitLimit is Visit for a walk that stops at a depth limit of its own
+// (limit levels of containers instead of MaxDepth): a container done below p
+// is skipped only where a fresh walk would stay within limit.
+func (d *Done) VisitLimit(v interface{}, p *Path, limit int) (tok DoneToken, skip bool) {
 	d.calls++
 	ref, ok := refOf(reflect.ValueOf(v))
 	if !ok {
 		return DoneToken{}, false
 	}
-	if e, done := d.m[ref]; done && e.reach > 0 && len(p.stack)+e.reach <= MaxDepth {
+	if e, done := d.m[ref]; done && e.reach > 0 && len(p.stack)+e.reach <= limit {
 		if h := len(p.stack) + e.reach; h > p.peak {
 			p.peak = h
 		}

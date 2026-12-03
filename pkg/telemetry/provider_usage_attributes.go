@@ -137,8 +137,19 @@ func getProviderUsageAttributes(usage map[string]interface{}, prefix string) []a
 	var attrs []attribute.KeyValue
 	index := map[string]int{}
 	walk := cycleguard.New()
+	// One attribute is written per path, so a value that holds one container from
+	// many places has 2^k of them: telemetry is best-effort, the walk stops at
+	// maxTelemetryVisits values and one marker attribute says so.
+	visits, truncated := 0, false
 	var addValue func(v interface{}, path []string)
 	addValue = func(v interface{}, path []string) {
+		if truncated {
+			return
+		}
+		if visits++; visits > maxTelemetryVisits {
+			truncated = true
+			return
+		}
 		if n, ok := usageNumericValue(v); ok {
 			if len(path) == 0 || math.IsNaN(n) || math.IsInf(n, 0) {
 				return
@@ -172,5 +183,11 @@ func getProviderUsageAttributes(usage map[string]interface{}, prefix string) []a
 		}
 	}
 	addValue(usage, nil)
+	if truncated {
+		attrs = append(attrs, attribute.Bool(prefix+".truncated", true))
+	}
 	return attrs
 }
+
+// maxTelemetryVisits bounds the values a best-effort attribute walk visits.
+const maxTelemetryVisits = 1 << 16

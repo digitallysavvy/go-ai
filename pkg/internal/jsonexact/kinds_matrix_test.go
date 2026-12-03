@@ -1,11 +1,15 @@
 package jsonexact
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/kindsmatrix"
 )
+
+var errTooLarge = errors.New("too large once its shared values are expanded")
 
 func init() {
 	// forbiddenPrototype walks a value decoded from bytes: only CheckPrototype
@@ -14,6 +18,12 @@ func init() {
 		Name:  "internal/jsonexact.forbiddenPrototype",
 		Check: kindsmatrix.ErrorOnCycle("cycle", adversarial.GroupMarshaler),
 		Call: func(v any) (any, error) {
+			// the entry encodes its input first (the walker only ever sees decoded
+			// bytes): a value whose JSON form expands shared values past the limit
+			// is not encoded
+			if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+				return nil, errTooLarge
+			}
 			b, err := kindsmatrix.Encode(map[string]any{"constructor": 1, "v": v})
 			if err != nil {
 				return nil, err

@@ -2,6 +2,8 @@ package telemetry
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -1928,6 +1930,10 @@ func runtimeContextAttributes(runtimeContext map[string]interface{}) []attribute
 	}
 	acc := &runtimeContextAccumulator{index: map[string]int{}}
 	acc.add("ai.settings.context", runtimeContext)
+	if acc.truncated {
+		acc.attrs = append(acc.attrs, attribute.Bool("ai.settings.context.truncated", true))
+		acc.valid = append(acc.valid, true)
+	}
 	var attrs []attribute.KeyValue
 	for i, kv := range acc.attrs {
 		if acc.valid[i] {
@@ -1945,10 +1951,18 @@ type runtimeContextAccumulator struct {
 	valid []bool
 	index map[string]int
 	path  *cycleguard.Path
+	// visits bounds the walk (one attribute per path: a value that holds one
+	// container from many places has 2^k of them); truncated says it was cut.
+	visits    int
+	truncated bool
 }
 
 func (a *runtimeContextAccumulator) add(key string, value interface{}) {
-	if value == nil {
+	if value == nil || a.truncated {
+		return
+	}
+	if a.visits++; a.visits > maxTelemetryVisits {
+		a.truncated = true
 		return
 	}
 	// The runtime context is the caller's own value: one that contains
@@ -2022,7 +2036,14 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		}
 		return jsonorder.FromMap(out).Keys(), func(k string) interface{} { return out[k] }, true
 	case reflect.Struct:
-		b, err := jsonstr.StdMarshalRecovering(rv.Interface())
+		// the size-limited encoder first (a struct that holds a container from many
+		// places is 2^k attributes: such a value is a leaf), the plain one only for
+		// a value it could not drop members of
+		b, err := jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
+		var unsupported *json.UnsupportedValueError
+		if errors.As(err, &unsupported) {
+			b, err = jsonstr.StdMarshalRecovering(rv.Interface())
+		}
 		if err != nil {
 			return nil, nil, false
 		}

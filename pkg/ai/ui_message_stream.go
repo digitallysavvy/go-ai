@@ -2254,7 +2254,14 @@ func uiJSONObject(v interface{}) (map[string]interface{}, bool) {
 	case nil, string, bool, float64, json.Number, []interface{}, []UIMessageChunk:
 		return nil, false
 	}
-	b, err := jsonstr.Marshal(v)
+	// A value whose JSON form would expand shared values past the limit is not
+	// read as an object (the value is kept as it is): the size-limited encoder
+	// goes first, the plain one only for a value it could not drop members of.
+	b, err := jsonstr.StdMarshalOmittingUnsupported(v)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
+		b, err = jsonstr.Marshal(v)
+	}
 	if err != nil || len(b) == 0 || b[0] != '{' {
 		return nil, false
 	}
@@ -2670,6 +2677,9 @@ func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessage
 	if in == nil {
 		return nil
 	}
+	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+		return done
+	}
 	ref, err := path.Enter(in)
 	if err != nil {
 		return in
@@ -2679,6 +2689,7 @@ func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessage
 	for key, value := range in {
 		out[key] = cloneUIValuePath(value, path)
 	}
+	cycleguard.RecordCopy(path.Copies(), in, out)
 	return out
 }
 
@@ -2693,6 +2704,9 @@ func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 	case map[string]interface{}:
 		return cloneUIMessageChunkPath(UIMessageChunk(v), path)
 	case []UIMessageChunk:
+		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+			return done
+		}
 		ref, err := path.Enter(v)
 		if err != nil {
 			return v
@@ -2702,8 +2716,12 @@ func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 		for i, item := range v {
 			out[i] = cloneUIMessageChunkPath(item, path)
 		}
+		cycleguard.RecordCopy(path.Copies(), v, out)
 		return out
 	case []interface{}:
+		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+			return done
+		}
 		ref, err := path.Enter(v)
 		if err != nil {
 			return v
@@ -2713,6 +2731,7 @@ func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 		for i, item := range v {
 			out[i] = cloneUIValuePath(item, path)
 		}
+		cycleguard.RecordCopy(path.Copies(), v, out)
 		return out
 	default:
 		return v
@@ -2756,6 +2775,10 @@ func mergesIntoObject(key string, base interface{}, incoming map[string]interfac
 // not merged further: the incoming value replaces the base one, kept as the
 // caller's own value, so the merge ends instead of recursing forever.
 func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
+	// the same pair met again (a shared object on both sides) is merged once
+	if done, ok := cycleguard.PairOf(path.Copies(), base, incoming); ok {
+		return done
+	}
 	out := make(map[string]interface{}, intsafe.AddCap(len(base), len(incoming)))
 	for key, value := range base {
 		// An object that the incoming side merges into is read from base
@@ -2782,6 +2805,7 @@ func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Pat
 		}
 		out[key] = cloneUIValuePath(value, path)
 	}
+	cycleguard.RecordPair(path.Copies(), base, incoming, out)
 	return out
 }
 
