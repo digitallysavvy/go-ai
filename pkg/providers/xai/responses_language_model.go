@@ -383,6 +383,9 @@ func (m *ResponsesLanguageModel) buildRequestBody(opts *provider.GenerateOptions
 	if err := validateResponsesOptions(opts.ProviderOptions); err != nil {
 		return nil, warnings, err
 	}
+	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "xai"); err != nil {
+		return nil, warnings, err
+	}
 
 	// Extract XAI-specific provider options.
 	var xaiOpts XAIResponsesProviderOptions

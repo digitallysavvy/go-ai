@@ -123,8 +123,10 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 }
 
 func (m *TranscriptionModel) buildMultipartBody(opts *provider.TranscriptionOptions) (*bytes.Buffer, string, error) {
-	if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, "fishaudio"); err != nil {
-		return nil, "", err
+	for _, key := range []string{"fishAudio", "fishaudio"} {
+		if err := providerutils.CheckProviderOptionsEncodable(opts.ProviderOptions, key); err != nil {
+			return nil, "", err
+		}
 	}
 	fishOpts := extractTranscriptionModelOptions(opts.ProviderOptions)
 
