@@ -30,7 +30,7 @@ var r116gcTable = cbcell.Table{
 	"ReadSubscriptionOptions": {Zero: ReadSubscriptionOptions{}, Run: func(_ *testing.T, plug func(interface{})) string {
 		return r116gcCatch(func() string {
 			home := r116gcHome()
-			defer os.RemoveAll(home)
+			defer func() { _ = os.RemoveAll(home) }()
 			ok := func(context.Context, string, string) (string, error) { return "", nil }
 			o := ReadSubscriptionOptions{Env: map[string]string{}, HomeDirectory: home, GOOS: "linux",
 				ReadSecureCredential:    ok,

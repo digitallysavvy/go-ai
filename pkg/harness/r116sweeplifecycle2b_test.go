@@ -7,9 +7,13 @@ package harness
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
+	"io"
 	"os"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -362,3 +366,57 @@ func TestR116Sweep2bReporterExits(t *testing.T) {
 		wg.Wait()
 	})
 }
+
+// Panic routing in the harness: a lifecycle callback panic is logged (the turn
+// goes on), a panic in OnLog / a diagnostic consumer goes to stderr.
+func TestR116Sweep2bHarnessPanicRouting(t *testing.T) {
+	t.Run("lifecycle-callback-is-logged", func(t *testing.T) {
+		var mu sync.Mutex
+		var lines []string
+		turnErrorWrite = func(l string) { mu.Lock(); lines = append(lines, l); mu.Unlock() }
+		t.Cleanup(func() { turnErrorWrite = nil })
+		if got := r116hcbTurn(Callbacks{OnStart: func(context.Context, ai.OnStartEvent) { panic("boom-start") }}); got != "completed (the turn went on)" {
+			t.Fatalf("turn: %s", got)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		found := false
+		for _, l := range lines {
+			if strings.Contains(l, "boom-start") && strings.Contains(l, "lifecycle callback panicked") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("the panic left no trace; log = %q", lines)
+		}
+	})
+	t.Run("OnLog-goes-to-stderr-and-the-other-consumers-still-run", func(t *testing.T) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		os.Stderr = w
+		enabled := true
+		var second atomic.Int32
+		obs := buildObservability(AgentSettings{Debug: &DebugConfig{Enabled: &enabled}, OnLog: func(Diagnostic) { panic("boom-onlog") },
+			Telemetry: &telemetry.Options{Integrations: []telemetry.TelemetryIntegration{r116diagConsumer{n: &second}}}})
+		obs.Report(Diagnostic{})
+		os.Stderr = old
+		_ = w.Close()
+		out, _ := io.ReadAll(r)
+		if !strings.Contains(string(out), "boom-onlog") {
+			t.Errorf("stderr = %q: the OnLog panic left no trace", out)
+		}
+		if second.Load() != 1 {
+			t.Errorf("a diagnostic consumer after the panicking OnLog ran %d times, want 1", second.Load())
+		}
+	})
+}
+
+type r116diagConsumer struct {
+	telemetry.NoopTelemetryIntegration
+	n *atomic.Int32
+}
+
+func (c r116diagConsumer) IngestDiagnostic(Diagnostic) { c.n.Add(1) }

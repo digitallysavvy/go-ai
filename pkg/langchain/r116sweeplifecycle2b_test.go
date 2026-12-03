@@ -50,6 +50,10 @@ func TestR116Sweep2bLangchainCallbackPanicChild(t *testing.T) {
 	}()
 	select {
 	case err := <-done:
+		if err == nil {
+			fmt.Println("R116-NOERR the panic was swallowed without an error")
+			os.Exit(4)
+		}
 		fmt.Println("R116-OK", err)
 	case <-time.After(10 * time.Second):
 		fmt.Println("R116-HANG")

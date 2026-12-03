@@ -39,7 +39,7 @@ var r116vcTable = cbcell.Table{
 			// an expired token in the environment makes the refresh ask for the access token
 			payload := base64.RawURLEncoding.EncodeToString([]byte(`{"exp":1,"owner_id":"team_x","project_id":"prj_x"}`))
 			_ = os.Setenv("VERCEL_OIDC_TOKEN", "eyJhbGciOiJub25lIn0."+payload+".x")
-			defer os.Unsetenv("VERCEL_OIDC_TOKEN")
+			defer func() { _ = os.Unsetenv("VERCEL_OIDC_TOKEN") }()
 			o := &OIDCRefresh{}
 			plug(o)
 			_, err := resolveCredentialsWithRefresh(context.Background(), Credentials{}, o)
