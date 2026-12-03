@@ -2,6 +2,7 @@ package moonshot
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -99,6 +100,14 @@ func mfjsOrdered(v interface{}, c *cycleguard.Budget) interface{} {
 			out[i] = mfjsOrdered(e, c)
 		}
 		return out
+	}
+	// A typed value (a struct, an array, a pointer, a typed map or slice) is kept
+	// as it is and encoded later by encoding/json, one copy per path: its
+	// expansion is counted here, by the pre-pass that walks it the way
+	// encoding/json does (the root was entered and counted above).
+	switch reflect.ValueOf(v).Kind() {
+	case reflect.Struct, reflect.Array, reflect.Pointer, reflect.Map, reflect.Slice:
+		c.CountJSONEntered(v)
 	}
 	return v
 }

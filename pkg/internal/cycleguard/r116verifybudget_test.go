@@ -3,6 +3,8 @@ package cycleguard
 import (
 	"math"
 	"math/rand"
+	"reflect"
+	"runtime"
 	"sort"
 	"testing"
 
@@ -154,5 +156,131 @@ func TestR116verifybudgetOrderBandConstructed(t *testing.T) {
 		if hi-lo > probe {
 			t.Fatalf("size %d: Repeated spread %d..%d exceeds the probe %d", size, lo, hi, probe)
 		}
+	}
+}
+
+type vbT struct{ x int }
+
+// The layout rules of boxid.go on more shapes than the authors' self check:
+// for every shape, a box has an identity exactly when the type is larger than
+// one word and can hold a pointer and holds something live; the identity is the
+// data word of the interface (reflect.Value.InterfaceData), equal for copies of
+// the interface and different for two separate conversions; and a type of one
+// word or less that holds a pointer is stored in the data word itself.
+func TestR116verifybudgetBoxLayoutShapes(t *testing.T) {
+	p := &vbT{1}
+	q := &vbT{2}
+	mk := func(i int) []any {
+		pp := &vbT{i}
+		qq := &vbT{i + 1}
+		return []any{
+			struct{ P *vbT }{pp},
+			[1]*vbT{pp},
+			[1]struct{ P *vbT }{{pp}},
+			struct {
+				_ [0]func()
+				P *vbT
+			}{P: pp},
+			struct {
+				P *vbT
+				_ [0]int
+			}{P: pp},
+			struct{ A, B *vbT }{pp, qq},
+			[2]*vbT{pp, qq},
+			[3]*vbT{pp, qq, pp},
+			struct{ S string }{"abc"},
+			struct {
+				S string
+				P *vbT
+			}{"abc", pp},
+			struct{ I any }{pp},
+			struct{ M map[string]any }{map[string]any{"a": 1}},
+			struct{ S []any }{[]any{pp}},
+			[1]any{pp},
+			[1]map[string]any{{"a": 1}},
+			struct{ F func() }{func() {}},
+			struct{ C chan int }{make(chan int, 1)},
+			[4]int{i, 2, 3, 4},
+			struct{ A, B int }{i, 2},
+		}
+	}
+	_ = p
+	_ = q
+	for idx, a := range mk(10) {
+		rt := reflect.TypeOf(a)
+		var x any = a
+		rv := reflect.ValueOf(&x).Elem()
+		ref, keep, ok := BoxIdentity(rv)
+		wantOK := (rt.Kind() == reflect.Struct || rt.Kind() == reflect.Array) && rt.Size() > uintptr(wordSize) && typeMayReachOracle(rt) && !rv.Elem().IsZero()
+		if ok != wantOK {
+			t.Errorf("shape %d %v (size %d): identity = %v, want %v", idx, rt, rt.Size(), ok, wantOK)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if ref.ptr != rv.InterfaceData()[1] {
+			t.Errorf("shape %d %v: identity %x is not the data word %x", idx, rt, ref.ptr, rv.InterfaceData()[1])
+		}
+		if keep == nil {
+			t.Errorf("shape %d: no keep value", idx)
+		}
+		var y any = x // a copy of the interface shares the box
+		if r2, _, _ := BoxIdentity(reflect.ValueOf(&y).Elem()); r2 != ref {
+			t.Errorf("shape %d %v: a copy of the interface has another identity", idx, rt)
+		}
+		other := mk(10)[idx] // a separate conversion of an equal value
+		var z any = other
+		if r3, _, ok3 := BoxIdentity(reflect.ValueOf(&z).Elem()); ok3 && r3 == ref {
+			t.Errorf("shape %d %v: two separate boxes share an identity", idx, rt)
+		}
+	}
+}
+
+func typeMayReachOracle(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface, reflect.Chan, reflect.Func, reflect.UnsafePointer:
+		return true
+	case reflect.Array:
+		return t.Len() > 0 && typeMayReachOracle(t.Elem())
+	case reflect.Struct:
+		for i := 0; i < t.NumField(); i++ {
+			if typeMayReachOracle(t.Field(i).Type) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type vbBoxed struct {
+	A, B any
+	N    int
+}
+
+// A Budget that has taken the identity of a box keeps the box alive: boxes made
+// in a loop, entered by one Budget, each dropped by its creator and followed by
+// garbage collections, never repeat an address (a freed box whose address a
+// later box reused would be a false re-entry).
+func TestR116verifybudgetBoxIdentityNotReused(t *testing.T) {
+	defer SetWorkLimitForTest(1)() // probe 1: every box is recorded from the start
+	b := NewBudget(WorkLimit)
+	b.Work(2)
+	n := 200000
+	if testing.Short() {
+		n = 20000
+	}
+	for i := 0; i < n; i++ {
+		var x any = vbBoxed{A: &vbT{i}, N: i}
+		tok := b.Enter(x)
+		b.Work(1)
+		b.Leave(tok)
+		x = nil
+		if i%2000 == 0 {
+			runtime.GC()
+		}
+	}
+	if b.Reentered() {
+		t.Fatalf("a box address was reused while the Budget held its identity")
 	}
 }
