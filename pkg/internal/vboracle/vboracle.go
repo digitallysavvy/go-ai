@@ -32,7 +32,7 @@ type (
 		A any `json:"a,omitempty"`
 		B any `json:"b,omitzero"`
 		C any `json:"-"`
-		D any `json:"d,string"`
+		D any `json:"d,string"` //nolint:staticcheck // the tag option on an interface is the case
 	}
 	// SelfBox holds an interface that holds a pointer to the box owner
 	SelfBox struct {
@@ -41,7 +41,7 @@ type (
 	}
 	Locked struct {
 		A, B any
-		mu   chan struct{} // unexported, ignored by json
+		mu   chan struct{} //nolint:unused // unexported, ignored by json
 	}
 	Gen[T any] struct {
 		A, B T

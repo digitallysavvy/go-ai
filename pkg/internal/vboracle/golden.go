@@ -22,9 +22,9 @@ func WriteGoldenMode(path string, n int, share bool, calls map[string]func(v any
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	w := bufio.NewWriter(f)
-	defer w.Flush()
+	defer func() { _ = w.Flush() }()
 	names := make([]string, 0, len(calls))
 	for k := range calls {
 		names = append(names, k)
@@ -49,7 +49,7 @@ func WriteGoldenMode(path string, n int, share bool, calls map[string]func(v any
 					text = fmt.Sprintf("unmarshalable %T", out)
 				}
 			}
-			fmt.Fprintf(w, "%s\t%d\t%q\t%v\n", name, i, text, cerr)
+			_, _ = fmt.Fprintf(w, "%s\t%d\t%q\t%v\n", name, i, text, cerr)
 		}
 	}
 	return nil

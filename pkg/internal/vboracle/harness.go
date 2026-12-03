@@ -77,7 +77,7 @@ func RunAcceptance(t *testing.T, e Entry, env Env, n int, seed int64) {
 		seed += off // a second pass over other values
 	}
 	rng := rand.New(rand.NewSource(seed))
-	type stat struct{ aliased, plain, accepted, rejected, bands int }
+	type stat struct{ aliased, plain, accepted, rejected int }
 	var st stat
 	fails := 0
 	for i := 0; i < n && fails < 10; i++ {

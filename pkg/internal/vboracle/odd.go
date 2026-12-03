@@ -34,7 +34,7 @@ type HasIface struct {
 
 // HasMutex holds a lock and exported members.
 type HasMutex struct {
-	mu sync.Mutex
+	mu sync.Mutex //nolint:unused // a lock the walkers must not copy or race
 	A  any
 	B  any
 }
