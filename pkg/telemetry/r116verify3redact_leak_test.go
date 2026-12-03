@@ -350,3 +350,35 @@ func TestR116v3TypedBodiesBehindPointers(t *testing.T) {
 		}
 	}
 }
+
+// Credential positions that hold their value as JSON text or a marshaler inside
+// a plain map body (a pass-through tools list kept as json.RawMessage, a
+// credential list behind a marshaler) never leak.
+func TestR116v3JSONValuedMembersOfMapBodies(t *testing.T) {
+	for pi, p := range r116v3Positions() {
+		body := p(r116v3Secret)
+		for k, v := range body {
+			text := r116v3Enc(v)
+			for name, member := range map[string]any{
+				"RawMessage":  json.RawMessage(text),
+				"[]byte":      []byte(text),
+				"*RawMessage": func() any { r := json.RawMessage(text); return &r }(),
+				"marshaler":   r116v3Marshaler{v},
+			} {
+				mutated := map[string]any{}
+				for kk, vv := range body {
+					mutated[kk] = vv
+				}
+				mutated[k] = member
+				out, _ := redactBody(mutated)
+				if strings.Contains(r116v3Out(out), r116v3Secret) || r116v3DeepHas(r116v3Out(out), 0) {
+					t.Errorf("LEAK pos %d key %s as %s", pi, k, name)
+				}
+			}
+		}
+	}
+}
+
+type r116v3Marshaler struct{ v any }
+
+func (m r116v3Marshaler) MarshalJSON() ([]byte, error) { return json.Marshal(m.v) }

@@ -216,6 +216,9 @@ func asToolList(v interface{}) ([]interface{}, bool) {
 		}
 		rv = rv.Elem()
 	}
+	if list, isList, _ := marshalerList(rv); isList {
+		return list, true
+	}
 	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
 		return nil, false
 	}
@@ -243,5 +246,36 @@ func listBeyondIndirections(v interface{}) bool {
 		}
 		rv = rv.Elem()
 	}
-	return false
+	// A marshaler (json.RawMessage included) that cannot be read is replaced too.
+	_, isMarshaler, failed := marshalerList(rv)
+	return isMarshaler && failed
+}
+
+var jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+
+// marshalerList reads a value that writes its own JSON (json.RawMessage, a
+// type with MarshalJSON) as a JSON array. isMarshaler is false for any other
+// value; failed is true when the marshaler errors or panics, or its text does
+// not decode.
+func marshalerList(rv reflect.Value) (list []interface{}, isMarshaler, failed bool) {
+	if !rv.IsValid() || !rv.CanInterface() {
+		return nil, false, false
+	}
+	t := rv.Type()
+	if !t.Implements(jsonMarshalerType) && !(rv.CanAddr() && reflect.PointerTo(t).Implements(jsonMarshalerType)) {
+		return nil, false, false
+	}
+	if (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Map) && rv.IsNil() {
+		return nil, false, false
+	}
+	b, err := jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
+	if err != nil {
+		return nil, true, true
+	}
+	var out interface{}
+	if json.Unmarshal(b, &out) != nil {
+		return nil, true, true
+	}
+	list, isList := out.([]interface{})
+	return list, isList, false
 }
