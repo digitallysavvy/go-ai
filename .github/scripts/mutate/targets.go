@@ -98,6 +98,7 @@ var Targets = []Target{
 		Cases: true,
 		Tests: []string{"./pkg/telemetry"},
 		Why:   "structural credential redaction of telemetry events: a skipped branch leaks a credential",
+		Max:   50,
 	},
 	{
 		File:  "pkg/telemetry/redact_body_text.go",
@@ -105,6 +106,7 @@ var Targets = []Target{
 		Cases: true,
 		Tests: []string{"./pkg/telemetry"},
 		Why:   "credential redaction of text request / response bodies: a skipped branch leaks a credential",
+		Max:   50,
 	},
 	{
 		File:  "pkg/providerutils/jsonstr/omit_unsupported.go",
@@ -112,6 +114,7 @@ var Targets = []Target{
 		Cases: true,
 		Tests: []string{"./pkg/providerutils/jsonstr"},
 		Why:   "omitting JSON encoder: unsupported members are dropped, the rest must match encoding/json",
+		Max:   40,
 	},
 	{
 		File:  "pkg/policy/shadow.go",

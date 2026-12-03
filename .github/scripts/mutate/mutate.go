@@ -256,6 +256,24 @@ func Lists(root string, targets []Target, ignoreMax bool) (run, full []Mutant, e
 	return run, full, err
 }
 
+// ByIDs keeps the mutants whose exact id is in ids (blank lines and
+// whitespace around an id are ignored).
+func ByIDs(ms []Mutant, ids []string) []Mutant {
+	want := map[string]bool{}
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" {
+			want[id] = true
+		}
+	}
+	var out []Mutant
+	for _, m := range ms {
+		if want[m.ID] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // Sample picks n mutants spread evenly over the list, starting at an offset
 // derived from seed, so a sample covers every target. n <= 0 or n >= len
 // returns all.

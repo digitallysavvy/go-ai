@@ -59,6 +59,7 @@ func runCmd(root string, all, full []Mutant, args []string) int {
 	sample := fs.Int("sample", 0, "run only this many mutants, spread over every target (0: all)")
 	seed := fs.Int64("seed", 1, "offset of the sample")
 	only := fs.String("only", "", "run only mutants whose id contains this text")
+	idsFile := fs.String("ids", "", "run only the mutants whose exact id is a line of this file (after a run: the survivors)")
 	allowFile := fs.String("allow", filepath.Join(root, ".github", "scripts", "mutate", "allow.tsv"), "allow-list of equivalent mutants")
 	keep := fs.Bool("keep", false, "keep the temp copy of the module")
 	_ = fs.Parse(args)
@@ -82,6 +83,14 @@ func runCmd(root string, all, full []Mutant, args []string) int {
 				sel = append(sel, m)
 			}
 		}
+	}
+	if *idsFile != "" {
+		b, err := os.ReadFile(*idsFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mutate:", err)
+			return 2
+		}
+		sel = ByIDs(sel, strings.Split(string(b), "\n"))
 	}
 	sel = Sample(sel, *sample, *seed)
 	tmp, err := os.MkdirTemp("", "mutate-")

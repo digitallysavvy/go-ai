@@ -408,3 +408,17 @@ func TestListsJudgesStaleAgainstTheFullList(t *testing.T) {
 		t.Errorf("ignoreMax: %d %d", len(run2), len(full2))
 	}
 }
+
+func TestByIDsKeepsExactIDsOnly(t *testing.T) {
+	ms, err := Generate("p/p.go", []byte(fixtureSrc), []string{"Check"}, nil)
+	if err != nil || len(ms) < 3 {
+		t.Fatalf("%v %d", err, len(ms))
+	}
+	got := ByIDs(ms, []string{" " + ms[0].ID + " ", "", ms[2].ID, ms[1].ID + "x"})
+	if len(got) != 2 || got[0].ID != ms[0].ID || got[1].ID != ms[2].ID {
+		t.Fatalf("%v", got)
+	}
+	if len(ByIDs(ms, nil)) != 0 {
+		t.Fatal("no ids selects nothing")
+	}
+}
