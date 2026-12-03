@@ -129,11 +129,11 @@ type replaceBox struct {
 	replaceInfo
 }
 
-// satAdd adds without overflow (a count past 1<<50 only has to differ from the
+// satAdd adds without overflow (a count past 1<<30 only has to differ from the
 // count of sentinels found).
 func satAdd(a, b int) int {
-	if a+b > 1<<50 || a+b < 0 {
-		return 1 << 50
+	if a+b > 1<<30 || a+b < 0 {
+		return 1 << 30
 	}
 	return a + b
 }
