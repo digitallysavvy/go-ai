@@ -32,6 +32,7 @@ type runState struct {
 	mu       sync.Mutex
 	events   []runEvent
 	done     bool
+	doneAt   time.Time
 	watchers map[chan runEvent]struct{}
 
 	// droppedEvents counts live events a watcher's buffer couldn't accept
@@ -62,6 +63,16 @@ type runState struct {
 type WorkflowRunMultiplexer struct {
 	Runs sync.Map // map[string]*runState
 
+	// RetainFinishedRuns is how many finished runs stay readable through
+	// Resume (the oldest are dropped first); 0 means DefaultRetainFinishedRuns,
+	// a negative number keeps none. RetainFinishedFor is how long a finished
+	// run stays readable; 0 means DefaultRetainFinishedFor. A run that has not
+	// finished is never dropped.
+	RetainFinishedRuns int
+	RetainFinishedFor  time.Duration
+	finMu              sync.Mutex
+	finished           []string // run ids in finish order
+
 	API                             string
 	HTTPClient                      *http.Client
 	MaxConsecutiveErrors            int
@@ -77,6 +88,8 @@ type WorkflowRunMultiplexerOptions struct {
 	API                             string
 	HTTPClient                      *http.Client
 	MaxConsecutiveErrors            int
+	RetainFinishedRuns              int
+	RetainFinishedFor               time.Duration
 	InitialStartIndex               int
 	OnChatSendMessage               func(*http.Response, SendMessagesOptions) error
 	OnChatEnd                       func(ChatEndEvent) error
@@ -125,6 +138,8 @@ func NewWorkflowRunMultiplexer(opts ...WorkflowRunMultiplexerOptions) *WorkflowR
 		t.API = o.API
 		t.HTTPClient = o.HTTPClient
 		t.MaxConsecutiveErrors = o.MaxConsecutiveErrors
+		t.RetainFinishedRuns = o.RetainFinishedRuns
+		t.RetainFinishedFor = o.RetainFinishedFor
 		t.InitialStartIndex = o.InitialStartIndex
 		t.OnChatSendMessage = o.OnChatSendMessage
 		t.OnChatEnd = o.OnChatEnd
@@ -176,15 +191,64 @@ func (t *WorkflowRunMultiplexer) appendEvent(runID, event, data string) {
 	}
 }
 
+// Defaults of WorkflowRunMultiplexer.RetainFinishedRuns / RetainFinishedFor.
+const (
+	DefaultRetainFinishedRuns = 256
+	DefaultRetainFinishedFor  = 10 * time.Minute
+)
+
+// prune drops finished runs older than RetainFinishedFor and, beyond
+// RetainFinishedRuns, the oldest finished ones.
+func (t *WorkflowRunMultiplexer) prune(now time.Time) {
+	maxRuns, maxAge := t.RetainFinishedRuns, t.RetainFinishedFor
+	if maxRuns == 0 {
+		maxRuns = DefaultRetainFinishedRuns
+	}
+	if maxRuns < 0 {
+		maxRuns = 0
+	}
+	if maxAge == 0 {
+		maxAge = DefaultRetainFinishedFor
+	}
+	t.finMu.Lock()
+	defer t.finMu.Unlock()
+	keep := t.finished[:0]
+	for i, id := range t.finished {
+		drop := len(t.finished)-i > maxRuns
+		if !drop {
+			if v, ok := t.Runs.Load(id); ok {
+				rs := v.(*runState)
+				rs.mu.Lock()
+				drop = now.Sub(rs.doneAt) > maxAge
+				rs.mu.Unlock()
+			}
+		}
+		if drop {
+			t.Runs.Delete(id)
+		} else {
+			keep = append(keep, id)
+		}
+	}
+	t.finished = keep
+}
+
 func (t *WorkflowRunMultiplexer) finish(runID string) {
 	rs := t.getOrCreate(runID)
 	rs.mu.Lock()
+	first := !rs.done
 	rs.done = true
+	rs.doneAt = time.Now()
 	for ch := range rs.watchers {
 		close(ch)
 	}
 	rs.watchers = map[chan runEvent]struct{}{}
 	rs.mu.Unlock()
+	if first {
+		t.finMu.Lock()
+		t.finished = append(t.finished, runID)
+		t.finMu.Unlock()
+	}
+	t.prune(time.Now())
 }
 
 func (t *WorkflowRunMultiplexer) client() *http.Client {

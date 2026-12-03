@@ -244,3 +244,46 @@ func TestR116Sweep2bVercelStdinExits(t *testing.T) {
 		})
 	})
 }
+
+// A log stream that never ends (the server holds it open) must have a way out
+// for a Wait that has no deadline: cancelling the spawn ctx, or killing the
+// process (the command is gone, so the log stream gets a short grace and is
+// then cancelled).
+func TestR116Sweep2bVercelStalledLogsWayOut(t *testing.T) {
+	old := killLogsGrace
+	killLogsGrace = 200 * time.Millisecond
+	defer func() { killLogsGrace = old }()
+	for _, way := range []string{"ctx-cancel", "kill"} {
+		t.Run(way, func(t *testing.T) {
+			e := r116vNew(t, CommandScript{Stdout: "x"})
+			e.f.blockLogs = true
+			e.f.logsStarted = make(chan struct{})
+			e.f.logsEnded = make(chan struct{}, 8)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			proc, err := NewSession(e.sbx).Spawn(ctx, providerutils.SandboxProcessOptions{Command: "x"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			<-e.f.logsStarted
+			got := make(chan error, 1)
+			go func() { _, err := proc.Wait(); got <- err }()
+			time.Sleep(50 * time.Millisecond)
+			select {
+			case <-got:
+				t.Fatal("Wait returned while the log stream was still open")
+			default:
+			}
+			if way == "ctx-cancel" {
+				cancel()
+			} else {
+				_ = proc.Kill()
+			}
+			select {
+			case <-got:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("Wait stayed blocked after %s on a stalled log stream", way)
+			}
+		})
+	}
+}

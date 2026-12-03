@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -234,4 +235,106 @@ func TestR116Sweep2bRendererKeyReader(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The key listener's recovered panic is shown as an error section of the render.
+func TestR116Sweep2bRendererKeyReaderPanicIsRouted(t *testing.T) {
+	st := &r116tuiStream{}
+	n := 0
+	st.nextFn = func() (*provider.StreamChunk, error) {
+		n++
+		if n == 1 {
+			time.Sleep(80 * time.Millisecond) // the listener has panicked by now
+			return &provider.StreamChunk{Type: provider.ChunkTypeText, Text: "x"}, nil
+		}
+		return nil, io.EOF
+	}
+	var out bytes.Buffer
+	useSync := false
+	frame := NewTerminalFrameBuffer(&out, TerminalFrameBufferOptions{UseSynchronizedUpdates: &useSync})
+	r := NewTerminalRenderer(TerminalRendererOptions{Input: r116tuiKeys{mode: "panic"}, Output: &out, FrameBuffer: frame, Columns: 80, Rows: 24})
+	r116tuiWithin(t, 8*time.Second, "RenderStream", func() {
+		_, _ = r.RenderStream(context.Background(), AgentTUIStreamResult{Stream: NewStreamRenderSourceFromTextStream(st, nil, types.StepResult{})}, TerminalSessionOptions{Title: "t", WaitForExit: false, WaitForExitSet: true})
+	})
+	if !strings.Contains(stripANSI(frame.LastFrame()), "key reader panicked") {
+		t.Errorf("the panic left no trace in the frame:\n%s", stripANSI(frame.LastFrame()))
+	}
+}
+
+// ReadPrompt / ReadToolApproval: every exit of the input (ctx cancel, end of
+// input, a key reader that panics on the caller's goroutine) returns and leaves
+// no blink goroutine behind; a non-terminal output has no resize watcher.
+func TestR116Sweep2bRendererPromptAndApprovalExits(t *testing.T) {
+	newR := func(in io.Reader) *TerminalRenderer {
+		var out bytes.Buffer
+		return NewTerminalRenderer(TerminalRendererOptions{Input: in, Output: &out, Columns: 80, Rows: 24})
+	}
+	ctxCancel := func(t *testing.T, call func(ctx context.Context) error) {
+		keys := newTestKeyInput()
+		_ = keys
+		ctx, cancel := context.WithCancel(context.Background())
+		got := make(chan error, 1)
+		go func() { got <- call(ctx) }()
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+		select {
+		case err := <-got:
+			if err == nil {
+				t.Error("no error after ctx cancel")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("blocked after ctx cancel")
+		}
+	}
+	before := runtime.NumGoroutine()
+	t.Run("ReadPrompt-ctx-cancel", func(t *testing.T) {
+		r := newR(newTestKeyInput())
+		ctxCancel(t, func(ctx context.Context) error {
+			_, _, err := r.ReadPrompt(ctx, TerminalSessionOptions{Title: "t"})
+			return err
+		})
+	})
+	t.Run("ReadToolApproval-ctx-cancel", func(t *testing.T) {
+		r := newR(newTestKeyInput())
+		ctxCancel(t, func(ctx context.Context) error {
+			_, err := r.ReadToolApproval(ctx, AgentTUIToolApprovalRequest{ApprovalID: "a", ToolCallID: "c", ToolName: "t", Title: "t"}, TerminalSessionOptions{Title: "t"})
+			return err
+		})
+	})
+	t.Run("ReadToolApproval-end-of-input-denies", func(t *testing.T) {
+		r := newR(r116tuiEOF{})
+		r116tuiWithin(t, 5*time.Second, "ReadToolApproval", func() {
+			resp, err := r.ReadToolApproval(context.Background(), AgentTUIToolApprovalRequest{ApprovalID: "a", ToolCallID: "c", ToolName: "t", Title: "t"}, TerminalSessionOptions{Title: "t"})
+			if err != nil || resp.Approved {
+				t.Errorf("resp = %+v err = %v, want a denial", resp, err)
+			}
+		})
+	})
+	t.Run("ReadPrompt-key-reader-panics-on-the-callers-goroutine", func(t *testing.T) {
+		r := newR(r116tuiKeys{mode: "panic"})
+		r116tuiWithin(t, 5*time.Second, "ReadPrompt", func() {
+			defer func() { _ = recover() }() // the caller may recover it: the blink goroutine must still end
+			_, _, _ = r.ReadPrompt(context.Background(), TerminalSessionOptions{Title: "t"})
+		})
+	})
+	t.Run("no-resize-watcher-for-a-non-terminal-output", func(t *testing.T) {
+		if stop := startTerminalResizeWatcher(&bytes.Buffer{}, func() {}); stop != nil {
+			stop()
+			t.Error("a resize watcher was started for a buffer")
+		}
+	})
+	deadline := time.Now().Add(3 * time.Second)
+	for runtime.NumGoroutine() > before+3 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := runtime.NumGoroutine(); n > before+3 {
+		t.Errorf("goroutines %d -> %d: a blink goroutine outlived its prompt", before, n)
+	}
+}
+
+type r116tuiEOF struct{}
+
+func (r116tuiEOF) Read([]byte) (int, error) { return 0, io.EOF }
+func (r116tuiEOF) ReadTerminalKey(context.Context) (TerminalKey, error) {
+	return TerminalKey{}, io.EOF
 }

@@ -342,7 +342,18 @@ func (r *TerminalRenderer) RenderStream(ctx context.Context, result AgentTUIStre
 			defer close(listenerDone)
 			// The caller's key reader runs here: a panic must not end the
 			// process, it ends the listener like a read error.
-			defer func() { _ = recover() }()
+			defer func() {
+				if rec := recover(); rec != nil {
+					// Not silent: the panic becomes an error section of the
+					// render (a panic while recording it is dropped).
+					func() {
+						defer func() { _ = recover() }()
+						r.mu.Lock()
+						defer r.mu.Unlock()
+						r.addErrorSectionLocked("Error", fmt.Sprintf("the key reader panicked: %v", rec))
+					}()
+				}
+			}()
 			r.listenForStreamKeys(streamCtx, cancelStream, interrupt, options)
 		}()
 	} else {

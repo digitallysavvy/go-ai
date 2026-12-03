@@ -1058,3 +1058,45 @@ func TestR116Sweep2bWorkflowResumeToolPanicReachesCaller(t *testing.T) {
 		})
 	}
 }
+
+// Finished runs are retained for Resume under a bound: by count and by age; a
+// run that has not finished is never dropped.
+func TestR116Sweep2bRunStateRetention(t *testing.T) {
+	t.Run("count", func(t *testing.T) {
+		m := NewWorkflowRunMultiplexer(WorkflowRunMultiplexerOptions{RetainFinishedRuns: 3})
+		m.getOrCreate("open")
+		for i := 0; i < 10; i++ {
+			id := fmt.Sprintf("r%d", i)
+			m.appendEvent(id, "e", "x")
+			m.finish(id)
+		}
+		n := 0
+		m.Runs.Range(func(k, _ any) bool { n++; return true })
+		if n != 4 { // 3 finished + the open one
+			t.Errorf("runs kept = %d, want 4", n)
+		}
+		if _, ok := m.Runs.Load("open"); !ok {
+			t.Error("an unfinished run was dropped")
+		}
+		if _, ok := m.Runs.Load("r9"); !ok {
+			t.Error("the newest finished run was dropped")
+		}
+		if _, ok := m.Runs.Load("r0"); ok {
+			t.Error("the oldest finished run was kept")
+		}
+	})
+	t.Run("age", func(t *testing.T) {
+		m := NewWorkflowRunMultiplexer(WorkflowRunMultiplexerOptions{RetainFinishedFor: 30 * time.Millisecond})
+		m.appendEvent("a", "e", "x")
+		m.finish("a")
+		time.Sleep(60 * time.Millisecond)
+		m.appendEvent("b", "e", "x")
+		m.finish("b")
+		if _, ok := m.Runs.Load("a"); ok {
+			t.Error("a run older than the retention was kept")
+		}
+		if _, ok := m.Runs.Load("b"); !ok {
+			t.Error("a fresh run was dropped")
+		}
+	})
+}

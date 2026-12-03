@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"golang.org/x/net/websocket"
+	"io"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"reflect"
@@ -637,5 +640,130 @@ func TestR116Sweep2bForwardStreamSinkPanics(t *testing.T) {
 	}
 	if calls.Load() != 3 {
 		t.Errorf("sink calls = %d, want 3: a panic stopped the forwarding", calls.Load())
+	}
+}
+
+// ---- panic routing: where did the recovered panic go -------------------------
+
+func TestR116Sweep2bChannelPanicRouting(t *testing.T) {
+	type site struct {
+		name string
+		arm  func(ch *bridge.Channel, mb *bridgetest.MemBridge)
+	}
+	sites := []site{
+		{"listener", func(ch *bridge.Channel, mb *bridgetest.MemBridge) {
+			ch.On("text-delta", func(bridge.Event) { panic("boom-listener") })
+			mb.Emit(map[string]any{"type": "text-delta", "id": "t", "delta": "x"})
+		}},
+		{"reconnect-handler", func(ch *bridge.Channel, mb *bridgetest.MemBridge) {
+			ch.OnReconnect(func() { panic("boom-reconnect") })
+			mb.Drop(1006, "x")
+		}},
+		{"close-handler", func(ch *bridge.Channel, mb *bridgetest.MemBridge) {
+			ch.OnClose(func(int, string) { panic("boom-close") })
+			go ch.Close()
+		}},
+		{"on-sent", func(ch *bridge.Channel, mb *bridgetest.MemBridge) {
+			_ = ch.SendWithOptions(bridge.UserMessageCommand{Text: "m"}, bridge.SendOptions{OnSent: func() { panic("boom-sent") }})
+		}},
+	}
+	for _, s := range sites {
+		for _, via := range []string{"OnBridgeError", "OnDebug"} {
+			t.Run(s.name+"/"+via, func(t *testing.T) {
+				got := make(chan string, 8)
+				mb := bridgetest.NewMemBridge()
+				opts := bridge.ChannelOptions{KeepAlive: -1, Reconnect: bridge.ReconnectOptions{InitialDelay: time.Millisecond, MaxDelay: time.Millisecond, MaxElapsed: time.Second}}
+				if via == "OnBridgeError" {
+					opts.OnBridgeError = func(p *harness.ErrorPart) { got <- fmt.Sprint(p.Error) }
+				} else {
+					opts.OnDebug = func(e bridge.ChannelDebugEvent) {
+						if e.Event == bridge.DebugCallbackPanic {
+							got <- fmt.Sprint(e.Cause)
+						}
+					}
+				}
+				opts.Connect = mb.Connect
+				ch := bridge.NewChannel(opts)
+				if err := ch.Open(context.Background(), false); err != nil {
+					t.Fatal(err)
+				}
+				defer ch.Close()
+				s.arm(ch, mb)
+				select {
+				case msg := <-got:
+					if !strings.Contains(msg, "boom-") {
+						t.Errorf("routed text = %q", msg)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("the recovered panic left no trace")
+				}
+			})
+		}
+	}
+	t.Run("panic-in-the-error-callback-is-dropped", func(t *testing.T) {
+		mb := bridgetest.NewMemBridge()
+		ch := bridge.NewChannel(bridge.ChannelOptions{KeepAlive: -1, Connect: mb.Connect, OnBridgeError: func(*harness.ErrorPart) { panic("boom-in-error-callback") }})
+		if err := ch.Open(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		defer ch.Close()
+		ch.On("text-delta", func(bridge.Event) { panic("boom-listener") })
+		mb.Emit(map[string]any{"type": "text-delta", "id": "t", "delta": "x"})
+		time.Sleep(100 * time.Millisecond) // the process is still alive
+	})
+}
+
+func TestR116Sweep2bForwarderPanicGoesToStderr(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = w
+	proc := bridgetest.NewProcess()
+	done := bridge.ForwardBridgeProcessStream(proc.Stderr(), bridge.ForwardOptions{
+		StreamName: "stderr", Source: "r116", Tail: bridge.NewLineTail(8),
+		Write: func(string) { panic("boom-sink") },
+	})
+	proc.WriteStderr("one\n")
+	proc.Exit(0)
+	<-done
+	os.Stderr = old
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if !strings.Contains(string(out), "boom-sink") {
+		t.Errorf("stderr = %q: the sink panic left no trace", out)
+	}
+}
+
+// A peer that stops reading must not hold Send for ever: the write deadline
+// ends it (and the socket is then unusable, Close returns).
+func TestR116Sweep2bWSConnWriteToPeerThatStopsReading(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(websocket.Handler(func(ws *websocket.Conn) { <-release })) // accepts, never reads
+	defer srv.Close()
+	defer close(release)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http")
+	conn, err := bridge.Dial(context.Background(), harness.PortEndpoint{URL: url}, bridge.DialOptions{WriteTimeout: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := []byte(strings.Repeat("x", 64<<20))
+	done := make(chan error, 1)
+	go func() { done <- conn.Send(big) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a 64 MB write to a peer that never reads succeeded")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Send blocked for ever against a peer that stopped reading")
+	}
+	cl := make(chan struct{})
+	go func() { _ = conn.Close(); close(cl) }()
+	select {
+	case <-cl:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close blocked after a timed-out write")
 	}
 }
