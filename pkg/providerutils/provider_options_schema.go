@@ -1134,6 +1134,19 @@ func NormalizeOptionsJSONChecked(options map[string]interface{}) (map[string]int
 	cleaned, _ := cleanOptionValue(options)
 	encoded, err := marshalRecovering(cleaned)
 	if err != nil {
+		if isCycleMarshalError(err) {
+			// name the provider key, as CheckOptionCycle does
+			keys := make([]string, 0, len(options))
+			for k := range options {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if cerr := CheckOptionCycle(k, options[k]); cerr != nil {
+					return nil, cerr
+				}
+			}
+		}
 		return nil, providererrors.NewArgumentError("providerOptions", "providerOptions cannot be encoded as JSON: "+err.Error(), err)
 	}
 	var normalized map[string]interface{}

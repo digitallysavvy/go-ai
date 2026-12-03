@@ -90,6 +90,9 @@ var phrases = map[string]bool{
 // qualifier. A name that is a count or a limit (maxTokens, budget_tokens,
 // token_count, ratelimit) or an idempotency / cache / sort key never is.
 func IsCredential(name string) bool {
+	if !mayMention(name) {
+		return false // the common case costs no allocation
+	}
 	w := Words(name)
 	n := len(w)
 	if n == 0 || countOrLimit(w) {
@@ -133,6 +136,48 @@ func countOrLimit(w []string) bool {
 					return true
 				}
 			}
+		}
+	}
+	return false
+}
+
+// mentionable are the substrings a credential name must contain somewhere
+// (every noun, and the first word of every phrase).
+var mentionable = func() []string {
+	var out []string
+	for n := range nouns {
+		out = append(out, n)
+	}
+	return append(out, "connection", "database", "webhook", "service", "account")
+}()
+
+// mayMention reports whether name contains one of the mentionable words,
+// ignoring case, without allocating.
+func mayMention(name string) bool {
+	for _, m := range mentionable {
+		if containsFold(name, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsFold reports whether s contains the lower-case ASCII word sub,
+// ignoring the case of s.
+func containsFold(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		j := 0
+		for ; j < len(sub); j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != sub[j] {
+				break
+			}
+		}
+		if j == len(sub) {
+			return true
 		}
 	}
 	return false
