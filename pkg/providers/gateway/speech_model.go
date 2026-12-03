@@ -52,6 +52,9 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 		body["language"] = opts.Language
 	}
 	if opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

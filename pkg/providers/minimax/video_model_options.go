@@ -46,7 +46,11 @@ func extractVideoProviderOptions(opts map[string]interface{}) (*VideoModelOption
 	// Typed values (a *VideoModelOptions, typed slices) read through their
 	// JSON form, so the typed struct is validated like the equivalent map; a
 	// typed nil pointer, nil map or nil slice is null, which is absent.
-	normalized := providerutils.NormalizeOptionsJSON(opts)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	normalized := optsChecked1
 	mmOpts, ok := normalized["minimax"]
 	if !ok || mmOpts == nil {
 		return &VideoModelOptions{}, nil

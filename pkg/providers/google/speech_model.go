@@ -621,7 +621,11 @@ func validateGoogleSpeechModelOptions(opts GoogleSpeechModelOptions) (GoogleSpee
 func normalizeGoogleMultiSpeakerVoiceConfig(config map[string]interface{}) (map[string]interface{}, error) {
 	// A typed struct field may hold Go-typed nested literals
 	// ([]map[string]interface{} speakers); read it in its JSON form.
-	config = providerutils.NormalizeOptionsJSON(config)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(config)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	config = optsChecked1
 	rawSpeakers, ok := config["speakerVoiceConfigs"]
 	if !ok {
 		return nil, fmt.Errorf("invalid google speech multiSpeakerVoiceConfig: missing speakerVoiceConfigs")

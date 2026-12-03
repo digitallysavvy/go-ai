@@ -23,6 +23,9 @@ import (
 // that text, so its Arguments are not read. Text and error-text outputs that
 // are strings, and execution-denied outputs, are never encoded.
 func CheckToolPartsEncodable(messages []types.Message) error {
+	if err := CheckMessageOptionsEncodable(messages); err != nil {
+		return err
+	}
 	for i, msg := range messages {
 		for _, tc := range msg.ToolCalls {
 			if err := checkToolCallArguments(i, tc.ID, tc.ToolName, tc.RawArguments, tc.Arguments); err != nil {

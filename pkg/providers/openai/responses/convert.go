@@ -2294,7 +2294,11 @@ func computerCallFromArgs(args map[string]interface{}) (string, []map[string]int
 	}
 	// Read Go-typed values ([]map[string]interface{} actions, ...) in the
 	// JSON form validateToolPayload checked.
-	args = providerutils.NormalizeOptionsJSON(args)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(args)
+	if optsErr1 != nil {
+		return "", nil, nil, optsErr1
+	}
+	args = optsChecked1
 	status, _ := args["status"].(string)
 	rawActions, _ := args["actions"].([]interface{})
 	actions := make([]map[string]interface{}, 0, len(rawActions))

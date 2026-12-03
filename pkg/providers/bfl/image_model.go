@@ -323,7 +323,11 @@ func bflLatestProviderOptions(opts *provider.ImageGenerateOptions) (map[string]i
 	// Go-typed option literals (typed maps, structs) read through their JSON
 	// form, so they merge over size like the decoded object (typed-option
 	// ruling).
-	normalized := providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	normalized := optsChecked1
 	merged := make(map[string]interface{}, len(normalized)+1)
 	for k, v := range normalized {
 		merged[k] = v

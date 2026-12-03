@@ -39,7 +39,11 @@ func ImageGoogleSearchArgs(user map[string]interface{}) (args map[string]interfa
 	if err := googleSearchArgsSchema("googleSearch", v); err != nil {
 		return nil, false, providererrors.NewArgumentError("providerOptions", fmt.Sprintf("invalid googleSearch image option: %v", err), err)
 	}
-	m, _ := providerutils.NormalizeOptionsJSON(map[string]interface{}{"v": v})["v"].(map[string]interface{})
+	wrapped, nerr := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{"v": v})
+	if nerr != nil {
+		return nil, false, nerr
+	}
+	m, _ := wrapped["v"].(map[string]interface{})
 	return m, true, nil
 }
 

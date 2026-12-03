@@ -2,7 +2,6 @@ package openai
 
 import (
 	"context"
-	"math"
 	"net/http"
 	"strings"
 
@@ -269,12 +268,7 @@ func (m *EmbeddingModel) applyDimensions(reqBody map[string]interface{}, opts *p
 		openaiOpts, _ := providerutils.NormalizeProviderOptionsObject(opts.ProviderOptions["openai"])
 		dimensionsOption, userOption = openaiOpts["dimensions"], openaiOpts["user"]
 	}
-	if f, ok := dimensionsOption.(float64); ok && f != math.Trunc(f) && !math.IsInf(f, 0) {
-		// TS dimensions: z.number() forwards 7.5 as given (the API then rejects
-		// it); reading it as an int dropped it and fell back to the top-level
-		// setting, so the call used other dimensions than the caller wrote.
-		reqBody["dimensions"] = f
-	} else if d, ok := providerutils.ResolveEmbeddingDimensions(dimensionsOption, opts.Dimensions); ok {
+	if d, ok := providerutils.ResolveEmbeddingDimensions(dimensionsOption, opts.Dimensions); ok {
 		reqBody["dimensions"] = d
 	}
 	// An empty string is kept (JSON.stringify keeps user: '').

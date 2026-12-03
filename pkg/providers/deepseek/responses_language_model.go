@@ -99,7 +99,11 @@ func (m *ResponsesLanguageModel) SupportedURLs() map[string][]string {
 func (m *ResponsesLanguageModel) getArgs(opts *provider.GenerateOptions) (map[string]interface{}, []types.Warning, string, error) {
 	var warnings []types.Warning
 	name := m.provider.providerOptionsName()
-	providerOptions := providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if optsErr1 != nil {
+		return nil, nil, "", optsErr1
+	}
+	providerOptions := optsChecked1
 	dsOpts, err := providerutils.ParseProviderOptions(name, providerOptions, deepseekResponsesOptionsSchema)
 	if err != nil {
 		return nil, nil, "", err

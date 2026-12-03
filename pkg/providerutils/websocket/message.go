@@ -112,6 +112,12 @@ func ReceiveMessage(conn *websocket.Conn) (data []byte, binary bool, err error) 
 		if err != nil {
 			return nil, false, err
 		}
+		if len(chunk) != payloadLen {
+			// The connection ended inside the frame: x/net's frame reader
+			// reports that as a plain io.EOF, which ReadAll takes for the
+			// end of the payload.
+			return nil, false, io.ErrUnexpectedEOF
+		}
 		data = append(data, chunk...)
 		if fin {
 			break

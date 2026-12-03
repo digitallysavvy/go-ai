@@ -175,7 +175,11 @@ func decodeAnthropicCallOptions(raw map[string]interface{}) (*ModelOptions, erro
 	// literal such as []map[string]interface{} (fallbacks, mcpServers,
 	// container.skills, edits) has the JSON shape the zod schema parses and
 	// the checks below see every list item, as they do for []interface{}.
-	raw = providerutils.NormalizeOptionsJSON(raw)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(raw)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	raw = optsChecked1
 
 	// Every key of anthropicLanguageModelOptions is `.optional()`, never
 	// `.nullish()`: only absent is unset and an explicit null fails the schema

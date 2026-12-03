@@ -45,6 +45,9 @@ func ParseProviderOptionKeys(providerOptions map[string]interface{}, schema Opti
 // OpenAICompatibleChatLanguageModel (keys openai-compatible, openaiCompatible,
 // <providerOptionsName>, camelCase(<providerOptionsName>)).
 func ValidateOpenAICompatibleChatOptions(providerOptions map[string]interface{}, name string) error {
+	if err := checkOptionKeysEncodable(providerOptions, "openai-compatible", "openaiCompatible", name, ToOpenAICompatibleCamelCase(name)); err != nil {
+		return err
+	}
 	return ParseProviderOptionKeys(providerOptions, openAICompatChatOptionsSchema,
 		"openai-compatible", "openaiCompatible", name, ToOpenAICompatibleCamelCase(name))
 }
@@ -52,6 +55,9 @@ func ValidateOpenAICompatibleChatOptions(providerOptions map[string]interface{},
 // ValidateOpenAICompatibleCompletionOptions is the option parsing of the
 // openai-compatible completion model (<name> and camelCase(<name>)).
 func ValidateOpenAICompatibleCompletionOptions(providerOptions map[string]interface{}, name string) error {
+	if err := checkOptionKeysEncodable(providerOptions, name, ToOpenAICompatibleCamelCase(name)); err != nil {
+		return err
+	}
 	return ParseProviderOptionKeys(providerOptions, openAICompatCompletionOptionsSchema,
 		name, ToOpenAICompatibleCamelCase(name))
 }
@@ -60,6 +66,22 @@ func ValidateOpenAICompatibleCompletionOptions(providerOptions map[string]interf
 // OpenAICompatibleEmbeddingModel (keys openai-compatible, openaiCompatible,
 // <name>).
 func ValidateOpenAICompatibleEmbeddingOptions(providerOptions map[string]interface{}, name string) error {
+	if err := checkOptionKeysEncodable(providerOptions, "openai-compatible", "openaiCompatible", name); err != nil {
+		return err
+	}
 	return ParseProviderOptionKeys(providerOptions, openAICompatEmbeddingOptionsSchema,
 		"openai-compatible", "openaiCompatible", name)
+}
+
+// checkOptionKeysEncodable fails a call whose options under any of keys cannot
+// be encoded as JSON or are over the work budget: a member the option reader
+// does not forward (thinking, reasoningHistory) would otherwise be dropped
+// without a trace.
+func checkOptionKeysEncodable(providerOptions map[string]interface{}, keys ...string) error {
+	for _, k := range keys {
+		if err := CheckProviderOptionsEncodable(providerOptions, k); err != nil {
+			return err
+		}
+	}
+	return nil
 }

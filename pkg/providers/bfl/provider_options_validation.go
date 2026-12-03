@@ -63,7 +63,11 @@ const bflMaxLatestPixels = 16822272
 func validateBFLImageOptions(modelID string, providerOptions map[string]interface{}) error {
 	// Validate the JSON form, so Go-typed values (typed structs, [][2]any
 	// keyframe pairs, typed nil pointers) are checked as their JSON.
-	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return optsErr1
+	}
+	providerOptions = optsChecked1
 	switch bflModelAPIFor(modelID) {
 	case bflAPILatest:
 		schema := bflImageOptionsSchemaRange(7, 64, 6256)
@@ -193,7 +197,11 @@ func intPtr(i int) *int { return &i }
 func validateBFLVideoOptions(providerOptions map[string]interface{}) error {
 	// Validate the JSON form, so Go-typed values (typed structs, [][2]any
 	// keyframe pairs, typed nil pointers) are checked as their JSON.
-	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked2, optsErr2 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr2 != nil {
+		return optsErr2
+	}
+	providerOptions = optsChecked2
 	_, err := providerutils.ParseProviderOptions("blackForestLabs", providerOptions, bflVideoOptionsSchema)
 	return err
 }

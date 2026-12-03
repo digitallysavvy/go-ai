@@ -24,6 +24,8 @@ import (
 	"time"
 
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"go/ast"
 	"go/parser"
@@ -265,6 +267,15 @@ func r116sweepKinds() []r116sweepKind {
 		{"fails", func() interface{} { return r111prov2Fails{} }, "error"},
 		{"panics", func() interface{} { return r111prov2Panics{} }, "error"},
 		{"cycle", func() interface{} { m := map[string]interface{}{}; m["self"] = m; return m }, "error"},
+		// shares one container through many paths: its JSON form is far past the
+		// work budget (the test lowers the budget), so it must fail, not be dropped
+		{"large", func() interface{} {
+			below := map[string]interface{}{"leaf": "x"}
+			for i := 0; i < 14; i++ {
+				below = map[string]interface{}{"a": below, "b": below}
+			}
+			return below
+		}, "error"},
 		{"func", func() interface{} { return func() {} }, "omit"},
 		{"chan", func() interface{} { return make(chan int) }, "omit"},
 		{"nilfunc", func() interface{} { var f func(); return f }, "omit"},
@@ -283,6 +294,7 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 	// package (map-literal keys, indexes, arguments of option readers, json tags) at every position (about 10,000 calls; run it
 	// before a release and when a provider's option code changes a lot; on macOS it leaves about 15,000 sockets in TIME_WAIT, which starves other test jobs of local ports for a minute, so do not run it beside them).
 	full := os.Getenv("R116_DROPPED_FULL") != ""
+	t.Cleanup(cycleguard.SetWorkLimitForTest(4096))
 	var recorded map[string][]string
 	if !full {
 		recorded = r116sweepRecorded(t)
@@ -344,10 +356,17 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 				if !full {
 					posKeys = recorded[dir+"|"+ck+"|"+pos.name]
 				}
-				for _, key := range posKeys {
+				for ki, key := range posKeys {
+					// Under -race (3x slower) the default run tries every other
+					// recorded key of a position (it took 79 s); R116_RACE_FULL=1 or
+					// R116_DROPPED_FULL=1 runs all of them.
+					if adversarial.RaceEnabled && !full && os.Getenv("R116_RACE_FULL") == "" && ki%2 == 1 {
+						continue
+					}
 					// the position reaches the request when a probe (a string, an
 					// object or an array holding the marker) is in a request body
 					sent, rejected := false, false
+					class := "sent"
 					for _, probe := range []interface{}{"R116PROBE", map[string]interface{}{"zzz": "R116PROBE"}, []interface{}{"R116PROBE"}} {
 						var pc r111prov2Call
 						pos.apply(famList, key, probe, &pc)
@@ -364,6 +383,35 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 						}
 					}
 					if !sent {
+						// An option typed number or boolean is rejected by its schema for the
+						// three probes above, so it never reached the func / chan / cycle
+						// rows (round 116 verify, CR-V3). A number marker that shows in a body,
+						// or a boolean whose true and false give different bodies, counts as
+						// "reaches a request".
+						for _, probe := range []interface{}{float64(116116), 1.1161} {
+							var pc r111prov2Call
+							pos.apply(famList, key, probe, &pc)
+							po := rig.run(cell.Kind, cell.Method, &pc)
+							if po.pnc != "" || po.hang != "" {
+								continue
+							}
+							marker := strconv.FormatFloat(probe.(float64), 'f', -1, 64)
+							if po.reqs > 0 && strings.Contains(po.bodies, marker) && !strings.Contains(baseFam.bodies, marker) {
+								sent, class = true, "sent-number"
+								break
+							}
+						}
+					}
+					if !sent {
+						var tc, fc r111prov2Call
+						pos.apply(famList, key, true, &tc)
+						pos.apply(famList, key, false, &fc)
+						to, fo := rig.run(cell.Kind, cell.Method, &tc), rig.run(cell.Kind, cell.Method, &fc)
+						if to.pnc == "" && fo.pnc == "" && to.hang == "" && fo.hang == "" && to.reqs > 0 && fo.reqs > 0 && to.bodies != fo.bodies {
+							sent, class = true, "sent-bool"
+						}
+					}
+					if !sent {
 						if rejected {
 							mu.Lock()
 							rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\tvalidated, value not visible\t", dir, ck, pos.name, key))
@@ -373,10 +421,10 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 					}
 					sentPositions++
 					mu.Lock()
-					rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\tsent\t", dir, ck, pos.name, key))
+					rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t", dir, ck, pos.name, key, class))
 					mu.Unlock()
 					for _, k := range r116sweepKinds() {
-						if !full && k.name != "fails" && k.name != "cycle" && k.name != "func" {
+						if !full && k.name != "fails" && k.name != "cycle" && k.name != "func" && k.name != "large" {
 							continue // default mode: one kind of each ruling
 						}
 						if (cell.Method == "session" || cell.Method == "sessionIntent") && strings.HasPrefix(cell.Kind, "realtime") {
@@ -432,30 +480,21 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 	t.Logf("%d positions reach a request, %d cells, %d infra errors (not counted)", sentPositions, cellsRun, infra)
 	sort.Strings(failures)
 	for _, f := range failures {
-		if why := r116sweepPending(f); why != "" && os.Getenv("R116_ENFORCE") == "" {
-			t.Logf("PENDING (%s): %s", why, strings.SplitN(f, "\n", 2)[0])
+		if why := r116sweepExempt(f); why != "" {
+			t.Logf("EXEMPT (%s): %s", why, strings.SplitN(f, "\n", 2)[0])
 			continue
 		}
 		t.Error("CELL FAIL " + f)
 	}
 }
 
-// r116sweepPending names the findings that are not fixable in this slice's
-// files or that are safe by ruling. R116_ENFORCE=1 turns the pending ones
-// into failures: the integrator sets it once the change requests of
-// cr-r116-sweep-dropped-to-integrator.md are applied, and then deletes the
-// CR cases from this function.
-func r116sweepPending(f string) string {
-	switch {
-	case strings.HasPrefix(f, "alibaba ") && strings.Contains(f, ` key="user" `):
+// r116sweepExempt names the findings that are safe by ruling. Nothing is
+// pending: a new drop fails the table (the CR cases that used to be listed
+// here, CheckMessageOptionsEncodable and the openresponses extractor, are
+// fixed).
+func r116sweepExempt(f string) string {
+	if strings.HasPrefix(f, "alibaba ") && strings.Contains(f, ` key="user" `) {
 		return "safe: TS alibaba does not read `user` at all (alibaba-chat-language-model-options.ts at cb13b44329); Go forwards it only as a string"
-	case (strings.HasPrefix(f, "quiverai ") || strings.HasPrefix(f, "openresponses ")) && strings.Contains(f, " po "):
-		return "CR-2: pkg/providers/openresponses (another slice's file) `continue`s on an options object it cannot encode"
-	}
-	for _, pos := range []string{" msg-options ", " text-part-options ", " image-part-options ", " file-part-options ", " assistant-text-options ", " toolcall-provider-metadata ", " toolcall-tool-metadata "} {
-		if strings.Contains(f, pos) {
-			return "CR-1: providerutils.CheckMessageOptionsEncodable (pkg/providerutils is another slice's)"
-		}
 	}
 	return ""
 }
@@ -714,8 +753,8 @@ func TestR116sweepWSOptionMembers(t *testing.T) {
 				}
 				sent++
 				for _, k := range r116sweepKinds() {
-					if k.want != "error" {
-						continue
+					if k.want != "error" || k.name == "large" {
+						continue // "large" needs the lowered work budget of the main table
 					}
 					bad := r111prov2WSCall(e, sh.wrap(k.v(), key))
 					if bad.pnc != "" || bad.hang != "" || bad.err == nil || bad.reqs != 0 {
@@ -742,13 +781,16 @@ func r116sweepRecorded(t *testing.T) map[string][]string {
 		t.Fatalf("read r116dropped_positions.tsv: %v (regenerate with R116_DROPPED_FULL=1 R116_DROPPED_TSV=<file>)", err)
 	}
 	out := map[string][]string{}
+	seenClass := map[string]bool{}
 	for _, ln := range strings.Split(string(b), "\n") {
 		c := strings.Split(ln, "\t")
-		if len(c) < 5 || c[0] == "provider" || c[4] != "sent" {
+		if len(c) < 5 || c[0] == "provider" || (c[4] != "sent" && c[4] != "sent-number" && c[4] != "sent-bool") {
 			continue
 		}
 		k := c[0] + "|" + c[1] + "|" + c[2]
-		if len(out[k]) < 1 {
+		// one key per class of option (text / object / array, number, boolean)
+		if !seenClass[k+"|"+c[4]] {
+			seenClass[k+"|"+c[4]] = true
 			out[k] = append(out[k], c[3])
 		}
 	}

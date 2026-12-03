@@ -111,6 +111,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/credname"
 	"math"
 	"net/url"
 	"reflect"
@@ -931,7 +932,9 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 		// redaction-rule: G1.field-name
 		if name == "-" || isSensitiveConfigField(name) || isSensitiveConfigField(field.Name) ||
 			isSensitiveValueName(name, value.Field(i), headerLike) ||
-			(!authTagDecides(field.Name, name) && isSensitiveValueName(field.Name, value.Field(i), headerLike)) {
+			(!authTagDecides(field.Name, name) && isSensitiveValueName(field.Name, value.Field(i), headerLike)) ||
+			isCredentialFieldName(name, value.Field(i)) ||
+			(!authTagDecides(field.Name, name) && isCredentialFieldName(field.Name, value.Field(i))) {
 			continue
 		}
 		if holdsConfigBehavior(value.Field(i)) {
@@ -954,7 +957,7 @@ func (s *configSanitizer) collectStructFields(value reflect.Value, out map[strin
 	for _, i := range embedded {
 		field := valueType.Field(i)
 		// redaction-rule: G1.embedded-name
-		if isSensitiveConfigField(field.Name) || isSensitiveGenericName(compactConfigName(field.Name)) {
+		if isSensitiveConfigField(field.Name) || isSensitiveGenericName(compactConfigName(field.Name)) || credname.IsCredential(field.Name) {
 			continue
 		}
 		// an embedded pointer is a container the value can share like any other
@@ -1364,6 +1367,22 @@ func isSensitiveValueName(name string, v reflect.Value, headerLike headerKind) b
 	// such as MaxTokens, so it is limited to header containers.
 	// redaction-rule: G1.header-telemetry
 	return headerLike == httpHeaders && telemetry.IsCredentialHeader(name)
+}
+
+// isCredentialFieldName is the word rule of pkg/internal/credname for a struct
+// field (sessionID, connectionString, dsn, pat, privKey, key): the name's
+// words say the value is a credential. Like isSensitiveValueName it applies
+// to values that can hold one; a bool or a number is a setting.
+func isCredentialFieldName(name string, v reflect.Value) bool {
+	v, ok := derefConfigValue(v)
+	if !ok {
+		return false
+	}
+	switch v.Kind() {
+	case reflect.String, reflect.Slice, reflect.Array, reflect.Map, reflect.Struct, reflect.Interface, reflect.Pointer:
+		return credname.IsCredential(name)
+	}
+	return false
 }
 
 // isSensitiveGenericName reports whether a compacted name is a credential

@@ -52,7 +52,11 @@ func (m *DecisionModel) SupportedQuestionTypes() []string {
 // DoDecide decides every question against the same state in one request.
 func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCallOptions) (*provider.DecisionResult, error) {
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
-	opts.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	opts.ProviderOptions = optsChecked1
 	// TS parseProviderOptions(perplexityDecisionModelOptions), before any
 	// other validation (d5440b3311).
 	perplexityOptions, err := providerutils.ParseProviderOptions("perplexity", opts.ProviderOptions, perplexityDecisionOptionsSchema)

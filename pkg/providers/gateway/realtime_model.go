@@ -116,6 +116,14 @@ func (m *RealtimeModel) ParseServerEvent(raw json.RawMessage) ([]provider.Realti
 // never has; this instead emits only the fields the event's Type actually
 // carries, matching the exact shape of the corresponding TS union member.
 func (m *RealtimeModel) SerializeClientEvent(event provider.RealtimeClientEvent) (json.RawMessage, error) {
+	// Provider options the frame cannot carry (a value over the work budget or
+	// that cannot be encoded) are an error, never a frame without them.
+	if err := checkWireProviderOptions(event.ProviderOptions); err != nil {
+		return nil, err
+	}
+	if err := checkWireProviderOptions(event.Config.ProviderOptions); err != nil {
+		return nil, err
+	}
 	var out map[string]interface{}
 	switch event.Type {
 	case "session-update":

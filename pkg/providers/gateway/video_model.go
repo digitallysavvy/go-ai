@@ -97,6 +97,9 @@ func (m *VideoModel) buildRequestBody(opts *provider.VideoModelV3CallOptions) (m
 	}
 
 	if opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

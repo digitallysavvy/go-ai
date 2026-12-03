@@ -139,7 +139,10 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
-	opts = normalizeCallOptions(opts)
+	opts, err := normalizeCallOptions(opts)
+	if err != nil {
+		return nil, err
+	}
 	ctx, req, err := m.prepareCallRequest(ctx, opts, false)
 	if err != nil {
 		return nil, err
@@ -193,7 +196,10 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 		return nil, err
 	}
 	opts = providerutils.WithoutTypedNilSchemas(opts)
-	opts = normalizeCallOptions(opts)
+	opts, err := normalizeCallOptions(opts)
+	if err != nil {
+		return nil, err
+	}
 	ctx, req, err := m.prepareCallRequest(ctx, opts, true)
 	if err != nil {
 		return nil, err

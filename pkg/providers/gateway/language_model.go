@@ -886,6 +886,9 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, streami
 	// TS forwards the call's providerOptions as given: a caller's empty map
 	// is sent as {}; only an omitted map (with no config gateway options) is
 	// left out.
+	if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	if providerOptions := m.providerOptions(opts); providerOptions != nil {
 		body["providerOptions"] = providerOptions
 	}

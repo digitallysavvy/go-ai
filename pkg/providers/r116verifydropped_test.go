@@ -110,9 +110,6 @@ func TestR116verifyAtomicityOfUnencodableDocumentedOptions(t *testing.T) {
 		}
 		seenF[f] = true
 		switch {
-		case strings.HasPrefix(f, "cartesia speech.generate key=volume func:") && os.Getenv("R116_ENFORCE") == "":
-			// CR-V1 (cr-r116-verify-sweep-dropped-to-integrator.md): pkg/providers/cartesia is another slice's
-			t.Logf("PENDING (CR-V1): %s", f)
 		case strings.HasPrefix(f, "bytedance video.") && strings.Contains(f, "key=pollIntervalMs func:"):
 			// not a finding: the cell reaches its answer through that very option (the fake task is polled at
 			// that interval); left out it takes the 5 s default and the 3 s cell budget ends first

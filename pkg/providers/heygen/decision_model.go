@@ -59,7 +59,11 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 		return nil, err
 	}
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
-	opts.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	opts.ProviderOptions = optsChecked1
 	// Typed Go containers in Instructions / Criteria take their JSON form.
 	opts.Questions = provider.DecisionQuestionsJSON(opts.Questions)
 	ids := opts.QuestionIDs()

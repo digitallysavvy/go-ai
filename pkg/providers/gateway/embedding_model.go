@@ -59,6 +59,9 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 		body["dimensions"] = *opts.Dimensions
 	}
 	if opts != nil && opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 
@@ -105,6 +108,9 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 		body["dimensions"] = *opts.Dimensions
 	}
 	if opts != nil && opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

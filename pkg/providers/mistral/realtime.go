@@ -257,7 +257,11 @@ func BuildRealtimeSessionConfig(config provider.RealtimeSessionConfig, modelID s
 
 	var options map[string]interface{}
 	if raw, ok := config.ProviderOptions["mistral"]; ok && raw != nil {
-		normalized := providerutils.NormalizeOptionsJSON(map[string]interface{}{"mistral": raw})
+		optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{"mistral": raw})
+		if optsErr1 != nil {
+			return nil, optsErr1
+		}
+		normalized := optsChecked1
 		parsed, err := providerutils.ParseProviderOptions("mistral", normalized, mistralRealtimeOptionsSchema)
 		if err != nil {
 			return nil, err

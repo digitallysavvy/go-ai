@@ -315,9 +315,8 @@ func rawSpeechOptions(providerOptions map[string]interface{}) map[string]interfa
 	if !ok || raw == nil {
 		return nil
 	}
-	if m, ok := raw.(map[string]interface{}); ok {
-		return m
-	}
+	// Always read the JSON form: a func / chan member is omitted (the option
+	// ruling) instead of reaching the request body raw.
 	b, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
 		return nil

@@ -727,7 +727,15 @@ func r116InScope(h r116Hit) bool {
 		return false
 	}
 	if h.Kind == "assertx" || h.Kind == "asserty" {
-		return (strings.HasPrefix(h.File, "pkg/providers/") || strings.HasPrefix(h.File, "pkg/providerutils/")) && r116OptionText.MatchString(h.Text)
+		if !strings.HasPrefix(h.File, "pkg/providers/") && !strings.HasPrefix(h.File, "pkg/providerutils/") {
+			return false
+		}
+		// A blank assertion (v, _ := x.(T)) always counts in provider code,
+		// whatever the receiver is called (raw, rawOpts, languageConfig, n):
+		// a name list missed `n, _ := raw["x"].(int)`. The comma-ok form with a
+		// silent branch keeps the name filter (it is far more common in response
+		// parsing and has no blank to look for).
+		return h.Kind == "assertx" || r116OptionText.MatchString(h.Text)
 	}
 	return true
 }
@@ -745,6 +753,10 @@ type r116Allow struct {
 var r116Verdicts = map[string]bool{
 	"response": true, "sdk": true, "local": true, "guarded": true, "testonly": true, "fallthrough": true,
 	"role": true, "validated": true, "cr-covered": true, "cr": true, "ts-match": true,
+	// baseline: a blank assertion that predates the name-independent scope
+	// (round 116): covered by the generated option tables, not reviewed one by
+	// one; reviewed when its function is touched.
+	"baseline": true,
 }
 
 func r116ReadAllow(t *testing.T, root string) map[string]r116Allow {

@@ -104,10 +104,31 @@ func floatToInt(f float64) (int, bool) {
 // ResolveEmbeddingDimensions picks the embedding output dimensions to send:
 // an explicit provider option value wins over the top-level dimensions
 // setting (TS `providerOptions.dimensions ?? dimensions`). ok is false when
-// neither is set.
-func ResolveEmbeddingDimensions(providerValue interface{}, top *int) (dimensions int, ok bool) {
+// neither is set. The value is an int, or a float64 when the provider option
+// is a finite non-integer (TS z.number() forwards 7.5 as given and the API
+// answers with its own error; reading it as "not an int" would send other
+// dimensions than the caller wrote).
+func ResolveEmbeddingDimensions(providerValue interface{}, top *int) (dimensions interface{}, ok bool) {
 	if n, found := CoerceInt(providerValue); found {
 		return n, true
+	}
+	var f float64
+	switch v := providerValue.(type) {
+	case float64:
+		f = v
+	case float32:
+		f = float64(v)
+	case json.Number:
+		parsed, err := v.Float64()
+		if err != nil {
+			parsed = math.NaN()
+		}
+		f = parsed
+	default:
+		f = math.NaN()
+	}
+	if !math.IsNaN(f) && !math.IsInf(f, 0) && f != math.Trunc(f) {
+		return f, true
 	}
 	if top != nil {
 		return *top, true

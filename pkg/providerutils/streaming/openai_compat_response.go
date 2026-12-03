@@ -220,7 +220,9 @@ func ApplyOpenAICompatibleChatResponse(result *types.GenerateResult, body []byte
 	for _, tc := range choice.Message.ToolCalls {
 		var args map[string]interface{}
 		if tc.Function.Arguments != "" {
-			_ = jsonexact.Unmarshal([]byte(tc.Function.Arguments), &args) //nolint:errcheck // invalid input stays empty like before
+			if err := jsonexact.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
+				args = nil // cut-off text stays in RawArguments only, as in the streaming path
+			}
 		}
 		id := tc.ID
 		if id == "" {

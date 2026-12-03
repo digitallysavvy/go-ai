@@ -157,7 +157,11 @@ func (m *ImageModel) buildRequestBody(opts *provider.ImageGenerateOptions) (map[
 	}
 	warnings := []types.Warning{}
 	// Go-typed option literals are read through their JSON form.
-	providerOptions := providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if optsErr1 != nil {
+		return nil, nil, optsErr1
+	}
+	providerOptions := optsChecked1
 	if err := validateImageProviderOptions(providerOptions); err != nil {
 		return nil, nil, err
 	}

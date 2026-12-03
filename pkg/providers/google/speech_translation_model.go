@@ -102,7 +102,11 @@ type speechTranslationModelOptions struct {
 // fails with an InvalidArgumentError.
 func parseSpeechTranslationModelOptionsChecked(providerOptions map[string]interface{}) (speechTranslationModelOptions, error) {
 	// Typed-option ruling: Go-typed literals are read in their JSON form.
-	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return speechTranslationModelOptions{}, optsErr1
+	}
+	providerOptions = optsChecked1
 	var out speechTranslationModelOptions
 	raw, ok := providerOptions["google"]
 	if !ok || raw == nil {

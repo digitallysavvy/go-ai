@@ -1118,11 +1118,50 @@ func ValidateMapProviderOptions(provider string, providerOptions map[string]inte
 	return err
 }
 
+// NormalizeOptionsJSONChecked is NormalizeOptionsJSON for a caller that can
+// fail the call: a value that is too large (it repeats shared values past the
+// work budget) or cannot be encoded as JSON is an *errors.ArgumentError
+// instead of being returned unchanged. The standing rule is that provider
+// options the SDK cannot read are an error with zero requests, never a call
+// that goes out without them. A func or chan member is omitted, not an error.
+func NormalizeOptionsJSONChecked(options map[string]interface{}) (map[string]interface{}, error) {
+	if options == nil {
+		return nil, nil
+	}
+	if cycleguard.JSONExceeds(options, cycleguard.WorkLimit) {
+		return nil, providererrors.NewArgumentError("providerOptions", "providerOptions is too large: its JSON form repeats shared values.", nil)
+	}
+	cleaned, _ := cleanOptionValue(options)
+	encoded, err := marshalRecovering(cleaned)
+	if err != nil {
+		if isCycleMarshalError(err) {
+			// name the provider key, as CheckOptionCycle does
+			keys := make([]string, 0, len(options))
+			for k := range options {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if cerr := CheckOptionCycle(k, options[k]); cerr != nil {
+					return nil, cerr
+				}
+			}
+		}
+		return nil, providererrors.NewArgumentError("providerOptions", "providerOptions cannot be encoded as JSON: "+err.Error(), err)
+	}
+	var normalized map[string]interface{}
+	if err := json.Unmarshal(encoded, &normalized); err != nil {
+		return nil, providererrors.NewArgumentError("providerOptions", "providerOptions cannot be decoded as a JSON object: "+err.Error(), err)
+	}
+	return normalized, nil
+}
+
 // NormalizeOptionsJSON returns options read through their JSON form, so
 // nested Go-typed values ([]string, []map[string]string, ints, typed structs)
 // have the same shape (`[]interface{}`, `map[string]interface{}`, float64) the
 // map-based option readers expect. It is the form ValidateMapProviderOptions
-// validates. The input is returned unchanged when it cannot be encoded.
+// validates. The input is returned unchanged when it cannot be encoded or is
+// too large: call NormalizeOptionsJSONChecked where the caller can fail.
 func NormalizeOptionsJSON(options map[string]interface{}) map[string]interface{} {
 	if options == nil {
 		return nil
