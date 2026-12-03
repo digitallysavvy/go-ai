@@ -476,8 +476,9 @@ func GuardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions) error {
 // guardedWriteTextFile is GuardedWriteTextFile; skipDecision (tests only)
 // omits the preliminary decision so the script's own checks are exercised.
 func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDecision bool) error {
-	// Validated here and again inside IsSandboxWriteProtectedPath on purpose:
-	// the skipDecision path (tests) never reaches the second check.
+	// Intentional double validation: IsSandboxWriteProtectedPath validates the
+	// entries again; this one also covers the skipDecision path, which omits
+	// that call.
 	if err := AssertWriteProtectedPathEntries(opts.WriteProtectedPaths); err != nil {
 		return err
 	}

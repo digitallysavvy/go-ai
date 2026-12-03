@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/tetratelabs/wazero/api"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // pollInterval is how long a stream import waits before answering "not
@@ -199,9 +201,16 @@ func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []by
 	// However run ends, the guest must not wait on it: a fetch that ends the
 	// goroutine (runtime.Goexit, as t.Fatal does in a test RoundTripper)
 	// skips the code below, so settle the stream as failed and wake pollers.
+	// A panic of the caller's Fetch or of its response body is the same: the
+	// stream fails, the process does not end.
 	defer func() {
+		r := recover()
 		if !settled {
-			st.resp, st.err = nil, errors.New("fx runtime: fetch ended without a response")
+			msg := "fx runtime: fetch ended without a response"
+			if r != nil {
+				msg = "fx runtime: fetch panicked: " + cycleguard.Sprint(r)
+			}
+			st.resp, st.err = nil, errors.New(msg)
 			close(st.ready)
 		}
 		close(st.pumped)
@@ -442,9 +451,15 @@ func httpRequest(ctx context.Context, mod api.Module, s []uint64) {
 		sent := false
 		defer func() {
 			// A fetch that ends the goroutine (runtime.Goexit) sends nothing:
-			// fail the call instead of waiting for the context.
+			// fail the call instead of waiting for the context. A panic of the
+			// caller's Fetch or body fails the call too.
+			r := recover()
 			if !sent {
-				done <- result{err: errors.New("fx runtime: fetch ended without a response")}
+				err := errors.New("fx runtime: fetch ended without a response")
+				if r != nil {
+					err = errors.New("fx runtime: fetch panicked: " + cycleguard.Sprint(r))
+				}
+				done <- result{err: err}
 			}
 		}()
 		send := func(r result) {

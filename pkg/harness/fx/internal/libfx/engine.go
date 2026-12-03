@@ -13,6 +13,8 @@ import (
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/sys"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // closeGrace is how long Close waits for the core to exit after stdin
@@ -131,6 +133,7 @@ type Engine struct {
 	pendingDone bool
 	closing     bool
 	exitErr     error // nil for a clean exit 0
+	handlerErr  error // a panic of the caller's OnNotification
 	exitCode    uint32
 }
 
@@ -252,6 +255,12 @@ func (e *Engine) run(ctx context.Context, start api.Function) {
 	e.inst.abortHostEffects()
 	e.inst.stdin.close()
 	e.mu.Lock()
+	if e.handlerErr != nil {
+		cause = e.handlerErr
+		if code == 0 {
+			code = 1
+		}
+	}
 	e.exitCode = code
 	if cause != nil || code != 0 {
 		e.exitErr = &ExitError{Code: code, Err: cause, Stderr: e.stderr.String()}
@@ -289,7 +298,7 @@ func (e *Engine) dispatch() {
 			e.resolve(msg)
 		case msg.Method != "" && len(msg.ID) == 0:
 			if e.opts.OnNotification != nil {
-				e.opts.OnNotification(msg.Method, msg.Params)
+				e.notify(msg)
 			}
 		case msg.Method != "":
 			go e.handleCoreRequest(msg)
@@ -307,6 +316,27 @@ func (e *Engine) dispatch() {
 	for _, ch := range pending {
 		ch <- rpcReply{err: err}
 	}
+}
+
+// notify calls the caller's OnNotification. A panic of the handler would end
+// the process (this is the dispatch goroutine): it stops the core instead, and
+// the engine's error says why.
+func (e *Engine) notify(msg rpcMessage) {
+	defer func() {
+		if r := recover(); r != nil {
+			e.mu.Lock()
+			if e.handlerErr == nil {
+				e.handlerErr = fmt.Errorf("fx runtime: OnNotification panicked: %s", cycleguard.Sprint(r))
+				if e.exitErr == nil { // the guest already ended cleanly: run will not see it
+					e.exitCode = 1
+					e.exitErr = &ExitError{Code: 1, Err: e.handlerErr, Stderr: e.stderr.String()}
+				}
+			}
+			e.mu.Unlock()
+			e.runCancel()
+		}
+	}()
+	e.opts.OnNotification(msg.Method, msg.Params)
 }
 
 func (e *Engine) resolve(msg rpcMessage) {
