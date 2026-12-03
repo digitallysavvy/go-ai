@@ -315,6 +315,10 @@ func TestR116mutRedactCredentialNoOps(t *testing.T) {
 		"final step pointer to int":  finalStep{FinalStep: &n},
 		"final step nil pointer":     finalStep{FinalStep: nilPtr},
 		"final step int":             finalStep{FinalStep: 3},
+		// Only the SDK's metadata containers are visited: a named struct field
+		// that is not one of them is left as it is (TS visits the same fields).
+		"other struct field": r116mutEv{Other: r116mutInner{Headers: r116mutHeaders()}},
+		"non-event embedded": r116mutScalarEmbed{R116mutInt: 3},
 	} {
 		out := redactCredentials(v)
 		if !reflect.DeepEqual(out, v) {
