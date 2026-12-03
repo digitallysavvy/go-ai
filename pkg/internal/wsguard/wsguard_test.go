@@ -16,7 +16,7 @@ func (panicAudio) Cancel(error)                         { panic("cancel boom") }
 type panicText struct{}
 
 func (panicText) Next(context.Context) (*provider.SpeechStreamTextPart, error) { panic("boom") }
-func (panicText) Cancel(error)                                                  { panic("cancel boom") }
+func (panicText) Cancel(error)                                                 { panic("cancel boom") }
 
 func TestPanickingSourcesBecomeErrors(t *testing.T) {
 	a := Audio(panicAudio{})

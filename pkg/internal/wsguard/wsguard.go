@@ -7,12 +7,18 @@ package wsguard
 
 import (
 	"context"
+	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
-type audio struct{ provider.AudioStream }
+// audio and text forward Cancel to the caller's source once: a stream may
+// cancel on its error path and again on its way out.
+type audio struct {
+	provider.AudioStream
+	once *sync.Once
+}
 
 // Next calls the source, turning a panic into an error.
 func (a audio) Next(ctx context.Context) (b []byte, err error) {
@@ -24,10 +30,12 @@ func (a audio) Next(ctx context.Context) (b []byte, err error) {
 	return a.AudioStream.Next(ctx)
 }
 
-// Cancel calls the source's Cancel, dropping a panic.
+// Cancel calls the source's Cancel (the first call only), dropping a panic.
 func (a audio) Cancel(reason error) {
-	defer func() { _ = recover() }()
-	a.AudioStream.Cancel(reason)
+	a.once.Do(func() {
+		defer func() { _ = recover() }()
+		a.AudioStream.Cancel(reason)
+	})
 }
 
 // Audio wraps src (nil stays nil).
@@ -35,10 +43,13 @@ func Audio(src provider.AudioStream) provider.AudioStream {
 	if src == nil {
 		return nil
 	}
-	return audio{src}
+	return audio{src, new(sync.Once)}
 }
 
-type text struct{ provider.SpeechTextStream }
+type text struct {
+	provider.SpeechTextStream
+	once *sync.Once
+}
 
 // Next calls the source, turning a panic into an error.
 func (a text) Next(ctx context.Context) (p *provider.SpeechStreamTextPart, err error) {
@@ -50,10 +61,12 @@ func (a text) Next(ctx context.Context) (p *provider.SpeechStreamTextPart, err e
 	return a.SpeechTextStream.Next(ctx)
 }
 
-// Cancel calls the source's Cancel, dropping a panic.
+// Cancel calls the source's Cancel (the first call only), dropping a panic.
 func (a text) Cancel(reason error) {
-	defer func() { _ = recover() }()
-	a.SpeechTextStream.Cancel(reason)
+	a.once.Do(func() {
+		defer func() { _ = recover() }()
+		a.SpeechTextStream.Cancel(reason)
+	})
 }
 
 // Text wraps src (nil stays nil).
@@ -61,7 +74,7 @@ func Text(src provider.SpeechTextStream) provider.SpeechTextStream {
 	if src == nil {
 		return nil
 	}
-	return text{src}
+	return text{src, new(sync.Once)}
 }
 
 // CancelAudio cancels src when there is one (a stream may run with no audio
