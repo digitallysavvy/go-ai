@@ -16,9 +16,7 @@ type SpeechTextPart = provider.SpeechStreamTextPart
 type chanSpeechTextStream struct {
 	parts    <-chan SpeechTextPart
 	onCancel func(error)
-
-	mu        sync.Mutex
-	cancelled bool
+	cancelOnce
 }
 
 // NewChannelSpeechTextStream creates a provider.SpeechTextStream backed by a
@@ -28,19 +26,24 @@ type chanSpeechTextStream struct {
 // cancels the stream (setup failed, the provider failed, or the caller closed
 // the result's stream), so the producer can stop.
 func NewChannelSpeechTextStream(parts <-chan SpeechTextPart, onCancel func(reason error)) provider.SpeechTextStream {
-	return &chanSpeechTextStream{parts: parts, onCancel: onCancel}
+	return &chanSpeechTextStream{parts: parts, onCancel: onCancel, cancelOnce: newCancelOnce()}
 }
 
 // NewChannelStringSpeechTextStream is NewChannelSpeechTextStream for a channel
 // of plain text deltas.
 func NewChannelStringSpeechTextStream(deltas <-chan string, onCancel func(reason error)) provider.SpeechTextStream {
-	return &stringSpeechTextStream{deltas: deltas, onCancel: onCancel}
+	return &stringSpeechTextStream{deltas: deltas, onCancel: onCancel, cancelOnce: newCancelOnce()}
 }
 
 func (s *chanSpeechTextStream) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
+	if s.isCancelled() {
+		return nil, io.EOF
+	}
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	case <-s.done:
+		return nil, io.EOF
 	case part, ok := <-s.parts:
 		if !ok {
 			return nil, io.EOF
@@ -49,30 +52,23 @@ func (s *chanSpeechTextStream) Next(ctx context.Context) (*provider.SpeechStream
 	}
 }
 
-func (s *chanSpeechTextStream) Cancel(reason error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cancelled {
-		return
-	}
-	s.cancelled = true
-	if s.onCancel != nil {
-		s.onCancel(reason)
-	}
-}
+func (s *chanSpeechTextStream) Cancel(reason error) { s.cancel(s.onCancel, reason) }
 
 type stringSpeechTextStream struct {
 	deltas   <-chan string
 	onCancel func(error)
-
-	mu        sync.Mutex
-	cancelled bool
+	cancelOnce
 }
 
 func (s *stringSpeechTextStream) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
+	if s.isCancelled() {
+		return nil, io.EOF
+	}
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	case <-s.done:
+		return nil, io.EOF
 	case delta, ok := <-s.deltas:
 		if !ok {
 			return nil, io.EOF
@@ -81,17 +77,7 @@ func (s *stringSpeechTextStream) Next(ctx context.Context) (*provider.SpeechStre
 	}
 }
 
-func (s *stringSpeechTextStream) Cancel(reason error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cancelled {
-		return
-	}
-	s.cancelled = true
-	if s.onCancel != nil {
-		s.onCancel(reason)
-	}
-}
+func (s *stringSpeechTextStream) Cancel(reason error) { s.cancel(s.onCancel, reason) }
 
 // singleSpeechTextStream yields one part, then io.EOF (a complete string).
 type singleSpeechTextStream struct {
