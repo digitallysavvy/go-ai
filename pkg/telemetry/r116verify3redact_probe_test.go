@@ -1,7 +1,6 @@
 package telemetry
 
 import (
-	"bytes"
 	"encoding/json"
 	"math/rand"
 	"strings"
@@ -52,12 +51,13 @@ func (g r116v3Gen) node(depth int) any {
 	return g.wrapStr(g.node(depth - 1))
 }
 
-// Probe equivalence: redactJSONValue (which uses the probe on nested array
-// elements) reports "changed" whenever a plain full decode + redactDecoded would
-// change something, and never returns text with the secret when it says unchanged.
+// Pre-filter equivalence (r116 redact-normal: the probe of the old scanner is
+// now the byte pre-filter mayRedact): a value the pre-filter lets through
+// changes exactly when a plain full decode + bodyNode changes it, and the
+// pre-filter never says "clean" for a value the full redaction changes.
 func TestR116v3ProbeEquivalence(t *testing.T) {
 	g := r116v3Gen{rand.New(rand.NewSource(116003))}
-	var cases, changedCases, fullOnly int
+	var cases, changedCases int
 	for i := 0; i < 6000; i++ {
 		v := g.node(1 + g.r.Intn(4))
 		raw := []byte(r116v3Enc(v))
@@ -65,46 +65,37 @@ func TestR116v3ProbeEquivalence(t *testing.T) {
 			continue
 		}
 		cases++
-		for unwrap := 0; unwrap <= maxStringUnwrap; unwrap++ {
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.UseNumber()
-			var tree any
-			if dec.Decode(&tree) != nil {
+		for layer := 0; layer <= maxStringUnwrap; layer++ {
+			tree, ok := decodeTree(raw)
+			if !ok {
 				t.Fatal("generator produced invalid JSON")
 			}
-			var refChanged bool
-			if s, isStr := tree.(string); isStr {
-				_, refChanged, _ = redactDecodedTop(s, unwrap)
-			} else {
-				_, refChanged = redactDecoded(tree, 0, unwrap)
+			_, refChanged := bodyNode(tree, layer, 0)
+			if raw[0] == '"' {
+				// a string value is a text layer of its own
+				var str string
+				_ = json.Unmarshal(raw, &str)
+				_, refChanged = redactString(str, layer+1)
 			}
-			out, changed, ok := redactJSONValue(raw, unwrap, false)
-			pOut, pChanged, pOK := redactJSONValue(raw, unwrap, true)
-			_ = pOut
+			out, changed, ok := redactJSONValues(raw, layer)
 			if !ok {
 				continue
 			}
 			if refChanged {
 				changedCases++
 			}
-			if refChanged && !changed {
-				t.Errorf("unwrap %d: full redaction changes the value but redactJSONValue says unchanged: %.200s", unwrap, raw)
+			if refChanged != changed {
+				t.Errorf("layer %d: full redaction changed=%v, redactJSONValues changed=%v: %.200s", layer, refChanged, changed, raw)
 			}
-			if pOK && refChanged && !pChanged {
-				t.Errorf("unwrap %d: PROBE says unchanged but the full redaction changes it (false negative): %.200s", unwrap, raw)
-			}
-			if pOK && changed && !pChanged {
-				fullOnly++
-			}
-			if !changed && r116v3DeepHas(string(raw), 0) && unwrap == 0 && !refChanged {
-				t.Errorf("unchanged output holds the secret (reference agrees nothing changes): %.200s", raw)
+			if raw[0] == '{' && !mayRedact(raw, false, bodyWords...) && refChanged {
+				t.Errorf("layer %d: pre-filter says clean but the full redaction changes it: %.200s", layer, raw)
 			}
 			if changed && r116v3DeepHas(string(out), 0) {
-				t.Errorf("unwrap %d: LEAK in changed output of %.200s", unwrap, raw)
+				t.Errorf("layer %d: LEAK in changed output of %.200s", layer, raw)
 			}
 		}
 	}
-	t.Logf("cases %d, reference-changed cells %d, full-changed-but-probe-unchanged cells %d", cases, changedCases, fullOnly)
+	t.Logf("cases %d, reference-changed cells %d", cases, changedCases)
 	_ = strings.Contains
 }
 

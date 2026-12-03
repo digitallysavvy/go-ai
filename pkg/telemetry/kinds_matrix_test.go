@@ -64,13 +64,6 @@ func init() {
 		Call:    func(v any) (any, error) { return redactByokValue(v), nil },
 	})
 	adversarial.Register(adversarial.Entry{
-		Name:    "telemetry.redactByokValuePath",
-		OnCycle: adversarial.CycleTerminates,
-		Call: func(v any) (any, error) {
-			return redactByokValuePath(map[string]any{"k": []any{v}}, cycleguard.New()), nil
-		},
-	})
-	adversarial.Register(adversarial.Entry{
 		Name:    "telemetry.runtimeContextAccumulator.add",
 		OnCycle: adversarial.CycleTerminates,
 		Skip:    accumulatorSkip(raceBuild),
@@ -128,7 +121,6 @@ var references = map[string]string{
 	"telemetry.legacyMergeObjects":                  kindsmatrix.ReferenceCommit,
 	"telemetry.legacyMergeObjectsPath":              "none: Path variant added in round 105 (legacyMergeObjects is the reference)",
 	"telemetry.redactByokValue":                     kindsmatrix.ReferenceCommit,
-	"telemetry.redactByokValuePath":                 "none: Path variant added in round 105 (redactByokValue is the reference)",
 	"telemetry.runtimeContextAccumulator.add":       kindsmatrix.ReferenceCommit,
 }
 

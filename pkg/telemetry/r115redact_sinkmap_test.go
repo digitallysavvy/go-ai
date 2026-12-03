@@ -286,7 +286,7 @@ func TestR115redactSinkEnumeration(t *testing.T) {
 		"toolDefinitionsList":         "redactOrderedToolDefinition",
 		"FilterEvent":                 "redactCredentials",
 		"redactMetadataValue":         "redactBody",
-		"redactBody":                  "redactTextBody",
+		"redactBody":                  "redactValue",
 		"redactStructValue":           "redactMetadataValue",
 	}
 	for fn, callee := range needs {

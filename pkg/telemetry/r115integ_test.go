@@ -33,7 +33,4 @@ func TestR115integListBodiesBehindPointers(t *testing.T) {
 	if changed && out != redactedToolValue {
 		t.Fatalf("self pointer: %v %v", out, changed)
 	}
-	if _, changed := redactTypedList(&self); !changed {
-		t.Fatal("redactTypedList must replace a pointer chain it cannot end")
-	}
 }

@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"reflect"
@@ -37,14 +38,14 @@ func r106coreOld_legacyMergeObjects(base, overrides map[string]interface{}) map[
 }
 
 func r106coreOld_redactByokValue(v interface{}) interface{} {
-	if list, ok := asToolList(v); ok {
+	if list, ok := r106coreAsList(v); ok {
 		out := make([]interface{}, len(list))
 		for i, item := range list {
 			out[i] = r106coreOld_redactByokValue(item)
 		}
 		return out
 	}
-	if rec, ok := asToolRecord(v); ok {
+	if rec, ok := r106coreAsRecord(v); ok {
 		out := make(map[string]interface{}, len(rec))
 		for k, item := range rec {
 			out[k] = r106coreOld_redactByokValue(item)
@@ -144,4 +145,24 @@ func TestR106coreRedactAndMergeMatchOldImplementation(t *testing.T) {
 			t.Fatalf("%d legacyMergeObjects differs", i)
 		}
 	}
+}
+
+// r106coreAsList / r106coreAsRecord read a value as the JSON list / object it
+// encodes to (the reference reader the old redactByokValue used).
+func r106coreAsList(v interface{}) ([]interface{}, bool) {
+	b, err := json.Marshal(v)
+	var out []interface{}
+	if err != nil || json.Unmarshal(b, &out) != nil || out == nil {
+		return nil, false
+	}
+	return out, true
+}
+
+func r106coreAsRecord(v interface{}) (map[string]interface{}, bool) {
+	b, err := json.Marshal(v)
+	var out map[string]interface{}
+	if err != nil || json.Unmarshal(b, &out) != nil || out == nil {
+		return nil, false
+	}
+	return out, true
 }

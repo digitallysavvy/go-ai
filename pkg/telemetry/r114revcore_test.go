@@ -81,7 +81,7 @@ func TestR114revcoreHasDuplicateKeys(t *testing.T) {
 		`{"a":1,"\u0061":2}`:                  true,
 		`{"a":[1,2],"b":{"a":3}}`:             false,
 	} {
-		if got := hasDuplicateKeys([]byte(text)); got != want {
+		if got := r114revcoreHasDup([]byte(text)); got != want {
 			t.Errorf("%s: got %v want %v", text, got, want)
 		}
 	}
@@ -125,4 +125,35 @@ func TestR114revcoreSemConvPartMarshalPanic(t *testing.T) {
 	if _, err := part.MarshalJSON(); err == nil {
 		t.Fatal("expected an error")
 	}
+}
+
+// r114revcoreHasDup reports whether any object of the text repeats a key,
+// read from the decoded tree (which records repeated keys).
+func r114revcoreHasDup(text []byte) bool {
+	tree, ok := decodeTree(text)
+	if !ok {
+		return true
+	}
+	var walk func(v any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case *obj:
+			if len(x.dup) > 0 {
+				return true
+			}
+			for _, e := range x.vals {
+				if walk(e) {
+					return true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(tree)
 }
