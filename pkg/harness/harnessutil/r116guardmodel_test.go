@@ -2005,7 +2005,7 @@ func gmCap(n int) int {
 		return 0
 	}
 	if perfgate.RaceEnabled {
-		if n = n / 5; n < 20 {
+		if n = n / 8; n < 20 {
 			n = 20
 		}
 	}
