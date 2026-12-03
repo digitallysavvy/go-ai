@@ -1,10 +1,15 @@
 package telemetry
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/vboracle"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 func r116crcoreTree(d int) any {
@@ -24,5 +29,47 @@ func TestR116crcoreWalkKindsPlainTreeAccepted(t *testing.T) {
 	}
 	if _, _, ok := mapTools(v); !ok {
 		t.Error("mapTools rejected a plain tree")
+	}
+}
+
+// Ladders of every kind that can hold a typed tool (embedded structs and
+// pointers, boxed structs and arrays, pointer chains) end in bounded work in
+// walkKinds / mapTools and partialView (replaced or rejected, never unbounded).
+func TestR116crcoreKindLaddersAreBounded(t *testing.T) {
+	for _, rung := range []string{"emb", "emb2", "ptrN2", "anon", "boxN2", "arr2", "mapPN2", "sliceN2", "tagged", "map", "slice"} {
+		v := vboracle.Ladder(rung, 40, 2)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			mapTools(v)
+			partialView(v)
+		}()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s: a ladder was not bounded", rung)
+		}
+	}
+}
+
+// A plain tree is accepted at production scale (more than WorkLimit units) and
+// a typed tool inside it is still redacted.
+func TestR116crcorePlainTreeProductionScale(t *testing.T) {
+	if testing.Short() {
+		t.Skip("5M units")
+	}
+	l := make([]any, 1500000)
+	for i := range l {
+		l[i] = map[string]any{"k": "v"}
+	}
+	tool := types.Tool{Name: "t", ProviderID: "openai.mcp", ProviderArgs: map[string]any{"authorization": "sk-live-1234567890abcdef", "server_url": "https://x"}}
+	l[len(l)-1] = tool
+	out, changed, ok := mapTools(any(l))
+	if !ok || !changed {
+		t.Fatalf("ok=%v changed=%v", ok, changed)
+	}
+	got := out.([]any)[len(l)-1].(types.Tool)
+	if s := fmt.Sprint(got.ProviderArgs); strings.Contains(s, "sk-live") {
+		t.Errorf("tool not redacted: %s", s)
 	}
 }
