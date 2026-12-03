@@ -1107,12 +1107,18 @@ type kindWalk struct {
 	path   *cycleguard.Path
 	leaf   func(reflect.Value) (reflect.Value, bool, bool)
 	failed bool
+	// free is the number of values the next walk calls do not count as a unit:
+	// the promoted fields of an embedded struct belong to the outer object, so
+	// the embedded struct (and the pointer to it) is not a value of its own.
+	free int
 }
 
 func (w *kindWalk) walk(rv reflect.Value) (reflect.Value, bool) {
 	// one unit per value: an interface slot that holds a value is not a unit of its
 	// own (the value it holds is counted when the walk reaches it)
-	if !rv.IsValid() || rv.Kind() != reflect.Interface || rv.IsNil() {
+	if w.free > 0 {
+		w.free--
+	} else if !rv.IsValid() || rv.Kind() != reflect.Interface || rv.IsNil() {
 		w.b.Work(1)
 	}
 	if !rv.IsValid() || w.b.Exceeded() || w.failed {
@@ -1242,7 +1248,12 @@ func (w *kindWalk) walkHiddenEmbedded(rv reflect.Value, i int, out *reflect.Valu
 		src.Set(rv)
 	}
 	read := reflect.NewAt(ft, unsafe.Pointer(src.Field(i).UnsafeAddr())).Elem()
+	w.free = 1
+	if ft.Kind() == reflect.Pointer {
+		w.free = 2
+	}
 	f, ch := w.walk(read)
+	w.free = 0
 	if !ch {
 		return
 	}
