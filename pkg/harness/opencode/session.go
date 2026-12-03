@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -158,7 +159,7 @@ func (c *promptControl) markStarted() { c.t.fire(evStartOK, nil, nil) }
 // transform that panics) fails the turn. The panic continues.
 func (c *promptControl) failOnPanic() {
 	if r := recover(); r != nil {
-		c.fail(fmt.Errorf("opencode: the turn could not start: %v", r))
+		c.fail(cycleguard.Errorf("opencode: the turn could not start: %v", r))
 		panic(r)
 	}
 }
