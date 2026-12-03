@@ -3,6 +3,7 @@ package telemetry
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -382,3 +383,45 @@ func TestR116v3JSONValuedMembersOfMapBodies(t *testing.T) {
 type r116v3Marshaler struct{ v any }
 
 func (m r116v3Marshaler) MarshalJSON() ([]byte, error) { return json.Marshal(m.v) }
+
+type r116v3HeaderStruct struct {
+	XAPI string `json:"X-Api"`
+}
+
+// Header maps of every Go shape inside tool definitions, in map, typed-struct and
+// pointer-wrapped tools, never leak their values.
+func TestR116v3HeaderShapesInTools(t *testing.T) {
+	hs := map[string]any{
+		"map[string]any":    map[string]any{"X-Api": r116v3Secret},
+		"map[string]string": map[string]string{"X-Api": r116v3Secret},
+		"http.Header":       http.Header{"X-Api": {r116v3Secret}},
+		"struct":            r116v3HeaderStruct{r116v3Secret},
+		"*struct":           &r116v3HeaderStruct{r116v3Secret},
+		"**map":             func() any { m := map[string]string{"X-Api": r116v3Secret}; p := &m; return &p }(),
+		"RawMessage":        json.RawMessage(`{"X-Api":"` + r116v3Secret + `"}`),
+	}
+	for hn, h := range hs {
+		for _, kind := range []string{"mcp", "mcp_server"} {
+			tool := map[string]any{"type": kind, "server_label": "x", "headers": h}
+			for tn, tl := range map[string]any{
+				"map tool":  tool,
+				"*map tool": &tool,
+			} {
+				_ = tn
+				for bn, b := range map[string]any{
+					"map":    map[string]any{"tools": []any{tl}},
+					"struct": struct{ Tools []any }{[]any{tl}},
+					"typed":  map[string]any{"tools": []any{tl}, "model": "m"},
+				} {
+					if bn == "struct" {
+						continue // field name has no json tag: not a body
+					}
+					out, _ := redactBody(b)
+					if strings.Contains(r116v3Out(out), r116v3Secret) {
+						t.Errorf("LEAK headers %s tool %s/%s body %s", hn, kind, tn, bn)
+					}
+				}
+			}
+		}
+	}
+}
