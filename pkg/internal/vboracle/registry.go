@@ -1,7 +1,6 @@
 package vboracle
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
@@ -48,5 +47,3 @@ func RunRegistryLadders(t *testing.T, guard time.Duration) {
 		}
 	}
 }
-
-var _ = fmt.Sprint

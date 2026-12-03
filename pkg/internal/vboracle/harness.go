@@ -1,7 +1,7 @@
 package vboracle
 
 import (
-	"fmt"
+	"encoding/json"
 	"math/rand"
 	"reflect"
 	"sort"
@@ -128,7 +128,11 @@ func RunAcceptance(t *testing.T, e Entry, env Env, n int, seed int64) {
 }
 
 func short(v any) string {
-	s := fmt.Sprintf("%#v", v)
+	b, err := json.Marshal(v)
+	s := string(b)
+	if err != nil {
+		s = "unencodable " + err.Error()
+	}
 	if len(s) > 300 {
 		s = s[:300] + "..."
 	}
@@ -197,10 +201,10 @@ func ladderUnits(rung string, depth, fan int) int {
 	return 1 << 50
 }
 
-// RunClonerLadders runs every rung at depth 64 fan 2 and requires the call to
+// RunCopyLadders runs every rung at depth 64 fan 2 and requires the call to
 // end within the step bound and without an error (a copy that memoizes shared
 // containers is linear in the distinct ones).
-func RunClonerLadders(t *testing.T, e Entry, env Env, rungs []string) {
+func RunCopyLadders(t *testing.T, e Entry, env Env, rungs []string) {
 	t.Helper()
 	for _, rung := range rungs {
 		if e.SkipRung[rung] {

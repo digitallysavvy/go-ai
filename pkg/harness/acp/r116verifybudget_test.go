@@ -61,6 +61,6 @@ func TestR116verifybudgetLadders(t *testing.T) {
 	}
 	// the cloner has no budget: it must finish (steps bounded: it memoizes)
 	for _, e := range clone[:min(3, len(clone))] {
-		vboracle.RunClonerLadders(t, e, r116verifybudgetEnv(), r116verifybudgetRungs())
+		vboracle.RunCopyLadders(t, e, r116verifybudgetEnv(), r116verifybudgetRungs())
 	}
 }
