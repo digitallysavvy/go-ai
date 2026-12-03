@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/jscase"
@@ -870,7 +871,10 @@ func (t ToolApprovalRequestContent) MarshalJSON() ([]byte, error) {
 		out.InputSchemaInput = raw
 	}
 	if !toolCallIsZero(t.ToolCall) {
-		toolCall := toolCallContentFromToolCall(t.ToolCall)
+		toolCall, err := toolCallContentFromToolCall(t.ToolCall)
+		if err != nil {
+			return nil, err
+		}
 		out.ToolCall = &toolCall
 	} else {
 		out.ToolCallID = t.ToolCallID
@@ -1064,7 +1068,10 @@ func (t ToolApprovalResponseContent) MarshalJSON() ([]byte, error) {
 		out.ProviderExecuted = &providerExecuted
 	}
 	if !toolCallIsZero(t.ToolCall) {
-		toolCall := toolCallContentFromToolCall(t.ToolCall)
+		toolCall, err := toolCallContentFromToolCall(t.ToolCall)
+		if err != nil {
+			return nil, err
+		}
 		out.ToolCall = &toolCall
 	}
 	return jsonstr.Marshal(out)
@@ -1105,7 +1112,11 @@ func (t *ToolApprovalResponseContent) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func toolCallContentFromToolCall(call ToolCall) ToolCallContent {
+func toolCallContentFromToolCall(call ToolCall) (ToolCallContent, error) {
+	metadata, err := providerMetadataRawFromMap(call.ProviderMetadata)
+	if err != nil {
+		return ToolCallContent{}, err
+	}
 	return ToolCallContent{
 		ToolCallID:       call.ID,
 		ToolName:         call.ToolName,
@@ -1113,13 +1124,13 @@ func toolCallContentFromToolCall(call ToolCall) ToolCallContent {
 		Input:            call.RawArguments,
 		Arguments:        call.Arguments,
 		ProviderExecuted: call.ProviderExecuted,
-		ProviderMetadata: providerMetadataRawFromMap(call.ProviderMetadata),
+		ProviderMetadata: metadata,
 		ToolMetadata:     call.ToolMetadata,
 		Dynamic:          call.Dynamic,
 		Invalid:          call.Invalid,
 		Error:            toolCallErrorValue(call.Error),
 		ThoughtSignature: call.ThoughtSignature,
-	}
+	}, nil
 }
 
 func toolCallErrorValue(err error) interface{} {
@@ -1129,15 +1140,17 @@ func toolCallErrorValue(err error) interface{} {
 	return err.Error()
 }
 
-func providerMetadataRawFromMap(metadata map[string]interface{}) json.RawMessage {
+func providerMetadataRawFromMap(metadata map[string]interface{}) (json.RawMessage, error) {
 	if len(metadata) == 0 {
-		return nil
+		return nil, nil
 	}
 	raw, err := jsonstr.Marshal(metadata)
 	if err != nil {
-		return nil
+		// A tool call's provider metadata that cannot be encoded fails the
+		// encoding of the call instead of being sent without it.
+		return nil, fmt.Errorf("tool call provider metadata cannot be encoded as JSON: %w", err)
 	}
-	return raw
+	return raw, nil
 }
 
 func toolCallIsZero(call ToolCall) bool {

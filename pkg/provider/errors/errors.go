@@ -1033,6 +1033,9 @@ func (e *DownloadError) Error() string {
 
 // Unwrap returns the underlying cause
 func (e *DownloadError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
 	return e.Cause
 }
 
