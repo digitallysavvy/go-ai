@@ -93,26 +93,24 @@ func TestDoPromptTurn_AbortSettlesOnBridgeFinish(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("bridge never received abort")
 	}
-	select {
-	case <-c.Done():
-		t.Fatal("turn settled before the bridge reported finish")
-	case <-time.After(100 * time.Millisecond):
-	}
-	turn.Emit(finishFrame())
+	// Round 116: the cancelled call is released at once (a bridge that never
+	// answers the abort must not hold it); the bridge's finish is then owed
+	// to the session, not to the caller.
 	select {
 	case <-c.Done():
 	case <-time.After(2 * time.Second):
-		t.Fatal("turn did not settle after finish")
+		t.Fatal("cancelled turn was not released")
 	}
 	if c.Err() == nil || !strings.Contains(c.Err().Error(), "canceled") {
 		t.Fatalf("control.Err() = %v, want the abort error", c.Err())
 	}
+	turn.Emit(finishFrame())
 	select {
 	case <-finished:
-	default:
-		t.Fatal("finish part was not forwarded")
+		t.Fatal("a part reached the caller after its cancellation released it")
+	case <-time.After(100 * time.Millisecond):
 	}
-	// The turn is no longer in flight, so a new prompt is accepted.
+	// The finish cleared the in-flight flag, so a new prompt is accepted.
 	next, err := sess.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("again"), Emit: func(harness.StreamPart) {}})
 	if err != nil {
 		t.Fatalf("next prompt: %v", err)
