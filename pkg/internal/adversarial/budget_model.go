@@ -177,6 +177,10 @@ type model struct {
 	// the spec of the recipe being run (it does not depend on the limit)
 	last *Recipe
 	spec specInfo
+	// stop ends the run once a walk that does not end has been seen this many
+	// times (each costs the whole step bound: a mutant that breaks every shared
+	// container would otherwise take hours to report)
+	stop bool
 }
 
 // specInfo is the spec of one recipe under the adapter's weights.
@@ -383,6 +387,9 @@ func (m *model) record(r *Recipe, limit int, pos Position, ladder bool, fails []
 			m.st.FailPos[f.prop] = map[string]int{}
 		}
 		m.st.FailPos[f.prop][pos.Name]++
+		if f.prop == "P4-unbounded" && len(m.st.Failures[f.prop]) >= 300 {
+			m.stop = true
+		}
 		if len(m.st.Failures[f.prop]) >= m.cfg.MaxPrint+5 {
 			m.st.Failures[f.prop] = append(m.st.Failures[f.prop], Failure{}) // count only
 			continue
@@ -496,6 +503,9 @@ func RunModel(t *testing.T, a BudgetAdapter, env Env, cfg ModelConfig) *ModelSta
 		slow = time.Duration(ms) * time.Millisecond
 	}
 	run := func(r *Recipe, ladder bool) {
+		if m.stop {
+			return
+		}
 		if !Accepts(a.Class, r) || (a.Skip != nil && a.Skip(r)) || hasKind(r, cfg.NoKinds) || (a.Kinds != nil && OnlyKinds(a.Kinds...)(r)) {
 			return
 		}
