@@ -1,6 +1,7 @@
 package cycleguard
 
 import (
+	"errors"
 	"math"
 	"math/rand"
 	"reflect"
@@ -282,5 +283,36 @@ func TestR116verifybudgetBoxIdentityNotReused(t *testing.T) {
 	}
 	if b.Reentered() {
 		t.Fatalf("a box address was reused while the Budget held its identity")
+	}
+}
+
+// Kinds outside the alphabet of the model: no crash, no budget rejection of a
+// value with no aliasing (these have none, except the ones that share a slice
+// window or hold one marshaler twice, which are never expanded past the limit
+// of this test), Check finds the cycles.
+func TestR116verifybudgetOddKinds(t *testing.T) {
+	for _, limit := range []int{1, 8, 1000, WorkLimit} {
+		restore := SetWorkLimitForTest(limit)
+		for _, o := range vboracle.OddValues() {
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s at limit %d: panic %v", o.Name, limit, r)
+					}
+				}()
+				err := Check(o.Value)
+				if o.Cyclic != (err != nil && errors.Is(err, ErrCycle)) {
+					t.Errorf("%s: Check = %v, cyclic = %v", o.Name, err, o.Cyclic)
+				}
+				if o.Cyclic {
+					return
+				}
+				alias := vboracle.Aliased(o.Value)
+				if got := JSONExceeds(o.Value, WorkLimit); got && !alias {
+					t.Errorf("%s at limit %d: rejected with no aliasing", o.Name, limit)
+				}
+			}()
+		}
+		restore()
 	}
 }

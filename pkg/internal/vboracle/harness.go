@@ -229,3 +229,34 @@ func RunCopyLadders(t *testing.T, e Entry, env Env, rungs []string) {
 		}
 	}
 }
+
+// RunOdd calls the entry point with the odd kinds (OddValues) at the injected
+// limits 1 and 8 and the production limit: no panic, and a value with no
+// aliasing is never rejected.
+func RunOdd(t *testing.T, e Entry, env Env, prod int) {
+	t.Helper()
+	for _, limit := range []int{1, 8, prod} {
+		for _, o := range OddValues() {
+			if o.Cyclic && e.Name == "" {
+				continue
+			}
+			alias := Aliased(o.Value)
+			restore := env.SetLimit(limit)
+			func() {
+				defer restore()
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s: %s at limit %d: panic %v", e.Name, o.Name, limit, r)
+					}
+				}()
+				out, unb := e.call(env, o.Value, 0)
+				if unb {
+					t.Errorf("%s: %s: unbounded", e.Name, o.Name)
+				}
+				if out.Rejected && !alias && !o.Cyclic {
+					t.Errorf("%s: %s at limit %d: rejected with no aliasing", e.Name, o.Name, limit)
+				}
+			}()
+		}
+	}
+}

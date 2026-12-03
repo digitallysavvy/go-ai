@@ -42,3 +42,9 @@ func TestR116verifybudgetLadders(t *testing.T) {
 		vboracle.RunLadders(t, e, r116verifybudgetEnv(), r116verifybudgetRungs(), []int{8, 1000})
 	}
 }
+
+func TestR116verifybudgetOddKinds(t *testing.T) {
+	for _, e := range r116verifybudgetEntries() {
+		vboracle.RunOdd(t, e, r116verifybudgetEnv(), cycleguard.WorkLimit)
+	}
+}
