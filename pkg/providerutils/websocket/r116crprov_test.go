@@ -25,3 +25,24 @@ func TestR116crprovReceiveMessageTruncatedFrame(t *testing.T) {
 		t.Fatalf("truncated frame delivered as the message %q", data)
 	}
 }
+
+// Flake cause of TestConformanceWS .../closeContract (elevenlabs speech,
+// openai speechTranslation): an emitter blocked in Emit has its send and
+// ctx.Done both ready once Next arrives after Close, and select picked the
+// send about half the time, so Next returned an element after Close.
+func TestR116crprovSessionNextAfterCloseNeverReturnsAnElement(t *testing.T) {
+	for i := 0; i < 2000; i++ {
+		s := NewSession[int](context.Background())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer s.CloseParts()
+			s.Emit(1)
+		}()
+		_ = s.Close()
+		if part, err := s.Next(); err == nil {
+			t.Fatalf("iteration %d: Next after Close returned the element %v with a nil error", i, *part)
+		}
+		<-done
+	}
+}

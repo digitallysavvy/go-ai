@@ -57,6 +57,19 @@ func (s *Session[T]) Context() context.Context { return s.ctx }
 
 // Next implements provider.TranscriptionStream / provider.SpeechTranslationStream.
 func (s *Session[T]) Next() (*T, error) {
+	// After the consumer's own Close, Next never returns an element: an emitter
+	// still blocked in Emit has both its send and ctx.Done ready once a reader
+	// arrives, and select picks one at random, so without this check a part
+	// could be delivered after Close (the stream contract says an error).
+	s.mu.Lock()
+	closed, err := s.closed, s.err
+	s.mu.Unlock()
+	if closed {
+		if err != nil {
+			return nil, err
+		}
+		return nil, io.EOF
+	}
 	part, ok := <-s.parts
 	if !ok {
 		s.mu.Lock()
