@@ -119,6 +119,20 @@ type promptControl struct {
 	// every later prompt, continue or compaction would be refused or wait
 	// forever.
 	fail func(error)
+
+	// startSent, when non-nil, is closed once the turn's start frame has been
+	// sent (or the start failed). The abort goroutine waits on it: an abort
+	// frame that went out before the start frame would reach the bridge with no
+	// turn to stop, and the start that follows would run un-aborted.
+	startSent     chan struct{}
+	startSentOnce sync.Once
+}
+
+// markStarted releases the abort goroutine; a nil startSent is already released.
+func (c *promptControl) markStarted() {
+	if c.startSent != nil {
+		c.startSentOnce.Do(func() { close(c.startSent) })
+	}
 }
 
 func (c *promptControl) settleSuccess() {
@@ -183,7 +197,11 @@ func (c *promptControl) PinCheckpoint() (release func()) { return c.checkpoint.P
 
 var _ harness.CheckpointPinner = (*promptControl)(nil)
 
-func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptControl {
+// wireTurn registers the turn. waitStart (the Do* start paths pass true) holds
+// the abort frame back until the caller has sent the turn's start frame
+// (markStarted). (The test helper that finds the blocked reader goroutine
+// matches this function's name, so it is not split.)
+func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart ...bool) *promptControl {
 	turnDrain := make(chan struct{})
 	s.mu.Lock()
 	s.activeTurn = true
@@ -191,6 +209,9 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 	s.mu.Unlock()
 
 	c := &promptControl{channel: s.p.channel, done: make(chan struct{})}
+	if len(waitStart) > 0 && waitStart[0] {
+		c.startSent = make(chan struct{})
+	}
 	c.checkpoint = bridge.NewCheckpointRecorder(s.p.channel)
 	if s.p.supportsUserMessageResponses != nil && s.p.supportsUserMessageResponses() {
 		c.submitter = bridge.NewChannelUserMessageSubmitter(s.p.channel)
@@ -269,7 +290,10 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 		c.settleError(err)
 	}
 
-	c.fail = settleError
+	c.fail = func(err error) {
+		settleError(err)
+		c.markStarted()
+	}
 
 	for _, t := range eventTypes {
 		unsub.Add(s.p.channel.On(t, func(e bridge.Event) {
@@ -350,6 +374,9 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 			isSettled = true
 			drainingAfterAbort = true
 			turnMu.Unlock()
+			if c.startSent != nil {
+				<-c.startSent
+			}
 			_ = s.p.channel.Send(bridge.AbortCommand{})
 			s.mu.Lock()
 			s.abortedTurnDrain = turnDrain
@@ -438,7 +465,7 @@ func (s *session) prepareTurn(ctx context.Context, opts turnPrepareOptions) (*pr
 	if err != nil {
 		return nil, nil, err
 	}
-	control := s.wireTurn(ctx, opts.Emit)
+	control := s.wireTurn(ctx, opts.Emit, true)
 	return control, result, nil
 }
 
@@ -493,6 +520,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	// Recovery starts a native turn once. Later continuations attach to it.
 	s.rerunContinue = false
 	s.mu.Unlock()
+	control.markStarted()
 	return control, nil
 }
 
@@ -537,6 +565,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 		s.pendingResumeSessionID = ""
 		s.mu.Unlock()
 	}
+	control.markStarted()
 	return control, nil
 }
 
