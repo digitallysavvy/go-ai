@@ -1,6 +1,7 @@
 package providerutils
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -32,9 +33,12 @@ func r116budgetmodelEnv() adversarial.Env {
 	}
 }
 
+// r116budgetmodelRun runs the model at cost Medium (these entry points copy
+// the value): the Light space is 184,000 recipes and takes 2 to 3 minutes per
+// entry point, too long for the shard it runs in.
 func r116budgetmodelRun(t *testing.T, a adversarial.BudgetAdapter) {
 	t.Helper()
-	cfg := adversarial.StandardConfig(a.Class, adversarial.CostLight)
+	cfg := adversarial.StandardConfig(a.Class, adversarial.CostMedium)
 	adversarial.RunModel(t, a, r116budgetmodelEnv(), cfg).Report(t, a.Name)
 }
 
@@ -70,7 +74,11 @@ func TestR116budgetmodelNormalizeOptionsJSON(t *testing.T) {
 			out := NormalizeOptionsJSON(in)
 			// too large: the very input map comes back; an accepted value is a decoded copy
 			rej := reflect.ValueOf(out).Pointer() == reflect.ValueOf(in).Pointer()
-			return adversarial.CallOutcome{Out: out, Rejected: rej}
+			var err error
+			if rej {
+				err = errors.New("returned unchanged: too large") // the model compares results only when there is no error
+			}
+			return adversarial.CallOutcome{Out: out, Err: err, Rejected: rej}
 		}}},
 	})
 }

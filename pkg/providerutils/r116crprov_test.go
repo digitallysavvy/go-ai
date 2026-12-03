@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
 func TestR116crprovResolveEmbeddingDimensionsFraction(t *testing.T) {
@@ -61,5 +62,33 @@ func TestR116crprovNormalizeOptionsJSONCheckedTooLarge(t *testing.T) {
 	_, err := NormalizeOptionsJSONChecked(in)
 	if err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("err = %v, want a too-large error", err)
+	}
+}
+
+func TestR116crprovCheckMessageOptionsEncodable(t *testing.T) {
+	self := map[string]interface{}{}
+	self["self"] = self
+	cyclic := map[string]interface{}{"openai": self}
+	withFunc := map[string]interface{}{"openai": map[string]interface{}{"itemId": "x", "cb": func() {}}}
+	for name, m := range map[string]types.Message{
+		"message options":    {Role: types.RoleUser, ProviderOptions: cyclic},
+		"text part":          {Role: types.RoleAssistant, Content: []types.ContentPart{types.TextContent{Text: "a", ProviderOptions: cyclic}}},
+		"text part pointer":  {Role: types.RoleAssistant, Content: []types.ContentPart{&types.TextContent{Text: "a", ProviderOptions: cyclic}}},
+		"tool call metadata": {Role: types.RoleAssistant, ToolCalls: []types.ToolCall{{ID: "c", ToolName: "f", ProviderMetadata: cyclic}}},
+		"tool call tool md":  {Role: types.RoleAssistant, ToolCalls: []types.ToolCall{{ID: "c", ToolName: "f", ToolMetadata: cyclic}}},
+	} {
+		if err := CheckMessageOptionsEncodable([]types.Message{m}); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+		// CheckToolPartsEncodable runs it, so every converter that checks tool parts checks these
+		if err := CheckToolPartsEncodable([]types.Message{m}); err == nil {
+			t.Errorf("%s: CheckToolPartsEncodable must report it too", name)
+		}
+	}
+	ok := types.Message{Role: types.RoleAssistant, ProviderOptions: withFunc,
+		Content:   []types.ContentPart{types.TextContent{Text: "a", ProviderOptions: withFunc}},
+		ToolCalls: []types.ToolCall{{ID: "c", ToolName: "f", ProviderMetadata: withFunc}}}
+	if err := CheckMessageOptionsEncodable([]types.Message{ok}); err != nil {
+		t.Errorf("a func member is omitted, not an error: %v", err)
 	}
 }
