@@ -13,7 +13,8 @@ import (
 // authorization, proxy-authorization, cookie, set-cookie, x-api-key, api-key,
 // x-goog-api-key, x-amz-security-token, x-auth-token, or contains token,
 // secret, password, credential, signature or authorization, or ends in
-// key / apikey / auth, unless the name is a count or a limit
+// the word key or auth (the whole name or after a hyphen: x-signing-key, but
+// not monkey) or apikey, unless the name is a count or a limit
 // (ratelimit / rate-limit anywhere, a plural "tokens" word, token-count /
 // token-ttl / token-limit, an idempotency or cache key, the websocket
 // handshake key). Unknown ordinary names stay visible. Telemetry keeps the

@@ -678,7 +678,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   else the string itself, `"unknown error"` for nil, `"Error: msg"` for an
   `error`, JSON text for anything else (v0.5 passed the raw `Error` value
   through). A provider-executed tool error's `error-json` value is the JSON
-  round trip of `Error` (v0.6 betas used `ErrorText` when set). An approval
+  round trip of `Error`. An approval
   request's `InputSchemaInput` is omitted when it equals the call input (TS
   `isDeepEqualData`). A tool output containing NaN or ±Inf replays with
   `null` in those positions (v0.5 replayed `null` for the whole output).

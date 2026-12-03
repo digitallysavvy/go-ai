@@ -457,7 +457,7 @@ if err != nil {
 fmt.Printf("Image bytes: %d\n", len(result.Images[0].Data))
 ```
 
-`Quality` accepts `"standard"`/`"hd"` (DALL-E) or `"low"`/`"medium"`/`"high"`/`"xhigh"`/`"max"`/`"auto"` (GPT Image models) — `"xhigh"` and `"max"` are new this cycle.
+`Quality` accepts `"standard"`/`"hd"` (DALL-E) or `"low"`/`"medium"`/`"high"`/`"xhigh"`/`"max"`/`"auto"` (GPT Image models) — `"xhigh"` and `"max"` are new.
 
 ### Text Embeddings
 
@@ -715,7 +715,7 @@ if !ok {
 ws := wsConfigProvider.GetWebSocketConfig(secret.Token, secret.URL)
 ```
 
-> **Fixed this cycle:** the WebSocket handshake's `Authorization` bearer
+> **Fixed:** the WebSocket handshake's `Authorization` bearer
 > token is now extracted case-insensitively with any whitespace after the
 > scheme (`/^bearer\s+(.+)$/i`, TS parity). Previously `BEARER <key>` or a
 > tab after `Bearer` were not recognized and the connection silently
