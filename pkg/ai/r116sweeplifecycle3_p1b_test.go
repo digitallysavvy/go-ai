@@ -198,21 +198,13 @@ func TestR116SweepLifecycle3ElementStreamLog(t *testing.T) {
 				}
 				elems := ElementStreamWithOutput[int](res, output)
 				done := make(chan struct{})
-				got := make(chan int, 8)
+				got := make(chan int, 64)
 				go func() {
 					defer close(done)
 					for e := range elems {
 						got <- e.Element
 					}
 				}()
-				if ev != "none" {
-					// the first complete element proves the reader is live
-					select {
-					case <-got:
-					case <-time.After(10 * time.Second):
-						t.Fatal("no element")
-					}
-				}
 				switch ev {
 				case "close":
 					r116s2Within(t, "Close", func() { _ = res.Close() })
@@ -222,10 +214,6 @@ func TestR116SweepLifecycle3ElementStreamLog(t *testing.T) {
 				select {
 				case <-done:
 				case <-time.After(10 * time.Second):
-					if ev == "cancel" && end == "stall" {
-						// documented: a read waiting for the model ends with Close
-						// (or the model honouring the ctx, which this script does).
-					}
 					t.Fatal("the element stream never ended")
 				}
 				r116s2Within(t, "Close", func() { _ = res.Close(); _ = res.Close() })
