@@ -1244,7 +1244,9 @@ func r116rnSameModuloKeyOrder(a, b string) bool {
 			}
 			vals = append(vals, string(rnEnc(v)))
 		}
-		if len(vals) > 0 && !strings.HasPrefix(strings.TrimSpace(s), "data:") {
+		// verify-redact-normal: text left over after the last value (or in front
+		// of an SSE) is compared as it is, never dropped
+		if len(vals) > 0 && !strings.HasPrefix(strings.TrimSpace(s), "data:") && strings.TrimSpace(s[d.InputOffset():]) == "" {
 			return strings.Join(vals, "\n")
 		}
 		return s

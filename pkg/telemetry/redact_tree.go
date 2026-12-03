@@ -2,11 +2,13 @@ package telemetry
 
 import (
 	"bytes"
+	"encoding"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"reflect"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -529,22 +531,145 @@ func redactText(text []byte, layer int) (out []byte, changed bool) {
 	return splice(text, start, end, mid), true
 }
 
+// maxBase64Layers bounds base64 text that decodes to base64 text.
+const maxBase64Layers = 3
+
 // redactString is redactText for a string value; a string that is not
-// structured text but is base64 of such a text (a []byte the encoder wrote) is
-// read as that text.
+// structured text but is base64 of such a text (a []byte the encoder wrote, in
+// any of the four alphabets) is read as that text. The decoded text is read by
+// the same grammar, so base64 of base64 of JSON is read too, up to
+// maxBase64Layers deep; past that a base64 text is unreadable and replaced.
 func redactString(s string, layer int) (string, bool) {
-	if out, ch := redactText([]byte(s), layer); ch {
-		return string(out), true
+	return redactStringB(s, layer, 0)
+}
+
+func redactStringB(s string, layer, b64 int) (string, bool) {
+	if s == redactedToolValue {
+		return s, false // the placeholder is not a text to read
 	}
-	if len(s) < 4 {
-		return s, false
-	}
-	if raw, err := base64.StdEncoding.DecodeString(s); err == nil && looksText(raw) {
-		if out, ch := redactText(raw, layer); ch {
+	if mayBeText(s) {
+		if out, ch := redactText([]byte(s), layer); ch {
 			return string(out), true
 		}
 	}
+	raw, ok := decodeBase64Text(s)
+	if !ok {
+		return s, false
+	}
+	if b64 >= maxBase64Layers {
+		return redactedToolValue, true
+	}
+	if out, ch := redactStringB(string(raw), layer, b64+1); ch {
+		return out, true
+	}
 	return s, false
+}
+
+// mayBeText is the cheap test before redactText copies a string: the grammar
+// reads a text only when it starts with { [ or " (after a BOM and whitespace)
+// or holds a data line.
+func mayBeText(s string) bool {
+	start := 0
+	if strings.HasPrefix(s, "\xef\xbb\xbf") {
+		start = 3
+	}
+	for start < len(s) && isJSONSpace(s[start]) {
+		start++
+	}
+	if start == len(s) {
+		return false
+	}
+	if c := s[start]; c == '{' || c == '[' || c == '"' {
+		return true
+	}
+	return strings.Contains(s, "data")
+}
+
+// redactBytesB64 gives the base64 reading of a text body held as bytes (the
+// bytes are the base64 text): the head is tested before the body is copied.
+func redactBytesB64(t []byte, layer int) (string, bool) {
+	if !base64Head(t) {
+		return "", false
+	}
+	out, ch := redactString(string(t), layer)
+	return out, ch
+}
+
+// base64Head is the cheap test before a base64 decode of a whole text: the
+// first 64 characters belong to one base64 alphabet and decode to text-like
+// bytes (an image, audio or archive is binary at once and is never decoded).
+func base64Head[T ~string | ~[]byte](s T) bool {
+	_, ok := base64Alphabet(s)
+	return ok
+}
+
+// base64Alphabet names the alphabet of the head of s: the URL-safe one when
+// the head holds - or _, the standard one otherwise; ok is false when the head
+// is not base64 that decodes to text-like bytes. Line breaks are skipped.
+func base64Alphabet[T ~string | ~[]byte](s T) (url, ok bool) {
+	head := make([]byte, 0, 64)
+	std := false
+	for i := 0; i < len(s) && len(head) < 64; i++ {
+		switch c := s[i]; {
+		case c == '\r' || c == '\n':
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+			head = append(head, c)
+		case c == '+' || c == '/':
+			std = true
+			head = append(head, c)
+		case c == '-' || c == '_':
+			url = true
+			head = append(head, c)
+		default:
+			return false, false
+		}
+	}
+	if len(head) < 4 || std && url {
+		return false, false
+	}
+	head = head[:len(head)/4*4]
+	enc := base64.StdEncoding
+	if url {
+		enc = base64.URLEncoding
+	}
+	dec := make([]byte, enc.DecodedLen(len(head)))
+	n, err := enc.Decode(dec, head)
+	if err != nil {
+		return false, false
+	}
+	for _, c := range dec[:n] {
+		if c < 0x20 && !isJSONSpace(c) || c == 0x7f {
+			return false, false
+		}
+	}
+	return url, true
+}
+
+// decodeBase64Text reads s as base64 text of any alphabet, padded or not.
+func decodeBase64Text(s string) ([]byte, bool) {
+	if _, ok := base64Alphabet(s); !ok {
+		return nil, false
+	}
+	// the alphabet is that of the whole text (the head may use neither + / nor - _)
+	url := strings.ContainsAny(s, "-_")
+	if url && strings.ContainsAny(s, "+/") {
+		return nil, false
+	}
+	encs := []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding}
+	if url {
+		encs = []*base64.Encoding{base64.URLEncoding, base64.RawURLEncoding}
+	}
+	// the padded form has a length divisible by 4 (line breaks are skipped
+	// by the decoder, so only a text without them decides by length)
+	if !strings.ContainsAny(s, "\r\n") && len(s)%4 != 0 {
+		encs = encs[1:]
+	}
+	for _, enc := range encs {
+		if raw, err := enc.DecodeString(s); err == nil && looksText(raw) {
+			return raw, true
+		}
+	}
+	return nil, false
 }
 
 func looksText(b []byte) bool {
@@ -618,6 +743,114 @@ func jsonView(v any) ([]byte, bool) {
 	return enc, err == nil
 }
 
+// partialView is jsonView for a value with unreadable members: the maps (string
+// keys), lists and pointers on the way down are written as the encoder writes
+// them, and every member that cannot be written (a cycle, an unsupported type,
+// a marshaler that fails or panics, past the size budget) becomes the string
+// "[redacted]" instead of discarding its readable neighbours. lossy is true
+// when a member was replaced; a struct or a marshaler is one member (never
+// walked). ok is false when v is itself unreadable and not a container.
+func partialView(v any) (enc []byte, lossy, ok bool) {
+	w := partialWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New()}
+	var buf bytes.Buffer
+	w.write(&buf, reflect.ValueOf(v))
+	if w.b.Exceeded() {
+		return nil, false, false
+	}
+	return buf.Bytes(), w.lossy, true
+}
+
+type partialWalk struct {
+	b     *cycleguard.Budget
+	path  *cycleguard.Path
+	lossy bool
+}
+
+func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
+	if rv.IsValid() && rv.CanInterface() {
+		if k := rv.Kind(); k == reflect.String || k == reflect.Bool || k >= reflect.Int && k <= reflect.Uint64 {
+			// a scalar needs no guard: encode it directly
+			if enc, err := json.Marshal(rv.Interface()); err == nil {
+				buf.Write(enc)
+				return
+			}
+		}
+		if enc, ok := jsonView(rv.Interface()); ok {
+			buf.Write(enc)
+			return
+		}
+	}
+	w.lossy = true
+	buf.WriteString(`"` + redactedToolValue + `"`)
+}
+
+func (w *partialWalk) write(buf *bytes.Buffer, rv reflect.Value) {
+	w.b.Work(1)
+	if !rv.IsValid() || w.b.Exceeded() {
+		w.leaf(buf, rv)
+		return
+	}
+	switch rv.Kind() {
+	case reflect.Interface, reflect.Pointer, reflect.Slice, reflect.Map:
+		if rv.IsNil() {
+			buf.WriteString("null")
+			return
+		}
+	}
+	if rv.CanInterface() {
+		switch rv.Interface().(type) {
+		case json.Marshaler, encoding.TextMarshaler, json.RawMessage:
+			w.leaf(buf, rv)
+			return
+		}
+	}
+	descend := rv.Kind() == reflect.Interface || rv.Kind() == reflect.Pointer ||
+		rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String ||
+		(rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array) && rv.Type().Elem().Kind() != reflect.Uint8
+	if !descend {
+		w.leaf(buf, rv)
+		return
+	}
+	if rv.Kind() != reflect.Array {
+		ref, err := w.path.EnterValue(rv)
+		if err != nil {
+			w.lossy = true
+			buf.WriteString(`"` + redactedToolValue + `"`)
+			return
+		}
+		tok := w.b.EnterValue(rv)
+		defer w.b.Leave(tok)
+		defer w.path.Leave(ref)
+	}
+	switch rv.Kind() {
+	case reflect.Interface, reflect.Pointer:
+		w.write(buf, rv.Elem())
+	case reflect.Map:
+		keys := rv.MapKeys()
+		sort.Slice(keys, func(i, j int) bool { return keys[i].String() < keys[j].String() })
+		buf.WriteByte('{')
+		for i, k := range keys {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			kb, _ := json.Marshal(k.String())
+			buf.Write(kb)
+			buf.WriteByte(':')
+			w.write(buf, rv.MapIndex(k))
+		}
+		buf.WriteByte('}')
+	default:
+		buf.WriteByte('[')
+		for i := 0; i < rv.Len(); i++ {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			w.write(buf, rv.Index(i))
+		}
+		buf.WriteByte(']')
+	}
+}
+
 // redactValue is the whole pipeline for a value of any Go type at a sink of
 // the given scope. changed is false when nothing was redacted; out is then v
 // itself.
@@ -629,13 +862,16 @@ func redactValue(v any, sc scope) (out any, changed bool) {
 		// A text body keeps its own Go type (string, []byte, json.RawMessage).
 		switch t := v.(type) {
 		case string:
-			if res, ch := redactText([]byte(t), 0); ch {
-				return string(res), true
+			if res, ch := redactString(t, 0); ch {
+				return res, true
 			}
 			return v, false
 		case []byte:
 			if res, ch := redactText(t, 0); ch {
 				return res, true
+			}
+			if res, ch := redactBytesB64(t, 0); ch {
+				return []byte(res), true
 			}
 			return v, false
 		case json.RawMessage:
@@ -648,11 +884,18 @@ func redactValue(v any, sc scope) (out any, changed bool) {
 		return v, false
 	}
 	enc, ok := jsonView(v)
+	lossy := false
 	if !ok {
-		return redactedToolValue, true
+		// One unreadable member must not discard the readable ones: write the
+		// rest and replace that member.
+		if enc, lossy, ok = partialView(v); !ok {
+			return redactedToolValue, true
+		}
 	}
 	cur, goChanged := v, false
-	if holdsHostedToolID(enc) {
+	// A Tool keeps credentials in members its JSON form omits, and a holder may
+	// marshal without the tool's id: the tool list of an event is always walked.
+	if !lossy && (sc == scopeTools || holdsHostedToolID(enc)) {
 		next, ch, ok := mapTools(v)
 		if !ok {
 			return redactedToolValue, true
@@ -671,12 +914,31 @@ func redactValue(v any, sc scope) (out any, changed bool) {
 	case scopeTools:
 		words = []string{`"args"`}
 	}
-	if !mayRedact(enc, sc == scopeBody, words...) {
+	if !lossy && !mayRedact(enc, sc == scopeBody, words...) {
 		return cur, goChanged
 	}
 	tree, ok := decodeTree(enc)
 	if !ok {
 		return redactedToolValue, true
+	}
+	if lossy {
+		// The Go value holds members the view replaced: the redacted tree is
+		// the result, never the original (which still shows them).
+		if s, isString := tree.(string); isString && sc == scopeBody {
+			if s == redactedToolValue {
+				return s, true
+			}
+			res, _ := redactString(s, 0)
+			return res, true
+		}
+		if _, isString := tree.(string); !isString {
+			if _, isList := tree.([]any); isList && sc == scopeBody {
+				tree, _ = bodyNode(tree, 0, 0)
+			} else {
+				redactRoot(tree, sc)
+			}
+		}
+		return plain(tree), true
 	}
 	if s, isString := tree.(string); isString {
 		if sc != scopeBody {
@@ -741,14 +1003,17 @@ func redactArgs(id string, args any, options bool) (any, bool) {
 		return args, false
 	}
 	enc, ok := jsonView(args)
+	lossy := false
 	if !ok {
-		return redactedToolValue, true
+		if enc, lossy, ok = partialView(args); !ok {
+			return redactedToolValue, true
+		}
 	}
 	tree, ok := decodeTree(enc)
 	if !ok {
 		return redactedToolValue, true
 	}
-	changed := applyKind(tree, kind, toolRules)
+	changed := lossy || applyKind(tree, kind, toolRules)
 	if options {
 		changed = applyKind(tree, kind, optionRules) || changed
 	}
@@ -763,7 +1028,9 @@ func redactArgs(id string, args any, options bool) (any, bool) {
 func redactByokValue(v any) any {
 	enc, ok := jsonView(v)
 	if !ok {
-		return redactedToolValue
+		if enc, _, ok = partialView(v); !ok {
+			return redactedToolValue
+		}
 	}
 	tree, ok := decodeTree(enc)
 	if !ok {
@@ -784,11 +1051,19 @@ var toolType = reflect.TypeOf(types.Tool{})
 // walked within the budget.
 func mapTools(v any) (out any, changed, ok bool) {
 	rv, ch, ok := walkKinds(reflect.ValueOf(v), func(rv reflect.Value) (reflect.Value, bool, bool) {
-		if rv.Type() != toolType {
-			return rv, false, false
+		if rv.Type() == toolType {
+			t, ch := redactTool(rv.Interface().(types.Tool))
+			return reflect.ValueOf(t), ch, true
 		}
-		t, ch := redactTool(rv.Interface().(types.Tool))
-		return reflect.ValueOf(t), ch, true
+		// a defined type with a Tool's layout (type T types.Tool)
+		if rv.Kind() == reflect.Struct && rv.Type().ConvertibleTo(toolType) && toolType.ConvertibleTo(rv.Type()) {
+			t, ch := redactTool(rv.Convert(toolType).Interface().(types.Tool))
+			if !ch {
+				return rv, false, true
+			}
+			return reflect.ValueOf(t).Convert(rv.Type()), true, true
+		}
+		return rv, false, false
 	})
 	if !ok || !ch {
 		return v, false, ok

@@ -90,6 +90,9 @@ func TestR116v3ProbeEquivalence(t *testing.T) {
 			if raw[0] == '{' && !mayRedact(raw, false, bodyWords...) && refChanged {
 				t.Errorf("layer %d: pre-filter says clean but the full redaction changes it: %.200s", layer, raw)
 			}
+			if !changed && r116v3DeepHas(string(raw), 0) && layer == 0 && !refChanged {
+				t.Errorf("unchanged output holds the secret (reference agrees nothing changes): %.200s", raw)
+			}
 			if changed && r116v3DeepHas(string(out), 0) {
 				t.Errorf("layer %d: LEAK in changed output of %.200s", layer, raw)
 			}

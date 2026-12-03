@@ -143,11 +143,11 @@ func TestR113revcoreRedactionFailsClosed(t *testing.T) {
 	if out, changed := redactTool(tool); !changed || out.ProviderOptions != "[redacted]" {
 		t.Errorf("redactTool: changed=%v options=%#v", changed, out.ProviderOptions)
 	}
-	// r116 redact-normal: a list that holds an unreadable member is replaced
-	// whole (the view of the list cannot be built), not member by member.
-	list, changed := redactValue([]interface{}{r113revcorePanicker{}, map[string]interface{}{"id": "openai.mcp", "args": r113revcorePanicker{}}}, scopeTools)
-	if !changed || list != "[redacted]" {
-		t.Errorf("tools list: changed=%v list=%#v", changed, list)
+	// r116 verify-redact-normal: member by member again (the partial view)
+	out, changed := redactValue([]interface{}{r113revcorePanicker{}, map[string]interface{}{"id": "openai.mcp", "args": r113revcorePanicker{}}}, scopeTools)
+	list, _ := out.([]interface{})
+	if !changed || len(list) != 2 || list[0] != "[redacted]" || list[1].(map[string]interface{})["args"] != "[redacted]" {
+		t.Errorf("redactToolDefinitions: changed=%v list=%#v", changed, list)
 	}
 	if body, changed := redactBody(r113revcorePanicker{}); !changed || body != "[redacted]" {
 		t.Errorf("redactBody: changed=%v body=%#v", changed, body)

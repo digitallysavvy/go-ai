@@ -5,10 +5,12 @@ import "testing"
 func TestR105cycRedactByokRedactsTheCyclicMember(t *testing.T) {
 	in := map[string]interface{}{"key": "secret"}
 	in["self"] = in
-	// r116 redact-normal: a value that contains itself has no JSON view, so it
-	// is replaced whole (fail closed) instead of member by member.
-	if out := redactByokValue(in); out != redactedToolValue {
-		t.Fatalf("cyclic value not replaced: %v", out)
+	out := redactByokValue(in).(map[string]interface{})
+	if out["key"] != redactedToolValue {
+		t.Fatalf("leaf = %v", out["key"])
+	}
+	if out["self"] != redactedToolValue {
+		t.Fatalf("the repeated member is not redacted: %v", out["self"])
 	}
 	shared := map[string]interface{}{"k": "v"}
 	two := redactByokValue(map[string]interface{}{"a": shared, "b": shared}).(map[string]interface{})

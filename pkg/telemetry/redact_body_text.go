@@ -39,6 +39,9 @@ func trimJSONSpace(raw []byte) (int, int) {
 // the redaction does not read, or an unknown or cut-off one, which the SSE
 // rules ignore (a stream cut in the middle of a line is still a stream).
 func redactSSE(text []byte, layer int) (out []byte, changed, ok bool) {
+	if !bytes.Contains(text, []byte("data")) {
+		return nil, false, false // no data line can exist: skip the line split of a large plain text
+	}
 	lines := splitSSELines(text)
 	hasData := false
 	for _, l := range lines {
@@ -182,6 +185,9 @@ func ssePayload(line []byte) []byte {
 // sseStructured reports whether any data payload of an SSE text claims to be
 // JSON (starts with `{`, `[` or `"`).
 func sseStructured(text []byte) bool {
+	if !bytes.Contains(text, []byte("data")) {
+		return false
+	}
 	for _, l := range splitSSELines(text) {
 		if sseField(l.text) != sseData {
 			continue
