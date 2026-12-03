@@ -357,9 +357,9 @@ func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 		return v, false, true
 	}
 	if unwrap >= maxStringUnwrap {
-		// Past the opening limit: a string that is still JSON is replaced,
-		// never passed on unread.
-		if json.Valid(text) {
+		// Past the opening limit: a string that is still JSON, or that claims
+		// to be an object (a cut-off one), is replaced, never passed on unread.
+		if first == '{' || json.Valid(text) {
 			return redactedToolValue, true, true
 		}
 		return v, false, true
@@ -530,7 +530,18 @@ func redactTypedList(body interface{}) (interface{}, bool) {
 }
 
 func redactTypedElement(item interface{}) (interface{}, bool) {
-	switch reflect.Indirect(reflect.ValueOf(item)).Kind() {
+	rv := reflect.ValueOf(item)
+	for i := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; i++ {
+		if rv.IsNil() {
+			return item, false
+		}
+		if i >= maxBodyIndirections {
+			// Behind more pointers than are followed: not readable, so replaced.
+			return redactedToolValue, true
+		}
+		rv = rv.Elem()
+	}
+	switch rv.Kind() {
 	case reflect.Map, reflect.Struct, reflect.Slice, reflect.Array:
 	default:
 		return item, false

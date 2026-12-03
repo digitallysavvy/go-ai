@@ -3,6 +3,7 @@ package telemetry
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -263,4 +264,89 @@ func TestR116v3TruncatedPrefixes(t *testing.T) {
 		}
 	}
 	t.Logf("leaks %d", leaks)
+}
+
+// A double-encoded body that is itself cut off (a truncated capture, wrapped
+// 1 to 5 times, as a top-level string or an array element) never leaks: the
+// text claims to be an object, so it is replaced when it does not decode, at
+// every wrapping depth.
+func TestR116v3TruncatedInnerBodyAtEveryWrapDepth(t *testing.T) {
+	var leaks int
+	for pi, p := range r116v3Positions() {
+		inner := r116v3Enc(p(r116v3Secret))
+		for cut := 1; cut < len(inner); cut += 1 + len(inner)/60 {
+			part := inner[:cut]
+			if !strings.Contains(part, "S3CR3T") {
+				continue
+			}
+			for k := 1; k <= 5; k++ {
+				s := part
+				for i := 0; i < k; i++ {
+					s = r116v3Enc(s)
+				}
+				for hn, text := range map[string]string{"string": s, "array element": "[" + s + "]", "array second": `["x",` + s + "]"} {
+					out, _ := redactBody(text)
+					if strings.Contains(r116v3Out(out), "S3CR3T") {
+						leaks++
+						if leaks < 20 {
+							t.Errorf("LEAK pos %d wraps %d holder %s cut %d", pi, k, hn, cut)
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Logf("leaks %d", leaks)
+}
+
+type r116v3Req struct {
+	Model string           `json:"model"`
+	Tools []map[string]any `json:"tools"`
+}
+
+func r116v3PtrN(v any, n int) any {
+	rv := reflect.ValueOf(v)
+	for i := 0; i < n; i++ {
+		p := reflect.New(rv.Type())
+		p.Elem().Set(rv)
+		rv = p
+	}
+	return rv.Interface()
+}
+
+// Typed bodies (maps, structs, lists of them) behind any number of pointers, as
+// the body itself, as a list element or as a nested list element, never leak.
+func TestR116v3TypedBodiesBehindPointers(t *testing.T) {
+	tool := map[string]any{"type": "mcp", "server_label": "x", "authorization": r116v3Secret}
+	mkMap := func() any { return map[string]any{"model": "m", "tools": []any{tool}} }
+	mkStruct := func() any { return r116v3Req{Model: "m", Tools: []map[string]any{tool}} }
+	for name, mk := range map[string]func() any{"map": mkMap, "struct": mkStruct} {
+		for n := 0; n <= 12; n++ {
+			b := r116v3PtrN(mk(), n)
+			for hn, h := range map[string]any{
+				"body":          b,
+				"[]any":         []any{b},
+				"[]any nested":  []any{[]any{b}},
+				"[]*any":        []any{&b},
+				"typed slice":   reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf(b)), 1, 1).Interface(),
+				"array":         [1]any{b},
+				"ptr to slice":  &[]any{b},
+				"map in iface":  map[string]any{"tools": []any{tool}, "x": b},
+				"named iface *": r116v3Named{b},
+			} {
+				if hn == "typed slice" {
+					s := reflect.MakeSlice(reflect.SliceOf(reflect.TypeOf(b)), 1, 1)
+					s.Index(0).Set(reflect.ValueOf(b))
+					h = s.Interface()
+				}
+				if hn == "map in iface" {
+					continue // a nested "x" field is not a body position
+				}
+				out, _ := redactBody(h)
+				if strings.Contains(r116v3Out(out), r116v3Secret) {
+					t.Errorf("LEAK %s depth %d holder %s", name, n, hn)
+				}
+			}
+		}
+	}
 }
