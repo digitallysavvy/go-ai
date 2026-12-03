@@ -551,6 +551,11 @@ func (s *xaiBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 		if s.closed.Load() {
 			return nil, io.EOF
 		}
+		// A failure ends the stream for good: pulling again must not retry the
+		// page request and serve results after the error.
+		if s.err != nil {
+			return nil, s.err
+		}
 		if s.idx < len(s.buffer) {
 			item := s.buffer[s.idx]
 			s.idx++

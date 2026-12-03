@@ -687,6 +687,10 @@ func (s *perplexityAgentStream) Next() (*provider.StreamChunk, error) {
 			return chunk, nil
 		}
 		if s.done {
+			// a failure stays the stream's answer: do not turn it into a clean end
+			if s.err != nil && s.err != io.EOF {
+				return nil, s.err
+			}
 			return nil, io.EOF
 		}
 		if !s.started {
