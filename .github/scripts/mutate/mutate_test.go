@@ -372,3 +372,39 @@ func TestCaseMutantsAreOptInAndKeepOtherIDs(t *testing.T) {
 		t.Errorf("id %q", cases[0].ID)
 	}
 }
+
+// An allow-list entry for a mutant outside a capped target's sample is not
+// stale: Lists gives the sample to run and the full list to judge against.
+func TestListsJudgesStaleAgainstTheFullList(t *testing.T) {
+	root := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(root, "p"), 0o755)
+	if err := os.WriteFile(filepath.Join(root, "p", "p.go"), []byte(fixtureSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	targets := []Target{{File: "p/p.go", Funcs: []string{"Check", "Other", "T.Method"}, Tests: []string{"./p"}, Max: 2}}
+	run, full, err := Lists(root, targets, false)
+	if err != nil || len(run) != 2 || len(full) <= len(run) {
+		t.Fatalf("%v run %d full %d", err, len(run), len(full))
+	}
+	inSample := map[string]bool{}
+	for _, m := range run {
+		inSample[m.ID] = true
+	}
+	var outside string
+	for _, m := range full {
+		if !inSample[m.ID] {
+			outside = m.ID
+		}
+	}
+	v := Judge(nil, full, Allow{outside: "equivalent"})
+	if len(v.Stale) != 0 {
+		t.Errorf("stale: %v", v.Stale)
+	}
+	if v := Judge(nil, run, Allow{outside: "equivalent"}); len(v.Stale) != 1 {
+		t.Errorf("the capped list would call it stale: %v", v.Stale)
+	}
+	run2, full2, _ := Lists(root, targets, true)
+	if len(run2) != len(full2) || len(full2) != len(full) {
+		t.Errorf("ignoreMax: %d %d", len(run2), len(full2))
+	}
+}

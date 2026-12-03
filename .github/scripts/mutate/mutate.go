@@ -241,6 +241,21 @@ func All(root string, targets []Target, ignoreMax bool) ([]Mutant, error) {
 	return all, nil
 }
 
+// Lists returns the mutants to run (capped per target unless ignoreMax) and the
+// full uncapped list. An allow-list entry is stale only when it matches no
+// mutant of the full list: a capped target runs a sample that moves with the
+// file, and an entry for a mutant outside today's sample is still a real entry.
+func Lists(root string, targets []Target, ignoreMax bool) (run, full []Mutant, err error) {
+	if full, err = All(root, targets, true); err != nil {
+		return nil, nil, err
+	}
+	if ignoreMax {
+		return full, full, nil
+	}
+	run, err = All(root, targets, false)
+	return run, full, err
+}
+
 // Sample picks n mutants spread evenly over the list, starting at an offset
 // derived from seed, so a sample covers every target. n <= 0 or n >= len
 // returns all.

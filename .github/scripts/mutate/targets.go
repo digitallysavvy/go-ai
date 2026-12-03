@@ -132,7 +132,11 @@ var Targets = []Target{
 		Funcs: []string{"GuardedWriteContentFits", "GuardedWriteSizeFits", "GuardedWriteFileSize", "GuardedWriteSupported", "isExactToken", "GuardedWriteTextFile", "guardedWriteTextFile", "guardedWriteOutcome", "GuardedWriteReplaceable"},
 		Cases: true,
 		Tests: []string{"./pkg/harness/harnessutil"},
-		Why:   "guarded write: outcome parsing, size limit and probe handling decide whether a write into a protected path is allowed",
+		// Not the two matrix tests (TestR115guardMatrix, TestR115guardrevMatrix:
+		// 160 s of real bash): they run the script, which this target does not
+		// mutate; every Go-side decision has a table test below.
+		Run: "TestR115guard(OutcomeTable|ProbeOutcomeTable|NoByNameWrites|DecisionFailuresRefuse|CommandSize|CancelMidScript|Replaceable|BrokenUserlandsFailClosed)|TestR113symlink|TestPortToolsIsSandbox|R116mut",
+		Why: "guarded write: outcome parsing, size limit and probe handling decide whether a write into a protected path is allowed",
 	},
 	{
 		File:  "pkg/harness/acp/clone_settings.go",
