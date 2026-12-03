@@ -172,8 +172,8 @@ func TestR116v3CostWide(t *testing.T) {
 	}
 }
 
-// Nesting x4 costs about x4 in time, not x16: the text scan of a nested array
-// is one pass (best of 5 runs, ratio bound 9; the quadratic scan measured x15).
+// Nesting x8 costs about x8 in time, not x64: the text scan of a nested array
+// is one pass (best of 5 runs, ratio bound 24; the quadratic scan measured x60).
 func TestR116v3NestingCostIsLinear(t *testing.T) {
 	body := r116v3Enc(r116v3Positions()[0](r116v3Secret))
 	for _, shape := range []string{"arr", "arr-pad"} {
@@ -190,12 +190,12 @@ func TestR116v3NestingCostIsLinear(t *testing.T) {
 				}
 				return m
 			}
-			small, big := best(2000), best(8000)
+			small, big := best(1000), best(8000)
 			if small < 200*time.Microsecond {
 				small = 200 * time.Microsecond
 			}
-			if big > 9*small {
-				t.Errorf("%s (secret %v): depth 2000 takes %v, depth 8000 %v", shape, b == body, small, big)
+			if big > 24*small {
+				t.Errorf("%s (secret %v): depth 1000 takes %v, depth 8000 %v", shape, b == body, small, big)
 			}
 		}
 	}
