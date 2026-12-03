@@ -992,6 +992,15 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 	var waitErr error
 	if traced {
 		lines := make(chan string, 64)
+		stop := make(chan struct{})
+		// The reader blocks in a read on a FIFO this test also holds open for
+		// writing, so it never sees EOF: when the run is over a stop flag is set
+		// and one newline is written to wake it, or every run would leak a
+		// thread (thousands of runs hit the OS thread limit).
+		defer func() {
+			close(stop)
+			_, _ = reqF.WriteString("\n")
+		}()
 		go func() {
 			br := bufio.NewReader(reqF)
 			for {
@@ -999,7 +1008,11 @@ func (s *gmSandbox) Run(ctx context.Context, opts providerutils.SandboxProcessOp
 				if err != nil {
 					return
 				}
-				lines <- strings.TrimSuffix(line, "\n")
+				select {
+				case <-stop:
+					return
+				case lines <- strings.TrimSuffix(line, "\n"):
+				}
 			}
 		}()
 	loop:
