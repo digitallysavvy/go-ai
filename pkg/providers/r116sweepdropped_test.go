@@ -746,8 +746,8 @@ func TestR116sweepWSOptionMembers(t *testing.T) {
 				}
 				sent++
 				for _, k := range r116sweepKinds() {
-					if k.want != "error" {
-						continue
+					if k.want != "error" || k.name == "large" {
+						continue // "large" needs the lowered work budget of the main table
 					}
 					bad := r111prov2WSCall(e, sh.wrap(k.v(), key))
 					if bad.pnc != "" || bad.hang != "" || bad.err == nil || bad.reqs != 0 {

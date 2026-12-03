@@ -389,6 +389,11 @@ func TestR116sweep2ResponseWrongTypedFields(t *testing.T) {
 	}
 	fixtures := r116respMutations()
 	only := os.Getenv("R116_DROPPED_ONLY")
+	// Default sample (this test took 60 s non-race, over 60 s under -race): each
+	// response family is tried on the first provider that decodes its control
+	// body. R116_RESP_FULL=1 (or R116_DROPPED_ONLY) runs every provider.
+	full := os.Getenv("R116_RESP_FULL") != "" || only != ""
+	familyOwner := map[string]string{}
 	var rows, failures []string
 	for _, dir := range confRegistryDirs(t) {
 		if _, ok := confProviderCtors[dir]; !ok {
@@ -415,12 +420,20 @@ func TestR116sweep2ResponseWrongTypedFields(t *testing.T) {
 		for i := range fixtures {
 			fx := fixtures[i]
 			cur = &fx
+			if owner, taken := familyOwner[fx.family]; !full && taken && owner != dir {
+				continue // the family is sampled on its first provider
+			}
 			o := r116respCollect(rig, fx)
 			if fx.name == "control" {
 				decodes[fx.family] = len(o.calls) == 1 && o.err == nil
+				if decodes[fx.family] && !full {
+					if _, taken := familyOwner[fx.family]; !taken {
+						familyOwner[fx.family] = dir
+					}
+				}
 				continue
 			}
-			if !decodes[fx.family] {
+			if !decodes[fx.family] || (!full && familyOwner[fx.family] != dir) {
 				continue
 			}
 			verdict := "error"
@@ -433,6 +446,7 @@ func TestR116sweep2ResponseWrongTypedFields(t *testing.T) {
 		rig.stop()
 	}
 	sort.Strings(rows)
+	t.Logf("%d response cases tried over %d families", len(rows), len(familyOwner))
 	if path := os.Getenv("R116_RESPTYPES_TSV"); path != "" {
 		_ = os.WriteFile(path, []byte("provider\tfamily\tcase\tresult\n"+strings.Join(rows, "\n")+"\n"), 0o644)
 	}

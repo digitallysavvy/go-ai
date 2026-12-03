@@ -459,6 +459,9 @@ func TestR116sweep2YoucomTools(t *testing.T) {
 	}
 	for name, tc := range tools {
 		for _, kind := range r116sweepKinds() {
+			if kind.name == "large" {
+				continue // needs the lowered work budget of the main table
+			}
 			if kind.want != "error" && kind.name != "func" && kind.name != "chan" {
 				continue
 			}
