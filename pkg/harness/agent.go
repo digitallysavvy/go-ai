@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"log"
 	"maps"
 	"reflect"
@@ -870,6 +871,12 @@ func (a *Agent) turnCallbacks(opts agent.AgentGenerateOptions, mode string) Call
 	return c
 }
 
+// reportCallbackPanic logs a lifecycle callback panic that was recovered (the
+// turn goes on, as TS allSettled).
+func reportCallbackPanic(r interface{}) {
+	LogBridgeError(LogBridgeErrorOptions{Write: turnErrorWrite, HarnessID: "harness", Context: "a lifecycle callback panicked", Error: cycleguard.Errorf("%v", r)})
+}
+
 // firstCallback is TS `a ?? b`.
 func firstCallback[E any](a, b func(context.Context, E)) func(context.Context, E) {
 	if a != nil {
@@ -884,7 +891,7 @@ func mergeCallbacks[E any](callbacks ...func(context.Context, E)) func(context.C
 	var live []func(context.Context, E)
 	for _, cb := range callbacks {
 		if cb != nil {
-			live = append(live, safeCallback(cb))
+			live = append(live, safeCallback(cb, reportCallbackPanic))
 		}
 	}
 	switch len(live) {

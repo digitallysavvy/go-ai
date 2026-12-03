@@ -436,8 +436,13 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 	})
 
 	done := make(chan struct{})
-	in.Callbacks = in.Callbacks.panicSafe()
-	d := &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
+	var d *turnDriver
+	in.Callbacks = in.Callbacks.panicSafe(func(r interface{}) {
+		if d != nil {
+			d.logError("a lifecycle callback panicked", cycleguard.Errorf("%v", r))
+		}
+	})
+	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
 	go func() {
 		defer close(done)
 		d.run()

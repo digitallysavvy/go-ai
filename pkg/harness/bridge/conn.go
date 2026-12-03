@@ -365,7 +365,17 @@ func dial(ctx context.Context, endpoint harness.PortEndpoint, opts DialOptions, 
 		}
 		_ = ws.SetReadDeadline(time.Time{})
 		if opts.OnHello != nil {
-			opts.OnHello(hello)
+			// A panicking OnHello must not leave the socket open: the caller
+			// never gets the Conn it could close.
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						_ = conn.Close()
+						panic(r)
+					}
+				}()
+				opts.OnHello(hello)
+			}()
 		}
 		return conn, nil
 	}

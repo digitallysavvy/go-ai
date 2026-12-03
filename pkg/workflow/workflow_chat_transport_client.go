@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"io"
 	"log"
 	"net/http"
@@ -137,9 +138,22 @@ func (t *WorkflowChatTransport) SendMessages(ctx context.Context, req ai.ChatTra
 	go func() {
 		defer close(out)
 		defer close(errs)
+		defer recoverTransportPanic(errs)
 		t.sendMessages(ctx, req, out, errs)
 	}()
 	return out, errs
+}
+
+// recoverTransportPanic turns a panic of a caller callback (OnChatSendMessage,
+// OnChatEnd, the Prepare* hooks), which runs on the transport's own goroutine,
+// into the stream's error instead of ending the process.
+func recoverTransportPanic(errs chan<- error) {
+	if r := recover(); r != nil {
+		select {
+		case errs <- cycleguard.Errorf("workflow chat transport: a callback panicked: %v", r):
+		default:
+		}
+	}
 }
 
 // ReconnectToStream implements ai.ChatTransport.ReconnectToStream: it resumes
@@ -153,6 +167,7 @@ func (t *WorkflowChatTransport) ReconnectToStream(ctx context.Context, req ai.Ch
 	go func() {
 		defer close(out)
 		defer close(errs)
+		defer recoverTransportPanic(errs)
 		normalizer := newUIStreamNormalizer()
 		t.reconnectLoop(ctx, req.ChatID, req.ChatID, 0, req.StartIndex, normalizer, out, errs)
 	}()
