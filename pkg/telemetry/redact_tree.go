@@ -753,7 +753,7 @@ func jsonView(v any) ([]byte, bool) {
 // partialWorkLimit is the size budget of the partial view: each unit costs a
 // reflect step and often an encode, so it is far below cycleguard.WorkLimit
 // (a value past it is replaced whole).
-const partialWorkLimit = 1 << 16
+var partialWorkLimit = 1 << 16
 
 func partialView(v any) (enc []byte, lossy, ok bool) {
 	w := partialWalk{b: cycleguard.NewBudget(partialWorkLimit), path: cycleguard.New()}
