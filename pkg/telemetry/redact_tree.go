@@ -1217,10 +1217,10 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 			// encoding/json promotes the exported fields of an embedded
 			// unexported struct (or pointer to one) into the outer object, so a
 			// value in one is part of the tree: walk it as the exported
-			// embedded struct would be.
-			if sf.Anonymous {
-				w.walkHiddenEmbedded(rv, i, &out)
-			}
+			// embedded struct would be. Any other unexported field is read by
+			// the holder's own methods (an accessor, a MarshalJSON) and so
+			// reaches whoever holds the value: it is walked as well.
+			w.walkHiddenField(rv, i, &out)
 			continue
 		}
 		if f, ch := w.walk(rv.Field(i)); ch {
@@ -1234,29 +1234,57 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 	return out, out.IsValid()
 }
 
-// walkHiddenEmbedded walks field i of rv, an embedded struct (or pointer to a
-// struct) whose type name is unexported. reflect treats such a field as
-// read-only; the field is read and written through its address instead, on a
-// copy of rv when rv is not addressable, so the value the caller holds is
-// never written.
-func (w *kindWalk) walkHiddenEmbedded(rv reflect.Value, i int, out *reflect.Value) {
-	ft := rv.Type().Field(i).Type
-	st := ft
-	if st.Kind() == reflect.Pointer {
-		st = st.Elem()
+// hiddenKind reports whether a value of kind k can hold nothing the walk looks
+// for (no nested container, struct or interface).
+func hiddenKind(k reflect.Kind) bool {
+	return k <= reflect.Complex128 || k == reflect.String || k == reflect.Func || k == reflect.Chan || k == reflect.UnsafePointer
+}
+
+// addressableCopy returns rv itself when it is addressable, else an addressable
+// copy (the value the caller holds is never written).
+func addressableCopy(rv reflect.Value) reflect.Value {
+	if rv.CanAddr() {
+		return rv
 	}
-	if st.Kind() != reflect.Struct {
+	cp := reflect.New(rv.Type()).Elem()
+	cp.Set(rv)
+	return cp
+}
+
+// hiddenField returns field i of the addressable struct rv as a value that can
+// be read and set: reflect marks an unexported field read-only, and the walk
+// must see (and rewrite, on its copy) what the holder's methods expose.
+func hiddenField(rv reflect.Value, i int) reflect.Value {
+	f := rv.Field(i)
+	return reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem()
+}
+
+// walkHiddenField walks unexported field i of rv. For an embedded struct (or
+// pointer to a struct) its promoted fields belong to the outer object. The field
+// is read and written through its address, on a copy of rv when rv is not
+// addressable, so the value the caller holds is never written.
+func (w *kindWalk) walkHiddenField(rv reflect.Value, i int, out *reflect.Value) {
+	sf := rv.Type().Field(i)
+	if hiddenKind(sf.Type.Kind()) {
 		return
 	}
-	src := rv
-	if !src.CanAddr() {
-		src = reflect.New(rv.Type()).Elem()
-		src.Set(rv)
+	ft := sf.Type
+	embedded := false
+	if sf.Anonymous {
+		st := ft
+		if st.Kind() == reflect.Pointer {
+			st = st.Elem()
+		}
+		embedded = st.Kind() == reflect.Struct
 	}
-	read := reflect.NewAt(ft, unsafe.Pointer(src.Field(i).UnsafeAddr())).Elem()
-	w.free = 1
-	if ft.Kind() == reflect.Pointer {
-		w.free = 2
+	src := addressableCopy(rv)
+	read := hiddenField(src, i)
+	w.free = 0
+	if embedded {
+		w.free = 1
+		if ft.Kind() == reflect.Pointer {
+			w.free = 2
+		}
 	}
 	f, ch := w.walk(read)
 	w.free = 0
@@ -1267,5 +1295,5 @@ func (w *kindWalk) walkHiddenEmbedded(rv reflect.Value, i int, out *reflect.Valu
 		*out = reflect.New(rv.Type()).Elem()
 		out.Set(rv)
 	}
-	reflect.NewAt(ft, unsafe.Pointer(out.Field(i).UnsafeAddr())).Elem().Set(f)
+	hiddenField(*out, i).Set(f)
 }
