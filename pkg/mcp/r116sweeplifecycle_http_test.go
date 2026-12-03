@@ -278,6 +278,9 @@ type r116sseServer struct {
 
 func (s *r116sseServer) unblock() { s.once.Do(func() { close(s.release) }) }
 
+// wstreamWait bounds how long a POST waits for the event stream to be free.
+const wstreamWait = 5 * time.Second
+
 func newR116sseServer(t *testing.T) *r116sseServer {
 	s := &r116sseServer{streams: make(chan chan string, 8), release: make(chan struct{})}
 	s.mode.Store("answer")
@@ -286,10 +289,12 @@ func newR116sseServer(t *testing.T) *r116sseServer {
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(200)
 			fl := w.(http.Flusher)
-			_, _ = fmt.Fprint(w, "event: endpoint\ndata: /messages\n\n")
-			fl.Flush()
+			// Register the stream before the endpoint event: the client may
+			// POST as soon as it reads the event.
 			out := make(chan string, 16)
 			s.streams <- out
+			_, _ = fmt.Fprint(w, "event: endpoint\ndata: /messages\n\n")
+			fl.Flush()
 			for {
 				select {
 				case msg, ok := <-out:
@@ -322,10 +327,14 @@ func newR116sseServer(t *testing.T) *r116sseServer {
 			}
 		case "drop-stream":
 			w.WriteHeader(http.StatusAccepted)
+			// Wait for the live stream (a concurrent POST may hold it for a
+			// moment); a non-blocking take missed it on the Linux CI and the
+			// stream was never dropped.
 			select {
 			case out := <-s.streams:
 				close(out)
-			default:
+			case <-r.Context().Done():
+			case <-time.After(wstreamWait):
 			}
 		default:
 			w.WriteHeader(http.StatusAccepted)
@@ -334,7 +343,8 @@ func newR116sseServer(t *testing.T) *r116sseServer {
 			case out := <-s.streams:
 				out <- r116result(msg["id"])
 				s.streams <- out
-			default:
+			case <-r.Context().Done():
+			case <-time.After(wstreamWait):
 			}
 		}
 	}))

@@ -40,11 +40,13 @@ type Server struct {
 	ts       *httptest.Server
 	mu       sync.Mutex
 	conns    []net.Conn
+	closed   bool
 }
 
 // Close closes the listener and every accepted connection.
 func (s *Server) Close() {
 	s.mu.Lock()
+	s.closed = true
 	for _, c := range s.conns {
 		_ = c.Close()
 	}
@@ -102,20 +104,29 @@ func serve(t *testing.T, reads bool, greeting []string) *Server {
 		if err != nil {
 			return
 		}
+		// Register the connection before the handshake answer: a client
+		// whose Dial has returned may call Close at once, and Close must
+		// reach this connection (it used to be registered after the answer,
+		// so a Close in that window left the client blocked for ever).
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			_ = conn.Close()
+			return
+		}
+		s.conns = append(s.conns, conn)
+		s.mu.Unlock()
+		if tc, ok := conn.(*net.TCPConn); ok && !reads {
+			// A deaf peer holds little in its kernel buffer, so a client
+			// write blocks after a few hundred kilobytes, not megabytes.
+			_ = tc.SetReadBuffer(4 << 10)
+		}
 		resp := "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + base64.StdEncoding.EncodeToString(h[:]) + "\r\n"
 		if p := strings.TrimSpace(strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",")[0]); p != "" {
 			resp += "Sec-WebSocket-Protocol: " + p + "\r\n"
 		}
 		_, _ = rw.WriteString(resp + "\r\n")
 		_ = rw.Flush()
-		if tc, ok := conn.(*net.TCPConn); ok && !reads {
-			// A deaf peer holds little in its kernel buffer, so a client
-			// write blocks after a few hundred kilobytes, not megabytes.
-			_ = tc.SetReadBuffer(4 << 10)
-		}
-		s.mu.Lock()
-		s.conns = append(s.conns, conn)
-		s.mu.Unlock()
 		for _, g := range greeting {
 			if _, err := conn.Write(TextFrame(g)); err != nil {
 				return
