@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -286,35 +287,38 @@ func TestR116mutRedactCredentialNoOps(t *testing.T) {
 	type unexported struct{ err error }
 	type finalStep struct{ FinalStep any }
 	for name, v := range map[string]any{
-		"nil event pointer":          nilPtr,
-		"event pointer to int":       &n,
-		"provider options any":       anyOpts{ProviderOptions: r116mutByokOptions()},
-		"provider options int keys":  intKeyOpts{ProviderOptions: map[int]any{1: 1}},
-		"provider options nil map":   r116mutEv{},
-		"provider options no byok":   r116mutEv{ProviderOptions: map[string]any{"openai": map[string]any{"x": 1}}},
-		"provider options string":    strOpts{ProviderOptions: map[string]string{"gateway": "x"}},
-		"steps map":                  stepsMap{Steps: map[string]string{"a": "b"}},
-		"steps struct":               stepsStruct{},
-		"steps nil":                  r116mutEv{Steps: nil},
-		"steps without credentials":  r116mutEv{Steps: []any{r116mutEv{Headers: map[string]string{"Accept": "x"}}, &n, 3}},
-		"request nil":                reqs{},
-		"request nil pointer":        reqs{Request: nilMetaPtr()},
-		"request pointer to int":     reqs{Request: &n},
-		"request nil list":           reqs{Request: []r116mutMeta(nil)},
-		"request clean list":         reqs{Request: []r116mutMeta{{Headers: map[string]string{"Accept": "x"}}}},
-		"request typed body":         typedBody{Request: r116mutMetaTypedBody{Body: "not json", Headers: map[string]string{"Accept": "x"}}},
-		"request nil interface body": reqs{Request: r116mutMeta{Headers: map[string]string{"Accept": "x"}}},
-		"tools nil":                  tools{},
-		"tools string":               tools{Tools: "none"},
-		"tools without credentials":  tools{Tools: []types.Tool{{Name: "a", ProviderID: "openai.mcp"}, {Name: "b", ProviderArgs: map[string]interface{}{"authorization": "x"}}}},
-		"tools with a nil pointer":   tools{Tools: []*types.Tool{nil}},
-		"tools nil pointer map":      tools{Tools: map[string]*types.Tool{"a": nil}},
-		"tools other provider":       tools{Tools: []types.Tool{{ProviderID: "anthropic.bash", ProviderArgs: map[string]interface{}{"authorization": "x"}}}},
-		"unexported error":           unexported{err: &providererrors.DownloadError{URL: "http://x/?sig=1"}},
-		"final step nil":             finalStep{},
-		"final step pointer to int":  finalStep{FinalStep: &n},
-		"final step nil pointer":     finalStep{FinalStep: nilPtr},
-		"final step int":             finalStep{FinalStep: 3},
+		"nil event pointer":                      nilPtr,
+		"event pointer to int":                   &n,
+		"provider options any":                   anyOpts{ProviderOptions: r116mutByokOptions()},
+		"provider options int keys":              intKeyOpts{ProviderOptions: map[int]any{1: 1}},
+		"provider options nil map":               r116mutEv{},
+		"provider options no byok":               r116mutEv{ProviderOptions: map[string]any{"openai": map[string]any{"x": 1}}},
+		"provider options string":                strOpts{ProviderOptions: map[string]string{"gateway": "x"}},
+		"steps map":                              stepsMap{Steps: map[string]string{"a": "b"}},
+		"steps struct":                           stepsStruct{},
+		"steps nil":                              r116mutEv{Steps: nil},
+		"steps without credentials":              r116mutEv{Steps: []any{r116mutEv{Headers: map[string]string{"Accept": "x"}}, &n, 3}},
+		"request nil":                            reqs{},
+		"request nil pointer":                    reqs{Request: nilMetaPtr()},
+		"request pointer to int":                 reqs{Request: &n},
+		"request nil list":                       reqs{Request: []r116mutMeta(nil)},
+		"request clean list":                     reqs{Request: []r116mutMeta{{Headers: map[string]string{"Accept": "x"}}}},
+		"request typed body":                     typedBody{Request: r116mutMetaTypedBody{Body: "not json", Headers: map[string]string{"Accept": "x"}}},
+		"request nil interface body":             reqs{Request: r116mutMeta{Headers: map[string]string{"Accept": "x"}}},
+		"tools nil":                              tools{},
+		"tools string":                           tools{Tools: "none"},
+		"tools without credentials":              tools{Tools: []types.Tool{{Name: "a", ProviderID: "openai.mcp"}, {Name: "b", ProviderArgs: map[string]interface{}{"authorization": "x"}}}},
+		"tools map without credentials":          tools{Tools: map[string]types.Tool{"a": {Name: "a", ProviderID: "openai.mcp", ProviderArgs: map[string]interface{}{"server": "x"}}}},
+		"tools pointer map without credentials":  tools{Tools: map[string]*types.Tool{"a": {Name: "a", ProviderID: "openai.mcp"}}},
+		"tools pointer list without credentials": tools{Tools: []*types.Tool{{Name: "a", ProviderID: "openai.mcp"}}},
+		"tools with a nil pointer":               tools{Tools: []*types.Tool{nil}},
+		"tools nil pointer map":                  tools{Tools: map[string]*types.Tool{"a": nil}},
+		"tools other provider":                   tools{Tools: []types.Tool{{ProviderID: "anthropic.bash", ProviderArgs: map[string]interface{}{"authorization": "x"}}}},
+		"unexported error":                       unexported{err: &providererrors.DownloadError{URL: "http://x/?sig=1"}},
+		"final step nil":                         finalStep{},
+		"final step pointer to int":              finalStep{FinalStep: &n},
+		"final step nil pointer":                 finalStep{FinalStep: nilPtr},
+		"final step int":                         finalStep{FinalStep: 3},
 		// Only the SDK's metadata containers are visited: a named struct field
 		// that is not one of them is left as it is (TS visits the same fields).
 		"other struct field": r116mutEv{Other: r116mutInner{Headers: r116mutHeaders()}},
@@ -445,5 +449,31 @@ func TestR116mutBodyEscapedKeys(t *testing.T) {
 	out, changed := redactTextBody(escaped)
 	if !changed || strings.Contains(string(out), r116mutSecret) {
 		t.Errorf("an escaped credential key was not redacted: %s", out)
+	}
+}
+
+type r116mutUnreadable struct{}
+
+func (r116mutUnreadable) MarshalJSON() ([]byte, error) { return nil, errors.New("unreadable") }
+
+// A network policy (or container) the redactor cannot read is replaced by the
+// marker, never passed on: fail closed.
+// Kills redact_credentials.go redactOpenAIToolArgs `failed` -> `false`.
+func TestR116mutRedactUnreadablePolicyFailsClosed(t *testing.T) {
+	for _, id := range []string{"openai.code_interpreter", "openai.shell"} {
+		key := "container"
+		if id == "openai.shell" {
+			key = "environment"
+		}
+		args := map[string]interface{}{key: map[string]interface{}{"networkPolicy": r116mutUnreadable{}}}
+		out, changed := redactProviderToolArgsChanged(id, args)
+		got, _ := out[key].(map[string]interface{})
+		if !changed || got["networkPolicy"] != redactedToolValue {
+			t.Errorf("%s: unreadable policy: changed=%v %#v", id, changed, out)
+		}
+		args = map[string]interface{}{key: r116mutUnreadable{}}
+		if out, changed := redactProviderToolArgsChanged(id, args); !changed || out[key] != redactedToolValue {
+			t.Errorf("%s: unreadable container: changed=%v %#v", id, changed, out)
+		}
 	}
 }
