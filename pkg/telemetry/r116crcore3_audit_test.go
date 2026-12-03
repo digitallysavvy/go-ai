@@ -118,11 +118,6 @@ func r116c3Names(m map[string]any) []string {
 	return names
 }
 
-type r116c3Check struct {
-	name string
-	run  func(t *testing.T, holder any) (out any, in any)
-}
-
 // each holder x each position
 func TestR116crcore3HolderKindsEveryPosition(t *testing.T) {
 	type position struct {
