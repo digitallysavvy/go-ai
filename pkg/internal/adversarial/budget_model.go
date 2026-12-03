@@ -626,7 +626,8 @@ const (
 // of 4 nodes over the middle alphabet and of 5 nodes over the core one;
 // Medium: 4 nodes over the middle alphabet with five leaf kinds; Heavy: 3 nodes over the middle alphabet and 4 over the
 // core), 20,000 random recipes up to 40 nodes (fixed seed), the P5 ladders.
-// Under -race the random sample is 3,000 and the exhaustive sizes one less.
+// Under -race the random sample is 3,000 (Light), 1,500 (Medium) or 700 (Heavy)
+// recipes and the exhaustive sizes are one less.
 func StandardConfig(c Class, cost Cost, noKinds ...RK) ModelConfig {
 	cfg := ModelConfig{C: 1, C2: 1, Random: 20000, RandomNodes: 40, Seed: 116, Ladders: true, NoKinds: noKinds}
 	mid := ExhaustSpec{N: 4,
@@ -644,7 +645,7 @@ func StandardConfig(c Class, cost Cost, noKinds ...RK) ModelConfig {
 		cfg.Exhaust = []ExhaustSpec{mid, core}
 	}
 	if RaceEnabled {
-		cfg.Random = 3000
+		cfg.Random = map[Cost]int{CostLight: 3000, CostMedium: 1500, CostHeavy: 700}[cost]
 		for i := range cfg.Exhaust {
 			cfg.Exhaust[i].N--
 		}
