@@ -53,6 +53,17 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 	// A func or chan member is omitted (as JSON.stringify omits it): the
 	// schema checks and the caller read the same view that is sent.
 	obj, _ = omitUnsupportedMembers(obj, 0).(map[string]interface{})
+	// The checks read the JSON form of the members (a json.Number, a pointer to
+	// a number, a named numeric type or a marshaler is the number it encodes
+	// to), as the TS options are JSON values and as v0.5.3's encode-and-decode
+	// round trip did. A value JSON cannot hold is checked as it is.
+	view := obj
+	if encoded, err := jsonstr.StdMarshalOmittingUnsupported(obj); err == nil {
+		var decoded map[string]interface{}
+		if json.Unmarshal(encoded, &decoded) == nil {
+			view = decoded
+		}
+	}
 	keys := make([]string, 0, len(schema))
 	for k := range schema {
 		keys = append(keys, k)
@@ -60,7 +71,7 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 	sort.Strings(keys)
 	var problems []string
 	for _, k := range keys {
-		v, present := obj[k]
+		v, present := view[k]
 		if !present {
 			continue
 		}
@@ -582,6 +593,11 @@ func CheckOptionCycle(provider string, raw interface{}) error {
 	if raw == nil {
 		return nil
 	}
+	// A value that holds one container through many paths is copied once per
+	// path by the cleaner (2^k values): count it first and fail the call.
+	if cycleguard.JSONExceeds(raw, cycleguard.WorkLimit) {
+		return providererrors.NewArgumentError("providerOptions."+provider, "providerOptions."+provider+" is too large: its JSON form repeats shared values.", nil)
+	}
 	c := optionCleaner{active: map[optionPathKey]bool{}}
 	c.clean(raw, 0)
 	if !c.cycled {
@@ -1094,6 +1110,9 @@ func NormalizeOptionsJSON(options map[string]interface{}) map[string]interface{}
 	}
 	// Typed nil pointers, maps and slices (and nil fields of typed option
 	// structs) are absent options, not null: drop them before encoding.
+	if cycleguard.JSONExceeds(options, cycleguard.WorkLimit) {
+		return options // too large to copy: left as it is, like a value that cannot be encoded
+	}
 	cleaned, _ := cleanOptionValue(options)
 	encoded, err := marshalRecovering(cleaned)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"strconv"
@@ -36,9 +37,19 @@ func StdMarshalOmittingUnsupported(v interface{}) ([]byte, error) {
 	return recovering(marshalOmitting, v)
 }
 
+// ErrSharedValueTooLarge is the error for a value whose JSON form repeats shared
+// containers (more than cycleguard.WorkLimit values inside them).
+var ErrSharedValueTooLarge = errors.New("value is too large: its JSON form repeats shared containers")
+
 func marshalOmitting(v interface{}) ([]byte, error) {
 	if err := cycleguard.Check(v); err != nil {
 		return nil, err
+	}
+	// A value that holds one container through many paths has a JSON text of
+	// 2^k bytes: count it first (linear in the distinct containers) and fail
+	// closed instead of encoding it.
+	if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+		return nil, ErrSharedValueTooLarge
 	}
 	rv := reflect.ValueOf(v)
 	if !rv.IsValid() {

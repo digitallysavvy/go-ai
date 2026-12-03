@@ -692,6 +692,11 @@ func redactProviderOptionsByok(value interface{}) (map[string]interface{}, bool)
 // replaced by the redaction marker at that point: the copy ends there instead
 // of recursing until the stack overflows, and nothing of it is left readable.
 func redactByokValue(v interface{}) interface{} {
+	// A value that holds one container through many paths would be copied once
+	// per path (2^k values): count it first and replace it.
+	if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+		return redactedToolValue
+	}
 	return redactByokValuePath(v, cycleguard.New())
 }
 

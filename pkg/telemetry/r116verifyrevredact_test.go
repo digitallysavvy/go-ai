@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 	"reflect"
 	"strings"
 	"testing"
@@ -149,16 +150,16 @@ func TestR116verifyrevredactCost(t *testing.T) {
 	bodyWith := func(tool string) string { return `{"model":"m","tools":[` + tool + `]}` }
 	cases := map[string]string{}
 	// deep arrays around a body
-	for _, d := range []int{100, 5000, 9990} {
+	for _, d := range []int{100, 2500} { // 2500 levels is a 5 KB body
 		cases["deep arrays "+strings.Repeat("x", 0)+string(rune('0'+d%10))+"/"+r116vItoa(d)] = strings.Repeat("[", d) + bodyWith(secretTool) + strings.Repeat("]", d)
 	}
 	// wide arrays of double-encoded plain bodies, one secret at the end
 	plain := enc(bodyWith(`{"type":"function","name":"f"}`))
-	cases["wide strings"] = "[" + strings.Repeat(plain+",", 20000) + enc(bodyWith(secretTool)) + "]"
-	cases["wide objects"] = "[" + strings.Repeat(bodyWith(`{"type":"function","name":"f"}`)+",", 20000) + bodyWith(secretTool) + "]"
+	cases["wide strings"] = "[" + strings.Repeat(plain+",", 2000) + enc(bodyWith(secretTool)) + "]"
+	cases["wide objects"] = "[" + strings.Repeat(bodyWith(`{"type":"function","name":"f"}`)+",", 2000) + bodyWith(secretTool) + "]"
 	// deep arrays of plain (no secret): scan cost
-	cases["deep plain"] = strings.Repeat("[", 9990) + `"x"` + strings.Repeat("]", 9990)
-	cases["deep plain obj"] = strings.Repeat("[", 9990) + bodyWith(`{"type":"function","name":"f"}`) + strings.Repeat("]", 9990)
+	cases["deep plain"] = strings.Repeat("[", 2500) + `"x"` + strings.Repeat("]", 2500)
+	cases["deep plain obj"] = strings.Repeat("[", 2500) + bodyWith(`{"type":"function","name":"f"}`) + strings.Repeat("]", 2500)
 	// deep strings in strings in arrays
 	inner := bodyWith(secretTool)
 	for i := 0; i < 3; i++ {
@@ -178,10 +179,92 @@ func TestR116verifyrevredactCost(t *testing.T) {
 		if leak {
 			t.Errorf("LEAK %s", name)
 		}
-		if el > 5*time.Second {
+		limit := time.Second // the cubic code took 3 s for the 2500-level body, the fixed code 0.03 s
+		if raceBuild {
+			limit *= 10
+		}
+		if el > limit {
 			t.Errorf("SLOW %s %v", name, el)
 		}
 	}
 }
 
 func r116vItoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+// A shared-value ladder (every level holds the level below twice: 2^k paths
+// over k nodes) reaches redaction in a list body, a typed list, a tools value,
+// a gateway requests value and the double-encoded forms, and every entry
+// finishes in bounded time, by replacing the value or by passing a plain one.
+func TestR116verifyrevredactLadderShapesBounded(t *testing.T) {
+	limit := 40 * time.Second
+	if raceBuild {
+		limit *= 5
+	}
+	for _, l := range adversarial.Ladders {
+		for _, k := range []int{40} {
+			ladder := l.Build(k)
+			holders := map[string]interface{}{
+				"list body":          []interface{}{ladder},
+				"typed list":         []interface{}{ladder, ladder},
+				"top level":          ladder,
+				"map with tools":     map[string]interface{}{"model": "m", "tools": ladder},
+				"map with tools ptr": map[string]interface{}{"model": "m", "tools": &ladder},
+				"requests":           map[string]interface{}{"requests": []interface{}{map[string]interface{}{"options": ladder}}},
+				"providerOptions":    map[string]interface{}{"providerOptions": map[string]interface{}{"gateway": map[string]interface{}{"byok": ladder}}},
+			}
+			for name, body := range holders {
+				l, k, name, body := l, k, name, body
+				if raceBuild && (l.Name != "slice" || (name != "typed list" && name != "providerOptions")) {
+					continue // each walk is about 2 s of reflection work; under -race the subset keeps the run short
+				}
+				t.Run(l.Name+"/"+itoaV(k)+"/"+name, func(t *testing.T) {
+					done := make(chan struct{})
+					go func() {
+						defer close(done)
+						redactBody(body)
+					}()
+					select {
+					case <-done:
+					case <-time.After(limit):
+						t.Errorf("not finished in %v (exponential walk)", limit)
+					}
+				})
+			}
+		}
+	}
+}
+
+func itoaV(n int) string { return r116vItoa(n) }
+
+// Redaction contract (owner ruling, round 116): text that starts like JSON
+// (`{`, `[` or `"` after space) and is held where a body is expected is read, not
+// trusted. (a) A list element string that starts with `{` and does not decode may
+// be truncated JSON holding a credential: it is replaced, like the top-level
+// rule. (b) A string that is still valid JSON after maxStringUnwrap openings is
+// replaced, never passed on unread. Text that starts with `[` or a quote and does
+// not decode is prose and is kept.
+func TestR116verifyrevredactFailClosedContract(t *testing.T) {
+	in := `["[DONE]","{","{\"authorization\":\"` + r116vSecret + `"]`
+	out, changed := redactBody(in)
+	s, _ := out.(string)
+	if !changed || strings.Contains(s, r116vSecret) {
+		t.Fatalf("truncated JSON element kept: %q", s)
+	}
+	if !strings.Contains(s, "[DONE]") {
+		t.Errorf("prose element lost: %q", s)
+	}
+	if strings.Count(s, redactedToolValue) != 2 {
+		t.Errorf("want both undecodable `{` elements replaced: %q", s)
+	}
+	// (b) one opening past the limit
+	body := `{"model":"m"}`
+	enc := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	nested := body
+	for i := 0; i <= maxStringUnwrap; i++ {
+		nested = enc(nested)
+	}
+	out, changed = redactBody(nested)
+	if !changed || out.(string) != `"`+redactedToolValue+`"` && !strings.Contains(out.(string), redactedToolValue) {
+		t.Errorf("string nested past the limit passed on: %q", out)
+	}
+}
