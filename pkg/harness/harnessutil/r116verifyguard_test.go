@@ -1289,10 +1289,17 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 				}
 				return
 			}
-			sample := gmSample(cases, census, gmCap(500), gmSeed, !perfgate.RaceEnabled)
-			outs := gmRunAll(t, env, "write", sample)
-			aba := gmABA(cases, census, gmCap(gmABACap), gmSeed)
-			outs = append(outs, gmRunAll(t, env, "write", aba)...)
+			var outs []gmOutcome
+			if !perfgate.RaceEnabled {
+				// The stratified sample is a non-race feature (a race run
+				// keeps a plain one-eighth sample: far too thin and too slow to
+				// judge); under -race only the rows that reach the defect run,
+				// which still shows that the oracle sees it.
+				sample := gmSample(cases, census, gmCap(500), gmSeed, true)
+				outs = gmRunAll(t, env, "write", sample)
+				aba := gmABA(cases, census, gmCap(gmABACap), gmSeed)
+				outs = append(outs, gmRunAll(t, env, "write", aba)...)
+			}
 			hits, first := count(outs)
 			// The rows that reach the defect run only when the sample missed
 			// it (they say whether the sample is thin or the oracle blind).
@@ -1310,7 +1317,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			if hits == 0 && exh == 0 && !m.survive {
 				t.Errorf("not even the exhaustive rows that reach the defect catch it: the oracle is blind to it")
 			}
-			if hits == 0 && !m.survive {
+			if hits == 0 && !m.survive && !perfgate.RaceEnabled {
 				t.Errorf("the default sample (%d runs) misses a defect the exhaustive rows catch in %d of %d: the sample is too thin", len(outs), exh, len(rows))
 			}
 		})
