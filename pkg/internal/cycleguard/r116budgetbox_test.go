@@ -30,8 +30,6 @@ type bxM interface{ bxM() }
 
 func (bxTwo) bxM() {}
 
-func bxWordOf(x any) uintptr { return boxWord(x) }
-
 // The layout self-check: the data word boxWord reads is the one the
 // reflect package reports (Value.InterfaceData, deprecated and used here only to
 // check the assumption of boxid.go), is shared by copies of an interface, is the
@@ -56,7 +54,7 @@ func TestR116budgetboxLayoutSelfCheck(t *testing.T) {
 		b := a      // the interface copied: the same box
 		c := any(v) // (e) the same dynamic value converted again: a new box
 		_ = c
-		var e any = a // via another variable
+		e := a // via another variable
 		id := func(x any) uintptr {
 			//nolint:staticcheck // SA1019: test-only use, to check the layout assumption of boxid.go
 			return reflect.ValueOf(&x).Elem().InterfaceData()[1]
@@ -79,7 +77,8 @@ func TestR116budgetboxLayoutSelfCheck(t *testing.T) {
 	}
 	// the data word moves with the box, not the variable: two boxes of equal content differ
 	v := bxTwo{A: &x1, B: &x2}
-	if boxWord(any(v)) == boxWord(any(v)) {
+	first, second := any(v), any(v)
+	if boxWord(first) == boxWord(second) {
 		t.Errorf("two conversions of one value share a box")
 	}
 	// a non-empty interface: the data word is at the same place and survives the

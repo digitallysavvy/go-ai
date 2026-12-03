@@ -716,7 +716,7 @@ func (s *configSanitizer) derefTrackedConfigValue(v reflect.Value) (out reflect.
 		if !v.IsValid() {
 			return v, release, false
 		}
-		if i >= 1 && !(i == 1 && firstIsInterface) {
+		if i >= 1 && (i != 1 || !firstIsInterface) {
 			// i == 1 after an interface is what sanitizeBudget entered
 			var tok cycleguard.BudgetToken
 			if v.Kind() == reflect.Interface {
