@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"go/ast"
 	"go/parser"
@@ -265,6 +266,15 @@ func r116sweepKinds() []r116sweepKind {
 		{"fails", func() interface{} { return r111prov2Fails{} }, "error"},
 		{"panics", func() interface{} { return r111prov2Panics{} }, "error"},
 		{"cycle", func() interface{} { m := map[string]interface{}{}; m["self"] = m; return m }, "error"},
+		// shares one container through many paths: its JSON form is far past the
+		// work budget (the test lowers the budget), so it must fail, not be dropped
+		{"large", func() interface{} {
+			below := map[string]interface{}{"leaf": "x"}
+			for i := 0; i < 20; i++ {
+				below = map[string]interface{}{"a": below, "b": below}
+			}
+			return below
+		}, "error"},
 		{"func", func() interface{} { return func() {} }, "omit"},
 		{"chan", func() interface{} { return make(chan int) }, "omit"},
 		{"nilfunc", func() interface{} { var f func(); return f }, "omit"},
@@ -283,6 +293,7 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 	// package (map-literal keys, indexes, arguments of option readers, json tags) at every position (about 10,000 calls; run it
 	// before a release and when a provider's option code changes a lot; on macOS it leaves about 15,000 sockets in TIME_WAIT, which starves other test jobs of local ports for a minute, so do not run it beside them).
 	full := os.Getenv("R116_DROPPED_FULL") != ""
+	t.Cleanup(cycleguard.SetWorkLimitForTest(4096))
 	var recorded map[string][]string
 	if !full {
 		recorded = r116sweepRecorded(t)
@@ -376,7 +387,7 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 					rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\tsent\t", dir, ck, pos.name, key))
 					mu.Unlock()
 					for _, k := range r116sweepKinds() {
-						if !full && k.name != "fails" && k.name != "cycle" && k.name != "func" {
+						if !full && k.name != "fails" && k.name != "cycle" && k.name != "func" && k.name != "large" {
 							continue // default mode: one kind of each ruling
 						}
 						if (cell.Method == "session" || cell.Method == "sessionIntent") && strings.HasPrefix(cell.Kind, "realtime") {
