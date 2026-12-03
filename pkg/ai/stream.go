@@ -1362,6 +1362,14 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		if !override.Unset(prepared.Model) {
 			stepModel = prepared.Model
 		}
+		if err := checkPreparedRoutedOptions(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
+			if stepCancel != nil {
+				stepCancel()
+			}
+			r.fireRootError(telemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: err})
+			r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, err)
+			return
+		}
 		if len(prepared.InstructionMessages) > 0 {
 			if err := validateInstructionMessages(prepared.InstructionMessages); err != nil {
 				if stepCancel != nil {
@@ -2552,6 +2560,11 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			}
 			if !override.Unset(prepared.Model) {
 				nextModel = prepared.Model
+			}
+			if err := checkPreparedRoutedOptions(prepared, opts.Tools, r.resolvedToolCallers); err != nil {
+				nextStepCancel()
+				failNextStep(err)
+				return false
 			}
 			if len(prepared.InstructionMessages) > 0 {
 				if err := validateInstructionMessages(prepared.InstructionMessages); err != nil {

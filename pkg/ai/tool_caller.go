@@ -295,3 +295,30 @@ func toolProviderOptionsObject(v interface{}) map[string]interface{} {
 	m, _ := providerutils.NormalizeOptionsJSON(map[string]interface{}{"v": v})["v"].(map[string]interface{})
 	return m
 }
+
+// checkPreparedRoutedOptions applies the provider-options check of
+// ResolveToolCallerConfiguration to the tools a PrepareStep result brings
+// (PrepareToolsForToolCallers has no error return): options of a provider-routed
+// tool that are too large or contain themselves fail the step before any request.
+func checkPreparedRoutedOptions(prepared PrepareStepOptions, callTools []types.Tool, resolved ResolvedToolCallers) error {
+	if prepared.Tools == nil || resolved == nil {
+		return nil
+	}
+	byName := make(map[string]types.Tool, len(prepared.Tools)+len(callTools))
+	for _, t := range callTools {
+		byName[t.Name] = t
+	}
+	for _, t := range prepared.Tools {
+		byName[t.Name] = t
+	}
+	for toolName, callers := range resolved {
+		for _, caller := range callers {
+			if ct, ok := byName[caller]; ok && ct.ExperimentalToolCaller != nil && ct.ExperimentalToolCaller.Type == types.ToolCallerTypeProvider {
+				if err := providerutils.CheckOptionCycle("tools."+toolName, byName[toolName].ProviderOptions); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}

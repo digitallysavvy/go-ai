@@ -184,3 +184,40 @@ func TestR116crcoreBudgetModelUIMessages(t *testing.T) {
 	cfg := adversarial.StandardConfig(adversarial.ClassMarshal, adversarial.CostLight)
 	adversarial.RunModel(t, a, r116budgetmodelEnv(), cfg).Report(t, a.Name)
 }
+
+// A PrepareStep result that brings over-limit options for a provider-routed
+// tool fails the step with zero requests (generate and stream).
+func TestR116crcorePrepareStepRoutedToolOptionsLadder(t *testing.T) {
+	caller := types.Tool{Name: "caller", ExperimentalToolCaller: &types.ToolCallerDefinition{Type: types.ToolCallerTypeProvider}}
+	bad := types.Tool{Name: "callee", ProviderOptions: vboracle.Ladder("ptrN2", 40, 2)}
+	for _, mode := range []string{"generate", "stream"} {
+		calls := 0
+		model := &testutil.MockLanguageModel{
+			DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+				calls++
+				return &types.GenerateResult{Text: "x", FinishReason: types.FinishReasonStop}, nil
+			},
+			DoStreamFunc: func(context.Context, *provider.GenerateOptions) (provider.TextStream, error) {
+				calls++
+				return testutil.NewMockTextStream([]provider.StreamChunk{{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop}}), nil
+			},
+		}
+		prepare := func(_ context.Context, _ PrepareStepOptions) PrepareStepOptions {
+			return PrepareStepOptions{Tools: []types.Tool{caller, bad}}
+		}
+		callers := ExperimentalToolCallers{"callee": {"caller"}}
+		var err error
+		if mode == "generate" {
+			_, err = GenerateText(context.Background(), GenerateTextOptions{Model: model, Prompt: "hi", Tools: []types.Tool{caller, {Name: "callee"}}, ExperimentalToolCallers: callers, PrepareStep: prepare})
+		} else {
+			var res *StreamTextResult
+			res, err = StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "hi", Tools: []types.Tool{caller, {Name: "callee"}}, ExperimentalToolCallers: callers, PrepareStep: prepare})
+			if err == nil {
+				_, err = res.ReadAll()
+			}
+		}
+		if err == nil || !strings.Contains(err.Error(), "too large") || calls != 0 {
+			t.Errorf("%s: err=%v requests=%d", mode, err, calls)
+		}
+	}
+}

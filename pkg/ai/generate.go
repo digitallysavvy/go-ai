@@ -1342,6 +1342,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 			if !override.Unset(prepared.Model) {
 				stepModel = prepared.Model
 			}
+			if err := checkPreparedRoutedOptions(prepared, opts.Tools, resolvedToolCallers); err != nil {
+				return nil, err
+			}
 			if len(prepared.InstructionMessages) > 0 {
 				if err := validateInstructionMessages(prepared.InstructionMessages); err != nil {
 					return nil, err
