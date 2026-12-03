@@ -2157,11 +2157,25 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 	// OnInputAvailable, a StopWhen condition, a refiner, the download, ...)
 	// ends the run with an error, state released and waiters woken by the
 	// deferred cleanups above and below, instead of ending the process.
+	// A caller function that ends this goroutine with runtime.Goexit (t.FailNow
+	// in a tool) is not a panic, but the run did not complete either: it fails
+	// the same way instead of ending as a truncated success.
+	completed := false
 	defer func() {
-		if rec := recover(); rec != nil {
+		rec := recover()
+		if rec == nil && !completed {
+			rec = "the stream goroutine was ended by runtime.Goexit"
+		}
+		if rec != nil {
 			r.settlePanic(ctx, rec)
 		}
 	}()
+	r.processStreamSteps(ctx, onChunk, onFinish)
+	completed = true
+}
+
+// processStreamSteps is the body of processStream: the step loop.
+func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(provider.StreamChunk), onFinish func(*StreamTextResult)) {
 	opts := r.cbStreamOpts
 	currentMessages := r.cbMessages
 	currentTools := append([]types.Tool(nil), r.cbTools...)

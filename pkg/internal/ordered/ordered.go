@@ -4,6 +4,7 @@ package ordered
 
 import (
 	"context"
+	"runtime"
 	"sync"
 )
 
@@ -75,13 +76,28 @@ func Run(ctx context.Context, n, limit int, fn func(i int) error) []bool {
 		panicMu  sync.Mutex
 		panicked bool
 		panicVal interface{}
+		goexit   bool
 	)
 	wg.Add(workers)
 	for w := 0; w < workers; w++ {
 		go func() {
 			defer wg.Done()
+			completed := false
 			defer func() {
-				if r := recover(); r != nil {
+				r := recover()
+				if r == nil && !completed {
+					// runtime.Goexit in a call (t.FailNow in a tool): the call
+					// produced no result. A sequential run ends the caller's
+					// goroutine the same way; do that here too instead of
+					// returning as if every call had finished.
+					mu.Lock()
+					stopped = true
+					mu.Unlock()
+					panicMu.Lock()
+					goexit = true
+					panicMu.Unlock()
+				}
+				if r != nil {
 					mu.Lock()
 					stopped = true
 					mu.Unlock()
@@ -93,11 +109,15 @@ func Run(ctx context.Context, n, limit int, fn func(i int) error) []bool {
 				}
 			}()
 			worker()
+			completed = true
 		}()
 	}
 	wg.Wait()
 	if panicked {
 		panic(panicVal)
+	}
+	if goexit {
+		runtime.Goexit()
 	}
 	return started
 }
