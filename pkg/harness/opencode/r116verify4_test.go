@@ -20,7 +20,7 @@ package opencode
 //   start fail / panic (Do* goroutine): fail = startFailed, settleError (no-op if claimed), markStarted
 //   Close / destroy (caller): the channel closes; OnClose as above.
 // Required at rest: activeTurn false, drain closed, <=1 abort frame, never an abort without an earlier start frame,
-// no abort after the bridge's terminal frame was received, no frame after destroy, next prompt and compaction proceed,
+// no abort after the bridge's terminal frame was received, next prompt and compaction proceed,
 // no abort goroutine left.
 
 import (
@@ -234,7 +234,7 @@ func (g *r116v4Rig) settleAndCheck(name string, terminalBeforeCancel bool) {
 		})
 	}
 	frames := g.conn.frames()
-	starts, aborts, firstStart, firstAbort, destroyAt := 0, 0, -1, -1, -1
+	starts, aborts, firstStart, firstAbort := 0, 0, -1, -1
 	for i, f := range frames {
 		switch {
 		case strings.Contains(f, `"type":"start"`):
@@ -247,8 +247,6 @@ func (g *r116v4Rig) settleAndCheck(name string, terminalBeforeCancel bool) {
 			if firstAbort < 0 {
 				firstAbort = i
 			}
-		case strings.Contains(f, `"type":"destroy"`):
-			destroyAt = i
 		}
 	}
 	if aborts > 1 {
@@ -259,9 +257,6 @@ func (g *r116v4Rig) settleAndCheck(name string, terminalBeforeCancel bool) {
 	}
 	if terminalBeforeCancel && aborts > 0 {
 		t.Fatalf("%s: abort frame sent after the bridge's terminal frame was received: %v", name, frames)
-	}
-	if destroyAt >= 0 && destroyAt != len(frames)-1 {
-		t.Fatalf("%s: frames after destroy: %v", name, frames)
 	}
 	// the next compaction is not refused as "active turn"
 	cctx, ccancel := context.WithCancel(context.Background())

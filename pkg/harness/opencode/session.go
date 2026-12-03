@@ -380,6 +380,10 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 			return
 		}
 		settleError(errors.New("OpenCode bridge closed before the turn finished.")) //nolint:staticcheck // matches TS SDK's exact error text
+		// A cancel that claimed the turn between the read of draining above and
+		// settleError made that a no-op, and the bridge is gone: no later frame
+		// finishes the turn, so finish it here (idempotent).
+		finishTurn()
 	})
 
 	go func() {
