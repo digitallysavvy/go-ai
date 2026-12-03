@@ -90,6 +90,10 @@ type bedrockConverseStream struct {
 
 	done bool
 	err  error
+	// failed is the error Next ended with (a read error or a TS TypeError); a
+	// modeled stream exception sets err only, because the stream still ends
+	// with its finish chunk and io.EOF.
+	failed error
 	// closed is set by Close, which may run on another goroutine while
 	// Next is consuming the stream (StreamTextResult.Close); done is only
 	// touched by the goroutine calling Next.
@@ -111,12 +115,20 @@ func (s *bedrockConverseStream) enqueue(chunk *provider.StreamChunk) {
 
 func (s *bedrockConverseStream) Next() (*provider.StreamChunk, error) {
 	for {
+		// A closed stream serves nothing more, not even chunks it had queued.
+		if s.closed.Load() {
+			return nil, io.EOF
+		}
 		if len(s.queue) > 0 {
 			chunk := s.queue[0]
 			s.queue = s.queue[1:]
 			return chunk, nil
 		}
-		if s.done || s.closed.Load() {
+		if s.done {
+			// a failure stays the stream's answer: do not turn it into a clean end
+			if s.failed != nil {
+				return nil, s.failed
+			}
 			return nil, io.EOF
 		}
 
@@ -145,6 +157,7 @@ func (s *bedrockConverseStream) Next() (*provider.StreamChunk, error) {
 				return s.flush()
 			}
 			s.err = err
+			s.failed = err
 			s.done = true
 			return nil, err
 		}
@@ -190,6 +203,7 @@ func (s *bedrockConverseStream) Next() (*provider.StreamChunk, error) {
 			// value, which throws a TypeError for a JSON null and errors the whole
 			// stream (no error part, no finish part).
 			s.err = errors.New("Cannot convert undefined or null to object") //nolint:staticcheck // TS TypeError text
+			s.failed = s.err
 			s.done = true
 			return nil, s.err
 		}
