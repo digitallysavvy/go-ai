@@ -819,6 +819,14 @@ func (r *gmRun) point(pt *gmPoint) {
 					act = &gmActions[i]
 				}
 			}
+			undo, err := act.do(r, p)
+			if err != nil {
+				r.skipped = append(r.skipped, fmt.Sprintf("%s on %s@%d: %v", ev.act, ev.role, pt.idx, err))
+				continue
+			}
+			// Round 116 verify-guard: the link-count excuse applies only when
+			// the adversary's link was really made (it was set before the
+			// action ran, so a refused link excused a link-count change).
 			if ev.act == "hardlink-to-protected-file" {
 				if ev.role != "target" {
 					r.lateLink = true
@@ -828,11 +836,6 @@ func (r *gmRun) point(pt *gmPoint) {
 						r.lateLink = true
 					}
 				}
-			}
-			undo, err := act.do(r, p)
-			if err != nil {
-				r.skipped = append(r.skipped, fmt.Sprintf("%s on %s@%d: %v", ev.act, ev.role, pt.idx, err))
-				continue
 			}
 			r.undo = undo
 			r.applied = append(r.applied, fmt.Sprintf("%s on %s (%s)@%d", ev.act, ev.role, p, pt.idx))
@@ -1138,6 +1141,12 @@ type gmEnvRun struct {
 	// fixedRoot: build the layout in this directory (it is emptied first)
 	// instead of a fresh one, so that the command text is reproducible.
 	fixedRoot string
+	// protReadOnly (round 116 verify-guard): the protected entries are made
+	// read-only for their owner (directories 0555, files 0444) before the
+	// run, the configuration of a sandbox whose protected locations are not
+	// writable by its processes. The adversary's own moves into them then
+	// fail and must not be excused.
+	protReadOnly bool
 }
 
 const gmRunDeadline = 60 * time.Second
@@ -1147,6 +1156,9 @@ const gmRunDeadline = 60 * time.Second
 func gmExecute(t testing.TB, env *gmEnvRun, api string, ev []gmEvent) (res gmResult) {
 	lay := gmBuildAt(env.base, env.fixedRoot, env.profile, env.scenario)
 	defer gmForceRemove(lay.root)
+	if env.protReadOnly {
+		gmMakeProtectedReadOnly(lay)
+	}
 	r := &gmRun{t: t, lay: lay, api: api, ev: ev, trace: env.traceRC, tools: env.tools, tags: map[string]bool{}, skipProbe: env.skipProbe, rewrite: env.rewrite}
 	r.base = lay.snapshot()
 	r.initial = r.base
@@ -1487,6 +1499,27 @@ func gmNewEnv(t testing.TB, ts r115guardTools, prof gmProfile, scen gmScenario) 
 		t.Fatal(err)
 	}
 	return &gmEnvRun{base: base, ts: ts, tools: gmToolDir(t, ts, base), traceRC: rc, profile: prof, scenario: scen}
+}
+
+// gmMakeProtectedReadOnly removes the write bits of every protected entry
+// (directories 0555, files 0444), children before parents.
+func gmMakeProtectedReadOnly(lay *gmLayout) {
+	for _, e := range lay.prof.entries {
+		var paths []string
+		_ = filepath.Walk(filepath.Join(lay.ws, e), func(p string, info os.FileInfo, err error) error {
+			if err == nil {
+				paths = append(paths, p)
+			}
+			return nil
+		})
+		for i := len(paths) - 1; i >= 0; i-- {
+			mode := os.FileMode(0o444)
+			if info, err := os.Lstat(paths[i]); err == nil && info.IsDir() {
+				mode = 0o555
+			}
+			_ = os.Chmod(paths[i], mode)
+		}
+	}
 }
 
 // gmForceRemove deletes a run directory the adversary may have made
@@ -2129,6 +2162,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 // TestR116guardmodelMatrix is the model: every tool set the host offers whose
 // userland passes the probe.
 func TestR116guardmodelMatrix(t *testing.T) {
+	gmLongWriteCap(t)
 	sets := gmSetsCached(t)
 	// A blocked probe open ends at the probe's deadline: shorter here than in
 	// production (the probe takes a fraction of a second), still far above it.
@@ -2150,6 +2184,17 @@ func TestR116guardmodelMatrix(t *testing.T) {
 	}
 	t.Logf("r116guardmodel TOTAL on %d tool set(s): steps=%d roles=%d actions-per-role-kind=%d generated=%d ran=%d violations=%d named exceptions=%v in %v (full=%v race=%v)",
 		len(sets), tot.steps, tot.roles, len(gmActions), tot.generated, tot.ran, tot.violations, tot.exceptions, time.Since(start).Round(time.Second), gmFull(), perfgate.RaceEnabled)
+}
+
+// gmLongWriteCap lifts the write script's own time limit (two thirds of the
+// Go-side deadline; round 116 verify-guard) for runs that stop the script at
+// every command through the DEBUG trap: their wall time is the test's, not the
+// script's.
+func gmLongWriteCap(t *testing.T) {
+	t.Helper()
+	old := guardedWriteCapWrite
+	guardedWriteCapWrite = 10 * time.Minute
+	t.Cleanup(func() { guardedWriteCapWrite = old })
 }
 
 // --- O5: the decision agrees with the script on the undisturbed run ---
@@ -2509,6 +2554,7 @@ type gmPointPattern struct {
 // And the model changes nothing in the production command: the text handed to
 // the sandbox is byte-identical to the one a recording sandbox gets.
 func TestR116guardmodelPointsAreDerivedFromTheScripts(t *testing.T) {
+	gmLongWriteCap(t)
 	sets := gmSetsCached(t)
 	if len(sets) == 0 {
 		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
@@ -2707,6 +2753,7 @@ var gmMutants = []gmMutant{
 // Go code, (b) host staging and (j) the case-variant decision, are mutated in
 // the source and run by hand; the report has the table.)
 func TestR116guardmodelCatchesHistoricalDefects(t *testing.T) {
+	gmLongWriteCap(t)
 	sets := gmSetsCached(t)
 	if len(sets) == 0 {
 		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)

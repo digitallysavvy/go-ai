@@ -86,6 +86,17 @@ var (
 	guardedWriteCapSize        = 10 * time.Second
 )
 
+// guardedWriteScriptSeconds is how long the write script may run before it
+// refuses to rename: two thirds of its deadline, so a script that is still
+// going when the Go side gives up cannot complete afterwards.
+func guardedWriteScriptSeconds() int {
+	n := int(guardedWriteCapWrite.Seconds()) * 2 / 3
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
 // guardedWriteRun runs one guard command in the sandbox under a deadline of
 // cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
 // context, as every Run of this SDK must.
@@ -221,10 +232,37 @@ here() {
   canonical . || return 1
   here_path=$canonical_path
 }
+# same_location ACTUAL EXPECTED: the physical path the kernel reports for the
+# entered directory is the path the caller asked for. Equal strings, or equal
+# component by component where each differing pair is one real directory
+# (never a symlink) under both spellings: a case- or normalization-insensitive
+# file system (macOS, a bind mount of one) reports the stored spelling, not the
+# typed one. A swapped-in symlink or directory lands under another name and
+# fails.
+same_location() {
+  [ "$1" = "$2" ] && return 0
+  IFS=/ read -r -a sl_a <<< "$1"
+  IFS=/ read -r -a sl_e <<< "$2"
+  [ "${#sl_a[@]}" = "${#sl_e[@]}" ] || return 1
+  sl_i=0
+  sl_pa=
+  sl_pe=
+  while [ "$sl_i" -lt "${#sl_a[@]}" ]; do
+    sl_x=${sl_a[$sl_i]}
+    sl_y=${sl_e[$sl_i]}
+    if [ -n "$sl_x" ]; then sl_pa=$sl_pa/$sl_x; fi
+    if [ -n "$sl_y" ]; then sl_pe=$sl_pe/$sl_y; fi
+    if [ "$sl_x" != "$sl_y" ]; then
+      [ -d "$sl_pe" ] && [ ! -L "$sl_pe" ] && [ "$sl_pa" -ef "$sl_pe" ] || return 1
+    fi
+    sl_i=$((sl_i + 1))
+  done
+  return 0
+}
 pin() {
   cd -P -- "$1" || return 1
   here || return 1
-  [ "$here_path" = "$2" ]
+  same_location "$here_path" "$2"
 }
 ` + writeProtectionResolveFunctions
 
@@ -397,7 +435,7 @@ names_conflict() {
 verify() {
   here || return 2
   if names_conflict "${here_path%/}/$base"; then return 1; fi
-  [ "$here_path" = "$expected" ] || return 3
+  same_location "$here_path" "$expected" || return 3
   return 0
 }
 ` + guardedWriteBaseFunctions + guardedWriteProbeFunctions
@@ -477,6 +515,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		guardedWriteScript,
 		"workdir=" + ShellQuote(opts.WorkDir),
 		"base=" + ShellQuote(base),
+		`guard_started=$SECONDS`,
 		`guard_probe || exit 12`,
 		`no_newline "$workdir"; no_newline "$base"`,
 		`canonical "$workdir" || exit $fail`,
@@ -544,6 +583,12 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// exits 0 after a short write, a deferred write error): nothing is
 		// renamed over the target otherwise.
 		`[ "$(stat -L -c %s -- /dev/fd/3)" = ` + strconv.Itoa(len(opts.Content)) + ` ] || exit 17`,
+		// A command the sandbox could not stop when the Go-side deadline passed
+		// (a remote sandbox that only abandons the request) keeps running: the
+		// caller has been told the write failed and asked for approval, so the
+		// late script must not rename anything. It stops well before that
+		// deadline.
+		`[ $(( SECONDS - guard_started )) -lt ` + strconv.Itoa(guardedWriteScriptSeconds()) + ` ] || exit 15`,
 		`mv -fT -- "$tmp" "./$base" || exit 16`,
 		`trap - EXIT`,
 		// What the rename moved must be the file the content went into: the
