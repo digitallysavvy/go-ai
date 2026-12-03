@@ -11,8 +11,31 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
 )
+
+// r116blockedSendSize is the message a blocked-write test sends to a peer that
+// reads nothing. With r116smallSendBuffer on the client and a small receive
+// buffer on the peer (wstest.Deaf, or the ConnState hook of the test) the
+// kernel holds a few hundred kilobytes at most, so 1 MB cannot complete; the
+// message is small enough that copying and masking it is milliseconds of CPU
+// even under -race on a loaded machine (a 64 MB message took over 10 s there,
+// before the write was even entered).
+const r116blockedSendSize = 1 << 20
+
+// r116smallSendBuffer shrinks the kernel send buffer of every connection the
+// test dials (through the internal dial hook, which bridge.Dial applies).
+func r116smallSendBuffer(t *testing.T) {
+	t.Helper()
+	restore := testseam.SetDialConnHook(func(c net.Conn) net.Conn {
+		if tc, ok := c.(*net.TCPConn); ok {
+			_ = tc.SetWriteBuffer(4 << 10)
+		}
+		return c
+	})
+	t.Cleanup(restore)
+}
 
 // Round 116 lifecycle sweep, bridge wsConn: the peer dies or stalls at each
 // state of a dialed connection, the caller closes during a read or a write.
@@ -74,7 +97,7 @@ func TestR116SweepLifecycle2aBridgeWsConn(t *testing.T) {
 			}
 		}, false},
 		{"send-blocked-then-close", func(t *testing.T, srv *wstest.Server, c bridge.Conn) {
-			big := make([]byte, 64<<20)
+			big := make([]byte, r116blockedSendSize)
 			errc := make(chan error, 1)
 			go func() { errc <- c.Send(big) }()
 			// The peer reads nothing: the write fails at its timeout, or Close
@@ -104,6 +127,7 @@ func TestR116SweepLifecycle2aBridgeWsConn(t *testing.T) {
 			base := runtime.NumGoroutine()
 			var srv *wstest.Server
 			if cell.deaf {
+				r116smallSendBuffer(t)
 				srv = wstest.Deaf(t)
 			} else {
 				srv = wstest.Silent(t)

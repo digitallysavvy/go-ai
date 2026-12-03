@@ -108,6 +108,11 @@ func serve(t *testing.T, reads bool, greeting []string) *Server {
 		}
 		_, _ = rw.WriteString(resp + "\r\n")
 		_ = rw.Flush()
+		if tc, ok := conn.(*net.TCPConn); ok && !reads {
+			// A deaf peer holds little in its kernel buffer, so a client
+			// write blocks after a few hundred kilobytes, not megabytes.
+			_ = tc.SetReadBuffer(4 << 10)
+		}
 		s.mu.Lock()
 		s.conns = append(s.conns, conn)
 		s.mu.Unlock()

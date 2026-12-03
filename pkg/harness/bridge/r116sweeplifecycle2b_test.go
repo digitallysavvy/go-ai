@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"golang.org/x/net/websocket"
 	"io"
+	"net"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -740,21 +742,28 @@ func TestR116Sweep2bForwarderPanicGoesToStderr(t *testing.T) {
 // ends it (and the socket is then unusable, Close returns).
 func TestR116Sweep2bWSConnWriteToPeerThatStopsReading(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(websocket.Handler(func(ws *websocket.Conn) { <-release })) // accepts, never reads
+	srv := httptest.NewUnstartedServer(websocket.Handler(func(ws *websocket.Conn) { <-release })) // accepts, never reads
+	srv.Config.ConnState = func(c net.Conn, st http.ConnState) {
+		if tc, ok := c.(*net.TCPConn); ok && st == http.StateNew {
+			_ = tc.SetReadBuffer(4 << 10)
+		}
+	}
+	srv.Start()
 	defer srv.Close()
+	r116smallSendBuffer(t)
 	defer close(release)
 	url := "ws" + strings.TrimPrefix(srv.URL, "http")
 	conn, err := bridge.Dial(context.Background(), harness.PortEndpoint{URL: url}, bridge.DialOptions{WriteTimeout: 300 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
-	big := []byte(strings.Repeat("x", 64<<20))
+	big := []byte(strings.Repeat("x", r116blockedSendSize))
 	done := make(chan error, 1)
 	go func() { done <- conn.Send(big) }()
 	select {
 	case err := <-done:
 		if err == nil {
-			t.Fatal("a 64 MB write to a peer that never reads succeeded")
+			t.Fatal("a 1 MB write to a peer that never reads (small socket buffers) succeeded")
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Send blocked for ever against a peer that stopped reading")
