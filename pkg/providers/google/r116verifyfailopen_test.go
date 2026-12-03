@@ -59,3 +59,37 @@ func TestR116verifyfailopenInteractionsAllToolsRestrictions(t *testing.T) {
 		}
 	}
 }
+
+// Pass 2 (neighbour inside the same tool): google_search `searchTypes` narrows
+// the search kinds. A value that is not an object or a key other than
+// webSearch / imageSearch left every kind enabled.
+func TestR116verifyfailopenInteractionsSearchTypesNested(t *testing.T) {
+	for name, st := range map[string]interface{}{
+		"snake web_search":   map[string]interface{}{"web_search": map[string]interface{}{}},
+		"snake image_search": map[string]interface{}{"image_search": map[string]interface{}{}},
+		"Pascal":             map[string]interface{}{"WebSearch": map[string]interface{}{}},
+		"plural":             map[string]interface{}{"webSearches": map[string]interface{}{}},
+		"list":               []interface{}{"web_search"},
+		"string":             "web_search",
+		"enterprise":         map[string]interface{}{"enterpriseWebSearch": map[string]interface{}{}},
+		"mixed known+typo":   map[string]interface{}{"webSearch": map[string]interface{}{}, "image_search": map[string]interface{}{}},
+	} {
+		tool := types.Tool{Type: types.ToolTypeProviderDefined, ProviderID: "google.google_search", Name: "t", ProviderArgs: map[string]interface{}{"searchTypes": st}}
+		out, _, warnings := prepareInteractionsTools([]types.Tool{tool}, types.ToolChoice{})
+		if len(out) != 0 || len(warnings) == 0 {
+			t.Errorf("%s: sent %v (warnings %v), want the tool dropped with a warning", name, out, warnings)
+		}
+	}
+	for name, st := range map[string]map[string]interface{}{
+		"web":   {"webSearch": map[string]interface{}{}},
+		"image": {"imageSearch": map[string]interface{}{}},
+		"both":  {"webSearch": map[string]interface{}{}, "imageSearch": map[string]interface{}{}},
+		"empty": {},
+	} {
+		tool := types.Tool{Type: types.ToolTypeProviderDefined, ProviderID: "google.google_search", Name: "t", ProviderArgs: map[string]interface{}{"searchTypes": st}}
+		out, _, _ := prepareInteractionsTools([]types.Tool{tool}, types.ToolChoice{})
+		if len(out) != 1 {
+			t.Errorf("%s: documented searchTypes dropped: %v", name, out)
+		}
+	}
+}

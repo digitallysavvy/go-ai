@@ -108,6 +108,27 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 			}
 		}
 	}
+	// searchTypes narrows the search to the listed kinds: a value that is not an
+	// object, or a key other than webSearch / imageSearch (web_search), would
+	// leave every kind enabled, so the tool is dropped instead.
+	if t.ProviderID == "google.google_search" {
+		if raw, present := args["searchTypes"]; present && raw != nil {
+			bad := ""
+			if st, ok := raw.(map[string]interface{}); !ok {
+				bad = "searchTypes must be an object"
+			} else {
+				for key := range st {
+					if key != "webSearch" && key != "imageSearch" {
+						bad = fmt.Sprintf("searchTypes has the unrecognized key %q", key)
+					}
+				}
+			}
+			if bad != "" {
+				msg := fmt.Sprintf("provider-defined tool google.google_search: %s, which could be a restriction that would be ignored; tool dropped.", bad)
+				return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool google.google_search", Details: msg, Message: msg}
+			}
+		}
+	}
 	switch t.ProviderID {
 	case "google.google_search":
 		tool := map[string]interface{}{"type": "google_search"}
