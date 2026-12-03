@@ -53,7 +53,7 @@ func TestR116verify5LimiterRecoversWhenLateCallsReturn(t *testing.T) {
 	}
 	close(c.release) // the late calls return
 	deadline := time.Now().Add(5 * time.Second)
-	for o.caller.late.Load() != 0 && time.Now().Before(deadline) {
+	for o.caller.lateCount() != 0 && time.Now().Before(deadline) {
 		runtime.Gosched()
 	}
 	if got := r116v5Decide(ap); got != types.ToolApprovalStatusApproved {
@@ -118,5 +118,90 @@ func TestR116verify5ZeroValueOPAApprovalDenies(t *testing.T) {
 				t.Fatalf("got %v", got)
 			}
 		})
+	}
+}
+
+type r116v5Clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *r116v5Clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *r116v5Clock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+// Slot expiry: a client that never returns fills the limit; the object denies
+// fast; after the expiry a healthy answer is honoured again; a client that
+// stays hung leaks at most maxLate goroutines per expiry window; audit mode
+// never blocks. No real sleeps for the expiry (injected clock).
+func TestR116verify5LimiterSlotsExpire(t *testing.T) {
+	const maxLate = 4
+	c := &r116v5Client{release: make(chan struct{})}
+	c.hang.Store(true)
+	defer close(c.release)
+	o := NewOPAPolicy(c, OPAPolicyOptions{Path: "p", Timeout: 5 * time.Millisecond, MaxLateEvaluations: maxLate})
+	clk := &r116v5Clock{t: time.Unix(1_000_000, 0)}
+	o.caller.now = clk.now
+	ap := o.Func()
+	var audit []PolicyDecisionEvent
+	var amu sync.Mutex
+	sh := Shadow(o, ShadowOptions{OnDecision: func(e PolicyDecisionEvent) { amu.Lock(); audit = append(audit, e); amu.Unlock() }})
+
+	for i := 0; i < 3*maxLate; i++ {
+		if got := r116v5Decide(ap); got != types.ToolApprovalStatusDenied {
+			t.Fatalf("call %d: %v", i, got)
+		}
+	}
+	if n := c.calls.Load(); n != maxLate {
+		t.Fatalf("window 1: client started %d times, want %d", n, maxLate)
+	}
+	expiry := o.caller.lateExpiry()
+	if expiry < time.Minute {
+		t.Fatalf("expiry %v below the floor", expiry)
+	}
+	// just before the expiry: still refused
+	clk.advance(expiry - time.Second)
+	r116v5Decide(ap)
+	if n := c.calls.Load(); n != maxLate {
+		t.Fatalf("before the expiry the client was started again (%d)", n)
+	}
+	// past it, the server healthy again: the answer is honoured
+	clk.advance(2 * time.Second)
+	c.hang.Store(false)
+	if got := r116v5Decide(ap); got != types.ToolApprovalStatusApproved {
+		t.Fatalf("after the expiry a healthy answer was not honoured: %v", got)
+	}
+	// stays hung: at most maxLate more starts per window
+	c.hang.Store(true)
+	before := c.calls.Load()
+	for i := 0; i < 3*maxLate; i++ {
+		r116v5Decide(ap)
+	}
+	if n := c.calls.Load() - before; n != maxLate {
+		t.Fatalf("window 2: %d new starts, want %d", n, maxLate)
+	}
+	// audit mode never blocks, records the denial
+	for i := 0; i < 5; i++ {
+		if got := sh(r116v3Args("t")); got.Status != types.ToolApprovalStatusApproved {
+			t.Fatalf("audit blocked: %v", got)
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		amu.Lock()
+		n := len(audit)
+		amu.Unlock()
+		if n == 5 {
+			break
+		}
+		runtime.Gosched()
+	}
+	amu.Lock()
+	defer amu.Unlock()
+	if len(audit) != 5 || audit[0].Decision.Type != types.ToolApprovalStatusDenied {
+		t.Fatalf("audit events: %v", audit)
 	}
 }

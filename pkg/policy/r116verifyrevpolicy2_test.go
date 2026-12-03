@@ -81,14 +81,12 @@ func TestR116verifyrevpolicyHungOPADenies(t *testing.T) {
 	defer close(release)
 	for name, client := range map[string]PolicyClient{"http": HTTPPolicyClient(srv.URL), "ignores-ctx": r116v2Hang{release}} {
 		opts := OPAPolicyOptions{Path: "p", Timeout: 50 * time.Millisecond}
-		start := time.Now()
 		got := Shadow(OPAPolicy(client, opts), ShadowOptions{Enforce: true})(r116v2Args())
 		if got.Status != "denied" || !strings.Contains(r116v2Reason(got), "deadline") {
 			t.Errorf("%s: %q %q, want denied by deadline", name, got.Status, r116v2Reason(got))
 		}
-		if time.Since(start) > 5*time.Second {
-			t.Errorf("%s: took %v", name, time.Since(start))
-		}
+		// no wall-clock bound: the ignoring client is released only at the end of
+		// the test, so a call that returned at all returned at the deadline.
 		if a := Shadow(OPAPolicy(client, opts))(r116v2Args()); a.Status != "approved" {
 			t.Errorf("%s: audit blocks: %q", name, a.Status)
 		}

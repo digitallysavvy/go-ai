@@ -197,9 +197,16 @@ var table = [tsCount][evCount]trans{
 	},
 }
 
-// owedFinishGrace bounds the wait for the finish frame that follows an error
-// frame (see the owed state).
-var owedFinishGrace = time.Second
+// DefaultOwedFinishGrace bounds the wait for the finish frame that follows an
+// error frame (see the owed state): after an error frame the next prompt or
+// compaction may wait up to this long. Residual: a finish that arrives later
+// than the grace, or a bridge that keeps streaming the old turn after its
+// error, can still reach the next turn, because the bridge protocol has no
+// turn id.
+const DefaultOwedFinishGrace = time.Second
+
+// owedFinishGrace is the grace in use (a variable so tests can shorten it).
+var owedFinishGrace = DefaultOwedFinishGrace
 
 // transition is the pure step: the next state and the actions, in order.
 func transition(st tstate, ev tevent) (tstate, [2]act) {

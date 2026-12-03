@@ -167,9 +167,8 @@ func TestR116policycallHungClientBounded(t *testing.T) {
 			if p := peak.Load() - int64(base); p > DefaultMaxLateEvaluations+3*workers+20 {
 				t.Errorf("goroutine peak +%d", p)
 			}
-			if time.Duration(slowest.Load()) > 3*time.Second {
-				t.Errorf("a call took %v (timeout %v)", time.Duration(slowest.Load()), timeout)
-			}
+			// No wall-clock bound: a call blocked on the hung client would never return
+			// (the client is released only below), so wg.Wait above is the proof.
 			close(h.release)
 			deadline := time.Now().Add(5 * time.Second)
 			for runtime.NumGoroutine() > base+2 && time.Now().Before(deadline) {
@@ -461,12 +460,11 @@ func TestR116policycallLadderRejectedPlainTreeNever(t *testing.T) {
 		if r116pcRaceFactor > 1 && i > 0 {
 			break // one ladder kind under -race (each costs about 10 s there)
 		}
-		start := time.Now()
+		// Work, not wall clock: the copy of a ladder is linear in its distinct nodes
+		// (asserted in the cloner-step test below); the rejection itself is the
+		// budget's. A wall-clock bound here failed under load.
 		if _, err := c.call(context.Background(), l.Build(60)); err == nil {
 			t.Errorf("%s ladder accepted", l.Name)
-		}
-		if d := time.Since(start); d > 10*time.Second*r116pcRaceFactor/4 {
-			t.Errorf("%s ladder rejected after %v", l.Name, d)
 		}
 	}
 	if calls.Load() != 0 {

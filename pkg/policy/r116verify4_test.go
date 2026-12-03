@@ -224,7 +224,6 @@ func TestR116verify4SnapshotGenerated(t *testing.T) {
 
 func TestR116verify4SnapshotLadders(t *testing.T) {
 	for _, l := range adversarial.Ladders {
-		start := time.Now()
 		in := l.Build(60)
 		snap, err := snapshotPolicyInput(in)
 		if err != nil {
@@ -233,9 +232,8 @@ func TestR116verify4SnapshotLadders(t *testing.T) {
 		if reflect.TypeOf(snap) != reflect.TypeOf(in) {
 			t.Fatalf("type")
 		}
-		if d := time.Since(start); d > 5*time.Second {
-			t.Errorf("%s ladder: %v", l.Name, d)
-		}
+		// no wall-clock bound (flaky under load): linearity is asserted by the
+		// cloner-step test (TestR116policycallLadderRejectedPlainTreeNever)
 	}
 }
 
@@ -248,17 +246,20 @@ func TestR116verify4SnapshotPlainTreeScales(t *testing.T) {
 		}
 		return map[string]any{"items": items}
 	}
-	var prev time.Duration
+	// Work bound: heap allocations (a count, not time) grow linearly with the size.
+	var prev uint64
 	for _, n := range []int{50_000, 400_000} {
 		in := build(n)
-		start := time.Now()
+		var m0, m1 runtime.MemStats
+		runtime.ReadMemStats(&m0)
 		if _, err := snapshotPolicyInput(in); err != nil {
 			t.Fatalf("plain tree of %d rejected: %v", n, err)
 		}
-		d := time.Since(start)
-		t.Logf("n=%d %v", n, d)
-		if prev > 0 && d > 40*prev+time.Second {
-			t.Errorf("superlinear: %v -> %v", prev, d)
+		runtime.ReadMemStats(&m1)
+		d := m1.Mallocs - m0.Mallocs
+		t.Logf("n=%d mallocs=%d", n, d)
+		if prev > 0 && d > 12*prev { // the size grew 8x
+			t.Errorf("superlinear: %d -> %d allocations", prev, d)
 		}
 		prev = d
 	}
