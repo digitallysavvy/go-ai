@@ -273,9 +273,9 @@ func (h *libfxHarness) networkFetch(baseURL string) (libfx.FetchFunc, error) {
 		origins = append(origins, strings.ToLower(u.Scheme)+"://"+strings.ToLower(u.Host))
 	}
 	if h.settings.HTTPClient != nil {
-		return libfx.AllowlistFetch(h.settings.HTTPClient, origins), nil
+		return libfx.NewAllowlistFetch(h.settings.HTTPClient, origins)
 	}
-	return libfx.AllowlistFetch(libfx.DefaultFetchClient(), origins), nil
+	return libfx.NewAllowlistFetch(libfx.DefaultFetchClient(), origins)
 }
 
 // legacyHarness is the v0.5.x sandbox-ACP adapter with one addition: libfx

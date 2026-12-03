@@ -14,9 +14,17 @@ import (
 
 // toolRequiresApproval mirrors TS fxToolRequiresApproval.
 func toolRequiresApproval(mode harness.PermissionMode, kind harness.BuiltinToolUseKind) bool {
-	return mode != harness.PermissionModeAllowAll &&
-		(kind == harness.BuiltinToolUseKindBash ||
-			(kind == harness.BuiltinToolUseKindEdit && mode == harness.PermissionModeAllowReads))
+	switch mode {
+	case harness.PermissionModeAllowAll:
+		return false
+	case harness.PermissionModeAllowEdits:
+		return kind == harness.BuiltinToolUseKindBash
+	case harness.PermissionModeAllowReads:
+		return kind == harness.BuiltinToolUseKindBash || kind == harness.BuiltinToolUseKindEdit
+	}
+	// An unknown mode (restored state, a direct caller) asks: it must not
+	// behave as allow-edits without the protected-path check.
+	return true
 }
 
 // jsonValue mirrors TS fxJsonValue: the JSON round-trip of value, null for

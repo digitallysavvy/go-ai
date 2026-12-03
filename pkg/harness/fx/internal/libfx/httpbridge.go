@@ -37,18 +37,31 @@ var DefaultAllowedOrigins = []string{
 	"https://auth.x.ai",
 }
 
-// AllowlistFetch returns a FetchFunc that sends requests whose origin is in
+// AllowlistFetch is NewAllowlistFetch for an origin list the program fixes
+// at build time (DefaultAllowedOrigins): it panics on an invalid entry.
+// Lists that come from a caller go through NewAllowlistFetch.
+func AllowlistFetch(client *http.Client, origins []string) FetchFunc {
+	fetch, err := NewAllowlistFetch(client, origins)
+	if err != nil {
+		panic(err)
+	}
+	return fetch
+}
+
+// NewAllowlistFetch returns a FetchFunc that sends requests whose origin is in
 // origins through client and refuses every other origin. An entry with a
 // path ("https://host/path") allows only that endpoint (scheme, host and
 // path, any query). Origins compare as WHATWG serializes them: scheme and
-// host lowercased, a default port dropped.
-func AllowlistFetch(client *http.Client, origins []string) FetchFunc {
+// host lowercased, a default port dropped. An entry that does not parse or
+// has no scheme or host is an error naming it (a mistyped entry is never
+// silently ignored).
+func NewAllowlistFetch(client *http.Client, origins []string) (FetchFunc, error) {
 	allowed := map[string]bool{}
 	endpoints := map[string]bool{}
 	for _, o := range origins {
 		u, err := url.Parse(o)
 		if err != nil || u.Scheme == "" || u.Host == "" {
-			continue
+			return nil, fmt.Errorf("fx runtime: invalid allowlist entry %q", o)
 		}
 		if u.Path != "" && u.Path != "/" {
 			endpoints[OriginOf(u)+u.EscapedPath()] = true
@@ -89,7 +102,7 @@ func AllowlistFetch(client *http.Client, origins []string) FetchFunc {
 			return nil, fmt.Errorf("fx runtime: request to %s is not allowed", origin)
 		}
 		return c.Do(req)
-	}
+	}, nil
 }
 
 type chunkResult struct {
