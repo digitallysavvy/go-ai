@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"net/http"
 	"net/url"
@@ -294,7 +295,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		warnings:         warnings,
 		language:         resolvedLanguage,
 		useTurnDetection: useTurnDetection,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 	})
 
@@ -388,6 +389,9 @@ func (s *cartesiaTranscriptionStream) pumpAudio(conn *websocket.Conn, cfg cartes
 }
 
 func (s *cartesiaTranscriptionStream) run(cfg cartesiaTranscriptionStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out (the wrapper
+	// forwards Cancel once).
+	defer wsguard.CancelAudio(cfg.audio)
 	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer

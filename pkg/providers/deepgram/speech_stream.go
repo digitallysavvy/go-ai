@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"net/url"
@@ -242,7 +243,7 @@ func (m *SpeechModel) startSpeechStream(ctx context.Context, opts *provider.Spee
 		headers:          headers,
 		protocols:        protocols,
 		warnings:         warnings,
-		text:             opts.Text,
+		text:             wsguard.Text(opts.Text),
 		streamVoice:      streamVoice,
 		audioFormat:      provider.AudioFormat{Type: outputType, Rate: &rateCopy},
 		includeRawChunks: opts.IncludeRawChunks,

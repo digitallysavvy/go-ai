@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"math"
@@ -137,7 +138,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		headers:          headers,
 		protocols:        protocols,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 		modelID:          m.modelID,
 		timestamp:        timestamp,
@@ -282,6 +283,9 @@ type deepgramFinalText struct {
 }
 
 func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out (the wrapper
+	// forwards Cancel once).
+	defer wsguard.CancelAudio(cfg.audio)
 	defer s.CloseParts()
 	defer s.CancelContext()
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"net/url"
 	"sort"
@@ -244,7 +245,7 @@ func (m *TranscriptionModel) doStreamFlux(ctx context.Context, opts *provider.Tr
 		headers:          headers,
 		protocols:        protocols,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 		modelID:          m.modelID,
 		timestamp:        timestamp,
@@ -361,6 +362,9 @@ var (
 )
 
 func (s *fluxTranscriptionStream) run(cfg fluxStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out (the wrapper
+	// forwards Cancel once).
+	defer wsguard.CancelAudio(cfg.audio)
 	defer s.CloseParts()
 	defer s.CancelContext()
 
