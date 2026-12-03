@@ -3083,10 +3083,10 @@ func (w *WorkflowAgent) effectiveRefineToolInput(ovr WorkflowStreamOptions, govr
 
 // effectiveToolApproval is TS `options.toolApproval ?? this.toolApproval`.
 func (w *WorkflowAgent) effectiveToolApproval(ovr WorkflowStreamOptions, govr WorkflowGenerateOptions) types.ToolApprovalConfig {
-	if ovr.ToolApproval != nil {
+	if !approvalConfigUnset(ovr.ToolApproval) {
 		return ovr.ToolApproval
 	}
-	if govr.ToolApproval != nil {
+	if !approvalConfigUnset(govr.ToolApproval) {
 		return govr.ToolApproval
 	}
 	return w.ToolApproval
@@ -3807,3 +3807,16 @@ func validateWorkflowToolResults(messages []types.Message, tools []types.Tool) e
 // maxPointerChain bounds a loop that dereferences a caller value: a pointer
 // chain longer than this (type P *P) is not followed.
 const maxPointerChain = 1000
+
+// approvalConfigUnset is TS `== null` for a tool approval configuration: nil,
+// or a nil map (a Go caller's unset map variable). A nil map must not replace
+// the agent's own approval configuration with an empty one, which would drop
+// every rule it carries. A nil function stays "set": calling it panics, and a
+// panic denies.
+func approvalConfigUnset(v types.ToolApprovalConfig) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Map && rv.IsNil()
+}

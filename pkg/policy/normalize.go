@@ -19,6 +19,20 @@ func NormalizeOPADecision(result any) PolicyDecision {
 		return unrecognizedOPADecision()
 	}
 	reason, _ := recordString(result, "reason")
+	// A "decision" member that is present but not one of the four words (a
+	// typo, a number) is a malformed answer: it does not fall through to a
+	// contradicting "allow": true.
+	if m, ok := result.(map[string]any); ok {
+		if raw, present := m["decision"]; present && raw != nil {
+			if d, isStr := raw.(string); !isStr || (d != "allow" && d != "deny" && d != "requires-approval" && d != "not-applicable") {
+				return unrecognizedOPADecision()
+			}
+		}
+	} else if m, ok := result.(map[string]string); ok {
+		if d, present := m["decision"]; present && d != "allow" && d != "deny" && d != "requires-approval" && d != "not-applicable" {
+			return unrecognizedOPADecision()
+		}
+	}
 	if decision, ok := recordString(result, "decision"); ok {
 		switch decision {
 		case "allow":

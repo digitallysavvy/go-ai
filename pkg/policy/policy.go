@@ -81,17 +81,27 @@ func decisionFromApproval(value any) PolicyDecision {
 func decisionFromObject(record any) PolicyDecision {
 	var raw any
 	var present bool
+	var size int
 	switch v := record.(type) {
 	case map[string]any:
 		raw, present = v["type"]
+		size = len(v)
 	case map[string]string:
 		var s string
 		s, present = v["type"]
 		raw = s
+		size = len(v)
 	}
 	reason, _ := recordString(record, "reason")
 	if !present {
-		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+		if size == 0 {
+			return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+		}
+		// An object with members but no "type" ({"status": "denied"},
+		// {"Type": "denied"}, {"allow": false}) expresses a rule the SDK
+		// cannot read: denied, never "no opinion" (an enforced Shadow would
+		// run the tool).
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("tool approval decision object has no \"type\" member (members: %d)", size)}
 	}
 	switch status := raw.(type) {
 	case nil:

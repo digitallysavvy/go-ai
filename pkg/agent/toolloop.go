@@ -1801,7 +1801,7 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 		// Internal is per-call only and flows through PrepareCall.
 		c.Internal = opts.Internal
 	}
-	if opts.ToolApproval != nil {
+	if !approvalConfigUnset(opts.ToolApproval) {
 		c.ToolApproval = opts.ToolApproval
 	}
 	if opts.ExperimentalSandbox != nil {
@@ -2594,8 +2594,14 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 			return nil, approvalErr
 		}
 		approverDenied := false
-		if a.config.ToolApprovalRequired && a.config.ToolApprover != nil && approval.Status == types.ToolApprovalStatusNotApplicable {
-			if ok, panicReason := callToolApprover(a.config.ToolApprover, call); !ok {
+		if a.config.ToolApprovalRequired && approval.Status == types.ToolApprovalStatusNotApplicable {
+			if a.config.ToolApprover == nil {
+				// Approval is required and nobody can approve: deny, never run
+				// the tool unapproved because the approver was left out.
+				reason := fmt.Sprintf("tool %q: ToolApprovalRequired is set but ToolApprover is nil", call.ToolName)
+				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+				approverDenied = true
+			} else if ok, panicReason := callToolApprover(a.config.ToolApprover, call); !ok {
 				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: panicReason}
 				approverDenied = true
 			}
@@ -4076,4 +4082,17 @@ func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
 		return ai.StoppedByToolWithoutExecute
 	}
 	return ai.StoppedByModel
+}
+
+// approvalConfigUnset is TS `options.toolApproval == null`: nil, or a nil map
+// (a Go caller's unset map variable, the closest thing to null). A nil map
+// must not replace the agent's own approval configuration with an empty one,
+// which would drop every rule it carries. A nil function stays "set": calling
+// it panics, and a panic denies.
+func approvalConfigUnset(v types.ToolApprovalConfig) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Map && rv.IsNil()
 }
