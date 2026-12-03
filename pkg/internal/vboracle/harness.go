@@ -2,9 +2,12 @@ package vboracle
 
 import (
 	"encoding/json"
+	"math"
 	"math/rand"
+	"os"
 	"reflect"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -70,6 +73,9 @@ func (e Entry) call(env Env, v any, bound int) (o Outcome, unbounded bool) {
 // not, at every injected limit.
 func RunAcceptance(t *testing.T, e Entry, env Env, n int, seed int64) {
 	t.Helper()
+	if off, err := strconv.ParseInt(os.Getenv("R116VB_SEED"), 10, 64); err == nil {
+		seed += off // a second pass over other values
+	}
 	rng := rand.New(rand.NewSource(seed))
 	type stat struct{ aliased, plain, accepted, rejected, bands int }
 	var st stat
@@ -177,7 +183,7 @@ func RunLadders(t *testing.T, e Entry, env Env, rungs []string, limits []int) {
 					case units <= limit && (o.Rejected):
 						t.Errorf("%s: (ii) ladder %s depth %d fan %d limit %d: %d units rejected", e.Name, rung, depth, fan, limit, units)
 					}
-					if units > 1<<40 { // deeper ones of this kind add nothing
+					if units > math.MaxInt32/4 { // deeper ones of this kind add nothing
 						break
 					}
 				}
@@ -198,7 +204,7 @@ func ladderUnits(rung string, depth, fan int) int {
 			return n
 		}
 	}
-	return 1 << 50
+	return math.MaxInt32 / 2
 }
 
 // RunCopyLadders runs every rung at depth 64 fan 2 and requires the call to

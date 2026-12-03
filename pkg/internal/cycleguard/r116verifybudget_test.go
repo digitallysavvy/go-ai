@@ -106,7 +106,7 @@ func TestR116verifybudgetRepeatedSpread(t *testing.T) {
 			}
 			lo, hi := math.MaxInt, 0
 			for run := 0; run < 60; run++ {
-				b := NewBudget(1 << 40)
+				b := NewBudget(math.MaxInt32)
 				b.CountJSON(v)
 				r := b.Repeated()
 				lo, hi = min(lo, r), max(hi, r)
@@ -150,7 +150,7 @@ func TestR116verifybudgetOrderBandConstructed(t *testing.T) {
 		v := map[string]any{"a": x, "b": x, "c": x, "d": filler, "e": []any{filler[:5]}}
 		lo, hi := math.MaxInt, 0
 		for run := 0; run < 120; run++ {
-			b := NewBudget(1 << 40)
+			b := NewBudget(math.MaxInt32)
 			b.CountJSON(v)
 			lo, hi = min(lo, b.Repeated()), max(hi, b.Repeated())
 		}
@@ -361,5 +361,39 @@ func TestR116verifybudgetEmbeddedPointerChains(t *testing.T) {
 	shared := &VbA2{X: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}}
 	if !JSONExceeds([]any{VbB2{VbA2: shared}, VbB2{VbA2: shared}, VbB2{VbA2: shared}, VbB2{VbA2: shared}}, WorkLimit) {
 		t.Errorf("an embedded pointer met four times with ten values inside was not counted")
+	}
+}
+
+type vbBigGlobal struct{ Items []any }
+
+var vbGlobalBig = &vbBigGlobal{Items: func() []any {
+	out := make([]any, 200)
+	for i := range out {
+		out[i] = float64(i)
+	}
+	return out
+}()}
+
+type vbConstBox struct {
+	P *vbBigGlobal
+	N int
+}
+
+//go:noinline
+func vbConstBoxValue() any { return vbConstBox{P: vbGlobalBig, N: 1} } // a constant composite: one static box
+
+// The same box from one source line used twice is the ordinary pointer rule:
+// the verdict equals that of the same pointer used twice.
+func TestR116verifybudgetStaticBoxEqualsPointer(t *testing.T) {
+	defer SetWorkLimitForTest(100)()
+	a, b := vbConstBoxValue(), vbConstBoxValue()
+	asBox := []any{a, b}
+	asPtr := []any{vbGlobalBig, vbGlobalBig}
+	if got, want := JSONExceeds(asBox, WorkLimit), JSONExceeds(asPtr, WorkLimit); got != want || !got {
+		t.Errorf("static box twice = %v, pointer twice = %v, both must be rejected", got, want)
+	}
+	// once, and with two distinct pointers: accepted
+	if JSONExceeds([]any{a}, WorkLimit) || JSONExceeds([]any{vbGlobalBig, &vbBigGlobal{Items: vbGlobalBig.Items[:0:0]}}, WorkLimit) {
+		t.Errorf("a single use was rejected")
 	}
 }

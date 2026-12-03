@@ -10,5 +10,5 @@ import (
 // Every entry the matrix registers, called with ladders of boxed and typed
 // rungs (round 116 verifier): each must finish.
 func TestR116verifybudgetRegistryLadders(t *testing.T) {
-	vboracle.RunRegistryLadders(t, 10*time.Second, SetWorkLimitForTest)
+	vboracle.RunRegistryLadders(t, 10*time.Second, SetWorkLimitForTest, nil)
 }

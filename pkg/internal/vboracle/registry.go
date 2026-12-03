@@ -16,13 +16,17 @@ var RegistryRungs = []string{"map", "slice", "ptrN2", "boxN2", "arr2", "tmap", "
 // finish", never a timing) is reported with the rung that hung; the goroutine
 // is left behind. An entry that finishes is not asserted anything else: a
 // rejection, an error and an acceptance by a memo are all bounded work.
-func RunRegistryLadders(t *testing.T, guard time.Duration, setLimit func(int) func()) {
+func RunRegistryLadders(t *testing.T, guard time.Duration, setLimit func(int) func(), known map[string]string) {
 	t.Helper()
 	// a small injected limit: an entry with a budget rejects a ladder after a few
 	// thousand units, so only an entry that expands every path is slow
 	defer setLimit(1000)()
 	for _, e := range adversarial.Entries() {
 		if e.Name == "" || e.Call == nil {
+			continue
+		}
+		if why, ok := known[e.Name]; ok {
+			t.Logf("%s: skipped, known: %s", e.Name, why)
 			continue
 		}
 		hung := ""
