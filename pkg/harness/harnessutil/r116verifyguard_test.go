@@ -136,44 +136,58 @@ func TestR116verifyguardOrdinaryEditMatrix(t *testing.T) {
 		t.Run(ts.name, func(t *testing.T) {
 			e0 := ts.env(t, nil)
 			classes := r116vgOrdinaryClasses(e0.f.work)
-			var lines []string
-			for _, c := range classes {
-				e := ts.env(t, nil)
-				work := e.f.work
-				if c.workLink {
-					real := filepath.Join(work, "real")
-					r116vgMust(t, os.Mkdir(real, 0o755))
-					r116vgMust(t, os.Symlink(real, filepath.Join(work, "link")))
-					work = filepath.Join(work, "link")
-				}
-				if c.setup != nil {
-					c.setup(t, work)
-				}
-				target := filepath.Join(work, c.rel)
-				asks := r116vgAsks(t, e.sb, work, target)
-				var werr error
-				if !asks {
-					werr = guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: work, Path: target, Content: c.content, WriteProtectedPaths: r113symlinkEntries}, false)
-					if werr == nil {
-						if got, _ := os.ReadFile(target); string(got) != c.content {
-							werr = fmt.Errorf("success but the file holds %d bytes, want %d", len(got), len(c.content))
+			var (
+				mu    sync.Mutex
+				lines []string
+			)
+			// Each class builds its own workspace and sandbox, so the classes
+			// run in parallel (none of them changes the guardedWriteCap*
+			// globals); the group returns when every class has finished.
+			t.Run("classes", func(t *testing.T) {
+				for _, c := range classes {
+					c := c
+					t.Run(c.name, func(t *testing.T) {
+						t.Parallel()
+						e := ts.env(t, nil)
+						work := e.f.work
+						if c.workLink {
+							real := filepath.Join(work, "real")
+							r116vgMust(t, os.Mkdir(real, 0o755))
+							r116vgMust(t, os.Symlink(real, filepath.Join(work, "link")))
+							work = filepath.Join(work, "link")
 						}
-					}
+						if c.setup != nil {
+							c.setup(t, work)
+						}
+						target := filepath.Join(work, c.rel)
+						asks := r116vgAsks(t, e.sb, work, target)
+						var werr error
+						if !asks {
+							werr = guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: work, Path: target, Content: c.content, WriteProtectedPaths: r113symlinkEntries}, false)
+							if werr == nil {
+								if got, _ := os.ReadFile(target); string(got) != c.content {
+									werr = fmt.Errorf("success but the file holds %d bytes, want %d", len(got), len(c.content))
+								}
+							}
+						}
+						errText := "-"
+						if werr != nil {
+							errText = strings.ReplaceAll(strings.SplitN(werr.Error(), ":", 2)[0], work, "$W")
+						}
+						mu.Lock()
+						lines = append(lines, fmt.Sprintf("VG-ORD %s | %s | asks=%v | write-err=%s", ts.name, c.name, asks, errText))
+						mu.Unlock()
+						if c.mustWork && (asks || werr != nil) {
+							t.Errorf("%s: an ordinary edit now asks (%v) or fails (%v)", c.name, asks, werr)
+						}
+						if !c.mustWork && werr == nil && !asks {
+							// A read-only file may only be written when the script
+							// replaced it faithfully; it never is.
+							t.Errorf("%s: written without asking", c.name)
+						}
+					})
 				}
-				errText := "-"
-				if werr != nil {
-					errText = strings.ReplaceAll(strings.SplitN(werr.Error(), ":", 2)[0], work, "$W")
-				}
-				lines = append(lines, fmt.Sprintf("VG-ORD %s | %s | asks=%v | write-err=%s", ts.name, c.name, asks, errText))
-				if c.mustWork && (asks || werr != nil) {
-					t.Errorf("%s: an ordinary edit now asks (%v) or fails (%v)", c.name, asks, werr)
-				}
-				if !c.mustWork && werr == nil && !asks {
-					// A read-only file may only be written when the script
-					// replaced it faithfully; it never is.
-					t.Errorf("%s: written without asking", c.name)
-				}
-			}
+			})
 			sort.Strings(lines)
 			t.Log("\n" + strings.Join(lines, "\n"))
 		})
