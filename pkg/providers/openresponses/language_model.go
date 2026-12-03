@@ -359,7 +359,11 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	}
 
 	// Convert tool choice
-	if allowedToolsChoice := openResponsesAllowedToolsChoice(provOpts.Raw); allowedToolsChoice != nil {
+	allowedToolsChoice, allowedToolsErr := openResponsesAllowedToolsChoice(provOpts.Raw)
+	if allowedToolsErr != nil {
+		return nil, warnings, allowedToolsErr
+	}
+	if allowedToolsChoice != nil {
 		body["tool_choice"] = allowedToolsChoice
 	} else if opts.ToolChoice.Type == "tool" && openResponsesToolChoiceTargetsProviderTool(opts.Tools, opts.ToolChoice.ToolName, encodedProviderTools) {
 		// Targets a provider-defined tool we couldn't encode; omit tool_choice
@@ -646,62 +650,64 @@ func openResponsesIncludeValues(value interface{}) []interface{} {
 	}
 }
 
-func openResponsesAllowedToolsChoice(raw map[string]interface{}) map[string]interface{} {
+// openResponsesAllowedToolsChoice builds the allowed_tools tool_choice from
+// providerOptions.openResponses.allowedTools. An absent or nil option means
+// no rule; a present option that is malformed (not an object, a key other than
+// toolNames / mode, toolNames not a non-empty list of non-empty strings, a
+// mode other than auto / required) is an error: silently dropping it would
+// send no restriction at all and let the model call every tool.
+func openResponsesAllowedToolsChoice(raw map[string]interface{}) (map[string]interface{}, error) {
 	if raw == nil {
-		return nil
+		return nil, nil
 	}
 	value, ok := raw["allowedTools"]
 	if !ok || value == nil {
-		return nil
+		return nil, nil
+	}
+	bad := func(msg string) (map[string]interface{}, error) {
+		return nil, providererrors.NewArgumentError("providerOptions.openResponses.allowedTools", "invalid allowedTools: "+msg, nil)
 	}
 	allowedTools, ok := value.(map[string]interface{})
 	if !ok {
-		return nil
+		return bad("expected an object with toolNames and an optional mode")
 	}
-	names := openResponsesStringList(allowedTools["toolNames"])
-	if len(names) == 0 {
-		return nil
-	}
-	mode, _ := allowedTools["mode"].(string)
-	if mode == "" {
-		mode = "auto"
-	}
-	tools := make([]map[string]interface{}, 0, len(names))
-	for _, name := range names {
-		if name == "" {
-			continue
+	for key := range allowedTools {
+		if key != "toolNames" && key != "mode" {
+			return bad("unknown key " + strconv.Quote(key))
 		}
-		tools = append(tools, map[string]interface{}{
-			"type": "function",
-			"name": name,
-		})
 	}
-	if len(tools) == 0 {
-		return nil
+	rawNames, isList := allowedTools["toolNames"].([]interface{})
+	if strs, ok := allowedTools["toolNames"].([]string); ok {
+		isList = true
+		rawNames = make([]interface{}, len(strs))
+		for i, n := range strs {
+			rawNames[i] = n
+		}
+	}
+	if !isList || len(rawNames) == 0 {
+		return bad("toolNames must be a non-empty list of tool names")
+	}
+	tools := make([]map[string]interface{}, 0, len(rawNames))
+	for _, n := range rawNames {
+		name, ok := n.(string)
+		if !ok || name == "" {
+			return bad("toolNames must hold non-empty strings")
+		}
+		tools = append(tools, map[string]interface{}{"type": "function", "name": name})
+	}
+	mode := "auto"
+	if m, present := allowedTools["mode"]; present && m != nil {
+		text, ok := m.(string)
+		if !ok || (text != "auto" && text != "required") {
+			return bad("mode must be \"auto\" or \"required\"")
+		}
+		mode = text
 	}
 	return map[string]interface{}{
 		"type":  "allowed_tools",
 		"mode":  mode,
 		"tools": tools,
-	}
-}
-
-func openResponsesStringList(value interface{}) []string {
-	switch values := value.(type) {
-	case []string:
-		return values
-	case []interface{}:
-		out := make([]string, 0, len(values))
-		for _, value := range values {
-			text, ok := value.(string)
-			if ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
+	}, nil
 }
 
 func openResponsesTruthyString(value interface{}) bool {
