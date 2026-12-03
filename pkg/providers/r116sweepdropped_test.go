@@ -19,6 +19,7 @@ package providers_test
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"time"
 
 	"fmt"
@@ -57,7 +58,7 @@ func r116sweepHarvest(dir string) (keys, families []string) {
 	famSeen := map[string]bool{}
 	seen := map[string]bool{}
 	fset := token.NewFileSet()
-	_ = filepath.WalkDir(filepath.Join(dir), func(path string, d fs.DirEntry, err error) error {
+	walk := func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
@@ -142,7 +143,12 @@ func r116sweepHarvest(dir string) (keys, families []string) {
 			return true
 		})
 		return nil
-	})
+	}
+	// the provider's own directory and the provider packages it builds on
+	// (gemini for google / googlevertex, openai for azure / vercel, ...)
+	for _, d := range r116sweepLibDirs(dir) {
+		_ = filepath.WalkDir(d, walk)
+	}
 	for k := range seen {
 		keys = append(keys, k)
 	}
@@ -152,6 +158,43 @@ func r116sweepHarvest(dir string) (keys, families []string) {
 	sort.Strings(keys)
 	sort.Strings(families)
 	return keys, families
+}
+
+// r116sweepLibDirs returns dir and every provider package below
+// pkg/providers its production code imports, transitively (the shared
+// library a provider builds its request with: gemini for google and
+// googlevertex, openai for azure and vercel, ...).
+func r116sweepLibDirs(dir string) []string {
+	const prefix = "github.com/digitallysavvy/go-ai/pkg/providers/"
+	seen := map[string]bool{}
+	var out []string
+	var visit func(d string)
+	visit = func(d string) {
+		if seen[d] {
+			return
+		}
+		seen[d] = true
+		out = append(out, d)
+		fset := token.NewFileSet()
+		_ = filepath.WalkDir(d, func(path string, de fs.DirEntry, err error) error {
+			if err != nil || de.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			if err != nil {
+				return nil
+			}
+			for _, im := range f.Imports {
+				if ip, err := strconv.Unquote(im.Path.Value); err == nil && strings.HasPrefix(ip, prefix) {
+					visit(strings.Split(strings.TrimPrefix(ip, prefix), "/")[0])
+				}
+			}
+			return nil
+		})
+	}
+	visit(dir)
+	sort.Strings(out)
+	return out
 }
 
 func r116sweepPO(fams []string, v interface{}, k string) map[string]interface{} {
@@ -248,7 +291,7 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 		if only != "" && !strings.Contains(","+only+",", ","+dir+",") {
 			continue
 		}
-		cells, err := confCells(dir)
+		cells, err := r116cells(dir)
 		if err != nil {
 			continue
 		}
@@ -286,7 +329,7 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 			}
 			baseFam := rig.run(cell.Kind, cell.Method, &r111prov2Call{po: emptyFam})
 			for _, pos := range r116sweepPositions() {
-				if pos.lang && cell.Kind != "language" {
+				if pos.lang && !strings.HasPrefix(cell.Kind, "language") {
 					continue
 				}
 				posKeys := keys
@@ -427,7 +470,7 @@ func TestR116sweepWrongTypeOptions(t *testing.T) {
 		if only != "" && !strings.Contains(","+only+",", ","+dir+",") {
 			continue
 		}
-		cells, err := confCells(dir)
+		cells, err := r116cells(dir)
 		if err != nil {
 			continue
 		}
@@ -488,25 +531,46 @@ func TestR116sweepWrongTypeOptions(t *testing.T) {
 // r116rig is one provider on one fake server for a whole sweep: a new server
 // per call exhausts the ephemeral ports of the machine on a table this size.
 type r116rig struct {
-	dir string
-	srv *confServer
-	p   provider.Provider
+	dir     string
+	srv     *confServer
+	front   *httptest.Server // answers instead of srv for providers with a reply override
+	p       provider.Provider
+	url     string
+	alt     map[string]provider.Provider
+	restore func()
 }
 
 func r116newRig(dir string) (*r116rig, error) {
 	srv := newConfServer(confOK)
-	p, err := confBuild(dir, srv.URL, nil)
+	rig := &r116rig{dir: dir, srv: srv}
+	url := srv.URL
+	rig.url = url
+	if reply := r116replies[dir]; reply != nil {
+		rig.front = r116newFront(srv, reply)
+		url = rig.front.URL
+	}
+	if hosts := r116hostsOf(dir); len(hosts) > 0 {
+		rig.restore = r116redirectHosts(hosts, url)
+	}
+	p, err := confBuild(dir, url, nil)
 	if err != nil {
-		srv.Stop()
+		rig.stop()
 		return nil, err
 	}
-	return &r116rig{dir: dir, srv: srv, p: p}, nil
+	rig.p = p
+	return rig, nil
 }
 
-func (r *r116rig) stop() { r.srv.Stop() }
+func (r *r116rig) stop() {
+	if r.restore != nil {
+		r.restore()
+	}
+	if r.front != nil {
+		r.front.Close()
+	}
+	r.srv.Stop()
+}
 
-// run is r111prov2Run on the shared server. A call that fails to reach the
-// server is repeated once on a fresh rig (the machine, not the provider).
 func (r *r116rig) run(kind, method string, c *r111prov2Call) (o r111prov2Out) {
 	// The machine runs other test jobs: when it has no local port to give
 	// ("can't assign requested address") the call is repeated, a few times,
@@ -525,13 +589,18 @@ func (r *r116rig) runOnce(kind, method string, c *r111prov2Call) (o r111prov2Out
 	r.srv.mu.Lock()
 	r.srv.reqs = nil
 	r.srv.mu.Unlock()
-	m := confModel(r.p, r.dir, kind)
+	pv := r.providerFor(kind)
+	var m interface{}
+	if pv != nil {
+		m = r116model(pv, r.dir, kind)
+	}
 	if m == nil {
 		o.err = errors.New("no model")
 		return o
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
+	wire := ""
 	o.pnc, o.hang = confGuard(method, 8*time.Second, func() {
 		if lm, ok := m.(provider.LanguageModel); ok {
 			opts := &provider.GenerateOptions{Prompt: types.Prompt{Text: "hello"}, ProviderOptions: c.po, Tools: c.tools}
@@ -558,10 +627,20 @@ func (r *r116rig) runOnce(kind, method string, c *r111prov2Call) (o r111prov2Out
 			_ = st.Close()
 			return
 		}
-		_, o.err = confCallModel(ctx, m, confCell{Kind: kind, Method: method}, confCall{kind: kind, method: method, po: c.po})
+		var res interface{}
+		res, o.err = r116callModel(ctx, r.dir, m, confCell{Kind: kind, Method: method}, *c)
+		if w, ok := res.(*r116wireOut); ok && o.err == nil {
+			wire = w.text
+		}
 	})
 	o.reqs = len(r.srv.Requests())
 	o.bodies = confBodies(r.srv.Requests())
+	if wire != "" {
+		// a builder of a frame (WebSocket session config, client event): the
+		// frame counts as the request
+		o.reqs++
+		o.bodies += "\nWIRE " + wire
+	}
 	if o.err != nil && strings.Contains(o.err.Error(), "Cannot connect") && o.reqs == 0 {
 		o.err = fmt.Errorf("INFRA: %w", o.err)
 	}
@@ -665,7 +744,7 @@ func TestR116sweepCoverage(t *testing.T) {
 			rows = append(rows, dir+"\t-\tno constructor in conformance_build_test.go")
 			continue
 		}
-		cells, err := confCells(dir)
+		cells, err := r116cells(dir)
 		if err != nil || len(cells) == 0 {
 			rows = append(rows, fmt.Sprintf("%s\t-\tno model cells (%v)", dir, err))
 			continue
@@ -711,8 +790,15 @@ func TestR116sweepCoverage(t *testing.T) {
 		_ = os.WriteFile(path, []byte("provider\tcell\tstatus\n"+strings.Join(rows, "\n")+"\n"), 0o644)
 	}
 	t.Logf("%d providers with a live cell, %d live cells", liveProviders, liveCells)
-	if liveProviders < 30 || liveCells < 80 {
+	if liveProviders < 50 || liveCells < 200 {
 		t.Errorf("the generated tables lost their coverage: %d providers, %d cells", liveProviders, liveCells)
+	}
+	// every cell is live (a provider directory x model kind with no request is
+	// a cell the table cannot see: give it its input in r116cellSpecs)
+	for _, r := range rows {
+		if c := strings.Split(r, "\t"); len(c) == 3 && c[2] != "live" && !strings.Contains(c[2], "no constructor") {
+			t.Errorf("cell %s %s is not live: %s", c[0], c[1], c[2])
+		}
 	}
 }
 
@@ -742,7 +828,7 @@ func TestR116sweepFilePartThatCannotBeDecoded(t *testing.T) {
 		if _, ok := confProviderCtors[dir]; !ok {
 			continue
 		}
-		cells, err := confCells(dir)
+		cells, err := r116cells(dir)
 		if err != nil {
 			continue
 		}
@@ -753,7 +839,7 @@ func TestR116sweepFilePartThatCannotBeDecoded(t *testing.T) {
 		seen := map[string]bool{}
 		for _, cell := range cells {
 			ck := cell.Kind + "/" + cell.Method
-			if cell.Kind != "language" || seen[ck] {
+			if !strings.HasPrefix(cell.Kind, "language") || seen[ck] {
 				continue
 			}
 			seen[ck] = true
