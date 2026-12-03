@@ -560,7 +560,7 @@ func r115guardExistingFile(t *testing.T, ts r115guardTools) {
 	}
 	// setuid / setgid / sticky are never carried over; the rest is kept.
 	e.f.file("modes/run.sh", "old")
-	_ = os.Chmod(e.f.p("modes/run.sh"), 0o6755)
+	_ = os.Chmod(e.f.p("modes/run.sh"), os.ModeSetuid|os.ModeSetgid|0o755)
 	e.f.file("modes/secret", "old")
 	_ = os.Chmod(e.f.p("modes/secret"), 0o600)
 	e.f.file("modes/rw", "old")
@@ -575,7 +575,7 @@ func r115guardExistingFile(t *testing.T, ts r115guardTools) {
 	}
 	// A sticky directory: rename over our own file is allowed.
 	e.f.file("sticky/mine", "old")
-	_ = os.Chmod(e.f.p("sticky"), 0o1777)
+	_ = os.Chmod(e.f.p("sticky"), os.ModeSticky|0o777)
 	if err := e.write("sticky/mine", "NEW"); err != nil || e.read("sticky/mine") != "NEW" {
 		t.Errorf("sticky directory: err = %v content %q", err, e.read("sticky/mine"))
 	}
@@ -735,7 +735,10 @@ func r115guardSwapRows(t *testing.T, ts r115guardTools) {
 		},
 		{
 			point: "chmod before: the temp name swapped for a symlink to a protected file (mode step goes through the descriptor)",
-			setup: func(e *r115guardEnv) { e.f.file("a/run.sh", "old"); _ = os.Chmod(e.f.p("a/run.sh"), 0o4755) },
+			setup: func(e *r115guardEnv) {
+				e.f.file("a/run.sh", "old")
+				_ = os.Chmod(e.f.p("a/run.sh"), os.ModeSetuid|0o755)
+			},
 			hooks: map[string]r115hook{"chmod": {before: `case "$*" in */dev/fd/*) for t in ./.go-ai-write.*; do "$R_RM" -f "$t"; "$R_LN" -s "$R115_FX/s" "$t"; done ;; esac`}},
 			path:  "a/run.sh",
 			check: func(t *testing.T, e *r115guardEnv, err error) {
@@ -887,20 +890,25 @@ func (e *r115guardEnv) noTempLeftExceptSwapped() {
 	}
 }
 
-// The pin holds: a swap after the directory was pinned writes into the pinned
-// directory, wherever it now is, never into the swapped target.
+// The pin holds: a swap after the directory was pinned never redirects the
+// write into the swapped target. Round 116 (guardmodel): the directory the
+// content went into is no longer the requested path, so the call must not
+// report success either (it used to: the final check only asked whether the
+// pinned directory was protected). It fails with the "could not be verified"
+// outcome (exit 15) and removes the file it created.
 func r115guardSwapAfterPin(t *testing.T, ts r115guardTools) {
 	e := ts.env(t, map[string]r115hook{"mktemp": {before: `case "$*" in *-u*) d=$(pwd -P); case "$d" in */a/b) "$R_MV" "$d/../../a" "$d/../../a-moved-away" && "$R_LN" -s "$R115_FX" "$d/../../a" ;; esac ;; esac`}})
 	e.f.file("a/b/keep", "x")
 	before := e.snapshot()
-	if err := e.write("a/b/cfg", "payload"); err != nil {
-		t.Fatalf("write failed: %v", err)
+	err := e.write("a/b/cfg", "payload")
+	if err == nil || !strings.Contains(err.Error(), "could not be verified") {
+		t.Fatalf("a directory that moved away while the script ran must not be reported as written: %v", err)
 	}
 	if e.snapshot() != before {
 		t.Fatal("protected locations written")
 	}
-	if e.read("a-moved-away/b/cfg") != "payload" {
-		t.Fatalf("pinned directory content = %q", e.read("a-moved-away/b/cfg"))
+	if e.f.exists("a-moved-away/b/cfg") {
+		t.Fatalf("the file created in the moved directory was not removed: %q", e.read("a-moved-away/b/cfg"))
 	}
 }
 

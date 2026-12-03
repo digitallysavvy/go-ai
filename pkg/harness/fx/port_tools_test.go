@@ -116,10 +116,12 @@ func TestPortToolsAllowEditsWriteApprovalForProtectedPaths(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			// Decided once per call at approval time; an auto-approved write
-			// then decides again and runs the guarded write script (both carry
-			// the protection frame): round 113 symlink-swap window.
-			wantRuns := 1
+			// A path that is lexically a protected name asks for approval
+			// without running a sandbox command (the name decides). An
+			// auto-approved write is decided at approval time, decides again
+			// and runs the guarded write script (all three carry the
+			// protection frame): the symlink-swap window.
+			wantRuns := 0
 			if !tc.approval {
 				wantRuns = 3
 			}

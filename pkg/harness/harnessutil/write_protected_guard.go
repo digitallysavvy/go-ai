@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -38,6 +40,17 @@ import (
 // name over the target name, which replaces whatever is at the target name
 // (a symlink included) and never follows it.
 //
+// Threat model of "not promised" (round 116 ruling): the guard protects
+// against an auto-approved edit landing in a protected location. An adversary
+// that itself moves or links something INTO a protected location must already
+// be able to write there and gains nothing from the guard's write, so runs in
+// which the adversary's own rename or link has its destination inside a
+// protected location are outside the invariant; they must still never be
+// reported as success unless, at the final verify, the target is outside every
+// protected location and holds exactly the content. (A hard link the adversary
+// made to a protected file loses its link count when the script replaces or
+// removes the adversary's own name; that is the same class.)
+//
 // Not promised: (1) the adversary may write protected paths itself; this
 // guard prevents the host's auto-approved edit from becoming such a write, it
 // is not an access control. (2) The pinned directory itself being renamed
@@ -60,6 +73,44 @@ import (
 // coreutils when and only when the probe passes (the probe runs the exact
 // commands in a private directory); BusyBox, macOS / BSD tools and any other
 // userland: unsupported, the edit needs approval.
+
+// Deadlines of the guard's sandbox commands, on top of the caller's context.
+// A command that does not return in time (a FIFO planted where the probe opens
+// a file for writing, a realpath that spins on a symlink that contains itself,
+// a hung sandbox) is a failure of the check: callers ask for approval, a write
+// is never reported as done. Variables so the tests can shorten them.
+var (
+	guardedWriteCapWrite       = 30 * time.Second
+	guardedWriteCapProbe       = 15 * time.Second
+	guardedWriteCapReplaceable = 10 * time.Second
+	guardedWriteCapSize        = 10 * time.Second
+)
+
+// guardedWriteScriptSeconds is how long the write script may run before it
+// refuses to rename: two thirds of its deadline, so a script that is still
+// going when the Go side gives up cannot complete afterwards.
+func guardedWriteScriptSeconds() int {
+	n := int(guardedWriteCapWrite.Seconds()) * 2 / 3
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
+// guardedWriteRun runs one guard command in the sandbox under a deadline of
+// cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
+// context, as every Run of this SDK must.
+func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: command})
+	if err == nil && ctx.Err() != nil {
+		// The sandbox returned a result although the deadline passed: it
+		// cannot be trusted to be the whole command's outcome.
+		return res, fmt.Errorf("write-protected path: the guard command exceeded its %v deadline: %w", limit, ctx.Err())
+	}
+	return res, err
+}
 
 // Exit codes of the guarded write script.
 const (
@@ -117,7 +168,7 @@ func GuardedWriteFileSize(ctx context.Context, sandbox providerutils.SandboxSess
 		`if [ -e "$target" ] || [ -L "$target" ]; then size=$(stat -c %s -- "$target") || exit 1; fi`,
 		`printf '%s' "` + prefix + `$size"`,
 	}, "\n")
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), guardedWriteCapSize)
 	if err != nil {
 		return 0, err
 	}
@@ -172,14 +223,46 @@ var ErrWriteProtectionViolation = errors.New("write-protected path: a write land
 const guardedWriteBaseFunctions = `
 LC_ALL=C
 export LC_ALL
+# A process in the sandbox can plant a symlink that contains itself
+# (ws -> ws/x): GNU realpath then spins instead of failing. A CPU limit turns
+# that hang into a failed command (and so a typed refusal); the script needs
+# well under a second of CPU.
+ulimit -t 5 2>/dev/null
 here() {
   canonical . || return 1
   here_path=$canonical_path
 }
+# same_location ACTUAL EXPECTED: the physical path the kernel reports for the
+# entered directory is the path the caller asked for. Equal strings, or equal
+# component by component where each differing pair is one real directory
+# (never a symlink) under both spellings: a case- or normalization-insensitive
+# file system (macOS, a bind mount of one) reports the stored spelling, not the
+# typed one. A swapped-in symlink or directory lands under another name and
+# fails.
+same_location() {
+  [ "$1" = "$2" ] && return 0
+  IFS=/ read -r -a sl_a <<< "$1"
+  IFS=/ read -r -a sl_e <<< "$2"
+  [ "${#sl_a[@]}" = "${#sl_e[@]}" ] || return 1
+  sl_i=0
+  sl_pa=
+  sl_pe=
+  while [ "$sl_i" -lt "${#sl_a[@]}" ]; do
+    sl_x=${sl_a[$sl_i]}
+    sl_y=${sl_e[$sl_i]}
+    if [ -n "$sl_x" ]; then sl_pa=$sl_pa/$sl_x; fi
+    if [ -n "$sl_y" ]; then sl_pe=$sl_pe/$sl_y; fi
+    if [ "$sl_x" != "$sl_y" ]; then
+      [ -d "$sl_pe" ] && [ ! -L "$sl_pe" ] && [ "$sl_pa" -ef "$sl_pe" ] || return 1
+    fi
+    sl_i=$((sl_i + 1))
+  done
+  return 0
+}
 pin() {
   cd -P -- "$1" || return 1
   here || return 1
-  [ "$here_path" = "$2" ]
+  same_location "$here_path" "$2"
 }
 ` + writeProtectionResolveFunctions
 
@@ -194,7 +277,8 @@ pin() {
 // creating the target, mv -fT replacing a symlink-to-directory with a file,
 // the mktemp -u name shape without creating it, stat -c %f %h %u %g %a,
 // chmod through /dev/fd/3 (changes the mode of the file the descriptor
-// refers to), base64 -d, realpath through a symlink.
+// refers to), stat of /dev/fd/3 against a name (the inode the descriptor
+// refers to), the size of /dev/fd/3, base64 -d, realpath through a symlink.
 const guardedWriteProbeFunctions = `
 guard_probe() {
   probe_dir=$(mktemp -d 2>/dev/null) || return 1
@@ -221,8 +305,10 @@ guard_probe() {
       set -- $(stat -c '%f %h %u %g' -- "./$probe_tmp") && [ $# = 4 ] &&
       case "$1" in 81[0-9a-f][0-9a-f]) ;; *) false ;; esac &&
       [ "$2" = 1 ] && [ "$3:$4" = "$(stat -c %u:%g -- l)" ] &&
+      [ "$(stat -L -c %i -- /dev/fd/3)" = "$(stat -c %i -- "./$probe_tmp")" ] && [ "$(stat -c %i -- l)" != "$(stat -L -c %i -- /dev/fd/3)" ] &&
       chmod 751 /dev/fd/3 && [ "$(stat -c %a -- "./$probe_tmp")" = 751 ] &&
-      printf 'eA==' | base64 -d >&3 && [ "$(<"./$probe_tmp")" = x ]
+      printf 'eA==' | base64 -d >&3 && [ "$(<"./$probe_tmp")" = x ] &&
+      [ "$(stat -L -c %s -- /dev/fd/3)" = 1 ]
     ) >/dev/null 2>&1 && probe_status=0
   fi
   rm -rf -- "$probe_dir" >/dev/null 2>&1
@@ -239,7 +325,7 @@ const guardedWriteProbeScript = guardedWriteBaseFunctions + guardedWriteProbeFun
 // (the caller then asks for approval); only a failure to run the probe at all
 // (the Run error, a canceled context) is returned as an error.
 func GuardedWriteSupported(ctx context.Context, sandbox providerutils.SandboxSession) (bool, error) {
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(guardedWriteProbeScript)})
+	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(guardedWriteProbeScript), guardedWriteCapProbe)
 	if err != nil {
 		return false, err
 	}
@@ -276,7 +362,8 @@ const guardedWriteScript = `
 # Invariant: an auto-approved write never creates or modifies a file whose
 # final resolved location is write-protected; on any doubt nothing is written
 # and the exit code says why. After the directory is pinned (cd -P, then the
-# kernel's physical path of the entered inode must equal the expected one) no
+# kernel's physical path of the entered inode must be the expected one, up to
+# the spelling a case- or normalization-insensitive file system stores) no
 # command names anything except descriptor 3 or one ./component with
 # no-follow semantics; the content goes through descriptor 3 (O_EXCL, random
 # name); the last step is one rename. Not promised: an adversary that writes
@@ -301,22 +388,34 @@ lc() {
 }
 is_ascii() { case "$1" in *[!$'\001'-$'\177']*) return 1 ;; esac; return 0; }
 no_newline() { case "$1" in *$'\n'*) exit $fail ;; esac; }
-# names_inside PARENT CANDIDATE: CANDIDATE is PARENT or below it, comparing
-# existing and missing names conservatively (ASCII case folded, any non-ASCII
-# difference counts as a match), as isInsideWriteProtectionPath does.
+# names_inside PARENT CANDIDATE: CANDIDATE is PARENT or below it. Component
+# names are compared as isInsideWriteProtectionPath does: ASCII names with
+# ASCII case folded; a pair that differs and is not all ASCII is one name on a
+# file system that folds case or normalizes names unless both paths exist and
+# are different inodes (a missing path or a failed stat counts as a match).
 names_inside() {
   IFS=/ read -r -a ni_p <<< "$1"
   IFS=/ read -r -a ni_c <<< "$2"
   [ "${#ni_p[@]}" -le "${#ni_c[@]}" ] || return 1
   ni_i=0
+  ni_pp=
+  ni_cp=
   while [ "$ni_i" -lt "${#ni_p[@]}" ]; do
     ni_a=${ni_p[$ni_i]}
     ni_b=${ni_c[$ni_i]}
-    if [ "$ni_a" != "$ni_b" ] && is_ascii "$ni_a" && is_ascii "$ni_b"; then
-      lc "$ni_a"
-      ni_la=$lc_out
-      lc "$ni_b"
-      [ "$ni_la" = "$lc_out" ] || return 1
+    if [ -n "$ni_a" ]; then ni_pp=$ni_pp/$ni_a; fi
+    if [ -n "$ni_b" ]; then ni_cp=$ni_cp/$ni_b; fi
+    if [ "$ni_a" != "$ni_b" ]; then
+      if is_ascii "$ni_a" && is_ascii "$ni_b"; then
+        lc "$ni_a"
+        ni_la=$lc_out
+        lc "$ni_b"
+        [ "$ni_la" = "$lc_out" ] || return 1
+      elif [ -e "$ni_pp" ] && [ -e "$ni_cp" ]; then
+        ni_x=$(stat -L -c %d:%i -- "$ni_pp") || return 0
+        ni_y=$(stat -L -c %d:%i -- "$ni_cp") || return 0
+        [ "$ni_x" = "$ni_y" ] || return 1
+      fi
     fi
     ni_i=$((ni_i + 1))
   done
@@ -329,11 +428,15 @@ names_conflict() {
   done
   return 1
 }
-# verify: the pinned directory is, right now, not a protected location (0),
-# is one (1), or the check could not be made (2).
+# verify: the pinned directory is, right now, at the expected location and not
+# a protected location (0), is a protected location (1), the check could not be
+# made (2), or is no longer at the expected location (3: an ancestor was
+# renamed or replaced while the script ran, so the requested path no longer
+# names the directory the content went into).
 verify() {
   here || return 2
   if names_conflict "${here_path%/}/$base"; then return 1; fi
+  same_location "$here_path" "$expected" || return 3
   return 0
 }
 ` + guardedWriteBaseFunctions + guardedWriteProbeFunctions
@@ -413,6 +516,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		guardedWriteScript,
 		"workdir=" + ShellQuote(opts.WorkDir),
 		"base=" + ShellQuote(base),
+		`guard_started=$SECONDS`,
 		`guard_probe || exit 12`,
 		`no_newline "$workdir"; no_newline "$base"`,
 		`canonical "$workdir" || exit $fail`,
@@ -476,19 +580,45 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`  chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 || exit 16`,
 		`fi`,
 		`printf '%s' ` + ShellQuote(encoded) + ` | base64 -d >&3 || exit 17`,
+		// The descriptor must now hold exactly the content (a decoder that
+		// exits 0 after a short write, a deferred write error): nothing is
+		// renamed over the target otherwise.
+		`[ "$(stat -L -c %s -- /dev/fd/3)" = ` + strconv.Itoa(len(opts.Content)) + ` ] || exit 17`,
+		// A command the sandbox could not stop when the Go-side deadline passed
+		// (a remote sandbox that only abandons the request) keeps running: the
+		// caller has been told the write failed and asked for approval, so the
+		// late script must not rename anything. It stops well before that
+		// deadline.
+		`[ $(( SECONDS - guard_started )) -lt ` + strconv.Itoa(guardedWriteScriptSeconds()) + ` ] || exit 15`,
 		`mv -fT -- "$tmp" "./$base" || exit 16`,
 		`trap - EXIT`,
+		// What the rename moved must be the file the content went into: the
+		// temp NAME can be swapped for another file between its creation and
+		// the rename (the content went to the descriptor, never to the name).
+		// The name must now be a regular file that is the same inode as
+		// descriptor 3; otherwise the content is not at the name: nothing is
+		// reported as written. A name this call made appear is removed when
+		// it is something that can lead somewhere else (a symlink, a special
+		// file, a file with another hard link: the swapped-in objects of an
+		// adversary); a plain regular file with one link stays: it can be
+		// another writer's file, replaced after ours (two parallel writes to
+		// one new file), and removing it would delete a write that was
+		// reported as done.
+		`if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3)" ]; then`,
+		`  if [ "$existed" = 0 ] && { [ -L "./$base" ] || [ ! -f "./$base" ] || [ "$(stat -c %h -- "./$base")" != 1 ]; }; then rm -f -- "./$base"; fi`,
+		`  exit 15`,
+		`fi`,
 		`verify; verify_rc=$?`,
 		`if [ "$verify_rc" != 0 ]; then`,
-		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
-		`  if [ "$verify_rc" = 2 ]; then exit 15; fi`,
+		`  if [ "$existed" = 0 ] && [ "$(stat -c %i -- "./$base")" = "$(stat -L -c %i -- /dev/fd/3)" ]; then rm -f -- "./$base"; fi`,
+		`  if [ "$verify_rc" = 2 ] || [ "$verify_rc" = 3 ]; then exit 15; fi`,
 		`  if [ "$existed" = 0 ]; then exit 11; fi`,
 		`  exit 13`,
 		`fi`,
 		`printf '%s' ` + ShellQuote(guardedWriteDoneOutput),
 	}, "\n")
 
-	res, err := opts.Sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	res, err := guardedWriteRun(ctx, opts.Sandbox, "bash -c "+ShellQuote(script), guardedWriteCapWrite)
 	return guardedWriteOutcome(opts.Path, res, err)
 }
 
@@ -543,20 +673,37 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 	}
 	script := strings.Join([]string{
 		"target=" + ShellQuote(path),
+		`ulimit -t 5 2>/dev/null`,
 		`d=${target%/*}`,
 		`[ -n "$d" ] || d=/`,
 		`while [ ! -e "$d" ] && [ ! -L "$d" ]; do d=${d%/*}; [ -n "$d" ] || d=/; done`,
 		`[ -d "$d" ] && [ -w "$d" ] && [ -x "$d" ] || exit 1`,
 		`if [ -e "$target" ] || [ -L "$target" ]; then`,
 		`  [ -f "$target" ] && [ ! -L "$target" ] && [ -w "$target" ] && [ -O "$target" ] && [ -G "$target" ] || exit 1`,
+		// A setgid directory gives the temp file the directory's group; the
+		// script refuses a file whose group differs from it (exit 14).
+		`  if [ -g "$d" ] && [ ! -G "$d" ]; then exit 1; fi`,
 		// stat -c is the tool the probe checks (find -links is not: uutils
 		// findutils may lack it, which would make every edit ask).
 		`  links=$(stat -c %h -- "$target") || exit 1`,
 		`  [ "$links" = 1 ] || exit 1`,
+		// A file that is itself a mount point (a single-file bind mount)
+		// cannot be renamed over (EBUSY) but can be written in place: ask.
+		// /proc/self/mountinfo escapes space, tab, newline and backslash in
+		// the mount point as octal.
+		`  if [ -r /proc/self/mountinfo ]; then`,
+		`    rp=$(realpath -- "$target") || exit 1`,
+		`    rp=${rp//\\/\\134}; rp=${rp// /\\040}; rp=${rp//$'\t'/\\011}`,
+		`    set -f`,
+		`    while IFS= read -r mi; do`,
+		`      set -- $mi`,
+		`      if [ "${5:-}" = "$rp" ]; then exit 1; fi`,
+		`    done < /proc/self/mountinfo`,
+		`  fi`,
 		`fi`,
 		`printf '%s' go-ai-guarded-write-replaceable`,
 	}, "\n")
-	res, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), guardedWriteCapReplaceable)
 	if err != nil {
 		return false, err
 	}

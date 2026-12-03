@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
@@ -20,6 +21,10 @@ import (
 // instead of an unbounded filesystem walk. Mirrors TS
 // WRITE_PROTECTION_SCAN_LIMIT.
 const WriteProtectionScanLimit = 2000
+
+// writeProtectionCapDecision is the deadline of each decision command (a
+// variable so tests can shorten it).
+var writeProtectionCapDecision = 20 * time.Second
 
 // AssertWriteProtectedPathEntries rejects an entry that is not a relative path
 // without empty, "." or ".." segments. Mirrors TS
@@ -102,6 +107,28 @@ func isInsideWriteProtectionPath(parent, candidate string, identities writeProte
 		}
 		if isASCIISegment(parentSegment) && isASCIISegment(candidateSegment) &&
 			asciiLower(parentSegment) != asciiLower(candidateSegment) {
+			return false
+		}
+	}
+	return true
+}
+
+// asciiFoldInside is isInsideWriteProtectionPath by name only, where two
+// names are one when they are equal or equal after ASCII case folding (no
+// conservative match for non-ASCII names: the identity comparison decides
+// those).
+func asciiFoldInside(parent, candidate string) bool {
+	parentSegments := splitWriteProtectionSegments(parent)
+	candidateSegments := splitWriteProtectionSegments(candidate)
+	if len(parentSegments) > len(candidateSegments) {
+		return false
+	}
+	for i, parentSegment := range parentSegments {
+		candidateSegment := candidateSegments[i]
+		if parentSegment == candidateSegment {
+			continue
+		}
+		if !isASCIISegment(parentSegment) || !isASCIISegment(candidateSegment) || asciiLower(parentSegment) != asciiLower(candidateSegment) {
 			return false
 		}
 	}
@@ -362,6 +389,19 @@ func isSandboxWriteProtected(ctx context.Context, opts IsSandboxWriteProtectedPa
 			return true
 		}
 		symlinkProbes = probes
+		// The guarded write script treats names that differ only in ASCII
+		// case as one name; the identity comparison below tells two
+		// directories apart that differ only in case on a case-sensitive file
+		// system. An edit the decision auto-approves must not then be refused
+		// by the script: ask here.
+		for _, target := range targetPaths {
+			for _, entry := range opts.WriteProtectedPaths {
+				protected := posixpath.Join(opts.WorkDir, entry)
+				if asciiFoldInside(protected, target) || asciiFoldInside(target, protected) {
+					return true
+				}
+			}
+		}
 	}
 
 	quoted := func(values []string) string {
@@ -535,7 +575,9 @@ var (
 // It returns nil for a failed run or output that is not exactly the expected
 // framing, which every caller reads as "protected".
 func runWriteProtectionScript(ctx context.Context, sandbox providerutils.SandboxSession, script string) []writeProtectionRecord {
-	result, err := sandbox.Run(ctx, providerutils.SandboxProcessOptions{Command: "bash -c " + ShellQuote(script)})
+	// A decision command that does not return (a realpath that spins on a
+	// symlink that contains itself) is a failed check: protected, ask.
+	result, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), writeProtectionCapDecision)
 	if err != nil || result.ExitCode != 0 {
 		return nil
 	}
