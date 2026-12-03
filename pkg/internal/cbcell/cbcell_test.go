@@ -1,13 +1,14 @@
 package cbcell
 
 import (
+	"os"
 	"reflect"
 	"testing"
 )
 
 type fixture struct {
 	A func()
-	b func()
+	_ func()
 	C int
 	D func(int) error
 }
@@ -26,13 +27,18 @@ func TestFuncFieldsAndPanicking(t *testing.T) {
 			t.Fatalf("fired = %d", fired.Load())
 		}
 	}()
-	f.Interface().(func(int) error)(1)
+	_ = f.Interface().(func(int) error)(1)
 }
 
 // Lint fails for a struct with a func field that is in neither the table nor
 // the exemptions, and passes once it is listed.
 func TestLintFlagsAnUnlistedStruct(t *testing.T) {
+	dir := t.TempDir()
+	src := "package fx\n\ntype Covered struct{ OnX func() }\ntype Exempt struct{ OnY func(int) }\ntype Plain struct{ N int }\n"
+	if err := os.WriteFile(dir+"/fx.go", []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	table := Table{"Covered": {Zero: struct{ OnX func() }{}}}
 	exempt := map[string]string{"Exempt": "reason"}
-	Lint(t, "testdata/fx", table, exempt) // passes: both listed
+	Lint(t, dir, table, exempt) // passes: both listed
 }
