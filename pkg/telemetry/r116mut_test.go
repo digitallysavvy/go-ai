@@ -572,3 +572,17 @@ func TestR116mutBodyIndirectionBoundAndNoOpList(t *testing.T) {
 		t.Errorf("a clean list changed: %v %#v", ok, out)
 	}
 }
+
+// A string inside a JSON body that starts like JSON but is not (prose, `[DONE]`)
+// is text: kept when it starts with `[` or a quote, replaced when it starts
+// with `{` (a claim of an object that cannot be read).
+// Kills redact_body_text.go redactDecodedTop `first != '{'` -> `false`.
+func TestR116mutBodyStringThatIsNotJSON(t *testing.T) {
+	if out, changed := redactTextBody([]byte(`"[DONE]"`)); changed || string(out) != `"[DONE]"` {
+		t.Errorf("prose starting with a bracket must stay: %q %v", out, changed)
+	}
+	out, changed := redactTextBody([]byte(`"{not json"`))
+	if !changed || strings.Contains(string(out), "not json") {
+		t.Errorf("an unreadable object claim must be replaced: %q %v", out, changed)
+	}
+}
