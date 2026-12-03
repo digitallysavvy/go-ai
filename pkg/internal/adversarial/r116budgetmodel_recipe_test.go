@@ -217,13 +217,54 @@ func TestR116budgetmodelSpecKnownAnswers(t *testing.T) {
 	if s := SharedUnits(zr, w); s != 0 {
 		t.Errorf("zero-size pointers shared: SharedUnits %d", s)
 	}
-	// boxed values count only under BoxedShared
+	// a boxed value is a container (identity of boxed values): the box met twice
+	// is a re-entry of everything in it
 	box := RN(RkEmbedPtr, RN(RkMap, str()))
 	br := NewRecipe(RN(RkSlice, box, RRef(box)))
-	if s := SharedUnits(br, w); s != 66 { // the map inside is met twice
-		t.Errorf("boxed, as the walks see it: SharedUnits %d, want 66", s)
+	if s := SharedUnits(br, w); s != 1+66+1 {
+		t.Errorf("boxed: SharedUnits %d, want %d", s, 1+66+1)
 	}
-	if s := SharedUnits(br, Weights{TextShift: 6, BoxedShared: true}); s != 1+66+1 {
-		t.Errorf("boxed, as the rule says: SharedUnits %d, want %d", s, 1+66+1)
+	// a box with nothing live in it (a zero value: the compiler shares one box) is not a container
+	nb := RN(RkBoxNil)
+	nr := NewRecipe(RN(RkSlice, nb, RRef(nb), RRef(nb)))
+	if s := SharedUnits(nr, w); s != 0 {
+		t.Errorf("zero-value boxes shared: SharedUnits %d, want 0", s)
+	}
+	// a box holding only a nil interface is not live either; one holding a string is
+	for _, c := range []struct {
+		kid  *RNode
+		want int
+	}{{RN(RkNull), 0}, {RNN(RkStr, 1), 2}} {
+		b := RN(RkBox, c.kid)
+		r := NewRecipe(RN(RkSlice, b, RRef(b)))
+		if s := SharedUnits(r, w); s != c.want {
+			t.Errorf("RkBox holding %v: SharedUnits %d, want %d", c.kid.K, s, c.want)
+		}
+	}
+	// pointer-free values and zero-size values are never containers; a pointer-shaped one
+	// is the pointer it holds (the struct and the pointer are counted before it is entered: 3 units, 1 inside)
+	for k, want := range map[RK]int{RkBoxFree: 0, RkBoxZero: 0, RkBoxSmall: 1} {
+		b := RN(k, RNN(RkStr, 1))
+		r := NewRecipe(RN(RkSlice, b, RRef(b)))
+		if s := SharedUnits(r, w); s != want {
+			t.Errorf("%v shared: SharedUnits %d, want %d", k, s, want)
+		}
+	}
+	// the exact units of the new kinds (DefaultWeights: a pointer to an interface is one unit)
+	for _, c := range []struct {
+		r    *Recipe
+		want int
+	}{
+		{NewRecipe(RN(RkBoxMaps, RNN(RkStr, 1), RNN(RkStr, 1))), 3 + 2},
+		{NewRecipe(RN(RkBoxPtrs, RNN(RkStr, 1), RNN(RkStr, 1))), 1 + 2 + 2},
+		{NewRecipe(RN(RkBoxNE, RNN(RkStr, 1), RNN(RkStr, 1))), 1 + 2 + 2},
+		{NewRecipe(RN(RkBoxNE, RN(RkBoxNE), RNN(RkStr, 1))), 1 + 5 + 2},
+		{NewRecipe(RN(RkBoxFree)), 2},
+		{NewRecipe(RNN(RkBoxFree, 5)), 65},
+		{NewRecipe(RN(RkBoxNil)), 5},
+	} {
+		if u := Units(c.r, w); u != c.want {
+			t.Errorf("%s: Units %d, want %d", c.r, u, c.want)
+		}
 	}
 }

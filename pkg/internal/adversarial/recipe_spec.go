@@ -22,9 +22,12 @@ import "math"
 //	MustReject(r, w, limit)  SharedUnits(r, w) > C * limit
 //
 // What counts as "a container": a non-empty map or slice, a non-nil pointer to
-// a value with size, and (BoxedShared) a struct or array value held by an
-// interface (the boxed value: two interfaces copied from one hold the same
-// box). A zero-size pointer or slice is not one (all
+// a value with size, and a struct or array value held by an interface (the
+// boxed value: two interfaces copied from one hold the same box) that has an
+// identity (cycleguard/boxid.go): more than one machine word, a type that can
+// hold a pointer, map, slice or interface, and something live in it (a zero
+// value or a constant is one shared read-only box: not a container). A
+// zero-size pointer or slice is not one (all
 // of them share an address), and a window is identified by its backing array
 // and its first element only (a[:1] and a[:2] are one container, a[1:2] is
 // another: the overlap that starts elsewhere is the documented non-detection).
@@ -57,12 +60,6 @@ type Weights struct {
 	// EmbedLast: a struct is walked with its embedded struct's fields after its
 	// own (the config sanitizer's order), not in field order (encoding/json's).
 	EmbedLast bool
-	// BoxedShared: a struct or array value held by an interface counts as a
-	// container (the rule), so the same box reached twice is a re-entry. The
-	// walks cannot tell two interfaces that hold one box apart (the report's
-	// finding: identity of boxed values); without this flag the spec says what
-	// they do, and TestR116budgetmodelBoxedValuesGap says what the rule says.
-	BoxedShared bool
 }
 
 // DefaultWeights is the documented weight: a value 1, text 1 per 64 bytes.
@@ -179,6 +176,23 @@ func (s *spec) compute(n *RNode) int {
 		return sat(1, s.kidAt(n, 1))
 	case RkBox:
 		return sat(1, s.kidAt(n, 0))
+	case RkBoxMaps:
+		return sat(sat(3, s.mapElem(n, 0)), s.mapElem(n, 1))
+	case RkBoxSmall:
+		return sat(sat(1, s.ptrUnits()-1), s.kidAt(n, 0))
+	case RkBoxPtrs:
+		return sat(sat(sat(1, 2*(s.ptrUnits()-1)), s.kidAt(n, 0)), s.kidAt(n, 1))
+	case RkBoxNE:
+		return sat(sat(1, s.neUnits(n, 0)), s.neUnits(n, 1))
+	case RkBoxFree:
+		return BoxFreeSizes[n.N].Units
+	case RkBoxNil:
+		return 5
+	case RkBoxZero:
+		if n.N == 2 {
+			return 3 // the struct, the pointer, the zero-size struct behind it
+		}
+		return 1
 	case RkArr:
 		t := 1
 		for i := 0; i < 3; i++ {
@@ -201,6 +215,36 @@ func (s *spec) compute(n *RNode) int {
 		return 1 + w.text(StrLens[n.N])
 	}
 	return 1 // nil / empty containers, marshalers, numbers, bools, null
+}
+
+// mapElem is the units of the i-th kid of n held as a map value (NilFree skips a nil).
+func (s *spec) mapElem(n *RNode, i int) int {
+	if i >= len(n.Kids) {
+		if s.w.NilFree {
+			return 0
+		}
+		return 1
+	}
+	if s.nilElem(n.Kids[i]) {
+		return 0
+	}
+	return s.units(n.Kids[i])
+}
+
+// neUnits is the units of the i-th field of a RkBoxNE: a kid that is a RkBoxNE
+// is held as it is (the same box in an iface), any other is wrapped in a
+// struct of one field.
+func (s *spec) neUnits(n *RNode, i int) int {
+	if i < len(n.Kids) && s.resolve(n.Kids[i]).K == RkBoxNE {
+		return s.units(n.Kids[i])
+	}
+	return sat(1, s.kidAt(n, i))
+}
+
+// nilKid reports whether the i-th kid of n is a nil interface in the value
+// built (a missing kid, or RkNull).
+func (s *spec) nilKid(n *RNode, i int) bool {
+	return i >= len(n.Kids) || s.resolve(n.Kids[i]).K == RkNull
 }
 
 func (s *spec) ptrUnits() int {
@@ -234,11 +278,17 @@ func (s *spec) container(n *RNode) ([2]int, bool) {
 		return [2]int{n.ID, 0}, true
 	case RkPtr, RkEmbed:
 		return [2]int{n.ID, 0}, true
-	case RkBox, RkArr, RkEmbedPtr, RkHidden:
+	case RkBox, RkArr, RkEmbedPtr, RkHidden, RkBoxMaps, RkBoxPtrs, RkBoxNE:
 		// A struct or array value held in an interface is one boxed value the
-		// interface words share: met from two places it is met twice, though
-		// the walks have no address to tell (BoxedShared).
-		return [2]int{n.ID, 0}, s.w.BoxedShared
+		// interface words share: met from two places it is met twice (identity of
+		// boxed values). One with nothing live in it (every pointer, map, slice
+		// and interface field nil) is a constant or zero value shared by the
+		// compiler: not a container.
+		return [2]int{n.ID, 0}, s.boxLive(n)
+	case RkBoxSmall:
+		// pointer-shaped: stored in the interface word, which is the pointer P
+		// itself: a container whatever the rule says of boxes
+		return [2]int{n.ID, 0}, true
 	case RkMarshalPSlice:
 		return [2]int{n.ID, 0}, n.N > 0
 	case RkWindow:
@@ -249,6 +299,20 @@ func (s *spec) container(n *RNode) ([2]int, bool) {
 		return [2]int{n.Ref, min(n.Lo, len(s.r.nodes[n.Ref].Kids))}, true
 	}
 	return [2]int{}, false
+}
+
+// boxLive: something in the boxed value n is a non-nil pointer, map, slice or
+// interface (the rule (f) of boxid.go).
+func (s *spec) boxLive(n *RNode) bool {
+	switch n.K {
+	case RkBox:
+		return !s.nilKid(n, 0)
+	case RkArr:
+		return !s.nilKid(n, 0) || !s.nilKid(n, 1) || !s.nilKid(n, 2)
+	case RkHidden:
+		return !s.nilKid(n, 0) || !s.nilKid(n, 1)
+	}
+	return true // the others hold a pointer, a map or an interface that is never nil
 }
 
 // walked children: the fields JSON writes (a hidden field is not one).
@@ -287,7 +351,7 @@ func (s *spec) walk(n *RNode, typed bool) {
 			return
 		}
 		if s.entered[id] {
-			s.shared = sat(s.shared, s.units(n))
+			s.shared = sat(s.shared, s.reentryUnits(n))
 			return
 		}
 		s.entered[id] = true
@@ -306,6 +370,21 @@ func (s *spec) walk(n *RNode, typed bool) {
 	}
 }
 
+// reentryUnits is the work done inside the container n when it is entered
+// again: its units less the ones a walk counts before it takes the identity.
+// For the pointer-shaped RkBoxSmall that is the struct and the pointer it
+// holds (the identity is the pointer, taken after both were counted); the other
+// containers are measured by their whole units (the band's slack covers the one
+// unit of a pointer).
+func (s *spec) reentryUnits(n *RNode) int {
+	n = s.resolve(n)
+	u := s.units(n)
+	if n.K == RkBoxSmall {
+		return max(0, u-2)
+	}
+	return u
+}
+
 // rewalkUnits is the units of the outermost containers a second walk of the
 // value node n (a struct, an array, a box) enters again.
 func (s *spec) rewalkUnits(n *RNode) int {
@@ -316,7 +395,7 @@ func (s *spec) rewalkUnits(n *RNode) int {
 	for _, k := range s.walkKids(n) {
 		k = s.resolve(k)
 		if _, ok := s.container(k); ok {
-			t = sat(t, s.units(k))
+			t = sat(t, s.reentryUnits(k))
 		} else {
 			t = sat(t, s.rewalkUnits(k))
 		}
@@ -404,6 +483,10 @@ func nodeSize(n *RNode, w Weights) int {
 		s += 2 + 2*w.text(StrLens[n.N]+2)
 	case RkZeroSlice, RkMarshalPSlice:
 		s += n.N
+	case RkBoxFree:
+		s += BoxFreeSizes[n.N].Units
+	case RkBoxNil:
+		s += 5
 	}
 	return s
 }

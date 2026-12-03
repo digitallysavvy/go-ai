@@ -17,7 +17,9 @@ import (
 
 func r116budgetmodelEnv() adversarial.Env {
 	return adversarial.Env{
-		SetLimit: cycleguard.SetWorkLimitForTest,
+		SetStepBound: cycleguard.SetStepBoundForTest,
+		IsStepBound:  cycleguard.IsStepBound,
+		SetLimit:     cycleguard.SetWorkLimitForTest,
 		Track: func() func() []adversarial.BudgetView {
 			stop := cycleguard.TrackBudgetsForTest()
 			return func() []adversarial.BudgetView {

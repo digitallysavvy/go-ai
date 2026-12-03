@@ -42,7 +42,21 @@ type Env struct {
 	SetLimit func(limit int) func()
 	// Track records the Budgets created until the returned function is called.
 	Track func() func() []BudgetView
+	// SetStepBound installs the test step bound (a walk that passes it panics)
+	// and returns the restore function; IsStepBound recognises the panic. Both
+	// nil: no bound (a walk that never ends hangs the test).
+	SetStepBound func(bound int) func()
+	IsStepBound  func(recovered any) bool
 }
+
+// ErrUnbounded is the outcome of a call that passed the step bound of the
+// model: the walk did not end in bounded work.
+var ErrUnbounded = fmt.Errorf("the walk passed the step bound of the model")
+
+// stepBound is the number of steps a walk may take at a limit before the model
+// calls it unbounded: far above anything a value of at most UnsharedCap units
+// costs, far below the expansion of a ladder.
+func stepBound(limit int) int { return 4*UnsharedCap + 200*limit + 200000 }
 
 // CallOutcome is one call of an entry point.
 type CallOutcome struct {
@@ -189,9 +203,20 @@ func (m *model) info(r *Recipe) specInfo {
 	return in
 }
 
-func (m *model) call(pos Position, v any) (CallOutcome, []BudgetView) {
+func (m *model) call(pos Position, v any, limit int) (o CallOutcome, views []BudgetView) {
 	stop := m.env.Track()
-	o := pos.Call(v)
+	if m.env.SetStepBound != nil {
+		defer m.env.SetStepBound(stepBound(limit))()
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if m.env.IsStepBound == nil || !m.env.IsStepBound(r) {
+				panic(r)
+			}
+			o, views = CallOutcome{Err: ErrUnbounded}, stop()
+		}
+	}()
+	o = pos.Call(v)
 	return o, stop()
 }
 
@@ -208,8 +233,12 @@ func (m *model) check(r *Recipe, limit int, pos Position, ladder bool) []propFai
 	restore := m.env.SetLimit(limit)
 	defer restore()
 	sh := Shared(r)
-	o, views := m.call(pos, sh)
+	o, views := m.call(pos, sh, limit)
 	m.st.Calls++
+	if o.Err == ErrUnbounded {
+		fail("P4-unbounded", "the walk did not end within the step bound (an expansion the walk does not see as shared)")
+		return out
+	}
 	for _, v := range views {
 		if v.OpenDepth() != 0 {
 			fail("P4-balance", fmt.Sprintf("a Budget has %d re-visits open after the call (Enter / Leave unbalanced)", v.OpenDepth()))
@@ -224,7 +253,7 @@ func (m *model) check(r *Recipe, limit int, pos Position, ladder bool) []propFai
 	// the unshared value does not depend on the limit: it is run at the smallest
 	// limit (the hardest for P1) and the largest
 	if U <= UnsharedCap && !ladder && (limit == m.cfg.Limits[0] || limit == m.cfg.Limits[len(m.cfg.Limits)-1]) {
-		ou, uviews := m.call(pos, Unshared(r))
+		ou, uviews := m.call(pos, Unshared(r), limit)
 		m.st.Calls++
 		for _, v := range uviews {
 			if v.OpenDepth() != 0 {
@@ -276,7 +305,7 @@ func (m *model) check(r *Recipe, limit int, pos Position, ladder bool) []propFai
 		inBand := U > limit && !mustReject
 		if inBand && (a.Ordered || (smin == smax && !wideMaps(r))) {
 			for i := 0; i < 2; i++ {
-				o2, _ := m.call(pos, Shared(r))
+				o2, _ := m.call(pos, Shared(r), limit)
 				if o2.Rejected != o.Rejected {
 					fail("P3-determinism", fmt.Sprintf("the same recipe was rejected=%v, then rejected=%v (Units=%d SharedUnits=%d)", o.Rejected, o2.Rejected, U, S))
 					break
@@ -525,14 +554,11 @@ func RunModel(t *testing.T, a BudgetAdapter, env Env, cfg ModelConfig) *ModelSta
 	}
 	if cfg.Ladders {
 		for _, k := range LadderKinds(a.Class, a.Kinds) {
-			if slicesContainsRK(cfg.NoKinds, k) || BoxedKind(k) {
-				continue // a ladder of boxed values: the gap test (the walks cannot see the sharing)
+			if slicesContainsRK(cfg.NoKinds, k) {
+				continue
 			}
 			for _, fan := range []int{2, 3} {
 				for _, d := range []int{2, 3, 4, 5, 8, 16, 31, 64} {
-					if BoxedKind(k) && pow(min(fan, maxArity(k, fan)), d) > 1<<20 {
-						continue
-					}
 					run(Ladder(k, d, fan), true)
 				}
 			}
@@ -573,21 +599,6 @@ func (st *ModelStats) Report(t *testing.T, name string) {
 		sort.Strings(where)
 		t.Errorf("%s: %d failures of %s at %d positions: %s; smallest:%s", name, len(fs), p, len(where), strings.Join(where, ", "), b.String())
 	}
-}
-
-// BoxedKind reports whether k is a struct or array value (held in an
-// interface it is a box the walks cannot tell apart).
-func BoxedKind(k RK) bool { return k == RkBox || k == RkArr || k == RkEmbedPtr || k == RkHidden }
-
-func pow(b, e int) int {
-	r := 1
-	for i := 0; i < e; i++ {
-		r *= b
-		if r > 1<<30 {
-			return r
-		}
-	}
-	return r
 }
 
 func slicesContainsRK(s []RK, k RK) bool {
@@ -634,15 +645,21 @@ func StandardConfig(c Class, cost Cost, noKinds ...RK) ModelConfig {
 		Cont: []RK{RkMap, RkSlice, RkPtr, RkTSlice, RkEmbed, RkMapInt, RkBacking},
 		Leaf: []RK{RkStr, RkNull, RkZeroPtr, RkEmptySlice, RkMarshalP, RkRaw, RkBytes, RkNumber, RkZeroSlice}}
 	core := ExhaustSpec{N: 5, Cont: []RK{RkMap, RkSlice, RkBacking}, Leaf: []RK{RkStr, RkNull, RkZeroPtr}}
+	// the boxed values (identity of boxed values, round 116): every box container over a
+	// small alphabet, with the boxes that must have no identity as leaves
+	boxes := ExhaustSpec{N: 4,
+		Cont: []RK{RkSlice, RkBox, RkArr, RkEmbedPtr, RkBoxMaps, RkBoxPtrs, RkBoxNE, RkBoxSmall},
+		Leaf: []RK{RkStr, RkNull, RkBoxNil, RkBoxFree, RkBoxZero}}
 	switch cost {
 	case CostLight:
-		cfg.Exhaust = []ExhaustSpec{mid, core}
+		cfg.Exhaust = []ExhaustSpec{mid, core, boxes}
 	case CostMedium:
 		mid.Leaf = []RK{RkStr, RkNull, RkZeroPtr, RkEmptySlice, RkMarshalP}
-		cfg.Exhaust = []ExhaustSpec{mid}
+		boxes.N = 3
+		cfg.Exhaust = []ExhaustSpec{mid, boxes}
 	default:
-		mid.N, core.N = mid.N-1, core.N-1
-		cfg.Exhaust = []ExhaustSpec{mid, core}
+		mid.N, core.N, boxes.N = mid.N-1, core.N-1, 3
+		cfg.Exhaust = []ExhaustSpec{mid, core, boxes}
 	}
 	if RaceEnabled {
 		cfg.Random = map[Cost]int{CostLight: 3000, CostMedium: 1500, CostHeavy: 700}[cost]
@@ -669,11 +686,6 @@ func OnlyKinds(ks ...RK) func(*Recipe) bool {
 		return false
 	}
 }
-
-// BoxedKinds are the struct and array values held in interfaces: the walks
-// cannot tell two interfaces that hold one box apart (see the report), so a
-// model run leaves them out and a separate test documents the gap.
-var BoxedKinds = []RK{RkBox, RkArr, RkEmbedPtr, RkHidden}
 
 func clip(s string) string {
 	if len(s) > 700 {

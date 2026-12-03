@@ -57,6 +57,13 @@ const (
 	RkFloat                   // float64
 	RkBool                    // bool
 	RkNull                    // nil
+	RkBoxMaps                 // [2]map[string]any{{"k": kid0}, {"k": kid1}} (array of maps; boxed)
+	RkBoxSmall                // struct{ P *any } (one word, pointer-shaped; kid 0 behind the pointer)
+	RkBoxPtrs                 // struct{ P, Q *any } (two pointers to interface variables holding kids 0 and 1)
+	RkBoxNE                   // struct{ A, B recM } (fields of a NON-EMPTY interface type: the box sits in an iface)
+	RkBoxZero                 // struct{} (N == 0) or [0]*recP (N == 1): zero size
+	RkBoxFree                 // pointer-free struct or array, N = size class (BoxFreeSizes)
+	RkBoxNil                  // struct of nil pointer, map, slice and interface fields (a constant or zero value)
 	RkRef                     // REF to node Ref
 	rkCount
 )
@@ -66,7 +73,8 @@ const RkCount = int(rkCount)
 
 var rkNames = [...]string{"Map", "Slice", "Ptr", "TSlice", "TMap", "Embed", "EmbedPtr", "Hidden", "Box", "Arr", "Backing", "Window", "MapInt",
 	"ZeroPtr", "ZeroSlice", "NilMap", "EmptyMap", "NilSlice", "EmptySlice", "NilPtr", "EmptyTMap", "MarshalV", "MarshalP", "MarshalPNA",
-	"MarshalPSlice", "TextV", "TextP", "Raw", "Number", "Bytes", "Str", "Float", "Bool", "Null", "Ref"}
+	"MarshalPSlice", "TextV", "TextP", "Raw", "Number", "Bytes", "Str", "Float", "Bool", "Null",
+	"BoxMaps", "BoxSmall", "BoxPtrs", "BoxNE", "BoxZero", "BoxFree", "BoxNil", "Ref"}
 
 func (k RK) String() string {
 	if int(k) < len(rkNames) {
@@ -170,7 +178,7 @@ func (r *Recipe) String() string {
 			if n.N != 0 {
 				fmt.Fprintf(&b, "<key%d>", KeyLens[n.N])
 			}
-		case RkZeroSlice, RkMarshalPSlice:
+		case RkZeroSlice, RkMarshalPSlice, RkBoxZero, RkBoxFree:
 			fmt.Fprintf(&b, "(%d)", n.N)
 		}
 		if len(n.Kids) > 0 {

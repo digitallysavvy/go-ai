@@ -31,9 +31,9 @@ func maxArity(k RK, many int) int {
 	switch k {
 	case RkPtr, RkArr:
 		return 3
-	case RkEmbed, RkEmbedPtr, RkHidden:
+	case RkEmbed, RkEmbedPtr, RkHidden, RkBoxMaps, RkBoxPtrs, RkBoxNE:
 		return 2
-	case RkBox:
+	case RkBox, RkBoxSmall:
 		return 1
 	case RkMap, RkSlice, RkTSlice, RkTMap, RkMapInt, RkBacking:
 		return many
@@ -71,6 +71,10 @@ func leafParams(k RK) []int {
 		return []int{0, 1, 2, 3, 4, 5}
 	case RkZeroSlice, RkMarshalPSlice:
 		return []int{1, 3}
+	case RkBoxZero:
+		return []int{0, 1, 2}
+	case RkBoxFree:
+		return []int{0, 1, 2, 3, 4, 5, 6}
 	}
 	return []int{0}
 }
@@ -164,9 +168,9 @@ func RandomRecipe(rng *rand.Rand, maxNodes int, c Class, allowed []RK, maxStr in
 // below fan times (the first kid is the rung below, the others REF it), the
 // bottom rung holding a string. The expansion is fan^depth.
 //
-// Rungs that are boxed values (RkBox, RkArr, RkEmbedPtr, RkHidden) are built
-// only while the expansion stays under 2^20 units: a walk that does not see
-// them never ends on a deeper one.
+// Rungs that are boxed values are ladders like any other: the walks see the
+// box (identity of boxed values, cycleguard/boxid.go); a run that does not is
+// stopped by the model's step bound.
 func Ladder(k RK, depth, fan int) *Recipe {
 	fan = min(fan, maxArity(k, fan))
 	bottom := RNN(RkStr, 1)
@@ -377,6 +381,10 @@ func exhaustParams(k RK) []int {
 	switch k {
 	case RkStr, RkRaw, RkBytes:
 		return []int{1, 4, 5}
+	case RkBoxFree:
+		return []int{0, 2, 5, 6} // 1 byte, 16, a 512-byte array, a string
+	case RkBoxZero:
+		return []int{0, 2}
 	}
 	return leafParams(k)
 }

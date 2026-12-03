@@ -29,6 +29,39 @@ type recHidden struct {
 type recBox struct{ V any }
 type recElem struct{ A any }
 
+// The boxed kinds added in round 116 (identity of boxed values).
+//
+// recM is a NON-EMPTY interface: a box held by it sits in an iface (itab, data)
+// rather than an eface (type, data). recNE and recW implement it by value.
+type recM interface{ recM() }
+type recW struct{ V any } // wraps a kid that is not itself a recNE
+type recNE struct{ A, B recM }
+type recZP struct{ P *struct{} } // one word holding a pointer to a zero-size value (every one is the same address)
+type recSmall struct{ P *any }   // one word, pointer-shaped: stored in the interface word itself
+type recPtrs struct{ P, Q *any }
+type recNilBox struct {
+	P *recP
+	M map[string]any
+	S []any
+	I any
+}
+
+func (recW) recM()  {}
+func (recNE) recM() {}
+
+// pointer-free values of every size class (BoxFreeSizes)
+type recFree1 struct{ B uint8 }
+type recFree8 struct{ A int64 }
+type recFree16 struct{ A, B int64 }
+type recFree24 struct{ A, B, C int64 }
+type recFree128 struct{ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P int64 }
+type recFreeStr struct{ S string } // a string reaches no container either
+
+// BoxFreeSizes are the size classes of RkBoxFree: the size of the value in
+// bytes (on a 64-bit platform) and the number of units one costs (the value, then
+// one per field or element).
+var BoxFreeSizes = [...]struct{ Bytes, Units int }{{1, 2}, {8, 2}, {16, 3}, {24, 4}, {128, 17}, {512, 65}, {16, 2}}
+
 // recMV has a value-receiver MarshalJSON, recMP a pointer-receiver one.
 type recMV struct{ V int }
 
@@ -45,6 +78,15 @@ func (recTV) MarshalText() ([]byte, error) { return []byte("tv"), nil }
 type recTP struct{ V int }
 
 func (*recTP) MarshalText() ([]byte, error) { return []byte("tp"), nil }
+
+// asM is x as a recM: a recNE is one already (the same box, in an iface), any
+// other value is wrapped.
+func asM(x any) recM {
+	if m, ok := x.(recM); ok {
+		return m
+	}
+	return recW{x}
+}
 
 // pad returns a string of n bytes.
 func pad(n int) string { return strings.Repeat("a", n) }
@@ -93,6 +135,46 @@ func buildKind(n *RNode, kids []any) any {
 		return recBox{kid(0)}
 	case RkArr:
 		return [3]recElem{{kid(0)}, {kid(1)}, {kid(2)}}
+	case RkBoxMaps:
+		return [2]map[string]any{{"k": kid(0)}, {"k": kid(1)}}
+	case RkBoxSmall:
+		p := new(any)
+		*p = kid(0)
+		return recSmall{p}
+	case RkBoxPtrs:
+		p, q := new(any), new(any)
+		*p, *q = kid(0), kid(1)
+		return recPtrs{p, q}
+	case RkBoxNE:
+		return recNE{asM(kid(0)), asM(kid(1))}
+	case RkBoxZero:
+		switch n.N {
+		case 1:
+			return [0]*recP{}
+		case 2:
+			return recZP{new(struct{})}
+		}
+		return struct{}{}
+	case RkBoxFree:
+		switch n.N {
+		case 0:
+			return recFree1{7}
+		case 1:
+			return recFree8{7}
+		case 2:
+			return recFree16{7, 8}
+		case 3:
+			return recFree24{7, 8, 9}
+		case 4:
+			return recFree128{A: 7, P: 9}
+		case 5:
+			var a [64]int64
+			a[3] = 7
+			return a
+		}
+		return recFreeStr{"ab"}
+	case RkBoxNil:
+		return recNilBox{}
 	case RkBacking:
 		return append(make([]any, 0, len(kids)+2), kids...)
 	case RkMapInt:
