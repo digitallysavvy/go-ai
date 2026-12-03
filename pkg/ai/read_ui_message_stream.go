@@ -125,7 +125,10 @@ func (s *uiMessageCallbackState) applyForSnapshot(chunk UIMessageChunk, onError 
 			processingErr = err
 		}
 		if onError != nil {
-			onError(err)
+			// A panic in the caller's error callback must not end the process
+			// (ReadUIMessages runs it on its own goroutine); like the callback's
+			// own failure it is dropped.
+			safeInvoke(func() { onError(err) })
 		}
 		return ""
 	})
