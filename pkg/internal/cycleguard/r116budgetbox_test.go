@@ -414,3 +414,59 @@ func TestR116budgetboxEnterRootAndKeep(t *testing.T) {
 		t.Errorf("10,000 distinct temporary boxes were taken for one")
 	}
 }
+
+type bxEmbed struct {
+	Pad [3]int64
+	In  bxNil
+}
+type bxFn struct {
+	F func()
+	C chan int
+	X [2]int64
+}
+
+// Rule (f) on the box's own fields: an embedded struct, an array element, a
+// func and a chan count as live; a string never makes a box live.
+func TestR116budgetboxRuleFNested(t *testing.T) {
+	x := 1
+	f := func() {}
+	tbl := []struct {
+		name string
+		v    any
+		ok   bool
+	}{
+		{"embedded struct with a live field", bxEmbed{In: bxNil{P: &x}}, true},
+		{"embedded struct with a nil-only field", bxEmbed{}, false},
+		{"embedded struct with an empty non-nil slice", bxEmbed{In: bxNil{S: []any{}}}, false},
+		{"array element live", [3]*int{2: &x}, true},
+		{"func live", bxFn{F: f}, true},
+		{"chan live", bxFn{C: make(chan int)}, true},
+		{"func and chan nil", bxFn{}, false},
+	}
+	for _, c := range tbl {
+		if _, ok := boxIdentity(c.v); ok != c.ok {
+			t.Errorf("%s: ok=%v want %v", c.name, ok, c.ok)
+		}
+	}
+}
+
+// The stated residual of rule (f): a constant composite with a live (non-nil
+// pointer) field converted at one source line is one shared read-only box.
+// They ARE one box: the ordinary rule applies. The test records what happens
+// with N of them in a plain slice (logged for the change request).
+var bxStaticTarget = 1
+
+func TestR116budgetboxStaticConstantCompositeResidual(t *testing.T) {
+	n := 5_000_000
+	if r111gRace {
+		n = 600_000
+	}
+	s := make([]any, n)
+	for i := range s {
+		s[i] = bxTwo{A: &bxStaticTarget, B: 1}
+	}
+	same := boxWord(s[0]) == boxWord(s[n-1])
+	b := NewBudget(WorkLimit)
+	rejected := b.CountJSON(s)
+	t.Logf("n=%d one shared box=%v rejected=%v reentered=%v repeated=%d total=%d", n, same, rejected, b.Reentered(), b.Repeated(), b.Total())
+}
