@@ -215,7 +215,10 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 			}
 			for _, line := range lines {
 				opts.Tail.Push(line)
-				write("[harness:" + source + ":" + opts.StreamName + "] " + line + "\n")
+				// The sink is the caller's function and runs on this goroutine:
+				// a panic must neither end the process nor stop the reading
+				// (the bridge would block on a full pipe).
+				callSafe(func() { write("[harness:" + source + ":" + opts.StreamName + "] " + line + "\n") })
 			}
 			if err != nil {
 				return

@@ -611,3 +611,31 @@ func TestR116Sweep2bWSConnExits(t *testing.T) {
 		})
 	})
 }
+
+// ---- stderr / stdout forwarding ----------------------------------------------
+
+// The forwarder runs the caller's Write sink on its own goroutine: a panicking
+// sink must not end the process and must not stop the reading (the child would
+// block on a full pipe).
+func TestR116Sweep2bForwardStreamSinkPanics(t *testing.T) {
+	proc := bridgetest.NewProcess()
+	var calls atomic.Int32
+	done := bridge.ForwardBridgeProcessStream(proc.Stderr(), bridge.ForwardOptions{
+		StreamName: "stderr", Source: "r116", Tail: bridge.NewLineTail(8),
+		Write: func(string) {
+			if calls.Add(1) == 1 {
+				panic("r116 sink panic")
+			}
+		},
+	})
+	proc.WriteStderr("one\ntwo\nthree\n")
+	proc.Exit(0)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the forwarder never finished")
+	}
+	if calls.Load() != 3 {
+		t.Errorf("sink calls = %d, want 3: a panic stopped the forwarding", calls.Load())
+	}
+}
