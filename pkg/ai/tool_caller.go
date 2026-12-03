@@ -68,6 +68,15 @@ func ResolveToolCallerConfiguration(tools []types.Tool, toolCallers Experimental
 				}
 			}
 			out[i] = caller
+			if callerTool.ExperimentalToolCaller.Type == types.ToolCallerTypeProvider {
+				// the provider options of a provider-routed tool are read as a JSON
+				// object below (PrepareToolsForToolCallers): one that is too large
+				// or contains itself fails here, before any request, instead of
+				// being read as no options
+				if err := providerutils.CheckOptionCycle("tools."+toolName, byName[toolName].ProviderOptions); err != nil {
+					return nil, err
+				}
+			}
 		}
 		resolved[toolName] = out
 	}

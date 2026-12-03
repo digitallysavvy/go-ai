@@ -136,3 +136,14 @@ func TestR116crcoreUIMessagesTooLarge(t *testing.T) {
 		t.Errorf("uiMessagesToJSONValue err = %v", err)
 	}
 }
+
+// A provider-routed tool whose provider options are a ladder fails the call
+// with an error (before any request), not with no options.
+func TestR116crcoreToolProviderOptionsLadderIsAnError(t *testing.T) {
+	caller := types.Tool{Name: "caller", ExperimentalToolCaller: &types.ToolCallerDefinition{Type: types.ToolCallerTypeProvider}}
+	callee := types.Tool{Name: "callee", ProviderOptions: vboracle.Ladder("ptrN2", 40, 2)}
+	_, err := ResolveToolCallerConfiguration([]types.Tool{caller, callee}, ExperimentalToolCallers{"callee": {"caller"}})
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("err = %v", err)
+	}
+}
