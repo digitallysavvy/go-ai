@@ -354,7 +354,7 @@ func (s *geminiLiveTranscriptionStream) run(cfg geminiLiveTranscriptionStreamCon
 	// consumer cancel or an abort that unblocks a pending emit.
 	if cfg.audio != nil {
 		cfg.audio = &vertexLiveAudioCancelOnce{AudioStream: cfg.audio}
-		defer cfg.audio.Cancel(nil)
+		defer wsguard.CancelAudio(cfg.audio)
 	}
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer

@@ -220,7 +220,7 @@ func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out, a finished
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
-	defer cfg.text.Cancel(nil)
+	defer wsguard.CancelText(cfg.text)
 	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason, not only on an explicit Close().

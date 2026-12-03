@@ -188,7 +188,7 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 	// TS cleanup() cancels the caller's source on every way out, a finished
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
-	defer cfg.audio.Cancel(nil)
+	defer wsguard.CancelAudio(cfg.audio)
 	defer s.CloseParts()
 	defer s.CancelContext()
 

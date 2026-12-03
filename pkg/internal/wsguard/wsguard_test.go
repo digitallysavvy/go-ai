@@ -33,3 +33,8 @@ func TestPanickingSourcesBecomeErrors(t *testing.T) {
 		t.Fatal("nil sources must stay nil")
 	}
 }
+
+func TestCancelHelpersAcceptNil(t *testing.T) {
+	CancelAudio(nil)
+	CancelText(nil)
+}

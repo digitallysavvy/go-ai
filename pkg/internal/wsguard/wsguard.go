@@ -63,3 +63,18 @@ func Text(src provider.SpeechTextStream) provider.SpeechTextStream {
 	}
 	return text{src}
 }
+
+// CancelAudio cancels src when there is one (a stream may run with no audio
+// source); safe to call more than once.
+func CancelAudio(src provider.AudioStream) {
+	if src != nil {
+		src.Cancel(nil)
+	}
+}
+
+// CancelText is CancelAudio for a text source.
+func CancelText(src provider.SpeechTextStream) {
+	if src != nil {
+		src.Cancel(nil)
+	}
+}
