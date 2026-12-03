@@ -57,13 +57,7 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 	// a number, a named numeric type or a marshaler is the number it encodes
 	// to), as the TS options are JSON values and as v0.5.3's encode-and-decode
 	// round trip did. A value JSON cannot hold is checked as it is.
-	view := obj
-	if encoded, err := jsonstr.StdMarshalOmittingUnsupported(obj); err == nil {
-		var decoded map[string]interface{}
-		if json.Unmarshal(encoded, &decoded) == nil {
-			view = decoded
-		}
-	}
+	view := optionJSONView(obj)
 	keys := make([]string, 0, len(schema))
 	for k := range schema {
 		keys = append(keys, k)
@@ -83,6 +77,31 @@ func ParseProviderOptions(provider string, providerOptions map[string]interface{
 		return nil, optionsError(provider, fmt.Errorf("%s", strings.Join(problems, "; ")))
 	}
 	return obj, nil
+}
+
+// optionJSONView is obj with every member replaced by the value its JSON form
+// decodes to. When the object as a whole cannot be encoded (one member holds a
+// NaN, a failing marshaler), each member is read on its own, so that a member
+// that can be encoded is checked as it is sent; the one that cannot is checked
+// as it is.
+func optionJSONView(obj map[string]interface{}) map[string]interface{} {
+	if encoded, err := jsonstr.StdMarshalOmittingUnsupported(obj); err == nil {
+		var decoded map[string]interface{}
+		if json.Unmarshal(encoded, &decoded) == nil {
+			return decoded
+		}
+	}
+	view := make(map[string]interface{}, len(obj))
+	for k, v := range obj {
+		view[k] = v
+		if encoded, err := jsonstr.StdMarshalOmittingUnsupported(v); err == nil {
+			var decoded interface{}
+			if json.Unmarshal(encoded, &decoded) == nil {
+				view[k] = decoded
+			}
+		}
+	}
+	return view
 }
 
 func optionsError(provider string, cause error) error {

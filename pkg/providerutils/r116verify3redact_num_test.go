@@ -148,3 +148,17 @@ func TestR116v3NumberViewDifferential(t *testing.T) {
 	}
 	t.Logf("cells %d, disagreements %d", cells, bad)
 }
+
+// A member that cannot be encoded (NaN) does not change how its siblings are
+// checked: json.Number("5") beside it is still the number 5.
+func TestR116v3NumberViewWithUnencodableSibling(t *testing.T) {
+	schema := providerutils.OptionSchema{"n": providerutils.OptNumber, "i": providerutils.OptInt(nil, nil)}
+	po := map[string]any{"p": map[string]any{"n": json.Number("5"), "i": v3p(3), "zz": math.NaN()}}
+	if _, err := providerutils.ParseProviderOptions("p", po, schema); err != nil {
+		t.Errorf("valid members rejected beside a NaN member: %v", err)
+	}
+	po = map[string]any{"p": map[string]any{"n": math.NaN(), "i": 1.5}}
+	if _, err := providerutils.ParseProviderOptions("p", po, schema); err == nil {
+		t.Error("NaN and 1.5 accepted")
+	}
+}
