@@ -352,3 +352,4 @@ pkg/telemetry/redact_tree.go	mayRedact	valueswitch	fails closed: the permissive 
 pkg/telemetry/redact_tree.go	redactValue	typeswitch	the text-body cases keep their Go type; every other type is not passed over but goes on to the JSON-view pipeline below (unreadable values become the redaction marker)
 pkg/telemetry/redact_tree.go	redactValue	assert	a non-string tree is not passed over: it goes to redactRoot / bodyNode; a string tree is redacted as text in body scope
 pkg/telemetry/redact_tree.go	redactValue	lookup	touched lists rule spellings; the tree is the JSON view of the same map, so a touched key absent from the tree is absent from the map too and nothing unredacted is copied
+pkg/internal/cycleguard/cycleguard.go	cycleWalk.walkItems	lookup	memo of embedded pointers already walked: a hit skips a subtree that was already checked (its result is in w.done only after it passed), gates no action (round 116 merge: chain 9 code, chain 2 lint)
