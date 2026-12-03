@@ -57,7 +57,7 @@ func TestR116revpolicyDecisionObjectsFailClosed(t *testing.T) {
 		"unknown in pointer":  {&PolicyDecision{Type: "deny"}, types.ToolApprovalStatusDenied},
 		"nil type":            {map[string]any{"type": nil}, types.ToolApprovalStatusNotApplicable},
 		"no type":             {map[string]any{}, types.ToolApprovalStatusNotApplicable},
-		"empty type":          {map[string]any{"type": ""}, types.ToolApprovalStatusNotApplicable},
+		"empty type":          {map[string]any{"type": ""}, types.ToolApprovalStatusDenied}, // pkg/ai refuses the empty status string
 		"approved keeps":      {map[string]any{"type": "approved"}, types.ToolApprovalStatusApproved},
 	} {
 		got := Shadow(map[string]any{"t": c.v}, ShadowOptions{Enforce: true})(args)

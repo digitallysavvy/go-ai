@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
+	"strconv"
 	"sync"
+	"time"
 	"weak"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -26,6 +28,25 @@ type DefaultOPAInput struct {
 type OPAPolicyOptions struct {
 	Path    string
 	ToInput func(types.ToolApprovalOptions) any
+	// Timeout bounds one policy evaluation. Zero is DefaultPolicyTimeout; a
+	// negative value disables the bound. A timeout is a denial, never an
+	// approval. The tool approval interface carries no context, so this is the
+	// only bound on an approval call.
+	Timeout time.Duration
+}
+
+// DefaultPolicyTimeout is the evaluation bound when no Timeout is set (TS has
+// none: its call can hang forever; Go denies instead).
+const DefaultPolicyTimeout = 10 * time.Second
+
+func policyContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout == 0 {
+		timeout = DefaultPolicyTimeout
+	}
+	if timeout < 0 {
+		return context.Background(), func() {}
+	}
+	return context.WithTimeout(context.Background(), timeout)
 }
 
 // OptionalOPAPolicyOptions configures OptionalOPAPolicy.
@@ -162,9 +183,14 @@ func (a *OPAApproval) decide(input any) PolicyDecision {
 	if a.client == nil {
 		return approvalDecision(denied(fmt.Errorf("policy client is nil")))
 	}
-	result, err := evaluateRecovering(context.Background(), a.client, a.opts.Path, input)
+	ctx, cancel := policyContext(a.opts.Timeout)
+	defer cancel()
+	result, err := evaluateRecovering(ctx, a.client, a.opts.Path, input)
 	if err != nil {
 		return approvalDecision(denied(err))
+	}
+	if result == nil {
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "policy returned no result for " + strconv.Quote(a.opts.Path)}
 	}
 	return NormalizeOPADecision(result)
 }
@@ -172,13 +198,31 @@ func (a *OPAApproval) decide(input any) PolicyDecision {
 // evaluateRecovering is client.Evaluate with a panic (a caller value whose
 // MarshalJSON panics while the input is encoded, a policy engine bug) turned
 // into an error: callers treat an error as a denial, never as an approval.
+//
+// The call returns when ctx ends even if the client ignores its context (a
+// client that cannot be cancelled keeps running on its own goroutine).
 func evaluateRecovering(ctx context.Context, client PolicyClient, path string, input any) (result any, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			result, err = nil, fmt.Errorf("policy evaluation panicked: %s", cycleguard.Sprint(r))
-		}
+	type answer struct {
+		result any
+		err    error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		var a answer
+		defer func() {
+			if r := recover(); r != nil {
+				a = answer{nil, fmt.Errorf("policy evaluation panicked: %s", cycleguard.Sprint(r))}
+			}
+			done <- a
+		}()
+		a.result, a.err = client.Evaluate(ctx, path, input)
 	}()
-	return client.Evaluate(ctx, path, input)
+	select {
+	case a := <-done:
+		return a.result, a.err
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
 }
 
 func approvalDecision(r types.ToolApprovalResult) PolicyDecision {

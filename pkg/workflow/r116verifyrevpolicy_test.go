@@ -32,3 +32,15 @@ func TestR116verifyrevpolicyNilMapOverrideKeepsAgentApproval(t *testing.T) {
 		}
 	}
 }
+
+func TestR116verifyrevpolicyEmptySecretOverrideKeepsAgentSecret(t *testing.T) {
+	w := &WorkflowAgent{ExperimentalToolApprovalSecret: []byte("agent-secret")}
+	for name, override := range map[string][]byte{"nil": nil, "empty": {}} {
+		if got := w.effectiveToolApprovalSecret(WorkflowStreamOptions{ExperimentalToolApprovalSecret: override}, WorkflowGenerateOptions{ExperimentalToolApprovalSecret: override}); string(got) != "agent-secret" {
+			t.Errorf("%s: secret replaced by %q", name, got)
+		}
+	}
+	if got := w.effectiveToolApprovalSecret(WorkflowStreamOptions{ExperimentalToolApprovalSecret: []byte("call")}, WorkflowGenerateOptions{}); string(got) != "call" {
+		t.Errorf("non-empty override ignored: %q", got)
+	}
+}

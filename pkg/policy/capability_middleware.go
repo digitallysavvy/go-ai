@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/middleware"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -18,6 +19,9 @@ type DefaultOPACapabilityInput struct {
 type CapabilityMiddlewareOptions struct {
 	Path    string
 	ToInput func(params *provider.GenerateOptions) any
+	// Timeout bounds one evaluation (zero: DefaultPolicyTimeout, negative: none).
+	// A timeout removes every tool, like any other evaluation failure.
+	Timeout time.Duration
 }
 
 // OPACapabilityMiddleware narrows the model tool list to an OPA allowlist.
@@ -37,7 +41,9 @@ func OPACapabilityMiddleware(client PolicyClient, opts ...CapabilityMiddlewareOp
 				cloned.Tools = nil
 				return &cloned, nil
 			}
-			result, err := evaluateRecovering(ctx, client, cfg.Path, capabilityInput(params, cfg.ToInput))
+			tctx, cancel := ctxWithPolicyTimeout(ctx, cfg.Timeout)
+			defer cancel()
+			result, err := evaluateRecovering(tctx, client, cfg.Path, capabilityInput(params, cfg.ToInput))
 			if err != nil {
 				cloned := *params
 				cloned.Tools = nil
@@ -129,4 +135,14 @@ func toolPolicyNames(tool types.Tool) []string {
 		names = append(names, tool.ProviderID)
 	}
 	return names
+}
+
+func ctxWithPolicyTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout == 0 {
+		timeout = DefaultPolicyTimeout
+	}
+	if timeout < 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, timeout)
 }

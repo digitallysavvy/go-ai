@@ -272,3 +272,75 @@ func TestR116verifyrevpolicyPreCancelledContextAbortOrder(t *testing.T) {
 		}
 	}
 }
+
+// The window between a listener's read of "draining" and its settle: the
+// terminal frame is being emitted (blocked in Emit) when the second event
+// lands. Generated over (frame, second event); each row must end with the turn
+// finished once the bridge has said everything it will say.
+func TestR116verifyrevpolicyEventLandsWhileTerminalFrameIsEmitting(t *testing.T) {
+	for _, frame := range []string{"finish", "error"} {
+		for _, second := range []string{"cancel", "close", "chclose", "none"} {
+			for _, then := range []string{"", "finish"} { // does the bridge still send finish afterwards
+				frame, second, then := frame, second, then
+				t.Run(frame+"/"+second+"/"+then, func(t *testing.T) {
+					s, ch, conn := r116vSession(t)
+					ctx, cancel := context.WithCancel(context.Background())
+					defer cancel()
+					inEmit, release := make(chan struct{}), make(chan struct{})
+					var once sync.Once
+					blockOn := "*harness.FinishPart"
+					if frame == "error" {
+						blockOn = "*harness.ErrorPart"
+					}
+					pc := s.wireTurn(ctx, func(p harness.StreamPart) {
+						if fmt.Sprintf("%T", p) == blockOn {
+							once.Do(func() { close(inEmit); <-release })
+						}
+					})
+					seq := 1
+					conn.in <- r116vFrame(frame, seq)
+					select {
+					case <-inEmit:
+					case <-time.After(5 * time.Second):
+						t.Fatal("terminal frame never emitted")
+					}
+					switch second {
+					case "cancel":
+						cancel()
+						select {
+						case <-pc.Done():
+						case <-time.After(5 * time.Second):
+							t.Fatal("abort did not settle")
+						}
+					case "close":
+						_ = conn.Close()
+						time.Sleep(150 * time.Millisecond)
+					case "chclose":
+						ch.Close()
+						time.Sleep(50 * time.Millisecond)
+					}
+					close(release)
+					if then == "finish" && second != "close" && second != "chclose" {
+						seq++
+						conn.in <- r116vFrame("finish", seq)
+					}
+					// open only when an abort was followed by an error frame and no finish
+					mustFinish := !(frame == "error" && second == "cancel" && then == "")
+					deadline := time.Now().Add(3 * time.Second)
+					for time.Now().Before(deadline) {
+						s.mu.Lock()
+						active := s.activeTurn
+						s.mu.Unlock()
+						if !active {
+							return
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+					if mustFinish {
+						t.Fatalf("turn still active: frame %s, then %s, finish after %q", frame, second, then)
+					}
+				})
+			}
+		}
+	}
+}

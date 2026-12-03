@@ -133,13 +133,13 @@ func r116vEntries(v any) map[string]any {
 // r116vNoRule lists the alphabet members that a human reading the configured
 // value would call "approve" or "no rule for this tool".
 var r116vNoRule = map[string]bool{
-	"nil": true, "string-approved": true, "string-na": true, "string-empty": true,
+	"nil": true, "string-approved": true, "string-na": true,
 	"named-str-approved": false,
 	"result-empty":       true, "result-empty-reason": true, "resultptr-nil": true, "resultptr-empty": true,
 	"dec-empty": true, "dec-empty-reason": true, "decptr-nil": true,
 	"map-str-any-empty": true, "map-str-any-nil": true, "map-str-str-empty": true, "map-str-str-nil": true,
 	"obj-empty": true, "obj-nilmap": true,
-	"obj-type-approved": true, "obj-type-na": true, "obj-type-empty": true, "obj-type-nil": true,
+	"obj-type-approved": true, "obj-type-na": true, "obj-type-nil": true,
 }
 
 func r116vIsMap(v any) bool {

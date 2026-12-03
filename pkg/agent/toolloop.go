@@ -1804,7 +1804,7 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if !approvalConfigUnset(opts.ToolApproval) {
 		c.ToolApproval = opts.ToolApproval
 	}
-	if opts.ExperimentalSandbox != nil {
+	if !interfaceUnset(opts.ExperimentalSandbox) {
 		c.ExperimentalSandbox = opts.ExperimentalSandbox
 	}
 	if opts.ExperimentalRefineToolInput != nil {
@@ -4095,4 +4095,18 @@ func approvalConfigUnset(v types.ToolApprovalConfig) bool {
 	}
 	rv := reflect.ValueOf(v)
 	return rv.Kind() == reflect.Map && rv.IsNil()
+}
+
+// interfaceUnset is TS `== null` for an interface-typed option: nil, or a nil
+// pointer / map / slice inside it. A typed nil must not replace the agent's own
+// value in an override chain.
+func interfaceUnset(v interface{}) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Chan, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }

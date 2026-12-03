@@ -182,7 +182,7 @@ func TestNormalizeOPADecision(t *testing.T) {
 		{name: "native string map", raw: map[string]string{"decision": "deny", "reason": "no"}, want: PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "no"}},
 		{name: "native bool map", raw: map[string]bool{"allow": true}, want: PolicyDecision{Type: types.ToolApprovalStatusApproved}},
 		// TS f29566e: unrecognized results fail closed (denied); nil stays not-applicable.
-		{name: "nil", raw: nil, want: PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}},
+		{name: "nil", raw: nil, want: PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "policy returned no result"}},
 		{name: "requires approval with reason", raw: map[string]any{"decision": "requires-approval", "reason": "requires operator review"}, want: PolicyDecision{Type: types.ToolApprovalStatusUserApproval, Reason: "requires operator review"}},
 		{name: "unknown decision value", raw: map[string]any{"decision": "blocked"}, want: PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "unrecognized OPA policy decision"}},
 		{name: "non-boolean legacy value", raw: map[string]any{"allow": "false"}, want: PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "unrecognized OPA policy decision"}},
@@ -236,8 +236,10 @@ func TestHTTPPolicyClient(t *testing.T) {
 }
 
 // OPA answers an undefined decision with `{}`; the client returns the missing
-// `result` as nil (TS: undefined), which normalizes to not-applicable.
-func TestHTTPPolicyClientUndefinedDecisionIsNotApplicable(t *testing.T) {
+// `result` as nil (TS: undefined). An undefined result is a denial (a mistyped
+// path or an unloaded policy must not let calls run); only an explicit
+// "not-applicable" means no opinion.
+func TestHTTPPolicyClientUndefinedDecisionDenies(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{}`))
@@ -247,8 +249,8 @@ func TestHTTPPolicyClientUndefinedDecisionIsNotApplicable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := NormalizeOPADecision(raw); got.Type != types.ToolApprovalStatusNotApplicable {
-		t.Fatalf("decision = %+v, want not-applicable", got)
+	if got := NormalizeOPADecision(raw); got.Type != types.ToolApprovalStatusDenied {
+		t.Fatalf("decision = %+v, want denied", got)
 	}
 }
 

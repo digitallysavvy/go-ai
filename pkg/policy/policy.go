@@ -50,9 +50,9 @@ func decisionFromApproval(value any) PolicyDecision {
 	case nil:
 		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
 	case string:
-		return decisionFromStatus(types.ToolApprovalStatus(v), "")
+		return decisionFromName(types.ToolApprovalStatus(v), "")
 	case types.ToolApprovalStatus:
-		return decisionFromStatus(v, "")
+		return decisionFromName(v, "")
 	case types.ToolApprovalResult:
 		return decisionFromApproval(&v)
 	case *types.ToolApprovalResult:
@@ -78,43 +78,68 @@ func decisionFromApproval(value any) PolicyDecision {
 	}
 }
 
+// decisionFromObject reads a per-tool decision object. It is a whitelist, and
+// every other value denies (one default, no per-shape cases):
+//
+//   - an empty object: no rule (not-applicable);
+//   - an object whose members are exactly "type" and optionally "reason" (any
+//     other member, any other case of those names, denies), where "type" is a
+//     string or ToolApprovalStatus that is one of the four statuses or nil
+//     (no rule), and "reason" is absent, nil or a string.
 func decisionFromObject(record any) PolicyDecision {
-	var raw any
-	var present bool
-	var size int
+	members := map[string]any{}
 	switch v := record.(type) {
 	case map[string]any:
-		raw, present = v["type"]
-		size = len(v)
+		members = v
 	case map[string]string:
-		var s string
-		s, present = v["type"]
-		raw = s
-		size = len(v)
-	}
-	reason, _ := recordString(record, "reason")
-	if !present {
-		if size == 0 {
-			return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+		for k, s := range v {
+			members[k] = s
 		}
-		// An object with members but no "type" ({"status": "denied"},
-		// {"Type": "denied"}, {"allow": false}) expresses a rule the SDK
-		// cannot read: denied, never "no opinion" (an enforced Shadow would
-		// run the tool).
-		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("tool approval decision object has no \"type\" member (members: %d)", size)}
 	}
-	switch status := raw.(type) {
+	if len(members) == 0 {
+		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
+	}
+	deny := func(why string) PolicyDecision {
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("unsupported tool approval decision object: %s", why)}
+	}
+	for k := range members {
+		if k != "type" && k != "reason" {
+			return deny(cycleguard.Sprintf("member %q is not read", k))
+		}
+	}
+	reason := ""
+	switch r := members["reason"].(type) {
+	case nil:
+	case string:
+		reason = r
+	default:
+		return deny(cycleguard.Sprintf("reason is a %T, not a string", r))
+	}
+	typ, present := members["type"]
+	if !present {
+		return deny(`it has no "type" member`)
+	}
+	switch status := typ.(type) {
 	case nil:
 		return PolicyDecision{Type: types.ToolApprovalStatusNotApplicable}
 	case string:
-		return decisionFromStatus(types.ToolApprovalStatus(status), reason)
+		return decisionFromName(types.ToolApprovalStatus(status), reason)
 	case types.ToolApprovalStatus:
-		return decisionFromStatus(status, reason)
+		return decisionFromName(status, reason)
 	default:
-		// A "type" that is not a status string (a number, a bool, a list)
-		// is not a decision the SDK understands: denied, never "no opinion".
-		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: cycleguard.Sprintf("unsupported tool approval decision type of type %T", raw)}
+		return deny(cycleguard.Sprintf("type is a %T, not a status string", typ))
 	}
+}
+
+// decisionFromName reads a status given as a bare string or as a "type" member.
+// pkg/ai refuses the empty string there (unknown tool approval status ""), so
+// it denies here as well; only a ToolApprovalResult with an empty Status is
+// no rule (pkg/ai normalizes that one).
+func decisionFromName(status types.ToolApprovalStatus, reason string) PolicyDecision {
+	if status == "" {
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "unknown tool approval status \"\""}
+	}
+	return decisionFromStatus(status, reason)
 }
 
 func decisionFromStatus(status types.ToolApprovalStatus, reason string) PolicyDecision {
