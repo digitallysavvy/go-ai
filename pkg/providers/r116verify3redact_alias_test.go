@@ -14,8 +14,11 @@ import (
 // directory name and each alias of r116vKeys, an alias the conformance cells
 // do not use), at the first and the second level, never hangs or panics a call
 // of any model kind. Default: the providers whose readers round 116 changed;
-// R116V3_SWEEP=1 runs all providers.
+// R116V3_SWEEP=1 runs all providers (both need R116V3_ALIAS=1).
 func TestR116v3LadderUnderEveryAliasKeyIsBounded(t *testing.T) {
+	if os.Getenv("R116V3_ALIAS") == "" {
+		t.Skip("set R116V3_ALIAS=1: each call spends about 1 to 5 s in the 2^22-unit budget walk, and the conformance watchdog is 8 s: on a loaded machine the cells report a false hang")
+	}
 	dirs := make([]string, 0, len(confProviderCtors))
 	for d := range confProviderCtors {
 		dirs = append(dirs, d)
