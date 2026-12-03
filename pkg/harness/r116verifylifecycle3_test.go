@@ -1,6 +1,8 @@
 package harness
 
 import (
+	"fmt"
+	"math/rand"
 	"testing"
 	"time"
 
@@ -32,5 +34,47 @@ func TestR116VerifyLifecycle3StepSinkLateStepGoesToTheWrongStep(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("step 1 never delivered after the stale step was dropped")
+	}
+}
+
+// Pass 2 over the guard: generated sequences of expect (each step id once, in
+// order) and deliver (any step id, any number of times, late or early). A
+// waiter gets exactly the step with its own id, once, never another; a
+// delivery with no matching waiter is dropped; nothing blocks.
+func TestR116VerifyLifecycle3StepSinkGenerated(t *testing.T) {
+	for seed := int64(1); seed <= 300; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		var s stepSink
+		nextStep := 0
+		type waiter struct {
+			id string
+			ch <-chan types.StepResult
+		}
+		var waiters []waiter
+		for op := 0; op < 40; op++ {
+			if rng.Intn(3) == 0 {
+				id := fmt.Sprintf("c-%d", nextStep)
+				waiters = append(waiters, waiter{id, s.expect(id)})
+				nextStep++
+			} else if nextStep > 0 {
+				k := rng.Intn(nextStep)
+				s.deliver(types.StepResult{StepNumber: k, Response: types.StepResponse{ID: fmt.Sprintf("c-%d", k)}})
+			}
+		}
+		for i, w := range waiters {
+			select {
+			case got := <-w.ch:
+				if got.Response.ID != w.id {
+					t.Fatalf("seed %d: waiter %s got step %s", seed, w.id, got.Response.ID)
+				}
+				select {
+				case extra := <-w.ch:
+					t.Fatalf("seed %d: waiter %s got a second step %s", seed, w.id, extra.Response.ID)
+				default:
+				}
+			default:
+				_ = i // no delivery for this waiter: fine (it times out in the driver)
+			}
+		}
 	}
 }
