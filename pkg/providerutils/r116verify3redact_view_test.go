@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -200,3 +201,37 @@ func TestR116v3WalkersAgreeWithPrePass(t *testing.T) {
 		}
 	}
 }
+
+// Acceptance at every new site: a plain tree, and modest sharing (one 200-map
+// object referenced from 200 places: 120k repeated units, far under the 2^22
+// limit), are never rejected and encode to the same text as encoding/json.
+func TestR116v3AcceptsPlainTreesAndModestSharing(t *testing.T) {
+	shared := adversarial.SharedObject(200)
+	for name, v := range map[string]any{
+		"plain 20000 maps": adversarial.PlainTree(20000),
+		"modest sharing":   adversarial.Places(shared, 200),
+		"shared object":    shared,
+	} {
+		po := map[string]any{"p": map[string]any{"x": v}}
+		if err := providerutils.CheckOptionCycle("p", po["p"]); err != nil {
+			t.Errorf("%s: CheckOptionCycle: %v", name, err)
+		}
+		if err := providerutils.CheckProviderOptionsEncodable(po, "p"); err != nil {
+			t.Errorf("%s: CheckProviderOptionsEncodable: %v", name, err)
+		}
+		if _, err := providerutils.ParseProviderOptions("p", po, providerutils.OptionSchema{}); err != nil {
+			t.Errorf("%s: ParseProviderOptions: %v", name, err)
+		}
+		got, err := jsonstr.StdMarshalOmittingUnsupported(po["p"])
+		want, werr := json.Marshal(po["p"])
+		if err != nil || werr != nil || string(got) != string(want) {
+			t.Errorf("%s: encoder differs from encoding/json: %v %v", name, err, werr)
+		}
+		norm := providerutils.NormalizeOptionsJSON(po)
+		if b, _ := json.Marshal(norm); string(b) != mustJSON(po) {
+			t.Errorf("%s: NormalizeOptionsJSON changed the encoded form", name)
+		}
+	}
+}
+
+func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
