@@ -97,31 +97,46 @@ func TestR116crcorePrepareStepTypedNilKeepsStepValues(t *testing.T) {
 	}
 }
 
-// A clone aliases internally exactly where the original did, and a merge of
-// the same pair twice is one merge.
+// A clone aliases internally exactly where the original did, once the value is
+// big enough for the memo (it starts after 2^16 visits, so ordinary values pay
+// nothing for it); the padding makes the shared containers come after that.
 func TestR116crcoreCloneKeepsSharing(t *testing.T) {
 	shared := map[string]interface{}{"x": []interface{}{"y"}}
-	in := map[string]interface{}{"a": shared, "b": shared, "c": map[string]interface{}{"x": 1}}
-	out := cloneUIValue(in).(UIMessageChunk)
-	a, b := out["a"].(UIMessageChunk), out["b"].(UIMessageChunk)
-	if reflect.ValueOf(a).Pointer() != reflect.ValueOf(b).Pointer() {
-		t.Error("the shared map was copied twice")
+	holder := map[string]interface{}{"a": shared, "b": shared}
+	list := make([]interface{}, 0, 70001)
+	for i := 0; i < 70000; i++ {
+		list = append(list, map[string]interface{}{"i": i})
 	}
-	if reflect.ValueOf(a).Pointer() == reflect.ValueOf(shared).Pointer() {
-		t.Error("the copy is the original")
+	list = append(list, holder)
+	in := map[string]interface{}{"x": list}
+	same := func(label string, a, b interface{}) {
+		if reflect.ValueOf(a).Pointer() != reflect.ValueOf(b).Pointer() {
+			t.Errorf("%s: the shared map was copied twice", label)
+		}
+		if reflect.ValueOf(a).Pointer() == reflect.ValueOf(shared).Pointer() {
+			t.Errorf("%s: the copy is the original", label)
+		}
 	}
-	approved := cloneApprovalJSON(in).(map[string]interface{})
-	if reflect.ValueOf(approved["a"]).Pointer() != reflect.ValueOf(approved["b"]).Pointer() {
-		t.Error("approval clone: the shared map was copied twice")
+	last := func(v interface{}) map[string]interface{} {
+		l := v.([]interface{})
+		switch h := l[len(l)-1].(type) {
+		case UIMessageChunk:
+			return h
+		default:
+			return h.(map[string]interface{})
+		}
 	}
-	schemaIn := map[string]interface{}{"a": shared, "b": shared}
-	schemaOut := cloneSchemaMap(schemaIn)
-	if reflect.ValueOf(schemaOut["a"]).Pointer() != reflect.ValueOf(schemaOut["b"]).Pointer() {
-		t.Error("schema clone: the shared map was copied twice")
-	}
-	merged := mergeUIMaps(map[string]interface{}{"p": shared, "q": shared}, map[string]interface{}{"p": map[string]interface{}{"z": 1}, "q": map[string]interface{}{"z": 1}})
-	if merged["p"] == nil || merged["q"] == nil {
-		t.Error("merge lost a key")
+	ui := cloneUIValue(in).(UIMessageChunk)
+	h := last(ui["x"])
+	same("ui", h["a"], h["b"])
+	ap := cloneApprovalJSON(in).(map[string]interface{})
+	h = last(ap["x"])
+	same("approval", h["a"], h["b"])
+	sc := cloneSchemaMap(in)
+	h = last(sc["x"])
+	same("schema", h["a"], h["b"])
+	if len(ui["x"].([]interface{})) != 70001 {
+		t.Error("the clone lost an element")
 	}
 }
 

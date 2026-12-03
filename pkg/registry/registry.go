@@ -584,6 +584,9 @@ func cloneMapPath(in map[string]interface{}, path *cycleguard.Path) map[string]i
 	if in == nil {
 		return nil
 	}
+	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+		return done
+	}
 	ref, err := path.Enter(in)
 	if err != nil {
 		return in
@@ -597,6 +600,7 @@ func cloneMapPath(in map[string]interface{}, path *cycleguard.Path) map[string]i
 		}
 		out[k] = v
 	}
+	cycleguard.RecordCopy(path.Copies(), in, out)
 	return out
 }
 

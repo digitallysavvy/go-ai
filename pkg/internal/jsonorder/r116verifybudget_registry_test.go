@@ -18,12 +18,10 @@ func TestR116verifybudgetRegistryLadders(t *testing.T) {
 // budget (CR section 4 of cr-r116-verify-budget-to-integrator.md). Delete an entry
 // when its walker is fixed; an entry not listed here that hangs fails the test.
 var r116verifybudgetKnownHangs = map[string]string{
-	"internal/jsonorder.Plain":              "ladder slice",
 	"internal/jsonorder.Stringify":          "ladder map",
 	"internal/jsonorder.isCyclic":           "ladder boxN2",
 	"internal/jsonorder.isCyclic.walk":      "ladder map",
 	"internal/jsonorder.nullNonFiniteDepth": "ladder map",
-	"internal/jsonorder.plain":              "ladder slice",
 	"internal/jsonorder.reorder":            "ladder map",
 	"internal/jsonorder.replaceNonFinite":   "ladder map",
 	"internal/jsonorder.stringify":          "ladder map",

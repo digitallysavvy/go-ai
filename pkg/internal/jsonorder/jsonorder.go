@@ -352,11 +352,20 @@ func Plain(v interface{}) interface{} {
 }
 
 func plain(v interface{}, path *cycleguard.Path) interface{} {
+	if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
+		return done
+	}
 	ref, err := path.Enter(v)
 	if err != nil {
 		return v
 	}
 	defer path.Leave(ref)
+	out := plainOnPath(v, path)
+	cycleguard.RecordCopy(path.Copies(), v, out)
+	return out
+}
+
+func plainOnPath(v interface{}, path *cycleguard.Path) interface{} {
 	switch x := v.(type) {
 	case *Object:
 		m := make(map[string]interface{}, len(x.keys))
