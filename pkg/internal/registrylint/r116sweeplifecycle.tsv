@@ -4,33 +4,34 @@
 # A new session-like type with no row fails TestRegistryLifecycle. Exit events to sweep for each: success, peer error, send failure, read failure / EOF / malformed frame, peer exit with and without a final frame, ctx cancel and deadline at each blocking point, Close in each state, abort racing completion, panic in a caller callback, a second call from a callback or a woken waiter.
 pkg/agent.SkillRegistry	skills	skip:read: mu guards map access only; Execute calls the handler after RUnlock; no goroutine or waiter	
 pkg/agent.agentToolStartGate	done	skip:read: release is a sync.Once per call run from a defer after the ordered wait; waits are ctx-bounded	
-pkg/ai.BatchResultsStream	cancel	uncovered:W16	
+pkg/ai.BatchResultsStream	cancel	pkg/ai:TestR116SweepLifecycle3BatchResultsStream	DEFECT FIXED: an error was not terminal; timeout ctx kept after EOF
 pkg/ai.ReadUIMessagesOptions	TerminateOnError	pkg/ai:TestR116SweepLifecycle3P2CallbackCells,pkg/ai:TestR116SweepLifecycle3P2CallbackGoexit	options struct; OnError panic / Goexit cells; DEFECT FIXED: OnError panic ended the process
 pkg/ai.RealtimeSession	done	pkg/ai:TestR116SweepLifecycleRealtimeSession	12 cells: startup send failure, peer EOF, Close during Read / blocked Send / stuck finalization, ctx cancel, failed health reply, concurrent Close
 pkg/ai.SteerHandle	done	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	resolved by Steering.end on every exit
 pkg/ai.Steering	onInterrupt,outcomes,pending	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	DEFECT FIXED: a panic in PrepareStep left the run (and every SteerHandle) unresolved; GenerateText and StreamText now end the run on a panic
 pkg/ai.StreamSpeechResult	cancel,pipeDone	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	same table as transcription over FullStream / AudioStream / Usage, string and channel text	
-pkg/ai.StreamSpeechTranslationResult	cancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.StreamSpeechTranslationResult	cancel	pkg/ai:TestR116SweepLifecycle3StreamSpeechTranslation	swept (~300 cells: error, error part, eof, finish, stall, doStream error / block x consumers x none / cancel / Close); no defect
 pkg/ai.StreamTextResult	abortBootstrap,abortCause,cancelBootstrap,closedCh,closedFlag,endOnError,initialStepCancel,onStreamDone,pendingSteering,processingDone,stepCallStartedAt,stepStartedAt,stopReason,stoppedBy,streamDoneOnce	pkg/ai:TestR116SweepLifecycleStreamTextCallbackPanic	PARTIAL: ten caller callbacks panicking (DEFECT FIXED: PrepareStep crashed the process); provider error / cancel / abandon cells not swept beyond streams.tsv Close contract
-pkg/ai.StreamTextSingleConsumerResult	claimed	uncovered:W16	
+pkg/ai.StreamTextSingleConsumerResult	claimed	pkg/ai:TestR116SweepLifecycle3SingleConsumer	~90 cells, no defect
 pkg/ai.StreamTranscriptionResult	cancel	pkg/ai:TestR116SweepLifecycle2aStreamTranscription	provider error / error part / EOF / finish / stall / DoStream error / DoStream blocked x consumers (FullStream, Text, abandoned, abandoned after one part) x none / cancel / Close; a result nobody reads is demand driven (TS) and is released by cancelling ctx: documented limit	
-pkg/ai.ToolSearchState	discovered	uncovered:W16	
-pkg/ai.chanAudioStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.chanSpeechTextStream	cancelled,onCancel	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	cancelled by the pipe on every failure path (channel text cells)	
+pkg/ai.ToolSearchState	discovered	pkg/ai:TestR116SweepLifecycle3ToolSearchState	no defect
+pkg/ai.cancelOnce	done,started	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3CancelCallbackExits	shared cancel flag + done channel of the audio / speech text helpers (new this round)
+pkg/ai.chanAudioStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3CancelCallbackExits	DEFECT FIXED: Cancel did not release a blocked Next; onCancel ran under a lock uncontained (panic crashed, re-entry deadlocked)
+pkg/ai.chanSpeechTextStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	cancelled by the pipe on every failure path (channel text cells)	
 pkg/ai.chunkBuffer	closed	pkg/ai:TestR116SweepLifecycle2aStreamText	StreamText table: provider error / EOF / finish / stall / error-chunk retry at 0, 1, 3 chunks x Stream, ReadAll, UI stream, Chunks, abandoned, second view only x none / cancel / Close	
-pkg/ai.partialLog	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.prefixedTextStream	closed	uncovered:W16	
-pkg/ai.readerAudioStream	cancelled	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.shellSandboxProcess	exited,waitDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.simulatedReadableStream	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.singleSpeechTextStream	done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.partialLog	done	pkg/ai:TestR116SweepLifecycle3PartialLog,pkg/ai:TestR116SweepLifecycle3ElementStreamLog	no defect
+pkg/ai.prefixedTextStream	closed	pkg/ai:TestR116SweepLifecycle3PrefixedTextStream	15 cells, no defect
+pkg/ai.readerAudioStream	cancelOnce,pending	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3ReaderAudioReadExits	DEFECT FIXED: Read ignored ctx and Cancel; a panic in Read crashed
+pkg/ai.shellSandboxProcess	exited,waitDone	pkg/ai:TestR116SweepLifecycle3ShellSandboxProcess	~21 cells with real children, no defect
+pkg/ai.simulatedReadableStream	done	pkg/ai:TestR116SweepLifecycle3SimulatedReadableStream	no defect
+pkg/ai.singleSpeechTextStream	done	pkg/ai:TestR116SweepLifecycle3StreamHelpers	no defect
 pkg/ai.stepInterrupt	cancels,stop,windowClosed	pkg/ai:TestR116SweepLifecycle2aStreamText	retry wait cancelled / closed (retry cells); also r112retry tests	
-pkg/ai.streamDemand	drain	uncovered:W16	
+pkg/ai.streamDemand	drain	pkg/ai:TestR116SweepLifecycle3StreamDemand	no defect
 pkg/ai.streamPromise	done	pkg/ai:TestR116SweepLifecycle2aStreamTranscription	rejected on every failure path (Text consumer cells)	
-pkg/ai.stringSpeechTextStream	cancelled,onCancel	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.toolCallEventCallbacks	startDone	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.uiSSETeeBuffer	closed,done	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
-pkg/ai.xNetWebSocketConn	pending	uncovered:W16	NOT SWEPT in round 116: needs its own slice	
+pkg/ai.stringSpeechTextStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3CancelCallbackExits	DEFECT FIXED as chanAudioStream
+pkg/ai.toolCallEventCallbacks	startDone	pkg/ai:TestR116SweepLifecycle3ToolStartGate	30 cells, no defect
+pkg/ai.uiSSETeeBuffer	closed,done	pkg/ai:TestR116SweepLifecycle3UISSETee,pkg/ai:TestR116SweepLifecycle3UISSETeeBuffer,pkg/ai:TestR116SweepLifecycle3UISSEConsumerExits	DEFECT FIXED: a ConsumeSSEStream panic / Goexit ended the process or left the copy queueing
+pkg/ai.xNetWebSocketConn	pending	pkg/ai:TestR116SweepLifecycle3XNetWebSocketConn,pkg/ai:TestR116SweepLifecycle3XNetWebSocketConnClose	DEFECT FIXED: Receive after a close frame / malformed frame / read failure blocked until ctx
 pkg/codemode.cpuBudget	running,stopped	skip:pkg/codemode is owned by another round-116 slice	
 pkg/codemode.toolBridge	cancelTools,closed,done,finished,inFlight,pendingBatch,resumePendings	skip:pkg/codemode is owned by another round-116 slice	
 pkg/harness.AgentSession	activeHandoff,activePromptDone,activeTurn,activeTurnID,pendingApprovals,pendingResults,turnSeq,turnSettings,turnState	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits,pkg/harness:TestR116SweepLifecycleHarnessAgentOpenTurnExits	start error, nil control (DEFECT FIXED: crash), error end, no-part end, ctx cancel, stream Close, Destroy mid-turn, next turn
@@ -105,9 +106,9 @@ pkg/policy.shadowEventQueue	pending,running	skip:pkg/policy is owned by another 
 pkg/providers/assemblyai.assemblyAITranscriptionStream	audioStarted,finished,sessionEnded	pkg/providers/assemblyai:TestR116SweepLifecycle2aAssemblyAITranscription	exercised by the 2a cell
 pkg/providers/bedrock.bedrockConverseStream	closed,done,stopSequence,stopSequenceSet	pkg/providers/bedrock:TestR116SL3QBedrockConverseStreamExits	DEFECT FIXED: error not sticky (next Next was a clean EOF), chunks served after Close
 pkg/providers/cartesia.RealtimeModel	useTurnDetection	skip:provider package owned by another round-116 slice	
-pkg/providers/cartesia.cartesiaTranscriptionStream	finished	uncovered:W16	
+pkg/providers/cartesia.cartesiaTranscriptionStream	finished	skip:provider package owned by another round-116 slice; still open: a panicking audio source ends the process (verifier CR-2, repeated in cr-r116-sweep-lifecycle3)	
 pkg/providers/deepgram.deepgramSpeechStream	awaitingTurnEnd,cancel,cancelText,changed,closed,done,finished,stopKeepAlive	skip:provider package owned by another round-116 slice	
-pkg/providers/deepgram.deepgramTranscriptionStream	finished,inputEnded	uncovered:W16	
+pkg/providers/deepgram.deepgramTranscriptionStream	finished,inputEnded	skip:provider package owned by another round-116 slice; still open: a panicking audio source ends the process (verifier CR-2, repeated in cr-r116-sweep-lifecycle3)	
 pkg/providers/deepgram.fluxTranscriptionStream	finished,inputEnded	skip:provider package owned by another round-116 slice	
 pkg/providers/deepseek.deepseekResponsesStream	closed,finished,functionCalls,pending,started	pkg/providers/deepseek:TestR116SL3QDeepseekResponsesStreamExits	12 generated exit cells, no defect
 pkg/providers/elevenlabs.elevenLabsSpeechStream	inputEnded	pkg/providers/elevenlabs:TestR116SweepLifecycle2aSpeech	exercised by the 2a cell
