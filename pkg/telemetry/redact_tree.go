@@ -750,8 +750,13 @@ func jsonView(v any) ([]byte, bool) {
 // "[redacted]" instead of discarding its readable neighbours. lossy is true
 // when a member was replaced; a struct or a marshaler is one member (never
 // walked). ok is false when v is itself unreadable and not a container.
+// partialWorkLimit is the size budget of the partial view: each unit costs a
+// reflect step and often an encode, so it is far below cycleguard.WorkLimit
+// (a value past it is replaced whole).
+const partialWorkLimit = 1 << 16
+
 func partialView(v any) (enc []byte, lossy, ok bool) {
-	w := partialWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New()}
+	w := partialWalk{b: cycleguard.NewBudget(partialWorkLimit), path: cycleguard.New()}
 	var buf bytes.Buffer
 	w.write(&buf, reflect.ValueOf(v))
 	if w.b.Exceeded() {
@@ -767,7 +772,9 @@ type partialWalk struct {
 }
 
 func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
-	if rv.IsValid() && rv.CanInterface() {
+	// past the budget nothing is encoded any more (each encode of a shared
+	// value counts its whole JSON form first)
+	if rv.IsValid() && rv.CanInterface() && !w.b.Exceeded() {
 		if k := rv.Kind(); k == reflect.String || k == reflect.Bool || k >= reflect.Int && k <= reflect.Uint64 {
 			// a scalar needs no guard: encode it directly
 			if enc, err := json.Marshal(rv.Interface()); err == nil {
