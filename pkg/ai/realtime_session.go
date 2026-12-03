@@ -419,6 +419,12 @@ type xNetWebSocketConn struct {
 	// reads goes to the next receive instead of being dropped.
 	recvSem chan struct{}
 	pending chan realtimeFrameResult
+	// recvErr is the error that ended the receive side (a close frame, a
+	// failed or malformed frame, a dropped socket). It is final, as a closed
+	// ReadableStream stays closed: a later receive returns it at once instead
+	// of starting a read on a connection the peer has finished with, which
+	// would block until ctx ends. Guarded by recvSem.
+	recvErr error
 }
 
 func newXNetWebSocketConn(conn *websocket.Conn) *xNetWebSocketConn {
@@ -483,6 +489,9 @@ func (c *xNetWebSocketConn) receiveFrame(ctx context.Context) (realtimeFrame, er
 		return realtimeFrame{}, ctx.Err()
 	}
 	defer func() { <-c.recvSem }()
+	if c.recvErr != nil {
+		return realtimeFrame{}, c.recvErr
+	}
 	if c.pending == nil {
 		ch := make(chan realtimeFrameResult, 1)
 		c.pending = ch
@@ -499,6 +508,9 @@ func (c *xNetWebSocketConn) receiveFrame(ctx context.Context) (realtimeFrame, er
 		return realtimeFrame{}, ctx.Err()
 	case res := <-c.pending:
 		c.pending = nil
+		if res.err != nil {
+			c.recvErr = res.err
+		}
 		return res.frame, res.err
 	}
 }
