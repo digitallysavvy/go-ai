@@ -1,9 +1,9 @@
 package codemode
 
 import (
+	"runtime"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
@@ -157,6 +157,11 @@ func TestCheckBracketBalance_Tokens(t *testing.T) {
 // stack overflow, bounded time) and a 5 MB source (linear time). Node also
 // returns the source unmodified for the deep inputs (it throws on the
 // unbalanced ones and exceeds its parser's stack on the balanced ones).
+// r116stripAllocPerByte bounds the bytes the stripper allocates per byte of
+// source in TestStripTypeScriptAnnotations_Large (one token record per
+// character in the worst case, plus the output copy).
+const r116stripAllocPerByte = 400
+
 func TestStripTypeScriptAnnotations_Large(t *testing.T) {
 	const deep = 100000
 	cases := map[string]string{
@@ -171,25 +176,25 @@ func TestStripTypeScriptAnnotations_Large(t *testing.T) {
 	}
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {
-			type res struct {
-				out string
-				err error
+			// No wall-clock bound (under -race on a loaded machine the 5 MB
+			// cases take tens of seconds; a hang is caught by the test
+			// timeout, and linear CPU growth is measured by
+			// TestStripTypeScriptBoundedOnAdversarialInput). The bound is on
+			// work: the bytes allocated stay a fixed multiple of the input.
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			out, err := stripTypeScriptAnnotations(src)
+			runtime.ReadMemStats(&after)
+			if out != src {
+				t.Fatalf("%s: output differs from the source (%d vs %d bytes)", name, len(out), len(src))
 			}
-			done := make(chan res, 1)
-			go func() {
-				o, e := stripTypeScriptAnnotations(src)
-				done <- res{o, e}
-			}()
-			select {
-			case r := <-done:
-				if r.out != src {
-					t.Fatalf("%s: output differs from the source (%d vs %d bytes)", name, len(r.out), len(src))
-				}
-				if r.err != nil && strings.Contains(r.err.Error(), "panicked") {
-					t.Fatalf("%s: %v", name, r.err)
-				}
-			case <-time.After(60 * time.Second):
-				t.Fatalf("%s: stripper did not return within 60s", name)
+			if err != nil && strings.Contains(err.Error(), "panicked") {
+				t.Fatalf("%s: %v", name, err)
+			}
+			alloc := after.TotalAlloc - before.TotalAlloc
+			t.Logf("%s: %d bytes in, %d bytes allocated (%.1f per byte)", name, len(src), alloc, float64(alloc)/float64(len(src)))
+			if limit := uint64(r116stripAllocPerByte * len(src)); alloc > limit {
+				t.Fatalf("%s: %d bytes allocated for %d bytes of source, over %d (%d per byte)", name, alloc, len(src), limit, r116stripAllocPerByte)
 			}
 		})
 	}
