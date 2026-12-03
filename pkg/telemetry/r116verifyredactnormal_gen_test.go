@@ -56,7 +56,6 @@ func r116vrnRespell(s string) []string {
 	return out
 }
 
-
 func r116vrnStrWrap(s string) string { b, _ := json.Marshal(s); return string(b) }
 
 func r116vrnSSE(payload, term, sep string, bom bool) string {
