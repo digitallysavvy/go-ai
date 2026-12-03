@@ -158,6 +158,10 @@ func NewOPAPolicy(client PolicyClient, opts OPAPolicyOptions) *OPAApproval {
 // Func returns the approval as a GenericToolApprovalFunc.
 func (a *OPAApproval) Func() types.GenericToolApprovalFunc {
 	return func(approval types.ToolApprovalOptions) types.ToolApprovalResult {
+		if a == nil || a.caller == nil || a.state == nil {
+			// An OPAApproval that NewOPAPolicy did not build has no policy to ask.
+			return denied(errors.New("policy client is nil"))
+		}
 		if stripped, fallback, ok := takeApprovalFallback(approval); ok {
 			return a.forFallback(fallback).approve(stripped)
 		}

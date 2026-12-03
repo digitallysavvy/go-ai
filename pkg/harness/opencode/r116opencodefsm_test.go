@@ -44,8 +44,8 @@ import (
 
 // ---- level 1 ----
 
-var r116fsmStateNames = [tsCount]string{"", "wired", "live", "cancelWired", "aborted", "term", "done"}
-var r116fsmEventNames = [evCount]string{"startOK", "startFail", "cancel", "part", "finishFrame", "errorFrame", "emitted", "exit"}
+var r116fsmStateNames = [tsCount]string{"", "wired", "live", "cancelWired", "aborted", "errTerm", "owed", "term", "done"}
+var r116fsmEventNames = [evCount]string{"startOK", "startFail", "cancel", "part", "finishFrame", "errorFrame", "emitted", "exit", "grace"}
 
 func (s tstate) String() string { return r116fsmStateNames[s] }
 func (e tevent) String() string { return r116fsmEventNames[e] }
@@ -137,14 +137,16 @@ func (m *refModel) check() error {
 		return errors.New("I5: drain closed twice")
 	case finished != (m.finishes == 1):
 		return fmt.Errorf("I5: finished=%v but finishes=%d", finished, m.finishes)
-	case m.settles == 1 && m.st != tsDone && m.st != tsAborted:
+	case m.settles == 1 && m.st != tsDone && m.st != tsAborted && m.st != tsOwed:
 		return fmt.Errorf("I1: caller settled in state %v", m.st)
 	case m.st == tsDone && m.settles != 1:
 		return errors.New("I1: done without settling the caller")
 	case m.st == tsDone && m.finishes != 1:
 		return errors.New("I1: done without finishing the turn")
-	case m.st == tsAborted && (m.settles != 1 || m.finishes != 0):
-		return errors.New("aborted must be settled and unfinished")
+	case (m.st == tsAborted || m.st == tsOwed) && (m.settles != 1 || m.finishes != 0):
+		return errors.New("aborted / owed must be settled and unfinished")
+	case m.st == tsErrTerm && (m.settles != 0 || m.finishes != 0):
+		return errors.New("errTerm must be unsettled and unfinished")
 	case m.st == tsTerm && m.settles != 0:
 		return errors.New("terminal state settled early")
 	}
@@ -172,7 +174,7 @@ func r116fsmN() int {
 // bridge saying the rest (start, finish) reaches done (liveness).
 func TestR116opencodefsmEverySequence(t *testing.T) {
 	n := r116fsmN()
-	evs := []tevent{evStartOK, evStartFail, evCancel, evPart, evFinishFrame, evErrorFrame, evEmitted, evExit}
+	evs := []tevent{evStartOK, evStartFail, evCancel, evPart, evFinishFrame, evErrorFrame, evEmitted, evExit, evGrace}
 	var count, bad int
 	var rec func(m *refModel, trail []tevent)
 	rec = func(m *refModel, trail []tevent) {
@@ -193,6 +195,18 @@ func TestR116opencodefsmEverySequence(t *testing.T) {
 					bad++
 					t.Errorf("after %v then %v: the turn does not end (state %v, %v)", trail, rest, q.st, q.check())
 				}
+				return
+			}
+		}
+		if m.st == tsOwed || m.st == tsErrTerm { // a bridge that never sends the owed finish: the grace ends the turn
+			q := m.clone()
+			q.apply(evGrace, "")
+			if q.st == tsTerm {
+				q.apply(evEmitted, "")
+			}
+			if q.st != tsDone || q.check() != nil {
+				bad++
+				t.Errorf("after %v: the grace does not end an owed turn (%v, %v)", trail, q.st, q.check())
 				return
 			}
 		}
@@ -321,7 +335,9 @@ func (g *r116fsmRig) emitted() []string {
 // action lists: finished = listeners gone, drain closed, activeTurn cleared;
 // settled = Done closed.
 func r116fsmFinished(st tstate) bool { return st == tsTerm || st == tsDone }
-func r116fsmSettled(st tstate) bool  { return st == tsDone || st == tsAborted }
+func r116fsmSettled(st tstate) bool {
+	return st == tsDone || st == tsAborted || st == tsOwed
+}
 
 func (g *r116fsmRig) activeTurn() bool {
 	g.s.mu.Lock()

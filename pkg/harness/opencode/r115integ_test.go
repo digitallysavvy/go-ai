@@ -71,6 +71,23 @@ func TestR115integTurnFinishedBeforeDoneCloses(t *testing.T) {
 		s.mu.Lock()
 		active = s.activeTurn
 		s.mu.Unlock()
+		if strings.Contains(finish, `"type":"error"`) {
+			// round 116 verify5: an error frame settles the caller but the turn
+			// stays unfinished (owed) until the bridge's finish frame.
+			if !active {
+				t.Errorf("%s: an errored turn must stay active until its finish frame is read", finish[:20])
+			}
+			conn.in <- []byte(`{"type":"finish","seq":2,"finishReason":{"unified":"stop","raw":"stop"},"totalUsage":{"inputTokens":{},"outputTokens":{}}}`)
+			for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+				s.mu.Lock()
+				active = s.activeTurn
+				s.mu.Unlock()
+				if !active {
+					break
+				}
+				runtime.Gosched()
+			}
+		}
 		if active {
 			t.Errorf("%s: turn still active after Done", finish[:20])
 		}

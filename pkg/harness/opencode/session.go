@@ -487,6 +487,15 @@ func (s *session) DoCompact(ctx context.Context, customInstructions string) erro
 		return harness.NewCapabilityUnsupportedError(
 			"Harness 'opencode' supports native manual compaction, but OpenCode does not expose custom compaction instructions through the supported API.", HarnessID, nil)
 	}
+	// A turn that ended with an error frame still owes its finish frame (the
+	// owed state): wait for it, or the finish would complete this compaction.
+	for _, d := range s.owedDrains() {
+		select {
+		case <-d:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
 	s.mu.Lock()
 	active := s.activeTurn
 	s.mu.Unlock()
@@ -509,6 +518,19 @@ func (s *session) DoCompact(ctx context.Context, customInstructions string) erro
 	msg.ResumeSessionID = s.latestOpenCodeSessionID
 	s.mu.Unlock()
 	return s.runCompactOperation(ctx, msg)
+}
+
+// owedDrains are the drains of the turns that wait for the finish frame after an error.
+func (s *session) owedDrains() []chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []chan struct{}
+	for _, t := range s.turns {
+		if t.st == tsOwed {
+			out = append(out, t.drain)
+		}
+	}
+	return out
 }
 
 func (s *session) currentModel() string {
