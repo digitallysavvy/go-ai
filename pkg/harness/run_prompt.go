@@ -788,20 +788,30 @@ func (d *turnDriver) run() {
 
 	var control PromptControl
 	var err error
-	if d.in.Mode == "continue" {
-		control, err = d.in.Session.DoContinueTurn(d.ctx, ContinueTurnOptions{
-			TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
-			ResponseFormat: d.in.ResponseFormat,
-			Emit:           emit,
-		})
-	} else {
-		control, err = d.in.Session.DoPromptTurn(d.ctx, PromptTurnOptions{
-			TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
-			Prompt:         d.in.Prompt,
-			ResponseFormat: d.in.ResponseFormat,
-			Emit:           emit,
-		})
-	}
+	// The adapter's start call runs on the driver goroutine, where a panic
+	// would end the process and leave the session's turn running for good:
+	// it fails the turn like any start error.
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				control, err = nil, cycleguard.Errorf("harness adapter panicked while starting the turn: %v", r)
+			}
+		}()
+		if d.in.Mode == "continue" {
+			control, err = d.in.Session.DoContinueTurn(d.ctx, ContinueTurnOptions{
+				TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
+				ResponseFormat: d.in.ResponseFormat,
+				Emit:           emit,
+			})
+		} else {
+			control, err = d.in.Session.DoPromptTurn(d.ctx, PromptTurnOptions{
+				TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
+				Prompt:         d.in.Prompt,
+				ResponseFormat: d.in.ResponseFormat,
+				Emit:           emit,
+			})
+		}
+	}()
 	if err == nil && control == nil {
 		// A third-party adapter breaking its contract must fail the turn, not
 		// crash the driver goroutine (and with it the process).
