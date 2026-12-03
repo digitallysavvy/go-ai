@@ -541,7 +541,8 @@ search for.
   caller go on, and later files are not served. After `Cancel` the audio and
   speech-text helpers return `io.EOF` even when chunks are buffered; after
   `Close` the Bedrock and Hugging Face streams serve no queued chunks;
-  `bridge.Channel.Open` after `BeginClose` fails.
+  `bridge.Channel.Open` after `BeginClose` fails; a WebSocket frame cut by a
+  dropped connection is an error instead of a short message.
 - A struct or array value held by an interface, and a struct whose only field
   is an embedded pointer, are now containers for the shared-value budget: a
   doubling ladder of such values is rejected after bounded work instead of

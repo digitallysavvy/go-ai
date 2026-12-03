@@ -1635,6 +1635,7 @@ _ = text
   - After `Close`, the Bedrock and Hugging Face streams no longer serve chunks that were already queued.
   - `bridge.Channel.Open` after `BeginClose` fails with `SandboxChannel: closed while opening.`.
   - `xNetWebSocketConn.Receive` after the end of the connection fails at once.
+  - `websocket.ReceiveMessage` returns `io.ErrUnexpectedEOF` for a frame that a dropped connection cut, instead of returning the part that arrived as a whole message (binary audio was delivered truncated).
 - **Am I affected?** Code that reads on after the first error of a batch results stream, or that reads from a helper after cancelling it.
 - **What to do:** Stop reading at the first error. Read the error from the call that failed.
 - **Kind:** silent behavior change
