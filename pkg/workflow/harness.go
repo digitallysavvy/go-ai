@@ -182,25 +182,60 @@ type HarnessWorkflowWriter interface {
 }
 
 // ChanHarnessWorkflowWriter adapts a channel of ai.UIMessageChunk into a
-// HarnessWorkflowWriter. Close closes the channel. Not safe to reuse across
-// concurrent writers once closed.
+// HarnessWorkflowWriter. Close closes the channel; it is idempotent, and a
+// Write after Close (or one blocked on a full channel when Close runs, or when
+// the writer's context ends) returns an error instead of panicking or blocking.
 type ChanHarnessWorkflowWriter struct {
-	ch chan<- ai.UIMessageChunk
+	ch   chan<- ai.UIMessageChunk
+	ctx  context.Context
+	done chan struct{}
+
+	closeOnce sync.Once
+	mu        sync.RWMutex // held for reading by a Write sending on ch; Close takes it to close ch
+	closed    bool
 }
 
 // NewChanHarnessWorkflowWriter builds a HarnessWorkflowWriter that forwards
 // every chunk onto ch and closes ch on Close.
 func NewChanHarnessWorkflowWriter(ch chan<- ai.UIMessageChunk) *ChanHarnessWorkflowWriter {
-	return &ChanHarnessWorkflowWriter{ch: ch}
+	return NewChanHarnessWorkflowWriterContext(context.Background(), ch)
 }
 
+// NewChanHarnessWorkflowWriterContext is NewChanHarnessWorkflowWriter whose
+// Write stops waiting on a full channel (the consumer went away) when ctx ends.
+func NewChanHarnessWorkflowWriterContext(ctx context.Context, ch chan<- ai.UIMessageChunk) *ChanHarnessWorkflowWriter {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return &ChanHarnessWorkflowWriter{ch: ch, ctx: ctx, done: make(chan struct{})}
+}
+
+var errChanWriterClosed = errors.New("workflow: the chunk writer is closed")
+
 func (w *ChanHarnessWorkflowWriter) Write(chunk ai.UIMessageChunk) error {
-	w.ch <- chunk
-	return nil
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return errChanWriterClosed
+	}
+	select {
+	case w.ch <- chunk:
+		return nil
+	case <-w.done:
+		return errChanWriterClosed
+	case <-w.ctx.Done():
+		return context.Cause(w.ctx)
+	}
 }
 
 func (w *ChanHarnessWorkflowWriter) Close() error {
-	close(w.ch)
+	w.closeOnce.Do(func() {
+		close(w.done) // wakes a Write blocked on a full channel
+		w.mu.Lock()
+		w.closed = true
+		close(w.ch)
+		w.mu.Unlock()
+	})
 	return nil
 }
 
