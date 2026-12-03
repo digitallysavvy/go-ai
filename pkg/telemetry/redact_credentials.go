@@ -230,12 +230,12 @@ func redactMetadataStruct(f reflect.Value) (reflect.Value, bool, bool) {
 	cp := reflect.New(f.Type()).Elem()
 	cp.Set(f)
 	changed := false
-	if bf := promotedField(cp, "Body"); bf.IsValid() && bf.Kind() == reflect.Interface && !bf.IsNil() {
+	// A Body of any type is read (a typed body, a string or bytes, is as much a
+	// request / response body as one held by an interface); the redacted value
+	// has the field's type, or the field's zero value when it cannot hold it.
+	if bf := promotedField(cp, "Body"); bf.IsValid() && (bf.Kind() != reflect.Interface || !bf.IsNil()) {
 		if redacted, ok := redactBody(bf.Interface()); ok {
-			bf.Set(reflect.Zero(bf.Type()))
-			if redacted != nil {
-				bf.Set(reflect.ValueOf(redacted))
-			}
+			bf.Set(fitValue(bf.Type(), reflect.ValueOf(redacted)))
 			changed = true
 		}
 	}

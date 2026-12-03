@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -142,5 +143,46 @@ func TestR116crcore3ToolOptionsRule(t *testing.T) {
 	}
 	if _, ch := redactTool(types.Tool{ProviderID: "openai.shell"}); ch {
 		t.Error("nil options reported a change")
+	}
+}
+
+type r116c3NamedBody string
+type r116c3TypedMeta[B any] struct {
+	Body    B
+	Headers map[string]string
+	Status  int
+}
+
+// A metadata struct whose Body has a concrete type (not an interface): the
+// body is redacted like any other (redactMetadataStruct:6), keeps its Go type
+// when it can, and the other members are kept.
+func TestR116crcore3TypedBodies(t *testing.T) {
+	secretBody := r116c3sse(r115redactMarker)
+	check := func(name string, resp any) {
+		t.Run(name, func(t *testing.T) {
+			before := r116c3Dump(resp)
+			out := redactCredentials(r116c3Event{Response: resp})
+			if strings.Contains(r116c3Dump(out.Response), r115redactMarker) {
+				t.Errorf("credential reached the subscriber: %s", r116c3Dump(out.Response))
+			}
+			if r116c3Dump(resp) != before {
+				t.Errorf("the caller's value was modified")
+			}
+			if reflect.TypeOf(out.Response) != reflect.TypeOf(resp) {
+				t.Errorf("type changed: %T -> %T", resp, out.Response)
+			}
+		})
+	}
+	check("string", r116c3TypedMeta[string]{Body: secretBody, Status: 7})
+	check("bytes", r116c3TypedMeta[[]byte]{Body: []byte(secretBody), Status: 7})
+	check("raw message", r116c3TypedMeta[json.RawMessage]{Body: json.RawMessage(secretBody), Status: 7})
+	check("named string", r116c3TypedMeta[r116c3NamedBody]{Body: r116c3NamedBody(secretBody), Status: 7})
+	check("map", r116c3TypedMeta[map[string]any]{Body: r116c3Body(), Status: 7})
+	check("nil map", r116c3TypedMeta[map[string]any]{Status: 7})
+	check("empty string", r116c3TypedMeta[string]{Status: 7})
+	// the status survives
+	out := redactCredentials(r116c3Event{Response: r116c3TypedMeta[string]{Body: secretBody, Status: 7}})
+	if out.Response.(r116c3TypedMeta[string]).Status != 7 {
+		t.Error("a non-credential member was lost")
 	}
 }
