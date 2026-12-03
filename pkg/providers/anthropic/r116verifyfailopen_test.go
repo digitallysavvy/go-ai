@@ -16,7 +16,6 @@ import (
 // widening.
 func TestR116verifyfailopenAnthropicProviderArgsRestrictions(t *testing.T) {
 	ids := []string{"web_search_20250305", "web_search_20260209", "web_search_20260318", "web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260318"}
-	type spell struct{ key, wire string }
 	restr := []struct {
 		camel, snake, wire string
 		val                interface{}

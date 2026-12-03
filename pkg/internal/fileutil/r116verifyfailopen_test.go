@@ -70,8 +70,7 @@ func r116vSample(p netip.Prefix, rng *rand.Rand) []netip.Addr {
 func TestR116verifyfailopenSafeDialRefusesNonPublic(t *testing.T) {
 	rng := rand.New(rand.NewSource(1160))
 	dialed := []string{}
-	var guard func(ctx context.Context, network, address string) (net.Conn, error)
-	guard = NewSafeDialContext(SafeDialOptions{
+	guard := NewSafeDialContext(SafeDialOptions{
 		Resolver: r116vResolver{
 			"pub.example":   {{IP: net.ParseIP("8.8.8.8")}},
 			"short1":        {{IP: net.ParseIP("127.0.0.1")}}, // what inet_aton("127.1") yields
@@ -142,7 +141,7 @@ func TestR116verifyfailopenSafeDialControlHook(t *testing.T) {
 	g := NewSafeDialContext(SafeDialOptions{Resolver: r116vResolver{"rebind.example": {{IP: net.ParseIP("127.0.0.1")}}}})
 	for _, h := range []string{"rebind.example", "127.0.0.1", "[::1]", "::ffff:127.0.0.1"} {
 		if c, err := g(context.Background(), "tcp", net.JoinHostPort(strings.Trim(h, "[]"), "9")); err == nil {
-			c.Close()
+			_ = c.Close()
 			t.Errorf("%s connected", h)
 		}
 	}

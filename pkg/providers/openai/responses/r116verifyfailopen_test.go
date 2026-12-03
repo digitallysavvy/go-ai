@@ -2,7 +2,6 @@ package responses
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -89,7 +88,7 @@ func TestR116verifyfailopenOpenAIArgsRestrictionSpellings(t *testing.T) {
 		probes = append(probes, probe{"openai.mcp", map[string]interface{}{"serverLabel": "x", "serverUrl": "https://m.example", k: []interface{}{"only_this"}}, "only_this", "mcp " + k})
 	}
 	for _, p := range probes {
-		t.Run(fmt.Sprintf("%s", p.label), func(t *testing.T) {
+		t.Run(p.label, func(t *testing.T) {
 			tool := types.Tool{Type: types.ToolTypeProviderDefined, ProviderID: p.id, Name: strings.TrimPrefix(p.id, "openai."), ProviderArgs: p.args}
 			wire, err := PrepareToolsWithError([]types.Tool{tool})
 			if err != nil {

@@ -262,7 +262,7 @@ func TestR116verifyfailopenApprovalValueSpellings(t *testing.T) {
 	tool := types.Tool{Name: "t"}
 	for name, v := range values {
 		for _, wrap := range []string{"direct", "per-tool map any", "per-tool map typed"} {
-			var setting interface{} = v
+			setting := v
 			switch wrap {
 			case "per-tool map any":
 				setting = map[string]interface{}{"t": v}
