@@ -120,7 +120,7 @@ func redactJSONValues(text []byte, unwrap int) (out []byte, changed, ok bool) {
 		for valueStart < valueEnd && isJSONSpace(text[valueStart]) {
 			valueStart++
 		}
-		enc, vChanged, vOK := redactJSONValue(raw, unwrap)
+		enc, vChanged, vOK := redactJSONValue(raw, unwrap, false)
 		if !vOK {
 			return nil, false, false
 		}
@@ -149,12 +149,17 @@ var credentialBodyKeys = map[string]bool{"tools": true, "providerOptions": true,
 // decode. When something changes, the value is decoded whole, redacted on the
 // tree and re-encoded (out is that encoding). A repeated key inside the
 // credential positions is a change too: the earlier values are dropped (the
-// decoded view keeps the last), never left in raw text.
-func redactJSONValue(raw []byte, unwrap int) (out []byte, changed, ok bool) {
+// decoded view keeps the last), never left in raw text. probe only reports
+// whether anything would change, without building the result, so a nested
+// array is not decoded and re-encoded once per level of nesting.
+func redactJSONValue(raw []byte, unwrap int, probe bool) (out []byte, changed, ok bool) {
 	switch raw[0] {
 	case '{':
 		if !objectHoldsCredentials(raw) {
 			return nil, false, true
+		}
+		if probe {
+			return nil, true, true
 		}
 	case '[':
 		anyChanged := false
@@ -165,7 +170,7 @@ func redactJSONValue(raw []byte, unwrap int) (out []byte, changed, ok bool) {
 			}
 			end := skipValue(raw, i)
 			if raw[i] == '{' || raw[i] == '[' || raw[i] == '"' {
-				if _, c, _ := redactJSONValue(raw[i:end], unwrap); c {
+				if _, c, _ := redactJSONValue(raw[i:end], unwrap, true); c {
 					anyChanged = true
 					break
 				}
@@ -177,6 +182,9 @@ func redactJSONValue(raw []byte, unwrap int) (out []byte, changed, ok bool) {
 		}
 		if !anyChanged {
 			return nil, false, true
+		}
+		if probe {
+			return nil, true, true
 		}
 	case '"':
 		var v string
@@ -324,9 +332,6 @@ func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 		out, changed := redactDecoded(v, 0, unwrap)
 		return out, changed, true
 	}
-	if unwrap >= maxStringUnwrap {
-		return v, false, true
-	}
 	text := []byte(s)
 	start, end := trimJSONSpace(text)
 	if start >= end {
@@ -334,6 +339,14 @@ func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 	}
 	first := text[start]
 	if first != '{' && first != '[' && first != '"' {
+		return v, false, true
+	}
+	if unwrap >= maxStringUnwrap {
+		// Past the opening limit: a string that is still JSON is replaced,
+		// never passed on unread.
+		if json.Valid(text) {
+			return redactedToolValue, true, true
+		}
 		return v, false, true
 	}
 	inner, changed, ok := redactJSONValues(text, unwrap+1)

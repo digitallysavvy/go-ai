@@ -601,6 +601,11 @@ func redactBody(body interface{}) (interface{}, bool) {
 			out, changed = copyRecord(rec), true
 			out["tools"] = redacted
 		}
+	} else if listBeyondIndirections(rec["tools"]) {
+		// A list behind more pointers than are followed cannot be read: it is
+		// replaced, never passed on with its credentials.
+		out, changed = copyRecord(rec), true
+		out["tools"] = redactedToolValue
 	}
 	if next, byokChanged := redactGatewayByok(out); byokChanged {
 		out, changed = next, true
@@ -625,7 +630,10 @@ func redactGatewayByok(rec map[string]interface{}) (map[string]interface{}, bool
 		out, changed = copyRecord(rec), true
 		out["providerOptions"] = po
 	}
-	if requests, ok := asToolList(rec["requests"]); ok {
+	if listBeyondIndirections(rec["requests"]) {
+		out, changed = copyRecord(rec), true
+		out["requests"] = redactedToolValue
+	} else if requests, ok := asToolList(rec["requests"]); ok {
 		var redacted []interface{}
 		for i, item := range requests {
 			request, ok := asToolRecord(item)

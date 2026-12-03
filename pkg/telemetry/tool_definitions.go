@@ -228,3 +228,20 @@ func asToolList(v interface{}) ([]interface{}, bool) {
 	}
 	return out, true
 }
+
+// listBeyondIndirections reports whether v is behind more pointers or
+// interfaces than asToolList follows (maxBodyIndirections): what is below
+// cannot be read, so the caller replaces v.
+func listBeyondIndirections(v interface{}) bool {
+	rv := reflect.ValueOf(v)
+	for i := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; i++ {
+		if rv.IsNil() {
+			return false
+		}
+		if i >= maxBodyIndirections {
+			return true
+		}
+		rv = rv.Elem()
+	}
+	return false
+}
