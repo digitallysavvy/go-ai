@@ -1121,8 +1121,8 @@ A decision object with members but no `type`, with a non-string `type` or `reaso
 ## OPA timeout and late evaluations {#opa-timeout-late-evaluations}
 `OPAPolicy` and the OPA capability middleware bound each evaluation (`Timeout`, default 10 seconds, negative disables) and a timeout is a denial; TS has no bound. A client that ignores its context counts against `MaxLateEvaluations` (default 64) for the larger of 20 times the timeout and one minute; past the bound new calls are denied at once. A PolicyClient must honor its context.
 
-## ACP abort waits for the bridge {#acp-abort-waits-for-the-bridge}
-After an abort the ACP session sends `abort` and settles the turn when the bridge sends `finish` or the channel closes, as TS does. A bridge that is alive and never answers the abort leaves the turn open, and with it the `Generate` or `Stream` of a cancelled context. Go adds no time limit, because a late `finish` would then reach the next turn: the bridge protocol has no turn id.
+## ACP abort releases the caller and bounds the next prompt {#acp-abort-waits-for-the-bridge}
+When the context of an ACP prompt is cancelled, the session sends `abort`, releases the caller at once with the cancellation error and owes the bridge's `finish`. The next prompt waits for that `finish`, for the bridge to exit, for 10 seconds (`abortedTurnGrace`) or for its own context, whichever comes first; `Destroy` always unblocks it. TS awaits the bridge's `finish` without a bound, so a bridge that is alive and never answers the abort holds the turn open there. A `finish` later than the grace can still reach the next turn, because the bridge protocol has no turn id.
 
 ## Per-tool approval entries that are typed nil {#approval-entry-typed-nil}
 A per-tool approval entry that is a typed nil `*ToolApprovalResult` means "not configured", as nil does in TS: the tool's own approval setting applies. v0.5.x read it as not-applicable, which meant no approval. `normalizeToolApprovalResult` denies a value of an unknown type, where it returned not-applicable.
