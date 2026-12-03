@@ -55,7 +55,12 @@ func TestR116crcoreCopiesPairs(t *testing.T) {
 	if _, ok := PairOf(&c, a, b); ok {
 		t.Fatal("pair hit before the memo was on")
 	}
+	early1, early2 := map[string]any{"e": 1}, map[string]any{"f": 2}
+	RecordPair(&c, early1, early2, out) // before the memo is on: never recorded
 	r116crcoreBurn(&c)
+	if _, ok := PairOf(&c, early1, early2); ok {
+		t.Fatal("a pair recorded before the memo was on was found")
+	}
 	RecordPair(&c, a, b, out)
 	if g, ok := PairOf(&c, a, b); !ok || g["merged"] != true {
 		t.Fatal("pair not recorded")
