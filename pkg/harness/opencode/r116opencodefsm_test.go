@@ -182,17 +182,19 @@ func TestR116opencodefsmEverySequence(t *testing.T) {
 			t.Errorf("after %v: %v", trail, err)
 			return
 		}
-		// liveness: the rest of the bridge's story ends the turn
-		q := m.clone()
-		for _, e := range []tevent{evStartOK, evFinishFrame, evEmitted} {
-			q.apply(e, "")
-		}
-		if q.st != tsDone || q.check() != nil {
-			if bad < 5 {
-				bad++
-				t.Errorf("after %v: the turn does not end when the bridge finishes (state %v, %v)", trail, q.st, q.check())
+		// liveness: whichever way the bridge's story ends (it finishes, or it exits), the turn ends
+		for _, rest := range [][]tevent{{evStartOK, evFinishFrame, evEmitted}, {evExit, evEmitted}} {
+			q := m.clone()
+			for _, e := range rest {
+				q.apply(e, "")
 			}
-			return
+			if q.st != tsDone || q.check() != nil {
+				if bad < 5 {
+					bad++
+					t.Errorf("after %v then %v: the turn does not end (state %v, %v)", trail, rest, q.st, q.check())
+				}
+				return
+			}
 		}
 		if len(trail) == n {
 			return
