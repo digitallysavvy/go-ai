@@ -26,10 +26,22 @@ package registrylint
 //
 // and, in every function of pkg/ (guard or not):
 //
+//	lookup       `if v, ok := m[k]; ok {...}` in a guard with no else and no
+//	             denying fall-through (an absent key must mean "no rule")
+//	gatecall     (every function) the result of a call is the condition of an
+//	             `if` whose body, or whose fall-through after an early
+//	             return, reaches a sink: tool execution, a process, a dial or
+//	             request, a file write or removal, an environment read. This
+//	             finds guards the name vocabulary missed.
 //	hmackey      (every function) an hmac.New call: an empty key is a key
 //	             anyone knows, so the caller must refuse it first
 //	ipparse      (every function) a net.ParseIP / net.ParseCIDR / netip.Parse*
 //	             call: its nil / error result must deny, never skip
+//
+// The scan is syntactic: golang.org/x/tools (go/packages) is not a dependency,
+// and go/types over the whole module needs compiled export data for every
+// package (internal/warnscan does that for one package at a time), so the
+// result-use kind approximates "bool result gates a sink" by shape.
 //
 // Every hit must be a row of failopen.tsv (file, function, kind, reason it
 // is safe). A row that matches no hit is stale and fails too. The defects the
@@ -254,6 +266,61 @@ func failopenStrLit(e ast.Expr) bool {
 	return failopenSecurityWords[strings.ToLower(v)]
 }
 
+var failopenStdPkgs = map[string]bool{"strings": true, "bytes": true, "errors": true, "fmt": true, "os": true, "filepath": true, "path": true, "reflect": true,
+	"json": true, "strconv": true, "regexp": true, "sort": true, "time": true, "url": true, "http": true, "context": true, "utf8": true, "unicode": true,
+	"slices": true, "maps": true, "math": true, "sync": true, "atomic": true, "net": true, "io": true, "bufio": true, "hex": true, "base64": true, "types": true,
+	"providerutils": true, "jsonstr": true, "cycleguard": true, "ast": true, "token": true, "testing": true, "runtime": true, "exec": true, "log": true}
+
+var failopenBuiltin = map[string]bool{"len": true, "cap": true, "make": true, "new": true, "append": true, "copy": true, "delete": true, "panic": true, "recover": true,
+	"string": true, "int": true, "int64": true, "float64": true, "bool": true, "byte": true, "rune": true, "min": true, "max": true, "close": true}
+
+// failopenSinks are the calls a guard exists to gate: tool execution, a
+// process, a network dial or request, a file write or removal, a credential
+// read.
+var failopenSinks = map[string]bool{"Execute": true, "ExecuteTool": true, "Run": true, "Exec": true, "Command": true, "CommandContext": true, "Dial": true,
+	"DialContext": true, "Do": true, "WriteFile": true, "Remove": true, "RemoveAll": true, "Rename": true, "ReadFile": true, "Getenv": true, "LookupEnv": true,
+	"OpenFile": true, "NewRequest": true, "NewRequestWithContext": true}
+
+func failopenGateCallees(cond ast.Expr) []string {
+	var out []string
+	ast.Inspect(cond, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			switch f := x.Fun.(type) {
+			case *ast.Ident:
+				if !failopenBuiltin[f.Name] {
+					out = append(out, f.Name)
+				}
+			case *ast.SelectorExpr:
+				if id, ok := f.X.(*ast.Ident); ok && failopenStdPkgs[id.Name] {
+					return true
+				}
+				out = append(out, f.Sel.Name)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func failopenHasSink(nodes ...ast.Node) bool {
+	found := false
+	for _, n := range nodes {
+		if n == nil {
+			continue
+		}
+		ast.Inspect(n, func(x ast.Node) bool {
+			if c, ok := x.(*ast.CallExpr); ok && failopenSinks[failopenCallName(c)] {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
+}
+
 func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 	var out []failopenHit
 	pathGuard := failopenGuardPath.MatchString(rel)
@@ -339,6 +406,46 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 			}
 			return true
 		})
+		// gatecall: the result of a call is the condition that gates a sink.
+		{
+			seenGate := map[string]bool{}
+			gate := func(list []ast.Stmt) {
+				for i, st := range list {
+					ifs, ok := st.(*ast.IfStmt)
+					if !ok {
+						continue
+					}
+					callees := failopenGateCallees(ifs.Cond)
+					if len(callees) == 0 {
+						continue
+					}
+					sink := failopenHasSink(ifs.Body, ifs.Else)
+					if !sink && failopenTerminates(ifs.Body) && ifs.Else == nil {
+						for _, rest := range list[i+1:] {
+							sink = sink || failopenHasSink(rest)
+						}
+					}
+					if !sink {
+						continue
+					}
+					for _, c := range callees {
+						if !seenGate[c] {
+							seenGate[c] = true
+							add(ifs.Pos(), "gatecall", c)
+						}
+					}
+				}
+			}
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.BlockStmt:
+					gate(x.List)
+				case *ast.CaseClause:
+					gate(x.Body)
+				}
+				return true
+			})
+		}
 		if guard {
 			neg := failopenNegativeName(fd.Name.Name)
 			check := func(list []ast.Stmt) {
@@ -385,6 +492,11 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 						}
 					case *ast.IfStmt:
 						if as, ok := x.Init.(*ast.AssignStmt); ok && len(as.Lhs) == 2 && len(as.Rhs) == 1 {
+							if _, ok := as.Rhs[0].(*ast.IndexExpr); ok {
+								if id, ok := as.Lhs[1].(*ast.Ident); ok && failopenIsOKCond(x.Cond, id.Name) && x.Else == nil && !failopenTailDenies(list, i, neg) {
+									add(x.Pos(), "lookup", "")
+								}
+							}
 							if _, ok := as.Rhs[0].(*ast.TypeAssertExpr); ok {
 								if id, ok := as.Lhs[1].(*ast.Ident); ok && failopenIsOKCond(x.Cond, id.Name) && x.Else == nil && !failopenTailDenies(list, i, neg) {
 									add(x.Pos(), "assert", "")
@@ -595,6 +707,17 @@ func verifySig(err error) {
 }
 func checkIt() { validateThing() }
 func sign(k []byte) { _ = hmac.New(sha256.New, k) }
+func allowLookup(m map[string]bool, k string) bool {
+	if v, ok := m[k]; ok {
+		return v
+	}
+	return true
+}
+func runIt(x string) {
+	if mystery(x) {
+		runner.Run(x)
+	}
+}
 `
 	const fixed = `package p
 
@@ -642,7 +765,7 @@ func isDenied(v interface{}) bool {
 		return out
 	}
 	got := count(bad, "bad.go")
-	for _, kind := range []string{"typeswitch", "valueswitch", "assert", "prefix", "exactcase", "boolany", "ipparse", "errfall", "hmackey"} {
+	for _, kind := range []string{"typeswitch", "valueswitch", "assert", "prefix", "exactcase", "boolany", "ipparse", "errfall", "hmackey", "lookup", "gatecall"} {
 		if got[kind] == 0 {
 			t.Errorf("detector does not see kind %q on the synthetic bad guard (saw %v)", kind, got)
 		}

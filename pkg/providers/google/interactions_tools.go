@@ -74,6 +74,28 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 	if args == nil {
 		args = map[string]interface{}{}
 	}
+	// A restriction spelt a way the args do not know (allowed_tools,
+	// excluded_predefined_functions) would be dropped and leave the tool
+	// unrestricted: drop the whole tool with a warning instead (round 116).
+	var knownArgs []string
+	switch t.ProviderID {
+	case "google.mcp_server":
+		knownArgs = []string{"name", "url", "headers", "allowedTools"}
+	case "google.computer_use":
+		knownArgs = []string{"environment", "excludedPredefinedFunctions"}
+	}
+	if knownArgs != nil {
+		for key := range args {
+			known := false
+			for _, k := range knownArgs {
+				known = known || k == key
+			}
+			if !known {
+				msg := fmt.Sprintf("provider-defined tool %s has the unrecognized argument %q, which could be a restriction that would be ignored; tool dropped.", t.ProviderID, key)
+				return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool " + t.ProviderID, Details: msg, Message: msg}
+			}
+		}
+	}
 	switch t.ProviderID {
 	case "google.google_search":
 		tool := map[string]interface{}{"type": "google_search"}

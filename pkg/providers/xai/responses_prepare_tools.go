@@ -38,7 +38,10 @@ var xaiToolArgsNodes = map[string]zodlite.Node{
 		zodlite.F("vectorStoreIds", zodlite.Array(zodlite.String)),
 		zodlite.F("maxNumResults", zodlite.Optional(zodlite.Number)),
 	),
-	"xai.mcp": zodlite.Object(
+	// Strict (round 116): zod strips an unknown key, so the wire spelling
+	// `allowed_tools` (or any misspelt restriction) used to leave the MCP
+	// server unrestricted.
+	"xai.mcp": zodlite.StrictObject(
 		zodlite.F("serverUrl", zodlite.String),
 		zodlite.F("serverLabel", zodlite.Optional(zodlite.String)),
 		zodlite.F("serverDescription", zodlite.Optional(zodlite.String)),

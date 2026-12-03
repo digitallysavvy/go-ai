@@ -53,7 +53,7 @@ func IsInvalidToolApprovalSignatureError(err error) bool {
 // errEmptyApprovalSecret is the refusal of an empty signing secret: an HMAC
 // under a zero-length key is a signature anyone can compute, so it never signs
 // and never verifies (TS: WebCrypto importKey rejects a zero-length HMAC key).
-var errEmptyApprovalSecret = errors.New("tool approval secret must not be empty")
+var errEmptyApprovalSecret = errors.New("tool approval secret must not be empty or whitespace only")
 
 // SignToolApproval signs a tool approval request with HMAC-SHA256.
 //
@@ -63,7 +63,7 @@ var errEmptyApprovalSecret = errors.New("tool approval secret must not be empty"
 // input. The bytes are identical to the TypeScript SDK's JSON.stringify
 // output, so signatures verify across both SDKs.
 func SignToolApproval(secret []byte, approvalID, toolCallID, toolName string, input interface{}) (string, error) {
-	if len(secret) == 0 {
+	if len(bytes.TrimSpace(secret)) == 0 {
 		return "", errEmptyApprovalSecret
 	}
 	inputDigest, err := hashCanonical(input)
@@ -82,7 +82,7 @@ func SignToolApproval(secret []byte, approvalID, toolCallID, toolName string, in
 // toolName contain a newline (the condition that made the legacy format
 // ambiguous). Mirrors TS verifyToolApprovalSignature.
 func VerifyToolApprovalSignature(secret []byte, signature, approvalID, toolCallID, toolName string, input interface{}) (bool, error) {
-	if len(secret) == 0 {
+	if len(bytes.TrimSpace(secret)) == 0 {
 		return false, errEmptyApprovalSecret
 	}
 	got, err := decodeBase64URLLenient(signature)
