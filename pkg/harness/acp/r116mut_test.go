@@ -72,12 +72,13 @@ func TestR116mutCloneSettingsKinds(t *testing.T) {
 	}
 }
 
-// The copy stops at the depth cap: containers up to depth 10000 are copied,
-// deeper ones are shared (a stack overflow is fatal). Each map level costs two
-// depths (map, interface), so level 5000 is the last copied.
+// The copy stops at the depth cap: containers up to depth
+// maxSettingsCloneDepth are copied, deeper ones are shared (a stack overflow is
+// fatal). Each map level costs one depth (an interface adds no level since
+// round 116 verify-budget), so level maxSettingsCloneDepth is the last copied.
 // Kills clone_settings.go `depth > maxSettingsCloneDepth` -> `false` / `>=`.
 func TestR116mutCloneSettingsDepthCap(t *testing.T) {
-	const levels = 5004
+	const levels = maxSettingsCloneDepth + 4
 	maps := make([]map[string]any, levels)
 	for i := levels - 1; i >= 0; i-- {
 		maps[i] = map[string]any{}
@@ -92,7 +93,7 @@ func TestR116mutCloneSettingsDepthCap(t *testing.T) {
 	cur := out
 	for i := 0; i < levels; i++ {
 		shared := r116mutSame(cur, maps[i])
-		if want := i > 5000; shared != want {
+		if want := i > maxSettingsCloneDepth; shared != want {
 			t.Fatalf("level %d: shared = %v, want %v", i, shared, want)
 		}
 		if i+1 < levels {
