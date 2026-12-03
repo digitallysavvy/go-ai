@@ -62,7 +62,7 @@ func TestR116crcorePlainTreeProductionScale(t *testing.T) {
 	for i := range l {
 		l[i] = map[string]any{"k": "v"}
 	}
-	tool := types.Tool{Name: "t", ProviderID: "openai.mcp", ProviderArgs: map[string]any{"authorization": "sk-live-1234567890abcdef", "server_url": "https://x"}}
+	tool := types.Tool{Name: "t", ProviderID: "openai.mcp", ProviderArgs: map[string]any{"authorization": r114integFakeSecret("sk-live-", "FAKE567890abcdef"), "server_url": "https://x"}}
 	l[len(l)-1] = tool
 	out, changed, ok := mapTools(any(l))
 	if !ok || !changed {
@@ -113,7 +113,7 @@ type r116BoxHolder struct{ V any }
 type r116ArrHolder [2]any
 
 func r116crcoreSecretTool() types.Tool {
-	return types.Tool{Name: "t", ProviderID: "openai.mcp", ProviderArgs: map[string]any{"authorization": "sk-live-1234567890abcdef", "server_url": "https://x"}}
+	return types.Tool{Name: "t", ProviderID: "openai.mcp", ProviderArgs: map[string]any{"authorization": r114integFakeSecret("sk-live-", "FAKE567890abcdef"), "server_url": "https://x"}}
 }
 
 // Per kind of holder that can reach mapTools (ruling 1): a hosted tool with a
