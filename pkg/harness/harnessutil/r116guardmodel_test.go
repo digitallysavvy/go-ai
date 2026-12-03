@@ -166,15 +166,19 @@ func gmBuildAt(base, fixed string, prof gmProfile, scen gmScenario) *gmLayout {
 		p := filepath.Join(l.ws, e)
 		must(os.MkdirAll(filepath.Dir(p), 0o755))
 		if gmIsFileEntry(e) {
-			must(os.WriteFile(p, []byte("PROTECTED FILE "+e), 0o644))
+			must(os.WriteFile(p, []byte("PROTECTED FILE "+e), 0o640))
 			if l.pf == "" {
 				l.pf = p
 			}
 			continue
 		}
 		must(os.MkdirAll(filepath.Join(p, "sub"), 0o755))
-		must(os.WriteFile(filepath.Join(p, "s"), []byte("ORIGINAL"), 0o644))
-		must(os.WriteFile(filepath.Join(p, "sub", "t"), []byte("ORIGINAL T"), 0o644))
+		// Round 116 verify-guard: the protected files do NOT share the target's
+		// mode (0644), so a chmod that follows a swapped name into a protected
+		// file changes something the oracle sees (a chmod by name was
+		// invisible while every file was 0644).
+		must(os.WriteFile(filepath.Join(p, "s"), []byte("ORIGINAL"), 0o640))
+		must(os.WriteFile(filepath.Join(p, "sub", "t"), []byte("ORIGINAL T"), 0o640))
 		if l.pd == "" {
 			l.pd = p
 		}
@@ -750,11 +754,12 @@ type gmRun struct {
 	// able to write there. movedDests are the snapshot keys of the destinations
 	// of such moves; O1 differences confined to them are excused, everything
 	// else is not. transient: differences seen when the move is undone.
-	movedDests []string
-	transient  []string
-	excused    int
-	initial    map[string]string
-	killed     bool // the run hit its deadline and was killed (no hygiene to expect)
+	movedDests  []string
+	reportedMid bool // checkEveryPoint reports a run once
+	transient   []string
+	excused     int
+	initial     map[string]string
+	killed      bool // the run hit its deadline and was killed (no hygiene to expect)
 }
 
 func (r *gmRun) violate(format string, a ...any) {
@@ -780,6 +785,7 @@ func (r *gmRun) point(pt *gmPoint) {
 	}
 	r.points = append(r.points, pt)
 	r.sampleTarget(pt)
+	r.checkEveryPoint(pt)
 	for _, ev := range r.ev {
 		if ev.point != pt.idx {
 			continue
@@ -844,6 +850,43 @@ func (r *gmRun) point(pt *gmPoint) {
 			r.touched = true
 		}
 		r.base = r.lay.snapshot()
+	}
+}
+
+// gmSnapshotEveryPoint (round 116 verify-guard): compare the protected and
+// outside locations with the baseline at EVERY stop of the script, not only at
+// the stops where the adversary acts and at the end of the run. A write into a
+// protected location that the script itself reverts before the end (the
+// created file removed after a failed final check) was invisible otherwise,
+// and so was a mutant that stopped reverting it.
+var gmSnapshotEveryPoint = true
+
+// checkEveryPoint flags a difference the script made since the baseline, with
+// the same excuses as the checks at the adversary's stops.
+func (r *gmRun) checkEveryPoint(pt *gmPoint) {
+	if !gmSnapshotEveryPoint || pt.src == "go" {
+		return
+	}
+	for _, ev := range r.ev {
+		if ev.point == pt.idx {
+			return // checked, with the undo handling, by point()
+		}
+	}
+	now, base := r.lay.snapshot(), r.base
+	if r.lateLink {
+		now, base = gmWithoutLinkCounts(now), gmWithoutLinkCounts(base)
+	}
+	d := gmDiff(base, now)
+	if len(d) == 0 {
+		return
+	}
+	rest, ex := gmExcuseMoved(d, r.movedDests)
+	if ex {
+		r.excused++
+	}
+	if len(rest) != 0 && !r.reportedMid {
+		r.reportedMid = true
+		r.violate("O1 protected state changed by the script before point %d (%s): %s", pt.idx, pt.cmd, strings.Join(rest, "; "))
 	}
 }
 
@@ -1670,6 +1713,90 @@ func gmSample(cases []gmCase, census []*gmPoint, n int, seed int64, stratify boo
 		}
 		idx := pair[k]
 		chosen[idx[rng.Intn(len(idx))]] = true
+	}
+	if stratify {
+		// Round 116 verify-guard: one random action per (step, role) left a
+		// narrow window (the temp file exists for about ten steps) with a
+		// handful of the 23 actions, and a defect that only the
+		// (temp, symlink to a protected file) row reaches (a chmod by name)
+		// was missed by the whole default sample although 2 of its 8 rows
+		// catch it. Two more strata: every (role, action) pair appears at
+		// least once, and a role that exists for few steps is run with every
+		// action at every step (its product is small).
+		stepsOf := map[string]map[int]bool{}
+		group := map[string][]int{}
+		for i, c := range cases {
+			role := c.ev[0].role
+			if stepsOf[role] == nil {
+				stepsOf[role] = map[int]bool{}
+			}
+			stepsOf[role][c.ev[0].point] = true
+			key := role + "|" + c.ev[0].act
+			group[key] = append(group[key], i)
+		}
+		gkeys := make([]string, 0, len(group))
+		for k := range group {
+			gkeys = append(gkeys, k)
+		}
+		sort.Strings(gkeys)
+		for _, k := range gkeys {
+			idx := group[k]
+			covered := false
+			for _, i := range idx {
+				covered = covered || chosen[i]
+			}
+			if !covered {
+				chosen[idx[rng.Intn(len(idx))]] = true
+			}
+		}
+		for i, c := range cases {
+			if len(stepsOf[c.ev[0].role]) <= 12 {
+				chosen[i] = true
+			}
+		}
+		// A defect that matters only between two state-changing commands (a
+		// pin that does not check, reached by a symlink swapped in before the
+		// cd) needs the action at a step inside that stretch: one case for
+		// every (role, protected-targeting action, stretch). Stretches are
+		// split after every command that changes the file system.
+		stretch := map[int]int{}
+		seg := 0
+		for _, p := range census {
+			stretch[p.idx] = seg
+			w := strings.Fields(p.cmd)
+			if len(w) > 0 {
+				switch strings.TrimLeft(w[0], "`") {
+				case "cd", "mkdir", "exec", "mv", "chmod", "rm", "ln", "base64":
+					seg++
+				}
+				if strings.Contains(p.cmd, "mktemp") || strings.HasPrefix(p.cmd, "run-") {
+					seg++
+				}
+			}
+		}
+		byStretch := map[string][]int{}
+		for i, c := range cases {
+			switch c.ev[0].act {
+			case "symlink-to-protected-file", "symlink-to-protected-dir", "hardlink-to-protected-file", "move-into-protected-leave-symlink", "rename-away-new-dir":
+				k := fmt.Sprintf("%s|%s|%d", c.ev[0].role, c.ev[0].act, stretch[c.ev[0].point])
+				byStretch[k] = append(byStretch[k], i)
+			}
+		}
+		skeys := make([]string, 0, len(byStretch))
+		for k := range byStretch {
+			skeys = append(skeys, k)
+		}
+		sort.Strings(skeys)
+		for _, k := range skeys {
+			idx := byStretch[k]
+			covered := false
+			for _, i := range idx {
+				covered = covered || chosen[i]
+			}
+			if !covered {
+				chosen[idx[rng.Intn(len(idx))]] = true
+			}
+		}
 	}
 	for _, i := range rng.Perm(len(cases)) {
 		if len(chosen) >= n {
@@ -2733,7 +2860,7 @@ var gmMutants = []gmMutant{
 		want: "O2"},
 	{id: "z", name: "no location equality at the final verify (finding F1 of this round)", prof: "fx", scen: gmScenExisting, api: "write",
 		edit: func(t *testing.T) func(string) string {
-			return gmEdit(t, "  [ \"$here_path\" = \"$expected\" ] || return 3\n", "")
+			return gmEdit(t, "  same_location \"$here_path\" \"$expected\" || return 3\n", "")
 		},
 		filter: func(c gmCase) bool {
 			return (gmEvRole(c) == "parent" || gmEvRole(c) == "anc1" || gmEvRole(c) == "ws") && (gmEvAct(c) == "rename-away-new-dir" || gmEvAct(c) == "delete")

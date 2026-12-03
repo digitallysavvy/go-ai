@@ -362,7 +362,8 @@ const guardedWriteScript = `
 # Invariant: an auto-approved write never creates or modifies a file whose
 # final resolved location is write-protected; on any doubt nothing is written
 # and the exit code says why. After the directory is pinned (cd -P, then the
-# kernel's physical path of the entered inode must equal the expected one) no
+# kernel's physical path of the entered inode must be the expected one, up to
+# the spelling a case- or normalization-insensitive file system stores) no
 # command names anything except descriptor 3 or one ./component with
 # no-follow semantics; the content goes through descriptor 3 (O_EXCL, random
 # name); the last step is one rename. Not promised: an adversary that writes
@@ -589,6 +590,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// late script must not rename anything. It stops well before that
 		// deadline.
 		`[ $(( SECONDS - guard_started )) -lt ` + strconv.Itoa(guardedWriteScriptSeconds()) + ` ] || exit 15`,
+		`pre_ino=$(stat -c %i -- "./$tmp") || exit 16`,
 		`mv -fT -- "$tmp" "./$base" || exit 16`,
 		`trap - EXIT`,
 		// What the rename moved must be the file the content went into: the
@@ -596,14 +598,16 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// the rename (the content went to the descriptor, never to the name).
 		// The name must now be a regular file that is the same inode as
 		// descriptor 3; otherwise the content is not at the name: nothing is
-		// reported as written, and a name this call made appear is removed.
+		// reported as written, and a name this call made appear is removed:
+		// only while it still is the file this call renamed (pre_ino); a name
+		// that another writer has replaced since is that writer's file.
 		`if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3)" ]; then`,
-		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
+		`  if [ "$existed" = 0 ] && [ "$(stat -c %i -- "./$base")" = "$pre_ino" ]; then rm -f -- "./$base"; fi`,
 		`  exit 15`,
 		`fi`,
 		`verify; verify_rc=$?`,
 		`if [ "$verify_rc" != 0 ]; then`,
-		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
+		`  if [ "$existed" = 0 ] && [ "$(stat -c %i -- "./$base")" = "$(stat -L -c %i -- /dev/fd/3)" ]; then rm -f -- "./$base"; fi`,
 		`  if [ "$verify_rc" = 2 ] || [ "$verify_rc" = 3 ]; then exit 15; fi`,
 		`  if [ "$existed" = 0 ]; then exit 11; fi`,
 		`  exit 13`,

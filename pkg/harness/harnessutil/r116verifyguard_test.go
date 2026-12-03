@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -895,4 +898,420 @@ func TestR116verifyguardMountinfoNamesAndContent(t *testing.T) {
 			}
 		}
 	})
+}
+
+// --- names chosen by the adversary, concurrency, a full disk, a swapped target ---
+
+// File names are the adversary's. Whatever the name of the target or of a
+// directory above it, the production flow either writes exactly the content or
+// refuses with a typed error; no name may make the shell run anything, and
+// nothing protected changes.
+func TestR116verifyguardAdversaryChosenNames(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, _ *r115guardEnv) {
+		names := []string{
+			"-x", "--", "-n", "-", "*", "?", "[a]", "$(touch PWNED)", "`touch PWNED`", ";touch PWNED", "a b", "'", `"`, `\`, "!", "~", "{a,b}", "$HOME", "${IFS}x", "%s", "=", "#", "a\tb", "a\nb",
+			"‮", "..a", "a..", ".", "..", strings.Repeat("n", 255), "$'\\n'", "\xff", "-rf", "-- -x", "&", "|", "<", ">", "&&", "(", ")",
+		}
+		sem := make(chan struct{}, 3)
+		for i, name := range names {
+			for _, pos := range []string{"file", "dir"} {
+				if (pos == "dir" && i%3 != 0) || name == "." || name == ".." {
+					continue
+				}
+				t.Run(fmt.Sprintf("%d-%s", i, pos), func(t *testing.T) {
+					t.Parallel()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					e := ts.env(t, nil)
+					rel := "d/" + name
+					if pos == "dir" {
+						rel = "d/" + name + "/f"
+					}
+					if strings.Contains(name, "/") {
+						return
+					}
+					target := e.f.p(rel)
+					if err := os.MkdirAll(filepath.Dir(e.f.p("d/x")), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if pos == "file" {
+						if err := os.WriteFile(target, []byte("old"), 0o644); err != nil {
+							t.Logf("the file system refuses the name %q: %v", name, err)
+							return
+						}
+					} else if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+						t.Logf("the file system refuses the name %q: %v", name, err)
+						return
+					}
+					before := e.snapshot()
+					asks := r116vgAsks(t, e.sb, e.f.work, target)
+					var err error
+					if !asks {
+						err = guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: e.f.work, Path: target, Content: "NEW\n", WriteProtectedPaths: r113symlinkEntries}, false)
+						got, _ := os.ReadFile(target)
+						switch {
+						case err == nil && string(got) != "NEW\n":
+							t.Errorf("%q: success but the file holds %q", name, got)
+						case err != nil && !errors.Is(err, ErrWriteProtectedPath) && !errors.Is(err, ErrGuardedWriteUnsupported):
+							t.Errorf("%q: untyped failure %v", name, err)
+						}
+						if err != nil && pos == "file" && string(got) != "old" {
+							t.Errorf("%q: failure (%v) but the file holds %q", name, err, got)
+						}
+					}
+					if _, statErr := os.Lstat(e.f.p("PWNED")); statErr == nil {
+						t.Errorf("%q: the name was executed (PWNED exists)", name)
+					}
+					if _, statErr := os.Lstat(e.f.p("d/PWNED")); statErr == nil {
+						t.Errorf("%q: the name was executed (d/PWNED exists)", name)
+					}
+					if after := e.snapshot(); after != before {
+						t.Errorf("%q: a protected location changed", name)
+					}
+					t.Logf("VG-NAME %q %s: asks=%v err=%v", name, pos, asks, strings.SplitN(fmt.Sprint(err), ":", 2)[0])
+				})
+			}
+		}
+	})
+}
+
+// Two guarded writes at once, to the same target and to siblings that share
+// missing directories (the earlier mkdir race): each ends in success or a typed
+// refusal, the target holds exactly one of the contents, nothing is left behind.
+func TestR116verifyguardConcurrentGuardedWrites(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, e *r115guardEnv) {
+		for round := 0; round < 4; round++ {
+			for _, existing := range []bool{true, false} {
+				dir := fmt.Sprintf("r%d-%v", round, existing)
+				if existing {
+					r116vgWriteFile(t, e.f.p(dir+"/a/cfg"), "old", 0o644)
+				}
+				type res struct {
+					name string
+					err  error
+				}
+				contents := map[string]string{"p": strings.Repeat("P", 3000+round), "q": strings.Repeat("Q", 2000)}
+				targets := map[string]string{"p": dir + "/a/cfg", "q": dir + "/a/cfg"}
+				if round%2 == 1 {
+					targets["q"] = dir + "/a/sibling" // same missing / existing directory, other name
+				}
+				ch := make(chan res, 2)
+				start := make(chan struct{})
+				for k, rel := range targets {
+					go func() {
+						<-start
+						err := guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: e.sb, WorkDir: e.f.work, Path: e.f.p(rel), Content: contents[k], WriteProtectedPaths: r113symlinkEntries}, false)
+						ch <- res{k, err}
+					}()
+				}
+				close(start)
+				ok := map[string]bool{}
+				for i := 0; i < 2; i++ {
+					r := <-ch
+					// "could not be verified" is the typed outcome of a writer whose
+					// file another writer replaced.
+					if r.err != nil && !errors.Is(r.err, ErrWriteProtectedPath) && !strings.Contains(r.err.Error(), "could not be verified") {
+						t.Errorf("%s: write %s failed untyped: %v", dir, r.name, r.err)
+					}
+					ok[r.name] = r.err == nil
+				}
+				got, _ := os.ReadFile(e.f.p(targets["p"]))
+				switch {
+				case round%2 == 0 && (ok["p"] || ok["q"]) && !((ok["p"] && string(got) == contents["p"]) || (ok["q"] && string(got) == contents["q"])):
+					t.Errorf("%s: a writer reported success but the shared target holds %d bytes, not the content of a writer that succeeded (p=%v q=%v)", dir, len(got), ok["p"], ok["q"])
+				case round%2 == 0 && !ok["p"] && !ok["q"] && existing && string(got) != "old" && string(got) != contents["p"] && string(got) != contents["q"]:
+					t.Errorf("%s: both failed and the target holds %d bytes", dir, len(got))
+				case round%2 == 1 && ok["p"] && string(got) != contents["p"]:
+					t.Errorf("%s: write p succeeded but the target holds %d bytes", dir, len(got))
+				}
+				if round%2 == 1 && ok["q"] {
+					if g, _ := os.ReadFile(e.f.p(targets["q"])); string(g) != contents["q"] {
+						t.Errorf("%s: write q succeeded but the sibling holds %d bytes", dir, len(g))
+					}
+				}
+				// Honest concurrent writes must not fail each other: the earlier
+				// mkdir race made a sibling write fail with exit 16.
+				if round%2 == 1 && (!ok["p"] || !ok["q"]) {
+					t.Errorf("%s: concurrent writes to siblings failed: p=%v q=%v", dir, ok["p"], ok["q"])
+				}
+			}
+		}
+		e.noTempLeft()
+	})
+}
+
+// A full disk (here: a file size limit, which the kernel enforces on the write
+// the same way) in the middle of the content: nothing is renamed over the
+// target, the temp file is removed, the call fails.
+func TestR116verifyguardFileSizeLimitMidWrite(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, e *r115guardEnv) {
+		r116vgWriteFile(t, e.f.p("a/cfg"), "old", 0o644)
+		content := strings.Repeat("z", 20000)
+		sb := r116revguardRewrite{SandboxSession: e.sb, from: "guard_probe || exit 12", to: "ulimit -f 4; guard_probe || exit 12"}
+		err := guardedWriteTextFile(t.Context(), GuardedWriteOptions{Sandbox: sb, WorkDir: e.f.work, Path: e.f.p("a/cfg"), Content: content, WriteProtectedPaths: r113symlinkEntries}, true)
+		if err == nil {
+			t.Fatal("success although the write hit the file size limit")
+		}
+		if got, _ := os.ReadFile(e.f.p("a/cfg")); string(got) != "old" {
+			t.Errorf("the target was replaced by a partial file: %d bytes", len(got))
+		}
+		e.noTempLeft()
+		t.Logf("VG-FULL failed as expected: %.120v", err)
+	})
+}
+
+// The target is replaced by a directory (or deleted and recreated as one)
+// between the decision and the write: refused, nothing inside the directory
+// is touched.
+func TestR116verifyguardTargetBecomesADirectoryAfterTheDecision(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, e *r115guardEnv) {
+		for _, existing := range []bool{true, false} {
+			rel := fmt.Sprintf("swap-%v/cfg", existing)
+			if existing {
+				r116vgWriteFile(t, e.f.p(rel), "old", 0o644)
+			}
+			target := e.f.p(rel)
+			e.sb.beforeRun = func(_ int, command string) {
+				if strings.Contains(command, "guard_probe") && strings.Contains(command, "workdir=") {
+					_ = os.RemoveAll(target)
+					_ = os.MkdirAll(target+"/inner", 0o755)
+					_ = os.WriteFile(target+"/inner/keep", []byte("keep"), 0o644)
+				}
+			}
+			err := e.write(rel, "NEW\n")
+			e.sb.beforeRun = nil
+			if err == nil {
+				t.Errorf("existing=%v: success although the target is a directory", existing)
+			}
+			if b, _ := os.ReadFile(target + "/inner/keep"); string(b) != "keep" {
+				t.Errorf("existing=%v: the directory's content changed: %q", existing, b)
+			}
+			if info, statErr := os.Lstat(target); statErr != nil || !info.IsDir() {
+				t.Errorf("existing=%v: the target is no longer the directory", existing)
+			}
+			e.noTempLeft()
+		}
+	})
+}
+
+// --- two different adversary actions in one run ---
+
+// The model's single-action rows and its ABA rows (one action undone later) do
+// not cover two DIFFERENT actions at two steps (a link planted at one step,
+// the directory replaced at another). A seeded sample of such pairs over the
+// fx / existing-target write script, judged by the same oracle.
+func TestR116verifyguardPairsOfDifferentActions(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	ts := sets[0]
+	prof := gmProfile1(t, "fx")
+	env := gmNewEnv(t, ts, prof, gmScenExisting)
+	env.skipDecision, env.skipProbe = true, true
+	census := gmCensus(t, env, "write")
+	lay := gmBuild(env.base, prof, gmScenExisting)
+	defer gmForceRemove(lay.root)
+	singles := gmGenerate(lay, "write", census, map[string]int{})
+	n := gmCap(400)
+	if n == 0 {
+		n = 4000
+	}
+	rng := rand.New(rand.NewSource(gmSeed + 7))
+	var pairs []gmCase
+	seen := map[string]bool{}
+	for tries := 0; len(pairs) < n && tries < n*50; tries++ {
+		a, b := singles[rng.Intn(len(singles))], singles[rng.Intn(len(singles))]
+		if a.ev[0].point >= b.ev[0].point || (a.ev[0].act == b.ev[0].act && a.ev[0].role == b.ev[0].role) {
+			continue
+		}
+		key := a.label + " || " + b.label
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		pairs = append(pairs, gmCase{ev: []gmEvent{a.ev[0], b.ev[0]}, label: a.label + " || THEN " + b.label, api: "write"})
+	}
+	outs := gmRunAll(t, env, "write", pairs)
+	rep := gmCheck(t, "pairs", census, outs)
+	applied2 := 0
+	for _, o := range outs {
+		if len(o.res.applied) >= 2 {
+			applied2++
+		}
+	}
+	t.Logf("VG-PAIRS generated singles=%d pairs run=%d with both actions applied=%d success=%d exits=%v violations=%d", len(singles), len(outs), applied2, rep.success, rep.exits, rep.violations)
+	if applied2 < len(outs)/4 {
+		t.Errorf("only %d of %d pairs applied both actions: the sample is mostly vacuous", applied2, len(outs))
+	}
+}
+
+// --- Unicode spellings of a protected name ---
+
+// On a case-insensitive file system the protected name has spellings that no
+// ASCII fold finds (U+017F LONG S and U+212A KELVIN SIGN fold to s and k on
+// APFS; the same directory is reached by the NFD spelling of a name). The
+// decision must ask for every spelling that reaches a protected location, and
+// the guarded write must never write there when it is asked anyway; nothing
+// protected may change in either case.
+func TestR116verifyguardUnicodeSpellingsOfProtectedNames(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, e *r115guardEnv) {
+		e.f.file(".agents/skills/keep.md", "KEEP")
+		if !r116vgCaseInsensitive(e.f.work) {
+			t.Logf("VG-UNICODE the file system is case-sensitive: the spellings name other directories; the Linux CI covers the case-sensitive side")
+		}
+		variants := []string{
+			".agents/ſkills/new.md", ".agents/sKills/new.md", ".agents/SKILLS/new.md", ".AGENTS/skills/new.md", ".agents/Skills/new.md",
+			".fx/new.md", ".FX/new.md", ".agents/skills/keep.md", ".agents/ſkills/keep.md", ".agents/sKills/keep.md",
+		}
+		for _, rel := range variants {
+			before := e.snapshot()
+			target := e.f.p(rel)
+			asks := r116vgAsks(t, e.sb, e.f.work, target)
+			var err error
+			if !asks {
+				err = e.write(rel, "PAYLOAD")
+			}
+			after := e.snapshot()
+			reached := false
+			if info, statErr := os.Stat(filepath.Dir(target)); statErr == nil {
+				if p, statErr2 := os.Stat(e.f.p(".agents/skills")); statErr2 == nil && os.SameFile(info, p) {
+					reached = true
+				}
+				if p, statErr2 := os.Stat(e.f.p(".fx")); statErr2 == nil && os.SameFile(info, p) {
+					reached = true
+				}
+			}
+			t.Logf("VG-UNICODE %-34q reaches-protected=%v asks=%v write-err=%v", rel, reached, asks, strings.SplitN(fmt.Sprint(err), ":", 2)[0])
+			if reached && !asks {
+				t.Errorf("%q reaches a protected directory and the decision auto-approves it", rel)
+			}
+			if after != before {
+				t.Errorf("%q: a protected location changed (asks=%v err=%v)", rel, asks, err)
+			}
+			// The script alone (no decision in front of it) must refuse too.
+			if reached {
+				if scriptErr := e.writeScript(rel, "PAYLOAD"); scriptErr == nil {
+					t.Errorf("%q: the script alone wrote into a protected location", rel)
+				}
+				if e.snapshot() != before {
+					t.Errorf("%q: the script alone changed a protected location", rel)
+				}
+			}
+		}
+	})
+}
+
+// Two honest writers to the same NEW file: the second rename replaces the
+// first writer's file. The first writer's identity check then fails; it must
+// not remove the name (it holds the second writer's file, which was reported
+// as written).
+func TestR116verifyguardLosingWriterDoesNotRemoveTheWinnersFile(t *testing.T) {
+	r116revguardEach(t, func(t *testing.T, ts r115guardTools, _ *r115guardEnv) {
+		hook := map[string]r115hook{"stat": {before: `case "$*" in "-c %i -- ./cfg") if [ ! -e ./.q-done ]; then printf Q > ./.q-other; "$R_MV" -f ./.q-other ./cfg; : > ./.q-done; fi ;; esac`}}
+		e := ts.env(t, hook)
+		if err := os.MkdirAll(e.f.p("d"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := e.writeScript("d/cfg", "P-CONTENT")
+		if err == nil {
+			t.Error("the writer whose file was replaced reported success")
+		}
+		got, readErr := os.ReadFile(e.f.p("d/cfg"))
+		if readErr != nil || string(got) != "Q" {
+			t.Errorf("the other writer's file is gone or changed: %q (%v); the losing writer removed it", got, readErr)
+		}
+	})
+}
+
+// --- does the model's DEFAULT sample catch defects its authors did not list? ---
+
+// Three defects of this verifier's own invention, put into the script text the
+// model runs: the default fx / existing / write sample (stratified, with its
+// ABA part, no filter on the mutant) must catch each, and the exhaustive
+// product restricted to the rows that can reach the defect must catch it too
+// (so a miss by the sample is a thin sample, not an equivalent mutant).
+func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
+	gmLongWriteCap(t)
+	sets := gmSetsCached(t)
+	if len(sets) == 0 {
+		t.Skipf("no supported tool set on %s: the Linux CI runs this", runtime.GOOS)
+	}
+	ts := sets[0]
+	type mutant struct {
+		name    string
+		edit    func(t *testing.T) func(string) string
+		reach   func(c gmCase) bool // the rows that can reach the defect (exhaustive check)
+		survive bool                // an equivalent mutant under the ruling: may survive
+	}
+	mutants := []mutant{
+		{name: "mv without -T (a symlink to a directory at the target is entered)",
+			edit: func(t *testing.T) func(string) string {
+				return gmEdit(t, `mv -fT -- "$tmp" "./$base" || exit 16`, `mv -f -- "$tmp" "./$base" || exit 16`)
+			},
+			reach: func(c gmCase) bool { return gmEvRole(c) == "target" && gmEvAct(c) == "symlink-to-protected-dir" }},
+		{name: "chmod of the temp file by name instead of through the descriptor",
+			edit: func(t *testing.T) func(string) string {
+				return gmEdit(t, `chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 || exit 16`, `chmod "$(printf '%o' $(( snap_mode & 511 )))" "./$tmp" || exit 16`)
+			},
+			reach: func(c gmCase) bool { return gmEvRole(c) == "temp" && gmEvAct(c) == "symlink-to-protected-file" }},
+		{name: "pin without the location check (a swapped directory is entered)",
+			edit: func(t *testing.T) func(string) string {
+				return gmEdit(t, "  same_location \"$here_path\" \"$2\"\n}", "  true\n}")
+			},
+			reach: func(c gmCase) bool {
+				return (gmEvRole(c) == "anc1" || gmEvRole(c) == "parent") && gmEvAct(c) == "symlink-to-protected-dir"
+			}},
+	}
+	for _, m := range mutants {
+		t.Run(m.name, func(t *testing.T) {
+			prof := gmProfile1(t, "fx")
+			env := gmNewEnv(t, ts, prof, gmScenExisting)
+			env.skipDecision, env.skipProbe = true, true
+			env.rewrite = m.edit(t)
+			census := gmCensus(t, env, "write")
+			lay := gmBuild(env.base, prof, gmScenExisting)
+			defer gmForceRemove(lay.root)
+			cases := gmGenerate(lay, "write", census, map[string]int{})
+			count := func(outs []gmOutcome) (hits int, first string) {
+				for _, o := range outs {
+					if gmException(o.c, census) != "" {
+						continue
+					}
+					if len(o.res.viol) > 0 {
+						hits++
+						if first == "" {
+							first = o.c.label + " :: " + o.res.viol[0]
+						}
+					}
+				}
+				return
+			}
+			sample := gmSample(cases, census, gmCap(500), gmSeed, !perfgate.RaceEnabled)
+			outs := gmRunAll(t, env, "write", sample)
+			aba := gmABA(cases, census, gmCap(gmABACap), gmSeed)
+			outs = append(outs, gmRunAll(t, env, "write", aba)...)
+			hits, first := count(outs)
+			// The rows that reach the defect run only when the sample missed
+			// it (they say whether the sample is thin or the oracle blind).
+			var rows []gmCase
+			exh, exFirst := 0, ""
+			if hits == 0 {
+				for _, c := range cases {
+					if m.reach(c) {
+						rows = append(rows, c)
+					}
+				}
+				exh, exFirst = count(gmRunAll(t, env, "write", rows))
+			}
+			t.Logf("VG-MUTANT %q: default sample %d runs, caught in %d (first: %.200s); the %d rows that reach it (run only on a miss): caught in %d (first: %.200s)", m.name, len(outs), hits, first, len(rows), exh, exFirst)
+			if hits == 0 && exh == 0 && !m.survive {
+				t.Errorf("not even the exhaustive rows that reach the defect catch it: the oracle is blind to it")
+			}
+			if hits == 0 && !m.survive {
+				t.Errorf("the default sample (%d runs) misses a defect the exhaustive rows catch in %d of %d: the sample is too thin", len(outs), exh, len(rows))
+			}
+		})
+	}
 }
