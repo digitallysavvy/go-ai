@@ -1012,8 +1012,15 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 	// (the tool resume, download, message conversion, tool functions...)
 	// would end the process: nothing above this goroutine can recover it. It
 	// fails the stream instead, like any other bootstrap error.
+	// runtime.Goexit in such a function (t.FailNow in a test) is not a panic
+	// either, but the run did not complete: it fails the same way.
+	completed := false
 	defer func() {
-		if rec := recover(); rec != nil {
+		rec := recover()
+		if rec == nil && !completed {
+			rec = "the stream goroutine was ended by runtime.Goexit"
+		}
+		if rec != nil {
 			select {
 			case <-r.processingDone: // the run had settled already
 				return
@@ -1022,6 +1029,12 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 			r.fail(ctx, cycleguard.Errorf("stream callback panicked: %v", rec))
 		}
 	}()
+	r.bootstrapAndStreamSteps(ctx, opts, instructionMessages)
+	completed = true
+}
+
+// bootstrapAndStreamSteps is the body of bootstrapAndStream.
+func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts StreamTextOptions, instructionMessages []types.Message) {
 	telemetrySettings := effectiveTelemetrySettings(opts.Telemetry, opts.ExperimentalTelemetry)
 	runtimeContext := effectiveRuntimeContext(opts.RuntimeContext, opts.ExperimentalContext)
 	system := effectiveSystem(opts.System, opts.Instructions)

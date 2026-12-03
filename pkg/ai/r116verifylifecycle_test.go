@@ -105,3 +105,46 @@ func TestR116VerifyGoexitTool(t *testing.T) {
 		}
 	}
 }
+
+// Goexit in a callback that runs during bootstrap (PrepareStep of the first
+// step) or in a later step ends the stream with an error, never a clean end.
+func TestR116VerifyGoexitPrepareStep(t *testing.T) {
+	for _, at := range []int{1, 2} {
+		calls := 0
+		done := make(chan string, 1)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			ms := 5
+			r, err := StreamText(ctx, StreamTextOptions{Model: r116vTwoToolModel(), Prompt: "p", MaxSteps: &ms, Tools: []types.Tool{r116pTool()},
+				PrepareStep: func(ctx context.Context, o PrepareStepOptions) PrepareStepOptions {
+					calls++
+					if calls == at {
+						runtime.Goexit()
+					}
+					return PrepareStepOptions{}
+				}})
+			if err != nil {
+				done <- "start-error"
+				return
+			}
+			_, err = r.ReadAll()
+			if err == nil {
+				err = r.Err()
+			}
+			if err != nil {
+				done <- "error"
+				return
+			}
+			done <- "success"
+		}()
+		select {
+		case out := <-done:
+			if out == "success" {
+				t.Errorf("PrepareStep call %d: Goexit ended the stream as a success", at)
+			}
+		case <-time.After(25 * time.Second):
+			t.Errorf("PrepareStep call %d: HANG", at)
+		}
+	}
+}
