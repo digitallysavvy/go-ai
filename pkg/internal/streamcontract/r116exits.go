@@ -1,9 +1,12 @@
 package streamcontract
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strings"
 	"sync"
@@ -408,4 +411,33 @@ func stackDigest(all string) string {
 		}
 	}
 	return strings.Join(keep, "\n\n")
+}
+
+// ServeLines serves src to HTTP clients one line per request: every request
+// reads one "\n"-terminated line from src (blocking until the test writes it)
+// and answers with it as a 200 JSON body. A source that ends answers with what
+// it had (an empty or cut body); a source read error aborts the connection
+// (the client sees a transport error). It turns a paged HTTP endpoint into a
+// source the test controls through the pipe. closeFn stops the server and the
+// client's idle connections; call it after the pipe has been closed.
+func ServeLines(src io.Reader) (baseURL string, closeFn func()) {
+	br := bufio.NewReader(src)
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		line, err := br.ReadString('\n')
+		mu.Unlock()
+		if err != nil && err != io.EOF {
+			panic(http.ErrAbortHandler)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(line))
+	}))
+	return srv.URL, func() {
+		srv.CloseClientConnections()
+		srv.Close()
+		if tr, ok := http.DefaultTransport.(*http.Transport); ok {
+			tr.CloseIdleConnections()
+		}
+	}
 }
