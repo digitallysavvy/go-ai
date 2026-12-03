@@ -408,6 +408,15 @@ func ToJSONValue(value interface{}) interface{} {
 	if ordered, ok := Normalize(value); ok {
 		return ordered
 	}
+	// encoding/json walks the value first and cannot be interrupted: a value
+	// that holds one container through many paths has a JSON text of 2^k bytes.
+	// It is counted before (the one pre-pass beside the encoder that does the
+	// walking) and gives the marshal-failure nil, as a cycle does. Callers: the
+	// tool results of the agent loops and GenerateText and the response
+	// messages (providerutils.ToJSONValue), all values a tool or a caller built.
+	if cycleguard.JSONExceeds(value, cycleguard.WorkLimit) {
+		return nil
+	}
 	data, err := jsonstr.StdMarshalRecovering(value)
 	if err != nil {
 		// JSON.stringify writes NaN and Infinity as null; encoding/json
