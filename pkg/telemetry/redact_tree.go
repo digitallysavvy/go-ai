@@ -783,9 +783,15 @@ func (w *partialWalk) leaf(buf *bytes.Buffer, rv reflect.Value) {
 				return
 			}
 		}
-		if enc, ok := jsonView(rv.Interface()); ok {
-			buf.Write(enc)
-			return
+		// a leaf that is a struct (or any value the walk does not descend into)
+		// is encoded whole by the encoder, under its own budget: count its JSON
+		// form into this walk's budget first, so the sum of the leaves stays
+		// within the limit of the view (a value past it is replaced whole)
+		if !w.b.CountJSONEntered(rv.Interface()) {
+			if enc, ok := jsonView(rv.Interface()); ok {
+				buf.Write(enc)
+				return
+			}
 		}
 	}
 	w.lossy = true

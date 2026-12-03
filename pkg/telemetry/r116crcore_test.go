@@ -171,3 +171,24 @@ func TestR116crcoreMapToolsPlainTreePastLimitInEveryHolderKind(t *testing.T) {
 		})
 	}
 }
+
+// partialView charges the JSON form of every struct leaf it encodes whole to its
+// own budget: many struct leaves, each under the encoder's limit, are not
+// unbounded work in sum (ruling 1: structs were excluded from the model).
+func TestR116crcorePartialViewChargesStructLeaves(t *testing.T) {
+	defer func(p int) { partialWorkLimit = p }(partialWorkLimit)
+	partialWorkLimit = 10000
+	big := r116crcoreTree(11) // about 4k units each
+	leaves := map[string]any{}
+	for i := 0; i < 8; i++ {
+		leaves[fmt.Sprintf("k%d", i)] = r116BoxHolder{V: big}
+	}
+	if _, _, ok := partialView(leaves); ok {
+		t.Error("struct leaves past the view's budget in sum were accepted")
+	}
+	small := map[string]any{"a": r116BoxHolder{V: "x"}, "b": &r116BoxHolder{V: 1}}
+	enc, lossy, ok := partialView(small)
+	if !ok || lossy || string(enc) != `{"a":{"V":"x"},"b":{"V":1}}` {
+		t.Errorf("small struct leaves: %s lossy=%v ok=%v", enc, lossy, ok)
+	}
+}
