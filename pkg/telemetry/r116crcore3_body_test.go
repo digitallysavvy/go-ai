@@ -62,17 +62,20 @@ func TestR116crcore3SplitSSELines(t *testing.T) {
 // must not be indexed).
 func TestR116crcore3SSEStructured(t *testing.T) {
 	for in, want := range map[string]bool{
-		"data: {":        true,
-		"data: [":        true,
-		`data: "`:        true,
-		"data:\t{x":      true,
-		"data: x":        false,
-		"data:":          false,
-		"data: ":         false,
-		"event: {":       false,
-		"id: 1\ndata: x": false,
-		"nothing":        false,
-		": data {":       false,
+		"data: {":           true,
+		"data: [":           true,
+		`data: "`:           true,
+		"data:\t{x":         true,
+		"data: x":           false,
+		"data:":             false,
+		"data: ":            false,
+		"event: {":          false,
+		"id: 1\ndata: x":    false,
+		"nothing":           false,
+		": data {":          false,
+		"event: {\ndata: x": false,
+		"id: [\r\ndata: y":  false,
+		"retry: \"\ndata:":  false,
 	} {
 		if got := sseStructured([]byte(in)); got != want {
 			t.Errorf("sseStructured(%q) = %v, want %v", in, got, want)
