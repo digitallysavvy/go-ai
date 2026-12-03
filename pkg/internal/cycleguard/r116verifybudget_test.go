@@ -316,3 +316,50 @@ func TestR116verifybudgetOddKinds(t *testing.T) {
 		restore()
 	}
 }
+
+type vbA struct{ X any }
+type vbB struct {
+	*vbA
+	Y any
+}
+type VbC struct {
+	*VbB2
+	Z any
+}
+type VbB2 struct {
+	*VbA2
+	Y any
+}
+type VbA2 struct{ X any }
+
+// Second pass over the embedded-pointer fix: a cycle through two embedded
+// pointers, an embedded pointer reached by two embedders that promote different
+// fields (an outer field shadows one), and an embedded pointer met by a normal
+// walk of the same pointer elsewhere.
+func TestR116verifybudgetEmbeddedPointerChains(t *testing.T) {
+	a := &VbA2{}
+	b := &VbB2{VbA2: a}
+	c := VbC{VbB2: b}
+	a.X = c // c -> b -> a -> c
+	if err := Check(any(c)); !errors.Is(err, ErrCycle) {
+		t.Errorf("two embedded pointers: Check = %v, want a cycle", err)
+	}
+	// the same pointer reached as a plain *VbA2 and as an embedded one: no false cycle, no skipped walk
+	a2 := &VbA2{X: []any{1}}
+	v := []any{a2, VbB2{VbA2: a2, Y: 1}, a2}
+	if err := Check(v); err != nil {
+		t.Errorf("shared embedded pointer: %v", err)
+	}
+	bad := &VbA2{}
+	bad.X = bad // a real cycle behind a pointer that was walked clean through an embedder first
+	w := []any{VbB2{VbA2: &VbA2{X: 1}, Y: 2}, bad}
+	if err := Check(w); !errors.Is(err, ErrCycle) {
+		t.Errorf("cycle after a clean embedded walk: %v", err)
+	}
+	// the budget: one embedded pointer reached by two paths is a re-entry, once per path not per field
+	defer SetWorkLimitForTest(4)()
+	shared := &VbA2{X: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}}
+	if !JSONExceeds([]any{VbB2{VbA2: shared}, VbB2{VbA2: shared}, VbB2{VbA2: shared}, VbB2{VbA2: shared}}, WorkLimit) {
+		t.Errorf("an embedded pointer met four times with ten values inside was not counted")
+	}
+}

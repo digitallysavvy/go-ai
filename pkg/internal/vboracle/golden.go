@@ -13,6 +13,11 @@ import (
 // fixed) and writes one line per (entry, value): the encoded output and the
 // error text. Two trees that agree write identical files.
 func WriteGolden(path string, n int, calls map[string]func(v any) (any, error)) error {
+	return WriteGoldenMode(path, n, false, calls)
+}
+
+// WriteGoldenMode is WriteGolden with sharing on or off.
+func WriteGoldenMode(path string, n int, share bool, calls map[string]func(v any) (any, error)) error {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
@@ -28,7 +33,7 @@ func WriteGolden(path string, n int, calls map[string]func(v any) (any, error)) 
 	for _, name := range names {
 		rng := rand.New(rand.NewSource(99))
 		for i := 0; i < n; i++ {
-			g := &Generator{R: rng, Share: false, Nodes: 3 + rng.Intn(120)}
+			g := &Generator{R: rng, Share: share, Nodes: 3 + rng.Intn(120)}
 			v := g.Value()
 			out, cerr := calls[name](v)
 			var text string

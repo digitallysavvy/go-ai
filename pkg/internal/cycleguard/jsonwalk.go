@@ -148,7 +148,7 @@ func (w *jsonWalk) items(rv reflect.Value, items []jsonItem) {
 			continue
 		}
 		if f.Kind() != reflect.Pointer {
-			w.items(f, groupJSONPaths(it.rest))
+			w.items(f, it.sub)
 			continue
 		}
 		if f.IsNil() { // json writes none of its fields
@@ -159,7 +159,7 @@ func (w *jsonWalk) items(rv reflect.Value, items []jsonItem) {
 			continue
 		}
 		tok := w.b.EnterValue(f)
-		w.items(f.Elem(), groupJSONPaths(it.rest))
+		w.items(f.Elem(), it.sub)
 		w.b.Leave(tok)
 		w.on.Leave(ref)
 	}

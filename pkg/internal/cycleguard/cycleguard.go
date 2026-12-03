@@ -410,6 +410,7 @@ func computeJSONFields(t reflect.Type) [][]int {
 type jsonItem struct {
 	first int
 	rest  [][]int
+	sub   []jsonItem // rest, grouped: computed once per type
 }
 
 var jsonItemCache sync.Map // reflect.Type -> []jsonItem
@@ -438,6 +439,11 @@ func groupJSONPaths(paths [][]int) []jsonItem {
 			out = append(out, jsonItem{first: p[0], rest: [][]int{}})
 		}
 		out[i].rest = append(out[i].rest, p[1:])
+	}
+	for i := range out {
+		if out[i].rest != nil {
+			out[i].sub = groupJSONPaths(out[i].rest)
+		}
 	}
 	return out
 }
@@ -677,7 +683,7 @@ func (w *cycleWalk) walkItems(rv reflect.Value, items []jsonItem) bool {
 			continue
 		}
 		if f.Kind() != reflect.Pointer {
-			if w.walkItems(f, groupJSONPaths(it.rest)) {
+			if w.walkItems(f, it.sub) {
 				return true
 			}
 			continue
@@ -697,7 +703,7 @@ func (w *cycleWalk) walkItems(rv reflect.Value, items []jsonItem) bool {
 			w.nested = true
 			continue
 		}
-		bad := w.walkItems(f.Elem(), groupJSONPaths(it.rest))
+		bad := w.walkItems(f.Elem(), it.sub)
 		w.path.Leave(ref)
 		if bad {
 			return true
