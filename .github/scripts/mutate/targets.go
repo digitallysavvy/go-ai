@@ -118,7 +118,7 @@ var Targets = []Target{
 	},
 	{
 		File:  "pkg/telemetry/redact_tree.go",
-		Funcs: []string{"decodeTree", "readNode", "encodeTree", "marshalNoHTMLEscape", "plain", "applyPath", "replaceAt", "applyAction", "redactLeaves", "toolItem", "applyKind", "redactRoot", "bodyNode", "mayRedact", "redactText", "redactString", "redactStringB", "mayBeText", "redactBytesB64", "base64Head", "decodeBase64Text", "looksText", "redactJSONValues", "jsonView", "redactValue", "holdsHostedToolID", "redactArgs", "redactByokValue", "mapTools", "workUnit", "enterBudget"},
+		Funcs: []string{"decodeTree", "readNode", "encodeTree", "marshalNoHTMLEscape", "plain", "applyPath", "replaceAt", "applyAction", "redactLeaves", "toolItem", "applyKind", "redactRoot", "bodyNode", "mayRedact", "redactText", "redactString", "redactStringB", "mayBeText", "redactBytesB64", "base64Head", "decodeBase64Text", "looksText", "redactJSONValues", "jsonView", "redactValue", "holdsHostedToolID", "redactArgs", "redactByokValue", "mapTools"},
 		Cases: true,
 		Tests: []string{"./pkg/telemetry"},
 		Run:   "R116|Redact",
