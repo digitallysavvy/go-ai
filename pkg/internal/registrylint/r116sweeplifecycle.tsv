@@ -67,17 +67,17 @@ pkg/harness/fx.activeTurn	cancel,controlWaiters,done,emitClosed,mcpTools,pending
 pkg/harness/fx.framePipe	changed,closed	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx.libfxSession	active,stopped	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx.remoteOps	rootDone	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
-pkg/harness/fx.transport	active,toolCalls	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/harness/fx.transport	active,toolCalls	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: stop() sets active=false then waits the pump WaitGroup; cells as text in the CR (fx owner)
 pkg/harness/fx.transportOptions	turn	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx/internal/libfx.Agent	active,closing,tools	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
-pkg/harness/fx/internal/libfx.CredentialMemory	refreshing	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/harness/fx/internal/libfx.CredentialMemory	refreshing	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: refreshing[key] task released by the refresher on every return; cells as text in the CR (fx owner)
 pkg/harness/fx/internal/libfx.Engine	closing,dispatched,done,inbox,pending,pendingDone,runCancel	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx/internal/libfx.Turn	cancelled,changed,controllers,done,finished,started	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx/internal/libfx.byteQueue	closed,wake	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx/internal/libfx.instance	effects,exited,pendingToolResult,streams	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/fx/internal/libfx.refreshTask	done	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
-pkg/harness/fx/internal/libfx.stream	pumped,ready	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
-pkg/harness/harnessutil.Subscriptions	list	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/harness/fx/internal/libfx.stream	pumped,ready	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: pumped closes when run returns on every exit; cells as text in the CR (fx owner)
+pkg/harness/harnessutil.Subscriptions	list	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: Add after UnsubscribeAll unsubscribes at once; LOW in the CR: a panicking unsubscribe skips the remaining ones
 pkg/harness/opencode.promptControl	done	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/opencode.session	abortedTurnDrain,activeTurn,latestOpenCodeSessionID,pendingCompaction,pendingResumeSessionID,pendingTurnDrain,stopped	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/sandbox/local.Session	stopped	uncovered:W16	
@@ -98,8 +98,8 @@ pkg/mcp.authFlight	canceled,done	skip:read: runFlight always releases the flight
 pkg/mcp.bgTracker	changed,running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
 pkg/mcp.transportAuth	inflight	skip:read: see authFlight	
 pkg/middleware.simulatedStream	closed	uncovered:W16	
-pkg/policy.OPAApproval	variants	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
-pkg/policy.opaState	responses	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/policy.OPAApproval	variants	skip:derived-approval cache under mu, no goroutine, no waiter	read: derived-approval cache under mu, no goroutine, no waiter
+pkg/policy.opaState	responses	skip:per-approval evaluation history, no goroutine, no waiter	read: per-approval evaluation history, no goroutine, no waiter
 pkg/policy.shadowEventQueue	pending,running	skip:pkg/policy is owned by another round-116 slice	
 pkg/providers/assemblyai.assemblyAITranscriptionStream	audioStarted,finished,sessionEnded	uncovered:W16	
 pkg/providers/bedrock.bedrockConverseStream	closed,done,stopSequence,stopSequenceSet	uncovered:W16	
@@ -127,11 +127,11 @@ pkg/providers/prodia.prodiaTextStream	closed	uncovered:W16
 pkg/providers/quiverai.quiverAIStream	closed,hasPending,pendingChunk,pendingErr,started	uncovered:W16	
 pkg/providers/replicate.replicateStream	closed,done	uncovered:W16	
 pkg/providers/xai.xaiBatchResultsStream	cancel,closed,done,started	uncovered:W16	
-pkg/providerutils/websocket.CloseInfo	seen	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/providerutils/websocket.CloseInfo	seen	skip:one-shot recorder of the first close frame, no waiter	read: one-shot recorder of the first close frame, no waiter
 pkg/providerutils/websocket.Session	cancel,closed,parts	pkg/providers/openai:TestR116SweepLifecycle2aOpenAITranscription	Session and every provider run loop built on it (openai x2, xai, mistral, azure, google x2, googlevertex, assemblyai, gateway x2, elevenlabs x2; cartesia and deepgram x3 via the CR): ~45 cells each from pkg/internal/wslifecycle (peer close / RST / FIN / malformed / oversized / fragmented / bad UTF-8 / provider error and done frames x malformed event shapes, handshake refused / never answered, cancel / Close / abandon at each state, write failure mid-send, source error / EOF / panic). DEFECTS FIXED: the caller source was not cancelled on a finished stream; a panicking source crashed the process (wsguard). DEFECT in the CR: ReceiveMessage returned a frame cut by a dropped connection as a whole message	
-pkg/providerutils/websocket/wstest.Server	()Close	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/providerutils/websocket/wstest.Server	()Close	skip:test double	test double
 pkg/registry.Registry	tools	uncovered:W16	
-pkg/telemetry.DiagnosticChannel	subscribers	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	
+pkg/telemetry.DiagnosticChannel	subscribers	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: Publish waits its handler goroutines (recover per handler); LOW in the CR: a handler that calls runtime.Goexit is a silent nil error
 pkg/testutil.MockTextStream	closed	skip:test double	
 pkg/tui.StreamRenderSource	closed,started,stopCh,stopOnce,stoppedCh	pkg/tui:TestR116Sweep2bStreamRenderSourceExits	6 cells, no defect (abandoning without Close leaks the pump + stream by contract)	
 pkg/tui.TerminalFrameBuffer	externalWrite	uncovered:W16	
