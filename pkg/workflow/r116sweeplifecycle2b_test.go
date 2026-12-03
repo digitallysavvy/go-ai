@@ -138,7 +138,7 @@ func r116wfBuildTool(cell r116wfCell) types.Tool {
 				panic("r116 callback panic: needs approval")
 			})
 		case "Tool.NeedsApproval":
-			tool.NeedsApproval = types.NeedsApprovalFunc(func(context.Context, map[string]interface{}) bool { panic("r116 callback panic: NeedsApproval") })
+			tool.NeedsApproval = types.NeedsApprovalFunc(func(context.Context, map[string]interface{}) bool { panic("r116 callback panic: NeedsApproval") }) //nolint:staticcheck // the deprecated alias is a caller callback too
 		}
 	}
 	return tool
@@ -786,9 +786,8 @@ func TestR116Sweep2bRunStateExits(t *testing.T) {
 // ---- WorkflowAgent run / suspend / resume ------------------------------
 
 type r116apModel struct {
-	calls   atomic.Int32
-	nCalls  int // tool calls of the first step (default 1)
-	onFirst func()
+	calls  atomic.Int32
+	nCalls int // tool calls of the first step (default 1)
 }
 
 func (m *r116apModel) SpecificationVersion() string   { return "v3" }
@@ -867,7 +866,7 @@ func (r *r116apRun) build() *WorkflowAgent {
 
 // run runs one entry; "generate" or "stream". It returns the error and the
 // steps' final tool-approval requests seen.
-func (r *r116apRun) run(ctx context.Context, mode string, msgs []types.Message) (err error, approvals []types.ToolApprovalRequestContent) {
+func (r *r116apRun) run(ctx context.Context, mode string, msgs []types.Message) (approvals []types.ToolApprovalRequestContent, err error) {
 	collect := func(steps []types.StepResult) {
 		for _, s := range steps {
 			for _, c := range s.Content {
@@ -882,16 +881,16 @@ func (r *r116apRun) run(ctx context.Context, mode string, msgs []types.Message) 
 		if res != nil && res.AgentResult != nil {
 			collect(res.Steps)
 		}
-		return e, approvals
+		return approvals, e
 	}
 	st, e := r.agent.StreamWithOptions(ctx, WorkflowStreamOptions{Messages: msgs})
 	if e != nil {
-		return e, nil
+		return nil, e
 	}
 	_ = st.ConsumeStream()
 	collect(st.Steps())
 	_ = st.Close()
-	return st.Err(), approvals
+	return approvals, st.Err()
 }
 
 func r116apPrompt() []types.Message {
@@ -932,7 +931,7 @@ func TestR116Sweep2bWorkflowSuspendResume(t *testing.T) {
 			r := newR116apRun(t, 1)
 			r.build()
 			r116apWithin(t, "run", func() {
-				err, approvals := r.run(context.Background(), mode, r116apPrompt())
+				approvals, err := r.run(context.Background(), mode, r116apPrompt())
 				if err != nil {
 					t.Errorf("err = %v", err)
 				}
@@ -951,7 +950,7 @@ func TestR116Sweep2bWorkflowSuspendResume(t *testing.T) {
 			for i := 1; i <= 2; i++ {
 				r116apWithin(t, "resume", func() {
 					r.model.calls.Store(1) // the model's first step already happened in the history
-					if err, _ := r.run(context.Background(), mode, r116apResume(1, true)); err != nil {
+					if _, err := r.run(context.Background(), mode, r116apResume(1, true)); err != nil {
 						t.Errorf("resume %d: %v", i, err)
 					}
 				})

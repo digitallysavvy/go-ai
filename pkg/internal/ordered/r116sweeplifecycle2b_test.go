@@ -23,9 +23,7 @@ func TestR116Sweep2bRunPanicReachesCaller(t *testing.T) {
 					if i == panicAt {
 						panic("boom")
 					}
-					select {
-					case <-time.After(20 * time.Millisecond):
-					}
+					<-time.After(20 * time.Millisecond)
 					return nil
 				})
 			}()

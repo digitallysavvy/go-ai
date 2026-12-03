@@ -349,11 +349,12 @@ func TestR116Sweep2bReporterExits(t *testing.T) {
 				defer wg.Done()
 				id := string(rune('a' + i))
 				ctx := context.Background()
-				for _, in := range []telemetry.TelemetryIntegration{fr, tr} {
-					in.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: id})
-					in.OnStepStart(ctx, telemetry.TelemetryStepStartEvent{CallID: id})
-					in.OnFinish(ctx, telemetry.TelemetryFinishEvent{CallID: id})
-				}
+				fr.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: id})
+				fr.OnStepStart(ctx, telemetry.TelemetryStepStartEvent{CallID: id})
+				fr.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: id})
+				tr.OnStart(ctx, telemetry.TelemetryStartEvent{CallID: id})
+				tr.OnStepStart(ctx, telemetry.TelemetryStepStartEvent{CallID: id})
+				tr.OnEnd(ctx, telemetry.TelemetryFinishEvent{CallID: id})
 			}(i)
 		}
 		wg.Add(1)

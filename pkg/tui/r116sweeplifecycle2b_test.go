@@ -23,7 +23,6 @@ import (
 // TerminalKeyReader on its own goroutine).
 
 type r116tuiStream struct {
-	mu       sync.Mutex
 	nextFn   func() (*provider.StreamChunk, error)
 	closed   atomic.Int32
 	closeFn  func()
