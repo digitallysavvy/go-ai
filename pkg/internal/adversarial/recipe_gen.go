@@ -380,3 +380,49 @@ func exhaustParams(k RK) []int {
 	}
 	return leafParams(k)
 }
+
+// SeedRecipes are the hand-made recipes of the historical defects of the
+// budget, run by every adapter whatever the random space happens to draw: they
+// are what keeps the model honest about the rounds that found them.
+func SeedRecipes() map[string]*Recipe {
+	str := func() *RNode { return RNN(RkStr, 5) } // 4,096 bytes: 65 units
+	wide := func(k RK, n int) *RNode {
+		kids := make([]*RNode, n)
+		for i := range kids {
+			kids[i] = str()
+		}
+		return RN(k, kids...)
+	}
+	out := map[string]*Recipe{}
+	// prefix windows a[:k] of one backing array are one container (round 116: an
+	// identity that includes the length misses them)
+	back := wide(RkBacking, 40)
+	out["prefix windows"] = NewRecipe(RN(RkSlice, back, RWin(back, 0, 20, false), RWin(back, 0, 30, true), RWin(back, 0, 40, false)))
+	// a large container first met before the probe, met twice (round 116)
+	x := wide(RkSlice, 40)
+	out["early container twice"] = NewRecipe(RN(RkSlice, x, RRef(x)))
+	// the same, as a typed pointer and as a typed slice (typed values are counted once)
+	p := RN(RkPtr, wide(RkTSlice, 30))
+	out["typed pointer shared"] = NewRecipe(RN(RkSlice, p, RRef(p), RRef(p)))
+	// many zero-size pointers and slices are not one container (round 116)
+	zs := make([]*RNode, 40)
+	for i := range zs {
+		zs[i] = RN(RkZeroPtr)
+	}
+	out["zero-size pointers"] = NewRecipe(RN(RkSlice, zs...))
+	// modest sharing of a small object from many places is never rejected (round 115)
+	small := RN(RkMap, RNN(RkStr, 1))
+	places := []*RNode{small}
+	for i := 0; i < 30; i++ {
+		places = append(places, RRef(small))
+	}
+	out["small object from 31 places"] = NewRecipe(RN(RkSlice, places...))
+	// text repeated by a shared container: the text counts (round 114/115)
+	long := RN(RkMap, str(), str())
+	out["shared long strings"] = NewRecipe(RN(RkSlice, long, RRef(long), RRef(long)))
+	// a three-level fan (polynomial sharing, round 115)
+	a := RN(RkMap, RNN(RkStr, 1), RNN(RkStr, 1))
+	b := RN(RkMap, a, RRef(a), RRef(a))
+	out["three levels fan 3"] = NewRecipe(RN(RkSlice, b, RRef(b), RRef(b)))
+	return out
+}

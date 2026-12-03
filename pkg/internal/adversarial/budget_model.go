@@ -514,6 +514,15 @@ func RunModel(t *testing.T, a BudgetAdapter, env Env, cfg ModelConfig) *ModelSta
 			run(RandomRecipe(rng, cfg.RandomNodes, a.Class, a.Kinds, a.MaxStr, a.Weights), false)
 		}
 	}
+	names := make([]string, 0, 8)
+	seeds := SeedRecipes()
+	for name := range seeds {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		run(seeds[name], false)
+	}
 	if cfg.Ladders {
 		for _, k := range LadderKinds(a.Class, a.Kinds) {
 			if slicesContainsRK(cfg.NoKinds, k) || BoxedKind(k) {
