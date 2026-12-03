@@ -242,16 +242,6 @@ func TestR116Sweep2bWorkflowCallbackPanicChild(t *testing.T) {
 	}
 }
 
-// r116wfKnownStreamCrash lists the stream-mode cells whose panic still ends the
-// process: the callbacks run on StreamText's own goroutine (pkg/ai/stream.go,
-// owned by another round-116 slice; the fix is in the change request). The
-// cell asserts the crash so a fix makes it fail and forces this entry out.
-var r116wfKnownStreamCrash = map[string]bool{
-	"Tool.Execute": true, "Tool.DescriptionFunc": true, "Tool.ValidateInput": true, "Tool.OnInputAvailable": true,
-	"Tool.ToModelOutput": true, "nested.StopWhen": true, "nested.ExperimentalRefineToolInput": true,
-	"WorkflowAgent.ExperimentalDownload": true, "WorkflowStreamOptions.ExperimentalDownload": true,
-}
-
 func TestR116Sweep2bWorkflowCallbackPanic(t *testing.T) {
 	if testing.Short() {
 		t.Skip("child processes")
@@ -280,15 +270,6 @@ func TestR116Sweep2bWorkflowCallbackPanic(t *testing.T) {
 					if strings.HasPrefix(l, "R116-OK") {
 						t.Log(l)
 					}
-				}
-				if mode == "stream" && r116wfKnownStreamCrash[cell.name()] {
-					if err == nil && strings.Contains(string(out), "R116-OK") {
-						t.Fatalf("%s no longer crashes the process: remove it from r116wfKnownStreamCrash", cell.name())
-					}
-					if !strings.Contains(string(out), "panic: r116 callback panic") {
-						t.Fatalf("%s: expected the panic to end the process, got:\n%s", cell.name(), out)
-					}
-					return
 				}
 				if err != nil || !strings.Contains(string(out), "R116-OK") {
 					tail := string(out)

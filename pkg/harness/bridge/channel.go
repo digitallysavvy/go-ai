@@ -984,7 +984,7 @@ func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					conn, err = nil, fmt.Errorf("SandboxChannel: connect panicked: %v", r)
+					conn, err = nil, cycleguard.Errorf("SandboxChannel: connect panicked: %v", r)
 				}
 			}()
 			conn, err = c.connect(ctx)
@@ -1190,7 +1190,7 @@ func (c *Channel) handleIncoming(data []byte) {
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
-				err = fmt.Errorf("SandboxChannel: decoding a frame panicked: %v", r)
+				err = cycleguard.Errorf("SandboxChannel: decoding a frame panicked: %v", r)
 			}
 		}()
 		msg, seq, err = c.decode(data)
