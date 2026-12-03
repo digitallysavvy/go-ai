@@ -80,7 +80,7 @@ pkg/harness/fx/internal/libfx.refreshTask	done	skip:another round-116 slice owns
 pkg/harness/fx/internal/libfx.stream	pumped,ready	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: pumped closes when run returns on every exit; cells as text in the CR (fx owner)
 pkg/harness/harnessutil.Subscriptions	list	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: Add after UnsubscribeAll unsubscribes at once; LOW in the CR: a panicking unsubscribe skips the remaining ones
 pkg/harness/opencode.promptControl	done	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
-pkg/harness/opencode.session	abortedTurnDrain,activeTurn,latestOpenCodeSessionID,pendingCompaction,pendingResumeSessionID,pendingTurnDrain,stopped	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/opencode.session	abortedTurnDrain,activeTurn,latestOpenCodeSessionID,pendingCompaction,pendingResumeSessionID,pendingTurnDrain,stopped,turns	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
 pkg/harness/sandbox/local.Session	stopped	pkg/harness/sandbox/local:TestR116SweepLifecycle3LocalSession,pkg/harness/sandbox/local:TestR116Sweep2bLocalProcessExits	real children, no defect
 pkg/harness/sandbox/local.process	done,exited	pkg/harness/sandbox/local:TestR116Sweep2bLocalProcessExits	11 cells; known limitation (low): a group member outlives Stop once its leader exited	
 pkg/harness/sandbox/vercel.RemoteProcess	cancelLogs,exited,logsDone	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelRemoteProcessExits	7 cells, no defect	
@@ -150,3 +150,4 @@ pkg/workflow.suspendGate	doneCh,stopped	pkg/workflow:TestR116Sweep2bRunHarnessAg
 pkg/workflow.workflowApprovalResumeOptions	startDone	pkg/workflow:TestR116SweepLifecycle3ApprovalResumeStartGate	generated matrix, no defect
 pkg/workflow.workflowFinalMessages	ok	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
 pkg/workflow.workflowStepTools	set	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
+pkg/harness/opencode.turn	drain	skip:the per-turn state machine of chain 3 (turn_fsm.go); its session-level lifecycle cells are change-request text (cr-r116-opencode-fsm CR-1, bridgetest.RunSessionLifecycle) applied in the CR phase	
