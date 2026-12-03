@@ -36,6 +36,10 @@ type LifecycleOptions struct {
 	// reason in the caller's comment (e.g. acp refuses DoDetach during a turn
 	// and leaves the turn to a suspend, as the session layer does).
 	Skip []string
+	// DrainAbortedTurn: the adapter keeps an aborted turn active until the
+	// bridge's finish or exit (opencode, as TS), so a cell that aborts a turn
+	// whose start frame was sent must emit that finish before the next call.
+	DrainAbortedTurn bool
 }
 
 const lcWait = 3 * time.Second
@@ -443,6 +447,11 @@ func RunSessionLifecycle(t *testing.T, f SessionFactory, o LifecycleOptions) {
 		if err == nil {
 			if e.done(c, "pre-cancelled") == nil {
 				t.Fatal("pre-cancelled turn settled without an error")
+			}
+			if o.DrainAbortedTurn {
+				e.mb.WaitSent("start", 1, lcWait)
+				e.mb.Emit(lcFinish())
+				e.settle()
 			}
 		}
 		e.compactOK("pre-cancelled")

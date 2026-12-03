@@ -397,6 +397,11 @@ func (h *acpHarness) DoStart(ctx context.Context, opts harness.StartOptions) (ha
 	if permissionMode == "" {
 		permissionMode = harness.PermissionModeAllowAll
 	}
+	// An unknown mode maps to no target, which reads as "keep the adapter's
+	// default": refuse it before any session is created.
+	if !permissionMode.Valid() {
+		return nil, harness.NewHarnessError(fmt.Sprintf("%s: invalid permissionMode %q; use 'allow-reads', 'allow-edits' or 'allow-all'.", settings.HarnessID, string(permissionMode)), nil)
+	}
 	processEnv := harnessutil.ProcessEnv()
 
 	var authenticationEnvironment map[string]string

@@ -110,6 +110,11 @@ func resolveLaunchEnvironment(profile map[string]any, gw gatewayValues) (map[str
 		}
 		return nil, errors.New("ACP profile data must not contain a reference cycle.") //nolint:staticcheck // matches the other profile errors
 	}
+	// The resolve below copies and the launch environment encodes every path
+	// through shared containers: a profile that repeats them is refused.
+	if cycleguard.JSONExceeds(profile, maxACPSettingWork) {
+		return nil, fmt.Errorf("ACP profile data is too large: its JSON form repeats shared containers (more than %d values inside them).", maxACPSettingWork) //nolint:staticcheck // matches the other profile errors
+	}
 	resolved, ok := resolveProfileValue(profile, gw).(map[string]any)
 	if !ok {
 		return nil, errors.New("ACP profile data must resolve to an object.") //nolint:staticcheck // matches TS SDK's exact error text

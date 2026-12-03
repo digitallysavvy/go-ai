@@ -277,8 +277,14 @@ func r115guardRun(t *testing.T, ts r115guardTools) (supported bool) {
 		return false
 	}
 	t.Logf("probe on %s: SUPPORTED (the guarded write runs)", ts.name)
+	sem := make(chan struct{}, 4)
 	for _, row := range r115guardRows {
-		t.Run(row.name, func(t *testing.T) { row.run(t, ts) })
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel() // each row builds its own workspace (round 116 crharness)
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			row.run(t, ts)
+		})
 	}
 	return true
 }

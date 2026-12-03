@@ -294,10 +294,12 @@ func TestTSReplay_CancelledTurnRejectsWhenConnectionFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn := <-started
-	cancel(abortErr)
 	turn.Emit(map[string]any{"type": "reasoning-start", "id": "partial"})
-	waitForParts(t, getParts, 1) // the part is delivered before the connection drops
-	srv.Close()                  // stop accepting, so every reconnect attempt fails
+	waitForParts(t, getParts, 1)
+	// Round 116: the cancellation releases the caller at once (it no longer
+	// waits for the bridge's finish) and closes the block it still sees open.
+	cancel(abortErr)
+	srv.Close() // stop accepting, so every reconnect attempt fails
 	srv.DropActive()
 	select {
 	case <-c.Done():

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
@@ -95,6 +96,15 @@ var errCircularReference = errors.New("circular reference")
 // JSON.stringify for plain JSON-shaped data (objects, arrays, strings,
 // finite numbers, bools, null).
 func marshalJSCompatible(value interface{}) (string, error) {
+	// The conversion copies, and the encoding below writes, every path through
+	// a container the value reaches more than once: a value that repeats shared
+	// containers past the budget is refused instead of hanging.
+	if cycleguard.JSONExceeds(value, cycleguard.WorkLimit) {
+		return "", NewError(
+			fmt.Sprintf("host tool output is too large: its JSON form repeats shared containers (more than %d values inside them).", cycleguard.WorkLimit),
+			"CODE_MODE_SERIALIZATION_ERROR", nil,
+		)
+	}
 	converted, err := jsCompatibleValue(value, map[uintptr]bool{})
 	if err != nil {
 		return "", err
@@ -108,7 +118,20 @@ func marshalJSCompatible(value interface{}) (string, error) {
 	return string(data), nil
 }
 
+// jsCompatibleValue converts value for encoding (see marshalJSCompatible).
+// A container the value reaches along several paths is converted once and the
+// copy keeps the sharing, so the work is linear in the distinct containers.
 func jsCompatibleValue(value interface{}, ancestors map[uintptr]bool) (interface{}, error) {
+	c := jsConverter{ancestors: ancestors, done: map[cycleguard.Ref]interface{}{}}
+	return c.convert(value)
+}
+
+type jsConverter struct {
+	ancestors map[uintptr]bool
+	done      map[cycleguard.Ref]interface{} // finished containers
+}
+
+func (c *jsConverter) convert(value interface{}) (interface{}, error) {
 	switch v := value.(type) {
 	case nil:
 		return nil, nil
@@ -124,40 +147,50 @@ func jsCompatibleValue(value interface{}, ancestors map[uintptr]bool) (interface
 			return map[string]interface{}{}, nil
 		}
 		ptr := reflect.ValueOf(v).Pointer()
-		if ancestors[ptr] {
+		if c.ancestors[ptr] {
 			return nil, errCircularReference
 		}
-		ancestors[ptr] = true
-		defer delete(ancestors, ptr)
+		id, _ := cycleguard.RefOf(v)
+		if done, ok := c.done[id]; ok {
+			return done, nil
+		}
+		c.ancestors[ptr] = true
+		defer delete(c.ancestors, ptr)
 
 		out := make(map[string]interface{}, len(v))
 		for k, val := range v {
-			converted, err := jsCompatibleValue(val, ancestors)
+			converted, err := c.convert(val)
 			if err != nil {
 				return nil, err
 			}
 			out[k] = converted
 		}
+		c.done[id] = out
 		return out, nil
 	case []interface{}:
 		if len(v) == 0 {
 			return []interface{}{}, nil
 		}
 		ptr := reflect.ValueOf(v).Pointer()
-		if ancestors[ptr] {
+		if c.ancestors[ptr] {
 			return nil, errCircularReference
 		}
-		ancestors[ptr] = true
-		defer delete(ancestors, ptr)
+		id, _ := cycleguard.RefOf(v)
+		if done, ok := c.done[id]; ok {
+			return done, nil
+		}
+		c.ancestors[ptr] = true
+		defer delete(c.ancestors, ptr)
 
 		out := make([]interface{}, len(v))
 		for i, val := range v {
-			converted, err := jsCompatibleValue(val, ancestors)
+			converted, err := c.convert(val)
 			if err != nil {
 				return nil, err
 			}
 			out[i] = converted
 		}
+		c.done[id] = out
 		return out, nil
 	default:
 		return value, nil

@@ -2203,10 +2203,11 @@ func gmCap(n int) int {
 	if gmFull() || n == 0 {
 		return 0
 	}
-	if perfgate.RaceEnabled {
-		if n = n / 8; n < 20 {
-			n = 20
-		}
+	// The default run is the small sample in both modes (round 116 crharness:
+	// the package took 37 minutes); the larger stratified sample and the
+	// exhaustive product are R116_GUARDMODEL_FULL.
+	if n = n / 8; n < 20 {
+		n = 20
 	}
 	return n
 }
@@ -2242,7 +2243,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 			}
 		}
 	}
-	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx" && !perfgate.RaceEnabled)
+	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx" && gmFull())
 	// R116_GUARDMODEL_SLICE=k/n (with FULL): only every n-th case from k, so
 	// the exhaustive pass can run in pieces.
 	slice, sliceN := 0, 1

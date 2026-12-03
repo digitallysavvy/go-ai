@@ -71,9 +71,15 @@ type bufferedQuestionResult struct {
 type session struct {
 	p sessionParams
 
-	mu                      sync.Mutex
-	stopped                 bool
-	turnInFlight            bool
+	mu           sync.Mutex
+	stopped      bool
+	turnInFlight bool
+	// drain / abandonDrain exist while a cancelled turn has released its
+	// caller but the bridge's finish (or exit) is still owed: drain closes
+	// when the in-flight flag clears, abandonDrain removes the old turn's
+	// listeners when a later prompt stops waiting.
+	drain                   chan struct{}
+	abandonDrain            func()
 	latestACPSessionID      string
 	bufferedQuestions       map[string]bufferedQuestionResult
 	instructionsFingerprint string
@@ -83,6 +89,57 @@ type session struct {
 	restoration             *restorationInfo
 	replayOnly              bool
 	lossyRerun              bool
+}
+
+// clearInFlightLocked clears the in-flight flag and wakes a prompt waiting
+// for a cancelled turn's owed finish. s.mu is held.
+func (s *session) clearInFlightLocked() {
+	s.turnInFlight = false
+	if s.drain != nil {
+		close(s.drain)
+		s.drain, s.abandonDrain = nil, nil
+	}
+}
+
+// abortedTurnGrace bounds how long a prompt waits for the bridge to finish a
+// turn that was cancelled (TS waits without a bound: a bridge that is alive
+// but never answers the abort would wedge the session). A variable so tests
+// can shorten it.
+var abortedTurnGrace = 10 * time.Second
+
+// waitForAbortedTurn holds a new prompt back while a cancelled turn's finish
+// is owed, so that finish cannot end the new turn. It returns when the finish
+// or the bridge's exit cleared the flag, after abortedTurnGrace (the old
+// turn's listeners are then removed and its late events are no longer
+// awaited), or with the context's error.
+func (s *session) waitForAbortedTurn(ctx context.Context) error {
+	s.mu.Lock()
+	drain := s.drain
+	s.mu.Unlock()
+	if drain == nil {
+		return nil
+	}
+	timer := time.NewTimer(abortedTurnGrace)
+	defer timer.Stop()
+	select {
+	case <-drain:
+	case <-s.p.channel.Done():
+	case <-timer.C:
+		s.mu.Lock()
+		if s.drain == drain {
+			abandon := s.abandonDrain
+			s.clearInFlightLocked()
+			s.mu.Unlock()
+			if abandon != nil {
+				abandon()
+			}
+		} else {
+			s.mu.Unlock()
+		}
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+	return nil
 }
 
 func newSession(p sessionParams) *session {
@@ -108,7 +165,7 @@ func newSession(p sessionParams) *session {
 	if !p.turnInFlight {
 		markTurnFinished := func() {
 			s.mu.Lock()
-			s.turnInFlight = false
+			s.clearInFlightLocked()
 			s.mu.Unlock()
 		}
 		s.p.channel.On(harness.PartTypeFinish, func(bridge.Event) { markTurnFinished() })
@@ -362,7 +419,12 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 			u()
 		}
 	}
+	// fwdMu guards the open-block bookkeeping and released: the abort
+	// callback runs on its own goroutine. emit is called outside it.
+	var fwdMu sync.Mutex
+	released := false
 	forward := func(part harness.StreamPart) {
+		fwdMu.Lock()
 		switch p := part.(type) {
 		case *harness.TextStartPart:
 			openBlockType, openBlockID = "text", p.ID
@@ -377,19 +439,45 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 				openBlockType, openBlockID = "", ""
 			}
 		}
+		drop := released // the caller was released by its cancellation
+		fwdMu.Unlock()
+		if drop {
+			return
+		}
 		defer func() { _ = recover() }()
 		emit(part)
 	}
 	closeForwardedBlock := func() {
+		fwdMu.Lock()
 		if openBlockID == "" {
+			fwdMu.Unlock()
 			return
 		}
 		id, typ := openBlockID, openBlockType
 		openBlockType, openBlockID = "", ""
+		fwdMu.Unlock()
 		if typ == "text" {
 			forward(&harness.TextEndPart{ID: id})
 		} else {
 			forward(&harness.ReasoningEndPart{ID: id})
+		}
+	}
+	// releaseCaller closes the block the caller still sees open, then drops
+	// everything the turn emits from here on.
+	releaseCaller := func() {
+		fwdMu.Lock()
+		id, typ := openBlockID, openBlockType
+		openBlockType, openBlockID = "", ""
+		released = true
+		fwdMu.Unlock()
+		if id == "" {
+			return
+		}
+		defer func() { _ = recover() }()
+		if typ == "text" {
+			emit(&harness.TextEndPart{ID: id})
+		} else {
+			emit(&harness.ReasoningEndPart{ID: id})
 		}
 	}
 
@@ -615,7 +703,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 	}
 	addUnsub(s.p.channel.On(harness.PartTypeFinish, func(e bridge.Event) {
 		s.mu.Lock()
-		s.turnInFlight = false
+		s.clearInFlightLocked()
 		s.mu.Unlock()
 		closeForwardedBlock()
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
@@ -629,7 +717,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 	}))
 	addUnsub(s.p.channel.On(harness.PartTypeError, func(e bridge.Event) {
 		s.mu.Lock()
-		s.turnInFlight = false
+		s.clearInFlightLocked()
 		s.mu.Unlock()
 		closeForwardedBlock()
 		f, ok := e.Message.(bridge.StreamPartFrame)
@@ -655,9 +743,9 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		settle(err)
 	}))
 
-	s.p.channel.OnClose(func(_ int, reason string) {
+	addUnsub(s.p.channel.OnClose(func(_ int, reason string) {
 		s.mu.Lock()
-		s.turnInFlight = false
+		s.clearInFlightLocked()
 		s.mu.Unlock()
 		if reason == bridge.CloseReasonSuspended {
 			settle(nil)
@@ -669,7 +757,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 			return
 		}
 		settle(fmt.Errorf("%s ACP bridge closed before turn end.", s.p.harnessID)) //nolint:staticcheck // matches TS SDK exact error text
-	})
+	}))
 
 	if err := start(); err != nil {
 		unsubscribeAll()
@@ -683,7 +771,19 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		abortMu.Unlock()
 		if err := s.p.channel.Send(bridge.AbortCommand{}); err != nil {
 			settle(context.Cause(ctx))
+			return
 		}
+		// The abort is out. The caller is released at once; the turn's
+		// listeners stay until the bridge's finish / error / exit (which
+		// clears the in-flight flag), and a later prompt waits for that, up
+		// to abortedTurnGrace.
+		s.mu.Lock()
+		if s.turnInFlight && s.drain == nil {
+			s.drain, s.abandonDrain = make(chan struct{}), unsubscribeAll
+		}
+		s.mu.Unlock()
+		releaseCaller()
+		c.settle(context.Cause(ctx))
 	})
 
 	return c, nil
@@ -878,6 +978,9 @@ func (s *session) doTurn(ctx context.Context, skills []harness.Skill, instructio
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
+	if err := s.waitForAbortedTurn(ctx); err != nil {
+		return nil, err
+	}
 	blocks, err := convertPromptToContentBlocks(prompt, s.p.harnessID)
 	if err != nil {
 		return nil, err
@@ -933,7 +1036,7 @@ func (s *session) doTurn(ctx context.Context, skills []harness.Skill, instructio
 		}
 		if err := s.p.channel.Send(msg); err != nil {
 			s.mu.Lock()
-			s.turnInFlight = false
+			s.clearInFlightLocked()
 			s.mu.Unlock()
 			return err
 		}
@@ -1150,9 +1253,12 @@ func restoreColdACPSession(ctx context.Context, channel *bridge.Channel, harness
 		}
 		settle(outcome{err: err})
 	}))
-	channel.OnClose(func(_ int, reason string) {
+	add(channel.OnClose(func(_ int, reason string) {
 		settle(outcome{err: fmt.Errorf("%s ACP bridge closed during cold restoration: %s", harnessID, reason)})
-	})
+	}))
+	// Whichever way this returns, the handlers are removed (a cancelled ctx
+	// used to leave them registered on the channel).
+	defer settle(outcome{err: ctx.Err()})
 	if err := channel.Send(start); err != nil {
 		settle(outcome{err: err})
 	}

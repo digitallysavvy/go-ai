@@ -18,7 +18,9 @@ func TestR116verifybudgetRegistryLadders(t *testing.T) {
 // budget (CR section 4 of cr-r116-verify-budget-to-integrator.md). Delete an entry
 // when its walker is fixed; an entry not listed here that hangs fails the test.
 var r116verifybudgetKnownHangs = map[string]string{
-	"harness/acp.resolveLaunchEnvironment": "ladder map",
-	"harness/acp.resolveProfileValue":      "ladder map",
-	"harness/acp.resolveProfileValuePath":  "ladder map",
+	// resolveLaunchEnvironment rejects a ladder (budget check before the resolve). The two
+	// below have no error path and no caller outside tests: resolveLaunchEnvironment is
+	// their only wrapper, and it checks the budget first.
+	"harness/acp.resolveProfileValue":     "ladder map",
+	"harness/acp.resolveProfileValuePath": "ladder map",
 }

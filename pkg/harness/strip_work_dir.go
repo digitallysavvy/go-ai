@@ -72,7 +72,22 @@ func stripDeep(value interface{}, workDir string) interface{} {
 	return stripDeepPath(value, workDir, cycleguard.New())
 }
 
+// stripDeepPath is stripDeepMemo with a memo of its own.
 func stripDeepPath(value interface{}, workDir string, path *cycleguard.Path) interface{} {
+	return stripDeepMemo(value, workDir, path, map[cycleguard.Ref]interface{}{})
+}
+
+// stripDeepMemo copies value with every string stripped. memo holds the copy
+// of every container already finished, so a container the value reaches along
+// several paths (a Go-built DAG) is copied once and the copy keeps the
+// sharing: the work is linear in the distinct containers, not in the paths.
+func stripDeepMemo(value interface{}, workDir string, path *cycleguard.Path, memo map[cycleguard.Ref]interface{}) interface{} {
+	id, shareable := cycleguard.RefOf(value)
+	if shareable {
+		if done, ok := memo[id]; ok {
+			return done
+		}
+	}
 	ref, err := path.Enter(value)
 	if err != nil {
 		return value
@@ -84,13 +99,19 @@ func stripDeepPath(value interface{}, workDir string, path *cycleguard.Path) int
 	case []interface{}:
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = stripDeepPath(item, workDir, path)
+			out[i] = stripDeepMemo(item, workDir, path, memo)
+		}
+		if shareable {
+			memo[id] = out
 		}
 		return out
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(v))
 		for k, val := range v {
-			out[k] = stripDeepPath(val, workDir, path)
+			out[k] = stripDeepMemo(val, workDir, path, memo)
+		}
+		if shareable {
+			memo[id] = out
 		}
 		return out
 	case json.RawMessage:
@@ -98,7 +119,7 @@ func stripDeepPath(value interface{}, workDir string, path *cycleguard.Path) int
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return v
 		}
-		return stripDeepPath(decoded, workDir, path)
+		return stripDeepMemo(decoded, workDir, path, memo)
 	default:
 		return value
 	}

@@ -577,7 +577,7 @@ var (
 func runWriteProtectionScript(ctx context.Context, sandbox providerutils.SandboxSession, script string) []writeProtectionRecord {
 	// A decision command that does not return (a realpath that spins on a
 	// symlink that contains itself) is a failed check: protected, ask.
-	result, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), writeProtectionCapDecision)
+	result, err := guardedWriteRun(ctx, sandbox, guardedWriteBashCommand(script), writeProtectionCapDecision)
 	if err != nil || result.ExitCode != 0 {
 		return nil
 	}
