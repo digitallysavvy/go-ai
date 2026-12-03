@@ -73,3 +73,26 @@ func TestR116crcorePlainTreeProductionScale(t *testing.T) {
 		t.Errorf("tool not redacted: %s", s)
 	}
 }
+
+// Attribute walks over a value that holds one container from many places stop
+// at a bound and say so; plain values are unchanged.
+func TestR116crcoreAttributeWalksTruncate(t *testing.T) {
+	var v any = map[string]any{"n": 1.0}
+	for i := 0; i < 40; i++ {
+		v = map[string]any{"a": v, "b": v}
+	}
+	attrs := getProviderUsageAttributes(map[string]interface{}{"x": v}, "ai.usage")
+	last := attrs[len(attrs)-1]
+	if string(last.Key) != "ai.usage.truncated" || !last.Value.AsBool() {
+		t.Errorf("usage: last attribute %v", last)
+	}
+	ctx := runtimeContextAttributes(map[string]interface{}{"x": v})
+	last = ctx[len(ctx)-1]
+	if string(last.Key) != "ai.settings.context.truncated" {
+		t.Errorf("context: last attribute %v", last)
+	}
+	plain := getProviderUsageAttributes(map[string]interface{}{"a": map[string]interface{}{"b": 2.0}}, "p")
+	if len(plain) != 1 || plain[0].Key != "p.a.b" {
+		t.Errorf("plain usage changed: %v", plain)
+	}
+}

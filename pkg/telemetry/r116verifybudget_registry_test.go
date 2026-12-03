@@ -15,11 +15,4 @@ func TestR116verifybudgetRegistryLadders(t *testing.T) {
 }
 
 // known hangs (CR section 4 of cr-r116-verify-budget-to-integrator.md); delete an entry when fixed.
-var r116verifybudgetKnownHangs = map[string]string{
-	// writers: one attribute per distinct PATH, so a shared ladder's output is
-	// 2^k attributes by design, and the functions have no error path. Listed
-	// for a coordinator ruling in cr-r116-crcore-to-integrator.md.
-	"telemetry.getProviderUsageAttributes":          "writer without an error path: ladder map",
-	"telemetry.getProviderUsageAttributes.addValue": "writer without an error path: ladder map",
-	"telemetry.runtimeContextAccumulator.add":       "writer without an error path: ladder map",
-}
+var r116verifybudgetKnownHangs = map[string]string{}
