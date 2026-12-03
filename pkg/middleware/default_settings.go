@@ -27,6 +27,13 @@ func DefaultSettingsMiddleware(settings *provider.GenerateOptions) *LanguageMode
 					if err := providerutils.CheckOptionCycle(name, v); err != nil {
 						return nil, err
 					}
+					// A typed member that cannot be encoded as JSON would be
+					// read as no options by providerOptionsObject.
+					if _, isMap := v.(map[string]interface{}); !isMap && v != nil {
+						if _, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{name: v}); err != nil {
+							return nil, err
+						}
+					}
 				}
 			}
 			// Merge settings with params, params take precedence

@@ -73,7 +73,7 @@ func ResolveToolCallerConfiguration(tools []types.Tool, toolCallers Experimental
 				// object below (PrepareToolsForToolCallers): one that is too large
 				// or contains itself fails here, before any request, instead of
 				// being read as no options
-				if err := providerutils.CheckOptionCycle("tools."+toolName, byName[toolName].ProviderOptions); err != nil {
+				if err := checkRoutedToolProviderOptions(toolName, byName[toolName].ProviderOptions); err != nil {
 					return nil, err
 				}
 			}
@@ -280,6 +280,26 @@ func singleTextContent(msg types.Message) (string, bool) {
 	return "", false
 }
 
+// checkRoutedToolProviderOptions fails a provider-routed tool whose provider
+// options toolProviderOptionsObject could not read as a JSON object: options
+// that contain themselves or are too large (CheckOptionCycle, its error text
+// naming the tool), and options that cannot be encoded as JSON
+// (providerutils.NormalizeOptionsJSONChecked), which would otherwise be read
+// as no options.
+func checkRoutedToolProviderOptions(toolName string, v interface{}) error {
+	if err := providerutils.CheckOptionCycle("tools."+toolName, v); err != nil {
+		return err
+	}
+	if v == nil {
+		return nil
+	}
+	if _, isMap := v.(map[string]interface{}); isMap {
+		return nil // read as is, never through its JSON form
+	}
+	_, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{"tools." + toolName: v})
+	return err
+}
+
 // toolProviderOptionsObject returns a tool's ProviderOptions as the JSON
 // object TS hands to prepareProviderOptions: a map[string]interface{} as is,
 // and a Go-typed value (map[string]map[string]interface{}, a typed options
@@ -314,7 +334,7 @@ func checkPreparedRoutedOptions(prepared PrepareStepOptions, callTools []types.T
 	for toolName, callers := range resolved {
 		for _, caller := range callers {
 			if ct, ok := byName[caller]; ok && ct.ExperimentalToolCaller != nil && ct.ExperimentalToolCaller.Type == types.ToolCallerTypeProvider {
-				if err := providerutils.CheckOptionCycle("tools."+toolName, byName[toolName].ProviderOptions); err != nil {
+				if err := checkRoutedToolProviderOptions(toolName, byName[toolName].ProviderOptions); err != nil {
 					return err
 				}
 			}
