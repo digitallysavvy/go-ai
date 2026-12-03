@@ -130,7 +130,6 @@ func TestAdversarialKinds(t *testing.T) { kindsmatrix.Run(t, references) }
 func TestCloneNoAliasing(t *testing.T) {
 	kindsmatrix.CheckCopies(t, []kindsmatrix.Clone{
 		// one level: the values are shared on purpose
-		{Row: "pkg/telemetry.copyRecord", Fixtures: kindsmatrix.MapAnyFixtures, Depth: 1, Copy: func(v any) any { return copyRecord(v.(map[string]any)) }},
 	})
 }
 

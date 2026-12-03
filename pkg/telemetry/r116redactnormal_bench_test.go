@@ -76,3 +76,11 @@ func BenchmarkR116rnEventTools(b *testing.B) {
 		redactCredentials(ev)
 	}
 }
+
+func BenchmarkR116rnBody5MB(b *testing.B) {
+	body := map[string]any{"model": "m", "data": make([]byte, 5<<20)}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		redactBody(body)
+	}
+}

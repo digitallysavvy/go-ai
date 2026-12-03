@@ -148,11 +148,3 @@ func isNilValue(v interface{}) bool {
 	}
 	return false
 }
-
-func copyRecord(m map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
-}

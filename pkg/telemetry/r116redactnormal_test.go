@@ -721,7 +721,7 @@ func rnReadable(spelling string) bool {
 	var n int
 	for _, p := range []string{"string-layers", "bytes-layers", "list-string-layers"} {
 		if rest, ok := strings.CutPrefix(spelling, p); ok {
-			fmt.Sscanf(rest, "%d", &n)
+			_, _ = fmt.Sscanf(rest, "%d", &n)
 			if p == "list-string-layers" {
 				return n < maxStringUnwrap // a list element is already one layer down
 			}

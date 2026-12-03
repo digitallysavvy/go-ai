@@ -503,9 +503,14 @@ func mayRedact(enc []byte, listRoot bool, words ...string) bool {
 			return false
 		}
 		rest = rest[i+2:]
+		if len(rest) < 4 {
+			return true
+		}
 		// the escapes the SDK's encoder writes for HTML and line separators
 		// cannot spell a key
-		if len(rest) < 4 || !strings.Contains("003c 003e 0026 2028 2029", strings.ToLower(string(rest[:4]))) {
+		switch string(rest[:4]) {
+		case "003c", "003e", "0026", "2028", "2029", "003C", "003E":
+		default:
 			return true
 		}
 	}
