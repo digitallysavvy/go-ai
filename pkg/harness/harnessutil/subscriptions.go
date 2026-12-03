@@ -27,13 +27,26 @@ func (s *Subscriptions) Add(unsubscribe func()) {
 }
 
 // UnsubscribeAll calls every recorded unsubscribe once; later Adds
-// unsubscribe immediately.
+// unsubscribe immediately. A panicking unsubscribe does not skip the rest:
+// every one runs, then the first panic is raised again.
 func (s *Subscriptions) UnsubscribeAll() {
 	s.mu.Lock()
 	list := s.list
 	s.list, s.unsubscribed = nil, true
 	s.mu.Unlock()
+	var first any
+	panicked := false
 	for _, u := range list {
-		u()
+		func() {
+			defer func() {
+				if r := recover(); r != nil && !panicked {
+					first, panicked = r, true
+				}
+			}()
+			u()
+		}()
+	}
+	if panicked {
+		panic(first)
 	}
 }

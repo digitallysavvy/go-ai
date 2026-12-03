@@ -100,6 +100,16 @@ func guardedWriteScriptSeconds() int {
 // guardedWriteRun runs one guard command in the sandbox under a deadline of
 // cap (or the caller's, when earlier). It needs a sandbox whose Run honors the
 // context, as every Run of this SDK must.
+// guardedWriteBashCommand is the command line every guard script runs under.
+// The script is written for a shell without nounset (an empty array expands
+// to nothing); a caller's SHELLOPTS=nounset or a BASH_ENV file that runs
+// set -u would make it refuse on bash 3.2. The first statement turns the
+// option off, so the guard behaves the same whatever the caller's shell
+// options say.
+func guardedWriteBashCommand(script string) string {
+	return "bash -c " + ShellQuote("set +u\n"+script)
+}
+
 func guardedWriteRun(ctx context.Context, sandbox providerutils.SandboxSession, command string, limit time.Duration) (providerutils.SandboxRunResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -168,7 +178,7 @@ func GuardedWriteFileSize(ctx context.Context, sandbox providerutils.SandboxSess
 		`if [ -e "$target" ] || [ -L "$target" ]; then size=$(stat -c %s -- "$target") || exit 1; fi`,
 		`printf '%s' "` + prefix + `$size"`,
 	}, "\n")
-	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), guardedWriteCapSize)
+	res, err := guardedWriteRun(ctx, sandbox, guardedWriteBashCommand(script), guardedWriteCapSize)
 	if err != nil {
 		return 0, err
 	}
@@ -325,7 +335,7 @@ const guardedWriteProbeScript = guardedWriteBaseFunctions + guardedWriteProbeFun
 // (the caller then asks for approval); only a failure to run the probe at all
 // (the Run error, a canceled context) is returned as an error.
 func GuardedWriteSupported(ctx context.Context, sandbox providerutils.SandboxSession) (bool, error) {
-	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(guardedWriteProbeScript), guardedWriteCapProbe)
+	res, err := guardedWriteRun(ctx, sandbox, guardedWriteBashCommand(guardedWriteProbeScript), guardedWriteCapProbe)
 	if err != nil {
 		return false, err
 	}
@@ -466,6 +476,8 @@ func GuardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions) error {
 // guardedWriteTextFile is GuardedWriteTextFile; skipDecision (tests only)
 // omits the preliminary decision so the script's own checks are exercised.
 func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDecision bool) error {
+	// Validated here and again inside IsSandboxWriteProtectedPath on purpose:
+	// the skipDecision path (tests) never reaches the second check.
 	if err := AssertWriteProtectedPathEntries(opts.WriteProtectedPaths); err != nil {
 		return err
 	}
@@ -618,7 +630,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`printf '%s' ` + ShellQuote(guardedWriteDoneOutput),
 	}, "\n")
 
-	res, err := guardedWriteRun(ctx, opts.Sandbox, "bash -c "+ShellQuote(script), guardedWriteCapWrite)
+	res, err := guardedWriteRun(ctx, opts.Sandbox, guardedWriteBashCommand(script), guardedWriteCapWrite)
 	return guardedWriteOutcome(opts.Path, res, err)
 }
 
@@ -703,7 +715,7 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 		`fi`,
 		`printf '%s' go-ai-guarded-write-replaceable`,
 	}, "\n")
-	res, err := guardedWriteRun(ctx, sandbox, "bash -c "+ShellQuote(script), guardedWriteCapReplaceable)
+	res, err := guardedWriteRun(ctx, sandbox, guardedWriteBashCommand(script), guardedWriteCapReplaceable)
 	if err != nil {
 		return false, err
 	}
