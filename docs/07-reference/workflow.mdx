@@ -422,6 +422,8 @@ func NewWorkflowRunMultiplexer(opts ...WorkflowRunMultiplexerOptions) *WorkflowR
 | `API` | `string` |  |
 | `HTTPClient` | `*http.Client` |  |
 | `MaxConsecutiveErrors` | `int` |  |
+| `RetainFinishedRuns` | `int` | RetainFinishedRuns is how many finished runs stay readable through Resume (the oldest are dropped first); 0 means DefaultRetainFinishedRuns (256), a negative number keeps none. A run that has not finished is never dropped. |
+| `RetainFinishedFor` | `time.Duration` | RetainFinishedFor is how long a finished run stays readable through Resume; 0 means DefaultRetainFinishedFor (10 minutes). |
 | `InitialStartIndex` | `int` |  |
 | `OnChatSendMessage` | `func(*http.Response, SendMessagesOptions) error` |  |
 | `OnChatEnd` | `func(ChatEndEvent) error` |  |
@@ -598,4 +600,4 @@ type HarnessWorkflowWriter interface {
 }
 ```
 
-`Write` is called once per chunk, in order. `Close` is called only when the run reaches `finished`. The other statuses leave the writer open because a later execution keeps writing, or the failure propagates. `workflow.NewChanHarnessWorkflowWriter(ch)` returns a `*workflow.ChanHarnessWorkflowWriter` that forwards every chunk to `ch` and closes `ch` on `Close`.
+`Write` is called once per chunk, in order. `Close` is called only when the run reaches `finished`. The other statuses leave the writer open because a later execution keeps writing, or the failure propagates. `workflow.NewChanHarnessWorkflowWriter(ch)` returns a `*workflow.ChanHarnessWorkflowWriter` that forwards every chunk to `ch` and closes `ch` on `Close`. `workflow.NewChanHarnessWorkflowWriterContext(ctx, ch)` is the same with a `Write` that stops waiting on a full channel when `ctx` ends. `Write` after `Close` returns an error, and `Close` called twice does nothing.
