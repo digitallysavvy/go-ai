@@ -286,9 +286,6 @@ var toolKinds = map[string]string{
 // applyPath runs act at the end of the path below node; it reports whether
 // anything changed. node is modified in place (the tree is the redactor's own).
 func applyPath(node any, segs []seg, act action, wire bool) bool {
-	if len(segs) == 0 {
-		return applyAction(node, act, wire)
-	}
 	o, ok := node.(*obj)
 	if !ok {
 		return false
@@ -332,14 +329,7 @@ func replaceAt(v any, segs []seg, act action, wire bool) (any, bool) {
 		}
 		return redactedToolValue, true
 	case actLeaves:
-		switch v.(type) {
-		case *obj, []any:
-			return v, redactLeaves(v)
-		}
-		if v == redactedToolValue {
-			return v, false
-		}
-		return redactedToolValue, true
+		return redactLeaves(v)
 	}
 	return v, applyAction(v, act, wire)
 }
@@ -358,54 +348,32 @@ func applyAction(v any, act action, wire bool) bool {
 			}
 		}
 		return changed
-	case actLeaves:
-		return redactLeaves(v)
 	case actTool:
 		return toolItem(v, wire)
 	}
 	return false
 }
 
-// redactLeaves replaces every leaf below v in place; it reports whether any
-// leaf was not redacted already.
-func redactLeaves(v any) bool {
+// redactLeaves replaces every leaf of v (a null included) in place; it reports
+// whether any leaf was not redacted already.
+func redactLeaves(v any) (any, bool) {
 	changed := false
 	switch x := v.(type) {
 	case *obj:
 		changed = len(x.dup) > 0
 		for k, e := range x.vals {
-			changed = redactChild(x.vals, k, e) || changed
+			ne, ch := redactLeaves(e)
+			x.vals[k], changed = ne, changed || ch
 		}
+		return x, changed
 	case []any:
 		for i, e := range x {
-			changed = redactElem(x, i, e) || changed
+			ne, ch := redactLeaves(e)
+			x[i], changed = ne, changed || ch
 		}
+		return x, changed
 	}
-	return changed
-}
-
-func redactChild(m map[string]any, k string, e any) bool {
-	switch e.(type) {
-	case *obj, []any:
-		return redactLeaves(e)
-	}
-	if e == redactedToolValue {
-		return false
-	}
-	m[k] = redactedToolValue
-	return true
-}
-
-func redactElem(l []any, i int, e any) bool {
-	switch e.(type) {
-	case *obj, []any:
-		return redactLeaves(e)
-	}
-	if e == redactedToolValue {
-		return false
-	}
-	l[i] = redactedToolValue
-	return true
+	return redactedToolValue, v != redactedToolValue
 }
 
 // toolItem redacts one tool definition: the wire rules by its `type` when wire
@@ -801,12 +769,8 @@ func redactByokValue(v any) any {
 	if !ok {
 		return redactedToolValue
 	}
-	switch tree.(type) {
-	case *obj, []any:
-		redactLeaves(tree)
-		return plain(tree)
-	}
-	return redactedToolValue
+	tree, _ = redactLeaves(tree)
+	return plain(tree)
 }
 
 // ------------------------------------------------------------------ typed tools
