@@ -9,6 +9,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"runtime"
 	"sync"
@@ -431,3 +432,283 @@ func TestR116SweepLifecycle3ReaderAudioReadExits(t *testing.T) {
 type r116sl3FuncReader func([]byte) (int, error)
 
 func (f r116sl3FuncReader) Read(p []byte) (int, error) { return f(p) }
+
+// ---- StreamSpeechTranslation (and streamDemand) ----
+
+// r116sl3TrScript is a provider translation stream: n audio parts, then an
+// end ("error", "error-part", "eof", "finish", "stall", "unknown").
+type r116sl3TrScript struct {
+	ctx    context.Context
+	n      int
+	end    string
+	mu     sync.Mutex
+	i      int
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (s *r116sl3TrScript) Next() (*provider.SpeechTranslationStreamPart, error) {
+	s.mu.Lock()
+	i := s.i
+	s.i++
+	s.mu.Unlock()
+	select {
+	case <-s.closed:
+		return nil, io.EOF
+	default:
+	}
+	if i < s.n {
+		return &provider.SpeechTranslationStreamPart{Type: provider.SpeechTranslationStreamPartTypeAudio, ID: "a", AudioData: []byte{1}}, nil
+	}
+	switch s.end {
+	case "error":
+		return nil, errors.New("provider failed mid-stream")
+	case "error-part":
+		if i == s.n {
+			return &provider.SpeechTranslationStreamPart{Type: provider.SpeechTranslationStreamPartTypeError, Err: "bad"}, nil
+		}
+		return nil, io.EOF
+	case "unknown":
+		if i == s.n {
+			return &provider.SpeechTranslationStreamPart{Type: "bogus"}, nil
+		}
+		return nil, io.EOF
+	case "eof":
+		return nil, io.EOF
+	case "finish":
+		if i == s.n {
+			return &provider.SpeechTranslationStreamPart{Type: provider.SpeechTranslationStreamPartTypeFinish, OutputText: "t"}, nil
+		}
+		return nil, io.EOF
+	default: // stall
+		select {
+		case <-s.closed:
+		case <-s.ctx.Done():
+			return nil, s.ctx.Err()
+		}
+		return nil, io.EOF
+	}
+}
+func (s *r116sl3TrScript) Err() error   { return nil }
+func (s *r116sl3TrScript) Close() error { s.once.Do(func() { close(s.closed) }); return nil }
+
+func TestR116SweepLifecycle3StreamSpeechTranslation(t *testing.T) {
+	for _, end := range []string{"error", "error-part", "eof", "finish", "stall", "unknown", "doStreamError", "doStreamBlocks"} {
+		for _, n := range []int{0, 1, 3} {
+			for _, cons := range []string{"fullstream", "text", "nobody", "fullstream-abandoned-after-one"} {
+				for _, ev := range []string{"none", "cancel", "close"} {
+					if (end == "stall" || end == "doStreamBlocks") && ev == "none" && cons != "nobody" {
+						continue
+					}
+					if ev == "close" && cons != "fullstream" && cons != "fullstream-abandoned-after-one" {
+						continue
+					}
+					if (end == "doStreamError" || end == "doStreamBlocks") && n != 0 {
+						continue
+					}
+					name := fmt.Sprintf("%s/n%d/%s/%s", end, n, cons, ev)
+					t.Run(name, func(t *testing.T) { r116sl3TranslateCell(t, end, n, cons, ev) })
+				}
+			}
+		}
+	}
+}
+
+func r116sl3TranslateCell(t *testing.T, end string, n int, cons, ev string) {
+	base := runtime.NumGoroutine()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	audio := newMockChanAudioStream()
+	var script *r116sl3TrScript
+	var scriptMu sync.Mutex
+	model := &mockSpeechTranslationModel{doStreamFn: func(c context.Context, o *provider.SpeechTranslationStreamOptions) (*provider.SpeechTranslationStreamResult, error) {
+		switch end {
+		case "doStreamError":
+			return nil, errors.New("dial failed")
+		case "doStreamBlocks":
+			<-c.Done()
+			return nil, c.Err()
+		}
+		scriptMu.Lock()
+		script = &r116sl3TrScript{ctx: c, n: n, end: end, closed: make(chan struct{})}
+		scriptMu.Unlock()
+		return &provider.SpeechTranslationStreamResult{Stream: script}, nil
+	}}
+	res, err := StreamSpeechTranslation(ctx, StreamSpeechTranslationOptions{Model: model, Audio: audio, InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"}, TargetLanguage: "es"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fs TranslationStream
+	if cons == "fullstream" || cons == "fullstream-abandoned-after-one" {
+		if fs, err = res.FullStream(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// read reports that the consumer has read what it was going to read (it
+	// is then in, or about to enter, its next blocking Next).
+	read := make(chan struct{})
+	done := make(chan struct{})
+	switch cons {
+	case "fullstream":
+		go func() {
+			defer close(done)
+			signalled := 0
+			for {
+				if _, e := fs.Next(); e != nil {
+					return
+				}
+				if signalled++; signalled == n {
+					close(read)
+				}
+			}
+		}()
+		if n == 0 {
+			close(read)
+		}
+	case "fullstream-abandoned-after-one":
+		go func() {
+			defer close(done)
+			if n == 0 {
+				close(read) // the one Next may never return (a stall)
+			}
+			_, _ = fs.Next()
+			if n > 0 {
+				close(read)
+			}
+		}()
+	case "text":
+		close(read)
+		go func() { defer close(done); _, _ = res.TranslationText() }()
+	default:
+		close(read)
+		close(done)
+	}
+	<-read
+	switch ev {
+	case "cancel":
+		cancel()
+	case "close":
+		if fs != nil {
+			r116s2Within(t, "Close", func() { _ = fs.Close() })
+		}
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the consumer (%s) is still blocked", cons)
+	}
+	if fs != nil {
+		r116s2Within(t, "Close", func() { _ = fs.Close() })
+		r116s2Within(t, "second Close", func() { _ = fs.Close() })
+		// After the stream ended or was closed, Next fails or ends at once.
+		r116s2Within(t, "Next after the end", func() {
+			if cons == "fullstream" || ev == "close" {
+				if _, e := fs.Next(); e == nil {
+					t.Errorf("Next after the stream ended returned a part")
+				}
+			}
+		})
+	}
+	// A consumer that walked away: cancel is the release (documented).
+	cancel()
+	// Every promise settles once the call is over.
+	if cons != "fullstream" && cons != "fullstream-abandoned-after-one" {
+		r116s2Within(t, "accessors", func() { _, _ = res.TranslationText(); _, _ = res.Usage() })
+	} else {
+		r116s2Within(t, "accessors", func() { _, _ = res.Warnings() })
+	}
+	scriptMu.Lock()
+	s := script
+	scriptMu.Unlock()
+	if s != nil {
+		select {
+		case <-s.closed:
+		case <-time.After(5 * time.Second):
+			t.Errorf("the provider stream was never closed")
+		}
+	}
+	// The caller's audio is cancelled when the call fails before a translation.
+	if end == "error" || end == "doStreamError" || end == "eof" || end == "unknown" {
+		if c, _ := audio.wasCancelled(); !c {
+			t.Errorf("the caller's audio was not cancelled after the call failed (%s)", end)
+		}
+	}
+	r116s2Settled(t, base)
+}
+
+func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
+	t.Run("pull-drain-ctx", func(t *testing.T) {
+		d := newStreamDemand()
+		d.request()
+		d.request() // a second pending read coalesces
+		if !d.wait(context.Background()) {
+			t.Fatal("a pending read gave no demand")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if d.wait(ctx) {
+			t.Fatal("wait reported demand with none and an ended ctx")
+		}
+		d.request()
+		if !d.wait(ctx) {
+			t.Fatal("a pending read must win over an ended ctx")
+		}
+	})
+	t.Run("blocked-wait-released-by-each-exit", func(t *testing.T) {
+		for _, exit := range []string{"request", "drain", "ctx", "drain-twice"} {
+			base := runtime.NumGoroutine()
+			d := newStreamDemand()
+			ctx, cancel := context.WithCancel(context.Background())
+			got := make(chan bool, 1)
+			go func() { got <- d.wait(ctx) }()
+			for d.waiting.Load() == 0 {
+				runtime.Gosched()
+			}
+			want := true
+			switch exit {
+			case "request":
+				d.request()
+			case "drain":
+				d.drainAll()
+			case "drain-twice":
+				d.drainAll()
+				d.drainAll()
+			case "ctx":
+				cancel()
+				want = false
+			}
+			select {
+			case v := <-got:
+				if v != want {
+					t.Errorf("%s: wait = %v, want %v", exit, v, want)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("%s: wait stayed blocked", exit)
+			}
+			if d.waiting.Load() != 0 {
+				t.Errorf("%s: waiting = %d after wait returned", exit, d.waiting.Load())
+			}
+			// After drain the pipe never waits again, ctx or not.
+			if exit != "request" && exit != "ctx" {
+				if !d.wait(ctx) {
+					t.Errorf("%s: wait after drainAll blocked or failed", exit)
+				}
+			}
+			cancel()
+			r116s2Settled(t, base)
+		}
+	})
+	t.Run("many-waiters-and-requests-race", func(t *testing.T) {
+		base := runtime.NumGoroutine()
+		d := newStreamDemand()
+		var wg sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			wg.Add(2)
+			go func() { defer wg.Done(); d.request() }()
+			go func() { defer wg.Done(); _ = d.wait(context.Background()) }()
+		}
+		d.drainAll()
+		r116s2Within(t, "waiters", wg.Wait)
+		r116s2Settled(t, base)
+	})
+}
