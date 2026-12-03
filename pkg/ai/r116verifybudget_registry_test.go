@@ -17,15 +17,4 @@ func TestR116verifybudgetRegistryLadders(t *testing.T) {
 // known hangs: a walker that expands shared containers with neither a memo nor a
 // budget (CR section 4 of cr-r116-verify-budget-to-integrator.md). Delete an entry
 // when its walker is fixed; an entry not listed here that hangs fails the test.
-var r116verifybudgetKnownHangs = map[string]string{
-	"ai.cloneApprovalElem":       "ladder map",
-	"ai.cloneApprovalJSON":       "ladder map",
-	"ai.cloneSchemaMap":          "ladder map",
-	"ai.cloneSchemaMapPath":      "ladder map",
-	"ai.cloneUIMessageChunk":     "ladder map",
-	"ai.cloneUIMessageChunkPath": "ladder map",
-	"ai.cloneUIValue":            "ladder map",
-	"ai.mergeUIMaps":             "ladder map",
-	"ai.mergeUIMapsPath":         "ladder map",
-	"ai.uiMessagesToJSONValue":   "ladder map",
-}
+var r116verifybudgetKnownHangs = map[string]string{}

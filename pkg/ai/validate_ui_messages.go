@@ -356,6 +356,9 @@ func uiMessagesToJSONValue(messages interface{}) (interface{}, error) {
 		if uiValueHasNonFinite(reflect.ValueOf(v), 0, cycleguard.New()) {
 			return nil, providererrors.NewValidationErrorWithContext(nil, uiInvalidJSONValueMessage, nil, &providererrors.ValidationContext{})
 		}
+		if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+			return nil, &providererrors.InvalidArgumentError{Field: "messages", Message: "messages are too large once their shared values are expanded"}
+		}
 		encoded, err := jsonstr.StdMarshalRecovering(v)
 		if err != nil {
 			// TS reports a non-finite number in metadata as one issue

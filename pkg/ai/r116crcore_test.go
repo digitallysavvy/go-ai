@@ -2,9 +2,12 @@ package ai
 
 import (
 	"context"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/vboracle"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
@@ -91,5 +94,45 @@ func TestR116crcorePrepareStepTypedNilKeepsStepValues(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A clone aliases internally exactly where the original did, and a merge of
+// the same pair twice is one merge.
+func TestR116crcoreCloneKeepsSharing(t *testing.T) {
+	shared := map[string]interface{}{"x": []interface{}{"y"}}
+	in := map[string]interface{}{"a": shared, "b": shared, "c": map[string]interface{}{"x": 1}}
+	out := cloneUIValue(in).(UIMessageChunk)
+	a, b := out["a"].(UIMessageChunk), out["b"].(UIMessageChunk)
+	if reflect.ValueOf(a).Pointer() != reflect.ValueOf(b).Pointer() {
+		t.Error("the shared map was copied twice")
+	}
+	if reflect.ValueOf(a).Pointer() == reflect.ValueOf(shared).Pointer() {
+		t.Error("the copy is the original")
+	}
+	approved := cloneApprovalJSON(in).(map[string]interface{})
+	if reflect.ValueOf(approved["a"]).Pointer() != reflect.ValueOf(approved["b"]).Pointer() {
+		t.Error("approval clone: the shared map was copied twice")
+	}
+	schemaIn := map[string]interface{}{"a": shared, "b": shared}
+	schemaOut := cloneSchemaMap(schemaIn)
+	if reflect.ValueOf(schemaOut["a"]).Pointer() != reflect.ValueOf(schemaOut["b"]).Pointer() {
+		t.Error("schema clone: the shared map was copied twice")
+	}
+	merged := mergeUIMaps(map[string]interface{}{"p": shared, "q": shared}, map[string]interface{}{"p": map[string]interface{}{"z": 1}, "q": map[string]interface{}{"z": 1}})
+	if merged["p"] == nil || merged["q"] == nil {
+		t.Error("merge lost a key")
+	}
+}
+
+// A value whose JSON form expands shared values past the limit is not read as
+// an object and is not marshalled by the messages converter.
+func TestR116crcoreUIMessagesTooLarge(t *testing.T) {
+	v := vboracle.Ladder("ptrN2", 40, 2)
+	if _, ok := uiJSONObject(v); ok {
+		t.Error("a ladder was read as an object")
+	}
+	if _, err := uiMessagesToJSONValue(v); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("uiMessagesToJSONValue err = %v", err)
 	}
 }
