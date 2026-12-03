@@ -347,6 +347,7 @@ func r111prov2WSCall(e r111prov2WSEntry, po map[string]interface{}) (o r111prov2
 	defer func() {
 		srv.Stop()
 		o.reqs = len(srv.Requests())
+		o.bodies = confBodies(srv.Requests())
 	}()
 	var p provider.Provider
 	var err error

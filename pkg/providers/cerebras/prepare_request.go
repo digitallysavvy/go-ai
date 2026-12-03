@@ -25,7 +25,10 @@ func (m *LanguageModel) PrepareRequest(ctx context.Context, opts *provider.Gener
 	if !ok {
 		return nil, nil, errNoPrepareRequest
 	}
-	ctx, _ = m.withCerebrasOptions(ctx, opts)
+	ctx, _, err := m.withCerebrasOptions(ctx, opts)
+	if err != nil {
+		return nil, nil, err
+	}
 	body, warnings, err := base.PrepareRequest(ctx, opts)
 	if err != nil {
 		return nil, nil, err

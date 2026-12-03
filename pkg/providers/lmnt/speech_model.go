@@ -58,6 +58,9 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	if opts == nil {
 		opts = &provider.SpeechGenerateOptions{}
 	}
+	if err := validateSpeechOptions(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	reqBody, warnings := m.buildRequestBody(opts)
 
 	jsonData, err := jsonstr.StdMarshalRecovering(reqBody)

@@ -1,14 +1,18 @@
 package cerebras
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // cerebrasRequestExtras carries the wire-format fields derived from
@@ -43,45 +47,40 @@ func resolveCerebrasOptions(opts *provider.GenerateOptions) (cerebrasRequestExtr
 
 	extras := cerebrasRequestExtras{}
 
-	if user, ok := providerutils.OpenAICompatibleStringOption(cerebrasOpts, "user"); ok {
-		extras["user"] = user
+	// TS forwards every one of these options as given (the options object is
+	// spread into the request and only queueThreshold is validated): a value
+	// of another type is sent, and one that cannot be encoded fails the call.
+	// Reading them through typed accessors dropped a value of another type.
+	raw := func(key, wire string) {
+		if v, ok := cerebrasOpts[key]; ok && v != nil {
+			extras[wire] = v
+		}
 	}
+	raw("user", "user")
 	// strictJsonSchema is intentionally not handled here: the shared
 	// OpenAI-compatible chat model's strictJSONSchema() already reads
 	// providerOptions[m.provider.Name()] (i.e. "cerebras") when building
 	// response_format, so re-applying it via cerebrasTransformTransport would
 	// just duplicate work the base model already does correctly.
-	if parallelToolCalls, ok := providerutils.OpenAICompatibleBoolOption(cerebrasOpts, "parallelToolCalls"); ok {
-		extras["parallel_tool_calls"] = parallelToolCalls
-	}
-	if logprobs, ok := providerutils.OpenAICompatibleBoolOption(cerebrasOpts, "logprobs"); ok {
-		extras["logprobs"] = logprobs
-	}
-	if topLogprobs, ok := providerutils.OpenAICompatibleIntOption(cerebrasOpts, "topLogprobs"); ok {
-		extras["top_logprobs"] = topLogprobs
-	}
+	raw("parallelToolCalls", "parallel_tool_calls")
+	raw("logprobs", "logprobs")
+	raw("topLogprobs", "top_logprobs")
 	if logitBias, ok := cerebrasOpts["logitBias"]; ok && logitBias != nil {
 		extras["logit_bias"] = logitBias
 	}
-	if serviceTier, ok := providerutils.OpenAICompatibleStringOption(cerebrasOpts, "serviceTier"); ok {
-		extras["service_tier"] = serviceTier
-	}
-	if reasoningEffort, ok := providerutils.OpenAICompatibleStringOption(cerebrasOpts, "reasoningEffort"); ok {
-		extras["reasoning_effort"] = reasoningEffort
-	} else if v, present := cerebrasOpts["reasoningEffort"]; present && v == nil {
+	raw("serviceTier", "service_tier")
+	if v, present := cerebrasOpts["reasoningEffort"]; present && v != nil {
+		extras["reasoning_effort"] = v
+	} else if present {
 		// TS 5006d83c4e: an explicit null is sent as reasoning_effort: null
 		// and beats the top-level reasoning setting.
 		extras["reasoning_effort"] = nil
 	}
-	if reasoningFormat, ok := providerutils.OpenAICompatibleStringOption(cerebrasOpts, "reasoningFormat"); ok {
-		extras["reasoning_format"] = reasoningFormat
-	}
+	raw("reasoningFormat", "reasoning_format")
 	if prediction, ok := cerebrasOpts["prediction"]; ok && prediction != nil {
 		extras["prediction"] = prediction
 	}
-	if promptCacheKey, ok := providerutils.OpenAICompatibleStringOption(cerebrasOpts, "promptCacheKey"); ok {
-		extras["prompt_cache_key"] = promptCacheKey
-	}
+	raw("promptCacheKey", "prompt_cache_key")
 
 	if len(extras) == 0 {
 		return nil, warnings
@@ -187,4 +186,46 @@ func cerebrasNumber(v interface{}) float64 {
 		return float64(rv.Uint())
 	}
 	return 0
+}
+
+// cerebrasEncodableExtras makes every extra encodable. A func or chan extra
+// (and a typed nil of either) is dropped like JSON.stringify drops it; a
+// container with func / chan members keeps the rest; a value that cannot be
+// encoded (a reference cycle, a MarshalJSON that fails or panics) is an
+// ArgumentError naming the option, so the call fails with no request.
+func cerebrasEncodableExtras(extras cerebrasRequestExtras) error {
+	for _, key := range cerebrasExtrasKeyOrder(extras) {
+		v := extras[key]
+		if v == nil {
+			continue
+		}
+		switch reflect.ValueOf(v).Kind() {
+		case reflect.Func, reflect.Chan:
+			delete(extras, key)
+			continue
+		case reflect.Map, reflect.Slice, reflect.Array, reflect.Struct, reflect.Pointer, reflect.Interface:
+		default:
+			continue
+		}
+		encoded, err := jsonstr.StdMarshalOmittingUnsupported(v)
+		if err != nil {
+			return providererrors.NewArgumentError("providerOptions.cerebras",
+				"providerOptions.cerebras."+cerebrasOptionKey(key)+" cannot be encoded as JSON: "+err.Error(), err)
+		}
+		// the form the transport will merge: func / chan members already gone
+		dec := json.NewDecoder(bytes.NewReader(encoded))
+		dec.UseNumber()
+		var safe interface{}
+		if err := dec.Decode(&safe); err != nil {
+			return providererrors.NewArgumentError("providerOptions.cerebras",
+				"providerOptions.cerebras."+cerebrasOptionKey(key)+" cannot be encoded as JSON: "+err.Error(), err)
+		}
+		extras[key] = safe
+	}
+	return nil
+}
+
+// cerebrasOptionKey is the camelCase option name of a wire key.
+func cerebrasOptionKey(wire string) string {
+	return providerutils.ToOpenAICompatibleCamelCase(wire)
 }

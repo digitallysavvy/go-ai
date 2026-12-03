@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 type OpenAIRealtimeModel struct {
@@ -395,9 +397,31 @@ func addOpenAIRealtimeSessionFields(session map[string]interface{}, config provi
 		session["tools"] = realtimeTools(config.Tools)
 		session["tool_choice"] = "auto"
 	}
-	for k, v := range config.ProviderOptions {
+	for k, v := range realtimeProviderOptions(config.ProviderOptions) {
 		session[k] = v
 	}
+}
+
+// realtimeProviderOptions is config.ProviderOptions with the members JSON
+// cannot hold (func, chan) left out, like JS JSON.stringify: they are provider
+// OPTIONS, so the rest of the session config still applies. A member that
+// cannot be encoded for another reason (a marshaler that fails or panics, a
+// cycle) stays in place: the request encoder then fails the call, zero frames.
+func realtimeProviderOptions(po map[string]interface{}) map[string]interface{} {
+	if len(po) == 0 {
+		return po
+	}
+	b, err := jsonstr.StdMarshalOmittingUnsupported(po)
+	if err != nil {
+		return po
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var out map[string]interface{}
+	if dec.Decode(&out) != nil {
+		return po
+	}
+	return out
 }
 
 func audioFormatMap(f *provider.RealtimeAudioFormat) map[string]interface{} {

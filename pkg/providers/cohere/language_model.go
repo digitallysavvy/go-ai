@@ -599,10 +599,15 @@ func (m *LanguageModel) convertV2Response(resp cohereV2Response) (*types.Generat
 			rawInput = "{}"
 		}
 		var args map[string]interface{}
+		malformed := false
 		if strings.TrimSpace(rawInput) != "" {
-			_ = jsonexact.Unmarshal([]byte(rawInput), &args) //nolint:errcheck // malformed input stays in RawArguments
+			// malformed input stays in RawArguments only: an empty map would run
+			// the tool with {} (core parses RawArguments first and rejects it)
+			if err := jsonexact.Unmarshal([]byte(rawInput), &args); err != nil {
+				args, malformed = nil, true
+			}
 		}
-		if args == nil {
+		if args == nil && !malformed {
 			args = map[string]interface{}{}
 		}
 		result.ToolCalls = append(result.ToolCalls, types.ToolCall{

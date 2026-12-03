@@ -278,6 +278,13 @@ func (m *LanguageModel) buildRequestBodyChecked(opts *provider.GenerateOptions, 
 
 	if len(promptMessages) > 0 {
 		if legacyCacheControl {
+			// The legacy converter has no error result: a file part the model
+			// cannot take was skipped and the request sent without it. The
+			// converter that reports errors checks the same messages first
+			// (round 116, class "dropped"); its output is not used here.
+			if _, err := ConvertToAlibabaChatMessagesWithError(promptMessages, NewPartCacheControlValidator(), preserveThinkingForConverter); err != nil {
+				return nil, nil, err
+			}
 			allMessages = append(allMessages,
 				ConvertToAlibabaChatMessages(promptMessages, validator, preserveThinkingForConverter)...,
 			)
@@ -477,13 +484,17 @@ func (m *LanguageModel) convertResponse(resp alibabaResponse) *types.GenerateRes
 			// The wire value is a JSON string holding the arguments' JSON text.
 			rawArgs := providerutils.ToolArgumentsString(tc.Function.Arguments)
 			var args map[string]interface{}
-			if rawArgs != "" {
+			malformed := false
+			if providerutils.JSTrim(rawArgs) != "" {
 				if err := jsonexact.Unmarshal([]byte(rawArgs), &args); err != nil {
-					// If unmarshal fails, use empty args
-					args = make(map[string]interface{})
+					// Text that is not a JSON object stays in RawArguments only: an
+					// empty map here would run the tool with {} (the streaming path
+					// and the OpenAI provider leave Arguments nil, and core parses
+					// RawArguments first and rejects it as an invalid tool call).
+					args, malformed = nil, true
 				}
 			}
-			if args == nil {
+			if args == nil && !malformed {
 				args = make(map[string]interface{})
 			}
 			id := tc.ID

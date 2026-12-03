@@ -34,7 +34,10 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	}
 	// The option warnings (the deprecated openai-compatible key) are the
 	// base model's own; TS reports them once.
-	ctx, _ = m.withCerebrasOptions(ctx, opts)
+	ctx, _, err = m.withCerebrasOptions(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
 	result, err := m.base.DoGenerate(ctx, opts)
 	if err != nil || result == nil {
 		return result, parseCerebrasProviderError(err)
@@ -63,7 +66,10 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	if err != nil {
 		return nil, err
 	}
-	ctx, _ = m.withCerebrasOptions(ctx, opts)
+	ctx, _, err = m.withCerebrasOptions(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
 	stream, err := m.base.DoStream(ctx, opts)
 	if err != nil {
 		return nil, parseCerebrasProviderError(err)
@@ -84,12 +90,22 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 // corresponding wire fields into the serialized request body. See
 // cerebrasOptionsContextKey for why this goes through context rather than a
 // hook on the base model.
-func (m *LanguageModel) withCerebrasOptions(ctx context.Context, opts *provider.GenerateOptions) (context.Context, []types.Warning) {
+func (m *LanguageModel) withCerebrasOptions(ctx context.Context, opts *provider.GenerateOptions) (context.Context, []types.Warning, error) {
 	extras, warnings := resolveCerebrasOptions(opts)
 	if len(extras) == 0 {
-		return ctx, warnings
+		return ctx, warnings, nil
 	}
-	return context.WithValue(ctx, cerebrasOptionsContextKey{}, extras), warnings
+	// An extra that cannot be encoded fails the call before any request: the
+	// transport used to send the body without the extras when it could not
+	// merge them (round 116, class "dropped"). A func or chan member is
+	// omitted, as JSON.stringify omits it, and the other extras still apply.
+	if err := cerebrasEncodableExtras(extras); err != nil {
+		return ctx, warnings, err
+	}
+	if len(extras) == 0 {
+		return ctx, warnings, nil
+	}
+	return context.WithValue(ctx, cerebrasOptionsContextKey{}, extras), warnings, nil
 }
 
 // cerebrasJSONMode is TS `responseFormat?.type === 'json'` (a text response

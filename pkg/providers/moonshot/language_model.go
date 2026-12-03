@@ -571,10 +571,15 @@ func (m *LanguageModel) convertResponse(resp moonshotResponse) (*types.GenerateR
 			// The wire value is a JSON string holding the arguments' JSON text.
 			rawArgs := providerutils.ToolArgumentsString(tc.Function.Arguments)
 			var args map[string]interface{}
-			if rawArgs != "" {
-				_ = jsonexact.Unmarshal([]byte(rawArgs), &args)
+			malformed := false
+			if providerutils.JSTrim(rawArgs) != "" {
+				// Text that is not a JSON object stays in RawArguments only (an
+				// empty map would run the tool with {}; core rejects the raw text).
+				if err := jsonexact.Unmarshal([]byte(rawArgs), &args); err != nil {
+					args, malformed = nil, true
+				}
 			}
-			if args == nil {
+			if args == nil && !malformed {
 				args = map[string]interface{}{}
 			}
 			id := tc.ID

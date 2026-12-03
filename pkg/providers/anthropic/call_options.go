@@ -659,8 +659,9 @@ func rejectNestedAnthropicNulls(raw map[string]interface{}) error {
 		return err
 	}
 	if m, ok := raw["contextManagement"].(map[string]interface{}); ok {
-		if v, present := m["edits"]; present && v == nil {
-			return fmt.Errorf("contextManagement.edits: invalid input, received null")
+		// edits is required (z.array(...), not optional): absent is as wrong as null
+		if v, present := m["edits"]; !present || v == nil {
+			return fmt.Errorf("contextManagement.edits: invalid input, received %s", map[bool]string{true: "null", false: "undefined"}[present])
 		}
 		return items("contextManagement.edits", m["edits"], func(p string, edit map[string]interface{}) error {
 			switch edit["type"] {
