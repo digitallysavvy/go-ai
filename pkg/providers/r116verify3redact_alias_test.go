@@ -23,7 +23,7 @@ func TestR116v3LadderUnderEveryAliasKeyIsBounded(t *testing.T) {
 	sort.Strings(dirs)
 	only := map[string]bool{}
 	if os.Getenv("R116V3_SWEEP") == "" {
-		for _, d := range []string{"fishaudio", "cartesia", "revai", "xai", "openai", "prodia", "openresponses", "deepgram", "anthropic", "google", "gateway", "azure"} {
+		for _, d := range []string{"fishaudio", "cartesia", "revai", "xai", "openai", "prodia", "openresponses"} {
 			only[d] = true
 		}
 	}

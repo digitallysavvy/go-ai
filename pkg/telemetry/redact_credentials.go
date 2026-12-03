@@ -273,9 +273,46 @@ func redactToolsValue(f reflect.Value) (reflect.Value, bool) {
 	if !f.IsValid() || !f.CanInterface() {
 		return f, false
 	}
-	if f.Kind() == reflect.Interface && f.IsNil() {
+	// Pointers and interfaces are followed (up to maxBodyIndirections); a
+	// value behind more of them is not readable and is replaced.
+	inner := f
+	for i := 0; inner.Kind() == reflect.Pointer || inner.Kind() == reflect.Interface; i++ {
+		if inner.IsNil() {
+			return f, false
+		}
+		if i >= maxBodyIndirections {
+			return fitToolsValue(f.Type(), reflect.ValueOf(redactedToolValue)), true
+		}
+		inner = inner.Elem()
+	}
+	out, changed := redactToolsInner(inner)
+	if !changed {
 		return f, false
 	}
+	return fitToolsValue(f.Type(), out), true
+}
+
+// fitToolsValue gives r the type t of the field it replaces: assigned as it is,
+// wrapped in the pointers t has, or (when the field cannot hold it) the zero
+// value: the tools are dropped from the telemetry copy, never left with their
+// credentials.
+func fitToolsValue(t reflect.Type, r reflect.Value) reflect.Value {
+	if r.Type().AssignableTo(t) {
+		out := reflect.New(t).Elem()
+		out.Set(r)
+		return out
+	}
+	if t.Kind() == reflect.Pointer {
+		p := reflect.New(t.Elem())
+		p.Elem().Set(fitToolsValue(t.Elem(), r))
+		return p
+	}
+	return reflect.Zero(t)
+}
+
+// redactToolsInner is redactToolsValue for a value that is not a pointer or an
+// interface.
+func redactToolsInner(f reflect.Value) (reflect.Value, bool) {
 	switch tools := f.Interface().(type) {
 	case []types.Tool:
 		var out []types.Tool
@@ -363,8 +400,7 @@ func redactToolsValue(f reflect.Value) (reflect.Value, bool) {
 		return reflect.ValueOf(out).Convert(f.Type()), true
 	}
 	if list, ok := asToolList(f.Interface()); ok {
-		out, changed := redactToolDefinitions(list, false)
-		if changed && reflect.TypeOf(out).AssignableTo(f.Type()) {
+		if out, changed := redactToolDefinitions(list, false); changed {
 			return reflect.ValueOf(out), true
 		}
 	}
@@ -481,6 +517,27 @@ func redactProviderToolOptions(id string, options interface{}) (interface{}, boo
 func redactToolDefinitions(list []interface{}, wire bool) ([]interface{}, bool) {
 	var out []interface{}
 	for i, item := range list {
+		// Typed tools held in the list.
+		switch tv := item.(type) {
+		case types.Tool:
+			if r, ok := redactTool(tv); ok {
+				if out == nil {
+					out = append([]interface{}(nil), list...)
+				}
+				out[i] = r
+			}
+			continue
+		case *types.Tool:
+			if tv != nil {
+				if r, ok := redactTool(*tv); ok {
+					if out == nil {
+						out = append([]interface{}(nil), list...)
+					}
+					out[i] = &r
+				}
+				continue
+			}
+		}
 		rec, ok, failed := asToolRecordChecked(item)
 		if failed {
 			if out == nil {

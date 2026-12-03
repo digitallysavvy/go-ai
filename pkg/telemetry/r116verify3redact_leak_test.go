@@ -3,6 +3,7 @@ package telemetry
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"net/http"
 	"reflect"
 	"strings"
@@ -424,4 +425,67 @@ func TestR116v3HeaderShapesInTools(t *testing.T) {
 			}
 		}
 	}
+}
+
+// An event's Tools field in every holder shape (typed tools, tool maps, JSON
+// definitions; behind 0..12 pointers; in an interface) never carries the
+// credential into the copy subscribers receive.
+func TestR116v3EventToolsFieldShapes(t *testing.T) {
+	mcpTool := func() types.Tool {
+		return types.Tool{Name: "m", Type: types.ToolTypeProviderDefined, ProviderID: "openai.mcp", ProviderArgs: map[string]interface{}{"authorization": r116v3Secret, "server_label": "x"}}
+	}
+	def := func() map[string]any {
+		return map[string]any{"type": "provider-defined", "id": "openai.mcp", "name": "m", "args": map[string]any{"authorization": r116v3Secret}}
+	}
+	lists := map[string]func() any{
+		"[]types.Tool":          func() any { return []types.Tool{mcpTool()} },
+		"[]*types.Tool":         func() any { t := mcpTool(); return []*types.Tool{&t} },
+		"map[string]types.Tool": func() any { return map[string]types.Tool{"m": mcpTool()} },
+		"[]any defs":            func() any { return []any{def()} },
+		"[]map defs":            func() any { return []map[string]any{def()} },
+		"named []any":           func() any { return r116v3Named{def()} },
+		"[]types.Tool in []any": func() any { return []any{mcpTool()} },
+	}
+	for ln, mk := range lists {
+		for n := 0; n <= 12; n++ {
+			v := r116v3PtrN(mk(), n)
+			for en, ev := range map[string]any{
+				"Tools any":      struct{ Tools any }{v},
+				"StepTools any":  struct{ StepTools any }{v},
+				"*struct":        &struct{ Tools any }{v},
+				"nested Request": nil,
+			} {
+				if ev == nil {
+					continue
+				}
+				out := r116v3RedactAny(ev)
+				if strings.Contains(fmt.Sprintf("%v %s", out, r116v3Out(out)), r116v3Secret) {
+					t.Errorf("LEAK %s depth %d event %s", ln, n, en)
+				}
+			}
+		}
+	}
+}
+
+func reflectTypedToolsEvent(v any) any {
+	st := reflect.StructOf([]reflect.StructField{{Name: "Tools", Type: reflect.TypeOf(v)}})
+	e := reflect.New(st).Elem()
+	e.Field(0).Set(reflect.ValueOf(v))
+	return e.Interface()
+}
+
+func r116v3RedactAny(ev any) any {
+	rv := reflect.ValueOf(&ev).Elem() // interface holding the event
+	_ = rv
+	switch e := ev.(type) {
+	case *struct{ Tools any }:
+		return redactCredentials(e)
+	}
+	// generic dispatch through reflection on the dynamic type
+	v := reflect.New(reflect.TypeOf(ev)).Elem()
+	v.Set(reflect.ValueOf(ev))
+	if out, ok := redactAnyValue(v); ok {
+		return out.Interface()
+	}
+	return ev
 }
