@@ -220,6 +220,9 @@ jobs:
           - {name: harnessutil-rest, kind: split, index: 0}
           - {name: providerutils-budgetmodel, kind: split, index: 0}
           - {name: providerutils-rest, kind: split, index: 0}
+          - {name: cycleguard-budget-work, kind: split, index: 0}
+          - {name: cycleguard-budget-trees, kind: split, index: 0}
+          - {name: cycleguard-rest, kind: split, index: 0}
           - {name: providers-heavy, kind: heavy, index: 0}
           - {name: providers-rest, kind: rest, index: 0}
           - {name: wire-0, kind: wire, index: 0}

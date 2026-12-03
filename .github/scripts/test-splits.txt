@@ -54,3 +54,9 @@ pkg/harness/harnessutil harnessutil-matrices ^(TestR115guardMatrix|TestR115guard
 # Round 116 crprov: the four budget-model tests of pkg/providerutils (about
 # 70 s together without -race, several times that with it).
 pkg/providerutils providerutils-budgetmodel ^(TestR116budgetmodelCheckOptionCycle|TestR116budgetmodelNormalizeOptionsJSON|TestR116budgetmodelNormalizeOptionsJSONChecked|TestR116budgetmodelStringifyOrderedErr)$
+# Integrator round 116 phase A2: CI run 47196452260 put shard 3 at 25 minutes,
+# most of it pkg/internal/cycleguard under -race (CountJSONBoundedWork 272 s,
+# verifybudgetRepeatedSpread 234 s, LaddersExceeded 186 s, PlainTreeNever 122 s,
+# JSONPositions 86 s, ModestSharing 84 s, budgetbox plain trees 85 s).
+pkg/internal/cycleguard cycleguard-budget-work ^(TestR115budgetCountJSONBoundedWork|TestR116verifybudgetRepeatedSpread)$
+pkg/internal/cycleguard cycleguard-budget-trees ^(TestR115budgetLaddersExceededAfterBoundedWork|TestR115budgetPlainTreeNeverExceeded|TestR115budgetJSONPositionsGenerated|TestR115budgetModestSharingNeverExceeded|TestR116budgetboxPlainTreesOfBoxesNeverRejected)$
