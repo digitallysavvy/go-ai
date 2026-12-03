@@ -478,3 +478,11 @@ func TestR116mutRedactUnreadablePolicyFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+func r116mutCleanDefinition() *jsonorder.Object {
+	def := jsonorder.New()
+	def.Set("type", "provider")
+	def.Set("id", "openai.mcp")
+	def.Set("args", map[string]interface{}{"server": "x"})
+	return def
+}
