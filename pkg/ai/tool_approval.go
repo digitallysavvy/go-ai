@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -28,7 +29,7 @@ const (
 )
 
 func effectiveRuntimeContext(runtimeCtx, experimentalCtx interface{}) interface{} {
-	if runtimeCtx != nil {
+	if !override.Unset(runtimeCtx) {
 		return runtimeCtx
 	}
 	return experimentalCtx
