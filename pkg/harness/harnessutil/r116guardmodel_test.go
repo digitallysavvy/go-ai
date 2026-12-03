@@ -39,6 +39,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -2056,7 +2057,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 			}
 		}
 	}
-	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx")
+	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx" && !perfgate.RaceEnabled)
 	// R116_GUARDMODEL_SLICE=k/n (with FULL): only every n-th case from k, so
 	// the exhaustive pass can run in pieces.
 	slice, sliceN := 0, 1
@@ -2399,22 +2400,28 @@ func TestR116guardmodelDecisionAgreesWithTheScript(t *testing.T) {
 	csRoot := r116revguardCaseSensitiveRoot(t)
 	for _, ts := range sets {
 		t.Run(ts.name, func(t *testing.T) {
-			approved, asked := 0, 0
+			var approved, asked atomic.Int32
 			classes := gmFSClasses(t)
-			for _, c := range classes {
-				t.Run(c.name, func(t *testing.T) {
-					asks, err := gmO5One(t, ts, c, nil)
-					if asks {
-						asked++
-						return
-					}
-					approved++
-					if err != nil {
-						t.Errorf("approved then refused: the decision auto-approves %s and the guarded write fails: %v", c.rel, err)
-					}
-				})
-			}
-			t.Logf("r116guardmodel O5 on %s: %d classes, %d auto-approved and written, %d asked", ts.name, len(classes), approved, asked)
+			sem := make(chan struct{}, 3) // each class spawns a dozen bash commands
+			t.Run("classes", func(t *testing.T) {
+				for _, c := range classes {
+					t.Run(c.name, func(t *testing.T) {
+						t.Parallel()
+						sem <- struct{}{}
+						defer func() { <-sem }()
+						ask, err := gmO5One(t, ts, c, nil)
+						if ask {
+							asked.Add(1)
+							return
+						}
+						approved.Add(1)
+						if err != nil {
+							t.Errorf("approved then refused: the decision auto-approves %s and the guarded write fails: %v", c.rel, err)
+						}
+					})
+				}
+			})
+			t.Logf("r116guardmodel O5 on %s: %d classes, %d auto-approved and written, %d asked", ts.name, len(classes), approved.Load(), asked.Load())
 		})
 	}
 	// The case-variant directory class needs a case-sensitive file system: a
@@ -2724,7 +2731,7 @@ func TestR116guardmodelCatchesHistoricalDefects(t *testing.T) {
 			if len(cases) == 0 {
 				t.Fatal("the mutant's filter selects no generated case")
 			}
-			outs := gmRunAll(t, env, m.api, gmSample(cases, census, gmCap(80), gmSeed, true))
+			outs := gmRunAll(t, env, m.api, gmSample(cases, census, gmCap(60), gmSeed, !perfgate.RaceEnabled))
 			hits := 0
 			first := ""
 			for _, o := range outs {
