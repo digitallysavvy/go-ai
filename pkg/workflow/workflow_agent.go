@@ -845,15 +845,6 @@ func callMap[K comparable, V any](values ...map[K]V) map[K]V {
 	return nil
 }
 
-func firstNonNil(values ...interface{}) interface{} {
-	for _, value := range values {
-		if value != nil {
-			return value
-		}
-	}
-	return nil
-}
-
 // firstSet is firstNonNil that also skips a typed nil (a nil pointer / map /
 // slice in the interface): a typed nil must not replace the agent's own value.
 func firstSet(values ...interface{}) interface{} {

@@ -118,7 +118,7 @@ func TestR116verify3ApprovalOverrideKinds(t *testing.T) {
 	// has no policy to ask and denies
 	setNil := map[string]types.ToolApprovalConfig{
 		"typed-nil-generic": types.GenericToolApprovalFunc(nil),
-		"typed-nil-legacy":  types.ToolApprovalFunc(nil),
+		"typed-nil-legacy":  types.ToolApprovalFunc(nil), //nolint:staticcheck // the legacy type is the case under test
 		"typed-nil-literal": (func(types.ToolApprovalOptions) types.ToolApprovalResult)(nil),
 		"typed-nil-opa":     (*policy.OPAApproval)(nil),
 		"typed-nil-shadow":  (*policy.ShadowApproval)(nil),
