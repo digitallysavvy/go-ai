@@ -46,7 +46,7 @@ func init() {
 		Check:   kindsmatrix.ErrorOnCycleIn("", adversarial.GroupMap, adversarial.GroupSlice),
 		Call: func(v any) (any, error) {
 			fields := 0
-			err := rejectUnsafeJSONWalk(v, 1, defaultJSONMaxDepth, defaultJSONMaxFields, &fields, true)
+			err := rejectUnsafeJSONWalk(v, 1, defaultJSONMaxDepth, defaultJSONMaxFields, &fields, true, newUnsafeJSONMemo())
 			// the field count at the point of an error depends on map iteration order
 			if err != nil {
 				return nil, err

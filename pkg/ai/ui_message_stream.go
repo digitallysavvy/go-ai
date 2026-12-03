@@ -2675,8 +2675,8 @@ func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessage
 	if in == nil {
 		return nil
 	}
-	if done, ok := path.Copies().Get(in); ok {
-		return done.(UIMessageChunk)
+	if done, ok := cycleguard.CopyOf(path.Copies(), in); ok {
+		return done
 	}
 	ref, err := path.Enter(in)
 	if err != nil {
@@ -2687,7 +2687,7 @@ func cloneUIMessageChunkPath(in UIMessageChunk, path *cycleguard.Path) UIMessage
 	for key, value := range in {
 		out[key] = cloneUIValuePath(value, path)
 	}
-	path.Copies().Put(in, out)
+	cycleguard.RecordCopy(path.Copies(), in, out)
 	return out
 }
 
@@ -2702,7 +2702,7 @@ func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 	case map[string]interface{}:
 		return cloneUIMessageChunkPath(UIMessageChunk(v), path)
 	case []UIMessageChunk:
-		if done, ok := path.Copies().Get(v); ok {
+		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
 			return done
 		}
 		ref, err := path.Enter(v)
@@ -2714,10 +2714,10 @@ func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 		for i, item := range v {
 			out[i] = cloneUIMessageChunkPath(item, path)
 		}
-		path.Copies().Put(v, out)
+		cycleguard.RecordCopy(path.Copies(), v, out)
 		return out
 	case []interface{}:
-		if done, ok := path.Copies().Get(v); ok {
+		if done, ok := cycleguard.CopyOf(path.Copies(), v); ok {
 			return done
 		}
 		ref, err := path.Enter(v)
@@ -2729,7 +2729,7 @@ func cloneUIValuePath(value interface{}, path *cycleguard.Path) interface{} {
 		for i, item := range v {
 			out[i] = cloneUIValuePath(item, path)
 		}
-		path.Copies().Put(v, out)
+		cycleguard.RecordCopy(path.Copies(), v, out)
 		return out
 	default:
 		return v
@@ -2774,8 +2774,8 @@ func mergesIntoObject(key string, base interface{}, incoming map[string]interfac
 // caller's own value, so the merge ends instead of recursing forever.
 func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Path) map[string]interface{} {
 	// the same pair met again (a shared object on both sides) is merged once
-	if done, ok := path.Copies().GetPair(base, incoming); ok {
-		return done.(map[string]interface{})
+	if done, ok := cycleguard.PairOf(path.Copies(), base, incoming); ok {
+		return done
 	}
 	out := make(map[string]interface{}, intsafe.AddCap(len(base), len(incoming)))
 	for key, value := range base {
@@ -2803,7 +2803,7 @@ func mergeUIMapsPath(base, incoming map[string]interface{}, path *cycleguard.Pat
 		}
 		out[key] = cloneUIValuePath(value, path)
 	}
-	path.Copies().PutPair(base, incoming, out)
+	cycleguard.RecordPair(path.Copies(), base, incoming, out)
 	return out
 }
 

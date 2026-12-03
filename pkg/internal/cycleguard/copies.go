@@ -16,33 +16,49 @@ import "reflect"
 // visit from outside the cycle then gets the same copy rather than a fresh
 // one: the values a cycle ends are reported where the copy is written out.
 //
+// The memo starts after copiesAfter visits, so the copy of an ordinary value
+// (a few thousand containers) allocates nothing for it, and a value that
+// shares containers through many paths costs at most copiesAfter extra steps
+// before the work is linear.
+//
 // The originals must stay reachable while the walk runs (they are the
 // caller's values, so they do); Copies keys on their addresses.
 type Copies struct {
-	m     map[Ref]any
-	pairs map[[2]Ref]any
+	m      map[Ref]any
+	pairs  map[[2]Ref]any
+	visits int
 }
+
+const copiesAfter = 1 << 16
+
+func (c *Copies) active() bool { return c.visits > copiesAfter }
 
 // Copies is the memo that belongs to this path, as Done is.
-func (p *Path) Copies() *Copies {
-	if p.copies == nil {
-		p.copies = &Copies{}
-	}
-	return p.copies
-}
+func (p *Path) Copies() *Copies { return &p.copies }
 
-// Get returns the copy recorded for v.
-func (c *Copies) Get(v interface{}) (copy interface{}, ok bool) {
+// CopyOf returns the copy recorded for the container v. It counts the visit
+// and does nothing else (v is not boxed) until the memo is on.
+func CopyOf[T any](c *Copies, v T) (T, bool) {
+	var zero T
+	if c.visits++; !c.active() {
+		return zero, false
+	}
 	ref, ok := refOf(reflect.ValueOf(v))
 	if !ok {
-		return nil, false
+		return zero, false
 	}
-	copy, ok = c.m[ref]
-	return copy, ok
+	got, ok := c.m[ref]
+	if !ok {
+		return zero, false
+	}
+	return got.(T), true
 }
 
-// Put records out as the copy of v.
-func (c *Copies) Put(v, out interface{}) {
+// RecordCopy records out as the copy of the container v (when the memo is on).
+func RecordCopy[T any](c *Copies, v, out T) {
+	if !c.active() {
+		return
+	}
 	ref, ok := refOf(reflect.ValueOf(v))
 	if !ok {
 		return
@@ -53,23 +69,30 @@ func (c *Copies) Put(v, out interface{}) {
 	c.m[ref] = out
 }
 
-// Len is the number of copies recorded.
-func (c *Copies) Len() int { return len(c.m) }
-
-// GetPair and PutPair are Get and Put for a merge: the result of merging the
-// container b into the container a (both non-empty maps or slices).
-func (c *Copies) GetPair(a, b interface{}) (merged interface{}, ok bool) {
+// PairOf is CopyOf for a merge: the result of merging the container b into
+// the container a.
+func PairOf[T any](c *Copies, a, b T) (T, bool) {
+	var zero T
+	if c.visits++; !c.active() {
+		return zero, false
+	}
 	ra, ok1 := refOf(reflect.ValueOf(a))
 	rb, ok2 := refOf(reflect.ValueOf(b))
 	if !ok1 || !ok2 {
-		return nil, false
+		return zero, false
 	}
-	merged, ok = c.pairs[[2]Ref{ra, rb}]
-	return merged, ok
+	got, ok := c.pairs[[2]Ref{ra, rb}]
+	if !ok {
+		return zero, false
+	}
+	return got.(T), true
 }
 
-// PutPair records out as the result of merging b into a.
-func (c *Copies) PutPair(a, b, out interface{}) {
+// RecordPair records out as the result of merging b into a (when the memo is on).
+func RecordPair[T any](c *Copies, a, b, out T) {
+	if !c.active() {
+		return
+	}
 	ra, ok1 := refOf(reflect.ValueOf(a))
 	rb, ok2 := refOf(reflect.ValueOf(b))
 	if !ok1 || !ok2 {
@@ -80,3 +103,6 @@ func (c *Copies) PutPair(a, b, out interface{}) {
 	}
 	c.pairs[[2]Ref{ra, rb}] = out
 }
+
+// Len is the number of copies recorded.
+func (c *Copies) Len() int { return len(c.m) }
