@@ -142,8 +142,18 @@ func Parent(t *testing.T, table Table, childTest string) {
 
 // Lint walks the non-test files of dir (non-recursive) and fails for every
 // exported struct with a func-typed exported field that is neither in the
-// table nor in exempt (struct name -> reason).
+// table nor in exempt (struct name -> reason). A field whose type is a func
+// type declared in the same package counts as func-typed. An exemption whose
+// reason starts with "no func field" is enforced: the struct gaining a func
+// field fails the lint.
 func Lint(t *testing.T, dir string, table Table, exempt map[string]string) {
+	t.Helper()
+	for _, m := range lint(t, dir, table, exempt) {
+		t.Error(m)
+	}
+}
+
+func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs []string) {
 	t.Helper()
 	fset := token.NewFileSet()
 	entries, err := os.ReadDir(dir)
@@ -161,48 +171,64 @@ func Lint(t *testing.T, dir string, table Table, exempt map[string]string) {
 		}
 		files = append(files, f)
 	}
-	{
-		for _, f := range files {
-			for _, d := range f.Decls {
-				g, ok := d.(*ast.GenDecl)
-				if !ok {
-					continue
-				}
+	funcTypes := map[string]bool{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			if g, ok := d.(*ast.GenDecl); ok {
 				for _, sp := range g.Specs {
-					ts, ok := sp.(*ast.TypeSpec)
-					if !ok || !ts.Name.IsExported() {
-						continue
-					}
-					st, ok := ts.Type.(*ast.StructType)
-					if !ok {
-						continue
-					}
-					for _, fl := range st.Fields.List {
-						isFunc := false
-						switch ft := fl.Type.(type) {
-						case *ast.FuncType:
-							isFunc = true
-						case *ast.Ident:
-							n := ft.Name
-							isFunc = strings.HasSuffix(n, "Callback") || strings.HasSuffix(n, "Func") || strings.HasSuffix(n, "Hook") || strings.HasSuffix(n, "Handler")
+					if ts, ok := sp.(*ast.TypeSpec); ok {
+						if _, ok := ts.Type.(*ast.FuncType); ok {
+							funcTypes[ts.Name.Name] = true
 						}
-						exported := false
-						for _, n := range fl.Names {
-							exported = exported || n.IsExported()
-						}
-						if !isFunc || !exported {
-							continue
-						}
-						if _, ok := table[ts.Name.Name]; ok {
-							continue
-						}
-						if _, ok := exempt[ts.Name.Name]; ok {
-							continue
-						}
-						t.Errorf("%s: struct %s has a func-typed exported field (%s) and no callback cell: add a factory to the table or an exemption with a reason", dir, ts.Name.Name, fl.Names[0].Name)
 					}
 				}
 			}
 		}
 	}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, sp := range g.Specs {
+				ts, ok := sp.(*ast.TypeSpec)
+				if !ok || !ts.Name.IsExported() {
+					continue
+				}
+				st, ok := ts.Type.(*ast.StructType)
+				if !ok {
+					continue
+				}
+				for _, fl := range st.Fields.List {
+					isFunc := false
+					switch ft := fl.Type.(type) {
+					case *ast.FuncType:
+						isFunc = true
+					case *ast.Ident:
+						n := ft.Name
+						isFunc = funcTypes[n] || strings.HasSuffix(n, "Callback") || strings.HasSuffix(n, "Func") || strings.HasSuffix(n, "Hook") || strings.HasSuffix(n, "Handler")
+					}
+					exported := false
+					for _, n := range fl.Names {
+						exported = exported || n.IsExported()
+					}
+					if !isFunc || !exported {
+						continue
+					}
+					if _, ok := table[ts.Name.Name]; ok {
+						continue
+					}
+					if reason, ok := exempt[ts.Name.Name]; ok {
+						if strings.HasPrefix(reason, "no func field") {
+							msgs = append(msgs, fmt.Sprintf("%s: struct %s is exempt as %q but has a func-typed exported field (%s): add a factory to the table or fix the exemption", dir, ts.Name.Name, reason, fl.Names[0].Name))
+						}
+						continue
+					}
+					msgs = append(msgs, fmt.Sprintf("%s: struct %s has a func-typed exported field (%s) and no callback cell: add a factory to the table or an exemption with a reason", dir, ts.Name.Name, fl.Names[0].Name))
+				}
+			}
+		}
+	}
+	return msgs
 }
