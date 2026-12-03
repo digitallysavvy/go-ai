@@ -3,10 +3,10 @@ package policy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
-	"strconv"
 	"sync"
 	"time"
 	"unsafe"
@@ -34,21 +34,15 @@ type OPAPolicyOptions struct {
 	// approval. The tool approval interface carries no context, so this is the
 	// only bound on an approval call.
 	Timeout time.Duration
+	// MaxLateEvaluations bounds this client's evaluations that are still
+	// running after their deadline (zero: DefaultMaxLateEvaluations, negative:
+	// no bound).
+	MaxLateEvaluations int
 }
 
 // DefaultPolicyTimeout is the evaluation bound when no Timeout is set (TS has
 // none: its call can hang forever; Go denies instead).
 const DefaultPolicyTimeout = 10 * time.Second
-
-func policyContext(timeout time.Duration) (context.Context, context.CancelFunc) {
-	if timeout == 0 {
-		timeout = DefaultPolicyTimeout
-	}
-	if timeout < 0 {
-		return context.Background(), func() {}
-	}
-	return context.WithTimeout(context.Background(), timeout)
-}
 
 // OptionalOPAPolicyOptions configures OptionalOPAPolicy.
 type OptionalOPAPolicyOptions struct {
@@ -91,7 +85,7 @@ func OPAPolicy(client PolicyClient, opts OPAPolicyOptions) types.GenericToolAppr
 // from the options WrapMCPTools passes it, so it applies the fallback to every
 // evaluation as well.
 type OPAApproval struct {
-	client   PolicyClient
+	caller   *policyCaller
 	opts     OPAPolicyOptions
 	fallback types.ToolApprovalStatus
 	state    *opaState
@@ -142,7 +136,7 @@ func (a *OPAApproval) forFallback(fallback types.ToolApprovalStatus) *OPAApprova
 	if a.variants == nil {
 		a.variants = map[types.ToolApprovalStatus]*OPAApproval{}
 	}
-	v := &OPAApproval{client: a.client, opts: a.opts, fallback: fallback, state: newOPAState()}
+	v := &OPAApproval{caller: a.caller, opts: a.opts, fallback: fallback, state: newOPAState()}
 	a.variants[fallback] = v
 	return v
 }
@@ -158,7 +152,7 @@ type FallbackApproval interface {
 // NewOPAPolicy is OPAPolicy returning the approval object, so WrapMCPTools can
 // apply its fallback to every evaluation.
 func NewOPAPolicy(client PolicyClient, opts OPAPolicyOptions) *OPAApproval {
-	return &OPAApproval{client: client, opts: opts, state: newOPAState()}
+	return &OPAApproval{caller: newPolicyCaller(client, opts.Path, opts.Timeout, opts.MaxLateEvaluations), opts: opts, state: newOPAState()}
 }
 
 // Func returns the approval as a GenericToolApprovalFunc.
@@ -174,33 +168,19 @@ func (a *OPAApproval) Func() types.GenericToolApprovalFunc {
 // ApplyApprovalFallback implements FallbackApproval. The returned function
 // shares no evaluation history with a (TS createApproval(fallback)).
 func (a *OPAApproval) ApplyApprovalFallback(fallback types.ToolApprovalStatus) types.GenericToolApprovalFunc {
-	b := &OPAApproval{client: a.client, opts: a.opts, fallback: fallback, state: newOPAState()}
+	b := &OPAApproval{caller: a.caller, opts: a.opts, fallback: fallback, state: newOPAState()}
 	return b.Func()
 }
 
 // decide evaluates the policy once. Fail closed: a backend error is a denial
 // the model can see, not an error out of the approval.
 func (a *OPAApproval) decide(input any) PolicyDecision {
-	if a.client == nil {
-		return approvalDecision(denied(fmt.Errorf("policy client is nil")))
+	result, err := a.caller.call(context.Background(), input)
+	if errors.Is(err, errNoPolicyResult) {
+		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: err.Error()}
 	}
-	// The client may outlive this call (a timeout returns while a client that
-	// ignores its context is still running), and the tool call goes on to its
-	// tool: a client that reads the input late must not read the arguments map
-	// the tool writes (a concurrent map read and write is a fatal error). It
-	// gets a copy.
-	input, err := snapshotPolicyInput(input)
 	if err != nil {
 		return approvalDecision(denied(err))
-	}
-	ctx, cancel := policyContext(a.opts.Timeout)
-	defer cancel()
-	result, err := evaluateRecovering(ctx, a.client, a.opts.Path, input)
-	if err != nil {
-		return approvalDecision(denied(err))
-	}
-	if result == nil {
-		return PolicyDecision{Type: types.ToolApprovalStatusDenied, Reason: "policy returned no result for " + strconv.Quote(a.opts.Path)}
 	}
 	return NormalizeOPADecision(result)
 }
@@ -216,37 +196,6 @@ func snapshotPolicyInput(input any) (out any, err error) {
 	}()
 	c := &toolCloner{memo: map[toolCloneKey]reflect.Value{}}
 	return c.value(input), nil
-}
-
-// evaluateRecovering is client.Evaluate with a panic (a caller value whose
-// MarshalJSON panics while the input is encoded, a policy engine bug) turned
-// into an error: callers treat an error as a denial, never as an approval.
-//
-// The call returns when ctx ends even if the client ignores its context (a
-// client that cannot be cancelled keeps running on its own goroutine, one per
-// timed-out call, until it returns: a PolicyClient must honour its context).
-func evaluateRecovering(ctx context.Context, client PolicyClient, path string, input any) (result any, err error) {
-	type answer struct {
-		result any
-		err    error
-	}
-	done := make(chan answer, 1)
-	go func() {
-		var a answer
-		defer func() {
-			if r := recover(); r != nil {
-				a = answer{nil, fmt.Errorf("policy evaluation panicked: %s", cycleguard.Sprint(r))}
-			}
-			done <- a
-		}()
-		a.result, a.err = client.Evaluate(ctx, path, input)
-	}()
-	select {
-	case a := <-done:
-		return a.result, a.err
-	case <-ctx.Done():
-		return nil, context.Cause(ctx)
-	}
 }
 
 func approvalDecision(r types.ToolApprovalResult) PolicyDecision {

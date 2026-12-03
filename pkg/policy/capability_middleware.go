@@ -22,6 +22,8 @@ type CapabilityMiddlewareOptions struct {
 	// Timeout bounds one evaluation (zero: DefaultPolicyTimeout, negative: none).
 	// A timeout removes every tool, like any other evaluation failure.
 	Timeout time.Duration
+	// MaxLateEvaluations: see OPAPolicyOptions (zero: DefaultMaxLateEvaluations).
+	MaxLateEvaluations int
 }
 
 // OPACapabilityMiddleware narrows the model tool list to an OPA allowlist.
@@ -30,29 +32,15 @@ func OPACapabilityMiddleware(client PolicyClient, opts ...CapabilityMiddlewareOp
 	if len(opts) > 0 {
 		cfg = opts[0]
 	}
+	caller := newPolicyCaller(client, cfg.Path, cfg.Timeout, cfg.MaxLateEvaluations)
 	return &middleware.LanguageModelMiddleware{
 		SpecificationVersion: "v4",
 		TransformParams: func(ctx context.Context, callType string, params *provider.GenerateOptions, model provider.LanguageModel) (*provider.GenerateOptions, error) {
 			if params == nil || len(params.Tools) == 0 {
 				return params, nil
 			}
-			if client == nil {
-				cloned := *params
-				cloned.Tools = nil
-				return &cloned, nil
-			}
-			tctx, cancel := ctxWithPolicyTimeout(ctx, cfg.Timeout)
-			defer cancel()
-			// A client that ignores its context outlives a timed-out call and
-			// reads its input late, while the caller goes on writing the
-			// prompt's tool arguments and the provider options: it gets a copy
-			// (the OPA approval does the same). An input that cannot be copied
-			// removes every tool.
-			input, err := snapshotPolicyInput(capabilityInput(params, cfg.ToInput))
-			var result any
-			if err == nil {
-				result, err = evaluateRecovering(tctx, client, cfg.Path, input)
-			}
+			// An evaluation that fails in any way removes every tool.
+			result, err := caller.call(ctx, capabilityInput(params, cfg.ToInput))
 			if err != nil {
 				cloned := *params
 				cloned.Tools = nil
@@ -144,14 +132,4 @@ func toolPolicyNames(tool types.Tool) []string {
 		names = append(names, tool.ProviderID)
 	}
 	return names
-}
-
-func ctxWithPolicyTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if timeout == 0 {
-		timeout = DefaultPolicyTimeout
-	}
-	if timeout < 0 {
-		return ctx, func() {}
-	}
-	return context.WithTimeout(ctx, timeout)
 }
