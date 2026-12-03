@@ -606,6 +606,14 @@ search for.
   log stream: the stream is cancelled 5 seconds after a successful `Kill`.
 - codex and deepagents: the late `finish` frame of a turn that ended with an
   error no longer ends the next turn empty.
+- `CreateACP` deep-copies the built-in tools (`Settings.BuiltinTools`) like
+  its other caller-owned settings and copies a settings slice window by its
+  length, not by the capacity of the caller's array; a start whose
+  `ClientCapabilities` repeats shared containers fails with the "too large"
+  error instead of hanging in the bridge-environment encoder.
+- A harness step's `OnStepEnd` no longer carries the data of the previous step
+  after the 10 second step timeout: a late step result for another response ID
+  is dropped.
 
 ### Security
 

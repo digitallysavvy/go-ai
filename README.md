@@ -59,6 +59,7 @@ To learn more about how to use the Go AI SDK, check out the [documentation](http
 - **32-bit platforms** — builds and vets on linux/386 and linux/arm
 - **Faster code mode** — QuickJS compiles once per process (about 2.4 ms per trivial run, was 4.3 ms); wazero v1.12.0
 - **Breaking** — `GenerateObject` `MaxRetries` is `*int`; telemetry `RecordInputs` / `RecordOutputs` are `*bool` and record when unset; prompt validation matches TS
+- **Security** — approval policies fail closed (unknown values, decision objects without a type, OPA answers without a result, a missing `ToolApprover`), empty approval secrets, unknown permission modes and provider tool restrictions written with an unknown key are refused; see the [security advisories](./docs/security/ADVISORY-Policy-Approval-Fail-Open.md) and the [migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx)
 
 **Upgrading from v0.5:** read the [v0.5 → v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx) and the [v0.6.0 release notes](./release_notes/RELEASE_NOTES_V0.6.0.md). See also the [changelog](./CHANGELOG.md).
 

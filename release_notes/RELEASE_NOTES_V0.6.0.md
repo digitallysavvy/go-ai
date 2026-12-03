@@ -2211,6 +2211,8 @@ in v0.5.3.
 - opencode: a cancelled, failed or interrupted turn is always finished; after an error frame the next prompt or compaction waits up to `DefaultOwedFinishGrace` (1 second) for the bridge's `finish` frame, so an immediate retry gets a real turn; a prompt started from inside the `Emit` callback of the last part no longer deadlocks; a failed `DoStop` kills the bridge and closes the channel; a start frame that cannot be sent no longer wedges the session.
 - Killing a Vercel sandbox command no longer leaves `Wait` blocked on a held log stream: the stream is cancelled 5 seconds after a successful `Kill`.
 - codex and deepagents: the late `finish` frame of a turn that ended with an error no longer ends the next turn empty.
+- `CreateACP` deep-copies the built-in tools (`Settings.BuiltinTools`) like its other caller-owned settings and copies a settings slice window by its length, not by the capacity of the caller's array; a start whose `ClientCapabilities` repeats shared containers fails with the "too large" error instead of hanging in the bridge-environment encoder.
+- A harness step's `OnStepEnd` no longer carries the data of the previous step after the 10 second step timeout: a late step result for another response ID is dropped.
 
 
 ## Known differences from TS
