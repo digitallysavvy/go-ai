@@ -1248,3 +1248,39 @@ func r116rnSameModuloKeyOrder(a, b string) bool {
 	}
 	return canon(a) == canon(b)
 }
+
+// The pre-filter is sound (differential): whenever mayRedact says a value is
+// clean, the full redaction of the same value changes nothing. Checked over
+// generated bodies (with and without credentials), in the compact form, in a
+// form that spells every key with \u escapes, and with a key repeated.
+func TestR116rnPrefilterIsSound(t *testing.T) {
+	r := rand.New(rand.NewSource(99))
+	seq := 0
+	clean, dirty := 0, 0
+	for iter := 0; iter < 400; iter++ {
+		m, _, _ := rnGenBody(r, &seq, r.Intn(4))
+		forms := []string{string(rnEnc(m)), r115redactEscapeAll(string(rnEnc(m)))}
+		if iter%5 == 0 {
+			forms = append(forms, `{"tools":[],`+string(rnEnc(m))[1:]) // a repeated key
+		}
+		for _, text := range forms {
+			tree, ok := decodeTree([]byte(text))
+			if !ok {
+				t.Fatalf("invalid text %s", text)
+			}
+			_, changed := bodyNode(tree, 0, 0)
+			if mayRedact([]byte(text), true, bodyWords...) {
+				dirty++
+				continue
+			}
+			clean++
+			if changed {
+				t.Errorf("pre-filter says clean, redaction changes: %.200s", text)
+			}
+		}
+	}
+	t.Logf("clean %d dirty %d", clean, dirty)
+	if clean == 0 || dirty == 0 {
+		t.Fatal("the generator must produce both")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"strings"
@@ -630,6 +631,20 @@ func redactJSONValues(text []byte, layer int) (out []byte, changed, ok bool) {
 
 // ------------------------------------------------------------------ values
 
+// jsonView is the one normaliser: the JSON text the SDK's safe encoder writes
+// for v (func and chan members omitted, a panicking marshaler, a cycle and a
+// value past the size budget are errors). A non-finite number is written as
+// null, as every other reader of the SDK's values does. ok is false when v has
+// no JSON form; the caller then replaces it.
+func jsonView(v any) ([]byte, bool) {
+	enc, err := jsonstr.StdMarshalOmittingUnsupported(v)
+	var unsupported *json.UnsupportedValueError
+	if errors.As(err, &unsupported) {
+		enc, err = jsonstr.Marshal(v)
+	}
+	return enc, err == nil
+}
+
 // redactValue is the whole pipeline for a value of any Go type at a sink of
 // the given scope. changed is false when nothing was redacted; out is then v
 // itself.
@@ -659,8 +674,8 @@ func redactValue(v any, sc scope) (out any, changed bool) {
 	} else if _, isString := v.(string); isString {
 		return v, false
 	}
-	enc, err := jsonstr.StdMarshalOmittingUnsupported(v)
-	if err != nil {
+	enc, ok := jsonView(v)
+	if !ok {
 		return redactedToolValue, true
 	}
 	cur, goChanged := v, false
@@ -670,7 +685,7 @@ func redactValue(v any, sc scope) (out any, changed bool) {
 			return redactedToolValue, true
 		}
 		if ch {
-			if enc, err = jsonstr.StdMarshalOmittingUnsupported(next); err != nil {
+			if enc, ok = jsonView(next); !ok {
 				return redactedToolValue, true
 			}
 			cur, goChanged = next, true
@@ -752,8 +767,8 @@ func redactArgs(id string, args any, options bool) (any, bool) {
 	if kind == "" || isNilValue(args) {
 		return args, false
 	}
-	enc, err := jsonstr.StdMarshalOmittingUnsupported(args)
-	if err != nil {
+	enc, ok := jsonView(args)
+	if !ok {
 		return redactedToolValue, true
 	}
 	tree, ok := decodeTree(enc)
@@ -773,8 +788,8 @@ func redactArgs(id string, args any, options bool) (any, bool) {
 // redactByokValue keeps objects and lists and replaces every leaf; a value
 // that cannot be read is replaced whole.
 func redactByokValue(v any) any {
-	enc, err := jsonstr.StdMarshalOmittingUnsupported(v)
-	if err != nil {
+	enc, ok := jsonView(v)
+	if !ok {
 		return redactedToolValue
 	}
 	tree, ok := decodeTree(enc)
