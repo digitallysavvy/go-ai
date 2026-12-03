@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -42,5 +43,37 @@ func TestR116verifyrevpolicyEmptySecretOverrideKeepsAgentSecret(t *testing.T) {
 	}
 	if got := w.effectiveToolApprovalSecret(WorkflowStreamOptions{ExperimentalToolApprovalSecret: []byte("call")}, WorkflowGenerateOptions{}); string(got) != "call" {
 		t.Errorf("non-empty override ignored: %q", got)
+	}
+}
+
+type r116vBox struct{ name string }
+
+// A per-call sandbox that is nil or a typed nil never replaces the agent's:
+// driven through the public GenerateWithOptions, observed by the tool.
+func TestR116verifyrevpolicyWorkflowSandboxOverrideThroughGenerate(t *testing.T) {
+	agentBox := &r116vBox{"agent"}
+	for name, override := range map[string]interface{}{
+		"nil": nil, "typed nil ptr": (*r116vBox)(nil), "nil map": map[string]any(nil), "real": &r116vBox{"call"},
+	} {
+		var seen interface{}
+		tool := types.Tool{Name: "t1", Parameters: map[string]interface{}{"type": "object"},
+			Execute: func(_ context.Context, _ map[string]interface{}, o types.ToolExecutionOptions) (interface{}, error) {
+				seen = o.ExperimentalSandbox
+				return "ok", nil
+			}}
+		a, err := NewWorkflowAgent(WorkflowAgent{Model: &wfMockModel{}, Tools: []types.Tool{tool}, ExperimentalSandbox: agentBox})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: "go", ExperimentalSandbox: override}); err != nil {
+			t.Fatal(err)
+		}
+		want := interface{}(agentBox)
+		if name == "real" {
+			want = override
+		}
+		if seen != want {
+			t.Errorf("%s: tool saw %#v, want %#v", name, seen, want)
+		}
 	}
 }

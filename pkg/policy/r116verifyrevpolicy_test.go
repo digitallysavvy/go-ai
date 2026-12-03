@@ -175,7 +175,16 @@ func TestR116verifyrevpolicyEnforceRunsOnlyOnApproveOrNoRule(t *testing.T) {
 			}
 			allowed := r116vNoRule[n]
 			if !perTool {
+				// a recognised top-level static status is honoured by Shadow (as v0.5.3);
+				// WrapMCPTools top-level static values are not accepted
 				allowed = n == "nil"
+				switch en {
+				case "shadow-top", "shadow-shadow", "shadow-newshadow", "newshadow-func", "wrap-shadow-top", "wrap-newshadow":
+					switch n {
+					case "string-approved", "string-na", "result-empty", "result-empty-reason", "resultptr-empty":
+						allowed = true
+					}
+				}
 			}
 			if ran && !allowed {
 				t.Errorf("value %s entry %s: the tool ran", n, en)

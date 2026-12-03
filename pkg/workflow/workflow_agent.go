@@ -854,6 +854,17 @@ func firstNonNil(values ...interface{}) interface{} {
 	return nil
 }
 
+// firstSet is firstNonNil that also skips a typed nil (a nil pointer / map /
+// slice in the interface): a typed nil must not replace the agent's own value.
+func firstSet(values ...interface{}) interface{} {
+	for _, value := range values {
+		if !interfaceUnset(value) {
+			return value
+		}
+	}
+	return nil
+}
+
 func firstNonNilMap(values ...map[string]interface{}) map[string]interface{} {
 	for _, value := range values {
 		if value != nil {
@@ -2250,7 +2261,7 @@ func keepUnsetHookFields(in, out LanguageModelCallOptions) LanguageModelCallOpti
 	if out.Tools == nil {
 		out.Tools = in.Tools
 	}
-	if out.ExperimentalSandbox == nil {
+	if interfaceUnset(out.ExperimentalSandbox) {
 		out.ExperimentalSandbox = in.ExperimentalSandbox
 	}
 	if out.CallOptions == nil {
@@ -3241,7 +3252,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	}
 	runtimeContext := firstNonNil(opts.RuntimeContext, w.RuntimeContext)
 	toolsContext := firstNonNilMap(opts.ToolsContext, w.ToolsContext)
-	sandbox := firstNonNil(opts.ExperimentalSandbox, w.ExperimentalSandbox)
+	sandbox := firstSet(opts.ExperimentalSandbox, w.ExperimentalSandbox)
 	model := w.Model
 	toolCallConcurrencyOverride := (*int)(nil)
 	if prepared != nil {
@@ -3506,7 +3517,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	}
 	runtimeContext := firstNonNil(opts.RuntimeContext, w.RuntimeContext)
 	toolsContext := firstNonNilMap(opts.ToolsContext, w.ToolsContext)
-	sandbox := firstNonNil(opts.ExperimentalSandbox, w.ExperimentalSandbox)
+	sandbox := firstSet(opts.ExperimentalSandbox, w.ExperimentalSandbox)
 	model := w.Model
 	toolCallConcurrencyOverride := (*int)(nil)
 	if prepared != nil {

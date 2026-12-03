@@ -104,6 +104,15 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 		return evaluateApprovalValue(v[args.ToolCall.ToolName], args)
 	case map[string]interface{}:
 		return evaluateApprovalValue(v[args.ToolCall.ToolName], args)
+	case string, types.ToolApprovalStatus, types.ToolApprovalResult:
+		// A recognised static status applies to every call (v0.5.3 did so):
+		// decisionFromApproval reads it, and denies a word it does not know.
+		return v
+	case *types.ToolApprovalResult:
+		if v == nil {
+			return unsupportedApprovalDenied(v)
+		}
+		return v
 	default:
 		// Any other map keyed by strings is a per-tool map too (TS: every
 		// object is one); a value of another type is no approval

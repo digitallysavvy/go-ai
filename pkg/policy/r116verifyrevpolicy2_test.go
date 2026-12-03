@@ -275,56 +275,95 @@ func TestR116verifyrevpolicyNormalizeOPAWhitelist(t *testing.T) {
 	}
 }
 
-// Top-level group with pkg/ai as the reference: every configuration pkg/ai
-// accepts as ToolApproval (generic / legacy functions, literals of those, the
-// two per-tool map types, nil) runs the tool under an enforced Shadow exactly
-// when it runs without Shadow; every top-level static value pkg/ai refuses
-// (string, status, result, decision object) never runs under Shadow.
-func TestR116verifyrevpolicyTopLevelAgreesWithPkgAI(t *testing.T) {
-	enf := ShadowOptions{Enforce: true}
-	for _, s := range []types.ToolApprovalStatus{"approved", "denied", "user-approval", "not-applicable", "", "deny"} {
-		s := s
-		res := types.ToolApprovalResult{Status: s}
-		gen := func(types.ToolApprovalOptions) types.ToolApprovalResult { return res }
-		single := func(map[string]any, types.SingleToolApprovalOptions) types.ToolApprovalResult { return res }
-		legacy := func(types.ToolCall, []types.Tool, []types.Message, any, map[string]any) types.ToolApprovalResult {
-			return res
+type r116vV053Row struct{ kind, status, enforce, audit string }
+
+// v0.5.3 decisions (run on the git archive export) of a top-level static value
+// handed to Shadow: kind, status word, enforce decision, audit decision.
+var r116vV053Rows = []r116vV053Row{
+	{"decision", "", "not-applicable", "approved"},
+	{"decision", "approved", "approved", "approved"},
+	{"decision", "denied", "denied", "approved"},
+	{"decision", "deny", "deny", "approved"},
+	{"decision", "not-applicable", "not-applicable", "approved"},
+	{"decision", "user-approval", "user-approval", "approved"},
+	{"named", "", "not-applicable", "approved"},
+	{"named", "approved", "not-applicable", "approved"},
+	{"named", "denied", "not-applicable", "approved"},
+	{"named", "deny", "not-applicable", "approved"},
+	{"named", "not-applicable", "not-applicable", "approved"},
+	{"named", "user-approval", "not-applicable", "approved"},
+	{"nilptr", "", "not-applicable", "approved"},
+	{"result", "", "not-applicable", "approved"},
+	{"result", "approved", "approved", "approved"},
+	{"result", "denied", "denied", "approved"},
+	{"result", "deny", "not-applicable", "approved"},
+	{"result", "not-applicable", "not-applicable", "approved"},
+	{"result", "user-approval", "user-approval", "approved"},
+	{"resultptr", "", "not-applicable", "approved"},
+	{"resultptr", "approved", "approved", "approved"},
+	{"resultptr", "denied", "denied", "approved"},
+	{"resultptr", "deny", "not-applicable", "approved"},
+	{"resultptr", "not-applicable", "not-applicable", "approved"},
+	{"resultptr", "user-approval", "user-approval", "approved"},
+	{"status", "", "not-applicable", "approved"},
+	{"status", "approved", "approved", "approved"},
+	{"status", "denied", "denied", "approved"},
+	{"status", "deny", "not-applicable", "approved"},
+	{"status", "not-applicable", "not-applicable", "approved"},
+	{"status", "user-approval", "user-approval", "approved"},
+	{"string", "", "not-applicable", "approved"},
+	{"string", "approved", "approved", "approved"},
+	{"string", "denied", "denied", "approved"},
+	{"string", "deny", "not-applicable", "approved"},
+	{"string", "not-applicable", "not-applicable", "approved"},
+	{"string", "user-approval", "user-approval", "approved"},
+}
+
+type r116vRowName string
+
+// Top-level static values: every recognised spelling (the four status words as
+// string / ToolApprovalStatus, ToolApprovalResult by value and non-nil pointer
+// with one of the four statuses or an empty status) decides at the tip exactly
+// as v0.5.3 did; every other spelling is equal or stricter, and audit never
+// blocks.
+func TestR116verifyrevpolicyTopLevelStaticValuesMatchV053(t *testing.T) {
+	rank := map[string]int{"approved": 0, "not-applicable": 1, "user-approval": 2, "denied": 3}
+	args := r116v2Args()
+	four := map[string]bool{"approved": true, "denied": true, "user-approval": true, "not-applicable": true}
+	for _, row := range r116vV053Rows {
+		res := types.ToolApprovalResult{Status: types.ToolApprovalStatus(row.status)}
+		var v any
+		switch row.kind {
+		case "string":
+			v = row.status
+		case "status":
+			v = types.ToolApprovalStatus(row.status)
+		case "result":
+			v = res
+		case "resultptr":
+			v = &res
+		case "named":
+			v = r116vRowName(row.status)
+		case "decision":
+			v = PolicyDecision{Type: types.ToolApprovalStatus(row.status)}
+		case "nilptr":
+			v = (*types.ToolApprovalResult)(nil)
 		}
-		accepted := map[string]any{
-			"generic":        types.GenericToolApprovalFunc(gen),
-			"generic-lit":    gen,
-			"legacy":         types.ToolApprovalFunc(legacy), //nolint:staticcheck
-			"legacy-lit":     legacy,
-			"map-string":     map[string]any{"t": string(s)},
-			"map-status":     map[string]any{"t": s},
-			"map-result":     map[string]any{"t": res},
-			"map-resultptr":  map[string]any{"t": &res},
-			"map-generic":    map[string]any{"t": types.GenericToolApprovalFunc(gen)},
-			"map-single":     map[string]any{"t": types.SingleToolApprovalFunc(single)},
-			"map-single-lit": map[string]any{"t": single},
-			"tav-string":     map[string]types.ToolApprovalValue{"t": string(s)},
-			"tav-result":     map[string]types.ToolApprovalValue{"t": res},
-			"map-other-tool": map[string]any{"other": "denied"},
+		enforce := string(Shadow(v, ShadowOptions{Enforce: true})(args).Status)
+		audit := string(Shadow(v)(args).Status)
+		recognised := (row.kind == "string" || row.kind == "status") && four[row.status] ||
+			(row.kind == "result" || row.kind == "resultptr") && (four[row.status] || row.status == "")
+		if audit != row.audit {
+			t.Errorf("%s %q: audit %q, v0.5.3 %q", row.kind, row.status, audit, row.audit)
 		}
-		for name, cfg := range accepted {
-			aiRan, aiErr := r116vRuns(cfg)
-			shRan, shErr := r116vRuns(Shadow(cfg, enf))
-			if aiRan != shRan {
-				t.Errorf("%s/%q: pkg/ai ran=%v (err %v), Shadow enforce ran=%v (err %v)", name, s, aiRan, aiErr, shRan, shErr)
-			}
+		if recognised && enforce != row.enforce {
+			t.Errorf("%s %q: enforce %q, v0.5.3 %q (recognised spelling must be unchanged)", row.kind, row.status, enforce, row.enforce)
 		}
-		refused := map[string]any{"string": string(s), "status": s, "result": res, "resultptr": &res,
-			"decision": PolicyDecision{Type: s}, "object": map[string]any{"type": string(s)}, "single": types.SingleToolApprovalFunc(single)}
-		for name, cfg := range refused {
-			aiRan, _ := r116vRuns(cfg)
-			shRan, _ := r116vRuns(Shadow(cfg, enf))
-			if aiRan || shRan {
-				// pkg/ai refuses a top-level static value (an error, the tool does not run)
-				// except a per-tool-looking object, which both read as a map
-				if name != "object" || aiRan != shRan {
-					t.Errorf("%s/%q: pkg/ai ran=%v, Shadow ran=%v: a refused top-level value must not run", name, s, aiRan, shRan)
-				}
-			}
+		if !recognised && rank[enforce] < rank[row.enforce] {
+			t.Errorf("%s %q: enforce %q is less strict than v0.5.3 %q", row.kind, row.status, enforce, row.enforce)
+		}
+		if !recognised && enforce != "denied" {
+			t.Errorf("%s %q: unrecognised top-level value gives %q, want denied", row.kind, row.status, enforce)
 		}
 	}
 }
