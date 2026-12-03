@@ -18,7 +18,7 @@ import (
 func TestR116sweepdroppedLegacyCacheControlDoesNotDropAFilePart(t *testing.T) {
 	file := types.FileContent{Data: []byte("%PDF-1.4"), MediaType: "application/pdf", Filename: "a.pdf"}
 	prompt := types.Prompt{Messages: []types.Message{{Role: types.RoleUser, Content: []types.ContentPart{types.TextContent{Text: "hi"}, file}}}}
-	run := func(po map[string]interface{}) (error, int32) {
+	run := func(po map[string]interface{}) (int32, error) {
 		var reqs int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			atomic.AddInt32(&reqs, 1)
@@ -32,10 +32,10 @@ func TestR116sweepdroppedLegacyCacheControlDoesNotDropAFilePart(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: prompt, ProviderOptions: po})
-		return err, atomic.LoadInt32(&reqs)
+		return atomic.LoadInt32(&reqs), err
 	}
-	errPlain, reqsPlain := run(nil)
-	errLegacy, reqsLegacy := run(map[string]interface{}{"alibaba": map[string]interface{}{"cacheControl": map[string]interface{}{"type": "ephemeral"}}})
+	reqsPlain, errPlain := run(nil)
+	reqsLegacy, errLegacy := run(map[string]interface{}{"alibaba": map[string]interface{}{"cacheControl": map[string]interface{}{"type": "ephemeral"}}})
 	t.Logf("plain: err=%v reqs=%d; legacy cacheControl: err=%v reqs=%d", errPlain, reqsPlain, errLegacy, reqsLegacy)
 	if (errPlain == nil) != (errLegacy == nil) || reqsPlain != reqsLegacy {
 		t.Errorf("the legacy cacheControl option changed the outcome: plain err=%v reqs=%d, legacy err=%v reqs=%d", errPlain, reqsPlain, errLegacy, reqsLegacy)

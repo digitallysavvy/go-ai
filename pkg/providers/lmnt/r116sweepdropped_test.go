@@ -38,6 +38,9 @@ func TestR116sweepdroppedWrongTypedSpeechOptionFailsWithZeroRequests(t *testing.
 			_, err = m.DoGenerate(context.Background(), &provider.SpeechGenerateOptions{Text: "hi", Voice: "v",
 				ProviderOptions: map[string]interface{}{"lmnt": map[string]interface{}{key: v}}})
 			srv.Close()
+			if testing.Verbose() {
+				t.Logf("%s=%#v: err=%v", key, v, err)
+			}
 			if err == nil || atomic.LoadInt32(&reqs) != 0 {
 				t.Errorf("%s=%#v: err=%v requests=%d, want an error and zero requests", key, v, err, reqs)
 			}
