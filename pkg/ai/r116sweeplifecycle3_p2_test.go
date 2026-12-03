@@ -545,7 +545,7 @@ var _ http.Handler
 // ---- Goexit and routing: deterministic tests for the callbacks that run on a
 // goroutine the library started ----
 
-func r116sl3Within(t *testing.T, what string, fn func()) {
+func r116sl3p2Within(t *testing.T, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() { defer close(done); fn() }()
@@ -583,7 +583,7 @@ func TestR116SweepLifecycle3P2ElementStreamPanicRouting(t *testing.T) {
 			} else {
 				o.OnComplete = func() { panic("boom") }
 			}
-			r116sl3Within(t, which, func() {
+			r116sl3p2Within(t, which, func() {
 				for range ElementStream[string](r116sl3ElementResult(t), o) {
 				}
 			})
@@ -598,13 +598,13 @@ func TestR116SweepLifecycle3P2ElementStreamPanicRouting(t *testing.T) {
 // waiter blocked: every channel / result the caller waits on settles.
 func TestR116SweepLifecycle3P2CallbackGoexit(t *testing.T) {
 	t.Run("ElementStream.OnElement", func(t *testing.T) {
-		r116sl3Within(t, "OnElement", func() {
+		r116sl3p2Within(t, "OnElement", func() {
 			for range ElementStream[string](r116sl3ElementResult(t), ElementStreamOptions[string]{ElementSchema: r116sl3StringSchema(), OnElement: func(ElementStreamResult[string]) { runtime.Goexit() }}) {
 			}
 		})
 	})
 	t.Run("ElementStream.OnComplete", func(t *testing.T) {
-		r116sl3Within(t, "OnComplete", func() {
+		r116sl3p2Within(t, "OnComplete", func() {
 			for range ElementStream[string](r116sl3ElementResult(t), ElementStreamOptions[string]{ElementSchema: r116sl3StringSchema(), OnComplete: func() { runtime.Goexit() }}) {
 			}
 		})
@@ -617,7 +617,7 @@ func TestR116SweepLifecycle3P2CallbackGoexit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r116sl3Within(t, "OnError", func() {
+		r116sl3p2Within(t, "OnError", func() {
 			for range ElementStream[string](res, ElementStreamOptions[string]{ElementSchema: r116sl3StringSchema(), OnError: func(error) { runtime.Goexit() }}) {
 			}
 		})
@@ -629,7 +629,7 @@ func TestR116SweepLifecycle3P2CallbackGoexit(t *testing.T) {
 		ch <- UIMessageChunk{"type": "finish"}
 		close(ch)
 		msgs, errs := ReadUIMessages(context.Background(), ReadUIMessagesOptions{Stream: ch, OnError: func(error) { runtime.Goexit() }})
-		r116sl3Within(t, "ReadUIMessages", func() {
+		r116sl3p2Within(t, "ReadUIMessages", func() {
 			for range msgs {
 			}
 			for range errs {
@@ -642,7 +642,7 @@ func TestR116SweepLifecycle3P2CallbackGoexit(t *testing.T) {
 			chunks <- UIMessageChunk{"type": "start"}
 		}
 		close(chunks)
-		r116sl3Within(t, "ConsumeSSEStream", func() {
+		r116sl3p2Within(t, "ConsumeSSEStream", func() {
 			if err := PipeUIMessageChunksToResponse(chunks, io.Discard, &UIMessageStreamResponseInit{ConsumeSSEStream: func(io.Reader) error { runtime.Goexit(); return nil }}); err != nil {
 				t.Error(err)
 			}
@@ -668,7 +668,7 @@ func TestR116SweepLifecycle3P2CallbackGoexit(t *testing.T) {
 				{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop},
 			})
 			res := NewStreamTextResultFromParts(context.Background(), src, o)
-			r116sl3Within(t, which, func() {
+			r116sl3p2Within(t, which, func() {
 				_, _ = res.ReadAll()
 				_ = res.Err()
 				<-res.processingDone
@@ -686,7 +686,7 @@ func TestR116SweepLifecycle3P2StreamSpeechOnErrorPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r116sl3Within(t, "speech", func() {
+	r116sl3p2Within(t, "speech", func() {
 		fs, err := res.FullStream()
 		if err != nil {
 			t.Error(err)
