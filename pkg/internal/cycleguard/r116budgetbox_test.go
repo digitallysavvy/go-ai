@@ -470,3 +470,22 @@ func TestR116budgetboxStaticConstantCompositeResidual(t *testing.T) {
 	rejected := b.CountJSON(s)
 	t.Logf("n=%d one shared box=%v rejected=%v reentered=%v repeated=%d total=%d", n, same, rejected, b.Reentered(), b.Repeated(), b.Total())
 }
+
+// The per-type cache costs no allocation on the hot path: identity of a box
+// (warm cache) allocates nothing, for a box with and without an identity.
+func TestR116budgetboxIdentityDoesNotAllocate(t *testing.T) {
+	x := 1
+	live := any(bxTwo{A: &x, B: 1})
+	zero := any(bxNil{})
+	free := any(bxFree{1, 2, 3})
+	for name, v := range map[string]any{"live": live, "zero value": zero, "pointer-free": free} {
+		boxIdentity(v) // warm the per-type cache
+		if n := testing.AllocsPerRun(200, func() { boxIdentity(v) }); n != 0 {
+			t.Errorf("%s: boxIdentity allocates %v per call", name, n)
+		}
+	}
+	rv := reflect.ValueOf(&struct{ A any }{live}).Elem().Field(0)
+	if n := testing.AllocsPerRun(200, func() { boxIdentityOf(rv) }); n != 0 {
+		t.Errorf("boxIdentityOf allocates %v per call", n)
+	}
+}
