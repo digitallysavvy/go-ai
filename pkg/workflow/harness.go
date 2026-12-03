@@ -25,6 +25,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -256,7 +257,7 @@ type RunHarnessAgentOptions struct {
 // The returned HarnessWorkflowState is serializable and is meant to be the
 // step's return value — the caller's durable-workflow runtime persists it as
 // the checkpoint between executions. Mirrors TS `runHarnessAgent`.
-func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (HarnessWorkflowState, error) {
+func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (out HarnessWorkflowState, runErr error) {
 	a := opts.Agent
 	state := opts.State
 	destroyOnFinish := opts.DestroyOnFinish
@@ -265,6 +266,21 @@ func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (HarnessW
 	if err != nil {
 		return HarnessWorkflowState{}, err
 	}
+	// DestroyOnFinish releases the sandbox when the run ends, also when it
+	// ends with an error (a writer failure, a failed suspend, a cancelled
+	// ctx) or a panic from the caller's writer. Destroy is a no-op on a
+	// session the run already ended.
+	defer func() {
+		r := recover()
+		if destroyOnFinish && (r != nil || runErr != nil) {
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			_ = session.Destroy(dctx)
+			cancel()
+		}
+		if r != nil {
+			panic(r)
+		}
+	}()
 
 	result, err := startHarnessWorkflowTurn(ctx, a, session, state)
 	if err != nil {
@@ -284,6 +300,9 @@ func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (HarnessW
 	skipFirstStartStep := state.ContinueFrom != nil && len(streamCtx.activeToolInputs) > 0
 
 	suspend := newSuspendGate(ctx, session, opts.TimeSliceSeconds)
+	// A panic from the writer must not leave the timer armed against a
+	// session this call no longer owns.
+	defer suspend.stopTimer()
 
 	// OnError: pkg/ai's default UI-message error formatter replaces every
 	// error with the fixed string "An error occurred." — isAbortErrorValue
@@ -691,9 +710,15 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 		}
 		close(g.firedCh)
 		g.mu.Unlock()
-		st, err := session.SuspendTurn(ctx)
-		g.state, g.err = st, err
-		close(g.doneCh)
+		// Runs on the timer's own goroutine: a panic in the adapter's
+		// suspend must neither end the process nor leave wait() blocked.
+		defer close(g.doneCh)
+		defer func() {
+			if r := recover(); r != nil {
+				g.state, g.err = nil, cycleguard.Errorf("harness suspend panicked: %v", r)
+			}
+		}()
+		g.state, g.err = session.SuspendTurn(ctx)
 	})
 	return g
 }

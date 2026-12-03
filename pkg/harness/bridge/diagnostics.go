@@ -3,6 +3,7 @@ package bridge
 import (
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"io"
 	"os"
 	"strings"
@@ -215,7 +216,20 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 			}
 			for _, line := range lines {
 				opts.Tail.Push(line)
-				write("[harness:" + source + ":" + opts.StreamName + "] " + line + "\n")
+				// The sink is the caller's function and runs on this goroutine:
+				// a panic must neither end the process nor stop the reading
+				// (the bridge would block on a full pipe).
+				prefix := "[harness:" + source + ":" + opts.StreamName + "] "
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							// Not silent: the panic goes to stderr, where the
+							// line itself would have gone by default.
+							callSafe(func() { writeToStderr(prefix + cycleguard.Sprintf("the output sink panicked: %v", r) + "\n") })
+						}
+					}()
+					write(prefix + line + "\n")
+				}()
 			}
 			if err != nil {
 				return

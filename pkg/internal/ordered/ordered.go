@@ -65,14 +65,39 @@ func Run(ctx context.Context, n, limit int, fn func(i int) error) []bool {
 		worker()
 		return started
 	}
-	var wg sync.WaitGroup
+	// A panic in a call must reach the caller's goroutine, where the caller
+	// can recover it as it can for a sequential run: on a worker goroutine
+	// nothing can, and it would end the process. The other running calls
+	// finish, no further index starts, and the first panic is re-raised once
+	// every worker has returned.
+	var (
+		wg       sync.WaitGroup
+		panicMu  sync.Mutex
+		panicked bool
+		panicVal interface{}
+	)
 	wg.Add(workers)
 	for w := 0; w < workers; w++ {
 		go func() {
 			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					mu.Lock()
+					stopped = true
+					mu.Unlock()
+					panicMu.Lock()
+					if !panicked {
+						panicked, panicVal = true, r
+					}
+					panicMu.Unlock()
+				}
+			}()
 			worker()
 		}()
 	}
 	wg.Wait()
+	if panicked {
+		panic(panicVal)
+	}
 	return started
 }

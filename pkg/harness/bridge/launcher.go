@@ -171,6 +171,17 @@ func Launch(ctx context.Context, opts LaunchOptions) (*Launched, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Every failed exit below leaves a process nobody will use: kill it
+	// instead of leaving the bridge (and its port and pipes) running.
+	// WaitForBridgeReady kills on timeout and cancellation already; a stdout
+	// failure, an endpoint that cannot be resolved and a bad token endpoint
+	// came back with the process alive.
+	launched := false
+	defer func() {
+		if !launched {
+			_ = proc.Kill()
+		}
+	}()
 
 	stderrTail := NewLineTail(DefaultTailLimit)
 	stderrDone := ForwardBridgeProcessStream(proc.Stderr(), ForwardOptions{
@@ -220,6 +231,7 @@ func Launch(ctx context.Context, opts LaunchOptions) (*Launched, error) {
 			return nil, err
 		}
 	}
+	launched = true
 	return &Launched{
 		Proc:        proc,
 		Port:        ready.Port,

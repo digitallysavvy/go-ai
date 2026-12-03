@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -144,6 +145,11 @@ func (c *wsConn) Receive() ([]byte, error) {
 
 // Send writes one text message within the write timeout.
 func (c *wsConn) Send(data []byte) error {
+	// A socket whose read already failed (the peer closed it) accepts a write
+	// into the kernel buffer and loses the frame without an error.
+	if c.closed.Load() {
+		return &CloseError{Code: 1006, Reason: "socket closed", Err: io.ErrClosedPipe}
+	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if c.writeTimeout > 0 {
@@ -359,7 +365,17 @@ func dial(ctx context.Context, endpoint harness.PortEndpoint, opts DialOptions, 
 		}
 		_ = ws.SetReadDeadline(time.Time{})
 		if opts.OnHello != nil {
-			opts.OnHello(hello)
+			// A panicking OnHello must not leave the socket open: the caller
+			// never gets the Conn it could close.
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						_ = conn.Close()
+						panic(r)
+					}
+				}()
+				opts.OnHello(hello)
+			}()
 		}
 		return conn, nil
 	}

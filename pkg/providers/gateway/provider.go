@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"net/http"
 	"os"
 	"strings"
@@ -673,6 +674,15 @@ func (p *Provider) GetAvailableModels(ctx context.Context) (*MetadataResponse, e
 		p.pendingMetadata = f
 		go func() {
 			defer close(f.done)
+			// The fetch runs on its own goroutine, where a panic in a caller
+			// function (APIKeyFunc, OIDCTokenFunc, a custom transport) would
+			// end the process and hand the waiters a nil result with a nil
+			// error: it is the fetch's error.
+			defer func() {
+				if r := recover(); r != nil {
+					f.meta, f.err = nil, cycleguard.Errorf("gateway: fetching the model metadata panicked: %v", r)
+				}
+			}()
 			f.meta, f.err = p.fetchMetadata(context.WithoutCancel(ctx))
 			if f.err == nil {
 				p.metadataMutex.Lock()

@@ -101,25 +101,33 @@ type Callbacks struct {
 // panicSafe wraps every set callback so a panicking callback is recovered
 // and dropped instead of crashing the turn (TS awaits each callback inside
 // `Promise.allSettled`, so a throwing callback never fails the turn).
-func (c Callbacks) panicSafe() Callbacks {
+func (c Callbacks) panicSafe(report func(recovered interface{})) Callbacks {
 	return Callbacks{
-		OnStart:                  safeCallback(c.OnStart),
-		OnStepStart:              safeCallback(c.OnStepStart),
-		OnLanguageModelCallStart: safeCallback(c.OnLanguageModelCallStart),
-		OnLanguageModelCallEnd:   safeCallback(c.OnLanguageModelCallEnd),
-		OnToolExecutionStart:     safeCallback(c.OnToolExecutionStart),
-		OnToolExecutionEnd:       safeCallback(c.OnToolExecutionEnd),
-		OnStepEnd:                safeCallback(c.OnStepEnd),
-		OnEnd:                    safeCallback(c.OnEnd),
+		OnStart:                  safeCallback(c.OnStart, report),
+		OnStepStart:              safeCallback(c.OnStepStart, report),
+		OnLanguageModelCallStart: safeCallback(c.OnLanguageModelCallStart, report),
+		OnLanguageModelCallEnd:   safeCallback(c.OnLanguageModelCallEnd, report),
+		OnToolExecutionStart:     safeCallback(c.OnToolExecutionStart, report),
+		OnToolExecutionEnd:       safeCallback(c.OnToolExecutionEnd, report),
+		OnStepEnd:                safeCallback(c.OnStepEnd, report),
+		OnEnd:                    safeCallback(c.OnEnd, report),
 	}
 }
 
-func safeCallback[E any](fn func(context.Context, E)) func(context.Context, E) {
+func safeCallback[E any](fn func(context.Context, E), report func(recovered interface{})) func(context.Context, E) {
 	if fn == nil {
 		return nil
 	}
 	return func(ctx context.Context, e E) {
-		defer func() { _ = recover() }()
+		defer func() {
+			if r := recover(); r != nil && report != nil {
+				// Not silent: the turn goes on (TS allSettled), the panic is logged.
+				func() {
+					defer func() { _ = recover() }()
+					report(r)
+				}()
+			}
+		}()
 		fn(ctx, e)
 	}
 }

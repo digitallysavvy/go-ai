@@ -28,6 +28,14 @@ type LifecycleOptions struct {
 	// FinishAfterError: the bridge emits finish after an error frame (its
 	// finally block); false when the bridge ends a failed turn with the error.
 	FinishAfterError bool
+	// Dialect, when set, is called once per cell with the fake bridge before
+	// the session is built, so the adapter's bridge behaviour (what it does
+	// after a stop / destroy frame) can be installed with MemBridge.OnHostFrame.
+	Dialect func(mb *MemBridge)
+	// Skip lists cells that do not apply to the adapter's design, with the
+	// reason in the caller's comment (e.g. acp refuses DoDetach during a turn
+	// and leaves the turn to a suspend, as the session layer does).
+	Skip []string
 }
 
 const lcWait = 3 * time.Second
@@ -50,6 +58,9 @@ func lcNew(t *testing.T, f SessionFactory, o LifecycleOptions) *lcEnv {
 	t.Helper()
 	mb := NewMemBridge()
 	mb.StampStartID(o.StampStartID)
+	if o.Dialect != nil {
+		o.Dialect(mb)
+	}
 	ch := bridge.NewChannel(bridge.ChannelOptions{Connect: mb.Connect, Reconnect: LifecycleReconnect()})
 	if err := ch.Open(context.Background(), false); err != nil {
 		t.Fatal(err)
@@ -229,6 +240,11 @@ func lcWaitLeak(t *testing.T, before map[string]bool, what string) {
 func RunSessionLifecycle(t *testing.T, f SessionFactory, o LifecycleOptions) {
 	cell := func(name string, fn func(e *lcEnv)) {
 		t.Run(name, func(t *testing.T) {
+			for _, s := range o.Skip {
+				if s == name {
+					t.Skipf("cell %q does not apply to this adapter", name)
+				}
+			}
 			before := lcSnapshot()
 			e := lcNew(t, f, o)
 			fn(e)

@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -620,18 +621,32 @@ func (s *AgentSession) suspendCurrentTurn(ctx context.Context) (*ContinueTurnSta
 	s.mu.Unlock()
 
 	if owner {
-		raw, err := underlying.DoSuspendTurn(ctx)
-		if err == nil && raw == nil {
-			err = NewHarnessError("Harness session returned no state when suspending the turn.", nil)
-		}
-		if err == nil {
-			err = validateLifecycleStateData(s.harness, raw)
-		}
-		if err == nil {
-			call.state = s.addPendingToolState(raw)
-		}
-		call.err = err
-		close(call.done)
+		// An adapter that panics must still settle the call: a waiter on
+		// done would otherwise block for good and the memoized call would
+		// stay unsettled, and the call can run on a driver goroutine no
+		// caller can recover. The panic is the call's error.
+		func() {
+			settled := false
+			defer func() {
+				if r := recover(); r != nil && !settled {
+					call.err = NewHarnessError(cycleguard.Sprintf("Harness session panicked while suspending the turn: %v", r), nil)
+					close(call.done)
+				}
+			}()
+			raw, err := underlying.DoSuspendTurn(ctx)
+			if err == nil && raw == nil {
+				err = NewHarnessError("Harness session returned no state when suspending the turn.", nil)
+			}
+			if err == nil {
+				err = validateLifecycleStateData(s.harness, raw)
+			}
+			if err == nil {
+				call.state = s.addPendingToolState(raw)
+			}
+			call.err = err
+			settled = true
+			close(call.done)
+		}()
 	} else {
 		select {
 		case <-call.done:

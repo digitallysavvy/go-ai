@@ -140,7 +140,19 @@ func ToUIMessageStreamFromRawWithCallbacks(ctx context.Context, events <-chan []
 	converted := make(chan StreamEvent)
 	go func() {
 		defer close(converted)
-		for event := range events {
+		for {
+			// Not `range events`: a producer that never sends and never closes
+			// must not keep this goroutine blocked once ctx is done.
+			var event []interface{}
+			select {
+			case <-ctx.Done():
+				return
+			case e, ok := <-events:
+				if !ok {
+					return
+				}
+				event = e
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -168,7 +180,17 @@ func ToUIMessageStreamFromAnyWithCallbacks(ctx context.Context, events <-chan in
 		defer close(converted)
 		// The stream type is decided by the first value, like TS.
 		streamType := ""
-		for event := range events {
+		for {
+			var event interface{}
+			select {
+			case <-ctx.Done():
+				return
+			case e, ok := <-events:
+				if !ok {
+					return
+				}
+				event = e
+			}
 			if streamType == "" {
 				switch {
 				case isTuple(event):
@@ -243,6 +265,16 @@ func ToUIMessageStreamWithCallbacks(ctx context.Context, events <-chan StreamEve
 	go func() {
 		defer close(out)
 		defer close(errs)
+		// A caller callback that panics must not end the process: like a
+		// callback that throws in TS, it errors the stream.
+		defer func() {
+			if r := recover(); r != nil {
+				select {
+				case errs <- cycleguard.Errorf("langchain: a stream callback panicked: %v", r):
+				default:
+				}
+			}
+		}()
 
 		state := newEventState()
 		var textChunks []string
