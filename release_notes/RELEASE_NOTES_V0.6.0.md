@@ -1329,7 +1329,7 @@ and to the pages that hold the entries. Entries marked
 
 #### Policy
 
-- **An OPA HTTP policy response without result is not-applicable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#opa-undefined-result)
+- **An OPA answer without a usable result denies** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#opa-undefined-result)
 - **Shadow and WrapMCPTools call every approval form; unknown values deny (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#policy-approval-values-fail-closed)
 - **Shadow policy decisions are reported in order, one at a time, with a copy of the tool input (not the live map); OPA calls without a messages slice are evaluated alone** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#shadow-decisions-reported-order-opa-calls)
 - **Policy decision objects without a status type deny (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#policy-decision-objects-need-a-type)

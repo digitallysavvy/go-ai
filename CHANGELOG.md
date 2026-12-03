@@ -151,8 +151,10 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `ai.decision.*`.
 - `WorkflowAgent.Stream` has no default step limit; MCP clients have no
   default request timeout.
-- An OPA HTTP policy response without `result` is not-applicable instead of
-  denied.
+- An OPA answer with no `result`, a null or non-object `result`, or an object
+  with neither `decision` nor `allow` is denied; only
+  `{"decision": "not-applicable"}` means no opinion (a null `result` was
+  not-applicable).
 - Generated response, approval and UI message IDs use the TS formats
   (`aitxt-`/`aiobj-` plus 24 characters, or 16 for UI messages) instead of
   `call-` plus 24; approval IDs come from `InternalOptions.GenerateID`.

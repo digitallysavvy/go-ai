@@ -1327,14 +1327,11 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ## Policy {#policy}
 
-### An OPA HTTP policy response without result is not-applicable {#opa-undefined-result}
+### An OPA answer without a usable result denies {#opa-undefined-result}
 
-- **What changed:** OPA answers an undefined decision (no rule matched) with
-  `{}`. v0.5 treated that as a deny. As in TS, it is now not-applicable, and
-  the tool call falls through to the other approval rules.
-- **Am I affected?** OPA policies that rely on "no match means deny".
-- **What to do:** return an explicit deny, for example with a Rego `default`
-  rule.
+- **What changed:** an OPA answer with no `result` (the queried path is undefined: `{}`), a null `result`, a `result` that is not an object, or an object with neither `decision` nor `allow` is a denial. Only `{"decision": "not-applicable"}` means no opinion. In v0.5.x `{}` was a denial and `{"result": null}` was not-applicable, so an enforced `policy.Shadow` ran the tool. TS treats a missing result as not-applicable. A policy that relied on an undefined rule meaning "no opinion" must return `{"decision": "not-applicable"}`.
+- **Am I affected?** OPA policies with a rule that can be undefined, and policies that answer `{"result": null}`.
+- **What to do:** return an explicit `{"decision": "not-applicable"}` from every rule that should abstain, and an explicit deny otherwise.
 - **Kind:** silent behavior change
 
 ### Shadow and WrapMCPTools call every approval form; unknown values deny (security) {#policy-approval-values-fail-closed}
@@ -1346,7 +1343,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - a function that returned a status other than the four documented ones;
   - an approval value of any other type.
 
-  With `ShadowOptions{Enforce: true}` the result was not-applicable, so the tool ran even when the function would have denied it, and `WrapMCPTools` gave such a tool the fallback approval. v0.6 calls every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies with `unsupported tool approval value of type <T>`. Audit mode reports these denials in the decision event like any other. (A per-tool function that `WrapMCPTools` returns in its map, or a static status in that map, reaches `GenerateText` unchanged, which fails the call with an error for an unknown status: the tool does not run either way.)
+  With `ShadowOptions{Enforce: true}` the result was not-applicable, so the tool ran even when the function would have denied it, and `WrapMCPTools` gave such a tool the fallback approval. v0.6 calls every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies with `unsupported tool approval value of type <T>`. Audit mode reports these denials in the decision event like any other. (See also [Policy decision objects without a status type deny](#policy-decision-objects-need-a-type), [Shadow and WrapMCPTools read a top-level value the same way](#shadow-top-level-values) and [OPA evaluations time out](#opa-timeout-and-late-limit).) (A per-tool function that `WrapMCPTools` returns in its map, or a static status in that map, reaches `GenerateText` unchanged, which fails the call with an error for an unknown status: the tool does not run either way.)
 
   ```text
   policy.Shadow(func(o types.ToolApprovalOptions) types.ToolApprovalResult { /* denies */ },
