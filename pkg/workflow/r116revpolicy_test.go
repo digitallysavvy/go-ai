@@ -122,7 +122,7 @@ func r116rpEntries(s types.ToolApprovalStatus) []r116rpEntry {
 		{"bool-false", false, false, false},
 		{"int", 1, false, false},
 		{"struct", struct{ Type string }{string(s)}, false, false},
-		{"nested-map", map[string]any{"t": string(s)}, false, true}, // a map entry: decision object without "type" = no opinion
+		{"nested-map", map[string]any{"t": string(s)}, false, true}, // a decision object with members but no "type" is unreadable: denied (verify-revpolicy)
 		{"panic-gen", types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult { panic("boom") }), true, true},
 		{"typed-nil-gen", types.GenericToolApprovalFunc(nil), true, true},
 		{"typed-nil-single", types.SingleToolApprovalFunc(nil), true, true},
@@ -136,9 +136,9 @@ func r116rpEntryIntent(name string, s types.ToolApprovalStatus) (r116rpOutcome, 
 	switch name {
 	case "panic-gen", "typed-nil-gen", "typed-nil-single", "typed-nil-literal":
 		return r116rpDenied, true
-	case "nil", "result-ptr-nil", "nested-map":
+	case "nil", "result-ptr-nil":
 		return r116rpNA, true
-	case "obj-int", "obj-slice":
+	case "obj-int", "obj-slice", "nested-map":
 		return r116rpDenied, true
 	case "myStatus", "user-named-func", "gen-ptr", "wrong-sig", "wrong-result", "bool-true", "bool-false", "int", "struct":
 		return r116rpDenied, true // unsupported: block
@@ -212,7 +212,7 @@ func r116rpSpellings() []r116rpSpelling {
 		add("map-bool/"+p, map[string]bool{"t": true}, r116rpDenied, false, true)
 		add("map-result/"+p, map[string]types.ToolApprovalResult{"t": res}, in, false, true)
 		add("map-mykey-status/"+p, map[r116rpMyKey]types.ToolApprovalStatus{"t": s}, in, false, true)
-		add("map-nested/"+p, map[string]interface{}{"t": map[string]interface{}{"t": string(s)}}, r116rpNA, false, true)
+		add("map-nested/"+p, map[string]interface{}{"t": map[string]interface{}{"t": string(s)}}, r116rpDenied, false, true) // object without "type": unreadable, denied
 	}
 	return out
 }
