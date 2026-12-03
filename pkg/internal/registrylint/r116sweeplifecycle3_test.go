@@ -63,7 +63,7 @@ func TestR116SweepLifecycle3DetectorShapes(t *testing.T) {
 		// B3 through a generic receiver
 		"b3gen": "type b3gen[T any] struct{ mu sync.Mutex }\nfunc (b *b3gen[T]) Close() {}",
 		// B4: a flag a method sets
-		"b4": "type b4 struct{ mu sync.Mutex; off bool }\nfunc (b *b4) Go() { b.off = true }",
+		"b4":  "type b4 struct{ mu sync.Mutex; off bool }\nfunc (b *b4) Go() { b.off = true }",
 		"b4a": "type b4a struct{ off atomic.Bool }\nfunc (b *b4a) Go() { b.off.Store(true) }",
 		// C: a goroutine started in a method writes a field; no lock at all
 		"cgo": "type cgo struct{ n int }\nfunc (c *cgo) Run() { go func() { c.n++ }() }",
