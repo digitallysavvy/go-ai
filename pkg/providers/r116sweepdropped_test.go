@@ -605,11 +605,13 @@ func (r *r116rig) run(kind, method string, c *r111prov2Call) (o r111prov2Out) {
 }
 
 var r116multipartRe = regexp.MustCompile(`ai-sdk-multipart-[0-9a-f]+`)
+var r116batchNameRe = regexp.MustCompile(`ai-sdk-batch-[A-Za-z0-9]+`)
 var r116timeRe = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z`)
 
 // r116normBodies hides what differs between two identical calls: the multipart
-// boundary of the SDK and the timestamps a request body carries.
+// boundary of the SDK, the random batch display name and the timestamps a request body carries.
 func r116normBodies(s string) string {
+	s = r116batchNameRe.ReplaceAllString(s, "ai-sdk-batch-NAME")
 	return r116timeRe.ReplaceAllString(r116multipartRe.ReplaceAllString(s, "ai-sdk-multipart-BOUNDARY"), "TIME")
 }
 
