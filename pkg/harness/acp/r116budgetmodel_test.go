@@ -184,3 +184,21 @@ func TestR116budgetmodelCloneSettings(t *testing.T) {
 	cfg.Random = min(cfg.Random, 5000)
 	adversarial.RunModel(t, a, r116budgetmodelEnv(), cfg).Report(t, a.Name)
 }
+
+// resolveLaunchEnvironment (profile data): the budget check before the resolve
+// and the launch-environment encoding (round 116 crharness).
+func TestR116crharnessBudgetResolveLaunchEnvironment(t *testing.T) {
+	a := adversarial.BudgetAdapter{
+		Name:     "acp.resolveLaunchEnvironment",
+		Covers:   []string{"pkg/harness/acp.resolveLaunchEnvironment"},
+		Class:    adversarial.ClassMarshal,
+		Weights:  adversarial.DefaultWeights,
+		UnitsOff: true,
+		Positions: []adversarial.Position{{Name: "profile.opt", Call: func(v any) adversarial.CallOutcome {
+			_, err := resolveLaunchEnvironment(map[string]any{"opt": v}, gatewayValues{})
+			return adversarial.CallOutcome{Err: err, Rejected: err != nil && strings.Contains(err.Error(), "is too large")}
+		}}},
+	}
+	cfg := adversarial.StandardConfig(adversarial.ClassMarshal, adversarial.CostMedium)
+	adversarial.RunModel(t, a, r116budgetmodelEnv(), cfg).Report(t, a.Name)
+}

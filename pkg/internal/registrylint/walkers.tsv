@@ -34,9 +34,11 @@ pkg/ai.writeFingerprintCanonical	guarded:cycleguard.Path+Enter	ai.writeFingerpri
 pkg/codemode.arrayType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/tool_prompt.go:568
 pkg/codemode.convertSchemaNode	decoded:converts a decoded JSON Schema to an ordered tree; the schema is a decoded document (r105 class b, depth bound in schemaToTypeInner)	-	pkg/codemode:TestR105cycNoStackOverflow	pkg/codemode/tool_prompt.go:363
 pkg/codemode.jsCompatibleValue	bounded:ancestors	codemode.jsCompatibleValue	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/serialization.go:111
+pkg/codemode.jsConverter.convert	guarded:cycleguard.RefOf	codemode.jsCompatibleValue	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds,pkg/codemode:TestR116verifybudgetRegistryLadders	pkg/codemode/serialization.go:134
 pkg/codemode.jsOrderedExample	guarded:cycleguard.New	codemode.jsOrderedExample	pkg/codemode:FuzzJSOrderedExample,pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/tool_prompt.go:238
 pkg/codemode.jsOrderedExamplePath	guarded:cycleguard.Path+Enter	codemode.jsOrderedExamplePath	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/tool_prompt.go:242
 pkg/codemode.mapSchemaToType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/tool_prompt.go:507
+pkg/codemode.marshalJSCompatible	guarded:cycleguard.JSONExceeds	codemode.jsCompatibleValue	pkg/codemode:TestR116crharnessBudgetMarshalJSCompatible,pkg/codemode:TestR116crharnessMarshalRefusesRepeatedContainers	pkg/codemode/serialization.go:98
 pkg/codemode.objectType	bounded:depth+maxSchemaDepth	codemode.arrayType	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/tool_prompt.go:515
 pkg/codemode.readInterruptValue	guarded:cycleguard.New	codemode.readInterruptValue	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/interrupt_continuation.go:447
 pkg/codemode.readInterruptValuePath	guarded:cycleguard.Path+Enter	codemode.readInterruptValuePath	pkg/codemode:TestR105cycNoStackOverflow,pkg/codemode:TestAdversarialKinds	pkg/codemode/interrupt_continuation.go:451
@@ -48,7 +50,8 @@ pkg/harness.ConvertToolModelOutput.textOf	guarded:cycleguard.Sprint	-	pkg/intern
 pkg/harness.FormatBridgeError	guarded:cycleguard.Sprint	-	pkg/internal/cycleguard:FuzzSprint	pkg/harness/bridge_error_log.go:18
 pkg/harness.hasNonFinite	bounded:depth	harness.hasNonFinite	pkg/harness:TestR105cycNoStackOverflow,pkg/harness:TestAdversarialKinds	pkg/harness/stream_part.go:661
 pkg/harness.stripDeep	guarded:cycleguard.New	harness.stripDeep	pkg/harness:FuzzStripDeep,pkg/harness:TestR105cycNoStackOverflow,pkg/harness:TestAdversarialKinds	pkg/harness/strip_work_dir.go:71
-pkg/harness.stripDeepPath	guarded:cycleguard.Path+Enter	harness.stripDeepPath	pkg/harness:TestR105cycNoStackOverflow,pkg/harness:TestAdversarialKinds	pkg/harness/strip_work_dir.go:75
+pkg/harness.stripDeepMemo	guarded:cycleguard.Path+Enter	harness.stripDeepPath	pkg/harness:TestR105cycNoStackOverflow,pkg/harness:TestAdversarialKinds,pkg/harness:TestR116verifybudgetRegistryLadders	pkg/harness/strip_work_dir.go:84
+pkg/harness.stripDeepPath	guarded:stripDeepMemo	harness.stripDeepPath	pkg/harness:TestR105cycNoStackOverflow,pkg/harness:TestAdversarialKinds	pkg/harness/strip_work_dir.go:76
 pkg/harness.validateLifecycleStateData	typed:lifecycle state validator, recursion over a Go type	-	pkg/harness:TestR105cycNoStackOverflow	pkg/harness/agent.go:466
 pkg/harness/acp.containsProviderCredential	guarded:cycleguard.New	harness/acp.containsProviderCredential	pkg/harness/acp:TestR105cycNoStackOverflow,pkg/harness/acp:TestAdversarialKinds	pkg/harness/acp/profile_values.go:175
 pkg/harness/acp.containsProviderCredentialPath	guarded:cycleguard.Path+Enter	harness/acp.containsProviderCredentialPath	pkg/harness/acp:TestR105cycNoStackOverflow,pkg/harness/acp:TestAdversarialKinds	pkg/harness/acp/profile_values.go:179
