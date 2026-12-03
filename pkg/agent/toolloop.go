@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"reflect"
 	"sort"
 	"strings"
@@ -235,10 +236,10 @@ func NewToolLoopAgent(config AgentConfig) *ToolLoopAgent {
 	if config.Instructions != nil {
 		config.System = *config.Instructions
 	}
-	if interfaceUnset(config.RuntimeContext) && !interfaceUnset(config.ExperimentalContext) {
+	if override.Unset(config.RuntimeContext) && !override.Unset(config.ExperimentalContext) {
 		config.RuntimeContext = config.ExperimentalContext
 	}
-	if interfaceUnset(config.ExperimentalContext) && !interfaceUnset(config.RuntimeContext) {
+	if override.Unset(config.ExperimentalContext) && !override.Unset(config.RuntimeContext) {
 		config.ExperimentalContext = config.RuntimeContext
 	}
 	// Resolve stop conditions (Vercel AI SDK v5 approach):
@@ -1579,10 +1580,10 @@ func (a *ToolLoopAgent) prepareCallConfig(ctx context.Context, stepNum int, prom
 		// the messages and no text instructions.
 		callConfig.System = ""
 	}
-	if interfaceUnset(callConfig.Model) {
+	if override.Unset(callConfig.Model) {
 		callConfig.Model = a.config.Model
 	}
-	if interfaceUnset(callConfig.RuntimeContext) {
+	if override.Unset(callConfig.RuntimeContext) {
 		callConfig.RuntimeContext = a.runtimeContext()
 	}
 	if callConfig.ToolsContext == nil {
@@ -1692,7 +1693,7 @@ func firstNonNilLMCallEnd(stable, experimental ai.OnLanguageModelCallEndCallback
 }
 
 func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig {
-	if !interfaceUnset(opts.Model) {
+	if !override.Unset(opts.Model) {
 		c.Model = opts.Model
 	}
 	if opts.System != "" {
@@ -1708,14 +1709,14 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if opts.Prompt != "" {
 		c.Prompt = opts.Prompt
 	}
-	if !interfaceUnset(opts.RuntimeContext) {
+	if !override.Unset(opts.RuntimeContext) {
 		c.RuntimeContext = opts.RuntimeContext
 		c.ExperimentalContext = opts.RuntimeContext
 	}
 	if opts.ToolsContext != nil {
 		c.ToolsContext = opts.ToolsContext
 	}
-	if !interfaceUnset(opts.CallOptions) {
+	if !override.Unset(opts.CallOptions) {
 		c.CallOptions = opts.CallOptions
 	}
 	if opts.Tools != nil {
@@ -1779,7 +1780,7 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if opts.ProviderOptions != nil {
 		c.ProviderOptions = opts.ProviderOptions
 	}
-	if !interfaceUnset(opts.Output) {
+	if !override.Unset(opts.Output) {
 		c.Output = opts.Output
 	}
 	if opts.Telemetry != nil {
@@ -1801,10 +1802,10 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 		// Internal is per-call only and flows through PrepareCall.
 		c.Internal = opts.Internal
 	}
-	if !approvalConfigUnset(opts.ToolApproval) {
+	if !override.Unset(opts.ToolApproval) {
 		c.ToolApproval = opts.ToolApproval
 	}
-	if !interfaceUnset(opts.ExperimentalSandbox) {
+	if !override.Unset(opts.ExperimentalSandbox) {
 		c.ExperimentalSandbox = opts.ExperimentalSandbox
 	}
 	if opts.ExperimentalRefineToolInput != nil {
@@ -2912,7 +2913,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 }
 
 func (a *ToolLoopAgent) runtimeContext() interface{} {
-	if !interfaceUnset(a.config.RuntimeContext) {
+	if !override.Unset(a.config.RuntimeContext) {
 		return a.config.RuntimeContext
 	}
 	return a.config.ExperimentalContext
@@ -4082,31 +4083,4 @@ func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
 		return ai.StoppedByToolWithoutExecute
 	}
 	return ai.StoppedByModel
-}
-
-// approvalConfigUnset is TS `options.toolApproval == null`: nil, or a nil map
-// (a Go caller's unset map variable, the closest thing to null). A nil map
-// must not replace the agent's own approval configuration with an empty one,
-// which would drop every rule it carries. A nil function stays "set": calling
-// it panics, and a panic denies.
-func approvalConfigUnset(v types.ToolApprovalConfig) bool {
-	if v == nil {
-		return true
-	}
-	rv := reflect.ValueOf(v)
-	return rv.Kind() == reflect.Map && rv.IsNil()
-}
-
-// interfaceUnset is TS `== null` for an interface-typed option: nil, or a nil
-// pointer / map / slice inside it. A typed nil must not replace the agent's own
-// value in an override chain.
-func interfaceUnset(v interface{}) bool {
-	if v == nil {
-		return true
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Chan, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
 }
