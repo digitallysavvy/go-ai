@@ -318,7 +318,7 @@ type Channel struct {
 	selScheduled   bool
 	selTimer       *time.Timer
 	// lifecycle
-	closeHandlers     []func(code int, reason string)
+	closeHandlers     []*closeHandler
 	reconnectHandlers []*reconnectHandler
 	ws                Conn
 	connected         bool
@@ -511,11 +511,33 @@ func (c *Channel) BeginListenerAttachment() (finish func()) {
 // OnClose registers a handler for the terminal close. Code/reason: 1000
 // "closed" (Close), 1000 "suspended" (Suspend), 1006 "reconnect failed", or
 // the socket's close after BeginClose.
-func (c *Channel) OnClose(handler func(code int, reason string)) {
+func (c *Channel) OnClose(handler func(code int, reason string)) (unsubscribe func()) {
+	h := &closeHandler{fn: handler}
 	c.mu.Lock()
-	c.closeHandlers = append(c.closeHandlers, handler)
+	c.closeHandlers = append(c.closeHandlers, h)
 	c.mu.Unlock()
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for i, v := range c.closeHandlers {
+			if v == h {
+				c.closeHandlers = append(c.closeHandlers[:i:i], c.closeHandlers[i+1:]...)
+				return
+			}
+		}
+	}
 }
+
+// CloseHandlerCount returns how many OnClose handlers are registered.
+// Test-only: lifecycle tests assert that a finished turn removed its handler.
+func (c *Channel) CloseHandlerCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.closeHandlers)
+}
+
+// closeHandler is one OnClose registration (a pointer, so it can be removed).
+type closeHandler struct{ fn func(code int, reason string) }
 
 // OnReconnect registers a handler run after each successful reconnect (after
 // the resume frame and queued sends went out). Returns an unsubscribe func.
@@ -620,14 +642,14 @@ func (c *Channel) Suspend() <-chan float64 {
 	c.closing = true
 	c.stopKeepAliveLocked()
 	var once sync.Once
-	c.closeHandlers = append(c.closeHandlers, func(int, string) {
+	c.closeHandlers = append(c.closeHandlers, &closeHandler{fn: func(int, string) {
 		once.Do(func() {
 			c.mu.Lock()
 			v := cursor()
 			c.mu.Unlock()
 			result <- v
 		})
-	})
+	}})
 	c.mu.Unlock()
 	c.abortActiveConnect()
 	c.enqueue(func() {
@@ -1348,11 +1370,11 @@ func (c *Channel) finalizeClose(code int, reason string) {
 	c.terminal = true
 	c.connected = false
 	c.stopKeepAliveLocked()
-	handlers := append([]func(int, string){}, c.closeHandlers...)
+	handlers := append([]*closeHandler(nil), c.closeHandlers...)
 	close(c.done)
 	c.mu.Unlock()
 	for _, h := range handlers {
-		h(code, reason)
+		h.fn(code, reason)
 	}
 }
 

@@ -159,3 +159,34 @@ func TestR116SweepLifecycleUserMessageSubmitter(t *testing.T) {
 		})
 	}
 }
+
+func TestR116SweepLifecycleOnCloseUnsubscribe(t *testing.T) {
+	c := newConnector()
+	ch := newTestChannel(t, c, nil)
+	base := ch.CloseHandlerCount()
+	called := make(chan string, 4)
+	unsubA := ch.OnClose(func(_ int, reason string) { called <- "a:" + reason })
+	_ = ch.OnClose(func(_ int, reason string) { called <- "b:" + reason })
+	if ch.CloseHandlerCount() != base+2 {
+		t.Fatalf("handlers = %d", ch.CloseHandlerCount())
+	}
+	unsubA()
+	unsubA() // idempotent
+	if ch.CloseHandlerCount() != base+1 {
+		t.Fatalf("after unsubscribe: handlers = %d", ch.CloseHandlerCount())
+	}
+	ch.Close()
+	select {
+	case got := <-called:
+		if got != "b:"+CloseReasonClosed {
+			t.Fatalf("got %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("remaining handler never ran")
+	}
+	select {
+	case got := <-called:
+		t.Fatalf("unsubscribed handler ran: %q", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+}

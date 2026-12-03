@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/retry"
@@ -1388,7 +1389,7 @@ func (c *MCPClient) reportError(err error) {
 func callElicitationHandler(handler func(context.Context, ElicitationRequest) (ElicitResult, error), ctx context.Context, request ElicitationRequest) (result ElicitResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			result, err = ElicitResult{}, fmt.Errorf("elicitation handler panicked: %v", r)
+			result, err = ElicitResult{}, cycleguard.Errorf("elicitation handler panicked: %v", r)
 		}
 	}()
 	return handler(ctx, request)

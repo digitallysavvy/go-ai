@@ -503,13 +503,13 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 		pc.settleError(cause)
 	}))
 
-	s.opts.channel.OnClose(func(_ int, reason string) {
+	pc.addUnsub(s.opts.channel.OnClose(func(_ int, reason string) {
 		if reason == bridge.CloseReasonSuspended {
 			pc.settleSuccess()
 			return
 		}
 		pc.settleError(errors.New("codex bridge closed before the turn finished.")) //nolint:staticcheck // matches TS SDK's exact error text
-	})
+	}))
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
 		_ = s.opts.channel.Send(bridge.AbortCommand{})

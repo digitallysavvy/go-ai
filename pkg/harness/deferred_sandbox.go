@@ -7,6 +7,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -87,7 +88,7 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 func runSandboxSetup(setup func(context.Context) error, ctx context.Context) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("harness: sandbox setup panicked: %v", r)
+			err = cycleguard.Errorf("harness: sandbox setup panicked: %v", r)
 		}
 	}()
 	return setup(ctx)

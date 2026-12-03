@@ -589,13 +589,13 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 		finish()
 	}
 
-	s.opts.channel.OnClose(func(_ int, reason string) {
+	pc.subs.Add(s.opts.channel.OnClose(func(_ int, reason string) {
 		if reason == bridge.CloseReasonSuspended {
 			pc.settleSuccess()
 			return
 		}
 		pc.settleError(errors.New("claude-code bridge closed before the turn finished.")) //nolint:staticcheck // matches TS SDK's exact error text
-	})
+	}))
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
 		_ = s.opts.channel.Send(bridge.AbortCommand{})

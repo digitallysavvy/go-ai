@@ -987,7 +987,7 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 func callPrepareStep(fn func(context.Context, PrepareStepOptions) PrepareStepOptions, ctx context.Context, opts PrepareStepOptions) (prepared PrepareStepOptions, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("PrepareStep panicked: %v", r)
+			err = cycleguard.Errorf("PrepareStep panicked: %v", r)
 		}
 	}()
 	return fn(ctx, opts), nil

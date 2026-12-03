@@ -238,6 +238,13 @@ func RunSessionLifecycle(t *testing.T, f SessionFactory, o LifecycleOptions) {
 	}
 
 	cell("finish", func(e *lcEnv) {
+		baseline := e.ch.CloseHandlerCount()
+		defer func() {
+			// every finished turn removed the close handler it registered
+			if n := e.ch.CloseHandlerCount(); n != baseline {
+				t.Errorf("close handlers after finished turns = %d, want %d: a turn leaves its OnClose handler registered", n, baseline)
+			}
+		}()
 		c, err := e.prompt(context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -389,6 +396,7 @@ func RunSessionLifecycle(t *testing.T, f SessionFactory, o LifecycleOptions) {
 			t.Fatal("no abort frame sent")
 		}
 		e.mb.Emit(lcFinish()) // the bridge's finally-block finish
+		e.settle()
 		e.compactOK("abort")
 		e.nextWorks("abort")
 	})
@@ -436,6 +444,7 @@ func RunSessionLifecycle(t *testing.T, f SessionFactory, o LifecycleOptions) {
 			t.Fatal("deadline turn settled without an error")
 		}
 		e.mb.Emit(lcFinish())
+		e.settle()
 		e.nextWorks("deadline")
 	})
 
@@ -565,6 +574,7 @@ func RunSessionLifecycle(t *testing.T, f SessionFactory, o LifecycleOptions) {
 			close(start)
 			<-fin
 			_ = e.done(c, "abort-races-finish")
+			e.settle() // the racing finish has been read: a later one is a different turn's
 			e.compactOK("abort-races-finish")
 			// A late finish of the aborted turn may still be queued; the next
 			// prompt must start and settle on its own finish.

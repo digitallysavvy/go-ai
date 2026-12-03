@@ -191,13 +191,13 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 	// A "suspended" close is a graceful slice-boundary freeze (suspend/detach
 	// keep the bridge alive for continuation); end the turn cleanly. Any
 	// other close is an unexpected bridge failure.
-	channel.OnClose(func(_ int, reason string) {
+	c.subs.Add(channel.OnClose(func(_ int, reason string) {
 		if reason == bridge.CloseReasonSuspended {
 			c.settleSuccess()
 			return
 		}
 		c.settleError(errors.New("deepagents bridge closed before the turn finished.")) //nolint:staticcheck // matches TS SDK's exact error text
-	})
+	}))
 
 	go bridge.WatchAbort(ctx, c.done, func() {
 		_ = channel.Send(bridge.AbortCommand{})
