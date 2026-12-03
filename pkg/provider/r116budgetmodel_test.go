@@ -37,7 +37,7 @@ func r116budgetmodelConfigCall(v any) adversarial.CallOutcome {
 func TestR116budgetmodelSerializableConfig(t *testing.T) {
 	a := adversarial.BudgetAdapter{
 		Name:   "provider.SerializableConfigChecked",
-		Covers: []string{"pkg/provider.SerializableConfigChecked", "pkg/provider.configSanitizer.sanitizeBudget"},
+		Covers: []string{"pkg/provider.SerializableConfigChecked", "pkg/provider.configSanitizer.sanitizeBudget", "pkg/provider.configSanitizer.derefTrackedConfigValue"},
 		Class:  adversarial.ClassTyped,
 		// a unit of text is 16 bytes here (configByteShift)
 		Weights: adversarial.Weights{TextShift: configByteShift, EmbedLast: true, NilFree: true, PtrFused: true},
