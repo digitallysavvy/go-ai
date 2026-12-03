@@ -480,3 +480,20 @@ func r116mutCleanDefinition() *jsonorder.Object {
 	def.Set("args", map[string]interface{}{"server": "x"})
 	return def
 }
+
+// A body that is JSON text inside JSON strings (a double-encoded body) is
+// opened up to three times: the credential is redacted at every depth up to the
+// bound.
+// Kills redact_body_text.go redactDecodedTop's bound mutants in one direction
+// (see the CR file, CR-5, for the depth beyond the bound).
+func TestR116mutBodyDoubleEncodedWithinTheBound(t *testing.T) {
+	cur := `{"tools":[{"type":"mcp","authorization":"` + r116mutSecret + `"}]}`
+	for wraps := 0; wraps <= maxStringUnwrap; wraps++ {
+		out, changed := redactTextBody([]byte(cur))
+		if !changed || strings.Contains(string(out), r116mutSecret) {
+			t.Errorf("wrapped %d times: changed=%v, secret left=%v", wraps, changed, strings.Contains(string(out), r116mutSecret))
+		}
+		b, _ := json.Marshal(cur)
+		cur = string(b)
+	}
+}
