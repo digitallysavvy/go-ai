@@ -521,7 +521,7 @@ search for.
   the value of the agent or workflow agent. Clear approval rules on purpose
   with an empty non-nil map.
 - A panic in a function you pass no longer ends the process: tool and step
-  callbacks of `StreamText` and `GenerateText` (`Execute`, `DescriptionFunc`,
+  callbacks of `StreamText` (`Execute`, `DescriptionFunc`,
   `ValidateInput`, `OnInputAvailable`, `ToModelOutput`, `StopWhen` conditions,
   input refiners, `ExperimentalDownload`), UI stream helper callbacks,
   WebSocket audio and text sources of the streaming speech and transcription

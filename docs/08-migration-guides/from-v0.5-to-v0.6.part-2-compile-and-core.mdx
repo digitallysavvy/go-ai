@@ -1597,7 +1597,7 @@ _ = text
   | Callback | Reported as |
   | --- | --- |
   | `StreamText` tool `Execute`, `DescriptionFunc`, `ValidateInput`, `OnInputAvailable`, `ToModelOutput`, a `StopWhen` condition, a tool input refiner, `ExperimentalDownload` and the step callbacks | The stream's error (`Err()`); `ConsumeStream` and `Close` return |
-  | `GenerateText` tool and step callbacks | The call's error |
+  | `GenerateText` tool and step callbacks | The panic stays on the goroutine that called `GenerateText`, where you can recover it (parallel tool calls re-raise it there too, see below) |
   | UI stream helpers (`ElementStream` `OnElement` and `OnComplete`, `ExternalStreamOptions` callbacks, `ReadUIMessagesOptions.OnError`) | `OnError`, or the stream's error |
   | WebSocket audio and text sources (`AudioStream.Next`, `SpeechTextStream.Next`) of the streaming transcription and speech models | The error `Next` returns |
   | MCP transport callbacks (`OnError`, `OnSessionIDChange`, `OnSessionExpired`) and handlers | `OnError`; with no `OnError` the panic is dropped, the process goes on |
@@ -1614,7 +1614,7 @@ _ = text
 
 ### runtime.Goexit in a tool or callback fails the stream {#goexit-in-tool-fails-the-run}
 
-- **What changed:** `runtime.Goexit` in a tool or callback that runs on the stream's goroutine (`t.FailNow` in a test is the usual cause) ended that goroutine, and `StreamText` finished as an empty success. v0.6 fails the stream with the error `the stream goroutine was ended by runtime.Goexit`.
+- **What changed:** `runtime.Goexit` in a tool or callback that runs on the stream's goroutine (`t.FailNow` in a test is the usual cause) ended that goroutine, and `StreamText` finished as an empty success. v0.6 fails the stream with the error `stream callback panicked: the stream goroutine was ended by runtime.Goexit`.
 - **Am I affected?** Tests and tools that call `t.FailNow`, `t.Fatal` or `runtime.Goexit` inside a tool or callback of a stream.
 - **What to do:** Return an error from the tool instead. In tests, signal failure from the goroutine that runs the test.
 - **Kind:** silent behavior change
