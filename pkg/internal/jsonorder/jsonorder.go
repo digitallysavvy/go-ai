@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -459,92 +460,170 @@ func Normalize(v interface{}) (interface{}, bool) {
 
 // nullNonFinite returns a copy of a plain JSON tree (maps, slices, scalars)
 // with NaN and ±Inf numbers replaced by nil, as JSON.stringify writes them.
-// Other values are returned unchanged.
+// Other values are returned unchanged. A container held from many places is
+// copied once (cycleguard.Copies), however often it is shared.
 func nullNonFinite(v interface{}) interface{} {
-	return nullNonFiniteDepth(v, 0)
+	s := &nonFiniteWalk{copies: cycleguard.New().Copies()}
+	out, _ := s.walk(v, 0)
+	runtime.KeepAlive(s.keep)
+	return out
 }
 
-// unencodable fails json.Marshal; nullNonFiniteDepth returns it past the
-// depth bound so the retry fails like the first marshal did.
+// unencodable fails json.Marshal; the walk returns it past the depth bound
+// so the retry fails like the first marshal did.
 type unencodable struct{}
 
 func (unencodable) MarshalJSON() ([]byte, error) {
 	return nil, errors.New("jsonorder: value nested too deeply")
 }
 
-func nullNonFiniteDepth(v interface{}, depth int) interface{} {
-	if depth > nonFiniteSentinelDepth {
-		return unencodable{}
-	}
-	switch x := v.(type) {
-	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return nil
-		}
-	case float32:
-		if f := float64(x); math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil
-		}
-	case map[string]interface{}:
-		out := make(map[string]interface{}, len(x))
-		for k, e := range x {
-			out[k] = nullNonFiniteDepth(e, depth+1)
-		}
-		return out
-	case []interface{}:
-		out := make([]interface{}, len(x))
-		for i, e := range x {
-			out[i] = nullNonFiniteDepth(e, depth+1)
-		}
-		return out
-	case []float64:
-		out := make([]interface{}, len(x))
-		for i, e := range x {
-			out[i] = nullNonFiniteDepth(e, depth+1)
-		}
-		return out
-	}
-	return nullNonFiniteReflect(reflect.ValueOf(v), v, depth)
+// nonFiniteWalk is the state of one nullNonFinite call. The copy of a shared
+// container (or of an array box held by several interfaces) is reused with its
+// height (levels below it), so a container reached deeper than the bound
+// allows fails as a fresh walk would.
+type nonFiniteWalk struct {
+	copies  *cycleguard.Copies
+	heights map[cycleguard.Ref]int
+	boxes   map[cycleguard.Ref]nonFiniteBox
+	keep    []any
+	failed  bool
 }
 
-// nullNonFiniteReflect covers the typed containers the switch above does not
-// name (map[string]float64, []float32, [][]float64, pointers to them, named
-// float types): string-keyed maps, slices and arrays become plain maps and
-// slices with their non-finite numbers set to nil. Byte slices, structs and
-// every other value are returned as orig (a struct holding NaN is handled by
-// nullNonFiniteViaSentinel).
-func nullNonFiniteReflect(rv reflect.Value, orig interface{}, depth int) interface{} {
+type nonFiniteBox struct {
+	out    interface{}
+	height int
+}
+
+func (s *nonFiniteWalk) fail() (interface{}, int) {
+	s.failed = true
+	return unencodable{}, 0
+}
+
+// walk returns the copy of v (at depth) and its height: the most levels any
+// value below it sits under it.
+func (s *nonFiniteWalk) walk(v interface{}, depth int) (interface{}, int) {
+	return s.walkValue(reflect.ValueOf(v), depth)
+}
+
+func (s *nonFiniteWalk) walkValue(rv reflect.Value, depth int) (interface{}, int) {
+	if s.failed || depth > nonFiniteSentinelDepth {
+		return s.fail()
+	}
+	if !rv.IsValid() {
+		return nil, 0
+	}
 	switch rv.Kind() {
 	case reflect.Float32, reflect.Float64:
 		if f := rv.Float(); math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil
+			return nil, 0
 		}
-	case reflect.Pointer, reflect.Interface:
+		return rv.Interface(), 0
+	case reflect.Interface:
 		if rv.IsNil() {
-			return orig
+			return nil, 0
 		}
-		return nullNonFiniteDepth(rv.Elem().Interface(), depth+1)
+		ref, boxed, isBox := cycleguard.BoxIdentity(rv)
+		if !isBox {
+			return s.walkValue(rv.Elem(), depth)
+		}
+		if b, ok := s.boxes[ref]; ok {
+			if depth+b.height > nonFiniteSentinelDepth {
+				return s.fail()
+			}
+			return b.out, b.height
+		}
+		out, h := s.walkValue(rv.Elem(), depth)
+		if s.boxes == nil {
+			s.boxes = map[cycleguard.Ref]nonFiniteBox{}
+		}
+		s.boxes[ref] = nonFiniteBox{out, h}
+		s.keep = append(s.keep, boxed)
+		return out, h
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		if rv.CanInterface() && !rv.IsNil() {
+			v := rv.Interface()
+			if cp, ok := cycleguard.CopyOf(s.copies, v); ok {
+				ref, _ := cycleguard.RefOf(v)
+				h := s.heights[ref]
+				if depth+h > nonFiniteSentinelDepth {
+					return s.fail()
+				}
+				return cp, h
+			}
+			out, h := s.container(rv, depth)
+			n := s.copies.Len()
+			cycleguard.RecordCopy(s.copies, v, out)
+			if s.copies.Len() > n {
+				if ref, ok := cycleguard.RefOf(v); ok {
+					if s.heights == nil {
+						s.heights = map[cycleguard.Ref]int{}
+					}
+					s.heights[ref] = h
+				}
+			}
+			return out, h
+		}
+	}
+	return s.container(rv, depth)
+}
+
+// plainNilKind is true for the three plain container types whose nil value
+// copies to an empty container (the nil map, []interface{} or []float64 of a
+// decoded tree reads as {} or [], as it always has); a nil of any other type
+// is returned as it is.
+func plainNilKind(t reflect.Type) bool {
+	switch t {
+	case reflect.TypeOf(map[string]interface{}(nil)), reflect.TypeOf([]interface{}(nil)), reflect.TypeOf([]float64(nil)):
+		return true
+	}
+	return false
+}
+
+// container covers the values walkValue does not settle: string-keyed maps,
+// slices and arrays become plain maps and slices with their non-finite numbers
+// set to nil; byte slices, structs and every other value are returned as they
+// are (a struct holding NaN is handled by nullNonFiniteViaSentinel).
+func (s *nonFiniteWalk) container(rv reflect.Value, depth int) (interface{}, int) {
+	orig := func() interface{} {
+		if rv.CanInterface() {
+			return rv.Interface()
+		}
+		return nil
+	}
+	switch rv.Kind() {
+	case reflect.Pointer:
+		if rv.IsNil() {
+			return orig(), 0
+		}
+		out, h := s.walkValue(rv.Elem(), depth+1)
+		return out, h + 1
 	case reflect.Map:
-		if rv.Type().Key().Kind() != reflect.String || rv.IsNil() {
-			return orig
+		if rv.Type().Key().Kind() != reflect.String || (rv.IsNil() && !plainNilKind(rv.Type())) {
+			return orig(), 0
 		}
 		out := make(map[string]interface{}, rv.Len())
+		height := 0
 		iter := rv.MapRange()
 		for iter.Next() {
-			out[iter.Key().String()] = nullNonFiniteDepth(iter.Value().Interface(), depth+1)
+			e, h := s.walkValue(iter.Value(), depth+1)
+			out[iter.Key().String()] = e
+			height = max(height, h+1)
 		}
-		return out
+		return out, height
 	case reflect.Slice, reflect.Array:
-		if rv.Type().Elem().Kind() == reflect.Uint8 || (rv.Kind() == reflect.Slice && rv.IsNil()) {
-			return orig
+		if rv.Type().Elem().Kind() == reflect.Uint8 || (rv.Kind() == reflect.Slice && rv.IsNil() && !plainNilKind(rv.Type())) {
+			return orig(), 0
 		}
 		out := make([]interface{}, rv.Len())
+		height := 0
 		for i := range out {
-			out[i] = nullNonFiniteDepth(rv.Index(i).Interface(), depth+1)
+			e, h := s.walkValue(rv.Index(i), depth+1)
+			out[i] = e
+			height = max(height, h+1)
 		}
-		return out
+		return out, height
 	}
-	return orig
+	return orig(), 0
 }
 
 // refKey identifies a map, slice or pointer target for cycle detection.
@@ -564,6 +643,11 @@ func isCyclic(v interface{}, count ...*int) bool {
 	steps := 0
 	onPath := map[refKey]bool{}
 	done := map[refKey]bool{}
+	// A struct or array value held by an interface is a heap box that other
+	// interfaces may hold too: a box walked clean is remembered like a
+	// container (keep holds the boxes, so an address is not reused).
+	doneBoxes := map[cycleguard.Ref]bool{}
+	var keep []any
 	var walk func(rv reflect.Value, depth int) bool
 	walk = func(rv reflect.Value, depth int) bool {
 		steps++
@@ -589,7 +673,19 @@ func isCyclic(v interface{}, count ...*int) bool {
 			if rv.IsNil() {
 				return false
 			}
-			return walk(rv.Elem(), depth+1)
+			ref, boxed, isBox := cycleguard.BoxIdentity(rv)
+			if !isBox {
+				return walk(rv.Elem(), depth+1)
+			}
+			if doneBoxes[ref] {
+				return false
+			}
+			if walk(rv.Elem(), depth+1) {
+				return true
+			}
+			doneBoxes[ref] = true
+			keep = append(keep, boxed)
+			return false
 		case reflect.Struct:
 			for i := 0; i < rv.NumField(); i++ {
 				// encoding/json reaches exported fields only.
@@ -642,6 +738,7 @@ func isCyclic(v interface{}, count ...*int) bool {
 		return false
 	}
 	cyclic := walk(reflect.ValueOf(v), 0)
+	runtime.KeepAlive(keep)
 	if len(count) > 0 {
 		*count[0] = steps
 	}

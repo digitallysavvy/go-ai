@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -1200,7 +1201,14 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 	}
 	var out reflect.Value
 	for i := 0; i < rv.NumField(); i++ {
-		if !rv.Type().Field(i).IsExported() {
+		if sf := rv.Type().Field(i); !sf.IsExported() {
+			// encoding/json promotes the exported fields of an embedded
+			// unexported struct (or pointer to one) into the outer object, so a
+			// value in one is part of the tree: walk it as the exported
+			// embedded struct would be.
+			if sf.Anonymous {
+				w.walkHiddenEmbedded(rv, i, &out)
+			}
 			continue
 		}
 		if f, ch := w.walk(rv.Field(i)); ch {
@@ -1212,4 +1220,35 @@ func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
 		}
 	}
 	return out, out.IsValid()
+}
+
+// walkHiddenEmbedded walks field i of rv, an embedded struct (or pointer to a
+// struct) whose type name is unexported. reflect treats such a field as
+// read-only; the field is read and written through its address instead, on a
+// copy of rv when rv is not addressable, so the value the caller holds is
+// never written.
+func (w *kindWalk) walkHiddenEmbedded(rv reflect.Value, i int, out *reflect.Value) {
+	ft := rv.Type().Field(i).Type
+	st := ft
+	if st.Kind() == reflect.Pointer {
+		st = st.Elem()
+	}
+	if st.Kind() != reflect.Struct {
+		return
+	}
+	src := rv
+	if !src.CanAddr() {
+		src = reflect.New(rv.Type()).Elem()
+		src.Set(rv)
+	}
+	read := reflect.NewAt(ft, unsafe.Pointer(src.Field(i).UnsafeAddr())).Elem()
+	f, ch := w.walk(read)
+	if !ch {
+		return
+	}
+	if !out.IsValid() {
+		*out = reflect.New(rv.Type()).Elem()
+		out.Set(rv)
+	}
+	reflect.NewAt(ft, unsafe.Pointer(out.Field(i).UnsafeAddr())).Elem().Set(f)
 }

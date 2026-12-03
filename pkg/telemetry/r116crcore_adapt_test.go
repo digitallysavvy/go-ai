@@ -58,9 +58,7 @@ func TestR116crcoreBudgetModelPartialView(t *testing.T) {
 		Class:    adversarial.ClassMarshal,
 		Weights:  adversarial.Weights{},
 		UnitsOff: true,
-		// a struct or a marshaler is one member of partialView (encoded whole under
-		// the encoder's own budget, never walked): only maps, slices and scalars here (a pointer holds a struct: a member too)
-		Kinds: []adversarial.RK{adversarial.RkMap, adversarial.RkSlice, adversarial.RkTSlice, adversarial.RkTMap,
+		Kinds: []adversarial.RK{adversarial.RkPtr, adversarial.RkBox, adversarial.RkArr, adversarial.RkEmbed, adversarial.RkEmbedPtr, adversarial.RkMap, adversarial.RkSlice, adversarial.RkTSlice, adversarial.RkTMap,
 			adversarial.RkBacking, adversarial.RkWindow,
 			adversarial.RkStr, adversarial.RkFloat, adversarial.RkBool, adversarial.RkNull, adversarial.RkNilMap, adversarial.RkEmptyMap,
 			adversarial.RkNilSlice, adversarial.RkEmptySlice, adversarial.RkEmptyTMap},
@@ -86,7 +84,7 @@ func TestR116crcoreBudgetModelWalkKinds(t *testing.T) {
 			adversarial.RkStr, adversarial.RkFloat, adversarial.RkBool, adversarial.RkNull, adversarial.RkNilMap, adversarial.RkEmptyMap,
 			adversarial.RkNilSlice, adversarial.RkEmptySlice, adversarial.RkEmptyTMap,
 			adversarial.RkBoxMaps, adversarial.RkBoxSmall, adversarial.RkBoxPtrs, adversarial.RkBoxNE,
-			adversarial.RkBoxNil, adversarial.RkBoxFree},
+			adversarial.RkBoxNil, adversarial.RkBoxFree, adversarial.RkEmbed, adversarial.RkEmbedPtr},
 		MaxStr:    65,
 		Skip:      adversarial.NoLongStrings,
 		Positions: []adversarial.Position{{Name: "value", Call: r116crcoreKindsCall}},

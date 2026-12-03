@@ -1,6 +1,7 @@
 package jsonorder
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
@@ -64,20 +65,40 @@ func init() {
 	})
 }
 
+// The walkers below the encoder, called without the encoding/json pass that
+// ToJSONValue and Hinted.MarshalJSON run first (whose output for a shared
+// ladder is itself exponential): the registry ladder test runs these.
+func init() {
+	adversarial.Register(adversarial.Entry{
+		Name: "internal/jsonorder.nullNonFinite",
+		Call: func(v any) (any, error) { return nullNonFinite(map[string]any{"v": v, "n": 1.5}), nil },
+	})
+	adversarial.Register(adversarial.Entry{
+		Name: "internal/jsonorder.replaceNonFinite.direct",
+		Call: func(v any) (any, error) {
+			n := 0
+			out, ok := replaceNonFinite(reflect.ValueOf(&struct{ V any }{V: v}), 1.5, &n, 0)
+			return ok && out.IsValid(), nil
+		},
+	})
+}
+
 type errString string
 
 func (e errString) Error() string { return string(e) }
 
 var references = map[string]string{
-	"internal/jsonorder.Plain":              kindsmatrix.ReferenceCommit,
-	"internal/jsonorder.plain":              "none: the Path-guarded walker is new (round 105)",
-	"internal/jsonorder.Stringify":          kindsmatrix.ReferenceCommit,
-	"internal/jsonorder.stringify":          "none: the Path-guarded walker is new (round 105)",
-	"internal/jsonorder.isCyclic":           kindsmatrix.ReferenceCommit,
-	"internal/jsonorder.isCyclic.walk":      kindsmatrix.ReferenceCommit,
-	"internal/jsonorder.nullNonFiniteDepth": kindsmatrix.ReferenceCommit,
-	"internal/jsonorder.replaceNonFinite":   kindsmatrix.ReferenceCommit,
-	"internal/jsonorder.reorder":            kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.Plain":                   kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.plain":                   "none: the Path-guarded walker is new (round 105)",
+	"internal/jsonorder.Stringify":               kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.stringify":               "none: the Path-guarded walker is new (round 105)",
+	"internal/jsonorder.isCyclic":                kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.isCyclic.walk":           kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.nullNonFiniteDepth":      kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.replaceNonFinite":        kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.reorder":                 kindsmatrix.ReferenceCommit,
+	"internal/jsonorder.nullNonFinite":           "none: the walkers under the encoder pass, called directly (round 116)",
+	"internal/jsonorder.replaceNonFinite.direct": "none: the walkers under the encoder pass, called directly (round 116)",
 }
 
 func TestAdversarialChild(t *testing.T) { adversarial.RunChild(t) }
