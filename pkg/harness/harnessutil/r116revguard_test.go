@@ -218,7 +218,7 @@ var (
 	r116revguardBuiltins = map[string]bool{
 		"[": true, "]": true, ":": true, "true": true, "false": true, "exit": true, "return": true, "cd": true, "pwd": true,
 		"set": true, "exec": true, "trap": true, "printf": true, "echo": true, "read": true, "export": true, "local": true,
-		"shift": true, "unset": true, "test": true, "eval": true, "break": true, "continue": true, "type": true,
+		"shift": true, "unset": true, "test": true, "eval": true, "break": true, "continue": true, "type": true, "ulimit": true,
 	}
 	r116revguardWord  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.+-]*$`)
 	r116revguardFuncs = regexp.MustCompile(`(?m)^\s*([A-Za-z_][A-Za-z0-9_]*)\(\)\s*\{`)

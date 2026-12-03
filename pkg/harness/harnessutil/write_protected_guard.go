@@ -173,6 +173,11 @@ var ErrWriteProtectionViolation = errors.New("write-protected path: a write land
 const guardedWriteBaseFunctions = `
 LC_ALL=C
 export LC_ALL
+# A process in the sandbox can plant a symlink that contains itself
+# (ws -> ws/x): GNU realpath then spins instead of failing. A CPU limit turns
+# that hang into a failed command (and so a typed refusal); the script needs
+# well under a second of CPU.
+ulimit -t 5 2>/dev/null
 here() {
   canonical . || return 1
   here_path=$canonical_path
@@ -345,11 +350,15 @@ names_conflict() {
   done
   return 1
 }
-# verify: the pinned directory is, right now, not a protected location (0),
-# is one (1), or the check could not be made (2).
+# verify: the pinned directory is, right now, at the expected location and not
+# a protected location (0), is a protected location (1), the check could not be
+# made (2), or is no longer at the expected location (3: an ancestor was
+# renamed or replaced while the script ran, so the requested path no longer
+# names the directory the content went into).
 verify() {
   here || return 2
   if names_conflict "${here_path%/}/$base"; then return 1; fi
+  [ "$here_path" = "$expected" ] || return 3
   return 0
 }
 ` + guardedWriteBaseFunctions + guardedWriteProbeFunctions
@@ -511,7 +520,7 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`verify; verify_rc=$?`,
 		`if [ "$verify_rc" != 0 ]; then`,
 		`  if [ "$existed" = 0 ]; then rm -f -- "./$base"; fi`,
-		`  if [ "$verify_rc" = 2 ]; then exit 15; fi`,
+		`  if [ "$verify_rc" = 2 ] || [ "$verify_rc" = 3 ]; then exit 15; fi`,
 		`  if [ "$existed" = 0 ]; then exit 11; fi`,
 		`  exit 13`,
 		`fi`,
@@ -573,6 +582,7 @@ func GuardedWriteReplaceable(ctx context.Context, sandbox providerutils.SandboxS
 	}
 	script := strings.Join([]string{
 		"target=" + ShellQuote(path),
+		`ulimit -t 5 2>/dev/null`,
 		`d=${target%/*}`,
 		`[ -n "$d" ] || d=/`,
 		`while [ ! -e "$d" ] && [ ! -L "$d" ]; do d=${d%/*}; [ -n "$d" ] || d=/; done`,

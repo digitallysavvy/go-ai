@@ -890,20 +890,25 @@ func (e *r115guardEnv) noTempLeftExceptSwapped() {
 	}
 }
 
-// The pin holds: a swap after the directory was pinned writes into the pinned
-// directory, wherever it now is, never into the swapped target.
+// The pin holds: a swap after the directory was pinned never redirects the
+// write into the swapped target. Round 116 (guardmodel): the directory the
+// content went into is no longer the requested path, so the call must not
+// report success either (it used to: the final check only asked whether the
+// pinned directory was protected). It fails with the "could not be verified"
+// outcome (exit 15) and removes the file it created.
 func r115guardSwapAfterPin(t *testing.T, ts r115guardTools) {
 	e := ts.env(t, map[string]r115hook{"mktemp": {before: `case "$*" in *-u*) d=$(pwd -P); case "$d" in */a/b) "$R_MV" "$d/../../a" "$d/../../a-moved-away" && "$R_LN" -s "$R115_FX" "$d/../../a" ;; esac ;; esac`}})
 	e.f.file("a/b/keep", "x")
 	before := e.snapshot()
-	if err := e.write("a/b/cfg", "payload"); err != nil {
-		t.Fatalf("write failed: %v", err)
+	err := e.write("a/b/cfg", "payload")
+	if err == nil || !strings.Contains(err.Error(), "could not be verified") {
+		t.Fatalf("a directory that moved away while the script ran must not be reported as written: %v", err)
 	}
 	if e.snapshot() != before {
 		t.Fatal("protected locations written")
 	}
-	if e.read("a-moved-away/b/cfg") != "payload" {
-		t.Fatalf("pinned directory content = %q", e.read("a-moved-away/b/cfg"))
+	if e.f.exists("a-moved-away/b/cfg") {
+		t.Fatalf("the file created in the moved directory was not removed: %q", e.read("a-moved-away/b/cfg"))
 	}
 }
 
