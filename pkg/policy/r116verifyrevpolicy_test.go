@@ -179,9 +179,9 @@ func TestR116verifyrevpolicyEnforceRunsOnlyOnApproveOrNoRule(t *testing.T) {
 				// WrapMCPTools top-level static values are not accepted
 				allowed = n == "nil"
 				switch en {
-				case "shadow-top", "shadow-shadow", "shadow-newshadow", "newshadow-func", "wrap-shadow-top", "wrap-newshadow":
+				case "shadow-top", "shadow-shadow", "shadow-newshadow", "newshadow-func", "wrap-shadow-top", "wrap-newshadow", "wrap-top-denied", "wrap-top-user":
 					switch n {
-					case "string-approved", "string-na", "result-empty", "result-empty-reason", "resultptr-empty":
+					case "string-approved", "string-na", "result-empty", "result-empty-reason", "resultptr-empty", "dec-empty", "dec-empty-reason":
 						allowed = true
 					}
 				}

@@ -352,7 +352,7 @@ func TestR116verifyrevpolicyTopLevelStaticValuesMatchV053(t *testing.T) {
 		enforce := string(Shadow(v, ShadowOptions{Enforce: true})(args).Status)
 		audit := string(Shadow(v)(args).Status)
 		recognised := (row.kind == "string" || row.kind == "status") && four[row.status] ||
-			(row.kind == "result" || row.kind == "resultptr") && (four[row.status] || row.status == "")
+			(row.kind == "result" || row.kind == "resultptr" || row.kind == "decision") && (four[row.status] || row.status == "")
 		if audit != row.audit {
 			t.Errorf("%s %q: audit %q, v0.5.3 %q", row.kind, row.status, audit, row.audit)
 		}

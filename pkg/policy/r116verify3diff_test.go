@@ -70,10 +70,10 @@ func r116v3Values() [][2]any {
 		{"lit-approved", func(types.ToolApprovalOptions) types.ToolApprovalResult {
 			return types.ToolApprovalResult{Status: "approved"}
 		}},
-		{"legacy-denied", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult {
+		{"legacy-denied", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
 			return types.ToolApprovalResult{Status: "denied"}
 		})},
-		{"legacy-approved", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult {
+		{"legacy-approved", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck
 			return types.ToolApprovalResult{Status: "approved"}
 		})},
 		{"single-denied", types.SingleToolApprovalFunc(func(map[string]interface{}, types.SingleToolApprovalOptions) types.ToolApprovalResult {
