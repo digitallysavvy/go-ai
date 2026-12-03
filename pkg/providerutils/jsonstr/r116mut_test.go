@@ -26,6 +26,11 @@ type r116mutEmbedExported struct {
 	Fn func()
 	Z  int
 }
+type R116mutExp struct{ X, Y int }
+type r116mutEmbedExportedPtr struct {
+	*R116mutExp
+	Fn func()
+}
 type r116mutEmbedPtr struct {
 	*r116mutE1
 	Fn func()
@@ -111,6 +116,8 @@ func TestR116mutOmittingStructShapes(t *testing.T) {
 	}{
 		"embedded exported struct":      {r116mutEmbedExported{e1, fn, 3}, `{"X":1,"Y":2,"Z":3}`},
 		"embedded pointer":              {r116mutEmbedPtr{&e1, fn}, `{"X":1,"Y":2}`},
+		"embedded exported pointer":     {r116mutEmbedExportedPtr{&R116mutExp{1, 2}, fn}, `{"X":1,"Y":2}`},
+		"embedded exported nil pointer": {r116mutEmbedExportedPtr{nil, fn}, `{}`},
 		"embedded nil pointer":          {r116mutEmbedPtr{nil, fn}, `{}`},
 		"embedded unexported struct":    {r116mutEmbedUnexported{r116mute1{5}, fn}, `{"X":5}`},
 		"embedded unexported pointer":   {r116mutEmbedUnexportedPtr{e1p, fn}, `{"X":9}`},
@@ -187,6 +194,7 @@ func TestR116mutNeedsWalkAndHoldsFuncOrChan(t *testing.T) {
 	type unexportedField struct{ f func() }
 	type inEmbedded struct{ r116mutEmbedUnexportedAny }
 	type owned struct{ F func() }
+	type embeddedFunc struct{ r116mutFnT }
 	for name, c := range map[string]struct {
 		t    reflect.Type
 		addr bool
@@ -204,6 +212,7 @@ func TestR116mutNeedsWalkAndHoldsFuncOrChan(t *testing.T) {
 		"map of func":                   {reflect.TypeOf(map[string]func(){}), false, true},
 		"slice of plain":                {reflect.TypeOf([]int{}), false, false},
 		"owned":                         {reflect.TypeOf(owned{}), false, true},
+		"unexported embedded func type": {reflect.TypeOf(embeddedFunc{}), false, false},
 	} {
 		if got := needsWalk(c.t, c.addr); got != c.want {
 			t.Errorf("%s: needsWalk %v, want %v", name, got, c.want)
@@ -239,3 +248,5 @@ func (*r116mutPtrOwner) MarshalJSON() ([]byte, error) { return []byte("1"), nil 
 type r116mutValOwner struct{ F func() }
 
 func (r116mutValOwner) MarshalJSON() ([]byte, error) { return []byte("1"), nil }
+
+type r116mutFnT func()
