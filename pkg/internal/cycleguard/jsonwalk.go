@@ -27,6 +27,9 @@ func (b *Budget) CountJSON(v interface{}) bool {
 		return false
 	}
 	w := jsonWalk{b: b, on: New()}
+	// a struct or array root is a box other calls of the same budget can meet
+	// again (a generic walker hands each typed value it finds to its own call)
+	defer b.Leave(b.enterBox(v))
 	w.walk(reflect.ValueOf(v), false)
 	return b.Exceeded()
 }
@@ -63,6 +66,10 @@ var (
 
 func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 	if rv.IsValid() && rv.Kind() == reflect.Interface && !rv.IsNil() {
+		// a struct or array value inside is a box this interface may share with
+		// another: the identity is taken here, before Elem (the work of the
+		// value inside is then counted inside the re-entry)
+		defer w.b.Leave(w.b.EnterBox(rv))
 		w.walk(rv.Elem(), entered) // the value inside is the one written: one unit, not two
 		return
 	}

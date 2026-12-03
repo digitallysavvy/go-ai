@@ -1,6 +1,9 @@
 package cycleguard
 
-import "sync"
+import (
+	"sync"
+	"sync/atomic"
+)
 
 // The test hook of the budget (round 116): the one place where the work limit
 // (WorkLimit, 2^22) and the probe start (65,536) can be changed, so that a
@@ -76,3 +79,50 @@ func (b *Budget) Limit() int {
 	}
 	return b.limit
 }
+
+// The step bound (round 116, boxed values): a test that feeds a walker a value
+// it must reject after bounded work (a ladder) cannot tell "never ends" from
+// "slow" by time. With a bound installed, a Budget panics once its work passes
+// it and a StepCounter once it has counted that many steps; the model recovers
+// the panic (IsStepBound) and reports the walk as unbounded. Production code
+// has no bound (0) and pays one comparison.
+var stepBound atomic.Int64
+
+type stepBoundPanic struct{ steps int64 }
+
+func (p stepBoundPanic) Error() string {
+	return "cycleguard: a walk passed the step bound of the test hook"
+}
+
+// SetStepBoundForTest installs the bound (0: none) and returns the function
+// that removes it. Budgets and StepCounters created after the call use it.
+func SetStepBoundForTest(bound int) (restore func()) {
+	prev := stepBound.Swap(int64(bound))
+	return func() { stepBound.Store(prev) }
+}
+
+// IsStepBound reports whether a recovered panic value is the step bound's.
+func IsStepBound(recovered any) bool {
+	_, ok := recovered.(stepBoundPanic)
+	return ok
+}
+
+// StepCounter counts the steps of a walk that has no Budget (a pure check, a
+// copy): under a test bound it panics when the walk passes it. The zero value
+// has no bound; NewStepCounter reads the installed one.
+type StepCounter struct{ n, bound int64 }
+
+// NewStepCounter returns a counter with the bound installed now (none in
+// production).
+func NewStepCounter() StepCounter { return StepCounter{bound: stepBound.Load()} }
+
+// Step counts one step.
+func (s *StepCounter) Step() {
+	s.n++
+	if s.bound > 0 && s.n > s.bound {
+		panic(stepBoundPanic{s.n})
+	}
+}
+
+// Steps is the number of steps counted.
+func (s *StepCounter) Steps() int { return int(s.n) }

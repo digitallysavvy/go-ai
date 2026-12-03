@@ -13,7 +13,9 @@ import (
 
 func r116budgetmodelEnv() adversarial.Env {
 	return adversarial.Env{
-		SetLimit: SetWorkLimitForTest,
+		SetStepBound: SetStepBoundForTest,
+		IsStepBound:  IsStepBound,
+		SetLimit:     SetWorkLimitForTest,
 		Track: func() func() []adversarial.BudgetView {
 			stop := TrackBudgetsForTest()
 			return func() []adversarial.BudgetView {
@@ -88,34 +90,6 @@ func TestR116budgetmodelProductionDefaults(t *testing.T) {
 	check("limit 1", 1, 1)
 	restore()
 	check("restored again", 1<<22, 65536)
-}
-
-// A struct or array VALUE held by an interface is one box the interface words
-// share: "level k = [3]any{below, below, below}" holds the box below three
-// times, with no map, slice or pointer for the budget to see twice. The rule
-// ("a value that meets a container twice and repeats more than the limit inside
-// it") says it is shared; the walks have no address to tell and accept it. This
-// test records that (the model leaves boxed kinds out of its P3 and ladders for
-// that reason): it fails the day the mechanism sees boxes, and then the
-// BoxedShared weight of the model becomes the default.
-func TestR116budgetmodelBoxedValuesGap(t *testing.T) {
-	defer SetWorkLimitForTest(1000)()
-	for _, k := range []adversarial.RK{adversarial.RkEmbedPtr, adversarial.RkBox, adversarial.RkArr} {
-		fan := map[adversarial.RK]int{adversarial.RkEmbedPtr: 2, adversarial.RkBox: 1, adversarial.RkArr: 3}[k]
-		if fan < 2 {
-			continue
-		}
-		depth := map[int]int{2: 16, 3: 10}[fan] // 2^16 or 3^10 values: small enough to walk
-		r := adversarial.Ladder(k, depth, fan)
-		w := adversarial.Weights{TextShift: 6, BoxedShared: true}
-		if s := adversarial.SharedUnits(r, w); s <= 4*1000 {
-			t.Fatalf("%v: the rule's SharedUnits = %d, expected a ladder past the limit", k, s)
-		}
-		b := NewBudget(WorkLimit)
-		if b.CountJSON(adversarial.Shared(r)) {
-			t.Errorf("%v: the budget now rejects a ladder of boxed values: remove the gap (model: BoxedShared by default, boxed ladders in P5)", k)
-		}
-	}
 }
 
 // Documented exemption: the output of a MarshalJSON counts one unit however
