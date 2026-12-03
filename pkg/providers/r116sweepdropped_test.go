@@ -379,6 +379,11 @@ func TestR116sweepDroppedUnencodableOptionMembers(t *testing.T) {
 						if !full && k.name != "fails" && k.name != "cycle" && k.name != "func" {
 							continue // default mode: one kind of each ruling
 						}
+						if (cell.Method == "session" || cell.Method == "sessionIntent") && strings.HasPrefix(cell.Kind, "realtime") {
+							// BuildSessionConfig returns a value that the event / secret
+							// encoder writes later (those cells carry the rule)
+							continue
+						}
 						var c r111prov2Call
 						pos.apply(famList, key, k.v(), &c)
 						o := rig.run(cell.Kind, cell.Method, &c)
@@ -444,8 +449,8 @@ func r116sweepPending(f string) string {
 	switch {
 	case strings.HasPrefix(f, "alibaba ") && strings.Contains(f, ` key="user" `):
 		return "safe: TS alibaba does not read `user` at all (alibaba-chat-language-model-options.ts at cb13b44329); Go forwards it only as a string"
-	case strings.HasPrefix(f, "quiverai ") && strings.Contains(f, ` key="instructions" `):
-		return "CR-2: pkg/providers/openresponses (another slice's file) drops an unencodable `instructions`"
+	case (strings.HasPrefix(f, "quiverai ") || strings.HasPrefix(f, "openresponses ")) && strings.Contains(f, " po "):
+		return "CR-2: pkg/providers/openresponses (another slice's file) `continue`s on an options object it cannot encode"
 	}
 	for _, pos := range []string{" msg-options ", " text-part-options ", " image-part-options ", " file-part-options ", " assistant-text-options ", " toolcall-provider-metadata ", " toolcall-tool-metadata "} {
 		if strings.Contains(f, pos) {
@@ -599,6 +604,15 @@ func (r *r116rig) run(kind, method string, c *r111prov2Call) (o r111prov2Out) {
 	return o
 }
 
+var r116multipartRe = regexp.MustCompile(`ai-sdk-multipart-[0-9a-f]+`)
+var r116timeRe = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z`)
+
+// r116normBodies hides what differs between two identical calls: the multipart
+// boundary of the SDK and the timestamps a request body carries.
+func r116normBodies(s string) string {
+	return r116timeRe.ReplaceAllString(r116multipartRe.ReplaceAllString(s, "ai-sdk-multipart-BOUNDARY"), "TIME")
+}
+
 func (r *r116rig) runOnce(kind, method string, c *r111prov2Call) (o r111prov2Out) {
 	r.srv.mu.Lock()
 	r.srv.reqs = nil
@@ -648,7 +662,7 @@ func (r *r116rig) runOnce(kind, method string, c *r111prov2Call) (o r111prov2Out
 		}
 	})
 	o.reqs = len(r.srv.Requests())
-	o.bodies = confBodies(r.srv.Requests())
+	o.bodies = r116normBodies(confBodies(r.srv.Requests()))
 	if wire != "" {
 		// a builder of a frame (WebSocket session config, client event): the
 		// frame counts as the request

@@ -570,7 +570,12 @@ func (w *r116wireOut) String() string { return "WIRE " + w.text }
 
 // r116wire is the result of a pure builder: the JSON a caller would put on the
 // wire. A value that does not marshal is an error (the WebSocket write fails).
-func r116wire(v interface{}, err error) (interface{}, error) {
+func r116wire(v interface{}, err error) (res interface{}, rerr error) {
+	defer func() {
+		if r := recover(); r != nil {
+			res, rerr = nil, fmt.Errorf("encoder panic: %v", r)
+		}
+	}()
 	if err != nil {
 		return nil, err
 	}

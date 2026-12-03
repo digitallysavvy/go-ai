@@ -552,4 +552,31 @@ func TestR116sweep2TSOptions(t *testing.T) {
 		_ = os.WriteFile(path, []byte("provider\tkind\tschema\tpath\tts-type\tprobe\tts\tgo\tcontrol\tverdict\n"+strings.Join(rows, "\n")+"\n"), 0o644)
 	}
 	t.Logf("%d probes; verdict counts: %v", len(rows), counts)
+	if only == "" && len(rows) < 9000 {
+		t.Errorf("only %d probes ran: the table lost its coverage (about 10,700 expected)", len(rows))
+	}
+	for _, r := range rows {
+		c := strings.Split(r, "\t")
+		v := c[9]
+		if !(strings.HasPrefix(v, "M1") || v == "M3-dropped" || v == "CRASH") {
+			continue
+		}
+		if why := r116tsAllowed(c); why != "" {
+			t.Logf("ALLOWED (%s): %s", why, strings.Join(c[:8], " | "))
+			continue
+		}
+		t.Errorf("%s: provider %s, %s option %s (TS %s), probe %s: TS %s, Go %s", v, c[0], c[2], c[3], c[4], c[5], c[6], c[7])
+	}
+}
+
+// r116tsAllowed names the rows that are not defects (the reason) or that wait for
+// a change request.
+func r116tsAllowed(c []string) string {
+	switch {
+	case c[0] == "gladia" && c[3] == "customVocabulary":
+		return "parity: the deprecated array form is filtered to strings / objects with a warning, like TS resolveCustomVocabulary"
+	case c[0] == "googlevertex" && c[3] == "outputDimensionality":
+		return "CR-6: OutputDimensionality is a typed *int; a fraction needs the providerutils change"
+	}
+	return ""
 }
