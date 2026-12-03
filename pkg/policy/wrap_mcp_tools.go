@@ -43,7 +43,12 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 	}
 	approval = perToolMapOf(approval)
 	switch v := approval.(type) {
-	case types.GenericToolApprovalFunc, types.ToolApprovalFunc, *OPAApproval, *ShadowApproval: //nolint:staticcheck // legacy function type still accepted for backward compatibility
+	case types.GenericToolApprovalFunc, types.ToolApprovalFunc, *OPAApproval, *ShadowApproval, //nolint:staticcheck // legacy function type still accepted for backward compatibility
+		// A static value applies to every tool, read exactly as Shadow reads
+		// it: the four statuses are honoured, anything else (an unknown word,
+		// a nil pointer) denies. v0.5.3 ignored a top-level static value and
+		// gave every tool the fallback.
+		string, types.ToolApprovalStatus, types.ToolApprovalResult, *types.ToolApprovalResult, PolicyDecision, *PolicyDecision:
 		return WrappedMCPTools{
 			Tools: tools,
 			ToolApproval: types.GenericToolApprovalFunc(func(args types.ToolApprovalOptions) types.ToolApprovalResult {

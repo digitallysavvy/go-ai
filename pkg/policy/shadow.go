@@ -104,7 +104,7 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 		return evaluateApprovalValue(v[args.ToolCall.ToolName], args)
 	case map[string]interface{}:
 		return evaluateApprovalValue(v[args.ToolCall.ToolName], args)
-	case string, types.ToolApprovalStatus, types.ToolApprovalResult:
+	case string, types.ToolApprovalStatus, types.ToolApprovalResult, PolicyDecision:
 		// A recognised static status applies to every call (v0.5.3 did so):
 		// decisionFromApproval reads it, and denies a word it does not know.
 		return v
@@ -113,6 +113,24 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 			return unsupportedApprovalDenied(v)
 		}
 		return v
+	case *PolicyDecision:
+		if v == nil {
+			return unsupportedApprovalDenied(v)
+		}
+		return v
+	case map[string]string:
+		// v0.5.3 read a top-level {"type": status[, "reason": text]} as the
+		// decision for every call. Keep that (a deny must not become "no
+		// rule"); a map with any other member is a per-tool map as before.
+		if _, ok := v["type"]; ok && len(v) <= 2 {
+			if _, hasReason := v["reason"]; hasReason || len(v) == 1 {
+				return v
+			}
+		}
+		if value, ok := stringKeyedLookup(v, args.ToolCall.ToolName); ok {
+			return evaluateApprovalValue(value, args)
+		}
+		return unsupportedApprovalDenied(v)
 	default:
 		// Any other map keyed by strings is a per-tool map too (TS: every
 		// object is one); a value of another type is no approval

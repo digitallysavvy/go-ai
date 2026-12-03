@@ -126,6 +126,19 @@ type promptControl struct {
 	// turn to stop, and the start that follows would run un-aborted.
 	startSent     chan struct{}
 	startSentOnce sync.Once
+	// startFailed is set by fail before it releases the abort goroutine: the
+	// start frame never went out, so there is no turn to abort.
+	startFailed atomic.Bool
+}
+
+// failOnPanic is deferred by the Do* start paths: a panic out of them (a model
+// transform that panics) fails the turn, so the abort goroutine is released
+// and the turn does not stay active. The panic continues.
+func (c *promptControl) failOnPanic() {
+	if r := recover(); r != nil {
+		c.fail(fmt.Errorf("opencode: the turn could not start: %v", r))
+		panic(r)
+	}
 }
 
 // markStarted releases the abort goroutine; a nil startSent is already released.
@@ -291,6 +304,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 	}
 
 	c.fail = func(err error) {
+		c.startFailed.Store(true)
 		settleError(err)
 		c.markStarted()
 	}
@@ -376,6 +390,15 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 			turnMu.Unlock()
 			if c.startSent != nil {
 				<-c.startSent
+				if c.startFailed.Load() {
+					// The start frame never went out: the bridge has no turn
+					// to abort (an abort frame would hit its next turn), and
+					// fail's own settle found the turn already claimed by this
+					// abort, so finish it here.
+					finishTurn()
+					c.settleError(context.Cause(ctx))
+					return
+				}
 			}
 			_ = s.p.channel.Send(bridge.AbortCommand{})
 			s.mu.Lock()
@@ -482,6 +505,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	if err != nil {
 		return nil, err
 	}
+	defer control.failOnPanic()
 	content, err := harnessutil.ExtractPromptContent(opts.Prompt)
 	if err != nil {
 		control.fail(err)
@@ -529,6 +553,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 	if err != nil {
 		return nil, err
 	}
+	defer control.failOnPanic()
 	s.mu.Lock()
 	rerun := s.rerunContinue
 	if rerun {

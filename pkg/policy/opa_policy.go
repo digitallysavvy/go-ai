@@ -183,6 +183,15 @@ func (a *OPAApproval) decide(input any) PolicyDecision {
 	if a.client == nil {
 		return approvalDecision(denied(fmt.Errorf("policy client is nil")))
 	}
+	// The client may outlive this call (a timeout returns while a client that
+	// ignores its context is still running), and the tool call goes on to its
+	// tool: a client that reads the input late must not read the arguments map
+	// the tool writes (a concurrent map read and write is a fatal error). It
+	// gets a copy.
+	input, err := snapshotPolicyInput(input)
+	if err != nil {
+		return approvalDecision(denied(err))
+	}
 	ctx, cancel := policyContext(a.opts.Timeout)
 	defer cancel()
 	result, err := evaluateRecovering(ctx, a.client, a.opts.Path, input)
@@ -195,12 +204,26 @@ func (a *OPAApproval) decide(input any) PolicyDecision {
 	return NormalizeOPADecision(result)
 }
 
+// snapshotPolicyInput deep-copies the input of one evaluation (shared nodes stay
+// shared in the copy, cycles are kept, work is linear in the distinct nodes). A
+// value that cannot be copied is an error: the call is denied.
+func snapshotPolicyInput(input any) (out any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			out, err = nil, fmt.Errorf("policy input cannot be copied: %s", cycleguard.Sprint(r))
+		}
+	}()
+	c := &toolCloner{memo: map[toolCloneKey]reflect.Value{}}
+	return c.value(input), nil
+}
+
 // evaluateRecovering is client.Evaluate with a panic (a caller value whose
 // MarshalJSON panics while the input is encoded, a policy engine bug) turned
 // into an error: callers treat an error as a denial, never as an approval.
 //
 // The call returns when ctx ends even if the client ignores its context (a
-// client that cannot be cancelled keeps running on its own goroutine).
+// client that cannot be cancelled keeps running on its own goroutine, one per
+// timed-out call, until it returns: a PolicyClient must honour its context).
 func evaluateRecovering(ctx context.Context, client PolicyClient, path string, input any) (result any, err error) {
 	type answer struct {
 		result any
