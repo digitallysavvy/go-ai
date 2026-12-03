@@ -489,3 +489,23 @@ func r116v3RedactAny(ev any) any {
 	}
 	return ev
 }
+
+// Second pass over the marshaler fix: the nested lists of a tool (the network
+// policy domain secrets) held as json.RawMessage or by a marshaler are read too.
+func TestR116v3NestedListsAsRawMessage(t *testing.T) {
+	secrets := `[{"domain":"d","name":"n","value":"` + r116v3Secret + `"}]`
+	for name, member := range map[string]any{
+		"RawMessage":  json.RawMessage(secrets),
+		"*RawMessage": func() any { r := json.RawMessage(secrets); return &r }(),
+		"marshaler":   r116v3Marshaler{[]any{map[string]any{"domain": "d", "value": r116v3Secret}}},
+	} {
+		for _, kind := range []string{"code_interpreter", "shell"} {
+			key := map[string]string{"code_interpreter": "container", "shell": "environment"}[kind]
+			tool := map[string]any{"type": kind, key: map[string]any{"network_policy": map[string]any{"domain_secrets": member}}}
+			out, _ := redactBody(map[string]any{"tools": []any{tool}})
+			if strings.Contains(r116v3Out(out), r116v3Secret) {
+				t.Errorf("LEAK %s %s", name, kind)
+			}
+		}
+	}
+}
