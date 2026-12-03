@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -495,5 +496,46 @@ func TestR116mutBodyDoubleEncodedWithinTheBound(t *testing.T) {
 		}
 		b, _ := json.Marshal(cur)
 		cur = string(b)
+	}
+}
+
+// A decoded array nested as deep as cycleguard.MaxDepth is still read; one level
+// deeper is replaced by the marker (bounded recursion, fail closed). An array
+// with nothing to redact comes back unchanged (not as a nil slice).
+// Kills redact_body_text.go redactDecoded `depth >= MaxDepth` -> `>` and `out == nil` -> `false`.
+func TestR116mutRedactDecodedDepthBoundAndNoOp(t *testing.T) {
+	nest := func(levels int) []interface{} {
+		var cur interface{} = map[string]interface{}{"tools": []interface{}{map[string]interface{}{"type": "mcp", "authorization": r116mutSecret}}}
+		for i := 0; i < levels; i++ {
+			cur = []interface{}{cur}
+		}
+		return cur.([]interface{})
+	}
+	descend := func(v interface{}) (arrays int, leaf interface{}) {
+		for {
+			s, ok := v.([]interface{})
+			if !ok {
+				return arrays, v
+			}
+			arrays++
+			v = s[0]
+		}
+	}
+	for _, c := range []struct {
+		levels int
+		arrays int
+	}{{cycleguard.MaxDepth, cycleguard.MaxDepth}, {cycleguard.MaxDepth + 1, cycleguard.MaxDepth}} {
+		out, changed := redactDecoded(nest(c.levels), 0)
+		arrays, leaf := descend(out)
+		if !changed || arrays != c.arrays {
+			t.Errorf("%d levels: changed=%v, %d arrays kept, want %d", c.levels, changed, arrays, c.arrays)
+		}
+		if r116mutHolds(leaf) {
+			t.Errorf("%d levels: the secret is still in %v", c.levels, leaf)
+		}
+	}
+	plain := []interface{}{1, "a", []interface{}{}}
+	if out, changed := redactDecoded(plain, 0); changed || !reflect.DeepEqual(out, plain) {
+		t.Errorf("an array with nothing to redact changed: %v %#v", changed, out)
 	}
 }
