@@ -537,21 +537,14 @@ func parseEmbeddingProviderOptionsRaw(opts *provider.EmbedModelOptions) (GoogleE
 // withoutFuncMembers leaves out the func and chan members of the options (a
 // typed nil of either too), as JSON.stringify does, so one such member does
 // not fail the call or discard the other options (round 116 verify, class
-// "a func / chan member of provider options is omitted"). A member holding
-// containers is read in its JSON form, where the same members are gone.
+// "a func / chan member of provider options is omitted"). Other members stay
+// as given: the readers below take typed content parts as they are.
 func withoutFuncMembers(raw map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(raw))
 	for k, v := range raw {
-		if v == nil {
-			out[k] = v
-			continue
-		}
-		switch rv := reflect.ValueOf(v); rv.Kind() {
-		case reflect.Func, reflect.Chan:
-			continue
-		case reflect.Slice, reflect.Array, reflect.Map:
-			if n, ok := providerutils.NormalizeOptionsJSON(map[string]interface{}{k: v})[k]; ok {
-				v = n
+		if v != nil {
+			if kind := reflect.ValueOf(v).Kind(); kind == reflect.Func || kind == reflect.Chan {
+				continue
 			}
 		}
 		out[k] = v
