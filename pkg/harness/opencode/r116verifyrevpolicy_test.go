@@ -210,6 +210,27 @@ func TestR116verifyrevpolicyEveryPathOutOfATurn(t *testing.T) {
 				if active {
 					t.Fatalf("activeTurn still set after %v at %s", ev.steps, moment)
 				}
+				// The queued prompt starts its own turn once the first one is
+				// over; the loop above can see "inactive" before it has wired
+				// it. Wait for it to return, then end its turn too (otherwise
+				// the following prompt below waits for a turn nobody finishes).
+				if queued != nil {
+					select {
+					case <-queued:
+					case <-time.After(5 * time.Second):
+						t.Fatalf("queued prompt never returned after %v", ev.steps)
+					}
+					queued = nil
+					for dl := time.Now().Add(3 * time.Second); !channelClosed && time.Now().Before(dl); time.Sleep(10 * time.Millisecond) {
+						s.mu.Lock()
+						still := s.activeTurn
+						s.mu.Unlock()
+						if !still {
+							break
+						}
+						conn.in <- next("finish")
+					}
+				}
 				s.mu.Lock()
 				drain := s.pendingTurnDrain
 				s.mu.Unlock()
