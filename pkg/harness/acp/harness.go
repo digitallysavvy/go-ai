@@ -1042,7 +1042,16 @@ func rejectCyclicSettings(settings Settings) error {
 			return err
 		}
 	}
-	for _, c := range []setting{
+	// The input schema of a builtin tool is sent in the turn start
+	// configuration (serializeBuiltinTools reads nothing else that holds a
+	// container): it has to be acyclic and within the budget like the rest.
+	var builtin []setting
+	for _, name := range slices.Sorted(maps.Keys(settings.BuiltinTools)) {
+		if p := settings.BuiltinTools[name].Parameters; p != nil {
+			builtin = append(builtin, setting{"builtinTools." + name + ".parameters", p})
+		}
+	}
+	for _, c := range append(builtin, []setting{
 		{"providerAuthentication", settings.ProviderAuthentication},
 		{"clientCapabilities", settings.ClientCapabilities},
 		{"mcpServers", settings.MCPServers},
@@ -1052,7 +1061,7 @@ func rejectCyclicSettings(settings Settings) error {
 		{"modelMapping", settings.ModelMapping},
 		{"instructionMapping", settings.InstructionMapping},
 		{"outputSchemaMapping", settings.OutputSchemaMapping},
-	} {
+	}...) {
 		if err := cycleguard.Check(c.value); err != nil {
 			return fmt.Errorf("ACP %s: %w", c.name, err)
 		}

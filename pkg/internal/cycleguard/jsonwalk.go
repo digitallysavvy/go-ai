@@ -32,9 +32,11 @@ func (b *Budget) CountJSON(v interface{}) bool {
 }
 
 // CountJSONEntered is CountJSON for a caller that has already entered v with
-// b (Enter / EnterValue): the root container is not entered a second time, or
-// the caller's own entry would make every container it counts look like a
-// re-entry (a plain tree would then be rejected for its size).
+// b (Enter / EnterValue) and counted it (Work(1)): the root is neither entered
+// nor counted a second time, or the caller's own entry would make every
+// container it counts look like a re-entry (a plain tree would then be
+// rejected for its size) and every typed value would weigh one unit more than
+// the same value spelled as maps.
 func (b *Budget) CountJSONEntered(v interface{}) bool {
 	if b == nil {
 		return false
@@ -64,7 +66,9 @@ func (w *jsonWalk) walk(rv reflect.Value, entered bool) {
 		w.walk(rv.Elem(), entered) // the value inside is the one written: one unit, not two
 		return
 	}
-	w.b.Work(1)
+	if !entered {
+		w.b.Work(1) // the caller of CountJSONEntered has counted the root value itself
+	}
 	if !rv.IsValid() {
 		return
 	}

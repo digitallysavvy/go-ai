@@ -588,6 +588,12 @@ var ErrConfigTooShared = errors.New("provider: config repeats shared containers 
 func SerializableConfigChecked(config interface{}) (map[string]interface{}, error) {
 	s := &configSanitizer{visiting: map[configVisit]bool{}, budget: cycleguard.NewBudget(maxConfigWork)}
 	sanitized, ok := s.sanitize(reflect.ValueOf(config), "", true)
+	if s.budget.Exceeded() {
+		// the check at the entry of a value comes before the work after it is
+		// counted: the last values (a map key, a skipped nil) can be the ones
+		// that pass the budget
+		s.tooShared = true
+	}
 	if s.tooShared {
 		return nil, ErrConfigTooShared
 	}

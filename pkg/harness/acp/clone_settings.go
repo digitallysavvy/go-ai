@@ -222,6 +222,8 @@ func cloneCallerSettings(settings *Settings) error {
 		return
 	})
 	deep(func() (err error) { settings.Auth, err = cloneSettingsValue(settings.Auth); return })
+	// the input schemas of the builtin tools are sent in the turn start configuration
+	deep(func() (err error) { settings.BuiltinTools, err = cloneSettingsValue(settings.BuiltinTools); return })
 	deep(func() (err error) { settings.PortEndpoint, err = cloneSettingsValue(settings.PortEndpoint); return })
 	return cloneErr
 }

@@ -155,8 +155,14 @@ var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value repeats s
 // means strings are NOT HTML-escaped and U+2028/U+2029 are NOT escaped.
 func canonicalJSON(value interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := writeCanonicalJSON(&buf, value, cycleguard.New(), newCanonicalBudget()); err != nil {
+	budget := newCanonicalBudget()
+	if err := writeCanonicalJSON(&buf, value, cycleguard.New(), budget); err != nil {
 		return nil, err
+	}
+	if budget.Exceeded() {
+		// the check at the entry of a value comes before its text is counted:
+		// the last string written can be the one that passes the budget
+		return nil, errCanonicalJSONTooLarge
 	}
 	return buf.Bytes(), nil
 }
@@ -286,7 +292,9 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.P
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded, path, limit)
+		// the text is counted above (one unit per 64 bytes, as everywhere); the
+		// tree it decodes to is fresh and as large as the text
+		return writeCanonicalJSON(buf, decoded, path, nil)
 	default:
 		rv := reflect.ValueOf(value)
 		if (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface || rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice) && rv.IsNil() {
