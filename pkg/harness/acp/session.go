@@ -655,7 +655,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		settle(err)
 	}))
 
-	s.p.channel.OnClose(func(_ int, reason string) {
+	addUnsub(s.p.channel.OnClose(func(_ int, reason string) {
 		s.mu.Lock()
 		s.turnInFlight = false
 		s.mu.Unlock()
@@ -669,7 +669,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 			return
 		}
 		settle(fmt.Errorf("%s ACP bridge closed before turn end.", s.p.harnessID)) //nolint:staticcheck // matches TS SDK exact error text
-	})
+	}))
 
 	if err := start(); err != nil {
 		unsubscribeAll()
@@ -1150,9 +1150,12 @@ func restoreColdACPSession(ctx context.Context, channel *bridge.Channel, harness
 		}
 		settle(outcome{err: err})
 	}))
-	channel.OnClose(func(_ int, reason string) {
+	add(channel.OnClose(func(_ int, reason string) {
 		settle(outcome{err: fmt.Errorf("%s ACP bridge closed during cold restoration: %s", harnessID, reason)})
-	})
+	}))
+	// Whichever way this returns, the handlers are removed (a cancelled ctx
+	// used to leave them registered on the channel).
+	defer settle(outcome{err: ctx.Err()})
 	if err := channel.Send(start); err != nil {
 		settle(outcome{err: err})
 	}
