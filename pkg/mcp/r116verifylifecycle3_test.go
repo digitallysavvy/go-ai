@@ -16,10 +16,9 @@ import (
 // Receive); a cancelled waiter does not hold a message back.
 
 type r116v3Result struct {
-	id   int
-	msg  string
-	err  error
-	took time.Duration
+	id  int
+	msg string
+	err error
 }
 
 func TestR116VerifyLifecycle3StdioWaitersMessages(t *testing.T) {
