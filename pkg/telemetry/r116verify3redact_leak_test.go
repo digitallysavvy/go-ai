@@ -467,13 +467,6 @@ func TestR116v3EventToolsFieldShapes(t *testing.T) {
 	}
 }
 
-func reflectTypedToolsEvent(v any) any {
-	st := reflect.StructOf([]reflect.StructField{{Name: "Tools", Type: reflect.TypeOf(v)}})
-	e := reflect.New(st).Elem()
-	e.Field(0).Set(reflect.ValueOf(v))
-	return e.Interface()
-}
-
 func r116v3RedactAny(ev any) any {
 	rv := reflect.ValueOf(&ev).Elem() // interface holding the event
 	_ = rv

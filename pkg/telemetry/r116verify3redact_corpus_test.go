@@ -45,9 +45,7 @@ func TestR116v3CorpusUnchanged(t *testing.T) {
 		units := [][]byte{data}
 		// every line of a line-oriented file is a body of its own too
 		if ext == ".ndjson" || ext == ".txt" || ext == ".golden" {
-			for _, l := range bytes.Split(data, []byte("\n")) {
-				units = append(units, l)
-			}
+			units = append(units, bytes.Split(data, []byte("\n"))...)
 		}
 		for _, u := range units {
 			bodies++

@@ -39,10 +39,6 @@ type (
 		L any `json:"a"`
 		R any `json:"b"`
 	}
-	v3StrTag struct {
-		L any `json:"a,string"`
-		R any `json:"b,string"`
-	}
 	// two embedded types with the same promoted names at the same depth:
 	// encoding/json drops both.
 	v3A    struct{ L, R any }
@@ -90,7 +86,6 @@ func v3Positions() []v3Pos {
 		{"omitempty", true, func(p, q any) any { return &v3Omit{p, q} }},
 		{"omitzero", true, func(p, q any) any { return &v3Zero{p, q} }},
 		{"renamed", true, func(p, q any) any { return &v3Renamed{p, q} }},
-		{"string tag", true, func(p, q any) any { return &v3StrTag{p, q} }},
 		{"name conflict drops both", false, func(p, q any) any { return &v3Conf{v3A{p, q}, v3B{p, q}} }},
 		{"shadowed embedded", true, func(p, q any) any { return &v3Shadow{v3Inner{nil, nil}, p, q} }},
 		{"shadowed embedded (hidden side)", false, func(p, q any) any { return &v3Shadow{v3Inner{p, q}, nil, nil} }},

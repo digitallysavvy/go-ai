@@ -52,8 +52,6 @@ func (g r116v3Gen) node(depth int) any {
 	return g.wrapStr(g.node(depth - 1))
 }
 
-func r116v3HasKeyRepeat(raw []byte) bool { return hasDuplicateKeys(raw) }
-
 // Probe equivalence: redactJSONValue (which uses the probe on nested array
 // elements) reports "changed" whenever a plain full decode + redactDecoded would
 // change something, and never returns text with the secret when it says unchanged.

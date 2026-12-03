@@ -262,7 +262,7 @@ func marshalerList(rv reflect.Value) (list []interface{}, isMarshaler, failed bo
 		return nil, false, false
 	}
 	t := rv.Type()
-	if !t.Implements(jsonMarshalerType) && !(rv.CanAddr() && reflect.PointerTo(t).Implements(jsonMarshalerType)) {
+	if !t.Implements(jsonMarshalerType) && (!rv.CanAddr() || !reflect.PointerTo(t).Implements(jsonMarshalerType)) {
 		return nil, false, false
 	}
 	if (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Map) && rv.IsNil() {
