@@ -143,6 +143,11 @@ func legacyMergeObjectsPath(base, overrides map[string]interface{}, path *cycleg
 	if overrides == nil {
 		return base
 	}
+	// the same pair met again (an object held from many places on both sides) is
+	// merged once: the work is linear in the distinct pairs
+	if done, ok := cycleguard.PairOf(path.Copies(), base, overrides); ok {
+		return done
+	}
 	out := make(map[string]interface{}, len(base)+len(overrides))
 	for k, v := range base {
 		out[k] = v
@@ -159,6 +164,7 @@ func legacyMergeObjectsPath(base, overrides map[string]interface{}, path *cycleg
 		}
 		out[k] = v
 	}
+	cycleguard.RecordPair(path.Copies(), base, overrides, out)
 	return out
 }
 
