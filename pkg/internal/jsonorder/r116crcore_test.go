@@ -31,7 +31,7 @@ func TestR116crcoreNullNonFiniteSharedDepth(t *testing.T) {
 	}
 	shared := deep
 	// shared first at depth 1 (ok), then again under 10 more levels.
-	var holder interface{} = shared
+	holder := shared
 	for i := 0; i < 10; i++ {
 		holder = []interface{}{holder}
 	}

@@ -181,7 +181,7 @@ func TestR116crcoreSnapshotNeverFailsOnKinds(t *testing.T) {
 	self := map[string]any{}
 	self["self"] = self
 	for i, v := range []any{
-		r116crcoreHidden{p: &x, m: map[string]any{"a": 1}, i: map[string]any{}, s: []any{1}},
+		r116crcoreHidden{p: &x, st: struct{ q *int }{q: &x}, m: map[string]any{"a": 1}, i: map[string]any{}, s: []any{1}},
 		&r116crcoreHidden{i: &r116crcoreHidden{}},
 		r116crcoreEmbedded{r116crcoreHidden{m: map[string]any{"a": 1}}},
 		r116crcoreEmbeddedPtr{&r116crcoreHidden{}},
