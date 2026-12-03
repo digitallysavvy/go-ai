@@ -581,7 +581,7 @@ func (c *Channel) SendWithOptions(cmd InboundCommand, opts SendOptions) error {
 	}
 	queue := opts.QueueIfDisconnected == nil || *opts.QueueIfDisconnected
 	if c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent}, queue) && opts.OnSent != nil {
-		opts.OnSent()
+		callSafe(opts.OnSent)
 	}
 	return nil
 }
@@ -920,7 +920,7 @@ func (c *Channel) reconnectLoop() {
 				handlers := append([]*reconnectHandler(nil), c.reconnectHandlers...)
 				c.mu.Unlock()
 				for _, h := range handlers {
-					h.fn()
+					callSafe(h.fn)
 				}
 				// TS queues each flushed frame's onSent as a microtask, so
 				// they run after the synchronous reconnect handlers.
@@ -978,7 +978,16 @@ func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
-		conn, err := c.connect(ctx)
+		var conn Conn
+		var err error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					conn, err = nil, fmt.Errorf("SandboxChannel: connect panicked: %v", r)
+				}
+			}()
+			conn, err = c.connect(ctx)
+		}()
 		ch <- result{conn, err}
 	}()
 	select {
@@ -1028,7 +1037,7 @@ var errReconnectFlush = errors.New("SandboxChannel: could not flush queued frame
 
 func (c *Channel) debug(ev ChannelDebugEvent) {
 	if c.onDebug != nil {
-		c.onDebug(ev)
+		callSafe(func() { c.onDebug(ev) })
 	}
 }
 
@@ -1120,7 +1129,7 @@ func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
 
 func runOnSent(fns []func()) {
 	for _, fn := range fns {
-		fn()
+		callSafe(fn)
 	}
 }
 
@@ -1169,12 +1178,22 @@ func (c *Channel) runQueue() {
 		c.queue[0] = nil
 		c.queue = c.queue[1:]
 		c.qmu.Unlock()
-		work()
+		callSafe(work)
 	}
 }
 
 func (c *Channel) handleIncoming(data []byte) {
-	msg, seq, err := c.decode(data)
+	var msg OutboundMessage
+	var seq *float64
+	var err error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("SandboxChannel: decoding a frame panicked: %v", r)
+			}
+		}()
+		msg, seq, err = c.decode(data)
+	}()
 	if err == nil {
 		ev := Event{Message: msg, ch: c}
 		if seq != nil {
@@ -1197,14 +1216,14 @@ func (c *Channel) dispatch(ev Event) {
 	typ := ev.Type()
 	if typ == TypeSandboxLog || typ == TypeDebugEvent {
 		if c.onDiagnostic != nil {
-			c.onDiagnostic(ev.Message)
+			callSafe(func() { c.onDiagnostic(ev.Message) })
 		}
 		return
 	}
 	if typ == harness.PartTypeError && c.onBridgeErr != nil {
 		if f, ok := ev.Message.(StreamPartFrame); ok {
 			if p, ok := f.Part.(*harness.ErrorPart); ok {
-				c.onBridgeErr(p)
+				callSafe(func() { c.onBridgeErr(p) })
 			}
 		}
 	}
@@ -1257,7 +1276,7 @@ func (c *Channel) drain(types []string, ordered, selective bool) {
 		c.mu.Unlock()
 		defer c.mu.Lock()
 		for _, l := range ls {
-			l.fn(ev)
+			callSafe(func() { l.fn(ev) })
 		}
 	}
 
@@ -1374,8 +1393,17 @@ func (c *Channel) finalizeClose(code int, reason string) {
 	close(c.done)
 	c.mu.Unlock()
 	for _, h := range handlers {
-		h.fn(code, reason)
+		callSafe(func() { h.fn(code, reason) })
 	}
+}
+
+// callSafe runs a caller-supplied callback. The channel runs callbacks on its
+// own goroutines (the ordered queue, the reconnect loop, the selective-flush
+// timer), where a panic would end the process and leave the queue, the close
+// handlers or the reconnect loop half run: a panicking callback is dropped.
+func callSafe(fn func()) {
+	defer func() { _ = recover() }()
+	fn()
 }
 
 func mustMarshalInbound(cmd InboundCommand) []byte {

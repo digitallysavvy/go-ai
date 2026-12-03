@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -144,6 +145,11 @@ func (c *wsConn) Receive() ([]byte, error) {
 
 // Send writes one text message within the write timeout.
 func (c *wsConn) Send(data []byte) error {
+	// A socket whose read already failed (the peer closed it) accepts a write
+	// into the kernel buffer and loses the frame without an error.
+	if c.closed.Load() {
+		return &CloseError{Code: 1006, Reason: "socket closed", Err: io.ErrClosedPipe}
+	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if c.writeTimeout > 0 {

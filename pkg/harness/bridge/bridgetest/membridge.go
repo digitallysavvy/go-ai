@@ -23,6 +23,17 @@ type MemBridge struct {
 	seq      float64
 	notify   chan struct{}
 	stamp    bool
+	onFrame  func(frameType string)
+}
+
+// OnHostFrame installs a hook called, on its own goroutine, after each
+// host-to-bridge frame was written (the frame type). A bridge dialect uses it
+// to react the way the real bridge does, e.g. to drop the connection after a
+// `stop` or `destroy` frame. Unlike FailSends it is not replaced by the cells.
+func (m *MemBridge) OnHostFrame(fn func(frameType string)) {
+	m.mu.Lock()
+	m.onFrame = fn
+	m.mu.Unlock()
 }
 
 // StampStartID makes Emit tag each frame with the startId of the latest start
@@ -209,7 +220,11 @@ func (c *memConn) Send(data []byte) error {
 	c.mb.mu.Lock()
 	c.mb.sent = append(c.mb.sent, probe.Type)
 	c.mb.sentBody = append(c.mb.sentBody, body)
+	onFrame := c.mb.onFrame
 	c.mb.mu.Unlock()
+	if onFrame != nil {
+		go onFrame(probe.Type)
+	}
 	select {
 	case c.mb.notify <- struct{}{}:
 	default:
