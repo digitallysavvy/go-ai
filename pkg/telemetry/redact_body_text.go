@@ -359,16 +359,17 @@ func redactDecodedTop(v interface{}, unwrap int) (interface{}, bool, bool) {
 	if unwrap >= maxStringUnwrap {
 		// Past the opening limit: a string that is still JSON, or that claims
 		// to be an object (a cut-off one), is replaced, never passed on unread.
-		if first == '{' || json.Valid(text) {
+		if first == '{' || json.Valid(text) || bytes.IndexByte(text, '{') >= 0 {
 			return redactedToolValue, true, true
 		}
 		return v, false, true
 	}
 	inner, changed, ok := redactJSONValues(text, unwrap+1)
 	if !ok {
-		if first != '{' {
-			// Text inside a string that starts like an array or a string but
-			// does not decode (`[DONE]`, prose): it is text, not a claim.
+		if first != '{' && bytes.IndexByte(text, '{') < 0 {
+			// Text inside a string that starts like an array or a string, does
+			// not decode and holds no object (`[DONE]`, prose): it is text, not
+			// a claim. One that holds an object may be a cut-off list of tools.
 			return v, false, true
 		}
 		return redactedToolValue, true, true

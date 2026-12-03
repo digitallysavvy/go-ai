@@ -502,3 +502,28 @@ func TestR116v3NestedListsAsRawMessage(t *testing.T) {
 		}
 	}
 }
+
+// The same for a double-encoded list (a cut-off tools array inside a string).
+func TestR116v3TruncatedInnerListAtEveryWrapDepth(t *testing.T) {
+	var leaks int
+	inner := `[{"type":"mcp","server_label":"x","authorization":"` + r116v3Secret + `"}]`
+	for cut := 1; cut < len(inner); cut++ {
+		part := inner[:cut]
+		if !strings.Contains(part, "S3CR3T") {
+			continue
+		}
+		for k := 1; k <= 5; k++ {
+			s := part
+			for i := 0; i < k; i++ {
+				s = r116v3Enc(s)
+			}
+			for hn, text := range map[string]string{"string": s, "array element": "[" + s + "]", "array second": `["x",` + s + "]"} {
+				out, _ := redactBody(text)
+				if strings.Contains(r116v3Out(out), "S3CR3T") {
+					leaks++
+					t.Errorf("LEAK wraps %d holder %s cut %d", k, hn, cut)
+				}
+			}
+		}
+	}
+}
