@@ -523,7 +523,7 @@ func parseEmbeddingProviderOptionsRaw(opts *provider.EmbedModelOptions) (GoogleE
 		}
 		return out, nil
 	case map[string]interface{}:
-		return parseEmbeddingOptionsMap(v)
+		return parseEmbeddingOptionsMap(withoutFuncMembers(v))
 	default:
 		// Typed-option ruling: another Go-typed object (map[string]string, a
 		// struct) is read in its JSON form.
@@ -532,6 +532,31 @@ func parseEmbeddingProviderOptionsRaw(opts *provider.EmbedModelOptions) (GoogleE
 		}
 		return GoogleEmbeddingProviderOptions{}, cycleguard.Errorf("google embedding provider options must be GoogleEmbeddingProviderOptions or map[string]interface{}, got %T", raw)
 	}
+}
+
+// withoutFuncMembers leaves out the func and chan members of the options (a
+// typed nil of either too), as JSON.stringify does, so one such member does
+// not fail the call or discard the other options (round 116 verify, class
+// "a func / chan member of provider options is omitted"). A member holding
+// containers is read in its JSON form, where the same members are gone.
+func withoutFuncMembers(raw map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(raw))
+	for k, v := range raw {
+		if v == nil {
+			out[k] = v
+			continue
+		}
+		switch rv := reflect.ValueOf(v); rv.Kind() {
+		case reflect.Func, reflect.Chan:
+			continue
+		case reflect.Slice, reflect.Array, reflect.Map:
+			if n, ok := providerutils.NormalizeOptionsJSON(map[string]interface{}{k: v})[k]; ok {
+				v = n
+			}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 func parseEmbeddingOptionsMap(raw map[string]interface{}) (GoogleEmbeddingProviderOptions, error) {
