@@ -406,7 +406,7 @@ func NewHTTPTransport(config HTTPTransportConfig) *HTTPTransport {
 		onSessionIDChange:       config.OnSessionIDChange,
 		onSessionExpired:        config.OnSessionExpired,
 		terminateSessionOnClose: terminateSessionOnClose,
-		onError:                 config.OnError,
+		onError:                 guardOnError(config.OnError),
 	}
 }
 
@@ -425,6 +425,18 @@ func (t *HTTPTransport) setSessionID(sessionID string) {
 // runNow runs a user callback on the calling (foreground) goroutine.
 func runNow(fn func()) { fn() }
 
+// runUserCallback runs a session callback; a panic in it (these also run on
+// the transport's background goroutines, where it would end the process)
+// becomes a non-fatal error reported through OnError.
+func (t *HTTPTransport) runUserCallback(name string, fn func()) {
+	defer func() {
+		if r := recover(); r != nil && t.onError != nil {
+			t.onError(NewTransportError(name+" callback panicked: "+cycleguard.Sprint(r), nil))
+		}
+	}()
+	fn()
+}
+
 // setSessionIDVia records the session id, then runs OnSessionIDChange through
 // run: bg.callback on a background goroutine, so that Close waits for the
 // session id write and skips only the user callback.
@@ -435,7 +447,7 @@ func (t *HTTPTransport) setSessionIDVia(sessionID string, run func(func())) {
 	onChange := t.onSessionIDChange
 	t.mu.Unlock()
 	if changed && onChange != nil {
-		run(func() { onChange(sessionID) })
+		run(func() { t.runUserCallback("OnSessionIDChange", func() { onChange(sessionID) }) })
 	}
 }
 
@@ -459,10 +471,10 @@ func (t *HTTPTransport) expireSessionIDVia(expired string, run func(func())) {
 	onExpired := t.onSessionExpired
 	t.mu.Unlock()
 	if cleared && onChange != nil {
-		run(func() { onChange("") })
+		run(func() { t.runUserCallback("OnSessionIDChange", func() { onChange("") }) })
 	}
 	if onExpired != nil {
-		run(func() { onExpired(expired) })
+		run(func() { t.runUserCallback("OnSessionExpired", func() { onExpired(expired) }) })
 	}
 }
 

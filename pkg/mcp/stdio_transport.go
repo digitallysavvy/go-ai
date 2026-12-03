@@ -51,7 +51,7 @@ type StdioTransport struct {
 	// by mu): Receive waits on it or on its ctx, and a read abandoned by a
 	// cancelled ctx is picked up by the next Receive, so no message is lost
 	// and no two reads of the scanner overlap.
-	scan chan stdioScan
+	scan *stdioRead
 
 	onError func(error)
 	stderrW io.Writer
@@ -156,7 +156,7 @@ func NewStdioTransport(config StdioTransportConfig) *StdioTransport {
 		shell:      config.Shell || config.ShellPath != "",
 		shellPath:  config.ShellPath,
 		config:     config.Config,
-		onError:    config.OnError,
+		onError:    guardOnError(config.OnError),
 		stderrW:    config.Stderr,
 	}
 }
@@ -368,6 +368,12 @@ type stdioScan struct {
 	err error
 }
 
+// stdioRead is one read in flight: res is valid once done is closed.
+type stdioRead struct {
+	done chan struct{}
+	res  stdioScan
+}
+
 // Receive receives a message from the MCP server. A cancelled ctx ends the
 // wait (the blocking read cannot be interrupted, so it stays in flight and
 // the next Receive takes its result); Close ends the read itself.
@@ -378,30 +384,50 @@ func (t *StdioTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 	// loop that races a caller's concurrent Close() (R2-2). The lock is
 	// released before the blocking Scan() call below so a Close() that
 	// closes the underlying pipe mid-read is never blocked on Receive.
-	t.mu.Lock()
-	connected := t.connected
-	ch := t.scan
-	if connected && ch == nil {
-		ch = make(chan stdioScan, 1)
-		t.scan = ch
-		go func(reader *bufio.Scanner, proc *stdioProcess) { ch <- t.scanMessage(reader, proc) }(t.reader, t.proc)
-	}
-	t.mu.Unlock()
-
-	if !connected {
-		return nil, NewTransportError("not connected", nil)
-	}
-
-	select {
-	case res := <-ch:
+	for {
 		t.mu.Lock()
-		if t.scan == ch {
-			t.scan = nil
+		connected := t.connected
+		rd := t.scan
+		if connected && rd == nil {
+			rd = &stdioRead{done: make(chan struct{})}
+			t.scan = rd
+			go func(reader *bufio.Scanner, proc *stdioProcess) {
+				// A scan that never completes (runtime.Goexit in OnError)
+				// still ends the read, so no waiter stays blocked on it.
+				completed := false
+				defer func() {
+					if !completed {
+						rd.res = stdioScan{err: NewTransportError("read ended before a message", nil)}
+					}
+					close(rd.done)
+				}()
+				rd.res = t.scanMessage(reader, proc)
+				completed = true
+			}(t.reader, t.proc)
 		}
 		t.mu.Unlock()
-		return res.msg, res.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
+
+		if !connected {
+			return nil, NewTransportError("not connected", nil)
+		}
+
+		select {
+		case <-rd.done:
+			t.mu.Lock()
+			first := t.scan == rd
+			if first {
+				t.scan = nil
+			}
+			t.mu.Unlock()
+			// Several waiters can share one read: the first takes a message
+			// (it is delivered once); an error (EOF, Close) ends every waiter
+			// so none stays blocked on a read that will not come again.
+			if first || rd.res.err != nil {
+				return rd.res.msg, rd.res.err
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 }
 
