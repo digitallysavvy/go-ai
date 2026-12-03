@@ -617,13 +617,16 @@ func rnText(v any) string {
 // JSON Lines, concatenated values, SSE data lines) are opened, so outputs in
 // different Go spellings compare equal when they say the same thing.
 func rnPeel(v any) any {
-	switch x := v.(type) {
-	case string:
-		return rnPeelText([]byte(x), 0)
-	case []byte:
-		return rnPeelText(x, 0)
-	case json.RawMessage:
-		return rnPeelText(x, 0)
+	// text held in any named string / byte-slice type, behind any pointers
+	rv := reflect.ValueOf(v)
+	for rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) && !rv.IsNil() {
+		rv = rv.Elem()
+	}
+	if rv.IsValid() && rv.Kind() == reflect.String {
+		return rnPeelText([]byte(rv.String()), 0)
+	}
+	if rv.IsValid() && rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+		return rnPeelText(rv.Bytes(), 0)
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
