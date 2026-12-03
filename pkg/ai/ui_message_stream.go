@@ -3483,11 +3483,14 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 		side = newUISSETeeBuffer()
 		consume := init.ConsumeSSEStream
 		go func() {
+			// A consumer that stops reading early must not keep the rest
+			// of the response queued, however it ends: a return, a panic
+			// (contained: the response does not depend on the callback,
+			// like its returned error) or runtime.Goexit.
+			defer side.stop()
+			defer func() { _ = recover() }()
 			// The callback's error is not returned (TS does not await it).
 			_ = consume(side)
-			// A consumer that stops reading early must not keep the rest
-			// of the response queued.
-			side.stop()
 		}()
 	}
 
