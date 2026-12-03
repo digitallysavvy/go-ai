@@ -36,7 +36,7 @@ func TestNormalizeToolApprovalResult(t *testing.T) {
 		{name: "status type", input: types.ToolApprovalStatusApproved, status: types.ToolApprovalStatusApproved},
 		{name: "status string", input: "denied", status: types.ToolApprovalStatusDenied},
 		{name: "result with reason", input: &types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}, status: types.ToolApprovalStatusDenied, reason: &reason},
-		{name: "unknown type", input: 123, status: types.ToolApprovalStatusNotApplicable},
+		{name: "unknown type", input: 123, status: types.ToolApprovalStatusDenied}, // round 116: unknown is a denial
 	}
 
 	for _, tc := range tests {

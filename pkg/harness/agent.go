@@ -94,6 +94,12 @@ func NewAgent(settings AgentSettings) (*Agent, error) {
 		return nil, err
 	}
 	permissionMode := ResolvePermissionMode(settings.PermissionMode)
+	// An unknown mode is refused, never passed on: adapters read the mode as
+	// "not allow-all" and then "not allow-reads", so an unrecognised value
+	// behaved as allow-edits (round 116). TS types the mode; Go takes a string.
+	if !permissionMode.Valid() {
+		return nil, NewHarnessError(fmt.Sprintf("HarnessAgent: invalid permissionMode %q; use 'allow-reads', 'allow-edits' or 'allow-all'.", string(permissionMode)), nil)
+	}
 
 	tools := make(map[string]types.Tool, len(settings.Harness.BuiltinTools())+len(userTools))
 	// The map key is the tool name (TS `tools` is keyed by name); tool-call

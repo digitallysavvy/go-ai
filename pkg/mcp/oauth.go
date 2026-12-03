@@ -565,7 +565,7 @@ func validateOAuthProtectedResourceMetadata(metadata OAuthProtectedResourceMetad
 		return fmt.Errorf("OAuth protected resource metadata resource must be a valid URL")
 	}
 	for _, server := range metadata.AuthorizationServers {
-		if !isSafeOAuthURL(server) {
+		if !isWebOAuthURL(server) {
 			return fmt.Errorf("OAuth protected resource metadata authorization server must be a valid URL")
 		}
 	}
@@ -583,13 +583,13 @@ func validateOAuthAuthorizationServerMetadataIssuer(metadata OAuthAuthorizationS
 	if metadata.AuthorizationEndpoint == "" {
 		return fmt.Errorf("OAuth authorization server metadata missing required authorization_endpoint")
 	}
-	if !isSafeOAuthURL(metadata.AuthorizationEndpoint) {
+	if !isWebOAuthURL(metadata.AuthorizationEndpoint) {
 		return fmt.Errorf("OAuth authorization server metadata authorization_endpoint must be a valid URL")
 	}
 	if metadata.TokenEndpoint == "" {
 		return fmt.Errorf("OAuth authorization server metadata missing required token_endpoint")
 	}
-	if !isSafeOAuthURL(metadata.TokenEndpoint) {
+	if !isWebOAuthURL(metadata.TokenEndpoint) {
 		return fmt.Errorf("OAuth authorization server metadata token_endpoint must be a valid URL")
 	}
 	// zod z.array(...) requires the key but accepts an empty array, so only
@@ -598,7 +598,7 @@ func validateOAuthAuthorizationServerMetadataIssuer(metadata OAuthAuthorizationS
 		return fmt.Errorf("OAuth authorization server metadata missing required response_types_supported")
 	}
 	if metadata.RegistrationEndpoint != "" {
-		if !isSafeOAuthURL(metadata.RegistrationEndpoint) {
+		if !isWebOAuthURL(metadata.RegistrationEndpoint) {
 			return fmt.Errorf("OAuth authorization server metadata registration_endpoint must be a valid URL")
 		}
 	}
@@ -606,7 +606,7 @@ func validateOAuthAuthorizationServerMetadataIssuer(metadata OAuthAuthorizationS
 		if metadata.JWKSURI == "" {
 			return fmt.Errorf("OpenID provider metadata missing required jwks_uri")
 		}
-		if !isSafeOAuthURL(metadata.JWKSURI) {
+		if !isWebOAuthURL(metadata.JWKSURI) {
 			return fmt.Errorf("OpenID provider metadata jwks_uri must be a valid URL")
 		}
 		if metadata.SubjectTypesSupported == nil {
@@ -661,6 +661,25 @@ func isSafeOAuthURL(raw string) bool {
 		return false
 	}
 	return true
+}
+
+// isWebOAuthURL is isSafeOAuthURL as an allow list: a parseable absolute http
+// or https URL. It guards the metadata URLs (authorization servers, the
+// authorization, token and registration endpoints, jwks_uri), which are
+// fetched or opened by the host application and which RFC 8414 requires to be
+// https. TS refuses only the javascript:, data: and vbscript: schemes there,
+// so file:, blob:, intent: or ms-msdt: URLs pass (round 116). Redirect URIs
+// keep isSafeOAuthURL: a native app's custom scheme is valid for them.
+func isWebOAuthURL(raw string) bool {
+	parsed, ok := parseOAuthURL(raw)
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+		return true
+	}
+	return false
 }
 
 // oauthClientError builds the TS MCPClientOAuthError for a client-side OAuth

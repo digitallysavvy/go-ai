@@ -62,6 +62,13 @@ func validateDownloadURL(rawURL string) error {
 	if ip := net.ParseIP(host); ip != nil {
 		return validateIP(rawURL, ip)
 	}
+	// A host with a colon is an IPv6 literal the parser could not read (a
+	// zone such as "::1%lo0"): the resolver would hand it back unchanged and
+	// the answer check below could not read it either, so refuse it here
+	// (round 116: an unreadable address must deny, never be skipped).
+	if strings.Contains(host, ":") {
+		return providererrors.NewSSRFError(rawURL, fmt.Sprintf("URL host %q is not a valid IPv6 address", host), nil)
+	}
 	if ip, ok, err := parseWHATWGIPv4Host(host); ok {
 		if err != nil {
 			return providererrors.NewSSRFError(rawURL, fmt.Sprintf("invalid IPv4 hostname %q: %v", host, err), err)
@@ -83,7 +90,9 @@ func validateDownloadURL(rawURL string) error {
 	for _, addr := range addrs {
 		ip := net.ParseIP(addr)
 		if ip == nil {
-			continue
+			// An answer that is not an IP (a zoned literal) cannot be
+			// checked: refuse instead of skipping it.
+			return providererrors.NewSSRFError(rawURL, fmt.Sprintf("hostname %q resolved to an unreadable address %q", host, addr), nil)
 		}
 		if err := validateIP(rawURL, ip); err != nil {
 			return err

@@ -109,6 +109,9 @@ func validateMCPToolArgs(t types.Tool) error {
 	// TS `v.serverUrl != null`: an empty string in TS-shaped args counts.
 	a := tsShapedToolArgs(t, &openaitool.MCPConfig{})
 	present := func(typed, key string) bool { return typed != "" || (a != nil && a[key] != nil) }
+	if msg := mcpFilterShapeIssue(cfg); msg != "" {
+		return openAIToolArgsError(cfg, "[\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \""+msg+"\"\n  }\n]", nil)
+	}
 	hasURL, hasConnector, hasTunnel := present(cfg.ServerURL, "serverUrl"), present(cfg.ConnectorID, "connectorId"), present(cfg.TunnelID, "tunnelId")
 	var message string
 	switch {
@@ -127,6 +130,58 @@ func validateMCPToolArgs(t types.Tool) error {
 	// zod's custom issue for the mcpArgsSchema refine, as ZodError.message
 	// renders it (JSON.stringify(issues, null, 2)).
 	return openAIToolArgsError(args, "[\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \""+message+"\"\n  }\n]", nil)
+}
+
+// mcpFilterShapeIssue returns the problem with an MCP tool's requireApproval
+// or allowedTools value, or "" when both are shapes the SDK understands.
+// Both are filters that restrict the tool: a value the converter does not
+// recognise used to be dropped (requireApproval {always: ...} or
+// {never: {tool_names: [...]}} became "never" or an unrestricted {never: {}};
+// allowedTools {tool_names: [...]} became {}), so the tool ran with the wider
+// permission. Round 116: an unrecognised filter is an error. (TS ignores
+// unknown keys of these zod objects.)
+func mcpFilterShapeIssue(cfg openaitool.MCPConfig) string {
+	onlyKeys := func(m map[string]interface{}, allowed ...string) bool {
+	keys:
+		for k := range m {
+			for _, a := range allowed {
+				if k == a {
+					continue keys
+				}
+			}
+			return false
+		}
+		return true
+	}
+	switch v := cfg.RequireApproval.(type) {
+	case nil, openaitool.MCPRequireApproval, *openaitool.MCPRequireApproval:
+	case string:
+		if v != "always" && v != "never" {
+			return "requireApproval must be 'always', 'never' or {never: {toolNames}}"
+		}
+	case map[string]interface{}:
+		if !onlyKeys(v, "never") {
+			return "requireApproval accepts only the never key"
+		}
+		if never, present := v["never"]; present && never != nil {
+			m, ok := never.(map[string]interface{})
+			if !ok || !onlyKeys(m, "toolNames") {
+				return "requireApproval.never accepts only the toolNames key"
+			}
+		}
+	default:
+		return "requireApproval must be 'always', 'never' or {never: {toolNames}}"
+	}
+	switch v := cfg.AllowedTools.(type) {
+	case nil, []string, []interface{}, openaitool.MCPAllowedTools, *openaitool.MCPAllowedTools:
+	case map[string]interface{}:
+		if !onlyKeys(v, "readOnly", "toolNames") {
+			return "allowedTools accepts only the readOnly and toolNames keys"
+		}
+	default:
+		return "allowedTools must be a list of tool names or {readOnly, toolNames}"
+	}
+	return ""
 }
 
 // convertTool converts a single types.Tool to its Responses API representation.
