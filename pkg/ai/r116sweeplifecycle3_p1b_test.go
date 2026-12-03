@@ -466,7 +466,7 @@ func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
-	var read chan struct{} = make(chan struct{})
+	read := make(chan struct{})
 	var once sync.Once
 	signal := func() { once.Do(func() { close(read) }) }
 	var uiChunks <-chan UIMessageChunk
@@ -518,7 +518,7 @@ func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		close(done)
 		signal()
 	case "elements":

@@ -165,7 +165,7 @@ func TestR116SweepLifecycle3UISSETeeBuffer(t *testing.T) {
 		}
 		go func() { n, err := b.Read(make([]byte, 8)); out <- res{n, err} }()
 		_, _ = b.Write([]byte("c"))
-		_ = <-out
+		<-out
 		go func() { n, err := b.Read(make([]byte, 8)); out <- res{n, err} }()
 		b.Close()
 		select {
