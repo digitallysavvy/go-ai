@@ -189,12 +189,12 @@ func TestR116mutOmittingMapKeys(t *testing.T) {
 // an unexported field, and true for an unexported embedded struct holding one.
 func TestR116mutNeedsWalkAndHoldsFuncOrChan(t *testing.T) {
 	type dash struct {
-		F func() `json:"-"`
+		F func() `json:"-"` //nolint:unused // read by the type walk
 	}
-	type unexportedField struct{ f func() }
+	type unexportedField struct{ f func() } //nolint:unused // read by the type walk
 	type inEmbedded struct{ r116mutEmbedUnexportedAny }
 	type owned struct{ F func() }
-	type embeddedFunc struct{ r116mutFnT }
+	type embeddedFunc struct{ r116mutFnT } //nolint:unused // read by the type walk
 	for name, c := range map[string]struct {
 		t    reflect.Type
 		addr bool
@@ -249,4 +249,4 @@ type r116mutValOwner struct{ F func() }
 
 func (r116mutValOwner) MarshalJSON() ([]byte, error) { return []byte("1"), nil }
 
-type r116mutFnT func()
+type r116mutFnT func() //nolint:unused // embedded above

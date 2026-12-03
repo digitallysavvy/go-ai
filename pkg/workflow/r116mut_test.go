@@ -51,7 +51,7 @@ func TestR116mutWorkflowToolDeclaresApproval(t *testing.T) {
 		{"string not-applicable", &types.Tool{ToolApproval: "not-applicable"}, false},
 		{"string unknown", &types.Tool{ToolApproval: "maybe"}, false},
 		{"named func", &types.Tool{ToolApproval: types.ToolNeedsApprovalFunc(needs)}, true},
-		{"named legacy func", &types.Tool{ToolApproval: types.NeedsApprovalFunc(needsOld)}, true},
+		{"named legacy func", &types.Tool{ToolApproval: types.NeedsApprovalFunc(needsOld)}, true}, //nolint:staticcheck // the legacy function type is the thing under test
 		{"literal func", &types.Tool{ToolApproval: needs}, true},
 		{"literal legacy func", &types.Tool{ToolApproval: needsOld}, true},
 		{"other type", &types.Tool{ToolApproval: 42}, false},

@@ -171,18 +171,11 @@ type r116mutEv struct {
 	FinalStep       any
 	Err             error
 	Other           r116mutInner
-	err             error
+	err             error //nolint:unused // an unexported error field must be skipped
 	r116mutInner2
 }
 
 type r116mutInner2 struct{ Headers map[string]string }
-
-type r116mutEmbeds struct {
-	r116mutPublicEmbedded
-	Note string
-}
-
-type r116mutPublicEmbedded struct{ Headers map[string]string }
 
 type R116mutInt int
 type R116mutEmbedded struct{ Headers map[string]string }

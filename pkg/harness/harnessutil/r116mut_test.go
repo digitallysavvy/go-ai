@@ -29,10 +29,10 @@ func TestR116mutGuardedWriteSizeFits(t *testing.T) {
 // Kills write_protected_guard.go GuardedWriteFileSize guard / `||` / bound mutants.
 func TestR116mutGuardedWriteFileSize(t *testing.T) {
 	const prefix = "go-ai-size:"
-	run := func(res providerutils.SandboxRunResult, err error) (int64, error, int32) {
+	run := func(res providerutils.SandboxRunResult, err error) (int64, int32, error) {
 		sb := &r115guardFake{run: func(context.Context, string) (providerutils.SandboxRunResult, error) { return res, err }}
 		n, e := GuardedWriteFileSize(context.Background(), sb, "/work/f.txt")
-		return n, e, sb.runs.Load()
+		return n, sb.runs.Load(), e
 	}
 	for name, c := range map[string]struct {
 		res  providerutils.SandboxRunResult
@@ -54,12 +54,12 @@ func TestR116mutGuardedWriteFileSize(t *testing.T) {
 		"two lines":            {providerutils.SandboxRunResult{Stdout: prefix + "5\n6"}, 0, false},
 		"empty":                {providerutils.SandboxRunResult{}, 0, false},
 	} {
-		n, err, runs := run(c.res, nil)
+		n, runs, err := run(c.res, nil)
 		if (err == nil) != c.ok || n != c.want || runs != 1 {
 			t.Errorf("%s: %d %v (runs %d), want %d ok=%v", name, n, err, runs, c.want, c.ok)
 		}
 	}
-	if _, err, _ := run(providerutils.SandboxRunResult{Stdout: prefix + "5"}, errors.New("transport")); err == nil {
+	if _, _, err := run(providerutils.SandboxRunResult{Stdout: prefix + "5"}, errors.New("transport")); err == nil {
 		t.Error("a Run error must be an error, not a size")
 	}
 	for _, path := range []string{"relative/f", "", "/work/a\nb"} {

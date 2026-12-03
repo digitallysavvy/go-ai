@@ -80,14 +80,14 @@ func TestR116mutShadowEvaluatesEveryKind(t *testing.T) {
 		{"opa deny", opaDeny, types.ToolApprovalStatusDenied},
 		{"nested shadow in audit mode approves", policy.NewShadow(func(types.ToolApprovalOptions) types.ToolApprovalResult { return denied }), types.ToolApprovalStatusApproved},
 		{"generic", types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult { called++; return asked }), types.ToolApprovalStatusUserApproval},
-		{"legacy", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult {
+		{"legacy", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // the legacy function type is the thing under test
 			return denied
 		}), types.ToolApprovalStatusDenied}, //nolint:staticcheck
 		{"map of status", map[string]types.ToolApprovalValue{"t": types.ToolApprovalStatusDenied}, types.ToolApprovalStatusDenied},
 		{"map of interface", map[string]interface{}{"t": "denied"}, types.ToolApprovalStatusDenied},
 		{"map missing tool", map[string]interface{}{"other": "denied"}, types.ToolApprovalStatusNotApplicable},
 		{"per-tool single", map[string]interface{}{"t": types.SingleToolApprovalFunc(func(map[string]interface{}, types.SingleToolApprovalOptions) types.ToolApprovalResult { return denied })}, types.ToolApprovalStatusDenied},
-		{"per-tool legacy", map[string]interface{}{"t": types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult {
+		{"per-tool legacy", map[string]interface{}{"t": types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, interface{}, map[string]interface{}) types.ToolApprovalResult { //nolint:staticcheck // the legacy function type is the thing under test
 			return denied
 		})}, types.ToolApprovalStatusDenied}, //nolint:staticcheck
 		{"per-tool generic", map[string]interface{}{"t": types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult { return denied })}, types.ToolApprovalStatusDenied},
