@@ -441,11 +441,12 @@ func TestR116mutRedactBodies(t *testing.T) {
 // escaped spelling of a credential key is still that key.
 // Kills redact_body_text.go objectHoldsCredentials `json.Unmarshal(key, &name) != nil` -> `==`.
 func TestR116mutBodyEscapedKeys(t *testing.T) {
-	plain := []byte(`{"key" :  1 ,"n":  2}`)
-	if out, changed := redactTextBody(plain); changed {
+	bs := string(rune(92)) // a backslash: the member names below are written with JSON escapes
+	plain := []byte(`{"k` + bs + `u0065y" :  1 ,"n":  2}`)
+	if out, changed := redactTextBody(plain); changed || string(out) != string(plain) {
 		t.Errorf("an unchanged object was re-encoded: %s", out)
 	}
-	escaped := []byte(`{"tools":[{"type":"mcp","authorization":"` + r116mutSecret + `"}]}`)
+	escaped := []byte(`{"` + bs + `u0074ools":[{"type":"mcp","authorization":"` + r116mutSecret + `"}]}`)
 	out, changed := redactTextBody(escaped)
 	if !changed || strings.Contains(string(out), r116mutSecret) {
 		t.Errorf("an escaped credential key was not redacted: %s", out)
