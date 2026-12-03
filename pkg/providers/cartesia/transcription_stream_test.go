@@ -603,8 +603,14 @@ func TestTranscriptionModel_DoStream_CancelMidStream(t *testing.T) {
 	if _, err := result.Stream.Next(); err == nil {
 		t.Fatal("expected Stream.Next() to return an error after Close()")
 	}
-	if !audio.wasCancelled() {
-		t.Fatal("expected the AudioStream to be cancelled when the stream is closed")
+	// Next returns at once after Close (Session.Next checks the closed flag);
+	// the source is cancelled by the run goroutine as it winds down, so wait
+	// for it (the bound only tells "never" from "later").
+	for deadline := time.Now().Add(10 * time.Second); !audio.wasCancelled(); {
+		if time.Now().After(deadline) {
+			t.Fatal("expected the AudioStream to be cancelled when the stream is closed")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
