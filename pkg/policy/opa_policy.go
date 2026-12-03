@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"unsafe"
 	"weak"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -573,9 +574,18 @@ func (c *toolCloner) reflected(v reflect.Value) reflect.Value {
 		out := reflect.New(v.Type()).Elem()
 		out.Set(v)
 		for i := 0; i < v.NumField(); i++ {
-			if f := out.Field(i); f.CanSet() {
-				f.Set(c.reflected(v.Field(i)))
+			f := out.Field(i)
+			if !f.CanSet() {
+				// encoding/json encodes the exported fields promoted from an
+				// embedded unexported struct (or pointer to one): they are
+				// part of what a client reads, so they are copied too. The
+				// field is addressable in out, which is already a copy.
+				if sf := v.Type().Field(i); !sf.Anonymous || (sf.Type.Kind() != reflect.Struct && sf.Type.Kind() != reflect.Pointer) {
+					continue
+				}
+				f = reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem()
 			}
+			f.Set(c.reflected(f))
 		}
 		return out
 	default:

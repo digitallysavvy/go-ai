@@ -119,13 +119,28 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 		}
 		return v
 	case map[string]string:
-		// v0.5.3 read a top-level {"type": status[, "reason": text]} as the
-		// decision for every call. Keep that (a deny must not become "no
-		// rule"); a map with any other member is a per-tool map as before.
-		if _, ok := v["type"]; ok && len(v) <= 2 {
-			if _, hasReason := v["reason"]; hasReason || len(v) == 1 {
+		// v0.5.3 read every map[string]string with a "type" member as the
+		// decision for every call ({"type": status[, "reason": text]}, other
+		// members ignored). Keep that: a deny must not become "no rule". A map
+		// that holds exactly those members is that decision. A map that holds
+		// more is also a per-tool map (a tool listed in it has its own entry):
+		// the two readings cannot loosen each other, the stricter one applies.
+		if _, ok := v["type"]; ok {
+			obj := map[string]string{"type": v["type"]}
+			if reason, ok := v["reason"]; ok {
+				obj["reason"] = reason
+			}
+			if len(obj) == len(v) {
 				return v
 			}
+			decision := decisionFromApproval(obj)
+			name := args.ToolCall.ToolName
+			if own, listed := v[name]; listed && name != "type" && name != "reason" {
+				if d := decisionFromApproval(evaluateApprovalValue(own, args)); decisionRank(d.Type) > decisionRank(decision.Type) {
+					decision = d
+				}
+			}
+			return decision
 		}
 		if value, ok := stringKeyedLookup(v, args.ToolCall.ToolName); ok {
 			return evaluateApprovalValue(value, args)
@@ -284,4 +299,16 @@ func stringKeyedLookup(v any, name string) (any, bool) {
 func unsupportedApprovalDenied(v any) types.ToolApprovalResult {
 	reason := cycleguard.Sprintf("unsupported tool approval value of type %T", v)
 	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+}
+
+// decisionRank orders decisions by how much they restrict: denied, then
+// user-approval, then the ones that let the call run.
+func decisionRank(t types.ToolApprovalStatus) int {
+	switch t {
+	case types.ToolApprovalStatusDenied:
+		return 2
+	case types.ToolApprovalStatusUserApproval:
+		return 1
+	}
+	return 0
 }

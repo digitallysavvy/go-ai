@@ -2309,7 +2309,7 @@ func keepUnsetHookFields(in, out LanguageModelCallOptions) LanguageModelCallOpti
 	if out.ProviderOptions == nil {
 		out.ProviderOptions = in.ProviderOptions
 	}
-	if out.RuntimeContext == nil {
+	if interfaceUnset(out.RuntimeContext) {
 		out.RuntimeContext = in.RuntimeContext
 	}
 	if out.ToolsContext == nil {
@@ -2561,10 +2561,10 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		stopWhen = ovr.StopWhen
 	}
 	runtimeContext := w.RuntimeContext
-	if govr.RuntimeContext != nil {
+	if !interfaceUnset(govr.RuntimeContext) {
 		runtimeContext = govr.RuntimeContext
 	}
-	if ovr.RuntimeContext != nil {
+	if !interfaceUnset(ovr.RuntimeContext) {
 		runtimeContext = ovr.RuntimeContext
 	}
 	toolsContext := w.ToolsContext
@@ -3250,7 +3250,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	if err != nil {
 		return nil, err
 	}
-	runtimeContext := firstNonNil(opts.RuntimeContext, w.RuntimeContext)
+	runtimeContext := firstSet(opts.RuntimeContext, w.RuntimeContext)
 	toolsContext := firstNonNilMap(opts.ToolsContext, w.ToolsContext)
 	sandbox := firstSet(opts.ExperimentalSandbox, w.ExperimentalSandbox)
 	model := w.Model
@@ -3360,7 +3360,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	}
 	generateInternal := *workflowInternalOptions
 	aibridge.SetCallerRootStart(&generateInternal, startRoot)
-	call := agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &generateInternal}
+	call := agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstSet(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &generateInternal}
 	result, err := a.GenerateAgent(agent.WithTelemetryCallID(ctx, callID), call)
 	ctx = startRoot(ctx)
 	if err != nil {
@@ -3515,7 +3515,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	if err != nil {
 		return nil, err
 	}
-	runtimeContext := firstNonNil(opts.RuntimeContext, w.RuntimeContext)
+	runtimeContext := firstSet(opts.RuntimeContext, w.RuntimeContext)
 	toolsContext := firstNonNilMap(opts.ToolsContext, w.ToolsContext)
 	sandbox := firstSet(opts.ExperimentalSandbox, w.ExperimentalSandbox)
 	model := w.Model
@@ -3666,7 +3666,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	// every step goes to the model with allowSystemInMessages true (TS
 	// do-stream-step.ts), so a PrepareStep's system message is accepted.
 	call := agent.AgentStreamOptions{
-		AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
+		AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstSet(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
 		OnChunk:              opts.OnChunk,
 		InitialStreamChunks:  prefixChunks,
 		// Mid-stream error chunks and aborts reach OnError/OnAbort too (TS

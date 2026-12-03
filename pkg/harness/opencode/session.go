@@ -240,6 +240,12 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 	isSettled := false
 	isFinished := false
 	drainingAfterAbort := false
+	// terminalSeen is set when the bridge's finish or error frame has been
+	// received and is being emitted (before the turn is settled): the bridge's
+	// turn is over, so a cancel that lands now settles the turn but must not send
+	// an abort frame (it would reach the bridge's next turn). Emit may block on
+	// a slow consumer, which keeps this window open for as long as it takes.
+	terminalSeen := false
 
 	forward := func(part harness.StreamPart) {
 		turnMu.Lock()
@@ -322,6 +328,9 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 	unsub.Add(s.p.channel.On(harness.PartTypeFinish, func(e bridge.Event) {
 		turnMu.Lock()
 		draining := drainingAfterAbort
+		if !draining {
+			terminalSeen = true
+		}
 		turnMu.Unlock()
 		if draining {
 			finishTurn()
@@ -335,6 +344,9 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 	unsub.Add(s.p.channel.On(harness.PartTypeError, func(e bridge.Event) {
 		turnMu.Lock()
 		draining := drainingAfterAbort
+		if !draining {
+			terminalSeen = true
+		}
 		turnMu.Unlock()
 		if draining {
 			// The bridge emits finish from its finally block after an
@@ -387,6 +399,10 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 			}
 			isSettled = true
 			drainingAfterAbort = true
+			// The bridge's turn is already over when its terminal frame is being
+			// emitted: the caller still gets the cancellation (Done must not wait
+			// for a blocked Emit), but no abort frame goes out.
+			turnOver := terminalSeen
 			turnMu.Unlock()
 			if c.startSent != nil {
 				<-c.startSent
@@ -400,7 +416,9 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, waitStart
 					return
 				}
 			}
-			_ = s.p.channel.Send(bridge.AbortCommand{})
+			if !turnOver {
+				_ = s.p.channel.Send(bridge.AbortCommand{})
+			}
 			s.mu.Lock()
 			s.abortedTurnDrain = turnDrain
 			s.mu.Unlock()

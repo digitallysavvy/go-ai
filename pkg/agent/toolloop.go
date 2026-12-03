@@ -235,10 +235,10 @@ func NewToolLoopAgent(config AgentConfig) *ToolLoopAgent {
 	if config.Instructions != nil {
 		config.System = *config.Instructions
 	}
-	if config.RuntimeContext == nil && config.ExperimentalContext != nil {
+	if interfaceUnset(config.RuntimeContext) && !interfaceUnset(config.ExperimentalContext) {
 		config.RuntimeContext = config.ExperimentalContext
 	}
-	if config.ExperimentalContext == nil && config.RuntimeContext != nil {
+	if interfaceUnset(config.ExperimentalContext) && !interfaceUnset(config.RuntimeContext) {
 		config.ExperimentalContext = config.RuntimeContext
 	}
 	// Resolve stop conditions (Vercel AI SDK v5 approach):
@@ -1579,10 +1579,10 @@ func (a *ToolLoopAgent) prepareCallConfig(ctx context.Context, stepNum int, prom
 		// the messages and no text instructions.
 		callConfig.System = ""
 	}
-	if callConfig.Model == nil {
+	if interfaceUnset(callConfig.Model) {
 		callConfig.Model = a.config.Model
 	}
-	if callConfig.RuntimeContext == nil {
+	if interfaceUnset(callConfig.RuntimeContext) {
 		callConfig.RuntimeContext = a.runtimeContext()
 	}
 	if callConfig.ToolsContext == nil {
@@ -1692,7 +1692,7 @@ func firstNonNilLMCallEnd(stable, experimental ai.OnLanguageModelCallEndCallback
 }
 
 func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig {
-	if opts.Model != nil {
+	if !interfaceUnset(opts.Model) {
 		c.Model = opts.Model
 	}
 	if opts.System != "" {
@@ -1708,14 +1708,14 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if opts.Prompt != "" {
 		c.Prompt = opts.Prompt
 	}
-	if opts.RuntimeContext != nil {
+	if !interfaceUnset(opts.RuntimeContext) {
 		c.RuntimeContext = opts.RuntimeContext
 		c.ExperimentalContext = opts.RuntimeContext
 	}
 	if opts.ToolsContext != nil {
 		c.ToolsContext = opts.ToolsContext
 	}
-	if opts.CallOptions != nil {
+	if !interfaceUnset(opts.CallOptions) {
 		c.CallOptions = opts.CallOptions
 	}
 	if opts.Tools != nil {
@@ -1779,7 +1779,7 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if opts.ProviderOptions != nil {
 		c.ProviderOptions = opts.ProviderOptions
 	}
-	if opts.Output != nil {
+	if !interfaceUnset(opts.Output) {
 		c.Output = opts.Output
 	}
 	if opts.Telemetry != nil {
@@ -2912,7 +2912,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 }
 
 func (a *ToolLoopAgent) runtimeContext() interface{} {
-	if a.config.RuntimeContext != nil {
+	if !interfaceUnset(a.config.RuntimeContext) {
 		return a.config.RuntimeContext
 	}
 	return a.config.ExperimentalContext

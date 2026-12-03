@@ -43,7 +43,16 @@ func OPACapabilityMiddleware(client PolicyClient, opts ...CapabilityMiddlewareOp
 			}
 			tctx, cancel := ctxWithPolicyTimeout(ctx, cfg.Timeout)
 			defer cancel()
-			result, err := evaluateRecovering(tctx, client, cfg.Path, capabilityInput(params, cfg.ToInput))
+			// A client that ignores its context outlives a timed-out call and
+			// reads its input late, while the caller goes on writing the
+			// prompt's tool arguments and the provider options: it gets a copy
+			// (the OPA approval does the same). An input that cannot be copied
+			// removes every tool.
+			input, err := snapshotPolicyInput(capabilityInput(params, cfg.ToInput))
+			var result any
+			if err == nil {
+				result, err = evaluateRecovering(tctx, client, cfg.Path, input)
+			}
 			if err != nil {
 				cloned := *params
 				cloned.Tools = nil
