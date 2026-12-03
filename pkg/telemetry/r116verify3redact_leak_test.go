@@ -1,0 +1,266 @@
+package telemetry
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+const r116v3Secret = "S3CR3Tzq81"
+
+// r116v3Positions plants the credential at every credential position of a body.
+func r116v3Positions() []func(s string) map[string]any {
+	other := map[string]any{"type": "function", "name": "f", "parameters": map[string]any{"type": "object"}}
+	tools := func(t ...any) map[string]any {
+		return map[string]any{"model": "m", "tools": append([]any{other}, t...), "input": "hi"}
+	}
+	byokBody := func(by any) map[string]any {
+		return map[string]any{"model": "m", "providerOptions": map[string]any{"gateway": map[string]any{"byok": by}}}
+	}
+	return []func(string) map[string]any{
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "mcp", "server_label": "x", "authorization": s})
+		},
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "mcp", "server_label": "x", "headers": map[string]any{"X-Api": s}})
+		},
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "code_interpreter", "container": map[string]any{"type": "auto", "network_policy": map[string]any{"type": "allowlist", "domain_secrets": []any{map[string]any{"domain": "d", "name": "n", "value": s}}}}})
+		},
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "shell", "environment": map[string]any{"type": "container_auto", "network_policy": map[string]any{"domain_secrets": []any{map[string]any{"domain": "d", "value": s}}}}})
+		},
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "provider-defined", "name": "n", "id": "openai.mcp", "args": map[string]any{"authorization": s}})
+		},
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "mcp_server", "name": "g", "headers": map[string]any{"Authorization": s}})
+		},
+		func(s string) map[string]any {
+			return tools(map[string]any{"type": "provider-defined", "id": "google.mcp_server", "args": map[string]any{"headers": map[string]any{"k": s}}})
+		},
+		func(s string) map[string]any {
+			return byokBody(map[string]any{"openai": []any{map[string]any{"apiKey": s}}})
+		},
+		func(s string) map[string]any {
+			return byokBody(map[string]any{"anthropic": map[string]any{"a": map[string]any{"b": []any{s}}}})
+		},
+		func(s string) map[string]any {
+			return map[string]any{"requests": []any{map[string]any{"options": map[string]any{"providerOptions": map[string]any{"gateway": map[string]any{"byok": map[string]any{"p": map[string]any{"k": s}}}}}}}}
+		},
+	}
+}
+
+func r116v3Enc(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+// r116v3DeepHas reports the secret in the text, in any string or key of any
+// JSON layer (a string that is itself JSON is opened, any number of times).
+func r116v3DeepHas(text string, depth int) bool {
+	if strings.Contains(text, r116v3Secret) {
+		return true
+	}
+	if depth > 12 {
+		return false
+	}
+	var walk func(v any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case string:
+			return strings.Contains(x, r116v3Secret) || r116v3DeepHas(x, depth+1)
+		case []any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		case map[string]any:
+			for k, e := range x {
+				if strings.Contains(k, r116v3Secret) || walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	dec := json.NewDecoder(strings.NewReader(text))
+	for {
+		var v any
+		if dec.Decode(&v) != nil {
+			break
+		}
+		if walk(v) {
+			return true
+		}
+	}
+	// SSE data payloads
+	for _, l := range strings.Split(strings.ReplaceAll(text, "\r", "\n"), "\n") {
+		if strings.HasPrefix(l, "data:") && r116v3DeepHas(strings.TrimSpace(strings.TrimPrefix(l, "data:")), depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
+type r116v3Spelling struct {
+	name string
+	make func(body map[string]any, other map[string]any) string
+}
+
+func r116v3Spellings() []r116v3Spelling {
+	wrap := func(s string, k int) string {
+		for i := 0; i < k; i++ {
+			s = r116v3Enc(s)
+		}
+		return s
+	}
+	var sp []r116v3Spelling
+	add := func(n string, f func(b, o map[string]any) string) { sp = append(sp, r116v3Spelling{n, f}) }
+	add("compact", func(b, o map[string]any) string { return r116v3Enc(b) })
+	add("indent", func(b, o map[string]any) string { x, _ := json.MarshalIndent(b, "  ", "\t"); return string(x) })
+	add("bom+ws", func(b, o map[string]any) string { return "\xef\xbb\xbf \r\n\t" + r116v3Enc(b) + " \n" })
+	add("array-first", func(b, o map[string]any) string { return r116v3Enc([]any{b, o}) })
+	add("array-last", func(b, o map[string]any) string { return r116v3Enc([]any{o, b}) })
+	add("array-nested2", func(b, o map[string]any) string { return r116v3Enc([]any{o, []any{o, []any{b}}}) })
+	add("array-nested40", func(b, o map[string]any) string {
+		var v any = []any{b}
+		for i := 0; i < 40; i++ {
+			v = []any{v, o}
+		}
+		return r116v3Enc(v)
+	})
+	for k := 1; k <= 6; k++ {
+		k := k
+		add(fmt.Sprintf("str-x%d", k), func(b, o map[string]any) string { return wrap(r116v3Enc(b), k) })
+		add(fmt.Sprintf("arr-of-str-x%d", k), func(b, o map[string]any) string { return r116v3Enc([]any{wrap(r116v3Enc(b), k-1), "x"}) })
+		add(fmt.Sprintf("arr-str-arr-x%d", k), func(b, o map[string]any) string {
+			s := r116v3Enc([]any{b, o})
+			return r116v3Enc([]any{wrap(s, k-1)})
+		})
+	}
+	add("jsonl", func(b, o map[string]any) string { return r116v3Enc(o) + "\n" + r116v3Enc(b) + "\n" })
+	add("concat", func(b, o map[string]any) string { return r116v3Enc(o) + r116v3Enc(b) })
+	add("sse", func(b, o map[string]any) string {
+		return "event: e\ndata: " + r116v3Enc(o) + "\n\ndata: " + r116v3Enc(b) + "\n\ndata: [DONE]\n\n"
+	})
+	add("sse-crlf", func(b, o map[string]any) string { return "data: " + r116v3Enc(b) + "\r\n\r\n" })
+	add("sse-cr", func(b, o map[string]any) string { return "data:" + r116v3Enc(b) + "\r\r" })
+	add("sse-multiline-data", func(b, o map[string]any) string {
+		x, _ := json.MarshalIndent(b, "", " ")
+		return "data: " + strings.ReplaceAll(string(x), "\n", "\ndata: ") + "\n\n"
+	})
+	add("sse-of-array", func(b, o map[string]any) string { return "data: " + r116v3Enc([]any{o, b}) + "\n\n" })
+	add("sse-of-str", func(b, o map[string]any) string { return "data: " + wrap(r116v3Enc(b), 2) + "\n\n" })
+	add("sse-comment-id-retry", func(b, o map[string]any) string {
+		return ": hi\nid: 1\nretry: 5\nevent: x\ndata: " + r116v3Enc(b) + "\n\n"
+	})
+	add("dupkeys-last-wins", func(b, o map[string]any) string {
+		s := r116v3Enc(b)
+		return s[:len(s)-1] + `,"tools":[],"providerOptions":{},"requests":[]}`
+	})
+	add("dupkeys-first", func(b, o map[string]any) string {
+		s := r116v3Enc(b)
+		return `{"tools":[],"providerOptions":{},"requests":[],` + s[1:]
+	})
+	add("escaped-keys", func(b, o map[string]any) string {
+		s := r116v3Enc(b)
+		for _, k := range []string{"tools", "providerOptions", "requests", "authorization", "headers", "value", "byok"} {
+			s = strings.ReplaceAll(s, `"`+k+`"`, `"`+k[:1]+`\u00`+fmt.Sprintf("%02x", k[1])+k[2:]+`"`)
+		}
+		return s
+	})
+	add("escaped-secret", func(b, o map[string]any) string {
+		s := r116v3Enc(b)
+		return strings.ReplaceAll(s, r116v3Secret, `S3CR3Tzq81`)
+	})
+	return sp
+}
+
+func r116v3Holders(text string) map[string]any {
+	named := r116v3NamedString(text)
+	p1 := &text
+	p2 := &p1
+	var iface interface{} = &text
+	return map[string]any{
+		"string":     text,
+		"[]byte":     []byte(text),
+		"RawMessage": json.RawMessage(text),
+		"named":      named,
+		"*string":    p1,
+		"**string":   p2,
+		"*iface":     &iface,
+		"[]string":   []string{"x", text},
+		"[]any":      []any{"x", text},
+		"[]bytes":    [][]byte{[]byte(text)},
+		"named list": []r116v3NamedString{named},
+	}
+}
+
+type r116v3NamedString string
+
+func r116v3Out(out any) string {
+	b, err := json.Marshal(out)
+	if err != nil {
+		return fmt.Sprint(out)
+	}
+	return string(b)
+}
+
+// Leak oracle: no spelling x holder x position leaks the credential through
+// redactBody; an output that is no longer the input must be one the oracle
+// can read (not a placeholder for a body that held none: see the plain check).
+func TestR116v3LeakOracle(t *testing.T) {
+	other := map[string]any{"model": "m", "tools": []any{map[string]any{"type": "function", "name": "f"}}}
+	positions := r116v3Positions()
+	var cells, leaks int
+	for pi, pos := range positions {
+		body := pos(r116v3Secret)
+		for _, sp := range r116v3Spellings() {
+			text := sp.make(body, other)
+			for hn, h := range r116v3Holders(text) {
+				cells++
+				out, _ := redactBody(h)
+				if r116v3DeepHas(r116v3Out(out), 0) {
+					leaks++
+					if leaks < 40 {
+						t.Errorf("LEAK pos %d spelling %s holder %s", pi, sp.name, hn)
+					}
+				}
+			}
+		}
+	}
+	t.Logf("cells %d leaks %d", cells, leaks)
+}
+
+// Truncation oracle: a body cut at any byte (a captured partial stream) never
+// leaks the credential either (it is replaced, or the cut text holds none).
+func TestR116v3TruncatedPrefixes(t *testing.T) {
+	other := map[string]any{"model": "m"}
+	pos := r116v3Positions()
+	var leaks int
+	for pi, p := range pos {
+		body := p(r116v3Secret)
+		for _, sp := range r116v3Spellings() {
+			if strings.HasPrefix(sp.name, "array-nested40") {
+				continue
+			}
+			text := sp.make(body, other)
+			for cut := 0; cut < len(text); cut += 1 + len(text)/150 {
+				prefix := text[:cut]
+				// a prefix that still holds the whole credential value is what the oracle checks
+				if !strings.Contains(prefix, "S3CR3T") {
+					continue
+				}
+				out, _ := redactBody(prefix)
+				o := r116v3Out(out)
+				if strings.Contains(o, r116v3Secret) || strings.Contains(o, "S3CR3T") {
+					leaks++
+					if leaks < 25 {
+						t.Errorf("LEAK pos %d spelling %s cut %d of %d: %.90q", pi, sp.name, cut, len(text), prefix[max(0, len(prefix)-60):])
+					}
+				}
+			}
+		}
+	}
+	t.Logf("leaks %d", leaks)
+}

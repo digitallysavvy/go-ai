@@ -162,24 +162,7 @@ func redactJSONValue(raw []byte, unwrap int, probe bool) (out []byte, changed, o
 			return nil, true, true
 		}
 	case '[':
-		anyChanged := false
-		for i := 1; ; {
-			i = skipSpace(raw, i)
-			if raw[i] == ']' {
-				break
-			}
-			end := skipValue(raw, i)
-			if raw[i] == '{' || raw[i] == '[' || raw[i] == '"' {
-				if _, c, _ := redactJSONValue(raw[i:end], unwrap, true); c {
-					anyChanged = true
-					break
-				}
-			}
-			i = skipSpace(raw, end)
-			if raw[i] == ',' {
-				i++
-			}
-		}
+		_, anyChanged := probeArray(raw, 0, unwrap)
 		if !anyChanged {
 			return nil, false, true
 		}
@@ -216,6 +199,38 @@ func redactJSONValue(raw []byte, unwrap int, probe bool) (out []byte, changed, o
 		return nil, false, false
 	}
 	return enc, true, true
+}
+
+// probeArray reports whether any element of the array text that starts at
+// raw[i] would change, and the index after the array when none does. It is one
+// pass over the text, nested arrays included: the work is linear in the size
+// of the text however deep the arrays nest.
+func probeArray(raw []byte, i, unwrap int) (end int, changed bool) {
+	for i++; ; {
+		i = skipSpace(raw, i)
+		if raw[i] == ']' {
+			return i + 1, false
+		}
+		if raw[i] == '[' {
+			e, c := probeArray(raw, i, unwrap)
+			if c {
+				return 0, true
+			}
+			i = e
+		} else {
+			e := skipValue(raw, i)
+			if raw[i] == '{' || raw[i] == '"' {
+				if _, c, _ := redactJSONValue(raw[i:e], unwrap, true); c {
+					return 0, true
+				}
+			}
+			i = e
+		}
+		i = skipSpace(raw, i)
+		if raw[i] == ',' {
+			i++
+		}
+	}
 }
 
 // objectHoldsCredentials reports whether the object text raw must be
@@ -538,7 +553,9 @@ func redactTypedElement(item interface{}) (interface{}, bool) {
 }
 
 // redactSSE redacts the data payloads of a server-sent-event text. ok is
-// false when text is not made only of SSE lines with at least one data line.
+// false when text has no data line. Every other line is an SSE line: a field
+// the redaction does not read, or an unknown or cut-off one, which the SSE
+// rules ignore (a stream cut in the middle of a line is still a stream).
 func redactSSE(text []byte) (out []byte, changed, ok bool) {
 	lines := splitSSELines(text)
 	hasData := false
@@ -546,9 +563,6 @@ func redactSSE(text []byte) (out []byte, changed, ok bool) {
 		switch sseField(l.text) {
 		case sseData:
 			hasData = true
-		case sseOther, sseBlank:
-		default:
-			return nil, false, false
 		}
 	}
 	if !hasData {
@@ -649,8 +663,7 @@ type sseKind int
 const (
 	sseBlank sseKind = iota
 	sseData
-	sseOther // event, id, retry, comment
-	sseNotSSE
+	sseOther // event, id, retry, comment, or any other field name (ignored)
 )
 
 func sseField(line []byte) sseKind {
@@ -664,13 +677,10 @@ func sseField(line []byte) sseKind {
 	if i := bytes.IndexByte(line, ':'); i >= 0 {
 		name = line[:i]
 	}
-	switch string(name) {
-	case "data":
+	if string(name) == "data" {
 		return sseData
-	case "event", "id", "retry":
-		return sseOther
 	}
-	return sseNotSSE
+	return sseOther
 }
 
 // ssePayload is the value of a data line: after the first colon, minus one
