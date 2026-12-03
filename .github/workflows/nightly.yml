@@ -216,6 +216,7 @@ jobs:
           - {name: ai-rest, kind: split, index: 0}
           - {name: harnessutil-guardmodel, kind: split, index: 0}
           - {name: harnessutil-verifyguard, kind: split, index: 0}
+          - {name: harnessutil-matrices, kind: split, index: 0}
           - {name: harnessutil-rest, kind: split, index: 0}
           - {name: providerutils-budgetmodel, kind: split, index: 0}
           - {name: providerutils-rest, kind: split, index: 0}

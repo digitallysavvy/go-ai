@@ -45,10 +45,12 @@ pkg/ai ai-budget-adversarial ^(TestR115budgetrevCanonicalByteLaddersRejectedBefo
 # Round 116: pkg/harness/harnessutil runs real bash scripts against the fx
 # guarded-write model and its verifier (race run about 40 minutes alone before
 # the crharness sample cut). The guard model and the heaviest verifier tests
-# run in groups of their own; harnessutil-rest keeps the round-115 guard
-# matrices and everything else.
+# run in groups of their own, the round-115 matrices in a third (integrator
+# phase A2, local non-race at load 20: guardmodel about 125 s, verifyguard
+# about 200 s, matrices about 160 s, rest about 150 s; whole package 628 s).
 pkg/harness/harnessutil harnessutil-guardmodel ^(TestR116guardmodelMatrix|TestR116guardmodelCatchesHistoricalDefects|TestR116guardmodelDecisionAgreesWithTheScript)$
-pkg/harness/harnessutil harnessutil-verifyguard ^(TestR116verifyguardOrdinaryEditMatrix|TestR116verifyguardEnvironmentOfTheScript|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing)$
+pkg/harness/harnessutil harnessutil-verifyguard ^(TestR116verifyguardOrdinaryEditMatrix|TestR116verifyguardEnvironmentOfTheScript|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing|TestR116verifyguardAdversaryChosenNames|TestR116verifyguardTrapDoesNotChangeSemantics)$
+pkg/harness/harnessutil harnessutil-matrices ^(TestR115guardMatrix|TestR115guardrevMatrix|TestR116revguardSwappedTempNameIsNeverSuccess)$
 # Round 116 crprov: the four budget-model tests of pkg/providerutils (about
 # 70 s together without -race, several times that with it).
 pkg/providerutils providerutils-budgetmodel ^(TestR116budgetmodelCheckOptionCycle|TestR116budgetmodelNormalizeOptionsJSON|TestR116budgetmodelNormalizeOptionsJSONChecked|TestR116budgetmodelStringifyOrderedErr)$
