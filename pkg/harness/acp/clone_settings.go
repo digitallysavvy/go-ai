@@ -78,6 +78,11 @@ type settingsCloner struct {
 	steps   cycleguard.StepCounter
 }
 
+// clone never returns a non-nil error today: every error branch of clone and
+// cloneSettingsValue is unreachable (found by mutation, round 116). The result
+// is kept as the extension point for a budget on the copy; the CreateACP caller
+// checks the budget first (rejectCyclicSettings), as the standing ruling says
+// a copy with no error path gets none of its own.
 func (c *settingsCloner) clone(v reflect.Value, depth int) (reflect.Value, error) {
 	c.steps.Step() // counts under a test bound only
 	if depth > maxSettingsCloneDepth {

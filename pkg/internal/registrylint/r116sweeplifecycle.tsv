@@ -32,7 +32,7 @@ pkg/ai.stringSpeechTextStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle3
 pkg/ai.toolCallEventCallbacks	startDone	pkg/ai:TestR116SweepLifecycle3ToolStartGate	30 cells, no defect
 pkg/ai.uiSSETeeBuffer	closed,done	pkg/ai:TestR116SweepLifecycle3UISSETee,pkg/ai:TestR116SweepLifecycle3UISSETeeBuffer,pkg/ai:TestR116SweepLifecycle3UISSEConsumerExits	DEFECT FIXED: a ConsumeSSEStream panic / Goexit ended the process or left the copy queueing
 pkg/ai.xNetWebSocketConn	pending	pkg/ai:TestR116SweepLifecycle3XNetWebSocketConn,pkg/ai:TestR116SweepLifecycle3XNetWebSocketConnClose	DEFECT FIXED: Receive after a close frame / malformed frame / read failure blocked until ctx
-pkg/codemode.cpuBudget	running,stopped	skip:pkg/codemode is owned by another round-116 slice	
+pkg/codemode.cpuBudget	running,stopped	pkg/codemode:TestR116crharnessCPUBudgetEvents	every sequence of up to 4 events after start against a model; no defect
 pkg/codemode.toolBridge	cancelTools,closed,done,finished,inFlight,pendingBatch,resumePendings	skip:pkg/codemode is owned by another round-116 slice	
 pkg/harness.AgentSession	activeHandoff,activePromptDone,activeTurn,activeTurnID,pendingApprovals,pendingResults,turnSeq,turnSettings,turnState	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits,pkg/harness:TestR116SweepLifecycleHarnessAgentOpenTurnExits	start error, nil control (DEFECT FIXED: crash), error end, no-part end, ctx cancel, stream Close, Destroy mid-turn, next turn
 pkg/harness.FileReporter	closed,lastOpen,turns	pkg/harness:TestR116Sweep2bReporterExits	read + cells: every end event releases the turn; Close final; unwritable dir never fails a turn	
