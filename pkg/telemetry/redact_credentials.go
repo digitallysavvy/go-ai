@@ -150,16 +150,24 @@ func redactCallProviderOptions(f reflect.Value) (reflect.Value, bool) {
 		return f, false
 	}
 	out, ok := redactValue(map[string]any{"gateway": gateway.Interface()}, scopeOptions)
-	m, _ := out.(map[string]any)
-	if !ok || m == nil {
+	if !ok {
 		return f, false
+	}
+	// A value the redaction could not read comes back as the placeholder, not
+	// as an options object: the entry is replaced by it (never left as it was,
+	// with the credentials it holds).
+	var repl reflect.Value
+	if m, isMap := out.(map[string]any); isMap {
+		repl = reflect.ValueOf(m["gateway"])
+	} else {
+		repl = reflect.ValueOf(out)
 	}
 	cp := reflect.MakeMapWithSize(f.Type(), f.Len())
 	for it := f.MapRange(); it.Next(); {
 		cp.SetMapIndex(it.Key(), it.Value())
 	}
-	if v := reflect.ValueOf(m["gateway"]); v.IsValid() && v.Type().AssignableTo(f.Type().Elem()) {
-		cp.SetMapIndex(key, v)
+	if repl.IsValid() && repl.Type().AssignableTo(f.Type().Elem()) {
+		cp.SetMapIndex(key, repl)
 	} else {
 		// The element type cannot hold the redacted shape: drop the entry
 		// rather than keep the credential.
