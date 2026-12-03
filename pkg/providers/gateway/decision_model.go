@@ -79,6 +79,9 @@ func (m *DecisionModel) DoDecide(ctx context.Context, opts provider.DecisionCall
 	// TS `...(validatedProviderOptions ? {providerOptions} : {})`: a
 	// caller's empty map is truthy and is sent as {}.
 	if opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

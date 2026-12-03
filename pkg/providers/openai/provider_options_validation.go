@@ -91,7 +91,11 @@ func validateProviderOptionKeys(providerOptions map[string]interface{}, schema p
 	seen := map[string]bool{}
 	// Read the options through their JSON form: a nil slice or typed nil is
 	// null (absent), a typed struct has its json-tag keys.
-	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return optsErr1
+	}
+	providerOptions = optsChecked1
 	for _, key := range keys {
 		if seen[key] {
 			continue

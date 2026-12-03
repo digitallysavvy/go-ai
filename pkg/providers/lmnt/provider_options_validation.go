@@ -24,7 +24,13 @@ func validateSpeechOptions(providerOptions map[string]interface{}) error {
 	// The check reads the same form, so a value the reader honours is not
 	// rejected (round 116 verify, class "check and reader see different forms").
 	if raw, ok := providerOptions["lmnt"]; ok && raw != nil {
-		if normalized, present := providerutils.NormalizeOptionsJSON(map[string]interface{}{"lmnt": raw})["lmnt"]; present {
+		// Over the work budget or not encodable: an error with zero requests,
+		// never a call that goes out without the options.
+		normalizedOptions, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{"lmnt": raw})
+		if err != nil {
+			return err
+		}
+		if normalized, present := normalizedOptions["lmnt"]; present {
 			providerOptions = map[string]interface{}{"lmnt": normalized}
 		}
 	}

@@ -79,7 +79,11 @@ type vertexGeminiTranscriptionOptions struct {
 // `languageCodes: []`.
 func parseVertexGeminiTranscriptionOptionsChecked(providerOptions map[string]interface{}) (vertexGeminiTranscriptionOptions, error) {
 	// Typed-option ruling: Go-typed literals are read in their JSON form.
-	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return vertexGeminiTranscriptionOptions{}, optsErr1
+	}
+	providerOptions = optsChecked1
 	invalid := func(key string, cause error) error {
 		return providererrors.NewArgumentError("providerOptions", "invalid "+key+" provider options", cause)
 	}

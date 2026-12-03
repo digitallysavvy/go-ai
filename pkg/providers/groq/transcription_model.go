@@ -161,7 +161,11 @@ func (m *TranscriptionModel) generate(ctx context.Context, in groqTranscribeInpu
 	timestamp := time.Now()
 	// Typed-option ruling: Go-typed option literals are read in their JSON
 	// form. TS getArgs parses providerOptions.groq before the audio is read.
-	in.providerOptions = providerutils.NormalizeOptionsJSON(in.providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(in.providerOptions)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	in.providerOptions = optsChecked1
 	if err := validateGroqTranscriptionOptions(in.providerOptions); err != nil {
 		return nil, err
 	}

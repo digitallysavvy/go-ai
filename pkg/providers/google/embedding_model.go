@@ -688,7 +688,11 @@ func parseEmbeddingContentPart(raw interface{}) (EmbeddingPart, error) {
 	if m, ok := raw.(map[string]interface{}); ok {
 		// Nested Go-typed values (a map[string]string inlineData) read like
 		// their JSON form.
-		raw = providerutils.NormalizeOptionsJSON(m)
+		optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(m)
+		if optsErr1 != nil {
+			return nil, optsErr1
+		}
+		raw = optsChecked1
 	} else if rv := reflect.ValueOf(raw); raw != nil && rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String {
 		if b, err := jsonstr.StdMarshalOmittingUnsupported(raw); err == nil {
 			var normalized map[string]interface{}

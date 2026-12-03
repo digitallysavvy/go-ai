@@ -81,7 +81,10 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 	warnings := []types.Warning{}
 	// Go-typed option literals are read through their JSON form, once,
 	// before any validation or type assertion.
-	opts = normalizeCallOptions(opts)
+	opts, err := normalizeCallOptions(opts)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := validateChatProviderOptions(opts.ProviderOptions); err != nil {
 		return nil, err

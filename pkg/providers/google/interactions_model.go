@@ -670,7 +670,11 @@ func parseInteractionsProviderOptions(providerOptions map[string]interface{}) (G
 			for k, x := range v {
 				normalized[k] = x
 			}
-			normalized["environment"] = providerutils.NormalizeOptionsJSON(env)
+			optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(env)
+			if optsErr1 != nil {
+				return GoogleInteractionsProviderOptions{}, optsErr1
+			}
+			normalized["environment"] = optsChecked1
 			v = normalized
 		}
 		if err := checkInteractionsOptionTypes(v); err != nil {
@@ -734,7 +738,11 @@ func parseInteractionsProviderOptions(providerOptions map[string]interface{}) (G
 	// ([]map[string]interface{} sources or allowlist) reads like its JSON
 	// form.
 	if env, ok := out.Environment.(map[string]interface{}); ok {
-		out.Environment = providerutils.NormalizeOptionsJSON(env)
+		optsChecked2, optsErr2 := providerutils.NormalizeOptionsJSONChecked(env)
+		if optsErr2 != nil {
+			return GoogleInteractionsProviderOptions{}, optsErr2
+		}
+		out.Environment = optsChecked2
 	}
 	if err := validateInteractionsProviderOptions(out); err != nil {
 		return out, err

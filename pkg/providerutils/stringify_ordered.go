@@ -25,6 +25,12 @@ func StringifyOrdered(v interface{}, orders map[string][]string) string {
 // null in the body. StringifyOrdered keeps its text for a value that is only
 // displayed.
 func StringifyOrderedErr(v interface{}, orders map[string][]string) (string, error) {
+	// A value that holds one container through many paths expands to 2^k
+	// nodes in the ordered copy: over the work budget it is an error, never a
+	// hang (the same rule as every other walker over caller values).
+	if cycleguard.JSONExceeds(v, cycleguard.WorkLimit) {
+		return "", fmt.Errorf("request body value is too large: its JSON form repeats shared values")
+	}
 	var bad error
 	tree := orderTreeChecked(v, "", orders, cycleguard.New(), &bad)
 	if bad != nil {

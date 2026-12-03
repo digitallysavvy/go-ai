@@ -373,7 +373,10 @@ func rejectUnreadableToolOptions(t types.Tool) error {
 	if typedToolOptions(t.ProviderOptions) != nil {
 		return nil
 	}
-	o, ok := normalizedOptionsMap(t.ProviderOptions)
+	o, ok, err := normalizedOptionsMapChecked(t.ProviderOptions)
+	if err != nil {
+		return err
+	}
 	if !ok {
 		return nil
 	}

@@ -42,7 +42,8 @@ func CheckMessageOptionsEncodable(messages []types.Message) error {
 		}
 		for j, part := range msg.Content {
 			rv := reflect.ValueOf(part)
-			for rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface) {
+			// bounded: a part type P *P would otherwise loop for ever
+			for n := 0; n < maxPartDerefs && rv.IsValid() && (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface); n++ {
 				if rv.IsNil() {
 					rv = reflect.Value{}
 					break
@@ -69,6 +70,9 @@ func CheckMessageOptionsEncodable(messages []types.Message) error {
 	}
 	return nil
 }
+
+// maxPartDerefs bounds the pointer / interface chain followed to a part's struct.
+const maxPartDerefs = 8
 
 func lowerFirstASCII(s string) string {
 	if s == "" {

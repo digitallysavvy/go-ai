@@ -55,3 +55,16 @@ func TestR116crprovAllowedToolsWellFormed(t *testing.T) {
 		t.Fatalf("nil allowedTools must mean no rule: %v", body["tool_choice"])
 	}
 }
+
+// CR-2 (sweep-dropped) is satisfied: an options object that cannot be
+// encoded fails the call instead of being skipped.
+func TestR116crprovExtractorUnencodableOptionsAreAnError(t *testing.T) {
+	self := map[string]interface{}{}
+	self["self"] = self
+	for _, key := range []string{"openResponses", "openai"} {
+		_, err := extractOpenResponsesProviderOptions(map[string]interface{}{key: self}, "openresponses")
+		if err == nil {
+			t.Errorf("%s: want an error for a cyclic options object", key)
+		}
+	}
+}

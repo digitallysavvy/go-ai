@@ -107,6 +107,9 @@ func (m *TranscriptionModel) DoTranscribe(ctx context.Context, opts *provider.Tr
 		"mediaType": opts.MimeType,
 	}
 	if opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

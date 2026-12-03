@@ -10,13 +10,18 @@ import (
 // (map[string]string, []map[string]interface{}, typed option structs, int64)
 // reach the map-based option readers and validators in the shape TS
 // parseProviderOptions sees: JSON values. opts itself is not modified.
-func normalizeCallOptions(opts *provider.GenerateOptions) *provider.GenerateOptions {
+func normalizeCallOptions(opts *provider.GenerateOptions) (*provider.GenerateOptions, error) {
 	if opts == nil || len(opts.ProviderOptions) == 0 {
-		return opts
+		return opts, nil
 	}
 	normalized := *opts
-	normalized.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
-	return &normalized
+	// Over the work budget or not encodable: an error with zero requests.
+	po, err := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if err != nil {
+		return nil, err
+	}
+	normalized.ProviderOptions = po
+	return &normalized, nil
 }
 
 // normalizedNamespace returns providerOptions[name] read through its JSON

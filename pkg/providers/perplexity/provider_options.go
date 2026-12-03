@@ -94,7 +94,11 @@ func parsePerplexityAgentOptions(raw map[string]interface{}) (*perplexityLanguag
 	// Read the options through their JSON form so Go ints and typed slices
 	// ([]map[string]interface{} tools, []string models) validate like the
 	// JSON values the TS schema sees.
-	raw = providerutils.NormalizeOptionsJSON(raw)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(raw)
+	if optsErr1 != nil {
+		return nil, nil, optsErr1
+	}
+	raw = optsChecked1
 
 	// zod .optional() accepts undefined but not null: an explicit null for a
 	// modeled option fails validation in TS.

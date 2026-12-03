@@ -77,7 +77,11 @@ type transcriptionModelOptions struct {
 // arrays stay non-nil because TS forwards `languageCodes: []`.
 func parseTranscriptionModelOptionsChecked(providerOptions map[string]interface{}) (transcriptionModelOptions, error) {
 	// Typed-option ruling: Go-typed literals are read in their JSON form.
-	providerOptions = providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return transcriptionModelOptions{}, optsErr1
+	}
+	providerOptions = optsChecked1
 	var out transcriptionModelOptions
 	raw, ok := providerOptions["google"]
 	if !ok || raw == nil {

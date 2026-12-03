@@ -91,6 +91,9 @@ func (m *ImageModel) DoGenerate(ctx context.Context, opts *provider.ImageGenerat
 	// TS 89aff56165: experimental_streamingImageDecoding is a client option;
 	// it is removed from the request (an empty gateway entry and an empty
 	// providerOptions with it) without changing the caller's map.
+	if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	requestProviderOptions, streamingImageDecoding := gatewayStripStreamingImageDecoding(gatewayWireProviderOptions(opts.ProviderOptions))
 	if requestProviderOptions != nil {
 		body["providerOptions"] = requestProviderOptions

@@ -284,7 +284,11 @@ func shellEnvironmentFromArgs(args map[string]interface{}) (*ShellEnvironment, e
 	// Read Go-typed values ([]map[string]interface{} skills and domain
 	// secrets, a types.ProviderReference, ...) like their JSON form, the
 	// form TS maps and validateOpenAIToolArgsSchema checked.
-	envArgs = providerutils.NormalizeOptionsJSON(envArgs)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(envArgs)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	envArgs = optsChecked1
 	str := func(m map[string]interface{}, key string) *string {
 		if s, ok := m[key].(string); ok {
 			return &s

@@ -51,6 +51,9 @@ func (m *RerankingModel) DoRerank(ctx context.Context, opts *provider.RerankOpti
 		body["topN"] = *opts.TopN
 	}
 	if opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

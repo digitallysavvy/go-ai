@@ -61,6 +61,9 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 		return nil, err
 	}
 
+	if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	// Typed-option ruling: a Go-typed gateway entry is read in its JSON form.
 	idempotencyKey, forwardedProviderOptions := extractGatewayBatchIdempotencyKey(providerutils.NormalizeOptionsJSON(gatewayWireProviderOptions(opts.ProviderOptions)))
 

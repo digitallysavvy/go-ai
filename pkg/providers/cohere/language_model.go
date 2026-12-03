@@ -76,7 +76,11 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
-		normalized.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+		optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+		if optsErr1 != nil {
+			return nil, optsErr1
+		}
+		normalized.ProviderOptions = optsChecked1
 		opts = &normalized
 	}
 	if err := validateChatProviderOptions(opts.ProviderOptions); err != nil {
@@ -135,7 +139,11 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
-		normalized.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+		optsChecked2, optsErr2 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+		if optsErr2 != nil {
+			return nil, optsErr2
+		}
+		normalized.ProviderOptions = optsChecked2
 		opts = &normalized
 	}
 	if err := validateChatProviderOptions(opts.ProviderOptions); err != nil {

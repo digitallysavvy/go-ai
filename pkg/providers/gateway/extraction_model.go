@@ -82,6 +82,9 @@ func (m *ExtractionModel) DoExtract(ctx context.Context, opts provider.Extractio
 	// TS `...(providerOptions ? {providerOptions} : {})`: a caller's empty
 	// map is truthy and is sent as {}.
 	if opts.ProviderOptions != nil {
+		if err := checkWireProviderOptions(opts.ProviderOptions); err != nil {
+			return nil, err
+		}
 		body.Vals["providerOptions"] = gatewayWireProviderOptions(opts.ProviderOptions)
 	}
 

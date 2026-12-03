@@ -151,7 +151,11 @@ type parsedVideoOptions struct {
 // first, so Go-typed literals (typed structs, []map[string]string, int64)
 // read like the decoded JSON. nil means no options.
 func parseVideoOptions(providerOptions map[string]interface{}) (*parsedVideoOptions, error) {
-	normalized := providerutils.NormalizeOptionsJSON(providerOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	normalized := optsChecked1
 	obj, err := providerutils.ParseProviderOptions("tencent", normalized, videoOptionsSchema)
 	if err != nil || obj == nil {
 		return nil, err

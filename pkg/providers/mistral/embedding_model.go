@@ -57,7 +57,11 @@ func (m *EmbeddingModel) DoEmbed(ctx context.Context, input string, opts *provid
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
-		normalized.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+		optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+		if optsErr1 != nil {
+			return nil, optsErr1
+		}
+		normalized.ProviderOptions = optsChecked1
 		opts = &normalized
 	}
 	result, err := m.DoEmbedMany(ctx, []string{input}, opts)
@@ -85,7 +89,11 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
-		normalized.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+		optsChecked2, optsErr2 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+		if optsErr2 != nil {
+			return nil, optsErr2
+		}
+		normalized.ProviderOptions = optsChecked2
 		opts = &normalized
 	}
 	if len(inputs) > m.MaxEmbeddingsPerCall() {

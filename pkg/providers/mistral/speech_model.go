@@ -45,7 +45,11 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	// Typed-option ruling: read Go-typed option literals in their JSON form.
 	if opts != nil && opts.ProviderOptions != nil {
 		normalized := *opts
-		normalized.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+		optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+		if optsErr1 != nil {
+			return nil, optsErr1
+		}
+		normalized.ProviderOptions = optsChecked1
 		opts = &normalized
 	}
 	currentDate := time.Now()

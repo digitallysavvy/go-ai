@@ -68,7 +68,11 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 
 	providerName := b.provider.Name()
 	// Go-typed option literals are read through their JSON form.
-	opts.ProviderOptions = providerutils.NormalizeOptionsJSON(opts.ProviderOptions)
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(opts.ProviderOptions)
+	if optsErr1 != nil {
+		return nil, optsErr1
+	}
+	opts.ProviderOptions = optsChecked1
 	if err := validateAnthropicBatchProviderOptions(providerName, opts.ProviderOptions); err != nil {
 		return nil, err
 	}
@@ -92,7 +96,10 @@ func (b *Batch) DoStartBatch(ctx context.Context, opts provider.BatchV4StartOpti
 	for _, req := range opts.Requests {
 		textReq := req.Text
 		// The caller's request is not modified.
-		callOpts := normalizeCallOptions(&textReq.Options)
+		callOpts, err := normalizeCallOptions(&textReq.Options)
+		if err != nil {
+			return nil, err
+		}
 
 		if err := validateAnthropicBatchProviderOptions(providerName, callOpts.ProviderOptions); err != nil {
 			return nil, err
