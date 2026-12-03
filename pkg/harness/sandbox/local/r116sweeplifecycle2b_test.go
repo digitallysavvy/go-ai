@@ -176,10 +176,13 @@ func TestR116Sweep2bLocalProcessExits(t *testing.T) {
 	t.Run("output-larger-than-limit-is-bounded-and-the-child-ends", func(t *testing.T) {
 		s := r116lNew(t)
 		var r providerutils.SandboxRunResult
+		// 1 MB is many pipe buffers (64 KB) past the limit, so the reader must
+		// keep draining after it stops keeping; 8 MB through tr took longer
+		// than the hang bound on a loaded machine.
 		r116lWithin(t, 10*time.Second, "Run with MaxOutputLength", func() {
-			r, _ = s.Run(ctx, providerutils.SandboxProcessOptions{Command: "head -c 8000000 /dev/zero | tr '\\0' x", MaxOutputLength: 1000})
+			r, _ = s.Run(ctx, providerutils.SandboxProcessOptions{Command: "head -c 1000000 /dev/zero | tr '\\0' x", MaxOutputLength: 1000})
 		})
-		if len(r.Stdout) > 1000 || r.StdoutLength < 8000000 {
+		if len(r.Stdout) > 1000 || r.StdoutLength < 1000000 {
 			t.Errorf("stdout %d bytes kept, length %d", len(r.Stdout), r.StdoutLength)
 		}
 		r116lWaitProcs(t, s)
