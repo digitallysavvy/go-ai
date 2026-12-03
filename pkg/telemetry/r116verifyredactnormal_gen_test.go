@@ -56,10 +56,6 @@ func r116vrnRespell(s string) []string {
 	return out
 }
 
-type r116vrnWrap struct {
-	name string
-	f    func(s string) interface{}
-}
 
 func r116vrnStrWrap(s string) string { b, _ := json.Marshal(s); return string(b) }
 
@@ -208,7 +204,7 @@ func r116vrnLeaks(out interface{}) bool {
 		}
 		// base64 tokens embedded in JSON text
 		for _, tok := range strings.FieldsFunc(s, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+' || r == '/' || r == '-' || r == '_' || r == '=')
+			return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '+' && r != '/' && r != '-' && r != '_' && r != '='
 		}) {
 			if len(tok) >= 16 && tok != s {
 				for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.RawURLEncoding} {
