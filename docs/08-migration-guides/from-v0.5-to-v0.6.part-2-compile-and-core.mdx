@@ -1589,3 +1589,62 @@ _ = text
 - **Am I affected?** Schemas built in Go that contain themselves; code that matches `enum` / `const` error texts.
 - **What to do:** No action unless you build such schemas.
 - **Kind:** error text only
+
+### A panicking caller callback no longer ends the process {#caller-callback-panics-contained}
+
+- **What changed:** a function you pass to the SDK that panics on one of the SDK's own goroutines used to end the process. It is now recovered and reported through the error path of the call that owns it. Nothing is dropped silently except a panic inside the error callback itself. Where each panic goes:
+
+  | Callback | Reported as |
+  | --- | --- |
+  | `StreamText` tool `Execute`, `DescriptionFunc`, `ValidateInput`, `OnInputAvailable`, `ToModelOutput`, a `StopWhen` condition, a tool input refiner, `ExperimentalDownload` and the step callbacks | The stream's error (`Err()`); `ConsumeStream` and `Close` return |
+  | `GenerateText` tool and step callbacks | The panic stays on the goroutine that called `GenerateText`, where you can recover it (parallel tool calls re-raise it there too, see below) |
+  | UI stream helpers (`ElementStream` `OnElement` and `OnComplete`, `ExternalStreamOptions` callbacks, `ReadUIMessagesOptions.OnError`) | `OnError`, or the stream's error |
+  | WebSocket audio and text sources (`AudioStream.Next`, `SpeechTextStream.Next`) of the streaming transcription and speech models | The error `Next` returns |
+  | MCP transport callbacks (`OnError`, `OnSessionIDChange`, `OnSessionExpired`) and handlers | `OnError`; with no `OnError` the panic is dropped, the process goes on |
+  | `bridge.Channel` listeners and handlers | `ChannelOptions.OnBridgeError` as an error part; with none, an `OnDebug` event |
+  | Harness lifecycle callbacks, `AgentSettings.OnLog` | A log line on the turn's error sink (standard error); the turn goes on |
+  | `langchain` and `llamaindex` stream callbacks | The stream's error channel |
+  | Gateway `APIKeyFunc` and `OIDCTokenFunc` | The error of the metadata fetch; every waiter gets it |
+  | Terminal `TerminalKeyReader` | An error section in the render |
+  | `WorkflowChatTransport` callbacks | The stream's error channel |
+  | `bridge.Dial` `OnHello` | Re-raised to the caller after the socket is closed |
+- **Am I affected?** Code that relied on a callback panic ending the process, and code that never expected a panic to turn into an error value.
+- **What to do:** Handle the error values listed above. Return an error from your callback when you want to stop.
+- **Kind:** silent behavior change
+
+### runtime.Goexit in a tool or callback fails the stream {#goexit-in-tool-fails-the-run}
+
+- **What changed:** `runtime.Goexit` in a tool or callback that runs on the stream's goroutine (`t.FailNow` in a test is the usual cause) ended that goroutine, and `StreamText` finished as an empty success. v0.6 fails the stream with the error `stream callback panicked: the stream goroutine was ended by runtime.Goexit`.
+- **Am I affected?** Tests and tools that call `t.FailNow`, `t.Fatal` or `runtime.Goexit` inside a tool or callback of a stream.
+- **What to do:** Return an error from the tool instead. In tests, signal failure from the goroutine that runs the test.
+- **Kind:** silent behavior change
+
+### A panic in a parallel tool call is re-raised on the caller {#parallel-tool-panic-reraised-on-caller}
+
+- **What changed:** when tool calls run in parallel (`GenerateText`, `agent.Agent`, `workflow.WorkflowAgent` and a workflow resume), a panic in one tool used to end the process from a worker goroutine. The first panic is now caught, no further call starts, and it is re-raised on the goroutine that called the SDK once every worker returned, so you can recover it there. `StreamText` turns the same panic into the stream's error.
+- **Am I affected?** Code that runs parallel tool calls whose tools can panic.
+- **What to do:** Recover on the calling goroutine if you want to keep the process alive, or return errors from tools.
+- **Kind:** silent behavior change
+
+### After an error, these streams and helpers stop serving data {#stream-error-ends-the-stream}
+
+- **What changed:** a stream whose error is terminal now stays terminal, and a helper that was cancelled or closed stops handing out data it had already buffered:
+
+  - `BatchResultsStream.Next` (OpenAI, Bedrock, Hugging Face, Perplexity and xAI batch results): an error ends the stream. A failed item (a tool call that does not parse, an image that does not convert) ends the stream; it used to let the caller go on with the next item, which is the TS behavior. Later files are not served after an error.
+  - The audio and speech-text channel helpers return `io.EOF` from `Next` after `Cancel`, even when chunks are still buffered, and a `Next` blocked at `Cancel` returns `io.EOF`.
+  - After `Close`, the Bedrock and Hugging Face streams no longer serve chunks that were already queued.
+  - `bridge.Channel.Open` after `BeginClose` fails with `SandboxChannel: closed while opening.`.
+  - `xNetWebSocketConn.Receive` after the end of the connection fails at once.
+  - `websocket.ReceiveMessage` returns `io.ErrUnexpectedEOF` for a frame that a dropped connection cut, instead of returning the part that arrived as a whole message (binary audio was delivered truncated).
+- **Am I affected?** Code that reads on after the first error of a batch results stream, or that reads from a helper after cancelling it.
+- **What to do:** Stop reading at the first error. Read the error from the call that failed.
+- **Kind:** silent behavior change
+
+### The size limit for values that share containers now sees boxed values and embedded pointers {#shared-values-size-limit-boxed-values}
+
+- **What changed:** the limit that rejects a Go-built value whose JSON form repeats shared containers (see [Values that share containers](./known-differences.mdx#values-that-share-containers)) now recognises two more shapes. A struct or array stored in an interface is a container when it is larger than one machine word and holds something live (a non-nil pointer, a non-empty map or slice, a non-nil interface, channel or func in its own fields). A struct whose only field is an embedded pointer is one word: the pointer is the container, and it is entered by every walker that reads promoted fields. v0.5.x never finished on a doubling ladder of such values. They are now rejected after bounded work with the same "too large" error as the ladders of maps, slices and pointers that the limit already covered.
+
+  The band, as measured at small limits: a value is accepted when it shares no container, or when its fully expanded size is at most 2^22 units. It is rejected when the units written inside the containers met a second or later time exceed the limit plus a small slack (the limit divided by 64, plus the size of the largest single node, at most a few hundred units). Between the two the answer is deterministic for the walkers that sort map keys and can follow Go's map order for the others. The output of a `MarshalJSON` or `MarshalText` method counts as one unit however large. A struct stored in a read-only static box may count as one box.
+- **Am I affected?** Code that builds values in Go that hold the same struct or array value many times through `interface{}` or an embedded pointer. Plain trees and ordinary sharing are accepted as before.
+- **What to do:** Build the value without the ladder, or encode the shared part once and refer to it by id.
+- **Kind:** silent behavior change

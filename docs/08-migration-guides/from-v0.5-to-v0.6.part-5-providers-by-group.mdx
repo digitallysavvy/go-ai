@@ -2134,3 +2134,47 @@ _ = opts
   QuiverAI's default; leave `Reasoning` unset for that, or set
   `providerOptions.quiverai.reasoningEffort`.
 - **Kind:** wire/protocol change
+
+### Message, part and tool-call options that cannot be encoded fail the call {#message-options-unencodable-error}
+
+- **What changed:** the `ProviderOptions` of a message or content part, and the `ProviderMetadata` and `ToolMetadata` of a tool call, are read by the provider converters through their JSON form. A value that cannot be encoded (a reference cycle, a `MarshalJSON` that fails or panics, NaN) was read as absent, so the request went out without the option or with a default in its place (for example Bedrock `cachePoint` became `{"type": "default"}`, and OpenAI `itemId`, `phase`, `detail`, Anthropic `toolsetName` and Google `thoughtSignature` were dropped). v0.6 returns an `ArgumentError` (`messages[<i>].providerOptions cannot be encoded as JSON: ...`) and sends no request. A func or chan member is still left out and does not fail the call, as in other provider options.
+- **Am I affected?** Code that builds message, part or tool-call options from values that can hold a cycle, NaN or a failing marshaler.
+- **What to do:** Remove the value that cannot be encoded.
+- **Kind:** silent behavior change
+
+### A provider options value that cannot be encoded fails the call {#provider-options-whole-value-unencodable}
+
+- **What changed:** on Prodia, Fish Audio (`fishAudio` and `fishaudio`), Open Responses, Cartesia, Deepgram, AssemblyAI, Rev.ai, xAI (Responses language model) and OpenAI image generate and edit, a `providerOptions[key]` that cannot be encoded was dropped, and the request went out without any option, even the valid ones beside the bad member. v0.6 returns an `InvalidArgumentError` before any request:
+
+  - A bare func or chan as the whole value, on all nine providers: `invalid <provider> provider options: json: unsupported type: func()`. A func or chan member inside an options object is still left out, as `JSON.stringify` leaves it out; only the whole value fails.
+  - A NaN, an infinity, a cycle or a `MarshalJSON` that fails inside the options object, on Prodia, Fish Audio, Open Responses, Cartesia, Rev.ai, xAI Responses and OpenAI image.
+  - Options whose JSON form repeats shared values more than 2^22 times (a Go-built value that holds the same map or slice by many paths): `too large: its JSON form repeats shared values`, instead of a hang.
+
+  The same applies to the session options of OpenAI and xAI realtime, except that a func or chan member there is left out and the rest of the session applies.
+- **Am I affected?** Code that passes funcs, channels, NaN or cyclic values in `providerOptions`.
+- **What to do:** Remove the values, or pass an options object.
+- **Kind:** silent behavior change
+
+### Wrong-typed and unknown-enum provider options fail the call where TS rejects them {#wrong-typed-provider-options-error-per-group}
+
+- **What changed:** v0.5.x ignored an option of the wrong type (a string for a number, a fraction for an integer) or an unknown enum value on many providers, and the request went out without it. TS validates these options with zod and throws. v0.6 returns an `InvalidArgumentError` and sends no request wherever TS rejects. Checked option by option against the TS schemas of 44 providers and 95 option schemas (798 options, 1,076 nested leaves, ten wrong kinds of value at each): Go errors or matches TS everywhere TS validates. Where TS does not validate the options at all (Cerebras apart from `queueThreshold`, Fireworks and MiniMax chat), Go forwards the value as given. `null` on a nullish option is read as absent, as in TS.
+
+  The groups that changed, with the entries that give the exact rule:
+
+  | Group | Entry |
+  | --- | --- |
+  | Cerebras | [Cerebras extras](./from-v0.5-to-v0.6.part-6-providers-details.mdx#cerebras-extras-forwarded) |
+  | Alibaba chat | [Alibaba option spellings](./from-v0.5-to-v0.6.part-6-providers-details.mdx#alibaba-legacy-option-spellings) |
+  | LMNT speech | [LMNT option types](./from-v0.5-to-v0.6.part-6-providers-details.mdx#lmnt-option-types) |
+  | OpenAI and Azure image | [Image size type](./from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-image-size-type) |
+  | ByteDance and KlingAI video | [Video file type](./from-v0.5-to-v0.6.part-6-providers-details.mdx#video-file-type-required) |
+  | Gemini image `googleSearch` | [Gemini image googleSearch](./from-v0.5-to-v0.6.part-6-providers-details.mdx#gemini-image-google-search-validated) |
+  | Anthropic `contextManagement` | [contextManagement needs edits](./from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-context-management-edits-required) |
+  | Google speech, Vertex Chirp | [Null members](./from-v0.5-to-v0.6.part-6-providers-details.mdx#google-speech-vertex-null-members) |
+  | OpenAI embedding `dimensions` | [Fractional dimensions](./from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-embedding-fractional-dimensions) |
+  | OpenAI Live session config | [Live session config](./from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-live-session-config-error) |
+
+  `ParseProviderOptions` reads options through their JSON form again, as v0.5.3 did: a `json.Number`, a pointer to a number, a named numeric type and a marshaler are accepted as the number they encode to.
+- **Am I affected?** Code that passes an option of the wrong type or an unknown enum value to one of the providers above and relied on the request going out without it.
+- **What to do:** Fix the option. The error names the option and the expected type.
+- **Kind:** silent behavior change

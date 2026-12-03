@@ -2247,3 +2247,149 @@ result, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
 _, _ = result, err
 ```
 - **Kind:** error text only
+
+### OpenAI provider tool arguments with an unknown key are an error (security) {#openai-tool-args-unknown-keys}
+
+- **What changed:** this is a security fix. The args of every OpenAI Responses provider tool (web_search, web_search_preview, file_search, code_interpreter, mcp, custom, tool_search, shell) and the MCP `requireApproval` and `allowedTools` shapes are checked with the TS schemas, and v0.6 refuses a key the schema does not know. zod removes an unknown key, so in v0.5.x a restriction written another way (`filters.allowed_domains`, `network_policy`, `require_approval`, `{always: ...}`, `{tool_names: [...]}`) was dropped and the tool ran unrestricted: `{always: ...}` became `"never"` and `{tool_names: [...]}` became `{}`. `PrepareToolsWithError` now returns a type validation error. TS keeps the zod behavior and strips the key.
+
+  ```text
+  openaitool.MCP(...) with RequireApproval: map[string]interface{}{"always": ...}
+  v0.5.x: sent as "never"
+  v0.6:   type validation error, no request
+  ```
+- **Am I affected?** Code that builds OpenAI provider tools from maps (`ProviderArgs`) and spells a restriction with a key the schema does not know.
+- **What to do:** Use the documented option names (`requireApproval`, `allowedTools`, `allowedDomains`) or the typed constructors of `pkg/providers/openai/tool`. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- **Kind:** silent behavior change
+
+### Anthropic MCP tool configuration and web tool arguments with an unknown key are an error (security) {#anthropic-tool-config-unknown-keys}
+
+- **What changed:** this is a security fix. `providerOptions.anthropic.mcpServers[].toolConfiguration` accepts `allowedTools` and `enabled` only, and the args of the web search, web fetch, computer, text editor and advisor tools accept the TS option names only. In v0.5.x a key such as `allowed_tools` or `disabledTools`, or the wire spellings `allowed_domains`, `blocked_domains`, `max_uses` and `allowed_callers`, was dropped and the server or tool ran unrestricted. v0.6 returns an error such as `mcpServers[0].toolConfiguration.allowed_tools: unrecognized key (use allowedTools or enabled)`. The `providerOptions.anthropic` keys of a function tool other than `cacheControl`, `cache_control`, `eagerInputStreaming`, `deferLoading` and `allowedCallers` are errors too, and `allowedCallers` must be a list of strings.
+- **Am I affected?** Code that passes MCP servers or provider tool args as maps and spells a restriction with the wire name.
+- **What to do:** Use `allowedTools`, `allowedDomains`, `blockedDomains`, `maxUses` and `allowedCallers`. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- **Kind:** silent behavior change
+
+### xAI provider tool arguments with an unknown key are an error (security) {#xai-tool-args-unknown-keys}
+
+- **What changed:** this is a security fix. The args of the xAI `mcp`, `web_search`, `x_search`, `image_generation` and `file_search` tools are checked with the TS schemas, and the `xai.mcp` schema is strict. In v0.5.x a key the schema does not know (`allowed_tools`, a misspelt restriction) was dropped and the MCP server ran unrestricted. v0.6 returns the type validation error before the request.
+- **Am I affected?** Code that builds xAI tools from maps and spells a restriction with the wire name.
+- **What to do:** Use `allowedTools` and the other TS option names. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- **Kind:** silent behavior change
+
+### Google Interactions tools with an unknown argument key are dropped with a warning (security) {#google-interactions-tool-args-unknown-keys}
+
+- **What changed:** this is a security fix. For the Google Interactions tools `mcp_server`, `computer_use`, `google_search`, `file_search`, `google_maps` and retrieval, a key the tool does not know (`allowed_tools`, `disabledTools`, `excluded_predefined_functions`, and `timeRangeFilter` on `google_search`) was dropped in v0.5.x and the tool ran unrestricted. v0.6 leaves the tool out of the request and adds an `unsupported` warning to the result.
+- **Am I affected?** Code that passes these tools with a restriction key the tool does not know. The model no longer has the tool.
+- **What to do:** Use the documented argument names and read `Warnings` of the result. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- **Kind:** silent behavior change
+
+### Open Responses allowedTools is validated (security) {#openresponses-allowed-tools-validated}
+
+- **What changed:** this is a security fix. `providerOptions.openresponses.allowedTools` restricts the tools the model may call. In v0.5.x a value that was not an object, a `toolNames` that was not a list, was empty or held non-strings, and an unknown `mode` sent no restriction, so the model could call every tool. v0.6 returns an `InvalidArgumentError` before the request for an `allowedTools` that is not an object, has a key other than `toolNames` and `mode`, has a `toolNames` that is not a non-empty list of non-empty strings, or has a `mode` other than `""`, `"auto"` and `"required"`. An absent or nil `allowedTools` still means no restriction. A valid value sends `tool_choice: {type: allowed_tools, mode, tools: [{type: function, name}]}`.
+- **Am I affected?** Code that passes `allowedTools` with a misspelt key (`tool_names`), an empty list or a wrong `mode`.
+- **What to do:** Pass `{"toolNames": [...], "mode": "required"}`. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- **Kind:** silent behavior change
+
+### Cerebras extras are forwarded as given {#cerebras-extras-forwarded}
+
+- **What changed:** the Cerebras options `serviceTier`, `reasoningFormat`, `promptCacheKey`, `parallelToolCalls`, `logprobs`, `topLogprobs`, `reasoningEffort`, `user`, `logitBias` and `prediction` are forwarded as given whatever their type, as TS does (TS spreads the options object and validates only `queueThreshold`). A value that cannot be encoded fails the call. v0.5.x dropped a value of the wrong type and sent the request without the extras: `{"serviceTier": 3}` was dropped, and v0.6 sends `"service_tier": 3`.
+- **Am I affected?** Code that passes one of these options with a type the API does not accept.
+- **What to do:** Pass the type the API documents; the API answers a wrong type with its own error.
+- **Kind:** wire/protocol change
+
+### ByteDance and KlingAI video inputs need a Type of url or file {#video-file-type-required}
+
+- **What changed:** an input reference or last frame of a ByteDance or KlingAI video call whose `Type` is neither `"url"` nor `"file"` fails the call with `failed to encode ...`. v0.5.x skipped it and sent the request without it. This affects callers that built `VideoModelV3File{Data: ..., MediaType: ...}` and left out `Type: "file"`.
+- **Am I affected?** ByteDance and KlingAI video calls with a file input whose `Type` is empty.
+- **What to do:** Set `Type: "file"` (or `"url"` with a URL).
+- **Kind:** silent behavior change
+
+### LMNT speech options of the wrong type fail the call {#lmnt-option-types}
+
+- **What changed:** a `providerOptions.lmnt` option of the wrong type (a string where the option is a number) now fails with `invalid lmnt provider options` and sends no request. v0.5.x ignored it. A pointer to a number, a `json.Number` and a named numeric type are read as the number they hold.
+- **Am I affected?** LMNT speech calls with a wrong-typed option.
+- **What to do:** Pass the documented type.
+- **Kind:** silent behavior change
+
+### Alibaba legacy option spellings take the type check; file parts the model cannot take fail {#alibaba-legacy-option-spellings}
+
+- **What changed:** the deprecated Alibaba spellings (`enable_thinking`, `enable-thinking`, `thinking_budget`, and the others) now get the same type check as the camelCase option, so a wrong-typed value fails the call where it was ignored. With the legacy `cacheControl` option, a file part the model cannot take fails the call as it does without that option; v0.5.x skipped it.
+- **Am I affected?** Alibaba chat calls that use a legacy option spelling with a wrong-typed value, or `cacheControl` with an unsupported file part.
+- **What to do:** Use the camelCase option names and the documented types.
+- **Kind:** silent behavior change
+
+### OpenAI and Azure image size of another type than string fails the call {#openai-image-size-type}
+
+- **What changed:** `providerOptions.openai.size` of a type other than string (a value that cannot be encoded included) fails the call with `invalid openai provider options`. v0.5.x ignored it and sent the request without a size.
+- **Am I affected?** OpenAI and Azure image calls that pass a non-string `size`.
+- **What to do:** Pass a string such as `"1024x1024"`.
+- **Kind:** silent behavior change
+
+### Gemini image googleSearch is validated {#gemini-image-google-search-validated}
+
+- **What changed:** `providerOptions.google.googleSearch` of a Gemini image call must be an object (`{}` for the defaults). v0.5.x turned a string, number, boolean, array or null into a `google_search` tool with the default arguments, so a wrong-typed value silently switched the feature on. v0.6 returns an `InvalidArgumentError`. `timeRangeFilter` needs both `startTime` and `endTime` as strings, and `searchTypes` is checked.
+- **Am I affected?** Gemini image calls with a `googleSearch` value that is not an object.
+- **What to do:** Pass an object, `{}` for the defaults.
+- **Kind:** silent behavior change
+
+### Anthropic contextManagement needs edits {#anthropic-context-management-edits-required}
+
+- **What changed:** `providerOptions.anthropic.contextManagement` with no `edits` (`{}`, only unknown keys, `edits: "x"`) is an `InvalidArgumentError` before the request. TS requires `edits` as an array. v0.5.x sent the request without any context management.
+- **Am I affected?** Anthropic calls with a `contextManagement` that has no `edits` list.
+- **What to do:** Add `edits`, or remove `contextManagement`.
+- **Kind:** silent behavior change
+
+### Null members of the Google speech and Vertex Chirp options are errors {#google-speech-vertex-null-members}
+
+- **What changed:** `null` for an optional member is an `InvalidArgumentError` in Google speech options (`speechMetadata`, `turns`, `speechMetadata.speaker`, `.style`, a turn's `speechMetadata`) and in Vertex Chirp transcription options (`region`, `languageCodes`, `enableWordTimeOffsets`, `enableAutomaticPunctuation`). TS `.optional()` rejects null. v0.5.x read null as absent.
+- **Am I affected?** Calls that pass `null` for these members.
+- **What to do:** Leave the key out.
+- **Kind:** silent behavior change
+
+### A fractional OpenAI embedding dimensions value is sent as given {#openai-embedding-fractional-dimensions}
+
+- **What changed:** a fractional `providerOptions.openai.dimensions` (`7.5`) is forwarded as given, as TS `z.number()` does, and the API answers with its own error. v0.5.x dropped it and sent the top-level `dimensions`, or none.
+- **Am I affected?** OpenAI embedding calls with a fractional `dimensions` option.
+- **What to do:** Pass an integer.
+- **Kind:** wire/protocol change
+
+### OpenAI Live BuildSessionConfigForIntent returns the error {#openai-live-session-config-error}
+
+- **What changed:** `BuildSessionConfigForIntent` returns the error for a session configuration that Live rejects. v0.5.x returned `(nil, nil)`.
+- **Am I affected?** Code that calls `BuildSessionConfigForIntent` and checks only the first result.
+- **What to do:** Check the error.
+- **Kind:** silent behavior change
+
+### A func or chan member of realtime session options is left out {#realtime-session-options-func-chan-omitted}
+
+- **What changed:** a func or chan member inside `RealtimeSessionConfig.ProviderOptions` of OpenAI and xAI realtime failed the session frame or client secret with `json: unsupported type`. v0.6 leaves the member out and the rest of the session applies. A failing marshaler or a cycle still fails with zero frames.
+- **Am I affected?** Realtime calls whose provider options hold a func or chan member.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### A cut-off tool argument text leaves Arguments nil on Alibaba, Moonshot and Cohere {#cut-off-tool-arguments-nil}
+
+- **What changed:** `DoGenerate` of Alibaba, Moonshot and Cohere returned `ToolCall.Arguments` as an empty map beside the cut-off `RawArguments`, so a direct caller could run the tool with `{}`. `Arguments` is now nil and the text is in `RawArguments`, as in the streaming path and the OpenAI provider. A whitespace-only argument text is still an empty object. `ai.GenerateText` and `ai.StreamText` already rejected such a call as an invalid tool call, so nothing changes there.
+- **Am I affected?** Code that calls `DoGenerate` of these providers directly and reads `ToolCall.Arguments`.
+- **What to do:** Parse `RawArguments` when `Arguments` is nil.
+- **Kind:** silent behavior change
+
+### An Ollama tool call without a name fails the response {#ollama-tool-call-without-name}
+
+- **What changed:** an Ollama response that holds a tool call with no `function.name` fails with `InvalidResponseDataError: Expected 'function.name' to be a string.`. v0.5.x accepted it as a call of a tool called `""`. The streaming path already failed.
+- **Am I affected?** Code that uses an Ollama server that answers a tool call without a name.
+- **What to do:** Fix the server or the model template.
+- **Kind:** error text only
+
+### Provider batch result streams keep an error terminal {#provider-streams-keep-error-terminal}
+
+- **What changed:** the OpenAI, Bedrock, Hugging Face, Perplexity and xAI batch result streams no longer serve later files or items after an error, and the Bedrock and Hugging Face streams serve no queued chunks after `Close`. See [After an error, these streams stop serving data](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-error-ends-the-stream).
+- **Am I affected?** Code that reads a batch results stream on after an error.
+- **What to do:** Stop at the first error.
+- **Kind:** silent behavior change
+
+### Closing a Google interaction stream is bounded {#google-interaction-close-bounded}
+
+- **What changed:** `Close` of a background Google interaction stream waited as long as its best-effort cancel request took. The request is now bounded to 10 seconds (`interactionsCancelTimeout`) and `Close` returns.
+- **Am I affected?** Code that closes a background interaction stream on a slow or hung network.
+- **What to do:** No action.
+- **Kind:** silent behavior change

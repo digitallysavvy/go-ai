@@ -360,6 +360,13 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Leave the key out to keep the base value.
 - **Kind:** silent behavior change
 
+### Downloads refuse a zoned IPv6 address and an unreadable DNS answer {#download-url-validator-zoned-ipv6-dns}
+
+- **What changed:** `ai` downloads check the URL before the request and after each redirect. v0.5.x skipped a host it could not read: a zoned IPv6 literal such as `[::1%lo0]` and a DNS answer that held no IP address. v0.6 refuses both with an SSRF error (`URL host "<host>" is not a valid IPv6 address`; an empty DNS answer is refused too). TS `new URL` rejects a zoned literal as an invalid URL, and TS `validateDownloadUrl` checks literals only (DNS is the transport's job).
+- **Am I affected?** Code that downloads a URL whose host is a zoned IPv6 literal, or whose name resolves to no address.
+- **What to do:** Use a URL with a plain host. A custom `Transport` still needs its own check against DNS rebinding.
+- **Kind:** silent behavior change
+
 ## Tools {#tools}
 
 ### Tools in a step run concurrently {#tools-concurrent}
@@ -2275,4 +2282,33 @@ _ = msgs
 - **What changed:** `json.Unmarshal` of a `ToolApprovalRequestContent` reads the TS `toolCall` object (`toolCallId`, `toolName`, `title`, `input`, `providerExecuted`, `providerMetadata`, ...) that `json.Marshal` writes; v0.5 decoded it with the `types.ToolCall` field tags, so the tool call ID and input were lost (persisted workflow state, for example). The legacy `id` / `arguments` keys still decode.
 - **Am I affected?** code that stores approval requests as JSON and relied on the decoded tool call being empty.
 - **What to do:** No action.
+- **Kind:** silent behavior change
+
+### An empty or whitespace approval secret is an error {#approval-secret-empty-or-blank}
+
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 an `ExperimentalToolApprovalSecret` that was set but empty (`[]byte{}`) signed and verified approvals with a zero-length HMAC key, which anyone can compute, and a whitespace-only secret was used as a key as it was. TS rejects a zero-length key. v0.6 refuses both: `ai.SignToolApproval` and `ai.VerifyToolApprovalSignature` return the error `tool approval secret must not be empty or whitespace only`, an approval request carries no signature, and resuming an approval fails with an `InvalidToolApprovalSignatureError` (reason `missing signature`). A nil secret still turns signing off. Signatures made under a valid secret are byte-identical to v0.5.3.
+- **Am I affected?** Code that sets `ExperimentalToolApprovalSecret` from configuration that can be unset or blank (an empty environment variable read into a non-nil slice), or to a whitespace string. Every approval of such a call now fails to resume.
+- **What to do:** Pass a secret of at least 32 random bytes, or nil to turn signing off. Check the secret when your service starts. See the [security advisory](../security/ADVISORY-Approval-Signature-Empty-Secret.md).
+- **Kind:** silent behavior change
+
+### An agent with ToolApprovalRequired and no ToolApprover denies the call (security) {#agent-tool-approval-required-needs-approver}
+
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 `agent.AgentConfig{ToolApprovalRequired: true}` asked the approver only when `ToolApprover` was set, so without one every tool ran. v0.6 denies the call with the reason `tool "<name>": ToolApprovalRequired is set but ToolApprover is nil`. A tool whose own approval rules decide the call is not affected. A `ToolApprover` that panics denies the call.
+
+  ```text
+  AgentConfig{ToolApprovalRequired: true}   // no ToolApprover
+  v0.5.x: the tool runs
+  v0.6:   the tool is denied
+  ```
+- **Am I affected?** Agents with `ToolApprovalRequired: true` and no `ToolApprover`. Calls that ran are now denied.
+- **What to do:** Set `ToolApprover`, or set `ToolApprovalRequired: false` if you want every tool to run. See the [security advisory](../security/ADVISORY-Agent-Tool-Approval-Required-Without-Approver.md).
+- **Kind:** silent behavior change
+
+### A nil, typed nil or empty per-call override keeps the agent value {#per-call-override-unset-keeps-agent-value}
+
+- **What changed:** a per-call value that is unset no longer replaces the value of the agent or workflow agent. Unset means nil, a nil map, a nil pointer or slice held in an interface, and an empty `ExperimentalToolApprovalSecret`. It applies to `ToolApproval`, `ExperimentalSandbox`, `RuntimeContext` and `ExperimentalToolApprovalSecret` in `agent.Agent`, `workflow.WorkflowAgent` (generate and stream) and the `PrepareCall` and `PrepareStep` results. TS keeps the agent value for `undefined` with `??`. v0.5.x replaced it: a nil-map `ToolApproval` cleared the agent's approval rules, a typed nil sandbox replaced the agent's sandbox and an empty secret turned approval signing into signing with an empty key.
+
+  To clear the approval rules for one call on purpose, pass an empty non-nil value (`map[string]interface{}{}`). A nil map no longer clears them.
+- **Am I affected?** Calls that pass a nil map or a typed nil as `ToolApproval`, `ExperimentalSandbox` or `RuntimeContext` to override the agent, usually by accident.
+- **What to do:** Pass the value you want, or an empty non-nil map to clear approval rules for the call.
 - **Kind:** silent behavior change

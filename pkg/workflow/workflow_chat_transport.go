@@ -85,10 +85,15 @@ type WorkflowRunMultiplexer struct {
 
 // WorkflowRunMultiplexerOptions configures both server and client transport use.
 type WorkflowRunMultiplexerOptions struct {
-	API                             string
-	HTTPClient                      *http.Client
-	MaxConsecutiveErrors            int
-	RetainFinishedRuns              int
+	API                  string
+	HTTPClient           *http.Client
+	MaxConsecutiveErrors int
+	// RetainFinishedRuns is how many finished runs stay readable through Resume
+	// (the oldest are dropped first); 0 means DefaultRetainFinishedRuns (256), a
+	// negative number keeps none. A run that has not finished is never dropped.
+	RetainFinishedRuns int
+	// RetainFinishedFor is how long a finished run stays readable through
+	// Resume; 0 means DefaultRetainFinishedFor (10 minutes).
 	RetainFinishedFor               time.Duration
 	InitialStartIndex               int
 	OnChatSendMessage               func(*http.Response, SendMessagesOptions) error

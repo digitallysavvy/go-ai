@@ -264,6 +264,42 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `total: null`: fix the server to omit the key or send a boolean / integer.
 - **Kind:** silent behavior change
 
+### MCP OAuth refuses a callback without iss when the server advertises it {#mcp-oauth-iss-required-when-advertised}
+
+- **What changed:** when the authorization server metadata has `authorization_response_iss_parameter_supported: true`, an authorization response without the `iss` parameter is refused with `OAuth authorization response is missing the iss parameter the authorization server advertises` (RFC 9207, section 2.4). TS checks `iss` only when it is present, so it accepts such a response. A server that does not advertise the parameter is unchanged.
+- **Am I affected?** MCP OAuth clients whose callback handler drops the `iss` query parameter, against a server that advertises it.
+- **What to do:** Pass the callback parameters to `CallbackIssuer` as received (`HasCallbackIssuer` marks a present but empty value).
+- **Kind:** silent behavior change
+
+### MCP OAuth metadata URLs must be http or https {#mcp-oauth-metadata-urls-http-https}
+
+- **What changed:** the URLs in OAuth metadata (authorization servers, the authorization, token and registration endpoints, `jwks_uri`) must use `http` or `https`. v0.5.x accepted any scheme except `javascript:`, `data:` and `vbscript:`, so `file:`, `blob:`, `intent:` and `ms-msdt:` URLs passed to the host application, which opens or fetches them. Redirect URIs keep the TS rule.
+- **Am I affected?** MCP OAuth clients against a server whose metadata uses another scheme.
+- **What to do:** Fix the server metadata.
+- **Kind:** silent behavior change
+
+### MCP stdio servers start in their own process group {#mcp-stdio-process-group}
+
+- **What changed:** `StdioTransport` starts the server in its own process group (`Setpgid`) and `Close` kills the group, so a server that ignores end of input and the processes it started are reaped. v0.5.x left an end-of-input-ignoring server's child (a grandchild of the host) running after `Close`. The cost: a terminal Ctrl-C (SIGINT to the foreground group) no longer reaches the server. Measured, 1.5 seconds after each signal:
+
+  | Signal to the host | Server that exits on stdin EOF | Server that ignores stdin EOF, v0.5.x | v0.6 |
+  | --- | --- | --- | --- |
+  | `Close()` | reaped, child reaped | server reaped, child orphaned | server and child reaped |
+  | SIGINT to the whole group (Ctrl-C) | reaped | server died, child left | server and child left running |
+  | SIGINT, SIGTERM or SIGKILL to the host pid only | reaped | left | left |
+
+  An MCP server that exits on end of input (the norm) is reaped on every signal.
+- **Am I affected?** Command-line hosts that start MCP stdio servers and do not handle SIGINT, with servers that ignore end of input.
+- **What to do:** Trap SIGINT and SIGTERM in the host and call `Close`.
+- **Kind:** silent behavior change
+
+### StdioTransport.Receive honors its context and wakes every waiter on Close {#mcp-stdio-receive-context}
+
+- **What changed:** `StdioTransport.Receive(ctx)` ends its wait when `ctx` is cancelled; the blocking read stays in flight and the next `Receive` takes its result. Several concurrent `Receive` calls all wake when the transport closes or the server exits. A panic in the `OnError`, `OnSessionIDChange` or `OnSessionExpired` callbacks of an MCP transport is contained (see [A panicking caller callback](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-callback-panics-contained)).
+- **Am I affected?** Code that calls `Receive` from several goroutines.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
 ## Code mode {#code-mode}
 
 ### Code mode has a default 10 s CPU limit {#codemode-cpu-limit}
@@ -1135,6 +1171,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 - **What changed:** in the fx libfx runtime under `allow-edits`, an edit approved by the mode is written by renaming a new file over the old one (see the previous entry). These edits now ask for approval instead:
   - a target that has other hard links, is not a regular file, belongs to another user or group, is read-only, or sits in a directory the sandbox user cannot write (checked with `harnessutil.GuardedWriteReplaceable`). The approved write is the ordinary in-place write, so these edits behave as in v0.5 once approved. If the file changes between the approval check and the write, the edit fails with `write-protected path: the write was refused: <path> cannot be replaced in place (...); the edit needs approval`;
+  - a target that is itself a mount point (a single-file bind mount; checked where `/proc/self/mountinfo` exists), a target in a setgid directory whose group is not the user's group, and a path whose name below the working directory equals a protected name up to ASCII case folding (see [fx guarded write: deadlines, location checks and threat model](#fx-guarded-write-deadlines-and-checks));
   - content over 67,500 bytes: a `write` whose content is that large, or an `edit` whose result is (estimated from the file size and `old_string` / `new_string`). Only a file that grows after the approval check fails at write time, with `harnessutil.ErrGuardedWriteTooLarge` (`the content is too large for the guarded write`).
 
   A replaced file drops setuid, setgid and sticky bits, does not get the old file's ACLs or extended attributes, and is a new inode: a process watching the old inode (`tail -f`, an editor's open handle) no longer sees changes, while directory watchers do. The approval request carries no reason text (as in TS): the user sees the tool call only.
@@ -1233,16 +1270,69 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Call `CreateACP` again with the new settings.
 - **Kind:** silent behavior change
 
+### An invalid PermissionMode is an error (security) {#harness-permission-mode-validated}
+
+- **What changed:** this is a security fix. `harness.NewAgent` accepted any string as `AgentSettings.PermissionMode`. An adapter that maps the three known modes found no mapping for a misspelt one (`"deny"`, `"ALLOW-READS"`, `" allow-reads"`) and read that as no restriction: the ACP adapters started the native session with the agent's default permissions. v0.6 returns `HarnessAgent: invalid permissionMode "<mode>"; use 'allow-reads', 'allow-edits' or 'allow-all'.` An empty mode is the default (`allow-all`). Adapters that start a session directly through `DoStart` refuse an unknown mode too, and the fx runtime, which is new in v0.6, asks for approval for every tool in a mode it does not know.
+- **Am I affected?** Code that builds `PermissionMode` from configuration, user input or saved state.
+- **What to do:** Use the `harness.PermissionMode*` constants. See the [security advisory](../security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
+- **Kind:** silent behavior change
+
+### opencode: the next prompt after an error waits for the bridge to finish the turn {#opencode-turn-end-waits-for-the-bridge}
+
+- **What changed:** after an error frame, the opencode turn is not finished until the bridge's `finish` frame is read, the bridge exits, or `opencode.DefaultOwedFinishGrace` (1 second) passes. The caller still gets `Done` and the error at once, but the next prompt or compaction can wait up to the grace. A caller that retries immediately now gets a real turn instead of an empty successful one (in a test, 55 percent of immediate retries ended empty before). After an abort, the next prompt waits for the bridge's `finish` or exit with no bound other than its own context, as TS awaits it; `Destroy`, `Stop`, `Suspend`, `Detach` and the prompt's context unblock it. A cancelled, failed or interrupted turn is always finished, so the next prompt and compaction proceed. A prompt started from inside the `Emit` callback of a turn's last part does not deadlock. A failed `DoStop` kills the bridge process and closes the channel. A start frame that cannot be sent, or an abort that lands while the finish part is emitted, no longer leaves the session unable to start another turn or compact.
+
+  Residual: a `finish` later than the grace, or a bridge that keeps streaming the old turn, can still reach the next turn, because the bridge protocol has no turn id.
+- **Am I affected?** Code that sends the next prompt right after an opencode error frame, and bridges that never answer an abort.
+- **What to do:** No action. Cancel the prompt context to stop waiting.
+- **Kind:** silent behavior change
+
+### fx guarded write: deadlines, location checks and threat model {#fx-guarded-write-deadlines-and-checks}
+
+- **What changed:** the guarded write of the fx libfx runtime (see the two entries before) has these further rules:
+
+  - **Deadlines.** Every sandbox command of the guard runs under a Go-side deadline on top of the caller's context: write 30 s, decision 20 s, probe 15 s, replaceable and size checks 10 s. A command that does not return (a FIFO planted where the probe opens a file, a symlink that contains itself) fails the check: the edit asks for approval and nothing is reported as written. The sandbox's `Run` must honor its context. The scripts also run under `ulimit -t 5`.
+  - **No late rename.** The write script refuses to rename once it has run for two thirds of its deadline (20 s). It fails with exit 15 (`could not be verified`), nothing is renamed and the temp file is removed. A remote sandbox that only abandons the request on the Go side could otherwise finish the rename after fx reported a failure.
+  - **Same location.** After the rename, and again at the end, the script requires that the directory it pinned is still at the requested location. If an ancestor was renamed or replaced while the script ran, the call fails with the `could not be verified` text; a file this call created is removed and an existing file that was replaced is not restored. The script also checks that the temp name is a regular file with the inode of the descriptor it wrote, and that the descriptor holds exactly the content's size; a swapped temp name fails the same way, and a symlink, special file or hard-linked file that appeared at the name is removed.
+  - **Case-insensitive file systems.** Directories are compared with the physical path the kernel reports. On macOS or a bind mount of a case-insensitive file system, the stored spelling can differ from the typed one (`Src` for `src`, NFC for NFD). A spelling difference is accepted only where the typed and the reported component are the same real directory; a symlink in the typed path is still refused.
+  - **More asks for approval.** A target that is itself a mount point (a single-file bind mount, read from `/proc/self/mountinfo`; where that file does not exist, the check is skipped and the rename fails with a typed refusal), a target in a setgid directory whose group is not the user's group, and a path below the working directory whose name equals a protected name up to ASCII case folding (or differs in a non-ASCII component) ask for approval, even when a distinct directory of that name exists.
+  - **Parallel writes.** Of two guarded writes to one file the rename that lands last wins and the other reports `could not be verified`; a writer never removes a name another writer replaced.
+  - **Kill.** A write killed with SIGKILL leaves its temp file `.go-ai-write.<12 random chars>` in the target's directory; TERM, INT and HUP remove it.
+
+  Threat model. The guard protects against an auto-approved edit landing in a protected location. A process that itself moves or links something into a protected location can already write there and gains nothing from the guard's write, so these cases are outside the guarantee: the pinned directory or an ancestor renamed into a protected location between the first and the final check (exit 13 for an existing file, which is not restored; exit 11 for a new file, which is removed); the script's own temp file moved into a protected location after it was opened (exit 15); the probe's private directory or `TMPDIR` moved there while the probe runs; a hard link to a protected file that the process made and the script then replaces. The script never reports success unless, at the final check, the target is outside every protected location and holds exactly the content. If the move is undone before the final check, nothing protected differs from before the call and success is honest.
+
+  Residual limits: a hostile `BASH_ENV`, exported functions or a relative `PATH` entry in the sandbox command's environment (the environment is the host's, not the adversary's); `SHELLOPTS=nounset` makes the script refuse on bash 3.2 (a typed refusal); an unreadable `/proc/self/mountinfo`; the probe's scratch directory under `TMPDIR` is left behind if the probe is killed at its deadline. Supported userlands: bash 3.2 or later with GNU coreutils 8.15 or later, or uutils coreutils when the behavior probe passes (it runs the exact commands, including `stat -L -c %i` and `%s` on `/dev/fd/N`); macOS, BSD and BusyBox tools ask for approval on every edit.
+- **Am I affected?** fx libfx sessions in `allow-edits` mode; remote sandboxes whose `Run` ignores its context.
+- **What to do:** Make the sandbox `Run` honor its context, and answer the approval requests.
+- **Kind:** silent behavior change
+
+### ChanHarnessWorkflowWriter: Write after Close is an error; NewChanHarnessWorkflowWriterContext {#workflow-chan-writer-context}
+
+- **What changed:** `ChanHarnessWorkflowWriter.Write` after `Close` returns an error (it panicked) and `Close` twice is a no-op. The new `workflow.NewChanHarnessWorkflowWriterContext(ctx, ch)` returns a writer whose blocked `Write` on a full channel stops when `ctx` ends; `NewChanHarnessWorkflowWriter(ch)` is unchanged. `WorkflowRunMultiplexer` keeps finished runs under a bound: `RetainFinishedRuns` (default `DefaultRetainFinishedRuns`, 256; a negative number keeps none) and `RetainFinishedFor` (default `DefaultRetainFinishedFor`, 10 minutes). The oldest finished runs are dropped first and a run that has not finished is never dropped, so `Resume` of an old finished run can fail. TS has no multiplexer, so this bound is Go only.
+- **Am I affected?** Code that writes to a closed `ChanHarnessWorkflowWriter`, and code that resumes finished runs older than 10 minutes or beyond 256 runs.
+- **What to do:** Use `NewChanHarnessWorkflowWriterContext` when the reader can stop reading. Raise `RetainFinishedRuns` or `RetainFinishedFor` to keep runs longer.
+- **Kind:** silent behavior change
+
+### Killing a Vercel sandbox command no longer leaves Wait blocked {#vercel-sandbox-kill-log-grace}
+
+- **What changed:** after a successful `Kill`, the command's log stream gets 5 seconds (`killLogsGrace`) to deliver the last output and is then cancelled. v0.5.x left `Wait` blocked for ever on a log stream the server kept open. A command that exits by itself while the server holds the log stream open, with a context that has no deadline and nobody calling `Kill`, still blocks; cancel the spawn context or call `Kill`.
+- **Am I affected?** Code that kills a Vercel sandbox command whose log stream stalls.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### codex and deepagents ignore the late finish of the previous turn {#codex-deepagents-late-finish}
+
+- **What changed:** a bridge's `finish` frame that arrives after the host settled the turn on an error frame is no longer replayed to the next turn's `finish` listener, which ended the next turn empty. The codex and deepagents sessions skip events the channel had already read when the new prompt turn began. A failed `DoStop` on codex kills the bridge process and closes the channel.
+- **Am I affected?** codex and deepagents callers that send a prompt right after an error.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
 ## Policy {#policy}
 
-### An OPA HTTP policy response without result is not-applicable {#opa-undefined-result}
+### An OPA answer without a usable result denies {#opa-undefined-result}
 
-- **What changed:** OPA answers an undefined decision (no rule matched) with
-  `{}`. v0.5 treated that as a deny. As in TS, it is now not-applicable, and
-  the tool call falls through to the other approval rules.
-- **Am I affected?** OPA policies that rely on "no match means deny".
-- **What to do:** return an explicit deny, for example with a Rego `default`
-  rule.
+- **What changed:** an OPA answer with no `result` (the queried path is undefined: `{}`), a null `result`, a `result` that is not an object, or an object with neither `decision` nor `allow` is a denial. Only `{"decision": "not-applicable"}` means no opinion. In v0.5.x `{}` was a denial and `{"result": null}` was not-applicable, so an enforced `policy.Shadow` ran the tool. TS treats a missing result as not-applicable. A policy that relied on an undefined rule meaning "no opinion" must return `{"decision": "not-applicable"}`.
+- **Am I affected?** OPA policies with a rule that can be undefined, and policies that answer `{"result": null}`.
+- **What to do:** return an explicit `{"decision": "not-applicable"}` from every rule that should abstain, and an explicit deny otherwise.
 - **Kind:** silent behavior change
 
 ### Shadow and WrapMCPTools call every approval form; unknown values deny (security) {#policy-approval-values-fail-closed}
@@ -1254,7 +1344,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - a function that returned a status other than the four documented ones;
   - an approval value of any other type.
 
-  With `ShadowOptions{Enforce: true}` the result was not-applicable, so the tool ran even when the function would have denied it, and `WrapMCPTools` gave such a tool the fallback approval. v0.6 calls every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies with `unsupported tool approval value of type <T>`. Audit mode reports these denials in the decision event like any other. (A per-tool function that `WrapMCPTools` returns in its map, or a static status in that map, reaches `GenerateText` unchanged, which fails the call with an error for an unknown status: the tool does not run either way.)
+  With `ShadowOptions{Enforce: true}` the result was not-applicable, so the tool ran even when the function would have denied it, and `WrapMCPTools` gave such a tool the fallback approval. v0.6 calls every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies with `unsupported tool approval value of type <T>`. Audit mode reports these denials in the decision event like any other. (See also [Policy decision objects without a status type deny](#policy-decision-objects-need-a-type), [Shadow and WrapMCPTools read a top-level value the same way](#shadow-top-level-values) and [OPA evaluations time out](#opa-timeout-and-late-limit).) (A per-tool function that `WrapMCPTools` returns in its map, or a static status in that map, reaches `GenerateText` unchanged, which fails the call with an error for an unknown status: the tool does not run either way.)
 
   ```text
   policy.Shadow(func(o types.ToolApprovalOptions) types.ToolApprovalResult { /* denies */ },
@@ -1287,6 +1377,42 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   concurrently; direct `OPAPolicy` calls with nil messages.
 - **What to do:** No action unless `OnDecision` blocks: hand slow work to
   your own goroutine.
+- **Kind:** silent behavior change
+
+### Policy decision objects without a status type deny (security) {#policy-decision-objects-need-a-type}
+
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 a per-tool decision object whose `type` was not a status string (a number, a boolean, a list, another named string, the typed constant `types.ToolApprovalStatusDenied`), and a decision object with no `type` (`{"status": "denied"}`, `{"Type": "denied"}`, `{"allow": false}`), was not-applicable, so an enforced `policy.Shadow` ran the tool; v0.6 denies the call with a reason. A decision object is read through `type` and `reason`: a member other than those two, a missing or non-string `type`, a non-string `reason`, an unknown status word and the empty status string deny. A typed status constant is accepted. A `policy.PolicyDecision` with an unknown type denies.
+
+  An OPA answer with an unknown or non-string `decision` denies even beside `"allow": true`, and an approving decision that contradicts `"allow": false` (`{"decision": "allow", "allow": false}`) denies; v0.5.3 approved both. A JSON answer with a member that appears twice takes the last value, as `JSON.parse` does.
+- **Am I affected?** Code whose per-tool decisions or OPA rules return an object without a valid `type` or `decision`. Calls that ran are now denied.
+- **What to do:** Write `"denied"` or `types.ToolApprovalResult{Status: ...}`, and return `{"decision": "deny"}` or `{"decision": "not-applicable"}` from OPA. See the [security advisory](../security/ADVISORY-Policy-Approval-Fail-Open.md).
+- **Kind:** silent behavior change
+
+### Shadow and WrapMCPTools read a top-level value the same way {#shadow-top-level-values}
+
+- **What changed:** the top-level approval value of `policy.Shadow` and `policy.WrapMCPTools` is read in one way:
+
+  - The four status words as a string or `ToolApprovalStatus`, a `ToolApprovalResult` (value or non-nil pointer) and a `policy.PolicyDecision` with a known type (value or non-nil pointer) apply to every call or tool, as in v0.5.3. A not-applicable or empty one gives `WrapMCPTools` its fallback.
+  - An unknown or empty string, a named string of another type, a typed nil pointer, a `PolicyDecision` with an unknown type and every other kind (int, bool, slice, struct) deny every call or tool with `unsupported tool approval value of type <T>`. v0.5.3 turned unknown strings and nil pointers into no rule.
+  - A `map[string]string` with exactly `type` (and optionally `reason`) is a decision for every call, as in v0.5.3. A string map with another member is a per-tool map; where it also has `type`, the stricter of the two readings applies to a listed tool.
+  - `WrapMCPTools` with a top-level static value used to ignore it and give every tool the fallback. It now applies the value to every tool. With a fallback of `approved`, a static `denied` used to approve every tool; it now denies every tool.
+  - `WrapMCPTools` with a typed per-tool map (`map[string]string`, `map[string]types.ToolApprovalStatus`) honors the entry of each listed tool; v0.5.3 ignored the map. Before: fallback `"denied"` and `{"x": "approved"}` denied `x`; after: `x` runs. Only listed tools change, and no unlisted tool is looser. This follows what you wrote, the same as the unnamed-function-literal and static-value forms.
+- **Am I affected?** Code that passes a static value, a decision value or a typed per-tool map to `Shadow` or `WrapMCPTools`.
+- **What to do:** Write the policy you mean: a per-tool map or an approval function. See the [security advisory](../security/ADVISORY-Policy-Approval-Fail-Open.md).
+- **Kind:** silent behavior change
+
+### OPA evaluations time out and are limited when a client ignores its context {#opa-timeout-and-late-limit}
+
+- **What changed:** each OPA evaluation has a time limit and a limit on late evaluations:
+
+  - `OPAPolicyOptions.Timeout` and `CapabilityMiddlewareOptions.Timeout` bound one evaluation. Zero is `policy.DefaultPolicyTimeout` (10 seconds); a negative value turns the bound off. A timeout denies; it never approves. TS has no bound. The tool approval interface has no context, so this is the only bound on an approval call.
+  - `OPAPolicyOptions.MaxLateEvaluations` and `CapabilityMiddlewareOptions.MaxLateEvaluations` bound the evaluations of one client that are still running after their deadline (zero is `policy.DefaultMaxLateEvaluations`, 64; negative turns the bound off). Past the bound a new call is denied at once, without starting another goroutine, with `policy client has <n> evaluations still running past their deadline; refusing another`. A late evaluation counts against the limit for the larger of 20 times the timeout and one minute, then expires, so a hung client leaks at most `MaxLateEvaluations` goroutines per window and the policy recovers once the server is healthy.
+  - A policy input whose JSON form would expand past the shared-container budget (a Go-built ladder) is denied with `policy input is too large once its shared values are expanded`.
+  - The input handed to a custom `PolicyClient` is a typed deep copy, not the live value, and the capability middleware copies its input too. An input that cannot be copied removes every tool.
+
+  A `PolicyClient` must honor its context: after a timeout a client that ignores it keeps one goroutine and its input copy until it returns, and a wasm client cannot be cancelled at all.
+- **Am I affected?** Code that runs an OPA policy server slower than 10 seconds or a custom `PolicyClient` that ignores its context.
+- **What to do:** Set `Timeout` and `MaxLateEvaluations` for your server, and make custom clients honor their context.
 - **Kind:** silent behavior change
 
 ## Already changed in v0.5.3 {#already-in-v053}
