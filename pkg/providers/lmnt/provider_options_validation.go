@@ -19,6 +19,15 @@ var lmntSpeechOptionsSchema = providerutils.OptionSchema{
 }
 
 func validateSpeechOptions(providerOptions map[string]interface{}) error {
+	// The reader (extractSpeechModelOptions) takes the JSON form of the
+	// options, where a pointer, a json.Number or a named number is a number.
+	// The check reads the same form, so a value the reader honours is not
+	// rejected (round 116 verify, class "check and reader see different forms").
+	if raw, ok := providerOptions["lmnt"]; ok && raw != nil {
+		if normalized, present := providerutils.NormalizeOptionsJSON(map[string]interface{}{"lmnt": raw})["lmnt"]; present {
+			providerOptions = map[string]interface{}{"lmnt": normalized}
+		}
+	}
 	_, err := providerutils.ParseProviderOptions("lmnt", providerOptions, lmntSpeechOptionsSchema)
 	return err
 }

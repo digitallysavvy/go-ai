@@ -485,7 +485,7 @@ func (m *LanguageModel) convertResponse(resp alibabaResponse) *types.GenerateRes
 			rawArgs := providerutils.ToolArgumentsString(tc.Function.Arguments)
 			var args map[string]interface{}
 			malformed := false
-			if rawArgs != "" {
+			if providerutils.JSTrim(rawArgs) != "" {
 				if err := jsonexact.Unmarshal([]byte(rawArgs), &args); err != nil {
 					// Text that is not a JSON object stays in RawArguments only: an
 					// empty map here would run the tool with {} (the streaming path
