@@ -25,6 +25,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -181,25 +182,60 @@ type HarnessWorkflowWriter interface {
 }
 
 // ChanHarnessWorkflowWriter adapts a channel of ai.UIMessageChunk into a
-// HarnessWorkflowWriter. Close closes the channel. Not safe to reuse across
-// concurrent writers once closed.
+// HarnessWorkflowWriter. Close closes the channel; it is idempotent, and a
+// Write after Close (or one blocked on a full channel when Close runs, or when
+// the writer's context ends) returns an error instead of panicking or blocking.
 type ChanHarnessWorkflowWriter struct {
-	ch chan<- ai.UIMessageChunk
+	ch   chan<- ai.UIMessageChunk
+	ctx  context.Context
+	done chan struct{}
+
+	closeOnce sync.Once
+	mu        sync.RWMutex // held for reading by a Write sending on ch; Close takes it to close ch
+	closed    bool
 }
 
 // NewChanHarnessWorkflowWriter builds a HarnessWorkflowWriter that forwards
 // every chunk onto ch and closes ch on Close.
 func NewChanHarnessWorkflowWriter(ch chan<- ai.UIMessageChunk) *ChanHarnessWorkflowWriter {
-	return &ChanHarnessWorkflowWriter{ch: ch}
+	return NewChanHarnessWorkflowWriterContext(context.Background(), ch)
 }
 
+// NewChanHarnessWorkflowWriterContext is NewChanHarnessWorkflowWriter whose
+// Write stops waiting on a full channel (the consumer went away) when ctx ends.
+func NewChanHarnessWorkflowWriterContext(ctx context.Context, ch chan<- ai.UIMessageChunk) *ChanHarnessWorkflowWriter {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return &ChanHarnessWorkflowWriter{ch: ch, ctx: ctx, done: make(chan struct{})}
+}
+
+var errChanWriterClosed = errors.New("workflow: the chunk writer is closed")
+
 func (w *ChanHarnessWorkflowWriter) Write(chunk ai.UIMessageChunk) error {
-	w.ch <- chunk
-	return nil
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	if w.closed {
+		return errChanWriterClosed
+	}
+	select {
+	case w.ch <- chunk:
+		return nil
+	case <-w.done:
+		return errChanWriterClosed
+	case <-w.ctx.Done():
+		return context.Cause(w.ctx)
+	}
 }
 
 func (w *ChanHarnessWorkflowWriter) Close() error {
-	close(w.ch)
+	w.closeOnce.Do(func() {
+		close(w.done) // wakes a Write blocked on a full channel
+		w.mu.Lock()
+		w.closed = true
+		close(w.ch)
+		w.mu.Unlock()
+	})
 	return nil
 }
 
@@ -256,7 +292,7 @@ type RunHarnessAgentOptions struct {
 // The returned HarnessWorkflowState is serializable and is meant to be the
 // step's return value — the caller's durable-workflow runtime persists it as
 // the checkpoint between executions. Mirrors TS `runHarnessAgent`.
-func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (HarnessWorkflowState, error) {
+func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (out HarnessWorkflowState, runErr error) {
 	a := opts.Agent
 	state := opts.State
 	destroyOnFinish := opts.DestroyOnFinish
@@ -265,6 +301,21 @@ func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (HarnessW
 	if err != nil {
 		return HarnessWorkflowState{}, err
 	}
+	// DestroyOnFinish releases the sandbox when the run ends, also when it
+	// ends with an error (a writer failure, a failed suspend, a cancelled
+	// ctx) or a panic from the caller's writer. Destroy is a no-op on a
+	// session the run already ended.
+	defer func() {
+		r := recover()
+		if destroyOnFinish && (r != nil || runErr != nil) {
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			_ = session.Destroy(dctx)
+			cancel()
+		}
+		if r != nil {
+			panic(r)
+		}
+	}()
 
 	result, err := startHarnessWorkflowTurn(ctx, a, session, state)
 	if err != nil {
@@ -284,6 +335,9 @@ func RunHarnessAgent(ctx context.Context, opts RunHarnessAgentOptions) (HarnessW
 	skipFirstStartStep := state.ContinueFrom != nil && len(streamCtx.activeToolInputs) > 0
 
 	suspend := newSuspendGate(ctx, session, opts.TimeSliceSeconds)
+	// A panic from the writer must not leave the timer armed against a
+	// session this call no longer owns.
+	defer suspend.stopTimer()
 
 	// OnError: pkg/ai's default UI-message error formatter replaces every
 	// error with the fixed string "An error occurred." — isAbortErrorValue
@@ -691,9 +745,15 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 		}
 		close(g.firedCh)
 		g.mu.Unlock()
-		st, err := session.SuspendTurn(ctx)
-		g.state, g.err = st, err
-		close(g.doneCh)
+		// Runs on the timer's own goroutine: a panic in the adapter's
+		// suspend must neither end the process nor leave wait() blocked.
+		defer close(g.doneCh)
+		defer func() {
+			if r := recover(); r != nil {
+				g.state, g.err = nil, cycleguard.Errorf("harness suspend panicked: %v", r)
+			}
+		}()
+		g.state, g.err = session.SuspendTurn(ctx)
 	})
 	return g
 }

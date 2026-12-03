@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"net/url"
 	"sort"
@@ -209,7 +210,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	stream := newXAITranscriptionStream(abortCtx, xaiTranscriptionStreamConfig{
 		url:               wsURL,
 		headers:           headers,
-		audio:             opts.Audio,
+		audio:             wsguard.Audio(opts.Audio),
 		warnings:          warnings,
 		language:          language,
 		expectedDoneCount: expectedDoneCount,
@@ -312,6 +313,10 @@ func xaiChannelID(channelIndex *int) string {
 }
 
 func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer wsguard.CancelAudio(cfg.audio)
 	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer

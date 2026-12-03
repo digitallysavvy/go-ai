@@ -729,6 +729,15 @@ func (s *openAIBatchResultsStream) Next() (*provider.BatchV4ItemResult, error) {
 		if s.isClosed() {
 			return nil, io.EOF
 		}
+		// A stream error is terminal: a caller that keeps calling Next must
+		// not be handed the rows of a later file while the failed file's rows
+		// are lost without a trace.
+		s.mu.Lock()
+		failed := s.err
+		s.mu.Unlock()
+		if failed != nil {
+			return nil, failed
+		}
 		if s.scanner == nil {
 			ok, err := s.advanceFile()
 			if err != nil {

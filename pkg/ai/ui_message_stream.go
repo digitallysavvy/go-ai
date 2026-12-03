@@ -356,7 +356,19 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			// TS default: the built-in generateId (16 alphanumerics, no prefix).
 			generateID = GenerateID
 		}
-		uiState := newUIMessageCallbackState(options.OriginalMessages, generateID())
+		// A panicking GenerateMessageID runs on this goroutine, which nothing
+		// can recover: it fails the stream like a throwing callback.
+		var firstID string
+		var idPanic interface{}
+		func() {
+			defer func() { idPanic = recover() }()
+			firstID = generateID()
+		}()
+		if idPanic != nil {
+			reportUIStreamCallbackFailure(errCh, idPanic)
+			return
+		}
+		uiState := newUIMessageCallbackState(options.OriginalMessages, firstID)
 		// TS handleUIMessageStreamFinish fixes the injected id up front: the
 		// continued assistant message's id, else the generated one. A start
 		// chunk that carries its own id does not change it. The generated id
@@ -3471,11 +3483,15 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 		side = newUISSETeeBuffer()
 		consume := init.ConsumeSSEStream
 		go func() {
+			// A consumer that stops reading early must not keep the rest
+			// of the response queued; this also runs when the callback
+			// panics or calls runtime.Goexit.
+			defer side.stop()
+			// A panic in the caller's callback must not end the process;
+			// like its error, it is not reported (TS does not await it).
+			defer func() { _ = recover() }()
 			// The callback's error is not returned (TS does not await it).
 			_ = consume(side)
-			// A consumer that stops reading early must not keep the rest
-			// of the response queued.
-			side.stop()
 		}()
 	}
 

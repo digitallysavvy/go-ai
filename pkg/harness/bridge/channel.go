@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -318,7 +319,7 @@ type Channel struct {
 	selScheduled   bool
 	selTimer       *time.Timer
 	// lifecycle
-	closeHandlers     []func(code int, reason string)
+	closeHandlers     []*closeHandler
 	reconnectHandlers []*reconnectHandler
 	ws                Conn
 	connected         bool
@@ -432,6 +433,15 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 		cancel(nil)
 		return err
 	}
+	if c.terminal || c.closing {
+		// Close / Suspend / BeginClose ran between the connect succeeding and
+		// here: it did not see this socket, so close it and fail Open instead
+		// of wiring a reader onto a channel that has already ended.
+		c.mu.Unlock()
+		cancel(nil)
+		_ = conn.Close()
+		return errors.New("SandboxChannel: closed while opening.") //nolint:staticcheck // matches the TS SDK's error style
+	}
 	c.ws = conn
 	c.connected = true
 	c.wire(conn)
@@ -511,11 +521,33 @@ func (c *Channel) BeginListenerAttachment() (finish func()) {
 // OnClose registers a handler for the terminal close. Code/reason: 1000
 // "closed" (Close), 1000 "suspended" (Suspend), 1006 "reconnect failed", or
 // the socket's close after BeginClose.
-func (c *Channel) OnClose(handler func(code int, reason string)) {
+func (c *Channel) OnClose(handler func(code int, reason string)) (unsubscribe func()) {
+	h := &closeHandler{fn: handler}
 	c.mu.Lock()
-	c.closeHandlers = append(c.closeHandlers, handler)
+	c.closeHandlers = append(c.closeHandlers, h)
 	c.mu.Unlock()
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for i, v := range c.closeHandlers {
+			if v == h {
+				c.closeHandlers = append(c.closeHandlers[:i:i], c.closeHandlers[i+1:]...)
+				return
+			}
+		}
+	}
 }
+
+// CloseHandlerCount returns how many OnClose handlers are registered.
+// Test-only: lifecycle tests assert that a finished turn removed its handler.
+func (c *Channel) CloseHandlerCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.closeHandlers)
+}
+
+// closeHandler is one OnClose registration (a pointer, so it can be removed).
+type closeHandler struct{ fn func(code int, reason string) }
 
 // OnReconnect registers a handler run after each successful reconnect (after
 // the resume frame and queued sends went out). Returns an unsubscribe func.
@@ -559,7 +591,7 @@ func (c *Channel) SendWithOptions(cmd InboundCommand, opts SendOptions) error {
 	}
 	queue := opts.QueueIfDisconnected == nil || *opts.QueueIfDisconnected
 	if c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent}, queue) && opts.OnSent != nil {
-		opts.OnSent()
+		c.safe(opts.OnSent)
 	}
 	return nil
 }
@@ -620,14 +652,14 @@ func (c *Channel) Suspend() <-chan float64 {
 	c.closing = true
 	c.stopKeepAliveLocked()
 	var once sync.Once
-	c.closeHandlers = append(c.closeHandlers, func(int, string) {
+	c.closeHandlers = append(c.closeHandlers, &closeHandler{fn: func(int, string) {
 		once.Do(func() {
 			c.mu.Lock()
 			v := cursor()
 			c.mu.Unlock()
 			result <- v
 		})
-	})
+	}})
 	c.mu.Unlock()
 	c.abortActiveConnect()
 	c.enqueue(func() {
@@ -898,15 +930,15 @@ func (c *Channel) reconnectLoop() {
 				handlers := append([]*reconnectHandler(nil), c.reconnectHandlers...)
 				c.mu.Unlock()
 				for _, h := range handlers {
-					h.fn()
+					c.safe(h.fn)
 				}
 				// TS queues each flushed frame's onSent as a microtask, so
 				// they run after the synchronous reconnect handlers.
-				runOnSent(flushed)
+				c.runOnSent(flushed)
 				c.debug(ChannelDebugEvent{Event: DebugReconnected, Attempt: attempt, LastSeenEventID: c.LastSeenEventID()})
 				return
 			}
-			runOnSent(flushed)
+			c.runOnSent(flushed)
 			// A write failed during the flush: like a TS flush that throws,
 			// this attempt failed. The unsent frames stay queued for the next
 			// connection; the failed socket is retired before it is closed so
@@ -956,7 +988,16 @@ func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
-		conn, err := c.connect(ctx)
+		var conn Conn
+		var err error
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					conn, err = nil, cycleguard.Errorf("SandboxChannel: connect panicked: %v", r)
+				}
+			}()
+			conn, err = c.connect(ctx)
+		}()
 		ch <- result{conn, err}
 	}()
 	select {
@@ -1006,7 +1047,7 @@ var errReconnectFlush = errors.New("SandboxChannel: could not flush queued frame
 
 func (c *Channel) debug(ev ChannelDebugEvent) {
 	if c.onDebug != nil {
-		c.onDebug(ev)
+		c.safe(func() { c.onDebug(ev) })
 	}
 }
 
@@ -1096,9 +1137,9 @@ func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
 	}
 }
 
-func runOnSent(fns []func()) {
+func (c *Channel) runOnSent(fns []func()) {
 	for _, fn := range fns {
-		fn()
+		c.safe(fn)
 	}
 }
 
@@ -1147,12 +1188,22 @@ func (c *Channel) runQueue() {
 		c.queue[0] = nil
 		c.queue = c.queue[1:]
 		c.qmu.Unlock()
-		work()
+		c.safe(work)
 	}
 }
 
 func (c *Channel) handleIncoming(data []byte) {
-	msg, seq, err := c.decode(data)
+	var msg OutboundMessage
+	var seq *float64
+	var err error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				err = cycleguard.Errorf("SandboxChannel: decoding a frame panicked: %v", r)
+			}
+		}()
+		msg, seq, err = c.decode(data)
+	}()
 	if err == nil {
 		ev := Event{Message: msg, ch: c}
 		if seq != nil {
@@ -1175,14 +1226,14 @@ func (c *Channel) dispatch(ev Event) {
 	typ := ev.Type()
 	if typ == TypeSandboxLog || typ == TypeDebugEvent {
 		if c.onDiagnostic != nil {
-			c.onDiagnostic(ev.Message)
+			c.safe(func() { c.onDiagnostic(ev.Message) })
 		}
 		return
 	}
 	if typ == harness.PartTypeError && c.onBridgeErr != nil {
 		if f, ok := ev.Message.(StreamPartFrame); ok {
 			if p, ok := f.Part.(*harness.ErrorPart); ok {
-				c.onBridgeErr(p)
+				callSafe(func() { c.onBridgeErr(p) })
 			}
 		}
 	}
@@ -1235,7 +1286,7 @@ func (c *Channel) drain(types []string, ordered, selective bool) {
 		c.mu.Unlock()
 		defer c.mu.Lock()
 		for _, l := range ls {
-			l.fn(ev)
+			c.safe(func() { l.fn(ev) })
 		}
 	}
 
@@ -1348,12 +1399,49 @@ func (c *Channel) finalizeClose(code int, reason string) {
 	c.terminal = true
 	c.connected = false
 	c.stopKeepAliveLocked()
-	handlers := append([]func(int, string){}, c.closeHandlers...)
+	handlers := append([]*closeHandler(nil), c.closeHandlers...)
 	close(c.done)
 	c.mu.Unlock()
 	for _, h := range handlers {
-		h(code, reason)
+		c.safe(func() { h.fn(code, reason) })
 	}
+}
+
+// DebugCallbackPanic is the OnDebug event of a recovered callback panic (Cause
+// holds the error), used when no OnBridgeError handler is set.
+const DebugCallbackPanic = "callback-panic"
+
+// safe runs a caller-supplied callback; a panic is reported, not swallowed:
+// as an error part to OnBridgeError, else as a DebugCallbackPanic event to
+// OnDebug. A panic in that reporting callback is the only one dropped.
+func (c *Channel) safe(fn func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			c.reportPanic(r)
+		}
+	}()
+	fn()
+}
+
+func (c *Channel) reportPanic(r interface{}) {
+	err := cycleguard.Errorf("SandboxChannel: a callback panicked: %v", r)
+	defer func() { _ = recover() }()
+	switch {
+	case c.onBridgeErr != nil:
+		c.onBridgeErr(&harness.ErrorPart{Error: err})
+	case c.onDebug != nil:
+		c.onDebug(ChannelDebugEvent{Event: DebugCallbackPanic, LastSeenEventID: c.LastSeenEventID(), Cause: err})
+	}
+}
+
+// callSafe runs a caller-supplied callback and drops a panic (only for the
+// error callback itself and the process-stream sink path). The channel runs callbacks on its
+// own goroutines (the ordered queue, the reconnect loop, the selective-flush
+// timer), where a panic would end the process and leave the queue, the close
+// handlers or the reconnect loop half run: a panicking callback is dropped.
+func callSafe(fn func()) {
+	defer func() { _ = recover() }()
+	fn()
 }
 
 func mustMarshalInbound(cmd InboundCommand) []byte {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"net"
 	"strconv"
 
@@ -44,6 +45,10 @@ func newOpenAIRealtimeSpeechTranslationStream(parentCtx context.Context, cfg ope
 }
 
 func (s *openAIRealtimeSpeechTranslationStream) run(cfg openAIRealtimeSpeechTranslationStreamConfig) {
+	// TS cleanup() cancels the caller's audio on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer wsguard.CancelAudio(cfg.audio)
 	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer

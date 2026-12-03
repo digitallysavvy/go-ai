@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -269,7 +270,7 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 		inputAudioRate:   inputAudioRate,
 		finishGrace:      finishGrace,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 	})
 

@@ -156,21 +156,33 @@ func stepFinishEvent(callID string, step types.StepResult) ai.OnStepFinishEvent 
 type stepSink struct {
 	mu      sync.Mutex
 	waiting chan types.StepResult
+	// waitingID is the response id of the step the waiter expects: a step that
+	// arrives after its own waiter gave up (stepResultTimeout) carries an
+	// older id and must not be taken for the next step's result.
+	waitingID string
 }
 
-// expect registers a waiter for the next closed step.
-func (s *stepSink) expect() <-chan types.StepResult {
+// expect registers a waiter for the closed step whose response id is
+// responseID (completeStep pushes that id just before the finish-step chunk).
+func (s *stepSink) expect(responseID string) <-chan types.StepResult {
 	ch := make(chan types.StepResult, 1)
 	s.mu.Lock()
 	s.waiting = ch
+	s.waitingID = responseID
 	s.mu.Unlock()
 	return ch
 }
 
-// deliver is ExternalStreamOptions.OnStep.
+// deliver is ExternalStreamOptions.OnStep. A step for another response id (a
+// late one for a step whose waiter timed out) is dropped and the waiter keeps
+// waiting for its own.
 func (s *stepSink) deliver(step types.StepResult) {
 	s.mu.Lock()
 	ch := s.waiting
+	if ch != nil && s.waitingID != "" && step.Response.ID != s.waitingID {
+		s.mu.Unlock()
+		return
+	}
 	s.waiting = nil
 	s.mu.Unlock()
 	if ch != nil {
@@ -436,8 +448,13 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 	})
 
 	done := make(chan struct{})
-	in.Callbacks = in.Callbacks.panicSafe()
-	d := &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
+	var d *turnDriver
+	in.Callbacks = in.Callbacks.panicSafe(func(r interface{}) {
+		if d != nil {
+			d.logError("a lifecycle callback panicked", cycleguard.Errorf("%v", r))
+		}
+	})
+	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
 	go func() {
 		defer close(done)
 		d.run()
@@ -788,19 +805,34 @@ func (d *turnDriver) run() {
 
 	var control PromptControl
 	var err error
-	if d.in.Mode == "continue" {
-		control, err = d.in.Session.DoContinueTurn(d.ctx, ContinueTurnOptions{
-			TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
-			ResponseFormat: d.in.ResponseFormat,
-			Emit:           emit,
-		})
-	} else {
-		control, err = d.in.Session.DoPromptTurn(d.ctx, PromptTurnOptions{
-			TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
-			Prompt:         d.in.Prompt,
-			ResponseFormat: d.in.ResponseFormat,
-			Emit:           emit,
-		})
+	// The adapter's start call runs on the driver goroutine, where a panic
+	// would end the process and leave the session's turn running for good:
+	// it fails the turn like any start error.
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				control, err = nil, cycleguard.Errorf("harness adapter panicked while starting the turn: %v", r)
+			}
+		}()
+		if d.in.Mode == "continue" {
+			control, err = d.in.Session.DoContinueTurn(d.ctx, ContinueTurnOptions{
+				TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
+				ResponseFormat: d.in.ResponseFormat,
+				Emit:           emit,
+			})
+		} else {
+			control, err = d.in.Session.DoPromptTurn(d.ctx, PromptTurnOptions{
+				TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
+				Prompt:         d.in.Prompt,
+				ResponseFormat: d.in.ResponseFormat,
+				Emit:           emit,
+			})
+		}
+	}()
+	if err == nil && control == nil {
+		// A third-party adapter breaking its contract must fail the turn, not
+		// crash the driver goroutine (and with it the process).
+		err = errors.New("harness adapter returned neither a prompt control nor an error")
 	}
 	if err != nil {
 		// OnTurnFailed is called before the stream is pushed to/closed (see
@@ -1979,7 +2011,7 @@ func (d *turnDriver) completeStep(finishReason FinishReason, usage Usage, metada
 	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeResponseMetadata, ResponseMetadata: &provider.ResponseMetadata{
 		ID: fmt.Sprintf("%s-%d", d.telCallID, d.stepNumber), Timestamp: time.Now(), ModelID: d.respModelID,
 	}})
-	waiting := d.steps.expect()
+	waiting := d.steps.expect(fmt.Sprintf("%s-%d", d.telCallID, d.stepNumber))
 	d.stream.push(provider.StreamChunk{
 		Type:             provider.ChunkTypeFinishStep,
 		FinishReason:     unifiedFinishReason(finishReason),

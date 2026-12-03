@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -400,11 +401,50 @@ type BatchResultsStream struct {
 	ctx    context.Context
 	tools  []types.Tool
 	output outputProcessor
+
+	// end is the stream's terminal outcome (io.EOF or the error that ended
+	// it), set once: every later Next returns it, so an error is not skipped
+	// over to later items (a TS stream that errors is over).
+	endMu sync.Mutex
+	end   error
+}
+
+// finish records err as the end of the stream, releases the operation
+// timeout context (nothing is read after the end, so a caller that never
+// calls Close does not keep the timer alive) and returns err.
+func (s *BatchResultsStream) finish(err error) error {
+	s.endMu.Lock()
+	if s.end == nil {
+		s.end = err
+	}
+	err = s.end
+	s.endMu.Unlock()
+	if s.cancel != nil {
+		s.cancel()
+	}
+	return err
+}
+
+func (s *BatchResultsStream) ended() error {
+	s.endMu.Lock()
+	defer s.endMu.Unlock()
+	return s.end
 }
 
 // Next returns the next item result in the stream. Returns io.EOF when the
-// stream is complete.
+// stream is complete. An error ends the stream: later calls return it again.
 func (s *BatchResultsStream) Next() (*BatchItemResult, error) {
+	if err := s.ended(); err != nil {
+		return nil, err
+	}
+	out, err := s.next()
+	if err != nil {
+		return nil, s.finish(err)
+	}
+	return out, nil
+}
+
+func (s *BatchResultsStream) next() (*BatchItemResult, error) {
 	item, err := s.inner.Next()
 	if err != nil {
 		if errors.Is(err, io.EOF) {

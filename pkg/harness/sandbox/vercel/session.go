@@ -218,8 +218,18 @@ func (a *sandboxProcessAdapter) Kill() error {
 	defer cancel()
 	err := a.proc.Kill(ctx)
 	a.stopKillHook()
+	if err == nil {
+		// The command is gone; its log stream normally ends with it. A stream
+		// the server keeps open would hold Wait for ever, so it gets a grace
+		// to deliver the last output and is then cancelled.
+		time.AfterFunc(killLogsGrace, a.proc.cancelLogs)
+	}
 	return err
 }
+
+// killLogsGrace is how long the log stream of a killed command may keep
+// delivering output before it is cancelled (a variable so tests can shorten it).
+var killLogsGrace = 5 * time.Second
 
 // ReadFile reads path, returning nil when it does not exist.
 func (s *Session) ReadFile(ctx context.Context, path string) (io.ReadCloser, error) {

@@ -3,6 +3,7 @@ package elevenlabs
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"net/url"
 	"strconv"
 	"strings"
@@ -197,7 +198,7 @@ func (m *SpeechModel) startStream(ctx context.Context, opts *provider.SpeechStre
 		keepaliveInterval: speechKeepaliveInterval,
 		includeRawChunks:  opts.IncludeRawChunks,
 		protocol:          protocol,
-		text:              opts.Text,
+		text:              wsguard.Text(opts.Text),
 		warnings:          warnings,
 	})
 

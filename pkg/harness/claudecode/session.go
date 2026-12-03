@@ -385,6 +385,7 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 		})
 		if err := s.opts.channel.Send(bridge.StopCommand{}); err != nil {
 			unsub()
+			s.abandonStop()
 			return nil, err
 		}
 		select {
@@ -393,8 +394,9 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 			if len(d) > 0 {
 				data = d
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopReplyTimeout):
 			unsub()
+			s.abandonStop()
 			return nil, fmt.Errorf("claude-code session %s did not reply to stop within 5s.", s.opts.sessionID) //nolint:staticcheck // matches TS SDK's exact error text
 		}
 	}
@@ -421,6 +423,20 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 	}
 	s.mu.Unlock()
 	return harness.NewResumeSessionState(HarnessID, lifecycleData)
+}
+
+// stopReplyTimeout is how long DoStop waits for the bridge's stop reply.
+var stopReplyTimeout = 5 * time.Second
+
+// abandonStop releases what a stop that failed would otherwise leave behind:
+// DoStop has already marked the session stopped, so DoDestroy no longer
+// tears anything down, and nobody else would kill the bridge process or close
+// the channel.
+func (s *session) abandonStop() {
+	if s.opts.proc != nil {
+		_ = s.opts.proc.Kill()
+	}
+	s.opts.channel.Close()
 }
 
 func waitForProcOrTimeout(proc providerutils.SandboxProcess, d time.Duration) {
@@ -573,13 +589,13 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 		finish()
 	}
 
-	s.opts.channel.OnClose(func(_ int, reason string) {
+	pc.subs.Add(s.opts.channel.OnClose(func(_ int, reason string) {
 		if reason == bridge.CloseReasonSuspended {
 			pc.settleSuccess()
 			return
 		}
 		pc.settleError(errors.New("claude-code bridge closed before the turn finished.")) //nolint:staticcheck // matches TS SDK's exact error text
-	})
+	}))
 
 	go bridge.WatchAbort(ctx, pc.done, func() {
 		_ = s.opts.channel.Send(bridge.AbortCommand{})

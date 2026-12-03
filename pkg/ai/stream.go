@@ -881,11 +881,20 @@ func StreamText(ctx context.Context, opts StreamTextOptions) (*StreamTextResult,
 	if err != nil {
 		return nil, err
 	}
+	started := false
+	defer func() {
+		if !started {
+			// A panic before the stream goroutine took over the run (a caller
+			// callback the caller recovers further up).
+			steeringRun.end(SteeringError)
+		}
+	}()
 	result, err := streamTextInternal(ctx, opts, steeringRun)
 	if err != nil {
 		steeringRun.end(SteeringError)
 		return nil, err
 	}
+	started = true
 	return result, nil
 }
 
@@ -971,6 +980,19 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 	return result, nil
 }
 
+// callPrepareStep runs the caller's PrepareStep on StreamText's own goroutine,
+// where a panic would end the process and no caller could recover it: the
+// panic becomes the step's error, which fails the stream like any other
+// PrepareStep failure.
+func callPrepareStep(fn func(context.Context, PrepareStepOptions) PrepareStepOptions, ctx context.Context, opts PrepareStepOptions) (prepared PrepareStepOptions, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = cycleguard.Errorf("PrepareStep panicked: %v", r)
+		}
+	}()
+	return fn(ctx, opts), nil
+}
+
 // bootstrapAndStream runs everything that TS's streamText() does inside its
 // async IIFE before the first step's stream loop starts: normalizing the
 // prompt, firing OnStart, resuming approved tool calls from the input
@@ -986,6 +1008,33 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 	// parent context. processStream runs synchronously below, so nothing
 	// uses ctx after this returns. Close() may also call it; that's a no-op.
 	defer r.cancelBootstrap()
+	// A panic in a caller function that runs before processStream takes over
+	// (the tool resume, download, message conversion, tool functions...)
+	// would end the process: nothing above this goroutine can recover it. It
+	// fails the stream instead, like any other bootstrap error.
+	// runtime.Goexit in such a function (t.FailNow in a test) is not a panic
+	// either, but the run did not complete: it fails the same way.
+	completed := false
+	defer func() {
+		rec := recover()
+		if rec == nil && !completed {
+			rec = "the stream goroutine was ended by runtime.Goexit"
+		}
+		if rec != nil {
+			select {
+			case <-r.processingDone: // the run had settled already
+				return
+			default:
+			}
+			r.fail(ctx, cycleguard.Errorf("stream callback panicked: %v", rec))
+		}
+	}()
+	r.bootstrapAndStreamSteps(ctx, opts, instructionMessages)
+	completed = true
+}
+
+// bootstrapAndStreamSteps is the body of bootstrapAndStream.
+func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts StreamTextOptions, instructionMessages []types.Message) {
 	telemetrySettings := effectiveTelemetrySettings(opts.Telemetry, opts.ExperimentalTelemetry)
 	runtimeContext := effectiveRuntimeContext(opts.RuntimeContext, opts.ExperimentalContext)
 	system := effectiveSystem(opts.System, opts.Instructions)
@@ -1269,7 +1318,7 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 	stepAllowSystem := allowSystem
 	if opts.PrepareStep != nil {
 		givenInstructions := stepSystem
-		prepared := opts.PrepareStep(ctx, PrepareStepOptions{
+		prepared, prepErr := callPrepareStep(opts.PrepareStep, ctx, PrepareStepOptions{
 			Model:                        stepModel,
 			System:                       stepSystem,
 			Instructions:                 &givenInstructions,
@@ -1301,6 +1350,14 @@ func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTe
 			Seed:                         stepSeed,
 			Reasoning:                    stepReasoningLevel,
 		})
+		if prepErr != nil {
+			if stepCancel != nil {
+				stepCancel()
+			}
+			r.fireRootError(telemetryCtx, telemetry.TelemetryErrorEvent{Settings: telemetrySettings, CallID: callID, Error: prepErr})
+			r.failBeforeStream(ctx, opts, preStreamCall{callID: callID, telemetryCtx: telemetryCtx, telemetrySettings: telemetrySettings}, prepErr)
+			return
+		}
 		if prepared.Model != nil {
 			stepModel = prepared.Model
 		}
@@ -1989,6 +2046,25 @@ func (r *StreamTextResult) fail(ctx context.Context, err error) {
 	}
 }
 
+// settlePanic ends a run whose processing goroutine panicked in a caller
+// function: the panic is the stream's error (the first error wins), the
+// provider stream is closed and the waiting steering messages are resolved.
+// The caller's deferred cleanups close the buffers and processingDone.
+func (r *StreamTextResult) settlePanic(ctx context.Context, rec interface{}) {
+	err := cycleguard.Errorf("stream callback panicked: %v", rec)
+	if r.err == nil {
+		r.err = err
+	}
+	r.mu.Lock()
+	r.setStreamFailureOutputErr(r.err)
+	r.status = StreamStatusDone
+	r.mu.Unlock()
+	r.steering.end(steeringEndReasonFor(ctx, r.err))
+	if s := r.currentStream(); s != nil {
+		_ = s.Close()
+	}
+}
+
 // now is the clock of step and model-call timings: InternalOptions.now (TS
 // _internal.now), else time.Now.
 func (r *StreamTextResult) now() time.Time {
@@ -2089,6 +2165,30 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 	}
 	defer func() { r.partials.close(r.err) }()
 	defer r.notifyStreamDone()
+	// A panic in a caller function that runs on this goroutine (a tool's
+	// Execute, ValidateInput, ToModelOutput, DescriptionFunc,
+	// OnInputAvailable, a StopWhen condition, a refiner, the download, ...)
+	// ends the run with an error, state released and waiters woken by the
+	// deferred cleanups above and below, instead of ending the process.
+	// A caller function that ends this goroutine with runtime.Goexit (t.FailNow
+	// in a tool) is not a panic, but the run did not complete either: it fails
+	// the same way instead of ending as a truncated success.
+	completed := false
+	defer func() {
+		rec := recover()
+		if rec == nil && !completed {
+			rec = "the stream goroutine was ended by runtime.Goexit"
+		}
+		if rec != nil {
+			r.settlePanic(ctx, rec)
+		}
+	}()
+	r.processStreamSteps(ctx, onChunk, onFinish)
+	completed = true
+}
+
+// processStreamSteps is the body of processStream: the step loop.
+func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(provider.StreamChunk), onFinish func(*StreamTextResult)) {
 	opts := r.cbStreamOpts
 	currentMessages := r.cbMessages
 	currentTools := append([]types.Tool(nil), r.cbTools...)
@@ -2411,7 +2511,7 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 		if opts.PrepareStep != nil {
 			initialSystem := r.cbInitialSystem
 			givenInstructions := nextSystem
-			prepared := opts.PrepareStep(ctx, PrepareStepOptions{
+			prepared, prepErr := callPrepareStep(opts.PrepareStep, ctx, PrepareStepOptions{
 				Model:                        nextModel,
 				System:                       nextSystem,
 				Instructions:                 &givenInstructions,
@@ -2444,6 +2544,11 @@ func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provi
 				Seed:                         nextSeed,
 				Reasoning:                    nextReasoningLevel,
 			})
+			if prepErr != nil {
+				nextStepCancel()
+				failNextStep(prepErr)
+				return false
+			}
 			if prepared.Model != nil {
 				nextModel = prepared.Model
 			}

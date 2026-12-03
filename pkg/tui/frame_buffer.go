@@ -54,15 +54,22 @@ func (b *TerminalFrameBuffer) Present(frame string) {
 	} else {
 		update = diffFrameLines(b.previous, next)
 	}
-	b.previous = next
-	b.externalWrite = false
 	if update == "" {
+		b.previous = next
+		b.externalWrite = false
 		return
 	}
 	if b.useSynchronizedUpdates {
 		update = synchronizedStart + update + synchronizedEnd
 	}
-	_, _ = io.WriteString(b.writer, update)
+	// previous is what is on screen: until the write has succeeded nothing is
+	// known, so a failed (or panicking) write leaves it unset and the next
+	// frame is a full repaint instead of a diff against a frame never drawn.
+	b.previous = nil
+	if _, err := io.WriteString(b.writer, update); err == nil {
+		b.previous = next
+		b.externalWrite = false
+	}
 }
 
 func (b *TerminalFrameBuffer) LastFrame() string {

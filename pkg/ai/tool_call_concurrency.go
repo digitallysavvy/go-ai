@@ -64,6 +64,9 @@ func executeToolsLimited(ctx context.Context, calls []types.ToolCall, tools []ty
 	}
 	releaseStart := func(i int) { startOnce[i].Do(func() { close(startGates[i]) }) }
 
+	// A panic in a call (a tool's Execute and the other tool functions) is
+	// re-raised by ordered.Run on this goroutine once every worker returned,
+	// where StreamText turns it into the stream's error.
 	started := ordered.Run(ctx, len(calls), limit, func(i int) error {
 		defer func() {
 			if i > 0 {

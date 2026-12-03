@@ -516,14 +516,22 @@ func (s *interactionsStream) Close() error {
 	cancel := s.resumable && !s.completed && s.interactionID != "" && (s.err == nil || s.err == io.EOF || s.ctx == nil || s.ctx.Err() != nil)
 	reader := s.reader
 	s.stateMu.Unlock()
+	// The body closes first so a Next blocked on it is released at once, then
+	// the best-effort cancel goes out (bounded: see interactionsCancelTimeout).
+	var closeErr error
+	if reader != nil {
+		closeErr = reader.Close()
+	}
 	if cancel {
 		s.cancelOnAbort()
 	}
-	if reader == nil {
-		return nil
-	}
-	return reader.Close()
+	return closeErr
 }
+
+// interactionsCancelTimeout bounds the best-effort cancel request a Close
+// sends: a Close must not wait for as long as a stalled endpoint holds the
+// request (a variable so tests can shorten it).
+var interactionsCancelTimeout = 10 * time.Second
 
 // setErr records the stream error; Close reads it from another goroutine.
 func (s *interactionsStream) setErr(err error) {
@@ -604,7 +612,9 @@ func (s *interactionsStream) cancelOnAbort() {
 	if sent {
 		return
 	}
-	_ = (&InteractionsLanguageModel{cfg: InteractionsConfig{Client: s.client}}).cancelInteraction(s.cancelCtx(), s.interactionID, s.headers)
+	ctx, cancel := context.WithTimeout(s.cancelCtx(), interactionsCancelTimeout)
+	defer cancel()
+	_ = (&InteractionsLanguageModel{cfg: InteractionsConfig{Client: s.client}}).cancelInteraction(ctx, s.interactionID, s.headers)
 }
 
 // sleepBeforeRetry waits retryDelay*attempt, returning ctx.Err() (after the

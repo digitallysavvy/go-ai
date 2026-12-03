@@ -858,6 +858,12 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		return nil, steeringErr
 	}
 	defer func() {
+		if r := recover(); r != nil {
+			// A panic (a callback the caller recovers further up) ends the
+			// run too: waiting steering messages must not wait for it.
+			steeringRun.end(SteeringError)
+			panic(r)
+		}
 		if err != nil {
 			steeringRun.end(steeringEndReasonFor(ctx, err))
 		}

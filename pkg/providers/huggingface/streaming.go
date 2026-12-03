@@ -80,6 +80,10 @@ func (s *hfStream) Err() error {
 
 // Next implements provider.TextStream.
 func (s *hfStream) Next() (*provider.StreamChunk, error) {
+	// A closed stream serves nothing more, not even chunks it had queued.
+	if s.closed.Load() {
+		return nil, io.EOF
+	}
 	if len(s.pending) > 0 {
 		chunk := s.pending[0]
 		s.pending = s.pending[1:]
@@ -91,7 +95,11 @@ func (s *hfStream) Next() (*provider.StreamChunk, error) {
 		return &provider.StreamChunk{Type: provider.ChunkTypeStreamStart, Warnings: s.warnings}, nil
 	}
 
-	if s.finished || s.closed.Load() {
+	if s.finished {
+		// a failure stays the stream's answer: do not turn it into a clean end
+		if s.err != nil {
+			return nil, s.err
+		}
 		return nil, io.EOF
 	}
 

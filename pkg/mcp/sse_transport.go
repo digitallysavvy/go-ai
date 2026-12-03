@@ -146,7 +146,7 @@ func NewSSETransport(config SSETransportConfig) *SSETransport {
 		config:       config.Config,
 		oauth:        config.OAuth,
 		auth:         newTransportAuth(config.AuthProvider, config.URL, config.AuthHTTPClient),
-		onError:      config.OnError,
+		onError:      guardOnError(config.OnError),
 	}
 }
 
