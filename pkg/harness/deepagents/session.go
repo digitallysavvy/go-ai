@@ -129,8 +129,24 @@ var _ harness.CheckpointPinner = (*promptControl)(nil)
 // harness.StreamPart to emit until `finish`/`error` settle the turn or the
 // channel closes. Mirrors TS `wireTurn`.
 func wireTurn(ctx context.Context, channel *bridge.Channel, emit harness.EmitFunc) *promptControl {
+	return wireTurnAfter(ctx, channel, emit, 0)
+}
+
+// wireTurnAfter is wireTurn for a turn that began after the channel had read
+// event skipThrough: events up to it belong to an earlier turn.
+func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.EmitFunc, skipThrough float64) *promptControl {
 	c := &promptControl{channel: channel, done: make(chan struct{})}
 	c.checkpoint = bridge.NewCheckpointRecorder(channel)
+	// An event the channel read before this turn began belongs to an earlier
+	// turn (a late finish of an aborted one is replayed to new listeners).
+	on := func(t string, fn func(bridge.Event)) func() {
+		return channel.On(t, func(e bridge.Event) {
+			if skipThrough > 0 && e.HasSeq && e.Seq <= skipThrough {
+				return
+			}
+			fn(e)
+		})
+	}
 
 	forward := func(part harness.StreamPart) {
 		defer func() { _ = recover() }()
@@ -139,7 +155,7 @@ func wireTurn(ctx context.Context, channel *bridge.Channel, emit harness.EmitFun
 
 	for _, t := range eventTypes {
 		t := t
-		unsub := channel.On(t, func(e bridge.Event) {
+		unsub := on(t, func(e bridge.Event) {
 			if t == harness.PartTypeFinishStep {
 				c.checkpoint.Record(e)
 			}
@@ -149,13 +165,13 @@ func wireTurn(ctx context.Context, channel *bridge.Channel, emit harness.EmitFun
 		})
 		c.subs.Add(unsub)
 	}
-	c.subs.Add(channel.On(harness.PartTypeFinish, func(e bridge.Event) {
+	c.subs.Add(on(harness.PartTypeFinish, func(e bridge.Event) {
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			forward(f.Part)
 		}
 		c.settleSuccess()
 	}))
-	c.subs.Add(channel.On(harness.PartTypeError, func(e bridge.Event) {
+	c.subs.Add(on(harness.PartTypeError, func(e bridge.Event) {
 		f, ok := e.Message.(bridge.StreamPartFrame)
 		if !ok {
 			c.settleError(errors.New("deepagents: malformed error frame"))
@@ -214,7 +230,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		return nil, err
 	}
 
-	control := wireTurn(ctx, s.p.channel, opts.Emit)
+	control := wireTurnAfter(ctx, s.p.channel, opts.Emit, s.p.channel.LastSeenEventID())
 
 	msg := StartMessage{
 		StartBase: bridge.StartBase{

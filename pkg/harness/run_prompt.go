@@ -802,6 +802,11 @@ func (d *turnDriver) run() {
 			Emit:           emit,
 		})
 	}
+	if err == nil && control == nil {
+		// A third-party adapter breaking its contract must fail the turn, not
+		// crash the driver goroutine (and with it the process).
+		err = errors.New("harness adapter returned neither a prompt control nor an error")
+	}
 	if err != nil {
 		// OnTurnFailed is called before the stream is pushed to/closed (see
 		// settleFailure): a caller blocked on the returned

@@ -61,7 +61,7 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 		run = &sandboxSetupRun{finished: make(chan struct{})}
 		g.inflight = run
 		go func(setupCtx context.Context) {
-			err := g.setup(setupCtx)
+			err := runSandboxSetup(g.setup, setupCtx)
 			g.mu.Lock()
 			run.err = err
 			g.inflight = nil
@@ -79,6 +79,18 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// runSandboxSetup runs the caller's setup on the gate's own goroutine, where a
+// panic would end the process and leave every waiter without a result: it
+// becomes the run's error, which the waiters get and the next operation retries.
+func runSandboxSetup(setup func(context.Context) error, ctx context.Context) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("harness: sandbox setup panicked: %v", r)
+		}
+	}()
+	return setup(ctx)
 }
 
 // gatedSandboxSession delegates every file, exec and spawn operation to the

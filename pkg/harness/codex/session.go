@@ -180,7 +180,10 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 		return nil, err
 	}
 
-	control := s.wireTurn(ctx, opts.Emit)
+	// A new prompt turn never owns an event the channel has already read: a
+	// late finish of an aborted turn is set aside by the channel and would
+	// otherwise be replayed into this turn's listeners and end it empty.
+	control := s.wireTurnAfter(ctx, opts.Emit, s.opts.channel.LastSeenEventID())
 	// TS builds the start message (consuming the pending resume thread id) and
 	// clears the recovery flag whether or not the start is still sent: an
 	// already-aborted turn settled in wireTurn and sendStart skips the frame.
@@ -366,6 +369,7 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 		})
 		if err := s.opts.channel.Send(bridge.StopCommand{}); err != nil {
 			unsub()
+			s.abandonStop()
 			return nil, err
 		}
 		select {
@@ -374,8 +378,9 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 			if len(d) > 0 {
 				data = d
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopReplyTimeout):
 			unsub()
+			s.abandonStop()
 			return nil, fmt.Errorf("codex session %s did not reply to stop within 5s.", s.opts.sessionID) //nolint:staticcheck // matches TS SDK's exact error text
 		}
 	}
@@ -402,6 +407,20 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 	return harness.NewResumeSessionState(HarnessID, lifecycleData)
 }
 
+// stopReplyTimeout is how long DoStop waits for the bridge's stop reply.
+var stopReplyTimeout = 5 * time.Second
+
+// abandonStop releases what a stop that failed would otherwise leave behind:
+// DoStop has already marked the session stopped, so DoDestroy no longer
+// tears anything down, and nobody else would kill the bridge process or close
+// the channel.
+func (s *session) abandonStop() {
+	if s.opts.proc != nil {
+		_ = s.opts.proc.Kill()
+	}
+	s.opts.channel.Close()
+}
+
 func waitForProcOrTimeout(proc providerutils.SandboxProcess, d time.Duration) {
 	if proc == nil {
 		return
@@ -423,8 +442,23 @@ func waitForProcOrTimeout(proc providerutils.SandboxProcess, d time.Duration) {
 // when the bridge started sending (see bridge.Channel's doc comment), so
 // DoPromptTurn/DoContinueTurn call wireTurn and then Send directly.
 func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptControl {
+	return s.wireTurnAfter(ctx, emit, 0)
+}
+
+// wireTurnAfter is wireTurn for a turn that began after the channel had read
+// event skipThrough: events up to it belong to an earlier turn.
+func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skipThrough float64) *promptControl {
 	pc := &promptControl{channel: s.opts.channel, done: make(chan struct{}), emit: emit}
 	pc.checkpoint = bridge.NewCheckpointRecorder(s.opts.channel)
+	// stale: an event of an earlier turn (read before this turn began).
+	on := func(t string, fn func(bridge.Event)) func() {
+		return s.opts.channel.On(t, func(e bridge.Event) {
+			if skipThrough > 0 && e.HasSeq && e.Seq <= skipThrough {
+				return
+			}
+			fn(e)
+		})
+	}
 	// Mid-turn steering: unconditionally wired, mirroring TS `wireTurn`'s
 	// unconditional `experimental_createBridgeUserMessageSubmitter(...)`
 	// (unlike claude-code/opencode, codex does not gate this on a
@@ -443,7 +477,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 	// guarded and a handler registered after settling is removed at once
 	// (like acp's addUnsub).
 	for _, t := range eventTypes {
-		pc.addUnsub(s.opts.channel.On(t, func(e bridge.Event) {
+		pc.addUnsub(on(t, func(e bridge.Event) {
 			if t == harness.PartTypeFinishStep {
 				pc.checkpoint.Record(e)
 			}
@@ -452,13 +486,13 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 			}
 		}))
 	}
-	pc.addUnsub(s.opts.channel.On(harness.PartTypeFinish, func(e bridge.Event) {
+	pc.addUnsub(on(harness.PartTypeFinish, func(e bridge.Event) {
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			pc.forward(f.Part)
 		}
 		pc.settleSuccess()
 	}))
-	pc.addUnsub(s.opts.channel.On(harness.PartTypeError, func(e bridge.Event) {
+	pc.addUnsub(on(harness.PartTypeError, func(e bridge.Event) {
 		var cause = errors.New("codex bridge reported an error")
 		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
 			pc.forward(f.Part)
