@@ -285,6 +285,19 @@ earlier, upgrade to either.
   the request path. BFL no longer forwards custom headers to its image
   delivery hosts, and OpenAI-compatible image downloads send credentials
   only to a same-origin URL.
+- Tool approval signatures: an empty (non-nil) or whitespace-only `ExperimentalToolApprovalSecret` signed and verified with an empty or guessable HMAC key, so a client could forge the approval of any tool call. `SignToolApproval` and `VerifyToolApprovalSignature` now return an error for such a secret, the approval request carries no signature and resuming it fails with an invalid-signature error. Affected: v0.5.0 to v0.5.3. See [the advisory](../docs/security/ADVISORY-Approval-Signature-Empty-Secret.md).
+- `agent.AgentConfig{ToolApprovalRequired: true}` without a `ToolApprover` ran every tool. The call is now denied. Affected: v0.5.0 to v0.5.3. See [the advisory](../docs/security/ADVISORY-Agent-Tool-Approval-Required-Without-Approver.md).
+- Downloads refuse a zoned IPv6 literal and a hostname whose DNS answer holds no readable address instead of skipping the address check.
+- OpenAI provider tools: an unknown key in the args of a provider tool or in the MCP `requireApproval` and `allowedTools` shapes is a type validation error. It was dropped, so a restriction written as `{always: ...}`, `{tool_names: [...]}` or `filters.allowed_domains` left the tool unrestricted. See [the advisory](../docs/security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- Anthropic: an unknown key in `mcpServers[].toolConfiguration`, in the args of web search, web fetch, computer, text editor and advisor tools, or in the `providerOptions.anthropic` of a function tool is an error. It was dropped, so an `allowed_tools` or `allowed_domains` restriction left the server or tool unrestricted.
+- xAI: an unknown key in the args of the `mcp`, `web_search`, `x_search`, `image_generation` and `file_search` tools is a type validation error; it was dropped, so an `allowed_tools` restriction left the MCP server unrestricted.
+- Google Interactions: a tool (`mcp_server`, `computer_use`, `google_search`, `file_search`, `google_maps`, retrieval) with an argument key it does not know is dropped with an `unsupported` warning. The key was dropped, so the tool ran unrestricted.
+- Open Responses `allowedTools` is validated: a value that is not an object, an unknown key, an empty or non-string `toolNames` and an unknown `mode` are an `InvalidArgumentError`; they sent no `tool_choice` restriction, so the model could call every tool.
+- MCP OAuth: an authorization response without `iss` is refused when the authorization server advertises `authorization_response_iss_parameter_supported` (RFC 9207), and OAuth metadata URLs (authorization servers, authorization, token and registration endpoints, `jwks_uri`) must be http or https.
+- `harness.NewAgent` refuses a `PermissionMode` that is not `allow-reads`, `allow-edits` or `allow-all`; any string was accepted, and an adapter without a mapping (ACP) ran with its default permissions. Adapters refuse an unknown mode in `DoStart`, and fx asks for approval for every tool in such a mode (fx is new in v0.6.0). See [the advisory](../docs/security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
+- Policy decision objects: a per-tool decision object with a non-string or unknown `type`, or with no `type` (`{"status": "denied"}`, `{"allow": false}`), ran the tool under an enforced `policy.Shadow`; it now denies. An OPA answer with an unknown `decision` beside `"allow": true`, or `{"decision": "allow", "allow": false}`, was approved; it now denies. See [the advisory](../docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
+- `policy.WrapMCPTools` ignored a top-level static or decision value and gave every tool the fallback, so a static `denied` with the fallback `approved` approved every tool. It now applies the value to every tool, as `Shadow` reads it; unsupported top-level values deny.
+- OPA evaluations are bounded: `OPAPolicyOptions.Timeout` and `CapabilityMiddlewareOptions.Timeout` (default 10 seconds, negative turns the bound off) deny on timeout, and `MaxLateEvaluations` (default 64, expiring after 20 times the timeout or one minute) denies new calls at once while a client that ignores its context holds that many late evaluations. A hung server used to hold the call for ever.
 
 ---
 
@@ -426,6 +439,11 @@ and to the pages that hold the entries. Entries marked
 - **A panicking MarshalJSON is an error, not a crash** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#marshaler-panic-error)
 - **StreamText stream retries wait with exponential backoff** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-retries-backoff)
 - **Streaming transcription and translation errors carry the provider error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-transcription-error-cause)
+- **A panicking caller callback no longer ends the process** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-callback-panics-contained)
+- **runtime.Goexit in a tool or callback fails the stream** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#goexit-in-tool-fails-the-run)
+- **A panic in a parallel tool call is re-raised on the caller** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#parallel-tool-panic-reraised-on-caller)
+- **After an error, these streams and helpers stop serving data** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-error-ends-the-stream)
+- **The size limit for values that share containers now sees boxed values and embedded pointers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#shared-values-size-limit-boxed-values)
 
 #### Prompts and validation
 
@@ -455,6 +473,7 @@ and to the pages that hold the entries. Entries marked
 - **A nil provider option override replaces the base value** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#provider-options-null-override)
 - **Workflow schema serialization: panicking marshalers are an error, json:"-" fields are not a cycle** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-marshal-schema-errors)
 - **ConvertToModelMessages fails on a UI tool input that cannot be encoded** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#convert-ui-tool-input-unencodable)
+- **Downloads refuse a zoned IPv6 address and an unreadable DNS answer** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#download-url-validator-zoned-ipv6-dns)
 
 #### Tools
 
@@ -579,6 +598,9 @@ and to the pages that hold the entries. Entries marked
 - **Tool approval requests keep their tool call across a JSON round trip** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-approval-request-json-round-trip)
 - **`ValidateSerializableToolInput` validates the JSON form of the input** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-serializable-input-json-form)
 - **Messages, harness history and approval responses decode from JSON** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#message-json-decode)
+- **An empty or whitespace approval secret is an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#approval-secret-empty-or-blank)
+- **An agent with ToolApprovalRequired and no ToolApprover denies the call (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#agent-tool-approval-required-needs-approver)
+- **A nil, typed nil or empty per-call override keeps the agent value** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#per-call-override-unset-keeps-agent-value)
 
 #### UI message streams
 
@@ -1136,6 +1158,29 @@ and to the pages that hold the entries. Entries marked
 - **Perplexity sends an empty model ID** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#perplexity-empty-model-id)
 - **Open Responses sends typed tool parameters and writes number tool results as JSON** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openresponses-tool-parameters-json)
 - **Streaming-only transcription errors name StreamTranscription** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#streaming-only-transcription-error-text)
+- **Message, part and tool-call options that cannot be encoded fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#message-options-unencodable-error)
+- **A provider options value that cannot be encoded fails the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#provider-options-whole-value-unencodable)
+- **Wrong-typed and unknown-enum provider options fail the call where TS rejects them** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#wrong-typed-provider-options-error-per-group)
+- **OpenAI provider tool arguments with an unknown key are an error (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-tool-args-unknown-keys)
+- **Anthropic MCP tool configuration and web tool arguments with an unknown key are an error (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-tool-config-unknown-keys)
+- **xAI provider tool arguments with an unknown key are an error (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#xai-tool-args-unknown-keys)
+- **Google Interactions tools with an unknown argument key are dropped with a warning (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-interactions-tool-args-unknown-keys)
+- **Open Responses allowedTools is validated (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openresponses-allowed-tools-validated)
+- **Cerebras extras are forwarded as given** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cerebras-extras-forwarded)
+- **ByteDance and KlingAI video inputs need a Type of url or file** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#video-file-type-required)
+- **LMNT speech options of the wrong type fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#lmnt-option-types)
+- **Alibaba legacy option spellings take the type check; file parts the model cannot take fail** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#alibaba-legacy-option-spellings)
+- **OpenAI and Azure image size of another type than string fails the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-image-size-type)
+- **Gemini image googleSearch is validated** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gemini-image-google-search-validated)
+- **Anthropic contextManagement needs edits** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#anthropic-context-management-edits-required)
+- **Null members of the Google speech and Vertex Chirp options are errors** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-speech-vertex-null-members)
+- **A fractional OpenAI embedding dimensions value is sent as given** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-embedding-fractional-dimensions)
+- **OpenAI Live BuildSessionConfigForIntent returns the error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#openai-live-session-config-error)
+- **A func or chan member of realtime session options is left out** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#realtime-session-options-func-chan-omitted)
+- **A cut-off tool argument text leaves Arguments nil on Alibaba, Moonshot and Cohere** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cut-off-tool-arguments-nil)
+- **An Ollama tool call without a name fails the response** (error text only). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#ollama-tool-call-without-name)
+- **Provider batch result streams keep an error terminal** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provider-streams-keep-error-terminal)
+- **Closing a Google interaction stream is bounded** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-interaction-close-bounded)
 
 #### MCP
 
@@ -1165,6 +1210,10 @@ and to the pages that hold the entries. Entries marked
 - **MCP `isError: null` results are rejected; prompts keep loose keys; per-request headers cannot override the protocol version; MCP results keep `resultType`, `_meta` and loose keys in `ResultType` / `Meta` / `Extra`; loose members of another type no longer fail the call; MCP Events results, definitions and control messages keep `resultType`, `_meta` and loose members; empty members a server sent are written back; `completion.total` must be a safe integer** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-tool-results-prompts-schemas)
 - **MCP ListEventsResult writes an empty events list** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-list-events-empty-array)
 - **A panicking MCP authorization server URL validator rejects the server** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-validator-panic)
+- **MCP OAuth refuses a callback without iss when the server advertises it** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-iss-required-when-advertised)
+- **MCP OAuth metadata URLs must be http or https** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-metadata-urls-http-https)
+- **MCP stdio servers start in their own process group** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-process-group)
+- **StdioTransport.Receive honors its context and wakes every waiter on Close** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-receive-context)
 
 #### Code mode
 
@@ -1271,12 +1320,21 @@ and to the pages that hold the entries. Entries marked
 - **ACP DoStart fails on a setting it cannot encode** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-start-unencodable-settings)
 - **CreateACP copies nested settings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-settings-deep-copy)
 - **The Cursor harness advertises subagents and the cursor/task method** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#cursor-subagents)
+- **An invalid PermissionMode is an error (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#harness-permission-mode-validated)
+- **opencode: the next prompt after an error waits for the bridge to finish the turn** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#opencode-turn-end-waits-for-the-bridge)
+- **fx guarded write: deadlines, location checks and threat model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#fx-guarded-write-deadlines-and-checks)
+- **ChanHarnessWorkflowWriter: Write after Close is an error; NewChanHarnessWorkflowWriterContext** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#workflow-chan-writer-context)
+- **Killing a Vercel sandbox command no longer leaves Wait blocked** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#vercel-sandbox-kill-log-grace)
+- **codex and deepagents ignore the late finish of the previous turn** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codex-deepagents-late-finish)
 
 #### Policy
 
 - **An OPA HTTP policy response without result is not-applicable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#opa-undefined-result)
 - **Shadow and WrapMCPTools call every approval form; unknown values deny (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#policy-approval-values-fail-closed)
 - **Shadow policy decisions are reported in order, one at a time, with a copy of the tool input (not the live map); OPA calls without a messages slice are evaluated alone** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#shadow-decisions-reported-order-opa-calls)
+- **Policy decision objects without a status type deny (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#policy-decision-objects-need-a-type)
+- **Shadow and WrapMCPTools read a top-level value the same way** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#shadow-top-level-values)
+- **OPA evaluations time out and are limited when a client ignores its context** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#opa-timeout-and-late-limit)
 
 #### Already changed in v0.5.3
 
@@ -1769,6 +1827,10 @@ also listed, with a link to their migration entry, under
   `Messages`.
 
 ---
+- MCP stdio servers start in their own process group, and `Close` kills the group (a server that ignored end of input left its children running). A terminal Ctrl-C no longer reaches the server: trap SIGINT and SIGTERM in the host and call `Close`.
+- The fx guarded write runs every sandbox command under a Go-side deadline (write 30 s, decision 20 s, probe 15 s, replaceable and size 10 s), refuses to rename after 20 seconds, fails with `could not be verified` when the pinned directory is no longer at the requested location, and asks for approval for a mount-point target, a setgid directory with another group and a case-variant of a protected name. The threat model and the residual limits are in the harness guide.
+- `workflow.NewChanHarnessWorkflowWriterContext(ctx, ch)`: a writer whose `Write` blocked on a full channel stops when `ctx` ends. `ChanHarnessWorkflowWriter.Write` after `Close` returns an error instead of panicking, and `Close` is idempotent. `WorkflowRunMultiplexer` gains `RetainFinishedRuns` and `RetainFinishedFor` (defaults 256 runs and 10 minutes) so finished runs are not kept for ever.
+
 
 ## Fixes
 
@@ -1920,6 +1982,12 @@ in v0.5.3.
 - The harness deferred sandbox session forwards `Stat`, `ListDirectory` and `DeleteFile` (TS `delegateSandboxOperations`).
 - Low-severity edge inputs: JS trim / regexp / lowercase / URLSearchParams / one-trailing-slash rules across core, providers, MCP and harness; Ajv u-mode patterns for serializable tools; `jsonorder.Parse` rejects trailing text like `JSON.parse`; `ExtractAPIErrorMessage` keeps the message as sent; the workflow tail index skips a Latin-1 0xA0; `ValidateUIMessages` drops `rawInput: null` from states without it; a panicking tool-end callback keeps live tool results; Decide accepts an `""` choice option and typed criteria; invalid tool calls take `Title` / `ToolMetadata` from the tool; fx checks the WHATWG pathname for Gateway model requests (V061 7).
 - `InvalidArgumentError.Value` is set where TS passes `value` (object generation input, `maxOutputTokens` / `maxRetries` / `streamRetries` / `toolCallConcurrency`, batch requests and provider, data URLs, Output array bounds, `ValidateUIMessages`, tool search, tool callers, steering, Decide input, `ExtractReasoningMiddleware` delimiters, Embed dimensions and chunk size, WorkflowAgent options, bash and web fetch tool options); the Gateway default OIDC path reads the `ContextWithVercelOIDCToken` token before `VERCEL_OIDC_TOKEN`; MCP event subscriptions store the WHATWG href of the callback URL, reject null webhook fields and order the `events/subscribe` params like TS; Vertex MaaS foreign-origin image downloads are pinned by tests to the validated transport (TS acdccac63d); the OpenAI Responses parallel wrapper input is kept once (TS 22b8158276); the Moonshot schema normalizer visits array children once (TS c480f3f726).
+- A nil map, typed nil pointer or empty secret passed per call (`ToolApproval`, `ExperimentalSandbox`, `RuntimeContext`, `ExperimentalToolApprovalSecret`, and the same in `PrepareCall` and `PrepareStep` results) no longer replaces the value of the agent or workflow agent. Clear approval rules on purpose with an empty non-nil map.
+- A panic in a function you pass no longer ends the process: tool and step callbacks of `StreamText` and `GenerateText` (`Execute`, `DescriptionFunc`, `ValidateInput`, `OnInputAvailable`, `ToModelOutput`, `StopWhen` conditions, input refiners, `ExperimentalDownload`), UI stream helper callbacks, WebSocket audio and text sources of the streaming speech and transcription models, MCP transport callbacks, `bridge.Channel` and forwarder callbacks, harness lifecycle callbacks and `OnLog`, `langchain` and `llamaindex` stream callbacks, the Gateway `APIKeyFunc` and `OIDCTokenFunc`, the terminal key reader and `WorkflowChatTransport` callbacks. The panic is reported through the error path of the call (error, log line or error section).
+- `runtime.Goexit` in a tool or callback of `StreamText` fails the stream with an error instead of finishing it as an empty success.
+- A panicking tool no longer ends the process when parallel tool calls run (`GenerateText`, `agent.Agent`, `workflow.WorkflowAgent`, workflow resume): the first panic is re-raised on the calling goroutine after the workers return; `StreamText` reports it as the stream's error.
+- An error ends the batch results streams (`BatchResultsStream`, OpenAI, Bedrock, Hugging Face, Perplexity and xAI): a failed item no longer lets the caller go on, and later files are not served. After `Cancel` the audio and speech-text helpers return `io.EOF` even when chunks are buffered; after `Close` the Bedrock and Hugging Face streams serve no queued chunks; `bridge.Channel.Open` after `BeginClose` fails.
+- A struct or array value held by an interface, and a struct whose only field is an embedded pointer, are now containers for the shared-value budget: a doubling ladder of such values is rejected after bounded work instead of expanding to 2^k values (canonical writers, `CountJSON`, `SerializableConfig`, the ACP settings check and cloner). A large container met twice before the probe is a re-entry, and a last string or map key that pushes the work past the budget is reported before it is written.
 
 ### Providers
 
@@ -2025,6 +2093,23 @@ in v0.5.3.
 - ElevenLabs timestamped speech and music responses report the response JSON as `Response.Body` (TS rawValue).
 - Google files upload no longer panics when the `x-goog-upload-url` header does not parse as a URL (the ignored `http.NewRequest` error left a nil request; now the TS fetch error `Failed to parse URL from <url>`); the init and poll requests check their errors too (high).
 - a Perplexity 2xx body that fails the response schema no longer crashes the process (the error was its own cause, so `Error()` recursed); Gemini and Anthropic `RawResponse` carry every key the API sent; Deepgram and AssemblyAI response timestamps are taken before the request, as TS; TypeSafe API errors carry `Data` and the HTTP cause.
+- Message, content-part and tool-call provider options and metadata that cannot be encoded as JSON fail the call with an argument error and zero requests on every provider (they were dropped or replaced by a default, for example Bedrock `cachePoint`). Func and chan members are still left out.
+- A bare func or chan, a NaN, a cycle or a failing `MarshalJSON` in `providerOptions` is an `InvalidArgumentError` with zero requests on Prodia, Fish Audio, Open Responses, Cartesia, Deepgram, AssemblyAI, Rev.ai, xAI Responses and OpenAI image (the whole options value was dropped). Options whose JSON form repeats shared values more than 2^22 times fail with a "too large" argument error instead of hanging.
+- Provider options of the wrong type or with an unknown enum value fail the call where TS rejects them (checked against 44 providers and 95 TS option schemas); they were ignored. Details per provider group are in the migration guide.
+- Cerebras forwards the options `serviceTier`, `reasoningFormat`, `promptCacheKey`, `parallelToolCalls`, `logprobs`, `topLogprobs`, `reasoningEffort`, `user`, `logitBias` and `prediction` as given, as TS does, instead of dropping a value of an unexpected type.
+- ByteDance and KlingAI video: an input reference or last frame whose `Type` is neither `url` nor `file` fails the call instead of being skipped.
+- LMNT speech options of the wrong type fail the call with `invalid lmnt provider options` instead of being ignored.
+- Alibaba chat: the deprecated option spellings take the type check of the camelCase option, and a file part the model cannot take fails the call with the legacy `cacheControl` option too.
+- OpenAI and Azure image: `providerOptions.openai.size` of another type than string fails the call instead of being ignored.
+- Gemini image: `googleSearch` of a wrong type was turned into a `google_search` tool with default arguments; it is now validated and a wrong value is an `InvalidArgumentError`.
+- Anthropic: `contextManagement` without `edits` is rejected; the request used to go out without context management.
+- Google speech and Vertex Chirp transcription options: `null` for an optional member is rejected, as TS `.optional()` does; it was read as absent.
+- OpenAI embedding: a fractional `dimensions` option is sent as given.
+- OpenAI Live: `BuildSessionConfigForIntent` returns the error for a session configuration Live rejects instead of `(nil, nil)`.
+- OpenAI and xAI realtime: a func or chan member of the session provider options is left out instead of failing the session frame.
+- Alibaba, Moonshot and Cohere: a tool call with cut-off arguments has nil `Arguments`, with the text in `RawArguments` (it was an empty map).
+- Ollama: a tool call without a name fails the response.
+- `Close` of a background Google interaction stream returns within 10 seconds even when the cancel request hangs.
 
 ### Workflow, MCP, code mode and harness
 
@@ -2122,6 +2207,11 @@ in v0.5.3.
 
 ---
 - a HarnessAgent `ai.ObjectOutput` with a struct or `*schema.OrderedSchema` schema forwards the schema to the adapters again (every adapter had failed structured output after an earlier v0.6 change); harness tool model output errors and image detection follow TS `normalizeHarnessToolModelOutput`; `HARNESS_DEBUG_LEVEL` is used as given.
+- `StdioTransport.Receive` with several concurrent waiters wakes all of them on `Close` or when the server exits.
+- opencode: a cancelled, failed or interrupted turn is always finished; after an error frame the next prompt or compaction waits up to `DefaultOwedFinishGrace` (1 second) for the bridge's `finish` frame, so an immediate retry gets a real turn; a prompt started from inside the `Emit` callback of the last part no longer deadlocks; a failed `DoStop` kills the bridge and closes the channel; a start frame that cannot be sent no longer wedges the session.
+- Killing a Vercel sandbox command no longer leaves `Wait` blocked on a held log stream: the stream is cancelled 5 seconds after a successful `Kill`.
+- codex and deepagents: the late `finish` frame of a turn that ended with an error no longer ends the next turn empty.
+
 
 ## Known differences from TS
 
@@ -2395,6 +2485,18 @@ Notable ones:
   fallback `<interactionId>:<index>` (`interaction:<index>` with
   `store: false`) matches TS and can repeat across steps under
   `store: false`.
+- Tool approval secret: `experimental_toolApprovalSecret` in TS is a string that WebCrypto turns into an HMAC key, and a zero-length key makes signing throw (`DataError`). See [known differences](../docs/08-migration-guides/known-differences.mdx#approval-secret-not-empty).
+- Agent approval without an approver: An agent with `ToolApprovalRequired: true` and no `ToolApprover` denies the tool call. See [known differences](../docs/08-migration-guides/known-differences.mdx#agent-approval-required-no-approver).
+- Per-call overrides that are unset: A per-call override that is nil, a nil map, or a typed nil pointer or slice in an interface keeps the agent value, as TS `x ?? y` does for `undefined`. See [known differences](../docs/08-migration-guides/known-differences.mdx#per-call-override-unset).
+- Download URL validation: `validateDownloadURL` refuses a zoned IPv6 literal and a DNS answer that holds no address. See [known differences](../docs/08-migration-guides/known-differences.mdx#download-url-zoned-ipv6).
+- Panics in caller callbacks: TS has no recover: a throwing callback rejects the promise it runs in. See [known differences](../docs/08-migration-guides/known-differences.mdx#callback-panics-contained).
+- Provider tool arguments with unknown keys: zod strips a key a provider tool schema does not know, so in TS a restriction written with an unknown key is sent without it and the tool runs unrestricted. See [known differences](../docs/08-migration-guides/known-differences.mdx#provider-tool-args-unknown-keys).
+- MCP OAuth callback and metadata URLs: Go refuses an authorization response without `iss` when the authorization server metadata has `authorization_response_iss_parameter_supported: true` (RFC 9207, section 2.4), where TS checks `iss` only when present. See [known differences](../docs/08-migration-guides/known-differences.mdx#mcp-oauth-iss-and-metadata-urls).
+- MCP stdio process group: The MCP stdio server runs in its own process group so `Close` can kill its whole tree. See [known differences](../docs/08-migration-guides/known-differences.mdx#mcp-stdio-process-group).
+- Harness permission mode: TS types `permissionMode` as an enum. See [known differences](../docs/08-migration-guides/known-differences.mdx#harness-permission-mode-typed).
+- opencode turn end after an error: After an error frame the opencode turn is finished when the bridge's `finish` frame is read, the bridge exits, or `DefaultOwedFinishGrace` (1 second) passes, so the next prompt or compaction can wait up to that long. See [known differences](../docs/08-migration-guides/known-differences.mdx#opencode-owed-finish-grace).
+- Policy decision objects and OPA answers: A decision object with members but no `type`, with a non-string `type` or `reason`, with an unknown status or with the empty status string denies, and an OPA answer with a present but unknown or non-string `decision` denies even with `allow: true`, or when an approving `decision` contradicts `allow: false`. See [known differences](../docs/08-migration-guides/known-differences.mdx#policy-decision-objects-deny).
+- OPA timeout and late evaluations: `OPAPolicy` and the OPA capability middleware bound each evaluation (`Timeout`, default 10 seconds, negative disables) and a timeout is a denial; TS has no bound. See [known differences](../docs/08-migration-guides/known-differences.mdx#opa-timeout-late-evaluations).
 
 ---
 

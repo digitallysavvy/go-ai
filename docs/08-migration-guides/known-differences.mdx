@@ -1084,3 +1084,39 @@ Error bodies, the OpenAI model catalog, the Gateway realtime client secret, Goog
 
 ## LMNT provider kept
 TS removed `@ai-sdk/lmnt` (c3c189c068, `chore: remove lmnt provider`, after LMNT shut down). Go keeps `pkg/providers/lmnt` (it still gets the shared HTTP, error and option-validation fixes of v0.6.0) so existing code still compiles; it has no TS source to track, and calls fail if the service is unreachable. Informational: removing a v0.5.2 package would be a compile break without a TS behavior to match.
+
+## Tool approval secret {#approval-secret-not-empty}
+`experimental_toolApprovalSecret` in TS is a string that WebCrypto turns into an HMAC key, and a zero-length key makes signing throw (`DataError`). Go refuses an empty secret and a whitespace-only secret in the same way: `SignToolApproval` and `VerifyToolApprovalSignature` return an error, the approval request carries no signature and resuming it fails with an invalid-signature error. TS accepts a whitespace-only string as a key; Go does not, because a guessable key is as good as none.
+
+## Agent approval without an approver {#agent-approval-required-no-approver}
+An agent with `ToolApprovalRequired: true` and no `ToolApprover` denies the tool call. TS has no such pair of settings. v0.5.x ran the tool.
+
+## Per-call overrides that are unset {#per-call-override-unset}
+A per-call override that is nil, a nil map, or a typed nil pointer or slice in an interface keeps the agent value, as TS `x ?? y` does for `undefined`. Go cannot tell "not given" from "given as empty" for a map, so the empty non-nil map is the way to clear approval rules for one call.
+
+## Download URL validation {#download-url-zoned-ipv6}
+`validateDownloadURL` refuses a zoned IPv6 literal and a DNS answer that holds no address. TS rejects the zoned literal as an invalid URL and checks literals only. Known limit: 6to4 (`2002::/16`) and Teredo (`2001::/32`) addresses that embed a private IPv4 address are not blocked; they are reachable only through a relay that is not this host. A caller-supplied `DownloadOptions.Transport` relies on the validator's own lookup, so a DNS rebinding window remains there.
+
+## Panics in caller callbacks {#callback-panics-contained}
+TS has no recover: a throwing callback rejects the promise it runs in. Go cannot reject a goroutine, so a panic in a function you pass is recovered and reported as an error of the call (see the migration entry). A panic in the error callback itself is dropped, because there is nowhere left to report it.
+
+## Provider tool arguments with unknown keys {#provider-tool-args-unknown-keys}
+zod strips a key a provider tool schema does not know, so in TS a restriction written with an unknown key is sent without it and the tool runs unrestricted. Go refuses the key instead, because a dropped restriction widens what the model may do: OpenAI provider tools and MCP `requireApproval` / `allowedTools`, Anthropic `mcpServers[].toolConfiguration` and the args of web search and web fetch, xAI `mcp`, `web_search`, `x_search`, `image_generation` and `file_search`, and Open Responses `allowedTools` return an error; Google Interactions `mcp_server`, `computer_use`, `google_search`, `file_search`, `google_maps` and retrieval args drop the tool with an `unsupported` warning. Redirect URIs and TS-accepted options keep the TS rule.
+
+## MCP OAuth callback and metadata URLs {#mcp-oauth-iss-and-metadata-urls}
+Go refuses an authorization response without `iss` when the authorization server metadata has `authorization_response_iss_parameter_supported: true` (RFC 9207, section 2.4), where TS checks `iss` only when present. Go accepts only `http` and `https` for the OAuth metadata URLs (authorization servers, authorization, token and registration endpoints, `jwks_uri`), where TS refuses `javascript:`, `data:` and `vbscript:` only. Redirect URIs keep the TS rule, because a native application can register a custom scheme.
+
+## MCP stdio process group {#mcp-stdio-process-group}
+The MCP stdio server runs in its own process group so `Close` can kill its whole tree. A host that does not trap SIGINT can leave a server that ignores end of input running after Ctrl-C. TS spawns the server in the host group. Known limit: on Linux `Pdeathsig` could cover host death, but it is not portable and fires on thread exit, so it is not used.
+
+## Harness permission mode {#harness-permission-mode-typed}
+TS types `permissionMode` as an enum. Go takes a string, so `NewAgent` returns a `HarnessError` for a value that is not `allow-reads`, `allow-edits` or `allow-all`.
+
+## opencode turn end after an error {#opencode-owed-finish-grace}
+After an error frame the opencode turn is finished when the bridge's `finish` frame is read, the bridge exits, or `DefaultOwedFinishGrace` (1 second) passes, so the next prompt or compaction can wait up to that long. Finishing the turn at once, which is what an error frame suggests, let an immediate retry read the old turn's `finish` and end empty. After an abort the turn stays active until the bridge finishes or exits, as in TS. The bridge protocol has no turn id: a `finish` later than the grace can still reach the next turn.
+
+## Policy decision objects and OPA answers {#policy-decision-objects-deny}
+A decision object with members but no `type`, with a non-string `type` or `reason`, with an unknown status or with the empty status string denies, and an OPA answer with a present but unknown or non-string `decision` denies even with `allow: true`, or when an approving `decision` contradicts `allow: false`. TS `normalizeOpaDecision` is more lenient. The empty status string as a per-tool string denies; `pkg/ai` refuses it.
+
+## OPA timeout and late evaluations {#opa-timeout-late-evaluations}
+`OPAPolicy` and the OPA capability middleware bound each evaluation (`Timeout`, default 10 seconds, negative disables) and a timeout is a denial; TS has no bound. A client that ignores its context counts against `MaxLateEvaluations` (default 64) for the larger of 20 times the timeout and one minute; past the bound new calls are denied at once. A PolicyClient must honor its context.

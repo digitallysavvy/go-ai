@@ -123,6 +123,12 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   shared containers past the shared-value budget (see Fixed; the result is
   then nil: the whole config is dropped, never a part). Open Responses and QuiverAI `SerializeStrict`
   return it wrapped in a serialization error.
+- `workflow.NewChanHarnessWorkflowWriterContext(ctx, ch)`: a writer whose
+  `Write` blocked on a full channel stops when `ctx` ends.
+  `ChanHarnessWorkflowWriter.Write` after `Close` returns an error instead of
+  panicking, and `Close` is idempotent. `WorkflowRunMultiplexer` gains
+  `RetainFinishedRuns` and `RetainFinishedFor` (defaults 256 runs and 10
+  minutes) so finished runs are not kept for ever.
 
 ### Changed
 
@@ -266,6 +272,17 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `GatewayImageModelOpenaiGptImage1Mini` and `GatewayImageModelOpenaiGptImage15`
   are no longer in the suggested ID lists; they are deprecated and still
   compile.
+- MCP stdio servers start in their own process group, and `Close` kills the
+  group (a server that ignored end of input left its children running). A
+  terminal Ctrl-C no longer reaches the server: trap SIGINT and SIGTERM in the
+  host and call `Close`.
+- The fx guarded write runs every sandbox command under a Go-side deadline
+  (write 30 s, decision 20 s, probe 15 s, replaceable and size 10 s), refuses
+  to rename after 20 seconds, fails with `could not be verified` when the
+  pinned directory is no longer at the requested location, and asks for
+  approval for a mount-point target, a setgid directory with another group and
+  a case-variant of a protected name. The threat model and the residual limits
+  are in the harness guide.
 
 ### Removed
 
@@ -496,6 +513,97 @@ search for.
   `omitzero` with pointer-receiver `IsZero` methods and nil pointers in
   interfaces, and `,string` on named pointer types; a value without a func
   or chan is encoded by `json.Marshal` itself.
+- A nil map, typed nil pointer or empty secret passed per call (`ToolApproval`,
+  `ExperimentalSandbox`, `RuntimeContext`, `ExperimentalToolApprovalSecret`,
+  and the same in `PrepareCall` and `PrepareStep` results) no longer replaces
+  the value of the agent or workflow agent. Clear approval rules on purpose
+  with an empty non-nil map.
+- A panic in a function you pass no longer ends the process: tool and step
+  callbacks of `StreamText` and `GenerateText` (`Execute`, `DescriptionFunc`,
+  `ValidateInput`, `OnInputAvailable`, `ToModelOutput`, `StopWhen` conditions,
+  input refiners, `ExperimentalDownload`), UI stream helper callbacks,
+  WebSocket audio and text sources of the streaming speech and transcription
+  models, MCP transport callbacks, `bridge.Channel` and forwarder callbacks,
+  harness lifecycle callbacks and `OnLog`, `langchain` and `llamaindex` stream
+  callbacks, the Gateway `APIKeyFunc` and `OIDCTokenFunc`, the terminal key
+  reader and `WorkflowChatTransport` callbacks. The panic is reported through
+  the error path of the call (error, log line or error section).
+- `runtime.Goexit` in a tool or callback of `StreamText` fails the stream with
+  an error instead of finishing it as an empty success.
+- A panicking tool no longer ends the process when parallel tool calls run
+  (`GenerateText`, `agent.Agent`, `workflow.WorkflowAgent`, workflow resume):
+  the first panic is re-raised on the calling goroutine after the workers
+  return; `StreamText` reports it as the stream's error.
+- An error ends the batch results streams (`BatchResultsStream`, OpenAI,
+  Bedrock, Hugging Face, Perplexity and xAI): a failed item no longer lets the
+  caller go on, and later files are not served. After `Cancel` the audio and
+  speech-text helpers return `io.EOF` even when chunks are buffered; after
+  `Close` the Bedrock and Hugging Face streams serve no queued chunks;
+  `bridge.Channel.Open` after `BeginClose` fails.
+- A struct or array value held by an interface, and a struct whose only field
+  is an embedded pointer, are now containers for the shared-value budget: a
+  doubling ladder of such values is rejected after bounded work instead of
+  expanding to 2^k values (canonical writers, `CountJSON`,
+  `SerializableConfig`, the ACP settings check and cloner). A large container met twice before the probe is a re-entry, and
+  a last string or map key that pushes the work past the budget is reported
+  before it is written.
+- Message, content-part and tool-call provider options and metadata that
+  cannot be encoded as JSON fail the call with an argument error and zero
+  requests on every provider (they were dropped or replaced by a default, for
+  example Bedrock `cachePoint`). Func and chan members are still left out.
+- A bare func or chan, a NaN, a cycle or a failing `MarshalJSON` in
+  `providerOptions` is an `InvalidArgumentError` with zero requests on Prodia,
+  Fish Audio, Open Responses, Cartesia, Deepgram, AssemblyAI, Rev.ai, xAI
+  Responses and OpenAI image (the whole options value was dropped). Options
+  whose JSON form repeats shared values more than 2^22 times fail with a
+  "too large" argument error instead of hanging.
+- Provider options of the wrong type or with an unknown enum value fail the
+  call where TS rejects them (checked against 44 providers and 95 TS option
+  schemas); they were ignored. Details per provider group are in the
+  migration guide.
+- Cerebras forwards the options `serviceTier`, `reasoningFormat`,
+  `promptCacheKey`, `parallelToolCalls`, `logprobs`, `topLogprobs`,
+  `reasoningEffort`, `user`, `logitBias` and `prediction` as given, as TS does,
+  instead of dropping a value of an unexpected type.
+- ByteDance and KlingAI video: an input reference or last frame whose `Type`
+  is neither `url` nor `file` fails the call instead of being skipped.
+- LMNT speech options of the wrong type fail the call with `invalid lmnt
+  provider options` instead of being ignored.
+- Alibaba chat: the deprecated option spellings take the type check of the
+  camelCase option, and a file part the model cannot take fails the call with
+  the legacy `cacheControl` option too.
+- OpenAI and Azure image: `providerOptions.openai.size` of another type than
+  string fails the call instead of being ignored.
+- Gemini image: `googleSearch` of a wrong type was turned into a
+  `google_search` tool with default arguments; it is now validated and a
+  wrong value is an `InvalidArgumentError`.
+- Anthropic: `contextManagement` without `edits` is rejected; the request used
+  to go out without context management.
+- Google speech and Vertex Chirp transcription options: `null` for an
+  optional member is rejected, as TS `.optional()` does; it was read as absent.
+- OpenAI embedding: a fractional `dimensions` option is sent as given.
+- OpenAI Live: `BuildSessionConfigForIntent` returns the error for a session
+  configuration Live rejects instead of `(nil, nil)`.
+- OpenAI and xAI realtime: a func or chan member of the session provider
+  options is left out instead of failing the session frame.
+- Alibaba, Moonshot and Cohere: a tool call with cut-off arguments has nil
+  `Arguments`, with the text in `RawArguments` (it was an empty map).
+- Ollama: a tool call without a name fails the response.
+- `Close` of a background Google interaction stream returns within 10 seconds
+  even when the cancel request hangs.
+- `StdioTransport.Receive` with several concurrent waiters wakes all of them
+  on `Close` or when the server exits.
+- opencode: a cancelled, failed or interrupted turn is always finished; after
+  an error frame the next prompt or compaction waits up to
+  `DefaultOwedFinishGrace` (1 second) for the bridge's `finish` frame, so an
+  immediate retry gets a real turn; a prompt started from inside the `Emit`
+  callback of the last part no longer deadlocks; a failed `DoStop` kills the
+  bridge and closes the channel; a start frame that cannot be sent no longer
+  wedges the session.
+- Killing a Vercel sandbox command no longer leaves `Wait` blocked on a held
+  log stream: the stream is cancelled 5 seconds after a successful `Kill`.
+- codex and deepagents: the late `finish` frame of a turn that ended with an
+  error no longer ends the next turn empty.
 
 ### Security
 
@@ -582,6 +690,67 @@ search for.
   fiber/v2 2.52.16 hardens CORS wildcard origins (`examples/fiber-server`
   only; fiber/v2 is deprecated upstream).
 - Also includes every v0.5.3 security fix.
+- Tool approval signatures: an empty (non-nil) or whitespace-only
+  `ExperimentalToolApprovalSecret` signed and verified with an empty or
+  guessable HMAC key, so a client could forge the approval of any tool call.
+  `SignToolApproval` and `VerifyToolApprovalSignature` now return an error for
+  such a secret, the approval request carries no signature and resuming it
+  fails with an invalid-signature error. Affected: v0.5.0 to v0.5.3. See
+  [the advisory](./docs/security/ADVISORY-Approval-Signature-Empty-Secret.md).
+- `agent.AgentConfig{ToolApprovalRequired: true}` without a `ToolApprover`
+  ran every tool. The call is now denied. Affected: v0.5.0 to v0.5.3. See
+  [the advisory](./docs/security/ADVISORY-Agent-Tool-Approval-Required-Without-Approver.md).
+- Downloads refuse a zoned IPv6 literal and a hostname whose DNS answer holds
+  no readable address instead of skipping the address check.
+- OpenAI provider tools: an unknown key in the args of a provider tool or in
+  the MCP `requireApproval` and `allowedTools` shapes is a type validation
+  error. It was dropped, so a restriction written as `{always: ...}`,
+  `{tool_names: [...]}` or `filters.allowed_domains` left the tool
+  unrestricted. See
+  [the advisory](./docs/security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- Anthropic: an unknown key in `mcpServers[].toolConfiguration`, in the args
+  of web search, web fetch, computer, text editor and advisor tools, or in the
+  `providerOptions.anthropic` of a function tool is an error. It was dropped,
+  so an `allowed_tools` or `allowed_domains` restriction left the server or
+  tool unrestricted.
+- xAI: an unknown key in the args of the `mcp`, `web_search`, `x_search`,
+  `image_generation` and `file_search` tools is a type validation error; it
+  was dropped, so an `allowed_tools` restriction left the MCP server
+  unrestricted.
+- Google Interactions: a tool (`mcp_server`, `computer_use`, `google_search`,
+  `file_search`, `google_maps`, retrieval) with an argument key it does not
+  know is dropped with an `unsupported` warning. The key was dropped, so the
+  tool ran unrestricted.
+- Open Responses `allowedTools` is validated: a value that is not an object,
+  an unknown key, an empty or non-string `toolNames` and an unknown `mode`
+  are an `InvalidArgumentError`; they sent no `tool_choice` restriction, so the
+  model could call every tool.
+- MCP OAuth: an authorization response without `iss` is refused when the
+  authorization server advertises `authorization_response_iss_parameter_supported`
+  (RFC 9207), and OAuth metadata URLs (authorization servers, authorization,
+  token and registration endpoints, `jwks_uri`) must be http or https.
+- `harness.NewAgent` refuses a `PermissionMode` that is not `allow-reads`,
+  `allow-edits` or `allow-all`; any string was accepted, and an adapter without
+  a mapping (ACP) ran with its default permissions. Adapters refuse an unknown
+  mode in `DoStart`, and fx asks for approval for every tool in such a mode
+  (fx is new in v0.6.0). See
+  [the advisory](./docs/security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
+- Policy decision objects: a per-tool decision object with a non-string or
+  unknown `type`, or with no `type` (`{"status": "denied"}`,
+  `{"allow": false}`), ran the tool under an enforced `policy.Shadow`; it now
+  denies. An OPA answer with an unknown `decision` beside `"allow": true`, or
+  `{"decision": "allow", "allow": false}`, was approved; it now denies. See
+  [the advisory](./docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
+- `policy.WrapMCPTools` ignored a top-level static or decision value and gave
+  every tool the fallback, so a static `denied` with the fallback `approved`
+  approved every tool. It now applies the value to every tool, as `Shadow`
+  reads it; unsupported top-level values deny.
+- OPA evaluations are bounded: `OPAPolicyOptions.Timeout` and
+  `CapabilityMiddlewareOptions.Timeout` (default 10 seconds, negative turns the
+  bound off) deny on timeout, and `MaxLateEvaluations` (default 64, expiring
+  after 20 times the timeout or one minute) denies new calls at once while a
+  client that ignores its context holds that many late evaluations. A hung
+  server used to hold the call for ever.
 
 ## [0.5.3] - 2026-10-27
 
