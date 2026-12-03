@@ -29,7 +29,7 @@ func TestR116SweepLifecycle3StepSink(t *testing.T) {
 	})
 	t.Run("one-delivery-per-waiter-and-the-waiter-is-cleared", func(t *testing.T) {
 		var s stepSink
-		ch := s.expect()
+		ch := s.expect("")
 		s.deliver(types.StepResult{StepNumber: 1})
 		s.deliver(types.StepResult{StepNumber: 2}) // no waiter: dropped, must not block on the full channel
 		got, ok := recv(ch)
@@ -47,8 +47,8 @@ func TestR116SweepLifecycle3StepSink(t *testing.T) {
 	})
 	t.Run("a new expect replaces an abandoned waiter (step timed out)", func(t *testing.T) {
 		var s stepSink
-		abandoned := s.expect()
-		next := s.expect()
+		abandoned := s.expect("")
+		next := s.expect("")
 		s.deliver(types.StepResult{StepNumber: 5})
 		if got, ok := recv(next); !ok || got.StepNumber != 5 {
 			t.Fatalf("next waiter got %+v %v", got, ok)
@@ -67,7 +67,7 @@ func TestR116SweepLifecycle3StepSink(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for j := 0; j < 500; j++ {
-					ch := s.expect()
+					ch := s.expect("")
 					select {
 					case <-ch:
 					default:
