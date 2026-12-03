@@ -262,16 +262,27 @@ func TestR116budgetboxCheckIsLinearInDistinctBoxes(t *testing.T) {
 	defer SetStepBoundForTest(1 << 20)()
 	for _, kind := range []string{"struct", "array", "iface", "ptrs", "mapped", "slice"} {
 		v := bxBuildLadder(kind, 200)
-		w := cycleWalk{path: New(), done: map[Ref]struct{}{}, json: true}
-		if w.walk(reflect.ValueOf(v)) {
-			t.Errorf("%s: %v", kind, w.err)
-		}
-		if w.steps > 200*60 {
-			t.Errorf("%s ladder of depth 200: Check took %d steps (linear is about 200 times a constant)", kind, w.steps)
-		}
-		if err := Check(v); err != nil {
-			t.Errorf("%s: Check: %v", kind, err)
-		}
+		func() {
+			// the step bound turns a walk that does not end into a panic
+			defer func() {
+				if r := recover(); r != nil {
+					if !IsStepBound(r) {
+						panic(r)
+					}
+					t.Errorf("%s ladder of depth 200: Check passed the step bound (not linear in the distinct boxes)", kind)
+				}
+			}()
+			w := cycleWalk{path: New(), done: map[Ref]struct{}{}, json: true, bound: int(stepBound.Load())}
+			if w.walk(reflect.ValueOf(v)) {
+				t.Errorf("%s: %v", kind, w.err)
+			}
+			if w.steps > 200*60 {
+				t.Errorf("%s ladder of depth 200: Check took %d steps (linear is about 200 times a constant)", kind, w.steps)
+			}
+			if err := Check(v); err != nil {
+				t.Errorf("%s: Check: %v", kind, err)
+			}
+		}()
 	}
 }
 
