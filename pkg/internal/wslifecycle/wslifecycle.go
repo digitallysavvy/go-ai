@@ -86,6 +86,7 @@ type Source struct {
 	feed   chan []byte
 	inNext atomic.Int32
 	nexts  atomic.Int32
+	eof    atomic.Bool
 	cancel chan struct{}
 	once   sync.Once
 	text   *textSource
@@ -115,6 +116,7 @@ func (s *Source) Next(ctx context.Context) ([]byte, error) {
 	case "err":
 		return nil, errors.New("source boom")
 	case "eof":
+		s.eof.Store(true)
 		return nil, io.EOF
 	case "panic":
 		panic("source panic")
@@ -664,7 +666,9 @@ func Run(t *testing.T, open Open, opts Options) {
 			select {
 			case <-src.cancel:
 			case <-time.After(Bound):
-				if c.name != "client/cancel-before-open" {
+				// A source read to its end is not cancelled (TS does not cancel
+				// a drained reader).
+				if c.name != "client/cancel-before-open" && !src.eof.Load() {
 					t.Errorf("the source's Cancel was never called")
 				}
 			}
