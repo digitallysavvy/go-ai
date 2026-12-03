@@ -39,7 +39,7 @@ func TestR116SweepLifecycle3UISSETee(t *testing.T) {
 				for _, n := range []int{0, 3} {
 					writer, source, consumer, n := writer, source, consumer, n
 					t.Run(fmt.Sprintf("%s/%s/%s/n%d", writer, source, consumer, n), func(t *testing.T) {
-						base := runtime.NumGoroutine()
+						base := r116goSnapshot()
 						chunks := make(chan UIMessageChunk, 8)
 						var w io.Writer = &r116sl3FailWriter{okLeft: -1}
 						switch writer {
@@ -150,7 +150,7 @@ func TestR116SweepLifecycle3UISSETee(t *testing.T) {
 
 func TestR116SweepLifecycle3UISSETeeBuffer(t *testing.T) {
 	t.Run("close-releases-a-blocked-read-and-queued-bytes-come-first", func(t *testing.T) {
-		base := runtime.NumGoroutine()
+		base := r116goSnapshot()
 		b := newUISSETeeBuffer()
 		type res struct {
 			n   int
@@ -229,7 +229,7 @@ func TestR116SweepLifecycle3UISSEConsumerExits(t *testing.T) {
 	for _, mode := range []string{"panic", "goexit"} {
 		mode := mode
 		t.Run(mode, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			chunks := make(chan UIMessageChunk, 4)
 			chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "x"}
 			close(chunks)

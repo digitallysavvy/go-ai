@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -35,7 +34,7 @@ func TestR116SweepLifecycle3ShellSandboxProcess(t *testing.T) {
 				continue
 			}
 			t.Run(cname+"/"+ev, func(t *testing.T) {
-				base := runtime.NumGoroutine()
+				base := r116goSnapshot()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				sp, err := NewShellSandbox().Spawn(ctx, SandboxProcessOptions{Command: c.src})

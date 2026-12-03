@@ -203,7 +203,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 	for _, kind := range r116sl3Kinds() {
 		kind := kind
 		t.Run(kind+"/source-eof", func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			s := r116sl3New(kind)
 			if kind != "single-text" {
 				s.feed("a")
@@ -242,7 +242,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 			if !s0(kind) {
 				t.Skip("never blocks")
 			}
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			s := r116sl3New(kind)
 			ctx, cancel := context.WithCancel(context.Background())
 			res := r116sl3NextAsync(s, ctx)
@@ -271,7 +271,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 			if !s0(kind) {
 				t.Skip("never blocks")
 			}
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			s := r116sl3New(kind)
 			res := r116sl3NextAsync(s, context.Background())
 			r116sl3Blocked(t, s)
@@ -309,7 +309,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 	for _, kind := range []string{"reader-audio-closer", "reader-audio-plain"} {
 		kind := kind
 		t.Run(kind+"/source-error-is-delivered-then-cancel", func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			s := r116sl3New(kind)
 			boom := errors.New("source failed")
 			s.feed("a")
@@ -366,7 +366,7 @@ func TestR116SweepLifecycle3CancelCallbackExits(t *testing.T) {
 		for _, kind := range []string{"chan-audio", "string-text", "chan-text"} {
 			mode, kind := mode, kind
 			t.Run(kind+"/"+mode, func(t *testing.T) {
-				base := runtime.NumGoroutine()
+				base := r116goSnapshot()
 				var cancel func(error)
 				var calls atomic.Int32
 				onCancel := func(error) {
@@ -410,7 +410,7 @@ func TestR116SweepLifecycle3ReaderAudioReadExits(t *testing.T) {
 	for _, mode := range []string{"panic", "goexit"} {
 		mode := mode
 		t.Run(mode, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			st := NewReaderAudioStream(r116sl3FuncReader(func([]byte) (int, error) {
 				if mode == "panic" {
 					panic("reader broke")
@@ -515,7 +515,7 @@ func TestR116SweepLifecycle3StreamSpeechTranslation(t *testing.T) {
 }
 
 func r116sl3TranslateCell(t *testing.T, end string, n int, cons, ev string) {
-	base := runtime.NumGoroutine()
+	base := r116goSnapshot()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	audio := newMockChanAudioStream()
@@ -656,7 +656,7 @@ func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
 	})
 	t.Run("blocked-wait-released-by-each-exit", func(t *testing.T) {
 		for _, exit := range []string{"request", "drain", "ctx", "drain-twice"} {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			d := newStreamDemand()
 			ctx, cancel := context.WithCancel(context.Background())
 			got := make(chan bool, 1)
@@ -699,7 +699,7 @@ func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
 		}
 	})
 	t.Run("many-waiters-and-requests-race", func(t *testing.T) {
-		base := runtime.NumGoroutine()
+		base := r116goSnapshot()
 		d := newStreamDemand()
 		var wg sync.WaitGroup
 		for i := 0; i < 8; i++ {
