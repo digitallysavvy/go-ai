@@ -38,6 +38,15 @@ func validateOpenAIToolArgsSchema(t types.Tool) error {
 		// TS: the cause is the ZodError, whose message is the issue list.
 		return openAIToolArgsError(args, issues, errors.New(issues))
 	}
+	// Valid for TS: now refuse a key the schema strips (a dropped restriction).
+	// Prototype-like keys stay ordinary stripped properties (TS validates the
+	// caller's object without a JSON parse).
+	if m, ok := args.(map[string]interface{}); ok {
+		args = withoutPrototypeKeys(m)
+	}
+	if issues := zodIssueText(openAIToolArgsStrictNodes[t.ProviderID], args); issues != "" {
+		return openAIToolArgsError(args, issues, errors.New(issues))
+	}
 	return nil
 }
 
@@ -72,7 +81,16 @@ func openAIToolArgsError(args interface{}, issues string, cause error) error {
 // openAIToolArgsNodes are the TS args schemas (packages/openai/src/tool/*.ts
 // at 30548ee7f9, unchanged since e64ed82f27, the *ArgsSchema each prepareResponsesTools case validates
 // with) as zodlite nodes, so a failure lists zod 4's exact issues.
-var openAIToolArgsNodes = func() map[string]zodlite.Node {
+var openAIToolArgsNodes = openAIToolArgsNodeSet(false)
+
+// openAIToolArgsStrictNodes are the same schemas with every object strict. They
+// run only after the lax schemas accepted the args (so TS's issue text is
+// unchanged for every invalid value): zod strips an unknown key, so a
+// restriction spelt another way (filters.allowed_domains, network_policy,
+// require_approval) was dropped and the tool ran unrestricted (round 116).
+var openAIToolArgsStrictNodes = openAIToolArgsNodeSet(true)
+
+func openAIToolArgsNodeSet(strict bool) map[string]zodlite.Node {
 	var (
 		str      = zodlite.String
 		num      = zodlite.Number
@@ -85,11 +103,20 @@ var openAIToolArgsNodes = func() map[string]zodlite.Node {
 		lit      = zodlite.Literal
 		strArray = arr(str)
 	)
+	if strict {
+		obj = zodlite.StrictObject
+	}
 	userLocation := obj(
 		f("type", lit("approximate")),
 		f("country", opt(str)), f("city", opt(str)),
 		f("region", opt(str)), f("timezone", opt(str)),
 	)
+	typed := func(t string, fields ...zodlite.Field) zodlite.Node {
+		if !strict {
+			return zodlite.Typed(t, fields...)
+		}
+		return zodlite.StrictObject(append([]zodlite.Field{f("type", lit(t))}, fields...)...)
+	}
 	searchContextSize := opt(enum("low", "medium", "high"))
 
 	// file-search.ts comparisonFilterSchema / compoundFilterSchema (recursive).
@@ -106,11 +133,11 @@ var openAIToolArgsNodes = func() map[string]zodlite.Node {
 
 	// shell.ts shellSkillsSchema and the environment union.
 	shellSkills := opt(arr(zodlite.DiscriminatedUnion([]string{"skillReference", "inline"}, map[string]zodlite.Node{
-		"skillReference": zodlite.Typed("skillReference",
+		"skillReference": typed("skillReference",
 			f("providerReference", zodlite.RecordOf(str)),
 			f("version", opt(str)),
 		),
-		"inline": zodlite.Typed("inline",
+		"inline": typed("inline",
 			f("name", str), f("description", str),
 			f("source", obj(
 				f("type", lit("base64")),
@@ -120,19 +147,19 @@ var openAIToolArgsNodes = func() map[string]zodlite.Node {
 		),
 	})))
 	shellEnvironment := zodlite.Union(
-		zodlite.Typed("containerAuto",
+		typed("containerAuto",
 			f("fileIds", opt(strArray)),
 			f("memoryLimit", opt(enum("1g", "4g", "16g", "64g"))),
 			f("networkPolicy", opt(zodlite.DiscriminatedUnion([]string{"disabled", "allowlist"}, map[string]zodlite.Node{
 				"disabled": zodlite.Typed("disabled"),
-				"allowlist": zodlite.Typed("allowlist",
+				"allowlist": typed("allowlist",
 					f("allowedDomains", strArray),
 					f("domainSecrets", opt(arr(obj(f("domain", str), f("name", str), f("value", str))))),
 				),
 			}))),
 			f("skills", shellSkills),
 		),
-		zodlite.Typed("containerReference", f("containerId", str)),
+		typed("containerReference", f("containerId", str)),
 		obj(
 			f("type", opt(lit("local"))),
 			f("skills", opt(arr(obj(f("name", str), f("description", str), f("path", str))))),
@@ -160,7 +187,7 @@ var openAIToolArgsNodes = func() map[string]zodlite.Node {
 				f("memoryLimit", opt(enum("1g", "4g", "16g", "64g"))),
 				f("networkPolicy", opt(zodlite.DiscriminatedUnion([]string{"disabled", "allowlist"}, map[string]zodlite.Node{
 					"disabled": zodlite.Typed("disabled"),
-					"allowlist": zodlite.Typed("allowlist",
+					"allowlist": typed("allowlist",
 						f("allowedDomains", strArray),
 						f("domainSecrets", opt(arr(obj(f("domain", str), f("name", str), f("value", str))))),
 					),
@@ -211,8 +238,8 @@ var openAIToolArgsNodes = func() map[string]zodlite.Node {
 			f("description", opt(str)),
 			f("async", opt(boolean)),
 			f("format", opt(zodlite.Union(
-				zodlite.Typed("grammar", f("syntax", enum("regex", "lark")), f("definition", str)),
-				zodlite.Typed("text"),
+				typed("grammar", f("syntax", enum("regex", "lark")), f("definition", str)),
+				typed("text"),
 			))),
 		),
 		"openai.tool_search": obj(
@@ -224,4 +251,47 @@ var openAIToolArgsNodes = func() map[string]zodlite.Node {
 			f("environment", opt(shellEnvironment)),
 		),
 	}
-}()
+}
+
+// withoutPrototypeKeys copies m without the keys a JS object always carries
+// (__proto__, constructor, prototype), at every depth. The args were decoded
+// from JSON, so they are a tree (no shared containers); the walk is iterative.
+func withoutPrototypeKeys(m map[string]interface{}) map[string]interface{} {
+	root := map[string]interface{}{}
+	type pair struct {
+		src map[string]interface{}
+		dst map[string]interface{}
+	}
+	stack := []pair{{m, root}}
+	for len(stack) > 0 {
+		p := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for k, v := range p.src {
+			switch k {
+			case "__proto__", "constructor", "prototype":
+				continue
+			}
+			switch x := v.(type) {
+			case map[string]interface{}:
+				child := map[string]interface{}{}
+				p.dst[k] = child
+				stack = append(stack, pair{x, child})
+			case []interface{}:
+				list := make([]interface{}, len(x))
+				for i, e := range x {
+					if em, ok := e.(map[string]interface{}); ok {
+						child := map[string]interface{}{}
+						list[i] = child
+						stack = append(stack, pair{em, child})
+						continue
+					}
+					list[i] = e
+				}
+				p.dst[k] = list
+			default:
+				p.dst[k] = v
+			}
+		}
+	}
+	return root
+}

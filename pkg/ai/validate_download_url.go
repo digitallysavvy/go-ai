@@ -87,6 +87,10 @@ func validateDownloadURL(rawURL string) error {
 			err,
 		)
 	}
+	if len(addrs) == 0 {
+		// No answer is nothing to check, not a pass (round 116).
+		return providererrors.NewSSRFError(rawURL, fmt.Sprintf("hostname %q resolved to no address", host), nil)
+	}
 	for _, addr := range addrs {
 		ip := net.ParseIP(addr)
 		if ip == nil {

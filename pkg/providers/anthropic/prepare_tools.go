@@ -219,6 +219,10 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 		if cc := validator.GetCacheControl(toolCacheControlOptions(t), "tool definition", true); cc != nil {
 			m["cache_control"] = cc
 		}
+		if err := rejectUnreadableToolOptions(t); err != nil {
+			out.err = &providererrors.TypeValidationError{Field: "providerOptions.anthropic", Message: err.Error(), Cause: err}
+			return out
+		}
 		toolOpts := toolOptionsOf(t)
 		eager := o.defaultEagerInputStreaming
 		if toolOpts != nil && toolOpts.EagerInputStreaming != nil {
@@ -358,4 +362,48 @@ func forcedToolWireName(tools []types.Tool, name string) string {
 		}
 	}
 	return name
+}
+
+// rejectUnreadableToolOptions refuses a function tool's anthropic options map
+// that holds a key toolOptionsOf does not read (allowed_callers, a misspelt
+// allowedCallers) or an allowedCallers value that is not a list of strings:
+// both used to be dropped, which sent the tool without the caller restriction
+// (round 116).
+func rejectUnreadableToolOptions(t types.Tool) error {
+	if typedToolOptions(t.ProviderOptions) != nil {
+		return nil
+	}
+	o, ok := normalizedOptionsMap(t.ProviderOptions)
+	if !ok {
+		return nil
+	}
+	anth, present := o["anthropic"]
+	if !present || anth == nil {
+		return nil
+	}
+	m, ok := anth.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("anthropic tool options must be an object")
+	}
+	for key, v := range m {
+		switch key {
+		case "cacheControl", "cache_control", "eagerInputStreaming", "deferLoading":
+		case "allowedCallers":
+			list, ok := v.([]interface{})
+			if !ok {
+				if _, isStrings := v.([]string); isStrings {
+					continue
+				}
+				return fmt.Errorf("allowedCallers must be a list of strings")
+			}
+			for _, c := range list {
+				if _, ok := c.(string); !ok {
+					return fmt.Errorf("allowedCallers must be a list of strings")
+				}
+			}
+		default:
+			return fmt.Errorf("unrecognized key %q (use cacheControl, eagerInputStreaming, deferLoading or allowedCallers)", key)
+		}
+	}
+	return nil
 }

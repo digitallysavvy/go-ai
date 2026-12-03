@@ -3,6 +3,7 @@ package xai
 import (
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"sort"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/zodlite"
@@ -65,6 +66,30 @@ func validateXAIResponsesToolArgs(tools []types.Tool) error {
 		node, ok := xaiToolArgsNodes[id]
 		if !ok {
 			continue
+		}
+		// A key the tool does not know (allowed_domains, excluded_x_handles)
+		// is stripped by the zod object and would leave the tool
+		// unrestricted: refuse it (round 116). __proto__ stays an ordinary
+		// stripped property (TS validateTypes parity).
+		if spec, ok := xaiTSArgWireKeys[id]; ok {
+			args := xaiToolArgs(t, id)
+			known := map[string]bool{"__proto__": true}
+			for _, k := range spec.keys {
+				known[k[0]] = true
+			}
+			var unknown []string
+			for k := range args {
+				if !known[k] {
+					unknown = append(unknown, k)
+				}
+			}
+			if len(unknown) > 0 {
+				sort.Strings(unknown)
+				return &providererrors.TypeValidationError{
+					Context: &providererrors.ValidationContext{},
+					Message: fmt.Sprintf("Unrecognized key %q for %s args (a misspelt restriction would be ignored)", unknown[0], id),
+				}
+			}
 		}
 		data, err := jsonstr.Marshal(xaiToolArgs(t, id))
 		if err != nil {
