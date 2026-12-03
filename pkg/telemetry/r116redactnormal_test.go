@@ -1371,3 +1371,34 @@ func TestR116rnRepeatedKeysAtRulePositions(t *testing.T) {
 		}
 	}
 }
+
+// The metadata containers of an event (Request / Response / FinalResponse /
+// Steps), whatever Go spelling holds them: the Body inside is redacted.
+func TestR116rnMetadataContainersAnySpelling(t *testing.T) {
+	var fails rnFailures
+	secret := "SECRETMETA1"
+	body := func() any {
+		return map[string]any{"tools": []any{map[string]any{"type": "mcp", "authorization": secret}}}
+	}
+	resp := types.StepResponse{ID: "r", Body: body(), Headers: map[string]string{"Authorization": secret}}
+	holders := map[string]any{
+		"struct":        resp,
+		"ptr":           &resp,
+		"ptr2":          rnPtrN(resp, 2),
+		"ptr9":          rnPtrN(resp, 9),
+		"ptr-iface-ptr": rnPtrIface(resp),
+		"list":          []types.StepResponse{resp},
+		"list-ptr":      []*types.StepResponse{&resp},
+		"any-list":      []any{resp, &resp},
+		"ptr-list":      &[]types.StepResponse{resp},
+		"list-ptr2":     []any{rnPtrN(resp, 3)},
+	}
+	type ev struct{ Response any }
+	for name, h := range holders {
+		out := redactCredentials(ev{Response: h}).Response
+		if strings.Contains(rnText(out), secret) {
+			fails.add("leak/metadata", name)
+		}
+	}
+	fails.report(t, "metadata containers")
+}

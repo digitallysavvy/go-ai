@@ -783,24 +783,38 @@ var toolType = reflect.TypeOf(types.Tool{})
 // along the changed path and keep their Go types. ok is false when v cannot be
 // walked within the budget.
 func mapTools(v any) (out any, changed, ok bool) {
-	w := toolWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New()}
-	rv, ch := w.walk(reflect.ValueOf(v))
-	if w.b.Exceeded() || w.failed {
-		return nil, false, false
-	}
-	if !ch {
-		return v, false, true
+	rv, ch, ok := walkKinds(reflect.ValueOf(v), func(rv reflect.Value) (reflect.Value, bool, bool) {
+		if rv.Type() != toolType {
+			return rv, false, false
+		}
+		t, ch := redactTool(rv.Interface().(types.Tool))
+		return reflect.ValueOf(t), ch, true
+	})
+	if !ok || !ch {
+		return v, false, ok
 	}
 	return rv.Interface(), true, true
 }
 
-type toolWalk struct {
+// walkKinds copies a Go value along the path to the structs that leaf
+// rewrites (leaf reports handled; a struct it does not handle is walked field
+// by field): pointers, interfaces, lists, arrays, maps and exported struct
+// fields at any depth, within the cycle guard and the size budget. The input
+// is never modified.
+func walkKinds(rv reflect.Value, leaf func(reflect.Value) (reflect.Value, bool, bool)) (reflect.Value, bool, bool) {
+	w := kindWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New(), leaf: leaf}
+	out, ch := w.walk(rv)
+	return out, ch, !w.b.Exceeded() && !w.failed
+}
+
+type kindWalk struct {
 	b      *cycleguard.Budget
 	path   *cycleguard.Path
+	leaf   func(reflect.Value) (reflect.Value, bool, bool)
 	failed bool
 }
 
-func (w *toolWalk) walk(rv reflect.Value) (reflect.Value, bool) {
+func (w *kindWalk) walk(rv reflect.Value) (reflect.Value, bool) {
 	w.b.Work(1)
 	if !rv.IsValid() || w.b.Exceeded() || w.failed {
 		return rv, false
@@ -874,10 +888,9 @@ func (w *toolWalk) walk(rv reflect.Value) (reflect.Value, bool) {
 	return rv, false
 }
 
-func (w *toolWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
-	if rv.Type() == toolType {
-		t, ch := redactTool(rv.Interface().(types.Tool))
-		return reflect.ValueOf(t), ch
+func (w *kindWalk) walkStruct(rv reflect.Value) (reflect.Value, bool) {
+	if out, ch, handled := w.leaf(rv); handled {
+		return out, ch
 	}
 	var out reflect.Value
 	for i := 0; i < rv.NumField(); i++ {

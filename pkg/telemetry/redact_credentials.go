@@ -178,87 +178,55 @@ func redactStepsValue(f reflect.Value) (reflect.Value, bool) {
 	return out, true
 }
 
-// redactMetadataValue redacts the Body of request / response metadata (TS
-// redactMetadata): a struct, a pointer to one, an interface holding either,
-// or a list of them.
+// redactMetadataValue redacts the Body and the header maps of request /
+// response metadata (TS redactMetadata): every struct with such members that
+// the value holds, whatever the pointers, interfaces and lists around it. A
+// value that cannot be walked is dropped (its zero value).
 func redactMetadataValue(f reflect.Value) (reflect.Value, bool) {
-	switch f.Kind() {
-	case reflect.Slice:
-		if f.IsNil() {
-			return f, false
-		}
-		var out reflect.Value
-		for i := 0; i < f.Len(); i++ {
-			item, ok := redactMetadataValue(f.Index(i))
-			if !ok {
-				continue
-			}
-			if !out.IsValid() {
-				out = reflect.MakeSlice(f.Type(), f.Len(), f.Len())
-				reflect.Copy(out, f)
-			}
-			out.Index(i).Set(item)
-		}
-		if !out.IsValid() {
-			return f, false
-		}
-		return out, true
-	case reflect.Struct:
-		cp := reflect.New(f.Type()).Elem()
-		cp.Set(f)
-		changed := false
-		if body := f.FieldByName("Body"); body.IsValid() && body.Kind() == reflect.Interface && !body.IsNil() {
-			if redacted, ok := redactBody(body.Interface()); ok {
-				if bf := cp.FieldByName("Body"); bf.CanSet() {
-					if redacted == nil {
-						bf.Set(reflect.Zero(bf.Type()))
-					} else {
-						bf.Set(reflect.ValueOf(redacted))
-					}
-					changed = true
-				}
-			}
-		}
-		for _, name := range []string{"Headers", "ResponseHeaders", "RequestHeaders"} {
-			hf := f.FieldByName(name)
-			if !hf.IsValid() {
-				continue
-			}
-			if redacted, ok := redactHeaderMap(hf); ok {
-				if cf := cp.FieldByName(name); cf.CanSet() {
-					cf.Set(redacted)
-					changed = true
-				}
-			}
-		}
-		if !changed {
-			return f, false
-		}
-		return cp, true
-	case reflect.Pointer:
-		if f.IsNil() || f.Elem().Kind() != reflect.Struct {
-			return f, false
-		}
-		inner, ok := redactMetadataValue(f.Elem())
-		if !ok {
-			return f, false
-		}
-		cp := reflect.New(f.Elem().Type())
-		cp.Elem().Set(inner)
-		return cp, true
-	case reflect.Interface:
-		if f.IsNil() {
-			return f, false
-		}
-		inner, ok := redactMetadataValue(f.Elem())
-		if !ok {
-			return f, false
-		}
-		out := reflect.New(f.Type()).Elem()
-		out.Set(inner)
-		return out, true
+	out, changed, ok := walkKinds(f, redactMetadataStruct)
+	if !ok {
+		return reflect.Zero(f.Type()), true
 	}
-	return f, false
+	return out, changed
+}
+
+// redactMetadataStruct is the leaf of that walk: a struct with a Body or a
+// header map member.
+func redactMetadataStruct(f reflect.Value) (reflect.Value, bool, bool) {
+	body := f.FieldByName("Body")
+	hasHeaders := false
+	for _, name := range []string{"Headers", "ResponseHeaders", "RequestHeaders"} {
+		hasHeaders = hasHeaders || f.FieldByName(name).IsValid()
+	}
+	if !body.IsValid() && !hasHeaders {
+		return f, false, false
+	}
+	cp := reflect.New(f.Type()).Elem()
+	cp.Set(f)
+	changed := false
+	if body.Kind() == reflect.Interface && !body.IsNil() {
+		if redacted, ok := redactBody(body.Interface()); ok {
+			if bf := cp.FieldByName("Body"); bf.CanSet() {
+				bf.Set(reflect.Zero(bf.Type()))
+				if redacted != nil {
+					bf.Set(reflect.ValueOf(redacted))
+				}
+				changed = true
+			}
+		}
+	}
+	for _, name := range []string{"Headers", "ResponseHeaders", "RequestHeaders"} {
+		if redacted, ok := redactHeaderMap(f.FieldByName(name)); ok {
+			if cf := cp.FieldByName(name); cf.CanSet() {
+				cf.Set(redacted)
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return f, false, true
+	}
+	return cp, true, true
 }
 
 // redactToolsValue redacts the provider tools of a Tools / StepTools field
