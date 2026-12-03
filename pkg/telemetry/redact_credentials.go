@@ -273,17 +273,8 @@ func redactToolsValue(f reflect.Value) (reflect.Value, bool) {
 	if !f.IsValid() || !f.CanInterface() {
 		return f, false
 	}
-	if f.Kind() == reflect.Interface {
-		if f.IsNil() {
-			return f, false
-		}
-		inner, ok := redactToolsValue(f.Elem())
-		if !ok {
-			return f, false
-		}
-		out := reflect.New(f.Type()).Elem()
-		out.Set(inner)
-		return out, true
+	if f.Kind() == reflect.Interface && f.IsNil() {
+		return f, false
 	}
 	switch tools := f.Interface().(type) {
 	case []types.Tool:
@@ -889,12 +880,26 @@ func redactNetworkPolicy(args map[string]interface{}, containerKey string, conta
 // around the download error are dropped with it, since their text repeats
 // the URL; errors.As still finds the *DownloadError. Other errors are left
 // as they are.
-func redactErrorValue(f reflect.Value) (reflect.Value, bool) {
+func redactErrorValue(f reflect.Value) (result reflect.Value, replaced bool) {
 	if f.IsNil() {
 		return f, false
 	}
+	defer func() {
+		// errors.As runs the caller's Unwrap / As methods: one that panics
+		// is an error that cannot be read, replaced by the placeholder.
+		if recover() != nil {
+			out := reflect.New(f.Type()).Elem()
+			out.Set(reflect.ValueOf(errors.New(filteredErrorText)))
+			result, replaced = out, true
+		}
+	}()
 	err, ok := f.Interface().(error)
 	if !ok {
+		return f, false
+	}
+	// A typed nil error holds nothing to redact, and errors.As would call
+	// its Unwrap on a nil receiver.
+	if rv := reflect.ValueOf(err); rv.Kind() == reflect.Pointer && rv.IsNil() {
 		return f, false
 	}
 	var download *providererrors.DownloadError
