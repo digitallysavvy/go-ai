@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"strings"
 	"sync"
@@ -177,7 +178,7 @@ func (m *SpeechModel) DoStreamSpeech(ctx context.Context, opts *provider.SpeechS
 		protocols:  protocols,
 		headers:    headers,
 		startFrame: start,
-		text:       opts.Text,
+		text:       wsguard.Text(opts.Text),
 		authMethod: authMethod,
 		wrapError:  m.provider.gatewayUnknownError,
 	})
@@ -216,6 +217,10 @@ func newGatewaySpeechStream(parentCtx context.Context, cfg gatewaySpeechStreamCo
 }
 
 func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer cfg.text.Cancel(nil)
 	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason, not only on an explicit Close().

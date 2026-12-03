@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"math"
 	"strconv"
 	"strings"
@@ -111,7 +112,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		session:          session,
 		modelID:          m.modelID,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 	})
 

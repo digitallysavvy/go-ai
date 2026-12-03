@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"net/url"
 	"strconv"
@@ -346,7 +347,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	stream := newElevenLabsRealtimeTranscriptionStream(abortCtx, elevenLabsRealtimeStreamConfig{
 		url:                      wsURL,
 		headers:                  headers,
-		audio:                    opts.Audio,
+		audio:                    wsguard.Audio(opts.Audio),
 		sampleRate:               sampleRate,
 		previousText:             previousText,
 		includeTimestamps:        includeTimestamps,
@@ -557,6 +558,10 @@ func (s *elevenLabsRealtimeTranscriptionStream) pumpAudio(conn *websocket.Conn, 
 }
 
 func (s *elevenLabsRealtimeTranscriptionStream) run(cfg elevenLabsRealtimeStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer cfg.audio.Cancel(nil)
 	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer

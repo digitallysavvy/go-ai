@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"strings"
 	"sync/atomic"
@@ -99,7 +100,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		protocols:  protocols,
 		headers:    headers,
 		startFrame: startFrame,
-		audio:      opts.Audio,
+		audio:      wsguard.Audio(opts.Audio),
 		authMethod: authMethod,
 		wrapError:  m.provider.gatewayUnknownError,
 	})

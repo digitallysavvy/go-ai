@@ -3,6 +3,7 @@ package openai
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -164,7 +165,7 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 		headers:          headers,
 		sessionUpdate:    sessionUpdate,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 	})
 

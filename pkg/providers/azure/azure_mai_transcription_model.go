@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -123,7 +124,7 @@ func (m *AzureMaiTranscriptionModel) DoStream(ctx context.Context, opts *provide
 		bytesPerSecond:   resolvedRate * 2,
 		language:         maiOpts.Language,
 		warnings:         extraWarnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 	})
 
@@ -184,6 +185,10 @@ type azureMaiRealtimeEvent struct {
 }
 
 func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer cfg.audio.Cancel(nil)
 	defer s.CloseParts()
 	defer s.CancelContext()
 

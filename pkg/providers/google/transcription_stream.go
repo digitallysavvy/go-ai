@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"math"
 	"strconv"
@@ -231,7 +232,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		inputAudioRate:   inputAudioRate,
 		finishGrace:      finishGrace,
 		warnings:         []types.Warning{},
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 
 		manualActivityDetection: transcriptionOpts.ManualActivityDetection,

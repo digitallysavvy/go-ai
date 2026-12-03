@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"math"
 	"net"
@@ -289,7 +290,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		url:              wsURL,
 		headers:          headers,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		format:           format,
 		includeRawChunks: opts.IncludeRawChunks,
 	})
@@ -357,6 +358,10 @@ type assemblyAISession struct {
 }
 
 func (s *assemblyAITranscriptionStream) run(cfg assemblyAIStreamConfig) {
+	// TS cleanup() cancels the caller's source on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer cfg.audio.Cancel(nil)
 	defer s.CloseParts()
 	defer s.CancelContext()
 

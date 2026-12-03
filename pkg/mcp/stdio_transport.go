@@ -47,6 +47,12 @@ type StdioTransport struct {
 	writeMu    sync.Mutex // guards writeSemCh creation
 	writeSemCh chan struct{}
 
+	// scan is the read of the next message while one is in flight (guarded
+	// by mu): Receive waits on it or on its ctx, and a read abandoned by a
+	// cancelled ctx is picked up by the next Receive, so no message is lost
+	// and no two reads of the scanner overlap.
+	scan chan stdioScan
+
 	onError func(error)
 	stderrW io.Writer
 
@@ -183,6 +189,9 @@ func (t *StdioTransport) Connect(ctx context.Context) error {
 	// Node's spawn treats an undefined cwd -- the child starts in the
 	// parent process's current working directory.
 	t.cmd.Dir = t.workingDir
+	// Own process group on Unix: Close ends the child's whole tree (a server
+	// behind npx or a shell wrapper runs in a grandchild).
+	setStdioProcessGroup(t.cmd)
 	// TS close() does not wait for the child. Close here waits, so bound the
 	// wait for the stderr copy: a grandchild that inherited the stderr pipe
 	// would otherwise hold Close (and t.mu) until it exits.
@@ -234,6 +243,7 @@ func (t *StdioTransport) Connect(ctx context.Context) error {
 	}
 
 	t.proc = &stdioProcess{cmd: t.cmd}
+	t.scan = nil
 	t.connected = true
 	return nil
 }
@@ -279,7 +289,7 @@ func (t *StdioTransport) Close() error {
 
 	// Kill process
 	if t.cmd != nil && t.cmd.Process != nil {
-		_ = t.cmd.Process.Kill()
+		killStdioProcessTree(t.cmd)
 		if t.proc != nil {
 			t.proc.wait()
 		}
@@ -352,7 +362,15 @@ func (t *StdioTransport) Send(ctx context.Context, message *MCPMessage) error {
 	}
 }
 
-// Receive receives a message from the MCP server
+// stdioScan is the result of one read of the child's stdout.
+type stdioScan struct {
+	msg *MCPMessage
+	err error
+}
+
+// Receive receives a message from the MCP server. A cancelled ctx ends the
+// wait (the blocking read cannot be interrupted, so it stays in flight and
+// the next Receive takes its result); Close ends the read itself.
 func (t *StdioTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 	// t.connected and t.reader are written under t.mu by Connect/Close;
 	// read them under the same lock rather than touching the fields
@@ -362,14 +380,33 @@ func (t *StdioTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 	// closes the underlying pipe mid-read is never blocked on Receive.
 	t.mu.Lock()
 	connected := t.connected
-	reader := t.reader
-	proc := t.proc
+	ch := t.scan
+	if connected && ch == nil {
+		ch = make(chan stdioScan, 1)
+		t.scan = ch
+		go func(reader *bufio.Scanner, proc *stdioProcess) { ch <- t.scanMessage(reader, proc) }(t.reader, t.proc)
+	}
 	t.mu.Unlock()
 
 	if !connected {
 		return nil, NewTransportError("not connected", nil)
 	}
 
+	select {
+	case res := <-ch:
+		t.mu.Lock()
+		if t.scan == ch {
+			t.scan = nil
+		}
+		t.mu.Unlock()
+		return res.msg, res.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// scanMessage reads lines until one is a JSON-RPC message or the stream ends.
+func (t *StdioTransport) scanMessage(reader *bufio.Scanner, proc *stdioProcess) stdioScan {
 	for {
 		// Read line
 		if !reader.Scan() {
@@ -378,7 +415,7 @@ func (t *StdioTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 				err = io.EOF
 				t.watchExit(proc)
 			}
-			return nil, err
+			return stdioScan{err: err}
 		}
 
 		line := reader.Bytes()
@@ -398,7 +435,7 @@ func (t *StdioTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 			continue
 		}
 
-		return message, nil
+		return stdioScan{msg: message}
 	}
 }
 
