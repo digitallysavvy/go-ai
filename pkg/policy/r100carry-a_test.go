@@ -203,7 +203,7 @@ func r100carryaClient() *portcarryClient {
 				return map[string]any{"decision": "requires-approval", "reason": "delete after read"}, nil
 			}
 		}
-		return nil, nil
+		return map[string]any{"decision": "not-applicable"}, nil
 	}}
 }
 
@@ -293,7 +293,7 @@ func TestR100carryaWrapOPABareApprovedFallbackHasNoReason(t *testing.T) {
 			return map[string]any{"decision": "allow"}, nil
 		}
 		if r100carryaContains(in, "read_config") {
-			return nil, nil
+			return map[string]any{"decision": "not-applicable"}, nil
 		}
 		return map[string]any{"decision": "allow", "reason": "backup owner approved"}, nil
 	}}
@@ -309,7 +309,7 @@ func TestR100carryaWrapOPADeniesWhenSiblingEvaluationIsNotApplicable(t *testing.
 			return map[string]any{"decision": "allow"}, nil
 		}
 		if r100carryaContains(in, "read_config") {
-			return nil, nil
+			return map[string]any{"decision": "not-applicable"}, nil
 		}
 		return map[string]any{"decision": "requires-approval", "reason": "delete"}, nil
 	}}

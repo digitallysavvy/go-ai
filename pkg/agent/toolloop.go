@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"reflect"
 	"sort"
 	"strings"
@@ -235,10 +236,10 @@ func NewToolLoopAgent(config AgentConfig) *ToolLoopAgent {
 	if config.Instructions != nil {
 		config.System = *config.Instructions
 	}
-	if config.RuntimeContext == nil && config.ExperimentalContext != nil {
+	if override.Unset(config.RuntimeContext) && !override.Unset(config.ExperimentalContext) {
 		config.RuntimeContext = config.ExperimentalContext
 	}
-	if config.ExperimentalContext == nil && config.RuntimeContext != nil {
+	if override.Unset(config.ExperimentalContext) && !override.Unset(config.RuntimeContext) {
 		config.ExperimentalContext = config.RuntimeContext
 	}
 	// Resolve stop conditions (Vercel AI SDK v5 approach):
@@ -1579,10 +1580,10 @@ func (a *ToolLoopAgent) prepareCallConfig(ctx context.Context, stepNum int, prom
 		// the messages and no text instructions.
 		callConfig.System = ""
 	}
-	if callConfig.Model == nil {
+	if override.Unset(callConfig.Model) {
 		callConfig.Model = a.config.Model
 	}
-	if callConfig.RuntimeContext == nil {
+	if override.Unset(callConfig.RuntimeContext) {
 		callConfig.RuntimeContext = a.runtimeContext()
 	}
 	if callConfig.ToolsContext == nil {
@@ -1692,7 +1693,7 @@ func firstNonNilLMCallEnd(stable, experimental ai.OnLanguageModelCallEndCallback
 }
 
 func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig {
-	if opts.Model != nil {
+	if !override.Unset(opts.Model) {
 		c.Model = opts.Model
 	}
 	if opts.System != "" {
@@ -1708,14 +1709,14 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if opts.Prompt != "" {
 		c.Prompt = opts.Prompt
 	}
-	if opts.RuntimeContext != nil {
+	if !override.Unset(opts.RuntimeContext) {
 		c.RuntimeContext = opts.RuntimeContext
 		c.ExperimentalContext = opts.RuntimeContext
 	}
 	if opts.ToolsContext != nil {
 		c.ToolsContext = opts.ToolsContext
 	}
-	if opts.CallOptions != nil {
+	if !override.Unset(opts.CallOptions) {
 		c.CallOptions = opts.CallOptions
 	}
 	if opts.Tools != nil {
@@ -1779,7 +1780,7 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 	if opts.ProviderOptions != nil {
 		c.ProviderOptions = opts.ProviderOptions
 	}
-	if opts.Output != nil {
+	if !override.Unset(opts.Output) {
 		c.Output = opts.Output
 	}
 	if opts.Telemetry != nil {
@@ -1801,10 +1802,10 @@ func (c AgentConfig) withGenerateOptions(opts AgentGenerateOptions) AgentConfig 
 		// Internal is per-call only and flows through PrepareCall.
 		c.Internal = opts.Internal
 	}
-	if opts.ToolApproval != nil {
+	if !override.UnsetApproval(opts.ToolApproval) {
 		c.ToolApproval = opts.ToolApproval
 	}
-	if opts.ExperimentalSandbox != nil {
+	if !override.Unset(opts.ExperimentalSandbox) {
 		c.ExperimentalSandbox = opts.ExperimentalSandbox
 	}
 	if opts.ExperimentalRefineToolInput != nil {
@@ -2594,8 +2595,14 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 			return nil, approvalErr
 		}
 		approverDenied := false
-		if a.config.ToolApprovalRequired && a.config.ToolApprover != nil && approval.Status == types.ToolApprovalStatusNotApplicable {
-			if ok, panicReason := callToolApprover(a.config.ToolApprover, call); !ok {
+		if a.config.ToolApprovalRequired && approval.Status == types.ToolApprovalStatusNotApplicable {
+			if a.config.ToolApprover == nil {
+				// Approval is required and nobody can approve: deny, never run
+				// the tool unapproved because the approver was left out.
+				reason := fmt.Sprintf("tool %q: ToolApprovalRequired is set but ToolApprover is nil", call.ToolName)
+				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+				approverDenied = true
+			} else if ok, panicReason := callToolApprover(a.config.ToolApprover, call); !ok {
 				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: panicReason}
 				approverDenied = true
 			}
@@ -2906,7 +2913,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 }
 
 func (a *ToolLoopAgent) runtimeContext() interface{} {
-	if a.config.RuntimeContext != nil {
+	if !override.Unset(a.config.RuntimeContext) {
 		return a.config.RuntimeContext
 	}
 	return a.config.ExperimentalContext

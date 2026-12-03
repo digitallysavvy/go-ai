@@ -81,6 +81,8 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 		// A typed API error (status, headers, body); the text is unchanged.
 		return nil, providererrors.NewProviderError("opa", 0, "", fmt.Sprintf("OPA HTTP status %d: %s", resp.StatusCode, string(body)), internalhttp.StatusErrorFromRaw(resp, body))
 	}
+	// A member that appears twice takes its last value (encoding/json, as
+	// JSON.parse in TS); OPA itself never emits duplicate members.
 	var decoded any
 	if err := json.Unmarshal([]byte(textdecode.UTF8(body)), &decoded); err != nil {
 		return nil, err

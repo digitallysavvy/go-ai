@@ -21,6 +21,14 @@ type WrappedMCPTools struct {
 // the fallback to the function in the options of each call.
 func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig, defaults ...types.ToolApprovalStatus) WrappedMCPTools {
 	approval = namedApproval(approval)
+	if nilApprovalObject(approval) {
+		// A typed nil *OPAApproval / *ShadowApproval has no policy to ask: it
+		// denies every call (as Shadow does), it does not panic here.
+		nilObject := approval
+		approval = types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult {
+			return unsupportedApprovalDenied(nilObject)
+		})
+	}
 	fallback := types.ToolApprovalStatusUserApproval
 	if len(defaults) > 0 && defaults[0] != "" {
 		fallback = defaults[0]
@@ -35,7 +43,12 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 	}
 	approval = perToolMapOf(approval)
 	switch v := approval.(type) {
-	case types.GenericToolApprovalFunc, types.ToolApprovalFunc, *OPAApproval, *ShadowApproval: //nolint:staticcheck // legacy function type still accepted for backward compatibility
+	case types.GenericToolApprovalFunc, types.ToolApprovalFunc, *OPAApproval, *ShadowApproval, //nolint:staticcheck // legacy function type still accepted for backward compatibility
+		// A static value applies to every tool, read exactly as Shadow reads
+		// it: the four statuses are honoured, anything else (an unknown word,
+		// a nil pointer) denies. v0.5.3 ignored a top-level static value and
+		// gave every tool the fallback.
+		string, types.ToolApprovalStatus, types.ToolApprovalResult, *types.ToolApprovalResult, PolicyDecision, *PolicyDecision:
 		return WrappedMCPTools{
 			Tools: tools,
 			ToolApproval: types.GenericToolApprovalFunc(func(args types.ToolApprovalOptions) types.ToolApprovalResult {
@@ -83,6 +96,16 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 		}
 		return WrappedMCPTools{Tools: tools, ToolApproval: filled}
 	}
+}
+
+func nilApprovalObject(v any) bool {
+	switch a := v.(type) {
+	case *OPAApproval:
+		return a == nil
+	case *ShadowApproval:
+		return a == nil
+	}
+	return false
 }
 
 // perToolMapOf turns a map keyed by strings of any other value type (for

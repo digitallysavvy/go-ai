@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/middleware"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -18,6 +19,11 @@ type DefaultOPACapabilityInput struct {
 type CapabilityMiddlewareOptions struct {
 	Path    string
 	ToInput func(params *provider.GenerateOptions) any
+	// Timeout bounds one evaluation (zero: DefaultPolicyTimeout, negative: none).
+	// A timeout removes every tool, like any other evaluation failure.
+	Timeout time.Duration
+	// MaxLateEvaluations: see OPAPolicyOptions (zero: DefaultMaxLateEvaluations).
+	MaxLateEvaluations int
 }
 
 // OPACapabilityMiddleware narrows the model tool list to an OPA allowlist.
@@ -26,18 +32,15 @@ func OPACapabilityMiddleware(client PolicyClient, opts ...CapabilityMiddlewareOp
 	if len(opts) > 0 {
 		cfg = opts[0]
 	}
+	caller := newPolicyCaller(client, cfg.Path, cfg.Timeout, cfg.MaxLateEvaluations)
 	return &middleware.LanguageModelMiddleware{
 		SpecificationVersion: "v4",
 		TransformParams: func(ctx context.Context, callType string, params *provider.GenerateOptions, model provider.LanguageModel) (*provider.GenerateOptions, error) {
 			if params == nil || len(params.Tools) == 0 {
 				return params, nil
 			}
-			if client == nil {
-				cloned := *params
-				cloned.Tools = nil
-				return &cloned, nil
-			}
-			result, err := evaluateRecovering(ctx, client, cfg.Path, capabilityInput(params, cfg.ToInput))
+			// An evaluation that fails in any way removes every tool.
+			result, err := caller.call(ctx, capabilityInput(params, cfg.ToInput))
 			if err != nil {
 				cloned := *params
 				cloned.Tools = nil

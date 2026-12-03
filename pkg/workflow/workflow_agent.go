@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"maps"
 	"math"
 	"reflect"
@@ -840,15 +841,6 @@ func callMap[K comparable, V any](values ...map[K]V) map[K]V {
 	for _, v := range values {
 		if v != nil {
 			return v
-		}
-	}
-	return nil
-}
-
-func firstNonNil(values ...interface{}) interface{} {
-	for _, value := range values {
-		if value != nil {
-			return value
 		}
 	}
 	return nil
@@ -2136,7 +2128,7 @@ func (w *WorkflowAgent) makePrepareCall(pctx prepareCallContext, stepsInline boo
 			}
 			opts = mutated
 		}
-		if opts.Model != nil {
+		if !override.Unset(opts.Model) {
 			c.Model = opts.Model
 		}
 		c.System, c.AllowSystemInMessages, c.Messages, c.Tools, c.ToolChoice, c.CallOptions = opts.System, opts.AllowSystemInMessages, opts.Messages, workflowToolsWithCallbackMessages(opts.Tools, pctx.omitToolMessages), opts.ToolChoice, opts.CallOptions
@@ -2236,7 +2228,7 @@ func workflowMergeStepHeaders(in, out map[string]string) map[string]string {
 // (mergePrepareStepGenerationSettings and the `!== undefined` checks in
 // model-call-iterator.ts) only apply the keys a hook defined.
 func keepUnsetHookFields(in, out LanguageModelCallOptions) LanguageModelCallOptions {
-	if out.Model == nil {
+	if override.Unset(out.Model) {
 		out.Model = in.Model
 	}
 	if out.ToolOrder == nil {
@@ -2250,13 +2242,13 @@ func keepUnsetHookFields(in, out LanguageModelCallOptions) LanguageModelCallOpti
 	if out.Tools == nil {
 		out.Tools = in.Tools
 	}
-	if out.ExperimentalSandbox == nil {
+	if override.Unset(out.ExperimentalSandbox) {
 		out.ExperimentalSandbox = in.ExperimentalSandbox
 	}
-	if out.CallOptions == nil {
+	if override.Unset(out.CallOptions) {
 		out.CallOptions = in.CallOptions
 	}
-	if out.CustomData == nil {
+	if override.Unset(out.CustomData) {
 		out.CustomData = in.CustomData
 	}
 	if out.ToolChoice == (types.ToolChoice{}) {
@@ -2298,7 +2290,7 @@ func keepUnsetHookFields(in, out LanguageModelCallOptions) LanguageModelCallOpti
 	if out.ProviderOptions == nil {
 		out.ProviderOptions = in.ProviderOptions
 	}
-	if out.RuntimeContext == nil {
+	if override.Unset(out.RuntimeContext) {
 		out.RuntimeContext = in.RuntimeContext
 	}
 	if out.ToolsContext == nil {
@@ -2456,7 +2448,7 @@ func (w *WorkflowAgent) makePrepareStep(pctx prepareCallContext, allTools []type
 		mutated = keepUnsetHookFields(opts, mutated)
 		persist.record(opts, mutated)
 		settings.put(workflowMergeStepHeaders(inHeaders, mutated.Headers), mutated.MaxRetries)
-		if mutated.Model != nil {
+		if !override.Unset(mutated.Model) {
 			o.Model = mutated.Model
 		}
 		// Only touch the instructions when the hook changed them: core drops
@@ -2550,10 +2542,10 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		stopWhen = ovr.StopWhen
 	}
 	runtimeContext := w.RuntimeContext
-	if govr.RuntimeContext != nil {
+	if !override.Unset(govr.RuntimeContext) {
 		runtimeContext = govr.RuntimeContext
 	}
-	if ovr.RuntimeContext != nil {
+	if !override.Unset(ovr.RuntimeContext) {
 		runtimeContext = ovr.RuntimeContext
 	}
 	toolsContext := w.ToolsContext
@@ -2571,10 +2563,10 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		include = ovr.Include
 	}
 	sandbox := w.ExperimentalSandbox
-	if govr.ExperimentalSandbox != nil {
+	if !override.Unset(govr.ExperimentalSandbox) {
 		sandbox = govr.ExperimentalSandbox
 	}
-	if ovr.ExperimentalSandbox != nil {
+	if !override.Unset(ovr.ExperimentalSandbox) {
 		sandbox = ovr.ExperimentalSandbox
 	}
 	refineToolInput := w.effectiveRefineToolInput(ovr, govr)
@@ -2689,10 +2681,10 @@ func (w *WorkflowAgent) makeAgent(ovr WorkflowStreamOptions, govr WorkflowGenera
 		toolChoice = ovr.ToolChoice
 	}
 	output := w.Output
-	if govr.Output != nil {
+	if !override.Unset(govr.Output) {
 		output = govr.Output
 	}
-	if ovr.Output != nil {
+	if !override.Unset(ovr.Output) {
 		output = ovr.Output
 	}
 	basePrompt := govr.Prompt
@@ -3083,21 +3075,19 @@ func (w *WorkflowAgent) effectiveRefineToolInput(ovr WorkflowStreamOptions, govr
 
 // effectiveToolApproval is TS `options.toolApproval ?? this.toolApproval`.
 func (w *WorkflowAgent) effectiveToolApproval(ovr WorkflowStreamOptions, govr WorkflowGenerateOptions) types.ToolApprovalConfig {
-	if ovr.ToolApproval != nil {
+	if !override.UnsetApproval(ovr.ToolApproval) {
 		return ovr.ToolApproval
 	}
-	if govr.ToolApproval != nil {
+	if !override.UnsetApproval(govr.ToolApproval) {
 		return govr.ToolApproval
 	}
 	return w.ToolApproval
 }
 
 func (w *WorkflowAgent) effectiveToolApprovalSecret(ovr WorkflowStreamOptions, govr WorkflowGenerateOptions) []byte {
-	if ovr.ExperimentalToolApprovalSecret != nil {
-		return ovr.ExperimentalToolApprovalSecret
-	}
-	if govr.ExperimentalToolApprovalSecret != nil {
-		return govr.ExperimentalToolApprovalSecret
+	// An empty secret never replaces the agent's (override.Secret).
+	if s := override.Secret(ovr.ExperimentalToolApprovalSecret, govr.ExperimentalToolApprovalSecret); s != nil {
+		return s
 	}
 	return w.ExperimentalToolApprovalSecret
 }
@@ -3237,9 +3227,9 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	if err != nil {
 		return nil, err
 	}
-	runtimeContext := firstNonNil(opts.RuntimeContext, w.RuntimeContext)
+	runtimeContext := override.First(opts.RuntimeContext, w.RuntimeContext)
 	toolsContext := firstNonNilMap(opts.ToolsContext, w.ToolsContext)
-	sandbox := firstNonNil(opts.ExperimentalSandbox, w.ExperimentalSandbox)
+	sandbox := override.First(opts.ExperimentalSandbox, w.ExperimentalSandbox)
 	model := w.Model
 	toolCallConcurrencyOverride := (*int)(nil)
 	if prepared != nil {
@@ -3249,7 +3239,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 			opts.Prompt = ""
 		}
 		runtimeContext, toolsContext, sandbox = prepared.RuntimeContext, prepared.ToolsContext, prepared.ExperimentalSandbox
-		if prepared.Model != nil {
+		if !override.Unset(prepared.Model) {
 			model = prepared.Model
 		}
 		if prepared.Telemetry != nil {
@@ -3347,7 +3337,7 @@ func (w *WorkflowAgent) GenerateWithOptions(ctx context.Context, opts WorkflowGe
 	}
 	generateInternal := *workflowInternalOptions
 	aibridge.SetCallerRootStart(&generateInternal, startRoot)
-	call := agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &generateInternal}
+	call := agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: opts.AllowSystemInMessages || w.AllowSystemInMessages, StopWhen: withFinishReasonStop(opts.StopWhen), Output: override.First(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &generateInternal}
 	result, err := a.GenerateAgent(agent.WithTelemetryCallID(ctx, callID), call)
 	ctx = startRoot(ctx)
 	if err != nil {
@@ -3502,9 +3492,9 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	if err != nil {
 		return nil, err
 	}
-	runtimeContext := firstNonNil(opts.RuntimeContext, w.RuntimeContext)
+	runtimeContext := override.First(opts.RuntimeContext, w.RuntimeContext)
 	toolsContext := firstNonNilMap(opts.ToolsContext, w.ToolsContext)
-	sandbox := firstNonNil(opts.ExperimentalSandbox, w.ExperimentalSandbox)
+	sandbox := override.First(opts.ExperimentalSandbox, w.ExperimentalSandbox)
 	model := w.Model
 	toolCallConcurrencyOverride := (*int)(nil)
 	if prepared != nil {
@@ -3514,7 +3504,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 			opts.Prompt = ""
 		}
 		runtimeContext, toolsContext, sandbox = prepared.RuntimeContext, prepared.ToolsContext, prepared.ExperimentalSandbox
-		if prepared.Model != nil {
+		if !override.Unset(prepared.Model) {
 			model = prepared.Model
 		}
 		if prepared.Telemetry != nil {
@@ -3653,7 +3643,7 @@ func (w *WorkflowAgent) StreamWithOptions(ctx context.Context, opts WorkflowStre
 	// every step goes to the model with allowSystemInMessages true (TS
 	// do-stream-step.ts), so a PrepareStep's system message is accepted.
 	call := agent.AgentStreamOptions{
-		AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: firstNonNil(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
+		AgentGenerateOptions: agent.AgentGenerateOptions{Prompt: opts.Prompt, Messages: opts.Messages, System: system, InstructionMessages: instructionMessages, AllowSystemInMessages: true, StopWhen: withFinishReasonStop(opts.StopWhen), Output: override.First(opts.Output, w.Output), Telemetry: telemetrySettings, Internal: &internal},
 		OnChunk:              opts.OnChunk,
 		InitialStreamChunks:  prefixChunks,
 		// Mid-stream error chunks and aborts reach OnError/OnAbort too (TS

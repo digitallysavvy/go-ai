@@ -53,8 +53,11 @@ type session struct {
 	latestOpenCodeSessionID string
 	pendingResumeSessionID  string
 	selectedModel           string
-	activeTurn              bool
-	pendingCompaction       []harness.StreamPart
+	// turns are the wired turns that are not finished (turn_fsm.go);
+	// activeTurn is len(turns) > 0, written only by (*turn).fire and wireTurn.
+	turns             []*turn
+	activeTurn        bool
+	pendingCompaction []harness.StreamPart
 	// pendingTurnDrain is closed once the most recently started turn has
 	// fully finished (unsubscribed its channel listeners and — if aborted —
 	// told OpenCode to stop generating). prepareTurn awaits it before
@@ -82,6 +85,20 @@ func newSession(p sessionParams) *session {
 	if p.seedResumeSessionOnFirstPrompt {
 		s.pendingResumeSessionID = p.openCodeSessionID
 	}
+	// One close handler for the session's life (a handler per turn would never
+	// be removed): it tells every unfinished turn.
+	s.p.channel.OnClose(func(_ int, reason string) {
+		s.mu.Lock()
+		turns := append([]*turn(nil), s.turns...)
+		s.mu.Unlock()
+		for _, t := range turns {
+			if reason == bridge.CloseReasonSuspended {
+				t.fire(evExit, nil, nil)
+			} else {
+				t.fire(evExit, errBridgeClosed, nil)
+			}
+		}
+	})
 	s.p.channel.On("bridge-thread", func(e bridge.Event) {
 		if t, ok := e.Message.(*bridge.Thread); ok {
 			s.mu.Lock()
@@ -108,39 +125,42 @@ type promptControl struct {
 	submitter  *bridge.ExperimentalUserMessageSubmitter
 	checkpoint *bridge.CheckpointRecorder
 
-	mu      sync.Mutex
-	settled bool
-	err     error
-	done    chan struct{}
+	// t is the turn's state machine (turn_fsm.go). Nil for a bare control.
+	t *turn
+
+	mu   sync.Mutex
+	err  error
+	done chan struct{}
 }
 
-func (c *promptControl) settleSuccess() {
+// settle completes the caller-visible control: the one place Done closes. The
+// turn's state machine calls it at most once (aSettle* are in the table only on
+// the transitions that leave an unsettled state).
+func (c *promptControl) settle(err error) {
 	c.mu.Lock()
-	if c.settled {
-		c.mu.Unlock()
-		return
-	}
-	c.settled = true
-	c.mu.Unlock()
-	if c.submitter != nil {
-		c.submitter.Close(nil)
-	}
-	close(c.done)
-}
-
-func (c *promptControl) settleError(err error) {
-	c.mu.Lock()
-	if c.settled {
-		c.mu.Unlock()
-		return
-	}
-	c.settled = true
 	c.err = err
 	c.mu.Unlock()
 	if c.submitter != nil {
 		c.submitter.Close(err)
 	}
 	close(c.done)
+}
+
+// fail reports that the turn's start frame cannot go out (the Do* start paths):
+// the machine finishes the turn and settles the control.
+func (c *promptControl) fail(err error) { c.t.fire(evStartFail, err, nil) }
+
+// markStarted reports that the start frame is written (or that a continue
+// attaches to a running native turn).
+func (c *promptControl) markStarted() { c.t.fire(evStartOK, nil, nil) }
+
+// failOnPanic is deferred by the Do* start paths: a panic out of them (a model
+// transform that panics) fails the turn. The panic continues.
+func (c *promptControl) failOnPanic() {
+	if r := recover(); r != nil {
+		c.fail(fmt.Errorf("opencode: the turn could not start: %v", r))
+		panic(r)
+	}
 }
 
 func (c *promptControl) SubmitToolResult(_ context.Context, r harness.ToolResultSubmission) error {
@@ -176,186 +196,103 @@ func (c *promptControl) PinCheckpoint() (release func()) { return c.checkpoint.P
 
 var _ harness.CheckpointPinner = (*promptControl)(nil)
 
-func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptControl {
-	turnDrain := make(chan struct{})
-	s.mu.Lock()
-	s.activeTurn = true
-	s.pendingTurnDrain = turnDrain
-	s.mu.Unlock()
+// wireOpt tunes wireTurn. waitStart: the caller (a Do* start path) reports the
+// start frame with markStarted / fail; an abort is held back until then.
+// skipThrough: events the channel had already read when a prompt turn began
+// belong to an earlier turn (a late finish after an error frame is set aside by
+// the channel and would otherwise end this turn empty).
+type wireOpt struct {
+	waitStart   bool
+	skipThrough float64
+}
 
+// wireTurn registers the turn: its listeners, its state machine (turn_fsm.go)
+// and the context watcher. (The tests that find a blocked listener or the
+// watcher by stack match this function's name, so the closures stay in it.)
+func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, opts ...wireOpt) *promptControl {
+	var o wireOpt
+	if len(opts) > 0 {
+		o = opts[0]
+	}
 	c := &promptControl{channel: s.p.channel, done: make(chan struct{})}
 	c.checkpoint = bridge.NewCheckpointRecorder(s.p.channel)
 	if s.p.supportsUserMessageResponses != nil && s.p.supportsUserMessageResponses() {
 		c.submitter = bridge.NewChannelUserMessageSubmitter(s.p.channel)
 	}
+	t := &turn{s: s, ctx: ctx, c: c, emit: emit, drain: make(chan struct{}), st: tsLive}
+	if o.waitStart {
+		t.st = tsWired
+	}
+	c.t = t
+	s.mu.Lock()
+	s.turns = append(s.turns, t)
+	s.activeTurn = true
+	s.pendingTurnDrain = t.drain
+	pending := s.pendingCompaction
+	s.pendingCompaction = nil
+	s.mu.Unlock()
 
-	var unsub harnessutil.Subscriptions
-	// turnMu guards this turn's own settlement bookkeeping below
-	// (isSettled/isFinished/drainingAfterAbort), separate from
-	// promptControl's own c.mu (which only guards the caller-visible
-	// Done()/Err()). Mirrors TS's closure-local `isSettled`/`isFinished`/
-	// `drainingAfterAbort` variables (TS #21683).
-	var turnMu sync.Mutex
-	isSettled := false
-	isFinished := false
-	drainingAfterAbort := false
-
-	forward := func(part harness.StreamPart) {
-		turnMu.Lock()
-		settled := isSettled
-		turnMu.Unlock()
-		if settled {
-			return
-		}
-		defer func() { _ = recover() }()
-		emit(part)
-	}
-	// finishTurn does the actual teardown (unsubscribe every channel
-	// listener, flip activeTurn off, unblock prepareTurn's drain wait) --
-	// distinct from settling the caller-visible PromptControl, which an
-	// abort may already have done well before the bridge actually stops
-	// sending events for this turn. Mirrors TS `finishTurn`.
-	finishTurn := func() {
-		turnMu.Lock()
-		if isFinished {
-			turnMu.Unlock()
-			return
-		}
-		isFinished = true
-		turnMu.Unlock()
-		s.mu.Lock()
-		s.activeTurn = false
-		s.mu.Unlock()
-		unsub.UnsubscribeAll()
-		close(turnDrain)
-	}
-	settleSuccess := func() {
-		turnMu.Lock()
-		if isSettled {
-			turnMu.Unlock()
-			return
-		}
-		isSettled = true
-		turnMu.Unlock()
-		// finishTurn first: a caller woken by Done may compact at once, and
-		// must not see the turn still active (TS resolves the promise before
-		// finishTurn too, but its awaiting caller runs only afterwards).
-		finishTurn()
-		c.settleSuccess()
-	}
-	settleError := func(err error) {
-		turnMu.Lock()
-		if isSettled {
-			turnMu.Unlock()
-			return
-		}
-		isSettled = true
-		turnMu.Unlock()
-		finishTurn()
-		c.settleError(err)
-	}
-
-	for _, t := range eventTypes {
-		unsub.Add(s.p.channel.On(t, func(e bridge.Event) {
-			if t == harness.PartTypeFinishStep {
-				c.checkpoint.Record(e)
+	on := func(typ string, fn func(bridge.Event)) {
+		t.unsub.Add(s.p.channel.On(typ, func(e bridge.Event) {
+			if staleEvent(o.skipThrough, e.HasSeq, e.Seq) {
+				return
 			}
-			if f, ok := e.Message.(bridge.StreamPartFrame); ok {
-				forward(f.Part)
-			}
+			fn(e)
 		}))
 	}
-	unsub.Add(s.p.channel.On(harness.PartTypeFinish, func(e bridge.Event) {
-		turnMu.Lock()
-		draining := drainingAfterAbort
-		turnMu.Unlock()
-		if draining {
-			finishTurn()
-			return
-		}
-		if f, ok := e.Message.(bridge.StreamPartFrame); ok {
-			forward(f.Part)
-		}
-		settleSuccess()
-	}))
-	unsub.Add(s.p.channel.On(harness.PartTypeError, func(e bridge.Event) {
-		turnMu.Lock()
-		draining := drainingAfterAbort
-		turnMu.Unlock()
-		if draining {
-			// The bridge emits finish from its finally block after an
-			// error; finishTurn runs there, not here.
-			return
-		}
-		f, ok := e.Message.(bridge.StreamPartFrame)
-		if !ok {
-			settleError(errors.New("opencode: malformed error frame"))
-			return
-		}
-		forward(f.Part)
-		errPart, _ := f.Part.(*harness.ErrorPart)
-		if errPart != nil {
-			settleError(errPart.AsError())
-		} else {
-			settleError(errors.New("opencode: bridge reported an error"))
-		}
-	}))
-
-	s.p.channel.OnClose(func(_ int, reason string) {
-		turnMu.Lock()
-		draining := drainingAfterAbort
-		turnMu.Unlock()
-		if draining {
-			finishTurn()
-			return
-		}
-		if reason == bridge.CloseReasonSuspended {
-			settleSuccess()
-			return
-		}
-		settleError(errors.New("OpenCode bridge closed before the turn finished.")) //nolint:staticcheck // matches TS SDK's exact error text
+	for _, typ := range eventTypes {
+		on(typ, func(e bridge.Event) {
+			if typ == harness.PartTypeFinishStep {
+				c.checkpoint.Record(e)
+			}
+			if part, ok := partOf(e); ok {
+				t.fire(evPart, nil, part)
+			}
+		})
+	}
+	on(harness.PartTypeFinish, func(e bridge.Event) {
+		part, _ := partOf(e)
+		t.fire(evFinishFrame, nil, part)
+		t.fire(evEmitted, nil, nil)
 	})
+	on(harness.PartTypeError, func(e bridge.Event) {
+		part, ok := partOf(e)
+		err := errors.New("opencode: bridge reported an error")
+		if !ok {
+			err = errors.New("opencode: malformed error frame")
+		} else if ep, _ := part.(*harness.ErrorPart); ep != nil {
+			err = ep.AsError()
+		}
+		t.fire(evErrorFrame, nil, part)
+		t.fire(evEmitted, err, nil)
+	})
+	if s.p.channel.IsClosed() {
+		// The channel was closed before this turn was wired: no close event will come.
+		t.fire(evExit, errBridgeClosed, nil)
+	}
 
 	go func() {
 		select {
 		case <-ctx.Done():
-			// Like TS `onAbort`, do nothing when the turn already settled: a
-			// late abort frame would hit the bridge's next turn.
-			select {
-			case <-c.done:
-				return
-			default:
-			}
-			turnMu.Lock()
-			if isSettled {
-				turnMu.Unlock()
-				return
-			}
-			isSettled = true
-			drainingAfterAbort = true
-			turnMu.Unlock()
-			_ = s.p.channel.Send(bridge.AbortCommand{})
-			s.mu.Lock()
-			s.abortedTurnDrain = turnDrain
-			s.mu.Unlock()
-			err := context.Cause(ctx)
-			if c.submitter != nil {
-				c.submitter.Close(err)
-			}
-			c.settleError(err)
+			t.fire(evCancel, nil, nil)
 		case <-c.done:
 		}
 	}()
 
-	s.mu.Lock()
-	pending := s.pendingCompaction
-	s.pendingCompaction = nil
-	s.mu.Unlock()
 	for _, p := range pending {
-		forward(p)
+		t.fire(evPart, nil, p)
 	}
-
 	return c
+}
+
+// staleEvent: an event the channel had read before skipThrough belongs to an earlier turn.
+func staleEvent(skipThrough float64, hasSeq bool, seq float64) bool {
+	return skipThrough > 0 && hasSeq && seq <= skipThrough
+}
+
+func partOf(e bridge.Event) (harness.StreamPart, bool) {
+	f, ok := e.Message.(bridge.StreamPartFrame)
+	return f.Part, ok
 }
 
 func (s *session) startBase(turnModel string) (StartMessage, error) {
@@ -422,7 +359,11 @@ func (s *session) prepareTurn(ctx context.Context, opts turnPrepareOptions) (*pr
 	if err != nil {
 		return nil, nil, err
 	}
-	control := s.wireTurn(ctx, opts.Emit)
+	o := wireOpt{waitStart: true}
+	if opts.skipRead {
+		o.skipThrough = s.p.channel.LastSeenEventID()
+	}
+	control := s.wireTurn(ctx, opts.Emit, o)
 	return control, result, nil
 }
 
@@ -430,18 +371,22 @@ type turnPrepareOptions struct {
 	ResponseFormat *harness.ResponseFormat
 	Skills         []harness.Skill
 	Emit           harness.EmitFunc
+	// skipRead: a prompt turn never owns an event the channel has already read
+	// (a continue attaches to replayed events and skips none).
+	skipRead bool
 	// drain selects the drain channel to await; called with s.mu held.
 	drain func() chan struct{}
 }
 
 func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptions) (harness.PromptControl, error) {
-	control, skillResult, err := s.prepareTurn(ctx, turnPrepareOptions{ResponseFormat: opts.ResponseFormat, Skills: opts.Skills, Emit: opts.Emit, drain: func() chan struct{} { return s.pendingTurnDrain }})
+	control, skillResult, err := s.prepareTurn(ctx, turnPrepareOptions{ResponseFormat: opts.ResponseFormat, Skills: opts.Skills, Emit: opts.Emit, skipRead: true, drain: func() chan struct{} { return s.pendingTurnDrain }})
 	if err != nil {
 		return nil, err
 	}
+	defer control.failOnPanic()
 	content, err := harnessutil.ExtractPromptContent(opts.Prompt)
 	if err != nil {
-		control.settleError(err)
+		control.fail(err)
 		return nil, err
 	}
 	turnModel := opts.Model
@@ -455,7 +400,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 
 	msg, err := s.startBase(turnModel)
 	if err != nil {
-		control.settleError(err)
+		control.fail(err)
 		return nil, err
 	}
 	msg.Operation = OperationPrompt
@@ -469,7 +414,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	msg.SkillsChanged = skillResult.Changed
 	msg.ReadableSkillRoots = s.readableSkillRoots(opts.Skills)
 	if err := s.p.channel.Send(msg); err != nil {
-		control.settleError(err)
+		control.fail(err)
 		return nil, err
 	}
 	s.mu.Lock()
@@ -477,6 +422,7 @@ func (s *session) DoPromptTurn(ctx context.Context, opts harness.PromptTurnOptio
 	// Recovery starts a native turn once. Later continuations attach to it.
 	s.rerunContinue = false
 	s.mu.Unlock()
+	control.markStarted()
 	return control, nil
 }
 
@@ -485,6 +431,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 	if err != nil {
 		return nil, err
 	}
+	defer control.failOnPanic()
 	s.mu.Lock()
 	rerun := s.rerunContinue
 	if rerun {
@@ -503,7 +450,7 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 
 		msg, err := s.startBase(turnModel)
 		if err != nil {
-			control.settleError(err)
+			control.fail(err)
 			return nil, err
 		}
 		msg.Operation = OperationPrompt
@@ -514,13 +461,14 @@ func (s *session) DoContinueTurn(ctx context.Context, opts harness.ContinueTurnO
 		msg.SkillsChanged = skillResult.Changed
 		msg.ReadableSkillRoots = s.readableSkillRoots(opts.Skills)
 		if err := s.p.channel.Send(msg); err != nil {
-			control.settleError(err)
+			control.fail(err)
 			return nil, err
 		}
 		s.mu.Lock()
 		s.pendingResumeSessionID = ""
 		s.mu.Unlock()
 	}
+	control.markStarted()
 	return control, nil
 }
 
@@ -538,6 +486,15 @@ func (s *session) DoCompact(ctx context.Context, customInstructions string) erro
 	if providerutils.JSTrim(customInstructions) != "" {
 		return harness.NewCapabilityUnsupportedError(
 			"Harness 'opencode' supports native manual compaction, but OpenCode does not expose custom compaction instructions through the supported API.", HarnessID, nil)
+	}
+	// A turn that ended with an error frame still owes its finish frame (the
+	// owed state): wait for it, or the finish would complete this compaction.
+	for _, d := range s.owedDrains() {
+		select {
+		case <-d:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
 	}
 	s.mu.Lock()
 	active := s.activeTurn
@@ -561,6 +518,19 @@ func (s *session) DoCompact(ctx context.Context, customInstructions string) erro
 	msg.ResumeSessionID = s.latestOpenCodeSessionID
 	s.mu.Unlock()
 	return s.runCompactOperation(ctx, msg)
+}
+
+// owedDrains are the drains of the turns that wait for the finish frame after an error.
+func (s *session) owedDrains() []chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []chan struct{}
+	for _, t := range s.turns {
+		if t.st == tsOwed {
+			out = append(out, t.drain)
+		}
+	}
+	return out
 }
 
 func (s *session) currentModel() string {
@@ -673,13 +643,15 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 		})
 		if err := s.p.channel.Send(bridge.StopCommand{}); err != nil {
 			unsub()
+			s.abandonStop()
 			return nil, err
 		}
 		select {
 		case stopData = <-replyCh:
 			unsub()
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopReplyTimeout):
 			unsub()
+			s.abandonStop()
 			return nil, fmt.Errorf("OpenCode session %s did not reply to stop within 5s.", s.p.sessionID) //nolint:staticcheck // matches TS SDK's exact error text
 		}
 	}
@@ -695,6 +667,20 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 		data["sandboxCredentialEnvironment"] = s.p.sandboxCredentialEnvironment
 	}
 	return harness.NewResumeSessionState(HarnessID, data)
+}
+
+// stopReplyTimeout is how long DoStop waits for the bridge's stop reply.
+var stopReplyTimeout = 5 * time.Second
+
+// abandonStop releases what a stop that failed would otherwise leave behind:
+// DoStop has already marked the session stopped, so DoDestroy no longer tears
+// anything down, and nobody else would kill the bridge process or close the
+// channel.
+func (s *session) abandonStop() {
+	if s.p.proc != nil {
+		_ = s.p.proc.Kill()
+	}
+	s.p.channel.Close()
 }
 
 func (s *session) DoDestroy(ctx context.Context) error {

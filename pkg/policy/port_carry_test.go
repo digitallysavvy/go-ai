@@ -339,7 +339,7 @@ func portcarryHardAllowlistClient() *portcarryClient {
 				}
 			}
 		}
-		return nil, nil
+		return map[string]any{"decision": "not-applicable"}, nil
 	}}
 }
 
