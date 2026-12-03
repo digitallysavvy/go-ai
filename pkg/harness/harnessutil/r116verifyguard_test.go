@@ -383,6 +383,7 @@ func TestR116verifyguardLateScriptCannotRenameAfterTheDeadline(t *testing.T) {
 
 // A slow but legitimate write at the default deadlines is not cut off.
 func TestR116verifyguardSlowLegitimateWriteSucceedsAtDefaultDeadlines(t *testing.T) {
+	r116integUseProductCaps(t) // the package's tests otherwise run with longer caps
 	r116revguardEach(t, func(t *testing.T, ts r115guardTools, _ *r115guardEnv) {
 		e := ts.env(t, r116vgStall(4))
 		r116vgWriteFile(t, filepath.Join(e.f.work, "a/cfg"), "old", 0o644)
