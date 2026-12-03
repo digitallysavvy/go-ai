@@ -15,6 +15,7 @@ import (
 	"context"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -70,6 +71,16 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 	go func() {
 		defer close(out)
 		defer close(errs)
+		// A caller callback that panics must not end the process: like a
+		// callback that throws in TS, it errors the stream.
+		defer func() {
+			if r := recover(); r != nil {
+				select {
+				case errs <- cycleguard.Errorf("llamaindex: a stream callback panicked: %v", r):
+				default:
+				}
+			}
+		}()
 
 		if callbacks != nil && callbacks.OnStart != nil {
 			if err := callbacks.OnStart(); err != nil {

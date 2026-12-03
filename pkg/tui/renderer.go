@@ -74,6 +74,11 @@ type TerminalSessionOptions struct {
 	ContextSize        int
 }
 
+// keyListenerWindDownTimeout bounds how long the renderer waits, once the
+// stream has ended, for the stream-key listener to return (a variable so tests
+// can shorten it).
+var keyListenerWindDownTimeout = 5 * time.Second
+
 // TerminalRenderer renders agent streams as ANSI terminal frames.
 type TerminalRenderer struct {
 	mu                 sync.Mutex
@@ -335,6 +340,9 @@ func (r *TerminalRenderer) RenderStream(ctx context.Context, result AgentTUIStre
 	if _, ok := r.input.(TerminalKeyReader); ok || isTerminalInput(r.input) {
 		go func() {
 			defer close(listenerDone)
+			// The caller's key reader runs here: a panic must not end the
+			// process, it ends the listener like a read error.
+			defer func() { _ = recover() }()
 			r.listenForStreamKeys(streamCtx, cancelStream, interrupt, options)
 		}()
 	} else {
@@ -400,7 +408,12 @@ func (r *TerminalRenderer) RenderStream(ctx context.Context, result AgentTUIStre
 	}
 
 	cancelStream()
-	<-listenerDone
+	// A key reader that honours its ctx returns at once. One that does not
+	// must not hang the renderer after the stream ended: give up waiting.
+	select {
+	case <-listenerDone:
+	case <-time.After(keyListenerWindDownTimeout):
+	}
 
 	finalStep := result.Stream.FinalStep()
 	r.mu.Lock()
