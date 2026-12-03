@@ -396,6 +396,13 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		if expectedIssuer == "" {
 			expectedIssuer = authorizationServerURL
 		}
+		// RFC 9207 section 2.4: an authorization server that advertises
+		// authorization_response_iss_parameter_supported always sends `iss`,
+		// so a response without it is refused (round 116; TS checks `iss` only
+		// when present, which lets a mix-up attacker simply drop it).
+		if !options.HasCallbackIssuer && options.CallbackIssuer == "" && metadata != nil && metadata.AuthorizationResponseIssParameterSupported {
+			return "", &MCPClientOAuthError{Message: "OAuth authorization response is missing the iss parameter the authorization server advertises (authorization_response_iss_parameter_supported)"}
+		}
 		if (options.HasCallbackIssuer || options.CallbackIssuer != "") && options.CallbackIssuer != expectedIssuer {
 			return "", &MCPClientOAuthError{Message: fmt.Sprintf("OAuth authorization response issuer %s does not match expected issuer %s", options.CallbackIssuer, expectedIssuer)}
 		}

@@ -53,8 +53,24 @@ func normalizeToolApprovalResult(status interface{}) types.ToolApprovalResult {
 	case string:
 		return types.ToolApprovalResult{Status: types.ToolApprovalStatus(v)}
 	default:
-		return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
+		// A value the SDK does not understand is a denial, never "no approval
+		// needed" (round 116).
+		reason := cycleguard.Sprintf("unsupported tool approval value of type %T", status)
+		return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 	}
+}
+
+// unconfiguredApprovalEntry reports whether a per-tool approval entry means
+// "not configured": nil, or a typed nil *ToolApprovalResult. Such an entry
+// leaves the tool's own approval setting in force, like an absent key.
+func unconfiguredApprovalEntry(value interface{}) bool {
+	if value == nil {
+		return true
+	}
+	if p, ok := value.(*types.ToolApprovalResult); ok && p == nil {
+		return true
+	}
+	return false
 }
 
 func normalizeToolApprovalStatus(status types.ToolApprovalStatus) types.ToolApprovalResult {
@@ -144,11 +160,11 @@ func resolveToolApprovalValue(
 		case map[string]interface{}:
 			// A nil entry is "not configured" (TS: `!= null`), so the tool's
 			// own approval setting still applies.
-			if value, ok := v[call.ToolName]; ok && value != nil {
+			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
 				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
 		case map[string]types.ToolApprovalValue:
-			if value, ok := v[call.ToolName]; ok && value != nil {
+			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
 				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
 		default:

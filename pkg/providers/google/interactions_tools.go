@@ -74,6 +74,61 @@ func mapInteractionsProviderTool(t types.Tool) (map[string]interface{}, *types.W
 	if args == nil {
 		args = map[string]interface{}{}
 	}
+	// A restriction spelt a way the args do not know (allowed_tools,
+	// excluded_predefined_functions) would be dropped and leave the tool
+	// unrestricted: drop the whole tool with a warning instead (round 116).
+	// Every tool with arguments the request reads is checked, including
+	// google_search's searchTypes and file_search's filters; google_search's
+	// timeRangeFilter (TS-valid, but the Interactions API has no field for it)
+	// is refused the same way.
+	var knownArgs []string
+	switch t.ProviderID {
+	case "google.mcp_server":
+		knownArgs = []string{"name", "url", "headers", "allowedTools"}
+	case "google.computer_use":
+		knownArgs = []string{"environment", "excludedPredefinedFunctions"}
+	case "google.google_search":
+		knownArgs = []string{"searchTypes"}
+	case "google.file_search":
+		knownArgs = []string{"fileSearchStoreNames", "topK", "metadataFilter"}
+	case "google.google_maps":
+		knownArgs = []string{"latitude", "longitude", "enableWidget"}
+	case "google.retrieval":
+		knownArgs = []string{"retrievalTypes", "vertexAiSearchConfig"}
+	}
+	if knownArgs != nil {
+		for key := range args {
+			known := false
+			for _, k := range knownArgs {
+				known = known || k == key
+			}
+			if !known {
+				msg := fmt.Sprintf("provider-defined tool %s has the unrecognized argument %q, which could be a restriction that would be ignored; tool dropped.", t.ProviderID, key)
+				return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool " + t.ProviderID, Details: msg, Message: msg}
+			}
+		}
+	}
+	// searchTypes narrows the search to the listed kinds: a value that is not an
+	// object, or a key other than webSearch / imageSearch (web_search), would
+	// leave every kind enabled, so the tool is dropped instead.
+	if t.ProviderID == "google.google_search" {
+		if raw, present := args["searchTypes"]; present && raw != nil {
+			bad := ""
+			if st, ok := raw.(map[string]interface{}); !ok {
+				bad = "searchTypes must be an object"
+			} else {
+				for key := range st {
+					if key != "webSearch" && key != "imageSearch" {
+						bad = fmt.Sprintf("searchTypes has the unrecognized key %q", key)
+					}
+				}
+			}
+			if bad != "" {
+				msg := fmt.Sprintf("provider-defined tool google.google_search: %s, which could be a restriction that would be ignored; tool dropped.", bad)
+				return nil, &types.Warning{Type: "unsupported", Feature: "provider-defined tool google.google_search", Details: msg, Message: msg}
+			}
+		}
+	}
 	switch t.ProviderID {
 	case "google.google_search":
 		tool := map[string]interface{}{"type": "google_search"}

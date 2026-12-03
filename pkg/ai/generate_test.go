@@ -1784,12 +1784,13 @@ func TestGenerateText_ToolApprovalEmptySecretStillSigns(t *testing.T) {
 	if !ok {
 		t.Fatalf("content[1] = %T, want ToolApprovalRequestContent", result.Content[1])
 	}
-	if req.Signature == "" {
-		t.Fatal("expected empty-but-configured secret to sign generated approval request")
+	// Round 116: an empty secret is a key anyone knows (TS: WebCrypto rejects a
+	// zero-length HMAC key), so nothing is signed and nothing verifies with it.
+	if req.Signature != "" {
+		t.Fatal("an empty secret must not sign the approval request")
 	}
-	valid, err := VerifyToolApprovalSignature([]byte{}, req.Signature, req.ApprovalID, req.ToolCallID, req.ToolCall.ToolName, req.ToolCall.Arguments)
-	if err != nil || !valid {
-		t.Fatalf("signature valid = %v, err = %v", valid, err)
+	if valid, err := VerifyToolApprovalSignature([]byte{}, "AAAA", req.ApprovalID, req.ToolCallID, req.ToolCall.ToolName, req.ToolCall.Arguments); valid || err == nil {
+		t.Fatalf("empty secret verified: valid = %v, err = %v", valid, err)
 	}
 }
 

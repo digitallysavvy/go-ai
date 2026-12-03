@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -44,7 +45,11 @@ func restoreProviderToolOptions(t types.Tool) (types.Tool, error) {
 		if len(t.ProviderArgs) == 0 {
 			return nil
 		}
-		if err := json.Unmarshal(raw, v); err != nil {
+		// A key the args type does not know (allowed_domains, max_uses) would
+		// be dropped and leave the tool unrestricted: refuse it (round 116).
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(v); err != nil {
 			return &providererrors.TypeValidationError{
 				Field:   "args",
 				Message: fmt.Sprintf("invalid args for provider tool %s: %v", id, err),

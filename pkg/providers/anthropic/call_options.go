@@ -644,6 +644,14 @@ func rejectNestedAnthropicNulls(raw map[string]interface{}) error {
 	}
 	if err := items("mcpServers", raw["mcpServers"], func(p string, server map[string]interface{}) error {
 		if tc, ok := server["toolConfiguration"].(map[string]interface{}); ok {
+			// A key the option does not know (allowed_tools, disabledTools)
+			// would be dropped, leaving the server unrestricted: refuse it
+			// (round 116; the TS zod object strips unknown keys).
+			for key := range tc {
+				if key != "allowedTools" && key != "enabled" {
+					return fmt.Errorf("%s.toolConfiguration.%s: unrecognized key (use allowedTools or enabled)", p, key)
+				}
+			}
 			return items(p+".toolConfiguration.allowedTools", tc["allowedTools"], nil)
 		}
 		return nil

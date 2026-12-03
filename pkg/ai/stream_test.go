@@ -1835,12 +1835,9 @@ func TestStreamText_ToolApprovalEmitsTSApprovalChunks(t *testing.T) {
 	if approval.ApprovalID == "" || approval.ApprovalID == "call_1" {
 		t.Fatalf("approval id = %q, want generated id distinct from tool call id", approval.ApprovalID)
 	}
-	if approval.Signature == "" {
-		t.Fatal("expected signed approval request chunk")
-	}
-	valid, err := VerifyToolApprovalSignature([]byte{}, approval.Signature, approval.ApprovalID, approval.ToolCallID, approval.ToolCall.ToolName, approval.ToolCall.Arguments)
-	if err != nil || !valid {
-		t.Fatalf("signature valid = %v, err = %v", valid, err)
+	// Round 116: an empty secret never signs (see the generateText test).
+	if approval.Signature != "" {
+		t.Fatal("an empty secret must not sign the approval request chunk")
 	}
 }
 
