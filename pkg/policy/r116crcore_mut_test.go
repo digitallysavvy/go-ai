@@ -107,7 +107,7 @@ func TestR116crcoreCallLateLimitAndDeadline(t *testing.T) {
 	})
 	t.Run("a negative timeout is no deadline", func(t *testing.T) {
 		cl := &r116crcoreClient{}
-		if _, err := newCaller(cl, -1, 1).call(ctx, map[string]any{}); err != nil {
+		if _, err := newCaller(cl, -time.Second, 1).call(ctx, map[string]any{}); err != nil {
 			t.Fatal(err)
 		}
 		if cl.deadline {
