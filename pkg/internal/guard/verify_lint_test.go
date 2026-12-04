@@ -62,3 +62,19 @@ func TestGuardVerifyLintIsolatedEvasions(t *testing.T) {
 		t.Error("dot import: the isolated-site lint does not see it")
 	}
 }
+
+func TestGuardVerifyLintGoNeedsDone(t *testing.T) {
+	bad := map[string]string{
+		"nil-done":   "func f() { guard.Go(\"x\", work, nil) }",
+		"no-done":    "func f() { guard.Go(\"x\", work) }",
+		"in-package": "var v = func() { guard.Go(\"x\", work, nil) }",
+	}
+	for name, src := range bad {
+		if got := goWithoutDone(parseSources(t, map[string]string{name + ".go": vHead + src})); len(got) != 1 {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if got := goWithoutDone(parseSources(t, map[string]string{"ok.go": vHead + "func f() { guard.Go(\"x\", work, func(*guard.Fault) {}) }"})); len(got) != 0 {
+		t.Errorf("false positive %v", got)
+	}
+}

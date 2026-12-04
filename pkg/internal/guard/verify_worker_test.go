@@ -400,3 +400,144 @@ func TestGuardVerifyWorkerCloseReleasesQueuedBehindStuckFn(t *testing.T) {
 	}
 	snap.Settled(t)
 }
+
+// TestGuardVerifyWorkerCancelStorm: producers use DoCtx / DoUntil with contexts
+// that end at seeded points (before, while queued, while fn runs, as it
+// returns), with every fault kind and a Close at a seeded point. Every call
+// returns; fn runs at most once per call; every fn run that faulted was
+// reported exactly once (abandoned or not); a call that returned fn's own result
+// had a live ctx; per-producer order holds.
+func TestGuardVerifyWorkerCancelStorm(t *testing.T) {
+	kinds := [...]fk{fkNone, fkPanicErr, fkGoexit, fkNone, fkPanicNil, fkGoexit}
+	for seed := 0; seed < 200; seed++ {
+		snap := gosnap.Take()
+		var reports, faulted atomic.Int32
+		w := NewWorker("w", func(*Fault) { reports.Add(1) })
+		const producers, per = 4, 8
+		var wg sync.WaitGroup
+		closeAt := int32(seed%(producers*per+8)) + 1
+		var calls atomic.Int32
+		for p := 0; p < producers; p++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				last := -1
+				for i := 0; i < per; i++ {
+					k := kinds[(p+i*3+seed)%len(kinds)]
+					ctx, cancel := context.WithCancel(context.Background())
+					stop := make(chan struct{})
+					mode := (p + i + seed) % 5 // 0 pre-cancel, 1 cancel in fn, 2 cancel at fn end, 3 stop in fn, 4 never
+					if mode == 0 {
+						cancel()
+					}
+					runs := 0
+					fn := func() {
+						runs++
+						if i <= last {
+							t.Error("order")
+						}
+						last = i
+						switch mode {
+						case 1:
+							cancel()
+						case 3:
+							close(stop)
+						}
+						if k != fkNone {
+							faulted.Add(1)
+						}
+						if mode == 2 {
+							defer cancel()
+						}
+						fire(k)
+					}
+					var f *Fault
+					if mode == 3 {
+						f = w.DoUntil(ctx, stop, fn)
+					} else {
+						f = w.DoCtx(ctx, fn)
+					}
+					if runs > 1 {
+						t.Error("fn ran twice")
+					}
+					if f != nil && f.Kind == Canceled {
+						// fine
+					} else if runs == 0 {
+						t.Errorf("no run and result %v", f)
+					} else if ctx.Err() != nil && mode != 4 && mode != 2 {
+						t.Errorf("mode %d: fn's own result %v with a done ctx", mode, f)
+					}
+					cancel()
+					if calls.Add(1) == closeAt {
+						w.Close()
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		w.Close()
+		snap.Settled(t)
+		if reports.Load() != faulted.Load() {
+			t.Fatalf("seed %d: %d faulting runs, %d reports", seed, faulted.Load(), reports.Load())
+		}
+	}
+}
+
+// TestGuardVerifyWorkerPass2CloseQueuedMany (second pass over the Close release):
+// many queued callers of every form behind a stuck call, Close from a seeded
+// position among them: all return Canceled / ErrStopped without running, the
+// stuck call still ends normally afterwards, and a nested call made by it after
+// Close still runs (documented).
+func TestGuardVerifyWorkerPass2CloseQueuedMany(t *testing.T) {
+	snap := gosnap.Take()
+	for seed := 0; seed < 100; seed++ {
+		w := NewWorker("w", nil)
+		inA, gateA := make(chan struct{}), make(chan struct{})
+		nestedRan := false
+		resA := make(chan *Fault, 1)
+		go func() {
+			resA <- w.Do(func() {
+				close(inA)
+				<-gateA
+				if f := w.Do(func() { nestedRan = true }); f != nil {
+					t.Error("nested after Close:", f)
+				}
+			})
+		}()
+		<-inA
+		const n = 6
+		res := make(chan *Fault, n)
+		var ran atomic.Int32
+		var started sync.WaitGroup
+		for i := 0; i < n; i++ {
+			started.Add(1)
+			go func() {
+				started.Done()
+				fn := func() { ran.Add(1) }
+				switch (i + seed) % 3 {
+				case 0:
+					res <- w.Do(fn)
+				case 1:
+					res <- w.DoCtx(context.Background(), fn)
+				default:
+					res <- w.DoUntil(nil, nil, fn) //nolint:staticcheck
+				}
+			}()
+			if i == seed%n {
+				started.Wait()
+				w.Close()
+			}
+		}
+		started.Wait()
+		for i := 0; i < n; i++ {
+			if f := <-res; !isStopped(f) {
+				t.Fatalf("seed %d: %v", seed, f)
+			}
+		}
+		close(gateA)
+		if f := <-resA; f != nil || !nestedRan || ran.Load() != 0 {
+			t.Fatalf("seed %d: A=%v nested=%v ran=%d", seed, f, nestedRan, ran.Load())
+		}
+	}
+	snap.Settled(t)
+}

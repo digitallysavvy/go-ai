@@ -276,7 +276,7 @@ func lintTerminal(files []srcFile) []finding {
 					} else {
 						name = b.(*ast.SelectorExpr).Sel.Name
 					}
-					for _, target := range decls[name] { // every function of that name: untyped
+					for _, target := range decls[name] {
 						bodies = append(bodies, target.Body)
 					}
 				}
@@ -359,6 +359,51 @@ func usersOfGuard(t testing.TB) map[string][]srcFile {
 func TestGuardLintNoTerminalPublishInBodyDefer(t *testing.T) {
 	for _, files := range usersOfGuard(t) {
 		for _, f := range lintTerminal(files) {
+			t.Errorf("%s (%s): %s", f.file, f.fn, f.msg)
+		}
+	}
+}
+
+// allowNilDone lists "file:function" of a guard.Go with no done, with the
+// reason a fault of its body may be dropped. (Empty.)
+var allowNilDone = map[string]string{}
+
+// goWithoutDone returns the guard.Go calls whose done is nil (or missing): a
+// fault of such a body is reported to nobody, and nothing releases the waiters
+// the body's owner has (the usual migration slip: the old helper returned a
+// channel, the new form needs the release in done).
+func goWithoutDone(files []srcFile) []finding {
+	var out []finding
+	for _, sf := range files {
+		alias := guardAlias(sf.f)
+		if alias == "" {
+			continue
+		}
+		scopes(sf.f, func(fnName string, scope ast.Node) {
+			if _, ok := allowNilDone[sf.name+":"+fnName]; ok {
+				return
+			}
+			ast.Inspect(scope, func(n ast.Node) bool {
+				c, ok := isPkgCall(n, alias, "Go")
+				if !ok {
+					return true
+				}
+				if len(c.Args) < 3 {
+					out = append(out, finding{sf.name, fnName, "guard.Go without a done"})
+				} else if id, ok := c.Args[2].(*ast.Ident); ok && id.Name == "nil" {
+					out = append(out, finding{sf.name, fnName, "guard.Go with a nil done: a fault of the body is dropped and no waiter is released by the guard"})
+				}
+				return true
+			})
+		})
+	}
+	return out
+}
+
+// TestGuardLintGoHasDone: every guard.Go outside this package passes a done.
+func TestGuardLintGoHasDone(t *testing.T) {
+	for _, files := range usersOfGuard(t) {
+		for _, f := range goWithoutDone(files) {
 			t.Errorf("%s (%s): %s", f.file, f.fn, f.msg)
 		}
 	}
