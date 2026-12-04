@@ -298,6 +298,7 @@ earlier, upgrade to either.
 - Policy decision objects: a per-tool decision object with a non-string or unknown `type`, or with no `type` (`{"status": "denied"}`, `{"allow": false}`), ran the tool under an enforced `policy.Shadow`; it now denies. An OPA answer with an unknown `decision` beside `"allow": true`, or `{"decision": "allow", "allow": false}`, was approved; it now denies. See [the advisory](../docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
 - `policy.WrapMCPTools` ignored a top-level static or decision value and gave every tool the fallback, so a static `denied` with the fallback `approved` approved every tool. It now applies the value to every tool, as `Shadow` reads it; unsupported top-level values deny.
 - OPA evaluations are bounded: `OPAPolicyOptions.Timeout` and `CapabilityMiddlewareOptions.Timeout` (default 10 seconds, negative turns the bound off) deny on timeout, and `MaxLateEvaluations` (default 64, expiring after 20 times the timeout or one minute) denies new calls at once while a client that ignores its context holds that many late evaluations. A hung server used to hold the call for ever.
+- Telemetry redaction reads the unexported fields of Go values held in `Tools`, `Request`, `Response`, `FinalResponse` and `Body`, the promoted fields of an embedded unexported struct and a `Body` of any Go type, and replaces a call's `gateway` provider options when they cannot be read. It redacts on a copy and no longer writes through a caller's embedded pointer. A holder whose unexported part contains itself or is past the size limit is unreadable: a tool list becomes `"[redacted]"`, metadata its zero value. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-redaction-go-values)
 
 ---
 
@@ -324,6 +325,7 @@ and to the pages that hold the entries. Entries marked
 - **KlingAI multi-shot index and element ID are float64** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#klingai-float64-fields)
 - **WorkflowStreamOptions.ExperimentalTransform is removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#workflow-stream-experimental-transform-removed)
 - **Moonshot model family helpers are removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#moonshot-model-family-helpers)
+- **ResolveEmbeddingDimensions returns an interface value and a flag** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#resolve-embedding-dimensions-signature)
 
 ### Behavior changes that can break callers
 
@@ -445,6 +447,8 @@ and to the pages that hold the entries. Entries marked
 - **After an error, these streams and helpers stop serving data** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-error-ends-the-stream)
 - **The size limit for values that share containers now sees boxed values and embedded pointers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#shared-values-size-limit-boxed-values)
 
+- **Copies, merges and walks of values that share containers are bounded** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#shared-containers-copies-bounded)
+
 #### Prompts and validation
 
 - **Prompt validation matches TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#prompt-validation)
@@ -524,6 +528,9 @@ and to the pages that hold the entries. Entries marked
 - **Pointer fields are optional and nullable** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#schemafor-pointer-fields)
 - **Validate rules and descriptions reach the schema** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#schemafor-validate-tags)
 - **Typed tools use SchemaFor** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#typed-tools-schemafor)
+
+- **A tool result or ordered schema with too many shared values is not normalised** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-result-shared-values-too-large)
+- **Typed provider options that cannot be encoded fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#routed-tool-typed-options-unencodable)
 
 #### Agents and approvals
 
@@ -698,6 +705,9 @@ and to the pages that hold the entries. Entries marked
 - **Telemetry port details** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-port1-details)
 - **Telemetry: tool-error text, legacy files and WorkflowAgent end model: GenAI tool-error text, legacy response files data, root end event sources and WorkflowAgent final-step model** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-tool-error-text-legacy-files)
 - **Step contexts in root end and abort telemetry events are restricted** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-step-contexts-restricted)
+
+- **Telemetry attribute walks stop after 65,536 values** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-attribute-walk-limit)
+- **Telemetry redaction reads every field of the Go values it walks** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-redaction-go-values)
 
 #### Errors
 
@@ -1182,6 +1192,10 @@ and to the pages that hold the entries. Entries marked
 - **Provider batch result streams keep an error terminal** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#provider-streams-keep-error-terminal)
 - **Closing a Google interaction stream is bounded** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-interaction-close-bounded)
 
+- **Provider options over the work limit fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#provider-options-too-large-error)
+- **Serialized model configs judge credential names by their words** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#serializable-config-credential-words)
+- **Cartesia volume is read through its JSON form** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cartesia-volume-json-form)
+
 #### MCP
 
 - **MCP OAuth rejects unbound pre-registered confidential credentials** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-issuer)
@@ -1326,6 +1340,8 @@ and to the pages that hold the entries. Entries marked
 - **ChanHarnessWorkflowWriter: Write after Close is an error; NewChanHarnessWorkflowWriterContext** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#workflow-chan-writer-context)
 - **Killing a Vercel sandbox command no longer leaves Wait blocked** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#vercel-sandbox-kill-log-grace)
 - **codex and deepagents ignore the late finish of the previous turn** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#codex-deepagents-late-finish)
+
+- **ACP: a cancelled turn releases the caller at once** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-cancel-releases-caller)
 
 #### Policy
 
@@ -1988,6 +2004,10 @@ in v0.5.3.
 - A panicking tool no longer ends the process when parallel tool calls run (`GenerateText`, `agent.Agent`, `workflow.WorkflowAgent`, workflow resume): the first panic is re-raised on the calling goroutine after the workers return; `StreamText` reports it as the stream's error.
 - An error ends the batch results streams (`BatchResultsStream`, OpenAI, Bedrock, Hugging Face, Perplexity and xAI): a failed item no longer lets the caller go on, and later files are not served. After `Cancel` the audio and speech-text helpers return `io.EOF` even when chunks are buffered; after `Close` the Bedrock and Hugging Face streams serve no queued chunks; `bridge.Channel.Open` after `BeginClose` fails; a WebSocket frame cut by a dropped connection is an error instead of a short message.
 - A struct or array value held by an interface, and a struct whose only field is an embedded pointer, are now containers for the shared-value budget: a doubling ladder of such values is rejected after bounded work instead of expanding to 2^k values (canonical writers, `CountJSON`, `SerializableConfig`, the ACP settings check and cloner). A large container met twice before the probe is a re-entry, and a last string or map key that pushes the work past the budget is reported before it is written.
+- Values that share containers are bounded in more places: clones and merges copy a container held from many places once after the first 65,536 visits, converting caller messages to UI messages fails with `messages are too large once their shared values are expanded`, and code mode host tool output fails with `CODE_MODE_SERIALIZATION_ERROR`. Plain values are unchanged.
+- Tool result normalisation gives up (as for a value that contains itself) and an ordered schema returns `jsonstr.ErrSharedValueTooLarge` when the JSON form would repeat shared containers past 2^22 units; v0.5.x ran out of memory.
+- Typed provider options that cannot be encoded fail the call with an `ArgumentError` in provider-routed tools, in `PrepareStep` results and in `DefaultSettingsMiddleware` (they were read as no options). A typed nil `Model`, `RuntimeContext` or `ExperimentalSandbox` in a `PrepareStep` result keeps the step's own value.
+- Telemetry attribute walks (`ai.usage.*`, `gen_ai.usage.*`, `ai.settings.context.*`) stop after 65,536 values and add a `<prefix>.truncated` attribute set to true.
 
 ### Providers
 
@@ -2110,6 +2130,10 @@ in v0.5.3.
 - Alibaba, Moonshot and Cohere: a tool call with cut-off arguments has nil `Arguments`, with the text in `RawArguments` (it was an empty map).
 - Ollama: a tool call without a name fails the response.
 - `Close` of a background Google interaction stream returns within 10 seconds even when the cancel request hangs.
+- Provider options that repeat shared values past the work limit or cannot be encoded fail the call before any request on Cohere, Perplexity, Mistral, Bedrock, Anthropic, Google, Google Vertex, BFL, OpenAI, Groq, MiniMax, LMNT, HeyGen, Tencent, DeepSeek and the AI Gateway (they were read as absent). New helpers: `providerutils.NormalizeOptionsJSONChecked` and `providerutils.CheckMessageOptionsEncodable`. `types.ToolApprovalRequestContent` and `ToolApprovalResponseContent` `MarshalJSON` return an error for tool call metadata that cannot be encoded.
+- `provider.SerializableConfig` also judges field, tag and key names by their words: `sessionID`, `connectionString`, `dsn`, `databaseURL`, `webhookURL`, `pat`, `salt`, `pin`, `privKey` and similar are dropped; counts, limits and file names (`maxTokens`, `sortKey`, `apiKeyEnvVar`) stay.
+- `providerOptions.cartesia.volume` of a func or chan type is left out like other options instead of failing the call. The OpenAI-compatible chat decoder (GMI Cloud, Together, Fireworks, Vertex xAI, Ollama, Z.AI) leaves `ToolCall.Arguments` nil for cut-off argument text. Azure, Fireworks and Together embedding calls send a fractional `dimensions` as given.
+- `websocket.Session.Next` after the consumer's own `Close` always returns an error instead of one more element.
 
 ### Workflow, MCP, code mode and harness
 
@@ -2213,6 +2237,9 @@ in v0.5.3.
 - codex and deepagents: the late `finish` frame of a turn that ended with an error no longer ends the next turn empty.
 - `CreateACP` deep-copies the built-in tools (`Settings.BuiltinTools`) like its other caller-owned settings and copies a settings slice window by its length, not by the capacity of the caller's array; a start whose `ClientCapabilities` repeats shared containers fails with the "too large" error instead of hanging in the bridge-environment encoder.
 - A harness step's `OnStepEnd` no longer carries the data of the previous step after the 10 second step timeout: a late step result for another response ID is dropped.
+- ACP: a cancelled turn settles the caller with the cancellation cause at once, closes an open text or reasoning block and drops the later parts, including `finish`; the next prompt waits for the bridge's `finish`, its exit or `abortedTurnGrace` (10 seconds).
+- `harnessutil.Subscriptions.UnsubscribeAll` runs every unsubscribe even when one panics, then raises the first panic.
+- The fx guard scripts start with `set +u`, so `SHELLOPTS=nounset` does not change how the guard behaves on bash 3.2.
 
 
 ## Known differences from TS
@@ -2499,6 +2526,7 @@ Notable ones:
 - opencode turn end after an error: After an error frame the opencode turn is finished when the bridge's `finish` frame is read, the bridge exits, or `DefaultOwedFinishGrace` (1 second) passes, so the next prompt or compaction can wait up to that long. See [known differences](../docs/08-migration-guides/known-differences.mdx#opencode-owed-finish-grace).
 - Policy decision objects and OPA answers: A decision object with members but no `type`, with a non-string `type` or `reason`, with an unknown status or with the empty status string denies, and an OPA answer with a present but unknown or non-string `decision` denies even with `allow: true`, or when an approving `decision` contradicts `allow: false`. See [known differences](../docs/08-migration-guides/known-differences.mdx#policy-decision-objects-deny).
 - OPA timeout and late evaluations: `OPAPolicy` and the OPA capability middleware bound each evaluation (`Timeout`, default 10 seconds, negative disables) and a timeout is a denial; TS has no bound. See [known differences](../docs/08-migration-guides/known-differences.mdx#opa-timeout-late-evaluations).
+- Typed provider options that cannot be encoded: TS options are plain objects. A typed Go option that cannot be encoded, or is too large, fails the call before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#typed-provider-options-unencodable).
 
 ---
 
