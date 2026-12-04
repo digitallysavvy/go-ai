@@ -406,16 +406,22 @@ func (f *afterFuncFault) run(fn func()) func() {
 	return f.cb
 }
 
-// wait is called once ctx is done. It returns the fault of the callback once
-// it has run. stop is the AfterFunc's stop function, which reports true when
-// the callback had not been started yet (ctx is done, but the runtime starts
-// the callback a moment later): the callback is then run here, as it would
-// have been, so a cancelled ctx always closes.
+// wait is called once ctx is done and never waits for caller code: the end of
+// the loop does not depend on how long the caller's Close takes. It returns
+// the fault of the callback when the callback has already finished with one.
+// stop is the AfterFunc's stop function, which reports true when the callback
+// had not been started yet (ctx is done, the runtime starts the callback a
+// moment later): the callback is then started here, as it would have been, so
+// a cancelled ctx always closes.
 func (f *afterFuncFault) wait(stop func() bool) error {
 	if stop() {
-		f.cb()
-		return f.err
+		go f.cb() // the callback recovers and handles Goexit itself
+		return nil
 	}
-	<-f.done
-	return f.err
+	select {
+	case <-f.done:
+		return f.err
+	default:
+		return nil
+	}
 }

@@ -35,5 +35,6 @@ pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe:
 pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.ReconnectToStream	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
 pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.SendMessages	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
 pkg/agent/toolloop.go	ToolLoopAgent.executeStep#async	1	safe: context.AfterFunc callback only cancels the SDK's own model call context
-pkg/ai/stream_iter.go	StreamTextSingleConsumerResult.AllChunks#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop's error (r117core2faults_test.go SingleAllChunks)
-pkg/ai/stream_iter.go	rangeElements#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop's error (r117core2faults_test.go AllElements)
+pkg/ai/stream_iter.go	StreamTextSingleConsumerResult.AllChunks#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop error when it has happened by the loop end (r117core2faults_test.go SingleAllChunks)
+pkg/ai/stream_iter.go	rangeElements#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop error when it has happened by the loop end (r117core2faults_test.go AllElements)
+pkg/ai/stream_iter.go	afterFuncFault.wait	1	guarded: f.cb is the afterFuncFault.run wrapper, which recovers and handles Goexit (r117core2faults_test.go AllElements / SingleAllChunks)
