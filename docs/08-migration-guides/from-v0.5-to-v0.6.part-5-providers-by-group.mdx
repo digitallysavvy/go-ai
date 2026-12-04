@@ -2178,3 +2178,12 @@ _ = opts
 - **Am I affected?** Code that passes an option of the wrong type or an unknown enum value to one of the providers above and relied on the request going out without it.
 - **What to do:** Fix the option. The error names the option and the expected type.
 - **Kind:** silent behavior change
+
+### Provider options over the work limit fail the call {#provider-options-too-large-error}
+
+- **What changed:** every provider reads its options through `providerutils.NormalizeOptionsJSON`. When the options repeat shared values past the work limit (a typed value that holds one container under many paths, 2^22 units), or cannot be encoded, v0.5.x read them as absent and the call went out without them; the AI Gateway forwarded the shared value raw. v0.6 returns an `InvalidArgumentError` before any request: `providerOptions is too large: its JSON form repeats shared values.` or `providerOptions cannot be encoded as JSON: <cause>`. The providers are Cohere, Perplexity, Mistral, Bedrock, Anthropic (also the tool options), Google, Google Vertex, BFL, OpenAI, Groq, MiniMax, LMNT, HeyGen, Tencent, DeepSeek and the AI Gateway (request bodies and realtime events). A func or chan member is still left out. Plain trees of any size are unaffected.
+
+  New exported helpers: `providerutils.NormalizeOptionsJSONChecked(options) (map[string]interface{}, error)` is `NormalizeOptionsJSON` that returns the error, and `providerutils.CheckMessageOptionsEncodable(messages)` checks the `ProviderOptions`, `ProviderMetadata` and `ToolMetadata` of messages, parts and tool calls (`providerutils.CheckToolPartsEncodable` now runs it, so every provider converter fails on such a value; see [Message, part and tool-call options that cannot be encoded fail the call](#message-options-unencodable-error)). `types.ToolApprovalRequestContent` and `types.ToolApprovalResponseContent` `MarshalJSON` return an error for a `ToolCall.ProviderMetadata` that cannot be encoded, where v0.5.x left it out.
+- **Am I affected?** Code that passes provider options built from shared graphs, or with a member that cannot be encoded, to these providers.
+- **What to do:** Pass the options as a plain tree.
+- **Kind:** silent behavior change

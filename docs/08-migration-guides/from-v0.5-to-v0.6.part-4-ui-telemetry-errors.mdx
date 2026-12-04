@@ -1407,6 +1407,28 @@ OpenTelemetry exporters do not read them. See
   (`GenerateTextAbortEvent.Steps`), which is unchanged.
 - **Kind:** silent behavior change
 
+### Telemetry attribute walks stop after 65,536 values {#telemetry-attribute-walk-limit}
+
+- **What changed:** the provider usage attributes (`ai.usage.*`, `gen_ai.usage.*`) and the runtime context attributes (`ai.settings.context.*`) are written by walking a Go value, one attribute per path. v0.5.x wrote one attribute per path without an end for a value that holds one container from many places (2^k attributes). v0.6 stops after 65,536 visited values and adds one boolean attribute, `ai.usage.truncated`, `gen_ai.usage.truncated` or `ai.settings.context.truncated`, set to true. A runtime context struct is encoded with the size-limited encoder, and a struct that is too large is one leaf. Plain values are unchanged.
+- **Am I affected?** Applications with a runtime context or a provider usage object that shares containers heavily, and exporters that read these attributes.
+- **What to do:** No action. Flatten the sharing if you need every attribute.
+- **Kind:** silent behavior change
+
+### Telemetry redaction reads every field of the Go values it walks {#telemetry-redaction-go-values}
+
+- **What changed:** this is a security fix for applications that put their own struct types into telemetry events. Redaction (see [Telemetry copies redact provider tool credentials](#telemetry-credential-redaction)) used to read the exported fields of a Go value and the promoted fields of an embedded unexported struct only. A hosted tool or a metadata struct held in an unexported field of a holder type, which a subscriber reaches through the holder's accessor or `MarshalJSON`, arrived unredacted. v0.6 fixes five cases:
+
+  - An unexported field of a holder in `Tools`, `StepTools`, `Request`, `Response`, `FinalResponse` or a request or response `Body` is walked and redacted. The walk reads a copy; the value you hold is never written. A holder whose unexported part contains itself or is past the size limit is an unreadable value: an event's tool list becomes `"[redacted]"` as a whole, and request or response metadata becomes its zero value (`nil` where the event field is an interface). The same rule applies to exported fields. Only the member that cannot be read is replaced when it sits in a map, list or pointer chain; its readable neighbours stay.
+  - The promoted fields of an unexported struct (or pointer to one) that an event embeds (`Tools`, `Request`, `Headers`, `ProviderOptions`) are redacted like the event's own fields. No SDK event embeds one today.
+  - A request or response metadata type that promotes `Body` or `Headers` from an embedded struct pointer is redacted on a copy, with every embedded pointer copied. v0.5.x wrote the redacted body or headers through the caller's own embedded pointer, so your value changed, and it panicked on a nil embedded pointer. A nil embedded pointer now holds nothing.
+  - A `Body` of any Go type is redacted, not only a `Body` of interface type: a `string`, `[]byte`, `json.RawMessage`, a named string type or a typed map. The result keeps the field's Go type when it can and is the field's zero value when it cannot.
+  - When the `gateway` entry of a call's `ProviderOptions` cannot be read (for example a very large shared value inside a cycle), the entry is replaced by `"[redacted]"`, or dropped when the map's element type cannot hold a string. v0.5.x passed it on as it was, with its BYOK values.
+
+  A hosted tool in a promoted field of an embedded unexported struct is redacted too (it was not, because only exported Go fields were read). When an event holds a value with an unreadable member, the JSON form of every struct that is encoded whole counts against the same 65,536 unit limit; a value of many large struct leaves is now replaced as a whole. Values of SDK types are unaffected, and so are plain values.
+- **Am I affected?** Code that puts its own struct types (not the SDK's) in `Tools`, `Request`, `Response`, `FinalResponse` or a `Body`, and reads telemetry events or spans.
+- **What to do:** No action. Keep credentials out of unexported fields if the whole value must stay readable in telemetry.
+- **Kind:** silent behavior change
+
 ## Errors {#errors}
 
 ### Errors are returned without Go prefixes {#errors-unprefixed}

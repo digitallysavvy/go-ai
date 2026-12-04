@@ -2284,7 +2284,7 @@ _, _ = result, err
 
 ### Open Responses allowedTools is validated (security) {#openresponses-allowed-tools-validated}
 
-- **What changed:** this is a security fix. `providerOptions.openresponses.allowedTools` restricts the tools the model may call. In v0.5.x a value that was not an object, a `toolNames` that was not a list, was empty or held non-strings, and an unknown `mode` sent no restriction, so the model could call every tool. v0.6 returns an `InvalidArgumentError` before the request for an `allowedTools` that is not an object, has a key other than `toolNames` and `mode`, has a `toolNames` that is not a non-empty list of non-empty strings, or has a `mode` other than `""`, `"auto"` and `"required"`. An absent or nil `allowedTools` still means no restriction. A valid value sends `tool_choice: {type: allowed_tools, mode, tools: [{type: function, name}]}`.
+- **What changed:** this is a security fix. `providerOptions.openresponses.allowedTools` restricts the tools the model may call. In v0.5.x a value that was not an object, a `toolNames` that was not a list, was empty or held non-strings, and an unknown `mode` sent no restriction, so the model could call every tool. v0.6 returns an `InvalidArgumentError` before the request for an `allowedTools` that is not an object, has a key other than `toolNames` and `mode`, has a `toolNames` that is not a non-empty list of non-empty strings, or has a `mode` other than `"auto"` and `"required"` (an absent or nil `mode` means `"auto"`). An absent or nil `allowedTools` still means no restriction. A valid value sends `tool_choice: {type: allowed_tools, mode, tools: [{type: function, name}]}`.
 - **Am I affected?** Code that passes `allowedTools` with a misspelt key (`tool_names`), an empty list or a wrong `mode`.
 - **What to do:** Pass `{"toolNames": [...], "mode": "required"}`. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
 - **Kind:** silent behavior change
@@ -2347,7 +2347,7 @@ _, _ = result, err
 
 ### A fractional OpenAI embedding dimensions value is sent as given {#openai-embedding-fractional-dimensions}
 
-- **What changed:** a fractional `providerOptions.openai.dimensions` (`7.5`) is forwarded as given, as TS `z.number()` does, and the API answers with its own error. v0.5.x dropped it and sent the top-level `dimensions`, or none.
+- **What changed:** a fractional `providerOptions.openai.dimensions` (`7.5`) is forwarded as given, as TS `z.number()` does, and the API answers with its own error. v0.5.x dropped it and sent the top-level `dimensions`, or none. The Azure, Fireworks and Together embedding models do the same now. `providerutils.ResolveEmbeddingDimensions` changed its result type for this: see [ResolveEmbeddingDimensions returns an interface value and a flag](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#resolve-embedding-dimensions-signature).
 - **Am I affected?** OpenAI embedding calls with a fractional `dimensions` option.
 - **What to do:** Pass an integer.
 - **Kind:** wire/protocol change
@@ -2368,8 +2368,8 @@ _, _ = result, err
 
 ### A cut-off tool argument text leaves Arguments nil on Alibaba, Moonshot and Cohere {#cut-off-tool-arguments-nil}
 
-- **What changed:** `DoGenerate` of Alibaba, Moonshot and Cohere returned `ToolCall.Arguments` as an empty map beside the cut-off `RawArguments`, so a direct caller could run the tool with `{}`. `Arguments` is now nil and the text is in `RawArguments`, as in the streaming path and the OpenAI provider. A whitespace-only argument text is still an empty object. `ai.GenerateText` and `ai.StreamText` already rejected such a call as an invalid tool call, so nothing changes there.
-- **Am I affected?** Code that calls `DoGenerate` of these providers directly and reads `ToolCall.Arguments`.
+- **What changed:** `DoGenerate` of Alibaba, Moonshot and Cohere returned `ToolCall.Arguments` as an empty map beside the cut-off `RawArguments`, so a direct caller could run the tool with `{}`. The shared OpenAI-compatible chat decoder (`streaming.ApplyOpenAICompatibleChatResponse`: GMI Cloud, Together, Fireworks, Vertex xAI, Ollama and Z.AI) did the same and now leaves `Arguments` nil too; it also treats an argument text that is only whitespace as cut off. `Arguments` is now nil and the text is in `RawArguments`, as in the streaming path and the OpenAI provider. A whitespace-only argument text is still an empty object. `ai.GenerateText` and `ai.StreamText` already rejected such a call as an invalid tool call, so nothing changes there.
+- **Am I affected?** Code that calls `DoGenerate` of these providers (and of the OpenAI-compatible providers named above) directly and reads `ToolCall.Arguments`.
 - **What to do:** Parse `RawArguments` when `Arguments` is nil.
 - **Kind:** silent behavior change
 
@@ -2391,5 +2391,19 @@ _, _ = result, err
 
 - **What changed:** `Close` of a background Google interaction stream waited as long as its best-effort cancel request took. The request is now bounded to 10 seconds (`interactionsCancelTimeout`) and `Close` returns.
 - **Am I affected?** Code that closes a background interaction stream on a slow or hung network.
+- **What to do:** No action.
+- **Kind:** silent behavior change
+
+### Serialized model configs judge credential names by their words {#serializable-config-credential-words}
+
+- **What changed:** besides the literal name rules of [Serialized model configs drop more credential-like values](#serializable-config-credentials), `provider.SerializableConfig` splits a field name, JSON tag or map key into words (`sessionID` is `session id`, `APIKeyID` is `api key id`) and drops the value when the last word names a credential: `token`, `secret`, `password`, `credential`, `cookie`, `jwt`, `signature`, `auth`, `session`, `salt`, `pin`, `otp`, `oauth`, `cred`, `pat`, `psk`, `pem`, `dsn`, a bare `key`, or a `key` with a qualifier such as `api`, `access`, `private`, `priv`, `signing`, `subscription` or `service`. It also drops the pairs `session id`, `connection string`, `database url`, `webhook url` and `service account json` (`sessionID`, `connectionString`, `databaseURL`, `webhookURL`, `serviceAccountJSON`). Counts, limits and file names stay: `maxTokens`, `tokenCount`, `sortKey`, `cacheKey`, `apiKeyEnvVar`, `sharedCredentialsFile`.
+- **Am I affected?** A custom provider config with a field named like one of the above whose value you need in `SerializedModel.Config` after the model is restored.
+- **What to do:** Set the value again when you rebuild the model, or rename the field.
+- **Kind:** silent behavior change
+
+### Cartesia volume is read through its JSON form {#cartesia-volume-json-form}
+
+- **What changed:** `providerOptions.cartesia.volume` is read through its JSON form like every other option. A func or chan value is left out and the call goes on; v0.5.x failed the call when it marshalled the body.
+- **Am I affected?** Code that passes a value that is not a number as the Cartesia `volume` option.
 - **What to do:** No action.
 - **Kind:** silent behavior change
