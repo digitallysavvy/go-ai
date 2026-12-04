@@ -350,10 +350,14 @@ func TestGuardIsolatedContext(t *testing.T) {
 		close(gate)
 		<-finished
 	}
-	ctx, cancel2 := context.WithCancel(context.Background())
-	f = CallIsolated(ctx, "x", func() { cancel2() }) // done by the time the result is read
-	if f == nil || f.Kind != Canceled {
-		t.Fatalf("done on arrival: %v", f)
+	for i := 0; i < 300; i++ { // the result and ctx.Done are both ready: the answer is Canceled
+		ctx, cancel2 := context.WithCancel(context.Background())
+		cancel2()
+		res := make(chan *Fault, 1)
+		res <- nil
+		if f := await(ctx, "x", res, ctx.Done()); f == nil || f.Kind != Canceled {
+			t.Fatalf("done on arrival: %v", f)
+		}
 	}
 	snap.Settled(t)
 }

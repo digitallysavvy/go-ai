@@ -153,6 +153,12 @@ func CallIsolated(ctx context.Context, what string, fn func()) *Fault {
 	}
 	res := make(chan *Fault, 1)
 	go isolated(what, fn, res)
+	return await(ctx, what, res, stop)
+}
+
+// await waits for the helper's result or for the end of ctx; a result that
+// arrives with ctx done is the ctx fault.
+func await(ctx context.Context, what string, res <-chan *Fault, stop <-chan struct{}) *Fault {
 	select {
 	case f := <-res:
 		if ctx != nil && ctx.Err() != nil {
