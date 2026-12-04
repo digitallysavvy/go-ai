@@ -53,7 +53,7 @@ func TestR119harnessFdRetryNMinusOneVerifiesNFailsClosed(t *testing.T) {
 				r116revguardEach(t, func(t *testing.T, ts r115guardTools, _ *r115guardEnv) {
 					// the first `fails` runs of every distinct stat -L / chmod command line
 					// of /dev/fd/3 fail with the macOS error, whichever process runs it
-					count := fmt.Sprintf(`i=1; while [ "$i" -le "$R119_FAILS" ]; do if "$R_MKDIR" "$R119_BAR/inj.$key.$i" 2>/dev/null; then echo "$R119_TOOL: cannot stat '/dev/fd/3': Bad file descriptor" >&2; exit 1; fi; i=$((i+1)); done`)
+					count := (`i=1; while [ "$i" -le "$R119_FAILS" ]; do if "$R_MKDIR" "$R119_BAR/inj.$key.$i" 2>/dev/null; then echo "$R119_TOOL: cannot stat '/dev/fd/3': Bad file descriptor" >&2; exit 1; fi; i=$((i+1)); done`)
 					once := `key=$(printf '%s' "$*" | tr -c 'a-zA-Z0-9' _); ` + count
 					fd := func(tool string) r115hook {
 						return r115hook{before: `case "$*" in *"/dev/fd/3"*) R119_TOOL=` + tool + `; ` + once + `;; esac`}
