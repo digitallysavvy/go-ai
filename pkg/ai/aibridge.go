@@ -35,7 +35,7 @@ func init() {
 		return refined, inputSchemaInputs([]types.ToolCall{pre}, []types.ToolCall{refined})[refined.ID], nil
 	}
 	aibridge.ValidateToolContext = validateToolContext
-	aibridge.ResolveToolApproval = resolveLoopToolApproval
+	aibridge.ResolveToolApproval = resolveToolApproval
 	aibridge.WrapGatewayError = wrapGatewayError
 	aibridge.SetWorkflowStreamHooks = setWorkflowStreamHooks
 	aibridge.SetCallerRootStart = setCallerRootStart

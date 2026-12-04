@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"context"
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"strings"
 	"testing"
 )
@@ -64,6 +66,22 @@ func TestR117policySignatureMatrix(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// A static approval entry is shared by every call: resolving it must not write
+// to it (an empty status is read as not-applicable on a copy).
+func TestR117policyStaticApprovalEntryIsNotWritten(t *testing.T) {
+	entry := &ToolApprovalResult{}
+	call := types.ToolCall{ID: "c", ToolName: "t"}
+	for _, cfg := range []interface{}{entry, map[string]interface{}{"t": entry}} {
+		r, err := resolveToolApproval(context.Background(), call, nil, nil, nil, nil, cfg)
+		if err != nil || r.Status != ToolApprovalStatusNotApplicable {
+			t.Fatalf("%T: %v %v", cfg, r, err)
+		}
+		if entry.Status != "" {
+			t.Fatalf("%T: the configured entry was written: %q", cfg, entry.Status)
 		}
 	}
 }

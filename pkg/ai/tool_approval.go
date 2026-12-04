@@ -45,10 +45,13 @@ func normalizeToolApprovalResult(status interface{}) types.ToolApprovalResult {
 		if v == nil {
 			return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
 		}
-		if v.Status == "" {
-			v.Status = types.ToolApprovalStatusNotApplicable
+		// a copy: the configuration (a static per-tool or top-level entry) is
+		// shared by every call and must not be written
+		r := *v
+		if r.Status == "" {
+			r.Status = types.ToolApprovalStatusNotApplicable
 		}
-		return *v
+		return r
 	case types.ToolApprovalStatus:
 		return types.ToolApprovalResult{Status: v}
 	case string:
@@ -99,33 +102,6 @@ func resolveToolApproval(
 		return types.ToolApprovalResult{}, err
 	}
 	return checkApprovalStatus(call, result)
-}
-
-// resolveLoopToolApproval is the resolver the legacy agent loop and the
-// WorkflowAgent resume share (aibridge.ResolveToolApproval). It also honours a
-// top-level static status (a status word, a ToolApprovalStatus, a
-// ToolApprovalResult or a non-nil pointer to one) as the agent loop did in
-// v0.5.3: it applies to every call. An unknown word is an error, never a pass.
-// GenerateText and StreamText keep their error for such a value (TS has no
-// static top-level form).
-func resolveLoopToolApproval(
-	ctx context.Context,
-	call types.ToolCall,
-	tools []types.Tool,
-	messages []types.Message,
-	runtimeCtx interface{},
-	toolsCtx map[string]interface{},
-	toolApproval interface{},
-) (types.ToolApprovalResult, error) {
-	switch v := toolApproval.(type) {
-	case string, types.ToolApprovalStatus, types.ToolApprovalResult:
-		return checkApprovalStatus(call, normalizeToolApprovalResult(v))
-	case *types.ToolApprovalResult:
-		if v != nil {
-			return checkApprovalStatus(call, normalizeToolApprovalResult(v))
-		}
-	}
-	return resolveToolApproval(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
 }
 
 // checkApprovalStatus fails a result whose status is not one of the four.
@@ -200,6 +176,17 @@ func resolveToolApprovalValue(
 			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
 				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
+		case string, types.ToolApprovalStatus, types.ToolApprovalResult:
+			// A top-level static status applies to every call (the agent loop
+			// did so in v0.5.3, and policy.Shadow / WrapMCPTools read it the
+			// same way). An unknown word is an error from resolveToolApproval,
+			// never a pass.
+			return normalizeToolApprovalResult(v), nil
+		case *types.ToolApprovalResult:
+			if v != nil {
+				return normalizeToolApprovalResult(v), nil
+			}
+			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: a nil pointer", toolApproval)
 		default:
 			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: use a GenericToolApprovalFunc or a map of tool name to approval value", toolApproval)
 		}

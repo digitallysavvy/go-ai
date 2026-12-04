@@ -411,3 +411,24 @@ func r117policyStr(v any) string {
 	}
 	return ""
 }
+
+// GenerateText reads a recognised top-level static status like the agent and
+// Shadow do (every call gets it); an unknown word is an error, never a run.
+func TestR117policyGenerateTextTopLevelStatic(t *testing.T) {
+	want := map[string]string{"approved": "ran", "not-applicable": "ran", "denied": "held", "user-approval": "held"}
+	for _, w := range append(r117policyStatuses(), "", "deny", "Approved", " approved") {
+		exp, ok := want[w]
+		if !ok {
+			exp = "error"
+		}
+		for name, v := range map[string]any{"str": w, "status": types.ToolApprovalStatus(w), "tar": types.ToolApprovalResult{Status: types.ToolApprovalStatus(w)}, "tarptr": &types.ToolApprovalResult{Status: types.ToolApprovalStatus(w)}} {
+			e := exp
+			if w == "" && (name == "tar" || name == "tarptr") {
+				e = "ran" // an empty ToolApprovalResult is no opinion
+			}
+			if got := r117policyClass(v); got != e {
+				t.Errorf("%s|%q: %s, want %s", name, w, got, e)
+			}
+		}
+	}
+}
