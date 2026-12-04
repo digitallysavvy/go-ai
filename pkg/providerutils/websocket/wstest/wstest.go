@@ -15,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -342,24 +341,6 @@ func Ended(t *testing.T, what string, done <-chan struct{}) {
 func SettledSince(t *testing.T, snap gosnap.Snap) {
 	t.Helper()
 	snap.Settled(t)
-}
-
-// Settled fails the test unless the goroutine count returns to base.
-//
-// Deprecated: a whole-process count is not a sound leak assertion; use
-// gosnap.Take and SettledSince.
-func Settled(t *testing.T, base int) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	n := runtime.NumGoroutine()
-	for n > base && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-		n = runtime.NumGoroutine()
-	}
-	if n > base {
-		buf := make([]byte, 1<<16)
-		t.Fatalf("goroutines %d > %d before the stream:\n%s", n, base, buf[:runtime.Stack(buf, true)])
-	}
 }
 
 // Blocked runs, for a stream whose audio write is blocked on a deaf peer:
