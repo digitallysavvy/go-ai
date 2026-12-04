@@ -513,9 +513,26 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 		consumerDone := make(chan struct{})
 		go func() {
 			defer close(consumerDone)
+			finished := false
+			defer func() {
+				if finished {
+					return
+				}
+				// A caller callback ended this goroutine with runtime.Goexit
+				// (a panic is recovered where it is called): the stream
+				// fails, and the chunks still being written are drained so no
+				// writer or merge goroutine blocks on chunkCh for ever.
+				if processingErr == nil {
+					processingErr = errors.New("ui message stream callback ended its goroutine without returning")
+					sendUIStreamErr(errCh, processingErr)
+				}
+				for range chunkCh {
+				}
+			}()
 			for chunk := range chunkCh {
 				processAndEnqueue(chunk)
 			}
+			finished = true
 		}()
 		// chunkClosed guards chunkCh: a writer or merge goroutine the caller
 		// keeps running after Execute returns must not send on the closed

@@ -168,7 +168,8 @@ func r116pApply(root reflect.Value, l r116pLeaf, flag *atomic.Bool) error {
 	mk := func(t reflect.Type) reflect.Value {
 		return reflect.MakeFunc(t, func([]reflect.Value) []reflect.Value {
 			flag.Store(true)
-			panic("caller callback panic")
+			r117coreRaise()
+			return nil
 		})
 	}
 	if l.kind == "funcslice" {
@@ -445,6 +446,7 @@ func r116pRunEntry(entry string, leaf r116pLeaf, sc r116pScenario, flag *atomic.
 		msgs = sc.prompt()
 	}
 	out := "swallowed"
+	completed := false
 	set := func(o reflect.Value) { _ = r116pApply(o, leaf, flag) }
 	sch := schema.NewSimpleJSONSchema(map[string]interface{}{"type": "object"})
 	var err error
@@ -454,90 +456,98 @@ func r116pRunEntry(entry string, leaf r116pLeaf, sc r116pScenario, flag *atomic.
 				out = "recovered"
 			}
 		}()
-		switch strings.TrimSuffix(entry, "Parallel") {
-		case "StreamText", "UIResultOptions":
-			p := r116pProto("StreamText")
-			o := p.Interface().(*StreamTextOptions)
-			o.Model, o.Prompt = model, "p"
-			if msgs != nil {
-				o.Prompt, o.Messages = "", msgs
-			}
-			two := 2
-			o.StreamRetries = &two
-			if sc.mutate != nil {
-				o.Tools, o.ExperimentalToolCallers = sc.mutate(o.Tools)
-			}
-			if strings.TrimSuffix(entry, "Parallel") == "StreamText" {
+		func() {
+			switch strings.TrimSuffix(entry, "Parallel") {
+			case "StreamText", "UIResultOptions":
+				p := r116pProto("StreamText")
+				o := p.Interface().(*StreamTextOptions)
+				o.Model, o.Prompt = model, "p"
+				if msgs != nil {
+					o.Prompt, o.Messages = "", msgs
+				}
+				two := 2
+				o.StreamRetries = &two
+				if sc.mutate != nil {
+					o.Tools, o.ExperimentalToolCallers = sc.mutate(o.Tools)
+				}
+				if strings.TrimSuffix(entry, "Parallel") == "StreamText" {
+					set(p)
+				}
+				res, e := StreamText(ctx, *o)
+				if e != nil {
+					err = e
+					return
+				}
+				if entry == "UIResultOptions" {
+					uo := &UIMessageStreamResultOptions{Tools: []types.Tool{r116pTool()}}
+					set(reflect.ValueOf(uo))
+					ch, errCh := res.ToUIMessageStream(ctx, *uo)
+					for range ch {
+					}
+					err = <-errCh
+					return
+				}
+				_, err = res.ReadAll()
+				if err == nil {
+					err = res.Err()
+				}
+			case "GenerateText":
+				p := r116pProto("GenerateText")
+				o := p.Interface().(*GenerateTextOptions)
+				o.Model, o.Prompt = model, "p"
+				if msgs != nil {
+					o.Prompt, o.Messages = "", msgs
+				}
+				if sc.mutate != nil {
+					o.Tools, o.ExperimentalToolCallers = sc.mutate(o.Tools)
+				}
 				set(p)
-			}
-			res, e := StreamText(ctx, *o)
-			if e != nil {
-				err = e
-				return
-			}
-			if entry == "UIResultOptions" {
-				uo := &UIMessageStreamResultOptions{Tools: []types.Tool{r116pTool()}}
-				set(reflect.ValueOf(uo))
-				ch, errCh := res.ToUIMessageStream(ctx, *uo)
+				_, err = GenerateText(ctx, *o)
+			case "StreamObject":
+				p := r116pProto("StreamObject")
+				o := p.Interface().(*StreamObjectOptions)
+				o.Model, o.Prompt, o.Schema = model, "p", sch
+				set(p)
+				_, err = StreamObject(ctx, *o)
+			case "GenerateObject":
+				p := r116pProto("GenerateObject")
+				o := p.Interface().(*GenerateObjectOptions)
+				o.Model, o.Prompt, o.Schema = model, "p", sch
+				set(p)
+				_, err = GenerateObject(ctx, *o)
+			case "CreateUIMessageStreamWithOptions":
+				p := r116pProto(entry)
+				o := p.Interface().(*UIMessageStreamOptions)
+				o.Execute = func(w UIMessageStreamWriter) {
+					w.Write(UIMessageChunk{"type": "start"})
+					w.Write(UIMessageChunk{"type": "start-step"})
+					w.Write(UIMessageChunk{"type": "finish-step"})
+					w.Write(UIMessageChunk{"type": "error", "errorText": "x"})
+					w.Write(UIMessageChunk{"type": "finish"})
+				}
+				if sc.uiExecFails {
+					prev := o.Execute
+					o.Execute = func(w UIMessageStreamWriter) { prev(w); panic("execute failed") }
+				}
+				set(p)
+				ch, errCh := CreateUIMessageStreamWithOptions(ctx, *o)
 				for range ch {
 				}
 				err = <-errCh
-				return
 			}
-			_, err = res.ReadAll()
-			if err == nil {
-				err = res.Err()
-			}
-		case "GenerateText":
-			p := r116pProto("GenerateText")
-			o := p.Interface().(*GenerateTextOptions)
-			o.Model, o.Prompt = model, "p"
-			if msgs != nil {
-				o.Prompt, o.Messages = "", msgs
-			}
-			if sc.mutate != nil {
-				o.Tools, o.ExperimentalToolCallers = sc.mutate(o.Tools)
-			}
-			set(p)
-			_, err = GenerateText(ctx, *o)
-		case "StreamObject":
-			p := r116pProto("StreamObject")
-			o := p.Interface().(*StreamObjectOptions)
-			o.Model, o.Prompt, o.Schema = model, "p", sch
-			set(p)
-			_, err = StreamObject(ctx, *o)
-		case "GenerateObject":
-			p := r116pProto("GenerateObject")
-			o := p.Interface().(*GenerateObjectOptions)
-			o.Model, o.Prompt, o.Schema = model, "p", sch
-			set(p)
-			_, err = GenerateObject(ctx, *o)
-		case "CreateUIMessageStreamWithOptions":
-			p := r116pProto(entry)
-			o := p.Interface().(*UIMessageStreamOptions)
-			o.Execute = func(w UIMessageStreamWriter) {
-				w.Write(UIMessageChunk{"type": "start"})
-				w.Write(UIMessageChunk{"type": "start-step"})
-				w.Write(UIMessageChunk{"type": "finish-step"})
-				w.Write(UIMessageChunk{"type": "error", "errorText": "x"})
-				w.Write(UIMessageChunk{"type": "finish"})
-			}
-			if sc.uiExecFails {
-				prev := o.Execute
-				o.Execute = func(w UIMessageStreamWriter) { prev(w); panic("execute failed") }
-			}
-			set(p)
-			ch, errCh := CreateUIMessageStreamWithOptions(ctx, *o)
-			for range ch {
-			}
-			err = <-errCh
-		}
+		}()
+		completed = true
 	})
 	if !finished {
 		return "hang"
 	}
 	if out == "recovered" {
 		return out
+	}
+	if !completed {
+		// the goroutine running the entry was ended by runtime.Goexit in a
+		// callback that runs on the caller's own goroutine
+		return "exited"
 	}
 	if err != nil {
 		return "error"

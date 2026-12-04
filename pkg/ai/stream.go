@@ -6805,17 +6805,10 @@ func (r *StreamTextResult) nextChunk(ctx context.Context) (*provider.StreamChunk
 	}
 
 	// Channel to receive the chunk
-	type chunkResult struct {
-		chunk *provider.StreamChunk
-		err   error
-	}
-	resultCh := make(chan chunkResult, 1)
+	resultCh := make(chan streamNextResult, 1)
 
 	// Start goroutine to read chunk
-	go func() {
-		chunk, err := stream.Next()
-		resultCh <- chunkResult{chunk: chunk, err: err}
-	}()
+	go readStreamNext(stream, resultCh)
 
 	// Wait for chunk or timeout
 	select {
@@ -6858,6 +6851,30 @@ func (r *StreamTextResult) readChunk(ctx context.Context) (*provider.StreamChunk
 	return r.readChunkInterruptible(ctx, nil)
 }
 
+// streamNextResult is one stream.Next result handed over a channel.
+type streamNextResult struct {
+	chunk *provider.StreamChunk
+	err   error
+}
+
+// readStreamNext calls the caller's stream.Next on its own goroutine and
+// always sends exactly one result: a panic must not end the process from this
+// goroutine, and runtime.Goexit would leave the reader waiting for ever, so
+// both become an error.
+func readStreamNext(stream provider.TextStream, resultCh chan<- streamNextResult) {
+	returned := false
+	defer func() {
+		if r := recover(); r != nil {
+			resultCh <- streamNextResult{err: fmt.Errorf("stream Next panicked: %s", cycleguard.Sprint(r))}
+		} else if !returned {
+			resultCh <- streamNextResult{err: errors.New("stream Next ended its goroutine without returning")}
+		}
+	}()
+	chunk, err := stream.Next()
+	returned = true
+	resultCh <- streamNextResult{chunk: chunk, err: err}
+}
+
 // readChunkInterruptible is readChunk that also returns errStepInterrupted
 // when interrupt is closed while it waits (a nil interrupt never is).
 func (r *StreamTextResult) readChunkInterruptible(ctx context.Context, interrupt <-chan struct{}) (*provider.StreamChunk, error) {
@@ -6876,15 +6893,8 @@ func (r *StreamTextResult) readChunkInterruptible(ctx context.Context, interrupt
 		return nil, ctx.Err()
 	default:
 	}
-	type chunkResult struct {
-		chunk *provider.StreamChunk
-		err   error
-	}
-	resultCh := make(chan chunkResult, 1)
-	go func() {
-		chunk, err := stream.Next()
-		resultCh <- chunkResult{chunk: chunk, err: err}
-	}()
+	resultCh := make(chan streamNextResult, 1)
+	go readStreamNext(stream, resultCh)
 	select {
 	case result := <-resultCh:
 		return result.chunk, result.err
