@@ -479,3 +479,12 @@ pkg/harness/internal/guarded.RunCaller	guarded:cycleguard.PanicText	-	pkg/intern
 pkg/policy.snapshotPolicyInput	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/policy/opa_policy.go (round 118 integration: the recovered value is printed on a helper goroutine)
 pkg/mcp.HTTPTransport.runInboundSSE	via:pkg/providerutils.FaultError=cycleguard.PanicText	-	pkg/mcp:TestR118callersweepMCPHTTPInboundSSECells	pkg/mcp/http_transport.go:444
 pkg/providerutils.FaultError	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/providerutils/guarded.go (round 118 integration: the recovered value is printed on a helper goroutine)
+pkg/internal/wsguard.audio.Next	guarded:cycleguard.PanicText	-	pkg/internal/wsguard:TestR119providersSourcePanicText	pkg/internal/wsguard/wsguard.go:25 (round 119: panic text through PanicText)
+pkg/internal/wsguard.text.Next	guarded:cycleguard.PanicText	-	pkg/internal/wsguard:TestR119providersSourcePanicText	pkg/internal/wsguard/wsguard.go:56 (round 119: panic text through PanicText)
+pkg/mcp.HTTPTransport.recoverBackground	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119providersMCPPanicTextSites	pkg/mcp/http_transport.go:451 (round 119: panic text through PanicText)
+pkg/mcp.HTTPTransport.runUserCallback	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119providersMCPPanicTextSites	pkg/mcp/http_transport.go:431 (round 119: panic text through PanicText)
+pkg/mcp.MCPClient.receiveSafe	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119providersMCPPanicTextSites	pkg/mcp/client.go:1307 (round 119: panic text through PanicText)
+pkg/mcp.callElicitationHandler	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119providersMCPPanicTextSites	pkg/mcp/client.go:1417 (round 119: panic text through PanicText)
+pkg/mcp.mcpEventWebhook.handleSafe	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119providersMCPPanicTextSites	pkg/mcp/mcp_event_webhook.go:106 (round 119: panic text through PanicText)
+pkg/mcp.validateASURLRecovering	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119providersMCPPanicTextSites	pkg/mcp/oauth.go:697 (round 119: panic text through PanicText)
+pkg/providerutils.callCredentialFunc	guarded:cycleguard.PanicText	-	pkg/providerutils:TestR119providersCredentialPanicText	pkg/providerutils/api_key_func.go:145 (round 119: panic text through PanicText)
