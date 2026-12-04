@@ -50,7 +50,7 @@ func TestGuardC1Kinds(t *testing.T) {
 				}
 				return
 			}
-			if msg := matches(Call(nil, "inner", func() { fire(k) }), k, "inner"); msg != "" {
+			if msg := matches(Call(noCtx, "inner", func() { fire(k) }), k, "inner"); msg != "" {
 				t.Fatal(msg)
 			}
 		})
@@ -133,7 +133,7 @@ func TestGuardC2ExactlyOnce(t *testing.T) {
 		}
 		for i := 0; i < 3; i++ {
 			wg.Add(1)
-			go func() { defer wg.Done(); w.Do(func() { fire(k) }) }()
+			go func() { defer wg.Done(); _ = w.Do(func() { fire(k) }) }()
 		}
 	}
 	wg.Wait()
@@ -231,7 +231,7 @@ func TestGuardC6Reentry(t *testing.T) {
 	out := make(chan string, 1)
 	Go("outer", func() {
 		f := CallIsolated(context.Background(), "iso", func() {
-			Call(nil, "call", func() {
+			_ = Call(noCtx, "call", func() {
 				inner := make(chan *Fault, 1)
 				Go("inner", func() { fire(fkGoexit) }, func(f *Fault) { inner <- f })
 				if f := <-inner; f == nil || f.Kind != Goexit || f.What != "inner" {
@@ -293,7 +293,7 @@ func TestGuardC6Reentry(t *testing.T) {
 	if f := w.Do(func() { fire(fkPanicString) }); f == nil || f.Text != "a string" {
 		t.Fatalf("after Close: %v", f)
 	}
-	if f := w.Do(func() { w.Do(func() {}) }); f != nil { // nested on a one-shot goroutine
+	if f := w.Do(func() { _ = w.Do(func() {}) }); f != nil { // nested on a one-shot goroutine
 		t.Fatalf("nested after Close: %v", f)
 	}
 	snap.Settled(t)
@@ -427,7 +427,7 @@ func TestGuardWorkerCollected(t *testing.T) {
 	snap := gosnap.Take()
 	func() {
 		w := NewWorker("w", nil)
-		w.Do(func() {})
+		_ = w.Do(func() {})
 		w.Do(func() { runtime.Goexit() })
 	}()
 	for i := 0; i < 5; i++ {
@@ -513,7 +513,7 @@ func TestGuardWorkerDoCtx(t *testing.T) {
 		t.Fatalf("done ctx: %v", f)
 	}
 	// 5: nil ctx is Do; a nested DoCtx never gives up on itself.
-	if f := w.DoCtx(nil, func() {
+	if f := w.DoCtx(noCtx, func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		ran := false
@@ -540,7 +540,7 @@ func TestGuardWorkerDoUntil(t *testing.T) {
 	w := NewWorker("w", func(*Fault) { mu.Lock(); late++; mu.Unlock() })
 	closed := make(chan struct{})
 	close(closed)
-	if f := w.DoUntil(nil, closed, func() { t.Error("ran") }); f == nil || f.Kind != Canceled || !errors.Is(f, ErrStopped) {
+	if f := w.DoUntil(noCtx, closed, func() { t.Error("ran") }); f == nil || f.Kind != Canceled || !errors.Is(f, ErrStopped) {
 		t.Fatalf("closed stop: %v", f)
 	}
 	stop := make(chan struct{})
@@ -553,7 +553,7 @@ func TestGuardWorkerDoUntil(t *testing.T) {
 	// waiting for the turn behind the abandoned call: its own stop ends the wait
 	stop2 := make(chan struct{})
 	res := make(chan *Fault, 1)
-	go func() { res <- w.DoUntil(nil, stop2, func() { t.Error("ran behind the abandoned call") }) }()
+	go func() { res <- w.DoUntil(noCtx, stop2, func() { t.Error("ran behind the abandoned call") }) }()
 	close(stop2)
 	if f := <-res; f == nil || !errors.Is(f, ErrStopped) {
 		t.Fatalf("stop while waiting: %v", f)

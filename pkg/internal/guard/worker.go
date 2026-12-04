@@ -76,7 +76,7 @@ const (
 
 // Do runs fn on the worker's goroutine and waits. It returns the fault of fn
 // (also reported), or nil. It allocates nothing.
-func (w *Worker) Do(fn func()) *Fault { return w.c.do(nil, nil, fn) }
+func (w *Worker) Do(fn func()) *Fault { return w.c.do(noCtx, nil, fn) }
 
 // DoCtx is Do that stops waiting when ctx ends, with the rules of CallIsolated:
 // ctx done on entry: fn does not run, the result is a Canceled fault; ctx ends

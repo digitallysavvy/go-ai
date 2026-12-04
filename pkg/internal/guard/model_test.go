@@ -182,7 +182,7 @@ func (w *world) body(o op, tag string) func() {
 	return func() {
 		switch o.re {
 		case reCall:
-			w.check(Call(nil, "n-call", func() { fire(o.nested) }), o.nested, "n-call", tag+" nested Call")
+			w.check(Call(noCtx, "n-call", func() { fire(o.nested) }), o.nested, "n-call", tag+" nested Call")
 		case reIso:
 			w.check(CallIsolated(context.Background(), "n-iso", func() { fire(o.nested) }), o.nested, "n-iso", tag+" nested CallIsolated")
 		case reGo:
@@ -236,7 +236,7 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 		reached := false
 		got := make(chan *Fault, 1)
 		Go("host", func() {
-			inner = Call(nil, "call", w.body(o, tag))
+			inner = Call(noCtx, "call", w.body(o, tag))
 			reached = true
 		}, func(f *Fault) { got <- f })
 		hf := <-got
@@ -303,7 +303,7 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 		wantErr := context.Canceled
 		if o.stop {
 			cancel = func() { stopOnce.Do(func() { close(stopCh) }) }
-			call = func(fn func()) *Fault { return w.wk.DoUntil(nil, stopCh, fn) }
+			call = func(fn func()) *Fault { return w.wk.DoUntil(noCtx, stopCh, fn) }
 			wantErr = ErrStopped
 		}
 		started, gate, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -460,7 +460,7 @@ func schedule(seed uint64, cov *coverage) []string {
 		}()
 	}
 	wg.Wait()
-	w.wk.Do(func() {}) // a barrier: an abandoned call has finished and reported once Do gets its turn
+	_ = w.wk.Do(func() {}) // a barrier: an abandoned call has finished and reported once Do gets its turn
 	w.wk.Close()
 	for a := range covs {
 		cov.merge(&covs[a])

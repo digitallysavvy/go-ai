@@ -6,6 +6,10 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
+// noCtx is the nil context (a nil ctx means "none" to Call, CallIsolated and the
+// Worker methods).
+var noCtx context.Context
+
 // Kind says how guarded code failed.
 type Kind uint8
 

@@ -47,38 +47,38 @@ func TestGuardC8AllocationBounds(t *testing.T) {
 		t.Errorf("Go adds allocations over the bare form: %v > %v", guarded, bare)
 	}
 	ctx := context.Background()
-	call := testing.AllocsPerRun(200, func() { Call(ctx, "x", nop) })
+	call := testing.AllocsPerRun(200, func() { _ = Call(ctx, "x", nop) })
 	t.Logf("Call: %v", call)
 	if call > allow {
 		t.Errorf("Call allocates %v", call)
 	}
-	iso := testing.AllocsPerRun(200, func() { CallIsolated(ctx, "x", nop) })
+	iso := testing.AllocsPerRun(200, func() { _ = CallIsolated(ctx, "x", nop) })
 	t.Logf("CallIsolated: %v", iso)
 	if iso > 4+allow {
 		t.Errorf("CallIsolated allocates %v (max 4)", iso)
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	isoCtx := testing.AllocsPerRun(200, func() { CallIsolated(cctx, "x", nop) })
+	isoCtx := testing.AllocsPerRun(200, func() { _ = CallIsolated(cctx, "x", nop) })
 	t.Logf("CallIsolated with a cancelable ctx: %v", isoCtx)
 	if isoCtx > 4+allow {
 		t.Errorf("CallIsolated with ctx allocates %v (max 4)", isoCtx)
 	}
 	w := NewWorker("w", func(*Fault) {})
 	defer w.Close()
-	w.Do(nop) // starts the goroutine
-	do := testing.AllocsPerRun(200, func() { w.Do(nop) })
+	_ = w.Do(nop) // starts the goroutine
+	do := testing.AllocsPerRun(200, func() { _ = w.Do(nop) })
 	t.Logf("Worker.Do: %v", do)
 	if do > allow {
 		t.Errorf("Worker.Do allocates %v", do)
 	}
 	stopCh := make(chan struct{})
-	doUntil := testing.AllocsPerRun(200, func() { w.DoUntil(cctx, stopCh, nop) })
+	doUntil := testing.AllocsPerRun(200, func() { _ = w.DoUntil(cctx, stopCh, nop) })
 	t.Logf("Worker.DoUntil: %v", doUntil)
 	if doUntil > allow {
 		t.Errorf("Worker.DoUntil allocates %v", doUntil)
 	}
-	doCtx := testing.AllocsPerRun(200, func() { w.DoCtx(cctx, nop) })
+	doCtx := testing.AllocsPerRun(200, func() { _ = w.DoCtx(cctx, nop) })
 	t.Logf("Worker.DoCtx: %v", doCtx)
 	if doCtx > allow {
 		t.Errorf("Worker.DoCtx allocates %v", doCtx)
@@ -103,7 +103,7 @@ func BenchmarkGuardCall(b *testing.B) {
 	b.ReportAllocs()
 	ctx := context.Background()
 	for i := 0; i < b.N; i++ {
-		Call(ctx, "x", nop)
+		_ = Call(ctx, "x", nop)
 	}
 }
 
@@ -111,7 +111,7 @@ func BenchmarkGuardCallIsolated(b *testing.B) {
 	b.ReportAllocs()
 	ctx := context.Background()
 	for i := 0; i < b.N; i++ {
-		CallIsolated(ctx, "x", nop)
+		_ = CallIsolated(ctx, "x", nop)
 	}
 }
 
@@ -120,7 +120,7 @@ func BenchmarkGuardWorkerDo(b *testing.B) {
 	w := NewWorker("w", nil)
 	defer w.Close()
 	for i := 0; i < b.N; i++ {
-		w.Do(nop)
+		_ = w.Do(nop)
 	}
 }
 
@@ -131,6 +131,6 @@ func BenchmarkGuardWorkerDoCtx(b *testing.B) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	for i := 0; i < b.N; i++ {
-		w.DoCtx(ctx, nop)
+		_ = w.DoCtx(ctx, nop)
 	}
 }
