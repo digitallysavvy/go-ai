@@ -24,10 +24,10 @@ func TestR118infraNarrowAndExtendedShapes(t *testing.T) {
 	}
 	narrow := lintShapes(t, dir, Table{}, nil, true)
 	ext := lintShapes(t, dir, Table{}, nil, false)
-	if !has(narrow, "Direct") || !has(narrow, "Foreign") {
+	if !has(narrow, "Direct") {
 		t.Errorf("narrow rule lost a round-116 shape: %v", narrow)
 	}
-	for _, n := range []string{"Slice", "Map"} {
+	for _, n := range []string{"Slice", "Map", "Foreign"} {
 		if has(narrow, n) {
 			t.Errorf("narrow rule reports %s, which only the extended rule sees", n)
 		}
