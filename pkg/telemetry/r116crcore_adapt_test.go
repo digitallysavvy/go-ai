@@ -54,7 +54,7 @@ func r116crcoreKindsCall(v any) adversarial.CallOutcome {
 func TestR116crcoreBudgetModelPartialView(t *testing.T) {
 	a := adversarial.BudgetAdapter{
 		Name:     "telemetry.partialView",
-		Covers:   []string{"pkg/telemetry.partialView"},
+		Covers:   []string{"pkg/telemetry.partialView", "pkg/telemetry.partialWalk.leaf", "pkg/telemetry.partialWalk.write"},
 		Class:    adversarial.ClassMarshal,
 		Weights:  adversarial.Weights{},
 		UnitsOff: true,
@@ -75,7 +75,7 @@ func TestR116crcoreBudgetModelPartialView(t *testing.T) {
 func TestR116crcoreBudgetModelWalkKinds(t *testing.T) {
 	a := adversarial.BudgetAdapter{
 		Name:     "telemetry.walkKinds",
-		Covers:   []string{"pkg/telemetry.walkKinds"},
+		Covers:   []string{"pkg/telemetry.walkKinds", "pkg/telemetry.kindWalk.walk"},
 		Class:    adversarial.ClassTyped,
 		Weights:  adversarial.Weights{},
 		UnitsOff: true,

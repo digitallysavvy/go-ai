@@ -288,7 +288,7 @@ func cloneShape(in, out any, deep, exact bool) string {
 
 type shapeWalk struct {
 	fwd, back map[shapeKey]shapeKey // input identity <-> output identity
-	in        map[shapeKey]bool    // every container identity of the input
+	in        map[shapeKey]bool     // every container identity of the input
 	seen      map[shapeKey]bool
 	pairs     map[[2]uintptr]bool // boxes (struct or array values held by an interface) already walked, by data word
 	deep      bool
@@ -414,8 +414,11 @@ func (w *shapeWalk) walk(in, out reflect.Value) string {
 		if !ook || in.Kind() != out.Kind() {
 			return "" // another kind in the output: the walk stops here
 		}
-		if w.deep && w.in[oid] {
-			return fmt.Sprintf("the output holds a container of the input (%v at %#x)", out.Kind(), oid)
+		if w.in[oid] {
+			if w.deep {
+				return fmt.Sprintf("the output holds a container of the input (%v at %#x)", out.Kind(), oid)
+			}
+			return "" // passed through (MayAlias): not a copy, nothing to compare
 		}
 		if f, seen := w.fwd[id]; seen {
 			if f != oid && w.exact {

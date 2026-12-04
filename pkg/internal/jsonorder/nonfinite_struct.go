@@ -216,6 +216,14 @@ func (w *replaceWalk) walkOne(rv reflect.Value, depth int) (reflect.Value, int, 
 					return reflect.Value{}, 0, false
 				}
 				w.n = satAdd(w.n, b.n)
+				// the memoized copy has the interface type of the first place that held
+				// the box; this place may have another (any, then a non-empty interface
+				// converted from it shares the box), so it is stored as the dynamic value
+				if b.val.Type() != rv.Type() {
+					conv := reflect.New(rv.Type()).Elem()
+					conv.Set(b.val.Elem())
+					return conv, b.height, true
+				}
 				return b.val, b.height, true
 			}
 		}

@@ -170,7 +170,7 @@ func r116budgetmodelClone(slot adversarial.Slot, v any) adversarial.CallOutcome 
 func TestR116budgetmodelCloneSettings(t *testing.T) {
 	a := adversarial.BudgetAdapter{
 		Name:     "acp.cloneCallerSettings",
-		Covers:   []string{"pkg/harness/acp.cloneSettingsValue"},
+		Covers:   []string{"pkg/harness/acp.cloneSettingsValue", "pkg/harness/acp.settingsCloner.clone"},
 		Class:    adversarial.ClassMarshal,
 		Weights:  adversarial.DefaultWeights,
 		UnitsOff: true,
