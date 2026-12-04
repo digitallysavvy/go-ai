@@ -37,7 +37,7 @@ func TestR119coreRedactionDifferentialDump(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	cases := 0
 	for _, tpl := range r115redactTemplates() {
 		clean := r115redactClone(tpl.tree).(map[string]interface{})
@@ -46,7 +46,7 @@ func TestR119coreRedactionDifferentialDump(t *testing.T) {
 				variant := pos.mutate().(map[string]interface{})
 				body, _ := enc.build(variant, clean)
 				res, changed := redactBody(body)
-				fmt.Fprintf(f, "%s|%s|%s|%v|%s\n", tpl.name, enc.name, pos.desc, changed, r115redactText(res))
+				_, _ = fmt.Fprintf(f, "%s|%s|%s|%v|%s\n", tpl.name, enc.name, pos.desc, changed, r115redactText(res))
 				cases++
 				// the same body inside an event next to error fields of every shape
 				for ei, e := range []error{
@@ -68,7 +68,7 @@ func TestR119coreRedactionDifferentialDump(t *testing.T) {
 						}
 						text = es + "|" + r115redactText(r.Body)
 					}
-					fmt.Fprintf(f, "ev%d|%v|%s\n", ei, ch, text)
+					_, _ = fmt.Fprintf(f, "ev%d|%v|%s\n", ei, ch, text)
 					cases++
 				}
 			}

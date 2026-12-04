@@ -229,11 +229,11 @@ func TestR119coreStreamTextDifferentialDump(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	cases := 0
 	for seed := int64(0); seed < 1500; seed++ {
 		for mode := 0; mode < 4; mode++ {
-			fmt.Fprint(f, r119sdRun(seed, mode))
+			_, _ = fmt.Fprint(f, r119sdRun(seed, mode))
 			cases++
 		}
 	}

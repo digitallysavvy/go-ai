@@ -3578,7 +3578,7 @@ func (b *uiSSETeeBuffer) stopped() bool {
 // JsonToSseTransformStream writes it only in flush, which an errored stream
 // skips), the copy's reader gets that error, and it is returned.
 func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UIMessageStreamResponseInit, release func(), failure func() error) error {
-	return writeUIMessageChunksSSEUntil(nil, chunks, w, init, release, failure, nil)
+	return writeUIMessageChunksSSEUntil(context.Background(), chunks, w, init, release, failure, nil)
 }
 
 // writeUIMessageChunksSSEUntil is writeUIMessageChunksSSE that also ends when

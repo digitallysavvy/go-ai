@@ -198,10 +198,9 @@ func r119apErrText(err error) string {
 }
 
 type r119apRoute struct {
-	name      string
-	build     func(f r119apFault, ctxDone <-chan struct{}, tool types.Tool) (any, []types.Tool)
-	mayRun    bool // audit mode: the tool runs by design
-	blockHold bool
+	name   string
+	build  func(f r119apFault, ctxDone <-chan struct{}, tool types.Tool) (any, []types.Tool)
+	mayRun bool // audit mode: the tool runs by design
 }
 
 func r119apRoutes() []r119apRoute {
