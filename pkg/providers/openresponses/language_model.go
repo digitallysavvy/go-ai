@@ -2247,6 +2247,10 @@ func wireNumberPresent(raw map[string]interface{}, object, key string) bool {
 var openResponsesOptionsSchema = providerutils.OptionSchema{
 	"reasoningEffort":  providerutils.OptNullable(providerutils.OptString),
 	"reasoningSummary": providerutils.OptNullable(providerutils.OptEnum("concise", "detailed", "auto")),
+	// Go extras (TS reads neither): read leniently below, so a value of the
+	// wrong type used to vanish without a word (round 117).
+	"logprobs":      providerutils.OptNullable(providerutils.OptBoolOrNumber),
+	"textVerbosity": providerutils.OptNullable(providerutils.OptString),
 }
 
 // openResponsesHasIncompleteReason reports whether a response body carries a
