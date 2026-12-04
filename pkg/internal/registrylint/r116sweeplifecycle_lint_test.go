@@ -75,6 +75,7 @@ type r116slPkg struct {
 	structs map[string]*r116slType
 	funcs   map[string]bool // local named func types
 	chans   map[string]bool // local named chan types
+	files   []*ast.File
 }
 
 type r116slType struct {
@@ -263,21 +264,7 @@ func (p *r116slPkg) methodFacts(t *r116slType, typName string) (nilled, closed, 
 				}
 			case *ast.GoStmt:
 				starts = true
-				var body ast.Node
-				switch fn := x.Call.Fun.(type) {
-				case *ast.FuncLit:
-					body = fn.Body
-				case *ast.SelectorExpr:
-					if id, ok := fn.X.(*ast.Ident); ok && id.Name == recv {
-						if m := t.methods[fn.Sel.Name]; m != nil && m.Body != nil {
-							_, r2 := r116slRecvName(m)
-							p.collectWrites(m.Body, r2, goWritten)
-						}
-					}
-				}
-				if body != nil {
-					p.collectWrites(body, recv, goWritten)
-				}
+				p.goWrites(t, recv, x.Call, goWritten, map[string]bool{})
 			}
 			return true
 		})
@@ -322,6 +309,111 @@ func (p *r116slPkg) collectWrites(body ast.Node, recv string, out map[string]boo
 	})
 }
 
+// goWrites records the fields of recv written by the goroutine call: through a
+// func literal body, a method value (go recv.m()), and, transitively, through
+// any method of t that the goroutine calls on recv (a setter two calls deep).
+func (p *r116slPkg) goWrites(t *r116slType, recv string, call *ast.CallExpr, out map[string]bool, seen map[string]bool) {
+	switch fn := call.Fun.(type) {
+	case *ast.FuncLit:
+		p.bodyWrites(t, recv, fn.Body, out, seen)
+	case *ast.SelectorExpr:
+		if id, ok := fn.X.(*ast.Ident); ok && id.Name == recv {
+			p.methodWrites(t, fn.Sel.Name, out, seen)
+		}
+	}
+}
+
+func (p *r116slPkg) methodWrites(t *r116slType, name string, out map[string]bool, seen map[string]bool) {
+	m := t.methods[name]
+	if m == nil || m.Body == nil || seen[name] {
+		return
+	}
+	seen[name] = true
+	if _, r2 := r116slRecvName(m); r2 != "" && r2 != "_" {
+		p.bodyWrites(t, r2, m.Body, out, seen)
+	}
+}
+
+func (p *r116slPkg) bodyWrites(t *r116slType, recv string, body ast.Node, out map[string]bool, seen map[string]bool) {
+	p.collectWrites(body, recv, out)
+	ast.Inspect(body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == recv {
+					p.methodWrites(t, sel.Sel.Name, out, seen)
+				}
+			}
+		}
+		return true
+	})
+}
+
+// freeFuncFacts finds goroutines started by a free function over a parameter of
+// a local struct type (func launch(s *S) { go func(){ s.err = ... }() }) and
+// attributes them to that type.
+func (p *r116slPkg) freeFuncFacts() (goWritten map[string]map[string]bool, starts map[string]bool) {
+	goWritten, starts = map[string]map[string]bool{}, map[string]bool{}
+	for _, f := range p.files {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Body == nil || fd.Type.Params == nil {
+				continue
+			}
+			for _, prm := range fd.Type.Params.List {
+				tn := strings.TrimSuffix(strings.TrimPrefix(r116slExprString(prm.Type), "*"), "[]")
+				t := p.structs[tn]
+				if t == nil {
+					continue
+				}
+				for _, nm := range prm.Names {
+					ast.Inspect(fd.Body, func(n ast.Node) bool {
+						if g, ok := n.(*ast.GoStmt); ok {
+							starts[tn] = true
+							if goWritten[tn] == nil {
+								goWritten[tn] = map[string]bool{}
+							}
+							p.goWrites(t, nm.Name, g.Call, goWritten[tn], map[string]bool{})
+						}
+						return true
+					})
+				}
+			}
+		}
+	}
+	return
+}
+
+// blockingChans returns the chan fields of t that a method sends to or receives
+// from (a semaphore or hand-off channel with no exit method of its own).
+func (p *r116slPkg) blockingChans(t *r116slType) map[string]bool {
+	out := map[string]bool{}
+	for _, fd := range t.methods {
+		if fd.Body == nil {
+			continue
+		}
+		_, recv := r116slRecvName(fd)
+		if recv == "" || recv == "_" {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SendStmt:
+				if f := r116slRootField(x.Chan, recv); f != "" {
+					out[f] = true
+				}
+			case *ast.UnaryExpr:
+				if x.Op == token.ARROW {
+					if f := r116slRootField(x.X, recv); f != "" {
+						out[f] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
 // r116slDetect is the SHAPE detector. A struct type is session-like when it
 //
 //	(A) holds a sync.Mutex / RWMutex / Cond / WaitGroup, a context.CancelFunc, an
@@ -339,6 +431,7 @@ func (p *r116slPkg) collectWrites(body ast.Node, recv string, out map[string]boo
 func r116slDetect(pkgs []*r116slPkg) []r116slHit {
 	var hits []r116slHit
 	for _, p := range pkgs {
+		freeGo, freeStarts := p.freeFuncFacts()
 		names := make([]string, 0, len(p.structs))
 		for n := range p.structs {
 			names = append(names, n)
@@ -385,6 +478,11 @@ func r116slDetect(pkgs []*r116slPkg) []r116slHit {
 				}
 			}
 			nilled, closed, flagged, goWritten, starts := p.methodFacts(t, name)
+			for f := range freeGo[name] {
+				goWritten[f] = true
+			}
+			starts = starts || freeStarts[name]
+			blocking := p.blockingChans(t)
 			var exit []string
 			for m := range t.methods {
 				if r116slExitMethods[m] {
@@ -392,7 +490,13 @@ func r116slDetect(pkgs []*r116slPkg) []r116slHit {
 				}
 			}
 			sort.Strings(exit)
-			var b2, b4, c []string
+			var b2, b4, c, b6 []string
+			for f := range blocking {
+				if fieldKind[f] == "chan" {
+					b6 = append(b6, f)
+				}
+			}
+			sort.Strings(b6)
 			for f := range nilled {
 				if k := fieldKind[f]; k == "func" || k == "chan" {
 					b2 = append(b2, f)
@@ -420,7 +524,7 @@ func r116slDetect(pkgs []*r116slPkg) []r116slHit {
 			sort.Strings(c)
 			sort.Strings(inflight)
 			sort.Strings(wide)
-			hitA := len(locks) > 0 && (len(inflight) > 0 || len(b2) > 0 || len(exit) > 0 || len(b4) > 0 || len(wide) > 0)
+			hitA := len(locks) > 0 && (len(inflight) > 0 || len(b2) > 0 || len(exit) > 0 || len(b4) > 0 || len(wide) > 0 || len(b6) > 0)
 			hitC := len(c) > 0
 			if !hitA && !hitC {
 				continue
@@ -441,7 +545,7 @@ func r116slDetect(pkgs []*r116slPkg) []r116slHit {
 				}
 			}
 			if len(state) == 0 {
-				for _, l := range [][]string{b4, c} {
+				for _, l := range [][]string{b4, c, b6} {
 					for _, f := range l {
 						state[f] = true
 					}
@@ -462,7 +566,49 @@ func r116slDetect(pkgs []*r116slPkg) []r116slHit {
 			hits = append(hits, h)
 		}
 	}
+	hits = r116slPromote(pkgs, hits)
 	sort.Slice(hits, func(i, j int) bool { return hits[i].key < hits[j].key })
+	return hits
+}
+
+// r116slPromote adds the types that EMBED a session-like type of their own
+// package: the embedded type's Close / Wait / state are promoted, so the outer
+// type is a session too (to a fixpoint: embedding nests).
+func r116slPromote(pkgs []*r116slPkg, hits []r116slHit) []r116slHit {
+	have := map[string]bool{}
+	for _, h := range hits {
+		have[h.key] = true
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, p := range pkgs {
+			names := make([]string, 0, len(p.structs))
+			for n := range p.structs {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			for _, name := range names {
+				key := p.dir + "." + name
+				if have[key] {
+					continue
+				}
+				t := p.structs[name]
+				for _, fld := range t.st.Fields.List {
+					if len(fld.Names) != 0 {
+						continue
+					}
+					emb := strings.TrimSuffix(strings.TrimPrefix(r116slExprString(fld.Type), "*"), "[]")
+					if emb == name || !have[p.dir+"."+emb] {
+						continue
+					}
+					have[key] = true
+					changed = true
+					hits = append(hits, r116slHit{key: key, file: t.file, line: t.line, why: []string{"E"}, state: []string{"embeds " + emb + " -"}})
+					break
+				}
+			}
+		}
+	}
 	return hits
 }
 
@@ -475,24 +621,88 @@ func r116slLoad(files map[string][]*ast.File, fileOf func(*ast.File) string, lin
 	}
 	sort.Strings(dirs)
 	for _, dir := range dirs {
-		p := &r116slPkg{dir: dir, structs: map[string]*r116slType{}, funcs: map[string]bool{}, chans: map[string]bool{}}
-		for _, f := range files[dir] {
-			for _, decl := range f.Decls {
-				gd, ok := decl.(*ast.GenDecl)
-				if !ok || gd.Tok != token.TYPE {
-					continue
-				}
-				for _, sp := range gd.Specs {
-					ts := sp.(*ast.TypeSpec)
-					switch ty := ts.Type.(type) {
-					case *ast.StructType:
-						p.structs[ts.Name.Name] = &r116slType{spec: ts, st: ty, file: fileOf(f), line: lineOf(ts.Pos()), methods: map[string]*ast.FuncDecl{}}
-					case *ast.FuncType:
-						p.funcs[ts.Name.Name] = true
-					case *ast.ChanType:
-						p.chans[ts.Name.Name] = true
+		p := &r116slPkg{dir: dir, structs: map[string]*r116slType{}, funcs: map[string]bool{}, chans: map[string]bool{}, files: files[dir]}
+		addStruct := func(f *ast.File, name string, ts *ast.TypeSpec, st *ast.StructType, pos token.Pos) {
+			if _, dup := p.structs[name]; dup {
+				return
+			}
+			p.structs[name] = &r116slType{spec: ts, st: st, file: fileOf(f), line: lineOf(pos), methods: map[string]*ast.FuncDecl{}}
+		}
+		var derived []*ast.TypeSpec
+		var derivedFile []*ast.File
+		visitSpec := func(f *ast.File, sp ast.Spec, local bool) {
+			switch s := sp.(type) {
+			case *ast.TypeSpec:
+				switch ty := s.Type.(type) {
+				case *ast.StructType:
+					addStruct(f, s.Name.Name, s, ty, s.Pos())
+				case *ast.FuncType:
+					p.funcs[s.Name.Name] = true
+				case *ast.ChanType:
+					p.chans[s.Name.Name] = true
+				case *ast.Ident:
+					if s.Assign == token.NoPos && !local {
+						derived = append(derived, s)
+						derivedFile = append(derivedFile, f)
 					}
 				}
+			case *ast.ValueSpec:
+				// an anonymous struct variable: var g struct{...} / g := struct{...}{}
+				var st *ast.StructType
+				if t, ok := s.Type.(*ast.StructType); ok {
+					st = t
+				} else if len(s.Values) == 1 {
+					if cl, ok := s.Values[0].(*ast.CompositeLit); ok {
+						st, _ = cl.Type.(*ast.StructType)
+					}
+				}
+				if st != nil && len(s.Names) > 0 {
+					addStruct(f, s.Names[0].Name, nil, st, s.Pos())
+				}
+			}
+		}
+		for _, f := range files[dir] {
+			for _, decl := range f.Decls {
+				switch d := decl.(type) {
+				case *ast.GenDecl:
+					if d.Tok == token.TYPE || d.Tok == token.VAR {
+						for _, sp := range d.Specs {
+							visitSpec(f, sp, false)
+						}
+					}
+				case *ast.FuncDecl:
+					if d.Body == nil {
+						continue
+					}
+					// types and struct variables declared inside a function
+					ast.Inspect(d.Body, func(n ast.Node) bool {
+						switch x := n.(type) {
+						case *ast.DeclStmt:
+							if gd, ok := x.Decl.(*ast.GenDecl); ok && (gd.Tok == token.TYPE || gd.Tok == token.VAR) {
+								for _, sp := range gd.Specs {
+									visitSpec(f, sp, true)
+								}
+							}
+						case *ast.AssignStmt:
+							if x.Tok == token.DEFINE && len(x.Lhs) == 1 && len(x.Rhs) == 1 {
+								if cl, ok := x.Rhs[0].(*ast.CompositeLit); ok {
+									if st, ok := cl.Type.(*ast.StructType); ok {
+										if id, ok := x.Lhs[0].(*ast.Ident); ok {
+											addStruct(f, id.Name, nil, st, x.Pos())
+										}
+									}
+								}
+							}
+						}
+						return true
+					})
+				}
+			}
+		}
+		// type S base: S has base's fields; methods are declared on S itself.
+		for i, ts := range derived {
+			if b := p.structs[ts.Type.(*ast.Ident).Name]; b != nil && p.structs[ts.Name.Name] == nil {
+				p.structs[ts.Name.Name] = &r116slType{spec: ts, st: b.st, file: fileOf(derivedFile[i]), line: lineOf(ts.Pos()), methods: map[string]*ast.FuncDecl{}}
 			}
 		}
 		for _, f := range files[dir] {
