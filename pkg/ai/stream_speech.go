@@ -424,6 +424,7 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 		}
 	}
 
+	var textCancelOnce sync.Once
 	fail := func(err error) {
 		// TS stream-speech.ts catch: the text stream is cancelled only while
 		// no model stream owns it (doStream rejected or is still pending);
@@ -446,7 +447,9 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 		owned := stream != nil
 		streamMu.Unlock()
 		if !owned {
-			func() {
+			// once: the cancel watcher and the pipe's own error path can both
+			// get here for one cancellation (the model returns the ctx error)
+			textCancelOnce.Do(func() {
 				defer func() {
 					if r := recover(); r != nil {
 						defer func() { _ = recover() }()
@@ -454,7 +457,7 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 					}
 				}()
 				text.Cancel(err)
-			}()
+			})
 		}
 	}
 

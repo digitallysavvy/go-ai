@@ -26,6 +26,11 @@ func allowParamShadowsOuter(x string) bool { s := strings.ToLower(x); _ = s; f :
 func allowRangeShadow(xs []string, y string) bool { s := strings.ToLower(y); _ = s; for _, s := range xs { if s == "deny" { return true } }; return false }
 func allowFieldOtherBase(a, b struct{ S string }) bool { a.S = strings.ToLower(a.S); return b.S == "deny" }
 func allowEqualFoldOtherVar(x, y string) bool { if strings.EqualFold(x, "deny") { return true }; return y == "deny" }
+func allowTwoNames(x, y string) bool { s := strings.ToLower(x); return s == y }
+func allowTwoCalls(x, y string) bool { return strings.ToLower(x) == y }
+func allowTwoFields(a, b struct{ S string }) bool { a.S = strings.TrimSpace(a.S); return a.S == b.S }
+func allowTwoNormalised(x, y string) bool { return strings.ToLower(x) == strings.ToLower(y) }
+func allowTwoRaw(x, y string) bool { return x == y }
 func allowNegatedEqualFold(x string) bool { return !strings.EqualFold(x, "deny") }
 `
 	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
@@ -38,9 +43,14 @@ func allowNegatedEqualFold(x string) bool { return !strings.EqualFold(x, "deny")
 			reported[h.fn] = true
 		}
 	}
-	for _, fn := range []string{"allowRawAfterReassign", "allowRawCondReassign", "allowCompareBeforeNormalise", "allowClosureParamShadow", "allowClosureLocalShadow", "allowMixedConcat", "allowSprintMixed", "allowRawVsLoweredConst", "allowParamShadowsOuter", "allowRangeShadow", "allowFieldOtherBase", "allowEqualFoldOtherVar"} {
+	for _, fn := range []string{"allowRawAfterReassign", "allowRawCondReassign", "allowCompareBeforeNormalise", "allowClosureParamShadow", "allowClosureLocalShadow", "allowMixedConcat", "allowSprintMixed", "allowRawVsLoweredConst", "allowParamShadowsOuter", "allowRangeShadow", "allowFieldOtherBase", "allowEqualFoldOtherVar", "allowTwoNames", "allowTwoCalls", "allowTwoFields"} {
 		if !reported[fn] {
 			t.Errorf("%s compares a raw operand and is not reported", fn)
+		}
+	}
+	for _, fn := range []string{"allowTwoNormalised", "allowTwoRaw"} {
+		if reported[fn] {
+			t.Errorf("%s must not be reported (both operands judged alike)", fn)
 		}
 	}
 	if reported["allowNegatedEqualFold"] {

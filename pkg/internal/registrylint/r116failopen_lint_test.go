@@ -601,6 +601,38 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 					}
 					return true
 				}
+				// both operands non-literal (round 119): the same normalisation
+				// judgement for each; one normalised and the other raw compares
+				// a case-folded value with an exact one
+				constLike := func(e ast.Expr) bool {
+					switch v := e.(type) {
+					case *ast.BasicLit:
+						return true
+					case *ast.Ident:
+						return v.Name == "nil" || v.Name == "true" || v.Name == "false"
+					}
+					return false
+				}
+				// evidence: the normalised side calls a normaliser or is a name
+				// assigned from one (len(x) of a trimmed value is no evidence of
+				// a string comparison)
+				evidence := func(e ast.Expr) bool {
+					if !operandNormalised(e) {
+						return false
+					}
+					if normInfo.hasNormaliseCall(e) {
+						return true
+					}
+					switch e.(type) {
+					case *ast.Ident, *ast.SelectorExpr:
+						return true
+					}
+					return false
+				}
+				if (x.Op == token.EQL || x.Op == token.NEQ) && !isLit(x.X) && !isLit(x.Y) && !constLike(x.X) && !constLike(x.Y) &&
+					(evidence(x.X) && !operandNormalised(x.Y) || evidence(x.Y) && !operandNormalised(x.X)) {
+					add(x.Pos(), "exactcase", "")
+				}
 				if (x.Op == token.EQL || x.Op == token.NEQ) && (isLit(x.X) != isLit(x.Y)) {
 					operand := x.X
 					if isLit(x.X) {

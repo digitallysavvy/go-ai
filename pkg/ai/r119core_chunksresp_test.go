@@ -209,3 +209,79 @@ func srcDoneOrConsumer(srcDone chan struct{}, consumer bool, name string, t *tes
 	}()
 	return out
 }
+
+// Column added in the completion round: ctx cancelled while the source never
+// closes. The ConsumeSSEStream branch ends with the cause of ctx after the
+// bytes already queued (a prefix of the chunks, in order, no [DONE]); no
+// goroutine is left although the source is still open.
+func TestR119coreChunksResponseCtxCancelSourceNeverCloses(t *testing.T) {
+	cells := 0
+	for _, n := range []int{0, 1, 3, 8} {
+		for _, k := range []int{0, 1, 2} {
+			if k > n {
+				continue
+			}
+			for _, readBody := range []bool{false, true} {
+				for rep := 0; rep < 8; rep++ {
+					cells++
+					name := fmt.Sprintf("n%d/k%d/readBody=%v/%d", n, k, readBody, rep)
+					snap := gosnap.Take()
+					ctx, cancel := context.WithCancelCause(context.Background())
+					cause := errors.New("r119 ctx cause")
+					chunks := make(chan UIMessageChunk)
+					type res struct {
+						data string
+						err  error
+					}
+					got := make(chan res, 1)
+					init := &UIMessageStreamResponseInit{ConsumeSSEStream: func(r io.Reader) error {
+						b, err := io.ReadAll(r)
+						got <- res{string(b), err}
+						return nil
+					}}
+					resp, err := CreateUIMessageChunksResponseWithContext(ctx, chunks, init)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var bodyDone chan struct{}
+					if readBody {
+						bodyDone = make(chan struct{})
+						go func() { _, _ = io.Copy(io.Discard, resp.Body); close(bodyDone) }()
+					}
+					for i := 0; i < n; i++ {
+						chunks <- UIMessageChunk{"type": "text-delta", "id": "s", "delta": fmt.Sprint(i)}
+					}
+					_ = k
+					cancel(cause)
+					select {
+					case r := <-got:
+						seqs, done := r119crSeqs(r.data)
+						if !errors.Is(r.err, cause) {
+							t.Errorf("%s: consumer error = %v, want the cause", name, r.err)
+						}
+						if done != 0 || len(seqs) > n || len(seqs) < n-1 {
+							t.Errorf("%s: consumer got %d chunks, %d [DONE] (n=%d): %q", name, len(seqs), done, n, r.data)
+						}
+						for i, s := range seqs {
+							if s != i {
+								t.Errorf("%s: chunk %d has sequence %d", name, i, s)
+							}
+						}
+					case <-time.After(10 * time.Second):
+						t.Fatalf("%s: consumer branch never ended after the cancel (source still open)", name)
+					}
+					if bodyDone != nil {
+						<-bodyDone
+					} else {
+						_ = resp.Body.Close()
+					}
+					if left := snap.Wait(5 * time.Second); len(left) > 0 {
+						t.Errorf("%s: %d goroutine(s) left with the source open:\n%s", name, len(left), left[0])
+					}
+					close(chunks)
+				}
+			}
+		}
+	}
+	t.Logf("%d generated cells", cells)
+}

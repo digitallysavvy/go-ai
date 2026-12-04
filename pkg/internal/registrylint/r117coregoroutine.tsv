@@ -41,3 +41,4 @@ pkg/ai/stream_iter.go	afterFuncFault.wait	1	guarded: f.cb is the afterFuncFault.
 pkg/ai/text_stream_response.go	CreateTextStreamResponseFromStream#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
 pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause and signals the SDK stop channel
+pkg/ai/ui_message_stream.go	writeUIMessageChunksSSEUntil#async	1	safe: context.AfterFunc callback is side.abortWith, an SDK buffer method that calls no caller function (ctx cancellation ends the ConsumeSSEStream branch)
