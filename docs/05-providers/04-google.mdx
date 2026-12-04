@@ -439,6 +439,8 @@ result, err := agentModel.DoGenerate(ctx, &provider.GenerateOptions{
 
 Interactions responses preserve ordered text, reasoning, files, sources, and tool-call content. Google metadata is available under `ProviderMetadata["google"]`, including the `interactionId` when returned by the API.
 
+An agent request carries no `generation_config`, which is where `tool_choice` lives. For an agent model a `ToolChoice` of `required` or one that names a tool is not sent, and the call returns the warning `google.interactions: toolChoice is not supported when an agent is set; use providerOptions.google.agentConfig instead. Dropped from the request body.` (the same warning lists the other dropped generation fields). `auto` and `none` give no warning. TS drops the choice without a warning.
+
 #### Remote MCP servers
 
 `google.MCPServerTool` (TS `google.tools.mcpServer`, provider ID `google.mcp_server`) connects a remote MCP server so an Interactions model can call its tools. It takes `name`, `url`, `headers` and `allowedTools`; only Interactions models send it.

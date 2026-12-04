@@ -17,7 +17,7 @@ The tables on this page are generated from the Go source. For usage, see the [Op
 | --- | --- | --- |
 | `BatchResultDownloads` | `providerutils.BatchResultDownloads` | BatchResultDownloads configures JSON Lines batch result downloads, e.g. the maximum bytes per result row (TS `batchResultDownloads`). |
 | `APIKey` | `string` | APIKey is the OpenAI API key |
-| `APIKeyFunc` | `providerutils.APIKeyFunc` | APIKeyFunc resolves the API key for every request instead of APIKey (TS `apiKey` as a function, 7716e189ee). Its error fails the request; its result is sent as is, an empty string included, and the environment is not read. Setting both APIKey and APIKeyFunc fails every request with an InvalidArgumentError. |
+| `APIKeyFunc` | `providerutils.APIKeyFunc` | APIKeyFunc resolves the API key for every request instead of APIKey (TS `apiKey` as a function, 7716e189ee). Its error fails the request; its result is sent as is (an empty or blank result fails the request with a LoadAPIKeyError before any request), and the environment is not read. Setting both APIKey and APIKeyFunc fails every request with an InvalidArgumentError. |
 | `APIKeyEnvVar` | `string` | APIKeyEnvVar is the environment variable read per request when APIKey is empty (TS loadApiKey environmentVariableName). Defaults to OPENAI_API_KEY. Wrapper providers set their own variable so that an OpenAI key is never forwarded to another service. |
 | `APIKeyDescription` | `string` | APIKeyDescription names the provider in the LoadAPIKeyError message (TS loadApiKey description). Defaults to "OpenAI". |
 | `NoAPIKey` | `bool` | NoAPIKey marks a wrapper that authenticates through its own Headers or HTTP transport (Azure, Vertex MaaS): no API key is loaded or required. |

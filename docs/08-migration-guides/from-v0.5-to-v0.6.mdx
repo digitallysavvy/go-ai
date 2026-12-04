@@ -68,10 +68,10 @@ The guide is split into 7 pages so that each one loads quickly. Every entry keep
 | [Part 3](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx) | Prompts, tools and agents | 154 |
 | [Part 4](./from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx) | UI message streams, telemetry and errors | 125 |
 | [Part 5](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx) | Providers (all providers, xAI, wrappers) | 152 |
-| [Part 6](./from-v0.5-to-v0.6.part-6-providers-details.mdx) | Providers (per-provider entries) | 295 |
+| [Part 6](./from-v0.5-to-v0.6.part-6-providers-details.mdx) | Providers (per-provider entries) | 297 |
 | [Part 7](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx) | MCP, code mode, harness, policy and reference sections | 149 |
 
-The guide has 1008 entries: 12 compile error, 690 silent behavior change, 222 wire/protocol change and 84 error text only.
+The guide has 1010 entries: 12 compile error, 692 silent behavior change, 222 wire/protocol change and 84 error text only.
 
 ## For coding agents {#for-coding-agents}
 
@@ -119,7 +119,7 @@ next one.
      -e 'validate:"|ai\.usage\.tokens|Collect(ToolApproval|ToolResult)Continuations|isAborted|isCancelled|ReadUIMessages|ChunksContext|StreamTranslat|DataString|Request\.Body|RawRequest|RequestBody\(\)|alibaba|moonshot|CompletionModel|computer|thoughtSignature|cerebras|bedrock|googlevertex|closed unexpectedly' \
      -e 'MCPToolSchema|ToolSpec|InputSchema|unsupported part type|languageCode|inputTranscription|SourceText|mai-image|azure|prodia|toolwebfetch|ToolChoice\{|s3://|ParametersMap' \
      -e 'PerChunk|FirstChunk|Response\.Headers|ResponseHeadersMap|ai\.prompt\.(toolChoice|messages|tools)|JSONSchema\(\)|ResponseFormat\.Schema|jsonschema:"|Files\(\)|Skills\(\)|DecisionJSONPart|signature|zai|huggingface|openresponses|anthropic|perplexity' \
-     -e 'quiverai|reasoning effort none' \
+     -e 'quiverai|reasoning effort none|replicate|InteractionsAgent|bridge\.Conn' \
      -e 'readableSkillRoots|nativeToolName|ResolveHostToolCall|IsMcpToolCall|SandboxCreator|OnBootstrap|invoke_agent|structuredOutputMode|wav_44100|eleven_v4|searchQueries|reasoningEffort|reasoning_effort|input_required|PolicySandbox|SetNetworkPolicy|FixJSON|web_search_call|AI_NoSuchToolError|propertyNames|IsRealtimeTranscriptionModelID|SSEParser|ToolUIPart|ExperimentalDecide|ToolApproval|SmoothStream|thinkingBudget|disable_parallel_tool_use|GatewayTimeoutError|heygen|topaz|toolwebfetch' \
      -e 'ToolCallConcurrency|ToolResults|ChunkTypeToolResult|WorkflowChatTransport|locales|phraseList|diarization|keyframes|utterances|domainSecrets|pendingSafetyChecks|responseJsonSchema|ClientAppVersion|expiresAfter|blackForestLabs|hume|rawInput' \
      -e 'GetTextFromDataURL|ReasonSet|HasReason|HasName\(\)|ToolCall\.Name|Encoding: "|ErrInvalidUTF8Text|"file-data"|"image-url"|anthropicBeta|BaseURL:.*//"|DeprecationWarning' \

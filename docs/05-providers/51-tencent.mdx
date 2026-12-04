@@ -32,7 +32,7 @@ prov := tencent.New(tencent.Config{
 | Field | Type | Description |
 |-------|------|-------------|
 | `APIKey` | `string` | TokenHub API key (`sk-...`) for language models and TokenHub Kling video models. Defaults to `TENCENT_TOKENHUB_API_KEY`. |
-| `APIKeyFunc` | `providerutils.APIKeyFunc` | Resolves the TokenHub key before each request. |
+| `APIKeyFunc` | `providerutils.APIKeyFunc` | Resolves the TokenHub key before each request. An empty or blank result fails the request with a `LoadAPIKeyError`. |
 | `BaseURL` | `string` | TokenHub base URL. Defaults to `https://tokenhub-intl.tencentcloudmaas.com/v1` (`tencent.DefaultBaseURL`). |
 | `SecretID` | `string` | Tencent Cloud API SecretId for VOD models. Defaults to `TENCENTCLOUD_SECRET_ID`. |
 | `SecretKey` | `string` | Tencent Cloud API SecretKey for VOD models. Defaults to `TENCENTCLOUD_SECRET_KEY`. |

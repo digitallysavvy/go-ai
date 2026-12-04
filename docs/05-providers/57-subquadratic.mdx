@@ -37,7 +37,7 @@ export SUBQUADRATIC_API_KEY=your_api_key_here
 
 - `APIKeyFunc`: a function that returns the key before each request (TS `apiKey`
   as a function), for rotating credentials. Its error fails the request and
-  nothing is sent. Setting both `APIKey` and `APIKeyFunc` fails every request.
+  nothing is sent, and so does an empty or blank result (a `LoadAPIKeyError`). Setting both `APIKey` and `APIKeyFunc` fails every request.
 - `BaseURL`: default `https://api.subq.ai/v1`; a trailing slash is removed. The
   API key is sent to whatever host this names.
 - `Headers`: added to every request after `Authorization`, so they can override it.
