@@ -157,27 +157,77 @@ func (i *r118csImporter) Import(path string) (*types.Package, error) {
 	return i.gc.Import(path)
 }
 
-func r118csGuardFuncs() map[string]bool {
-	// qualified names of shared guard helpers: a literal handed to one of
-	// them runs with panic and Goexit routed. The Go forms also start the
-	// goroutine (they are entries, see r118csGoGuard).
-	return map[string]bool{
-		"github.com/digitallysavvy/go-ai/pkg/providerutils.RunGuarded": true,
-		"github.com/digitallysavvy/go-ai/pkg/providerutils.GoGuarded":  true,
+// r118csGuardPkg is the one guard: pkg/internal/guard (round 120). A caller's
+// code is routed only when it runs inside guard.Go (the body and the done),
+// guard.CallIsolated, a guard.Worker call, or guard.Call on a goroutine that
+// is itself rooted in guard.Go / a Worker (the Rooting rule: a Call under a bare
+// go statement recovers a panic, but a runtime.Goexit ends the goroutine
+// unreported).
+const r118csGuardPkg = "github.com/digitallysavvy/go-ai/pkg/internal/guard"
+
+// r118csGuardKind: 0 not a guard call; 1 guard.Call (panic routed; Goexit only
+// on an already rooted goroutine); 2 a form that routes both whatever
+// goroutine it runs on (guard.CallIsolated, Worker.Do / DoCtx / DoUntil, the
+// report function of NewWorker).
+func r118csGuardKind(fn *types.Func) int {
+	switch fn.FullName() {
+	case r118csGuardPkg + ".Call":
+		return 1
+	case r118csGuardPkg + ".CallIsolated", r118csGuardPkg + ".NewWorker",
+		"(*" + r118csGuardPkg + ".Worker).Do", "(*" + r118csGuardPkg + ".Worker).DoCtx", "(*" + r118csGuardPkg + ".Worker).DoUntil":
+		return 2
 	}
+	return 0
 }
 
-// r118csGoGuard reports the argument index of the function a guarded Go
-// helper runs on its new goroutine (-1: not such a helper).
-func r118csGoGuard(fn *types.Func) int {
-	q := fn.FullName()
-	switch {
-	case q == "github.com/digitallysavvy/go-ai/pkg/providerutils.GoGuarded":
-		return 2
-	case strings.HasSuffix(q, "/websocket.Session[T]).Go") || strings.HasSuffix(q, "deepgramSpeechStream).Go"):
+// goGuard reports the argument index of the function a guarded Go helper runs
+// on its new goroutine (-1: not such a helper). guard.Go itself is index 1; a
+// function of the area that hands one of its own parameters straight to
+// guard.Go as the body (websocket Session.Go) is the same guard, found by its
+// structure, not by its name: a function that does not call guard.Go with a
+// parameter as the body is not one.
+func (s *r118csScan) goGuard(fn *types.Func) int {
+	if fn.FullName() == r118csGuardPkg+".Go" {
 		return 1
 	}
-	return -1
+	fn = fn.Origin()
+	if v, ok := s.pass[fn]; ok {
+		return v
+	}
+	s.pass[fn] = -1
+	d := s.decls[fn]
+	if d == nil {
+		return -1
+	}
+	params := map[types.Object]int{}
+	i := 0
+	for _, f := range d.decl.Type.Params.List {
+		if len(f.Names) == 0 {
+			i++
+			continue
+		}
+		for _, n := range f.Names {
+			params[d.pkg.info.Defs[n]] = i
+			i++
+		}
+	}
+	res := -1
+	ast.Inspect(d.decl.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) < 2 {
+			return true
+		}
+		if g, ok := r118csObj(d.pkg, call.Fun).(*types.Func); ok && g.FullName() == r118csGuardPkg+".Go" {
+			if id, ok := ast.Unparen(call.Args[1]).(*ast.Ident); ok {
+				if k, ok := params[d.pkg.info.Uses[id]]; ok {
+					res = k
+				}
+			}
+		}
+		return true
+	})
+	s.pass[fn] = res
+	return res
 }
 
 func r118csScanAll(root string) ([]r118csHit, error) {
@@ -265,7 +315,7 @@ func r118csScanOverlay(root string, virtual map[string]string) ([]r118csHit, err
 		imp.checked[p.ImportPath] = tp
 		checked = append(checked, c)
 	}
-	s := &r118csScan{root: root, decls: map[types.Object]*r118csDecl{}, guards: r118csGuardFuncs()}
+	s := &r118csScan{root: root, decls: map[types.Object]*r118csDecl{}, pass: map[*types.Func]int{}}
 	for _, c := range checked {
 		for _, f := range c.files {
 			for _, d := range f.Decls {
@@ -286,12 +336,12 @@ func r118csScanOverlay(root string, virtual map[string]string) ([]r118csHit, err
 }
 
 type r118csScan struct {
-	root   string
-	pkgs   []*r118csChecked
-	decls  map[types.Object]*r118csDecl
-	guards map[string]bool
-	hits   []r118csHit
-	seen   map[string]bool
+	root  string
+	pkgs  []*r118csChecked
+	decls map[types.Object]*r118csDecl
+	pass  map[*types.Func]int
+	hits  []r118csHit
+	seen  map[string]bool
 }
 
 func (s *r118csScan) rel(c *r118csChecked, pos token.Pos) (string, int) {
@@ -322,7 +372,7 @@ func (s *r118csScan) run() []r118csHit {
 					s.entry(c, "go", x.Call.Fun, x.Pos(), stack)
 				case *ast.CallExpr:
 					if fn, ok := r118csObj(c, x.Fun).(*types.Func); ok {
-						if idx := r118csGoGuard(fn); idx >= 0 && idx < len(x.Args) && !strings.HasPrefix(r118csEnclosing(c, stack), "Session[T].Go") {
+						if idx := s.goGuard(fn); idx >= 0 && idx < len(x.Args) {
 							s.guardedEntry(c, x, idx, stack)
 						}
 					}
@@ -367,11 +417,14 @@ func r118csPkgIdent(c *r118csChecked, e ast.Expr) string {
 	return ""
 }
 
-func r118csSkipGoHelper(c *r118csChecked, x *ast.CallExpr, skip map[*ast.FuncLit]bool) {
+func (s *r118csScan) skipGoHelper(c *r118csChecked, x *ast.CallExpr, skip map[*ast.FuncLit]bool) {
 	if fn, ok := r118csObj(c, x.Fun).(*types.Func); ok {
-		if idx := r118csGoGuard(fn); idx >= 0 && idx < len(x.Args) {
-			if fl, ok := ast.Unparen(x.Args[idx]).(*ast.FuncLit); ok {
-				skip[fl] = true
+		if idx := s.goGuard(fn); idx >= 0 && idx < len(x.Args) {
+			// the body and the done both run under the guard
+			for _, a := range x.Args[idx:min(len(x.Args), idx+2)] {
+				if fl, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+					skip[fl] = true
+				}
 			}
 		}
 	}
@@ -383,12 +436,17 @@ func (s *r118csScan) guardedEntry(c *r118csChecked, x *ast.CallExpr, idx int, st
 	file, line := s.rel(c, x.Pos())
 	site := fmt.Sprintf("%s:%d guarded-go", file, line)
 	enclosing := r118csEnclosing(c, stack)
-	if fl, ok := ast.Unparen(x.Args[idx]).(*ast.FuncLit); ok {
-		s.walkGuardedLit(c, fl, site, enclosing+".lit", 0, map[ast.Node]bool{}, enclosing+".lit")
-		return
-	}
-	if d := s.decls[r118csObj(c, x.Args[idx])]; d != nil {
-		s.walkBodyCovered(d.pkg, d.decl.Body, d.decl.Body.Pos()-1, site, r118csDeclName(d.decl), true, 0, map[ast.Node]bool{}, r118csDeclName(d.decl))
+	// the body and the done (the next argument) run under the guard: a fault
+	// of either is routed (done's is swallowed by the guard)
+	for k, a := range x.Args[idx:min(len(x.Args), idx+2)] {
+		if fl, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+			s.walkGuardedLit(c, fl, true, site, enclosing+".lit", 0, map[ast.Node]bool{}, enclosing+".lit")
+			continue
+		}
+		if d := s.decls[r118csObj(c, a)]; d != nil {
+			s.walkBodyCovered(d.pkg, d.decl.Body, d.decl.Body.Pos()-1, site, r118csDeclName(d.decl), true, 0, map[ast.Node]bool{}, r118csDeclName(d.decl))
+		}
+		_ = k
 	}
 }
 
@@ -594,7 +652,7 @@ func (s *r118csScan) walkBody(c *r118csChecked, body *ast.BlockStmt, _ *ast.Func
 					}
 				}
 			}
-			r118csSkipGoHelper(c, x, skip)
+			s.skipGoHelper(c, x, skip)
 		}
 		return true
 	})
@@ -619,13 +677,16 @@ func (s *r118csScan) walkBody(c *r118csChecked, body *ast.BlockStmt, _ *ast.Func
 			case *ast.CallExpr:
 				s.call(c, x, covered, g, recPos, site, path, depth, visited, fname)
 				// arguments that are literals handed to a guard helper
-				if fn, ok := r118csObj(c, x.Fun).(*types.Func); ok && s.guards[r118csQual(fn)] {
-					for _, a := range x.Args {
-						if fl, ok := ast.Unparen(a).(*ast.FuncLit); ok {
-							skip[fl] = true
-							s.walkGuardedLit(c, fl, site, path, depth, visited, fname)
-						} else {
-							s.walkGuardedNamed(c, a, site, path, depth, visited)
+				if fn, ok := r118csObj(c, x.Fun).(*types.Func); ok {
+					if kind := r118csGuardKind(fn); kind > 0 {
+						for _, a := range x.Args {
+							if fl, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+								skip[fl] = true
+								s.walkGuardedLit(c, fl, kind == 2 || g, site, path, depth, visited, fname)
+							} else {
+								s.walkGuardedNamed(c, a, kind == 2 || g, site, path, depth, visited)
+								s.guardedValue(c, a, kind == 2 || g, site, path, fname)
+							}
 						}
 					}
 				}
@@ -644,20 +705,44 @@ func walkLit(s *r118csScan, c *r118csChecked, fl *ast.FuncLit, covered token.Pos
 	s.walkLitBody(c, fl, covered, g, site, path, depth, visited, fname)
 }
 
-// walkGuardedNamed walks a function (or method value) handed to a guard helper.
-func (s *r118csScan) walkGuardedNamed(c *r118csChecked, a ast.Expr, site, path string, depth int, visited map[ast.Node]bool) {
+// walkGuardedNamed walks a function (or method value) handed to a guard helper;
+// g says whether a runtime.Goexit in it is routed too.
+func (s *r118csScan) walkGuardedNamed(c *r118csChecked, a ast.Expr, g bool, site, path string, depth int, visited map[ast.Node]bool) {
 	if d := s.decls[r118csObj(c, a)]; d != nil && !visited[d.decl.Body] {
 		visited[d.decl.Body] = true
-		s.walkBodyCovered(d.pkg, d.decl.Body, d.decl.Body.Pos()-1, site, path+" > "+r118csDeclName(d.decl), true, depth+1, visited, r118csDeclName(d.decl))
+		s.walkBodyCovered(d.pkg, d.decl.Body, d.decl.Body.Pos()-1, site, path+" > "+r118csDeclName(d.decl), g, depth+1, visited, r118csDeclName(d.decl))
 	}
 }
 
-func (s *r118csScan) walkGuardedLit(c *r118csChecked, fl *ast.FuncLit, site, path string, depth int, visited map[ast.Node]bool, fname string) {
+// guardedValue records a func-typed value (a parameter, a field, a variable)
+// handed to a guard form: the function behind it is not visible, so the hit is
+// the value itself, routed only as far as the form and the goroutine allow
+// (g: a Goexit is routed too).
+func (s *r118csScan) guardedValue(c *r118csChecked, a ast.Expr, g bool, site, path, fname string) {
+	tv, ok := c.info.Types[a]
+	if !ok {
+		return
+	}
+	if _, ok := tv.Type.Underlying().(*types.Signature); !ok {
+		return
+	}
+	if _, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+		return
+	}
+	if s.decls[r118csObj(c, a)] != nil {
+		return // a declared function: its body is walked
+	}
+	file, line := s.rel(c, a.Pos())
+	callee := types.ExprString(a)
+	s.add(r118csHit{Key: file + ":" + fname + ":" + callee, File: file, Line: line, Func: fname, Callee: callee, Kind: "func", Detail: "value handed to a guard form: " + tv.Type.String(), Entry: site, Path: path, Panic: true, Guarded: g})
+}
+
+func (s *r118csScan) walkGuardedLit(c *r118csChecked, fl *ast.FuncLit, g bool, site, path string, depth int, visited map[ast.Node]bool, fname string) {
 	if visited[fl.Body] {
 		return
 	}
 	visited[fl.Body] = true
-	s.walkLitBody(c, fl, fl.Pos()-1, true, site, path, depth, visited, fname)
+	s.walkLitBody(c, fl, fl.Pos()-1, g, site, path, depth, visited, fname)
 }
 
 func (s *r118csScan) walkLitBody(c *r118csChecked, fl *ast.FuncLit, covered token.Pos, g bool, site, path string, depth int, visited map[ast.Node]bool, fname string) {
@@ -682,7 +767,7 @@ func (s *r118csScan) walkLitBody(c *r118csChecked, fl *ast.FuncLit, covered toke
 					}
 				}
 			}
-			r118csSkipGoHelper(c, x, sub)
+			s.skipGoHelper(c, x, sub)
 		}
 		return true
 	})
@@ -696,13 +781,16 @@ func (s *r118csScan) walkLitBody(c *r118csChecked, fl *ast.FuncLit, covered toke
 			return false
 		case *ast.CallExpr:
 			s.call(c, x, recPos, g, recPos, site, path, depth, visited, fname)
-			if fn, ok := r118csObj(c, x.Fun).(*types.Func); ok && s.guards[r118csQual(fn)] {
-				for _, a := range x.Args {
-					if l, ok := ast.Unparen(a).(*ast.FuncLit); ok {
-						sub[l] = true
-						s.walkGuardedLit(c, l, site, path, depth, visited, fname)
-					} else {
-						s.walkGuardedNamed(c, a, site, path, depth, visited)
+			if fn, ok := r118csObj(c, x.Fun).(*types.Func); ok {
+				if kind := r118csGuardKind(fn); kind > 0 {
+					for _, a := range x.Args {
+						if l, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+							sub[l] = true
+							s.walkGuardedLit(c, l, kind == 2 || g, site, path, depth, visited, fname)
+						} else {
+							s.walkGuardedNamed(c, a, kind == 2 || g, site, path, depth, visited)
+							s.guardedValue(c, a, kind == 2 || g, site, path, fname)
+						}
 					}
 				}
 			}
