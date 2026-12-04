@@ -264,6 +264,28 @@ func ValidateToolChoiceType(tools []types.Tool, choice types.ToolChoice) error {
 // accepts is never dropped later).
 func ToolChoiceNamesTool(t types.Tool, name string) bool { return toolChoiceNamesTool(t, name) }
 
+// CanonicalToolChoice rewrites a named choice to the Name of the tool it selects
+// (an exact Name wins over the id spellings), for a provider whose wire names the
+// tool by its Name: a spelling the check accepts then reaches the wire as that
+// name. Any other choice, and a name no tool carries, is returned unchanged.
+func CanonicalToolChoice(tools []types.Tool, choice types.ToolChoice) types.ToolChoice {
+	if choice.Type != types.ToolChoiceTool {
+		return choice
+	}
+	for _, t := range tools {
+		if t.Name == choice.ToolName {
+			return choice
+		}
+	}
+	for _, t := range tools {
+		if toolChoiceNamesTool(t, choice.ToolName) && t.Name != "" {
+			choice.ToolName = t.Name
+			return choice
+		}
+	}
+	return choice
+}
+
 // toolChoiceNamesTool reports whether name selects tool t: its name, or for a
 // provider-defined tool its id or the id / name without the provider prefix
 // ("openai.web_search" is selected by "web_search", as TS selects a provider

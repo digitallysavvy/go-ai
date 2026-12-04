@@ -14,6 +14,9 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	anthropicpkg "github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	anthropictools "github.com/digitallysavvy/go-ai/pkg/providers/anthropic/tools"
+	geminitools "github.com/digitallysavvy/go-ai/pkg/providers/gemini"
+	groqpkg "github.com/digitallysavvy/go-ai/pkg/providers/groq"
+	mistralpkg "github.com/digitallysavvy/go-ai/pkg/providers/mistral"
 	openairesponses "github.com/digitallysavvy/go-ai/pkg/providers/openai/responses"
 	openaitool "github.com/digitallysavvy/go-ai/pkg/providers/openai/tool"
 	xaitools "github.com/digitallysavvy/go-ai/pkg/providers/xai"
@@ -222,5 +225,79 @@ func TestR118providersAnthropicJSONToolModeKeepsChosenProviderTool(t *testing.T)
 		if !strings.Contains(string(reqs[0].Body), `bash_20250124`) {
 			t.Errorf("%q: the chosen provider tool was filtered out of the request: %s", name, reqs[0].Body)
 		}
+	}
+}
+
+// Generic spelling sweep: for the provider-defined tools of the providers whose own
+// wire code resolves a tool choice (google / vertex gemini tools, groq, mistral
+// conversation), every spelling the tool choice check accepts (Name, ProviderID,
+// either without the provider prefix) must give the same request as the Name
+// spelling (the choice reaches the wire, or is dropped / warned the same way).
+func TestR118providersProviderToolSpellingsAgreeWithName(t *testing.T) {
+	type tc struct {
+		dir   string
+		model func(p provider.Provider) (provider.LanguageModel, error)
+		tools map[string]types.Tool
+	}
+	cases := []tc{
+		{"google", func(p provider.Provider) (provider.LanguageModel, error) { return p.LanguageModel("gemini-2.5-flash") },
+			map[string]types.Tool{"GoogleSearch": geminitools.GoogleSearchTool(), "UrlContext": geminitools.UrlContextTool(), "CodeExecution": geminitools.CodeExecutionTool()}},
+		{"groq", func(p provider.Provider) (provider.LanguageModel, error) {
+			return p.LanguageModel("openai/gpt-oss-20b")
+		},
+			map[string]types.Tool{"BrowserSearch": groqpkg.BrowserSearchTool()}},
+		{"mistral", func(p provider.Provider) (provider.LanguageModel, error) {
+			return p.(*mistralpkg.Provider).ConversationModel("mistral-medium-latest"), nil
+		}, map[string]types.Tool{"WebSearch": mistralpkg.WebSearch(), "WebSearchPremium": mistralpkg.WebSearchPremium()}},
+	}
+	for _, c := range cases {
+		rig, err := r116newRig(c.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lm, err := c.model(rig.p)
+		if err != nil {
+			rig.stop()
+			t.Fatalf("%s: %v", c.dir, err)
+		}
+		run := func(tool types.Tool, name string) (string, bool, error) {
+			rig.srv.mu.Lock()
+			rig.srv.reqs = nil
+			rig.srv.mu.Unlock()
+			st, e := lm.DoStream(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool}, ToolChoice: types.ToolChoice{Type: types.ToolChoiceTool, ToolName: name}})
+			warned := false
+			if e == nil {
+				for i := 0; i < 50; i++ {
+					ch, nerr := st.Next()
+					if nerr != nil || ch == nil {
+						break
+					}
+					warned = warned || len(ch.Warnings) > 0
+				}
+				_ = st.Close()
+			}
+			return r116normBodies(confBodies(rig.srv.Requests())), warned, e
+		}
+		for cn, tool := range c.tools {
+			id := tool.ProviderID
+			if id == "" {
+				id = tool.Name
+			}
+			unprefixed := id
+			if i := strings.IndexByte(id, '.'); i >= 0 {
+				unprefixed = id[i+1:]
+			}
+			wantBody, wantWarn, wantErr := run(tool, tool.Name)
+			for sn, name := range map[string]string{"ProviderID": tool.ProviderID, "unprefixed": unprefixed} {
+				if name == "" || name == tool.Name {
+					continue
+				}
+				body, warned, e := run(tool, name)
+				if (e == nil) != (wantErr == nil) || body != wantBody || warned != wantWarn {
+					t.Errorf("%s %s spelled %s (%q) differs from the Name spelling %q: err=%v warned=%v same body=%v", c.dir, cn, sn, name, tool.Name, e, warned, body == wantBody)
+				}
+			}
+		}
+		rig.stop()
 	}
 }

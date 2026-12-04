@@ -20,3 +20,26 @@ func TestR118providersToolChoiceAnthropicWireName(t *testing.T) {
 		}
 	}
 }
+
+func TestR118providersCanonicalToolChoice(t *testing.T) {
+	pd := types.Tool{Type: types.ToolTypeProviderDefined, Name: "browser_search", ProviderID: "groq.browser_search"}
+	fn := types.Tool{Name: "groq.browser_search"} // an exact Name wins over an id spelling
+	choice := func(n string) types.ToolChoice { return types.ToolChoice{Type: types.ToolChoiceTool, ToolName: n} }
+	for _, c := range []struct {
+		tools []types.Tool
+		in    string
+		want  string
+	}{
+		{[]types.Tool{pd}, "groq.browser_search", "browser_search"},
+		{[]types.Tool{pd}, "browser_search", "browser_search"},
+		{[]types.Tool{pd, fn}, "groq.browser_search", "groq.browser_search"},
+		{[]types.Tool{pd}, "zzz", "zzz"},
+	} {
+		if got := CanonicalToolChoice(c.tools, choice(c.in)).ToolName; got != c.want {
+			t.Errorf("%q: got %q want %q", c.in, got, c.want)
+		}
+	}
+	if got := CanonicalToolChoice([]types.Tool{pd}, types.ToolChoice{Type: types.ToolChoiceRequired}); got.Type != types.ToolChoiceRequired {
+		t.Errorf("a non-named choice changed: %v", got)
+	}
+}
