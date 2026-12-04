@@ -141,7 +141,9 @@ func TestR117harnessIsInsideWriteProtectionPathSpec(t *testing.T) {
 }
 
 func TestR117harnessAsciiFoldInsideSpec(t *testing.T) {
-	names := []string{"a", "A", "b", "é", "É", "ß"}
+	// "\u212a" is the Kelvin sign: not ASCII, but its lower case is "k"; DEL
+	// (0x7f) is ASCII; a lone 0x80 byte is not.
+	names := []string{"a", "A", "é", "ß", "k", "K", "\u212a", "\x7f", "\x80"}
 	var paths [][]string
 	var gen func(prefix []string)
 	gen = func(prefix []string) {
@@ -168,6 +170,14 @@ func TestR117harnessAsciiFoldInsideSpec(t *testing.T) {
 			if got := asciiFoldInside(ps, cs); got != want {
 				t.Fatalf("asciiFoldInside(%s, %s) = %v, want %v", ps, cs, got, want)
 			}
+		}
+	}
+}
+
+func TestR117harnessIsASCIISegmentSpec(t *testing.T) {
+	for in, want := range map[string]bool{"": true, "a": true, "\x7f": true, "a\x7f": true, "\x80": false, "\xff": false, "é": false, "\u212a": false, "a\x00": true} {
+		if got := isASCIISegment(in); got != want {
+			t.Errorf("isASCIISegment(%q) = %v, want %v", in, got, want)
 		}
 	}
 }
@@ -275,8 +285,8 @@ func TestR117harnessDecisionOverScriptedRecords(t *testing.T) {
 	}{
 		{"baseline: nothing protected exists", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppBase("0 0", "0", idT)}, false, 1, ""},
 		{"first run failed", false, []string{"/w/t"}, nil, true, 1, "450"},
-		{"no work dir record", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppOut("P 0 0 "+r117wppB64("/w/p"), "T 0 "+r117wppB64("/w/t"), idT)}, true, 1, "469"},
-		{"a root record missing", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppOut("W "+r117wppB64("/w"), "T 0 "+r117wppB64("/w/t"), idT)}, true, 1, "469"},
+		{"no work dir record", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppOut("P 0 0 "+r117wppB64("/w/p"), "T 0 "+r117wppB64("/w/t"), idT, "I 1 1 10 "+r117wppB64("/w/p"), "I 1 1 1 "+r117wppB64("/w"), "I 1 1 2 "+r117wppB64("/p"))}, true, 1, "469"},
+		{"a root record missing", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppOut("W "+r117wppB64("/w"), "T 0 "+r117wppB64("/w/t"), idT, "I 1 1 10 "+r117wppB64("/w/p"))}, true, 1, "469"},
 		{"a target record missing", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppOut("W "+r117wppB64("/w"), "P 0 0 "+r117wppB64("/w/p"), idT)}, true, 1, "469"},
 		{"an extra target record", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppOut("W "+r117wppB64("/w"), "P 0 0 "+r117wppB64("/w/p"), "T 0 "+r117wppB64("/w/t"), "T 0 "+r117wppB64("/w/t"), idT)}, true, 1, "469"},
 		{"a hard-linked target while a protected path exists", false, []string{"/w/t"}, []providerutils.SandboxRunResult{r117wppBase("1 0", "1", idT)}, true, 1, "481"},

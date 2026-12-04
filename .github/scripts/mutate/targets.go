@@ -199,7 +199,7 @@ var Targets = []Target{
 		Tests: []string{"./pkg/harness/harnessutil"},
 		// The port tests and the table tests of the decision; not the two bash
 		// matrices (they run the script, which this target does not mutate).
-		Run: "TestPortTools(IsSandboxWriteProtected|MatchesWriteProtected)|TestR115guard(OutcomeTable|ProbeOutcomeTable|NoByNameWrites|DecisionFailuresRefuse|Replaceable)|TestR113symlink|R116mut|TestR117harness(IsInside|AsciiFold|AssertWrite|Decision|RecordFraming|SymlinkComponent)",
+		Run: "TestPortTools(IsSandboxWriteProtected|MatchesWriteProtected)|TestR115guard(OutcomeTable|ProbeOutcomeTable|NoByNameWrites|DecisionFailuresRefuse|Replaceable)|TestR113symlink|R116mut|TestR117harness(IsInside|AsciiFold|AssertWrite|IsASCII|Decision|RecordFraming|SymlinkComponent)",
 		Why: "write-protected path decision: a missed mutant auto-approves an edit into a protected location",
 	},
 	{
