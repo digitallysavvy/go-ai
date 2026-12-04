@@ -200,7 +200,7 @@ jobs:
       fail-fast: false
       matrix:
         go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
-        group: [codemode-heavy, codemode-rest, workflow-budgets, workflow-differential, workflow-rest, provider-budget-ladders, provider-budget-limits, provider-rest, ai-budget-ladders, ai-budget-adversarial, ai-rest, harnessutil-guardmodel, harnessutil-guardmodel-checks, harnessutil-verifyguard, harnessutil-matrices, harnessutil-rest, providerutils-budgetmodel, providerutils-rest, cycleguard-budget-work, cycleguard-budget-trees, cycleguard-rest]
+        group: [codemode-heavy, codemode-rest, workflow-budgets, workflow-differential, workflow-rest, provider-budget-ladders, provider-budget-limits, provider-rest, ai-budget-ladders, ai-budget-adversarial, ai-callback-matrices, ai-rest, harnessutil-guardmodel, harnessutil-guardmodel-checks, harnessutil-verifyguard, harnessutil-matrices, harnessutil-rest, providerutils-budgetmodel, providerutils-rest, cycleguard-budget-work, cycleguard-budget-trees, cycleguard-rest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

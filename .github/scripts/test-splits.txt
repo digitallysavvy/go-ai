@@ -42,6 +42,12 @@ pkg/provider provider-budget-ladders ^TestR115budgetConfigLaddersDroppedWholeAft
 pkg/provider provider-budget-limits ^(TestR113dagSerializableConfigIsBoundedOnASharedLadder|TestR115budgetConfigLadderAtTheRealLimit|TestR114revdagSerializableConfigCountsInterfaceHeldLadders)$
 pkg/ai ai-budget-ladders ^(TestR115budgetCanonicalLaddersRejectedAfterBoundedWork|TestR115budgetCanonicalModestSharingAccepted)$
 pkg/ai ai-budget-adversarial ^(TestR115budgetrevCanonicalByteLaddersRejectedBeforeGigabytes|TestR115budgetrevCanonicalAdversarialRejected)$
+# Round 117 core / core2: three child-process matrices of pkg/ai (callback
+# panic kinds about 1000 cells, callback block / re-enter about 500, model and
+# stream faults about 2000; all t.Parallel, one child test binary per cell or
+# entry). Every R117core test of pkg/ai together took 283 s under -race at
+# load 100 (integrator round 117 phase A2), most of it these three.
+pkg/ai ai-callback-matrices ^(TestR117coreCallbackPanicKinds|TestR117core2CallbackBlockAndReenter|TestR117core2Faults)$
 # Round 116: pkg/harness/harnessutil runs real bash scripts against the fx
 # guarded-write model and its verifier (race run about 40 minutes alone before
 # the crharness sample cut). The guard model and the heaviest verifier tests

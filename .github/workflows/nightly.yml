@@ -215,6 +215,7 @@ jobs:
           - {name: provider-rest, kind: split, index: 0}
           - {name: ai-budget-ladders, kind: split, index: 0}
           - {name: ai-budget-adversarial, kind: split, index: 0}
+          - {name: ai-callback-matrices, kind: split, index: 0}
           - {name: ai-rest, kind: split, index: 0}
           - {name: harnessutil-guardmodel, kind: split, index: 0}
           - {name: harnessutil-guardmodel-checks, kind: split, index: 0}
