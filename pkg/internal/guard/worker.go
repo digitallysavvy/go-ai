@@ -42,12 +42,12 @@ import (
 //     Workers whose calls wait for each other.
 //   - Close ends the goroutine once the call in flight has ended; it never
 //     waits. After Close, Do, DoCtx and DoUntil do NOT run fn: they return a
-//     Canceled fault whose Err is ErrStopped (a Do from a goroutine other than
-//     the one running the call in flight does not wait for that call). A site
+//     Canceled fault whose Err is ErrStopped (after waiting for a call still in
+//     flight to end: a Do after Close is also the barrier "the call in flight
+//     has ended and reported"). A site
 //     that must run caller code after the Worker is closed (cleanup) uses CallIsolated there, explicitly. A call nested in fn (see
-//     above) still runs. Close also releases the calls queued for their turn at
-//     once (the same Canceled fault, fn not run): they do not wait for a call in
-//     flight that may never end.
+//     above) still runs. A call in flight that never ends therefore keeps every
+//     later Do waiting, Close included (use DoCtx / DoUntil where that matters).
 type Worker struct {
 	_ noCopy // go vet (copylocks) rejects a copy: a copy shares the core, which the original's collection would close
 	c *core
@@ -180,8 +180,6 @@ func (c *core) do(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
 		}
 		select {
 		case c.turn <- struct{}{}:
-		case <-c.quit: // Close releases the calls queued behind a call that may never end
-			return c.cancelFault(ctx)
 		case <-ctxDone:
 			return c.cancelFault(ctx)
 		case <-stop:
