@@ -29,7 +29,7 @@ pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext	1	safe: wri
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit	1	safe: PipeUIMessageStreamToResponseWithInit; ConsumeSSEStream guarded in writeUIMessageChunksSSE
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamWithOptions	2	guarded: consumer goroutine drains chunkCh and fails the stream on Goexit (r117coreCallbackPanicKinds goexit/CreateUIMessageStreamWithOptions)
 pkg/ai/ui_message_stream.go	writeUIMessageChunksSSEUntil	2	safe: SDK drain of the tee buffer; no caller function
-pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	safe: pure SDK transform over channels
+pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	guarded: caller error text (ToolCall.Error, ToolResult.Error, StreamChunk.Err) goes through chunkErrorText, which runs Error() on a helper goroutine that recovers a panic and survives Goexit; no other caller method is reached (r118infra_goexit_test.go PipeEndsForGoexitInCallerError, r118infra_chunkpanic_test.go ChunkPanic)
 pkg/workflow/to_ui_message_chunk.go	NormalizeUIMessageStreamParts	1	safe: pure SDK transform over channels
 pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe: SDK demo run appends fixed events
 pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.ReconnectToStream	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
