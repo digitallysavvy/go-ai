@@ -6,11 +6,12 @@ import (
 	"errors"
 	"io"
 	"net/http/httptest"
-	"runtime"
 	"testing"
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Ported from packages/provider-utils/src/connect-to-websocket.test.ts
@@ -218,19 +219,7 @@ func TestReceiveFrames_SlowConsumerLosesNothing(t *testing.T) {
 }
 
 func TestReceiveFrames_ContextCancelDoesNotLeakGoroutines(t *testing.T) {
-	settle := func() int {
-		n := runtime.NumGoroutine()
-		for i := 0; i < 100; i++ {
-			time.Sleep(20 * time.Millisecond)
-			m := runtime.NumGoroutine()
-			if m == n {
-				break
-			}
-			n = m
-		}
-		return n
-	}
-	before := settle()
+	before := gosnap.Take()
 	for i := 0; i < 200; i++ {
 		// Even iterations block in a read (nothing to read); odd ones block
 		// in a send (the consumer never reads the unbuffered out).
@@ -256,7 +245,5 @@ func TestReceiveFrames_ContextCancelDoesNotLeakGoroutines(t *testing.T) {
 		close(hold)
 		closeServer()
 	}
-	if after := settle(); after > before+3 {
-		t.Fatalf("goroutines %d -> %d", before, after)
-	}
+	before.Settled(t)
 }

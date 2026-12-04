@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
@@ -336,7 +337,17 @@ func Ended(t *testing.T, what string, done <-chan struct{}) {
 	}
 }
 
+// SettledSince fails the test unless every goroutine started since snap was
+// taken has left this module's code (identity check, see gosnap).
+func SettledSince(t *testing.T, snap gosnap.Snap) {
+	t.Helper()
+	snap.Settled(t)
+}
+
 // Settled fails the test unless the goroutine count returns to base.
+//
+// Deprecated: a whole-process count is not a sound leak assertion; use
+// gosnap.Take and SettledSince.
 func Settled(t *testing.T, base int) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
@@ -357,7 +368,7 @@ func Settled(t *testing.T, base int) {
 func Blocked(t *testing.T, open Open, greeting ...string) {
 	for _, mode := range []string{"close", "cancel"} {
 		t.Run("blocked-"+mode, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := gosnap.Take()
 			srv := Deaf(t, greeting...)
 			w := Watch(t)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -378,7 +389,7 @@ func Blocked(t *testing.T, open Open, greeting ...string) {
 				Within(t, "Close after the abort", func() { _ = s.Close() })
 			}
 			srv.Close()
-			Settled(t, base)
+			SettledSince(t, base)
 		})
 	}
 }
@@ -388,7 +399,7 @@ func Blocked(t *testing.T, open Open, greeting ...string) {
 func SilentPeer(t *testing.T, open Open, greeting ...string) {
 	for _, mode := range []string{"close", "cancel"} {
 		t.Run("silent-"+mode, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := gosnap.Take()
 			srv := Silent(t, greeting...)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -412,7 +423,7 @@ func SilentPeer(t *testing.T, open Open, greeting ...string) {
 				Within(t, "Close after the abort", func() { _ = s.Close() })
 			}
 			srv.Close()
-			Settled(t, base)
+			SettledSince(t, base)
 		})
 	}
 }
