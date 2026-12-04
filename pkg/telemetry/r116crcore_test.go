@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -49,9 +50,9 @@ func TestR116crcoreKindLaddersAreBounded(t *testing.T) {
 	// control: with the limits lifted the same walk passes the bound, so the
 	// bound is wired to the work these walkers count
 	t.Run("control", func(t *testing.T) {
-		defer cycleguard.SetWorkLimitForTest(1 << 50)()
+		defer cycleguard.SetWorkLimitForTest(math.MaxInt)()
 		defer func(p int) { partialWorkLimit = p }(partialWorkLimit)
-		partialWorkLimit = 1 << 50
+		partialWorkLimit = math.MaxInt
 		for _, rung := range []string{"map", "emb2"} {
 			if msg := r116crcoreWalkWithin(1<<18, vboracle.Ladder(rung, 40, 2)); msg == "" {
 				t.Errorf("%s: an unlimited walk of a 2^40-path ladder stayed within the step bound", rung)
