@@ -1,0 +1,87 @@
+package bridge
+
+import (
+	"fmt"
+
+	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
+
+// Caller-supplied code the channel runs on goroutines of its own (a Conn's
+// Receive / Send / Close / CloseWithReason / Ping / BytesRead, the Connect and
+// Decode functions, listeners, close handlers, OnDebug, OnDiagnostic,
+// OnBridgeError) must not end the process or a channel goroutine: a panic or
+// runtime.Goexit (t.Fatal in a test callback) is a routed fault, exactly once
+// (round 118; a panic in a Conn ended the process since f3963bdd7).
+
+// faultError is the error of a caller function that panicked with r (recover's
+// value) or, when r is nil, ended its goroutine (runtime.Goexit; a panic(nil)
+// is a *runtime.PanicNilError, not nil).
+func faultError(what string, r interface{}) error {
+	if r == nil {
+		return fmt.Errorf("SandboxChannel: %s ended its goroutine (runtime.Goexit)", what)
+	}
+	return cycleguard.Errorf("SandboxChannel: %s panicked: %v", what, r)
+}
+
+// callGuarded runs fn on its own goroutine and waits for it: a panic or a
+// Goexit comes back as an error. A goroutine of the channel that must go on
+// after fn (the ordered queue, the reconnect loop, close paths) cannot survive
+// a Goexit run on it, hence the extra goroutine; calls made this way are rare
+// or per-event, not per-byte.
+func callGuarded(what string, fn func()) error {
+	ch := make(chan error, 1)
+	go func() {
+		finished := false
+		defer func() {
+			if finished {
+				return
+			}
+			ch <- faultError(what, recover())
+		}()
+		fn()
+		finished = true
+		ch <- nil
+	}()
+	return <-ch
+}
+
+// reportFault routes a fault of caller code: as an error part to OnBridgeError,
+// else as a DebugCallbackPanic event to OnDebug. A fault of the reporting
+// callback itself is the only one dropped (the error-callback rule).
+func (c *Channel) reportFault(err error) {
+	if err == nil {
+		return
+	}
+	_ = callGuarded("the error callback", func() {
+		switch {
+		case c.onBridgeErr != nil:
+			c.onBridgeErr(&harness.ErrorPart{Error: err})
+		case c.onDebug != nil:
+			c.onDebug(ChannelDebugEvent{Event: DebugCallbackPanic, LastSeenEventID: c.LastSeenEventID(), Cause: err})
+		}
+	})
+}
+
+// closeConn closes a caller's Conn; a fault is reported and the close counts as
+// done (Close is idempotent and its error was always dropped).
+func (c *Channel) closeConn(conn Conn) {
+	if conn == nil {
+		return
+	}
+	c.reportFault(callGuarded("Conn.Close", func() { _ = conn.Close() }))
+}
+
+func (c *Channel) closeConnWithReason(rc reasonCloser, code int, reason string) {
+	c.reportFault(callGuarded("Conn.CloseWithReason", func() { _ = rc.CloseWithReason(code, reason) }))
+}
+
+// sendConn writes one frame; a fault is the send's error (and is reported).
+func (c *Channel) sendConn(conn Conn, data []byte) error {
+	var err error
+	if gerr := callGuarded("Conn.Send", func() { err = conn.Send(data) }); gerr != nil {
+		c.reportFault(gerr)
+		return gerr
+	}
+	return err
+}
