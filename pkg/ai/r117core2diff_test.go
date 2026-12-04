@@ -119,7 +119,7 @@ func TestR117core2Diff(t *testing.T) {
 	for _, sc := range scens {
 		for _, style := range []string{"bg", "cancel", "chunk-timeout"} {
 			ctx, cancel := context.WithCancel(context.Background())
-			var base context.Context = ctx
+			base := ctx
 			if style == "bg" {
 				base = context.Background()
 			}
@@ -162,7 +162,7 @@ func TestR117core2Diff(t *testing.T) {
 		const n = 500
 		allocs := testing.AllocsPerRun(5, func() {
 			ctx, cancel := context.WithCancel(context.Background())
-			var base context.Context = ctx
+			base := ctx
 			if style == "bg" {
 				base = context.Background()
 			}

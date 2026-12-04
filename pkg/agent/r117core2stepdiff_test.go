@@ -158,7 +158,7 @@ func r117c2sdRun(script []string, stream bool) r117c2sdSummary {
 		return out
 	}
 	m := &r117c2sdModel{script: script}
-	a := NewToolLoopAgent(AgentConfig{Model: m, Tools: r117c2sdTools(), StopWhen: []ai.StopCondition{ai.StepCountIs(5)}})
+	a := NewToolLoopAgent(AgentConfig{Model: m, Tools: r117c2sdTools(), StopWhen: []ai.StopCondition{ai.IsStepCount(5)}})
 	var s r117c2sdSummary
 	if !stream {
 		res, err := a.Generate(context.Background(), AgentGenerateOptions{Prompt: "p"})

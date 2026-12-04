@@ -100,16 +100,6 @@ func r117c2Spell(b [16]byte) []string {
 	return out
 }
 
-// r117c2Reference: an address carrying only public IPv4 addresses is public.
-func r117c2Public(e r117c2Embed, isPublic func(net.IP) bool) bool {
-	for _, c := range e.carried {
-		if !isPublic(c) {
-			return false
-		}
-	}
-	return true
-}
-
 type r117c2Class struct {
 	name  string
 	v4    []string

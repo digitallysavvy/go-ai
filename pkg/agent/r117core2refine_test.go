@@ -55,7 +55,7 @@ func TestR117core2AgentRefineChild(t *testing.T) {
 		return o.ToolCall.Arguments, nil
 	}
 	a := NewToolLoopAgent(AgentConfig{Model: &r117c2sdModel{script: []string{"call", "text"}}, Tools: r117c2sdTools(),
-		ExperimentalRefineToolInput: map[string]ai.ToolInputRefiner{"t": refine}, StopWhen: []ai.StopCondition{ai.StepCountIs(4)}})
+		ExperimentalRefineToolInput: map[string]ai.ToolInputRefiner{"t": refine}, StopWhen: []ai.StopCondition{ai.IsStepCount(4)}})
 	done := make(chan struct{})
 	outcome := "exited"
 	go func() {

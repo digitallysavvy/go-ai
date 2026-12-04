@@ -158,7 +158,7 @@ func r117c2sdRun(script []string, stream bool) r117c2sdSummary {
 		return out
 	}
 	m := &r117c2sdModel{script: script}
-	a, nerr := NewWorkflowAgent(WorkflowAgent{Model: m, Tools: r117c2sdTools(), StopWhen: []ai.StopCondition{ai.StepCountIs(5)}})
+	a, nerr := NewWorkflowAgent(WorkflowAgent{Model: m, Tools: r117c2sdTools(), StopWhen: []ai.StopCondition{ai.IsStepCount(5)}})
 	if nerr != nil {
 		panic(nerr)
 	}
@@ -167,7 +167,7 @@ func r117c2sdRun(script []string, stream bool) r117c2sdSummary {
 		res, err := a.GenerateWithOptions(context.Background(), WorkflowGenerateOptions{Prompt: "p"})
 		s.err = err != nil
 		if res != nil && res.AgentResult != nil {
-			s.steps, s.text = describe(res.AgentResult.Steps), res.AgentResult.Text
+			s.steps, s.text = describe(res.Steps), res.Text
 		}
 		return s
 	}

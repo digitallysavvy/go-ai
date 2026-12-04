@@ -235,7 +235,7 @@ func r117c2Cells(entry string) []r117c2Cell {
 // r117c2Run runs one cell; the returned string is a problem ("" is clean).
 func r117c2Run(c r117c2Cell) string {
 	snap := r116goSnapshot()
-	var base context.Context = context.Background()
+	base := context.Background()
 	var cancel context.CancelFunc = func() {}
 	if c.ctxStyle != "bg" {
 		base, cancel = context.WithCancel(context.Background())

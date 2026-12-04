@@ -304,7 +304,7 @@ func checkRoutedToolProviderOptions(toolName string, v interface{}) error {
 		switch rv.Kind() {
 		case reflect.Func, reflect.Chan:
 			return providererrors.NewArgumentError("providerOptions", fmt.Sprintf("providerOptions of tool %q cannot be encoded as JSON: a %s is not a JSON value", toolName, rv.Kind()), nil)
-		case reflect.Ptr, reflect.Interface:
+		case reflect.Pointer, reflect.Interface:
 			if rv.IsNil() {
 				rv = reflect.Value{}
 				continue
