@@ -41,6 +41,13 @@ type Session[T any] struct {
 	closed    bool // Close was called (guarded by mu)
 	connMu    sync.Mutex
 	conn      *websocket.Conn
+
+	// the first goroutine started with Go is the run goroutine: the parts
+	// channel closes only once its guard has reported (guarded by mu)
+	runnerStarted bool
+	runnerDone    bool
+	closeReq      bool
+	partsOnce     sync.Once
 }
 
 // NewSession creates a Session whose context is derived from parentCtx.
@@ -143,7 +150,33 @@ func (s *Session[T]) Emit(part T) bool {
 
 // CloseParts closes the output channel; run() goroutines defer this so a
 // consumer draining Next() observes EOF/the terminal error once run returns.
-func (s *Session[T]) CloseParts() { close(s.parts) }
+//
+// While the run goroutine (the first one started with Go) has not finished,
+// the close waits for it: a run that faults after its deferred CloseParts
+// would otherwise show the consumer a clean io.EOF before the guard has
+// recorded the fault (round 119).
+func (s *Session[T]) CloseParts() {
+	s.mu.Lock()
+	if s.runnerStarted && !s.runnerDone {
+		s.closeReq = true
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	s.partsOnce.Do(func() { close(s.parts) })
+}
+
+// runnerFinished is deferred by the run goroutine's wrapper, after its guard
+// has reported: the parts close the run asked for takes effect now.
+func (s *Session[T]) runnerFinished() {
+	s.mu.Lock()
+	s.runnerDone = true
+	req := s.closeReq
+	s.mu.Unlock()
+	if req {
+		s.partsOnce.Do(func() { close(s.parts) })
+	}
+}
 
 // CancelContext cancels the session's context directly, releasing its
 // resources as soon as run() returns for any reason instead of only on an
@@ -175,10 +208,20 @@ func (s *Session[T]) SetConn(conn *websocket.Conn) {
 // the dead goroutine would have delivered (round 118). The fault is reported
 // once and the goroutine is gone either way.
 func (s *Session[T]) Go(what string, fn func()) {
-	providerutils.GoGuarded(what, func(err error) {
-		s.SetErr(err)
-		s.cancel()
-	}, fn)
+	s.mu.Lock()
+	runner := !s.runnerStarted
+	s.runnerStarted = true
+	s.mu.Unlock()
+	go func() {
+		if runner {
+			// after the guard's report, also after a runtime.Goexit
+			defer s.runnerFinished()
+		}
+		providerutils.RunGuarded(what, fn, func(err error) {
+			s.SetErr(err)
+			s.cancel()
+		})
+	}()
 }
 
 // ReportError delivers err on errCh, falling back to ctx.Done() so a send
