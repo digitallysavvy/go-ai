@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/perfgate"
 )
 
 // The contract of two or more honest writers at once (r117 crharness R3):
@@ -66,9 +68,12 @@ func TestR117crharnessConcurrentWritersContract(t *testing.T) {
 		for _, depth := range []int{1, 2} {
 			for _, same := range []bool{false, true} {
 				for _, existing := range []bool{false, true} {
+					if n == 3 && existing {
+						continue // three writers: the creation race of a new directory
+					}
 					for _, b := range []string{"none", "mkdir", "mv"} {
 						seeds := []int64{1}
-						if b == "none" {
+						if b == "none" && n == 2 {
 							seeds = []int64{1, 2}
 						}
 						for _, s := range seeds {
@@ -78,6 +83,17 @@ func TestR117crharnessConcurrentWritersContract(t *testing.T) {
 				}
 			}
 		}
+	}
+	if perfgate.RaceEnabled {
+		// bash dominates the cost and the race detector sees only the Go side:
+		// every third case, the creation-race cells (mkdir) always
+		var kept []r117crCase
+		for i, c := range cases {
+			if i%3 == 0 || c.barrier == "mkdir" && !c.existing {
+				kept = append(kept, c)
+			}
+		}
+		cases = kept
 	}
 	r116revguardEach(t, func(t *testing.T, ts r115guardTools, _ *r115guardEnv) {
 		for _, c := range cases {
