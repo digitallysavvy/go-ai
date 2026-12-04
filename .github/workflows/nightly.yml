@@ -344,7 +344,17 @@ jobs:
           - {name: fx-write-5, plan: '^fx/existing/write', slice: '5/8', run: '^TestR116guardmodelMatrix$'}
           - {name: fx-write-6, plan: '^fx/existing/write', slice: '6/8', run: '^TestR116guardmodelMatrix$'}
           - {name: fx-write-7, plan: '^fx/existing/write', slice: '7/8', run: '^TestR116guardmodelMatrix$'}
-          - {name: other-plans, plan: 'newdirs|top|probe', slice: '', run: '^TestR116guardmodelMatrix$'}
+          # Round 118 (harness CR 1): probe (about 27 min at host load 100+) and
+          # the exhaustive fx/top/write (not finished in 49 min locally) get
+          # their own jobs; the ACP-profile write plans, replaceable and size
+          # were in no nightly row before.
+          - {name: fx-probe, plan: '^fx/existing/probe$', slice: '', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-top-write-0, plan: '^fx/top/write$', slice: '0/4', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-top-write-1, plan: '^fx/top/write$', slice: '1/4', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-top-write-2, plan: '^fx/top/write$', slice: '2/4', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-top-write-3, plan: '^fx/top/write$', slice: '3/4', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-newdirs-write, plan: '^fx/newdirs/write$', slice: '', run: '^TestR116guardmodelMatrix$'}
+          - {name: fx-small-and-acp-write, plan: '^fx/existing/(replaceable|size)$|^(cursor|grokbuild|githubcopilot)/existing/write$', slice: '', run: '^TestR116guardmodelMatrix$'}
           - {name: verifier, plan: '', slice: '', run: '^(TestR116verifyguardDefaultSampleCatchesUnlistedDefects|TestR116verifyguardTrapDoesNotChangeSemantics|TestR116verifyguardAdversaryChosenNames|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing|TestR116guardmodelCatchesHistoricalDefects)$'}
     steps:
       - name: Checkout code
