@@ -226,6 +226,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		body["stop"] = opts.StopSequences
 	}
 
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, nil, err
+	}
 	deepseekTools, toolChoiceValue, toolWarnings, err := m.prepareDeepSeekTools(opts.Tools, opts.ToolChoice)
 	if err != nil {
 		return nil, nil, err

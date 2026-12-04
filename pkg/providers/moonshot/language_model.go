@@ -210,6 +210,9 @@ func (m *LanguageModel) buildRequestBodyWithWarnings(opts *provider.GenerateOpti
 		warnings = append(warnings, moonshotFixedSamplingWarning("presencePenalty", m.modelID))
 	}
 
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, nil, err
+	}
 	moonshotTools, moonshotToolChoice, toolWarnings, err := prepareMoonshotTools(opts.Tools, opts.ToolChoice, opts.ToolChoice.Type != "", m.modelID)
 	if err != nil {
 		return nil, nil, err

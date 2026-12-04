@@ -437,6 +437,15 @@ func (t *HTTPTransport) runUserCallback(name string, fn func()) {
 	fn()
 }
 
+// recoverBackground is deferred by an entry that runs on an SDK goroutine: a
+// panic from a caller hook below it is reported through OnError (silently
+// dropped inside OnError itself, which guardOnError already covers).
+func (t *HTTPTransport) recoverBackground(what string) {
+	if r := recover(); r != nil {
+		t.bgReportError(NewTransportError(what+" callback panicked: "+cycleguard.Sprint(r), nil))
+	}
+}
+
 // setSessionIDVia records the session id, then runs OnSessionIDChange through
 // run: bg.callback on a background goroutine, so that Close waits for the
 // session id write and skips only the user callback.
@@ -1478,6 +1487,11 @@ func (t *HTTPTransport) maybeScheduleInboundSSEReconnect(lifecycleCtx context.Co
 // child context is derived from it so a protocol-version switch to modern
 // can close just this connection without aborting the whole transport.
 func (t *HTTPTransport) openInboundSSE(lifecycleCtx context.Context, triedAuth bool, resumeToken string) {
+	// Round 117: this runs on a goroutine the SDK started (and on the
+	// reconnect timer), where the caller's OAuth provider and
+	// RefreshTokenFunc would end the process with a panic. The panic is
+	// reported through OnError.
+	defer t.recoverBackground("inbound SSE")
 	if t.isModernProtocol() || lifecycleCtx.Err() != nil {
 		return
 	}

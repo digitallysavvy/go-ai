@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"io"
 	"net/http"
 	"strings"
@@ -89,14 +90,34 @@ func ExperimentalCreateMCPEventWebhook(opts MCPEventWebhookOptions) (http.Handle
 	return &mcpEventWebhook{opts: opts}, nil
 }
 
+// onError calls the caller's OnError; a panic inside the error callback is
+// dropped (nothing is left to report it to).
 func (h *mcpEventWebhook) onError(err error) {
 	if h.opts.OnError != nil {
+		defer func() { _ = recover() }()
 		h.opts.OnError(err)
 	}
 }
 
+// handleSafe runs handle with the caller's Store / OnEvent / OnGap /
+// OnTerminated below it: a panic there is a failed delivery (503, so the
+// server redelivers, as for a returned error) reported through OnError, not
+// an aborted connection.
+func (h *mcpEventWebhook) handleSafe(w http.ResponseWriter, r *http.Request) (status int, body []byte) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			if rec == http.ErrAbortHandler {
+				panic(rec)
+			}
+			h.onError(NewMCPClientError(0, "MCP event webhook callback panicked: "+cycleguard.Sprint(rec), nil))
+			status, body = http.StatusServiceUnavailable, nil
+		}
+	}()
+	return h.handle(w, r)
+}
+
 func (h *mcpEventWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	status, body := h.handle(w, r)
+	status, body := h.handleSafe(w, r)
 	if body != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)

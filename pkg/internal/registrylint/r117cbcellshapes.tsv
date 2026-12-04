@@ -30,39 +30,39 @@ pkg/harness/fx.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle
 pkg/harness/githubcopilot.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
 pkg/harness/grokbuild.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
 pkg/harness/opencode.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/alibaba.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/anthropic.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/anthropic.Config.AuthTokenFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/anthropicaws.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/azure.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/alibaba.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/anthropic.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/anthropic.Config.AuthTokenFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/anthropicaws.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/azure.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
 pkg/providers/bedrock.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/providers/bedrock/anthropic.Config.BearerTokenFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/bedrock/mantle.ProviderSettings.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/cerebras.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/cohere.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/deepinfra.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/bedrock/anthropic.Config.BearerTokenFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/bedrock/mantle.ProviderSettings.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/cerebras.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/cohere.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/deepinfra.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
 pkg/providers/deepseek.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/providers/elevenlabs.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/fireworks.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/elevenlabs.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/fireworks.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
 pkg/providers/gateway.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/providers/gmicloud.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/gmicloud.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
 pkg/providers/google.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
 pkg/providers/googlevertex.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/providers/groq.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/heygen.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/groq.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/heygen.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
 pkg/providers/huggingface.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/providers/minimax.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/mistral.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/moonshot.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/minimax.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/mistral.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/moonshot.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
 pkg/providers/openai.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/providers/openresponses.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/perplexity.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/prodia.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/quiverai.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/subquadratic.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/tencent.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/together.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/topaz.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/voyage.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/xai.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/providers/zai.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/openresponses.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/perplexity.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/prodia.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/quiverai.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/subquadratic.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/tencent.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/together.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/topaz.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/voyage.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/xai.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	
+pkg/providers/zai.Config.APIKeyFunc	extended	TestR117crprovCredentialFuncMatrix	

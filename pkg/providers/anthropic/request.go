@@ -693,6 +693,10 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 		betas.add(BetaHeaderServerSideFallback)
 	}
 
+	// Round 117: a named tool choice must name a tool of the list.
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, err
+	}
 	var prepared preparedTools
 	if usesJSONResponseTool {
 		// TS 2cd0a97424: toolChoice none drops the user tools and a named

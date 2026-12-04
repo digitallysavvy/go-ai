@@ -84,6 +84,9 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 	if err := prompt.ValidateOpenAIFileParts(opts.Prompt.Messages, prompt.FilePartsOpenAICompatible, vertexXaiProviderKey); err != nil {
 		return nil, err
 	}
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, err
+	}
 	warnings := m.checkUnsupportedOptions(opts)
 	reqBody, bodyWarnings := m.buildRequestBodyWithWarnings(opts, false)
 	warnings = append(bodyWarnings, warnings...)
@@ -129,6 +132,9 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 		return nil, err
 	}
 	if err := prompt.ValidateOpenAIFileParts(opts.Prompt.Messages, prompt.FilePartsOpenAICompatible, vertexXaiProviderKey); err != nil {
+		return nil, err
+	}
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
 		return nil, err
 	}
 	warnings := m.checkUnsupportedOptions(opts)

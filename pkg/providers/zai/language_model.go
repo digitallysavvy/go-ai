@@ -205,6 +205,9 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 
 	// toolChoice: Z.AI only supports automatic tool selection.
 	// type "none" additionally drops the tool list entirely.
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, nil, err
+	}
 	tools := opts.Tools
 	toolChoice := opts.ToolChoice
 	switch {
