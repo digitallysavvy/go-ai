@@ -741,10 +741,18 @@ func redactJSONValues(text []byte, layer int) (out []byte, changed, ok bool) {
 // null, as every other reader of the SDK's values does. ok is false when v has
 // no JSON form; the caller then replaces it.
 func jsonView(v any) ([]byte, bool) {
-	enc, err := jsonstr.StdMarshalOmittingUnsupported(v)
-	var unsupported *json.UnsupportedValueError
-	if errors.As(err, &unsupported) {
-		enc, err = jsonstr.Marshal(v)
+	var enc []byte
+	var err error
+	// the caller's marshalers run on a helper goroutine: a runtime.Goexit in one
+	// is an unreadable value like a panic, never the end of this goroutine
+	if !callCaller(func() {
+		enc, err = jsonstr.StdMarshalOmittingUnsupported(v)
+		var unsupported *json.UnsupportedValueError
+		if errors.As(err, &unsupported) {
+			enc, err = jsonstr.Marshal(v)
+		}
+	}) {
+		return nil, false
 	}
 	return enc, err == nil
 }

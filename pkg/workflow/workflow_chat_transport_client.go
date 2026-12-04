@@ -138,8 +138,10 @@ func (t *WorkflowChatTransport) SendMessages(ctx context.Context, req ai.ChatTra
 	go func() {
 		defer close(out)
 		defer close(errs)
-		defer recoverTransportPanic(errs)
+		completed := false
+		defer recoverTransportPanic(errs, &completed)
 		t.sendMessages(ctx, req, out, errs)
+		completed = true
 	}()
 	return out, errs
 }
@@ -147,12 +149,22 @@ func (t *WorkflowChatTransport) SendMessages(ctx context.Context, req ai.ChatTra
 // recoverTransportPanic turns a panic of a caller callback (OnChatSendMessage,
 // OnChatEnd, the Prepare* hooks), which runs on the transport's own goroutine,
 // into the stream's error instead of ending the process.
-func recoverTransportPanic(errs chan<- error) {
-	if r := recover(); r != nil {
-		select {
-		case errs <- cycleguard.Errorf("workflow chat transport: a callback panicked: %v", r):
-		default:
-		}
+func recoverTransportPanic(errs chan<- error, completed *bool) {
+	r := recover()
+	var err error
+	switch {
+	case r != nil:
+		err = cycleguard.Errorf("workflow chat transport: a callback panicked: %s", cycleguard.PanicText(r))
+	case !*completed:
+		// runtime.Goexit in a callback: recover cannot stop it, but the stream
+		// still ends with an error instead of closing as if it had finished
+		err = errors.New("workflow chat transport: a callback ended its goroutine without returning")
+	default:
+		return
+	}
+	select {
+	case errs <- err:
+	default:
 	}
 }
 
@@ -167,9 +179,11 @@ func (t *WorkflowChatTransport) ReconnectToStream(ctx context.Context, req ai.Ch
 	go func() {
 		defer close(out)
 		defer close(errs)
-		defer recoverTransportPanic(errs)
+		completed := false
+		defer recoverTransportPanic(errs, &completed)
 		normalizer := newUIStreamNormalizer()
 		t.reconnectLoop(ctx, req.ChatID, req.ChatID, 0, req.StartIndex, normalizer, out, errs)
+		completed = true
 	}()
 	return out, errs
 }

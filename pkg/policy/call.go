@@ -162,7 +162,7 @@ func (c *policyCaller) call(ctx context.Context, input any) (any, error) {
 		var a policyAnswer
 		defer func() {
 			if r := recover(); r != nil {
-				a = policyAnswer{err: fmt.Errorf("policy evaluation panicked: %s", cycleguard.Sprint(r))}
+				a = policyAnswer{err: fmt.Errorf("policy evaluation panicked: %s", cycleguard.PanicText(r))}
 			}
 			if state.CompareAndSwap(callRunning, callDone) {
 				done <- a

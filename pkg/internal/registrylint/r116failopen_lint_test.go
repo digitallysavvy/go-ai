@@ -322,60 +322,152 @@ func failopenHasSink(nodes ...ast.Node) bool {
 	return found
 }
 
-func failopenHasNormaliseCall(e ast.Node) bool {
+// failopenNormInfo is what one function body assigns from a normaliser. A name
+// is normalised only where its assignment is in scope (the block of the
+// assignment, the whole statement for an if / for / switch init and a range
+// clause), so the same name raw in another block is not mistaken for it. A
+// normaliser held in a variable (a method value `f := strings.ToLower`) is
+// called by that name.
+type failopenNormInfo struct {
+	names map[string][][2]token.Pos // name -> scopes where it holds a normalised value
+	funcs map[string]bool           // names bound to a normaliser function value
+}
+
+func (n failopenNormInfo) hasNormaliseCall(e ast.Node) bool {
 	found := false
-	ast.Inspect(e, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok && failopenNormalise.MatchString(failopenCallName(c)) {
-			found = true
+	ast.Inspect(e, func(x ast.Node) bool {
+		if c, ok := x.(*ast.CallExpr); ok {
+			if failopenNormalise.MatchString(failopenCallName(c)) {
+				found = true
+			}
+			if id, ok := c.Fun.(*ast.Ident); ok && n.funcs[id.Name] {
+				found = true
+			}
 		}
 		return !found
 	})
 	return found
 }
 
-// failopenNormalisedNames is the set of names (by source text) that the body
-// assigns from an expression holding a normalising call, or from another such
-// name (two propagation rounds).
-func failopenNormalisedNames(body *ast.BlockStmt) map[string]bool {
-	set := map[string]bool{}
-	rhsNorm := func(e ast.Expr) bool { return failopenHasNormaliseCall(e) || set[types.ExprString(e)] }
+func (n failopenNormInfo) operandNormalised(e ast.Expr) bool {
+	if n.hasNormaliseCall(e) {
+		return true
+	}
+	for _, sc := range n.names[types.ExprString(e)] {
+		if e.Pos() >= sc[0] && e.End() <= sc[1] {
+			return true
+		}
+	}
+	return false
+}
+
+func failopenNormalisedNames(body *ast.BlockStmt) failopenNormInfo {
+	info := failopenNormInfo{names: map[string][][2]token.Pos{}, funcs: map[string]bool{}}
+	isNormFn := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			return failopenNormalise.MatchString(x.Sel.Name)
+		case *ast.Ident:
+			return failopenNormalise.MatchString(x.Name) || info.funcs[x.Name]
+		}
+		return false
+	}
+	add := func(name string, scope ast.Node) {
+		sc := [2]token.Pos{scope.Pos(), scope.End()}
+		for _, have := range info.names[name] {
+			if have == sc {
+				return
+			}
+		}
+		info.names[name] = append(info.names[name], sc)
+	}
 	for round := 0; round < 3; round++ {
+		var stack []ast.Node
 		ast.Inspect(body, func(n ast.Node) bool {
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return true
+			}
+			// the scope of an assignment: the innermost enclosing block, or the whole
+			// statement when it is the init of an if / for / switch or a range clause
+			scopeOf := func() ast.Node {
+				for i := len(stack) - 1; i >= 0; i-- {
+					switch st := stack[i].(type) {
+					case *ast.IfStmt:
+						if st.Init == n {
+							return st
+						}
+					case *ast.ForStmt:
+						if st.Init == n {
+							return st
+						}
+					case *ast.SwitchStmt:
+						if st.Init == n {
+							return st
+						}
+					case *ast.TypeSwitchStmt:
+						if st.Init == n || st.Assign == n {
+							return st
+						}
+					case *ast.BlockStmt:
+						return st
+					}
+				}
+				return body
+			}
+			rhsNorm := func(e ast.Expr) bool {
+				if info.hasNormaliseCall(e) {
+					return true
+				}
+				for _, sc := range info.names[types.ExprString(e)] {
+					if e.Pos() >= sc[0] && e.End() <= sc[1] {
+						return true
+					}
+				}
+				return false
+			}
 			switch x := n.(type) {
 			case *ast.AssignStmt:
 				if len(x.Lhs) == len(x.Rhs) {
 					for i, l := range x.Lhs {
+						if isNormFn(x.Rhs[i]) {
+							info.funcs[types.ExprString(l)] = true
+						}
 						if rhsNorm(x.Rhs[i]) {
-							set[types.ExprString(l)] = true
+							add(types.ExprString(l), scopeOf())
 						}
 					}
 				} else if len(x.Rhs) == 1 && rhsNorm(x.Rhs[0]) {
 					for _, l := range x.Lhs {
-						set[types.ExprString(l)] = true
+						add(types.ExprString(l), scopeOf())
 					}
 				}
 			case *ast.ValueSpec:
 				if len(x.Names) == len(x.Values) {
 					for i, nm := range x.Names {
+						if isNormFn(x.Values[i]) {
+							info.funcs[nm.Name] = true
+						}
 						if rhsNorm(x.Values[i]) {
-							set[nm.Name] = true
+							add(nm.Name, scopeOf())
 						}
 					}
 				}
 			case *ast.RangeStmt:
 				if rhsNorm(x.X) {
 					if x.Key != nil {
-						set[types.ExprString(x.Key)] = true
+						add(types.ExprString(x.Key), x)
 					}
 					if x.Value != nil {
-						set[types.ExprString(x.Value)] = true
+						add(types.ExprString(x.Value), x)
 					}
 				}
 			}
+			stack = append(stack, n)
 			return true
 		})
 	}
-	return set
+	return info
 }
 
 func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
@@ -394,10 +486,8 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 		// Round 118: exactcase judges the comparison, not the function. A
 		// compared operand is normalised when it contains a normalising call
 		// or is a name / selector assigned (anywhere in the function) from one.
-		normed := failopenNormalisedNames(fd.Body)
-		operandNormalised := func(e ast.Expr) bool {
-			return failopenHasNormaliseCall(e) || normed[types.ExprString(e)]
-		}
+		normInfo := failopenNormalisedNames(fd.Body)
+		operandNormalised := normInfo.operandNormalised
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				if se, ok := c.Fun.(*ast.SelectorExpr); ok {

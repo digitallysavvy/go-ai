@@ -185,3 +185,71 @@ func TestR118infraCallbackIfaceWithConcrete(t *testing.T) {
 	}
 	t.Logf("%d hits, %d distinct keys", len(hits), len(used))
 }
+
+// The detector on the mcp.Transport shape, planted: an interface field whose
+// concrete implementations declare the same method names, called from a loop
+// started by a go statement. Without a recover on the path it is a hit (kind
+// ifaceconc) for both the receive and the send call; with a recover in the
+// function that makes the call (the shape of receiveSafe / handleRequest, where
+// the real mcp client has them since round 117) there is none. This is why the
+// real tree has no Transport.Receive / Send hit: they are recovered, not missed.
+func TestR118infraIfaceConcreteDetectorSeesTheTransportShape(t *testing.T) {
+	write := func(root, src string) {
+		for _, d := range []string{"harness", "codemode", "providers", "providerutils"} {
+			if err := os.MkdirAll(filepath.Join(root, "pkg", d), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p := filepath.Join(root, "pkg/mcp/x.go")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	common := `package mcp
+import "context"
+type Transport interface { Receive(ctx context.Context) (int, error); Send(ctx context.Context, m int) error }
+type httpT struct{}
+func (httpT) Receive(ctx context.Context) (int, error) { return 0, nil }
+func (httpT) Send(ctx context.Context, m int) error { return nil }
+type Client struct{ transport Transport; ctx context.Context }
+func (c *Client) start() { go c.loop(); go c.reply(1) }
+`
+	bare := common + `
+func (c *Client) loop() { for { _, _ = c.transport.Receive(c.ctx) } }
+func (c *Client) reply(m int) { _ = c.transport.Send(c.ctx, m) }
+`
+	guarded := common + `
+func (c *Client) loop() { for { c.receiveSafe() } }
+func (c *Client) receiveSafe() (m int, err error) {
+	defer func() { if r := recover(); r != nil { err = nil } }()
+	return c.transport.Receive(c.ctx)
+}
+func (c *Client) reply(m int) {
+	defer func() { _ = recover() }()
+	_ = c.transport.Send(c.ctx, m)
+}
+`
+	count := func(src string) map[string]bool {
+		root := t.TempDir()
+		write(root, src)
+		out := map[string]bool{}
+		for _, h := range r118infraCbScan(t, root) {
+			if h.kind == "ifaceconc" {
+				out[h.key] = true
+			}
+		}
+		return out
+	}
+	got := count(bare)
+	for _, want := range []string{"pkg/mcp/x.go:Client.loop:Receive", "pkg/mcp/x.go:Client.reply:Send"} {
+		if !got[want] {
+			t.Errorf("unrecovered Transport call not reported: want %s in %v", want, got)
+		}
+	}
+	if g := count(guarded); len(g) != 0 {
+		t.Errorf("recovered Transport calls reported: %v", g)
+	}
+}

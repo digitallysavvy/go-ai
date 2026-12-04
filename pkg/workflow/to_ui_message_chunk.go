@@ -27,14 +27,29 @@ const ChunkTypeResetStep provider.ChunkType = "reset-step"
 // Pipe, which the SDK started, so a panic in the caller's Error method (or a
 // nil dereference in a typed-nil error) must not end the process. The text then
 // says so instead of failing the stream.
-func chunkErrorText(err error) (text string) {
-	defer func() {
-		if r := recover(); r != nil {
-			text = "error text unavailable: the error's Error method panicked"
-		}
+func chunkErrorText(err error) string {
+	// The method runs on a helper goroutine: a panic is recovered there and
+	// runtime.Goexit (which recover does not stop, and which would end the
+	// goroutine of Pipe) only ends the helper. Both give the same text.
+	var text string
+	returned := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		text = err.Error()
+		returned = true
 	}()
-	return err.Error()
+	<-done
+	if !returned {
+		return chunkErrorTextUnavailable
+	}
+	return text
 }
+
+// chunkErrorTextUnavailable is a constant: it never repeats anything the
+// failing method held.
+const chunkErrorTextUnavailable = "error text unavailable: the error's Error method panicked"
 
 func chunkProviderMetadata(raw json.RawMessage) (map[string]interface{}, bool) {
 	if len(raw) == 0 {

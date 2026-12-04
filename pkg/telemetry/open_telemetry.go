@@ -121,15 +121,11 @@ func (i OpenTelemetry) agentSpanName(operationName, modelID, functionID string) 
 		return defaultName
 	}
 	if fn := i.opts.AgentSpanNameFunc; fn != nil {
-		defer func() {
-			if recover() != nil {
-				name = defaultName
-			}
-		}()
-		if custom := fn(AgentSpanNameOptions{ModelID: modelID, FunctionID: functionID}); custom != "" {
-			return custom
+		custom := ""
+		if !callCaller(func() { custom = fn(AgentSpanNameOptions{ModelID: modelID, FunctionID: functionID}) }) || custom == "" {
+			return defaultName
 		}
-		return defaultName
+		return custom
 	}
 	if i.opts.AgentSpanName == AgentSpanNameFunctionID {
 		if functionID != "" {

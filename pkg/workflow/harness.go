@@ -748,12 +748,17 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 		// Runs on the timer's own goroutine: a panic in the adapter's
 		// suspend must neither end the process nor leave wait() blocked.
 		defer close(g.doneCh)
+		suspended := false
 		defer func() {
 			if r := recover(); r != nil {
-				g.state, g.err = nil, cycleguard.Errorf("harness suspend panicked: %v", r)
+				g.state, g.err = nil, cycleguard.Errorf("harness suspend panicked: %s", cycleguard.PanicText(r))
+			} else if !suspended {
+				// runtime.Goexit in the adapter's suspend: not a state, not success
+				g.state, g.err = nil, errors.New("harness suspend ended its goroutine without returning")
 			}
 		}()
 		g.state, g.err = session.SuspendTurn(ctx)
+		suspended = true
 	})
 	return g
 }

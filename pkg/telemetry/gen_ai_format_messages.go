@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -40,11 +41,19 @@ var semConvPartKeyOrder = []string{"type", "id", "name", "arguments", "response"
 
 // MarshalJSON writes the part's keys in TS literal order; keys outside that
 // order follow, sorted.
-func (p SemConvPart) MarshalJSON() (_ []byte, err error) {
+func (p SemConvPart) MarshalJSON() (out []byte, err error) {
+	// a runtime.Goexit in a caller's marshaler below is an error too
+	if !callCaller(func() { out, err = p.marshalJSON() }) {
+		return nil, errors.New("telemetry: encoding a part: a value's marshaler ended its goroutine")
+	}
+	return out, err
+}
+
+func (p SemConvPart) marshalJSON() (_ []byte, err error) {
 	// A part value (caller data) whose own marshaler panics is an error.
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("telemetry: encoding a part: %s", cycleguard.Sprint(r))
+			err = fmt.Errorf("telemetry: encoding a part: %s", cycleguard.PanicText(r))
 		}
 	}()
 	keys := make([]string, 0, len(p))

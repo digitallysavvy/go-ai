@@ -148,12 +148,7 @@ func wrapPerToolApproval(value types.ToolApprovalValue, fallback types.ToolAppro
 	// orFallback calls the caller's function; a panic is a denial (fail
 	// closed, round 114 ruling), never the fallback.
 	orFallback := func(call func() types.ToolApprovalResult) (result types.ToolApprovalResult) {
-		defer func() {
-			if r := recover(); r != nil {
-				result = approvalPanicDenied(r)
-			}
-		}()
-		result = call()
+		result = runApproval(func() any { return call() }).(types.ToolApprovalResult)
 		if result.Status == "" || result.Status == types.ToolApprovalStatusNotApplicable {
 			return types.ToolApprovalResult{Status: fallback}
 		}
