@@ -63,7 +63,7 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 	}
 	events := &shadowEventQueue{}
 	return func(args types.ToolApprovalOptions) types.ToolApprovalResult {
-		raw := evaluateApprovalConfig(approval, args)
+		raw := evaluateApprovalConfigGuarded(approval, args)
 		decision := decisionFromApproval(raw)
 		effective := PolicyDecision{Type: types.ToolApprovalStatusApproved}
 		if cfg.Enforce {
@@ -115,11 +115,14 @@ func runApproval(fn func() any) (result any) {
 	return result
 }
 
-func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) any {
-	return runApproval(func() any { return evaluateApprovalConfigRaw(approval, args) })
+// evaluateApprovalConfigGuarded is evaluateApprovalConfig (and through it
+// evaluateApprovalValue) with a Goexit-safe, panic-safe boundary: the one entry
+// the policy package's wrappers call.
+func evaluateApprovalConfigGuarded(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) any {
+	return runApproval(func() any { return evaluateApprovalConfig(approval, args) })
 }
 
-func evaluateApprovalConfigRaw(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
+func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
 	switch v := namedApproval(approval).(type) {
 	case nil:
 		return nil
@@ -189,11 +192,7 @@ func evaluateApprovalConfigRaw(approval types.ToolApprovalConfig, args types.Too
 	}
 }
 
-func evaluateApprovalValue(value any, args types.ToolApprovalOptions) any {
-	return runApproval(func() any { return evaluateApprovalValueRaw(value, args) })
-}
-
-func evaluateApprovalValueRaw(value any, args types.ToolApprovalOptions) (result any) {
+func evaluateApprovalValue(value any, args types.ToolApprovalOptions) (result any) {
 	switch v := namedApproval(value).(type) {
 	case nil:
 		return nil

@@ -55,7 +55,7 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 				if _, plain := v.(types.GenericToolApprovalFunc); plain {
 					args = withApprovalFallback(args, fallback)
 				}
-				decision := decisionFromApproval(evaluateApprovalConfig(v, args))
+				decision := decisionFromApproval(evaluateApprovalConfigGuarded(v, args))
 				if decision.Type == types.ToolApprovalStatusNotApplicable {
 					return types.ToolApprovalResult{Status: fallback}
 				}
