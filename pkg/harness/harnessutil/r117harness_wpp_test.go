@@ -155,7 +155,7 @@ func TestR117harnessAsciiFoldInsideSpec(t *testing.T) {
 		for _, c := range paths {
 			want := len(p) <= len(c)
 			for i := 0; want && i < len(p); i++ {
-				if p[i] != c[i] && !(r117wppASCII(p[i]) && r117wppASCII(c[i]) && strings.EqualFold(p[i], c[i])) {
+				if p[i] != c[i] && (!r117wppASCII(p[i]) || !r117wppASCII(c[i]) || !strings.EqualFold(p[i], c[i])) {
 					want = false
 				}
 			}
