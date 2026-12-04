@@ -10,6 +10,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -324,7 +325,7 @@ func (c *MCPClient) Connect(ctx context.Context) error {
 	}
 
 	// Start message receiver
-	go c.receiveLoop()
+	go c.runReceiveLoop()
 
 	if err := c.handshake(ctx); err != nil {
 		return fail(err)
@@ -1313,6 +1314,20 @@ func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
 	return c.transport.Receive(c.ctx)
 }
 
+// runReceiveLoop is the receive goroutine's entry: a fault of the caller's
+// code that the loop's own recovers do not cover (a runtime.Goexit in
+// Transport.Receive or OnError, which a recover cannot see) is reported
+// through OnError, and the connection is treated as lost, so no call waits for
+// a response the dead loop would have delivered (round 118).
+func (c *MCPClient) runReceiveLoop() {
+	providerutils.RunGuarded("MCP receive loop", c.receiveLoop, func(err error) {
+		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		if c.ctx.Err() == nil {
+			c.connLostOnce.Do(func() { close(c.connLost) })
+		}
+	})
+}
+
 // receiveLoop continuously receives messages from the transport
 func (c *MCPClient) receiveLoop() {
 	for {
@@ -1457,30 +1472,44 @@ func (c *MCPClient) handleNotification(msg *MCPMessage) {
 // OnElicitationRequest handler (validating params before, and the result
 // after, the handler call); every other method is rejected with "Method not
 // found".
+// handleRequest is the entry of the goroutine that answers one server request.
+// Whatever a caller hook below does (Transport.Send, the elicitation handler,
+// OnError, a MarshalJSON of the handler's result) is reported through OnError,
+// not the end of the process: a panic (round 117) and a runtime.Goexit (round
+// 118, which no recover sees). A request not yet answered when the fault hits
+// is answered with an error, as a handler error is, so the server does not
+// wait for it.
 func (c *MCPClient) handleRequest(msg *MCPMessage) {
-	// Round 117: its own goroutine; whatever a caller hook below panics with
-	// is reported through OnError, not the end of the process.
-	defer func() {
-		if r := recover(); r != nil {
-			c.reportError(NewMCPClientError(0, "MCP server request handler panicked: "+cycleguard.Sprint(r), nil))
+	var replied atomic.Bool
+	reply := func(r *MCPMessage) bool {
+		replied.Store(true)
+		return c.sendReply(r)
+	}
+	providerutils.RunGuarded("MCP server request handler", func() { c.handleRequestReplying(msg, reply) }, func(err error) {
+		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		if !replied.Load() && msg.ID != nil {
+			reply(CreateErrorResponse(msg.ID, ErrorCodeInternalError, err.Error(), nil))
 		}
-	}()
+	})
+}
+
+func (c *MCPClient) handleRequestReplying(msg *MCPMessage, reply func(*MCPMessage) bool) {
 	if msg.Method == "ping" {
 		response, err := CreateResponse(msg.ID, map[string]interface{}{})
 		if err != nil {
 			response = CreateErrorResponse(msg.ID, ErrorCodeInternalError, err.Error(), nil)
 		}
-		c.sendReply(response)
+		reply(response)
 		return
 	}
 
 	if msg.Method != "elicitation/create" {
 		response := CreateErrorResponse(msg.ID, ErrorCodeMethodNotFound, fmt.Sprintf("Unsupported request method: %s", msg.Method), nil)
-		c.sendReply(response)
+		reply(response)
 		return
 	}
 
-	c.handleElicitationRequest(msg)
+	c.handleElicitationRequest(msg, reply)
 }
 
 // handleElicitationRequest dispatches a server->client `elicitation/create`
@@ -1490,21 +1519,21 @@ func (c *MCPClient) handleRequest(msg *MCPMessage) {
 // handler error or an invalid ElicitResult (Action not one of
 // accept/decline/cancel) -> -32603, and the error is also reported via
 // MCPClientConfig.OnError, matching TS's this.onError(error).
-func (c *MCPClient) handleElicitationRequest(msg *MCPMessage) {
+func (c *MCPClient) handleElicitationRequest(msg *MCPMessage, reply func(*MCPMessage) bool) {
 	c.elicitationMu.RLock()
 	handler := c.elicitationHandler
 	c.elicitationMu.RUnlock()
 
 	if handler == nil {
 		response := CreateErrorResponse(msg.ID, ErrorCodeMethodNotFound, "No elicitation handler registered on client", nil)
-		c.sendReply(response)
+		reply(response)
 		return
 	}
 
 	request, invalid, issues := parseElicitationRequestParams(msg.Params)
 	if invalid != "" {
 		response := CreateErrorResponse(msg.ID, ErrorCodeInvalidParams, "Invalid elicitation request: "+invalid, issues)
-		c.sendReply(response)
+		reply(response)
 		return
 	}
 
@@ -1526,7 +1555,7 @@ func (c *MCPClient) handleElicitationRequest(msg *MCPMessage) {
 		response := CreateErrorResponse(msg.ID, ErrorCodeInternalError, err.Error(), nil)
 		// TS: a failed send rejects inside the catch, so the outer catch
 		// reports the send error instead of the handler error.
-		if c.sendReply(response) {
+		if reply(response) {
 			c.reportError(err)
 		}
 		return
@@ -1536,7 +1565,7 @@ func (c *MCPClient) handleElicitationRequest(msg *MCPMessage) {
 	if respErr != nil {
 		response = CreateErrorResponse(msg.ID, ErrorCodeInternalError, respErr.Error(), nil)
 	}
-	c.sendReply(response)
+	reply(response)
 }
 
 // elicitationRequestIssues is TS ElicitationRequestSchema.safeParse({method,

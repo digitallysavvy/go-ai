@@ -362,3 +362,4 @@ pkg/mcp/oauth_fetch.go	assertSafeOAuthEndpoint	exactcase	u.Scheme comes from url
 pkg/mcp/oauth_fetch.go	oauthMetadataGETOnce	exactcase	the https to http downgrade test compares url.Parse schemes (lowercased, pinned by TestR118infraURLParseLowercasesScheme); a scheme the test does not name goes to the SSRF validator of the next hop, which accepts only http / https (round 118 verdict: safe)
 pkg/mcp/oauth_schema.go	oauthFieldMatches	exactcase	application_type is a closed OIDC enum, exact lowercase by spec; anything else returns false, which rejects the metadata (restrictive result)
 pkg/providers/bfl/image_model.go	bflTrustedURL	exactcase	u.Scheme comes from url.Parse (lowercased); the comparison is `!= "https"` returning false, so every other scheme is untrusted and gets no credential header
+pkg/mcp/client.go	MCPClient.runReceiveLoop	gatecall	transport state predicate (context Err) chooses whether to mark the connection lost; no authorization is decided

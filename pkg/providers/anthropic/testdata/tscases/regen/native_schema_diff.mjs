@@ -3,7 +3,10 @@
 // generated schemas and prints [{schema, circular, native}].
 import fs from 'fs';
 import { stripTypeScriptTypes } from 'node:module';
-const base = '/Users/arlene/Dev/side-projects/go-ai/ai/packages/anthropic/src/';
+// Usage: TS_REPO=/path/to/ai-checkout node native_schema_diff.mjs   (or pass the path as argv[2])
+const tsRepo = process.argv[2] || process.env.TS_REPO;
+if (!tsRepo) { console.error('set TS_REPO or pass the TS checkout path as argv[2]'); process.exit(2); }
+const base = tsRepo.replace(/\/$/, '') + '/packages/anthropic/src/';
 const isRecord = v => v != null && typeof v === 'object' && !Array.isArray(v);
 function load(file) {
   let src = fs.readFileSync(base + file, 'utf8');

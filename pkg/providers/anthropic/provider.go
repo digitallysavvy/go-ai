@@ -66,7 +66,9 @@ type Config struct {
 	// AuthTokenFunc resolves the bearer token before each request (TS
 	// authToken given as a function, 63bf860638), for short-lived tokens and
 	// token refresh. It is sent as `Authorization: Bearer <token>` like
-	// AuthToken (an empty token included), is resolved once per call
+	// AuthToken, but an empty or blank result fails the request with a
+	// *LoadAPIKeyError and no request is sent (TS sends `Bearer `; a
+	// deliberate difference, round 117). It is resolved once per call
 	// (DoGenerate, DoStream, a files or skills request), and cannot be
 	// combined with APIKey or AuthToken. It is not serialized; a static
 	// AuthToken is.

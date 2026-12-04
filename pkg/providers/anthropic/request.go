@@ -693,17 +693,13 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 		betas.add(BetaHeaderServerSideFallback)
 	}
 
-	// Round 117: a named tool choice must name a tool of the list.
-	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
-		return nil, err
-	}
 	var prepared preparedTools
 	if usesJSONResponseTool {
 		// TS 2cd0a97424: toolChoice none drops the user tools and a named
 		// toolChoice keeps only that tool next to the JSON response tool.
 		var tools []types.Tool
 		for _, t := range opts.Tools {
-			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && t.Name != opts.ToolChoice.ToolName) {
+			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && !prompt.ToolChoiceNamesTool(t, opts.ToolChoice.ToolName)) {
 				continue
 			}
 			tools = append(tools, t)
@@ -728,6 +724,7 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 		tc := opts.ToolChoice
 		prepared = prepareTools(prepareToolsOptions{
 			tools:                      opts.Tools,
+			choiceTools:                nameTools,
 			toolChoice:                 &tc,
 			hasInlineTools:             len(inlineTools) > 0,
 			disableParallelToolUse:     o.DisableParallelToolUse,
@@ -762,6 +759,18 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 		// Inline definitions, including those replayed from history, must
 		// not restore other tools either (TS ba302a14fc, b3088a77b0).
 		if err := checkInlineToolChoice(opts, usesJSONResponseTool, toolNames, promptInfo.Messages, inlineDefinitions); err != nil {
+			return nil, err
+		}
+	}
+	// Round 117: a named tool choice must name a tool of the list. The list is
+	// the one the wire code reads: the tools of the call and the tools that tool
+	// changes in the prompt add by value (TS sends the name as given and the API
+	// accepts an inline tool; round 118). It runs after the TS inline tool conflict
+	// check, whose error text TS shares for a choice no tool carries.
+	// With no declared tools nothing is checked, as for every provider (the empty
+	// list rule; the inline tools only widen a non-empty list).
+	if len(opts.Tools) > 0 {
+		if err := prompt.ValidateToolChoiceType(nameTools, opts.ToolChoice); err != nil {
 			return nil, err
 		}
 	}

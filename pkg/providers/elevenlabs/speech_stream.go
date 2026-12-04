@@ -209,7 +209,7 @@ type elevenLabsSpeechStream struct {
 
 func newElevenLabsSpeechStream(parentCtx context.Context, cfg speechStreamConfig) *elevenLabsSpeechStream {
 	s := &elevenLabsSpeechStream{Session: wsutil.NewSession[provider.SpeechStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -313,10 +313,10 @@ func (s *elevenLabsSpeechStream) run(cfg speechStreamConfig) {
 		fail(err)
 		return
 	}
-	go s.pumpText(conn, cfg, errCh)
+	s.Go("pumpText", func() { s.pumpText(conn, cfg, errCh) })
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	if !s.Emit(streamStart) {
 		fail(context.Cause(s.Context()))

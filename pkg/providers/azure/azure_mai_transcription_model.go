@@ -165,7 +165,7 @@ type azureMaiTranscriptionStream struct {
 
 func newAzureMaiTranscriptionStream(parentCtx context.Context, cfg azureMaiTranscriptionStreamConfig) *azureMaiTranscriptionStream {
 	s := &azureMaiTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -217,7 +217,7 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 	}
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	var (
 		finished     bool
@@ -356,7 +356,7 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 			case "session.updated":
 				if !audioStarted {
 					audioStarted = true
-					go sendAudio(conn)
+					s.Go("sendAudio", func() { sendAudio(conn) })
 				}
 
 			case "conversation.item.input_audio_transcription.delta":

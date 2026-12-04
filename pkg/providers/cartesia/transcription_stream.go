@@ -333,7 +333,7 @@ type cartesiaTranscriptionStream struct {
 
 func newCartesiaTranscriptionStream(parentCtx context.Context, cfg cartesiaTranscriptionStreamConfig) *cartesiaTranscriptionStream {
 	s := &cartesiaTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -428,8 +428,8 @@ func (s *cartesiaTranscriptionStream) run(cfg cartesiaTranscriptionStreamConfig)
 
 	msgCh := make(chan wsutil.Message)
 	audioErrCh := make(chan error, 1)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
-	go s.pumpAudio(conn, cfg, audioErrCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
+	s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg, audioErrCh) })
 
 	var (
 		finalTexts      []string

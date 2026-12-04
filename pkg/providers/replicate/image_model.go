@@ -536,14 +536,19 @@ func (m *ImageModel) cancelPrediction(ctx context.Context, predictionID string) 
 	cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replicateCancelTimeout)
 	go func() {
 		defer cancel()
-		_, _ = m.provider.client.Do(cancelCtx, internalhttp.Request{
-			Method: http.MethodPost,
-			Path:   "/predictions/" + providerutils.EncodePathSegment(predictionID) + "/cancel",
-			Body:   []byte{},
-			// TS postToApi sets no Content-Type: fetch gives the empty
-			// string body its text/plain type.
-			Headers: map[string]string{"Content-Type": "text/plain;charset=UTF-8"},
-		})
+		// The caller's HTTP client runs here: a fault of its transport (a
+		// panic, a runtime.Goexit) is ignored like every other error of this
+		// best-effort request, and ends nothing else (round 118).
+		providerutils.RunGuarded("prediction cancel request", func() {
+			_, _ = m.provider.client.Do(cancelCtx, internalhttp.Request{
+				Method: http.MethodPost,
+				Path:   "/predictions/" + providerutils.EncodePathSegment(predictionID) + "/cancel",
+				Body:   []byte{},
+				// TS postToApi sets no Content-Type: fetch gives the empty
+				// string body its text/plain type.
+				Headers: map[string]string{"Content-Type": "text/plain;charset=UTF-8"},
+			})
+		}, nil)
 	}()
 }
 

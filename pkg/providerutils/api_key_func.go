@@ -40,13 +40,13 @@ type ResolveAPIKeyOptions struct {
 	ParameterName string
 	// Optional returns ("", nil) instead of a *providererrors.LoadAPIKeyError
 	// when no credential is found (TS loadOptionalSetting, as the gateway
-	// uses before its OIDC fallback).
+	// uses before its OIDC fallback), and when an APIKeyFunc returns an empty
+	// or blank key (the Open Responses key is optional).
 	Optional bool
-	// RequireNonEmpty rejects an APIKeyFunc result that is empty after a
-	// JavaScript trim with "<Description> API key must be a non-empty
-	// string." (TS amazon-bedrock, anthropic-aws, gateway and Vertex express
-	// mode). Without it an empty result is sent as is, as TS loadApiKey
-	// returns any string unchanged.
+	// RequireNonEmpty is kept for callers of v0.5.x: every APIKeyFunc result
+	// that is empty after a JavaScript trim is rejected with "<Description>
+	// API key must be a non-empty string." whether it is set or not (unless
+	// Optional).
 	RequireNonEmpty bool
 }
 
@@ -58,9 +58,10 @@ type ResolveAPIKeyOptions struct {
 //     has a single field, so the two can never both be set there; Go rejects
 //     the ambiguity the way TS rejects apiKey plus authToken.
 //  2. APIKeyFunc, when set, is called with ctx; its error is returned
-//     unchanged, and its value is returned as is (an empty string included,
-//     as TS sends `Bearer ` for an empty resolved key) unless
-//     RequireNonEmpty is set. The environment is not read.
+//     unchanged, and its value is returned as is, except that a result that
+//     is empty after a JavaScript trim is a *providererrors.LoadAPIKeyError
+//     (TS sends `Bearer ` for an empty resolved key: deliberate difference)
+//     or, with Optional, ("", nil). The environment is not read.
 //  3. Otherwise APIKey, else the EnvVar environment variable (read per
 //     request), else a *providererrors.LoadAPIKeyError (or "" with
 //     Optional).
@@ -89,6 +90,13 @@ func ResolveAPIKey(ctx context.Context, opts ResolveAPIKeyOptions) (string, erro
 		// from the caller's function is an error with zero requests, never an
 		// unauthenticated request.
 		if JSTrim(key) == "" {
+			if opts.Optional {
+				// The credential is optional for this provider (Open
+				// Responses: local servers need none): a function with no key
+				// to give means no credential, as an empty APIKey does
+				// (round 118; round 117 made this an error for every caller).
+				return "", nil
+			}
 			return "", &providererrors.LoadAPIKeyError{Message: opts.Description + " API key must be a non-empty string."}
 		}
 		return key, nil

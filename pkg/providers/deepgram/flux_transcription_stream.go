@@ -240,19 +240,21 @@ func (m *TranscriptionModel) doStreamFlux(ctx context.Context, opts *provider.Tr
 	}
 
 	stream := &fluxTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](abortCtx)}
-	go stream.run(fluxStreamConfig{
-		url:              wsURL,
-		headers:          headers,
-		protocols:        protocols,
-		warnings:         warnings,
-		audio:            wsguard.Audio(opts.Audio),
-		includeRawChunks: opts.IncludeRawChunks,
-		modelID:          m.modelID,
-		timestamp:        timestamp,
-		language:         language,
-		rate:             rate,
-		encoding:         enc,
-		newTimer:         fluxNewKeepaliveTimer,
+	stream.Go("run", func() {
+		stream.run(fluxStreamConfig{
+			url:              wsURL,
+			headers:          headers,
+			protocols:        protocols,
+			warnings:         warnings,
+			audio:            wsguard.Audio(opts.Audio),
+			includeRawChunks: opts.IncludeRawChunks,
+			modelID:          m.modelID,
+			timestamp:        timestamp,
+			language:         language,
+			rate:             rate,
+			encoding:         enc,
+			newTimer:         fluxNewKeepaliveTimer,
+		})
 	})
 
 	return &provider.TranscriptionStreamResult{
@@ -404,8 +406,8 @@ func (s *fluxTranscriptionStream) run(cfg fluxStreamConfig) {
 	inputEndedCh := make(chan struct{})
 	timer := cfg.newTimer(fluxKeepaliveInterval)
 	defer timer.Stop()
-	go s.keepAlive(conn, timer, cfg.encoding.silence, errCh, inputEndedCh)
-	go s.pumpAudio(conn, timer, cfg, errCh, inputEndedCh)
+	s.Go("keepAlive", func() { s.keepAlive(conn, timer, cfg.encoding.silence, errCh, inputEndedCh) })
+	s.Go("pumpAudio", func() { s.pumpAudio(conn, timer, cfg, errCh, inputEndedCh) })
 
 	if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 		fail(context.Cause(s.Context()))
@@ -413,7 +415,7 @@ func (s *fluxTranscriptionStream) run(cfg fluxStreamConfig) {
 	}
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	turns := map[float64]*fluxTurn{}
 	language := cfg.language

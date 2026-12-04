@@ -212,7 +212,7 @@ type gatewaySpeechStream struct {
 
 func newGatewaySpeechStream(parentCtx context.Context, cfg gatewaySpeechStreamConfig) *gatewaySpeechStream {
 	s := &gatewaySpeechStream{Session: wsutil.NewSession[provider.SpeechStreamPart](parentCtx), abortCtx: parentCtx}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -272,10 +272,10 @@ func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
 	textCtx, stopText := context.WithCancel(s.Context())
 	defer stopText()
 	textErrCh := make(chan error, 1)
-	go s.pumpText(textCtx, conn, cfg.text, textErrCh)
+	s.Go("pumpText", func() { s.pumpText(textCtx, conn, cfg.text, textErrCh) })
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	var lastServerError interface{}
 	hasServerError := false

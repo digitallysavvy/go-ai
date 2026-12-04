@@ -477,3 +477,4 @@ pkg/harness/fx/internal/libfx.httpRequest	guarded:cycleguard.PanicText	-	pkg/int
 pkg/harness/fx/internal/libfx.stream.run	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/harness/fx/internal/libfx/httpbridge.go (round 118 integration: the recovered value is printed on a helper goroutine)
 pkg/harness/internal/guarded.RunCaller	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/harness/internal/guarded/guarded.go (round 118 integration: the recovered value is printed on a helper goroutine)
 pkg/policy.snapshotPolicyInput	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/policy/opa_policy.go (round 118 integration: the recovered value is printed on a helper goroutine)
+pkg/mcp.HTTPTransport.runInboundSSE	via:pkg/providerutils.FaultError=cycleguard.Sprint	-	pkg/mcp:TestR118callersweepMCPHTTPInboundSSECells	pkg/mcp/http_transport.go:444

@@ -389,7 +389,7 @@ type elevenLabsRealtimeTranscriptionStream struct {
 
 func newElevenLabsRealtimeTranscriptionStream(parentCtx context.Context, cfg elevenLabsRealtimeStreamConfig) *elevenLabsRealtimeTranscriptionStream {
 	s := &elevenLabsRealtimeTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -596,7 +596,7 @@ func (s *elevenLabsRealtimeTranscriptionStream) run(cfg elevenLabsRealtimeStream
 	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	audioEndedCh := make(chan struct{})
 	audioErrCh := make(chan error, 1)
@@ -756,7 +756,7 @@ func (s *elevenLabsRealtimeTranscriptionStream) run(cfg elevenLabsRealtimeStream
 				if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 					return
 				}
-				go s.pumpAudio(conn, cfg, audioEndedCh, audioErrCh)
+				s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg, audioEndedCh, audioErrCh) })
 
 			case "partial_transcript":
 				if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypePartial, ID: segID(), Text: raw.Text}) {

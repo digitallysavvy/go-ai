@@ -49,7 +49,7 @@ type googleLiveSpeechTranslationStream struct {
 func newGoogleLiveSpeechTranslationStream(parentCtx context.Context, cfg googleLiveSpeechTranslationStreamConfig) *googleLiveSpeechTranslationStream {
 	s := &googleLiveSpeechTranslationStream{Session: wsutil.NewSession[provider.SpeechTranslationStreamPart](parentCtx)}
 	s.abortCtx = parentCtx
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -291,14 +291,14 @@ func (s *googleLiveSpeechTranslationStream) run(cfg googleLiveSpeechTranslationS
 
 	audioEndedCh := make(chan struct{})
 	audioErrCh := make(chan error, 1)
-	go s.pumpAudio(conn, cfg.audio, setupCompleteCh, cfg.inputAudioRate, audioEndedCh, audioErrCh)
+	s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.audio, setupCompleteCh, cfg.inputAudioRate, audioEndedCh, audioErrCh) })
 
 	if !s.Emit(streamStart) {
 		return
 	}
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	// Google Live messages carry no response/item IDs; a turn counter
 	// generates consistent synthetic IDs (like the realtime event mapper).

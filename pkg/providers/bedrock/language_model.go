@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -313,7 +314,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 		// the user tools and a named toolChoice keeps only that tool.
 		toolsForPrep = nil
 		for _, t := range opts.Tools {
-			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && t.Name != opts.ToolChoice.ToolName) {
+			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && !prompt.ToolChoiceNamesTool(t, opts.ToolChoice.ToolName)) {
 				continue
 			}
 			toolsForPrep = append(toolsForPrep, t)
@@ -503,9 +504,15 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 			if _, isInt := intOption(tb["total"]); !isInt {
 				return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.total: expected a number, received %T", tb["total"]))
 			}
+			if !isWholeNumber(tb["total"]) {
+				return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.total: expected an integer, received %v", tb["total"]))
+			}
 			if rem, present := tb["remaining"]; present && rem != nil {
 				if _, isInt := intOption(rem); !isInt {
 					return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.remaining: expected a number, received %T", rem))
+				}
+				if !isWholeNumber(rem) {
+					return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.remaining: expected an integer, received %v", rem))
 				}
 			}
 		}
@@ -1487,4 +1494,28 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 		stream.extractor = &jsonObjectTextExtractor{}
 	}
 	return stream, nil
+}
+
+// isWholeNumber reports whether a numeric option is an integer that the int
+// the request carries holds exactly: a fraction was truncated and a number
+// beyond the double-exact range converted to an unspecified int (round 118).
+func isWholeNumber(v interface{}) bool {
+	var f float64
+	switch n := v.(type) {
+	case float32:
+		f = float64(n)
+	case float64:
+		f = n
+	case json.Number:
+		if _, err := n.Int64(); err == nil {
+			return true
+		}
+		var err error
+		if f, err = n.Float64(); err != nil {
+			return false
+		}
+	default:
+		return true // integer kinds: intOption already accepted them
+	}
+	return f == math.Trunc(f) && f >= -(1<<53) && f <= 1<<53
 }

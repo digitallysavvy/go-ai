@@ -99,7 +99,23 @@ func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateO
 		return nil, err
 	}
 
-	return m.convertResponse(prediction), nil
+	result := m.convertResponse(prediction)
+	result.Warnings = append(result.Warnings, unsupportedToolWarnings(opts)...)
+	return result, nil
+}
+
+// unsupportedToolWarnings names what this model cannot do with the tools and the
+// tool choice of the call (the same two warnings TS gives the completion models):
+// a restriction the caller wrote is never dropped silently.
+func unsupportedToolWarnings(opts *provider.GenerateOptions) []types.Warning {
+	var warnings []types.Warning
+	if len(opts.Tools) > 0 {
+		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "tools"})
+	}
+	if opts.ToolChoice.Type != "" {
+		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "toolChoice"})
+	}
+	return warnings
 }
 
 // DoStream performs streaming text generation

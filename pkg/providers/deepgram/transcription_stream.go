@@ -133,17 +133,19 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	}
 
 	stream := &deepgramTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](abortCtx)}
-	go stream.run(deepgramStreamConfig{
-		url:              wsURL,
-		headers:          headers,
-		protocols:        protocols,
-		warnings:         warnings,
-		audio:            wsguard.Audio(opts.Audio),
-		includeRawChunks: opts.IncludeRawChunks,
-		modelID:          m.modelID,
-		timestamp:        timestamp,
-		language:         language,
-		keepAlive:        deepgramKeepAliveInterval, // read on the caller's goroutine
+	stream.Go("run", func() {
+		stream.run(deepgramStreamConfig{
+			url:              wsURL,
+			headers:          headers,
+			protocols:        protocols,
+			warnings:         warnings,
+			audio:            wsguard.Audio(opts.Audio),
+			includeRawChunks: opts.IncludeRawChunks,
+			modelID:          m.modelID,
+			timestamp:        timestamp,
+			language:         language,
+			keepAlive:        deepgramKeepAliveInterval, // read on the caller's goroutine
+		})
 	})
 
 	return &provider.TranscriptionStreamResult{
@@ -323,8 +325,8 @@ func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
 	// consumer that has not read stream-start yet does not hold up the audio.
 	errCh := make(chan error, 2)
 	inputEndedCh := make(chan struct{})
-	go s.keepAlive(conn, cfg.keepAlive, errCh, inputEndedCh)
-	go s.pumpAudio(conn, cfg.audio, errCh, inputEndedCh)
+	s.Go("keepAlive", func() { s.keepAlive(conn, cfg.keepAlive, errCh, inputEndedCh) })
+	s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.audio, errCh, inputEndedCh) })
 
 	if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 		fail(context.Cause(s.Context()))
@@ -332,7 +334,7 @@ func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
 	}
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	var (
 		duration         *float64

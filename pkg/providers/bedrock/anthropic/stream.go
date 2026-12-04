@@ -10,6 +10,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/eventstream"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -84,24 +85,30 @@ func transformStreamBody(body io.ReadCloser, header http.Header) io.ReadCloser {
 func transformEventStreamToSSE(body io.ReadCloser, _ http.Header) io.ReadCloser {
 	pr, pw := io.Pipe()
 	go func() {
-		defer body.Close() //nolint:errcheck
-		decoder := NewEventStreamDecoder(body)
-		var err error
-		for {
-			var event *EventStreamEvent
-			event, err = decoder.ReadEvent()
-			if err != nil {
-				break
+		// The body is the response body of the caller's HTTP client: its Read
+		// and Close run here. A panic or a runtime.Goexit in them is the
+		// stream's read error (round 118), not the end of the process or a
+		// reader that waits for ever.
+		providerutils.RunGuarded("response body", func() {
+			defer body.Close() //nolint:errcheck
+			decoder := NewEventStreamDecoder(body)
+			var err error
+			for {
+				var event *EventStreamEvent
+				event, err = decoder.ReadEvent()
+				if err != nil {
+					break
+				}
+				if writeErr := writeSSEEvent(pw, event); writeErr != nil {
+					err = writeErr
+					break
+				}
 			}
-			if writeErr := writeSSEEvent(pw, event); writeErr != nil {
-				err = writeErr
-				break
+			if err == io.EOF {
+				err = nil
 			}
-		}
-		if err == io.EOF {
-			err = nil
-		}
-		_ = pw.CloseWithError(err)
+			_ = pw.CloseWithError(err)
+		}, func(err error) { _ = pw.CloseWithError(err) })
 	}()
 	return pr
 }

@@ -67,18 +67,37 @@ type stdioProcess struct {
 	waitOnce  sync.Once
 	watchOnce sync.Once
 
-	// mu orders the group kill against the reap: a kill is only issued while the
-	// child is not reaped (see killTree), so it can never reach a reused pid.
+	// mu orders the raw group kill against the reap: a raw kill (a pgid or pid
+	// syscall) is only issued while the child is provably not reaped (see
+	// killTree), so it can never reach a reused pid.
 	mu     sync.Mutex
 	reaped bool
+	// noRawKill is set, under mu and BEFORE cmd.Wait is called, by the waiter
+	// that cannot wait without reaping (Windows, a platform without a
+	// non-reaping wait, a failed kqueue / waitid call): from then on the
+	// reap can happen at any moment, so Close may only use the os.Process
+	// handle (stdioHandleKill), never a raw pid or pgid.
+	noRawKill bool
 }
+
+// Test hooks: assigned only by tests (TestR118transportHooksAssignedOnlyByTests
+// fails on an assignment in production code), so the fallback branch of wait
+// can be forced on a platform that has the non-reaping wait, and the kills
+// observed.
+var (
+	stdioWaitUnreaped = waitStdioExitUnreaped
+	stdioRawKillTree  = killStdioProcessTree
+	stdioHandleKill   = func(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
+)
 
 // wait reaps the child exactly once. When the child exits by itself, whatever it
 // left in its process group is killed first, while the exited child is still
-// unreaped (its zombie reserves the group id).
+// unreaped (its zombie reserves the group id). Where the exit cannot be awaited
+// without reaping, nothing is killed here (the child may still be running) and
+// the waiter marks noRawKill before it calls cmd.Wait.
 func (p *stdioProcess) wait() {
 	p.waitOnce.Do(func() {
-		if p.cmd.Process != nil && waitStdioExitUnreaped(p.cmd.Process.Pid) {
+		if p.cmd.Process != nil && stdioWaitUnreaped(p.cmd.Process.Pid) {
 			p.mu.Lock()
 			killStdioProcessGroupLeftovers(p.cmd)
 			_ = p.cmd.Wait()
@@ -86,6 +105,9 @@ func (p *stdioProcess) wait() {
 			p.mu.Unlock()
 			return
 		}
+		p.mu.Lock()
+		p.noRawKill = true
+		p.mu.Unlock()
 		_ = p.cmd.Wait()
 		p.mu.Lock()
 		p.reaped = true
@@ -93,12 +115,18 @@ func (p *stdioProcess) wait() {
 	})
 }
 
-// killTree ends the child and its group unless the child was already reaped.
+// killTree ends the child and its group unless the child was already reaped;
+// once a fallback waiter is (or may be) reaping, only the os.Process handle is
+// used.
 func (p *stdioProcess) killTree() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.reaped {
-		killStdioProcessTree(p.cmd)
+	switch {
+	case p.reaped:
+	case p.noRawKill:
+		stdioHandleKill(p.cmd)
+	default:
+		stdioRawKillTree(p.cmd)
 	}
 }
 

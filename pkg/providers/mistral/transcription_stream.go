@@ -106,14 +106,16 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		abortCtx = ctx
 	}
 	stream := &mistralRealtimeTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](abortCtx)}
-	go stream.run(mistralRealtimeTranscriptionConfig{
-		url:              wsURL,
-		headers:          headers,
-		session:          session,
-		modelID:          m.modelID,
-		warnings:         warnings,
-		audio:            wsguard.Audio(opts.Audio),
-		includeRawChunks: opts.IncludeRawChunks,
+	stream.Go("run", func() {
+		stream.run(mistralRealtimeTranscriptionConfig{
+			url:              wsURL,
+			headers:          headers,
+			session:          session,
+			modelID:          m.modelID,
+			warnings:         warnings,
+			audio:            wsguard.Audio(opts.Audio),
+			includeRawChunks: opts.IncludeRawChunks,
+		})
 	})
 
 	return &provider.TranscriptionStreamResult{
@@ -350,7 +352,7 @@ func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptio
 	configured, sending := false, false
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	for {
 		select {
@@ -435,7 +437,7 @@ func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptio
 					continue
 				}
 				sending = true
-				go s.pumpAudio(conn, cfg.audio, audioErrCh)
+				s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.audio, audioErrCh) })
 
 			case "transcription.text.delta":
 				if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeDelta, Delta: *event.Text}) {

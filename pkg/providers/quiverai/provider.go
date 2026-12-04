@@ -118,7 +118,7 @@ func (p *Provider) LanguageModel(modelID string) (provider.LanguageModel, error)
 		APIKey:  apiKey,
 		// An APIKeyFunc is resolved by the Open Responses client with the
 		// request's context (both set fails the request, as in New).
-		APIKeyFunc:               p.config.APIKeyFunc,
+		APIKeyFunc:               requireQuiverAIKey(p.config.APIKeyFunc),
 		Headers:                  p.config.Headers,
 		HeadersFunc:              headersFunc,
 		Name:                     "quiverai",
@@ -166,4 +166,26 @@ func (p *Provider) Client() *internalhttp.Client { return p.client }
 // the underlying Open Responses provider's `tools`).
 func (p *Provider) Tools() *openresponses.Tools {
 	return openresponses.NewTools(customToolID)
+}
+
+// requireQuiverAIKey makes the QuiverAI key required where the Open Responses
+// client treats its key as optional: an empty or blank result of the caller's
+// function is a LoadAPIKeyError, never an unauthenticated request (round 118;
+// the Open Responses client sends no Authorization header for an empty key).
+// The wrapper runs inside the client's isolated credential call, so a panic in
+// fn is routed there.
+func requireQuiverAIKey(fn providerutils.APIKeyFunc) providerutils.APIKeyFunc {
+	if fn == nil {
+		return nil
+	}
+	return func(ctx context.Context) (string, error) {
+		key, err := fn(ctx)
+		if err != nil {
+			return "", err
+		}
+		if providerutils.JSTrim(key) == "" {
+			return "", &providererrors.LoadAPIKeyError{Message: "QuiverAI API key must be a non-empty string."}
+		}
+		return key, nil
+	}
 }
