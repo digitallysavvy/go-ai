@@ -395,6 +395,12 @@ func (m *InteractionsLanguageModel) buildArgs(opts *provider.GenerateOptions, _ 
 	var generationConfig map[string]interface{}
 	if isAgent {
 		dropped := droppedAgentGenerationFields(opts, interactionsOpts)
+		// tool_choice lives in generation_config, which an agent request does not carry: a
+		// tool choice the caller wrote would vanish without a word (TS drops it silently
+		// too; round 118 warns, like every other generation field).
+		if toolChoice != nil && toolChoice != "auto" { // "auto" restricts nothing
+			dropped = append(dropped, "toolChoice")
+		}
 		if len(dropped) > 0 {
 			msg := fmt.Sprintf("google.interactions: %s %s not supported when an agent is set; use providerOptions.google.agentConfig instead. Dropped from the request body.", strings.Join(dropped, ", "), pluralVerb(len(dropped)))
 			warnings = append(warnings, types.Warning{Type: "other", Message: msg, Details: msg})

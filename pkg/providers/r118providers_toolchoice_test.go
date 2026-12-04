@@ -64,15 +64,22 @@ func TestR118providersToolChoiceMatrix(t *testing.T) {
 			lm   provider.LanguageModel
 		}
 		var models []namedModel
-		for _, ctor := range []string{"LanguageModel", "ChatModel", "ResponsesModel", "Interactions", "AnthropicModel", "DeepSeekModel", "ConversationModel"} {
-			mt := reflect.ValueOf(rig.p).MethodByName(ctor)
-			if !mt.IsValid() || mt.Type().NumIn() != 1 {
+		// Every method of the provider with the shape (string) (provider.LanguageModel, error)
+		// is a constructor of this matrix: generated from the method set, so a new
+		// constructor (or a new provider) cannot skip it.
+		lmType := reflect.TypeOf((*provider.LanguageModel)(nil)).Elem()
+		pt := reflect.TypeOf(rig.p)
+		for i := 0; i < pt.NumMethod(); i++ {
+			mt := pt.Method(i)
+			ft := mt.Type // receiver is the first parameter
+			if ft.NumIn() != 2 || ft.In(1).Kind() != reflect.String || ft.NumOut() != 2 || !ft.Out(0).Implements(lmType) {
 				continue
 			}
+			ctor := mt.Name
 			func() {
 				defer func() { _ = recover() }()
-				out := mt.Call([]reflect.Value{reflect.ValueOf("m")})
-				if lm, _ := out[0].Interface().(provider.LanguageModel); lm != nil && (len(out) < 2 || out[1].IsNil()) {
+				out := reflect.ValueOf(rig.p).Method(i).Call([]reflect.Value{reflect.ValueOf("m")})
+				if lm, _ := out[0].Interface().(provider.LanguageModel); lm != nil && !confIsNil(lm) && out[1].IsNil() {
 					models = append(models, namedModel{ctor, lm})
 				}
 			}()
@@ -119,14 +126,16 @@ func TestR118providersToolChoiceMatrix(t *testing.T) {
 								break
 							}
 							switch {
-							case r118provTCNoChoiceProvider[dir]:
+							case r118provTCNoChoiceProvider[dir] || r118provTCNoToolCtor[nm.ctor]:
 								// the model has no tool choice on the wire at all (warns or has no tools)
 							case r118provTCSendsUnknown[dir] && strings.HasPrefix(ch.name, "unknown-type"):
 								// TS sends a choice type it does not know as given (migration entry unknown-tool-choice-type)
 							default:
 								bad = append(bad, row)
 							}
-						case ch.name == "required" && outcome == "DROPPED-silently" && !r118provTCNoChoiceProvider[dir]:
+						case ch.name == "required" && outcome == "DROPPED-silently" && !stream && r118provTCWarnsOnStreamOnly[nm.ctor]:
+							// see r118provTCWarnsOnStreamOnly
+						case ch.name == "required" && outcome == "DROPPED-silently" && !r118provTCNoChoiceProvider[dir] && !r118provTCNoToolCtor[nm.ctor]:
 							bad = append(bad, row)
 						}
 					}
@@ -145,6 +154,13 @@ func TestR118providersToolChoiceMatrix(t *testing.T) {
 		t.Errorf("%d flagged; first: %s", len(bad), strings.Join(bad[:min(len(bad), 40)], "\n"))
 	}
 }
+
+// The legacy completion models of the OpenAI-compatible providers have no tools at all.
+var r118provTCNoToolCtor = map[string]bool{"CompletionModel": true, "Completion": true}
+
+// Agent models cannot carry a tool choice (it lives in generation_config); the warning that
+// says so is on the stream rows, and lost behind the canned reply the generate call cannot parse.
+var r118provTCWarnsOnStreamOnly = map[string]bool{"InteractionsAgent": true, "InteractionsManagedAgent": true}
 
 // Providers whose model sends no tool choice: perplexity (Agent API picks tools;
 // warns), prodia (no tools; warns), replicate (no tools).

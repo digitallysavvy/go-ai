@@ -69,6 +69,7 @@ type confWSServer struct {
 	uris       []string
 	httpURIs   []string
 	httpHdrs   []http.Header
+	texts      [][]byte // client text frames in order (round 118; capped)
 	live       map[net.Conn]struct{}
 	closed     bool
 	done       chan struct{}
@@ -88,6 +89,13 @@ func confStartWS(mode confWSMode, fam confWSFamily) (*confWSServer, error) {
 	s.wg.Add(1)
 	go s.acceptLoop()
 	return s, nil
+}
+
+// Texts returns the text frames the client sent so far.
+func (s *confWSServer) Texts() [][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([][]byte(nil), s.texts...)
 }
 
 func (s *confWSServer) URL() string { return "http://" + s.ln.Addr().String() }
@@ -228,6 +236,11 @@ func (s *confWSServer) serve(c net.Conn) {
 			writeWSFrame(c, 0xA, payload)
 		case 0x1:
 			ready++
+			s.mu.Lock()
+			if len(s.texts) < 1000 {
+				s.texts = append(s.texts, append([]byte(nil), payload...))
+			}
+			s.mu.Unlock()
 			if s.fam.reply != nil {
 				for _, r := range s.fam.reply(string(payload)) {
 					writeWSFrame(c, 0x1, []byte(r))
