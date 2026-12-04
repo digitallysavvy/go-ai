@@ -166,7 +166,7 @@ func r118integDirect(opts ai.StreamTextOptions) r118integOutcome {
 	if err != nil {
 		return r118integOutcome{err: err}
 	}
-	chunks, errs := res.ToUIMessageStream(ctx)
+	chunks, errs := ai.ToUIMessageStream(ctx, res.Stream())
 	return r118integDrain(chunks, errs)
 }
 
@@ -207,7 +207,7 @@ func r118integTransport(opts ai.StreamTextOptions) r118integOutcome {
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("x-workflow-run-id", "run-r118integ")
-		_ = res.PipeUIMessageStreamToResponse(r.Context(), w)
+		_ = ai.PipeUIMessageStreamToResponse(r.Context(), res, w)
 	}))
 	defer srv.Close()
 	tr := workflow.NewWorkflowChatTransport(workflow.WorkflowChatTransportOptions{API: srv.URL, MaxConsecutiveErrors: 0, MaxConsecutiveErrorsSet: true})
