@@ -62,3 +62,28 @@ func TestR118providersAnthropicToolOptionsGenerated(t *testing.T) {
 	}
 	t.Logf("%d cells", cells)
 }
+
+// Round 118: forcedToolWireName. A function tool whose name equals the
+// unprefixed id of a provider tool in the same request keeps its own name when
+// it is the tool chosen (the exact name wins); the provider tool is chosen by
+// the id spelling only when no tool has that exact name.
+func TestR118providersForcedToolWireNameExactNameWins(t *testing.T) {
+	fn := types.Tool{Name: "bash_20250124", Description: "d", Parameters: map[string]interface{}{"type": "object"}}
+	pd := types.Tool{Type: types.ToolTypeProviderDefined, Name: "anthropic.bash_20250124", ProviderID: "anthropic.bash_20250124"}
+	for _, c := range []struct {
+		name  string
+		tools []types.Tool
+		want  string
+	}{
+		{"bash_20250124", []types.Tool{fn, pd}, "bash_20250124"},
+		{"bash_20250124", []types.Tool{pd, fn}, "bash_20250124"},
+		{"bash_20250124", []types.Tool{pd}, "bash"},
+		{"anthropic.bash_20250124", []types.Tool{fn, pd}, "bash"},
+		{"bash", []types.Tool{pd}, "bash"},
+		{"fnonly", []types.Tool{{Name: "fnonly"}}, "fnonly"},
+	} {
+		if got := forcedToolWireName(c.tools, c.name); got != c.want {
+			t.Errorf("tools %d choice %q: got %q, want %q", len(c.tools), c.name, got, c.want)
+		}
+	}
+}

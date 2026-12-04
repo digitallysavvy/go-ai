@@ -354,22 +354,26 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 // sent under its Anthropic wire name, so forcing it by that Name sends the
 // wire name; any other name is sent unchanged.
 func forcedToolWireName(tools []types.Tool, name string) string {
+	// The exact name of a tool wins over the unprefixed-id spelling of another.
+	for _, t := range tools {
+		if id := ProviderToolID(t); t.Name == name && id == name {
+			// a function tool (or a provider tool the caller named like its id)
+			// is sent under its wire name when it has one, else as named
+			if wire := prompt.AnthropicProviderToolName(id); wire != id {
+				return wire
+			}
+			return name
+		}
+	}
+	// The id without its provider prefix ("bash_20250124" for
+	// anthropic.bash_20250124) selects a provider tool too (the tool choice
+	// check accepts it, round 117); the API knows it by the wire name only.
 	for _, t := range tools {
 		id := ProviderToolID(t)
-		// The id without its provider prefix ("bash_20250124" for
-		// anthropic.bash_20250124) selects the tool too (the tool choice check
-		// accepts it, round 117); the API knows it by the wire name only.
-		unprefixed := id
-		if i := strings.IndexByte(id, '.'); i >= 0 {
-			unprefixed = id[i+1:]
-		}
-		byName := t.Name == name && id == name
-		byUnprefixedID := t.Type == types.ToolTypeProviderDefined && unprefixed == name
-		if !byName && !byUnprefixedID {
-			continue
-		}
-		if wire := prompt.AnthropicProviderToolName(id); wire != id {
-			return wire
+		if i := strings.IndexByte(id, '.'); i >= 0 && t.Type == types.ToolTypeProviderDefined && id[i+1:] == name {
+			if wire := prompt.AnthropicProviderToolName(id); wire != id {
+				return wire
+			}
 		}
 	}
 	return name
