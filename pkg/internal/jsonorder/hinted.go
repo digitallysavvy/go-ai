@@ -22,6 +22,12 @@ type Hinted struct {
 
 // MarshalJSON implements json.Marshaler.
 func (h Hinted) MarshalJSON() ([]byte, error) {
+	// encoding/json walks V first and cannot be interrupted: a value that holds
+	// one container through many paths has a JSON text of 2^k bytes, so it is
+	// counted before (the one pre-pass beside the encoder that does the walking)
+	if cycleguard.JSONExceeds(h.V, cycleguard.WorkLimit) {
+		return nil, jsonstr.ErrSharedValueTooLarge
+	}
 	b, err := jsonstr.StdMarshalRecovering(h.V)
 	if err != nil {
 		return nil, err

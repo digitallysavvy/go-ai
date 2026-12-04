@@ -72,14 +72,22 @@ func redactAnyValue(v reflect.Value) (reflect.Value, bool) {
 
 func redactStructValue(s reflect.Value) (reflect.Value, bool) {
 	type replacement struct {
-		index int
-		value reflect.Value
+		index  int
+		value  reflect.Value
+		hidden bool
 	}
 	var changes []replacement
 	t := s.Type()
 	for i := 0; i < t.NumField(); i++ {
 		sf := t.Field(i)
 		if !sf.IsExported() {
+			// the promoted fields of an embedded unexported struct (or pointer
+			// to one) are fields of the event: the subscriber reads them
+			if sf.Anonymous && (sf.Type.Kind() == reflect.Struct || sf.Type.Kind() == reflect.Pointer) {
+				if out, ok := redactAnyValue(hiddenField(addressableCopy(s), i)); ok {
+					changes = append(changes, replacement{i, out, true})
+				}
+			}
 			continue
 		}
 		f := s.Field(i)
@@ -108,7 +116,7 @@ func redactStructValue(s reflect.Value) (reflect.Value, bool) {
 			}
 		}
 		if ok {
-			changes = append(changes, replacement{i, out})
+			changes = append(changes, replacement{i, out, false})
 		}
 	}
 	if len(changes) == 0 {
@@ -117,6 +125,10 @@ func redactStructValue(s reflect.Value) (reflect.Value, bool) {
 	cp := reflect.New(t).Elem()
 	cp.Set(s)
 	for _, c := range changes {
+		if c.hidden {
+			hiddenField(cp, c.index).Set(c.value)
+			continue
+		}
 		cp.Field(c.index).Set(c.value)
 	}
 	return cp, true
@@ -138,16 +150,24 @@ func redactCallProviderOptions(f reflect.Value) (reflect.Value, bool) {
 		return f, false
 	}
 	out, ok := redactValue(map[string]any{"gateway": gateway.Interface()}, scopeOptions)
-	m, _ := out.(map[string]any)
-	if !ok || m == nil {
+	if !ok {
 		return f, false
+	}
+	// A value the redaction could not read comes back as the placeholder, not
+	// as an options object: the entry is replaced by it (never left as it was,
+	// with the credentials it holds).
+	var repl reflect.Value
+	if m, isMap := out.(map[string]any); isMap {
+		repl = reflect.ValueOf(m["gateway"])
+	} else {
+		repl = reflect.ValueOf(out)
 	}
 	cp := reflect.MakeMapWithSize(f.Type(), f.Len())
 	for it := f.MapRange(); it.Next(); {
 		cp.SetMapIndex(it.Key(), it.Value())
 	}
-	if v := reflect.ValueOf(m["gateway"]); v.IsValid() && v.Type().AssignableTo(f.Type().Elem()) {
-		cp.SetMapIndex(key, v)
+	if repl.IsValid() && repl.Type().AssignableTo(f.Type().Elem()) {
+		cp.SetMapIndex(key, repl)
 	} else {
 		// The element type cannot hold the redacted shape: drop the entry
 		// rather than keep the credential.
@@ -193,31 +213,35 @@ func redactMetadataValue(f reflect.Value) (reflect.Value, bool) {
 // redactMetadataStruct is the leaf of that walk: a struct with a Body or a
 // header map member.
 func redactMetadataStruct(f reflect.Value) (reflect.Value, bool, bool) {
-	body := f.FieldByName("Body")
+	names := []string{"Headers", "ResponseHeaders", "RequestHeaders"}
+	_, hasBody := f.Type().FieldByName("Body")
 	hasHeaders := false
-	for _, name := range []string{"Headers", "ResponseHeaders", "RequestHeaders"} {
-		hasHeaders = hasHeaders || f.FieldByName(name).IsValid()
+	for _, name := range names {
+		_, has := f.Type().FieldByName(name)
+		hasHeaders = hasHeaders || has
 	}
-	if !body.IsValid() && !hasHeaders {
+	if !hasBody && !hasHeaders {
 		return f, false, false
 	}
+	// The members may be promoted from an embedded struct or pointer (exported
+	// or not): they are read and written on a copy, with every embedded pointer
+	// on the way copied too, so the value the caller holds is never written
+	// (and a nil embedded pointer holds nothing).
 	cp := reflect.New(f.Type()).Elem()
 	cp.Set(f)
 	changed := false
-	if body.Kind() == reflect.Interface && !body.IsNil() {
-		if redacted, ok := redactBody(body.Interface()); ok {
-			if bf := cp.FieldByName("Body"); bf.CanSet() {
-				bf.Set(reflect.Zero(bf.Type()))
-				if redacted != nil {
-					bf.Set(reflect.ValueOf(redacted))
-				}
-				changed = true
-			}
+	// A Body of any type is read (a typed body, a string or bytes, is as much a
+	// request / response body as one held by an interface); the redacted value
+	// has the field's type, or the field's zero value when it cannot hold it.
+	if bf := promotedField(cp, "Body"); bf.IsValid() && (bf.Kind() != reflect.Interface || !bf.IsNil()) {
+		if redacted, ok := redactBody(bf.Interface()); ok {
+			bf.Set(fitValue(bf.Type(), reflect.ValueOf(redacted)))
+			changed = true
 		}
 	}
-	for _, name := range []string{"Headers", "ResponseHeaders", "RequestHeaders"} {
-		if redacted, ok := redactHeaderMap(f.FieldByName(name)); ok {
-			if cf := cp.FieldByName(name); cf.CanSet() {
+	for _, name := range names {
+		if cf := promotedField(cp, name); cf.IsValid() {
+			if redacted, ok := redactHeaderMap(cf); ok {
 				cf.Set(redacted)
 				changed = true
 			}
@@ -227,6 +251,32 @@ func redactMetadataStruct(f reflect.Value) (reflect.Value, bool, bool) {
 		return f, false, true
 	}
 	return cp, true, true
+}
+
+// promotedField returns the field name of the addressable struct cp, found
+// through embedded structs and pointers as encoding/json and the Go selector
+// find it, as a settable value; every embedded pointer on the way is replaced
+// in cp by a pointer to a copy. It is invalid when the field does not exist or
+// an embedded pointer on the way is nil.
+func promotedField(cp reflect.Value, name string) reflect.Value {
+	sf, ok := cp.Type().FieldByName(name)
+	if !ok {
+		return reflect.Value{}
+	}
+	v := cp
+	for _, i := range sf.Index {
+		if v.Kind() == reflect.Pointer {
+			if v.IsNil() {
+				return reflect.Value{}
+			}
+			np := reflect.New(v.Type().Elem())
+			np.Elem().Set(v.Elem())
+			v.Set(np)
+			v = np.Elem()
+		}
+		v = hiddenField(v, i)
+	}
+	return v
 }
 
 // redactToolsValue redacts the provider tools of a Tools / StepTools field

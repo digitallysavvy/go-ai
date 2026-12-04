@@ -113,7 +113,7 @@ func TestR116SweepLifecycle3PartialLog(t *testing.T) {
 	})
 	t.Run("blocked-readers-released-by-each-exit", func(t *testing.T) {
 		for _, exit := range []string{"add", "close", "close-error", "stop+wake", "close-twice"} {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			l := newPartialLog()
 			var stopped sync.Mutex
 			isStopped := false
@@ -180,7 +180,7 @@ func TestR116SweepLifecycle3ElementStreamLog(t *testing.T) {
 			}
 			end, ev := end, ev
 			t.Run(end+"/"+ev, func(t *testing.T) {
-				base := runtime.NumGoroutine()
+				base := r116goSnapshot()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				var script *r116sl3Text
@@ -242,7 +242,7 @@ func TestR116SweepLifecycle3SimulatedReadableStream(t *testing.T) {
 		for _, ev := range []string{"drain", "close-before", "close-after-one", "close-racing-next", "close-twice", "empty"} {
 			delay, ev := delay, ev
 			t.Run(fmt.Sprintf("delay=%v/%s", delay, ev), func(t *testing.T) {
-				base := runtime.NumGoroutine()
+				base := r116goSnapshot()
 				in := chunks
 				if ev == "empty" {
 					in = nil
@@ -335,7 +335,7 @@ func TestR116SweepLifecycle3PrefixedTextStream(t *testing.T) {
 		for _, ev := range []string{"drain", "close-before", "close-after-prefix-one", "close-racing-blocked-next", "close-twice"} {
 			baseKind, ev := baseKind, ev
 			t.Run(baseKind+"/"+ev, func(t *testing.T) {
-				n0 := runtime.NumGoroutine()
+				n0 := r116goSnapshot()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				var inner *r116sl3Text
@@ -450,7 +450,7 @@ func TestR116SweepLifecycle3SingleConsumer(t *testing.T) {
 }
 
 func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
-	base := runtime.NumGoroutine()
+	base := r116goSnapshot()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var script *r116sl3Text

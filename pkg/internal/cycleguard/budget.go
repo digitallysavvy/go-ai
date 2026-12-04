@@ -307,14 +307,9 @@ func (b *Budget) Leave(t BudgetToken) {
 			}
 			return
 		}
-		// opened before the probe, closed after it: kept (marked closed) until the
-		// next Enter, which records it; a walk that ends here allocates nothing
-		for i := n - 1; i >= 0; i-- {
-			if b.stack[i].len == 0 {
-				b.stack[i].len = 1
-				break
-			}
-		}
+		// opened before the probe, closed after it: it stays on the stack, which
+		// the next Enter records whole (an open and a closed container are both
+		// remembered); a walk that ends here allocates nothing
 		return
 	}
 	if !t.revisit {

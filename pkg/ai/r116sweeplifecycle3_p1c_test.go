@@ -32,7 +32,7 @@ func TestR116SweepLifecycle3ToolSearchState(t *testing.T) {
 	for _, mode := range modes {
 		mode := mode
 		t.Run(mode, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			search := ToolSearch(ToolSearchConfig{MaxResults: 1})
 			switch mode {
 			case "rank-ok":
@@ -187,7 +187,7 @@ func TestR116SweepLifecycle3ToolStartGate(t *testing.T) {
 			for _, second := range []string{"ok", "error"} {
 				first, limit, second := first, limit, second
 				t.Run(fmt.Sprintf("%s/limit%d/%s", first, limit, second), func(t *testing.T) {
-					base := runtime.NumGoroutine()
+					base := r116goSnapshot()
 					ctx, cancel := context.WithCancel(context.Background())
 					defer cancel()
 					var mu sync.Mutex
@@ -379,7 +379,7 @@ func TestR116SweepLifecycle3BatchResultsStream(t *testing.T) {
 		_ = s.Close()
 	})
 	t.Run("close-releases-a-blocked-next", func(t *testing.T) {
-		base := runtime.NumGoroutine()
+		base := r116goSnapshot()
 		inner := &r116sl3BatchInner{errAt: -1, block: make(chan struct{})}
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &BatchResultsStream{inner: inner, ctx: ctx, cancel: cancel}

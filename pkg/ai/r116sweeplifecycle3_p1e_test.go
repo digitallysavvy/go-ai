@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +67,7 @@ func TestR116SweepLifecycle3XNetWebSocketConn(t *testing.T) {
 		for _, moment := range []string{"receive-blocked", "pending-after-ctx-cancel", "idle"} {
 			name, ev, moment := name, ev, moment
 			t.Run(name+"/"+moment, func(t *testing.T) {
-				base := runtime.NumGoroutine()
+				base := r116goSnapshot()
 				srv := wstest.Silent(t)
 				conn := r116sl3Dial(t, srv)
 				var first <-chan r116sl3RecvRes
@@ -138,7 +137,7 @@ func TestR116SweepLifecycle3XNetWebSocketConn(t *testing.T) {
 					t.Errorf("Receive after Close returned data")
 				}
 				srv.Close()
-				wstest.Settled(t, base)
+				r116s2Settled(t, base)
 			})
 		}
 	}
@@ -148,7 +147,7 @@ func TestR116SweepLifecycle3XNetWebSocketConnClose(t *testing.T) {
 	for _, state := range []string{"idle", "receive-blocked", "pending-read", "after-frame", "frame-racing-close", "concurrent-closes"} {
 		state := state
 		t.Run(state, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			base := r116goSnapshot()
 			srv := wstest.Silent(t)
 			conn := r116sl3Dial(t, srv)
 			var recv <-chan r116sl3RecvRes
@@ -190,11 +189,11 @@ func TestR116SweepLifecycle3XNetWebSocketConnClose(t *testing.T) {
 			}
 			wstest.Within(t, "second Close", func() { _ = conn.Close() })
 			srv.Close()
-			wstest.Settled(t, base)
+			r116s2Settled(t, base)
 		})
 	}
 	t.Run("ctx-cancel-keeps-the-frame-for-the-next-receive", func(t *testing.T) {
-		base := runtime.NumGoroutine()
+		base := r116goSnapshot()
 		srv := wstest.Silent(t)
 		conn := r116sl3Dial(t, srv)
 		for i := 0; i < 3; i++ {
@@ -211,10 +210,10 @@ func TestR116SweepLifecycle3XNetWebSocketConnClose(t *testing.T) {
 		}
 		_ = conn.Close()
 		srv.Close()
-		wstest.Settled(t, base)
+		r116s2Settled(t, base)
 	})
 	t.Run("send-binary-ctx-and-close", func(t *testing.T) {
-		base := runtime.NumGoroutine()
+		base := r116goSnapshot()
 		srv := wstest.Silent(t)
 		conn := r116sl3Dial(t, srv)
 		bc, ok := conn.(RealtimeBinaryConn)
@@ -232,6 +231,6 @@ func TestR116SweepLifecycle3XNetWebSocketConnClose(t *testing.T) {
 			t.Error("SendBinary after Close succeeded")
 		}
 		srv.Close()
-		wstest.Settled(t, base)
+		r116s2Settled(t, base)
 	})
 }

@@ -226,11 +226,7 @@ func TestR116mutRedactCredentialShapes(t *testing.T) {
 	}
 	_ = nilMeta
 	for name, ev := range cases {
-		wantHeld := false
-		switch name {
-		case "embedded unexported event":
-			wantHeld = true // only exported fields are visited; the value is left as it is
-		}
+		wantHeld := false // the promoted fields of an embedded unexported struct are fields of the event too (crcore3)
 		before := r116mutHolds(ev)
 		out := redactCredentials(ev)
 		if !before {
