@@ -20,11 +20,26 @@ func goGuarded(what string, fn func(), done func(err error)) {
 	go func() {
 		returned := false
 		defer func() {
-			if r := recover(); r != nil {
-				done(fmt.Errorf("%s panicked: %s", what, cycleguard.Sprint(r)))
-			} else if !returned {
+			r := recover()
+			delivered := false
+			// A panic value whose own text method calls runtime.Goexit ends
+			// this deferred call before done runs: the nested defer still
+			// delivers one error.
+			defer func() {
+				if !delivered {
+					done(errors.New(what + " panicked with a value whose text ended the goroutine"))
+				}
+			}()
+			switch {
+			case r != nil:
+				err := fmt.Errorf("%s panicked: %s", what, cycleguard.Sprint(r))
+				delivered = true
+				done(err)
+			case !returned:
+				delivered = true
 				done(errors.New(what + " ended its goroutine without returning"))
-			} else {
+			default:
+				delivered = true
 				done(nil)
 			}
 		}()

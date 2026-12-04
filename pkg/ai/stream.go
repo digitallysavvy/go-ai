@@ -6880,9 +6880,22 @@ type streamNextResult struct {
 func readStreamNext(stream provider.TextStream, resultCh chan<- streamNextResult) {
 	returned := false
 	defer func() {
-		if r := recover(); r != nil {
-			resultCh <- streamNextResult{err: fmt.Errorf("stream Next panicked: %s", cycleguard.Sprint(r))}
+		r := recover()
+		sent := false
+		// A panic value whose own text method calls runtime.Goexit ends this
+		// deferred call before the send: the nested defer still sends one
+		// result.
+		defer func() {
+			if !sent && !returned {
+				resultCh <- streamNextResult{err: errors.New("stream Next panicked with a value whose text ended the goroutine")}
+			}
+		}()
+		if r != nil {
+			failure := fmt.Errorf("stream Next panicked: %s", cycleguard.Sprint(r))
+			sent = true
+			resultCh <- streamNextResult{err: failure}
 		} else if !returned {
+			sent = true
 			resultCh <- streamNextResult{err: errors.New("stream Next ended its goroutine without returning")}
 		}
 	}()
