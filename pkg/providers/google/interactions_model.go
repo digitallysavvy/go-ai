@@ -294,6 +294,11 @@ func (m *InteractionsLanguageModel) buildArgs(opts *provider.GenerateOptions, _ 
 			warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "presencePenalty"})
 		}
 	}
+	// An unknown tool choice type used to send the tools with no choice at all
+	// (round 117); TS cannot express one.
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return interactionsRequest{}, nil, GoogleInteractionsProviderOptions{}, err
+	}
 	toolsForBody, toolChoice, toolWarnings := prepareInteractionsTools(opts.Tools, opts.ToolChoice)
 	warnings = append(warnings, toolWarnings...)
 	rfIsJSON := opts.ResponseFormat != nil && (opts.ResponseFormat.Type == "json" || opts.ResponseFormat.Type == "json_schema" || opts.ResponseFormat.Type == "json_object")

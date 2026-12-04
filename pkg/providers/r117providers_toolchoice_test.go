@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -94,34 +95,47 @@ func TestR117providersToolChoiceShapes(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		pv := rig.providerFor("language")
-		var lm provider.LanguageModel
-		if pv != nil {
-			lm, _ = r116model(pv, dir, "language").(provider.LanguageModel)
+		type namedModel struct {
+			ctor string
+			lm   provider.LanguageModel
 		}
-		if lm == nil {
-			rig.stop()
-			continue
-		}
-		for _, stream := range []bool{false, true} {
-			_, breqs, base, _ := r117tcRun(rig, lm, types.ToolChoice{}, stream)
-			if breqs == 0 {
+		var models []namedModel
+		for _, ctor := range []string{"LanguageModel", "ChatModel", "ResponsesModel", "Interactions", "AnthropicModel", "DeepSeekModel"} {
+			mt := reflect.ValueOf(rig.p).MethodByName(ctor)
+			if !mt.IsValid() || mt.Type().NumIn() != 1 {
 				continue
 			}
-			for _, sh := range r117tcShapes() {
-				checked++
-				err, reqs, bodies, warns := r117tcRun(rig, lm, sh.tc, stream)
-				mode := "generate"
-				if stream {
-					mode = "stream"
+			func() {
+				defer func() { _ = recover() }()
+				out := mt.Call([]reflect.Value{reflect.ValueOf("m")})
+				if lm, _ := out[0].Interface().(provider.LanguageModel); lm != nil && (len(out) < 2 || out[1].IsNil()) {
+					models = append(models, namedModel{ctor, lm})
 				}
-				switch {
-				case err != nil && reqs == 0:
-				case reqs == 0:
-					rows = append(rows, fmt.Sprintf("%s\t%s\t%s\tno request and no error", dir, mode, sh.name))
-				case warns > 0:
-				case bodies == base:
-					rows = append(rows, fmt.Sprintf("%s\t%s\t%s\tIDENTICAL to no tool choice, no warning", dir, mode, sh.name))
+			}()
+		}
+		for _, nm := range models {
+			lm := nm.lm
+			for _, stream := range []bool{false, true} {
+				_, breqs, base, _ := r117tcRun(rig, lm, types.ToolChoice{}, stream)
+				if breqs == 0 {
+					continue
+				}
+				for _, sh := range r117tcShapes() {
+					checked++
+					err, reqs, bodies, warns := r117tcRun(rig, lm, sh.tc, stream)
+					mode := nm.ctor + "/generate"
+					if stream {
+						mode = nm.ctor + "/stream"
+					}
+					switch {
+					case err != nil && reqs == 0:
+					case reqs == 0:
+						rows = append(rows, fmt.Sprintf("%s\t%s\t%s\tno request and no error", dir, mode, sh.name))
+					case warns > 0:
+					case bodies == base && r117tcAccepted(dir, sh.name) != "":
+					case bodies == base:
+						rows = append(rows, fmt.Sprintf("%s\t%s\t%s\tIDENTICAL to no tool choice, no warning", dir, mode, sh.name))
+					}
 				}
 			}
 		}
@@ -135,4 +149,22 @@ func TestR117providersToolChoiceShapes(t *testing.T) {
 	if len(rows) > 0 {
 		t.Errorf("%d violations; first: %s", len(rows), rows[0])
 	}
+}
+
+// r117tcAccepted names the shapes whose request equals the request without a
+// tool choice and that are not defects.
+func r117tcAccepted(dir, shape string) string {
+	switch dir {
+	case "perplexity":
+		return "the Agent API selects tools itself: toolChoice warns (the warning is lost behind the fake server's unparsable reply); none sends no tools"
+	case "prodia":
+		return "no tool support: tools and toolChoice are warnings (lost behind the fake server's unparsable reply)"
+	case "replicate":
+		return "no tool support: tools are never sent"
+	case "xai":
+		if shape == "tool-unknown-name" || shape == "tool-empty-name" {
+			return "TS xai-responses-prepare-tools: a tool choice naming an unknown tool sends no tool_choice, no warning"
+		}
+	}
+	return ""
 }

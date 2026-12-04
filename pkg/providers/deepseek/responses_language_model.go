@@ -140,6 +140,12 @@ func (m *ResponsesLanguageModel) getArgs(opts *provider.GenerateOptions) (map[st
 	}
 	warnings = append(warnings, inputWarnings...)
 
+	// TS prepareResponsesTools has no branch for another tool choice type; the
+	// Go type is a free string, so one it does not know is an error instead of
+	// a request without the choice (round 117).
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, nil, "", err
+	}
 	tools, toolChoice, toolWarnings := prepareDeepSeekResponsesTools(opts.Tools, opts.ToolChoice)
 	warnings = append(warnings, toolWarnings...)
 
