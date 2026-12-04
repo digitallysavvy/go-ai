@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 )
@@ -565,7 +567,42 @@ func (t *SSETransport) applyHeaders(ctx context.Context, req *http.Request, base
 	return t.auth.setBearer(ctx, req.Header)
 }
 
-func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<- error) {
+// sseReady hands the Connect call waiting on the stream its one result.
+type sseReady struct {
+	ch   chan<- error
+	sent atomic.Bool
+}
+
+func (r *sseReady) send(err error) {
+	r.sent.Store(true)
+	r.ch <- err
+}
+
+// readSSEStream is the reader goroutine's entry. The caller's SSEClient body
+// is read and closed under it: a panic or a runtime.Goexit there is the
+// Connect call's error while Connect still waits, and an OnError report
+// afterwards (round 118); the transport is left as after a read error.
+func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ch chan<- error) {
+	ready := &sseReady{ch: ch}
+	providerutils.RunGuarded("SSE stream reader", func() { t.readSSEStreamLoop(body, gen, ready) }, func(err error) {
+		t.mu.Lock()
+		aborted := t.streamGen != gen
+		if !aborted {
+			t.connected = false
+			t.endpoint = nil
+			t.streamErr = err
+		}
+		t.mu.Unlock()
+		switch {
+		case !ready.sent.Load():
+			ready.send(err)
+		case !aborted:
+			t.reportError(err)
+		}
+	})
+}
+
+func (t *SSETransport) readSSEStreamLoop(body io.ReadCloser, gen uint64, ready *sseReady) {
 	defer body.Close() //nolint:errcheck
 	parser := streaming.NewSSEParser(body)
 	readySent := false
@@ -592,9 +629,9 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 			t.mu.Unlock()
 			if !readySent {
 				if aborted {
-					ready <- errSSEClosedDuringConnect()
+					ready.send(errSSEClosedDuringConnect())
 				} else {
-					ready <- NewMCPClientError(0, "MCP SSE Transport Error: Connection closed before endpoint event was received", nil)
+					ready.send(NewMCPClientError(0, "MCP SSE Transport Error: Connection closed before endpoint event was received", nil))
 				}
 			}
 			// TS processEvents: a stream that ends after the endpoint event
@@ -620,9 +657,9 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 			t.mu.Unlock()
 			if !readySent {
 				if aborted {
-					ready <- errSSEClosedDuringConnect()
+					ready.send(errSSEClosedDuringConnect())
 				} else {
-					ready <- NewTransportError("failed to read SSE event", err)
+					ready.send(NewTransportError("failed to read SSE event", err))
 				}
 			} else if !aborted {
 				t.reportError(NewTransportError("failed to read SSE event", err))
@@ -632,7 +669,7 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 
 		if t.isStaleStream(gen) {
 			if !readySent {
-				ready <- errSSEClosedDuringConnect()
+				ready.send(errSSEClosedDuringConnect())
 			}
 			return
 		}
@@ -643,7 +680,7 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 			endpoint, endpointOrigin, baseOrigin, endpointErr := t.resolveEndpoint(event.Data)
 			if endpointErr != nil {
 				if !readySent {
-					ready <- endpointErr
+					ready.send(endpointErr)
 				}
 				return
 			}
@@ -655,7 +692,7 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 				}
 				t.mu.Unlock()
 				if !readySent {
-					ready <- NewMCPClientError(0, fmt.Sprintf("MCP SSE Transport Error: Endpoint origin does not match connection origin: %s", endpointOrigin), nil)
+					ready.send(NewMCPClientError(0, fmt.Sprintf("MCP SSE Transport Error: Endpoint origin does not match connection origin: %s", endpointOrigin), nil))
 				}
 				return
 			}
@@ -663,7 +700,7 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 			if t.streamGen != gen {
 				t.mu.Unlock()
 				if !readySent {
-					ready <- errSSEClosedDuringConnect()
+					ready.send(errSSEClosedDuringConnect())
 				}
 				return
 			}
@@ -672,7 +709,7 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ready chan<
 			t.mu.Unlock()
 			if !readySent {
 				readySent = true
-				ready <- nil
+				ready.send(nil)
 			}
 			continue
 		}

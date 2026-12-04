@@ -304,6 +304,7 @@ type r118csBody struct {
 	blockRead  bool // Read blocks until Close
 	closed     chan struct{}
 	closeOnce  sync.Once
+	faultOnce  atomic.Bool
 	reading    chan struct{}
 	readingOne sync.Once
 	off        int
@@ -332,8 +333,8 @@ func (b *r118csBody) Read(p []byte) (int, error) {
 
 func (b *r118csBody) Close() error {
 	b.closeOnce.Do(func() { close(b.closed) })
-	if b.closeFault != nil {
-		b.closeFault()
+	if b.closeFault != nil && b.faultOnce.CompareAndSwap(false, true) {
+		b.closeFault() // the first Close only: a later Close on the caller's goroutine is not the cell
 	}
 	return nil
 }
@@ -452,6 +453,52 @@ func TestR118callersweepMCPHTTPInboundSSECells(t *testing.T) {
 					return
 				}
 				r118csWaitFaults(t, sink, 1)
+				r118csWithin(t, "Close", func() { _ = tr.Close() })
+			}})
+		}
+	}
+	faultcell.RunAll(t, cells)
+}
+
+// The legacy SSE transport: the reader goroutine reads and closes the body of
+// the caller's SSEClient. Before the endpoint event a fault is Connect's
+// error; after it, an OnError report.
+func TestR118callersweepMCPSSETransportCells(t *testing.T) {
+	var cells []faultcell.Cell
+	for _, f := range r118csFaults {
+		for _, site := range []string{"read-before-endpoint", "read-after-endpoint", "close-at-end"} {
+			f, site := f, site
+			cells = append(cells, faultcell.Cell{Name: "sse/" + site + "/" + f.name, Run: func(t *testing.T) {
+				sink := &r117crprovErrSink{}
+				body := newR118csBody("event: endpoint\ndata: /messages\n\n")
+				switch site {
+				case "read-before-endpoint":
+					body.readFault = f.do
+				case "read-after-endpoint":
+					body.readFault, body.afterEvent = f.do, true
+				case "close-at-end":
+					body.closeFault = f.do
+				}
+				tr := NewSSETransport(SSETransportConfig{
+					URL:       "http://localhost:9999/sse",
+					SSEClient: &r118csSSEClient{get: func() *r118csBody { return body }},
+					OnError:   sink.add,
+				})
+				var err error
+				r118csWithin(t, "Connect", func() { err = tr.Connect(context.Background()) })
+				if site == "read-before-endpoint" {
+					if err == nil || !r118csIsFault(err.Error()) && !strings.Contains(err.Error(), "failed to read") {
+						t.Fatalf("Connect error = %v, want the fault", err)
+					}
+				} else if err != nil {
+					t.Fatalf("Connect: %v", err)
+				}
+				switch site {
+				case "read-before-endpoint":
+					r118csWaitFaults(t, sink, 1) // Connect reports its failure through OnError
+				default:
+					r118csWaitFaults(t, sink, 1)
+				}
 				r118csWithin(t, "Close", func() { _ = tr.Close() })
 			}})
 		}
