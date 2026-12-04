@@ -34,7 +34,63 @@ type r118jOuter struct {
 	M map[string]r118jIface
 }
 
+// r118jV is a value type bigger than a word: an interface holding it points at
+// a box, and converting that interface to another interface type shares the box.
+type r118jV struct {
+	F    float64
+	Keep string
+	Live any // a live interface member: the box has an identity (cycleguard boxIdentity)
+}
+
+func (r118jV) R118Marker()    {}
+func (r118jV) String() string { return "v" }
+func (r118jV) Error() string  { return "v" }
+
+func TestR118infraSharedValueBoxAcrossInterfaceTypes(t *testing.T) {
+	defer cycleguard.SetCopiesAfterForTest(0)()
+	for _, f := range []float64{math.NaN(), math.Inf(1), 1.5} {
+		var a any = r118jV{F: f, Keep: "k", Live: []any{1}}
+		b := a.(r118jIface) // same box as a
+		c := a.(fmt.Stringer)
+		d := a.(error)
+		outers := map[string]any{
+			"struct":     r118jOuter{A: a, B: b, C: c, D: d, E: []any{a, b, c, d}, M: map[string]r118jIface{"x": b, "y": b}},
+			"reordered":  r118jOuter{D: d, C: c, B: b, A: a},
+			"slice":      []any{r118jOuter{A: a, B: b}, r118jOuter{B: b, A: a}, c, d},
+			"map":        map[string]any{"a": a, "o": r118jOuter{B: b, D: d}},
+			"ptr-struct": &r118jOuter{B: b, C: c, D: d, A: a},
+		}
+		for name, v := range outers {
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s / %v: ToJSONValue panicked: %v", name, f, r)
+					}
+				}()
+				if f != 1.5 {
+					// the struct walk itself, whose memo keeps one copy of a shared box
+					if out, ok := nullNonFiniteViaSentinel(v); !ok || out == nil {
+						t.Errorf("%s / %v: the sentinel walk failed (ok=%v)", name, f, ok)
+					}
+				}
+				out := ToJSONValue(v)
+				if _, err := json.Marshal(out); err != nil {
+					t.Errorf("%s / %v: result does not marshal: %v", name, f, err)
+				}
+				if f == 1.5 {
+					return
+				}
+				if out == nil {
+					t.Errorf("%s / %v: the non-finite retry gave nil", name, f)
+				}
+			}()
+		}
+	}
+}
+
 func TestR118infraSharedBoxAcrossInterfaceTypes(t *testing.T) {
+	// the memo starts at the first container (production: after 65,536 visits)
+	defer cycleguard.SetCopiesAfterForTest(0)()
 	for _, f := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1.5} {
 		shared := &r118jT{F: f, Keep: "k"}
 		outers := map[string]any{
