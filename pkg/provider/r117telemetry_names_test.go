@@ -35,18 +35,18 @@ func r117names() []string {
 	for _, a := range words {
 		add(a)
 		add(strings.ToUpper(a))
-		add(strings.Title(a))
+		add(r117title(a))
 		for _, b := range words {
 			for _, sep := range seps {
 				add(a + sep + b)
-				add(strings.Title(a) + sep + strings.Title(b))
+				add(r117title(a) + sep + r117title(b))
 			}
 		}
 	}
 	for _, p := range []string{"X-", "x_", "X", ""} {
 		for _, a := range words[:12] {
 			for _, b := range words[:12] {
-				add(p + strings.Title(a) + "-" + strings.Title(b))
+				add(p + r117title(a) + "-" + r117title(b))
 				add(p + a + b)
 			}
 		}
@@ -202,4 +202,11 @@ func TestR117telemetryStructFieldNames(t *testing.T) {
 		}
 	}
 	t.Logf("%d names", n)
+}
+
+func r117title(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
