@@ -14,6 +14,8 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	anthropicpkg "github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 	anthropictools "github.com/digitallysavvy/go-ai/pkg/providers/anthropic/tools"
+	openairesponses "github.com/digitallysavvy/go-ai/pkg/providers/openai/responses"
+	openaitool "github.com/digitallysavvy/go-ai/pkg/providers/openai/tool"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
 
@@ -72,3 +74,58 @@ func TestR118providersAnthropicProviderToolChoiceSpellings(t *testing.T) {
 		}
 	}
 }
+
+// The same for the OpenAI Responses provider tools: a spelling the tool choice
+// check accepts must reach the wire as a tool choice naming that tool (the type
+// of a hosted tool, the name of a function / custom tool), never be dropped.
+func TestR118providersOpenAIResponsesProviderToolChoiceSpellings(t *testing.T) {
+	rig, err := r116newRig("openai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rig.stop()
+	m, err := rig.p.(interface {
+		ResponsesModel(string) (provider.LanguageModel, error)
+	}).ResponsesModel("gpt-5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cons := map[string]types.Tool{
+		"WebSearch":        openaitool.WebSearch(openaitool.WebSearchConfig{}),
+		"WebSearchPreview": openaitool.WebSearchPreview(openaitool.WebSearchPreviewConfig{}),
+		"CodeInterpreter":  openaitool.CodeInterpreter(openaitool.CodeInterpreterConfig{}),
+		"FileSearch":       openaitool.FileSearch(openaitool.FileSearchConfig{VectorStoreIDs: []string{"vs_1"}}),
+		"ImageGeneration":  openaitool.ImageGeneration(openaitool.ImageGenerationConfig{}),
+		"ApplyPatch":       responsesTool(),
+	}
+	for cn, tool := range cons {
+		id := tool.ProviderID
+		if id == "" {
+			id = tool.Name
+		}
+		unprefixed := id
+		if i := strings.IndexByte(id, '.'); i >= 0 {
+			unprefixed = id[i+1:]
+		}
+		for sn, name := range map[string]string{"Name": tool.Name, "ProviderID": tool.ProviderID, "unprefixed": unprefixed} {
+			if name == "" {
+				continue
+			}
+			srv := rig.srv
+			srv.mu.Lock()
+			srv.reqs = nil
+			srv.mu.Unlock()
+			_, e := m.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool}, ToolChoice: types.ToolChoice{Type: types.ToolChoiceTool, ToolName: name}})
+			reqs := srv.Requests()
+			if len(reqs) == 0 {
+				t.Errorf("%s spelled %s (%q): REJECTED: %v", cn, sn, name, e)
+				continue
+			}
+			if !strings.Contains(string(reqs[0].Body), `"tool_choice"`) {
+				t.Errorf("%s spelled %s (%q): sent without a tool_choice: %s", cn, sn, name, reqs[0].Body)
+			}
+		}
+	}
+}
+
+func responsesTool() types.Tool { return openairesponses.NewApplyPatchTool() }
