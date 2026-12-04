@@ -388,3 +388,45 @@ func TestR118harnessFxFaultOnEveryCall(t *testing.T) {
 		})
 	}
 }
+
+// A host tool that ignores its context (blocks until released) while the turn
+// is cancelled: the turn must still end, and the tool's late return is
+// discarded without a second error.
+func TestR118harnessFxHostToolBlocksPastCancel(t *testing.T) {
+	snap := gosnap.Take()
+	h, m := newMockHarness(t, Settings{})
+	sb := newFakeSandbox()
+	started, release := make(chan struct{}), make(chan struct{})
+	var startedOnce, relOnce sync.Once
+	rel := func() { relOnce.Do(func() { close(release) }) }
+	defer rel()
+	sb.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+		startedOnce.Do(func() { close(started) })
+		<-release
+		return providerutils.SandboxRunResult{}, nil
+	}
+	m.setRun(func(ctx context.Context, o runtimeOptions) error {
+		done := make(chan struct{})
+		go func() { defer close(done); _, _ = invoke(o, "bash", "call-1", map[string]any{"command": "echo hi"}) }()
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+		return nil
+	})
+	s, err := h.DoStart(context.Background(), startOpts(sb, "r118block"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	c, err := s.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	cancel()
+	_ = r118waitTurn(t, c)
+	rel()
+	_ = s.DoDestroy(context.Background())
+	snap.Settled(t)
+}
