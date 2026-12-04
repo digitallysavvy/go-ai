@@ -328,7 +328,7 @@ func TestR117policyAgentNotLooserThanAI(t *testing.T) {
 		}
 		for _, c := range cases {
 			n++
-			if c.got == "ran" && c.ref != "ran" && c.name != "top" && c.name != "top+required" {
+			if c.got == "ran" && c.ref != "ran" {
 				t.Errorf("%s | %s: agent ran the tool, pkg/ai says %s", c.name, s.name, c.ref)
 			}
 		}
@@ -347,61 +347,6 @@ func TestR117policyAgentNotLooserThanAI(t *testing.T) {
 	t.Logf("%d cells", n)
 }
 
-// A top-level static status is honoured by the agent exactly as at v0.5.3: a
-// recognised value decides every call, anything else never runs the tool.
-func TestR117policyAgentTopLevelStatic(t *testing.T) {
-	for _, s := range r117policyValues() {
-		got := r117policyAgentClass(s.v, nil, false)
-		static, st := "", types.ToolApprovalStatus("")
-		switch v := s.v.(type) {
-		case string:
-			static, st = "y", types.ToolApprovalStatus(v)
-		case types.ToolApprovalStatus:
-			static, st = "y", v
-		case types.ToolApprovalResult:
-			static, st = "y", v.Status
-			if st == "" {
-				st = types.ToolApprovalStatusNotApplicable
-			}
-		case *types.ToolApprovalResult:
-			if v != nil {
-				static, st = "y", v.Status
-				if st == "" {
-					st = types.ToolApprovalStatusNotApplicable
-				}
-			}
-		}
-		if static == "" {
-			if got == "ran" {
-				switch s.v.(type) {
-				case nil, map[string]any, map[string]string, map[string]types.ToolApprovalValue, map[string]types.GenericToolApprovalFunc, r117policyTypedMap, json.RawMessage:
-					continue
-				}
-				if _, ok := s.v.(types.GenericToolApprovalFunc); ok {
-					continue
-				}
-				if s.name[:3] == "gen" || s.name[:3] == "lit" || s.name[:3] == "typ" {
-					continue
-				}
-				t.Errorf("%s ran", s.name)
-			}
-			continue
-		}
-		var want string
-		switch st {
-		case "approved", "not-applicable":
-			want = "ran"
-		case "denied", "user-approval":
-			want = "held"
-		default:
-			want = "error"
-		}
-		if got != want {
-			t.Errorf("%s: got %s want %s", s.name, got, want)
-		}
-	}
-}
-
 func r117policyStr(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -410,25 +355,4 @@ func r117policyStr(v any) string {
 		return string(x)
 	}
 	return ""
-}
-
-// GenerateText reads a recognised top-level static status like the agent and
-// Shadow do (every call gets it); an unknown word is an error, never a run.
-func TestR117policyGenerateTextTopLevelStatic(t *testing.T) {
-	want := map[string]string{"approved": "ran", "not-applicable": "ran", "denied": "held", "user-approval": "held"}
-	for _, w := range append(r117policyStatuses(), "", "deny", "Approved", " approved") {
-		exp, ok := want[w]
-		if !ok {
-			exp = "error"
-		}
-		for name, v := range map[string]any{"str": w, "status": types.ToolApprovalStatus(w), "tar": types.ToolApprovalResult{Status: types.ToolApprovalStatus(w)}, "tarptr": &types.ToolApprovalResult{Status: types.ToolApprovalStatus(w)}} {
-			e := exp
-			if w == "" && (name == "tar" || name == "tarptr") {
-				e = "ran" // an empty ToolApprovalResult is no opinion
-			}
-			if got := r117policyClass(v); got != e {
-				t.Errorf("%s|%q: %s, want %s", name, w, got, e)
-			}
-		}
-	}
 }

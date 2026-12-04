@@ -75,7 +75,7 @@ func TestR117policySignatureMatrix(t *testing.T) {
 func TestR117policyStaticApprovalEntryIsNotWritten(t *testing.T) {
 	entry := &ToolApprovalResult{}
 	call := types.ToolCall{ID: "c", ToolName: "t"}
-	for _, cfg := range []interface{}{entry, map[string]interface{}{"t": entry}} {
+	for _, cfg := range []interface{}{map[string]interface{}{"t": entry}, map[string]types.ToolApprovalValue{"t": entry}} {
 		r, err := resolveToolApproval(context.Background(), call, nil, nil, nil, nil, cfg)
 		if err != nil || r.Status != ToolApprovalStatusNotApplicable {
 			t.Fatalf("%T: %v %v", cfg, r, err)

@@ -176,17 +176,6 @@ func resolveToolApprovalValue(
 			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
 				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
-		case string, types.ToolApprovalStatus, types.ToolApprovalResult:
-			// A top-level static status applies to every call (the agent loop
-			// did so in v0.5.3, and policy.Shadow / WrapMCPTools read it the
-			// same way). An unknown word is an error from resolveToolApproval,
-			// never a pass.
-			return normalizeToolApprovalResult(v), nil
-		case *types.ToolApprovalResult:
-			if v != nil {
-				return normalizeToolApprovalResult(v), nil
-			}
-			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: a nil pointer", toolApproval)
 		default:
 			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: use a GenericToolApprovalFunc or a map of tool name to approval value", toolApproval)
 		}
