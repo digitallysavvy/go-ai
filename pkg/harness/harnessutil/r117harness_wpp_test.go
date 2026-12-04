@@ -366,6 +366,8 @@ func TestR117harnessSymlinkComponentProbesSpec(t *testing.T) {
 		{"/", []string{"/a/b"}, []string{"/a", "/a/b"}, true},
 		{"/", []string{"/"}, nil, true},
 		{"w", []string{"/w/a"}, nil, false},
+		{"w", []string{"w/a"}, nil, false}, // a relative work dir is refused even when the target agrees with it
+		{"", []string{"a"}, nil, false},
 		{"/w", []string{"/x/a"}, nil, false},
 		{"/w", []string{"/wx/a"}, nil, false},
 		{"/w", []string{"/w/a/../b"}, nil, false},
