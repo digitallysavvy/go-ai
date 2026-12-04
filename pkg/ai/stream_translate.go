@@ -303,7 +303,30 @@ func StreamSpeechTranslation(ctx context.Context, opts StreamSpeechTranslationOp
 	return result, nil
 }
 
+// runTranslationStreamPipe runs the pipe and fails the result when the caller's model or stream
+// panics (the process must not end from this goroutine) or ends the goroutine
+// with runtime.Goexit (every accessor would wait for ever).
 func runTranslationStreamPipe(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {
+	completed := false
+	defer func() {
+		rec := recover()
+		if completed {
+			return
+		}
+		var err error
+		if rec != nil {
+			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.Sprint(rec))
+		} else {
+			err = errors.New("stream pipe ended its goroutine without returning")
+		}
+		result.setFinalErr(err)
+		result.rejectAll(err)
+	}()
+	runTranslationStreamPipeBody(pipeCtx, opts, result)
+	completed = true
+}
+
+func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {
 	defer close(result.ch)
 
 	startedAt := time.Now()

@@ -873,6 +873,9 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	if err := checkToolApprovalSecretConfig(opts.ExperimentalToolApprovalSecret); err != nil {
+		return nil, err
+	}
 	// TS generateTextInternal validates in this order: toolCallConcurrency,
 	// the tool callers, the tool search state, then maxRetries.
 	toolCallConcurrency, err := prepareToolCallConcurrency(opts.ToolCallConcurrency)

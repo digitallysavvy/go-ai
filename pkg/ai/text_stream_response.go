@@ -3,10 +3,12 @@ package ai
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -42,8 +44,24 @@ func CreateTextStreamResponseFromStream(ctx context.Context, stream provider.Tex
 	status, statusText, headers := textStreamResponseHead(init)
 	pr, pw := io.Pipe()
 	go func() {
-		defer func() { _ = pw.Close() }()
-		_ = PipeTextStreamToWriter(ctx, stream, pw)
+		// A cancelled ctx also ends a write blocked on an unread body.
+		stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+		defer stop()
+		// The body ends with the error that ended the stream, so a reader
+		// does not take a truncated body for a complete one. A panic in the
+		// caller's stream, and runtime.Goexit, end it with an error too.
+		var pipeErr error
+		returned := false
+		defer func() {
+			if r := recover(); r != nil {
+				pipeErr = fmt.Errorf("text stream panicked: %s", cycleguard.Sprint(r))
+			} else if !returned {
+				pipeErr = errors.New("text stream ended its goroutine without returning")
+			}
+			_ = pw.CloseWithError(pipeErr)
+		}()
+		pipeErr = PipeTextStreamToWriter(ctx, stream, pw)
+		returned = true
 	}()
 	return &http.Response{
 		StatusCode: status,
@@ -201,34 +219,55 @@ func ToTextStream(ctx context.Context, stream provider.TextStream) (<-chan strin
 	go func() {
 		defer close(out)
 		defer close(errCh)
-		if stream == nil {
-			errCh <- fmt.Errorf("stream is required")
-			return
-		}
-		for {
-			select {
-			case <-ctx.Done():
-				errCh <- ctx.Err()
-				return
-			default:
+		// A panic in the caller's stream must not end the process, and
+		// runtime.Goexit must not end the text stream as if it had finished:
+		// both are reported on errCh.
+		returned := false
+		defer func() {
+			failure := error(nil)
+			if r := recover(); r != nil {
+				failure = fmt.Errorf("text stream panicked: %s", cycleguard.Sprint(r))
+			} else if !returned {
+				failure = errors.New("text stream ended its goroutine without returning")
 			}
-			chunk, err := stream.Next()
-			if err != nil {
-				if err != io.EOF {
-					errCh <- err
+			if failure != nil {
+				select {
+				case errCh <- failure:
+				default:
 				}
+			}
+		}()
+		func() {
+			if stream == nil {
+				errCh <- fmt.Errorf("stream is required")
 				return
 			}
-			if chunk.Type != provider.ChunkTypeText {
-				continue
+			for {
+				select {
+				case <-ctx.Done():
+					errCh <- ctx.Err()
+					return
+				default:
+				}
+				chunk, err := stream.Next()
+				if err != nil {
+					if err != io.EOF {
+						errCh <- err
+					}
+					return
+				}
+				if chunk.Type != provider.ChunkTypeText {
+					continue
+				}
+				select {
+				case <-ctx.Done():
+					errCh <- ctx.Err()
+					return
+				case out <- chunk.Text:
+				}
 			}
-			select {
-			case <-ctx.Done():
-				errCh <- ctx.Err()
-				return
-			case out <- chunk.Text:
-			}
-		}
+		}()
+		returned = true
 	}()
 	return out, errCh
 }

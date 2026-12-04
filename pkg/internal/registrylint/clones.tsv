@@ -55,3 +55,4 @@ pkg/internal/adversarial.StandardCloneConfig	-	skip:test-harness clone model, no
 pkg/internal/adversarial.cloneCall	-	skip:test-harness clone model, not a clone of a caller value
 pkg/internal/adversarial.cloneShape	-	skip:test-harness clone model, not a clone of a caller value
 pkg/internal/adversarial.runCloneSpace	-	skip:test-harness clone model, not a clone of a caller value
+pkg/middleware.copyAnyMap	-	pkg/middleware:TestR117coredefaultsPrecedenceAndAliasing

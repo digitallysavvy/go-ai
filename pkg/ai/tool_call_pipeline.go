@@ -320,12 +320,18 @@ func waitForRepair(ctx context.Context, opts ParseToolCallOptions, parseErr erro
 	}
 	done := make(chan repairResult, 1)
 	go func() {
+		returned := false
 		defer func() {
 			if r := recover(); r != nil {
 				done <- repairResult{err: fmt.Errorf("repair function panicked: %s", cycleguard.Sprint(r))}
+			} else if !returned {
+				// runtime.Goexit in the repair function: recover() is nil and
+				// no result was sent, so the select below would wait for ever.
+				done <- repairResult{err: errors.New("repair function ended its goroutine without returning")}
 			}
 		}()
 		repairedCall, err := opts.RepairToolCall(ctx, repairOpts)
+		returned = true
 		done <- repairResult{call: repairedCall, err: err}
 	}()
 	select {

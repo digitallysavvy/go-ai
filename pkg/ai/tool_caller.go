@@ -2,6 +2,7 @@ package ai
 
 import (
 	"fmt"
+	"reflect"
 
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -280,6 +281,9 @@ func singleTextContent(msg types.Message) (string, bool) {
 	return "", false
 }
 
+// maxOptionDerefs bounds the pointer / interface chain read below.
+const maxOptionDerefs = 64
+
 // checkRoutedToolProviderOptions fails a provider-routed tool whose provider
 // options toolProviderOptionsObject could not read as a JSON object: options
 // that contain themselves or are too large (CheckOptionCycle, its error text
@@ -295,6 +299,23 @@ func checkRoutedToolProviderOptions(toolName string, v interface{}) error {
 	}
 	if _, isMap := v.(map[string]interface{}); isMap {
 		return nil // read as is, never through its JSON form
+	}
+	// A func or chan as the whole value (a func or chan MEMBER is omitted
+	// from the JSON form) cannot be read as options: an error, not "no
+	// options" (the standing unencodable-options rule).
+	for rv, derefs := reflect.ValueOf(v), 0; rv.IsValid() && derefs < maxOptionDerefs; derefs++ {
+		switch rv.Kind() {
+		case reflect.Func, reflect.Chan:
+			return providererrors.NewArgumentError("providerOptions", fmt.Sprintf("providerOptions of tool %q cannot be encoded as JSON: a %s is not a JSON value", toolName, rv.Kind()), nil)
+		case reflect.Pointer, reflect.Interface:
+			if rv.IsNil() {
+				rv = reflect.Value{}
+				continue
+			}
+			rv = rv.Elem()
+			continue
+		}
+		break
 	}
 	_, err := providerutils.NormalizeOptionsJSONChecked(map[string]interface{}{"tools." + toolName: v})
 	return err

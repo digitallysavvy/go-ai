@@ -94,18 +94,28 @@ func ElementStream[ELEMENT any](result *StreamTextResult, opts ElementStreamOpti
 		}()
 		var callbackErr error
 		closed := result.closedSignal()
-		err := streamArrayElements(result, nil, arr, arr.ParsePartialOutput, arr.maxItems, func(elem ElementStreamResult[ELEMENT]) bool {
-			if !sendUnlessClosed(ch, elem, closed) {
-				return false
-			}
-			if opts.OnElement != nil {
-				if perr := elementCallbackPanic(func() { opts.OnElement(elem) }); perr != nil {
-					callbackErr = perr
+		// The caller's ElementSchema (an interface) runs inside the walk: a
+		// panic there ends the element stream through OnError, like a panic
+		// in OnElement.
+		err := func() (err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					err = cycleguard.Errorf("element stream panicked: %v", r)
+				}
+			}()
+			return streamArrayElements(result, nil, arr, arr.ParsePartialOutput, arr.maxItems, func(elem ElementStreamResult[ELEMENT]) bool {
+				if !sendUnlessClosed(ch, elem, closed) {
 					return false
 				}
-			}
-			return true
-		})
+				if opts.OnElement != nil {
+					if perr := elementCallbackPanic(func() { opts.OnElement(elem) }); perr != nil {
+						callbackErr = perr
+						return false
+					}
+				}
+				return true
+			})
+		}()
 		if err == nil {
 			err = callbackErr
 		}
@@ -297,6 +307,11 @@ func ElementStreamWithOutput[ELEMENT any](result *StreamTextResult, output Outpu
 
 	go func() {
 		defer close(ch)
+		// The caller's Output (an exported interface) runs on this goroutine:
+		// a panic in it must not end the process. It ends the element stream
+		// like any other error of streamArrayElements, which this function
+		// has no channel to report.
+		defer func() { _ = recover() }()
 		closed := result.closedSignal()
 		spec, _ := output.(outputProcessor)
 		_ = streamArrayElements(result, output, spec, output.ParsePartialOutput, maxItems, func(elem ElementStreamResult[ELEMENT]) bool {

@@ -1,0 +1,42 @@
+# r117 core goroutine lint table: file, function, ordinal, verdict + reason. See r117coregoroutine_lint_test.go.
+# Verdicts: safe (no caller function runs there), guarded (a recover / goGuarded / Goexit handover exists and a test covers it), covered, carry (not probed).
+pkg/ai/audio_stream.go	readerAudioStream.Next	1	safe: read() has its own deferred recover (audio_stream.go)
+pkg/ai/element_stream.go	streamArrayElements	1	safe: wakes a log on a signal; no caller function
+pkg/ai/generate_video.go	parallelGenerate	1	safe: wg.Wait then close of the SDK's own channel; the model calls use goGuarded
+pkg/ai/generate_video.go	waitForVideoWebhook	1	safe: delayFn is an SDK-internal parameter (defaultVideoPollDelay); the caller's received func uses goGuarded
+pkg/ai/notify.go	Notify	1	safe: safeCall recovers each listener and wg.Done is deferred
+pkg/ai/read_ui_message_stream.go	ReadUIMessages	1	guarded: OnError panics are routed by applyForSnapshot; a deferred check reports Goexit on errCh (r117corepipes_test.go ReadUIMessages)
+pkg/ai/realtime_session.go	xNetWebSocketConn.SendBinary	1	safe: x/net websocket write, not a caller function
+pkg/ai/realtime_session.go	xNetWebSocketConn.receiveFrame	1	safe: x/net websocket read, not a caller function
+pkg/ai/sandbox_shell.go	ShellSandbox.Run	1	safe: io.Copy of an os/exec pipe the SDK spawned
+pkg/ai/sandbox_shell.go	ShellSandbox.Run	2	safe: io.Copy of an os/exec pipe the SDK spawned
+pkg/ai/sandbox_shell.go	ShellSandbox.Run	3	safe: ctx watcher kills the SDK's own process
+pkg/ai/stream.go	StreamTextResult.ChunksContext	1	safe: watcher closes the SDK's own cursor
+pkg/ai/stream.go	StreamTextResult.ChunksContext	2	safe: reads the SDK's own chunk buffer (chunkBufferReader), not a caller stream
+pkg/ai/stream.go	StreamTextResult.nextChunk	1	guarded: go readStreamNext, which recovers and handles Goexit (r117coremodelfault_test.go StreamTextChunkTimeout)
+pkg/ai/stream.go	StreamTextResult.readChunkInterruptible	1	guarded: go readStreamNext (r117coremodelfault_test.go StreamText)
+pkg/ai/stream.go	streamTextInternal	1	guarded: bootstrapAndStream has its own deferred recover and Goexit handling
+pkg/ai/stream_external.go	NewStreamTextResultFromParts	1	guarded: consumeExternalParts recovers and handles Goexit (r117corestreamsrc_test.go ExternalParts)
+pkg/ai/stream_interrupt.go	stepInterrupt.wrap	1	safe: waits on SDK channels only
+pkg/ai/stream_iter.go	StreamTextResult.rangeSharedCursor	1	safe: watcher closes the SDK's own cursor
+pkg/ai/stream_speech.go	ExperimentalStreamSpeech	1	guarded: runSpeechStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeech)
+pkg/ai/stream_speech.go	StreamSpeechResult.consumeStream	1	safe: drains the SDK's own channel
+pkg/ai/stream_transcribe.go	StreamTranscription	1	guarded: runTranscriptionStreamPipe wrapper recovers and handles Goexit (r117core2faults_test.go StreamTranscription)
+pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drains the SDK's own channel
+pkg/ai/stream_translate.go	StreamSpeechTranslation	1	guarded: runTranslationStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeechTranslation)
+pkg/ai/stream_translate.go	StreamSpeechTranslationResult.consumeStream	1	safe: drains the SDK's own channel
+pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponse	1	safe: writeUIMessageChunksSSE guards ConsumeSSEStream with recover and side.stop
+pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit	1	safe: PipeUIMessageStreamToResponseWithInit; ConsumeSSEStream guarded in writeUIMessageChunksSSE
+pkg/ai/ui_message_stream.go	CreateUIMessageStreamWithOptions	2	guarded: consumer goroutine drains chunkCh and fails the stream on Goexit (r117coreCallbackPanicKinds goexit/CreateUIMessageStreamWithOptions)
+pkg/ai/ui_message_stream.go	writeUIMessageChunksSSE	2	safe: SDK drain of the tee buffer; no caller function
+pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	safe: pure SDK transform over channels
+pkg/workflow/to_ui_message_chunk.go	NormalizeUIMessageStreamParts	1	safe: pure SDK transform over channels
+pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe: SDK demo run appends fixed events
+pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.ReconnectToStream	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
+pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.SendMessages	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
+pkg/agent/toolloop.go	ToolLoopAgent.executeStep#async	1	safe: context.AfterFunc callback only cancels the SDK's own model call context
+pkg/ai/stream_iter.go	StreamTextSingleConsumerResult.AllChunks#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop error when it has happened by the loop end (r117core2faults_test.go SingleAllChunks)
+pkg/ai/stream_iter.go	rangeElements#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop error when it has happened by the loop end (r117core2faults_test.go AllElements)
+pkg/ai/stream_iter.go	afterFuncFault.wait	1	guarded: f.cb is the afterFuncFault.run wrapper, which recovers and handles Goexit (r117core2faults_test.go AllElements / SingleAllChunks)
+pkg/ai/text_stream_response.go	CreateTextStreamResponseFromStream#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
+pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause

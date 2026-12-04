@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -356,6 +357,9 @@ func (a *ToolLoopAgent) Generate(ctx context.Context, opts AgentGenerateOptions)
 	if config.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	if err := checkAgentApprovalSecret(config.ExperimentalToolApprovalSecret); err != nil {
+		return nil, err
+	}
 	defaultedCallOptions, err := validateAgentCallOptions(config.CallOptionsSchema, config.CallOptions)
 	if err != nil {
 		return nil, err
@@ -466,6 +470,9 @@ func (a *ToolLoopAgent) GenerateAgent(ctx context.Context, opts AgentGenerateOpt
 		config:   a.config.withGenerateOptions(opts),
 		warnings: append([]types.Warning{}, a.warnings...),
 	}
+	if err := checkAgentApprovalSecret(callAgent.config.ExperimentalToolApprovalSecret); err != nil {
+		return nil, err
+	}
 	messages := opts.Messages
 	if len(messages) == 0 && opts.Prompt != "" {
 		messages = []types.Message{{
@@ -493,6 +500,9 @@ func (a *ToolLoopAgent) Stream(ctx context.Context, opts AgentStreamOptions) (*a
 	config := a.config.withGenerateOptions(opts.AgentGenerateOptions)
 	if config.Model == nil {
 		return nil, fmt.Errorf("model is required")
+	}
+	if err := checkAgentApprovalSecret(config.ExperimentalToolApprovalSecret); err != nil {
+		return nil, err
 	}
 	defaultedCallOptions, err := validateAgentCallOptions(config.CallOptionsSchema, config.CallOptions)
 	if err != nil {
@@ -2138,6 +2148,11 @@ func (a *ToolLoopAgent) stepTimeoutCause(callConfig PrepareCallConfig) error {
 // model response's StructuredOutputText (TS
 // currentModelResponse.structuredOutputText).
 func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallConfig, callTools []types.Tool, stepTel *loopStepTelemetry) (_ *types.StepResult, _ bool, _ interface{}, structuredOutputText *string, _ error) {
+	// A PrepareCall / PrepareStep override of the approval secret is checked
+	// before the step calls the model (round 117).
+	if err := checkAgentApprovalSecret(callConfig.ExperimentalToolApprovalSecret); err != nil {
+		return nil, false, callConfig.CustomData, nil, err
+	}
 	// ctx carries the per-step timeout (see stepTimeoutContext); it also
 	// covers the step's tool execution, as TS mergedAbortSignal does.
 	stepCtx := ctx
@@ -4083,4 +4098,15 @@ func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
 		return ai.StoppedByToolWithoutExecute
 	}
 	return ai.StoppedByModel
+}
+
+// checkAgentApprovalSecret refuses a whitespace-only approval signing secret
+// at the start of a call (round 117): signing would refuse it and the signing
+// sites swallow that error, so every approval request would silently go out
+// unsigned. nil and the empty secret mean "no signing".
+func checkAgentApprovalSecret(secret []byte) error {
+	if len(secret) > 0 && len(bytes.TrimSpace(secret)) == 0 {
+		return errors.New("ExperimentalToolApprovalSecret: tool approval secret must not be empty or whitespace only")
+	}
+	return nil
 }

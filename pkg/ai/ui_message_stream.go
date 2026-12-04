@@ -513,9 +513,26 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 		consumerDone := make(chan struct{})
 		go func() {
 			defer close(consumerDone)
+			finished := false
+			defer func() {
+				if finished {
+					return
+				}
+				// A caller callback ended this goroutine with runtime.Goexit
+				// (a panic is recovered where it is called): the stream
+				// fails, and the chunks still being written are drained so no
+				// writer or merge goroutine blocks on chunkCh for ever.
+				if processingErr == nil {
+					processingErr = errors.New("ui message stream callback ended its goroutine without returning")
+					sendUIStreamErr(errCh, processingErr)
+				}
+				for range chunkCh {
+				}
+			}()
 			for chunk := range chunkCh {
 				processAndEnqueue(chunk)
 			}
+			finished = true
 		}()
 		// chunkClosed guards chunkCh: a writer or merge goroutine the caller
 		// keeps running after Execute returns must not send on the closed
@@ -630,7 +647,34 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			setOutcomeFn: setOutcome,
 		}
 
+		// The orderly end (wait for the merges, close chunkCh, wait for the
+		// consumer, run onEnd) is deferred around Execute so that it also runs
+		// when Execute ends this goroutine with runtime.Goexit (t.FailNow in a
+		// test): otherwise the deferred close(out) below ran while the
+		// consumer goroutine could still send on out (send on a closed
+		// channel: process exit), and a merge goroutine kept writing.
+		shutdown := func() {
+			mergeMu.Lock()
+			for activeMerges > 0 {
+				mergeIdle.Wait()
+			}
+			mergesEnded = true
+			mergeMu.Unlock()
+			chunkMu.Lock()
+			chunkClosed = true
+			close(chunkCh)
+			chunkMu.Unlock()
+			<-consumerDone
+
+			mu.Lock()
+			closed = true
+			mu.Unlock()
+
+			callOnEnd()
+		}
 		func() {
+			executed := false
+			defer shutdown()
 			defer func() {
 				if r := recover(); r != nil {
 					var err error
@@ -640,28 +684,13 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 						err = fmt.Errorf("ui message stream panicked: %s", cycleguard.Sprint(r))
 					}
 					enqueueError(err)
+				} else if !executed {
+					enqueueError(errors.New("ui message stream execute ended its goroutine without returning"))
 				}
 			}()
 			options.Execute(writer)
+			executed = true
 		}()
-
-		mergeMu.Lock()
-		for activeMerges > 0 {
-			mergeIdle.Wait()
-		}
-		mergesEnded = true
-		mergeMu.Unlock()
-		chunkMu.Lock()
-		chunkClosed = true
-		close(chunkCh)
-		chunkMu.Unlock()
-		<-consumerDone
-
-		mu.Lock()
-		closed = true
-		mu.Unlock()
-
-		callOnEnd()
 	}()
 
 	return out, errCh
@@ -2893,6 +2922,9 @@ func CreateUIMessageStreamResponseWithInit(ctx context.Context, result *StreamTe
 		// ConsumeSSEStream callback (TS does not await consumeSseStream). A
 		// failed UI conversion ends it with that error, without
 		// "data: [DONE]" (TS: the response body stream errors).
+		// A cancelled ctx also ends a write blocked on an unread body.
+		stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+		defer stop()
 		_ = pw.CloseWithError(PipeUIMessageStreamToResponseWithInit(ctx, result, pw, init, opts...))
 	}()
 	return &http.Response{

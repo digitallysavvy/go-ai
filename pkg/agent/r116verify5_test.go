@@ -243,7 +243,7 @@ var r116v5Allow = map[string]string{
 	"stream.go:processStreamSteps:r.stepReopenModel":                 "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",
 	"stream.go:readAllLegacy:chunk.ContextManagement":                "data copied into a wire body, event or result (not a per-call option)",
 	"stream.go:readAllLegacy:r.initialStepCtx":                       "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",
-	"stream_speech.go:runSpeechStreamPipe:part.Body":                 "data copied into a wire body, event or result (not a per-call option)",
+	"stream_speech.go:runSpeechStreamPipeBody:part.Body":             "data copied into a wire body, event or result (not a per-call option)",
 	"to_ui_message_chunk.go:ToUIMessageChunk:req.InputSchemaInput":   "data copied into a wire body, event or result (not a per-call option)",
 	"toolloop.go:runLoop:callConfig.Model":                           "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",
 	"toolloop.go:runLoop:defaultedCallOptions":                       "internal state or an options struct already normalised by override.Unset at its single merge site (see TestR116policycallOverrideMergeLint)",

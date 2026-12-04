@@ -499,20 +499,39 @@ func (t *WorkflowRunMultiplexer) serveRun(w http.ResponseWriter, r *http.Request
 	}
 	rs.mu.Unlock()
 	startIndex := parseStartIndex(r, len(snapshot))
-	if startIndex > 0 && startIndex < len(snapshot) {
-		snapshot = snapshot[startIndex:]
-	} else if startIndex >= len(snapshot) {
-		snapshot = nil
-	}
-
-	for _, e := range snapshot {
-		_ = sse.WriteNamedEvent(e.Event, e.Data)
-		flusher.Flush()
+	// sent is the index in rs.events of the next event this reader has not
+	// been written. The watch channel only wakes the loop: its buffer can
+	// overflow (appendEvent never blocks), so what to write next is always
+	// read from the recorded history and a slow reader sees every event.
+	//
+	// A start index past the end of the history so far is kept as it is: the
+	// reader gets the events from that index on as they are recorded (it
+	// never receives an event below the index it asked for).
+	sent := max(startIndex, 0)
+	if sent < len(snapshot) {
+		for _, e := range snapshot[sent:] {
+			_ = sse.WriteNamedEvent(e.Event, e.Data)
+			flusher.Flush()
+		}
+		sent = len(snapshot)
 	}
 	if done {
 		_ = sse.WriteDone()
 		flusher.Flush()
 		return
+	}
+	catchUp := func() {
+		rs.mu.Lock()
+		var pending []runEvent
+		if sent < len(rs.events) {
+			pending = append(pending, rs.events[sent:]...)
+		}
+		rs.mu.Unlock()
+		sent += len(pending)
+		for _, e := range pending {
+			_ = sse.WriteNamedEvent(e.Event, e.Data)
+			flusher.Flush()
+		}
 	}
 	for {
 		select {
@@ -521,14 +540,13 @@ func (t *WorkflowRunMultiplexer) serveRun(w http.ResponseWriter, r *http.Request
 			delete(rs.watchers, watch)
 			rs.mu.Unlock()
 			return
-		case e, ok := <-watch:
+		case _, ok := <-watch:
+			catchUp()
 			if !ok {
 				_ = sse.WriteDone()
 				flusher.Flush()
 				return
 			}
-			_ = sse.WriteNamedEvent(e.Event, e.Data)
-			flusher.Flush()
 		}
 	}
 }

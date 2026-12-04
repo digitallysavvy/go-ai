@@ -63,7 +63,14 @@ func mergeGenerateOptions(defaults, overrides *provider.GenerateOptions) *provid
 		return overrides
 	}
 	if overrides == nil {
-		return defaults
+		// A copy, never the shared settings object: the result is handed to
+		// one call and must not let that call write into the defaults every
+		// other call reads (r117 core).
+		d := *defaults
+		d.Headers = copyStringMap(defaults.Headers)
+		d.ToolsContext = copyAnyMap(defaults.ToolsContext)
+		d.ProviderOptions = copyAnyMap(defaults.ProviderOptions)
+		return &d
 	}
 
 	// Copy every field from overrides first, so nothing the caller passed is
@@ -167,7 +174,42 @@ func mergeGenerateOptions(defaults, overrides *provider.GenerateOptions) *provid
 	// win per-key. Matches TS mergeObjects's recursive-object behavior.
 	result.ProviderOptions = deepMergeProviderOptions(defaults.ProviderOptions, overrides.ProviderOptions)
 
+	// The result's own top-level maps: a map taken whole from the defaults
+	// is copied so the call cannot write into the shared settings.
+	if sameMap(result.ProviderOptions, defaults.ProviderOptions) {
+		result.ProviderOptions = copyAnyMap(result.ProviderOptions)
+	}
+	if sameMap(result.ToolsContext, defaults.ToolsContext) {
+		result.ToolsContext = copyAnyMap(result.ToolsContext)
+	}
+
 	return &result
+}
+
+func sameMap(a, b map[string]interface{}) bool {
+	return a != nil && b != nil && reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
+}
+
+func copyAnyMap(m map[string]interface{}) map[string]interface{} {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]interface{}, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+func copyStringMap(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 // deepMergeProviderOptions recursively merges overrides into base, with

@@ -109,11 +109,16 @@ func parallelGenerate(ctx context.Context, opts GenerateVideoOptions, maxPerCall
 		remaining := opts.N - (i * maxPerCall)
 		n := min(remaining, maxPerCall)
 
-		go func(index int, n int) {
+		index, n := i, n
+		var resp *provider.VideoModelV3Response
+		var err error
+		goGuarded("video model", func() { resp, err = runVideoCall(ctx, opts, normalized, n) }, func(failure error) {
 			defer wg.Done()
-			resp, err := runVideoCall(ctx, opts, normalized, n)
+			if failure != nil {
+				resp, err = nil, failure
+			}
 			resultChan <- callResult{index: index, response: resp, err: err}
-		}(i, n)
+		})
 	}
 
 	// Wait for all calls to complete
@@ -475,10 +480,14 @@ func executeStartStatusFlow(ctx context.Context, opts startStatusFlowOptions) (*
 				err    error
 			}
 			outcomeCh := make(chan statusOutcome, 1)
-			go func() {
-				r, e := doStatusVideoWithRetry(statusCtx, opts.checker, statusOpts, opts.maxRetries)
+			var r *provider.VideoModelV3OperationStatusResult
+			var e error
+			goGuarded("video status check", func() { r, e = doStatusVideoWithRetry(statusCtx, opts.checker, statusOpts, opts.maxRetries) }, func(failure error) {
+				if failure != nil {
+					r, e = nil, failure
+				}
 				outcomeCh <- statusOutcome{result: r, err: e}
-			}()
+			})
 
 			// Only the poll deadline is the polling timeout (TS
 			// statusTimeoutController.signal.aborted); the caller's own
@@ -591,10 +600,13 @@ func waitForVideoWebhook(ctx context.Context, received provider.VideoWebhookRece
 	defer cancel()
 
 	resultCh := make(chan error, 1)
-	go func() {
-		_, err := received(timeoutCtx)
-		resultCh <- err
-	}()
+	var receivedErr error
+	goGuarded("video webhook", func() { _, receivedErr = received(timeoutCtx) }, func(failure error) {
+		if failure != nil {
+			receivedErr = failure
+		}
+		resultCh <- receivedErr
+	})
 
 	timerErrCh := make(chan error, 1)
 	go func() {

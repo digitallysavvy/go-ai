@@ -147,9 +147,11 @@ func GenerateImage(ctx context.Context, opts GenerateImageOptions) (*GenerateIma
 	)
 	for i, callImageCount := range callImageCounts {
 		wg.Add(1)
-		go func(i, callN int) {
-			defer wg.Done()
-			_, attempts, err := doGenerateImageWithRetry(callCtx, opts.Model, &provider.ImageGenerateOptions{
+		i, callN := i, callImageCount
+		var attempts []*types.ImageResult
+		var err error
+		goGuarded("image model", func() {
+			_, attempts, err = doGenerateImageWithRetry(callCtx, opts.Model, &provider.ImageGenerateOptions{
 				Prompt:          opts.Prompt,
 				N:               &callN,
 				Size:            opts.Size,
@@ -162,6 +164,11 @@ func GenerateImage(ctx context.Context, opts GenerateImageOptions) (*GenerateIma
 				ProviderOptions: opts.ProviderOptions,
 				Headers:         opts.Headers,
 			}, opts.MaxRetries)
+		}, func(failure error) {
+			defer wg.Done()
+			if failure != nil {
+				attempts, err = nil, failure
+			}
 			outcomes[i] = callOutcome{attempts: attempts, err: err}
 			if err != nil {
 				errOnce.Do(func() {
@@ -169,7 +176,7 @@ func GenerateImage(ctx context.Context, opts GenerateImageOptions) (*GenerateIma
 					cancelCalls()
 				})
 			}
-		}(i, callImageCount)
+		})
 	}
 	wg.Wait()
 	if firstErr != nil {

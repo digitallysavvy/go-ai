@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -467,6 +468,18 @@ func contentHasText(parts []types.ContentPart) bool {
 		}
 	}
 	return false
+}
+
+// checkToolApprovalSecretConfig refuses a signing secret that is only
+// whitespace (round 117): SignToolApproval refuses it, and the signing sites
+// swallow that error, so a misconfigured secret would silently issue every
+// approval request unsigned and every resume would then be refused. The call
+// fails at its start instead. nil and the empty secret mean "no signing".
+func checkToolApprovalSecretConfig(secret []byte) error {
+	if len(secret) > 0 && len(bytes.TrimSpace(secret)) == 0 {
+		return fmt.Errorf("ExperimentalToolApprovalSecret: %w", errEmptyApprovalSecret)
+	}
+	return nil
 }
 
 func attachToolApprovalSignatures(results []types.ToolResult, secret []byte) {

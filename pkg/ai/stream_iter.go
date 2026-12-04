@@ -3,10 +3,12 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"iter"
 	"sync/atomic"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -218,7 +220,12 @@ func (s *StreamTextSingleConsumerResult) AllChunks(ctx context.Context) iter.Seq
 			yield(nil, err)
 			return
 		}
-		stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
+		// The cancel watcher closes the stream on its own goroutine: the
+		// result's Close calls the model's stream Close, so a panic there is
+		// caught and reported as the loop's error instead of ending the
+		// process.
+		closeFault := newAfterFuncFault()
+		stop := context.AfterFunc(ctx, closeFault.run(func() { _ = stream.Close() }))
 		defer stop()
 		for chunk, err := range StreamChunks(stream) {
 			if err == nil && ctx.Err() != nil {
@@ -231,6 +238,10 @@ func (s *StreamTextSingleConsumerResult) AllChunks(ctx context.Context) iter.Seq
 		}
 		// A cancelled ctx closes the stream, which then reads as a clean end.
 		if ctx.Err() != nil {
+			if ferr := closeFault.wait(stop); ferr != nil {
+				yield(nil, ferr)
+				return
+			}
 			yield(nil, ctx.Err())
 		}
 	}
@@ -328,7 +339,8 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 			yield(zero, err)
 			return
 		}
-		stop := context.AfterFunc(ctx, func() { _ = result.Close() })
+		closeFault := newAfterFuncFault()
+		stop := context.AfterFunc(ctx, closeFault.run(func() { _ = result.Close() }))
 		defer stop()
 		abandoned := false
 		err := run(func(e ElementStreamResult[ELEMENT]) bool {
@@ -352,8 +364,64 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 		if err == nil {
 			err = ctx.Err()
 		}
+		if ctx.Err() != nil {
+			if ferr := closeFault.wait(stop); ferr != nil {
+				err = ferr
+			}
+		}
 		if err != nil {
 			yield(zero, err)
 		}
+	}
+}
+
+// afterFuncFault runs a context.AfterFunc callback that calls a caller's
+// function (the model stream's Close, through the result) on its own
+// goroutine: a panic ends the process from there, and runtime.Goexit would
+// leave the iterator unaware. Both are kept and handed to the iterator, which
+// reports them as its error.
+type afterFuncFault struct {
+	done chan struct{}
+	err  error
+	cb   func()
+}
+
+func newAfterFuncFault() *afterFuncFault { return &afterFuncFault{done: make(chan struct{})} }
+
+// run wraps fn for context.AfterFunc.
+func (f *afterFuncFault) run(fn func()) func() {
+	f.cb = func() {
+		returned := false
+		defer func() {
+			if r := recover(); r != nil {
+				f.err = fmt.Errorf("stream Close panicked: %s", cycleguard.Sprint(r))
+			} else if !returned {
+				f.err = errors.New("stream Close ended its goroutine without returning")
+			}
+			close(f.done)
+		}()
+		fn()
+		returned = true
+	}
+	return f.cb
+}
+
+// wait is called once ctx is done and never waits for caller code: the end of
+// the loop does not depend on how long the caller's Close takes. It returns
+// the fault of the callback when the callback has already finished with one.
+// stop is the AfterFunc's stop function, which reports true when the callback
+// had not been started yet (ctx is done, the runtime starts the callback a
+// moment later): the callback is then started here, as it would have been, so
+// a cancelled ctx always closes.
+func (f *afterFuncFault) wait(stop func() bool) error {
+	if stop() {
+		go f.cb() // the callback recovers and handles Goexit itself
+		return nil
+	}
+	select {
+	case <-f.done:
+		return f.err
+	default:
+		return nil
 	}
 }

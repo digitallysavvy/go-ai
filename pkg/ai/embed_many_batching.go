@@ -213,10 +213,15 @@ func embedManyCalls(ctx context.Context, opts EmbedManyOptions, callID string, m
 			}
 			outcomes := make(chan batchOutcome, len(group))
 			for i := range group {
-				go func(i int) {
-					res, err := callModel(ctx, group[i], groupOptions[i])
+				i := i
+				var res *types.EmbeddingsResult
+				var err error
+				goGuarded("embedding model", func() { res, err = callModel(ctx, group[i], groupOptions[i]) }, func(failure error) {
+					if failure != nil {
+						res, err = nil, failure
+					}
 					outcomes <- batchOutcome{index: i, result: res, err: err}
-				}(i)
+				})
 			}
 			for range group {
 				o := <-outcomes
