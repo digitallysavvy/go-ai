@@ -18,7 +18,7 @@ func waitStdioExitUnreaped(pid int) bool {
 	if err != nil {
 		return false
 	}
-	defer unix.Close(kq)
+	defer func() { _ = unix.Close(kq) }()
 	change := []unix.Kevent_t{{Ident: uint64(pid), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_ONESHOT, Fflags: unix.NOTE_EXIT}}
 	out := make([]unix.Kevent_t, 1)
 	for {
