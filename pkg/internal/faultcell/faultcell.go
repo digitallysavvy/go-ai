@@ -1,0 +1,124 @@
+// Package faultcell runs generated fault cells for the caller sweep (round
+// 118). A cell plugs a faulting piece of caller code (a panic of some value, a
+// runtime.Goexit, a block past cancellation) into one place the SDK runs it
+// on a goroutine of its own, and asserts the fault became the call's error,
+// the error callback and the stream error, exactly once, with no hang and no
+// leaked goroutine.
+//
+// A fault that is not routed ends the process, so every cell runs in a child
+// process: the parent re-executes the test binary for one cell, and a crash
+// (exit status 2), a hang (the child's own timeout) or a failed assertion is
+// reported as that cell's failure instead of killing the test binary.
+//
+// It is test support only (it imports testing); nothing in the SDK imports it.
+package faultcell
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+)
+
+// Env names the cell a child process runs.
+const Env = "R118_FAULTCELL"
+
+// ChildTimeout bounds one child (a hang is a failed cell, not a hung suite).
+const ChildTimeout = 90 * time.Second
+
+// Cell is one generated cell. Run is called in the child process only; it
+// fails the test (t.Fatalf) when the fault was not routed. The goroutine leak
+// check is part of the cell: a goroutine the cell started and that still runs
+// SDK code when Run returns fails it.
+type Cell struct {
+	Name string
+	Run  func(t *testing.T)
+}
+
+// RunAll runs every cell, each in its own child process, up to four at once.
+// It must be called from a top-level test (the child selects the test by
+// name). In the child it runs only the cell the environment names.
+func RunAll(t *testing.T, cells []Cell) {
+	t.Helper()
+	if strings.Contains(t.Name(), "/") {
+		t.Fatalf("faultcell.RunAll must be called from a top-level test, not %s", t.Name())
+	}
+	if name := os.Getenv(Env); name != "" {
+		for _, c := range cells {
+			if c.Name == name {
+				snap := gosnap.Take()
+				c.Run(t)
+				snap.Settled(t)
+				fmt.Printf("FAULTCELL-RAN %s\n", name)
+				return
+			}
+		}
+		t.Fatalf("no cell %q in %s", name, t.Name())
+		return
+	}
+	seen := map[string]bool{}
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for _, c := range cells {
+		if seen[c.Name] {
+			t.Fatalf("duplicate cell name %q", c.Name)
+		}
+		seen[c.Name] = true
+	}
+	for _, c := range cells {
+		c := c
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			msg := runChild(t.Name(), c.Name)
+			if msg != "" {
+				t.Errorf("cell %s: %s", c.Name, msg)
+			}
+		}()
+	}
+	wg.Wait()
+	t.Logf("%d cells, each in a child process", len(cells))
+}
+
+func runChild(test, cell string) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "cannot find the test binary: " + err.Error()
+	}
+	cmd := exec.Command(exe, "-test.run=^"+regexp.QuoteMeta(test)+"$", "-test.count=1", "-test.timeout="+ChildTimeout.String())
+	cmd.Env = append(os.Environ(), Env+"="+cell)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	runErr := cmd.Run()
+	text := out.String()
+	if runErr != nil {
+		kind := "failed"
+		switch {
+		case strings.Contains(text, "panic: test timed out"):
+			kind = "HANG (child timed out)"
+		case strings.Contains(text, "\npanic:") || strings.HasPrefix(text, "panic:") || strings.Contains(text, "fatal error:"):
+			kind = "the process was killed by an unrouted fault"
+		}
+		return kind + ": " + tail(text, 1800)
+	}
+	if !strings.Contains(text, "FAULTCELL-RAN "+cell) {
+		return "the child did not run the cell: " + tail(text, 600)
+	}
+	return ""
+}
+
+func tail(s string, n int) string {
+	if len(s) > n {
+		return "..." + s[len(s)-n:]
+	}
+	return s
+}
