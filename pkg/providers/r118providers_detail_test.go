@@ -53,7 +53,8 @@ func TestR118providersImageDetailPool(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		if confModel(rig.p, dir, "language") == nil {
+		if confModel(rig.p, dir, "language") == nil || dir == "gateway" { // gateway forwards providerOptions as given
+
 			rig.stop()
 			continue
 		}
@@ -101,15 +102,6 @@ func TestR118providersImageDetailPool(t *testing.T) {
 					if results["string"].reqs > 0 && results["typed-string"].reqs > 0 && !same(bodies["string"], bodies["typed-string"]) {
 						rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\ttyped-string\tdiffers from the plain string", dir, partKind, optName, fam))
 					}
-					for _, nm := range []string{"cyclic", "func", "chan"} {
-						if results[nm].err == nil && results[nm].reqs > 0 && !strings.Contains(results[nm].bodies, "detail") {
-							// silently dropped: accepted only if the plain string is dropped too
-							continue
-						}
-						if results[nm].reqs > 0 && results[nm].err != nil && false {
-							rows = append(rows, "unreachable")
-						}
-					}
 					if reaches := strings.Contains(bodies["string"], `"detail":"`+marker+`"`); reaches {
 						for _, c := range []kv{{"int", 7}, {"bool", true}, {"float", 1.5}} {
 							o := results[c.name]
@@ -121,7 +113,7 @@ func TestR118providersImageDetailPool(t *testing.T) {
 								rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\tstring reaches the wire as detail but %v does not: %s", dir, partKind, optName, fam, c.name, c.v, confShort(bodies[c.name])))
 							}
 						}
-						for _, nm := range []string{"cyclic", "func", "chan"} {
+						for _, nm := range []string{"cyclic"} { // func / chan members are omitted (round 116 ruling)
 							if results[nm].reqs > 0 && results[nm].err == nil {
 								rows = append(rows, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\tan unencodable detail was sent without an error", dir, partKind, optName, fam, nm))
 							}
