@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -301,7 +302,30 @@ func (s telemetryCountingAudioStream) Next(ctx context.Context) ([]byte, error) 
 
 func (s telemetryCountingAudioStream) Cancel(reason error) { s.inner.Cancel(reason) }
 
+// runTranscriptionStreamPipe runs the pipe and fails the result when the caller's model or stream
+// panics (the process must not end from this goroutine) or ends the goroutine
+// with runtime.Goexit (every accessor would wait for ever).
 func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {
+	completed := false
+	defer func() {
+		rec := recover()
+		if completed {
+			return
+		}
+		var err error
+		if rec != nil {
+			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.Sprint(rec))
+		} else {
+			err = errors.New("stream pipe ended its goroutine without returning")
+		}
+		result.setFinalErr(err)
+		result.rejectAll(err)
+	}()
+	runTranscriptionStreamPipeBody(pipeCtx, streamer, opts, callID, result)
+	completed = true
+}
+
+func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {
 	defer close(result.ch)
 
 	startedAt := time.Now()

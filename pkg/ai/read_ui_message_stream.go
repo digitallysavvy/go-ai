@@ -35,79 +35,90 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 	go func() {
 		defer close(out)
 		defer close(errCh)
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		if opts.Stream == nil {
-			errCh <- errors.New("stream is required")
-			return
-		}
-
-		var original []UIMessageChunk
-		messageID := ""
-		if opts.Message != nil {
-			messageID = opts.Message.ID
-			chunk, err := opts.Message.ToChunk()
-			if err != nil {
-				errCh <- err
+		// runtime.Goexit in OnError must not end the stream as if it had
+		// finished: the reader gets an error.
+		finished := false
+		defer func() {
+			if !finished {
+				sendUIStreamErr(errCh, errors.New("ui message stream callback ended its goroutine without returning"))
+			}
+		}()
+		func() {
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			if opts.Stream == nil {
+				errCh <- errors.New("stream is required")
 				return
 			}
-			original = []UIMessageChunk{chunk}
-		}
-		// Only an assistant message is continued; otherwise a new message
-		// with the given ID is started.
-		state := newUIMessageCallbackState(original, messageID)
-		// A start chunk with a different message ID begins a separate
-		// response: discard the seeded message instead of adopting it (TS #22194).
-		state.resetOnMessageIDChange = true
 
-		for {
-			// A cancelled ctx wins over a ready chunk (non-blocking check
-			// first, as ToUIMessageStream and the CreateUIMessageStream merge
-			// do), instead of Go's select picking between the two ready cases
-			// at random. TS: a cancelled reader receives no further value.
-			if ctx.Err() != nil {
-				return
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case chunk, ok := <-opts.Stream:
-				if !ok {
-					return
-				}
-				write, processingErr := state.applyForSnapshot(chunk, opts.OnError)
-				if processingErr != nil {
-					if opts.TerminateOnError {
-						errCh <- processingErr
-						return
-					}
-					// An `error` chunk is reported and reading continues; any
-					// other processing failure ends the stream (TS errors the
-					// transform stream, which closes the output).
-					if stringValue(chunk["type"]) != "error" {
-						return
-					}
-					continue
-				}
-				if !write {
-					continue
-				}
-				snapshot, err := UIMessageFromChunk(state.responseMessage())
+			var original []UIMessageChunk
+			messageID := ""
+			if opts.Message != nil {
+				messageID = opts.Message.ID
+				chunk, err := opts.Message.ToChunk()
 				if err != nil {
 					errCh <- err
 					return
 				}
+				original = []UIMessageChunk{chunk}
+			}
+			// Only an assistant message is continued; otherwise a new message
+			// with the given ID is started.
+			state := newUIMessageCallbackState(original, messageID)
+			// A start chunk with a different message ID begins a separate
+			// response: discard the seeded message instead of adopting it (TS #22194).
+			state.resetOnMessageIDChange = true
+
+			for {
+				// A cancelled ctx wins over a ready chunk (non-blocking check
+				// first, as ToUIMessageStream and the CreateUIMessageStream merge
+				// do), instead of Go's select picking between the two ready cases
+				// at random. TS: a cancelled reader receives no further value.
 				if ctx.Err() != nil {
 					return
 				}
 				select {
-				case out <- snapshot:
 				case <-ctx.Done():
 					return
+				case chunk, ok := <-opts.Stream:
+					if !ok {
+						return
+					}
+					write, processingErr := state.applyForSnapshot(chunk, opts.OnError)
+					if processingErr != nil {
+						if opts.TerminateOnError {
+							errCh <- processingErr
+							return
+						}
+						// An `error` chunk is reported and reading continues; any
+						// other processing failure ends the stream (TS errors the
+						// transform stream, which closes the output).
+						if stringValue(chunk["type"]) != "error" {
+							return
+						}
+						continue
+					}
+					if !write {
+						continue
+					}
+					snapshot, err := UIMessageFromChunk(state.responseMessage())
+					if err != nil {
+						errCh <- err
+						return
+					}
+					if ctx.Err() != nil {
+						return
+					}
+					select {
+					case out <- snapshot:
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
-		}
+		}()
+		finished = true
 	}()
 	return out, errCh
 }
