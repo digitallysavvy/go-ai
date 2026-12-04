@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -121,4 +122,42 @@ func tail(s string, n int) string {
 		return "..." + s[len(s)-n:]
 	}
 	return s
+}
+
+// Fault is one kind of fault of caller code.
+type Fault struct {
+	Name string
+	Do   func()
+}
+
+type badValue struct{}
+
+func (badValue) Error() string  { panic("faultcell: Error of the panic value panics") }
+func (badValue) String() string { panic("faultcell: String of the panic value panics") }
+
+// Faults is the fault kinds every cell crosses with its site: a panic with an
+// error value, a panic(nil), a panic with a value whose own Error / String
+// panics, and runtime.Goexit (what t.Fatal does).
+var Faults = []Fault{
+	{"panic-error", func() { panic(fmt.Errorf("faultcell: boom")) }},
+	{"panic-nil", func() { panic(nil) }},
+	{"panic-badvalue", func() { panic(badValue{}) }},
+	{"goexit", func() { runtime.Goexit() }},
+}
+
+// IsFaultText reports whether s is the text of a routed fault.
+func IsFaultText(s string) bool {
+	return strings.Contains(s, "panicked") || strings.Contains(s, "runtime.Goexit") || strings.Contains(s, "ended its goroutine") || strings.Contains(s, "faultcell")
+}
+
+// Within fails the test when fn does not return (a hang).
+func Within(t *testing.T, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); fn() }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatalf("HANG: %s did not return", what)
+	}
 }

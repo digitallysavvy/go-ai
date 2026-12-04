@@ -270,17 +270,25 @@ func (e *ExtractionLanguageModel) DoExtract(ctx context.Context, opts provider.E
 		wg.Add(1)
 		go func(i int, group []extractionEntry) {
 			defer wg.Done()
-			res, err := e.extractGroup(gctx, group, stateParts, opts)
-			if err != nil {
+			fail := func(err error) {
 				mu.Lock()
 				if firstErr == nil {
 					firstErr = err
 				}
 				mu.Unlock()
 				cancel(err) // a failing call aborts its siblings
-				return
 			}
-			results[i] = res
+			// The caller's model runs here: a panic or a runtime.Goexit in
+			// it is this call's error (round 118), not the end of the process
+			// or a missing result.
+			RunGuarded("language model call", func() {
+				res, err := e.extractGroup(gctx, group, stateParts, opts)
+				if err != nil {
+					fail(err)
+					return
+				}
+				results[i] = res
+			}, fail)
 		}(i, group)
 	}
 	wg.Wait()

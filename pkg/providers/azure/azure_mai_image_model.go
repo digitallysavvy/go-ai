@@ -273,12 +273,20 @@ func (m *azureMaiImageModel) doGenerate(ctx context.Context, opts *provider.Imag
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			var err error
-			results[i], err = m.call(callCtx, baseHeaders, opts.Headers, jsonBody, fields, images)
-			if err != nil {
+			fail := func(err error) {
 				errOnce.Do(func() { firstErr = err })
 				cancel()
 			}
+			// The caller's HTTP client runs here: a panic or a runtime.Goexit
+			// in its transport or response body is this request's error
+			// (round 118), not the end of the process or a missing result.
+			providerutils.RunGuarded("HTTP client call", func() {
+				var err error
+				results[i], err = m.call(callCtx, baseHeaders, opts.Headers, jsonBody, fields, images)
+				if err != nil {
+					fail(err)
+				}
+			}, fail)
 		}(i)
 	}
 	wg.Wait()
