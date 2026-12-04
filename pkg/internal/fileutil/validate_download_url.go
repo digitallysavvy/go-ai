@@ -324,36 +324,83 @@ func isBlockedIP(ip net.IP) bool {
 		ip.IsMulticast()
 }
 
+// hasEmbeddedBlockedIPv4 reports whether an IPv6 address that carries an IPv4
+// address (a transition or translation form) carries a blocked one. Such an
+// address reaches the embedded IPv4 host through a gateway or a relay, so it
+// is judged by that address (round 117 ruling): a private, loopback,
+// link-local or otherwise reserved embedded address is blocked, a public one
+// passes.
 func hasEmbeddedBlockedIPv4(ip net.IP) bool {
-	if len(ip) != net.IPv6len {
-		return false
-	}
-	embedded := net.IPv4(ip[12], ip[13], ip[14], ip[15])
-	allZeroPrefix := true
-	for i := 0; i < 12; i++ {
-		if ip[i] != 0 {
-			allZeroPrefix = false
-			break
-		}
-	}
-	if allZeroPrefix && isBlockedIP(embedded) {
-		return true
-	}
-	if zeroBytes(ip[0:10]) && ip[10] == 0xff && ip[11] == 0xff && isBlockedIP(embedded) {
-		return true
-	}
-	if zeroBytes(ip[0:8]) && ip[8] == 0xff && ip[9] == 0xff && ip[10] == 0 && ip[11] == 0 && isBlockedIP(embedded) {
-		return true
-	}
-	if ip[0] == 0 && ip[1] == 0x64 && ip[2] == 0xff && ip[3] == 0x9b {
-		if zeroBytes(ip[4:12]) && isBlockedIP(embedded) {
-			return true
-		}
-		if ip[4] == 0 && ip[5] == 1 && isBlockedIP(embedded) {
+	for _, e := range embeddedIPv4s(ip) {
+		if isBlockedIP(e) {
 			return true
 		}
 	}
 	return false
+}
+
+// embeddedIPv4s lists the IPv4 addresses a 16-byte IPv6 address carries, for
+// every form that has one:
+//
+//	::/96                  IPv4-compatible (RFC 4291, deprecated), bytes 12..15
+//	::ffff:0:0/96          IPv4-mapped, bytes 12..15
+//	::ffff:0:0:0/96        SIIT translated (RFC 2765), bytes 12..15
+//	64:ff9b::/96           NAT64 well-known prefix (RFC 6052), bytes 12..15
+//	64:ff9b:1::/48         NAT64 local-use prefix (RFC 8215): the /48 encoding of
+//	                       RFC 6052 (bytes 6, 7, 9, 10) and, when nonzero, bytes 12..15
+//	2002::/16              6to4 (RFC 3056), bytes 2..5
+//	2001::/32              Teredo (RFC 4380): the server, bytes 4..7, and the
+//	                       client, bytes 12..15 inverted
+//	::0:5efe:a.b.c.d, ::200:5efe:a.b.c.d  ISATAP (RFC 5214) under any prefix, bytes 12..15
+func embeddedIPv4s(ip net.IP) []net.IP {
+	b := ip.To16()
+	if len(b) != net.IPv6len {
+		return nil
+	}
+	var out []net.IP
+	add := func(a, c, d, e byte) { out = append(out, net.IPv4(a, c, d, e)) }
+	tail := func() { add(b[12], b[13], b[14], b[15]) }
+	if zeroBytes(b[0:12]) {
+		tail()
+	}
+	if zeroBytes(b[0:10]) && b[10] == 0xff && b[11] == 0xff {
+		tail()
+	}
+	if zeroBytes(b[0:8]) && b[8] == 0xff && b[9] == 0xff && b[10] == 0 && b[11] == 0 {
+		tail()
+	}
+	if b[0] == 0 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b {
+		if zeroBytes(b[4:12]) {
+			tail()
+		}
+		if b[4] == 0 && b[5] == 1 {
+			// The /48 encoding keeps the suffix bytes zero, so a genuine
+			// address has a zero tail and a nonzero RFC 6052 position; an
+			// address with a nonzero tail carries an IPv4 address there
+			// (a /96-style placement) and is judged by it too. With both
+			// zero the carried address is 0.0.0.0, which is blocked.
+			enc := [4]byte{b[6], b[7], b[9], b[10]}
+			suffix := [4]byte{b[12], b[13], b[14], b[15]}
+			encZero, sufZero := enc == [4]byte{}, suffix == [4]byte{}
+			if !encZero || sufZero {
+				add(enc[0], enc[1], enc[2], enc[3])
+			}
+			if !sufZero {
+				add(suffix[0], suffix[1], suffix[2], suffix[3])
+			}
+		}
+	}
+	if b[0] == 0x20 && b[1] == 0x02 {
+		add(b[2], b[3], b[4], b[5])
+	}
+	if b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0 {
+		add(b[4], b[5], b[6], b[7])
+		add(^b[12], ^b[13], ^b[14], ^b[15])
+	}
+	if (b[8] == 0 || b[8] == 0x02) && b[9] == 0 && b[10] == 0x5e && b[11] == 0xfe {
+		tail()
+	}
+	return out
 }
 
 func zeroBytes(data []byte) bool {
