@@ -202,7 +202,7 @@ func TestGuardVerifyWorkerNested(t *testing.T) {
 				if k == fkPanicErr && level > 0 && (inner[level-1] == nil || inner[level-1].Kind != Panic) {
 					t.Fatalf("level %d: parent did not get the panic: %v", level, inner[level-1])
 				}
-				if depthReached != 3 && !(k == fkPanicErr || k == fkGoexit) {
+				if depthReached != 3 && k != fkPanicErr && k != fkGoexit {
 					t.Fatalf("level %d: depth %d", level, depthReached)
 				}
 			}
@@ -326,7 +326,7 @@ func TestGuardVerifyWorkerProducersCloseEverywhere(t *testing.T) {
 							fire(k)
 						})
 					default:
-						f = w.DoUntil(nil, nil, func() {
+						f = w.DoUntil(context.TODO(), nil, func() {
 							ranCount++
 							if i <= last {
 								t.Errorf("order")

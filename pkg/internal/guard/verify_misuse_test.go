@@ -20,10 +20,10 @@ func TestGuardVerifyWorkerMisuse(t *testing.T) {
 	var nilW *Worker
 	var zero Worker
 	for name, fn := range map[string]func(){
-		"nil Do":       func() { nilW.Do(func() {}) },
-		"zero Do":      func() { zero.Do(func() {}) },
-		"zero DoCtx":   func() { zero.DoCtx(nil, func() {}) },        //nolint:staticcheck
-		"zero DoUntil": func() { zero.DoUntil(nil, nil, func() {}) }, //nolint:staticcheck
+		"nil Do":       func() { _ = nilW.Do(func() {}) },
+		"zero Do":      func() { _ = zero.Do(func() {}) },
+		"zero DoCtx":   func() { _ = zero.DoCtx(nil, func() {}) },        //nolint:staticcheck
+		"zero DoUntil": func() { _ = zero.DoUntil(nil, nil, func() {}) }, //nolint:staticcheck
 	} {
 		if got := panicText(fn); !strings.Contains(got, "NewWorker") {
 			t.Errorf("%s: panic text %q does not name NewWorker", name, got)

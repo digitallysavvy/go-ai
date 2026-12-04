@@ -38,8 +38,7 @@ func TestGuardVerifyProcessCells(t *testing.T) {
 			<-fin
 		})
 		add("worker-nested-and-report/"+k.String(), func(t *testing.T) {
-			var w *Worker
-			w = NewWorker("w", func(*Fault) { fire(k) })
+			w := NewWorker("w", func(*Fault) { fire(k) })
 			defer w.Close()
 			f := w.Do(func() { _ = w.Do(func() { _ = w.Do(func() { runtime.Goexit() }) }) })
 			if f == nil {
