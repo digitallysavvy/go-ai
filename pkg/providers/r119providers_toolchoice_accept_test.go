@@ -13,9 +13,11 @@ package providers_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -24,6 +26,12 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
+
+type r119tcOut struct {
+	r118provTCOut
+	wire   string
+	nTools int
+}
 
 type r119tcSet struct {
 	name  string
@@ -64,7 +72,7 @@ func r119tcChoices() []r119tcChoice {
 	}
 }
 
-func r119tcRun(rig *r116rig, lm provider.LanguageModel, set r119tcSet, tc *types.ToolChoice, stream bool) (o r118provTCOut) {
+func r119tcRun(rig *r116rig, lm provider.LanguageModel, set r119tcSet, tc *types.ToolChoice, stream bool) (o r119tcOut) {
 	rig.srv.mu.Lock()
 	rig.srv.reqs = nil
 	rig.srv.mu.Unlock()
@@ -108,7 +116,49 @@ func r119tcRun(rig *r116rig, lm provider.LanguageModel, set r119tcSet, tc *types
 	}
 	o.reqs = len(rig.srv.Requests())
 	o.bodies = r116normBodies(confBodies(rig.srv.Requests()))
+	o.wire, o.nTools = r119tcWireOf(rig.srv.Requests())
 	return o
+}
+
+var r119tcKeyRe = regexp.MustCompile(`(?i)^(tool[_-]?choice|tool[_-]?config|function[_-]?calling[_-]?config|toolconfig)$`)
+
+// r119tcWireOf returns the JSON of every tool-choice-like member of the first
+// JSON request body, and the number of entries of its tools array.
+func r119tcWireOf(reqs []confReq) (string, int) {
+	var choice []string
+	n := -1
+	for _, r := range reqs {
+		var v interface{}
+		if json.Unmarshal(r.Body, &v) != nil {
+			continue
+		}
+		var walk func(v interface{})
+		walk = func(v interface{}) {
+			switch x := v.(type) {
+			case map[string]interface{}:
+				for k, e := range x {
+					if r119tcKeyRe.MatchString(k) {
+						b, _ := json.Marshal(e)
+						choice = append(choice, k+"="+string(b))
+					}
+					if strings.EqualFold(k, "tools") {
+						if a, ok := e.([]interface{}); ok && n < 0 {
+							n = len(a)
+						}
+					}
+					walk(e)
+				}
+			case []interface{}:
+				for _, e := range x {
+					walk(e)
+				}
+			}
+		}
+		walk(v)
+		break
+	}
+	sort.Strings(choice)
+	return strings.Join(choice, ";"), n
 }
 
 func TestR119providersToolChoiceAcceptance(t *testing.T) {
@@ -163,6 +213,9 @@ func TestR119providersToolChoiceAcceptance(t *testing.T) {
 					}
 					for _, ch := range r119tcChoices() {
 						tc := ch.tc
+						if tc.Type == types.ToolChoiceTool && !r119tcHasTool(set, tc.ToolName) {
+							continue // a name no tool carries: the documented difference
+						}
 						got := r119tcRun(rig, nm.lm, set, &tc, stream)
 						cells++
 						outcome := "wire-differs"
@@ -182,7 +235,23 @@ func TestR119providersToolChoiceAcceptance(t *testing.T) {
 						case strings.HasPrefix(outcome, "PANIC"), strings.HasPrefix(outcome, "REFUSED"):
 							bad = append(bad, row)
 						case outcome == "same-wire" && ch.restrictive && !r118provTCNoChoiceProvider[dir]:
-							bad = append(bad, row)
+							switch {
+							case set.json && ch.name == "required":
+								// the JSON response tool already forces a tool call (TS: required)
+							case strings.HasPrefix(nm.ctor, "Interactions") && !stream:
+								// agent models carry no tool choice; the warning is on the stream rows
+							default:
+								bad = append(bad, row)
+							}
+						case tc.Type == types.ToolChoiceTool && outcome == "wire-differs" && !r119tcNamesTool(got, base, tc.ToolName):
+							switch {
+							case dir == "cohere" && len(set.tools) == 1:
+								// TS cohere: tool_choice REQUIRED and the tool list cut to the named tool: a no-op for one tool
+							case dir == "subquadratic":
+								// TS subquadratic: a named choice is sent as `auto` with an unsupported warning
+							default:
+								bad = append(bad, row+"\tWIRE: "+got.wire)
+							}
 						}
 					}
 				}
@@ -199,4 +268,23 @@ func TestR119providersToolChoiceAcceptance(t *testing.T) {
 	if len(bad) > 0 {
 		t.Errorf("%d flagged:\n%s", len(bad), strings.Join(bad[:min(len(bad), 80)], "\n"))
 	}
+}
+
+func r119tcHasTool(set r119tcSet, name string) bool {
+	for _, t := range set.tools {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// r119tcNamesTool: a named choice reaches the wire as that name in a tool choice
+// member, or as a tool list cut down to that tool (mistral, cohere: TS forces
+// `any` / REQUIRED and sends only the named tool).
+func r119tcNamesTool(got, base r119tcOut, name string) bool {
+	if strings.Contains(got.wire, `"`+name+`"`) {
+		return true
+	}
+	return got.nTools >= 0 && got.nTools < base.nTools
 }
