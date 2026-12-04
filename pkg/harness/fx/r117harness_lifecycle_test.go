@@ -3,6 +3,8 @@ package fx
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"runtime"
 	"strings"
 	"sync"
@@ -318,5 +320,24 @@ func TestR117harnessFxTurnPanicIsTheTurnsError(t *testing.T) {
 	}
 	if cerr := waitDone(t, c); cerr == nil || !strings.Contains(cerr.Error(), "engine boom") {
 		t.Fatalf("turn error = %v", cerr)
+	}
+}
+
+// The model stream pump is its own goroutine: a panic of the release hook (or
+// of the caller's sandbox behind the state store) ends the stream with an
+// error instead of the process.
+func TestR117harnessFxPumpPanicIsTheStreamsError(t *testing.T) {
+	fixtures := responsesFixtures(t, "codex", false)
+	h := &transportHarness{turn: newTurnState()}
+	network := func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(fixtures[0])), Request: req}, nil
+	}
+	o := subscriptionOptions(h, "codex", network)
+	o.beforeRelease = func(context.Context, int, bool) error { panic("release boom") }
+	tr := newTransport(o)
+	defer tr.stop()
+	_, err := readAll(t, tr, postBody(t, responsesURL("codex"), `{"model":"supplied-model","input":[0]}`, nil))
+	if err == nil || !strings.Contains(err.Error(), "release boom") {
+		t.Fatalf("stream error = %v, want the panic", err)
 	}
 }
