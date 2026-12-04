@@ -120,6 +120,7 @@ func TestR117core2EmbeddedIPv4Matrix(t *testing.T) {
 	for _, cl := range r117c2Classes() {
 		for _, s := range cl.v4 {
 			for _, e := range r117c2Forms(net.ParseIP(s), net.ParseIP("8.8.8.8")) {
+				want := r117c2Want(cl, e)
 				for _, sp := range r117c2Spell(e.v6) {
 					ip := net.ParseIP(sp)
 					if ip == nil {
@@ -128,11 +129,11 @@ func TestR117core2EmbeddedIPv4Matrix(t *testing.T) {
 					cases++
 					// a form with a partner (teredo): the blocked class decides; the
 					// partner is public.
-					if got := IsBlockedIP(ip); got != cl.block {
-						t.Errorf("%s carrying %s (%s) spelled %s: IsBlockedIP=%v want %v", e.form, s, cl.name, sp, got, cl.block)
+					if got := IsBlockedIP(ip); got != want {
+						t.Errorf("%s carrying %s (%s) spelled %s: IsBlockedIP=%v want %v", e.form, s, cl.name, sp, got, want)
 					}
-					if err := ValidateDownloadAddress("h", ip); (err != nil) != cl.block {
-						t.Errorf("%s carrying %s spelled %s: ValidateDownloadAddress err=%v want blocked=%v", e.form, s, sp, err, cl.block)
+					if err := ValidateDownloadAddress("h", ip); (err != nil) != want {
+						t.Errorf("%s carrying %s spelled %s: ValidateDownloadAddress err=%v want blocked=%v", e.form, s, sp, err, want)
 					}
 				}
 			}
@@ -161,6 +162,7 @@ func TestR117core2EmbeddedIPv4DialGuard(t *testing.T) {
 	for _, cl := range r117c2Classes() {
 		for _, s := range cl.v4 {
 			for _, e := range r117c2Forms(net.ParseIP(s), net.ParseIP("8.8.8.8")) {
+				want := r117c2Want(cl, e)
 				addr := net.IP(e.v6[:]).String()
 				for _, mode := range []string{"literal", "dns", "dns-mixed"} {
 					dialed := 0
@@ -174,13 +176,13 @@ func TestR117core2EmbeddedIPv4DialGuard(t *testing.T) {
 					host := map[string]string{"literal": addr, "dns": "h.example", "dns-mixed": "m.example"}[mode]
 					_, err := NewSafeDialContext(opts)(context.Background(), "tcp", net.JoinHostPort(host, "443"))
 					cases++
-					if cl.block && dialed != 0 {
+					if want && dialed != 0 {
 						t.Errorf("%s carrying %s via %s: dialled a blocked address", e.form, s, mode)
 					}
-					if cl.block && err == nil {
+					if want && err == nil {
 						t.Errorf("%s carrying %s via %s: no error", e.form, s, mode)
 					}
-					if !cl.block && mode != "dns-mixed" && dialed != 1 {
+					if !want && mode != "dns-mixed" && dialed != 1 {
 						t.Errorf("%s carrying public %s via %s: dialled %d times (err %v)", e.form, s, mode, dialed, err)
 					}
 				}
@@ -188,4 +190,11 @@ func TestR117core2EmbeddedIPv4DialGuard(t *testing.T) {
 		}
 	}
 	t.Logf("%d cases", cases)
+}
+
+// Round 118 ruling: the local-use NAT64 prefix is judged by every RFC 6052
+// reading (/48, /56, /64, /96); a public IPv4 address whose other reading is
+// blocked is refused (over-blocking accepted).
+func r117c2Want(cl r117c2Class, e r117c2Embed) bool {
+	return cl.block || strings.HasPrefix(e.form, "nat64-local")
 }

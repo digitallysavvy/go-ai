@@ -346,8 +346,8 @@ func hasEmbeddedBlockedIPv4(ip net.IP) bool {
 //	::ffff:0:0/96          IPv4-mapped, bytes 12..15
 //	::ffff:0:0:0/96        SIIT translated (RFC 2765), bytes 12..15
 //	64:ff9b::/96           NAT64 well-known prefix (RFC 6052), bytes 12..15
-//	64:ff9b:1::/48         NAT64 local-use prefix (RFC 8215): the /48 encoding of
-//	                       RFC 6052 (bytes 6, 7, 9, 10) and, when nonzero, bytes 12..15
+//	64:ff9b:1::/48         NAT64 local-use prefix (RFC 8215): all four RFC 6052 readings
+//	                       (/48 bytes 6,7,9,10; /56 bytes 7,9,10,11; /64 bytes 9..12; /96 bytes 12..15)
 //	2002::/16              6to4 (RFC 3056), bytes 2..5
 //	2001::/32              Teredo (RFC 4380): the server, bytes 4..7, and the
 //	                       client, bytes 12..15 inverted
@@ -374,20 +374,15 @@ func embeddedIPv4s(ip net.IP) []net.IP {
 			tail()
 		}
 		if b[4] == 0 && b[5] == 1 {
-			// The /48 encoding keeps the suffix bytes zero, so a genuine
-			// address has a zero tail and a nonzero RFC 6052 position; an
-			// address with a nonzero tail carries an IPv4 address there
-			// (a /96-style placement) and is judged by it too. With both
-			// zero the carried address is 0.0.0.0, which is blocked.
-			enc := [4]byte{b[6], b[7], b[9], b[10]}
-			suffix := [4]byte{b[12], b[13], b[14], b[15]}
-			encZero, sufZero := enc == [4]byte{}, suffix == [4]byte{}
-			if !encZero || sufZero {
-				add(enc[0], enc[1], enc[2], enc[3])
-			}
-			if !sufZero {
-				add(suffix[0], suffix[1], suffix[2], suffix[3])
-			}
+			// Local-use prefix (RFC 8215): the network picks the RFC 6052
+			// sub-prefix length (/48, /56, /64 or /96) and the address
+			// alone does not say which. Round 118 ruling: every reading is
+			// judged, one blocked reading blocks the address (the same
+			// conservative rule as Teredo and ISATAP).
+			add(b[6], b[7], b[9], b[10])   // /48: bits 48..63, u octet, bits 72..87
+			add(b[7], b[9], b[10], b[11])  // /56: bits 56..63, u octet, bits 72..95
+			add(b[9], b[10], b[11], b[12]) // /64: u octet, bits 72..103
+			tail()                         // /96
 		}
 	}
 	if b[0] == 0x20 && b[1] == 0x02 {

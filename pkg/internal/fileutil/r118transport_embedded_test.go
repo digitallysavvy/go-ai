@@ -60,14 +60,12 @@ func r118tEmbedded(b [16]byte) []uint32 {
 		out = append(out, low)
 	}
 	if r118tBits(b, 0, 48) == 0x0064ff9b0001 { // local-use /48
-		enc := uint32(r118tBits(b, 48, 16))<<16 | uint32(r118tBits(b, 72, 16)) // RFC 6052 /48 layout: bits 48..63, u octet 64..71, bits 72..87
-		suffix := low
-		if enc != 0 || suffix == 0 {
-			out = append(out, enc)
-		}
-		if suffix != 0 {
-			out = append(out, suffix)
-		}
+		// round 118 ruling: every RFC 6052 reading that fits in the /48
+		// (u octet = bits 64..71 is skipped by /48, /56 and /64)
+		r48 := uint32(r118tBits(b, 48, 16))<<16 | uint32(r118tBits(b, 72, 16))
+		r56 := uint32(r118tBits(b, 56, 8))<<24 | uint32(r118tBits(b, 72, 24))
+		r64 := uint32(r118tBits(b, 72, 32))
+		out = append(out, r48, r56, r64, low)
 	}
 	if r118tBits(b, 0, 16) == 0x2002 { // 6to4
 		out = append(out, uint32(r118tBits(b, 16, 32)))
@@ -174,11 +172,7 @@ func r118tCheck(t *testing.T, b [16]byte, tag string) {
 		}
 	}
 	// monotone against v0.5.3: newly blocked only when the model blocks
-	// (exception, by the round-117 ruling: a local-use /48 address with a zero
-	// tail and a nonzero RFC 6052 position carries that position's address,
-	// not 0.0.0.0, which v0.5.3 read from the tail)
-	localEnc := r118tBits(b, 0, 48) == 0x0064ff9b0001 && r118tBits(b, 96, 32) == 0 && len(r118tEmbedded(b)) == 1 && r118tEmbedded(b)[0] != 0
-	if !want && !localEnc && r118tOldEmbeddedBlocked(ip) {
+	if !want && r118tOldEmbeddedBlocked(ip) {
 		t.Fatalf("%s %s: blocked at v0.5.3 but the model allows it (model hole?)", tag, ip)
 	}
 	for _, sp := range r118tSpellings(b) {
@@ -339,4 +333,53 @@ func TestR118transportEmbeddedOddURLForms(t *testing.T) {
 			t.Errorf("public embedded %s rejected: %v", a, err)
 		}
 	}
+}
+
+// Failing test of round 118 L1: the /56 and /64 readings of the local-use prefix.
+func TestR118transportLocalUseAllReadings(t *testing.T) {
+	cases := []string{"64:ff9b:1:800:7f:0:100:0", // /64 reading 127.0.0.1
+		"64:ff9b:1:0:ff00:0:7f:1", // /56: octets b7,b9,b10,b11
+	}
+	for _, c := range cases {
+		ip := net.ParseIP(c)
+		if !IsBlockedIP(ip) || ValidateDownloadAddress("h", ip) == nil || ValidateDownloadURL("http://["+c+"]/") == nil {
+			t.Errorf("%s not blocked", c)
+		}
+	}
+	// generated: each reading carrying a blocked address, public decoys elsewhere
+	rng := rand.New(rand.NewSource(1182))
+	blocked := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("10.1.2.3"), net.ParseIP("169.254.169.254"), net.ParseIP("192.168.0.9"), net.ParseIP("100.64.0.1")}
+	n := 0
+	for _, v := range blocked {
+		a := v.To4()
+		for k := 0; k < 4; k++ {
+			var b [16]byte
+			b[1], b[2], b[3], b[5] = 0x64, 0xff, 0x9b, 1
+			for i := 6; i < 16; i++ {
+				b[i] = byte(1 + rng.Intn(200)) // nonzero decoys: other readings public-looking
+			}
+			switch k {
+			case 0:
+				b[6], b[7], b[9], b[10], b[8] = a[0], a[1], a[2], a[3], 0
+			case 1:
+				b[7], b[9], b[10], b[11], b[8] = a[0], a[1], a[2], a[3], 0
+			case 2:
+				b[9], b[10], b[11], b[12], b[8] = a[0], a[1], a[2], a[3], 0
+			case 3:
+				copy(b[12:], a)
+			}
+			ip := net.IP(b[:])
+			n++
+			if !IsBlockedIP(ip) || ValidateDownloadAddress("h", ip) == nil || ValidateDownloadURL("http://["+ip.String()+"]/") == nil {
+				t.Errorf("reading /%d carrying %s: %s not blocked", []int{48, 56, 64, 96}[k], v, ip)
+			}
+		}
+	}
+	// the well-known /96 prefix keeps the single reading: public passes
+	for _, c := range []string{"64:ff9b::808:808", "64:ff9b::1.1.1.1"} {
+		if IsBlockedIP(net.ParseIP(c)) {
+			t.Errorf("%s over-blocked", c)
+		}
+	}
+	t.Logf("%d generated", n)
 }
