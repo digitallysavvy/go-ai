@@ -271,15 +271,20 @@ func fuzzRaceBenignLine(tl string) bool {
 	switch {
 	case tl == "", tl == "FAIL", tl == "exit status 1":
 		return true
-	case strings.HasPrefix(tl, "fuzz: elapsed:"), strings.HasPrefix(tl, "fuzz: gathering baseline coverage:"):
+	case fuzzRaceProgress.MatchString(tl):
 		return true
-	case strings.HasPrefix(tl, "warning: the test binary was not built with coverage instrumentation"), strings.HasPrefix(tl, "warning: starting with empty corpus"):
+	case tl == "warning: the test binary was not built with coverage instrumentation, so fuzzing will run without coverage guidance and may be slow; use -race to enable", tl == "warning: starting with empty corpus":
 		return true
-	case strings.HasPrefix(tl, "go: downloading "):
+	case fuzzRaceDownload.MatchString(tl):
 		return true
 	}
 	return fuzzRacePkgLine.MatchString(tl)
 }
+
+// Round 119: the exact shapes of the progress and download lines (a prefix
+// match let any text follow "fuzz: elapsed:" or "go: downloading ").
+var fuzzRaceProgress = regexp.MustCompile(`^fuzz: (elapsed: [0-9hms.]+, )?(execs: [0-9]+ \([0-9]+/sec\), new interesting: [0-9]+ \(total: [0-9]+\)|gathering baseline coverage: [0-9]+/[0-9]+ completed(, now fuzzing with [0-9]+ workers?)?)$`)
+var fuzzRaceDownload = regexp.MustCompile(`^go: downloading \S+ v\S+$`)
 
 var fuzzRacePkgLine = regexp.MustCompile(`^FAIL\t\S+\t[0-9.]+s$`)
 
