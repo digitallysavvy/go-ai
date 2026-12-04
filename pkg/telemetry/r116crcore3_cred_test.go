@@ -2,6 +2,9 @@ package telemetry
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -184,5 +187,36 @@ func TestR116crcore3TypedBodies(t *testing.T) {
 	out := redactCredentials(r116c3Event{Response: r116c3TypedMeta[string]{Body: secretBody, Status: 7}})
 	if out.Response.(r116c3TypedMeta[string]).Status != 7 {
 		t.Error("a non-credential member was lost")
+	}
+}
+
+// redactTool:4: unreadable provider args are replaced by an empty map, not by a
+// nil map.
+func TestR116crcore3ToolUnreadableArgsAreAnEmptyMap(t *testing.T) {
+	big := r116c3sharedBig()
+	tool := types.Tool{ProviderID: "openai.mcp", ProviderArgs: map[string]any{"a": big, "b": big, "cyc": r116c3cyc(), "authorization": r115redactMarker}}
+	out, ch := redactTool(tool)
+	if !ch || out.ProviderArgs == nil || len(out.ProviderArgs) != 0 {
+		t.Errorf("changed=%v args=%#v", ch, out.ProviderArgs)
+	}
+	if tool.ProviderArgs == nil || len(tool.ProviderArgs) != 4 {
+		t.Error("the caller's tool was modified")
+	}
+}
+
+// A typed nil download error inside a chain: the redaction neither panics out
+// of the event dispatch nor leaves the error as it was when it cannot be read
+// (errors.As calls the nil error's Unwrap, which panics: the error is replaced
+// by the placeholder, as for any error that cannot be read).
+func TestR116crcore3ErrorChainWithNilDownloadError(t *testing.T) {
+	var nilDownload *providererrors.DownloadError
+	for name, err := range map[string]error{
+		"wrapped typed nil": fmt.Errorf("wrap: %w", nilDownload),
+		"joined typed nil":  errors.Join(errors.New("x"), nilDownload),
+	} {
+		ev := redactCredentials(r116c3Event{Error: err})
+		if ev.Error == nil {
+			t.Errorf("%s: the error vanished", name)
+		}
 	}
 }
