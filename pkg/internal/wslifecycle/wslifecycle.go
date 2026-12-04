@@ -518,10 +518,12 @@ func cells(opts Options) []cell {
 		// round 119: the stream finishes normally, then the caller source's Cancel
 		// (the run goroutine's last deferred call) ends the goroutine: the consumer
 		// must not see a clean EOF before that fault is recorded
-		cs = append(cs, cell{name: "peer/done-frame-then-source-cancel-goexits", kind: "peer", src: "cancel-goexit", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
-			sendDone(c)
-			drain(rw)
-		})})
+		if opts.DoneSource == "" { // a stream whose finish waits for the source's end has no such cell
+			cs = append(cs, cell{name: "peer/done-frame-then-source-cancel-goexits", kind: "peer", src: "cancel-goexit", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
+				sendDone(c)
+				drain(rw)
+			})})
+		}
 		cs = append(cs, cell{name: "peer/done-frame-after-greeting", kind: "peer", src: dsrc, consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
 			sendDone(c)
 			drain(rw)

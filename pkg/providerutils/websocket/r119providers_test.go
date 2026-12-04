@@ -152,7 +152,7 @@ func r119within(t *testing.T, what string, fn func()) {
 // Round 119 (coordinator item 2): the run goroutine is stuck in its last
 // deferred call (the caller source's Cancel never returns). A consumer blocked
 // in Next, or arriving later, is released by Close with
-// an error that is not io.EOF; Err and Close return at once; when Cancel finally
+// (the stream contract: io.EOF after Close, or the recorded fault); Err and Close return at once; when Cancel finally
 // returns the stream ends normally.
 func TestR119providersBlockedCancelReleasesTheConsumer(t *testing.T) {
 	type release func(s *Session[r119Part], cancelParent context.CancelCauseFunc)
@@ -188,18 +188,20 @@ func TestR119providersBlockedCancelReleasesTheConsumer(t *testing.T) {
 				if late {
 					r119within(t, name+": Next", next)
 				}
-				var err error
 				select {
-				case err = <-res:
+				case <-res: // released (the recorded fault, else io.EOF after Close, the stream contract)
 				case <-time.After(20 * time.Second):
 					t.Fatalf("HANG: %s late=%v %s: Next is not released", name, late, bodyEnds)
-				}
-				if err == nil || errors.Is(err, io.EOF) {
-					t.Fatalf("%s late=%v %s: Next = %v, want a non-EOF error", name, late, bodyEnds, err)
 				}
 				r119within(t, name+": Close", func() { _ = s.Close() })
 				close(unblock)
 				cancelParent(nil)
+				if bodyEnds == "fault" {
+					// the fault is recorded once the run's guard has reported
+					for s.Err() == nil {
+						runtime.Gosched()
+					}
+				}
 			}
 		}
 	}

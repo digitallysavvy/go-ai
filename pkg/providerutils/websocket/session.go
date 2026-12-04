@@ -58,13 +58,6 @@ type Session[T any] struct {
 
 func (s *Session[T]) abandonNow() { s.abandonOnce.Do(func() { close(s.abandon) }) }
 
-// ErrAbandoned is what a Next that was waiting for a run goroutine that had
-// not finished returns when the consumer closes the stream: the stream did
-// not end, so it is not an io.EOF. (A cancelled caller context alone does not
-// release it: the run goroutine ends on it, and the order "the source was
-// cancelled, then Next returns the error" is kept.)
-var ErrAbandoned = errors.New("stream closed before its goroutine finished")
-
 // NewSession creates a Session whose context is derived from parentCtx.
 // Callers start their own run goroutine and must arrange for CloseParts and
 // CancelContext to run (typically both deferred at the top of run) once it
@@ -87,15 +80,10 @@ func (s *Session[T]) Next() (*T, error) {
 	// could be delivered after Close (the stream contract says an error).
 	s.mu.Lock()
 	closed, err := s.closed, s.err
-	running := s.runnerStarted && !s.runnerDone
 	s.mu.Unlock()
 	if closed {
 		if err != nil {
 			return nil, err
-		}
-		if running {
-			// the run goroutine has not finished (round 119): not an end
-			return nil, ErrAbandoned
 		}
 		return nil, io.EOF
 	}
@@ -125,9 +113,12 @@ func (s *Session[T]) Next() (*T, error) {
 	return &part, nil
 }
 
-// abandonErr is the error of a Next released while the run had not finished:
-// the stream's recorded error, else the caller's context cause, else
-// ErrAbandoned.
+// abandonErr is the result of a Next released by the consumer's own Close
+// while the run had not finished: the stream's recorded error, else io.EOF
+// (the stream contract: a pending Next returns io.EOF after Close and Err is
+// nil). A cancelled caller context alone does not release it: the run
+// goroutine ends on it and the order "the source was cancelled, then Next
+// returns the error" is kept.
 func (s *Session[T]) abandonErr() error {
 	s.mu.Lock()
 	err := s.err
@@ -135,10 +126,7 @@ func (s *Session[T]) abandonErr() error {
 	if err != nil {
 		return err
 	}
-	if cause := context.Cause(s.ctx); cause != nil && !errors.Is(cause, context.Canceled) {
-		return cause
-	}
-	return ErrAbandoned
+	return io.EOF
 }
 
 // Err implements provider.TranscriptionStream / provider.SpeechTranslationStream.
