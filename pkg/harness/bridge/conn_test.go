@@ -3,7 +3,6 @@ package bridge_test
 import (
 	"context"
 	"net"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Dial tests against a real WebSocket server (bridgetest.Server), covering
@@ -72,7 +72,7 @@ func TestDialStartupTimeoutCleanup(t *testing.T) {
 	srv := bridgetest.NewServer(bridgetest.Options{Token: "tok", SkipHello: true})
 	t.Cleanup(srv.Close)
 
-	before := goroutineCountSettled()
+	snap := gosnap.Take()
 
 	for i := 0; i < 20; i++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -87,13 +87,7 @@ func TestDialStartupTimeoutCleanup(t *testing.T) {
 		}
 	}
 
-	after := goroutineCountSettled()
-	// Generous slack: httptest/ws server internals may retain a couple of
-	// goroutines transiently, but 20 leaked read-loop goroutines (one per
-	// Dial call above) would show up unmistakably.
-	if after > before+10 {
-		t.Fatalf("goroutine count grew from %d to %d after 20 canceled dials — possible leak", before, after)
-	}
+	snap.Settled(t)
 }
 
 // d975097: an already-canceled context must abort immediately without
@@ -133,12 +127,6 @@ func TestDialAbortDuringHelloWait(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Dial did not return promptly after cancellation")
 	}
-}
-
-func goroutineCountSettled() int {
-	runtime.GC()
-	time.Sleep(20 * time.Millisecond)
-	return runtime.NumGoroutine()
 }
 
 // TestDialDoesNotLeakBridgeTokenOnConnectionFailure is the regression test

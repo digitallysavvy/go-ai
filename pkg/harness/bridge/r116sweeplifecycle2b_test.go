@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +22,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge/bridgetest"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -348,7 +348,7 @@ func TestR116Sweep2bChannelReconnectLoop(t *testing.T) {
 		}
 	})
 	t.Run("repeated-drops-then-close-leaves-no-goroutines", func(t *testing.T) {
-		before := runtime.NumGoroutine()
+		snap := gosnap.Take()
 		for i := 0; i < 5; i++ {
 			mb, ch, _, reconnects := setup(t, bridge.ChannelOptions{})
 			for k := 1; k <= 3; k++ {
@@ -359,13 +359,7 @@ func TestR116Sweep2bChannelReconnectLoop(t *testing.T) {
 			ch.Close()
 			r116b2WaitDone(t, ch, "close after drops")
 		}
-		deadline := time.Now().Add(3 * time.Second)
-		for runtime.NumGoroutine() > before+2 && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
-		if n := runtime.NumGoroutine(); n > before+2 {
-			t.Errorf("goroutines %d -> %d after closed channels", before, n)
-		}
+		snap.Settled(t)
 	})
 }
 

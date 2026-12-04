@@ -5,17 +5,9 @@ import (
 	"runtime"
 	"testing"
 	"time"
-)
 
-func r110coreSettledGoroutines(want int) int {
-	deadline := time.Now().Add(5 * time.Second)
-	n := runtime.NumGoroutine()
-	for n > want && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-		n = runtime.NumGoroutine()
-	}
-	return n
-}
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+)
 
 // 7ab62fa09: a fetch or body-pump goroutine that ends early (runtime.Goexit)
 // releases the guest and leaves no goroutine behind once the stream is closed.
@@ -30,7 +22,7 @@ func TestR110coreStreamGoroutinesEndAfterAbnormalExit(t *testing.T) {
 			mod := memoryGuest(t)
 			inst, ctx := testInstance(t)
 			inst.fetch = fetch
-			base := runtime.NumGoroutine()
+			snap := gosnap.Take()
 			for i := 0; i < 20; i++ {
 				h := callHost(ctx, mod, streamOpen, putRequestArgs(t, mod, "GET", "https://ai-gateway.vercel.sh/x", "", "")...)
 				stop := make(chan struct{})
@@ -47,9 +39,7 @@ func TestR110coreStreamGoroutinesEndAfterAbnormalExit(t *testing.T) {
 				}
 				callHost(ctx, mod, streamClose, uint64(h))
 			}
-			if n := r110coreSettledGoroutines(base); n > base {
-				t.Fatalf("%d goroutines after 20 abnormal fetches, %d before", n, base)
-			}
+			snap.Settled(t)
 		})
 	}
 }
