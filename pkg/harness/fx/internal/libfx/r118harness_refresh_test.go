@@ -53,7 +53,7 @@ func TestR118harnessRefreshJoinersAfterOwnerEnds(t *testing.T) {
 					ch := make(chan out, 1)
 					go func() {
 						var o out
-						defer func() { recover(); ch <- o }()
+						defer func() { _ = recover(); ch <- o }()
 						o.c, o.err = z.refresh(context.Background(), codexSubscription, cur, cur, "s")
 					}()
 					return ch

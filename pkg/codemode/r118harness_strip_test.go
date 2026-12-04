@@ -62,10 +62,10 @@ func TestR118harnessStripDigest(t *testing.T) {
 	cases := 0
 	for _, src := range r118hCorpus(118, 30000) {
 		out, err := stripTypeScriptAnnotations(src)
-		fmt.Fprintf(h, "%q|%q|%v\n", src, out, err)
+		_, _ = fmt.Fprintf(h, "%q|%q|%v\n", src, out, err)
 		toks := tokenizeTS(src)
 		for _, tk := range toks {
-			fmt.Fprintf(h, "%s:%q:%d;", tk.kind, tk.text, tk.pos)
+			_, _ = fmt.Fprintf(h, "%s:%q:%d;", tk.kind, tk.text, tk.pos)
 		}
 		cases++
 	}
