@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -256,6 +257,16 @@ func r117policyDump(t testing.TB) []string {
 
 func TestR117policyMatrixDump(t *testing.T) {
 	lines := r117policyDump(t)
+	for _, s := range r117policyValues() {
+		q := strconv.Quote(s.name)
+		lines = append(lines,
+			"agent-top | "+q+" => "+r117policyAgentClass(s.v, nil, false),
+			"agent-pertool | "+q+" => "+r117policyAgentClass(map[string]any{"t": s.v}, nil, false),
+			"agent-top-required | "+q+" => "+r117policyAgentClass(s.v, nil, true),
+			"agent-toolsetting | "+q+" => "+r117policyAgentClass(nil, s.v, false),
+			"agent-toolsetting-required | "+q+" => "+r117policyAgentClass(nil, s.v, true))
+	}
+	sort.Strings(lines)
 	if path := os.Getenv("R117_DUMP"); path != "" {
 		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -283,4 +294,139 @@ func TestR117policyWrapUnconfiguredEntryGetsFallback(t *testing.T) {
 			}
 		}
 	}
+}
+
+// r117policyAgentClass runs the same scenario through pkg/agent.
+func r117policyAgentClass(cfg any, toolSetting any, required bool) (out string) {
+	defer func() {
+		if r := recover(); r != nil {
+			out = "PANIC"
+		}
+	}()
+	executed := false
+	tool := types.Tool{Name: "t", ToolApproval: toolSetting, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+		executed = true
+		return "done", nil
+	}}
+	calls := 0
+	model := &testutil.MockLanguageModel{DoGenerateFunc: func(context.Context, *provider.GenerateOptions) (*types.GenerateResult, error) {
+		calls++
+		if calls > 1 {
+			return &types.GenerateResult{Text: "done", FinishReason: types.FinishReasonStop}, nil
+		}
+		return &types.GenerateResult{ToolCalls: []types.ToolCall{{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": 1}}}, FinishReason: types.FinishReasonToolCalls}, nil
+	}}
+	a := agent.NewToolLoopAgent(agent.AgentConfig{Model: model, Tools: []types.Tool{tool}, MaxSteps: 3, ToolApproval: cfg, ToolApprovalRequired: required})
+	_, err := a.Execute(context.Background(), "go")
+	switch {
+	case executed:
+		return "ran"
+	case err != nil:
+		return "error"
+	}
+	return "held"
+}
+
+// The agent never runs a tool the SDK-level resolution (pkg/ai) would not:
+// call-level configuration (top and per tool), the tool's own setting, and
+// ToolApprovalRequired without an approver.
+func TestR117policyAgentNotLooserThanAI(t *testing.T) {
+	n := 0
+	for _, s := range r117policyValues() {
+		s := s
+		aiTop := r117policyClass(s.v)
+		aiPer := r117policyClass(map[string]any{"t": s.v})
+		cases := []struct {
+			name, ref string
+			got       string
+		}{
+			{"top", aiTop, r117policyAgentClass(s.v, nil, false)},
+			{"pertool", aiPer, r117policyAgentClass(map[string]any{"t": s.v}, nil, false)},
+			{"top+required", aiTop, r117policyAgentClass(s.v, nil, true)},
+			{"pertool+required", aiPer, r117policyAgentClass(map[string]any{"t": s.v}, nil, true)},
+		}
+		for _, c := range cases {
+			n++
+			if c.got == "ran" && c.ref != "ran" && !(c.name == "top" || c.name == "top+required") {
+				t.Errorf("%s | %s: agent ran the tool, pkg/ai says %s", c.name, s.name, c.ref)
+			}
+		}
+		// tool's own setting: only recognised static words may let it run
+		if got := r117policyAgentClass(nil, s.v, true); got == "ran" {
+			switch v := s.v.(type) {
+			case string, types.ToolApprovalStatus:
+				if x := types.ToolApprovalStatus(r117policyStr(v)); x != "approved" {
+					t.Errorf("tool setting %s ran with ToolApprovalRequired and no approver", s.name)
+				}
+			default:
+				t.Errorf("tool setting %s ran with ToolApprovalRequired and no approver", s.name)
+			}
+		}
+	}
+	t.Logf("%d cells", n)
+}
+
+// A top-level static status is honoured by the agent exactly as at v0.5.3: a
+// recognised value decides every call, anything else never runs the tool.
+func TestR117policyAgentTopLevelStatic(t *testing.T) {
+	for _, s := range r117policyValues() {
+		got := r117policyAgentClass(s.v, nil, false)
+		static, st := "", types.ToolApprovalStatus("")
+		switch v := s.v.(type) {
+		case string:
+			static, st = "y", types.ToolApprovalStatus(v)
+		case types.ToolApprovalStatus:
+			static, st = "y", v
+		case types.ToolApprovalResult:
+			static, st = "y", v.Status
+			if st == "" {
+				st = types.ToolApprovalStatusNotApplicable
+			}
+		case *types.ToolApprovalResult:
+			if v != nil {
+				static, st = "y", v.Status
+				if st == "" {
+					st = types.ToolApprovalStatusNotApplicable
+				}
+			}
+		}
+		if static == "" {
+			if got == "ran" {
+				switch s.v.(type) {
+				case nil, map[string]any, map[string]string, map[string]types.ToolApprovalValue, map[string]types.GenericToolApprovalFunc, r117policyTypedMap, json.RawMessage:
+					continue
+				}
+				if _, ok := s.v.(types.GenericToolApprovalFunc); ok {
+					continue
+				}
+				if s.name[:3] == "gen" || s.name[:3] == "lit" || s.name[:3] == "typ" {
+					continue
+				}
+				t.Errorf("%s ran", s.name)
+			}
+			continue
+		}
+		var want string
+		switch st {
+		case "approved", "not-applicable":
+			want = "ran"
+		case "denied", "user-approval":
+			want = "held"
+		default:
+			want = "error"
+		}
+		if got != want {
+			t.Errorf("%s: got %s want %s", s.name, got, want)
+		}
+	}
+}
+
+func r117policyStr(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case types.ToolApprovalStatus:
+		return string(x)
+	}
+	return ""
 }

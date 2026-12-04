@@ -98,6 +98,38 @@ func resolveToolApproval(
 	if err != nil {
 		return types.ToolApprovalResult{}, err
 	}
+	return checkApprovalStatus(call, result)
+}
+
+// resolveLoopToolApproval is the resolver the legacy agent loop and the
+// WorkflowAgent resume share (aibridge.ResolveToolApproval). It also honours a
+// top-level static status (a status word, a ToolApprovalStatus, a
+// ToolApprovalResult or a non-nil pointer to one) as the agent loop did in
+// v0.5.3: it applies to every call. An unknown word is an error, never a pass.
+// GenerateText and StreamText keep their error for such a value (TS has no
+// static top-level form).
+func resolveLoopToolApproval(
+	ctx context.Context,
+	call types.ToolCall,
+	tools []types.Tool,
+	messages []types.Message,
+	runtimeCtx interface{},
+	toolsCtx map[string]interface{},
+	toolApproval interface{},
+) (types.ToolApprovalResult, error) {
+	switch v := toolApproval.(type) {
+	case string, types.ToolApprovalStatus, types.ToolApprovalResult:
+		return checkApprovalStatus(call, normalizeToolApprovalResult(v))
+	case *types.ToolApprovalResult:
+		if v != nil {
+			return checkApprovalStatus(call, normalizeToolApprovalResult(v))
+		}
+	}
+	return resolveToolApproval(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
+}
+
+// checkApprovalStatus fails a result whose status is not one of the four.
+func checkApprovalStatus(call types.ToolCall, result types.ToolApprovalResult) (types.ToolApprovalResult, error) {
 	switch result.Status {
 	case types.ToolApprovalStatusNotApplicable, types.ToolApprovalStatusApproved,
 		types.ToolApprovalStatusDenied, types.ToolApprovalStatusUserApproval:
