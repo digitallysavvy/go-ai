@@ -428,7 +428,7 @@ func TestGuardWorkerCollected(t *testing.T) {
 	func() {
 		w := NewWorker("w", nil)
 		_ = w.Do(func() {})
-		w.Do(func() { runtime.Goexit() })
+		_ = w.Do(func() { runtime.Goexit() })
 	}()
 	for i := 0; i < 5; i++ {
 		runtime.GC()
