@@ -20,6 +20,7 @@ func TestGuardVerifyLintTerminalEvasions(t *testing.T) {
 		"cond-broadcast":       "func f(s S) { guard.Go(\"x\", func() { defer s.cond.Broadcast() }, nil) }",
 		"go-as-value":          "func f(ch chan int) { g := guard.Go; g(\"x\", func() { defer close(ch) }, nil) }",
 		"package-level-var":    "var run = func(ch chan int) { guard.Go(\"x\", func() { defer close(ch) }, nil) }",
+		"owner-cancel-alias":   "func f(s S) { guard.Go(\"x\", func() { cancel := s.cancel; defer cancel(); work() }, nil) }",
 		"dot-import":           "func f(ch chan int) { Go(\"x\", func() { defer close(ch) }, nil) }",
 	}
 	for name, src := range caught {
@@ -34,6 +35,7 @@ func TestGuardVerifyLintTerminalEvasions(t *testing.T) {
 	clean := map[string]string{
 		"defer-unlock-helper": "func f(s S) { guard.Go(\"x\", func() { defer s.unlockAll(); work() }, nil) }\nfunc (s S) unlockAll() { s.mu.Unlock() }",
 		"helper-in-done":      "func f(s S) { guard.Go(\"x\", func() { work() }, func(*guard.Fault) { s.closeAll() }) }\nfunc (s S) closeAll() { close(s.c) }",
+		"local-with-cancel":   "func f() { guard.Go(\"x\", func() { ctx, cancel := context.WithCancel(bg); defer cancel(); work(ctx) }, nil) }",
 		"other-run-publishes": "func f(s S) { guard.Go(\"x\", s.run, nil) }\nfunc (s S) run() { work() }\nfunc (o O) other() { close(o.c) }",
 	}
 	for name, src := range clean {

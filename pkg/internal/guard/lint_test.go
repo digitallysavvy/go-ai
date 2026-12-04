@@ -222,11 +222,14 @@ func addAliases(f *ast.File, decls map[string][]*ast.FuncDecl) {
 				} else {
 					name = r.(*ast.SelectorExpr).Sel.Name
 				}
-				if name == id.Name {
+				var fun ast.Expr = ast.NewIdent(name)
+				if sel, ok := r.(*ast.SelectorExpr); ok {
+					fun = sel // keep the selector: "cancel := s.cancel" is a method-shaped cancel of an owner
+				} else if name == id.Name {
 					continue
 				}
-				// a call of the held function: synthesize "{ name() }"
-				body = &ast.BlockStmt{List: []ast.Stmt{&ast.ExprStmt{X: &ast.CallExpr{Fun: ast.NewIdent(name)}}}}
+				// a call of the held function: synthesize "{ <rhs>() }"
+				body = &ast.BlockStmt{List: []ast.Stmt{&ast.ExprStmt{X: &ast.CallExpr{Fun: fun}}}}
 			}
 			if body != nil {
 				decls[id.Name] = append(decls[id.Name], &ast.FuncDecl{Name: id, Body: body})

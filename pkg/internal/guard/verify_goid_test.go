@@ -96,7 +96,7 @@ func TestGuardVerifyGoidOnlyOnBusyPath(t *testing.T) {
 		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
-				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "goid" && fd.Name.Name != "do" && fd.Name.Name != "loop" {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "goid" && fd.Name.Name != "do" && fd.Name.Name != "loop" && fd.Name.Name != "CloseWait" {
 					t.Errorf("goid called from %s", fd.Name.Name)
 				}
 			}

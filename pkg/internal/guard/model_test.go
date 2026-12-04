@@ -515,8 +515,7 @@ func schedule(seed uint64, cov *coverage) []string {
 		}()
 	}
 	wg.Wait()
-	_ = w.wk.Do(func() {}) // a barrier: an abandoned call has finished and reported once Do gets its turn
-	w.wk.Close()
+	_ = w.wk.CloseWait(nil) // the barrier: an abandoned call has finished and reported when CloseWait returns
 	for a := range covs {
 		cov.merge(&covs[a])
 	}

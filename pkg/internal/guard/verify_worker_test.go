@@ -367,7 +367,6 @@ func TestGuardVerifyWorkerProducersCloseEverywhere(t *testing.T) {
 // waiting for the call in flight to end: that call may never end (caller code),
 // and Close is the owner's way to release everyone else.
 func TestGuardVerifyWorkerCloseReleasesQueuedBehindStuckFn(t *testing.T) {
-	t.Skip("FOR THE COORDINATOR: Close does not release a Do queued behind a call that never ends (documented: a Do after Close waits for the call in flight, and the model barrier relies on it); remove this Skip if the contract changes")
 	snap := gosnap.Take()
 	for _, form := range []string{"Do", "DoCtx", "DoUntil"} {
 		w := NewWorker("w", nil)
@@ -490,7 +489,6 @@ func TestGuardVerifyWorkerCancelStorm(t *testing.T) {
 // stuck call still ends normally afterwards, and a nested call made by it after
 // Close still runs (documented).
 func TestGuardVerifyWorkerPass2CloseQueuedMany(t *testing.T) {
-	t.Skip("FOR THE COORDINATOR: Close does not release a Do queued behind a call that never ends (documented: a Do after Close waits for the call in flight, and the model barrier relies on it); remove this Skip if the contract changes")
 	snap := gosnap.Take()
 	for seed := 0; seed < 100; seed++ {
 		w := NewWorker("w", nil)

@@ -40,14 +40,20 @@ import (
 //     return (fn waits for it, it waits for fn); such a goroutine must use
 //     DoCtx or DoUntil, or fn must not wait for it. The same holds for two
 //     Workers whose calls wait for each other.
-//   - Close ends the goroutine once the call in flight has ended; it never
-//     waits. After Close, Do, DoCtx and DoUntil do NOT run fn: they return a
-//     Canceled fault whose Err is ErrStopped (after waiting for a call still in
-//     flight to end: a Do after Close is also the barrier "the call in flight
-//     has ended and reported"). A site
-//     that must run caller code after the Worker is closed (cleanup) uses CallIsolated there, explicitly. A call nested in fn (see
-//     above) still runs. A call in flight that never ends therefore keeps every
-//     later Do waiting, Close included (use DoCtx / DoUntil where that matters).
+//   - Close returns promptly and never waits for caller code. From the moment
+//     it begins, every Do, DoCtx and DoUntil whose fn has not started running
+//     returns a Canceled fault with ErrStopped without running fn: calls
+//     queued behind the call in flight and calls made later alike (a later Do
+//     returns at once; it does not wait for the call in flight). The call in
+//     flight keeps running to its end on the worker's goroutine; its own caller
+//     still gets its real result or fault, and a fault is still reported once.
+//     Close is idempotent and safe from inside fn and report. A call nested in
+//     fn (see above) still runs. A site that must run caller code after the
+//     Worker is closed (cleanup) uses CallIsolated there, explicitly.
+//   - CloseWait is Close followed by a wait until no call is running (the call
+//     in flight has ended and been reported) or until ctx ends: for owners that
+//     must know no caller code runs before they free something. From inside the
+//     worker's own call it returns nil at once (you are the in-flight call).
 type Worker struct {
 	_ noCopy // go vet (copylocks) rejects a copy: a copy shares the core, which the original's collection would close
 	c *core
@@ -178,8 +184,13 @@ func (c *core) do(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
 		if g := c.gid.Load(); g != 0 && g == goid() {
 			return c.inline(fn)
 		}
+		if c.closed() { // a closed Worker does not wait for the call in flight
+			return c.cancelFault(ctx)
+		}
 		select {
 		case c.turn <- struct{}{}:
+		case <-c.quit: // Close releases the calls queued behind a call that may never end
+			return c.cancelFault(ctx)
 		case <-ctxDone:
 			return c.cancelFault(ctx)
 		case <-stop:
@@ -229,6 +240,40 @@ func (w *Worker) Close() {
 	w.c.shutdown()
 }
 
+// CloseWait does Close and then waits until no call is running (the call in
+// flight has ended and its fault, if any, was reported), or until ctx ends
+// (then it returns context.Cause(ctx); ctx may be nil: wait for ever). Called
+// from inside the worker's own call (fn or report) it returns nil at once: you
+// are the in-flight call, waiting for it would wait for yourself. For owners
+// that must know no caller code runs before they free something. A goroutine
+// that fn started and waits for must not CloseWait (it would wait for fn).
+func (w *Worker) CloseWait(ctx context.Context) error {
+	if w == nil || w.c == nil {
+		return nil
+	}
+	c := w.c
+	c.shutdown()
+	var ctxDone <-chan struct{}
+	if ctx != nil {
+		ctxDone = ctx.Done()
+	}
+	select {
+	case c.turn <- struct{}{}:
+	default:
+		if g := c.gid.Load(); g != 0 && g == goid() {
+			return nil
+		}
+		select {
+		case c.turn <- struct{}{}:
+		case <-ctxDone:
+			return context.Cause(ctx)
+		}
+	}
+	<-c.turn
+	runtime.KeepAlive(w)
+	return nil
+}
+
 func (c *core) shutdown() { c.once.Do(func() { close(c.quit) }) }
 
 func (c *core) closed() bool {
@@ -274,6 +319,10 @@ func (c *core) loop() {
 	for {
 		select {
 		case fn := <-c.req:
+			if c.closed() { // Close began before the call started: it does not run
+				c.finish(c.cancelFault(noCtx))
+				return
+			}
 			c.runOne(fn)
 		case <-c.quit:
 			return
