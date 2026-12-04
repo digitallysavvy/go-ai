@@ -53,6 +53,11 @@ func assertSafeOAuthEndpoint(endpoint string, allowLoopback bool) error {
 			return nil
 		}
 	}
+	// The download guard also accepts data: URLs; an OAuth endpoint is only ever
+	// requested over http(s), whatever client the caller configured.
+	if u, err := url.Parse(endpoint); err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
+		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", endpoint), Cause: NewMCPClientError(0, "OAuth endpoint URL must use http or https", nil)}
+	}
 	if err := fileutil.ValidateDownloadURL(endpoint); err != nil {
 		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", endpoint), Cause: err}
 	}
