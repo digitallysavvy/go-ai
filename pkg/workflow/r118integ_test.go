@@ -13,7 +13,9 @@ package workflow_test
 // lets the tool run, and no goroutine is left (gosnap).
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,9 +28,11 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+	"github.com/digitallysavvy/go-ai/pkg/mcp"
 	"github.com/digitallysavvy/go-ai/pkg/policy"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 	"github.com/digitallysavvy/go-ai/pkg/workflow"
 )
@@ -301,6 +305,169 @@ func TestR118integCallerFaultsEndToEnd(t *testing.T) {
 					}
 					snap.Settled(t)
 					r118integJudge(t, path, site, kind, ran.Load(), o)
+				})
+			}
+		}
+	}
+}
+
+// Provider side (callersweep meets core): a caller http.Client / SSEClient
+// whose RoundTrip or response body Read faults, reached through a real
+// streaming provider (OpenAI) during ai.StreamText, and an MCP tool call over
+// the HTTP transport (a tool whose Execute calls MCPClient.CallTool) whose SSE
+// response body faults.
+
+// r118integFaultBody faults on its first Read.
+type r118integFaultBody struct{ kind string }
+
+func (b r118integFaultBody) Read([]byte) (int, error) {
+	r118integFault(b.kind, "body read")
+	return 0, io.EOF
+}
+func (r118integFaultBody) Close() error { return nil }
+
+type r118integRT struct{ site, kind string }
+
+func (rt r118integRT) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		_, _ = io.Copy(io.Discard, req.Body)
+		_ = req.Body.Close()
+	}
+	if rt.site == "roundtrip" {
+		r118integFault(rt.kind, "roundtrip")
+	}
+	h := http.Header{}
+	h.Set("Content-Type", "text/event-stream")
+	return &http.Response{StatusCode: 200, Header: h, Body: r118integFaultBody{rt.kind}, Request: req}, nil
+}
+
+func r118integOpenAI(site, kind string) ai.StreamTextOptions {
+	p := openai.New(openai.Config{APIKey: "r118integ-" + "key", BaseURL: "http://r118integ.invalid/v1", HTTPClient: &http.Client{Transport: r118integRT{site, kind}}})
+	m, err := p.LanguageModel("gpt-4o")
+	if err != nil {
+		panic(err)
+	}
+	return ai.StreamTextOptions{Model: m, Prompt: "p"}
+}
+
+// r118integMCPClient answers server/discover with method-not-found and
+// initialize with JSON, notifications with 202, the GET stream with 405 and
+// tools/call with an SSE body that faults.
+type r118integMCPClient struct{ kind string }
+
+func (c r118integMCPClient) Do(req *http.Request) (*http.Response, error) {
+	if req.Method != http.MethodPost {
+		return &http.Response{StatusCode: http.StatusMethodNotAllowed, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(nil)), Request: req}, nil
+	}
+	var msg struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Params struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		} `json:"params"`
+	}
+	b, _ := io.ReadAll(req.Body)
+	_ = req.Body.Close()
+	_ = json.Unmarshal(b, &msg)
+	h := http.Header{}
+	switch {
+	case msg.Method == "initialize":
+		h.Set("Content-Type", "application/json")
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":%q,"capabilities":{"tools":{}},"serverInfo":{"name":"r118integ","version":"1"}}}`, msg.ID, msg.Params.ProtocolVersion)
+		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	case msg.Method == "server/discover":
+		// a server without protocol discovery: the client falls back to initialize
+		h.Set("Content-Type", "application/json")
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Method not found"}}`, msg.ID)
+		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	case len(msg.ID) == 0:
+		return &http.Response{StatusCode: http.StatusAccepted, Header: h, Body: io.NopCloser(bytes.NewReader(nil)), Request: req}, nil
+	default:
+		h.Set("Content-Type", "text/event-stream")
+		return &http.Response{StatusCode: 200, Header: h, Body: r118integFaultBody{c.kind}, Request: req}, nil
+	}
+}
+
+func r118integMCP(t *testing.T, kind string, ran, trErr, clErr *atomic.Int32) (ai.StreamTextOptions, func()) {
+	tr := mcp.NewHTTPTransport(mcp.HTTPTransportConfig{URL: "http://r118integ.invalid/mcp", SSEClient: r118integMCPClient{kind}, OnError: func(error) { trErr.Add(1) }})
+	c := mcp.NewMCPClient(tr, mcp.MCPClientConfig{OnError: func(error) { clErr.Add(1) }})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := c.Connect(ctx); err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	tool := types.Tool{
+		Name:       "probe",
+		Parameters: map[string]interface{}{"type": "object", "properties": map[string]interface{}{}},
+		Execute: func(ctx context.Context, args map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
+			ran.Add(1)
+			res, err := c.CallTool(ctx, "probe", args)
+			if err != nil {
+				return nil, err
+			}
+			return res, nil
+		},
+	}
+	return ai.StreamTextOptions{Model: r118integModel{}, Prompt: "p", Tools: []types.Tool{tool}}, func() { _ = c.Close() }
+}
+
+func TestR118integProviderAndMCPFaultsEndToEnd(t *testing.T) {
+	for _, path := range []string{"direct", "transport"} {
+		for _, site := range []string{"openai-roundtrip", "openai-body-read", "mcp-sse-body-read"} {
+			for _, kind := range []string{"panic", "goexit"} {
+				path, site, kind := path, site, kind
+				t.Run(path+"/"+site+"/"+kind, func(t *testing.T) {
+					snap := gosnap.Take()
+					var ran, trErr, clErr atomic.Int32
+					var opts ai.StreamTextOptions
+					closeFn := func() {}
+					switch site {
+					case "openai-roundtrip":
+						opts = r118integOpenAI("roundtrip", kind)
+					case "openai-body-read":
+						opts = r118integOpenAI("body", kind)
+					default:
+						opts, closeFn = r118integMCP(t, kind, &ran, &trErr, &clErr)
+					}
+					done := make(chan r118integOutcome, 1)
+					go func() {
+						if path == "direct" {
+							done <- r118integDirect(opts)
+						} else {
+							done <- r118integTransport(opts)
+						}
+					}()
+					var o r118integOutcome
+					select {
+					case o = <-done:
+					case <-time.After(60 * time.Second):
+						t.Fatal("the call never ended (hang)")
+					}
+					closeFn()
+					snap.Settled(t)
+					desc := fmt.Sprintf("ran=%d transport OnError=%d client OnError=%d chunks=%v err=%v", ran.Load(), trErr.Load(), clErr.Load(), o.types, o.err)
+					if n := o.count("error"); n > 1 {
+						t.Fatalf("%d error chunks, want at most one: %s", n, desc)
+					}
+					if strings.HasPrefix(site, "openai-") {
+						// the provider stream is read on core's guarded goroutine: the stream's error
+						if o.err == nil || o.count("error") != 1 || o.count("finish") != 0 {
+							t.Fatalf("want the stream's error: %s", desc)
+						}
+						if path == "direct" && kind == "panic" && !strings.Contains(o.err.Error(), "r118integ") {
+							t.Fatalf("the stream's error does not carry the panic value: %s", desc)
+						}
+						return
+					}
+					// MCP: CallTool fails, so the tool's Execute returns an error: one
+					// tool-output-error, the stream finishes; the transport reports the
+					// body fault to its OnError once.
+					if ran.Load() != 1 || o.err != nil || o.count("error") != 0 || o.count("tool-output-error") != 1 || o.count("finish") != 1 {
+						t.Fatalf("want one tool-output-error and a finished stream: %s", desc)
+					}
+					if trErr.Load() != 1 {
+						t.Fatalf("the transport's OnError saw the SSE body fault %d times, want once: %s", trErr.Load(), desc)
+					}
 				})
 			}
 		}
