@@ -103,6 +103,12 @@ type BudgetAdapter struct {
 	// UnitsOff: checked.
 	Extra    func(r *Recipe) int
 	UnitsOff bool
+	// UnitsPer (round 117): an entry point that runs several budgeted passes
+	// over the value (a JSON pre-pass, then a cleaner, then an encoder) checks
+	// the work each pass records itself: it gets the totals of the Budgets in
+	// creation order for an unshared value of Units U and returns the failure
+	// text ("" = holds). It replaces the sum check above.
+	UnitsPer func(r *Recipe, w Weights, U int, totals []int) string
 	// UnitsAtMost: the entry point may count less than Units (it drops or skips
 	// values the JSON form writes: a nil, a byte slice) but never more.
 	UnitsAtMost bool
@@ -277,7 +283,15 @@ func (m *model) check(r *Recipe, limit int, pos Position, ladder bool) []propFai
 			for _, v := range uviews {
 				got += v.Total()
 			}
-			if got > want || (got != want && !a.UnitsAtMost) {
+			if a.UnitsPer != nil {
+				var gots []int
+				for _, v := range uviews {
+					gots = append(gots, v.Total())
+				}
+				if msg := a.UnitsPer(r, w, U, gots); msg != "" {
+					fail("P0-units", msg)
+				}
+			} else if got > want || (got != want && !a.UnitsAtMost) {
 				fail("P0-units", fmt.Sprintf("the budgets recorded %d units for a value of %d (Units=%d, extra %d)", got, want, U, want-U))
 			}
 		}

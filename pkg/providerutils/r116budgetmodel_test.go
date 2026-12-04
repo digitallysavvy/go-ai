@@ -10,10 +10,16 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
-// UnitsOff in every adapter below: each entry point runs two budgeted passes
-// over the value (the JSONExceeds pre-pass and the cleaner / encoder), so the
-// total the budgets record is a multiple of the model's Units, not Units
-// (CheckOptionCycle recorded 5 units for a value of 3). P1 (a plain tree is
+// Units (round 117, was UnitsOff): each entry point runs several budgeted
+// passes over the value (the JSONExceeds pre-pass, the cleaner, the encoder,
+// and one nested Budget for every Marshaler output it decodes and counts again:
+// up to 38 Budgets for one recipe), so the SUM the budgets record is not the
+// model's Units. The FIRST Budget is the pre-pass that decides, and it records
+// exactly Units (+1 for the wrapper map): UnitsPer checks that (see
+// r117budgetFirstPassUnits). The later passes run on a tree the cleaner has
+// rewritten (zero pointers and nils dropped, Marshaler output decoded), so
+// their totals are not a function of Units; r117budget_units_test.go proves that
+// by a direct test and bounds them. P1 (a plain tree is
 // never rejected), P2 (sharing never changes the output), P3 (the band), P4
 // (a rejection is bounded) and P5 (ladders) are all checked.
 //
@@ -61,7 +67,7 @@ func TestR116budgetmodelCheckOptionCycle(t *testing.T) {
 		Weights: adversarial.DefaultWeights,
 		// a verdict only: the check returns no copy
 		Equal:    func(a, b adversarial.CallOutcome) bool { return a.Rejected == b.Rejected },
-		UnitsOff: true,
+		UnitsPer: r117budgetFirstPassUnits(0), // the value is the argument
 		Positions: []adversarial.Position{{Name: "value", Call: func(v any) adversarial.CallOutcome {
 			err := CheckOptionCycle("p", v)
 			return adversarial.CallOutcome{Err: err, Rejected: r116budgetmodelTooLarge(err)}
@@ -75,7 +81,7 @@ func TestR116budgetmodelNormalizeOptionsJSON(t *testing.T) {
 		Covers:   []string{"pkg/providerutils.NormalizeOptionsJSON"},
 		Class:    adversarial.ClassMarshal,
 		Weights:  adversarial.DefaultWeights,
-		UnitsOff: true,
+		UnitsPer: r117budgetFirstPassUnits(1), // the value sits in a one-key map
 		Positions: []adversarial.Position{{Name: "value", Call: func(v any) adversarial.CallOutcome {
 			in := map[string]any{"v": v}
 			out := NormalizeOptionsJSON(in)
@@ -96,7 +102,7 @@ func TestR116budgetmodelNormalizeOptionsJSONChecked(t *testing.T) {
 		Covers:   []string{"pkg/providerutils.NormalizeOptionsJSONChecked"},
 		Class:    adversarial.ClassMarshal,
 		Weights:  adversarial.DefaultWeights,
-		UnitsOff: true,
+		UnitsPer: r117budgetFirstPassUnits(1), // the value sits in a one-key map
 		Positions: []adversarial.Position{{Name: "value", Call: func(v any) adversarial.CallOutcome {
 			out, err := NormalizeOptionsJSONChecked(map[string]any{"v": v})
 			return adversarial.CallOutcome{Out: out, Err: err, Rejected: r116budgetmodelTooLarge(err)}
@@ -110,7 +116,7 @@ func TestR116budgetmodelStringifyOrderedErr(t *testing.T) {
 		Covers:   []string{"pkg/providerutils.StringifyOrderedErr"},
 		Class:    adversarial.ClassMarshal,
 		Weights:  adversarial.DefaultWeights,
-		UnitsOff: true,
+		UnitsPer: r117budgetFirstPassUnits(1), // the value sits in a one-key map
 		Positions: []adversarial.Position{{Name: "value", Call: func(v any) adversarial.CallOutcome {
 			out, err := StringifyOrderedErr(map[string]any{"v": v}, nil)
 			return adversarial.CallOutcome{Out: out, Err: err, Rejected: r116budgetmodelTooLarge(err)}
