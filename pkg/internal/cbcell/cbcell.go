@@ -180,6 +180,9 @@ func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs
 						if _, ok := ts.Type.(*ast.FuncType); ok {
 							funcTypes[ts.Name.Name] = true
 						}
+						if id, ok := ts.Type.(*ast.Ident); ok && funcTypes[id.Name] {
+							funcTypes[ts.Name.Name] = true // type A B, B a func type
+						}
 					}
 				}
 			}
@@ -201,17 +204,13 @@ func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs
 					continue
 				}
 				for _, fl := range st.Fields.List {
-					isFunc := false
-					switch ft := fl.Type.(type) {
-					case *ast.FuncType:
-						isFunc = true
-					case *ast.Ident:
-						n := ft.Name
-						isFunc = funcTypes[n] || strings.HasSuffix(n, "Callback") || strings.HasSuffix(n, "Func") || strings.HasSuffix(n, "Hook") || strings.HasSuffix(n, "Handler")
-					}
+					isFunc := isFuncShape(fl.Type, funcTypes, 0)
 					exported := false
 					for _, n := range fl.Names {
 						exported = exported || n.IsExported()
+					}
+					if len(fl.Names) == 0 { // embedded: the field is named by its type
+						exported = true
 					}
 					if !isFunc || !exported {
 						continue
@@ -221,14 +220,60 @@ func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs
 					}
 					if reason, ok := exempt[ts.Name.Name]; ok {
 						if strings.HasPrefix(reason, "no func field") {
-							msgs = append(msgs, fmt.Sprintf("%s: struct %s is exempt as %q but has a func-typed exported field (%s): add a factory to the table or fix the exemption", dir, ts.Name.Name, reason, fl.Names[0].Name))
+							msgs = append(msgs, fmt.Sprintf("%s: struct %s is exempt as %q but has a func-typed exported field (%s): add a factory to the table or fix the exemption", dir, ts.Name.Name, reason, fieldName(fl)))
 						}
 						continue
 					}
-					msgs = append(msgs, fmt.Sprintf("%s: struct %s has a func-typed exported field (%s) and no callback cell: add a factory to the table or an exemption with a reason", dir, ts.Name.Name, fl.Names[0].Name))
+					msgs = append(msgs, fmt.Sprintf("%s: struct %s has a func-typed exported field (%s) and no callback cell: add a factory to the table or an exemption with a reason", dir, ts.Name.Name, fieldName(fl)))
 				}
 			}
 		}
 	}
 	return msgs
+}
+
+func fieldName(fl *ast.Field) string {
+	if len(fl.Names) > 0 {
+		return fl.Names[0].Name
+	}
+	return "(embedded)"
+}
+
+// funcishName is the naming convention for callback types declared in another
+// package, where the type is not visible to this syntactic scan.
+func funcishName(n string) bool {
+	return strings.HasSuffix(n, "Callback") || strings.HasSuffix(n, "Func") || strings.HasSuffix(n, "Hook") || strings.HasSuffix(n, "Handler")
+}
+
+// isFuncShape reports whether a field type is, or holds, a func: a func type, a
+// local named func type or one named like a callback (also from another
+// package: pkg.OnFooFunc), a pointer, array, slice or map of those, or an
+// anonymous struct with such a field.
+func isFuncShape(e ast.Expr, funcTypes map[string]bool, depth int) bool {
+	if depth > 4 {
+		return false
+	}
+	switch ft := e.(type) {
+	case *ast.FuncType:
+		return true
+	case *ast.Ident:
+		return funcTypes[ft.Name] || funcishName(ft.Name)
+	case *ast.SelectorExpr:
+		return funcishName(ft.Sel.Name)
+	case *ast.StarExpr:
+		return isFuncShape(ft.X, funcTypes, depth+1)
+	case *ast.ParenExpr:
+		return isFuncShape(ft.X, funcTypes, depth+1)
+	case *ast.ArrayType:
+		return isFuncShape(ft.Elt, funcTypes, depth+1)
+	case *ast.MapType:
+		return isFuncShape(ft.Value, funcTypes, depth+1)
+	case *ast.StructType:
+		for _, f := range ft.Fields.List {
+			if isFuncShape(f.Type, funcTypes, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
 }
