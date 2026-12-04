@@ -25,7 +25,7 @@ pkg/ai/stream_interrupt.go	stepInterrupt.wrap	1	safe: waits on SDK channels only
 pkg/ai/stream_iter.go	StreamTextResult.rangeSharedCursor	1	safe: watcher closes the SDK's own cursor
 pkg/ai/stream_speech.go	ExperimentalStreamSpeech	1	guarded: runSpeechStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeech)
 pkg/ai/stream_speech.go	StreamSpeechResult.consumeStream	1	safe: drains the SDK's own channel
-pkg/ai/stream_speech.go	runSpeechStreamPipe	1	safe: ctx watcher calls the SDK's fail / closeStream; closeStream calls the provider stream Close, not probed for panic (r118 carry)
+pkg/ai/stream_speech.go	runSpeechStreamPipeBody	1	safe: ctx watcher calls the SDK's fail / closeStream; closeStream calls the provider stream Close, not probed for panic (r118 carry)
 pkg/ai/stream_transcribe.go	StreamTranscription	1	guarded: runTranscriptionStreamPipe wrapper recovers and handles Goexit (not exercised by a test: r118 carry)
 pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drains the SDK's own channel
 pkg/ai/stream_translate.go	StreamSpeechTranslation	1	guarded: runTranslationStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeechTranslation)
