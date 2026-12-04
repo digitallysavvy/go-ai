@@ -485,6 +485,26 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 	// using the identical wire shape. It only activates when a caller
 	// explicitly sets the option, so it cannot regress existing requests.
 	if isAnthropic {
+		// A taskBudget that is not an object with a string type and an integer
+		// total (and an integer remaining when given) used to be ignored: the
+		// request went out without the caller's token budget (round 117).
+		if raw, present := anthropicOptions["taskBudget"]; present && raw != nil {
+			tb, isObj := raw.(map[string]interface{})
+			if !isObj {
+				return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget: expected object, received %T", raw))
+			}
+			if t, isStr := tb["type"].(string); !isStr || t == "" {
+				return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.type: expected a non-empty string, received %T", tb["type"]))
+			}
+			if _, isInt := intOption(tb["total"]); !isInt {
+				return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.total: expected a number, received %T", tb["total"]))
+			}
+			if rem, present := tb["remaining"]; present && rem != nil {
+				if _, isInt := intOption(rem); !isInt {
+					return nil, invalidProviderOptions("anthropic", fmt.Errorf("taskBudget.remaining: expected a number, received %T", rem))
+				}
+			}
+		}
 		if taskBudgetOpt, ok := anthropicOptions["taskBudget"].(map[string]interface{}); ok {
 			taskBudgetType, _ := taskBudgetOpt["type"].(string)
 			total, hasTotal := intOption(taskBudgetOpt["total"])

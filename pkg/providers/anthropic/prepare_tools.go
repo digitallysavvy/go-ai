@@ -404,7 +404,9 @@ func rejectUnreadableToolOptions(t types.Tool) error {
 		case "eagerInputStreaming", "deferLoading":
 			// toolOptionsOf reads only a bool; any other value was dropped
 			// (round 117). null stays "not set" (TS ?? / != null).
-			if _, isBool := v.(bool); !isBool && v != nil {
+			switch v.(type) {
+			case nil, bool:
+			default:
 				return fmt.Errorf("%s must be a boolean", key)
 			}
 		case "allowedCallers":

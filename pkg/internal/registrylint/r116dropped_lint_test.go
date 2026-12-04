@@ -753,10 +753,6 @@ type r116Allow struct {
 var r116Verdicts = map[string]bool{
 	"response": true, "sdk": true, "local": true, "guarded": true, "testonly": true, "fallthrough": true,
 	"role": true, "validated": true, "cr-covered": true, "cr": true, "ts-match": true,
-	// baseline: a blank assertion that predates the name-independent scope
-	// (round 116): covered by the generated option tables, not reviewed one by
-	// one; reviewed when its function is touched.
-	"baseline": true,
 }
 
 func r116ReadAllow(t *testing.T, root string) map[string]r116Allow {

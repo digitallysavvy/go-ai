@@ -98,6 +98,10 @@ func r117rsShapes() []r117rsShape {
 			toolOf("openai.web_search_preview"), []string{"search_context_size", "user_location"}, `web_search_preview`},
 		{"openai", "ResponsesModel", "openai.local_shell", o(),
 			toolOf("openai.local_shell"), nil, `local_shell`},
+		{"openai", "ResponsesModel", "openai function tool options", o("openai", o("namespace", o("name", "nszz", "description", "dd"), "outputSchema", o("type", "object"))),
+			func(v interface{}) *provider.GenerateOptions {
+				return &provider.GenerateOptions{Prompt: types.Prompt{Text: "hello"}, Tools: []types.Tool{{Name: "t1", Description: "d", Parameters: map[string]interface{}{"type": "object"}, ProviderOptions: v}}}
+			}, []string{"namespace", "output_schema"}, `"t1"`},
 		{"anthropic", "", "anthropic mcpServers", l(o("type", "url", "name", "srv", "url", "https://m.example/mcp", "toolConfiguration", o("enabled", true, "allowedTools", l("only_this")))),
 			func(v interface{}) *provider.GenerateOptions { return r117rsPO("anthropic", o("mcpServers", v)) }, []string{"allowed_tools", "name"}, `mcp`},
 		{"anthropic", "", "anthropic web_search_20250305", o("maxUses", float64(3), "allowedDomains", l("restrict.example"), "blockedDomains", l("blocked.example"), "userLocation", o("type", "approximate", "country", "ZZ")),
@@ -214,6 +218,8 @@ func r117rsWritesNothing(path string) bool {
 // r117rsAccepted: mutants that send the tool without a marker key because the
 // new value legitimately names another form of the same option.
 var r117rsAccepted = map[string]string{
+	"openai function tool options\t$.openai=>objzz":             "an openai member with only an unknown key: nothing to apply",
+	"openai function tool options\t$=>objzz":                    "an options object with no openai family: another provider's options",
 	"anthropic function tool options\t$=>objzz":                 "an options object with no anthropic family: another provider's options",
 	"openai.code_interpreter\t$.container=>emptystr":            "container is string | {fileIds, networkPolicy}: a string is a container id (TS)",
 	"openai.code_interpreter\t$.container=>str":                 "container is string | {fileIds, networkPolicy}: a string is a container id (TS)",

@@ -28,6 +28,10 @@ func TestR117providersNestedMessageOptions(t *testing.T) {
 	}
 	cases := []r117nsCase{
 		{"anthropic", "cacheControl", o("type", "ephemeral", "ttl", "1h"), ""},
+		{"anthropic", "citations", o("enabled", true), "file-part-options"},
+		{"anthropic", "title", "titlezz", "file-part-options"},
+		{"anthropic", "context", "contextzz", "file-part-options"},
+		{"anthropic", "cacheControl", o("type", "ephemeral", "ttl", "1h"), "toolcall-tool-metadata"},
 		{"alibaba", "cacheControl", o("type", "ephemeral"), ""},
 		{"bedrock", "cachePoint", o("type", "default", "ttl", "1h"), ""},
 		{"openai", "promptCacheBreakpoint", o("type", "ephemeral"), "text-part-options,file-part-options,assistant-text-options"},
@@ -106,7 +110,7 @@ func TestR117providersNestedMessageOptions(t *testing.T) {
 // r117nsAccepted names the mutants that are not defects.
 func r117nsAccepted(dir, key, path string) string {
 	switch {
-	case (key == "cacheControl" || key == "cachePoint") && path == "$=>emptystr":
+	case (key == "cacheControl" || key == "cachePoint" || key == "context" || key == "title") && path == "$=>emptystr":
 		return "TS getCacheControl treats a falsy value as no cache control"
 	case dir == "xai" && key == "itemId":
 		return "TS convert-to-xai-responses-input: typeof itemId === 'string' ? itemId : undefined"
