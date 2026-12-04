@@ -32,7 +32,6 @@ func TestR118infraAppendOnlyEveryShapeOfRemoval(t *testing.T) {
 		file     string // content of the table after (empty + del: deleted)
 		del      bool
 		msg      string // commit message of the change
-		extra    map[string]string
 		wantFail bool
 	}
 	cases := []tc{

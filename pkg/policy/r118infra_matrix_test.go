@@ -263,7 +263,7 @@ func TestR118infraShadowAuditRecordsTheEnforcedDecision(t *testing.T) {
 	n := 0
 	for _, s := range r117policyValues() {
 		for _, form := range []string{"top", "pertool", "pertool-tmv"} {
-			var cfg any = s.v
+			cfg := s.v
 			switch form {
 			case "pertool":
 				cfg = map[string]any{"t": s.v}

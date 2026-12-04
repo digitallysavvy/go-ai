@@ -96,7 +96,7 @@ func r118infraCbScan(t *testing.T, root string) []r117cbHit {
 							// implementation the caller supplies (mcp.Transport): it is a
 							// hit of kind "ifaceconc", and the concrete methods are
 							// followed as before.
-							if p.ifaceM[f.Sel.Name] && p.concrete[f.Sel.Name] && !(p.funcFields[f.Sel.Name] || global[f.Sel.Name]) {
+							if p.ifaceM[f.Sel.Name] && p.concrete[f.Sel.Name] && !p.funcFields[f.Sel.Name] && !global[f.Sel.Name] {
 								kind, callee = "ifaceconc", f.Sel.Name
 							}
 							switch {

@@ -91,7 +91,7 @@ func TestR118infraChunkPanicChild(t *testing.T) {
 	if last == nil {
 		t.Fatal("the pipe produced no chunk")
 	}
-	os.Stdout.WriteString("R118CHUNK-DONE\n")
+	_, _ = os.Stdout.WriteString("R118CHUNK-DONE\n")
 }
 
 func TestR118infraChunkPanic(t *testing.T) {
