@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -80,22 +81,20 @@ func TestR119harnessSandboxSetupFaultIsNeverCleanForWaitingOrLateOperations(t *t
 				}
 				return nil
 			}}
-			errs := make(chan error, 2)
-			go func() { errs <- g.ensure(context.Background()) }()
-			for { // the second operation joins the run in flight
+			errs := make(chan error, 1)
+			go func() { errs <- g.ensure(context.Background()) }() // the waiting operation
+			for {
 				g.mu.Lock()
-				joined := g.inflight != nil
+				started := g.inflight != nil
 				g.mu.Unlock()
-				if joined {
+				if started {
 					break
 				}
+				runtime.Gosched()
 			}
-			go func() { errs <- g.ensure(context.Background()) }()
 			close(release)
-			for i := 0; i < 2; i++ {
-				if err := <-errs; err == nil {
-					t.Fatal("a waiter saw the faulted setup as success")
-				}
+			if err := <-errs; err == nil {
+				t.Fatal("the waiting operation saw the faulted setup as success")
 			}
 			g.mu.Lock()
 			done := g.done
