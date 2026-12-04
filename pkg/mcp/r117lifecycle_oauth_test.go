@@ -51,12 +51,13 @@ func r117Values() []string {
 }
 
 type r117World struct {
-	mu       sync.Mutex
-	field    string // "<doc>.<field>"
-	value    string
-	requests []string
-	bodies   []string
-	flagged  []string
+	mu           sync.Mutex
+	field        string // "<doc>.<field>"
+	value        string
+	requests     []string
+	bodies       []string
+	flagged      []string
+	issSupported bool
 }
 
 // allowed: the resource, the authorization server, and the host a metadata
@@ -175,6 +176,7 @@ func (w *r117World) RoundTrip(req *http.Request) (*http.Response, error) {
 			"issuer": "https://" + r117AS, "authorization_endpoint": "https://" + r117AS + "/authorize",
 			"token_endpoint": "https://" + r117AS + "/token", "registration_endpoint": "https://" + r117AS + "/register",
 			"response_types_supported": []any{"code"}, "code_challenge_methods_supported": []any{"S256"},
+			"authorization_response_iss_parameter_supported": w.issSupported,
 		}))
 	case host == r117AS && path == "/register":
 		return js(w.mutate("dcr", map[string]any{"client_id": "cid", "client_secret": "csecret", "redirect_uris": []any{"https://app.example.com/callback"}}))
@@ -308,6 +310,104 @@ func TestR117OAuthExportedStepsMetadataMatrix(t *testing.T) {
 			}()
 			for _, fl := range w.flagged {
 				t.Errorf("%s=%q: request to a host that was never validated: %s", name, v, fl)
+			}
+		}
+	}
+}
+
+// iss (RFC 9207): the code is exchanged iff the callback iss equals the pinned
+// issuer exactly, or is absent while the server does not advertise the
+// parameter. Every other spelling is refused and no request carries the code.
+func TestR117OAuthCallbackIssuerMatrix(t *testing.T) {
+	exact := "https://" + r117AS
+	type iss struct {
+		name    string
+		present bool
+		v       string
+	}
+	cases := []iss{{"absent", false, ""}, {"empty", true, ""}, {"exact", true, exact}, {"trailing-slash", true, exact + "/"},
+		{"upper-host", true, "https://AUTH.example.com"}, {"default-port", true, exact + ":443"}, {"leading-space", true, " " + exact},
+		{"trailing-space", true, exact + " "}, {"http", true, "http://" + r117AS}, {"evil", true, "https://" + r117Evil},
+		{"userinfo", true, "https://" + r117AS + "@" + r117Evil}, {"path", true, exact + "/x"}, {"encoded", true, "https://auth%2Eexample.com"},
+		{"newline", true, exact + "\n"}, {"nul", true, exact + "\x00"}}
+	for _, supported := range []bool{false, true} {
+		for _, c := range cases {
+			w := &r117World{issSupported: supported}
+			pin := OAuthAuthorizationServerInformation{Issuer: exact, AuthorizationServerURL: exact, TokenEndpoint: exact + "/token"}
+			p := newFakeOAuthProvider()
+			p.clientInfo = &OAuthClientInformation{ClientID: "cid", ClientSecret: "csecret", Issuer: exact, AuthorizationServer: exact, TokenEndpoint: pin.TokenEndpoint}
+			p.asInfo = &pin
+			p.codeVerifier = "verifier-verifier-verifier-verifier-verifier"
+			opts := AuthOptions{ServerURL: "https://" + r117MCP + "/mcp", HTTPClient: w.client(), HasAuthorizationCode: true, AuthorizationCode: "code-123", CallbackIssuer: c.v, HasCallbackIssuer: c.present}
+			res, err := Auth(context.Background(), p, opts)
+			want := (c.present && c.v == exact) || (!c.present && !supported)
+			if (err == nil) != want {
+				t.Errorf("supported=%v iss=%s: err=%v res=%v, want accepted=%v", supported, c.name, err, res, want)
+			}
+			posted := false
+			for _, r := range w.requests {
+				if r == "POST https://"+r117AS+"/token" {
+					posted = true
+				}
+			}
+			if posted != want {
+				t.Errorf("supported=%v iss=%s: token POST=%v, want %v", supported, c.name, posted, want)
+			}
+		}
+	}
+}
+
+type r117BadString struct{}
+
+func (r117BadString) String() string { panic("String panics") }
+
+type r117BadError struct{}
+
+func (r117BadError) Error() string { panic("Error panics") }
+
+type r117CyclicPanic struct{ self *r117CyclicPanic }
+
+type r117ValidatorProvider struct {
+	*fakeOAuthProvider
+	v any
+}
+
+func (p r117ValidatorProvider) ValidateAuthorizationServerURL(context.Context, string, string) error {
+	panic(p.v)
+}
+
+// A panicking authorization-server URL validator is a refusal, whatever it
+// panics with, in every phase: no registration, token or authorization step.
+func TestR117OAuthValidatorPanicValues(t *testing.T) {
+	vals := map[string]any{"string": "x", "error": io.EOF, "int": 7, "nil": nil, "bad-string": r117BadString{}, "bad-error": r117BadError{},
+		"cyclic": func() any { c := &r117CyclicPanic{}; c.self = c; return c }(), "slice": []int{1}, "map": map[string]any{"a": 1}, "typed-nil-error": error(nil)}
+	for name, v := range vals {
+		for phase := 0; phase < 2; phase++ {
+			w := &r117World{}
+			p := r117ValidatorProvider{newFakeOAuthProvider(), v}
+			opts := AuthOptions{ServerURL: "https://" + r117MCP + "/mcp", HTTPClient: w.client()}
+			if phase == 1 {
+				p.clientInfo = &OAuthClientInformation{ClientID: "cid", ClientSecret: "csecret", Issuer: "https://" + r117AS}
+				p.asInfo = &OAuthAuthorizationServerInformation{Issuer: "https://" + r117AS, AuthorizationServerURL: "https://" + r117AS}
+				opts.HasAuthorizationCode, opts.AuthorizationCode = true, "code"
+			}
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("%s phase %d: panic escaped Auth: %v", name, phase, r)
+					}
+				}()
+				if _, err := Auth(context.Background(), p, opts); err == nil {
+					t.Errorf("%s phase %d: Auth succeeded past a panicking validator", name, phase)
+				}
+			}()
+			for _, r := range w.requests {
+				if strings.Contains(r, "/token") || strings.Contains(r, "/register") || strings.Contains(r, "/authorize") {
+					t.Errorf("%s phase %d: request after the refusal: %s", name, phase, r)
+				}
+			}
+			if len(p.redirectedTo) != 0 {
+				t.Errorf("%s phase %d: redirected after the refusal", name, phase)
 			}
 		}
 	}
