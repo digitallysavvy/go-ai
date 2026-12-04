@@ -9,58 +9,78 @@ import (
 
 // Delivery is one turn's ordered hand-off to the caller's Emit (round 119).
 //
-// Contract: parts reach Emit one at a time, in the order they were handed to
-// Part; after Seal's step has run no part reaches Emit; and a Seal step (the
-// turn's release / settle: closing Done) runs only after every part handed to
-// Part before it has been delivered, so "Done is closed" means "no Emit is
-// running and none will". The check "was the turn released" is made at the
-// moment a part's turn comes (inside the queue), never before an unlock, so a
-// release cannot land between the check and the Emit.
+// Contract:
+//   - parts reach Emit one at a time, in the order they were handed to Part;
+//   - Seal (the turn's release / settle: closing Done) takes effect at once: it
+//     never waits for an Emit to return, so an Emit that cancels the turn and
+//     then waits for Done is not deadlocked (as at a774400df), but it does wait
+//     until an Emit that was already chosen has ENTERED the caller's function,
+//     so no part begins after Seal returned (the r117 gap: a part checked, then
+//     the release, then the Emit);
+//   - after Seal, parts not yet started are dropped and Part drops at once; an
+//     Emit already running finishes (it may overlap Seal's function, never
+//     another Emit);
+//   - the release is the caller's (SDK-run) Seal function; it learns whether an
+//     Emit was in flight (idle=false): then the open block cannot be closed in
+//     order, and it must not emit.
 //
 // No lock is held while the caller's Emit runs. Whoever finds the queue idle
-// drains it; a call made while another goroutine drains (a release from the
-// abort watcher, a settle from inside an Emit that called Close) queues its
-// step and returns at once, and the drainer runs it in order after the Emit
-// in flight returns. So an Emit that calls Cancel, Close or Destroy cannot
-// deadlock the turn; an Emit that waits for the control's Done from inside
-// itself waits for itself (an Emit must return).
+// drains it; a push made while another goroutine drains (a release from the
+// abort watcher, a part pushed from inside an Emit) queues and returns, and the
+// drainer delivers it in order after the Emit in flight returns. Part waits
+// while more than maxQueuedParts parts are queued (backpressure: at a774400df
+// the producer was throttled by Emit; an Emit that pushes that many parts from
+// inside itself would wait for itself).
 //
 // The caller's Emit runs on one worker goroutine of the delivery's own (not a
 // goroutine per part): a panic of Emit is recovered there; a runtime.Goexit
-// (t.Fatal in a test callback) ends that goroutine only, and a fresh worker
-// takes over. Both are reported through the channel's error route. The worker
-// stops with Seal (or, if the turn is never sealed, when the delivery is
-// collected).
+// (t.Fatal in a test callback) ends that goroutine only and a fresh worker
+// takes over. Both are reported through the channel's error route and the
+// parts queued behind the faulting one are still delivered, in order, once.
 type Delivery struct {
-	ch *Channel
-	// before, when set, runs for every part at its turn, on the drainer, right
-	// before it is delivered (not for a dropped part).
+	ch     *Channel
 	before func(harness.StreamPart)
 
-	mu      sync.Mutex
-	q       []deliveryItem
-	head    int
-	running bool
-	sealed  bool // read and written only by the drainer, in queue order
-	w       *emitWorker
-	fin     bool // the finalizer is set
+	mu       sync.Mutex
+	cond     *sync.Cond
+	q        []deliveryItem
+	head     int
+	running  bool
+	sealed   bool
+	emitting bool // an Emit is chosen / running
+	entered  bool // ... and has entered the caller's function
+	w        *emitWorker
+	fin      bool
+	enter    func()
 }
+
+// maxQueuedParts bounds the parts waiting behind a slow Emit.
+const maxQueuedParts = 4096
 
 type deliveryItem struct {
 	emit harness.EmitFunc
 	part harness.StreamPart
 	fn   func()
-	seal bool
 }
 
 // NewDelivery returns a delivery whose faults of Emit are routed through ch.
-func NewDelivery(ch *Channel) *Delivery { return &Delivery{ch: ch} }
+func NewDelivery(ch *Channel) *Delivery { return NewDeliveryWithBefore(ch, nil) }
 
 // NewDeliveryWithBefore is NewDelivery with a bookkeeping function the drainer
 // runs right before each part is delivered (never for a dropped part); it is an
 // SDK function, not a caller's.
 func NewDeliveryWithBefore(ch *Channel, before func(harness.StreamPart)) *Delivery {
-	return &Delivery{ch: ch, before: before}
+	d := &Delivery{ch: ch, before: before}
+	d.cond = sync.NewCond(&d.mu)
+	d.enter = d.markEntered
+	return d
+}
+
+func (d *Delivery) markEntered() {
+	d.mu.Lock()
+	d.entered = true
+	d.cond.Broadcast()
+	d.mu.Unlock()
 }
 
 // Part queues one part for emit, delivering it (and anything queued before it)
@@ -69,36 +89,90 @@ func (d *Delivery) Part(emit harness.EmitFunc, part harness.StreamPart) {
 	if emit == nil {
 		return
 	}
-	d.push(deliveryItem{emit: emit, part: part})
-}
-
-// Sealed reports whether the release step has run. Only a step (code the
-// drainer runs) may call it: the flag has no other reader.
-func (d *Delivery) Sealed() bool { return d.sealed }
-
-// Emit hands part to emit through the worker. It is for a step that does its
-// own bookkeeping around the delivery.
-func (d *Delivery) Emit(emit harness.EmitFunc, part harness.StreamPart) {
-	if emit != nil {
-		d.callEmit(emit, part)
+	d.mu.Lock()
+	for !d.sealed && len(d.q)-d.head >= maxQueuedParts {
+		d.cond.Wait()
 	}
+	if d.sealed {
+		d.mu.Unlock()
+		return
+	}
+	d.pushLocked(deliveryItem{emit: emit, part: part})
 }
 
-// Step queues fn to run in order with the parts. It runs on the draining
-// goroutine, never while an Emit is in flight, and even after Seal.
-func (d *Delivery) Step(fn func()) { d.push(deliveryItem{fn: fn}) }
+// Step queues fn to run in order with the parts, on the draining goroutine,
+// never while an Emit of that goroutine is in flight, and even after Seal.
+func (d *Delivery) Step(fn func()) {
+	d.mu.Lock()
+	d.pushLocked(deliveryItem{fn: fn})
+}
 
-// Seal queues fn as the turn's release: parts queued after it are dropped and
-// fn runs after every earlier part was delivered. Use it for closing Done.
-func (d *Delivery) Seal(fn func()) { d.push(deliveryItem{fn: fn, seal: true}) }
+// Emit hands part to emit from inside a step (a bookkeeping step that closes a
+// block): dropped once sealed.
+func (d *Delivery) Emit(emit harness.EmitFunc, part harness.StreamPart) {
+	if emit == nil {
+		return
+	}
+	d.mu.Lock()
+	if d.sealed {
+		d.mu.Unlock()
+		return
+	}
+	d.emitting, d.entered = true, false
+	d.mu.Unlock()
+	d.callEmit(emit, part)
+	d.mu.Lock()
+	d.emitting = false
+	d.cond.Broadcast()
+	d.mu.Unlock()
+}
+
+// Sealed reports whether the release has happened.
+func (d *Delivery) Sealed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sealed
+}
+
+// Seal releases the turn: no part begins after it returns, fn runs at once (on
+// this goroutine) and is told whether an Emit was in flight. fn may call
+// the send function when idle. fn runs on every call (a release, then a settle).
+func (d *Delivery) Seal(fn func(idle bool, sealEmit func(harness.EmitFunc, harness.StreamPart))) {
+	d.mu.Lock()
+	d.sealed = true
+	for d.emitting && !d.entered { // every Seal returns only once no Emit can still begin
+		d.cond.Wait()
+	}
+	idle := !d.emitting
+	d.cond.Broadcast() // parts waiting for room are dropped now
+	d.mu.Unlock()
+	fn(idle, func(emit harness.EmitFunc, part harness.StreamPart) {
+		if idle && emit != nil {
+			d.callEmit(emit, part)
+		}
+	})
+	d.mu.Lock()
+	if !d.emitting && !d.running {
+		d.stopWorkerLocked()
+	}
+	d.mu.Unlock()
+}
 
 // Retire stops the delivery's worker after the parts queued so far were
 // delivered, without sealing it (a later part starts a worker again). For a
 // control that settles without waiting for an Emit in flight (opencode).
-func (d *Delivery) Retire() { d.push(deliveryItem{fn: d.stopWorker}) }
-
-func (d *Delivery) push(it deliveryItem) {
+func (d *Delivery) Retire() {
 	d.mu.Lock()
+	d.pushLocked(deliveryItem{fn: func() {
+		d.mu.Lock()
+		d.stopWorkerLocked()
+		d.mu.Unlock()
+	}})
+}
+
+// pushLocked appends it (d.mu held) and drains unless someone else does; it
+// returns with d.mu released.
+func (d *Delivery) pushLocked(it deliveryItem) {
 	d.q = append(d.q, it)
 	if d.running {
 		d.mu.Unlock()
@@ -123,6 +197,9 @@ func (d *Delivery) drain() {
 		if d.head == len(d.q) {
 			d.q, d.head = d.q[:0], 0
 			d.running = false
+			if d.sealed && !d.emitting {
+				d.stopWorkerLocked()
+			}
 			d.mu.Unlock()
 			clean = true
 			return
@@ -130,37 +207,50 @@ func (d *Delivery) drain() {
 		it := d.q[d.head]
 		d.q[d.head] = deliveryItem{}
 		d.head++
-		d.mu.Unlock()
-		switch {
-		case it.seal:
-			d.sealed = true
+		d.cond.Broadcast() // room for a waiting Part
+		if it.fn != nil {
+			d.mu.Unlock()
 			it.fn()
-			d.stopWorker()
-		case it.fn != nil:
-			it.fn()
-		case !d.sealed:
-			if d.before != nil {
-				d.before(it.part)
-			}
-			d.callEmit(it.emit, it.part)
+			continue
 		}
+		if d.sealed { // released: the part is dropped
+			d.mu.Unlock()
+			continue
+		}
+		d.emitting, d.entered = true, false
+		d.mu.Unlock()
+		if d.before != nil {
+			d.before(it.part)
+		}
+		d.callEmit(it.emit, it.part)
+		d.mu.Lock()
+		d.emitting = false
+		d.cond.Broadcast()
+		d.mu.Unlock()
 	}
 }
 
 func (d *Delivery) callEmit(emit harness.EmitFunc, part harness.StreamPart) {
+	d.mu.Lock()
 	if d.w == nil {
 		d.w = newEmitWorker()
 		if !d.fin {
 			d.fin = true
-			runtime.SetFinalizer(d, func(d *Delivery) { d.stopWorker() })
+			runtime.SetFinalizer(d, func(d *Delivery) {
+				d.mu.Lock()
+				d.stopWorkerLocked()
+				d.mu.Unlock()
+			})
 		}
 	}
-	if err := d.w.call(emit, part); err != nil {
+	w := d.w
+	d.mu.Unlock()
+	if err := w.call(emit, part, d.enter); err != nil {
 		d.ch.reportFault(err)
 	}
 }
 
-func (d *Delivery) stopWorker() {
+func (d *Delivery) stopWorkerLocked() {
 	if d.w != nil {
 		d.w.stop()
 		d.w = nil
@@ -174,8 +264,9 @@ type emitWorker struct {
 }
 
 type emitReq struct {
-	emit harness.EmitFunc
-	part harness.StreamPart
+	emit  harness.EmitFunc
+	part  harness.StreamPart
+	enter func()
 }
 
 func newEmitWorker() *emitWorker {
@@ -187,8 +278,8 @@ func newEmitWorker() *emitWorker {
 func (w *emitWorker) stop() { close(w.req) }
 
 // call runs one Emit and returns its fault, if any.
-func (w *emitWorker) call(emit harness.EmitFunc, part harness.StreamPart) error {
-	w.req <- emitReq{emit, part}
+func (w *emitWorker) call(emit harness.EmitFunc, part harness.StreamPart, enter func()) error {
+	w.req <- emitReq{emit, part, enter}
 	return <-w.resp
 }
 
@@ -211,6 +302,7 @@ func (w *emitWorker) one(r emitReq) {
 			go w.loop()
 		}
 	}()
+	r.enter()
 	r.emit(r.part)
 	returned = true
 }

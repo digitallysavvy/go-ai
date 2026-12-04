@@ -13,10 +13,10 @@ import (
 )
 
 // Contract (round 119): a cancellation that lands while the caller's Emit is
-// running does not overlap another Emit, parts queued behind it still reach
-// Emit before Done, Done closes only after the last Emit returned, and no part
-// reaches Emit after Done; an Emit that calls the cancel function from inside
-// itself cannot deadlock the turn.
+// running does not overlap another Emit; Done closes without waiting for the
+// Emit in flight (an Emit may cancel and then wait for Done: it worked at
+// a774400df); no part BEGINS after Done; parts queued behind the in-flight one
+// are dropped.
 func TestR119harnessReleaseCodexWhileEmitInFlight(t *testing.T) {
 	for _, reenter := range []bool{false, true} {
 		for _, later := range []int{0, 1, 3} {
@@ -33,7 +33,7 @@ func TestR119harnessReleaseCodexWhileEmitInFlight(t *testing.T) {
 				var mu sync.Mutex
 				var log []string
 				inFlight, doneClosed := 0, false
-				entered, gate := make(chan struct{}), make(chan struct{})
+				entered, gate, heldReturned := make(chan struct{}), make(chan struct{}), make(chan struct{})
 				var once sync.Once
 				emit := func(p harness.StreamPart) {
 					mu.Lock()
@@ -49,6 +49,7 @@ func TestR119harnessReleaseCodexWhileEmitInFlight(t *testing.T) {
 					defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
 					if d, ok := p.(*harness.TextDeltaPart); ok && d.Delta == "hold" {
 						once.Do(func() {
+							defer close(heldReturned)
 							close(entered)
 							if reenter {
 								cancel()
@@ -77,16 +78,15 @@ func TestR119harnessReleaseCodexWhileEmitInFlight(t *testing.T) {
 				for i := 0; i < later; i++ {
 					go mb.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "later", "seq": 2 + i})
 				}
-				close(gate)
-				<-pc.Done()
+				<-pc.Done() // closes while the held Emit is still running
 				mu.Lock()
 				doneClosed = true
-				n := inFlight
+				mu.Unlock()
+				close(gate)
+				<-heldReturned
+				mu.Lock()
 				got := append([]string(nil), log...)
 				mu.Unlock()
-				if n != 0 {
-					t.Errorf("Done closed while %d Emit(s) were in flight", n)
-				}
 				for _, l := range got {
 					if l == "OVERLAP" || l == "AFTER-DONE" {
 						t.Errorf("delivery log %v", got)

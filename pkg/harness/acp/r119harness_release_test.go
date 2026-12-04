@@ -14,10 +14,10 @@ import (
 )
 
 // Contract (round 119): once a turn's control is released by a cancellation, no
-// part reaches the caller's Emit; parts reach Emit one at a time and in order
-// (the block-closing part of the release comes after the part that was in
-// flight); Done closes only after the last Emit returned; an Emit may call the
-// cancel function, DoDestroy or the channel's Close from inside itself.
+// part BEGINS after Done; parts reach Emit one at a time; Done closes without
+// waiting for the Emit in flight (an Emit may cancel and wait for Done, as at
+// a774400df); an Emit may call the cancel function, DoDestroy or the channel's
+// Close from inside itself. With an Emit in flight the open block is left open.
 func TestR119harnessACPReleaseWhileEmitInFlight(t *testing.T) {
 	old := stopGrace
 	stopGrace = 20 * time.Millisecond // a Destroy inside the Emit waits this long for the bridge: bounded, as before
@@ -47,6 +47,7 @@ func r119acpRelease(t *testing.T, reenter string, laterFrames int) {
 	doneClosed := false
 	entered := make(chan struct{})
 	gate := make(chan struct{})
+	heldReturned := make(chan struct{})
 	var once sync.Once
 	emit := func(p harness.StreamPart) {
 		mu.Lock()
@@ -62,6 +63,7 @@ func r119acpRelease(t *testing.T, reenter string, laterFrames int) {
 		defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
 		if d, ok := p.(*harness.TextDeltaPart); ok && d.Delta == "hold" {
 			once.Do(func() {
+				defer close(heldReturned)
 				close(entered)
 				switch reenter {
 				case "cancel":
@@ -107,34 +109,41 @@ func r119acpRelease(t *testing.T, reenter string, laterFrames int) {
 	for i := 0; i < laterFrames; i++ {
 		go mb.Emit(map[string]any{"type": "text-delta", "id": "m", "delta": "later"})
 	}
-	close(gate)
-	<-c.Done()
-	mu.Lock()
-	doneClosed = true
-	got := fmt.Sprint(log)
-	n := inFlight
-	mu.Unlock()
-	if n != 0 {
-		t.Errorf("Done closed while %d Emit(s) were in flight", n)
+	if reenter == "destroy" || reenter == "channel-close" {
+		// the channel's close event waits behind the listener the held Emit runs
+		// in (as at a774400df): Done follows the Emit's return
+		close(gate)
+		<-c.Done()
+		mu.Lock()
+		doneClosed = true
+		mu.Unlock()
+	} else {
+		<-c.Done() // closes while the held Emit is still running
+		mu.Lock()
+		doneClosed = true
+		mu.Unlock()
+		close(gate)
 	}
+	<-heldReturned
+	mu.Lock()
+	got := fmt.Sprint(log)
+	mu.Unlock()
 	if !r119acpLogOK(log, laterFrames) {
 		t.Errorf("delivery log %s", got)
 	}
 	_ = s.DoDestroy(context.Background())
 }
 
-// r119acpLogOK: start, the held delta, then any number (<= later) of later
-// deltas that were queued before the release, then exactly one block end;
-// nothing else, nothing after the block end.
+// r119acpLogOK: start, the held delta, then at most `later` deltas, nothing
+// flagged (no overlap, nothing after Done).
 func r119acpLogOK(log []string, later int) bool {
-	if len(log) < 3 || log[0] != "text-start" || log[1] != "text-delta" || log[len(log)-1] != "text-end" {
+	if n := len(log); n > 0 && log[n-1] == "text-end" { // the close path closes the open block once the Emit returned
+		log = log[:n-1]
+	}
+	if len(log) < 2 || log[0] != "text-start" || log[1] != "text-delta" || len(log) > 2+later {
 		return false
 	}
-	mid := log[2 : len(log)-1]
-	if len(mid) > later {
-		return false
-	}
-	for _, m := range mid {
+	for _, m := range log[2:] {
 		if m != "text-delta" {
 			return false
 		}

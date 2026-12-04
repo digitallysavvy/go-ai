@@ -2779,7 +2779,20 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 		body()
 		return
 	}
-	go body()
+	// The body runs more caller code than Execute and ToModelOutput (the tool's
+	// error values, its context schema, the adapter's SubmitToolResult): a panic
+	// or runtime.Goexit anywhere in it must neither end the process nor leave the
+	// call without an outcome (round 119 typed scan). The failure is the tool's
+	// error, submitted like any other.
+	go func() {
+		if err := guarded.Run("a host tool step", body); err != nil {
+			_ = guarded.Run("the host tool failure report", func() {
+				d.setHostOutcome(raw.ToolCallID, hostToolOutcome{err: err})
+				d.submitHostToolResult(raw.ToolCallID, ToolResultSubmission{ToolCallID: raw.ToolCallID, Output: map[string]interface{}{"error": "Error: " + err.Error()}, IsError: true})
+			})
+			d.logError("a host tool step failed", err)
+		}
+	}()
 }
 
 func (d *turnDriver) setHostOutcome(toolCallID string, o hostToolOutcome) {

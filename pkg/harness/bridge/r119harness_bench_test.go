@@ -7,7 +7,7 @@ import (
 )
 
 // Cost of the caller-callback guard per Emit part (round 119): direct call (the
-// a774400df form), the round-118 goroutine-per-part ForwardEmit, and the
+// a774400df form), and (round 118: a goroutine per part, 4 allocs, ~950 ns, removed) the
 // round-119 Delivery worker.
 func BenchmarkR119harnessEmitPath(b *testing.B) {
 	part := &harness.TextDeltaPart{ID: "t", Delta: "x"}
@@ -20,15 +20,9 @@ func BenchmarkR119harnessEmitPath(b *testing.B) {
 			emit(part)
 		}
 	})
-	b.Run("forwardEmit-goroutine", func(b *testing.B) {
-		b.ReportAllocs()
-		for i := 0; i < b.N; i++ {
-			ch.ForwardEmit(emit, part)
-		}
-	})
 	b.Run("delivery-worker", func(b *testing.B) {
 		d := NewDelivery(ch)
-		defer d.Seal(func() {})
+		defer d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			d.Part(emit, part)

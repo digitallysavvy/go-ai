@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -730,7 +731,11 @@ func teardownProc(proc providerutils.SandboxProcess) {
 		return
 	}
 	done := make(chan struct{})
-	go func() { _, _ = proc.Wait(); close(done) }()
+	go func() {
+		defer close(done)
+		// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
+		_ = guarded.Run("process Wait", func() { _, _ = proc.Wait() })
+	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

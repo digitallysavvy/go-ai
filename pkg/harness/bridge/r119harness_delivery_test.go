@@ -2,168 +2,299 @@ package bridge
 
 import (
 	"fmt"
+	"math/rand"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 )
 
-// The Delivery contract (round 119): parts reach Emit one at a time in order;
-// none after the seal step; the seal step runs after every earlier part was
-// delivered; pushes made from inside an Emit or from another goroutine while an
-// Emit is in flight never block and are drained in order after it returns; a
-// fault of Emit (panic, Goexit) neither stops the queue nor sticks it.
-
-type r119hdOp struct {
-	kind string // "part", "step", "seal"
-	name string
+// Model test of Delivery (round 119): a seeded random schedule of ops from N
+// goroutines, against the contract:
+//   - Emit never overlaps another Emit and is entered at most once per part;
+//   - per producer, delivered parts keep their push order;
+//   - with no Seal every pushed part is delivered exactly once;
+//   - no Emit BEGINS after Seal returned;
+//   - a faulting Emit (panic / Goexit) is reported once and the parts behind it
+//     are still delivered, in order, exactly once;
+//   - a Seal from inside an Emit, or racing pushes, never deadlocks;
+//   - no goroutine is left after the final Seal.
+type r119hdPart struct {
+	producer, seq int
+	pushStart     int64
+	delivered     int
+	entry         int64
+	fault         string
+	reenterSeal   bool
+	reenterPush   bool
 }
 
-func r119hdSeqs(n int) [][]r119hdOp {
-	kinds := []string{"part", "step", "seal"}
-	var out [][]r119hdOp
-	var rec func(cur []r119hdOp)
-	rec = func(cur []r119hdOp) {
-		if len(cur) == n {
-			out = append(out, append([]r119hdOp(nil), cur...))
-			return
-		}
-		for _, k := range kinds {
-			rec(append(cur, r119hdOp{k, fmt.Sprintf("%s%d", k, len(cur))}))
+func TestR119harnessDeliveryModel(t *testing.T) {
+	schedules := 10000
+	if testing.Short() {
+		schedules = 500
+	}
+	base := runtime.NumGoroutine()
+	for seed := 0; seed < schedules; seed++ {
+		r119hdSchedule(t, int64(seed))
+		if t.Failed() {
+			t.Fatalf("seed %d failed", seed)
 		}
 	}
-	rec(nil)
+	for i := 0; i < 5000 && runtime.NumGoroutine() > base; i++ {
+		runtime.Gosched()
+	}
+	if n := runtime.NumGoroutine(); n > base {
+		t.Fatalf("goroutines %d -> %d after %d schedules", base, n, schedules)
+	}
+	t.Logf("r119harness delivery model: %d schedules", schedules)
+}
+
+func r119hdSchedule(t *testing.T, seed int64) {
+	t.Helper()
+	rng := rand.New(rand.NewSource(seed))
+	var tick atomic.Int64
+	var faultReports atomic.Int64
+	ch := NewChannel(ChannelOptions{OnBridgeError: func(*harness.ErrorPart) { faultReports.Add(1) }})
+	d := NewDelivery(ch)
+	var lastEnter atomic.Int64
+	d.enter = func() { lastEnter.Store(tick.Add(1)); d.markEntered() }
+
+	producers := 1 + rng.Intn(3)
+	opsPer := 1 + rng.Intn(5)
+	sealWanted := rng.Intn(3) == 0
+	sealer := rng.Intn(producers)
+	sealAt := rng.Intn(opsPer)
+
+	var mu sync.Mutex
+	var parts []*r119hdPart
+	var inEmit atomic.Int32
+	var overlap atomic.Bool
+	var sealReturned atomic.Int64 // tick after the first Seal returned
+	var late atomic.Bool          // an Emit began after Seal returned
+	var delivered atomic.Int64
+	var faulted atomic.Int64
+
+	var emitFor func(p *r119hdPart) harness.EmitFunc
+	var pushPart func(p *r119hdPart)
+	pushPart = func(p *r119hdPart) {
+		p.pushStart = tick.Add(1)
+		mu.Lock()
+		parts = append(parts, p)
+		mu.Unlock()
+		d.Part(emitFor(p), &harness.TextDeltaPart{ID: fmt.Sprint(p.producer, ".", p.seq)})
+	}
+	emitFor = func(p *r119hdPart) harness.EmitFunc {
+		return func(harness.StreamPart) {
+			if inEmit.Add(1) > 1 {
+				overlap.Store(true)
+			}
+			defer inEmit.Add(-1)
+			if s := sealReturned.Load(); s != 0 && lastEnter.Load() > s { // entered the delivery's worker after Seal returned
+				late.Store(true)
+			}
+			mu.Lock()
+			p.delivered++
+			p.entry = tick.Add(1)
+			mu.Unlock()
+			delivered.Add(1)
+			if p.reenterPush {
+				pushPart(&r119hdPart{producer: 100 + p.producer, seq: p.seq})
+			}
+			if p.reenterSeal {
+				d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
+				sealReturned.CompareAndSwap(0, tick.Add(1))
+			}
+			if rng2 := (p.seq + p.producer) % 3; rng2 == 0 {
+				runtime.Gosched()
+			}
+			switch p.fault {
+			case "panic":
+				faulted.Add(1)
+				panic("r119 model")
+			case "goexit":
+				faulted.Add(1)
+				runtime.Goexit()
+			}
+		}
+	}
+
+	// the schedule is drawn before any goroutine starts (rng is not shared)
+	type op struct {
+		p    *r119hdPart
+		seal bool
+		step bool
+	}
+	plan := make([][]op, producers)
+	for g := 0; g < producers; g++ {
+		for i := 0; i < opsPer; i++ {
+			o := op{p: &r119hdPart{producer: g, seq: i}}
+			switch rng.Intn(8) {
+			case 0:
+				o.p.fault = "panic"
+			case 1:
+				o.p.fault = "goexit"
+			case 2:
+				o.p.reenterPush = true
+			case 3:
+				o.p.reenterSeal = sealWanted && rng.Intn(2) == 0
+			}
+			if sealWanted && g == sealer && i == sealAt {
+				o.seal = true
+			}
+			if rng.Intn(6) == 0 {
+				o.step = true
+			}
+			plan[g] = append(plan[g], o)
+		}
+	}
+	var stepRan atomic.Int64
+	var wg sync.WaitGroup
+	for g := 0; g < producers; g++ {
+		wg.Add(1)
+		go func(ops []op) {
+			defer wg.Done()
+			for _, o := range ops {
+				if o.step {
+					d.Step(func() { stepRan.Add(1) })
+				}
+				if o.seal {
+					d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
+					sealReturned.CompareAndSwap(0, tick.Add(1))
+				}
+				pushPart(o.p)
+				if o.p.seq%2 == 0 {
+					runtime.Gosched()
+				}
+			}
+		}(plan[g])
+	}
+	wg.Wait()
+	drained := make(chan struct{})
+	d.Step(func() { close(drained) })
+	<-drained
+	sealedAny := sealReturned.Load() != 0 || d.Sealed()
+	d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if overlap.Load() {
+		t.Errorf("seed %d: two Emits overlapped", seed)
+	}
+	if late.Load() {
+		t.Errorf("seed %d: an Emit began after Seal returned", seed)
+	}
+	last := map[int]int{}
+	for _, p := range parts {
+		if p.delivered > 1 {
+			t.Errorf("seed %d: part %d.%d delivered %d times", seed, p.producer, p.seq, p.delivered)
+		}
+		if p.delivered == 0 && !sealedAny {
+			t.Errorf("seed %d: part %d.%d lost (no Seal)", seed, p.producer, p.seq)
+		}
+	}
+	// order per producer: by push order, delivered entries increase
+	byProd := map[int][]*r119hdPart{}
+	for _, p := range parts {
+		byProd[p.producer] = append(byProd[p.producer], p)
+	}
+	for g, ps := range byProd {
+		var prev int64
+		for _, p := range sortPartsBySeq(ps) {
+			if p.delivered == 1 {
+				if p.entry < prev {
+					t.Errorf("seed %d: producer %d delivered out of order", seed, g)
+				}
+				prev = p.entry
+				last[g] = p.seq
+			}
+		}
+	}
+	if got := faultReports.Load(); got != faulted.Load() {
+		t.Errorf("seed %d: %d faults reported, %d happened", seed, got, faulted.Load())
+	}
+}
+
+func sortPartsBySeq(ps []*r119hdPart) []*r119hdPart {
+	out := append([]*r119hdPart(nil), ps...)
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j-1].pushStart > out[j].pushStart; j-- {
+			out[j-1], out[j] = out[j], out[j-1]
+		}
+	}
 	return out
 }
 
-// model: the log the queue must produce for ops pushed in order after the lead
-// part (the Emit that is in flight when they are pushed).
-func r119hdModel(ops []r119hdOp) []string {
-	log := []string{"lead"}
-	sealed := false
-	for _, o := range ops {
-		switch o.kind {
-		case "part":
-			if !sealed {
-				log = append(log, o.name)
-			}
-		case "step":
-			log = append(log, o.name)
-		case "seal":
-			sealed = true
-			log = append(log, o.name)
-		}
-	}
-	return log
-}
-
-func TestR119harnessDeliveryOrderEveryInterleaving(t *testing.T) {
-	total := 0
-	for _, pushFrom := range []string{"inside-emit", "other-goroutine"} {
-		for _, fault := range []string{"none", "panic", "goexit"} {
-			for n := 0; n <= 4; n++ {
-				for _, ops := range r119hdSeqs(n) {
-					total++
-					r119hdRun(t, pushFrom, fault, ops)
-				}
-			}
-		}
-	}
-	t.Logf("r119harness delivery: %d cases", total)
-}
-
-func r119hdRun(t *testing.T, pushFrom, fault string, ops []r119hdOp) {
-	t.Helper()
-	name := fmt.Sprintf("%s/%s/%v", pushFrom, fault, ops)
-	var errs []string
-	ch := NewChannel(ChannelOptions{OnBridgeError: func(p *harness.ErrorPart) { errs = append(errs, fmt.Sprint(p.Error)) }})
+// Backpressure: a blocked Emit with a second producer pushing 1e5 parts: the
+// producer is held at maxQueuedParts (memory is bounded), and everything pushed
+// before the release is delivered after it in order.
+func TestR119harnessDeliveryBackpressure(t *testing.T) {
+	ch := NewChannel(ChannelOptions{})
 	d := NewDelivery(ch)
-
-	var mu sync.Mutex
-	var log []string
-	inEmit := 0
-	record := func(s string) {
-		mu.Lock()
-		log = append(log, s)
-		mu.Unlock()
-	}
-	emitFor := func(label string) harness.EmitFunc {
-		return func(p harness.StreamPart) {
-			mu.Lock()
-			inEmit++
-			if inEmit > 1 {
-				log = append(log, "OVERLAP")
-			}
-			mu.Unlock()
-			defer func() { mu.Lock(); inEmit--; mu.Unlock() }()
-			record(label)
-		}
-	}
-	push := func() {
-		for _, o := range ops {
-			o := o
-			switch o.kind {
-			case "part":
-				d.Part(emitFor(o.name), &harness.TextDeltaPart{})
-			case "step":
-				d.Step(func() { record(o.name) })
-			case "seal":
-				d.Seal(func() { record(o.name) })
-			}
-		}
-	}
-	gate := make(chan struct{})
-	entered := make(chan struct{})
-	lead := func(harness.StreamPart) {
-		mu.Lock()
-		inEmit++
-		mu.Unlock()
-		defer func() { mu.Lock(); inEmit--; mu.Unlock() }()
-		record("lead")
-		if pushFrom == "inside-emit" {
-			push() // re-entry: must queue and return, not wait for itself
-		} else {
-			close(entered)
-			<-gate
-		}
-		switch fault {
-		case "panic":
-			panic("lead")
-		case "goexit":
-			runtime.Goexit()
-		}
-	}
+	gate, entered := make(chan struct{}), make(chan struct{})
+	go d.Part(func(harness.StreamPart) { close(entered); <-gate }, &harness.TextDeltaPart{})
+	<-entered
+	var pushed atomic.Int64
 	done := make(chan struct{})
-	go func() { defer close(done); d.Part(lead, &harness.TextDeltaPart{}) }()
-	if pushFrom == "other-goroutine" {
-		<-entered
-		push() // while the lead Emit is in flight: queues, returns at once
-		mu.Lock()
-		if len(log) != 1 {
-			t.Errorf("%s: a push ran before the in-flight Emit returned: %v", name, log)
+	var got []int
+	go func() {
+		defer close(done)
+		for i := 0; i < 100000; i++ {
+			i := i
+			d.Part(func(harness.StreamPart) { got = append(got, i) }, &harness.TextDeltaPart{})
+			pushed.Add(1)
 		}
-		mu.Unlock()
-		close(gate)
+	}()
+	for i := 0; i < 2000 && pushed.Load() < maxQueuedParts+1; i++ {
+		runtime.Gosched()
 	}
-	<-done
-	want := r119hdModel(ops)
-	mu.Lock()
-	defer mu.Unlock()
-	if fmt.Sprint(log) != fmt.Sprint(want) {
-		t.Errorf("%s: log %v, want %v", name, log, want)
-	}
-	if fault != "none" && len(errs) != 1 {
-		t.Errorf("%s: fault reported %d times, want 1: %v", name, len(errs), errs)
-	}
-	if fault == "none" && len(errs) != 0 {
-		t.Errorf("%s: unexpected fault report %v", name, errs)
-	}
-	// the queue is idle and usable again
 	d.mu.Lock()
-	idle := !d.running && len(d.q) == 0
+	queued := len(d.q) - d.head
 	d.mu.Unlock()
-	if !idle {
-		t.Errorf("%s: queue not idle after the drain", name)
+	if queued > maxQueuedParts {
+		t.Fatalf("%d parts queued behind a blocked Emit, bound %d", queued, maxQueuedParts)
+	}
+	close(gate)
+	<-done
+	drained := make(chan struct{})
+	d.Step(func() { close(drained) })
+	<-drained
+	if len(got) != 100000 {
+		t.Fatalf("delivered %d of 100000", len(got))
+	}
+	for i, v := range got {
+		if v != i {
+			t.Fatalf("out of order at %d: %d", i, v)
+		}
+	}
+	d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
+}
+
+// An Emit that cancels (Seal) and then waits for Done does not deadlock, and a
+// Seal from inside Emit drops the parts already queued behind it.
+func TestR119harnessDeliverySealFromInsideEmit(t *testing.T) {
+	ch := NewChannel(ChannelOptions{})
+	d := NewDelivery(ch)
+	done := make(chan struct{})
+	var after int
+	first := true
+	var mu sync.Mutex
+	emit := func(harness.StreamPart) {
+		mu.Lock()
+		f := first
+		first = false
+		mu.Unlock()
+		if f {
+			d.Part(func(harness.StreamPart) { after++ }, &harness.TextDeltaPart{}) // queued behind this Emit
+			d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(done) })
+			<-done // waits for "Done" from inside itself
+		}
+	}
+	d.Part(emit, &harness.TextDeltaPart{})
+	d.Step(func() {})
+	if after != 0 {
+		t.Fatalf("%d parts delivered after the release", after)
 	}
 }
