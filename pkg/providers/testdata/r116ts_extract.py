@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Mechanical extraction of zod option schemas from the TS source at a commit.
-Reads only with `git show` / `git ls-tree` (read-only). Output: JSON list of schemas."""
-import re, subprocess, sys, json
+Reads only with `git show` / `git ls-tree` (read-only). Output: JSON list of schemas.
+Usage: TS_REPO=/path/to/ai-checkout python3 r116ts_extract.py   (or pass the path as argv[1])"""
+import os, re, subprocess, sys, json
 
-REPO = '/Users/arlene/Dev/side-projects/go-ai/ai'
+REPO = (sys.argv[1] if len(sys.argv) > 1 else os.environ.get('TS_REPO', ''))
+if not REPO:
+    sys.exit('error: path to the TypeScript SDK checkout is required: set TS_REPO or pass it as the first argument')
 COMMIT = 'cb13b44329'
 
 def git(*a):
