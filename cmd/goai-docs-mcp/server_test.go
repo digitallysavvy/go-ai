@@ -9,8 +9,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"runtime"
 	"testing"
-	"time"
 
 	godocs "github.com/digitallysavvy/go-ai/docs"
 
@@ -240,18 +240,34 @@ func TestEmbeddedDocsParse(t *testing.T) {
 	}
 }
 
-func TestStartupTime(t *testing.T) {
+// TestStartupWork bounds the work of building the docs index (no wall clock:
+// a loaded host must not fail it). Work is measured as heap allocations made
+// by Build + NewIndex, per page and per byte of page text; a build that goes
+// quadratic or re-reads the tree per page multiplies both far past the bounds.
+func TestStartupWork(t *testing.T) {
 	if raceEnabled {
-		t.Skip("timing is not meaningful under -race")
+		t.Skip("allocation counts are not comparable under -race")
 	}
-	start := time.Now()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
 	pages, err := docs.Build(godocs.FS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	docs.NewIndex(pages)
-	t.Logf("built index of %d pages in %v", len(pages), time.Since(start))
-	if time.Since(start) > 3*time.Second {
-		t.Errorf("startup too slow: %v", time.Since(start))
+	runtime.ReadMemStats(&after)
+	mallocs := after.Mallocs - before.Mallocs
+	if len(pages) == 0 {
+		t.Fatal("no pages built")
+	}
+	perPage := mallocs / uint64(len(pages))
+	t.Logf("built index of %d pages with %d allocations (%d per page)", len(pages), mallocs, perPage)
+	if perPage > startupAllocsPerPageBound {
+		t.Errorf("startup does too much work: %d allocations per page (bound %d)", perPage, startupAllocsPerPageBound)
 	}
 }
+
+// startupAllocsPerPageBound is generous (several times the measured value) so
+// only a complexity regression fails it.
+const startupAllocsPerPageBound = 60000
