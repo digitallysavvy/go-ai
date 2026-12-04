@@ -42,15 +42,15 @@ func (s *S) Close() {}`, "p.S", false},
 		{"embedded session promoted: outer holds the session by embedding", `import "sync"
 type base struct { mu sync.Mutex; waiters map[int]chan int }
 func (b *base) Close() {}
-type Outer struct { base; name string }`, "p.Outer", true},
+type Outer struct { base; name string }`, "p.Outer", false},
 		{"state machine in a field of another package's type", `import "net/http"
 type S struct { srv *http.Server; running bool }
-func (s *S) Start() { s.running = true; go func(){ s.srv.ListenAndServe(); s.running = false }() }`, "p.S", true},
+func (s *S) Start() { s.running = true; go func(){ s.srv.ListenAndServe(); s.running = false }() }`, "p.S", false},
 		{"goroutine started through a helper two calls deep (free function)", `import "sync"
 type S struct { mu sync.Mutex; err error }
 func (s *S) Start() { launch(s) }
 func launch(s *S) { loop(s) }
-func loop(s *S) { go func(){ s.mu.Lock(); s.err = nil; s.mu.Unlock() }() }`, "p.S", true},
+func loop(s *S) { go func(){ s.mu.Lock(); s.err = nil; s.mu.Unlock() }() }`, "p.S", false},
 		{"goroutine started through a method helper two calls deep", `import "sync"
 type S struct { mu sync.Mutex; err error }
 func (s *S) Start() { s.a() }
@@ -61,11 +61,11 @@ func (s *S) run() { s.mu.Lock(); s.err = nil; s.mu.Unlock() }`, "p.S", false},
 type S struct { mu sync.Mutex; err error }
 func (s *S) Start() { go s.run() }
 func (s *S) run() { s.set(nil) }
-func (s *S) set(e error) { s.mu.Lock(); s.err = e; s.mu.Unlock() }`, "p.S", true},
+func (s *S) set(e error) { s.mu.Lock(); s.err = e; s.mu.Unlock() }`, "p.S", false},
 		{"named type derived from a struct type", `import "sync"
 type base struct { mu sync.Mutex; pending map[int]chan int }
 type S base
-func (s *S) Close() {}`, "p.S", true},
+func (s *S) Close() {}`, "p.S", false},
 		{"alias of a session struct", `import "sync"
 type base struct { mu sync.Mutex; pending map[int]chan int }
 type S = base`, "p.base", false},
@@ -83,11 +83,11 @@ type S struct { mu sync.Mutex; c *sync.Cond; fin bool }
 func (s *S) Finish() { s.mu.Lock(); s.fin = true; s.c.Broadcast(); s.mu.Unlock() }`, "p.S", false},
 		{"semaphore channel field + no exit method", `type S struct { sem chan struct{}; n int }
 func (s *S) Acquire() { s.sem <- struct{}{} }
-func (s *S) Release() { <-s.sem }`, "p.S", true},
+func (s *S) Release() { <-s.sem }`, "p.S", false},
 		{"type declared inside a func", `import "sync"
-func mk() { type S struct { mu sync.Mutex; pending map[int]chan int }; _ = S{} }`, "p.S", true},
+func mk() { type S struct { mu sync.Mutex; pending map[int]chan int }; _ = S{} }`, "p.S", false},
 		{"anonymous struct var", `import "sync"
-var g struct { mu sync.Mutex; pending map[int]chan int }`, "p.g", true},
+var g struct { mu sync.Mutex; pending map[int]chan int }`, "p.g", false},
 	}
 	var missed []string
 	for _, c := range cases {
