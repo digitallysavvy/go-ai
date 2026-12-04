@@ -247,13 +247,41 @@ func IsFuzzDeadlineRace(out, name string) bool {
 				return false
 			}
 			found = true
-		case strings.Contains(tl, "Failing input written"), strings.HasPrefix(tl, "panic:"),
-			strings.Contains(tl, "failure while testing seed corpus"), strings.Contains(tl, ".go:") && !strings.HasPrefix(tl, "fuzz:"):
+		case tl == "context deadline exceeded":
+			// only as the line right after the target's FAIL line
+			if i == 0 || !strings.HasPrefix(strings.TrimSpace(lines[i-1]), "--- FAIL: "+name+" (") {
+				return false
+			}
+		case fuzzRaceBenignLine(tl):
+		default:
+			// Round 118: default deny. Output the race does not print (a fatal
+			// error, a signal, "fuzzing process hung or terminated", "fuzz:
+			// minimizing", a data race report, a goroutine dump, another
+			// package's FAIL line, a test file line, ...) is a real failure.
 			return false
 		}
 	}
 	return found
 }
+
+// fuzzRaceBenignLine lists what a clean -fuzztime run that ends in the
+// coordinator race prints besides the FAIL line: progress, the coverage
+// notices, the final FAIL summary and a module download notice.
+func fuzzRaceBenignLine(tl string) bool {
+	switch {
+	case tl == "", tl == "FAIL", tl == "exit status 1":
+		return true
+	case strings.HasPrefix(tl, "fuzz: elapsed:"), strings.HasPrefix(tl, "fuzz: gathering baseline coverage:"):
+		return true
+	case strings.HasPrefix(tl, "warning: the test binary was not built with coverage instrumentation"), strings.HasPrefix(tl, "warning: starting with empty corpus"):
+		return true
+	case strings.HasPrefix(tl, "go: downloading "):
+		return true
+	}
+	return fuzzRacePkgLine.MatchString(tl)
+}
+
+var fuzzRacePkgLine = regexp.MustCompile(`^FAIL\t\S+\t[0-9.]+s$`)
 
 func runFuzzPlan(args []string) (int, error) {
 	if len(args) < 1 {
