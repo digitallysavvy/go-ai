@@ -28,13 +28,19 @@ import (
 //     may call Do on its own Worker: that call runs at once on the worker's
 //     goroutine, inside the current one (nesting, not queueing: a call that
 //     queued behind its own caller would wait for itself). Both are found by the
-//     goroutine's identity, looked up only when Do finds the worker busy, never
-//     on the uncontended path. A fault of such a nested call is reported and
+//     goroutine's identity (goid, the one unexported function that reads the
+//     runtime's stack header, pinned by TestGuardGoid), looked up only when Do
+//     finds the worker busy, never on the idle path. If the identity cannot be
+//     read the call is treated as NOT nested: it queues (never runs on the wrong
+//     goroutine). A fault of such a nested call is reported and
 //     returned as for any call; a Goexit in it unwinds the enclosing call too,
 //     and both are reported (each run ended without returning).
 //   - Close ends the goroutine once the call in flight has ended; it never
-//     waits. A Do after Close still runs fn (cleanup must run), on a goroutine of
-//     its own for that call, in order, with the same reporting.
+//     waits. After Close, Do, DoCtx and DoUntil do NOT run fn: they return a
+//     Canceled fault whose Err is ErrStopped (after waiting for a call still in
+//     flight to end). A site that must run caller code after the Worker is closed
+//     (cleanup) uses CallIsolated there, explicitly. A call nested in fn (see
+//     above) still runs.
 type Worker struct{ c *core }
 
 type core struct {
@@ -144,6 +150,10 @@ func (c *core) do(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
 			return c.cancelFault(ctx)
 		}
 	}
+	if c.closed() {
+		<-c.turn
+		return c.cancelFault(ctx)
+	}
 	c.state.Store(callRunning)
 	if !c.handOff(fn, ctxDone, stop) {
 		<-c.turn
@@ -188,35 +198,23 @@ func (c *core) closed() bool {
 	}
 }
 
-// handOff gives fn to the worker (a goroutine of its own once the worker is
-// closed). It returns false when stop ended first: fn was not handed off.
+// handOff gives fn to the worker. It returns false when stop or ctx ended first,
+// or the worker was closed: fn was not handed off.
 func (c *core) handOff(fn func(), ctxDone, stop <-chan struct{}) bool {
-	if c.closed() {
-		c.oneShot(fn)
-		return true
-	}
 	if !c.started {
 		c.started = true
 		go c.loop()
 	}
 	select {
 	case c.req <- fn:
+		return true
 	case <-c.quit:
-		c.oneShot(fn)
+		return false
 	case <-ctxDone:
 		return false
 	case <-stop:
 		return false
 	}
-	return true
-}
-
-// oneShot runs fn on a goroutine of its own (the worker is closed).
-func (c *core) oneShot(fn func()) {
-	go func() {
-		c.gid.Store(goid())
-		c.runOne(fn, false)
-	}()
 }
 
 // finish hands the result of the call to the Do that waits for it; when that
@@ -234,7 +232,7 @@ func (c *core) loop() {
 	for {
 		select {
 		case fn := <-c.req:
-			c.runOne(fn, true)
+			c.runOne(fn)
 		case <-c.quit:
 			return
 		}
@@ -244,7 +242,7 @@ func (c *core) loop() {
 // runOne runs one call, reports its fault and hands the fault (nil for a normal
 // return) to the Do that owns turn. When it runs on the loop goroutine and that
 // goroutine is ending (a Goexit), it starts the replacement first.
-func (c *core) runOne(fn func(), loop bool) {
+func (c *core) runOne(fn func()) {
 	returned := false
 	defer func() {
 		if returned {
@@ -255,7 +253,7 @@ func (c *core) runOne(fn func(), loop bool) {
 		ending := true // the goroutine ends unless a panic was recovered and report returned
 		var f *Fault
 		defer func() { // last: runs even when report ends the goroutine
-			if loop && ending && !c.closed() {
+			if ending && !c.closed() {
 				go c.loop()
 			}
 			c.finish(f)
@@ -291,21 +289,32 @@ func (c *core) inline(fn func()) (fault *Fault) {
 	return nil
 }
 
-// goid returns the id of the calling goroutine (the number in the first line of
-// a stack trace). Used only to recognise a re-entrant Worker.Do.
+var goidBufs = sync.Pool{New: func() any { return new([40]byte) }}
+
+// goid returns the id of the calling goroutine, read from the header of its own
+// stack trace ("goroutine 123 [running]:"), or 0 when the header is not in that
+// form. It is the only place that depends on that format; TestGuardGoid pins it.
+// Used only to recognise a re-entrant Worker.Do (0 is never equal to a worker's
+// id, so an unreadable header means "not nested": the call queues).
 func goid() int64 {
-	var buf [40]byte
-	b := buf[:runtime.Stack(buf[:], false)]
+	bp := goidBufs.Get().(*[40]byte) // runtime.Stack makes its argument escape: pool it
+	defer goidBufs.Put(bp)
+	b := bp[:runtime.Stack(bp[:], false)]
 	const prefix = "goroutine "
-	if len(b) < len(prefix) {
-		return -1
+	if len(b) <= len(prefix) || string(b[:len(prefix)]) != prefix {
+		return 0
 	}
 	var n int64
+	digits := 0
 	for _, ch := range b[len(prefix):] {
 		if ch < '0' || ch > '9' {
 			break
 		}
 		n = n*10 + int64(ch-'0')
+		digits++
+	}
+	if digits == 0 || digits == len(b)-len(prefix) {
+		return 0
 	}
 	return n
 }

@@ -3,6 +3,8 @@ package guard
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
+	"regexp"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -39,7 +41,7 @@ func TestGuardC1Kinds(t *testing.T) {
 				var got *Fault
 				sawAfter := false
 				f, _ := goDone("host", func() {
-					got = Call(context.Background(), "inner", func() { fire(k) })
+					got = Call("inner", func() { fire(k) })
 					sawAfter = true
 				})
 				if got != nil || sawAfter {
@@ -50,12 +52,12 @@ func TestGuardC1Kinds(t *testing.T) {
 				}
 				return
 			}
-			if msg := matches(Call(noCtx, "inner", func() { fire(k) }), k, "inner"); msg != "" {
+			if msg := matches(Call("inner", func() { fire(k) }), k, "inner"); msg != "" {
 				t.Fatal(msg)
 			}
 		})
 		t.Run("CallIsolated/"+k.String(), func(t *testing.T) {
-			if msg := matches(CallIsolated(context.Background(), "inner", func() { fire(k) }), k, "inner"); msg != "" {
+			if msg := matches(CallIsolated(context.Background(), "inner", func() { fire(k) }, nil), k, "inner"); msg != "" {
 				t.Fatal(msg)
 			}
 		})
@@ -90,7 +92,7 @@ func TestGuardFaultErrorText(t *testing.T) {
 	if g.Error() != "src ended its goroutine (runtime.Goexit) without returning" {
 		t.Fatal(g.Error())
 	}
-	c := CallIsolated(func() context.Context { c, cancel := context.WithCancel(context.Background()); cancel(); return c }(), "src", func() { t.Error("ran") })
+	c := CallIsolated(func() context.Context { c, cancel := context.WithCancel(context.Background()); cancel(); return c }(), "src", func() { t.Error("ran") }, nil)
 	if c.Kind != Canceled || !errors.Is(c, context.Canceled) || c.Error() != "src: context canceled" {
 		t.Fatalf("%#v %v", c, c)
 	}
@@ -231,20 +233,20 @@ func TestGuardC6Reentry(t *testing.T) {
 	out := make(chan string, 1)
 	Go("outer", func() {
 		f := CallIsolated(context.Background(), "iso", func() {
-			_ = Call(noCtx, "call", func() {
+			_ = Call("call", func() {
 				inner := make(chan *Fault, 1)
 				Go("inner", func() { fire(fkGoexit) }, func(f *Fault) { inner <- f })
 				if f := <-inner; f == nil || f.Kind != Goexit || f.What != "inner" {
 					t.Errorf("inner: %v", f)
 				}
 			})
-		})
+		}, nil)
 		if f != nil {
 			t.Errorf("iso: %v", f)
 		}
 	}, func(f *Fault) {
 		// done re-enters: another Go and a CallIsolated, with no lock held.
-		g := CallIsolated(context.Background(), "again", func() { fire(fkPanicErr) })
+		g := CallIsolated(context.Background(), "again", func() { fire(fkPanicErr) }, nil)
 		if g == nil || g.Kind != Panic {
 			t.Errorf("again: %v", g)
 		}
@@ -289,12 +291,23 @@ func TestGuardC6Reentry(t *testing.T) {
 	if len(reports) != 2 {
 		t.Fatalf("reports %v", reports)
 	}
-	// closed: still runs, in order, with reporting
-	if f := w.Do(func() { fire(fkPanicString) }); f == nil || f.Text != "a string" {
-		t.Fatalf("after Close: %v", f)
+	// closed: fn does not run; the answer is a stopped fault, for all three forms
+	ran := false
+	for _, f := range []*Fault{
+		w.Do(func() { ran = true }),
+		w.DoCtx(context.Background(), func() { ran = true }),
+		w.DoUntil(noCtx, make(chan struct{}), func() { ran = true }),
+	} {
+		if f == nil || f.Kind != Canceled || !errors.Is(f, ErrStopped) {
+			t.Fatalf("after Close: %v", f)
+		}
 	}
-	if f := w.Do(func() { _ = w.Do(func() {}) }); f != nil { // nested on a one-shot goroutine
-		t.Fatalf("nested after Close: %v", f)
+	if ran || len(reports) != 2 {
+		t.Fatalf("fn ran on a closed Worker (%v) or a fault was reported (%d)", ran, len(reports))
+	}
+	// cleanup caller code after Close uses CallIsolated explicitly
+	if f := CallIsolated(context.Background(), "cleanup", func() { fire(fkPanicString) }, nil); f == nil || f.Text != "a string" {
+		t.Fatalf("cleanup: %v", f)
 	}
 	snap.Settled(t)
 }
@@ -307,7 +320,7 @@ func TestGuardC7SequentialIsolatedOrder(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		i := i
 		ran := false
-		if f := CallIsolated(context.Background(), "x", func() { ran = true; log = append(log, i) }); f != nil {
+		if f := CallIsolated(context.Background(), "x", func() { ran = true; log = append(log, i) }, nil); f != nil {
 			t.Fatal(f)
 		}
 		if !ran {
@@ -330,7 +343,7 @@ func TestGuardIsolatedContext(t *testing.T) {
 	pre, cancel := context.WithCancelCause(context.Background())
 	cancel(errBoom)
 	ran := false
-	f := CallIsolated(pre, "x", func() { ran = true })
+	f := CallIsolated(pre, "x", func() { ran = true }, nil)
 	if ran || f == nil || f.Kind != Canceled || !errors.Is(f, errBoom) {
 		t.Fatalf("pre-cancelled: ran=%v f=%v", ran, f)
 	}
@@ -338,24 +351,36 @@ func TestGuardIsolatedContext(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		started, gate, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		go func() { <-started; cancel() }()
+		var lates []*Fault
+		lateCh := make(chan struct{}, 1)
 		f := CallIsolated(ctx, "x", func() {
 			defer close(finished)
 			close(started)
 			<-gate
 			fire(late)
-		})
+		}, func(f *Fault) { lates = append(lates, f); lateCh <- struct{}{}; fire(fkPanicErr) })
 		if f == nil || f.Kind != Canceled || !errors.Is(f, context.Canceled) {
 			t.Fatalf("late=%v: %v", late, f)
 		}
 		close(gate)
 		<-finished
+		if late != fkNone {
+			<-lateCh // called once on the helper, a fault of late itself swallowed
+			if msg := matches(lates[0], late, "x"); msg != "" {
+				t.Fatalf("late=%v: %s", late, msg)
+			}
+		}
+		if len(lateCh) != 0 {
+			t.Fatal("late called twice")
+		}
 	}
 	for i := 0; i < 300; i++ { // the result and ctx.Done are both ready: the answer is Canceled
 		ctx, cancel2 := context.WithCancel(context.Background())
 		cancel2()
-		res := make(chan *Fault, 1)
-		res <- nil
-		if f := await(ctx, "x", res, ctx.Done()); f == nil || f.Kind != Canceled {
+		c := &isoCall{res: make(chan *Fault, 1)}
+		c.state.Store(isoDelivered)
+		c.res <- nil
+		if f := await(ctx, "x", nil, c, ctx.Done()); f == nil || f.Kind != Canceled {
 			t.Fatalf("done on arrival: %v", f)
 		}
 	}
@@ -444,8 +469,8 @@ func TestGuardWorkerIdleStartsNothing(t *testing.T) {
 		t.Fatalf("goroutines started: %v", snap.Started())
 	}
 	w.Close()
-	if f := w.Do(func() {}); f != nil {
-		t.Fatal(f)
+	if f := w.Do(func() { t.Error("ran") }); f == nil || !errors.Is(f, ErrStopped) {
+		t.Fatalf("after Close: %v", f)
 	}
 	snap.Settled(t)
 }
@@ -575,5 +600,157 @@ func TestGuardWorkerDoUntil(t *testing.T) {
 	}
 	mu.Unlock()
 	w.Close()
+	snap.Settled(t)
+}
+
+// TestGuardIsolatedLate: late is called once, on the helper, only when fn ends in
+// a fault after the call returned Canceled (or the context ended in the instant
+// the fault arrived); never for a normal return, never for a call that returned
+// fn's own result.
+func TestGuardIsolatedLate(t *testing.T) {
+	snap := gosnap.Take()
+	for _, k := range []fk{fkNone, fkPanicErr, fkGoexit} {
+		// ctx never ends: the result is fn's; late must not be called
+		var calls atomic.Int32
+		f := CallIsolated(context.Background(), "x", func() { fire(k) }, func(*Fault) { calls.Add(1) })
+		if msg := matches(f, k, "x"); msg != "" {
+			t.Fatal(msg)
+		}
+		if calls.Load() != 0 {
+			t.Fatalf("%v: late called for a result that was returned", k)
+		}
+		// pre-cancelled: fn does not run, late not called
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if f := CallIsolated(ctx, "x", func() { t.Error("ran") }, func(*Fault) { calls.Add(1) }); f == nil || f.Kind != Canceled || calls.Load() != 0 {
+			t.Fatalf("pre-cancelled: %v late=%d", f, calls.Load())
+		}
+		// a done ctx at the instant a faulting result arrives: late gets the fault
+		c := &isoCall{res: make(chan *Fault, 1)}
+		c.state.Store(isoDelivered)
+		got := make(chan *Fault, 1)
+		var fault *Fault
+		if k != fkNone {
+			fault = &Fault{What: "x", Kind: Panic, Text: "t"}
+			if k == fkGoexit {
+				fault.Kind = Goexit
+			}
+		}
+		c.res <- fault
+		if f := await(ctx, "x", func(f *Fault) { got <- f }, c, ctx.Done()); f == nil || f.Kind != Canceled {
+			t.Fatalf("arrival: %v", f)
+		}
+		if k != fkNone {
+			if g := <-got; g == nil || g.Kind != fault.Kind {
+				t.Fatalf("arrival late: %v", g)
+			}
+		}
+	}
+	snap.Settled(t)
+}
+
+// TestGuardGoid pins the one runtime format the package reads: the header of a
+// goroutine's own stack trace. If it ever changes the id reads 0 ("not nested":
+// a nested Do queues, which hangs TestGuardC6Reentry) and this test says why.
+func TestGuardGoid(t *testing.T) {
+	buf := make([]byte, 64)
+	buf = buf[:runtime.Stack(buf, false)]
+	if !regexp.MustCompile(`^goroutine \d+ \[running\]:`).Match(buf) {
+		t.Fatalf("the runtime's stack header changed: %q", buf)
+	}
+	mine := goid()
+	if mine <= 0 {
+		t.Fatalf("goid() = %d", mine)
+	}
+	if goid() != mine {
+		t.Fatal("goid is not stable on one goroutine")
+	}
+	other := make(chan int64)
+	go func() { other <- goid() }()
+	if o := <-other; o <= 0 || o == mine {
+		t.Fatalf("goid() on another goroutine = %d (mine %d)", o, mine)
+	}
+}
+
+// hotDispatcher is the recommended hot-path pattern: an SDK goroutine that hands
+// many parts to caller code, started by Go, calling Call per part (3 ns, no
+// allocation). A panic comes back from Call; a Goexit ends the goroutine, and
+// done (which receives it) counts the part as delivered, records the fault and
+// starts the next goroutine with the parts that remain.
+type hotDispatcher struct {
+	kinds     []fk
+	next      int   // the next part to hand out (used by one goroutine at a time)
+	delivered []int // parts in the order caller code saw them
+	faults    []*Fault
+	starts    int
+	fin       chan struct{}
+}
+
+func (d *hotDispatcher) start() {
+	d.starts++
+	Go("dispatcher", d.loop, d.done)
+}
+
+func (d *hotDispatcher) loop() {
+	for d.next < len(d.kinds) {
+		i := d.next
+		d.next++ // counted before the call: a Goexit must not repeat the part
+		if f := Call("emit", func() { d.delivered = append(d.delivered, i); fire(d.kinds[i]) }); f != nil {
+			d.faults = append(d.faults, f)
+		}
+	}
+}
+
+func (d *hotDispatcher) done(f *Fault) {
+	if f != nil { // the Goexit of an emit ended the loop
+		d.faults = append(d.faults, f)
+	}
+	if d.next < len(d.kinds) {
+		d.start()
+		return
+	}
+	close(d.fin)
+}
+
+// TestGuardHotPathDispatcher: Go + Call per part + restart in done: order kept,
+// nothing lost or duplicated, one fault per faulty part, one new goroutine per
+// Goexit.
+func TestGuardHotPathDispatcher(t *testing.T) {
+	snap := gosnap.Take()
+	for seed := uint64(1); seed <= 200; seed++ {
+		r := rand.New(rand.NewPCG(seed, 7))
+		n := 1 + r.IntN(300)
+		d := &hotDispatcher{kinds: make([]fk, n), fin: make(chan struct{})}
+		wantFaults, wantGoexits := 0, 0
+		for i := range d.kinds {
+			if r.IntN(4) == 0 {
+				d.kinds[i] = fk(1 + r.IntN(int(fkCount)-1))
+				wantFaults++
+				if d.kinds[i].goexits() {
+					wantGoexits++
+				}
+			}
+		}
+		restarts := wantGoexits // a Goexit on the last part leaves nothing to restart
+		if d.kinds[n-1].goexits() {
+			restarts--
+		}
+		d.start()
+		<-d.fin
+		if len(d.delivered) != n {
+			t.Fatalf("seed %d: %d parts delivered, want %d", seed, len(d.delivered), n)
+		}
+		for i, v := range d.delivered {
+			if v != i {
+				t.Fatalf("seed %d: order broken at %d: %d", seed, i, v)
+			}
+		}
+		if len(d.faults) != wantFaults {
+			t.Fatalf("seed %d: %d faults reported, want %d", seed, len(d.faults), wantFaults)
+		}
+		if d.starts != 1+restarts {
+			t.Fatalf("seed %d: %d goroutines, want %d", seed, d.starts, 1+restarts)
+		}
+	}
 	snap.Settled(t)
 }

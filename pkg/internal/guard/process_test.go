@@ -40,7 +40,7 @@ func TestGuardNoFaultKillsTheProcess(t *testing.T) {
 		add("call/"+k.String(), func(t *testing.T) {
 			rel := make(chan *Fault, 1)
 			var inner *Fault
-			Go("host", func() { inner = Call(context.Background(), "c", func() { fire(k) }) }, func(f *Fault) { rel <- f })
+			Go("host", func() { inner = Call("c", func() { fire(k) }) }, func(f *Fault) { rel <- f })
 			host := <-rel
 			if k.goexits() {
 				if inner != nil {
@@ -56,7 +56,7 @@ func TestGuardNoFaultKillsTheProcess(t *testing.T) {
 			}
 		})
 		add("call-isolated/"+k.String(), func(t *testing.T) {
-			if msg := matches(CallIsolated(context.Background(), "c", func() { fire(k) }), k, "c"); msg != "" {
+			if msg := matches(CallIsolated(context.Background(), "c", func() { fire(k) }, nil), k, "c"); msg != "" {
 				t.Fatal(msg)
 			}
 		})
@@ -64,7 +64,7 @@ func TestGuardNoFaultKillsTheProcess(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			started, gate, fin := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			go func() { <-started; cancel() }()
-			f := CallIsolated(ctx, "c", func() { defer close(fin); close(started); <-gate; fire(k) })
+			f := CallIsolated(ctx, "c", func() { defer close(fin); close(started); <-gate; fire(k) }, nil)
 			if f == nil || f.Kind != Canceled {
 				t.Fatalf("%v", f)
 			}

@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
@@ -112,12 +113,10 @@ func finish(f *Fault, done func(*Fault)) {
 // Call runs fn on the current goroutine and returns the fault of a panic
 // (nil: fn returned). A Goexit in fn cannot be survived here: the goroutine
 // ends (see the package comment; use CallIsolated or a Worker when that
-// matters). ctx is not consulted: fn always runs, because a Call is also the
-// form of cleanup code (a Close with a cancelled context must still run); it
-// is accepted so that Call and CallIsolated read alike, and may be nil.
+// matters). fn always runs: a Call is also the form of cleanup code.
 //
 // Cost: no allocation.
-func Call(_ context.Context, what string, fn func()) (fault *Fault) {
+func Call(what string, fn func()) (fault *Fault) {
 	returned := false
 	defer func() {
 		if !returned {
@@ -135,19 +134,21 @@ func Call(_ context.Context, what string, fn func()) (fault *Fault) {
 // If ctx is already done, fn does not run and the result is a Canceled fault.
 // If ctx ends while fn runs, CallIsolated returns a Canceled fault at once; fn is
 // left to finish on its helper goroutine: it may still run (and have its
-// effects) after CallIsolated returned, its late result, including a late
-// panic or Goexit, is dropped (nothing is waiting for it; the helper hands the
-// result over through a channel with room for it, so it never blocks and ends
-// when fn does). If ctx is done when fn's result arrives, the result is the
-// Canceled fault, not fn's: after a done context the caller must treat fn's
-// effects as undecided (the approval function relies on this: no tool runs once
-// the context is done). When ctx is nil or never ends, fn has ended when
-// CallIsolated returns, so consecutive calls of one goroutine run in order and
-// never overlap the caller's later code.
+// effects) after CallIsolated returned. If fn then ends in a panic or a Goexit,
+// late (may be nil) is called with the fault, exactly once, on the helper
+// goroutine, guarded like done (a fault of late is swallowed); it is not called
+// when fn returns normally, and never when CallIsolated returned fn's own result.
+// If ctx is done when fn's result arrives, the result is the Canceled fault, not
+// fn's: after a done context the caller must treat fn's effects as undecided
+// (the approval function relies on this: no tool runs once the context is done);
+// a fault of fn in that instant goes to late too, on a goroutine of its own
+// (never on the caller's: a Goexit in late must not end it). When ctx is nil or
+// never ends, fn has ended when CallIsolated returns, so consecutive calls of one
+// goroutine run in order and never overlap the caller's later code.
 //
 // Cost: at most 4 allocations and one goroutine per call. Do not use it per
 // chunk, token or value: use a Worker.
-func CallIsolated(ctx context.Context, what string, fn func()) *Fault {
+func CallIsolated(ctx context.Context, what string, fn func(), late func(*Fault)) *Fault {
 	var stop <-chan struct{}
 	if ctx != nil {
 		if ctx.Err() != nil {
@@ -155,36 +156,74 @@ func CallIsolated(ctx context.Context, what string, fn func()) *Fault {
 		}
 		stop = ctx.Done()
 	}
-	res := make(chan *Fault, 1)
-	go isolated(what, fn, res)
-	return await(ctx, what, res, stop)
+	c := &isoCall{res: make(chan *Fault, 1)}
+	go isolated(what, fn, late, c)
+	return await(ctx, what, late, c, stop)
+}
+
+const (
+	isoRunning int32 = iota
+	isoDelivered
+	isoAbandoned
+)
+
+// isoCall is the hand-over between a CallIsolated and its helper goroutine.
+type isoCall struct {
+	res   chan *Fault // room for the one result: the helper never blocks
+	state atomic.Int32
 }
 
 // await waits for the helper's result or for the end of ctx; a result that
 // arrives with ctx done is the ctx fault.
-func await(ctx context.Context, what string, res <-chan *Fault, stop <-chan struct{}) *Fault {
+func await(ctx context.Context, what string, late func(*Fault), c *isoCall, stop <-chan struct{}) *Fault {
 	select {
-	case f := <-res:
-		if ctx != nil && ctx.Err() != nil {
-			return canceled(what, ctx)
-		}
-		return f
+	case f := <-c.res:
+		return arrived(ctx, what, late, f)
 	case <-stop:
-		return canceled(what, ctx)
+		if c.state.CompareAndSwap(isoRunning, isoAbandoned) {
+			return canceled(what, ctx) // the helper reports a late fault to late
+		}
+		return arrived(ctx, what, late, <-c.res) // the helper was already delivering
 	}
 }
 
-func isolated(what string, fn func(), res chan<- *Fault) {
+func arrived(ctx context.Context, what string, late func(*Fault), f *Fault) *Fault {
+	if ctx != nil && ctx.Err() != nil {
+		if f != nil && late != nil {
+			go callLate(late, f)
+		}
+		return canceled(what, ctx)
+	}
+	return f
+}
+
+func isolated(what string, fn func(), late func(*Fault), c *isoCall) {
 	var f *Fault
 	returned := false
 	defer func() {
 		if !returned {
 			f = newFault(what, recover())
 		}
-		res <- f
+		if c.state.CompareAndSwap(isoRunning, isoDelivered) {
+			c.res <- f
+			return
+		}
+		if f != nil {
+			callLate(late, f) // abandoned: nobody waits for the result
+		}
 	}()
 	fn()
 	returned = true
+}
+
+// callLate calls late, swallowing a panic (a Goexit ends the goroutine, which is
+// ending anyway).
+func callLate(late func(*Fault), f *Fault) {
+	if late == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	late(f)
 }
 
 func canceled(what string, ctx context.Context) *Fault {

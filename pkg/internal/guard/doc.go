@@ -26,8 +26,8 @@
 //     package (TestGuardLintNoTerminalPublishInBodyDefer) fails the build for a
 //     body handed to guard.Go that closes a channel, calls Done, sets EOF or
 //     cancels its owner's context (s.cancel()) in a defer.
-//   - A fault inside done or inside a Worker's report function is swallowed (the
-//     only silence the package allows); it never ends the process, never
+//   - A fault inside done, inside a Worker's report function or inside the late
+//     callback of CallIsolated is swallowed (the only silence the package allows); it never ends the process, never
 //     leaves the guard's state half updated and never keeps a waiter blocked.
 //   - Re-entry: the guard holds no lock while caller code or done runs.
 //     Caller code may call Cancel, Close, Send, a second guard call, even
@@ -43,12 +43,27 @@
 //	|-------------------------------------------------------------|--------------------------|
 //	| a goroutine the SDK starts, which runs caller code and ends | Go(what, body, done)     |
 //	| a stream / session / turn (done closes channels, sets EOF)  |                          |
-//	| caller code called on the current SDK goroutine, where only | Call(ctx, what, fn)      |
+//	| caller code called on the current SDK goroutine, where only | Call(what, fn)           |
 //	| a panic must be survived, or that goroutine was itself      |                          |
 //	| started by Go (a Goexit is then reported by that Go)        |                          |
 //	| caller code whose Goexit must be survived on a goroutine    | CallIsolated(ctx, what,  |
-//	| that must go on (an approval function, a close path), or    | fn)                      |
+//	| that must go on (an approval function, a close path), or    | fn, late)                |
 //	| that must stop waiting when ctx ends; NOT per chunk / token |                          |
+//
+// # The hot-path pattern
+//
+// An SDK goroutine that hands many items to caller code (the fx dispatcher
+// delivering parts to Emit) is started with Go, calls Call per item (a few ns,
+// no allocation), and lets done restart it after a Goexit:
+//
+//	func (d *D) start()  { Go("dispatcher", d.loop, d.done) }
+//	func (d *D) loop()   { for d.next < len(d.items) { i := d.next; d.next++; Call("emit", func() { emit(d.items[i]) }) } }
+//	func (d *D) done(f *Fault) { record(f); if d.next < len(d.items) { d.start() } else { close(d.fin) } }
+//
+// A panic comes back from Call; a Goexit ends the loop and reaches done as a
+// Fault of Kind Goexit. The item is counted before the call so a Goexit never
+// repeats it. TestGuardHotPathDispatcher proves order, no loss, no duplicate, one
+// fault per faulty item.
 //
 // For a hot path that needs Goexit survival on every item (the fx dispatcher,
 // the bridge channel's frame guard, the harness delivery worker, the read of
@@ -63,6 +78,9 @@
 // A nil *Fault stored in an error variable is a non-nil error: test "f != nil"
 // before converting (the fault methods are on the pointer; the functions return
 // the pointer, never an error interface).
+//
+// With GODEBUG=panicnil=1 (not the default) a panic(nil) is indistinguishable
+// from a Goexit and reads as one.
 //
 // Fault.Error is one text for every site. A site whose existing tests pin its
 // own wording builds the error from What, Kind and Text instead.

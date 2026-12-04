@@ -78,6 +78,7 @@ type op struct {
 	nested fk // fault of the nested call
 	ctx    ctxT
 	stop   bool // Worker: stop by a channel (DoUntil) instead of a context
+	after  bool // Worker: an earlier op of the actor closed the Worker (a model input set by the schedule)
 }
 
 func (o op) String() string {
@@ -120,7 +121,9 @@ func model(o op) expect {
 	if (o.re == reCall || o.re == reDo) && o.nested.goexits() {
 		e.eff = fkGoexit
 	}
-	if o.form == fmIso || o.form == fmWorker {
+	if o.form == fmWorker && o.after { // a closed Worker does not run fn
+		e.canceled, e.ran = true, false
+	} else if o.form == fmIso || o.form == fmWorker {
 		switch o.ctx {
 		case ctxPre:
 			e.canceled, e.ran = true, false
@@ -182,9 +185,9 @@ func (w *world) body(o op, tag string) func() {
 	return func() {
 		switch o.re {
 		case reCall:
-			w.check(Call(noCtx, "n-call", func() { fire(o.nested) }), o.nested, "n-call", tag+" nested Call")
+			w.check(Call("n-call", func() { fire(o.nested) }), o.nested, "n-call", tag+" nested Call")
 		case reIso:
-			w.check(CallIsolated(context.Background(), "n-iso", func() { fire(o.nested) }), o.nested, "n-iso", tag+" nested CallIsolated")
+			w.check(CallIsolated(context.Background(), "n-iso", func() { fire(o.nested) }, nil), o.nested, "n-iso", tag+" nested CallIsolated")
 		case reGo:
 			got := make(chan *Fault, 2)
 			Go("n-go", func() { fire(o.nested) }, func(f *Fault) { got <- f })
@@ -236,7 +239,7 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 		reached := false
 		got := make(chan *Fault, 1)
 		Go("host", func() {
-			inner = Call(noCtx, "call", w.body(o, tag))
+			inner = Call("call", w.body(o, tag))
 			reached = true
 		}, func(f *Fault) { got <- f })
 		hf := <-got
@@ -258,11 +261,13 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 		started, gate, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		var did atomic.Bool
 		fn := w.body(o, tag)
+		lateCh := make(chan *Fault, 4)
+		late := func(f *Fault) { lateCh <- f; fire(o.done) }
 		var f *Fault
 		switch o.ctx {
 		case ctxPre:
 			cancel()
-			f = CallIsolated(ctx, "iso", func() { did.Store(true); fn() })
+			f = CallIsolated(ctx, "iso", func() { did.Store(true); fn() }, late)
 			close(finished)
 		case ctxDuring:
 			go func() { <-started; cancel() }()
@@ -272,16 +277,22 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 				<-gate
 				did.Store(true)
 				fn()
-			})
+			}, late)
 			close(gate)
 		default:
-			f = CallIsolated(ctx, "iso", func() { did.Store(true); fn() })
+			f = CallIsolated(ctx, "iso", func() { did.Store(true); fn() }, late)
 			close(finished)
 			if o.ctx == ctxAfter {
 				cancel()
 			}
 		}
 		<-finished
+		if o.ctx == ctxDuring && e.eff != fkNone { // the late fault of an abandoned call goes to late, once
+			w.check(<-lateCh, e.eff, "iso", tag+" late")
+		}
+		if len(lateCh) != 0 {
+			w.fail("%s: late called when it must not be, or twice", tag)
+		}
 		if e.canceled {
 			if f == nil || f.Kind != Canceled || !errors.Is(f, context.Canceled) || f.What != "iso" {
 				w.fail("%s: want a Canceled fault, got %v", tag, f)
@@ -301,6 +312,9 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 		cancel := cancelCtx
 		call := func(fn func()) *Fault { return w.wk.DoCtx(ctx, fn) }
 		wantErr := context.Canceled
+		if o.after {
+			wantErr = ErrStopped
+		}
 		if o.stop {
 			cancel = func() { stopOnce.Do(func() { close(stopCh) }) }
 			call = func(fn func()) *Fault { return w.wk.DoUntil(noCtx, stopCh, fn) }
@@ -315,8 +329,15 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 			w.execLog = append(w.execLog, actor<<8|idx)
 		}
 		var f *Fault
+		switch {
+		case o.after:
+			f = call(func() { w.fail("%s: fn ran on a closed Worker", tag) })
+		}
 		switch o.ctx {
 		case ctxNone:
+			if o.after {
+				break
+			}
 			f = w.wk.Do(func() { defer w.running.Add(-1); entered(); fn() })
 		case ctxPre:
 			cancel()
@@ -366,6 +387,7 @@ func genOp(r *rand.Rand) op {
 		o.stop = r.IntN(2) == 0
 	case fmIso:
 		o.ctx = ctxT(r.IntN(int(ctxCount)))
+		o.done = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit) // the fault of the late callback
 	}
 	if r.IntN(2) == 0 {
 		o.re = reentry(1 + r.IntN(int(reCount)-1))
@@ -393,6 +415,8 @@ type coverage struct {
 	dones  [fkCount]int
 	repts  [fkCount]int
 	nested [fkCount]int
+	lates  int // abandoned CallIsolated whose fn then faulted (late is called)
+	afters int // Worker ops after a Close
 }
 
 func (c *coverage) add(o op) {
@@ -408,9 +432,17 @@ func (c *coverage) add(o op) {
 	if o.re != reNone {
 		c.nested[o.nested]++
 	}
+	if o.form == fmIso && o.ctx == ctxDuring && model(o).eff != fkNone {
+		c.lates++
+	}
+	if o.after {
+		c.afters++
+	}
 }
 
 func (c *coverage) merge(d *coverage) {
+	c.lates += d.lates
+	c.afters += d.afters
 	for i := range c.forms {
 		for j := range c.forms[i] {
 			c.forms[i][j] += d.forms[i][j]
@@ -435,15 +467,38 @@ func schedule(seed uint64, cov *coverage) []string {
 	w := newWorld(seed)
 	actors := 1 + r.IntN(4)
 	progs := make([][]op, actors)
-	var wantReports []string
-	wantWorkerOps := map[int]bool{}
 	for a := range progs {
 		n := 1 + r.IntN(3)
 		for i := 0; i < n; i++ {
-			o := genOp(r)
-			progs[a] = append(progs[a], o)
-			if o.form == fmWorker && model(o).ran {
-				wantReports = append(wantReports, model(o).reports...)
+			progs[a] = append(progs[a], genOp(r))
+		}
+	}
+	// A Close changes the Worker for everybody, and what a concurrent actor's op
+	// meets (a run or a stopped fault) would depend on timing: a schedule with a
+	// Close keeps one actor, so the ops after the Close are a fact of program
+	// order.
+	for _, p := range progs {
+		for _, o := range p {
+			if o.re == reClose {
+				progs = progs[:1]
+			}
+		}
+	}
+	actors = len(progs)
+	var wantReports []string
+	wantWorkerOps := map[int]bool{}
+	for a := range progs {
+		closed := false
+		for i := range progs[a] {
+			o := &progs[a][i]
+			if closed && o.form == fmWorker {
+				o.after, o.ctx = true, ctxNone
+			}
+			if o.re == reClose && o.form == fmWorker {
+				closed = true
+			}
+			if o.form == fmWorker && model(*o).ran {
+				wantReports = append(wantReports, model(*o).reports...)
 				wantWorkerOps[a<<8|i] = true
 			}
 		}
@@ -548,6 +603,9 @@ func TestGuardScheduleModel(t *testing.T) {
 			t.Errorf("never generated: re-entry %s", reNames[i])
 		}
 	}
+	if cov.lates == 0 || cov.afters == 0 {
+		t.Errorf("never generated: late=%d ops after a Close=%d", cov.lates, cov.afters)
+	}
 	for i := range cov.ctxs {
 		if cov.ctxs[i] == 0 {
 			t.Errorf("never generated: ctx %s", ctxNames[i])
@@ -564,6 +622,6 @@ func TestGuardScheduleModel(t *testing.T) {
 			t.Errorf("never generated: nested fault %v", k)
 		}
 	}
-	t.Logf("schedules=%d seeds=%d..%d forms/faults=%v reentry=%v ctx=%v done=%v report=%v", scheduleCount, firstSeed, firstSeed+scheduleCount-1, cov.forms, cov.res, cov.ctxs, cov.dones, cov.repts)
+	t.Logf("schedules=%d seeds=%d..%d forms/faults=%v reentry=%v ctx=%v done=%v report=%v lateCalls=%d afterClose=%d", scheduleCount, firstSeed, firstSeed+scheduleCount-1, cov.forms, cov.res, cov.ctxs, cov.dones, cov.repts, cov.lates, cov.afters)
 	snap.Settled(t)
 }

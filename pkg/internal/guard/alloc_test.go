@@ -47,19 +47,19 @@ func TestGuardC8AllocationBounds(t *testing.T) {
 		t.Errorf("Go adds allocations over the bare form: %v > %v", guarded, bare)
 	}
 	ctx := context.Background()
-	call := testing.AllocsPerRun(200, func() { _ = Call(ctx, "x", nop) })
+	call := testing.AllocsPerRun(200, func() { _ = Call("x", nop) })
 	t.Logf("Call: %v", call)
 	if call > allow {
 		t.Errorf("Call allocates %v", call)
 	}
-	iso := testing.AllocsPerRun(200, func() { _ = CallIsolated(ctx, "x", nop) })
+	iso := testing.AllocsPerRun(200, func() { _ = CallIsolated(ctx, "x", nop, nil) })
 	t.Logf("CallIsolated: %v", iso)
 	if iso > 4+allow {
 		t.Errorf("CallIsolated allocates %v (max 4)", iso)
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	isoCtx := testing.AllocsPerRun(200, func() { _ = CallIsolated(cctx, "x", nop) })
+	isoCtx := testing.AllocsPerRun(200, func() { _ = CallIsolated(cctx, "x", nop, nil) })
 	t.Logf("CallIsolated with a cancelable ctx: %v", isoCtx)
 	if isoCtx > 4+allow {
 		t.Errorf("CallIsolated with ctx allocates %v (max 4)", isoCtx)
@@ -71,6 +71,12 @@ func TestGuardC8AllocationBounds(t *testing.T) {
 	t.Logf("Worker.Do: %v", do)
 	if do > allow {
 		t.Errorf("Worker.Do allocates %v", do)
+	}
+	nested := -1.0
+	_ = w.Do(func() { nested = testing.AllocsPerRun(100, func() { _ = w.Do(nop) }) }) // the busy path: id lookup, inline
+	t.Logf("Worker.Do nested (busy path): %v", nested)
+	if nested > allow {
+		t.Errorf("a nested Worker.Do allocates %v", nested)
 	}
 	stopCh := make(chan struct{})
 	doUntil := testing.AllocsPerRun(200, func() { _ = w.DoUntil(cctx, stopCh, nop) })
@@ -101,9 +107,8 @@ func BenchmarkGuardGoBare(b *testing.B) {
 
 func BenchmarkGuardCall(b *testing.B) {
 	b.ReportAllocs()
-	ctx := context.Background()
 	for i := 0; i < b.N; i++ {
-		_ = Call(ctx, "x", nop)
+		_ = Call("x", nop)
 	}
 }
 
@@ -111,7 +116,7 @@ func BenchmarkGuardCallIsolated(b *testing.B) {
 	b.ReportAllocs()
 	ctx := context.Background()
 	for i := 0; i < b.N; i++ {
-		_ = CallIsolated(ctx, "x", nop)
+		_ = CallIsolated(ctx, "x", nop, nil)
 	}
 }
 
@@ -132,5 +137,27 @@ func BenchmarkGuardWorkerDoCtx(b *testing.B) {
 	defer cancel()
 	for i := 0; i < b.N; i++ {
 		_ = w.DoCtx(ctx, nop)
+	}
+}
+
+// BenchmarkGuardWorkerNestedDo is the busy path: Do called from inside the
+// worker's own fn finds the worker busy, reads the goroutine id and runs inline.
+func BenchmarkGuardWorkerNestedDo(b *testing.B) {
+	b.ReportAllocs()
+	w := NewWorker("w", nil)
+	defer w.Close()
+	_ = w.Do(func() {
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			_ = w.Do(nop)
+		}
+	})
+}
+
+// BenchmarkGuardGoid is the cost of the id lookup alone.
+func BenchmarkGuardGoid(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = goid()
 	}
 }
