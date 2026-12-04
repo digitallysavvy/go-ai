@@ -69,7 +69,14 @@ type stdioProcess struct {
 }
 
 func (p *stdioProcess) wait() {
-	p.waitOnce.Do(func() { _ = p.cmd.Wait() })
+	p.waitOnce.Do(func() {
+		_ = p.cmd.Wait()
+		// The child is gone: whatever it left in its process group (a worker, a
+		// daemonized server) is the transport's to end, because the exit
+		// watcher marks the transport disconnected and a later Close then
+		// returns without touching the group.
+		killStdioProcessGroupLeftovers(p.cmd)
+	})
 }
 
 // StdioTransportConfig contains configuration for stdio transport

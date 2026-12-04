@@ -26,3 +26,13 @@ func killStdioProcessTree(cmd *exec.Cmd) {
 	}
 	_ = cmd.Process.Kill()
 }
+
+// killStdioProcessGroupLeftovers ends what the child left behind in its process
+// group once the child itself has exited and been reaped (a launcher that
+// forks the real server, or a worker, and exits). The group id stays reserved
+// while any member lives, so this reaches only the child's own group.
+func killStdioProcessGroupLeftovers(cmd *exec.Cmd) {
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+}

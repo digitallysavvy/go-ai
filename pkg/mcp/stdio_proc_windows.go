@@ -17,3 +17,6 @@ func killStdioProcessTree(cmd *exec.Cmd) {
 	_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
 	_ = cmd.Process.Kill()
 }
+
+// killStdioProcessGroupLeftovers: no process groups here; nothing to do.
+func killStdioProcessGroupLeftovers(*exec.Cmd) {}
