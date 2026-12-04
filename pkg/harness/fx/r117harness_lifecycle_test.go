@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // Round 117 harness: lifecycle cells of the libfx session. Every operation
@@ -266,5 +267,56 @@ func TestR117harnessFxEmitPanicIsTheTurnsError(t *testing.T) {
 	}
 	if seen < 1 {
 		t.Fatalf("no part reached Emit")
+	}
+}
+
+// A panic of the caller's sandbox inside a host tool (here the bash tool) is
+// that tool call's failure, not the end of the process (callback sweep: the
+// executor runs on the runtime's request goroutine).
+func TestR117harnessFxHostToolPanicIsAToolFailure(t *testing.T) {
+	h, m := newMockHarness(t, Settings{})
+	sb := newFakeSandbox()
+	sb.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+		panic("sandbox boom")
+	}
+	var mu sync.Mutex
+	var toolErr error
+	m.setRun(func(_ context.Context, o runtimeOptions) error {
+		_, err := invoke(o, "bash", "call-1", map[string]any{"command": "echo hi"})
+		mu.Lock()
+		toolErr = err
+		mu.Unlock()
+		return nil
+	})
+	s, err := h.DoStart(context.Background(), startOpts(sb, "r117tool"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DoDestroy(context.Background()) //nolint:errcheck
+	_ = doTurn(t, s, harness.PromptTurnOptions{Prompt: harness.TextPrompt("go")})
+	mu.Lock()
+	defer mu.Unlock()
+	if toolErr == nil || !strings.Contains(toolErr.Error(), "panicked") {
+		t.Fatalf("tool error = %v, want the panic as the tool's failure", toolErr)
+	}
+}
+
+// Anything the turn goroutine calls may panic (the caller's sandbox, an
+// engine): the turn ends with the panic as its error and the session is still
+// usable.
+func TestR117harnessFxTurnPanicIsTheTurnsError(t *testing.T) {
+	h, _ := newMockHarness(t, Settings{})
+	h.newEngine = func(context.Context, runtimeOptions) (fxEngine, error) { panic("engine boom") }
+	s, err := h.DoStart(context.Background(), startOpts(newFakeSandbox(), "r117turn"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.DoDestroy(context.Background()) //nolint:errcheck
+	c, err := s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cerr := waitDone(t, c); cerr == nil || !strings.Contains(cerr.Error(), "engine boom") {
+		t.Fatalf("turn error = %v", cerr)
 	}
 }

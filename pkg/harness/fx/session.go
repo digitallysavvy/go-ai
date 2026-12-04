@@ -1124,7 +1124,7 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				if !needsApproval && a.permissionMode() == harness.PermissionModeAllowEdits && kind == harness.BuiltinToolUseKindEdit {
 					execCtx = withFxWriteGuard(execCtx)
 				}
-				output, execErr := impl(execCtx, value)
+				output, execErr := callHostTool(impl, execCtx, value)
 				if errors.Is(execErr, harnessutil.ErrWriteProtectionViolation) {
 					// A write landed in a protected location: a security
 					// event, the turn fails loudly with the path.
@@ -1186,6 +1186,29 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 		return nil, &libfx.ToolResultError{Result: *typed}
 	}
 	return typed, nil
+}
+
+// callHostTool runs one host tool's executor. A panic of the caller's tool is
+// the tool's failure, as in codemode: the process must not end, and this
+// runs on the runtime's request goroutine (round 117 harness callback sweep).
+func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (output any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			output, err = nil, cycleguard.Errorf("host tool panicked: %v", r)
+		}
+	}()
+	return impl(ctx, value)
+}
+
+// runBodySafe is runBody with a panic of anything the turn calls on its goroutine
+// (the caller's sandbox, an engine, a hook) turned into the turn's error.
+func (a *activeTurn) runBodySafe() (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = cycleguard.Errorf("fx: the turn panicked: %v", r)
+		}
+	}()
+	return a.runBody()
 }
 
 // fromTypedResult converts a host tool's rich result for the record.
@@ -1310,7 +1333,7 @@ func hasTool(tools []libfx.Tool, name string) bool {
 
 func (a *activeTurn) run() {
 	s := a.s
-	err := a.runBody()
+	err := a.runBodySafe()
 	s.mu.Lock()
 	suspending := a.suspending
 	s.mu.Unlock()
