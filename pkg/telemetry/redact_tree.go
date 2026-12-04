@@ -907,12 +907,12 @@ func redactValue(v any, sc scope) (out any, changed bool) {
 // walkHiddenField); the copy keeps v's Go types, a member that cannot hold the
 // redacted shape becomes its zero value. ok is false when v cannot be walked.
 func walkHiddenKinds(v any, sc scope) (any, bool, bool) {
-	w := kindWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New(),
-		leaf: func(rv reflect.Value) (reflect.Value, bool, bool) {
+	out, ch, ok := walkKinds(reflect.ValueOf(v),
+		func(rv reflect.Value) (reflect.Value, bool, bool) {
 			// time.Time keeps its clock in unexported fields, none a credential
 			return rv, false, rv.Type() == timeType
 		},
-		hidden: func(rv reflect.Value) (reflect.Value, bool) {
+		func(rv reflect.Value) (reflect.Value, bool) {
 			if !rv.CanInterface() || isNilValue(rv.Interface()) {
 				return rv, false
 			}
@@ -927,9 +927,8 @@ func walkHiddenKinds(v any, sc scope) (any, bool, bool) {
 				return rv, false
 			}
 			return fitValue(rv.Type(), reflect.ValueOf(r)), true
-		}}
-	out, ch := w.walk(reflect.ValueOf(v))
-	if w.b.Exceeded() || w.failed {
+		})
+	if !ok {
 		return v, false, false
 	}
 	if !ch {
@@ -1162,8 +1161,11 @@ func mapTools(v any) (out any, changed, ok bool) {
 // by field): pointers, interfaces, lists, arrays, maps and exported struct
 // fields at any depth, within the cycle guard and the size budget. The input
 // is never modified.
-func walkKinds(rv reflect.Value, leaf func(reflect.Value) (reflect.Value, bool, bool)) (reflect.Value, bool, bool) {
+func walkKinds(rv reflect.Value, leaf func(reflect.Value) (reflect.Value, bool, bool), hidden ...func(reflect.Value) (reflect.Value, bool)) (reflect.Value, bool, bool) {
 	w := kindWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New(), leaf: leaf}
+	if len(hidden) > 0 {
+		w.hidden = hidden[0]
+	}
 	out, ch := w.walk(rv)
 	return out, ch, !w.b.Exceeded() && !w.failed
 }
