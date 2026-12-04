@@ -3,9 +3,9 @@ package telemetry
 import (
 	"encoding/json"
 	"math/rand"
+	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 type r116v3Gen struct{ r *rand.Rand }
@@ -166,30 +166,38 @@ func TestR116v3CostWide(t *testing.T) {
 	}
 }
 
-// Nesting x8 costs about x8 in time, not x64: the text scan of a nested array
-// is one pass (best of 5 runs, ratio bound 24; the quadratic scan measured x60).
+// Nesting x8 costs about x8, not x64: the text of a nested array is read in
+// one pass. The bound is on work the test can count, not on time (round 117:
+// the wall-clock ratio failed at load 200): allocations and allocated bytes of
+// redactTextBody at depth 8000 are at most 16x those at depth 1000 (measured
+// about x8 for both shapes, with and without a secret; a pass per nesting
+// level allocates per level and comes out near x64). The bytes are read from
+// runtime.MemStats with GOMAXPROCS 1 and the GC run first, as
+// testing.AllocsPerRun does for counts.
 func TestR116v3NestingCostIsLinear(t *testing.T) {
 	body := r116v3Enc(r116v3Positions()[0](r116v3Secret))
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	cost := func(text []byte) (allocs, bytes float64) {
+		allocs = testing.AllocsPerRun(3, func() { redactTextBody(text) })
+		var m0, m1 runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m0)
+		for i := 0; i < 3; i++ {
+			redactTextBody(text)
+		}
+		runtime.ReadMemStats(&m1)
+		return allocs, float64(m1.TotalAlloc-m0.TotalAlloc) / 3
+	}
 	for _, shape := range []string{"arr", "arr-pad"} {
 		for _, b := range []string{body, `{"a":1}`} {
-			best := func(d int) time.Duration {
-				text := []byte(r116v3Nest(d, shape, b))
-				m := time.Hour
-				for i := 0; i < 5; i++ {
-					st := time.Now()
-					redactTextBody(text)
-					if e := time.Since(st); e < m {
-						m = e
-					}
-				}
-				return m
+			sa, sb := cost([]byte(r116v3Nest(1000, shape, b)))
+			ba, bb := cost([]byte(r116v3Nest(8000, shape, b)))
+			if sa < 1 || sb < 1 {
+				t.Fatalf("%s (secret %v): depth 1000 allocated nothing (allocs %.0f, bytes %.0f): the measure is broken", shape, b == body, sa, sb)
 			}
-			small, big := best(1000), best(8000)
-			if small < 200*time.Microsecond {
-				small = 200 * time.Microsecond
-			}
-			if big > 24*small {
-				t.Errorf("%s (secret %v): depth 1000 takes %v, depth 8000 %v", shape, b == body, small, big)
+			if ba > 16*sa || bb > 16*sb {
+				t.Errorf("%s (secret %v): depth 1000 costs %.0f allocations / %.0f bytes, depth 8000 %.0f / %.0f (x%.1f / x%.1f, bound x16)",
+					shape, b == body, sa, sb, ba, bb, ba/sa, bb/sb)
 			}
 		}
 	}
