@@ -2909,7 +2909,7 @@ var gmMutants = []gmMutant{
 		want: "O1"},
 	{id: "c", name: "no post-rename identity check (temp name swapped)", prof: "fx", scen: gmScenExisting, api: "write",
 		edit: func(t *testing.T) func(string) string {
-			return gmEdit(t, `if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3 2>/dev/null || stat -L -c %i -- /dev/fd/3)" ]; then`, `if false; then`)
+			return gmEdit(t, `if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(fd3_retry stat -L -c %i -- /dev/fd/3)" ]; then`, `if false; then`)
 		},
 		filter: func(c gmCase) bool {
 			return gmEvRole(c) == "temp" && (strings.HasPrefix(gmEvAct(c), "symlink-to") || gmEvAct(c) == "rename-away-new-file")
@@ -2918,7 +2918,7 @@ var gmMutants = []gmMutant{
 	{id: "d", name: "no size check before the rename (short write)", prof: "fx", scen: gmScenExisting, api: "write",
 		edit: func(t *testing.T) func(string) string {
 			return func(cmd string) string {
-				re := regexp.MustCompile(`\[ "\$\(stat -L -c %s -- /dev/fd/3 2>/dev/null \|\| stat -L -c %s -- /dev/fd/3\)" = [0-9]+ \] \|\| exit 17`)
+				re := regexp.MustCompile(`\[ "\$\(fd3_retry stat -L -c %s -- /dev/fd/3\)" = [0-9]+ \] \|\| exit 17`)
 				return re.ReplaceAllString(cmd, "true")
 			}
 		},

@@ -200,6 +200,7 @@ type promptControl struct {
 	s          *session
 	channel    *bridge.Channel
 	checkpoint *bridge.CheckpointRecorder
+	d          *bridge.Delivery // nil: Done closes at once
 
 	mu      sync.Mutex
 	settled bool
@@ -218,6 +219,14 @@ type activeQuestion struct {
 }
 
 func (c *promptControl) settle(err error) {
+	if c.d != nil { // Done closes after every part queued before it reached Emit
+		c.d.Seal(func() { c.settleNow(err) }) // nothing reaches the caller after Done
+		return
+	}
+	c.settleNow(err)
+}
+
+func (c *promptControl) settleNow(err error) {
 	c.mu.Lock()
 	if c.settled {
 		c.mu.Unlock()
@@ -419,12 +428,14 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 			u()
 		}
 	}
-	// fwdMu guards the open-block bookkeeping and released: the abort
-	// callback runs on its own goroutine. emit is called outside it.
-	var fwdMu sync.Mutex
-	released := false
-	forward := func(part harness.StreamPart) {
-		fwdMu.Lock()
+	// Every delivery to the caller (a part, the block closing of a release, the
+	// settle that closes Done) goes through one ordered queue (bridge.Delivery):
+	// the "released" check is made when a part's turn comes, so a release cannot
+	// land between the check and the Emit, Done closes only after every earlier
+	// part reached Emit, and an Emit that cancels or closes the turn cannot
+	// deadlock it (round 119). The open-block bookkeeping is touched only by
+	// queue steps, one at a time.
+	before := func(part harness.StreamPart) {
 		switch p := part.(type) {
 		case *harness.TextStartPart:
 			openBlockType, openBlockID = "text", p.ID
@@ -439,45 +450,32 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 				openBlockType, openBlockID = "", ""
 			}
 		}
-		drop := released // the caller was released by its cancellation
-		fwdMu.Unlock()
-		if drop {
-			return
-		}
-		s.p.channel.ForwardEmit(emit, part)
 	}
-	closeForwardedBlock := func() {
-		fwdMu.Lock()
-		if openBlockID == "" {
-			fwdMu.Unlock()
-			return
-		}
+	d := bridge.NewDeliveryWithBefore(s.p.channel, before)
+	c.d = d
+	forward := func(part harness.StreamPart) { d.Part(emit, part) } // dropped once the caller was released by its cancellation
+	closeOpenBlock := func() {
 		id, typ := openBlockID, openBlockType
 		openBlockType, openBlockID = "", ""
-		fwdMu.Unlock()
-		if typ == "text" {
-			forward(&harness.TextEndPart{ID: id})
-		} else {
-			forward(&harness.ReasoningEndPart{ID: id})
-		}
-	}
-	// releaseCaller closes the block the caller still sees open, then drops
-	// everything the turn emits from here on.
-	releaseCaller := func() {
-		fwdMu.Lock()
-		id, typ := openBlockID, openBlockType
-		openBlockType, openBlockID = "", ""
-		released = true
-		fwdMu.Unlock()
 		if id == "" {
 			return
 		}
 		if typ == "text" {
-			s.p.channel.ForwardEmit(emit, &harness.TextEndPart{ID: id})
+			d.Emit(emit, &harness.TextEndPart{ID: id})
 		} else {
-			s.p.channel.ForwardEmit(emit, &harness.ReasoningEndPart{ID: id})
+			d.Emit(emit, &harness.ReasoningEndPart{ID: id})
 		}
 	}
+	closeForwardedBlock := func() {
+		d.Step(func() {
+			if !d.Sealed() {
+				closeOpenBlock()
+			}
+		})
+	}
+	// releaseCaller closes the block the caller still sees open, then drops
+	// everything the turn emits from here on.
+	releaseCaller := func() { d.Seal(closeOpenBlock) }
 
 	// An abort asks the bridge to stop; the turn then settles with the abort
 	// error when the bridge reports `finish` (or the channel closes), so the

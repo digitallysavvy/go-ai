@@ -448,7 +448,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 // wireTurnAfter is wireTurn for a turn that began after the channel had read
 // event skipThrough: events up to it belong to an earlier turn.
 func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skipThrough float64) *promptControl {
-	pc := &promptControl{channel: s.opts.channel, done: make(chan struct{}), emit: emit}
+	pc := &promptControl{channel: s.opts.channel, d: bridge.NewDelivery(s.opts.channel), done: make(chan struct{}), emit: emit}
 	pc.checkpoint = bridge.NewCheckpointRecorder(s.opts.channel)
 	// stale: an event of an earlier turn (read before this turn began).
 	on := func(t string, fn func(bridge.Event)) func() {
@@ -524,6 +524,7 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 type promptControl struct {
 	channel      *bridge.Channel
 	emit         harness.EmitFunc
+	d            *bridge.Delivery
 	subs         harnessutil.Subscriptions
 	userMessages *bridge.ExperimentalUserMessageSubmitter
 	checkpoint   *bridge.CheckpointRecorder
@@ -534,7 +535,7 @@ type promptControl struct {
 }
 
 func (c *promptControl) forward(part harness.StreamPart) {
-	c.channel.ForwardEmit(c.emit, part)
+	c.d.Part(c.emit, part) // dropped once Done closed
 }
 
 // addUnsub records a handler's unsubscribe (harnessutil.Subscriptions: a
@@ -549,7 +550,7 @@ func (c *promptControl) settleSuccess() {
 		if c.userMessages != nil {
 			c.userMessages.Close(nil)
 		}
-		close(c.done)
+		c.d.Seal(func() { close(c.done) }) // after every part queued before it reached Emit
 	})
 }
 
@@ -560,7 +561,7 @@ func (c *promptControl) settleError(err error) {
 		if c.userMessages != nil {
 			c.userMessages.Close(err)
 		}
-		close(c.done)
+		c.d.Seal(func() { close(c.done) })
 	})
 }
 
