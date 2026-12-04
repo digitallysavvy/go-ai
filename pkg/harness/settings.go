@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -119,16 +120,17 @@ func safeCallback[E any](fn func(context.Context, E), report func(recovered inte
 		return nil
 	}
 	return func(ctx context.Context, e E) {
-		defer func() {
-			if r := recover(); r != nil && report != nil {
-				// Not silent: the turn goes on (TS allSettled), the panic is logged.
-				func() {
-					defer func() { _ = recover() }()
-					report(r)
-				}()
-			}
-		}()
-		fn(ctx, e)
+		// guarded.Run: a callback that panics or ends its goroutine
+		// (runtime.Goexit, t.Fatal) is logged and the turn goes on (TS
+		// allSettled); run on the driver goroutine, a Goexit would end it and
+		// leave the caller's stream open for good (round 118).
+		if err := guarded.Run("the callback", func() { fn(ctx, e) }); err != nil && report != nil {
+			// Not silent: the turn goes on, the failure is logged.
+			func() {
+				defer func() { _ = recover() }()
+				report(err)
+			}()
+		}
 	}
 }
 

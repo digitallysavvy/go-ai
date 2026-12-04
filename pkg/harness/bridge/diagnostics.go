@@ -3,7 +3,6 @@ package bridge
 import (
 	"errors"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"io"
 	"os"
 	"strings"
@@ -158,7 +157,17 @@ func processExitCode(proc providerutils.SandboxProcess, grace time.Duration) (in
 	}
 	ch := make(chan result, 1)
 	go func() {
+		// proc is the caller's: a Wait that panics or ends the goroutine is
+		// "no exit code" (round 118).
+		ok := false
+		defer func() {
+			if !ok {
+				_ = recover()
+				ch <- result{0, errors.New("process Wait failed")}
+			}
+		}()
 		r, err := proc.Wait()
+		ok = true
 		ch <- result{r.ExitCode, err}
 	}()
 	select {
@@ -200,7 +209,18 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 	}
 	go func() {
 		defer close(done)
+		// r is the caller's reader: a Read that panics or ends the goroutine
+		// stops the forwarding and says so on stderr (round 118: it ended the
+		// process).
+		finished := false
+		defer func() {
+			if !finished {
+				fault := faultError("the process stream reader", recover())
+				callSafe(func() { writeToStderr("[harness:" + source + ":" + opts.StreamName + "] " + fault.Error() + "\n") })
+			}
+		}()
 		if r == nil {
+			finished = true
 			return
 		}
 		decoder := &lineDecoder{}
@@ -220,18 +240,14 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 				// a panic must neither end the process nor stop the reading
 				// (the bridge would block on a full pipe).
 				prefix := "[harness:" + source + ":" + opts.StreamName + "] "
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							// Not silent: the panic goes to stderr, where the
-							// line itself would have gone by default.
-							callSafe(func() { writeToStderr(prefix + cycleguard.Sprintf("the output sink panicked: %v", r) + "\n") })
-						}
-					}()
-					write(prefix + line + "\n")
-				}()
+				// Not silent: a fault of the sink goes to stderr, where the line
+				// itself would have gone by default.
+				if gerr := callGuarded("the output sink", func() { write(prefix + line + "\n") }); gerr != nil {
+					callSafe(func() { writeToStderr(prefix + gerr.Error() + "\n") })
+				}
 			}
 			if err != nil {
+				finished = true
 				return
 			}
 		}

@@ -18,7 +18,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
@@ -690,12 +689,28 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 	}
 
 	pipe := newFramePipe()
+	// Registered under the lock stop() takes to deactivate, so the Add is
+	// ordered before stop's Wait or the fetch sees the stop: a pump started
+	// after stop returned would outlive its turn (round 118).
+	t.o.mu.Lock()
+	if !t.active {
+		t.o.mu.Unlock()
+		_ = resp.Body.Close()
+		undo(previous)
+		return nil, errTurnSuspended
+	}
 	t.tasks.Add(1)
+	t.o.mu.Unlock()
 	go func() {
 		defer t.tasks.Done()
-		defer resp.Body.Close() //nolint:errcheck
 		// The core closing its body (an aborted stream) ends the pump.
 		pipe.closeWrite(t.pumpSafe(ctx, index, record, resp.Body, pipe))
+		// The body belongs to the caller's HTTPClient: a Close that panics or
+		// ends this goroutine must not end the process (round 118).
+		_, _ = callCaller("fx: the response body Close", func() (struct{}, error) {
+			_ = resp.Body.Close()
+			return struct{}{}, nil
+		})
 	}()
 	h := cloneHeader(resp.Header)
 	h.Del("Content-Length")
@@ -1019,14 +1034,12 @@ func (responsesProtocol) shouldHold(p gatewayPart, terminal bool) bool {
 		(item != nil && item["type"] == "function_call")
 }
 
-// pumpSafe is pump with a panic of anything it calls (the caller's sandbox
+// pumpSafe is pump with a panic or Goexit of anything it calls (the caller's sandbox
 // through the state store, the release hook) ended as the stream's error: this
 // is the pump's own goroutine (round 117 harness callback sweep).
-func (t *transport) pumpSafe(ctx context.Context, index int, record *fxModelRecord, src io.Reader, pipe *framePipe) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = cycleguard.Errorf("fx: the model stream pump panicked: %v", r)
-		}
-	}()
-	return t.pump(ctx, index, record, src, pipe)
+func (t *transport) pumpSafe(ctx context.Context, index int, record *fxModelRecord, src io.Reader, pipe *framePipe) error {
+	_, err := callCaller("fx: the model stream pump", func() (struct{}, error) {
+		return struct{}{}, t.pump(ctx, index, record, src, pipe)
+	})
+	return err
 }

@@ -482,8 +482,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 	pc.checkpoint = bridge.NewCheckpointRecorder(s.opts.channel)
 	forward := func(part harness.StreamPart) {
 		pc.clearPendingStart()
-		defer func() { _ = recover() }()
-		emit(part)
+		s.opts.channel.ForwardEmit(emit, part)
 	}
 
 	// Registered before the user-message submitter's own reconnect handler,

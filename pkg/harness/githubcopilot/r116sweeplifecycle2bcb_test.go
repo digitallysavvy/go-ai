@@ -58,5 +58,5 @@ func TestR116Sweep2bCopilotCallbackCells(t *testing.T) {
 }
 
 func TestR116Sweep2bCopilotCallbackLint(t *testing.T) {
-	cbcell.Lint(t, ".", r116gcTable, map[string]string{})
+	cbcell.Lint(t, ".", r116gcMerged(), map[string]string{})
 }

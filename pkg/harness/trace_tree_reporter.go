@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
@@ -171,9 +172,14 @@ func (r *TraceTreeReporter) OnEnd(_ context.Context, e telemetry.TelemetryFinish
 	sb.WriteString("\n")
 	renderTraceNode(&sb, t.root, 0)
 	r.mu.Unlock()
-	// Never let rendering break the turn (TS wraps the write in try/catch).
-	defer func() { _ = recover() }()
-	r.write(sb.String())
+	// Never let rendering break the turn (TS wraps the write in try/catch): the
+	// caller's writer may panic or end its goroutine (runtime.Goexit), which
+	// would end the turn driver's goroutine; the fault goes to stderr, where the
+	// default write goes (round 118).
+	text := sb.String()
+	if err := guarded.Run("the trace tree writer", func() { r.write(text) }); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "[harness:trace] %v\n", err)
+	}
 }
 
 // OnError drops the turn's state without rendering (the turn never ended

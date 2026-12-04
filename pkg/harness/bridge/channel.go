@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -439,7 +438,7 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 		// of wiring a reader onto a channel that has already ended.
 		c.mu.Unlock()
 		cancel(nil)
-		_ = conn.Close()
+		c.closeConn(conn)
 		return errors.New("SandboxChannel: closed while opening.") //nolint:staticcheck // matches the TS SDK's error style
 	}
 	c.ws = conn
@@ -621,7 +620,7 @@ func (c *Channel) Close() {
 	c.abortActiveConnect()
 	c.enqueue(func() { c.finalizeClose(1000, CloseReasonClosed) })
 	if conn != nil {
-		_ = conn.Close()
+		c.closeConn(conn)
 	}
 }
 
@@ -671,9 +670,9 @@ func (c *Channel) Suspend() <-chan float64 {
 			// --host-disconnect-timeout-ms bridge does not abort the
 			// suspended turn (TS `ws.close(1000, 'suspended')`, a54f0fd8c6).
 			if rc, ok := conn.(reasonCloser); ok {
-				_ = rc.CloseWithReason(1000, CloseReasonSuspended)
+				c.closeConnWithReason(rc, 1000, CloseReasonSuspended)
 			} else {
-				_ = conn.Close()
+				c.closeConn(conn)
 			}
 		}
 		c.finalizeClose(1000, CloseReasonSuspended)
@@ -711,11 +710,22 @@ func (c *Channel) wire(conn Conn) {
 	}
 	c.stopKeepAliveLocked()
 	c.startKeepAlive(conn, done, func() {
-		_ = conn.Close()
+		c.closeConn(conn)
 		drop(1006, "heartbeat timeout")
 	})
 	c.stopKeepAlive = stop
 	go func() {
+		// A Receive that panics or ends this goroutine (runtime.Goexit) is a
+		// failed read: the socket is dropped and the fault is reported once
+		// (round 118: it ended the process).
+		finished := false
+		defer func() {
+			if !finished {
+				r := recover()
+				c.reportFault(faultError("Conn.Receive", r))
+				drop(1006, "socket error")
+			}
+		}()
 		for {
 			data, err := conn.Receive()
 			if err != nil {
@@ -725,6 +735,7 @@ func (c *Channel) wire(conn Conn) {
 					code, reason = ce.Code, ce.Reason
 				}
 				drop(code, reason)
+				finished = true
 				return
 			}
 			c.mu.Lock()
@@ -774,6 +785,16 @@ func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func
 	settled := c.tickSettled
 	go func() {
 		defer stopTicker()
+		// A Ping / BytesRead that panics or ends this goroutine ends the
+		// heartbeat like a failed ping: the socket is dropped (round 118).
+		finished := false
+		defer func() {
+			if !finished {
+				r := recover()
+				c.reportFault(faultError("Conn heartbeat (Ping / BytesRead)", r))
+				onTimeout()
+			}
+		}()
 		unanswered := 0
 		lastBytes := hb.BytesRead()
 		// handle runs one tick and reports whether the heartbeat is over.
@@ -806,10 +827,12 @@ func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func
 		for {
 			select {
 			case <-done:
+				finished = true
 				return
 			case <-ticks:
 			}
 			if handle() {
+				finished = true
 				return
 			}
 		}
@@ -829,7 +852,7 @@ func (c *Channel) onDrop(conn Conn, code int, reason string) {
 	// keeps the descriptor open after a protocol or read error (x/net reports
 	// every close as EOF without closing the TCP connection) cannot leak one
 	// connection per reconnect. Close is idempotent.
-	_ = conn.Close()
+	c.closeConn(conn)
 	if closing {
 		c.enqueue(func() { c.finalizeClose(code, reason) })
 	} else {
@@ -902,7 +925,7 @@ func (c *Channel) reconnectLoop() {
 				c.mu.Unlock()
 				c.sendMu.Unlock()
 				acancel(nil)
-				_ = conn.Close()
+				c.closeConn(conn)
 				return
 			}
 			c.ws = conn
@@ -915,7 +938,7 @@ func (c *Channel) reconnectLoop() {
 			// disconnected.
 			var failed Conn
 			if connIsOpen(conn) {
-				if err = conn.Send(mustMarshalInbound(ResumeCommand{LastSeenEventID: seed})); err != nil {
+				if err = c.sendConn(conn, mustMarshalInbound(ResumeCommand{LastSeenEventID: seed})); err != nil {
 					markConnClosed(conn)
 					failed = conn
 				}
@@ -949,7 +972,7 @@ func (c *Channel) reconnectLoop() {
 				c.connected = false
 			}
 			c.mu.Unlock()
-			_ = failed.Close()
+			c.closeConn(failed)
 			if err == nil {
 				err = errReconnectFlush
 			}
@@ -990,21 +1013,30 @@ func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 	go func() {
 		var conn Conn
 		var err error
+		sent := false
+		defer func() {
+			if !sent {
+				// Connect ended the goroutine (runtime.Goexit): the open must
+				// not wait for it for good.
+				ch <- result{nil, faultError("connect", nil)}
+			}
+		}()
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					conn, err = nil, cycleguard.Errorf("SandboxChannel: connect panicked: %v", r)
+					conn, err = nil, faultError("connect", r)
 				}
 			}()
 			conn, err = c.connect(ctx)
 		}()
+		sent = true
 		ch <- result{conn, err}
 	}()
 	select {
 	case r := <-ch:
 		if ctx.Err() != nil {
 			if r.conn != nil {
-				_ = r.conn.Close()
+				c.closeConn(r.conn)
 			}
 			return nil, context.Cause(ctx)
 		}
@@ -1015,7 +1047,7 @@ func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 	case <-ctx.Done():
 		go func() {
 			if r := <-ch; r.conn != nil {
-				_ = r.conn.Close()
+				c.closeConn(r.conn)
 			}
 		}()
 		return nil, context.Cause(ctx)
@@ -1073,7 +1105,7 @@ func (c *Channel) rawSendFrame(frame pendingSend, queue bool) bool {
 	defer c.sendMu.Unlock()
 	sent, failed := c.rawSendLocked(frame, queue)
 	if failed != nil {
-		_ = failed.Close()
+		c.closeConn(failed)
 	}
 	return sent
 }
@@ -1092,7 +1124,7 @@ func (c *Channel) rawSendLocked(frame pendingSend, queue bool) (sent bool, faile
 		return false, nil
 	}
 	c.mu.Unlock()
-	if err := conn.Send(frame.data); err != nil {
+	if err := c.sendConn(conn, frame.data); err != nil {
 		markConnClosed(conn)
 		if queue {
 			c.mu.Lock()
@@ -1120,7 +1152,7 @@ func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
 		}
 		frame := c.pendingSends[0]
 		c.mu.Unlock()
-		if err := conn.Send(frame.data); err != nil {
+		if err := c.sendConn(conn, frame.data); err != nil {
 			markConnClosed(conn)
 			return conn, onSent
 		}
@@ -1196,14 +1228,9 @@ func (c *Channel) handleIncoming(data []byte) {
 	var msg OutboundMessage
 	var seq *float64
 	var err error
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				err = cycleguard.Errorf("SandboxChannel: decoding a frame panicked: %v", r)
-			}
-		}()
-		msg, seq, err = c.decode(data)
-	}()
+	if gerr := callGuarded("decoding a frame", func() { msg, seq, err = c.decode(data) }); gerr != nil {
+		err = gerr
+	}
 	if err == nil {
 		ev := Event{Message: msg, ch: c}
 		if seq != nil {
@@ -1415,33 +1442,16 @@ const DebugCallbackPanic = "callback-panic"
 // as an error part to OnBridgeError, else as a DebugCallbackPanic event to
 // OnDebug. A panic in that reporting callback is the only one dropped.
 func (c *Channel) safe(fn func()) {
-	defer func() {
-		if r := recover(); r != nil {
-			c.reportPanic(r)
-		}
-	}()
-	fn()
+	c.reportFault(callGuarded("a callback", fn))
 }
 
-func (c *Channel) reportPanic(r interface{}) {
-	err := cycleguard.Errorf("SandboxChannel: a callback panicked: %v", r)
-	defer func() { _ = recover() }()
-	switch {
-	case c.onBridgeErr != nil:
-		c.onBridgeErr(&harness.ErrorPart{Error: err})
-	case c.onDebug != nil:
-		c.onDebug(ChannelDebugEvent{Event: DebugCallbackPanic, LastSeenEventID: c.LastSeenEventID(), Cause: err})
-	}
-}
-
-// callSafe runs a caller-supplied callback and drops a panic (only for the
-// error callback itself and the process-stream sink path). The channel runs callbacks on its
-// own goroutines (the ordered queue, the reconnect loop, the selective-flush
-// timer), where a panic would end the process and leave the queue, the close
-// handlers or the reconnect loop half run: a panicking callback is dropped.
+// callSafe runs a caller-supplied callback and drops a panic or Goexit (only
+// for the error callback itself and the process-stream sink path): the channel
+// runs callbacks on its own goroutines (the ordered queue, the reconnect loop,
+// the selective-flush timer), where either would end the process or leave the
+// queue half run.
 func callSafe(fn func()) {
-	defer func() { _ = recover() }()
-	fn()
+	_ = callGuarded("the error callback", fn)
 }
 
 func mustMarshalInbound(cmd InboundCommand) []byte {

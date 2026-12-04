@@ -12,5 +12,5 @@ import (
 // a harness.MintBridgeTokenCallback that is never called
 // (TestR116opencodefsmMintBridgeTokenIsNeverCalled).
 func TestR116crharnessCallbackLint(t *testing.T) {
-	cbcell.Lint(t, ".", cbcell.Table{}, map[string]string{})
+	cbcell.Lint(t, ".", r118mintTable, map[string]string{})
 }
