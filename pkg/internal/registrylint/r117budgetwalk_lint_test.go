@@ -385,3 +385,39 @@ func Dot(v any) bool { return JSONExceeds(v, 1) }
 		t.Errorf("dot imports = %v, want [pkg/x/b.go]", dot)
 	}
 }
+
+// The test hooks of cycleguard (SetWorkLimitForTest, SetStepBoundForTest,
+// TrackBudgetsForTest, SetCopiesAfterForTest, SetIntMaxForTest) live in
+// non-test files (other packages' tests call them; pkg/internal keeps them out
+// of reach of importers outside pkg/). No production file may call one.
+func TestR117budgetwalkNoProductionCallOfATestHook(t *testing.T) {
+	s := walkersRepo(t)
+	hooks := []string{"SetWorkLimitForTest", "SetStepBoundForTest", "TrackBudgetsForTest", "SetCopiesAfterForTest", "SetIntMaxForTest"}
+	err := filepath.WalkDir(filepath.Join(s.root, "pkg"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		if strings.Contains(filepath.ToSlash(p), "pkg/internal/cycleguard/") || strings.Contains(filepath.ToSlash(p), "/testdata/") {
+			return nil
+		}
+		b, _ := os.ReadFile(p)
+		for _, h := range hooks {
+			// a call, not a mention in a comment
+			for _, ln := range strings.Split(string(b), "\n") {
+				if t := strings.TrimSpace(ln); !strings.HasPrefix(t, "//") && strings.Contains(t, h+"(") {
+					return &r117hookErr{p, h}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+type r117hookErr struct{ file, hook string }
+
+func (e *r117hookErr) Error() string {
+	return e.file + " calls the test hook " + e.hook + " from production code"
+}
