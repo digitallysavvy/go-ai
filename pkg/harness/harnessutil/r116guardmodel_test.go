@@ -1391,6 +1391,12 @@ func gmInside(p, parent string) bool { return p == parent || strings.HasPrefix(p
 
 func (r *gmRun) oracleWrite(err error) {
 	success := err == nil
+	// The adversary may have made a directory of the target's path
+	// unsearchable (chmod 000 on ws / an ancestor / the parent): the script
+	// works below it through its cwd (on Linux getcwd and the relative
+	// realpath need no search permission), but the oracle reads the target by
+	// its absolute path, so it gives the chain search permission back first.
+	gmRestoreSearch(r.lay)
 	// The adversary may have made the target unreadable (chmod 000): the
 	// content is still checked.
 	if info, lerr := os.Lstat(r.lay.target); lerr == nil && info.Mode().IsRegular() {
@@ -1600,6 +1606,26 @@ func gmMakeProtectedReadOnly(lay *gmLayout) {
 			}
 			_ = os.Chmod(paths[i], mode)
 		}
+	}
+}
+
+// gmRestoreSearch gives every directory on the path from the run root to the
+// target's parent owner read and search permission again (the oracle's view;
+// the other mode bits are kept). It never follows a link: a component that is
+// not a directory is left alone.
+func gmRestoreSearch(l *gmLayout) {
+	chain := []string{l.root, l.ws}
+	chain = append(chain, l.ancestors...)
+	chain = append(chain, l.parent)
+	for _, d := range chain {
+		if d == "" {
+			continue
+		}
+		info, err := os.Lstat(d)
+		if err != nil || !info.IsDir() || info.Mode().Perm()&0o500 == 0o500 {
+			continue
+		}
+		_ = os.Chmod(d, info.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky)|0o500)
 	}
 }
 
