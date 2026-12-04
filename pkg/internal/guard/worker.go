@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -12,6 +13,8 @@ import (
 //   - Do runs fn on the worker's goroutine and waits for it. Calls run one at a
 //     time in submission order (concurrent callers queue on the hand-off in the
 //     order they arrive; one caller's calls are in program order).
+//   - DoCtx is Do that stops waiting when ctx ends (see DoCtx): the per-chunk
+//     form of "read the next item, but give up when the deadline passes".
 //   - A panic or Goexit of fn is reported once to the report function given to
 //     NewWorker (nil: dropped) and returned by Do. After a Goexit the worker's
 //     goroutine ends and is replaced before Do returns: nothing is lost or
@@ -42,6 +45,7 @@ type core struct {
 	res  chan *Fault // cap 1: the fault (or nil) of the call that owns turn
 	quit chan struct{}
 
+	state   atomic.Int32 // the call that owns turn: callRunning, callDelivered, callAbandoned
 	once    sync.Once
 	gid     atomic.Int64 // goroutine running the current call (0: none yet)
 	started bool         // the loop goroutine was started (guarded by turn)
@@ -63,21 +67,68 @@ func NewWorker(what string, report func(*Fault)) *Worker {
 	return w
 }
 
+const (
+	callRunning   int32 = iota // fn was handed off (or is running); its result is awaited
+	callDelivered              // the worker is delivering the result to the waiting Do
+	callAbandoned              // the waiting DoCtx gave up: the worker releases the worker itself
+)
+
 // Do runs fn on the worker's goroutine and waits. It returns the fault of fn
 // (also reported), or nil. It allocates nothing.
-func (w *Worker) Do(fn func()) *Fault {
-	c := w.c
+func (w *Worker) Do(fn func()) *Fault { return w.c.do(nil, fn) }
+
+// DoCtx is Do that stops waiting when ctx ends, with the rules of CallIsolated:
+// ctx done on entry: fn does not run, the result is a Canceled fault; ctx ends
+// while the call waits its turn or the hand-off: fn does not run, Canceled; ctx
+// ends while fn runs: Canceled at once, fn is left to finish on the worker
+// (the worker is busy until it has: later calls wait behind it, each for as
+// long as its own ctx allows), and its late fault, if any, IS reported to the
+// worker's report function (nothing else can receive it); ctx done when fn's
+// result arrives: Canceled. A nested call (fn calling DoCtx on its own Worker)
+// cannot give up on itself: it runs at once and ctx is not consulted. ctx nil is
+// Do. It allocates nothing.
+func (w *Worker) DoCtx(ctx context.Context, fn func()) *Fault { return w.c.do(ctx, fn) }
+
+func (c *core) do(ctx context.Context, fn func()) *Fault {
+	var stop <-chan struct{}
+	if ctx != nil {
+		if ctx.Err() != nil {
+			return canceled(c.what, ctx)
+		}
+		stop = ctx.Done()
+	}
 	select {
 	case c.turn <- struct{}{}:
 	default:
 		if g := c.gid.Load(); g != 0 && g == goid() {
 			return c.inline(fn)
 		}
-		c.turn <- struct{}{}
+		select {
+		case c.turn <- struct{}{}:
+		case <-stop:
+			return canceled(c.what, ctx)
+		}
 	}
-	f := c.dispatch(fn)
-	<-c.turn
-	return f
+	c.state.Store(callRunning)
+	if !c.handOff(fn, stop) {
+		<-c.turn
+		return canceled(c.what, ctx)
+	}
+	select {
+	case f := <-c.res:
+		<-c.turn
+		if ctx != nil && ctx.Err() != nil {
+			return canceled(c.what, ctx)
+		}
+		return f
+	case <-stop:
+		if c.state.CompareAndSwap(callRunning, callAbandoned) {
+			return canceled(c.what, ctx) // the worker releases the turn when fn ends
+		}
+		<-c.res // the worker was already delivering
+		<-c.turn
+		return canceled(c.what, ctx)
+	}
 }
 
 // Close ends the worker's goroutine once the call in flight has ended. It never
@@ -95,9 +146,12 @@ func (c *core) closed() bool {
 	}
 }
 
-func (c *core) dispatch(fn func()) *Fault {
+// handOff gives fn to the worker (a goroutine of its own once the worker is
+// closed). It returns false when stop ended first: fn was not handed off.
+func (c *core) handOff(fn func(), stop <-chan struct{}) bool {
 	if c.closed() {
-		return c.oneShot(fn)
+		c.oneShot(fn)
+		return true
 	}
 	if !c.started {
 		c.started = true
@@ -105,19 +159,30 @@ func (c *core) dispatch(fn func()) *Fault {
 	}
 	select {
 	case c.req <- fn:
-		return <-c.res
 	case <-c.quit:
-		return c.oneShot(fn)
+		c.oneShot(fn)
+	case <-stop:
+		return false
 	}
+	return true
 }
 
 // oneShot runs fn on a goroutine of its own (the worker is closed).
-func (c *core) oneShot(fn func()) *Fault {
+func (c *core) oneShot(fn func()) {
 	go func() {
 		c.gid.Store(goid())
 		c.runOne(fn, false)
 	}()
-	return <-c.res
+}
+
+// finish hands the result of the call to the Do that waits for it; when that
+// DoCtx gave up, the worker releases the turn the call held.
+func (c *core) finish(f *Fault) {
+	if c.state.CompareAndSwap(callRunning, callDelivered) {
+		c.res <- f
+		return
+	}
+	<-c.turn
 }
 
 func (c *core) loop() {
@@ -139,7 +204,7 @@ func (c *core) runOne(fn func(), loop bool) {
 	returned := false
 	defer func() {
 		if returned {
-			c.res <- nil
+			c.finish(nil)
 			return
 		}
 		rec := recover()
@@ -149,7 +214,7 @@ func (c *core) runOne(fn func(), loop bool) {
 			if loop && ending && !c.closed() {
 				go c.loop()
 			}
-			c.res <- f
+			c.finish(f)
 		}()
 		f = newFault(c.what, rec)
 		c.callReport(f)

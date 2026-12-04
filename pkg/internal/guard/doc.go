@@ -32,9 +32,9 @@
 //   - Re-entry: the guard holds no lock while caller code or done runs.
 //     Caller code may call Cancel, Close, Send, a second guard call, even
 //     Worker.Do on its own worker (see Worker).
-//   - Cost: Go adds nothing to a bare "go func(){ defer ...; body() }()"; Call
+//   - Cost: Go adds no allocation to a bare "go func(){ defer ...; body() }()"; Call
 //     allocates nothing; CallIsolated allocates at most 4 times and starts one
-//     goroutine per call; Worker.Do allocates nothing.
+//     goroutine per call; Worker.Do and DoCtx allocate nothing.
 //   - No clock anywhere: nothing here sleeps, times out or reads the time.
 //
 // # Which form for which site
@@ -51,9 +51,12 @@
 //	| that must stop waiting when ctx ends; NOT per chunk / token |                          |
 //
 // For a hot path that needs Goexit survival on every item (the fx dispatcher,
-// the bridge channel's frame guard, the harness delivery worker) use a
-// Worker, the pooled long-lived form of CallIsolated: one goroutine for any
-// number of ordered calls.
+// the bridge channel's frame guard, the harness delivery worker, the read of
+// every stream chunk) use a Worker, the pooled long-lived form of
+// CallIsolated: one goroutine for any number of ordered calls. Worker.DoCtx is
+// Worker.Do that gives up when a context ends (a per-chunk read with a
+// timeout). To pass per-call data without allocating, store it in a field of
+// the owner and hand Do a method value made once.
 //
 // # Goexit and Call
 //

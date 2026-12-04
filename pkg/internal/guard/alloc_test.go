@@ -72,6 +72,11 @@ func TestGuardC8AllocationBounds(t *testing.T) {
 	if do > allow {
 		t.Errorf("Worker.Do allocates %v", do)
 	}
+	doCtx := testing.AllocsPerRun(200, func() { w.DoCtx(cctx, nop) })
+	t.Logf("Worker.DoCtx: %v", doCtx)
+	if doCtx > allow {
+		t.Errorf("Worker.DoCtx allocates %v", doCtx)
+	}
 }
 
 func BenchmarkGuardGo(b *testing.B) {
@@ -110,5 +115,16 @@ func BenchmarkGuardWorkerDo(b *testing.B) {
 	defer w.Close()
 	for i := 0; i < b.N; i++ {
 		w.Do(nop)
+	}
+}
+
+func BenchmarkGuardWorkerDoCtx(b *testing.B) {
+	b.ReportAllocs()
+	w := NewWorker("w", nil)
+	defer w.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for i := 0; i < b.N; i++ {
+		w.DoCtx(ctx, nop)
 	}
 }

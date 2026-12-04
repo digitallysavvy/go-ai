@@ -119,7 +119,7 @@ func model(o op) expect {
 	if (o.re == reCall || o.re == reDo) && o.nested.goexits() {
 		e.eff = fkGoexit
 	}
-	if o.form == fmIso {
+	if o.form == fmIso || o.form == fmWorker {
 		switch o.ctx {
 		case ctxPre:
 			e.canceled, e.ran = true, false
@@ -127,7 +127,7 @@ func model(o op) expect {
 			e.canceled = true
 		}
 	}
-	if o.form == fmWorker {
+	if o.form == fmWorker && e.ran {
 		if o.re == reDo && o.nested != fkNone {
 			e.reports = append(e.reports, repText(o.nested))
 		}
@@ -292,22 +292,47 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 			w.fail("%s: fn ran=%v want %v", tag, did.Load(), e.ran)
 		}
 	case fmWorker:
-		var rep0 int
-		w.mu.Lock()
-		rep0 = len(w.reports)
-		w.mu.Unlock()
-		_ = rep0
 		fn := w.body(o, tag)
-		f := w.wk.Do(func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started, gate, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		entered := func() {
 			if w.running.Add(1) != 1 {
 				w.fail("%s: two worker calls overlapped", tag)
 			}
-			defer w.running.Add(-1)
 			w.curReport = o.report
 			w.execLog = append(w.execLog, actor<<8|idx)
-			fn()
-		})
-		w.check(f, e.eff, "w", tag)
+		}
+		var f *Fault
+		switch o.ctx {
+		case ctxNone:
+			f = w.wk.Do(func() { defer w.running.Add(-1); entered(); fn() })
+		case ctxPre:
+			cancel()
+			f = w.wk.DoCtx(ctx, func() { w.fail("%s: fn ran with a done ctx", tag) })
+		case ctxDuring:
+			go func() { <-started; cancel() }()
+			f = w.wk.DoCtx(ctx, func() {
+				defer close(finished)
+				defer w.running.Add(-1)
+				entered()
+				close(started)
+				<-gate
+				fn()
+			})
+			close(gate)
+			<-finished
+		case ctxAfter:
+			f = w.wk.DoCtx(ctx, func() { defer w.running.Add(-1); entered(); fn() })
+			cancel()
+		}
+		if e.canceled {
+			if f == nil || f.Kind != Canceled || !errors.Is(f, context.Canceled) || f.What != "w" {
+				w.fail("%s: want a Canceled fault, got %v", tag, f)
+			}
+		} else {
+			w.check(f, e.eff, "w", tag)
+		}
 	}
 }
 
@@ -326,6 +351,7 @@ func genOp(r *rand.Rand) op {
 		o.done = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkPanicErrorPanics, fkGoexit)
 	case fmWorker:
 		o.report = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit)
+		o.ctx = ctxT(r.IntN(int(ctxCount)))
 	case fmIso:
 		o.ctx = ctxT(r.IntN(int(ctxCount)))
 	}
@@ -404,7 +430,7 @@ func schedule(seed uint64, cov *coverage) []string {
 		for i := 0; i < n; i++ {
 			o := genOp(r)
 			progs[a] = append(progs[a], o)
-			if o.form == fmWorker {
+			if o.form == fmWorker && model(o).ran {
 				wantReports = append(wantReports, model(o).reports...)
 				wantWorkerOps[a<<8|i] = true
 			}
@@ -422,6 +448,7 @@ func schedule(seed uint64, cov *coverage) []string {
 		}()
 	}
 	wg.Wait()
+	w.wk.Do(func() {}) // a barrier: an abandoned call has finished and reported once Do gets its turn
 	w.wk.Close()
 	for a := range covs {
 		cov.merge(&covs[a])

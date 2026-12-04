@@ -449,3 +449,85 @@ func TestGuardWorkerIdleStartsNothing(t *testing.T) {
 	}
 	snap.Settled(t)
 }
+
+// TestGuardWorkerDoCtx: DoCtx gives up on ctx at every stage (before, while
+// waiting for the turn, while fn runs); an abandoned fn finishes on the
+// worker, its late fault is reported, and the worker is free again only then.
+func TestGuardWorkerDoCtx(t *testing.T) {
+	snap := gosnap.Take()
+	var mu sync.Mutex
+	var reports []*Fault
+	w := NewWorker("w", func(f *Fault) { mu.Lock(); reports = append(reports, f); mu.Unlock() })
+
+	// 1: while fn runs. fn blocks on gate1; the ctx ends; DoCtx returns at once.
+	ctx1, cancel1 := context.WithCancel(context.Background())
+	started1, gate1, ended1 := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() { <-started1; cancel1() }()
+	f := w.DoCtx(ctx1, func() { defer close(ended1); close(started1); <-gate1; fire(fkGoexit) })
+	if f == nil || f.Kind != Canceled || f.What != "w" {
+		t.Fatalf("while fn runs: %v", f)
+	}
+
+	// 2: the worker is busy with the abandoned call: a second DoCtx waits for
+	// its turn and gives up on its own ctx, without running fn.
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	waiting := make(chan struct{})
+	res2 := make(chan *Fault, 1)
+	ran2 := false
+	go func() {
+		close(waiting)
+		res2 <- w.DoCtx(ctx2, func() { ran2 = true })
+	}()
+	<-waiting
+	cancel2()
+	if f := <-res2; f == nil || f.Kind != Canceled {
+		t.Fatalf("while waiting for the turn: %v", f)
+	}
+	if ran2 {
+		t.Fatal("fn ran although its ctx ended while it waited for the turn")
+	}
+
+	// 3: a plain Do queues behind the abandoned call and runs after it ended;
+	// the late Goexit was reported once and the worker was replaced.
+	res3 := make(chan *Fault, 1)
+	go func() { res3 <- w.Do(func() {}) }()
+	close(gate1)
+	<-ended1
+	if f := <-res3; f != nil {
+		t.Fatalf("Do behind the abandoned call: %v", f)
+	}
+	mu.Lock()
+	n, k := len(reports), Kind(0)
+	if n > 0 {
+		k = reports[0].Kind
+	}
+	mu.Unlock()
+	if n != 1 || k != Goexit {
+		t.Fatalf("late fault reports: %d (kind %v), want one Goexit", n, k)
+	}
+
+	// 4: done on entry.
+	ctx4, cancel4 := context.WithCancel(context.Background())
+	cancel4()
+	if f := w.DoCtx(ctx4, func() { t.Error("ran") }); f == nil || f.Kind != Canceled {
+		t.Fatalf("done ctx: %v", f)
+	}
+	// 5: nil ctx is Do; a nested DoCtx never gives up on itself.
+	if f := w.DoCtx(nil, func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		ran := false
+		if f := w.DoCtx(ctx, func() { ran = true }); f == nil || ran { // done ctx on entry still cancels
+			t.Errorf("nested with a done ctx: %v ran=%v", f, ran)
+		}
+		live, cancel5 := context.WithCancel(context.Background())
+		defer cancel5()
+		if f := w.DoCtx(live, func() { ran = true }); f != nil || !ran {
+			t.Errorf("nested: %v ran=%v", f, ran)
+		}
+	}); f != nil {
+		t.Fatal(f)
+	}
+	w.Close()
+	snap.Settled(t)
+}
