@@ -1214,7 +1214,19 @@ type gmEnvRun struct {
 	protReadOnly bool
 }
 
-const gmRunDeadline = 60 * time.Second
+// gmRunDeadline is the model's own failure net for one run. The script ends a
+// spinning realpath by its CPU limit (ulimit -t 5): on a host at load 30 and
+// more, five CPU seconds take minutes of wall time, and the default net fired
+// on two runs per slice of the exhaustive pass (round 117 harness: the "hang"
+// of an ABA run that plants a self-containing symlink was the product ending
+// the script by its CPU limit after the net). The exhaustive pass gets five
+// minutes; the default run keeps one.
+var gmRunDeadline = func() time.Duration {
+	if gmFull() {
+		return 5 * time.Minute
+	}
+	return 60 * time.Second
+}()
 
 // gmExecute runs the API once on a fresh layout with the scheduled events and
 // checks the oracle. It never fails the test itself: violations are returned.
