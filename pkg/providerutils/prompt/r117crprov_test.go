@@ -51,3 +51,25 @@ func TestR117crprovAnthropicInlineToolWrongTypedMembers(t *testing.T) {
 		}
 	}
 }
+
+// openAIImageDetail forwards imageDetail / detail of any type (TS
+// `providerOptions.openai.imageDetail`); null and absent are no detail.
+func TestR117crprovOpenAIImageDetailForwardsAnyValue(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		po   map[string]interface{}
+		want interface{}
+	}{
+		{"string", map[string]interface{}{"openai": map[string]interface{}{"imageDetail": "low"}}, "low"},
+		{"number", map[string]interface{}{"openai": map[string]interface{}{"imageDetail": 7.0}}, 7.0},
+		{"bool", map[string]interface{}{"openai": map[string]interface{}{"imageDetail": true}}, true},
+		{"alias", map[string]interface{}{"openai": map[string]interface{}{"detail": 7.0}}, 7.0},
+		{"empty string", map[string]interface{}{"openai": map[string]interface{}{"imageDetail": ""}}, ""},
+		{"null", map[string]interface{}{"openai": map[string]interface{}{"imageDetail": nil}}, nil},
+		{"absent", map[string]interface{}{"openai": map[string]interface{}{}}, nil},
+	} {
+		if got := openAIImageDetail(tc.po); got != tc.want {
+			t.Errorf("%s: got %#v, want %#v", tc.name, got, tc.want)
+		}
+	}
+}

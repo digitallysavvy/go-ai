@@ -122,7 +122,7 @@ func TestR117crprovToolChoiceNamedToolMustExist(t *testing.T) {
 			lm   provider.LanguageModel
 		}
 		var models []namedModel
-		for _, ctor := range []string{"LanguageModel", "ChatModel", "ResponsesModel", "Interactions", "AnthropicModel", "DeepSeekModel"} {
+		for _, ctor := range []string{"LanguageModel", "ChatModel", "ResponsesModel", "Interactions", "AnthropicModel", "DeepSeekModel", "ConversationModel"} {
 			mt := reflect.ValueOf(rig.p).MethodByName(ctor)
 			if !mt.IsValid() || mt.Type().NumIn() != 1 {
 				continue

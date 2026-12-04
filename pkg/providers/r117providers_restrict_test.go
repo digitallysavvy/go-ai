@@ -29,6 +29,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providers/googlevertex"
 )
 
 type r117rsShape struct {
@@ -148,6 +149,19 @@ func r117rsShapes() []r117rsShape {
 			toolOf("google.computer_use"), []string{"excludedPredefinedFunctions", "environment"}, `computer_use`},
 		{"google", "Interactions", "google.file_search", o("fileSearchStoreNames", l("store_r"), "topK", float64(7)),
 			toolOf("google.file_search"), []string{"file_search_store_names", "top_k"}, `file_search`},
+		// round 117 CR phase (item 5): the shapes the verifier listed as not run.
+		{"googlevertex", "Interactions", "googlevertex.mcp_server", o("url", "https://m.example/mcp", "name", "srv", "allowedTools", l("only_this")),
+			toolOf("google.mcp_server"), []string{"allowed_tools", "name"}, `mcp_server`},
+		{"googlevertex", "Interactions", "googlevertex.google_search", o("searchTypes", o("webSearch", o())),
+			toolOf("google.google_search"), []string{"web_search"}, `google_search`},
+		{"googlevertex", "Interactions", "googlevertex.computer_use", o("excludedPredefinedFunctions", l("click_at"), "environment", "browser"),
+			toolOf("google.computer_use"), []string{"excludedPredefinedFunctions", "environment"}, `computer_use`},
+		{"googlevertex", "Interactions", "googlevertex.file_search", o("fileSearchStoreNames", l("store_r"), "topK", float64(7)),
+			toolOf("google.file_search"), []string{"file_search_store_names", "top_k"}, `file_search`},
+		{"mistral", "ConversationModel", "mistral.web_search (no args)", o(),
+			toolOf("mistral.web_search"), []string{"web_search"}, `web_search`},
+		{"mistral", "ConversationModel", "mistral.web_search_premium (no args)", o(),
+			toolOf("mistral.web_search_premium"), []string{"web_search_premium"}, `web_search_premium`},
 	}
 }
 
@@ -258,8 +272,15 @@ func TestR117providersRestrictionShapes(t *testing.T) {
 		rig := rigs[sh.dir]
 		if rig == nil {
 			var err error
-			rig, err = r116newRig(sh.dir)
-			if err != nil {
+			if sh.dir == "googlevertex" {
+				// express mode (the conformance key) has no Interactions
+				srv := newConfServer(confOK)
+				vp, verr := googlevertex.New(googlevertex.Config{AccessToken: confSecret(), Project: "conf-project", Location: "us-central1", BaseURL: srv.URL})
+				if verr != nil {
+					t.Fatalf("%s: %v", sh.dir, verr)
+				}
+				rig = &r116rig{dir: sh.dir, srv: srv, p: vp, url: srv.URL}
+			} else if rig, err = r116newRig(sh.dir); err != nil {
 				t.Fatalf("%s: %v", sh.dir, err)
 			}
 			rigs[sh.dir] = rig

@@ -1379,15 +1379,7 @@ func (c *MCPClient) receiveLoop() {
 // sendReply sends a reply to a server request and reports a send failure to
 // OnError (TS onRequestMessage's outer catch: this.onError(error)). It
 // reports whether the send succeeded.
-func (c *MCPClient) sendReply(response *MCPMessage) (ok bool) {
-	// Round 117: runs on the server-request goroutine, where a panic of the
-	// caller's Transport (or its OAuth hooks) would end the process.
-	defer func() {
-		if r := recover(); r != nil {
-			c.reportError(NewMCPClientError(0, "MCP transport Send panicked: "+cycleguard.Sprint(r), nil))
-			ok = false
-		}
-	}()
+func (c *MCPClient) sendReply(response *MCPMessage) bool {
 	if err := c.transport.Send(c.ctx, response); err != nil {
 		c.reportError(err)
 		return false
