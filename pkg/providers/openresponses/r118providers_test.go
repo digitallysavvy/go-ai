@@ -1,7 +1,9 @@
 package openresponses
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -132,4 +134,66 @@ func TestR118providersAllowedToolsAnyKeyGenerated(t *testing.T) {
 		rec(nil, map[int]bool{}, 0)
 	}
 	t.Logf("%d cells, %d mismatches", cells, bad)
+}
+
+// Round 118: the Go extras logprobs / textVerbosity (round 117 added them to
+// the options schema), value pool x each family key. Valid (a bool or number
+// logprobs, a string textVerbosity, or null) is accepted; the rest is an
+// error with no request body. A logprobs of true / a non-zero number reaches
+// the wire as top_logprobs; a textVerbosity string reaches text.verbosity.
+func TestR118providersOpenResponsesGoExtrasPool(t *testing.T) {
+	type S string
+	var nilMap map[string]interface{}
+	var nilPtr *int
+	pool := []struct {
+		name         string
+		v            interface{}
+		okLogprobs   bool
+		okVerbosity  bool
+		wireLogprobs string // substring of the JSON body
+	}{
+		{"nil", nil, true, true, ""}, {"typed-nil-map", nilMap, true, true, ""}, {"typed-nil-ptr", nilPtr, true, true, ""},
+		{"true", true, true, false, `"top_logprobs":20`}, {"false", false, true, false, ""}, {"int", 5, true, false, `"top_logprobs":5`},
+		{"zero", 0, true, false, ""}, {"float", 3.0, true, false, `"top_logprobs":3`}, {"float-frac", 2.5, true, false, ""},
+		{"string", "low", false, true, ""}, {"typed-string", S("low"), false, true, ""}, {"empty-string", "", false, true, ""},
+		{"list", []interface{}{1}, false, false, ""}, {"object", map[string]interface{}{"a": 1}, false, false, ""},
+	}
+	tools := []types.Tool{{Name: "t1", Description: "d", Parameters: map[string]interface{}{"type": "object"}}}
+	cells := 0
+	for _, name := range []string{"openresponses", "lmstudio"} {
+		p := New(Config{BaseURL: "http://127.0.0.1:1", APIKey: "k", Name: name})
+		lm, err := p.LanguageModel("m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range openResponsesProviderKeys(name) {
+			for _, field := range []string{"logprobs", "textVerbosity"} {
+				for _, c := range pool {
+					body, _, err := lm.(*LanguageModel).buildRequestBody(&provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: tools, ProviderOptions: map[string]interface{}{key: map[string]interface{}{field: c.v}}}, false)
+					cells++
+					ok := c.okLogprobs
+					if field == "textVerbosity" {
+						ok = c.okVerbosity
+					}
+					if ok != (err == nil) {
+						t.Errorf("%s/%s %s=%s: err=%v, want ok=%v", name, key, field, c.name, err, ok)
+						continue
+					}
+					if err != nil {
+						continue
+					}
+					b, _ := json.Marshal(body)
+					if field == "logprobs" && c.wireLogprobs != "" && !strings.Contains(string(b), c.wireLogprobs) {
+						t.Errorf("%s/%s logprobs=%s: body lacks %s: %s", name, key, c.name, c.wireLogprobs, b)
+					}
+					if field == "textVerbosity" {
+						if s, isStr := c.v.(string); isStr && s != "" && !strings.Contains(string(b), `"verbosity":"`+s+`"`) {
+							t.Errorf("%s/%s textVerbosity=%s: body lacks verbosity: %s", name, key, c.name, b)
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Logf("%d cells", cells)
 }
