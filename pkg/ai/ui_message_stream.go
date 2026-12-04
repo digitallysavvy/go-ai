@@ -647,7 +647,34 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			setOutcomeFn: setOutcome,
 		}
 
+		// The orderly end (wait for the merges, close chunkCh, wait for the
+		// consumer, run onEnd) is deferred around Execute so that it also runs
+		// when Execute ends this goroutine with runtime.Goexit (t.FailNow in a
+		// test): otherwise the deferred close(out) below ran while the
+		// consumer goroutine could still send on out (send on a closed
+		// channel: process exit), and a merge goroutine kept writing.
+		shutdown := func() {
+			mergeMu.Lock()
+			for activeMerges > 0 {
+				mergeIdle.Wait()
+			}
+			mergesEnded = true
+			mergeMu.Unlock()
+			chunkMu.Lock()
+			chunkClosed = true
+			close(chunkCh)
+			chunkMu.Unlock()
+			<-consumerDone
+
+			mu.Lock()
+			closed = true
+			mu.Unlock()
+
+			callOnEnd()
+		}
 		func() {
+			executed := false
+			defer shutdown()
 			defer func() {
 				if r := recover(); r != nil {
 					var err error
@@ -657,28 +684,13 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 						err = fmt.Errorf("ui message stream panicked: %s", cycleguard.Sprint(r))
 					}
 					enqueueError(err)
+				} else if !executed {
+					enqueueError(errors.New("ui message stream execute ended its goroutine without returning"))
 				}
 			}()
 			options.Execute(writer)
+			executed = true
 		}()
-
-		mergeMu.Lock()
-		for activeMerges > 0 {
-			mergeIdle.Wait()
-		}
-		mergesEnded = true
-		mergeMu.Unlock()
-		chunkMu.Lock()
-		chunkClosed = true
-		close(chunkCh)
-		chunkMu.Unlock()
-		<-consumerDone
-
-		mu.Lock()
-		closed = true
-		mu.Unlock()
-
-		callOnEnd()
 	}()
 
 	return out, errCh
