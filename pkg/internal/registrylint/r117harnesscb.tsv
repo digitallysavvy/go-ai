@@ -15,7 +15,6 @@ pkg/harness/fx/remote_ops.go:remoteOps.run:Run	safe	caller's sandbox Run / Write
 pkg/harness/fx/resume_state.go:stateStore.save:Run	safe	caller's sandbox Run / WriteTextFile on the turn goroutine: covered by activeTurn.runBodySafe (turn error) and transport.pumpSafe (stream error)
 pkg/harness/fx/session.go:activeTurn.suspend:Cancel	safe	engine / runtime-turn interfaces are the SDK's own (libfx); anything they call panics into runBodySafe
 pkg/harness/fx/transport.go:transport.stop:Wait	safe	transport.stop waits on its own WaitGroup (matched by name)
-pkg/harness/run_prompt.go:lit@894:Done	safe	ctx.Done() of a context (matched by name)
 pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
 pkg/harness/sandbox/vercel/client.go:APIClient.getLogsOnce:onLog	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 pkg/harness/sandbox/vercel/client.go:APIClient.getLogsStream:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
@@ -126,3 +125,5 @@ pkg/providerutils/websocket/wstest/wstest.go:Endless.Next:Err	safe	ctx.Err() (ma
 pkg/providerutils/websocket/wstest/wstest.go:EndlessText.Next:Err	safe	ctx.Err() (matched by name)
 pkg/providerutils/websocket/wstest/wstest.go:Idle.Next:Err	safe	ctx.Err() (matched by name)
 pkg/providerutils/websocket/wstest/wstest.go:IdleText.Next:Err	safe	ctx.Err() (matched by name)
+pkg/harness/opencode/session.go:promptControl.settle:Close	safe	the SDK's own bridge.Channel.Close (matched by name); the caller Conn behind it is closed through Channel.closeConn (callGuarded, round 118)
+pkg/harness/opencode/turn_fsm.go:turn.fire:Send	safe	the SDK's own bridge.Channel.Send (matched by name); the caller Conn behind it is written through Channel.sendConn (callGuarded, round 118)
