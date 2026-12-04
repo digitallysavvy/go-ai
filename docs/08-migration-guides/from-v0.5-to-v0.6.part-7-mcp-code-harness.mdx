@@ -1431,6 +1431,8 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - A policy input whose JSON form would expand past the shared-container budget (a Go-built ladder) is denied with `policy input is too large once its shared values are expanded`.
   - The input handed to a custom `PolicyClient` is a typed deep copy, not the live value, and the capability middleware copies its input too. An input that cannot be copied removes every tool.
 
+  An answer that is seen only after the evaluation's context is done (its deadline, or a cancel by the caller) is a denial with the context's cause, whichever of the two the evaluation saw first. This holds for `OPAPolicy`, `Shadow` and `WrapMCPTools` with an OPA policy, and `NewOPACapabilityMiddleware` (which removes every tool).
+
   A `PolicyClient` must honor its context: after a timeout a client that ignores it keeps one goroutine and its input copy until it returns, and a wasm client cannot be cancelled at all.
 - **Am I affected?** Code that runs an OPA policy server slower than 10 seconds or a custom `PolicyClient` that ignores its context.
 - **What to do:** Set `Timeout` and `MaxLateEvaluations` for your server, and make custom clients honor their context.

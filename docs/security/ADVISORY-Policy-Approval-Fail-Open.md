@@ -28,7 +28,8 @@ These approval values were ignored:
 - a decision object with no `type` member, such as `{"status": "denied"}`, `{"Type": "denied"}` or `{"allow": false}`, or with an unknown `type`;
 - a top-level static value passed to `policy.WrapMCPTools` (`"denied"`, a `types.ToolApprovalResult`, a `policy.PolicyDecision`): the value was ignored and every tool received the fallback status. With a fallback of `approved`, a static `denied` therefore approved every tool;
 - a top-level static value passed to `policy.Shadow` that is an unknown status word (`"deny"`), a typed nil pointer or a value of another kind: it was read as no rule, so an enforced `Shadow` let the tool run;
-- a typed per-tool map passed to `policy.WrapMCPTools`, such as `map[string]string` or `map[string]types.ToolApprovalStatus`: it was ignored and every tool received the fallback status.
+- a typed per-tool map passed to `policy.WrapMCPTools`, such as `map[string]string` or `map[string]types.ToolApprovalStatus`: it was ignored and every tool received the fallback status;
+- a per-tool entry of `policy.WrapMCPTools` that is a typed nil `*types.ToolApprovalResult` (`map[string]interface{}{"deploy": (*types.ToolApprovalResult)(nil)}`): it was passed on, `ai.GenerateText` read it as "not configured", and the tool ran with no approval whatever the fallback (`user-approval` or `denied`).
 
 The OPA policy (`policy.OPAPolicy`, `policy.NewOPACapabilityMiddleware`) failed open in three more ways:
 
@@ -40,7 +41,7 @@ Each "not-applicable" result above lets an enforced `policy.Shadow` run the tool
 
 ## Fix
 
-In v0.6.0 both functions call every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies the call with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies it with `unsupported tool approval value of type <T>`. In audit mode (without `Enforce`) these denials are reported in the decision event like any other. A function that panics also denies. In a per-tool map that `policy.WrapMCPTools` returns, a function or static status is passed on to `ai.GenerateText`, which fails the call with an error for an unknown status; the tool does not run in either case.
+In v0.6.0 both functions call every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies the call with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies it with `unsupported tool approval value of type <T>`. In audit mode (without `Enforce`) these denials are reported in the decision event like any other. A function that panics also denies. A typed nil per-tool entry in `policy.WrapMCPTools` is read as nil, so the tool gets the fallback status. In a per-tool map that `policy.WrapMCPTools` returns, a function or static status is passed on to `ai.GenerateText`, which fails the call with an error for an unknown status; the tool does not run in either case.
 
 The further forms are handled like this in v0.6.0:
 
@@ -74,6 +75,7 @@ func main() {
 
 The same applies to the approval value passed to `policy.WrapMCPTools`. For the further forms on v0.5.x:
 
+- Never put a typed nil pointer in a per-tool map of `policy.WrapMCPTools`: write the status you want for the tool (`"approved"`, `"denied"` or `"user-approval"`).
 - Write a per-tool decision as the plain string `"denied"` or as `types.ToolApprovalResult{Status: ...}`, never as an object with a typed constant, a different member name or no `type`.
 - Pass `policy.WrapMCPTools` a per-tool map of functions (`map[string]interface{}` with named function types) or one approval function. Never pass a static value or a typed per-tool map: they are ignored.
 - Return an explicit `{"decision": "deny"}` or `{"decision": "not-applicable"}` from every Rego rule, and never return `allow` together with a `decision`. Run the OPA server so that it answers inside your own time limit, and wrap the approval function with your own timeout that denies.
@@ -84,6 +86,7 @@ Applications on v0.5.0 to v0.5.3 that pass an approval to `policy.Shadow` with `
 
 ## References
 
+- [Migration entry: WrapMCPTools gives a typed nil per-tool approval the fallback](../08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#wrap-mcp-tools-typed-nil-entry)
 - [Migration entry: Shadow and WrapMCPTools call every approval form](../08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#policy-approval-values-fail-closed)
 - [Known differences: policy approvals](../08-migration-guides/known-differences.mdx#policy-unknown-approval-denies)
 
