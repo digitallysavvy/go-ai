@@ -3400,6 +3400,15 @@ func uiChunkStreamFailure(init *UIMessageStreamResponseInit) func() error {
 // headers as CreateUIMessageStreamResponse. Mirrors TS
 // createUIMessageStreamResponse({ stream }).
 func CreateUIMessageChunksResponse(chunks <-chan UIMessageChunk, init *UIMessageStreamResponseInit) (*http.Response, error) {
+	return CreateUIMessageChunksResponseWithContext(context.Background(), chunks, init)
+}
+
+// CreateUIMessageChunksResponseWithContext is CreateUIMessageChunksResponse
+// whose response ends when ctx is done: the body then fails with the cause of
+// ctx, also while the chunk source is idle and while a write waits for a
+// reader. Closing the body ends it as well (the consumer has gone), whether
+// or not the source sends again. ctx must not be nil.
+func CreateUIMessageChunksResponseWithContext(ctx context.Context, chunks <-chan UIMessageChunk, init *UIMessageStreamResponseInit) (*http.Response, error) {
 	if chunks == nil {
 		return nil, fmt.Errorf("stream is required")
 	}
@@ -3408,19 +3417,40 @@ func CreateUIMessageChunksResponse(chunks <-chan UIMessageChunk, init *UIMessage
 	}
 	status, statusText, headers := uiMessageStreamResponseHead(init)
 	pr, pw := io.Pipe()
+	bodyStop := make(chan struct{})
+	var stopOnce sync.Once
+	signalStop := func() { stopOnce.Do(func() { close(bodyStop) }) }
+	body := &uiChunksBody{PipeReader: pr, signalStop: signalStop}
 	go func() {
+		stopWatch := context.AfterFunc(ctx, func() {
+			_ = pw.CloseWithError(context.Cause(ctx))
+			signalStop()
+		})
+		defer stopWatch()
 		// A failing or slow ConsumeSSEStream callback does not affect the
 		// response body (TS tees the stream and does not await
 		// consumeSseStream): the body ends after the last SSE event, and
 		// only a write failure ends it with an error.
-		_ = pw.CloseWithError(writeUIMessageChunksSSE(chunks, pw, init, nil, uiChunkStreamFailure(init)))
+		_ = pw.CloseWithError(writeUIMessageChunksSSEUntil(chunks, pw, init, nil, uiChunkStreamFailure(init), bodyStop))
 	}()
 	return &http.Response{
 		StatusCode: status,
 		Status:     statusText,
 		Header:     headers,
-		Body:       pr,
+		Body:       body,
 	}, nil
+}
+
+// uiChunksBody is the body of a chunk stream response: closing it also stops
+// the goroutine that feeds it.
+type uiChunksBody struct {
+	*io.PipeReader
+	signalStop func()
+}
+
+func (b *uiChunksBody) Close() error {
+	b.signalStop()
+	return b.PipeReader.Close()
 }
 
 // uiSSETeeBuffer is the ConsumeSSEStream branch of the SSE tee. Writes never
@@ -3531,6 +3561,13 @@ func (b *uiSSETeeBuffer) stopped() bool {
 // JsonToSseTransformStream writes it only in flush, which an errored stream
 // skips), the copy's reader gets that error, and it is returned.
 func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UIMessageStreamResponseInit, release func(), failure func() error) error {
+	return writeUIMessageChunksSSEUntil(chunks, w, init, release, failure, nil)
+}
+
+// writeUIMessageChunksSSEUntil is writeUIMessageChunksSSE that also ends when
+// bodyStop closes (a nil bodyStop never does): the consumer of the response
+// body has gone, which a write would only find out at the next event.
+func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, init *UIMessageStreamResponseInit, release func(), failure func() error, bodyStop <-chan struct{}) error {
 	if release == nil {
 		release = func() {}
 	}
@@ -3584,7 +3621,22 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 	if init != nil {
 		newTimer = init.newKeepAliveTimer
 	}
-	writeFailed, err := writeUISSEEvents(chunks, keepAlive, true, nil, failure, emit, newTimer)
+	sawDone := false
+	writeFailed, err := writeUISSEEvents(chunks, keepAlive, true, bodyStop, failure, func(event []byte) error {
+		if string(event) == uiSSEDoneEvent {
+			sawDone = true
+		}
+		return emit(event)
+	}, newTimer)
+	if !writeFailed && err == nil && !sawDone && bodyStop != nil {
+		select {
+		case <-bodyStop:
+			// The response body has gone: like a failed write, and the rest
+			// of the chunks still belong to the ConsumeSSEStream branch.
+			writeFailed = true
+		default:
+		}
+	}
 	if !writeFailed || side == nil || side.stopped() {
 		if side != nil {
 			if writeFailed {
@@ -3606,6 +3658,8 @@ func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UI
 	}()
 	return err
 }
+
+const uiSSEDoneEvent = "data: [DONE]\n\n"
 
 // writeUISSEEvents emits the SSE events of chunks: the opening comment (when
 // open and keep-alive is on), one data event per chunk, keep-alive comments
@@ -3656,7 +3710,7 @@ func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, ope
 						return false, err
 					}
 				}
-				if err := emit([]byte("data: [DONE]\n\n")); err != nil {
+				if err := emit([]byte(uiSSEDoneEvent)); err != nil {
 					return true, err
 				}
 				return false, nil
