@@ -1321,10 +1321,13 @@ func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
 // a response the dead loop would have delivered (round 118).
 func (c *MCPClient) runReceiveLoop() {
 	providerutils.RunGuarded("MCP receive loop", c.receiveLoop, func(err error) {
-		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		// the lost connection first: OnError is the caller's code, and a
+		// runtime.Goexit in it would skip whatever follows, leaving every
+		// waiting call on a dead loop (round 119)
 		if c.ctx.Err() == nil {
 			c.connLostOnce.Do(func() { close(c.connLost) })
 		}
+		c.reportError(NewMCPClientError(0, err.Error(), nil))
 	})
 }
 

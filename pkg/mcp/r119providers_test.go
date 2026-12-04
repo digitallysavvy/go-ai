@@ -2,11 +2,15 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/panicvals"
 )
@@ -117,4 +121,112 @@ func TestR119providersMCPPanicTextSites(t *testing.T) {
 		}
 	}
 	t.Logf("%d cells", n)
+}
+
+type r119LoopTransport struct {
+	mockTransport
+	arm   chan struct{} // closed: the next Receive faults (or returns the bad message)
+	fault func()
+	bad   bool // return a response without an id instead (OnError is called)
+	sent  chan struct{}
+}
+
+func (p *r119LoopTransport) Connect(context.Context) error { return nil }
+func (p *r119LoopTransport) Close() error                  { return nil }
+func (p *r119LoopTransport) IsConnected() bool             { return true }
+func (p *r119LoopTransport) Send(ctx context.Context, m *MCPMessage) error {
+	if m.Method == "tools/list" {
+		select {
+		case p.sent <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+func (p *r119LoopTransport) Receive(ctx context.Context) (*MCPMessage, error) {
+	select {
+	case <-p.arm:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if p.bad {
+		return &MCPMessage{Result: json.RawMessage(`{}`)}, nil
+	}
+	p.fault()
+	return nil, errors.New("unreachable")
+}
+
+// Round 119: a fault of the receive loop (Transport.Receive, or the OnError the
+// loop calls for a protocol error, each a panic or a runtime.Goexit) fails the
+// call that is waiting AND every later call, without waiting for a response the
+// dead loop would have delivered. The report of the fault may itself call a
+// faulting OnError: the connection-lost state is recorded first.
+func TestR119providersMCPReceiveLoopFaultFailsEveryCall(t *testing.T) {
+	loopFaults := []struct {
+		name string
+		bad  bool
+		do   func()
+	}{
+		{"receive-panic", false, func() { panic("receive panic") }},
+		{"receive-goexit", false, func() { runtime.Goexit() }},
+		{"protocol-error-onerror", true, nil},
+	}
+	onErrors := map[string]func(error){
+		"ok":     func(error) {},
+		"panic":  func(error) { panic("OnError panic") },
+		"goexit": func(error) { runtime.Goexit() },
+	}
+	cells := 0
+	for _, lf := range loopFaults {
+		for oname, onerr := range onErrors {
+			if lf.bad && oname == "ok" {
+				continue // no fault at all: a protocol error does not end the loop
+			}
+			lf, oname, onerr := lf, oname, onerr
+			cells++
+			t.Run(lf.name+"/onerror-"+oname, func(t *testing.T) {
+				tr := &r119LoopTransport{arm: make(chan struct{}), fault: lf.do, bad: lf.bad, sent: make(chan struct{}, 1)}
+				c := NewMCPClient(tr, MCPClientConfig{OnError: onerr, InitialInitializeResult: &InitializeResult{ProtocolVersion: LatestLegacyProtocolVersion, Capabilities: ServerCapabilities{Tools: &ToolsCapability{}}}})
+				if err := c.Connect(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				defer c.Close()
+				pending := make(chan error, 1)
+				go func() {
+					_, err := c.ListTools(context.Background())
+					pending <- err
+				}()
+				<-tr.sent // the call is waiting for its response
+				close(tr.arm)
+				if lf.bad && oname != "ok" {
+					// the loop survives OnError's panic; only a Goexit ends it
+					if oname == "panic" {
+						t.Skip("a panic of OnError does not end the loop")
+					}
+				}
+				select {
+				case err := <-pending:
+					if err == nil {
+						t.Fatal("the pending call succeeded")
+					}
+				case <-time.After(20 * time.Second):
+					t.Fatal("HANG: the pending call is still waiting after the receive loop died")
+				}
+				later := make(chan error, 1)
+				go func() {
+					_, err := c.ListTools(context.Background())
+					later <- err
+				}()
+				select {
+				case err := <-later:
+					if err == nil {
+						t.Fatal("a later call succeeded")
+					}
+				case <-time.After(20 * time.Second):
+					t.Fatal("HANG: a later call waits on the dead loop")
+				}
+			})
+		}
+	}
+	t.Logf("%d cells", cells)
 }
