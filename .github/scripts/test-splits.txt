@@ -48,7 +48,13 @@ pkg/ai ai-budget-adversarial ^(TestR115budgetrevCanonicalByteLaddersRejectedBefo
 # run in groups of their own, the round-115 matrices in a third (integrator
 # phase A2, local non-race at load 20: guardmodel about 125 s, verifyguard
 # about 200 s, matrices about 160 s, rest about 150 s; whole package 628 s).
-pkg/harness/harnessutil harnessutil-guardmodel ^(TestR116guardmodelMatrix|TestR116guardmodelCatchesHistoricalDefects|TestR116guardmodelDecisionAgreesWithTheScript)$
+# Round 117: the matrix stratifies the fx/existing/write plan by default
+# (about 750 runs instead of 62, about 4 minutes more at load 30), so it has a
+# group of its own; the other guard-model tests and the two round-117 tests
+# (hard-link ABA about 70 s loaded, role x action coverage about 25 s) are
+# harnessutil-guardmodel-checks.
+pkg/harness/harnessutil harnessutil-guardmodel ^TestR116guardmodelMatrix$
+pkg/harness/harnessutil harnessutil-guardmodel-checks ^(TestR116guardmodelCatchesHistoricalDefects|TestR116guardmodelDecisionAgreesWithTheScript|TestR117harnessDefaultSampleCoversEveryRoleActionCell|TestR117harnessHardLinkABAIsExcusedAtTheUndoStop)$
 pkg/harness/harnessutil harnessutil-verifyguard ^(TestR116verifyguardOrdinaryEditMatrix|TestR116verifyguardEnvironmentOfTheScript|TestR116verifyguardReadOnlyProtectedLocationsExcuseNothing|TestR116verifyguardAdversaryChosenNames|TestR116verifyguardTrapDoesNotChangeSemantics)$
 pkg/harness/harnessutil harnessutil-matrices ^(TestR115guardMatrix|TestR115guardrevMatrix|TestR116revguardSwappedTempNameIsNeverSuccess)$
 # Round 116 crprov: the four budget-model tests of pkg/providerutils (about

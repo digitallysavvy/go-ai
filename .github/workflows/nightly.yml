@@ -14,6 +14,8 @@ name: Nightly
 #   - providers-full: the full provider-option tables of pkg/providers that
 #     the pull request gate samples (R116_DROPPED_FULL, R116_ATOMICITY without
 #     -race; R116_RACE_FULL, R116_RESP_FULL with -race);
+#   - harness-sequences-full: the ACP and opencode state-machine sequences
+#     at the exhaustive bounds (R117_ACP_N=5, R117_FSM_N=6);
 #   - mutate: about 650 targeted mutants (operator flips, removed guards,
 #     off-by-one bounds) of the cycle guard, the redaction rules, the
 #     sanitizers, CheckOptionCycle, the workflow validator budget, the policy
@@ -215,6 +217,7 @@ jobs:
           - {name: ai-budget-adversarial, kind: split, index: 0}
           - {name: ai-rest, kind: split, index: 0}
           - {name: harnessutil-guardmodel, kind: split, index: 0}
+          - {name: harnessutil-guardmodel-checks, kind: split, index: 0}
           - {name: harnessutil-verifyguard, kind: split, index: 0}
           - {name: harnessutil-matrices, kind: split, index: 0}
           - {name: harnessutil-rest, kind: split, index: 0}
@@ -396,6 +399,42 @@ jobs:
           SWITCHES: ${{ matrix.env }}
           RUN: ${{ matrix.run }}
         run: env $SWITCHES go test $RACE -v -count=1 -timeout 110m -run "$RUN" ./pkg/providers
+
+  # The harness state-machine sequences in full (round 117): the pull request
+  # gate runs the ACP cancel / aborted-turn grace sequences to length 4 (1554)
+  # and the opencode real-session sequences to length 6 / 4 (about 2000);
+  # R117_ACP_N=5 (9330 sequences, about 5 minutes) and R117_FSM_N=6 (the
+  # exhaustive run, about 15 minutes) run here.
+  harness-sequences-full:
+    name: Harness sequences full (${{ matrix.name }})
+    if: github.repository_owner == 'digitallysavvy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: acp, env: 'R117_ACP_N=5', run: '^TestR117harnessACPCancelGraceEverySequence$', pkg: './pkg/harness/acp'}
+          - {name: opencode, env: 'R117_FSM_N=6', run: '^TestR117harnessFsmRealSessionEverySequence$', pkg: './pkg/harness/opencode'}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the full sequences
+        env:
+          SWITCHES: ${{ matrix.env }}
+          RUN: ${{ matrix.run }}
+          PKG: ${{ matrix.pkg }}
+        run: env $SWITCHES go test -v -count=1 -timeout 80m -run "$RUN" "$PKG"
 
   mutate:
     name: Mutation (${{ matrix.name }})
