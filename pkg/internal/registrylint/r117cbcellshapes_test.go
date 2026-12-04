@@ -38,8 +38,7 @@ func TestR117CallbackShapesRegistry(t *testing.T) {
 		rel, _ := filepath.Rel(root, d)
 		rel = filepath.ToSlash(rel)
 		// the narrow rule is cbcell.Lint's: what it flags with an empty table
-		var nmsgs []string
-		nmsgs = cbcell.LintCollect(t, d)
+		nmsgs := cbcell.LintCollect(t, d)
 		for _, m := range nmsgs {
 			if g := r117cbRe.FindStringSubmatch(m); g != nil {
 				narrow[rel+"."+g[1]+"."+g[2]] = true
