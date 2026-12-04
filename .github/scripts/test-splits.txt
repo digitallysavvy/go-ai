@@ -72,3 +72,10 @@ pkg/providerutils providerutils-budgetmodel ^(TestR116budgetmodelCheckOptionCycl
 # JSONPositions 86 s, ModestSharing 84 s, budgetbox plain trees 85 s).
 pkg/internal/cycleguard cycleguard-budget-work ^(TestR115budgetCountJSONBoundedWork|TestR116verifybudgetRepeatedSpread)$
 pkg/internal/cycleguard cycleguard-budget-trees ^(TestR115budgetLaddersExceededAfterBoundedWork|TestR115budgetPlainTreeNeverExceeded|TestR115budgetJSONPositionsGenerated|TestR115budgetModestSharingNeverExceeded|TestR116budgetboxPlainTreesOfBoxesNeverRejected)$
+# Integrator round 118 phase A2: CI run 47394500734 (3500e4eb8) put shard 1 at
+# 22.0 minutes, 1055 s of it pkg/telemetry under -race with coverage
+# (TestR116rnCorpusUnchangedAndIdentical 262 s, TestR116crcoreKindLaddersAreBounded
+# 214 s, TestR116v3CorpusUnchanged 85 s; then many 10-45 s redaction tests).
+# The three corpus / ladder tests run in a group of their own, the rest of the
+# package in telemetry-rest; pkg/telemetry leaves the shards.
+pkg/telemetry telemetry-corpus ^(TestR116rnCorpusUnchangedAndIdentical|TestR116crcoreKindLaddersAreBounded|TestR116v3CorpusUnchanged)$
