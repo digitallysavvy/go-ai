@@ -138,6 +138,17 @@ var Targets = []Target{
 		Max:   60,
 	},
 	{
+		// Round 118: the lines round 117 changed in redact_tree.go (the hidden-member
+		// pass over a holder's unexported state, the gateway scope) were only sampled.
+		File:  "pkg/telemetry/redact_tree.go",
+		Funcs: []string{"redactValue", "walkHiddenKinds", "redactValueJSON", "walkKinds", "kindWalk.walkHiddenField"},
+		Cases: true,
+		Tests: []string{"./pkg/telemetry"},
+		Run:   "R115redact|R116crcore|R116redact|R116verify3redact|R117telemetry|R118infra",
+		Why:   "hidden-member redaction pass (round 117): a skipped branch leaves a credential held in unexported state in an attribute",
+		Max:   150,
+	},
+	{
 		File:  "pkg/policy/call.go",
 		Funcs: []string{"policyCaller.call", "policyCaller.lateCount"},
 		Cases: true,
