@@ -359,8 +359,14 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	}
 
 	// Convert tool choice
-	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
-		return nil, warnings, err
+	// Only the named-tool rule applies here (round 117 ruling: a tool choice
+	// naming a tool missing from the list is an error). A tool choice TYPE
+	// open-responses does not know is sent as given, as TS does
+	// (tsfixture TestR83provbUnknownToolChoiceType).
+	if opts.ToolChoice.Type == types.ToolChoiceTool {
+		if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+			return nil, warnings, err
+		}
 	}
 	allowedToolsChoice, allowedToolsErr := openResponsesAllowedToolsChoiceAnyKey(opts.ProviderOptions, m.provider.config.Name, provOpts.Raw)
 	if allowedToolsErr != nil {

@@ -32,8 +32,11 @@ import (
 // exhaustive prepareTools switch does not know throws
 // UnsupportedFunctionalityError "tool choice type: X" (openai chat and
 // Responses, azure, xai Responses, alibaba, moonshot, openai-compatible
-// providers), huggingface throws a plain Error, deepseek and zai warn and send
-// none, and open-responses sends the type as given.
+// providers), huggingface throws a plain Error, and open-responses sends the
+// type as given. deepseek and zai warn and send none in TS; Go refuses the
+// unknown type with the same UnsupportedFunctionalityError and zero requests
+// (round 117: an unknown tool choice type is never dropped, providers P4 /
+// crprov F1; known difference).
 func TestR83provbUnknownToolChoiceType(t *testing.T) {
 	var mu sync.Mutex
 	var last []byte
@@ -66,7 +69,7 @@ func TestR83provbUnknownToolChoiceType(t *testing.T) {
 		}, unsupported, ""},
 		{"deepseek", func() (provider.LanguageModel, error) {
 			return deepseek.New(deepseek.Config{APIKey: "k", BaseURL: srv.URL}).LanguageModel("deepseek-chat")
-		}, "", ""},
+		}, unsupported, ""},
 		{"alibaba", func() (provider.LanguageModel, error) {
 			return alibaba.New(alibaba.Config{APIKey: "k", BaseURL: srv.URL}).LanguageModel("qwen-plus")
 		}, unsupported, ""},
@@ -93,7 +96,7 @@ func TestR83provbUnknownToolChoiceType(t *testing.T) {
 		}, unsupported, ""},
 		{"zai", func() (provider.LanguageModel, error) {
 			return zai.New(zai.Config{APIKey: "k", BaseURL: srv.URL}).LanguageModel("glm-4.6")
-		}, "", ""},
+		}, unsupported, ""},
 	}
 	for _, c := range mk {
 		m, err := c.f()
