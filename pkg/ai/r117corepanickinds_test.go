@@ -1,16 +1,32 @@
 package ai
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
 type r117corePanicValue struct{ a, b int }
+
+// r117c2CallCtx is the context of the call under test (set by r116pRunEntry).
+var r117c2CallCtx atomic.Pointer[context.Context]
+
+// r117c2Reenter runs a complete nested call (generate and stream) from inside
+// a callback of the outer call.
+func r117c2Reenter() {
+	ctx := context.Background()
+	m := &r117c2Model{point: "none", ctx: ctx}
+	_, _ = GenerateText(ctx, GenerateTextOptions{Model: m, Prompt: "nested"})
+	if r, err := StreamText(ctx, StreamTextOptions{Model: m, Prompt: "nested"}); err == nil {
+		_, _ = r.ReadAll()
+	}
+}
 
 // r117coreRaise is what every installed callback of the r116 callback-panic
 // matrix does: it ends the callback with the kind of panic the child process
@@ -25,6 +41,17 @@ func r117coreRaise() {
 		panic(r117corePanicValue{1, 2})
 	case "goexit":
 		runtime.Goexit()
+	case "block":
+		// returns once the call's context is cancelled (r116pRunEntry does it
+		// after a delay), as a callback waiting on the caller's own signal
+		if p := r117c2CallCtx.Load(); p != nil {
+			<-(*p).Done()
+		}
+		return
+	case "reenter":
+		// a callback that calls back into the SDK from inside the call
+		r117c2Reenter()
+		return
 	}
 	panic("caller callback panic")
 }

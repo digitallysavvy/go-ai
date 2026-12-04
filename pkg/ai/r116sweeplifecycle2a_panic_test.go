@@ -169,7 +169,12 @@ func r116pApply(root reflect.Value, l r116pLeaf, flag *atomic.Bool) error {
 		return reflect.MakeFunc(t, func([]reflect.Value) []reflect.Value {
 			flag.Store(true)
 			r117coreRaise()
-			return nil
+			// the "block" and "reenter" kinds return: zero values of the results
+			out := make([]reflect.Value, t.NumOut())
+			for i := range out {
+				out[i] = reflect.Zero(t.Out(i))
+			}
+			return out
 		})
 	}
 	if l.kind == "funcslice" {
@@ -440,6 +445,11 @@ func r116pWithin(f func()) bool {
 func r116pRunEntry(entry string, leaf r116pLeaf, sc r116pScenario, flag *atomic.Bool) string {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	r117c2CallCtx.Store(&ctx)
+	if os.Getenv("R117_PANIC_KIND") == "block" {
+		// a callback that blocks is released by the caller's own cancel
+		go func() { time.Sleep(300 * time.Millisecond); cancel() }()
+	}
 	model := sc.model(cancel)
 	var msgs []types.Message
 	if sc.prompt != nil {
