@@ -707,8 +707,8 @@ search for.
   stream body, `DialOptions.WrapConn`, the audio and text sources of WebSocket
   streams and `gateway` `GetAvailableModels`. A `runtime.Goexit` in a caller's
   `MarshalJSON` is reported by the guard of the SDK goroutine it runs on, not by
-  the JSON helper. A panic in a source's `Cancel` after a WebSocket stream ended
-  is dropped.
+  the JSON helper. A panic in a source's `Cancel` (called only on a WebSocket
+  stream's failure or exit) is dropped.
 - `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`,
   `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers,
   which are not TS stream parts. `OnChunk` still receives them.
