@@ -689,7 +689,18 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 	}
 
 	pipe := newFramePipe()
+	// Registered under the lock stop() takes to deactivate, so the Add is
+	// ordered before stop's Wait or the fetch sees the stop: a pump started
+	// after stop returned would outlive its turn (round 118).
+	t.o.mu.Lock()
+	if !t.active {
+		t.o.mu.Unlock()
+		_ = resp.Body.Close()
+		undo(previous)
+		return nil, errTurnSuspended
+	}
 	t.tasks.Add(1)
+	t.o.mu.Unlock()
 	go func() {
 		defer t.tasks.Done()
 		defer resp.Body.Close() //nolint:errcheck

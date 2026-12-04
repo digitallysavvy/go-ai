@@ -2,6 +2,7 @@ package fx
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"runtime"
@@ -430,3 +431,55 @@ func TestR118harnessFxHostToolBlocksPastCancel(t *testing.T) {
 	_ = s.DoDestroy(context.Background())
 	snap.Settled(t)
 }
+
+// stop() while a fetch is waiting on the network: the response that arrives
+// after stop returned must not start a pump (stop's contract is that no pump
+// outlives it): the fetch ends with errTurnSuspended, the body is closed.
+// (Found by the transport lifecycle cells under -race: WaitGroup Add from zero
+// concurrent with Wait.)
+func TestR118harnessFxFetchAfterStopStartsNoPump(t *testing.T) {
+	snap := gosnap.Take()
+	fixtures := responsesFixtures(t, "codex", false)
+	h := &transportHarness{turn: newTurnState()}
+	inNetwork, release := make(chan struct{}), make(chan struct{})
+	closed := make(chan struct{})
+	network := func(req *http.Request) (*http.Response, error) {
+		close(inNetwork)
+		<-release
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: &r118closeBody{Reader: strings.NewReader(fixtures[0]), closed: closed}, Request: req}, nil
+	}
+	tr := newTransport(subscriptionOptions(h, "codex", network))
+	res := make(chan error, 1)
+	go func() {
+		resp, err := tr.fetch(postBody(t, responsesURL("codex"), `{"model":"supplied-model","input":[0]}`, nil))
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		res <- err
+	}()
+	<-inNetwork
+	tr.stop() // returns at once: no pump is registered yet
+	close(release)
+	select {
+	case err := <-res:
+		if err == nil || !errors.Is(err, errTurnSuspended) {
+			t.Fatalf("fetch after stop returned %v, want errTurnSuspended", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("HANG: the fetch never returned")
+	}
+	select {
+	case <-closed:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the response body of the refused fetch was not closed")
+	}
+	snap.Settled(t)
+}
+
+type r118closeBody struct {
+	io.Reader
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (b *r118closeBody) Close() error { b.once.Do(func() { close(b.closed) }); return nil }
