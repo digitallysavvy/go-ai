@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -4104,11 +4105,8 @@ func agentLoopStoppedBy(step types.StepResult) ai.StoppedBy {
 // sites swallow that error, so every approval request would silently go out
 // unsigned. nil and the empty secret mean "no signing".
 func checkAgentApprovalSecret(secret []byte) error {
-	if len(secret) == 0 {
-		return nil
-	}
-	if _, err := ai.SignToolApproval(secret, "", "", "", nil); err != nil {
-		return fmt.Errorf("ExperimentalToolApprovalSecret: %w", err)
+	if len(secret) > 0 && len(bytes.TrimSpace(secret)) == 0 {
+		return errors.New("ExperimentalToolApprovalSecret: tool approval secret must not be empty or whitespace only")
 	}
 	return nil
 }
