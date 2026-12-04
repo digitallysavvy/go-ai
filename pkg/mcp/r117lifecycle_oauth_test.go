@@ -476,3 +476,28 @@ func TestR117OAuthDiscoveryRedirectChains(t *testing.T) {
 		}
 	}
 }
+
+// What worked before still works: upper-case schemes, a loopback http
+// authorization server (trusted origin), and a native app's custom-scheme
+// redirect URI (only endpoints the SDK fetches or opens are http(s)-restricted).
+func TestR117OAuthLegitimateValuesStillWork(t *testing.T) {
+	ci := OAuthClientInformation{ClientID: "cid", ClientSecret: "s"}
+	for _, ep := range []string{"HTTPS://AUTH.EXAMPLE.COM/authorize", "HTTP://auth.example.com/authorize", "http://127.0.0.1:4000/authorize", "https://auth.example.com/authorize?x=1"} {
+		for _, redirect := range []string{"com.example.app:/callback", "http://127.0.0.1:8080/cb", "https://app.example.com/cb", "myapp://cb"} {
+			m := &OAuthAuthorizationServerMetadata{AuthorizationEndpoint: ep, ResponseTypesSupported: []string{"code"}, CodeChallengeMethodsSupported: []string{"S256"}}
+			u, _, err := StartOAuthAuthorization("https://auth.example.com", StartOAuthAuthorizationParams{Metadata: m, ClientInformation: ci, RedirectURL: redirect})
+			if err != nil || !strings.Contains(u, "redirect_uri=") {
+				t.Errorf("endpoint %q redirect %q: %v %q", ep, redirect, err, u)
+			}
+		}
+	}
+	var seen []string
+	c := oauthTestClient(func(req *http.Request) (*http.Response, error) {
+		seen = append(seen, req.URL.String())
+		return jsonResponse(200, `{"access_token":"a","token_type":"Bearer"}`), nil
+	})
+	m := &OAuthAuthorizationServerMetadata{TokenEndpoint: "HTTP://127.0.0.1:4000/token"}
+	if _, err := ExchangeOAuthAuthorization(context.Background(), "http://127.0.0.1:4000", ExchangeOAuthAuthorizationParams{Metadata: m, ClientInformation: ci, AuthorizationCode: "c", CodeVerifier: "v", RedirectURI: "myapp://cb", HTTPClient: c, TrustedOrigin: "http://127.0.0.1:4000"}); err != nil || len(seen) != 1 {
+		t.Errorf("loopback token endpoint: %v %v", err, seen)
+	}
+}
