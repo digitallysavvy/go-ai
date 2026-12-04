@@ -340,7 +340,6 @@ func (b *r118csBody) Close() error {
 }
 
 type r118csSSEClient struct {
-	mu   sync.Mutex
 	post func() *r118csBody // POST response
 	get  func() *r118csBody // inbound GET response
 }

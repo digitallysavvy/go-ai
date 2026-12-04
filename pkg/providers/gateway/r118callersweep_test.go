@@ -84,7 +84,6 @@ type r118csRT struct {
 
 type r118csBody struct {
 	r118csRT
-	read bool
 }
 
 func (b *r118csBody) Read(p []byte) (int, error) {

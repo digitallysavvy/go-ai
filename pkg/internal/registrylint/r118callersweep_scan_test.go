@@ -257,16 +257,6 @@ type r118csScan struct {
 	seen   map[string]bool
 }
 
-type r118csEntry struct {
-	site           string
-	kind           string
-	body           ast.Node // *ast.BlockStmt or *ast.FuncDecl body
-	pkg            *r118csChecked
-	name           string
-	node           ast.Node
-	deferRecoverAt token.Pos
-}
-
 func (s *r118csScan) rel(c *r118csChecked, pos token.Pos) (string, int) {
 	p := c.fset.Position(pos)
 	r, err := filepath.Rel(s.root, p.Filename)
@@ -568,8 +558,7 @@ func (s *r118csScan) walkBody(c *r118csChecked, body *ast.BlockStmt, _ *ast.Func
 		}
 		return true
 	})
-	var walk func(n ast.Node, covered token.Pos, g bool)
-	walk = func(n ast.Node, covered token.Pos, g bool) {
+	walk := func(n ast.Node, covered token.Pos, g bool) {
 		ast.Inspect(n, func(m ast.Node) bool {
 			switch x := m.(type) {
 			case *ast.FuncLit:

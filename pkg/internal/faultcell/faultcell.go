@@ -16,6 +16,9 @@ package faultcell
 import (
 	"bytes"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"regexp"
@@ -159,5 +162,39 @@ func Within(t *testing.T, what string, fn func()) {
 	case <-done:
 	case <-time.After(20 * time.Second):
 		t.Fatalf("HANG: %s did not return", what)
+	}
+}
+
+// NoBareGo fails the test when a non-test file of dir holds more `go`
+// statements than want. The goroutines of the WebSocket streams start through
+// Session.Go (providerutils.GoGuarded), so a stream package wants 0; a package
+// that keeps a bare `go` (a pipe writer of SDK data) names the count here, so a
+// new one is a deliberate edit.
+func NoBareGo(t *testing.T, dir string, want int) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	got := 0
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, dir+"/"+n, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(x ast.Node) bool {
+			if _, ok := x.(*ast.GoStmt); ok {
+				got++
+			}
+			return true
+		})
+	}
+	if got != want {
+		t.Fatalf("%s has %d bare go statements, want %d: start goroutines with Session.Go / providerutils.GoGuarded (round 118)", dir, got, want)
 	}
 }
