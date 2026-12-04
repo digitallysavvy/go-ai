@@ -1258,6 +1258,28 @@ func validateFunctionToolOptions(t types.Tool) error {
 	if !ok {
 		return nil
 	}
+	// The other options the function tool readers take (a bool each, and the
+	// allowedCallers list): a present, non-null value of another kind was
+	// dropped, which sent the tool without its restriction (round 118; TS
+	// forwards the junk and the API rejects it).
+	for _, key := range []string{"deferLoading", "omitFromRequestTools", "async"} {
+		switch openaiOptions[key].(type) {
+		case nil, bool:
+		default:
+			return &providererrors.TypeValidationError{Field: "providerOptions.openai." + key, Message: fmt.Sprintf("tool %s: %s must be a boolean", t.Name, key)}
+		}
+	}
+	switch callers := openaiOptions["allowedCallers"].(type) {
+	case nil:
+	case []interface{}:
+		for _, c := range callers {
+			if _, isStr := c.(string); !isStr {
+				return &providererrors.TypeValidationError{Field: "providerOptions.openai.allowedCallers", Message: fmt.Sprintf("tool %s: allowedCallers must be a list of strings", t.Name)}
+			}
+		}
+	default:
+		return &providererrors.TypeValidationError{Field: "providerOptions.openai.allowedCallers", Message: fmt.Sprintf("tool %s: allowedCallers must be a list of strings", t.Name)}
+	}
 	ns, present := openaiOptions["namespace"]
 	if !present || ns == nil {
 		return nil

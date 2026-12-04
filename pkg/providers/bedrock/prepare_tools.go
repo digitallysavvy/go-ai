@@ -114,7 +114,7 @@ func prepareBedrockTools(tools []types.Tool, toolChoice types.ToolChoice, hasToo
 	if rejectsForcedToolChoice && toolChoice.Type == types.ToolChoiceTool {
 		var filtered []types.Tool
 		for _, t := range providerTools {
-			if t.Name == toolChoice.ToolName || bedrockAnthropicProviderToolWireName(t) == toolChoice.ToolName {
+			if prompt.ToolChoiceNamesTool(t, toolChoice.ToolName) || bedrockAnthropicProviderToolWireName(t) == toolChoice.ToolName {
 				filtered = append(filtered, t)
 			}
 		}

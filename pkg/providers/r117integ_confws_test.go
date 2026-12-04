@@ -2,6 +2,7 @@ package providers_test
 
 import (
 	"context"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,25 @@ func TestR117integConfWSWriterBlockedIsWorkBounded(t *testing.T) {
 			next = func(ctx context.Context) error { _, err := src.Next(ctx); return err }
 		}
 		ctx, cancel := context.WithCancel(context.Background())
+		// A client that stops pulling because its write is blocked behind a
+		// peer that never reads: after its pulls it writes into an unread
+		// socket (round 118: the verdict needs the blocked write itself).
+		var conn net.Conn
+		var peer net.Conn
+		if pulls >= 0 {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = ln.Close() }()
+			acc := make(chan net.Conn, 1)
+			go func() { c, _ := ln.Accept(); acc <- c }()
+			if conn, err = net.Dial("tcp", ln.Addr().String()); err != nil {
+				t.Fatal(err)
+			}
+			peer = <-acc
+			defer func() { _ = peer.Close() }()
+		}
 		var wg sync.WaitGroup
 		wg.Add(1)
 		go func() {
@@ -40,10 +60,19 @@ func TestR117integConfWSWriterBlockedIsWorkBounded(t *testing.T) {
 					time.Sleep(pause)
 				}
 			}
+			if conn != nil {
+				_, _ = conn.Write(make([]byte, 256<<20)) // blocks: the peer never reads
+			}
 		}()
+		if conn != nil {
+			defer func() { _ = conn.Close() }()
+		}
 		ok, why := r.waitWriterBlocked()
 		cancel()
 		a.Cancel(nil)
+		if conn != nil {
+			_ = conn.Close() // ends the blocked write
+		}
 		wg.Wait()
 		return ok, why, a.n.Load()
 	}

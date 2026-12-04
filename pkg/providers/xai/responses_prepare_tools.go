@@ -10,6 +10,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
 
 // xaiToolArgsNodes are the TS args schemas prepareResponsesTools validates
@@ -332,7 +333,10 @@ func resolveXAIResponsesToolChoice(tc types.ToolChoice, tools []types.Tool) (int
 		return convertXAIResponsesToolChoice(tc), nil
 	}
 	for _, t := range tools {
-		if t.Name != tc.ToolName {
+		// The rule of the tool choice check: a provider tool is also selected by its
+		// id or either one without the provider prefix (round 118: those spellings
+		// passed the check and then matched nothing here, so the choice vanished).
+		if !prompt.ToolChoiceNamesTool(t, tc.ToolName) {
 			continue
 		}
 		if _, isProvider := xaiProviderToolID(t); isProvider {

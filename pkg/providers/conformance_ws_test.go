@@ -601,18 +601,25 @@ const confWSFillBound = 16 << 20
 // confWSFirstPullNet is the hang net for a client that never pulls the
 // source at all (it waits for a server message the canned family does not
 // send). Only a source that was never pulled is judged by it.
-const confWSFirstPullNet = 60 * time.Second
+var confWSFirstPullNet = 60 * time.Second
 
-// waitWriterBlocked waits until the endless source stopped being pulled (the
-// client's write is blocked behind the server that stopped reading). It is
-// bounded by work, not by a deadline (round 117: on a loaded host the 1,200
-// small speech-text pulls took longer than the old 4 s deadline and the cell
-// reported VACUOUS): it keeps waiting while the client makes progress and
-// fails only when the client took more than confWSFillBound bytes without
-// blocking (it buffers without bound), or never pulled at all within the
-// hang net. The returned text says which.
+// waitWriterBlocked waits until the client's write is blocked behind the
+// server that stopped reading. It is bounded by work and by observation, not
+// by a window of time (round 117: on a loaded host the 1,200 small speech-text
+// pulls took longer than the old 4 s deadline and the cell reported VACUOUS;
+// round 118: a client that is merely not scheduled for a few tens of
+// milliseconds looked quiet, which judged it blocked without a blocked write).
+// The verdict "blocked" needs both: the source stopped being pulled AND a
+// goroutine is parked in the network poller inside a socket write
+// (confWSWriteBlocked; a descheduled goroutine is "runnable", never "IO wait").
+// It fails only when the client took more than confWSFillBound bytes without
+// blocking (it buffers without bound), when it never pulled at all within the
+// hang net, or when it stopped pulling without any blocked write for the hang
+// net (it waits for something the canned family does not send). The returned
+// text says which.
 func (r *confWSRun) waitWriterBlocked() (bool, string) {
 	start := time.Now()
+	progress := start
 	last := int64(-1)
 	stable := 0
 	for {
@@ -623,13 +630,17 @@ func (r *confWSRun) waitWriterBlocked() (bool, string) {
 		if n == 0 && time.Since(start) > confWSFirstPullNet {
 			return false, fmt.Sprintf("the client never pulled the source in %v (waits for a server message the canned family does not send)", confWSFirstPullNet)
 		}
-		if n == last && n >= 1 {
+		if n != last {
+			progress = time.Now()
+			stable = 0
+		} else if n >= 1 {
 			stable++
-			if stable >= 40 {
+			if stable >= 40 && stable%10 == 0 && confWSWriteBlocked() {
 				return true, ""
 			}
-		} else {
-			stable = 0
+			if time.Since(progress) > confWSFirstPullNet {
+				return false, fmt.Sprintf("the client stopped pulling after %d pulls (%d bytes) and no goroutine is blocked in a socket write for %v (it waits for something the canned family does not send)", n, sent, confWSFirstPullNet)
+			}
 		}
 		last = n
 		runtime.Gosched()

@@ -258,6 +258,34 @@ func ValidateToolChoiceType(tools []types.Tool, choice types.ToolChoice) error {
 	return unsupportedFilePart("tool choice type: " + string(choice.Type))
 }
 
+// ToolChoiceNamesTool reports whether a tool choice naming `name` selects tool t
+// (the rule ValidateToolChoiceType applies; a provider that resolves the choice
+// against its own tool list must use the same rule, so that a spelling the check
+// accepts is never dropped later).
+func ToolChoiceNamesTool(t types.Tool, name string) bool { return toolChoiceNamesTool(t, name) }
+
+// CanonicalToolChoice rewrites a named choice to the Name of the tool it selects
+// (an exact Name wins over the id spellings), for a provider whose wire names the
+// tool by its Name: a spelling the check accepts then reaches the wire as that
+// name. Any other choice, and a name no tool carries, is returned unchanged.
+func CanonicalToolChoice(tools []types.Tool, choice types.ToolChoice) types.ToolChoice {
+	if choice.Type != types.ToolChoiceTool {
+		return choice
+	}
+	for _, t := range tools {
+		if t.Name == choice.ToolName {
+			return choice
+		}
+	}
+	for _, t := range tools {
+		if toolChoiceNamesTool(t, choice.ToolName) && t.Name != "" {
+			choice.ToolName = t.Name
+			return choice
+		}
+	}
+	return choice
+}
+
 // toolChoiceNamesTool reports whether name selects tool t: its name, or for a
 // provider-defined tool its id or the id / name without the provider prefix
 // ("openai.web_search" is selected by "web_search", as TS selects a provider
@@ -278,6 +306,12 @@ func toolChoiceNamesTool(t types.Tool, name string) bool {
 			return true
 		}
 		if i := strings.IndexByte(id, '.'); i >= 0 && id[i+1:] == name {
+			return true
+		}
+		// The Anthropic wire name of a provider tool ("bash" for
+		// anthropic.bash_20250124): TS selects the tool by the name it sends,
+		// and Go sent that spelling as given before round 117 (round 118).
+		if wire := AnthropicProviderToolName(id); wire != id && wire == name {
 			return true
 		}
 	}

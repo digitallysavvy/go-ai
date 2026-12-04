@@ -2,6 +2,7 @@ package groq
 
 import (
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
 
@@ -101,5 +102,5 @@ func prepareTools(modelID string, tools []types.Tool, toolChoice types.ToolChoic
 	if toolChoice.Type == "" {
 		return groqTools, nil, warnings
 	}
-	return groqTools, tool.ConvertToolChoiceToOpenAI(toolChoice), warnings
+	return groqTools, tool.ConvertToolChoiceToOpenAI(prompt.CanonicalToolChoice(tools, toolChoice)), warnings
 }

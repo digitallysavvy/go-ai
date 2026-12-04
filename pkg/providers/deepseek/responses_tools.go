@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
 
@@ -92,7 +93,8 @@ func prepareDeepSeekResponsesTools(tools []types.Tool, toolChoice types.ToolChoi
 		return out, string(toolChoice.Type), warnings
 	case types.ToolChoiceTool:
 		for _, t := range tools {
-			if t.Name == toolChoice.ToolName && t.Type == types.ToolTypeProviderDefined {
+			// the tool choice check's rule: Name, ProviderID or either without the provider prefix
+			if t.Type == types.ToolTypeProviderDefined && prompt.ToolChoiceNamesTool(t, toolChoice.ToolName) {
 				warnings = append(warnings, types.Warning{Type: "unsupported", Feature: fmt.Sprintf("toolChoice for provider-defined tool %s", t.ProviderID)})
 				return out, nil, warnings
 			}

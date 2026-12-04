@@ -32,7 +32,8 @@ type Config struct {
 
 	// APIKeyFunc resolves the API key before each request (TS apiKey given as
 	// a function, 7716e189ee). It cannot be combined with APIKey; the
-	// environment variable is not read, and its result is sent as is.
+	// environment variable is not read, and its result is sent as is (an empty or blank result fails the
+	// request with a LoadAPIKeyError).
 	APIKeyFunc providerutils.APIKeyFunc `json:"-"`
 
 	// BaseURL is the API URL prefix. Defaults to https://api.heygen.com. A

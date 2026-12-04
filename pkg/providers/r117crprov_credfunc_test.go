@@ -160,6 +160,11 @@ func TestR117crprovCredentialFuncMatrix(t *testing.T) {
 		row := func(why string) { rows = append(rows, tg.name+"\t"+why) }
 
 		for _, b := range r117crprovBehaviours() {
+			if tg.name == "openresponses.APIKeyFunc" && (b.name == "empty" || b.name == "blank") {
+				// The Open Responses key is optional (local servers need none): an empty result
+				// sends no Authorization header (round 118, TestR118providersOpenResponsesOptionalKeyFunc).
+				continue
+			}
 			cells++
 			calls := 0
 			started := make(chan struct{}, 4)
