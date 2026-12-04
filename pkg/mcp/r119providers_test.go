@@ -190,7 +190,7 @@ func TestR119providersMCPReceiveLoopFaultFailsEveryCall(t *testing.T) {
 				if err := c.Connect(context.Background()); err != nil {
 					t.Fatal(err)
 				}
-				defer c.Close()
+				defer func() { _ = c.Close() }()
 				pending := make(chan error, 1)
 				go func() {
 					_, err := c.ListTools(context.Background())
@@ -229,4 +229,42 @@ func TestR119providersMCPReceiveLoopFaultFailsEveryCall(t *testing.T) {
 		}
 	}
 	t.Logf("%d cells", cells)
+}
+
+// Round 119: the elicitation handler Goexits (the guard reports) and the
+// caller's OnError Goexits too: the server's request is still answered (the
+// reply goes out before OnError is called).
+func TestR119providersMCPRequestAnsweredBeforeOnError(t *testing.T) {
+	for _, onerr := range []string{"ok", "panic", "goexit"} {
+		onerr := onerr
+		t.Run(onerr, func(t *testing.T) {
+			tr := &r118csTransport{requests: make(chan *MCPMessage, 1)}
+			tr.requests <- &MCPMessage{JSONRpc: "2.0", ID: 9, Method: "elicitation/create", Params: []byte(`{"message":"m","requestedSchema":{"type":"object"}}`)}
+			cfg := MCPClientConfig{OnError: func(error) {
+				switch onerr {
+				case "panic":
+					panic("OnError panic")
+				case "goexit":
+					runtime.Goexit()
+				}
+			}}
+			c := NewMCPClient(tr, cfg)
+			c.OnElicitationRequest(func(context.Context, ElicitationRequest) (ElicitResult, error) {
+				runtime.Goexit()
+				return ElicitResult{}, nil
+			})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			c.ctx, c.cancel = ctx, cancel
+			go c.receiveLoop()
+			deadline := time.Now().Add(20 * time.Second) // a failure bound, not an assertion of speed
+			for tr.replyCount() == 0 && time.Now().Before(deadline) {
+				time.Sleep(2 * time.Millisecond)
+			}
+			if tr.replyCount() == 0 {
+				t.Fatal("the server request was never answered")
+			}
+			cancel()
+		})
+	}
 }

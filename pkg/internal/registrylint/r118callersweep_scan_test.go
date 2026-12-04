@@ -194,7 +194,7 @@ func r118csScanOverlay(root string, virtual map[string]string) ([]r118csHit, err
 		if err != nil {
 			return nil, err
 		}
-		defer os.RemoveAll(dir)
+		defer func() { _ = os.RemoveAll(dir) }()
 		rep := map[string]string{}
 		i := 0
 		for p, src := range virtual {

@@ -1489,10 +1489,13 @@ func (c *MCPClient) handleRequest(msg *MCPMessage) {
 		return c.sendReply(r)
 	}
 	providerutils.RunGuarded("MCP server request handler", func() { c.handleRequestReplying(msg, reply) }, func(err error) {
-		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		// the server's answer first: OnError is the caller's code, and a
+		// runtime.Goexit in it would skip the reply the server waits for
+		// (round 119)
 		if !replied.Load() && msg.ID != nil {
 			reply(CreateErrorResponse(msg.ID, ErrorCodeInternalError, err.Error(), nil))
 		}
+		c.reportError(NewMCPClientError(0, err.Error(), nil))
 	})
 }
 
