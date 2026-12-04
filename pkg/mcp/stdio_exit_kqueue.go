@@ -1,4 +1,4 @@
-//go:build darwin || freebsd
+//go:build darwin || freebsd || openbsd || netbsd || dragonfly
 
 package mcp
 
@@ -19,7 +19,10 @@ func waitStdioExitUnreaped(pid int) bool {
 		return false
 	}
 	defer func() { _ = unix.Close(kq) }()
-	change := []unix.Kevent_t{{Ident: uint64(pid), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_ONESHOT, Fflags: unix.NOTE_EXIT}}
+	// SetKevent, not a struct literal: Ident is uint32 on the 32-bit BSDs.
+	change := make([]unix.Kevent_t, 1)
+	unix.SetKevent(&change[0], pid, unix.EVFILT_PROC, unix.EV_ADD|unix.EV_ONESHOT)
+	change[0].Fflags = unix.NOTE_EXIT
 	out := make([]unix.Kevent_t, 1)
 	for {
 		n, err := unix.Kevent(kq, change, out, nil)
