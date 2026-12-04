@@ -507,6 +507,14 @@ func (b *toolBridge) ledgerLength() int {
 // other than typedErrs; finish records the outcome.
 func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON string, err error) {
 	defer func() {
+		// A panic of a caller function that invoke itself runs (a tool's
+		// ValidateInput, its Parameters validator, a schema default) is a call
+		// error, like one in Execute (raceAgainstAbort recovers that one): this
+		// runs on the call's own goroutine, where nothing above can recover it
+		// and the process would end (round 117 harness).
+		if r := recover(); r != nil {
+			outputJSON, err = "", newHostToolFailedError(toolName, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r)))
+		}
 		if err != nil {
 			if cmErr, ok := err.(CodeModeError); ok {
 				b.mu.Lock()

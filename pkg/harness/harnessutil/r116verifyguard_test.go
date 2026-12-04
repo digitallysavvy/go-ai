@@ -1318,8 +1318,22 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			// Round 117 harness: the DEFAULT sample (the one the matrix runs,
 			// stratified) must catch each defect, not only the nightly one.
 			var outs []gmOutcome
+			// The sample is the matrix's own (same cap, seed and strata). Running
+			// all of its ~750 rows for each mutant took 2.5 minutes a mutant; the
+			// rows of the sample that can reach the defect are what can kill it,
+			// and the sample must hold some of them (the stratification
+			// guarantee), so those are run.
 			sample := gmSample(cases, census, gmCap(62), gmSeed, true)
-			outs = gmRunAll(t, env, "write", sample)
+			var inSample []gmCase
+			for _, c := range sample {
+				if m.reach(c) {
+					inSample = append(inSample, c)
+				}
+			}
+			if len(inSample) == 0 && !m.survive {
+				t.Fatalf("the default sample (%d runs) holds no row that reaches the defect: the stratification is too thin", len(sample))
+			}
+			outs = gmRunAll(t, env, "write", inSample)
 			if gmFull() {
 				sample = gmSample(cases, census, 500, gmSeed, true)
 				outs = gmRunAll(t, env, "write", sample)
