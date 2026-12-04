@@ -158,3 +158,4 @@ pkg/harness/sandbox/vercel.writableSandboxProcessAdapter	embeds	skip:round 117: 
 pkg/policy.policyCaller	late	skip:round 117: owned by the policy slice (late-evaluation counter with expiry, covered by its fail-closed tests); no waiter	
 pkg/providerutils/websocket/wstest.Watcher	big	skip:test double	
 pkg/workflow.ModelCallToUIChunkTransform	uiChunkIndex	skip:round 117: counter; Pipe goroutine ends on ctx cancel or input close and every send selects on ctx	
+pkg/mcp.stdioProcess	reaped	pkg/mcp:TestR117LifecycleStdioProcessGroupMatrix,pkg/mcp:TestR117StdioNoKillAfterReap	round 117: reap-once with the group kill ordered before the reap (mu); a kill is never issued after the reap	
