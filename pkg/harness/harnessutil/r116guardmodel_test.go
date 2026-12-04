@@ -2851,13 +2851,13 @@ func TestR116guardmodelPointsAreDerivedFromTheScripts(t *testing.T) {
 		for _, w := range r116revguardCommandWords(text) {
 			found := false
 			for _, pt := range census[api] {
-				found = found || strings.HasPrefix(pt.cmd, w+" ") || strings.Contains(pt.cmd, "$("+w+" ") || strings.Contains(pt.cmd, "; "+w+" ")
+				found = found || strings.HasPrefix(pt.cmd, w+" ") || strings.HasPrefix(pt.cmd, "fd3_retry "+w+" ") || strings.Contains(pt.cmd, "$("+w+" ") || strings.Contains(pt.cmd, "$(fd3_retry "+w+" ") || strings.Contains(pt.cmd, "; "+w+" ")
 			}
 			if !found {
 				union := false
 				for _, pts := range census {
 					for _, pt := range pts {
-						union = union || strings.HasPrefix(pt.cmd, w+" ")
+						union = union || strings.HasPrefix(pt.cmd, w+" ") || strings.HasPrefix(pt.cmd, "fd3_retry "+w+" ")
 					}
 				}
 				if !union && w != "rm" {
