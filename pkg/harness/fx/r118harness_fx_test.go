@@ -529,3 +529,52 @@ func TestR118harnessFxSandboxFaultDuringTurnSave(t *testing.T) {
 		})
 	}
 }
+
+// An edit tool under allow-edits first asks the caller's sandbox whether the
+// target is write protected (on the runtime's request goroutine, before the
+// executor runs): a fault there is that tool call's failure, the turn ends.
+func TestR118harnessFxSandboxFaultInWriteProtectionCheck(t *testing.T) {
+	for _, f := range r118faults {
+		t.Run(f.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			h, m := newMockHarness(t, Settings{})
+			sb := newFakeSandbox()
+			armed := &atomic.Bool{}
+			sb.handle = func(context.Context, providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+				if armed.Load() {
+					f.do()
+				}
+				return providerutils.SandboxRunResult{}, nil
+			}
+			var mu sync.Mutex
+			returned := false
+			m.setRun(func(_ context.Context, o runtimeOptions) error {
+				armed.Store(true)
+				_, _ = invoke(o, "write_file", "call-1", map[string]any{"path": "/workspace/a.txt", "content": "x"})
+				mu.Lock()
+				returned = true
+				mu.Unlock()
+				return nil
+			})
+			opts := startOpts(sb, "r118wp")
+			opts.PermissionMode = harness.PermissionModeAllowEdits
+			s, err := h.DoStart(context.Background(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, err := s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = r118waitTurn(t, c)
+			mu.Lock()
+			if !returned {
+				t.Fatal("the tool call never returned")
+			}
+			mu.Unlock()
+			armed.Store(false)
+			_ = s.DoDestroy(context.Background())
+			snap.Settled(t)
+		})
+	}
+}
