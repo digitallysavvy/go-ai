@@ -133,6 +133,20 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `NormalizeOptionsJSON` hides, and `providerutils.CheckMessageOptionsEncodable`
   checks the provider options and metadata of messages, parts and tool calls
   for values that cannot be encoded.
+- `ai.CreateUIMessageChunksResponseWithContext(ctx, chunks, init)`:
+  `CreateUIMessageChunksResponse` whose body fails with `context.Cause(ctx)`
+  and whose writer stops when `ctx` ends, also while nobody reads or closes the
+  body. `CreateUIMessageChunksResponse` is unchanged and uses
+  `context.Background()`.
+- `bridge.Channel.ForwardEmit(emit, part)`: hands one part to the caller's
+  `Emit` for a harness adapter's turn; a panic or `runtime.Goexit` of `Emit` is
+  reported through `OnBridgeError` (else an `OnDebug` `callback-panic` event)
+  and the turn goes on. It is adapter plumbing.
+- `prompt.ToolChoiceNamesTool(tool, name)` and
+  `prompt.CanonicalToolChoice(tools, choice)` (`pkg/providerutils/prompt`): the
+  rule `prompt.ValidateToolChoiceType` applies to a named tool choice, for a
+  provider that resolves the choice against its own tool list, and the choice
+  rewritten to the `Name` of the tool it selects.
 
 ### Changed
 
@@ -672,7 +686,16 @@ search for.
   context, `EmbedMany`, `GenerateImage`, `GenerateVideo`, `CreateDownload`,
   `ToTextStream`, `NewStreamTextResultFromParts`, the speech and transcription
   streams, `RepairToolCall`, the UI stream helpers, the MCP client and its
-  webhook handler, code mode host tools and the realtime session.
+  webhook handler, code mode host tools and the realtime session. The same
+  holds for a caller-implemented `bridge.Conn`, a harness `Emit` callback, the
+  fx host tool, turn and model stream pump callbacks, a host tool's
+  `ToModelOutput`, the `Body.Close` of the response of `fx.Settings.HTTPClient`
+  and the `TraceTreeReporter` writer. A caller callback that ends its goroutine
+  (`runtime.Goexit`) is the call's error instead of a hang. A panic in the
+  caller's `Emit` is reported (`OnBridgeError` or a debug event) instead of
+  dropped in the claudecode, codex, deepagents, acp and opencode adapters.
+  `Emit` and fx host tool executors run on a goroutine the SDK starts for each
+  part or call.
 - `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`,
   `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers,
   which are not TS stream parts. `OnChunk` still receives them.
@@ -696,21 +719,38 @@ search for.
 - An empty or whitespace-only key from `APIKeyFunc`, `AuthTokenFunc` or
   `BearerTokenFunc` is a `LoadAPIKeyError` and no request is sent (TS sends
   `Bearer `). A panic or `runtime.Goexit` in the function is that error too.
+  Open Responses is the exception: its key is optional, so an empty or blank
+  result sends no `Authorization` header, as before. QuiverAI still requires
+  the key. The error text of a function that panics holds the panic value.
 - `responses.UserImageURLPart.Detail` and `responses.CustomToolCallOutputPart.Detail`
   are `interface{}`: a compile error where the field is read as a string. A
   non-string or empty `imageDetail` is sent as given.
 - Provider options of the wrong type are errors instead of being dropped:
   Anthropic function tool options and by-value tool additions, Open Responses
   `logprobs` and `textVerbosity`, DeepSeek (chat and Responses), Z.AI and Google
-  Interactions tool choice types, Bedrock `anthropic.taskBudget`, OpenAI tool
-  `namespace`, Google and Vertex `imageConfig`, and Vertex
+  Interactions tool choice types, Bedrock `anthropic.taskBudget` (whole numbers
+  only), OpenAI tool `namespace`, `deferLoading`, `omitFromRequestTools`,
+  `async` and `allowedCallers` of a function tool (a value of the wrong kind was
+  dropped, so the tool went out without its `allowedCallers` restriction, also
+  at v0.5.3), Google and Vertex `imageConfig`, and Vertex
   `outputDimensionality`.
+- A named tool choice also selects an Anthropic provider tool by the wire name of
+  its id (`bash` for `anthropic.bash_20250124`), and on Anthropic (also Bedrock
+  and Vertex Anthropic) a tool that a tool change adds by value; a provider tool
+  chosen by its id on Groq is sent under its `Name`.
+- The Replicate language model and a Google Interactions agent call with a
+  `required` or named tool choice add `unsupported` / dropped-field warnings
+  (`tools`, `toolChoice`); the request is unchanged.
 - Open Responses reads `allowedTools` from every recognised family key.
 - MCP OAuth refuses a token, registration or refresh endpoint, a discovery
   redirect hop and an authorization URL (`StartOAuthAuthorization`) that is not
   `http` or `https`.
 - The MCP stdio transport kills what the server left in its process group when
-  the server exits by itself (Linux, macOS and FreeBSD).
+  the server exits by itself (Linux, macOS, FreeBSD, OpenBSD, NetBSD and
+  DragonFly BSD; the last three are only compile-checked). Where the exit
+  cannot be awaited without reaping the process (Windows, or a failed wait
+  call) and the exit watcher is already waiting, `Close` ends the server
+  process but not the rest of its process tree.
 - Every harness adapter's `DoStart` refuses an unknown permission mode.
 - `StepResult.ToolResults` holds no entry for an invalid or unknown tool call
   (a step whose only call was invalid has none).
@@ -718,7 +758,13 @@ search for.
   a denial.
 - Downloads judge an IPv6 address that embeds an IPv4 address (6to4, Teredo,
   ISATAP, NAT64 and the mapped and compatible forms) by that address; a private,
-  loopback or link-local embedded address is blocked.
+  loopback or link-local embedded address is blocked. An address in the NAT64
+  local-use prefix `64:ff9b:1::/48` is blocked when any RFC 6052 reading (/48,
+  /56, /64 or /96) is a blocked IPv4 address.
+- `CreateUIMessageChunksResponse`: closing the response body stops the writer at
+  once, also while the chunk source is idle (it stayed blocked on the source
+  until the source sent or closed). With `ConsumeSSEStream` set, the consumer
+  still receives the rest of the chunks and `data: [DONE]`.
 
 ### Security
 

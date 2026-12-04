@@ -136,6 +136,9 @@ Also new:
 - **`openai.Config.MetadataExtractor`** (`openai.MetadataExtractor`, `openai.StreamMetadataExtractor`): TS openai-compatible `metadataExtractor`, for `OpenAICompatible` chat models; generate reads the parsed body, the stream extractor sees every parsed event and builds the finish metadata.
 - **`prompt.DecodeUTF8Text`** (`pkg/providerutils/prompt`): TS `new TextDecoder().decode(bytes)` for text bytes (leading BOM dropped, one U+FFFD per maximal invalid subpart); used for text file parts across providers and the web fetch tool.
 - **`prompt.ValidateToolChoiceType`** (`pkg/providerutils/prompt`): the TS `prepareTools` exhaustive check for a custom provider: with tools, a tool choice type other than auto/none/required/tool is an `UnsupportedFunctionalityError` `tool choice type: <type>`.
+- **`ai.CreateUIMessageChunksResponseWithContext(ctx, chunks, init)`**: `CreateUIMessageChunksResponse` whose body fails with `context.Cause(ctx)` and whose writer stops when `ctx` ends, also while nobody reads or closes the body. Closing the body stops the writer in both functions.
+- **`bridge.Channel.ForwardEmit(emit, part)`**: adapter plumbing; hands one part to the caller's `Emit` and reports a panic or `runtime.Goexit` through `OnBridgeError` (else an `OnDebug` `callback-panic` event) while the turn goes on.
+- **`prompt.ToolChoiceNamesTool`, `prompt.CanonicalToolChoice`** (`pkg/providerutils/prompt`): the name rule `prompt.ValidateToolChoiceType` applies to a named tool choice (the tool's name, its id, either without the provider prefix, the Anthropic wire name of its id), and the choice rewritten to the `Name` of the tool it selects.
 - **`types.FileData.OriginalURL`** (JSON `originalUrl`): the caller's URL string when its WHATWG serialization differs (TS `data.originalUrl`); Google/Vertex send it for `gs:` URLs.
 - **`ai.TimeoutError.Timeout` / `ErrorName()`**: the configured duration that elapsed (the error then reads like the TS abort reason) and the TS error name `TimeoutError`.
 - **`prompt.InvalidURLError`** (`pkg/providerutils/prompt`): TS `new URL()`'s `TypeError: Invalid URL` for a URL file part that does not parse.
@@ -802,7 +805,7 @@ and to the pages that hold the entries. Entries marked
 - **Google provider metadata keeps only the keys TS declares** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#google-metadata-declared-keys)
 - **OpenAI chat and completion streams report the response headers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#openai-stream-response-headers)
 - **xAI batch results always carry response metadata** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#xai-batch-response-metadata-always)
-- **DeepSeek warns on an unknown tool choice type** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#deepseek-unknown-tool-choice)
+- **DeepSeek fails on an unknown tool choice type** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#deepseek-unknown-tool-choice)
 - **Alibaba sends a text prompt as a user message** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#alibaba-text-prompt-messages)
 - **Cohere generate content lists text parts in wire order** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#cohere-generate-text-parts-in-order)
 - **Cohere stream chunks are parsed like TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#cohere-stream-chunk-parsing)
@@ -958,6 +961,8 @@ and to the pages that hold the entries. Entries marked
 - **Mistral sends a named tool choice natively** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#mistral-native-tool-choice)
 - **Perplexity ToolChoiceNone sends no tools** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#perplexity-tool-choice-none)
 - **Google ToolChoiceNone drops provider-defined tools** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-tool-choice-none-provider-tools)
+- **The Replicate language model warns about tools and a tool choice** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#replicate-tools-warning)
+- **A Google Interactions agent call warns that its tool choice is dropped** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-interactions-agent-tool-choice-warning)
 - **Gemini TTS sends the speech language** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gemini-tts-language)
 - **Google Interactions sends labels** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#google-interactions-labels)
 - **Gemini streamed partial arguments with array gaps are skipped** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#gemini-stream-array-gaps)
@@ -2023,7 +2028,7 @@ in v0.5.3.
 - Tool result normalisation gives up (as for a value that contains itself) and an ordered schema returns `jsonstr.ErrSharedValueTooLarge` when the JSON form would repeat shared containers past 2^22 units; v0.5.x ran out of memory.
 - Typed provider options that cannot be encoded fail the call with an `ArgumentError` in provider-routed tools, in `PrepareStep` results and in `DefaultSettingsMiddleware` (they were read as no options). A typed nil `Model`, `RuntimeContext` or `ExperimentalSandbox` in a `PrepareStep` result keeps the step's own value.
 - Telemetry attribute walks (`ai.usage.*`, `gen_ai.usage.*`, `ai.settings.context.*`) stop after 65,536 values and add a `<prefix>.truncated` attribute set to true.
-- A panic or `runtime.Goexit` in a model stream, transport, connection, credential function, host tool validator, MCP hook, `Close`, `Output` or `schema.Schema` that you implement, on a goroutine the SDK started, fails the call, stream or response with an error. It ended the process (a `Goexit` left the call blocked or finished it empty) in `StreamText` with a cancellable context, `EmbedMany`, `GenerateImage`, `GenerateVideo`, `CreateDownload`, `ToTextStream`, `NewStreamTextResultFromParts`, the speech and transcription streams, `RepairToolCall`, the UI stream helpers, the MCP client and its webhook handler, code mode host tools and the realtime session.
+- A panic or `runtime.Goexit` in a model stream, transport, connection, credential function, host tool validator, MCP hook, `Close`, `Output` or `schema.Schema` that you implement, on a goroutine the SDK started, fails the call, stream or response with an error. It ended the process (a `Goexit` left the call blocked or finished it empty) in `StreamText` with a cancellable context, `EmbedMany`, `GenerateImage`, `GenerateVideo`, `CreateDownload`, `ToTextStream`, `NewStreamTextResultFromParts`, the speech and transcription streams, `RepairToolCall`, the UI stream helpers, the MCP client and its webhook handler, code mode host tools and the realtime session. The same holds for a caller-implemented `bridge.Conn`, a harness `Emit` callback (a panic in the `Emit` of the claudecode, codex, deepagents, acp and opencode adapters was dropped without a message and is now reported through `OnBridgeError` or a debug event), the fx host tool, turn and model stream pump callbacks, a host tool's `ToModelOutput`, the `Body.Close` of the response of `fx.Settings.HTTPClient` and the `TraceTreeReporter` writer.
 - `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`, `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers; `OnChunk` still receives them. The text stream response body ends with the stream's error. `WorkflowRunMultiplexer` live readers get every event in order. `DefaultSettingsMiddleware` results share no top-level map with the settings.
 - Downloads judge an IPv6 address that embeds an IPv4 address (6to4, Teredo, ISATAP, NAT64, mapped and compatible forms) by that address and block a private, loopback or link-local one. A whitespace-only `ExperimentalToolApprovalSecret` fails the call at its start. `StepResult.ToolResults` holds no entry for an invalid or unknown tool call.
 
@@ -2270,6 +2275,10 @@ Notable ones:
 
 - An empty API-key environment variable counts as missing
   (`LoadAPIKeyError`); TS sends the empty key.
+- An address in the NAT64 local-use prefix `64:ff9b:1::/48` is blocked in
+  downloads when any RFC 6052 reading (/48, /56, /64, /96) is a blocked IPv4
+  address; a public address whose other reading is blocked is refused too.
+- The Replicate language model warns `unsupported` `tools` / `toolChoice`.
 - A func or channel member of provider options is left out, where TS zod
   rejects a function under a key its schema types; in tool inputs, tool
   results and message content it fails the call before any request.
@@ -2547,7 +2556,7 @@ Notable ones:
 - Typed provider options that cannot be encoded: TS options are plain objects. A typed Go option that cannot be encoded, or is too large, fails the call before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#typed-provider-options-unencodable).
 - Tool choice that names a missing tool: TS sends the name to the API (xAI Responses drops the choice); Go returns an `InvalidArgumentError` before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#tool-choice-missing-tool).
 - Unknown tool choice type on DeepSeek and Z.AI: TS warns and sends no tool choice; Go returns an `UnsupportedFunctionalityError` before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#unknown-tool-choice-type-deepseek-zai).
-- Empty credential from a function: TS sends `Bearer ` for an empty key; Go returns a `LoadAPIKeyError`. See [known differences](../docs/08-migration-guides/known-differences.mdx#empty-credential-from-function).
+- Empty credential from a function: TS sends `Bearer ` for an empty key; Go returns a `LoadAPIKeyError`. Open Responses, whose key is optional, sends no `Authorization` header instead. See [known differences](../docs/08-migration-guides/known-differences.mdx#empty-credential-from-function).
 
 ---
 

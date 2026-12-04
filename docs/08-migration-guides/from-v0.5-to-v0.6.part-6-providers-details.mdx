@@ -443,6 +443,20 @@ This page is part 6 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** No action.
 - **Kind:** wire/protocol change
 
+### The Replicate language model warns about tools and a tool choice {#replicate-tools-warning}
+
+- **What changed:** `replicate.LanguageModel` sends neither tools nor a tool choice. v0.5.x said nothing when a call carried them. v0.6 adds the warnings `{Type: "unsupported", Feature: "tools"}` and `{Type: "unsupported", Feature: "toolChoice"}` to the result. TS has no Replicate language model; these are the two warnings TS gives the OpenAI completion models. See [known differences](./known-differences.mdx#replicate-tools-warning).
+- **Am I affected?** Replicate language calls with `Tools` or a `ToolChoice`, and code that fails on any warning.
+- **What to do:** Drop the tools, or use a model that supports them.
+- **Kind:** silent behavior change
+
+### A Google Interactions agent call warns that its tool choice is dropped {#google-interactions-agent-tool-choice-warning}
+
+- **What changed:** an agent request carries no `generation_config`, where `tool_choice` lives, so a `required` or named tool choice was left out of the body without a word. v0.6 adds `toolChoice` to the list of dropped fields in the warning `google.interactions: ... not supported when an agent is set; use providerOptions.google.agentConfig instead. Dropped from the request body.` `auto` and `none` give no warning. TS drops the choice without a warning. The request body does not change.
+- **Am I affected?** `InteractionsAgent` calls with a `required` or named `ToolChoice`, and code that fails on any warning.
+- **What to do:** Drop the tool choice, or use an Interactions model instead of an agent.
+- **Kind:** silent behavior change
+
 ### Gemini TTS sends the speech language {#gemini-tts-language}
 
 - **What changed:** Gemini TTS dropped `Language` with an `unsupported` warning. v0.6 sends it as `speechConfig.languageCode` (except `auto`) (TS 3c6fb4322c).
