@@ -218,7 +218,16 @@ func (s *r118csScan) goGuard(fn *types.Func) int {
 			return true
 		}
 		if g, ok := r118csObj(d.pkg, call.Fun).(*types.Func); ok && g.FullName() == r118csGuardPkg+".Go" {
-			if id, ok := ast.Unparen(call.Args[1]).(*ast.Ident); ok {
+			// the body is a parameter, or a literal that only calls one
+			arg := ast.Unparen(call.Args[1])
+			if fl, ok := arg.(*ast.FuncLit); ok && len(fl.Body.List) == 1 {
+				if es, ok := fl.Body.List[0].(*ast.ExprStmt); ok {
+					if c, ok := es.X.(*ast.CallExpr); ok && len(c.Args) == 0 {
+						arg = ast.Unparen(c.Fun)
+					}
+				}
+			}
+			if id, ok := arg.(*ast.Ident); ok {
 				if k, ok := params[d.pkg.info.Uses[id]]; ok {
 					res = k
 				}

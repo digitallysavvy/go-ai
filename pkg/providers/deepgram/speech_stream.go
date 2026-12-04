@@ -385,6 +385,9 @@ func (s *deepgramSpeechStream) failFault(f *guard.Fault) {
 func (s *deepgramSpeechStream) runDone(f *guard.Fault) {
 	s.failFault(f)
 	s.cancel()
+	// the caller's text source Cancel, once per stream: isolated so a
+	// runtime.Goexit in it cannot skip the release of Close below
+	_ = guard.CallIsolated(nil, "text source Cancel", func() { s.releaseText(nil) }, nil)
 	close(s.done)
 }
 
@@ -674,7 +677,6 @@ func (s *deepgramSpeechStream) run() {
 	defer func() {
 		stopReader()
 		s.stopTimer()
-		s.releaseText(nil)
 		wg.Wait()
 	}()
 

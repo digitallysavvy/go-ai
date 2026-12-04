@@ -1,1 +1,3 @@
 file	func	reason
+../../providerutils/api_key_func.go	callCredentialFunc	one call per HTTP request (the caller credential function), never per chunk / token; late is nil: a fault of the function after the request already failed with the ctx cause changes nothing (nothing is cached, the key is never kept)
+../../providers/deepgram/speech_stream.go	runDone	once per speech stream, at its end (the caller text source Cancel, after the stream failed or finished), never per part; late is nil: Cancel has no result, and a fault of it after the run ended has nobody to report to (ctx is nil: never abandoned, so Close waits for it as before)

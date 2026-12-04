@@ -248,7 +248,10 @@ func (s *Session[T]) Go(what string, fn func()) {
 	runner := !s.runnerStarted
 	s.runnerStarted = true
 	s.mu.Unlock()
-	guard.Go(what, fn, func(f *guard.Fault) {
+	// the body is a literal that calls fn: the provider's run is checked where
+	// it is written (it must not publish the stream's end in a defer: the done
+	// below does, after a fault is recorded)
+	guard.Go(what, func() { fn() }, func(f *guard.Fault) {
 		if f != nil {
 			s.SetErr(f)
 			s.cancel()
