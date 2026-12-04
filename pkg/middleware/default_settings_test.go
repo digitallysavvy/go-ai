@@ -99,8 +99,9 @@ func TestMergeGenerateOptions_NilOverrides(t *testing.T) {
 
 	result := mergeGenerateOptions(defaults, nil)
 
-	if result != defaults {
-		t.Error("expected defaults to be returned when overrides is nil")
+	// r117: an equal copy, not the shared settings object itself.
+	if result == defaults || result.Temperature != defaults.Temperature {
+		t.Error("expected a copy of defaults when overrides is nil")
 	}
 }
 
