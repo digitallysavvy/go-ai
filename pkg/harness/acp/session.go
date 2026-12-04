@@ -1125,6 +1125,10 @@ func (s *session) DoStop(ctx context.Context) (*harness.ResumeSessionState, erro
 	return harness.NewResumeSessionState(s.p.harnessID, data)
 }
 
+// stopGrace bounds how long Stop / Destroy waits for the bridge to end after
+// the stop / destroy command was sent (a variable so tests need not wait it).
+var stopGrace = 5 * time.Second
+
 func (s *session) DoDestroy(ctx context.Context) error {
 	return s.terminate(bridge.TypeDestroyCommand)
 }
@@ -1151,7 +1155,7 @@ func (s *session) terminate(command string) error {
 		go func() { _, _ = s.p.proc.Wait(); close(done) }()
 		select {
 		case <-done:
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopGrace):
 		}
 		_ = s.p.proc.Kill()
 	} else {
@@ -1159,7 +1163,7 @@ func (s *session) terminate(command string) error {
 		// handle to wait on, so wait for the bridge to close the channel.
 		select {
 		case <-s.p.channel.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(stopGrace):
 		}
 	}
 	s.p.channel.Close()
