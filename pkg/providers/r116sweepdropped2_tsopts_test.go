@@ -4,7 +4,7 @@ package providers_test
 // (ai@7.0.187, cb13b44329) compared with Go, mechanically.
 //
 // testdata/r116ts_options.json is generated from the TS source text by
-// testdata/r116ts_extract.py + r116ts_select.py (zod object schemas of the
+// testdata/r116ts_extract.py + r116ts_pick.py (zod object schemas of the
 // provider option files: field names, types, optional / nullable, enum values,
 // nested objects, arrays, unions, strict / strip / loose). For every field of
 // every schema (and every nested field of an object or an array of objects) the
