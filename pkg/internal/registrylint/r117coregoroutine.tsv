@@ -38,3 +38,5 @@ pkg/agent/toolloop.go	ToolLoopAgent.executeStep#async	1	safe: context.AfterFunc 
 pkg/ai/stream_iter.go	StreamTextSingleConsumerResult.AllChunks#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop error when it has happened by the loop end (r117core2faults_test.go SingleAllChunks)
 pkg/ai/stream_iter.go	rangeElements#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop error when it has happened by the loop end (r117core2faults_test.go AllElements)
 pkg/ai/stream_iter.go	afterFuncFault.wait	1	guarded: f.cb is the afterFuncFault.run wrapper, which recovers and handles Goexit (r117core2faults_test.go AllElements / SingleAllChunks)
+pkg/ai/text_stream_response.go	CreateTextStreamResponseFromStream#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
+pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
