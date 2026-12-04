@@ -157,24 +157,28 @@ func resolveToolApprovalValue(
 	if toolApproval != nil {
 		switch v := namedApprovalFunc(toolApproval).(type) {
 		case types.GenericToolApprovalFunc:
-			return normalizeToolApprovalResult(v(types.ToolApprovalOptions{
-				ToolCall:       call,
-				Tools:          tools,
-				ToolsContext:   toolsCtx,
-				RuntimeContext: runtimeCtx,
-				Messages:       messages,
-			})), nil
+			return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+				return normalizeToolApprovalResult(v(types.ToolApprovalOptions{
+					ToolCall:       call,
+					Tools:          tools,
+					ToolsContext:   toolsCtx,
+					RuntimeContext: runtimeCtx,
+					Messages:       messages,
+				}))
+			})
 		case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-			return normalizeToolApprovalResult(v(call, tools, messages, runtimeCtx, toolsCtx)), nil
+			return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+				return normalizeToolApprovalResult(v(call, tools, messages, runtimeCtx, toolsCtx))
+			})
 		case map[string]interface{}:
 			// A nil entry is "not configured" (TS: `!= null`), so the tool's
 			// own approval setting still applies.
 			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
-				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
+				return normalizePerToolApprovalValue(ctx, call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
 		case map[string]types.ToolApprovalValue:
 			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
-				return normalizePerToolApprovalValue(call, tool, tools, messages, value, runtimeCtx, toolsCtx)
+				return normalizePerToolApprovalValue(ctx, call, tool, tools, messages, value, runtimeCtx, toolsCtx)
 			}
 		default:
 			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: use a GenericToolApprovalFunc or a map of tool name to approval value", toolApproval)
@@ -202,22 +206,26 @@ func resolveToolApprovalValue(
 		if err != nil {
 			return types.ToolApprovalResult{}, err
 		}
-		if v(ctx, call.Arguments, types.ToolNeedsApprovalOptions{
-			ToolCallID: call.ID,
-			Messages:   messages,
-			Context:    toolCtx,
-		}) {
-			return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}, nil
-		}
-		return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}, nil
+		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+			if v(ctx, call.Arguments, types.ToolNeedsApprovalOptions{
+				ToolCallID: call.ID,
+				Messages:   messages,
+				Context:    toolCtx,
+			}) {
+				return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}
+			}
+			return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
+		})
 	case types.NeedsApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		if _, err := validateToolContextFor(tool, call.ToolName, toolsCtx[tool.Name]); err != nil {
 			return types.ToolApprovalResult{}, err
 		}
-		if v(ctx, call.Arguments) {
-			return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}, nil
-		}
-		return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}, nil
+		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+			if v(ctx, call.Arguments) {
+				return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}
+			}
+			return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
+		})
 	case types.ToolApprovalStatus:
 		return normalizeToolApprovalStatus(v), nil
 	case string:
@@ -225,6 +233,51 @@ func resolveToolApprovalValue(
 	}
 
 	return types.ToolApprovalResult{}, cycleguard.Errorf("tool %q: unsupported ToolApproval value of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc", call.ToolName, setting)
+}
+
+// callApprovalFunc runs a caller's approval function on a helper goroutine and
+// waits for it, or for ctx. A panic is a denial (fail closed, round 114
+// ruling) and so is runtime.Goexit, which recover does not stop and which
+// would otherwise end the goroutine the approval runs on (the caller's, or one
+// the SDK started: StreamText failed the whole stream) with the tool call
+// undecided; both take the same route. A ctx that is done before the function
+// returns ends the wait with the ctx error: the tool does not run, whatever
+// the function answers later.
+func callApprovalFunc(ctx context.Context, toolName string, fn func() types.ToolApprovalResult) (types.ToolApprovalResult, error) {
+	type outcome struct {
+		result types.ToolApprovalResult
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		returned := false
+		var out outcome
+		defer func() {
+			if !returned {
+				if r := recover(); r != nil {
+					out.result = approvalPanicDenied(toolName, r)
+				} else {
+					reason := fmt.Sprintf("tool %q: approval function ended its goroutine without returning", toolName)
+					out.result = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+				}
+			}
+			done <- out
+		}()
+		out.result = fn()
+		returned = true
+	}()
+	var ctxDone <-chan struct{}
+	if ctx != nil {
+		ctxDone = ctx.Done()
+	}
+	select {
+	case out := <-done:
+		if ctx != nil && ctx.Err() != nil {
+			return types.ToolApprovalResult{}, context.Cause(ctx)
+		}
+		return out.result, nil
+	case <-ctxDone:
+		return types.ToolApprovalResult{}, context.Cause(ctx)
+	}
 }
 
 // approvalPanicDenied is the denial for an approval function that panicked;
@@ -245,6 +298,7 @@ func findToolForCall(call types.ToolCall, tools []types.Tool) *types.Tool {
 }
 
 func normalizePerToolApprovalValue(
+	ctx context.Context,
 	call types.ToolCall,
 	tool *types.Tool,
 	tools []types.Tool,
@@ -259,22 +313,28 @@ func normalizePerToolApprovalValue(
 		if err != nil {
 			return types.ToolApprovalResult{}, err
 		}
-		return normalizeToolApprovalResult(fn(call.Arguments, types.SingleToolApprovalOptions{
-			ToolContext:    toolCtx,
-			RuntimeContext: runtimeCtx,
-			ToolCallID:     call.ID,
-			Messages:       messages,
-		})), nil
+		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+			return normalizeToolApprovalResult(fn(call.Arguments, types.SingleToolApprovalOptions{
+				ToolContext:    toolCtx,
+				RuntimeContext: runtimeCtx,
+				ToolCallID:     call.ID,
+				Messages:       messages,
+			}))
+		})
 	case types.GenericToolApprovalFunc:
-		return normalizeToolApprovalResult(fn(types.ToolApprovalOptions{
-			ToolCall:       call,
-			Tools:          tools,
-			ToolsContext:   toolsCtx,
-			RuntimeContext: runtimeCtx,
-			Messages:       messages,
-		})), nil
+		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+			return normalizeToolApprovalResult(fn(types.ToolApprovalOptions{
+				ToolCall:       call,
+				Tools:          tools,
+				ToolsContext:   toolsCtx,
+				RuntimeContext: runtimeCtx,
+				Messages:       messages,
+			}))
+		})
 	case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-		return normalizeToolApprovalResult(fn(call, tools, messages, runtimeCtx, toolsCtx)), nil
+		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+			return normalizeToolApprovalResult(fn(call, tools, messages, runtimeCtx, toolsCtx))
+		})
 	case types.ToolApprovalStatus:
 		return normalizeToolApprovalResult(fn), nil
 	case string:
