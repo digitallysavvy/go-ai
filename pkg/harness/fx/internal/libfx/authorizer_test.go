@@ -808,3 +808,79 @@ func TestSubscriptionSpecsAreProviderScoped(t *testing.T) {
 		}
 	}
 }
+
+// A refresh whose host callback (RefreshLock, OnCredentials, Credentials)
+// panics in the first request ends without a result. A request that joined
+// that refresh must get an error, never (nil, nil): the caller would use nil
+// credentials.
+func TestR117crharnessRefreshJoinerAfterPanickingRefreshGetsAnError(t *testing.T) {
+	for _, where := range []string{"RefreshLock"} { // OnCredentials: the remembered rotation is reused by a later request, it never joins
+		t.Run(where, func(t *testing.T) {
+			n := &authNetwork{rotated: jwt(map[string]any{"https://api.openai.com/auth": map[string]any{"chatgpt_account_id": "account"}})}
+			store := &hostStore{creds: Credentials{AccessToken: "old", RefreshToken: "r", AccountID: "account", ExpiresAt: authNow.UnixMilli()}}
+			auth := store.auth()
+			release, entered := make(chan struct{}), make(chan struct{})
+			var enteredOnce sync.Once
+			if where == "RefreshLock" {
+				auth.RefreshLock = func(context.Context, CredentialRequest, func(context.Context) error) error {
+					enteredOnce.Do(func() { close(entered) })
+					<-release
+					panic("lock failed")
+				}
+			} else {
+				auth.OnCredentials = func(context.Context, Credentials, CredentialRequest) error {
+					enteredOnce.Do(func() { close(entered) })
+					<-release
+					panic("save failed")
+				}
+			}
+			z := newTestAuthorizer(t, auth, n)
+			joined := make(chan struct{})
+			var once sync.Once
+			testHookJoinedRefresh = func() { once.Do(func() { close(joined) }) }
+			defer func() { testHookJoinedRefresh = nil }()
+			cur := &Credentials{AccessToken: "old", RefreshToken: "r", AccountID: "account", ExpiresAt: authNow.UnixMilli()}
+			type out struct {
+				c        *Credentials
+				err      error
+				panicked bool
+			}
+			run := func() chan out {
+				ch := make(chan out, 1)
+				go func() {
+					var o out
+					defer func() {
+						if recover() != nil {
+							o.panicked = true
+						}
+						ch <- o
+					}()
+					o.c, o.err = z.refresh(context.Background(), codexSubscription, cur, cur, "s")
+				}()
+				return ch
+			}
+			first := run()
+			<-entered // the first request is inside the host callback
+			second := run()
+			select {
+			case <-joined:
+			case o := <-second:
+				t.Fatalf("the second request did not join the running refresh: %+v", o)
+			}
+			close(release)
+			if o := <-first; !o.panicked {
+				t.Fatalf("the first request: want the host panic to propagate, got %+v", o)
+			}
+			o := <-second
+			if o.panicked {
+				return // a panic of the joiner is not a silent success
+			}
+			if o.c == nil && o.err == nil {
+				t.Fatal("the joined request got (nil, nil): no credentials and no error")
+			}
+			if o.err == nil {
+				t.Fatalf("the joined request succeeded with %+v after the refresh panicked", o.c)
+			}
+		})
+	}
+}

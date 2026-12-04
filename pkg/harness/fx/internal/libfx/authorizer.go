@@ -651,6 +651,10 @@ func (z *authorizer) locked(ctx context.Context, spec *subscriptionSpec, supplie
 // its refresh (tests).
 var testHookBeforeRefresh func(ctx context.Context)
 
+// testHookJoinedRefresh runs in a request that found a refresh of the same
+// refresh token already running, before it waits for that refresh (tests).
+var testHookJoinedRefresh func()
+
 // refresh spends current's refresh token once, however many requests need
 // it at the same time.
 func (z *authorizer) refresh(ctx context.Context, spec *subscriptionSpec, supplied, current *Credentials, sessionID string) (*Credentials, error) {
@@ -685,6 +689,13 @@ func (z *authorizer) refresh(ctx context.Context, spec *subscriptionSpec, suppli
 				m.mu.Lock()
 				delete(m.refreshing, key)
 				m.mu.Unlock()
+				// A refresh that ended without a result (the host's
+				// RefreshLock panicked and the panic is still unwinding
+				// through this call) must not read as a success with no
+				// credentials to the requests joined to it.
+				if task.next == nil && task.err == nil {
+					task.err = errors.New("refresh ended without credentials")
+				}
 				close(task.done)
 			}()
 			if z.auth.RefreshLock != nil {
@@ -694,6 +705,9 @@ func (z *authorizer) refresh(ctx context.Context, spec *subscriptionSpec, suppli
 			}
 		}()
 	} else {
+		if testHookJoinedRefresh != nil {
+			testHookJoinedRefresh()
+		}
 		select {
 		case <-task.done:
 		case <-ctx.Done():
