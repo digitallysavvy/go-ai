@@ -350,10 +350,13 @@ func TestR116revpolicyApprovalSpellingsCrossProduct(t *testing.T) {
 
 // r116rpWrapOverride documents the two deliberate differences of
 // WrapMCPTools from Shadow(Enforce):
-//   - a static "no opinion" entry of a per-tool map (status, string, result,
-//     nil result pointer) is kept as written (TS wrapMcpTools: "Static status
-//     the user explicitly configured: keep it as-is"; only functions are
-//     forced through the fallback);
+//   - a static "no opinion" entry of a per-tool map (status, string, result)
+//     is kept as written (TS wrapMcpTools: "Static status the user explicitly
+//     configured: keep it as-is"; only functions are forced through the
+//     fallback). A typed nil result pointer is not one: pkg/ai reads it as
+//     "not configured", so WrapMCPTools gives it the fallback like an absent
+//     entry (round 117 policy P1, unconfiguredApprovalEntry); it has no
+//     override here;
 //   - a decision object / PolicyDecision entry stays in the per-tool map and
 //     pkg/ai refuses it (error = blocked), where Shadow reads it.
 func r116rpWrapOverride(sp r116rpSpelling) (r116rpOutcome, bool) {
@@ -362,17 +365,12 @@ func r116rpWrapOverride(sp r116rpSpelling) (r116rpOutcome, bool) {
 	if !isMap {
 		return "", false
 	}
-	if strings.HasSuffix(n, "/not-applicable") {
+	if strings.HasSuffix(n, "/not-applicable") && !strings.Contains(n, "/result-ptr-nil/") {
 		for _, p := range []string{"map-any/status-const", "map-any/string", "map-any/result", "map-value/status-const", "map-value/string", "map-value/result",
 			"map-mykey/status-const", "map-mykey/string", "map-mykey/result", "map-status/", "map-string/", "map-result/", "map-mykey-status/"} {
 			if strings.HasPrefix(n, p) {
 				return r116rpNA, true
 			}
-		}
-	}
-	for _, p := range []string{"map-any/result-ptr-nil", "map-value/result-ptr-nil", "map-mykey/result-ptr-nil"} {
-		if strings.HasPrefix(n, p) {
-			return r116rpNA, true
 		}
 	}
 	for _, p := range []string{"/decision", "/obj-", "/nested-map"} {
