@@ -24,9 +24,9 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	bedrockanthropic "github.com/digitallysavvy/go-ai/pkg/providers/bedrock/anthropic"
 	bedrockmantle "github.com/digitallysavvy/go-ai/pkg/providers/bedrock/mantle"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 const r117crprovGoodKey = "r117crprov-good-key-0123456789"
@@ -118,7 +118,9 @@ type r117crprovLMProvider struct {
 	lm func(id string) (provider.LanguageModel, error)
 }
 
-func (p r117crprovLMProvider) LanguageModel(id string) (provider.LanguageModel, error) { return p.lm(id) }
+func (p r117crprovLMProvider) LanguageModel(id string) (provider.LanguageModel, error) {
+	return p.lm(id)
+}
 
 func r117crprovSees(reqs []confReq, needle string) bool {
 	for _, r := range reqs {
