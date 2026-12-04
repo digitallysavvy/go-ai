@@ -280,6 +280,12 @@ func toolChoiceNamesTool(t types.Tool, name string) bool {
 		if i := strings.IndexByte(id, '.'); i >= 0 && id[i+1:] == name {
 			return true
 		}
+		// The Anthropic wire name of a provider tool ("bash" for
+		// anthropic.bash_20250124): TS selects the tool by the name it sends,
+		// and Go sent that spelling as given before round 117 (round 118).
+		if wire := AnthropicProviderToolName(id); wire != id && wire == name {
+			return true
+		}
 	}
 	return false
 }
