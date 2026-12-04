@@ -43,13 +43,81 @@ func StdMarshalRecovering(v interface{}) ([]byte, error) {
 	return recovering(json.Marshal, v)
 }
 
+// recovering runs marshal on a goroutine of its own: a marshaler that ends
+// its goroutine with runtime.Goexit (a t.Fatal in a MarshalJSON) would end the
+// caller's goroutine here, which a recover cannot stop; run aside, the
+// non-return is the encode's error (round 118). The caller waits for the
+// result, so the work is not concurrent with anything.
 func recovering(marshal func(interface{}) ([]byte, error), v interface{}) (b []byte, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			b, err = nil, panicError(r)
-		}
+	if plainTree(v, 0) {
+		// no value of the tree has a method of the caller: nothing here can
+		// end the goroutine but encoding/json itself (panics are still
+		// recovered)
+		defer func() {
+			if r := recover(); r != nil {
+				b, err = nil, panicError(r)
+			}
+		}()
+		return marshal(v)
+	}
+	type result struct {
+		b     []byte
+		err   error
+		abort interface{} // http.ErrAbortHandler: re-panicked on the caller's goroutine
+	}
+	ch := make(chan result, 1)
+	go func() {
+		var r result
+		returned := false
+		defer func() {
+			if rec := recover(); rec != nil {
+				if rec == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
+					r = result{abort: rec}
+				} else {
+					r = result{err: panicError(rec)}
+				}
+			} else if !returned {
+				r = result{err: &MarshalPanicError{Text: "a marshaler method ended its goroutine (runtime.Goexit) without returning"}}
+			}
+			ch <- r
+		}()
+		r.b, r.err = marshal(v)
+		returned = true
 	}()
-	return marshal(v)
+	r := <-ch
+	if r.abort != nil {
+		panic(r.abort)
+	}
+	return r.b, r.err
+}
+
+// plainTree reports whether v is built only of nil, bool, string, float64,
+// int, int64, map[string]interface{} and []interface{} (at most 32 levels
+// deep): such a tree holds no marshaler of the caller, so encoding it needs no
+// goroutine of its own.
+func plainTree(v interface{}, depth int) bool {
+	if depth > 32 {
+		return false
+	}
+	switch x := v.(type) {
+	case nil, bool, string, float64, int, int64:
+		return true
+	case map[string]interface{}:
+		for _, e := range x {
+			if !plainTree(e, depth+1) {
+				return false
+			}
+		}
+		return true
+	case []interface{}:
+		for _, e := range x {
+			if !plainTree(e, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // panicError is the error for a panic r raised under an encoder call; it

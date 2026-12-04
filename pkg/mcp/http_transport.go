@@ -437,6 +437,14 @@ func (t *HTTPTransport) runUserCallback(name string, fn func()) {
 	fn()
 }
 
+// runInboundSSE is the entry of the inbound SSE goroutine and of its reconnect
+// timer: openInboundSSE recovers a panic itself (round 117); this guard adds
+// what a recover cannot see, a runtime.Goexit in the caller's OAuth provider,
+// RefreshTokenFunc or response body (round 118), reported through OnError.
+func (t *HTTPTransport) runInboundSSE(lifecycleCtx context.Context, triedAuth bool, resumeToken string) {
+	providerutils.RunGuarded("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, triedAuth, resumeToken) }, t.bgReportError)
+}
+
 // recoverBackground is deferred by an entry that runs on an SDK goroutine: a
 // panic from a caller hook below it is reported through OnError (silently
 // dropped inside OnError itself, which guardOnError already covers).
@@ -1059,7 +1067,11 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		}
 		go func() {
 			defer t.bg.done()
-			t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
+			// The caller's SSEClient body is read and closed on this goroutine:
+			// a fault there is reported through OnError (round 118).
+			providerutils.RunGuarded("SSE response body callback", func() {
+				t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
+			}, t.bgReportError)
 		}()
 		return nil
 
@@ -1142,11 +1154,17 @@ func parseMCPHTTPJSONMessages(body []byte) ([]*MCPMessage, error) {
 }
 
 // closeBodyWhenDone closes body as soon as ctx ends, and at the latest when
-// the returned func runs. body is closed exactly once.
-func closeBodyWhenDone(ctx context.Context, body io.Closer) func() {
+// the returned func runs. body is closed exactly once. The close at ctx's end
+// runs on a goroutine context.AfterFunc starts, where a panic in the caller's
+// Body.Close would end the process and a runtime.Goexit would go unseen: a
+// fault there is reported through report (round 118). The close from the
+// returned func runs on the caller's goroutine, under that goroutine's guard.
+func closeBodyWhenDone(ctx context.Context, body io.Closer, report func(error)) func() {
 	var once sync.Once
 	closeBody := func() { once.Do(func() { body.Close() }) } //nolint:errcheck
-	stop := context.AfterFunc(ctx, closeBody)
+	stop := context.AfterFunc(ctx, func() {
+		providerutils.RunGuarded("response body Close", closeBody, report)
+	})
 	return func() {
 		stop()
 		closeBody()
@@ -1192,7 +1210,7 @@ func (t *HTTPTransport) readMCPHTTPSSEMessages(ctx, lifecycleCtx context.Context
 	// TS close() cancels the reader, which cancels the body. A body from a
 	// custom SSEClient may not watch the request context, so close it when
 	// ctx ends; otherwise Close would wait on this goroutine forever.
-	defer closeBodyWhenDone(ctx, body)()
+	defer closeBodyWhenDone(ctx, body, t.bgReportError)()
 	parser := streaming.NewSSEParser(body)
 	for {
 		event, err := parser.Next()
@@ -1407,7 +1425,7 @@ func (t *HTTPTransport) startInboundSSE(triedAuth bool, resumeToken string) {
 
 	go func() {
 		defer t.bg.done()
-		t.openInboundSSE(lifecycleCtx, triedAuth, resumeToken)
+		t.runInboundSSE(lifecycleCtx, triedAuth, resumeToken)
 	}()
 }
 
@@ -1457,7 +1475,7 @@ func (t *HTTPTransport) scheduleInboundSSEReconnection() {
 		if closing || lifecycleCtx == nil || lifecycleCtx.Err() != nil {
 			return
 		}
-		t.openInboundSSE(lifecycleCtx, false, resumeToken)
+		t.runInboundSSE(lifecycleCtx, false, resumeToken)
 	})
 	if t.sseReconnectTimers == nil {
 		t.sseReconnectTimers = make(map[*time.Timer]struct{})
@@ -1647,7 +1665,7 @@ func (t *HTTPTransport) readInboundSSEStream(connCtx context.Context, connCancel
 	// body. A body from a custom SSEClient may not watch the request
 	// context, so close it when connCtx ends (Close, or a switch to the
 	// modern protocol); otherwise Close would wait on this goroutine forever.
-	defer closeBodyWhenDone(connCtx, body)()
+	defer closeBodyWhenDone(connCtx, body, t.bgReportError)()
 	parser := streaming.NewSSEParser(body)
 	for {
 		event, err := parser.Next()

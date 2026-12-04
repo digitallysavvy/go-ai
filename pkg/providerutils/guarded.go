@@ -1,20 +1,35 @@
 package providerutils
 
 import (
-	"errors"
-
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
-// FaultError is the error a guarded call reports: what names the caller code
-// ("audio source", "response body Close"), r is the recovered panic value, and
-// goexit is true when the code ended its goroutine with runtime.Goexit (what
+// Fault is the error a guarded call reports: What names the caller code
+// ("audio source", "response body Close"); PanicText is the text of the
+// recovered panic value (formatted without trusting the value: a value whose
+// own Error or String panics, or that contains itself, is safe); Goexit is
+// true when the code ended its goroutine with runtime.Goexit (what
 // testing.T.Fatal does) instead of returning.
+type Fault struct {
+	What      string
+	PanicText string
+	Goexit    bool
+}
+
+func (f *Fault) Error() string {
+	if f.Goexit {
+		return f.What + " ended its goroutine (runtime.Goexit) without returning"
+	}
+	return f.What + " panicked: " + f.PanicText
+}
+
+// FaultError builds the *Fault for a recovered value r (goexit: the code did
+// not return and nothing was recovered).
 func FaultError(what string, r interface{}, goexit bool) error {
 	if goexit {
-		return errors.New(what + " ended its goroutine (runtime.Goexit) without returning")
+		return &Fault{What: what, Goexit: true}
 	}
-	return cycleguard.Errorf("%s panicked: %s", what, cycleguard.Sprint(r))
+	return &Fault{What: what, PanicText: cycleguard.Sprint(r)}
 }
 
 // RunGuarded calls fn on the calling goroutine and reports a fault of the
