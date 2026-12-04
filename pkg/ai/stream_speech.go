@@ -457,6 +457,15 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 			}
 			err := context.Cause(pipeCtx)
 			fail(err)
+			// The provider's Close runs on this SDK goroutine: a panic in it
+			// must not end the process. The result is already failed with the
+			// cancellation cause; the panic is reported to OnError.
+			defer func() {
+				if r := recover(); r != nil {
+					defer func() { _ = recover() }()
+					onError(fmt.Errorf("speech stream Close panicked: %s", cycleguard.Sprint(r)))
+				}
+			}()
 			closeStream()
 		case <-watcherDone:
 		}
