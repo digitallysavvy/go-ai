@@ -23,7 +23,7 @@ func (*r117crExitedProc) Wait() (providerutils.SandboxProcessResult, error) {
 	return providerutils.SandboxProcessResult{}, nil
 }
 func (*r117crExitedProc) ExitCode() (int, bool) { return 0, true }
-func (p *r117crExitedProc) Kill() error { p.killed++; return nil }
+func (p *r117crExitedProc) Kill() error         { p.killed++; return nil }
 
 // DoDestroy of a session whose bridge process has already exited, inside the
 // reconnect window of its channel, must not wait for the stop grace: the
