@@ -79,6 +79,12 @@
 // before converting (the fault methods are on the pointer; the functions return
 // the pointer, never an error interface).
 //
+// A Go with a nil done drops the fault of its body and releases nobody: the
+// release of the waiters the old helper handed back as a channel belongs in
+// done (TestGuardLintGoHasDone fails a call site that passes nil). A Worker
+// must come from NewWorker (a nil or zero Worker panics saying so; Close of one
+// is a no-op) and must not be copied (go vet reports it).
+//
 // With GODEBUG=panicnil=1 (not the default) a panic(nil) is indistinguishable
 // from a Goexit and reads as one.
 //

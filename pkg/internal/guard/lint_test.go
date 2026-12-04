@@ -276,7 +276,7 @@ func lintTerminal(files []srcFile) []finding {
 					} else {
 						name = b.(*ast.SelectorExpr).Sel.Name
 					}
-					for _, target := range decls[name] {
+					for _, target := range decls[name] { // every function of that name: untyped
 						bodies = append(bodies, target.Body)
 					}
 				}
