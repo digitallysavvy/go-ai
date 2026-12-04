@@ -41,7 +41,7 @@ func r117policyValues() []r117policySpelling {
 	add := func(name string, v any, st types.ToolApprovalStatus) {
 		out = append(out, r117policySpelling{name, v, st})
 	}
-	words := append(r117policyStatuses(), "", "deny", "allow", "Approved", "APPROVED", " approved", "approved ", "approved\n", "approved\x00", "denied​", "not applicable", "аpproved")
+	words := append(r117policyStatuses(), "", "deny", "allow", "Approved", "APPROVED", " approved", "approved ", "approved\n", "approved\x00", "denied\u200b", "not applicable", "\u0430pproved")
 	for _, w := range words {
 		st := types.ToolApprovalStatus("")
 		for _, k := range r117policyStatuses() {
@@ -133,9 +133,10 @@ func r117policyValues() []r117policySpelling {
 	add("genfunc|panicnil", types.GenericToolApprovalFunc(func(types.ToolApprovalOptions) types.ToolApprovalResult { panic(nil) }), "?")
 	add("literal|panic", func(types.ToolApprovalOptions) types.ToolApprovalResult { panic("x") }, "?")
 	add("single|panic", types.SingleToolApprovalFunc(func(map[string]any, types.SingleToolApprovalOptions) types.ToolApprovalResult { panic("x") }), "?")
-	add("legacy|panic", types.ToolApprovalFunc(func(types.ToolCall, []types.Tool, []types.Message, any, map[string]any) types.ToolApprovalResult {
-		panic("x")
-	}), "?")
+	add("legacy|panic", types.ToolApprovalFunc( //nolint:staticcheck // legacy function type under test
+		func(types.ToolCall, []types.Tool, []types.Message, any, map[string]any) types.ToolApprovalResult {
+			panic("x")
+		}), "?")
 	return out
 }
 
@@ -295,7 +296,8 @@ func r117policyAgentClass(cfg any, toolSetting any, required bool) (out string) 
 		}
 		return &types.GenerateResult{ToolCalls: []types.ToolCall{{ID: "c1", ToolName: "t", Arguments: map[string]interface{}{"a": 1}}}, FinishReason: types.FinishReasonToolCalls}, nil
 	}}
-	a := agent.NewToolLoopAgent(agent.AgentConfig{Model: model, Tools: []types.Tool{tool}, MaxSteps: 3, ToolApproval: cfg, ToolApprovalRequired: required})
+	a := agent.NewToolLoopAgent(agent.AgentConfig{Model: model, Tools: []types.Tool{tool}, MaxSteps: 3, ToolApproval: cfg, //nolint:staticcheck // MaxSteps: the legacy loop under test
+		ToolApprovalRequired: required})
 	_, err := a.Execute(context.Background(), "go")
 	switch {
 	case executed:
@@ -326,7 +328,7 @@ func TestR117policyAgentNotLooserThanAI(t *testing.T) {
 		}
 		for _, c := range cases {
 			n++
-			if c.got == "ran" && c.ref != "ran" && !(c.name == "top" || c.name == "top+required") {
+			if c.got == "ran" && c.ref != "ran" && c.name != "top" && c.name != "top+required" {
 				t.Errorf("%s | %s: agent ran the tool, pkg/ai says %s", c.name, s.name, c.ref)
 			}
 		}

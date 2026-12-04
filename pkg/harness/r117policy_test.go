@@ -9,7 +9,7 @@ import (
 // Host-tool status: only the recognised statuses (and an unset entry) allow;
 // every other spelling of a status word denies with a reason, for every tool name.
 func TestR117policyHostToolStatus(t *testing.T) {
-	words := []string{"approved", "denied", "user-approval", "not-applicable", "", "deny", "allow", "Approved", "APPROVED", " approved", "approved ", "approved\n", "approved\x00", "denied​", "аpproved", "not applicable"}
+	words := []string{"approved", "denied", "user-approval", "not-applicable", "", "deny", "allow", "Approved", "APPROVED", " approved", "approved ", "approved\n", "approved\x00", "denied\u200b", "\u0430pproved", "not applicable"}
 	want := map[string]CustomToolApprovalDecisionType{"approved": CustomToolApprovalAllow, "not-applicable": CustomToolApprovalAllow, "": CustomToolApprovalAllow, "denied": CustomToolApprovalDeny, "user-approval": CustomToolApprovalRequest}
 	for _, w := range words {
 		for _, name := range []string{"t", "", "u", "constructor", "__proto__"} {

@@ -15,7 +15,7 @@ import (
 // string|null]}; {} and {"type": null[, "reason"...]} are no rule; everything
 // else denies with a reason. Independent oracle, no shared code.
 func TestR117policyDecisionObjectJSONShapes(t *testing.T) {
-	keys := []string{"type", "reason", "Type", "decision", "allow", "status", "", "type ", "reason​"}
+	keys := []string{"type", "reason", "Type", "decision", "allow", "status", "", "type ", "reason\u200b"}
 	vals := []string{`"approved"`, `"denied"`, `"user-approval"`, `"not-applicable"`, `"deny"`, `"Approved"`, `""`, `null`, `true`, `1`, `1.5`, `[]`, `["approved"]`, `{}`, `{"type":"approved"}`, `"x"`}
 	oracle := func(m map[string]json.RawMessage) (types.ToolApprovalStatus, bool) {
 		for k := range m {
@@ -85,7 +85,7 @@ func TestR117policyDecisionObjectJSONShapes(t *testing.T) {
 					m[k] = s
 				}
 				if ok {
-					if g := decisionFromApproval(m); g.Type != want && !(want == types.ToolApprovalStatusNotApplicable) {
+					if g := decisionFromApproval(m); g.Type != want && want != types.ToolApprovalStatusNotApplicable {
 						t.Errorf("%s as map[string]string: got %s want %s", doc, g.Type, want)
 					}
 				}
