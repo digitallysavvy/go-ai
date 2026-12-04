@@ -1,0 +1,447 @@
+package guard
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+)
+
+// goDone runs Go and returns the fault done saw, with the number of done calls
+// (read after done returned: a second call is caught by the model test's
+// counters and by TestGuardC2).
+func goDone(what string, body func()) (*Fault, int) {
+	res := make(chan *Fault, 2)
+	Go(what, body, func(f *Fault) { res <- f })
+	f := <-res
+	return f, len(res) + 1
+}
+
+// TestGuardC1Kinds: every fault kind in every form becomes one *Fault with the
+// predicted Kind and Text; a normal return is never a fault.
+func TestGuardC1Kinds(t *testing.T) {
+	snap := gosnap.Take()
+	for k := fk(0); k < fkCount; k++ {
+		k := k
+		t.Run("Go/"+k.String(), func(t *testing.T) {
+			f, _ := goDone("site", func() { fire(k) })
+			if msg := matches(f, k, "site"); msg != "" {
+				t.Fatal(msg)
+			}
+		})
+		t.Run("Call/"+k.String(), func(t *testing.T) {
+			if k.goexits() {
+				// A Goexit in Call ends the host goroutine; the host's Go reports it.
+				var got *Fault
+				sawAfter := false
+				f, _ := goDone("host", func() {
+					got = Call(context.Background(), "inner", func() { fire(k) })
+					sawAfter = true
+				})
+				if got != nil || sawAfter {
+					t.Fatalf("Call survived a Goexit: got=%v after=%v", got, sawAfter)
+				}
+				if msg := matches(f, k, "host"); msg != "" {
+					t.Fatal(msg)
+				}
+				return
+			}
+			if msg := matches(Call(nil, "inner", func() { fire(k) }), k, "inner"); msg != "" {
+				t.Fatal(msg)
+			}
+		})
+		t.Run("CallIsolated/"+k.String(), func(t *testing.T) {
+			if msg := matches(CallIsolated(context.Background(), "inner", func() { fire(k) }), k, "inner"); msg != "" {
+				t.Fatal(msg)
+			}
+		})
+		t.Run("Worker/"+k.String(), func(t *testing.T) {
+			var rep []*Fault
+			w := NewWorker("wk", func(f *Fault) { rep = append(rep, f) })
+			defer w.Close()
+			got := w.Do(func() { fire(k) })
+			if msg := matches(got, k, "wk"); msg != "" {
+				t.Fatal(msg)
+			}
+			if k == fkNone {
+				if len(rep) != 0 {
+					t.Fatalf("a normal return was reported: %v", rep)
+				}
+				return
+			}
+			if len(rep) != 1 || rep[0] != got {
+				t.Fatalf("reports=%v, want exactly the returned fault", rep)
+			}
+		})
+	}
+	snap.Settled(t)
+}
+
+func TestGuardFaultErrorText(t *testing.T) {
+	f := &Fault{What: "src", Kind: Panic, Text: "x"}
+	if f.Error() != "src panicked: x" {
+		t.Fatal(f.Error())
+	}
+	g := &Fault{What: "src", Kind: Goexit}
+	if g.Error() != "src ended its goroutine (runtime.Goexit) without returning" {
+		t.Fatal(g.Error())
+	}
+	c := CallIsolated(func() context.Context { c, cancel := context.WithCancel(context.Background()); cancel(); return c }(), "src", func() { t.Error("ran") })
+	if c.Kind != Canceled || !errors.Is(c, context.Canceled) || c.Error() != "src: context canceled" {
+		t.Fatalf("%#v %v", c, c)
+	}
+}
+
+// TestGuardC2ExactlyOnce: done once for a fault and for a normal return; the
+// report of a Worker once per fault, never for a normal return, and never two
+// at once.
+func TestGuardC2ExactlyOnce(t *testing.T) {
+	for k := fk(0); k < fkCount; k++ {
+		var calls, inside atomic.Int32
+		fin := make(chan struct{})
+		Go("s", func() { fire(k) }, func(*Fault) {
+			if inside.Add(1) != 1 {
+				t.Error("done ran concurrently with itself")
+			}
+			calls.Add(1)
+			inside.Add(-1)
+			close(fin)
+		})
+		<-fin
+		if calls.Load() != 1 {
+			t.Fatalf("%v: done called %d times", k, calls.Load())
+		}
+	}
+	var reports, in atomic.Int32
+	w := NewWorker("w", func(*Fault) {
+		if in.Add(1) != 1 {
+			t.Error("report ran concurrently with itself")
+		}
+		reports.Add(1)
+		in.Add(-1)
+	})
+	defer w.Close()
+	var wg sync.WaitGroup
+	faults := 0
+	for k := fk(0); k < fkCount; k++ {
+		if k != fkNone {
+			faults += 3
+		}
+		for i := 0; i < 3; i++ {
+			wg.Add(1)
+			go func() { defer wg.Done(); w.Do(func() { fire(k) }) }()
+		}
+	}
+	wg.Wait()
+	if int(reports.Load()) != faults {
+		t.Fatalf("reports=%d want %d", reports.Load(), faults)
+	}
+}
+
+// TestGuardC3DoneSeesTheFault: the terminal publish is done's; a consumer
+// released by it always reads the fault of a body that faulted, even when the
+// body's own defers ran first (the shape of the round-119 flaws P1 and P7).
+func TestGuardC3DoneSeesTheFault(t *testing.T) {
+	for k := fk(1); k < fkCount; k++ {
+		for i := 0; i < 50; i++ {
+			var state struct {
+				sync.Mutex
+				fault *Fault
+				eof   bool
+			}
+			released := make(chan struct{})
+			bodyDefers := false
+			Go("s", func() {
+				defer func() { bodyDefers = true }()
+				fire(k)
+			}, func(f *Fault) {
+				if !bodyDefers {
+					t.Error("done ran before the body's defers")
+				}
+				state.Lock()
+				state.fault, state.eof = f, true
+				state.Unlock()
+				close(released)
+			})
+			<-released
+			state.Lock()
+			f, eof := state.fault, state.eof
+			state.Unlock()
+			if !eof || f == nil {
+				t.Fatalf("%v: consumer saw a clean end (fault=%v)", k, f)
+			}
+		}
+	}
+}
+
+// TestGuardC4FaultInDoneAndReport: a fault inside done or report is swallowed,
+// does not end the process, and (Worker) neither keeps Do from returning nor
+// stops the next Do.
+func TestGuardC4FaultInDoneAndReport(t *testing.T) {
+	snap := gosnap.Take()
+	for _, df := range []fk{fkPanicErr, fkPanicNil, fkPanicErrorPanics, fkGoexit} {
+		for _, bodyFault := range []fk{fkNone, fkPanicString, fkGoexit} {
+			released := make(chan struct{})
+			var got *Fault
+			Go("s", func() { fire(bodyFault) }, func(f *Fault) {
+				got = f
+				close(released)
+				fire(df)
+			})
+			<-released
+			if msg := matches(got, bodyFault, "s"); msg != "" {
+				t.Fatalf("done=%v body=%v: %s", df, bodyFault, msg)
+			}
+		}
+	}
+	for _, rf := range []fk{fkNone, fkPanicErr, fkPanicNil, fkPanicErrorPanics, fkGoexit, fkPanicStringGoexit} {
+		for _, bodyFault := range []fk{fkPanicString, fkGoexit} {
+			var reports int
+			w := NewWorker("w", func(*Fault) { reports++; fire(rf) })
+			f := w.Do(func() { fire(bodyFault) })
+			if msg := matches(f, bodyFault, "w"); msg != "" {
+				t.Fatalf("report=%v body=%v: %s", rf, bodyFault, msg)
+			}
+			ran := false
+			if w.Do(func() { ran = true }) != nil || !ran {
+				t.Fatalf("report=%v body=%v: the next Do did not run", rf, bodyFault)
+			}
+			f = w.Do(func() { fire(bodyFault) })
+			if msg := matches(f, bodyFault, "w"); msg != "" {
+				t.Fatalf("second: %s", msg)
+			}
+			if reports != 2 {
+				t.Fatalf("reports=%d want 2", reports)
+			}
+			w.Close()
+		}
+	}
+	snap.Settled(t)
+}
+
+// TestGuardC6Reentry: caller code calls back into guarded calls, into its own
+// Worker and into Close, from the body, from done and from report.
+func TestGuardC6Reentry(t *testing.T) {
+	snap := gosnap.Take()
+	// Go inside Go inside Call inside CallIsolated.
+	out := make(chan string, 1)
+	Go("outer", func() {
+		f := CallIsolated(context.Background(), "iso", func() {
+			Call(nil, "call", func() {
+				inner := make(chan *Fault, 1)
+				Go("inner", func() { fire(fkGoexit) }, func(f *Fault) { inner <- f })
+				if f := <-inner; f == nil || f.Kind != Goexit || f.What != "inner" {
+					t.Errorf("inner: %v", f)
+				}
+			})
+		})
+		if f != nil {
+			t.Errorf("iso: %v", f)
+		}
+	}, func(f *Fault) {
+		// done re-enters: another Go and a CallIsolated, with no lock held.
+		g := CallIsolated(context.Background(), "again", func() { fire(fkPanicErr) })
+		if g == nil || g.Kind != Panic {
+			t.Errorf("again: %v", g)
+		}
+		if f != nil {
+			t.Errorf("outer: %v", f)
+		}
+		out <- "ok"
+	})
+	<-out
+
+	// Worker: fn calls Do on its own worker (nested, no deadlock), Close, and
+	// report calls Do again.
+	var w *Worker
+	var reports []*Fault
+	w = NewWorker("w", func(f *Fault) {
+		reports = append(reports, f)
+		if len(reports) == 1 {
+			ran := false
+			if w.Do(func() { ran = true }) != nil || !ran {
+				t.Error("Do inside report did not run")
+			}
+		}
+	})
+	order := []int{}
+	f := w.Do(func() {
+		order = append(order, 1)
+		if nf := w.Do(func() { order = append(order, 2); fire(fkPanicErr) }); nf == nil || nf.Kind != Panic {
+			t.Errorf("nested: %v", nf)
+		}
+		order = append(order, 3)
+		w.Close()
+		w.Close()
+		order = append(order, 4)
+		fire(fkGoexit)
+	})
+	if f == nil || f.Kind != Goexit {
+		t.Fatalf("outer: %v", f)
+	}
+	if len(order) != 4 || order[0] != 1 || order[1] != 2 || order[2] != 3 || order[3] != 4 {
+		t.Fatalf("order %v", order)
+	}
+	if len(reports) != 2 {
+		t.Fatalf("reports %v", reports)
+	}
+	// closed: still runs, in order, with reporting
+	if f := w.Do(func() { fire(fkPanicString) }); f == nil || f.Text != "a string" {
+		t.Fatalf("after Close: %v", f)
+	}
+	if f := w.Do(func() { w.Do(func() {}) }); f != nil { // nested on a one-shot goroutine
+		t.Fatalf("nested after Close: %v", f)
+	}
+	snap.Settled(t)
+}
+
+// TestGuardC7SequentialIsolatedOrder: CallIsolated has ended fn when it
+// returns (the mutation "return before the helper started" breaks this), so
+// consecutive calls and the caller's later code are in program order.
+func TestGuardC7SequentialIsolatedOrder(t *testing.T) {
+	var log []int
+	for i := 0; i < 200; i++ {
+		i := i
+		ran := false
+		if f := CallIsolated(context.Background(), "x", func() { ran = true; log = append(log, i) }); f != nil {
+			t.Fatal(f)
+		}
+		if !ran {
+			t.Fatalf("call %d returned before fn ran", i)
+		}
+		log = append(log, -i-1)
+	}
+	for i := 0; i < 200; i++ {
+		if log[2*i] != i || log[2*i+1] != -i-1 {
+			t.Fatalf("order broken at %d: %v", i, log[2*i:2*i+2])
+		}
+	}
+}
+
+// TestGuardIsolatedContext: ctx done before: fn does not run; ctx ends while fn
+// runs: Canceled at once, fn finishes later with its late fault dropped and
+// nothing leaks; ctx done when the result arrives: Canceled.
+func TestGuardIsolatedContext(t *testing.T) {
+	snap := gosnap.Take()
+	pre, cancel := context.WithCancelCause(context.Background())
+	cancel(errBoom)
+	ran := false
+	f := CallIsolated(pre, "x", func() { ran = true })
+	if ran || f == nil || f.Kind != Canceled || !errors.Is(f, errBoom) {
+		t.Fatalf("pre-cancelled: ran=%v f=%v", ran, f)
+	}
+	for _, late := range []fk{fkNone, fkPanicErr, fkGoexit} {
+		ctx, cancel := context.WithCancel(context.Background())
+		started, gate, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		go func() { <-started; cancel() }()
+		f := CallIsolated(ctx, "x", func() {
+			defer close(finished)
+			close(started)
+			<-gate
+			fire(late)
+		})
+		if f == nil || f.Kind != Canceled || !errors.Is(f, context.Canceled) {
+			t.Fatalf("late=%v: %v", late, f)
+		}
+		close(gate)
+		<-finished
+	}
+	ctx, cancel2 := context.WithCancel(context.Background())
+	f = CallIsolated(ctx, "x", func() { cancel2() }) // done by the time the result is read
+	if f == nil || f.Kind != Canceled {
+		t.Fatalf("done on arrival: %v", f)
+	}
+	snap.Settled(t)
+}
+
+// TestGuardWorkerOrderAndReplacement: concurrent submitters, faults of every
+// kind in the middle: per-submitter order, no overlap, nothing lost or
+// duplicated, one goroutine at a time.
+func TestGuardWorkerOrderAndReplacement(t *testing.T) {
+	snap := gosnap.Take()
+	var reports atomic.Int32
+	w := NewWorker("w", func(*Fault) { reports.Add(1) })
+	const subs, per = 8, 60
+	var in, overlap atomic.Int32
+	logs := make([][]int, subs)
+	var wg sync.WaitGroup
+	wantReports := int32(0)
+	kinds := [...]fk{fkNone, fkPanicErr, fkGoexit, fkNone, fkPanicNil, fkGoexit}
+	for s := 0; s < subs; s++ {
+		for i := 0; i < per; i++ {
+			if kinds[(s+i)%len(kinds)] != fkNone {
+				wantReports++
+			}
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < per; i++ {
+				k := kinds[(s+i)%len(kinds)]
+				f := w.Do(func() {
+					if in.Add(1) != 1 {
+						overlap.Add(1)
+					}
+					logs[s] = append(logs[s], i)
+					in.Add(-1)
+					fire(k)
+				})
+				if msg := matches(f, k, "w"); msg != "" {
+					t.Error(msg)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	w.Close()
+	if overlap.Load() != 0 {
+		t.Fatal("two calls overlapped")
+	}
+	for s, l := range logs {
+		if len(l) != per {
+			t.Fatalf("submitter %d: %d calls ran, want %d", s, len(l), per)
+		}
+		for i, v := range l {
+			if v != i {
+				t.Fatalf("submitter %d: order %v", s, l)
+			}
+		}
+	}
+	if reports.Load() != wantReports {
+		t.Fatalf("reports %d want %d", reports.Load(), wantReports)
+	}
+	snap.Settled(t)
+}
+
+// TestGuardWorkerCollected: a Worker that was used and dropped without Close
+// does not keep its goroutine for ever.
+func TestGuardWorkerCollected(t *testing.T) {
+	snap := gosnap.Take()
+	func() {
+		w := NewWorker("w", nil)
+		w.Do(func() {})
+		w.Do(func() { runtime.Goexit() })
+	}()
+	for i := 0; i < 5; i++ {
+		runtime.GC()
+	}
+	snap.Settled(t)
+}
+
+// TestGuardWorkerIdleStartsNothing: NewWorker starts no goroutine.
+func TestGuardWorkerIdleStartsNothing(t *testing.T) {
+	snap := gosnap.Take()
+	w := NewWorker("w", nil)
+	if len(snap.Started()) != 0 {
+		t.Fatalf("goroutines started: %v", snap.Started())
+	}
+	w.Close()
+	if f := w.Do(func() {}); f != nil {
+		t.Fatal(f)
+	}
+	snap.Settled(t)
+}

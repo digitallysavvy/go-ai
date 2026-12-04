@@ -1,0 +1,182 @@
+package guard
+
+import (
+	"context"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+)
+
+// Kind says how guarded code failed.
+type Kind uint8
+
+const (
+	// Panic: the code panicked (with any value, nil included).
+	Panic Kind = iota + 1
+	// Goexit: the code ended its goroutine with runtime.Goexit.
+	Goexit
+	// Canceled: CallIsolated stopped waiting because ctx was done; Err is the
+	// cause. The code may still be running or may have run (see CallIsolated).
+	Canceled
+)
+
+func (k Kind) String() string {
+	switch k {
+	case Panic:
+		return "panic"
+	case Goexit:
+		return "goexit"
+	case Canceled:
+		return "canceled"
+	}
+	return "unknown"
+}
+
+// Fault is what a guarded call reports. What is the site's name for the caller
+// code ("audio source", "Conn.Close"). For Kind Panic, Text is the panic value
+// printed by cycleguard.PanicText (safe against a value whose own text method
+// panics or calls Goexit; never a stack). For Kind Goexit, Text is empty. For
+// Kind Canceled, Err is the context's cause and Unwrap returns it.
+type Fault struct {
+	What string
+	Kind Kind
+	Text string
+	Err  error
+}
+
+// Error implements error.
+func (f *Fault) Error() string {
+	switch f.Kind {
+	case Goexit:
+		return f.What + " ended its goroutine (runtime.Goexit) without returning"
+	case Canceled:
+		if f.Err != nil {
+			return f.What + ": " + f.Err.Error()
+		}
+		return f.What + ": canceled"
+	}
+	return f.What + " panicked: " + f.Text
+}
+
+// Unwrap returns the context cause of a Canceled fault, else nil.
+func (f *Fault) Unwrap() error { return f.Err }
+
+// newFault builds the fault for what recover returned: a nil value is a
+// Goexit (a panic(nil) is a *runtime.PanicNilError, never nil).
+func newFault(what string, rec any) *Fault {
+	if rec == nil {
+		return &Fault{What: what, Kind: Goexit}
+	}
+	return &Fault{What: what, Kind: Panic, Text: cycleguard.PanicText(rec)}
+}
+
+// Go starts body on a new goroutine and calls done exactly once, on that
+// goroutine, after body has ended: with nil when body returned, with the fault
+// when it panicked or ended the goroutine. done is where the caller publishes
+// the terminal state (closes channels, sets EOF, releases waiters); body must
+// not do that in its own defers (see the package comment). done may be nil. A
+// fault of done itself (panic or Goexit) is swallowed. done runs with no lock of
+// the guard held and may call back into whatever started the goroutine.
+//
+// Cost: one goroutine, one deferred call, the closure the go statement needs.
+func Go(what string, body func(), done func(*Fault)) {
+	go run(what, body, done)
+}
+
+func run(what string, body func(), done func(*Fault)) {
+	returned := false
+	defer func() {
+		var f *Fault
+		if !returned {
+			f = newFault(what, recover())
+		}
+		finish(f, done)
+	}()
+	body()
+	returned = true
+}
+
+// finish calls done, swallowing a panic of it. A Goexit in done ends the
+// goroutine, which is ending anyway: nothing runs after finish.
+func finish(f *Fault, done func(*Fault)) {
+	if done == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	done(f)
+}
+
+// Call runs fn on the current goroutine and returns the fault of a panic
+// (nil: fn returned). A Goexit in fn cannot be survived here: the goroutine
+// ends (see the package comment; use CallIsolated or a Worker when that
+// matters). ctx is not consulted: fn always runs, because a Call is also the
+// form of cleanup code (a Close with a cancelled context must still run); it
+// is accepted so that Call and CallIsolated read alike, and may be nil.
+//
+// Cost: no allocation.
+func Call(_ context.Context, what string, fn func()) (fault *Fault) {
+	returned := false
+	defer func() {
+		if !returned {
+			fault = newFault(what, recover())
+		}
+	}()
+	fn()
+	returned = true
+	return nil
+}
+
+// CallIsolated runs fn on a helper goroutine and waits for it. It survives
+// both a panic and a Goexit of fn, and returns the fault.
+//
+// If ctx is already done, fn does not run and the result is a Canceled fault.
+// If ctx ends while fn runs, CallIsolated returns a Canceled fault at once; fn is
+// left to finish on its helper goroutine: it may still run (and have its
+// effects) after CallIsolated returned, its late result, including a late
+// panic or Goexit, is dropped (nothing is waiting for it; the helper hands the
+// result over through a channel with room for it, so it never blocks and ends
+// when fn does). If ctx is done when fn's result arrives, the result is the
+// Canceled fault, not fn's: after a done context the caller must treat fn's
+// effects as undecided (the approval function relies on this: no tool runs once
+// the context is done). When ctx is nil or never ends, fn has ended when
+// CallIsolated returns, so consecutive calls of one goroutine run in order and
+// never overlap the caller's later code.
+//
+// Cost: at most 4 allocations and one goroutine per call. Do not use it per
+// chunk, token or value: use a Worker.
+func CallIsolated(ctx context.Context, what string, fn func()) *Fault {
+	var stop <-chan struct{}
+	if ctx != nil {
+		if ctx.Err() != nil {
+			return canceled(what, ctx)
+		}
+		stop = ctx.Done()
+	}
+	res := make(chan *Fault, 1)
+	go isolated(what, fn, res)
+	select {
+	case f := <-res:
+		if ctx != nil && ctx.Err() != nil {
+			return canceled(what, ctx)
+		}
+		return f
+	case <-stop:
+		return canceled(what, ctx)
+	}
+}
+
+func isolated(what string, fn func(), res chan<- *Fault) {
+	var f *Fault
+	returned := false
+	defer func() {
+		if !returned {
+			f = newFault(what, recover())
+		}
+		res <- f
+	}()
+	fn()
+	returned = true
+}
+
+func canceled(what string, ctx context.Context) *Fault {
+	return &Fault{What: what, Kind: Canceled, Err: context.Cause(ctx)}
+}

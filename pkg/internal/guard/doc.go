@@ -1,0 +1,65 @@
+// Package guard is the one way the SDK runs caller-supplied code (a model, a
+// transport, a tool, a callback, a Conn, an approval function) on a goroutine
+// it owns, so that neither a panic nor runtime.Goexit (what testing.T.Fatal
+// does) in the caller's code ends the process, ends an SDK goroutine early, or
+// leaves a waiter blocked for ever.
+//
+// It is internal (not importable by users) and depends on the standard
+// library and pkg/internal/cycleguard only.
+//
+// # The contract in plain words
+//
+//   - A fault is a panic of any value (an error, a string, panic(nil), a value
+//     whose own Error or String method panics or calls Goexit) or a Goexit. Both
+//     become one *Fault: What (the name the site gave), Kind (Panic, Goexit),
+//     Text (the panic value printed by cycleguard.PanicText; never a stack; empty
+//     for a Goexit). *Fault implements error; errors.As finds it. A normal
+//     return is never a fault.
+//   - A fault is reported exactly once, and a report is never made twice at
+//     once for one guarded run.
+//   - Order: the guard owns the terminal publish. Go calls done after the body
+//     has ended, with the fault (nil for a normal end). done is the one place
+//     where the caller closes channels, sets EOF, releases waiters. A body must
+//     not publish terminal state in its own defers: its defers run before the
+//     guard has seen the fault, so a reader released there would see "success"
+//     for a body that faulted (the round-119 flaw P1 / P7). A lint in this
+//     package (TestGuardLintNoTerminalPublishInBodyDefer) fails the build for a
+//     body handed to guard.Go that closes a channel, calls Done or sets EOF in a
+//     defer.
+//   - A fault inside done or inside a Worker's report function is swallowed (the
+//     only silence the package allows); it never ends the process, never
+//     leaves the guard's state half updated and never keeps a waiter blocked.
+//   - Re-entry: the guard holds no lock while caller code or done runs.
+//     Caller code may call Cancel, Close, Send, a second guard call, even
+//     Worker.Do on its own worker (see Worker).
+//   - Cost: Go adds nothing to a bare "go func(){ defer ...; body() }()"; Call
+//     allocates nothing; CallIsolated allocates at most 4 times and starts one
+//     goroutine per call; Worker.Do allocates nothing.
+//   - No clock anywhere: nothing here sleeps, times out or reads the time.
+//
+// # Which form for which site
+//
+//	| The site is...                                              | Use                      |
+//	|-------------------------------------------------------------|--------------------------|
+//	| a goroutine the SDK starts, which runs caller code and ends | Go(what, body, done)     |
+//	| a stream / session / turn (done closes channels, sets EOF)  |                          |
+//	| caller code called on the current SDK goroutine, where only | Call(ctx, what, fn)      |
+//	| a panic must be survived, or that goroutine was itself      |                          |
+//	| started by Go (a Goexit is then reported by that Go)        |                          |
+//	| caller code whose Goexit must be survived on a goroutine    | CallIsolated(ctx, what,  |
+//	| that must go on (an approval function, a close path), or    | fn)                      |
+//	| that must stop waiting when ctx ends; NOT per chunk / token |                          |
+//
+// For a hot path that needs Goexit survival on every item (the fx dispatcher,
+// the bridge channel's frame guard, the harness delivery worker) use a
+// Worker, the pooled long-lived form of CallIsolated: one goroutine for any
+// number of ordered calls.
+//
+// # Goexit and Call
+//
+// Surviving a Goexit on the current goroutine is impossible in Go: the
+// goroutine ends. Call recovers panics only. A Goexit inside Call ends the
+// calling goroutine, which must have been started by Go so that its done
+// receives a Fault of Kind Goexit (named by Go's what, not Call's). Where that
+// cannot be arranged, use CallIsolated or a Worker.
+package guard

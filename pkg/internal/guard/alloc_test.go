@@ -1,0 +1,114 @@
+package guard
+
+import (
+	"context"
+	"testing"
+)
+
+func nop() {}
+
+// goBare is the hand-written form every old helper replaced: one goroutine, one
+// defer, the caller's done closure.
+func goBare(body func(), done func()) {
+	go func() {
+		defer func() {
+			_ = recover()
+			done()
+		}()
+		body()
+	}()
+}
+
+func goJoinBare() {
+	ch := make(chan struct{})
+	goBare(nop, func() { close(ch) })
+	<-ch
+}
+
+func goJoinGuard() {
+	ch := make(chan struct{})
+	Go("x", nop, func(*Fault) { close(ch) })
+	<-ch
+}
+
+// TestGuardC8AllocationBounds: Go adds 0 allocations over the bare form, Call 0,
+// CallIsolated at most 4, Worker.Do 0 (the race detector may allocate for
+// itself: the bounds are compared in the same binary, and the absolute ones
+// carry a fixed allowance under -race).
+func TestGuardC8AllocationBounds(t *testing.T) {
+	allow := 0.0
+	if raceEnabled {
+		allow = 1
+	}
+	bare := testing.AllocsPerRun(200, goJoinBare)
+	guarded := testing.AllocsPerRun(200, goJoinGuard)
+	t.Logf("Go: bare=%v guard=%v", bare, guarded)
+	if guarded > bare {
+		t.Errorf("Go adds allocations over the bare form: %v > %v", guarded, bare)
+	}
+	ctx := context.Background()
+	call := testing.AllocsPerRun(200, func() { Call(ctx, "x", nop) })
+	t.Logf("Call: %v", call)
+	if call > allow {
+		t.Errorf("Call allocates %v", call)
+	}
+	iso := testing.AllocsPerRun(200, func() { CallIsolated(ctx, "x", nop) })
+	t.Logf("CallIsolated: %v", iso)
+	if iso > 4+allow {
+		t.Errorf("CallIsolated allocates %v (max 4)", iso)
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	isoCtx := testing.AllocsPerRun(200, func() { CallIsolated(cctx, "x", nop) })
+	t.Logf("CallIsolated with a cancelable ctx: %v", isoCtx)
+	if isoCtx > 4+allow {
+		t.Errorf("CallIsolated with ctx allocates %v (max 4)", isoCtx)
+	}
+	w := NewWorker("w", func(*Fault) {})
+	defer w.Close()
+	w.Do(nop) // starts the goroutine
+	do := testing.AllocsPerRun(200, func() { w.Do(nop) })
+	t.Logf("Worker.Do: %v", do)
+	if do > allow {
+		t.Errorf("Worker.Do allocates %v", do)
+	}
+}
+
+func BenchmarkGuardGo(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		goJoinGuard()
+	}
+}
+
+func BenchmarkGuardGoBare(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		goJoinBare()
+	}
+}
+
+func BenchmarkGuardCall(b *testing.B) {
+	b.ReportAllocs()
+	ctx := context.Background()
+	for i := 0; i < b.N; i++ {
+		Call(ctx, "x", nop)
+	}
+}
+
+func BenchmarkGuardCallIsolated(b *testing.B) {
+	b.ReportAllocs()
+	ctx := context.Background()
+	for i := 0; i < b.N; i++ {
+		CallIsolated(ctx, "x", nop)
+	}
+}
+
+func BenchmarkGuardWorkerDo(b *testing.B) {
+	b.ReportAllocs()
+	w := NewWorker("w", nil)
+	defer w.Close()
+	for i := 0; i < b.N; i++ {
+		w.Do(nop)
+	}
+}
