@@ -78,8 +78,7 @@ func r119hdSchedule(t *testing.T, seed int64) {
 	var faulted atomic.Int64
 
 	var emitFor func(p *r119hdPart) harness.EmitFunc
-	var pushPart func(p *r119hdPart)
-	pushPart = func(p *r119hdPart) {
+	pushPart := func(p *r119hdPart) {
 		p.pushStart = tick.Add(1)
 		mu.Lock()
 		parts = append(parts, p)
