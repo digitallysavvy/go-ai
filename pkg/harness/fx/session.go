@@ -1219,6 +1219,17 @@ func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, er
 	return callCaller("host tool", func() (any, error) { return impl(ctx, value) })
 }
 
+// callerFault marks the error of a caller function that panicked or ended
+// its goroutine: a suspending turn must not read it as the suspension.
+type callerFault struct{ msg string }
+
+func (e *callerFault) Error() string { return e.msg }
+
+func isCallerFault(err error) bool {
+	var cf *callerFault
+	return errors.As(err, &cf)
+}
+
 // callCaller runs one caller function (a tool, the turn body) on its own
 // goroutine and waits for it. A panic is the call's error; so is a function
 // that ends its goroutine without returning (runtime.Goexit, as t.Fatal does),
@@ -1235,9 +1246,9 @@ func callCaller[T any](what string, fn func() (T, error)) (T, error) {
 		defer func() {
 			var zero T
 			if r := recover(); r != nil {
-				ch <- outcome{zero, fmt.Errorf("%s panicked: %s", what, cycleguard.PanicText(r))}
+				ch <- outcome{zero, &callerFault{fmt.Sprintf("%s panicked: %s", what, cycleguard.PanicText(r))}}
 			} else if !sent {
-				ch <- outcome{zero, fmt.Errorf("%s ended its goroutine (runtime.Goexit)", what)}
+				ch <- outcome{zero, &callerFault{fmt.Sprintf("%s ended its goroutine (runtime.Goexit)", what)}}
 			}
 		}()
 		v, err := fn()
@@ -1381,7 +1392,9 @@ func (a *activeTurn) run() {
 	s.mu.Lock()
 	suspending := a.suspending
 	s.mu.Unlock()
-	if err != nil && !suspending {
+	// A fault of the caller's code is a failure even while the turn suspends: it
+	// must not look like the suspension (a truncated turn read as complete).
+	if err != nil && (!suspending || isCallerFault(err)) {
 		s.mu.Lock()
 		s.state.Turn = nil
 		failure := err
