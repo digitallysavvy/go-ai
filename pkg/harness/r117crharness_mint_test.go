@@ -78,7 +78,7 @@ func TestR117crharnessMintBridgeTokenCellsEveryAdapter(t *testing.T) {
 	adapters := []adapter{
 		{"acp", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
 			return acp.CreateACP(acp.Settings{
-				HarnessID: "r117mint", MintBridgeToken: m, Executable: "r117-agent",
+				HarnessID: "r117mint", MintBridgeToken: m, Executable: "r117-agent", //nolint:staticcheck // the deprecated setting is the subject
 				Source:              acp.Source{Type: acp.SourceNPMLocked, PackageJSON: "{\"name\":\"r117\"}\n", PnpmLockYAML: "lockfileVersion: '9.0'\n"},
 				ModelMapping:        acp.ModelMapping{Type: acp.ModelMappingSessionModel, Path: "model"},
 				IsMcpToolCall:       func(acp.ToolCall) bool { return false },
@@ -86,28 +86,28 @@ func TestR117crharnessMintBridgeTokenCellsEveryAdapter(t *testing.T) {
 			})
 		}},
 		{"claudecode", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return claudecode.New(claudecode.Settings{MintBridgeToken: m})
+			return claudecode.New(claudecode.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"codex", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return codex.New(codex.Settings{MintBridgeToken: m}), nil
+			return codex.New(codex.Settings{MintBridgeToken: m}), nil //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"cursor", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return cursor.CreateCursor(cursor.Settings{MintBridgeToken: m})
+			return cursor.CreateCursor(cursor.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"deepagents", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return deepagents.CreateDeepAgents(deepagents.Settings{MintBridgeToken: m}), nil
+			return deepagents.CreateDeepAgents(deepagents.Settings{MintBridgeToken: m}), nil //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"fx", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return fx.CreateFx(fx.Settings{MintBridgeToken: m})
+			return fx.CreateFx(fx.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"githubcopilot", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return githubcopilot.CreateGitHubCopilot(githubcopilot.Settings{MintBridgeToken: m})
+			return githubcopilot.CreateGitHubCopilot(githubcopilot.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"grokbuild", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return grokbuild.CreateGrokBuild(grokbuild.Settings{MintBridgeToken: m})
+			return grokbuild.CreateGrokBuild(grokbuild.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
 		}},
 		{"opencode", func(m harness.MintBridgeTokenCallback) (harness.Harness, error) {
-			return opencode.CreateOpenCode(opencode.Settings{MintBridgeToken: m})
+			return opencode.CreateOpenCode(opencode.Settings{MintBridgeToken: m}) //nolint:staticcheck // the deprecated setting is the subject
 		}},
 	}
 	log.SetOutput(io.Discard) // the "ignored setting" warning goes to the std logger
