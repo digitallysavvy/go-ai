@@ -322,15 +322,28 @@ func failopenHasSink(nodes ...ast.Node) bool {
 	return found
 }
 
-// failopenNormInfo is what one function body assigns from a normaliser. A name
-// is normalised only where its assignment is in scope (the block of the
-// assignment, the whole statement for an if / for / switch init and a range
-// clause), so the same name raw in another block is not mistaken for it. A
-// normaliser held in a variable (a method value `f := strings.ToLower`) is
-// called by that name.
+// failopenNormInfo is the flow of normalised values in one function body
+// (round 119: ordered; round 118 kept one scope range per name). Every
+// declaration (:=, var, a parameter, a range variable, a closure parameter) and
+// every assignment is an event with the position where it takes effect and
+// whether its value is normalised. A name is normalised at a comparison when
+// the latest declaration in scope before it holds a normalised value and no
+// raw assignment followed it; a normalised assignment counts only in a block
+// that contains the comparison. The same name raw in another block, in a
+// closure that redeclares it, or after a raw reassignment is not mistaken for
+// the normalised one. A normaliser held in a variable (a method value
+// `f := strings.ToLower`) is called by that name.
+type failopenNormEvent struct {
+	name   string
+	pos    token.Pos
+	scope  [2]token.Pos
+	norm   bool
+	define bool
+}
+
 type failopenNormInfo struct {
-	names map[string][][2]token.Pos // name -> scopes where it holds a normalised value
-	funcs map[string]bool           // names bound to a normaliser function value
+	events []failopenNormEvent
+	funcs  map[string]bool // names bound to a normaliser function value
 }
 
 func (n failopenNormInfo) hasNormaliseCall(e ast.Node) bool {
@@ -349,20 +362,69 @@ func (n failopenNormInfo) hasNormaliseCall(e ast.Node) bool {
 	return found
 }
 
+// operandNormalised reports whether every part of the operand is normalised: a
+// normalising call, a call whose arguments all are, a concatenation or slice of
+// normalised parts, a string literal, or a name whose value is normalised where
+// the operand stands.
 func (n failopenNormInfo) operandNormalised(e ast.Expr) bool {
-	if n.hasNormaliseCall(e) {
-		return true
-	}
-	for _, sc := range n.names[types.ExprString(e)] {
-		if e.Pos() >= sc[0] && e.End() <= sc[1] {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return n.operandNormalised(x.X)
+	case *ast.BasicLit:
+		return x.Kind == token.STRING
+	case *ast.CallExpr:
+		if failopenNormalise.MatchString(failopenCallName(x)) {
 			return true
 		}
+		if id, ok := x.Fun.(*ast.Ident); ok && n.funcs[id.Name] {
+			return true
+		}
+		if len(x.Args) == 0 {
+			return false
+		}
+		for _, a := range x.Args {
+			if !n.operandNormalised(a) {
+				return false
+			}
+		}
+		return true
+	case *ast.BinaryExpr:
+		return x.Op == token.ADD && n.operandNormalised(x.X) && n.operandNormalised(x.Y)
+	case *ast.SliceExpr:
+		return n.operandNormalised(x.X)
+	case *ast.IndexExpr:
+		return n.operandNormalised(x.X)
 	}
-	return false
+	name := types.ExprString(e)
+	var decl *failopenNormEvent
+	for i := range n.events {
+		ev := &n.events[i]
+		if ev.name == name && ev.define && ev.pos < e.Pos() && e.Pos() >= ev.scope[0] && e.End() <= ev.scope[1] {
+			if decl == nil || ev.pos >= decl.pos {
+				decl = ev
+			}
+		}
+	}
+	state, from := false, token.Pos(0)
+	if decl != nil {
+		state, from = decl.norm, decl.pos
+	}
+	for i := range n.events {
+		ev := &n.events[i]
+		if ev.name != name || ev.define || ev.pos <= from || ev.pos >= e.Pos() {
+			continue
+		}
+		if !ev.norm {
+			state = false
+		} else if e.Pos() >= ev.scope[0] && e.End() <= ev.scope[1] {
+			state = true
+		}
+	}
+	return state
 }
 
-func failopenNormalisedNames(body *ast.BlockStmt) failopenNormInfo {
-	info := failopenNormInfo{names: map[string][][2]token.Pos{}, funcs: map[string]bool{}}
+func failopenNormalisedNames(body *ast.BlockStmt, params ...*ast.FieldList) failopenNormInfo {
+	info := failopenNormInfo{funcs: map[string]bool{}}
 	isNormFn := func(e ast.Expr) bool {
 		switch x := e.(type) {
 		case *ast.SelectorExpr:
@@ -372,101 +434,105 @@ func failopenNormalisedNames(body *ast.BlockStmt) failopenNormInfo {
 		}
 		return false
 	}
-	add := func(name string, scope ast.Node) {
-		sc := [2]token.Pos{scope.Pos(), scope.End()}
-		for _, have := range info.names[name] {
-			if have == sc {
-				return
+	addParams := func(fl *ast.FieldList, scope ast.Node) {
+		if fl == nil {
+			return
+		}
+		for _, f := range fl.List {
+			for _, nm := range f.Names {
+				info.events = append(info.events, failopenNormEvent{name: nm.Name, pos: scope.Pos(), scope: [2]token.Pos{scope.Pos(), scope.End()}, define: true})
 			}
 		}
-		info.names[name] = append(info.names[name], sc)
 	}
-	for round := 0; round < 3; round++ {
-		var stack []ast.Node
-		ast.Inspect(body, func(n ast.Node) bool {
-			if n == nil {
-				stack = stack[:len(stack)-1]
-				return true
-			}
-			// the scope of an assignment: the innermost enclosing block, or the whole
-			// statement when it is the init of an if / for / switch or a range clause
-			scopeOf := func() ast.Node {
-				for i := len(stack) - 1; i >= 0; i-- {
-					switch st := stack[i].(type) {
-					case *ast.IfStmt:
-						if st.Init == n {
-							return st
-						}
-					case *ast.ForStmt:
-						if st.Init == n {
-							return st
-						}
-					case *ast.SwitchStmt:
-						if st.Init == n {
-							return st
-						}
-					case *ast.TypeSwitchStmt:
-						if st.Init == n || st.Assign == n {
-							return st
-						}
-					case *ast.BlockStmt:
+	for _, fl := range params {
+		addParams(fl, body)
+	}
+	var stack []ast.Node
+	ast.Inspect(body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		// the scope of a declaration: the innermost enclosing block, or the whole
+		// statement when it is the init of an if / for / switch or a range clause
+		scopeOf := func() ast.Node {
+			for i := len(stack) - 1; i >= 0; i-- {
+				switch st := stack[i].(type) {
+				case *ast.IfStmt:
+					if st.Init == n {
 						return st
 					}
-				}
-				return body
-			}
-			rhsNorm := func(e ast.Expr) bool {
-				if info.hasNormaliseCall(e) {
-					return true
-				}
-				for _, sc := range info.names[types.ExprString(e)] {
-					if e.Pos() >= sc[0] && e.End() <= sc[1] {
-						return true
+				case *ast.ForStmt:
+					if st.Init == n {
+						return st
 					}
-				}
-				return false
-			}
-			switch x := n.(type) {
-			case *ast.AssignStmt:
-				if len(x.Lhs) == len(x.Rhs) {
-					for i, l := range x.Lhs {
-						if isNormFn(x.Rhs[i]) {
-							info.funcs[types.ExprString(l)] = true
-						}
-						if rhsNorm(x.Rhs[i]) {
-							add(types.ExprString(l), scopeOf())
-						}
+				case *ast.SwitchStmt:
+					if st.Init == n {
+						return st
 					}
-				} else if len(x.Rhs) == 1 && rhsNorm(x.Rhs[0]) {
-					for _, l := range x.Lhs {
-						add(types.ExprString(l), scopeOf())
+				case *ast.TypeSwitchStmt:
+					if st.Init == n || st.Assign == n {
+						return st
 					}
-				}
-			case *ast.ValueSpec:
-				if len(x.Names) == len(x.Values) {
-					for i, nm := range x.Names {
-						if isNormFn(x.Values[i]) {
-							info.funcs[nm.Name] = true
-						}
-						if rhsNorm(x.Values[i]) {
-							add(nm.Name, scopeOf())
-						}
-					}
-				}
-			case *ast.RangeStmt:
-				if rhsNorm(x.X) {
-					if x.Key != nil {
-						add(types.ExprString(x.Key), x)
-					}
-					if x.Value != nil {
-						add(types.ExprString(x.Value), x)
-					}
+				case *ast.BlockStmt:
+					return st
+				case *ast.CaseClause:
+					return st
+				case *ast.CommClause:
+					return st
 				}
 			}
-			stack = append(stack, n)
-			return true
-		})
-	}
+			return body
+		}
+		emit := func(name string, at token.Pos, scope ast.Node, norm, define bool) {
+			info.events = append(info.events, failopenNormEvent{name: name, pos: at, scope: [2]token.Pos{scope.Pos(), scope.End()}, norm: norm, define: define})
+		}
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			addParams(x.Type.Params, x.Body)
+			addParams(x.Type.Results, x.Body)
+		case *ast.AssignStmt:
+			define := x.Tok == token.DEFINE
+			// a value takes effect at the end of its statement: its own right
+			// hand side still sees the name as it was
+			if len(x.Lhs) == len(x.Rhs) {
+				for i, l := range x.Lhs {
+					if isNormFn(x.Rhs[i]) {
+						info.funcs[types.ExprString(l)] = true
+					}
+					emit(types.ExprString(l), x.End(), scopeOf(), info.operandNormalised(x.Rhs[i]), define)
+				}
+			} else if len(x.Rhs) == 1 {
+				norm := info.operandNormalised(x.Rhs[0])
+				for _, l := range x.Lhs {
+					emit(types.ExprString(l), x.End(), scopeOf(), norm, define)
+				}
+			}
+		case *ast.ValueSpec:
+			if len(x.Names) == len(x.Values) {
+				for i, nm := range x.Names {
+					if isNormFn(x.Values[i]) {
+						info.funcs[nm.Name] = true
+					}
+					emit(nm.Name, x.End(), scopeOf(), info.operandNormalised(x.Values[i]), true)
+				}
+			} else {
+				for _, nm := range x.Names {
+					emit(nm.Name, x.End(), scopeOf(), false, true)
+				}
+			}
+		case *ast.RangeStmt:
+			norm := info.operandNormalised(x.X)
+			if x.Key != nil {
+				emit(types.ExprString(x.Key), x.X.End(), x, norm, x.Tok == token.DEFINE)
+			}
+			if x.Value != nil {
+				emit(types.ExprString(x.Value), x.X.End(), x, norm, x.Tok == token.DEFINE)
+			}
+		}
+		stack = append(stack, n)
+		return true
+	})
 	return info
 }
 
@@ -486,7 +552,7 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 		// Round 118: exactcase judges the comparison, not the function. A
 		// compared operand is normalised when it contains a normalising call
 		// or is a name / selector assigned (anywhere in the function) from one.
-		normInfo := failopenNormalisedNames(fd.Body)
+		normInfo := failopenNormalisedNames(fd.Body, fd.Type.Params, fd.Type.Results)
 		operandNormalised := normInfo.operandNormalised
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
@@ -518,9 +584,26 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 					}
 				}
 			case *ast.BinaryExpr:
-				if (x.Op == token.EQL || x.Op == token.NEQ) && (failopenStrLit(x.X) != failopenStrLit(x.Y)) {
+				// a literal, or a normalising call of literals only (round 119:
+				// x == strings.ToLower("DENY") still compares x raw)
+				isLit := func(e ast.Expr) bool {
+					if failopenStrLit(e) {
+						return true
+					}
+					c, ok := e.(*ast.CallExpr)
+					if !ok || !failopenNormalise.MatchString(failopenCallName(c)) || len(c.Args) == 0 {
+						return false
+					}
+					for _, a := range c.Args {
+						if !failopenStrLit(a) {
+							return false
+						}
+					}
+					return true
+				}
+				if (x.Op == token.EQL || x.Op == token.NEQ) && (isLit(x.X) != isLit(x.Y)) {
 					operand := x.X
-					if failopenStrLit(x.X) {
+					if isLit(x.X) {
 						operand = x.Y
 					}
 					if !operandNormalised(operand) {
