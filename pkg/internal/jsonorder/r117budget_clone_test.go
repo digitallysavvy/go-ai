@@ -13,13 +13,13 @@ import (
 
 // r117budgetObjects converts a generic tree to the ordered form (*Object,
 // []interface{}), once per container (sharing kept), so reorder has a tree to walk.
-func r117budgetObjects(v any, memo map[uintptr]any) any {
+func r117budgetObjects(v any, memo map[[2]uintptr]any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		if len(x) == 0 {
 			return New()
 		}
-		id := reflect.ValueOf(x).Pointer()
+		id := [2]uintptr{reflect.ValueOf(x).Pointer(), 0}
 		if got, ok := memo[id]; ok {
 			return got
 		}
@@ -38,7 +38,7 @@ func r117budgetObjects(v any, memo map[uintptr]any) any {
 		if len(x) == 0 {
 			return x
 		}
-		id := reflect.ValueOf(x).Pointer() ^ uintptr(len(x))<<48
+		id := [2]uintptr{reflect.ValueOf(x).Pointer(), uintptr(len(x))}
 		if got, ok := memo[id]; ok {
 			return got
 		}
@@ -74,14 +74,14 @@ func TestR117budgetCloneModel(t *testing.T) {
 			Name:   "jsonorder.Plain(ordered tree)",
 			Covers: []string{"pkg/internal/jsonorder.plain"},
 			Class:  adversarial.ClassJSON,
-			Call:   func(v any) (any, error) { return Plain(r117budgetObjects(v, map[uintptr]any{})), nil },
+			Call:   func(v any) (any, error) { return Plain(r117budgetObjects(v, map[[2]uintptr]any{})), nil },
 		},
 		{
 			Name:   "jsonorder.reorder",
 			Covers: []string{"pkg/internal/jsonorder.reorder", "pkg/internal/jsonorder.reorderWith", "pkg/internal/jsonorder.reorderObject"},
 			Class:  adversarial.ClassJSON,
 			Call: func(v any) (any, error) {
-				tree := r117budgetObjects(v, map[uintptr]any{})
+				tree := r117budgetObjects(v, map[[2]uintptr]any{})
 				return Plain(reorder(tree, tree)), nil
 			},
 		},

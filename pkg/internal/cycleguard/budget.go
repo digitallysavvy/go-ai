@@ -145,6 +145,20 @@ type BudgetToken struct {
 	early   bool // entered before the probe: it is on the stack
 }
 
+// budgetIntMax is the largest value a counter holds: the int limit of the
+// platform. It is a variable so that a test can run the saturation paths at the
+// 32-bit limit on a 64-bit host (SetIntMaxForTest); production never changes it.
+var budgetIntMax = math.MaxInt
+
+// SetIntMaxForTest makes the counters of every Budget saturate at max (for
+// example math.MaxInt32) instead of math.MaxInt, and returns the function that
+// restores the platform limit. Tests that install it must not run in parallel.
+func SetIntMaxForTest(max int) (restore func()) {
+	prev := budgetIntMax
+	budgetIntMax = max
+	return func() { budgetIntMax = prev }
+}
+
 // satAdd is a + b for a, b >= 0, saturating at max.
 func satAdd(a, b, max int) int {
 	if b > max-a {
@@ -168,7 +182,7 @@ func (b *Budget) Work(n int) {
 	if b == nil || n <= 0 {
 		return
 	}
-	b.work = satAdd(b.work, n, math.MaxInt)
+	b.work = satAdd(b.work, n, budgetIntMax)
 	if b.bound > 0 && b.work > b.bound {
 		panic(stepBoundPanic{int64(b.work)})
 	}
@@ -316,7 +330,7 @@ func (b *Budget) Leave(t BudgetToken) {
 		return
 	}
 	if b.open--; b.open == 0 {
-		b.repeat = satAdd(b.repeat, b.work-b.from, math.MaxInt)
+		b.repeat = satAdd(b.repeat, b.work-b.from, budgetIntMax)
 	}
 }
 
@@ -339,7 +353,7 @@ func (b *Budget) Repeated() int {
 		return 0
 	}
 	if b.open > 0 {
-		return satAdd(b.repeat, b.work-b.from, math.MaxInt)
+		return satAdd(b.repeat, b.work-b.from, budgetIntMax)
 	}
 	return b.repeat
 }

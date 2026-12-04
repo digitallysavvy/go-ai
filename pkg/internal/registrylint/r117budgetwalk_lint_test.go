@@ -279,3 +279,109 @@ func TestR117budgetwalkEveryUseOfTheBudgetAPIIsCovered(t *testing.T) {
 		t.Errorf("the scan saw %d uses of the budget API: it is broken", len(uses))
 	}
 }
+
+// A file that declares an adapter must also run it: a literal that nothing
+// passes to RunModel / RunCloneModel covers nothing.
+func TestR117budgetwalkAdaptersAreRun(t *testing.T) {
+	s := walkersRepo(t)
+	fset := token.NewFileSet()
+	n := 0
+	err := filepath.WalkDir(filepath.Join(s.root, "pkg"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		b, _ := os.ReadFile(path)
+		src := string(b)
+		if !strings.Contains(src, "BudgetAdapter{") && !strings.Contains(src, "CloneAdapter{") {
+			return nil
+		}
+		if strings.Contains(path, "registrylint") {
+			return nil
+		}
+		f, perr := parser.ParseFile(fset, path, nil, 0)
+		if perr != nil {
+			return perr
+		}
+		n++
+		ran := false
+		ast.Inspect(f, func(x ast.Node) bool {
+			if ce, ok := x.(*ast.CallExpr); ok {
+				if se, ok := ce.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "RunModel" || se.Sel.Name == "RunCloneModel") {
+					ran = true
+				}
+			}
+			return true
+		})
+		if !ran {
+			t.Errorf("%s declares an adapter and never calls RunModel / RunCloneModel", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n < 8 {
+		t.Errorf("the scan saw %d adapter files: it is broken", n)
+	}
+}
+
+// The scanner against every spelling that hid a walker from the text-based lint
+// (round 116 lint): an aliased import, a dot import, a package-level func
+// variable (and one inside a map literal), a generic function, a method of a
+// generic type that reaches the Budget through a field, the shared-memo API, a
+// method value of a budget-holding struct.
+func TestR117budgetwalkScannerSeesEverySpelling(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, src string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("pkg/x/a.go", `package x
+
+import cg "`+r117budgetwalkCG+`"
+
+func Aliased(v any) bool { b := cg.NewBudget(cg.WorkLimit); return b.Exceeded() }
+
+var PkgVar = func(v any) bool { b := cg.NewBudget(cg.WorkLimit); return b.Exceeded() }
+
+var Tbl = map[string]func(any) bool{"x": func(v any) bool { return cg.JSONExceeds(v, 1) }}
+
+func Gen[T any](v T) bool { b := cg.NewBudget(1); return b.Exceeded() }
+
+type W[T any] struct{ b *cg.Budget }
+
+func (w *W[T]) Walk(v T) bool { w.b.Work(1); return w.b.Exceeded() }
+
+func Clone(v []any) []any { p := cg.New(); out, _ := cg.CopyOf(p.Copies(), v); return out }
+
+type E struct{ *cg.Budget }
+
+func (e E) Step() { e.Budget.Work(1) }
+
+func CountOnly(b interface{ CountJSON(any) bool }, v any) bool { return b.CountJSON(v) }
+`)
+	write("pkg/x/b.go", `package x
+
+import . "`+r117budgetwalkCG+`"
+
+func Dot(v any) bool { return JSONExceeds(v, 1) }
+`)
+	uses, dot := r117budgetwalkScan(t, root)
+	got := map[string]bool{}
+	for _, u := range uses {
+		got[u.key] = true
+	}
+	for _, want := range []string{"pkg/x.Aliased", "pkg/x.PkgVar", "pkg/x.Tbl", "pkg/x.Gen", "pkg/x.W.Walk", "pkg/x.Clone", "pkg/x.E.Step", "pkg/x.CountOnly"} {
+		if !got[want] {
+			t.Errorf("the scanner did not see %s (saw %v)", want, uses)
+		}
+	}
+	if len(dot) != 1 || dot[0] != "pkg/x/b.go" {
+		t.Errorf("dot imports = %v, want [pkg/x/b.go]", dot)
+	}
+}
