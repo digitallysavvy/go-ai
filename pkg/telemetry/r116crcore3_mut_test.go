@@ -1,8 +1,10 @@
 package telemetry
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -161,5 +163,56 @@ func TestR116crcore3DefinitionTypeIsNotAWireType(t *testing.T) {
 	defs := []any{map[string]any{"type": "mcp", "name": "n", "authorization": "keepme-value"}}
 	if out, ch := redactValue(defs, scopeTools); ch {
 		t.Errorf("a definition's own members were redacted by its type: %v", out)
+	}
+}
+
+// redactValue:33 (rewritten): a non-string value that encodes as a string is not
+// read as a text outside the body scope, even when its encoding holds an escape
+// the pre-filter must read (a control character).
+func TestR116crcore3StringFormWithEscapeOutsideBodyScope(t *testing.T) {
+	v := r116c3str(`{"a":1}` + "\x0b")
+	if out, ch := redactValue(v, scopeOptions); ch {
+		t.Errorf("options-scope string was read as a text: %v", out)
+	}
+}
+
+// toolItem:6 (rewritten): a definition with a `type` and an `args` member but no
+// id is not read by the wire rules of its type.
+func TestR116crcore3DefinitionWithArgsAndTypeIsNotAWireTool(t *testing.T) {
+	defs := []any{map[string]any{"type": "mcp", "name": "n", "authorization": "keepme-value", "args": map[string]any{"x": 1}}}
+	if out, ch := redactValue(defs, scopeTools); ch {
+		t.Errorf("a definition's own members were redacted by its type: %v", out)
+	}
+}
+
+// walkHiddenField:1 / hiddenKind:4 / :5: an unexported field that cannot hold a
+// container (a scalar, a string, a func, a chan, a pointer word) is not a unit
+// of work of the walk, and every container kind is.
+func TestR116crcore3HiddenKinds(t *testing.T) {
+	for _, k := range []reflect.Kind{reflect.Bool, reflect.Int, reflect.Uint8, reflect.Uintptr, reflect.Float64, reflect.Complex64, reflect.Complex128,
+		reflect.String, reflect.Func, reflect.Chan, reflect.UnsafePointer} {
+		if !hiddenKind(k) {
+			t.Errorf("%v is not a hidden kind", k)
+		}
+	}
+	for _, k := range []reflect.Kind{reflect.Struct, reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Array} {
+		if hiddenKind(k) {
+			t.Errorf("%v is a hidden kind", k)
+		}
+	}
+	type scalars struct {
+		a bool
+		b int
+		c complex128
+		d string
+		e func()
+		f chan int
+		g unsafe.Pointer
+	}
+	w := kindWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New(),
+		leaf: func(rv reflect.Value) (reflect.Value, bool, bool) { return rv, false, false }}
+	w.walk(reflect.ValueOf(scalars{d: "x"}))
+	if got := w.b.Total(); got != 1 {
+		t.Errorf("a struct of hidden scalars cost %d units, want 1", got)
 	}
 }
