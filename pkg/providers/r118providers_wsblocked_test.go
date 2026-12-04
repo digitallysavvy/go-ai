@@ -55,7 +55,7 @@ func TestR118providersWSWriteBlockedObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	peer := make(chan net.Conn, 1)
 	go func() {
 		c, _ := ln.Accept()
@@ -66,7 +66,7 @@ func TestR118providersWSWriteBlockedObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	pc := <-peer
-	defer pc.Close()
+	defer func() { _ = pc.Close() }()
 	if confWSWriteBlocked() {
 		t.Fatal("a write was reported blocked before any write")
 	}

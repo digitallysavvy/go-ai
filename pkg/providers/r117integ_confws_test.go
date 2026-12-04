@@ -39,14 +39,14 @@ func TestR117integConfWSWriterBlockedIsWorkBounded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer ln.Close()
+			defer func() { _ = ln.Close() }()
 			acc := make(chan net.Conn, 1)
 			go func() { c, _ := ln.Accept(); acc <- c }()
 			if conn, err = net.Dial("tcp", ln.Addr().String()); err != nil {
 				t.Fatal(err)
 			}
 			peer = <-acc
-			defer peer.Close()
+			defer func() { _ = peer.Close() }()
 		}
 		var wg sync.WaitGroup
 		wg.Add(1)
@@ -65,7 +65,7 @@ func TestR117integConfWSWriterBlockedIsWorkBounded(t *testing.T) {
 			}
 		}()
 		if conn != nil {
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 		}
 		ok, why := r.waitWriterBlocked()
 		cancel()

@@ -31,7 +31,7 @@ func TestR118providersAnthropicProviderToolChoiceSpellings(t *testing.T) {
 		"Bash20250124":          anthropictools.Bash20250124(),
 		"Bash20241022":          anthropictools.Bash20241022(),
 		"TextEditor20250124":    anthropictools.TextEditor20250124(),
-		"TextEditor20250429":    anthropictools.TextEditor20250429(),
+		"TextEditor20250728":    anthropictools.TextEditor20250728(anthropictools.TextEditor20250728Args{}),
 		"CodeExecution20250522": anthropictools.CodeExecution20250522(),
 		"CodeExecution20250825": anthropictools.CodeExecution20250825(),
 		"CodeExecution20260120": anthropictools.CodeExecution20260120(),
@@ -91,12 +91,11 @@ func TestR118providersOpenAIResponsesProviderToolChoiceSpellings(t *testing.T) {
 		t.Fatal(err)
 	}
 	cons := map[string]types.Tool{
-		"WebSearch":        openaitool.WebSearch(openaitool.WebSearchConfig{}),
-		"WebSearchPreview": openaitool.WebSearchPreview(openaitool.WebSearchPreviewConfig{}),
-		"CodeInterpreter":  openaitool.CodeInterpreter(openaitool.CodeInterpreterConfig{}),
-		"FileSearch":       openaitool.FileSearch(openaitool.FileSearchConfig{VectorStoreIDs: []string{"vs_1"}}),
-		"ImageGeneration":  openaitool.ImageGeneration(openaitool.ImageGenerationConfig{}),
-		"ApplyPatch":       responsesTool(),
+		"WebSearch":       openaitool.WebSearch(openaitool.WebSearchConfig{}),
+		"CodeInterpreter": openaitool.CodeInterpreter(openaitool.CodeInterpreterConfig{}),
+		"FileSearch":      openaitool.FileSearch(openaitool.FileSearchConfig{VectorStoreIDs: []string{"vs_1"}}),
+		"ImageGeneration": openaitool.ImageGeneration(openaitool.ImageGenerationConfig{}),
+		"ApplyPatch":      responsesTool(),
 	}
 	for cn, tool := range cons {
 		id := tool.ProviderID

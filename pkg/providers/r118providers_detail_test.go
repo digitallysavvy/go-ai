@@ -87,9 +87,6 @@ func TestR118providersImageDetailPool(t *testing.T) {
 							rows = append(rows, id+"\tPANIC/HANG "+o.pnc+o.hang)
 							continue
 						}
-						if o.err != nil && o.reqs != 0 && !strings.HasPrefix(o.err.Error(), "INFRA") {
-							// an error after a request is the fake server's reply; only compare bodies
-						}
 					}
 					// metamorphic relations
 					base := bodies["absent"]

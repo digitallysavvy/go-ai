@@ -53,8 +53,7 @@ func TestR118providersAllowedToolsAnyKeyGenerated(t *testing.T) {
 		keys := openResponsesProviderKeys(name)
 		// every ordered selection of up to 3 distinct keys, each with a content
 		var rec func(chosen []int, used map[int]bool, depth int)
-		var run func(chosen []int)
-		run = func(chosen []int) {
+		run := func(chosen []int) {
 			// assign contents to the chosen keys: full cross product
 			n := len(chosen)
 			idx := make([]int, n)
