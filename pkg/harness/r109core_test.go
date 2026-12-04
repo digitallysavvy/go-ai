@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
-	"runtime"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
@@ -40,7 +40,7 @@ func TestR109coreCallOptionsNoSchemaWrapperPassesThrough(t *testing.T) {
 // chunkChannelStream: Close releases a blocked Next and a producer blocked on a
 // full channel, Next then reports io.EOF, and no goroutine is left.
 func TestR109coreChunkChannelStreamCloseLeavesNoGoroutine(t *testing.T) {
-	before := runtime.NumGoroutine()
+	snap := gosnap.Take()
 	for i := 0; i < 200; i++ {
 		s := newChunkChannelStream()
 		ended := make(chan error, 1)
@@ -80,11 +80,5 @@ func TestR109coreChunkChannelStreamCloseLeavesNoGoroutine(t *testing.T) {
 			t.Fatalf("Err after Close = %v", err)
 		}
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for runtime.NumGoroutine() > before+2 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if n := runtime.NumGoroutine(); n > before+2 {
-		t.Fatalf("goroutines: %d before, %d after 200 Close calls", before, n)
-	}
+	snap.Settled(t)
 }
