@@ -1300,6 +1300,19 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 	return c.transport.Send(ctx, msg)
 }
 
+// receiveSafe calls the caller's Transport.Receive on the receive goroutine:
+// a panic becomes the error the loop reports (round 117), so the connection is
+// treated as lost instead of the process ending.
+func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			msg, err = nil, NewMCPClientError(0, "MCP transport Receive panicked: "+cycleguard.Sprint(r), nil)
+			c.reportError(err)
+		}
+	}()
+	return c.transport.Receive(c.ctx)
+}
+
 // receiveLoop continuously receives messages from the transport
 func (c *MCPClient) receiveLoop() {
 	for {
@@ -1309,7 +1322,7 @@ func (c *MCPClient) receiveLoop() {
 		default:
 		}
 
-		msg, err := c.transport.Receive(c.ctx)
+		msg, err := c.receiveSafe()
 		if err != nil {
 			// Connection closed or error
 			if c.config.EnableLogging {
@@ -1445,6 +1458,13 @@ func (c *MCPClient) handleNotification(msg *MCPMessage) {
 // after, the handler call); every other method is rejected with "Method not
 // found".
 func (c *MCPClient) handleRequest(msg *MCPMessage) {
+	// Round 117: its own goroutine; whatever a caller hook below panics with
+	// is reported through OnError, not the end of the process.
+	defer func() {
+		if r := recover(); r != nil {
+			c.reportError(NewMCPClientError(0, "MCP server request handler panicked: "+cycleguard.Sprint(r), nil))
+		}
+	}()
 	if msg.Method == "ping" {
 		response, err := CreateResponse(msg.ID, map[string]interface{}{})
 		if err != nil {

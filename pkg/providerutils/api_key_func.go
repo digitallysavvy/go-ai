@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -79,11 +80,15 @@ func ResolveAPIKey(ctx context.Context, opts ResolveAPIKeyOptions) (string, erro
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		key, err := opts.APIKeyFunc(ctx)
+		key, err := callCredentialFunc(ctx, opts.Description, opts.APIKeyFunc)
 		if err != nil {
 			return "", err
 		}
-		if opts.RequireNonEmpty && JSTrim(key) == "" {
+		// Round 117 ruling (deliberate difference from TS, which sends
+		// `Bearer ` for an empty resolved key): an empty or blank credential
+		// from the caller's function is an error with zero requests, never an
+		// unauthenticated request.
+		if JSTrim(key) == "" {
 			return "", &providererrors.LoadAPIKeyError{Message: opts.Description + " API key must be a non-empty string."}
 		}
 		return key, nil
@@ -121,4 +126,45 @@ func RequestAuthHeaderFunc(ctx context.Context, userHeaders map[string]string, o
 		return nil, err
 	}
 	return map[string]string{header: prefix + key}, nil
+}
+
+// callCredentialFunc runs the caller's credential function for one request on
+// its own goroutine, so that whatever it does ends the request and nothing
+// else: an error is returned unchanged; a panic (any value, nil included) or
+// runtime.Goexit becomes a *providererrors.LoadAPIKeyError; a function that
+// blocks is abandoned when ctx ends (the request fails with the context's
+// cause). Nothing is cached: the next request calls the function again.
+func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) (string, error) {
+	type result struct {
+		key string
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		var r result
+		returned := false
+		defer func() {
+			if rec := recover(); rec != nil {
+				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function panicked: " + cycleguard.Sprint(rec)}}
+			} else if !returned {
+				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function ended its goroutine (runtime.Goexit) without returning a key."}}
+			}
+			ch <- r
+		}()
+		r.key, r.err = fn(ctx)
+		returned = true
+	}()
+	if ctx.Err() != nil {
+		// Already cancelled: the function still runs once and sees it (its
+		// error, usually ctx.Err(), is the call's error), as when it was
+		// called directly.
+		r := <-ch
+		return r.key, r.err
+	}
+	select {
+	case r := <-ch:
+		return r.key, r.err
+	case <-ctx.Done():
+		return "", context.Cause(ctx)
+	}
 }

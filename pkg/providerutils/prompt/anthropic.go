@@ -546,8 +546,21 @@ func anthropicInlineTool(v interface{}) (types.Tool, bool) {
 		return types.Tool{}, false
 	}
 	tool := types.Tool{Name: name}
-	tool.Description, _ = m["description"].(string)
-	if po, ok := m["providerOptions"].(map[string]interface{}); ok {
+	// Round 117: a present, non-null optional member of the wrong type is a
+	// rejected shape (the caller gets "tool: invalid input"), never silently
+	// dropped from the tool (TS forwards such a member to the API).
+	if v, present := m["description"]; present && v != nil {
+		d, isString := v.(string)
+		if !isString {
+			return types.Tool{}, false
+		}
+		tool.Description = d
+	}
+	if v, present := m["providerOptions"]; present && v != nil {
+		po, isObject := v.(map[string]interface{})
+		if !isObject {
+			return types.Tool{}, false
+		}
 		tool.ProviderOptions = po
 	}
 	switch m["type"] {
@@ -558,13 +571,27 @@ func anthropicInlineTool(v interface{}) (types.Tool, bool) {
 		}
 		tool.Type = types.ToolTypeFunction
 		tool.Parameters = schema
-		if strict, ok := m["strict"].(bool); ok {
+		if v, present := m["strict"]; present && v != nil {
+			strict, isBool := v.(bool)
+			if !isBool {
+				return types.Tool{}, false
+			}
 			tool.Strict = &strict
 		}
-		if examples, ok := m["inputExamples"].([]interface{}); ok {
+		if v, present := m["inputExamples"]; present && v != nil {
+			examples, isList := v.([]interface{})
+			if !isList {
+				return types.Tool{}, false
+			}
 			for _, ev := range examples {
-				em, _ := ev.(map[string]interface{})
-				in, _ := em["input"].(map[string]interface{})
+				em, isObject := ev.(map[string]interface{})
+				if !isObject {
+					return types.Tool{}, false
+				}
+				in, isInput := em["input"].(map[string]interface{})
+				if !isInput {
+					return types.Tool{}, false
+				}
 				tool.InputExamples = append(tool.InputExamples, types.ToolInputExample{Input: in})
 			}
 		}

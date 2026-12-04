@@ -35,6 +35,12 @@ var confKinds = []string{"language", "embedding", "image", "speech", "transcript
 // credential and the given provider-level headers, by reflection over the
 // parameter of its New function.
 func confBuild(dir, base string, hdr map[string]string) (p provider.Provider, err error) {
+	return confBuildWith(dir, base, hdr, nil)
+}
+
+// confBuildWith is confBuild with a hook that edits the filled config (a
+// reflect.Value of the config struct) before the constructor runs.
+func confBuildWith(dir, base string, hdr map[string]string, mutate func(cfg reflect.Value)) (p provider.Provider, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("constructor panic: %v", r)
@@ -98,6 +104,9 @@ func confBuild(dir, base string, hdr map[string]string) (p provider.Provider, er
 	}
 	if hdr != nil {
 		set("Headers", hdr)
+	}
+	if mutate != nil {
+		mutate(cfg)
 	}
 	var in reflect.Value
 	if isPtr {

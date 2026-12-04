@@ -359,6 +359,9 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	}
 
 	// Convert tool choice
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, warnings, err
+	}
 	allowedToolsChoice, allowedToolsErr := openResponsesAllowedToolsChoiceAnyKey(opts.ProviderOptions, m.provider.config.Name, provOpts.Raw)
 	if allowedToolsErr != nil {
 		return nil, warnings, allowedToolsErr

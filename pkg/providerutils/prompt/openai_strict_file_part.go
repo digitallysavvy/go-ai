@@ -3,6 +3,7 @@ package prompt
 import (
 	"encoding/base64"
 	"fmt"
+	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -122,7 +123,7 @@ func openAIStrictFilePart(file types.FileContent, mode FilePartMode, refs *provi
 		}
 		image := map[string]interface{}{"url": url}
 		if mode == FilePartsOpenAIChat {
-			if detail := openAIImageDetail(file.ProviderOptions); detail != "" {
+			if detail := openAIImageDetail(file.ProviderOptions); detail != nil {
 				image["detail"] = detail
 			}
 		}
@@ -237,8 +238,48 @@ func ValidateToolChoiceType(tools []types.Tool, choice types.ToolChoice) error {
 		return nil
 	}
 	switch choice.Type {
-	case "", types.ToolChoiceAuto, types.ToolChoiceNone, types.ToolChoiceRequired, types.ToolChoiceTool:
+	case "", types.ToolChoiceAuto, types.ToolChoiceNone, types.ToolChoiceRequired:
 		return nil
+	case types.ToolChoiceTool:
+		// Round 117 ruling (deliberate difference from TS): a restriction the
+		// caller wrote is never silently dropped or sent against a tool the
+		// request does not carry. An empty name, a name that is not in the tool
+		// list (exact, case-sensitive match) is an error with zero requests.
+		for _, t := range tools {
+			if toolChoiceNamesTool(t, choice.ToolName) {
+				return nil
+			}
+		}
+		return &providererrors.InvalidArgumentError{
+			Field:   "toolChoice",
+			Message: fmt.Sprintf("tool choice names tool %q, which is not in the tool list", choice.ToolName),
+		}
 	}
 	return unsupportedFilePart("tool choice type: " + string(choice.Type))
+}
+
+// toolChoiceNamesTool reports whether name selects tool t: its name, or for a
+// provider-defined tool its id or the id / name without the provider prefix
+// ("openai.web_search" is selected by "web_search", as TS selects a provider
+// tool by its tool type). The match is exact and case-sensitive; an empty name
+// selects nothing.
+func toolChoiceNamesTool(t types.Tool, name string) bool {
+	if name == "" {
+		return false
+	}
+	if t.Name == name {
+		return true
+	}
+	if t.ProviderID == "" && t.Type != types.ToolTypeProviderDefined {
+		return false
+	}
+	for _, id := range []string{t.ProviderID, t.Name} {
+		if id == name {
+			return true
+		}
+		if i := strings.IndexByte(id, '.'); i >= 0 && id[i+1:] == name {
+			return true
+		}
+	}
+	return false
 }

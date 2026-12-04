@@ -218,7 +218,7 @@ func r117cbGlobalFuncFields(t *testing.T, root string) (fields, types map[string
 func r117cbLoad(t *testing.T, root string) []*r117cbPkg {
 	byDir := map[string]*r117cbPkg{}
 	var dirs []string
-	for _, sub := range []string{"pkg/harness", "pkg/codemode"} {
+	for _, sub := range []string{"pkg/harness", "pkg/codemode", "pkg/providers", "pkg/providerutils", "pkg/mcp"} {
 		err := filepath.WalkDir(filepath.Join(root, sub), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

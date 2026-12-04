@@ -22,6 +22,7 @@ import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	gatewayerrors "github.com/digitallysavvy/go-ai/pkg/providers/gateway/errors"
+	providerprompt "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 )
 
@@ -859,6 +860,9 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, streami
 	}
 
 	// Add tool choice
+	if err := providerprompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, err
+	}
 	if opts.ToolChoice.Type != "" {
 		choice := map[string]interface{}{"type": string(opts.ToolChoice.Type)}
 		if opts.ToolChoice.Type == types.ToolChoiceTool {

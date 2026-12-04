@@ -25,6 +25,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/internal/modelcatalog"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 	tool "github.com/digitallysavvy/go-ai/pkg/providerutils/tool"
 )
@@ -301,6 +302,9 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 		}
 	}
 
+	if err := prompt.ValidateToolChoiceType(opts.Tools, opts.ToolChoice); err != nil {
+		return nil, err
+	}
 	toolsForPrep := opts.Tools
 	toolChoiceForPrep := opts.ToolChoice
 	hasToolChoice := opts.ToolChoice.Type != ""

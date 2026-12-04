@@ -198,8 +198,10 @@ type CustomToolCallOutputPart struct {
 	// ImageURL is the image URL (input_image only).
 	ImageURL string `json:"image_url,omitempty"`
 
-	// Detail controls OpenAI image processing detail (input_image only).
-	Detail string `json:"detail,omitempty"`
+	// Detail controls OpenAI image processing detail (input_image only). TS
+	// forwards providerOptions.openai.imageDetail of any type, so the value is
+	// not narrowed to a string.
+	Detail interface{} `json:"detail,omitempty"`
 
 	// Filename is the file name (input_file with inline data only).
 	Filename string `json:"filename,omitempty"`
@@ -551,9 +553,9 @@ type UserTextPart struct {
 
 // UserImageURLPart is an image content part in a user message.
 type UserImageURLPart struct {
-	Type     string `json:"type"` // "input_image"
-	ImageURL string `json:"image_url"`
-	Detail   string `json:"detail,omitempty"`
+	Type     string      `json:"type"` // "input_image"
+	ImageURL string      `json:"image_url"`
+	Detail   interface{} `json:"detail,omitempty"`
 
 	// PromptCacheBreakpoint is the per-part prompt cache breakpoint.
 	PromptCacheBreakpoint interface{} `json:"prompt_cache_breakpoint,omitempty"`
