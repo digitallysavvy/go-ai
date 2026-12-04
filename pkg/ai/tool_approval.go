@@ -45,10 +45,13 @@ func normalizeToolApprovalResult(status interface{}) types.ToolApprovalResult {
 		if v == nil {
 			return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
 		}
-		if v.Status == "" {
-			v.Status = types.ToolApprovalStatusNotApplicable
+		// a copy: the configuration (a static per-tool or top-level entry) is
+		// shared by every call and must not be written
+		r := *v
+		if r.Status == "" {
+			r.Status = types.ToolApprovalStatusNotApplicable
 		}
-		return *v
+		return r
 	case types.ToolApprovalStatus:
 		return types.ToolApprovalResult{Status: v}
 	case string:
@@ -98,6 +101,11 @@ func resolveToolApproval(
 	if err != nil {
 		return types.ToolApprovalResult{}, err
 	}
+	return checkApprovalStatus(call, result)
+}
+
+// checkApprovalStatus fails a result whose status is not one of the four.
+func checkApprovalStatus(call types.ToolCall, result types.ToolApprovalResult) (types.ToolApprovalResult, error) {
 	switch result.Status {
 	case types.ToolApprovalStatusNotApplicable, types.ToolApprovalStatusApproved,
 		types.ToolApprovalStatusDenied, types.ToolApprovalStatusUserApproval:

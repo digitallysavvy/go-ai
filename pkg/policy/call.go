@@ -183,8 +183,15 @@ func (c *policyCaller) call(ctx context.Context, input any) (any, error) {
 		if state.CompareAndSwap(callRunning, callAbandoned) {
 			return nil, context.Cause(ctx)
 		}
-		c.release(id) // finished at the deadline: the answer is complete
+		c.release(id) // finished at the deadline
 		a = <-done
+	}
+	if err := context.Cause(ctx); err != nil {
+		// An answer that is only seen once the deadline (or a cancel) has
+		// passed is a late answer, whichever of the two the select above
+		// saw first: a client that returns at its deadline would otherwise be
+		// approved or denied by a coin flip. Late is a denial.
+		return nil, err
 	}
 	if a.err != nil {
 		return nil, a.err

@@ -65,7 +65,7 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 	case map[string]types.ToolApprovalValue:
 		filled := make(map[string]types.ToolApprovalValue, len(tools))
 		for name := range tools {
-			if value, ok := v[name]; ok && value != nil {
+			if value, ok := v[name]; ok && !unconfiguredApprovalEntry(value) {
 				filled[name] = wrapPerToolApproval(value, fallback)
 			} else {
 				filled[name] = fallback
@@ -75,7 +75,7 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 	case map[string]interface{}:
 		filled := make(map[string]interface{}, len(tools))
 		for name := range tools {
-			if value, ok := v[name]; ok && value != nil {
+			if value, ok := v[name]; ok && !unconfiguredApprovalEntry(value) {
 				filled[name] = wrapPerToolApproval(value, fallback)
 			} else {
 				filled[name] = string(fallback)
@@ -96,6 +96,18 @@ func WrapMCPTools(tools map[string]types.Tool, approval types.ToolApprovalConfig
 		}
 		return WrappedMCPTools{Tools: tools, ToolApproval: filled}
 	}
+}
+
+// unconfiguredApprovalEntry is pkg/ai's reading of a per-tool entry that
+// configures nothing: nil, or a typed nil *ToolApprovalResult (pkg/ai then
+// applies the tool's own setting, which may be none). WrapMCPTools must give
+// such an entry the fallback, as it does an absent one (TS: `configured == null`).
+func unconfiguredApprovalEntry(value any) bool {
+	if value == nil {
+		return true
+	}
+	p, ok := value.(*types.ToolApprovalResult)
+	return ok && p == nil
 }
 
 func nilApprovalObject(v any) bool {
