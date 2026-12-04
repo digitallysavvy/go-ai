@@ -31,7 +31,7 @@ func TestGuardVerifyCloseNeverWaitsAndKeepsTheRealResult(t *testing.T) {
 		w.Close()
 		fn := func() { t.Error("ran after Close") }
 		for name, f := range map[string]*Fault{
-			"Do": w.Do(fn), "DoCtx": w.DoCtx(context.Background(), fn), "DoUntil": w.DoUntil(nil, nil, fn), //nolint:staticcheck
+			"Do": w.Do(fn), "DoCtx": w.DoCtx(context.Background(), fn), "DoUntil": w.DoUntil(context.TODO(), nil, fn),
 		} {
 			if !isStopped(f) {
 				t.Errorf("%v %s: %v", k, name, f)
@@ -41,7 +41,7 @@ func TestGuardVerifyCloseNeverWaitsAndKeepsTheRealResult(t *testing.T) {
 		if msg := matches(<-resA, k, "w"); msg != "" {
 			t.Fatalf("%v: in-flight caller: %s", k, msg)
 		}
-		if err := w.CloseWait(nil); err != nil { //nolint:staticcheck
+		if err := w.CloseWait(context.TODO()); err != nil {
 			t.Fatal(err)
 		}
 		want := int32(1)
@@ -77,7 +77,7 @@ func TestGuardVerifyCloseWait(t *testing.T) {
 		t.Fatal("test setup")
 	}
 	waited := make(chan error, 1)
-	go func() { waited <- w.CloseWait(nil) }() //nolint:staticcheck
+	go func() { waited <- w.CloseWait(context.TODO()) }()
 	close(gate)
 	if err := <-waited; err != nil {
 		t.Fatal(err)
@@ -90,27 +90,24 @@ func TestGuardVerifyCloseWait(t *testing.T) {
 	}
 
 	// nested: from fn and from report, no deadlock
-	var inFn, inReport error = context.Canceled, context.Canceled
-	w2 := NewWorker("w", func(*Fault) { inReport = nil; inReport = w2lazy.CloseWait(nil) })
-	w2lazy = w2
-	_ = w2.Do(func() { inFn = w2.CloseWait(nil) })
+	inFn, inReport := context.Canceled, context.Canceled
+	w2 := NewWorker("w", nil)
+	var w3 *Worker
+	_ = w2.Do(func() { inFn = w2.CloseWait(context.TODO()) })
 	if inFn != nil {
 		t.Fatalf("from fn: %v", inFn)
 	}
-	w3 := NewWorker("w", func(*Fault) { inReport = w3lazy.CloseWait(nil) })
-	w3lazy = w3
+	w3 = NewWorker("w", func(*Fault) { inReport = w3.CloseWait(context.TODO()) })
 	if f := w3.Do(func() { panic("x") }); f == nil || inReport != nil {
 		t.Fatalf("from report: %v %v", f, inReport)
 	}
 	var nilW *Worker
 	var zero Worker
-	if nilW.CloseWait(nil) != nil || zero.CloseWait(nil) != nil { //nolint:staticcheck
+	if nilW.CloseWait(context.TODO()) != nil || zero.CloseWait(context.TODO()) != nil {
 		t.Fatal("nil / zero")
 	}
 	snap.Settled(t)
 }
-
-var w2lazy, w3lazy *Worker
 
 // TestGuardVerifyCloseMatrix: N producers x fault kinds x forms, with Close or
 // CloseWait (also from inside fn and report) at a seeded point, a stuck first
@@ -129,7 +126,7 @@ func TestGuardVerifyCloseMatrix(t *testing.T) {
 		w = NewWorker("w", func(*Fault) {
 			reports.Add(1)
 			if reportClose {
-				_ = w.CloseWait(nil)
+				_ = w.CloseWait(context.TODO())
 			}
 		})
 		stuck := seed%3 == 0
@@ -154,7 +151,7 @@ func TestGuardVerifyCloseMatrix(t *testing.T) {
 		closeAt := int32(seed%(producers*per)) + 1
 		var calls atomic.Int32
 		var closeReturned atomic.Bool
-		how := seed % 4 // 0 Close, 1 CloseWait(nil) (only when not stuck), 2 Close inside a fn, 3 CloseWait(ctx done)
+		how := seed % 4 // 0 Close, 1 CloseWait(context.TODO()) (only when not stuck), 2 Close inside a fn, 3 CloseWait(ctx done)
 		if stuck && (how == 1 || how == 2) {
 			how = 0 // a stuck call: the closer must not wait for it, nor can a fn close
 		}
@@ -164,7 +161,7 @@ func TestGuardVerifyCloseMatrix(t *testing.T) {
 			case 0, 2:
 				w.Close()
 			case 1:
-				_ = w.CloseWait(nil) //nolint:staticcheck
+				_ = w.CloseWait(context.TODO())
 				if running.Load() != 0 {
 					t.Errorf("seed %d: CloseWait returned with %d fn running", seed, running.Load())
 				}
@@ -207,7 +204,7 @@ func TestGuardVerifyCloseMatrix(t *testing.T) {
 					case 1:
 						f = w.DoCtx(context.Background(), fn)
 					default:
-						f = w.DoUntil(nil, nil, fn) //nolint:staticcheck
+						f = w.DoUntil(context.TODO(), nil, fn)
 					}
 					if ran > 1 || (after && ran != 0) {
 						t.Errorf("seed %d: ran=%d after=%v", seed, ran, after)
@@ -234,7 +231,7 @@ func TestGuardVerifyCloseMatrix(t *testing.T) {
 				t.Fatalf("seed %d: the stuck call's caller got %v", seed, f)
 			}
 		}
-		if err := w.CloseWait(nil); err != nil { //nolint:staticcheck
+		if err := w.CloseWait(context.TODO()); err != nil {
 			t.Fatal(err)
 		}
 		if running.Load() != 0 || reports.Load() != faulted.Load() {

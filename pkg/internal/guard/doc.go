@@ -73,6 +73,22 @@
 // timeout). To pass per-call data without allocating, store it in a field of
 // the owner and hand Do a method value made once.
 //
+// # Rooting
+//
+// A goroutine that reaches caller code must be ROOTED in Go or in a Worker: a
+// Call under a bare go statement does not count as guarded (a Goexit there ends
+// that goroutine unreported). The typed scans at migration time enforce it.
+//
+// # Worker and Close
+//
+// Close returns at once and never waits for caller code. From its start every
+// Do / DoCtx / DoUntil whose fn has not started returns Canceled with ErrStopped
+// without running fn, queued calls and later calls alike, without waiting for
+// the call in flight; that call runs to its end and its caller gets its real
+// result. CloseWait(ctx) is Close and then a wait until no fn is running, for an
+// owner that must know before it frees what caller code may touch; called from
+// inside the worker's own call it returns nil at once.
+//
 // # Two traps at the call site
 //
 // A nil *Fault stored in an error variable is a non-nil error: test "f != nil"

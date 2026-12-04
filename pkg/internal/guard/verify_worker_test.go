@@ -21,7 +21,8 @@ func isStopped(f *Fault) bool { return f != nil && f.Kind == Canceled && errors.
 // Canceled / ErrStopped at once and never runs fn.
 func TestGuardVerifyWorkerCloseBeforeSubmit(t *testing.T) {
 	snap := gosnap.Take()
-	for _, started := range []bool{false, true} {
+	for i := 0; i < 600; i++ { // the closed check is a race with the loop's select: repeat
+		started := i%2 == 1
 		w := NewWorker("w", nil)
 		if started {
 			_ = w.Do(func() {})
