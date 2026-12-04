@@ -2922,6 +2922,9 @@ func CreateUIMessageStreamResponseWithInit(ctx context.Context, result *StreamTe
 		// ConsumeSSEStream callback (TS does not await consumeSseStream). A
 		// failed UI conversion ends it with that error, without
 		// "data: [DONE]" (TS: the response body stream errors).
+		// A cancelled ctx also ends a write blocked on an unread body.
+		stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+		defer stop()
 		_ = pw.CloseWithError(PipeUIMessageStreamToResponseWithInit(ctx, result, pw, init, opts...))
 	}()
 	return &http.Response{

@@ -44,6 +44,9 @@ func CreateTextStreamResponseFromStream(ctx context.Context, stream provider.Tex
 	status, statusText, headers := textStreamResponseHead(init)
 	pr, pw := io.Pipe()
 	go func() {
+		// A cancelled ctx also ends a write blocked on an unread body.
+		stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+		defer stop()
 		// The body ends with the error that ended the stream, so a reader
 		// does not take a truncated body for a complete one. A panic in the
 		// caller's stream, and runtime.Goexit, end it with an error too.
