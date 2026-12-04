@@ -109,7 +109,7 @@ func (h *mcpEventWebhook) handleSafe(w http.ResponseWriter, r *http.Request) (st
 			if rec == http.ErrAbortHandler {
 				panic(rec)
 			}
-			h.onError(NewMCPClientError(0, "MCP event webhook callback panicked: "+cycleguard.Sprint(rec), nil))
+			h.onError(NewMCPClientError(0, "MCP event webhook callback panicked: "+cycleguard.PanicText(rec), nil))
 			status, body = http.StatusServiceUnavailable, nil
 		}
 	}()

@@ -7,6 +7,7 @@ package wsguard
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -24,7 +25,7 @@ type audio struct {
 func (a audio) Next(ctx context.Context) (b []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			b, err = nil, cycleguard.Errorf("audio source panicked: %v", r)
+			b, err = nil, errors.New("audio source panicked: "+cycleguard.PanicText(r))
 		}
 	}()
 	return a.AudioStream.Next(ctx)
@@ -55,7 +56,7 @@ type text struct {
 func (a text) Next(ctx context.Context) (p *provider.SpeechStreamTextPart, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			p, err = nil, cycleguard.Errorf("text source panicked: %v", r)
+			p, err = nil, errors.New("text source panicked: "+cycleguard.PanicText(r))
 		}
 	}()
 	return a.SpeechTextStream.Next(ctx)

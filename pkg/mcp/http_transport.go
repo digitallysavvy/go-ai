@@ -431,7 +431,7 @@ func runNow(fn func()) { fn() }
 func (t *HTTPTransport) runUserCallback(name string, fn func()) {
 	defer func() {
 		if r := recover(); r != nil && t.onError != nil {
-			t.onError(NewTransportError(name+" callback panicked: "+cycleguard.Sprint(r), nil))
+			t.onError(NewTransportError(name+" callback panicked: "+cycleguard.PanicText(r), nil))
 		}
 	}()
 	fn()
@@ -450,7 +450,7 @@ func (t *HTTPTransport) runInboundSSE(lifecycleCtx context.Context, triedAuth bo
 // dropped inside OnError itself, which guardOnError already covers).
 func (t *HTTPTransport) recoverBackground(what string) {
 	if r := recover(); r != nil {
-		t.bgReportError(NewTransportError(what+" callback panicked: "+cycleguard.Sprint(r), nil))
+		t.bgReportError(NewTransportError(what+" callback panicked: "+cycleguard.PanicText(r), nil))
 	}
 }
 

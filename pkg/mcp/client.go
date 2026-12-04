@@ -1307,7 +1307,7 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			msg, err = nil, NewMCPClientError(0, "MCP transport Receive panicked: "+cycleguard.Sprint(r), nil)
+			msg, err = nil, NewMCPClientError(0, "MCP transport Receive panicked: "+cycleguard.PanicText(r), nil)
 			c.reportError(err)
 		}
 	}()
@@ -1417,7 +1417,7 @@ func (c *MCPClient) reportError(err error) {
 func callElicitationHandler(handler func(context.Context, ElicitationRequest) (ElicitResult, error), ctx context.Context, request ElicitationRequest) (result ElicitResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			result, err = ElicitResult{}, cycleguard.Errorf("elicitation handler panicked: %v", r)
+			result, err = ElicitResult{}, errors.New("elicitation handler panicked: "+cycleguard.PanicText(r))
 		}
 	}()
 	return handler(ctx, request)
