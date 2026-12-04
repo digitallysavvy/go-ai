@@ -54,6 +54,9 @@ func PrepareToolsWithOptionsName(tools []types.Tool, providerOptionsName string)
 		if err := validateOpenAIToolArgsSchema(t); err != nil {
 			return nil, err
 		}
+		if err := validateFunctionToolOptions(t); err != nil {
+			return nil, err
+		}
 		if err := validateMCPToolArgs(t); err != nil {
 			return nil, err
 		}
@@ -1215,4 +1218,61 @@ func defaultFunctionParameters(parameters interface{}) interface{} {
 		}
 	}
 	return parameters
+}
+
+// optionValueIsScalarOrList: a value that cannot hold provider options.
+func optionValueIsScalarOrList(v interface{}) bool {
+	switch reflect.ValueOf(v).Kind() {
+	case reflect.String, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64,
+		reflect.Slice, reflect.Array:
+		return true
+	}
+	return false
+}
+
+// validateFunctionToolOptions refuses a function tool's openai options that
+// functionToolNamespace would silently drop: options that are not an object, an
+// openai member that is not an object, and a namespace without a string name
+// (TS sends the junk and the API rejects it; the tool used to go out without
+// its namespace, round 117).
+func validateFunctionToolOptions(t types.Tool) error {
+	if t.Type == types.ToolTypeProviderDefined || t.ProviderOptions == nil {
+		return nil
+	}
+	if optionValueIsScalarOrList(t.ProviderOptions) {
+		return &providererrors.TypeValidationError{Field: "providerOptions", Message: fmt.Sprintf("tool %s: provider options must be an object", t.Name)}
+	}
+	options, ok := toolOptionsMap(t.ProviderOptions)
+	if !ok {
+		return nil
+	}
+	raw, present := options["openai"]
+	if !present || raw == nil {
+		return nil
+	}
+	if optionValueIsScalarOrList(raw) {
+		return &providererrors.TypeValidationError{Field: "providerOptions.openai", Message: fmt.Sprintf("tool %s: openai options must be an object", t.Name)}
+	}
+	openaiOptions, ok := providerutils.NormalizeProviderOptionsObject(raw)
+	if !ok {
+		return nil
+	}
+	ns, present := openaiOptions["namespace"]
+	if !present || ns == nil {
+		return nil
+	}
+	nsMap, ok := ns.(map[string]interface{})
+	if !ok {
+		return &providererrors.TypeValidationError{Field: "providerOptions.openai.namespace", Message: fmt.Sprintf("tool %s: namespace must be an object with a name", t.Name)}
+	}
+	if name, isStr := nsMap["name"].(string); !isStr || name == "" {
+		return &providererrors.TypeValidationError{Field: "providerOptions.openai.namespace.name", Message: fmt.Sprintf("tool %s: namespace.name must be a non-empty string", t.Name)}
+	}
+	if d, present := nsMap["description"]; present && d != nil {
+		if _, isStr := d.(string); !isStr {
+			return &providererrors.TypeValidationError{Field: "providerOptions.openai.namespace.description", Message: fmt.Sprintf("tool %s: namespace.description must be a string", t.Name)}
+		}
+	}
+	return nil
 }

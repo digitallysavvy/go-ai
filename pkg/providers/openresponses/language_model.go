@@ -359,7 +359,7 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions, stream 
 	}
 
 	// Convert tool choice
-	allowedToolsChoice, allowedToolsErr := openResponsesAllowedToolsChoice(provOpts.Raw)
+	allowedToolsChoice, allowedToolsErr := openResponsesAllowedToolsChoiceAnyKey(opts.ProviderOptions, m.provider.config.Name, provOpts.Raw)
 	if allowedToolsErr != nil {
 		return nil, warnings, allowedToolsErr
 	}
@@ -648,6 +648,32 @@ func openResponsesIncludeValues(value interface{}) []interface{} {
 	default:
 		return nil
 	}
+}
+
+// openResponsesAllowedToolsChoiceAnyKey reads allowedTools from the options
+// family extractOpenResponsesProviderOptions selected and, when that family has
+// none, from every other recognized family key (openai, openResponses,
+// open-responses, the provider name): the options of the first key present are
+// the only ones the rest of the request reads, so an allowedTools written under
+// a later key used to vanish and leave every tool allowed (round 117).
+func openResponsesAllowedToolsChoiceAnyKey(providerOptions map[string]interface{}, providerName string, selected map[string]interface{}) (map[string]interface{}, error) {
+	if choice, err := openResponsesAllowedToolsChoice(selected); err != nil || choice != nil {
+		return choice, err
+	}
+	for _, key := range openResponsesProviderKeys(providerName) {
+		raw, ok := providerOptions[key]
+		if !ok {
+			continue
+		}
+		values, ok := providerutils.NormalizeProviderOptionsObject(raw)
+		if !ok {
+			continue
+		}
+		if choice, err := openResponsesAllowedToolsChoice(values); err != nil || choice != nil {
+			return choice, err
+		}
+	}
+	return nil, nil
 }
 
 // openResponsesAllowedToolsChoice builds the allowed_tools tool_choice from
@@ -2221,6 +2247,10 @@ func wireNumberPresent(raw map[string]interface{}, object, key string) bool {
 var openResponsesOptionsSchema = providerutils.OptionSchema{
 	"reasoningEffort":  providerutils.OptNullable(providerutils.OptString),
 	"reasoningSummary": providerutils.OptNullable(providerutils.OptEnum("concise", "detailed", "auto")),
+	// Go extras (TS reads neither): read leniently below, so a value of the
+	// wrong type used to vanish without a word (round 117).
+	"logprobs":      providerutils.OptNullable(providerutils.OptBoolOrNumber),
+	"textVerbosity": providerutils.OptNullable(providerutils.OptString),
 }
 
 // openResponsesHasIncompleteReason reports whether a response body carries a

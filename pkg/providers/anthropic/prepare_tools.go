@@ -3,6 +3,7 @@ package anthropic
 import (
 	"fmt"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	"reflect"
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -378,6 +379,15 @@ func rejectUnreadableToolOptions(t types.Tool) error {
 		return err
 	}
 	if !ok {
+		// A value that cannot hold the options (a string, number, bool or
+		// list) used to be ignored, which dropped allowedCallers with it
+		// (round 117). Structs of other providers stay ignored.
+		switch reflect.ValueOf(t.ProviderOptions).Kind() {
+		case reflect.String, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64,
+			reflect.Slice, reflect.Array:
+			return fmt.Errorf("anthropic tool options must be an object")
+		}
 		return nil
 	}
 	anth, present := o["anthropic"]
@@ -390,7 +400,15 @@ func rejectUnreadableToolOptions(t types.Tool) error {
 	}
 	for key, v := range m {
 		switch key {
-		case "cacheControl", "cache_control", "eagerInputStreaming", "deferLoading":
+		case "cacheControl", "cache_control":
+		case "eagerInputStreaming", "deferLoading":
+			// toolOptionsOf reads only a bool; any other value was dropped
+			// (round 117). null stays "not set" (TS ?? / != null).
+			switch v.(type) {
+			case nil, bool:
+			default:
+				return fmt.Errorf("%s must be a boolean", key)
+			}
 		case "allowedCallers":
 			list, ok := v.([]interface{})
 			if !ok {
