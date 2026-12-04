@@ -158,5 +158,5 @@ pkg/harness/sandbox/vercel.writableSandboxProcessAdapter	embeds	skip:round 117: 
 pkg/policy.policyCaller	late	skip:round 117: owned by the policy slice (late-evaluation counter with expiry, covered by its fail-closed tests); no waiter	
 pkg/providerutils/websocket/wstest.Watcher	big	skip:test double	
 pkg/workflow.ModelCallToUIChunkTransform	uiChunkIndex	skip:round 117: counter; Pipe goroutine ends on ctx cancel or input close and every send selects on ctx	
-pkg/mcp.stdioProcess	reaped	pkg/mcp:TestR117LifecycleStdioProcessGroupMatrix,pkg/mcp:TestR117StdioNoKillAfterReap	round 117: reap-once with the group kill ordered before the reap (mu); a kill is never issued after the reap	
+pkg/mcp.stdioProcess	noRawKill,reaped	pkg/mcp:TestR117LifecycleStdioProcessGroupMatrix,pkg/mcp:TestR117StdioNoKillAfterReap,pkg/mcp:TestR118transportFallbackNoRawKillAfterMark,pkg/mcp:TestR118transportFallbackCloseRacesWaiter	round 117: reap-once with the group kill ordered before the reap (mu); a kill is never issued after the reap; round 118: the fallback waiter marks noRawKill before cmd.Wait and a later Close uses only the os.Process handle	
 pkg/ai.afterFuncFault	done	pkg/ai:TestR117core2Faults	r117core2 iterator cancel watcher: Close panic / Goexit on the AfterFunc goroutine is the loop error (AllElements, SingleAllChunks cells closecancel x 7 kinds)

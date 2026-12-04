@@ -45,7 +45,7 @@ pkg/mcp/safe_json.go:checkServerJSON:Decode	safe	json.Decoder.Decode of SDK data
 pkg/mcp/stdio_proc_windows.go:killStdioProcessTree:Run	safe	exec.Cmd.Run of the SDK own kill command (matched by name)
 pkg/mcp/stdio_transport.go:StdioTransport.scanMessage:Err	safe	ctx.Err() (matched by name)
 pkg/mcp/stdio_transport.go:StdioTransport.watchExit:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
-pkg/mcp/stdio_transport.go:lit@371:Write	safe	the SDK own stdin pipe write (matched by name)
+pkg/mcp/stdio_transport.go:lit@399:Write	safe	the SDK own stdin pipe write (matched by name)
 pkg/mcp/stdio_transport.go:stdioProcess.wait:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
 pkg/mcp/transport_auth.go:transportAuth.setBearer:Set	safe	http.Header.Set (matched by name)
 pkg/mcp/transport_auth.go:transportAuth.setBearer:Tokens	safe	OAuthClientProvider.Tokens reached only through a name match of Close (the real SDK-goroutine paths, inbound SSE and handleRequest, recover since round 117 CR: openInboundSSE recoverBackground, sendReply)
