@@ -281,9 +281,17 @@ func TestR116verify3Differential(t *testing.T) {
 //     tool the fallback; the tip honours the recognised spelling.
 //   - an unnamed function literal: v0.5.3 never called it (the literal matched no
 //     case), the tip calls it, so its answer applies.
+//   - a per-tool typed nil *ToolApprovalResult under WrapMCPTools (round 117):
+//     v0.5.3 passed it on and pkg/ai failed the call (error), then pkg/ai read it
+//     as "not configured" and ran the tool unwrapped; the tip gives it the
+//     fallback like a nil entry (TS `configured == null`), never a run the
+//     caller did not configure.
 func r116v3LooserOK(key string) bool {
 	parts := strings.SplitN(key, "|", 2)
 	entry, name := parts[0], parts[1]
+	if (strings.HasPrefix(entry, "wrap-perany/") || strings.HasPrefix(entry, "wrap-pertv/")) && name == "resptr-nil" {
+		return true
+	}
 	if strings.HasPrefix(entry, "wrap-top/") {
 		for _, p := range []string{"st-", "res-", "resptr-", "pd-", "pdptr-", "str-"} {
 			if strings.HasPrefix(name, p) {
