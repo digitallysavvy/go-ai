@@ -198,18 +198,59 @@ func lintShapes(t *testing.T, dir string, table Table, exempt map[string]string,
 		files = append(files, f)
 	}
 	funcTypes := map[string]bool{}
+	var specs []*ast.TypeSpec
 	for _, f := range files {
 		for _, d := range f.Decls {
 			if g, ok := d.(*ast.GenDecl); ok {
 				for _, sp := range g.Specs {
 					if ts, ok := sp.(*ast.TypeSpec); ok {
-						if _, ok := ts.Type.(*ast.FuncType); ok {
-							funcTypes[ts.Name.Name] = true
-						}
-						if id, ok := ts.Type.(*ast.Ident); ok && funcTypes[id.Name] && !narrow {
-							funcTypes[ts.Name.Name] = true // type A B, B a func type
+						specs = append(specs, ts)
+					}
+				}
+			}
+		}
+	}
+	if narrow {
+		for _, ts := range specs {
+			if _, ok := ts.Type.(*ast.FuncType); ok {
+				funcTypes[ts.Name.Name] = true
+			}
+		}
+	} else {
+		// To a fixpoint, so the order of declarations and files does not
+		// matter: a func type, a type defined as (or an alias of) one, and an
+		// unexported struct with an exported func-holding field (an exported
+		// struct is judged on its own; an unexported one is only reachable
+		// through the field that holds it).
+		for changed := true; changed; {
+			changed = false
+			for _, ts := range specs {
+				name := ts.Name.Name
+				if funcTypes[name] {
+					continue
+				}
+				holds := false
+				switch tt := ts.Type.(type) {
+				case *ast.FuncType:
+					holds = true
+				case *ast.StructType:
+					if !ts.Name.IsExported() {
+						for _, fl := range tt.Fields.List {
+							exported := len(fl.Names) == 0
+							for _, n := range fl.Names {
+								exported = exported || n.IsExported()
+							}
+							if exported && isFuncShape(fl.Type, funcTypes, 0) {
+								holds = true
+							}
 						}
 					}
+				default:
+					holds = isFuncShape(ts.Type, funcTypes, 0)
+				}
+				if holds {
+					funcTypes[name] = true
+					changed = true
 				}
 			}
 		}
@@ -275,7 +316,8 @@ func funcishName(n string) bool {
 }
 
 // isFuncShape reports whether a field type is, or holds, a func: a func type, a
-// local named func type or one named like a callback (also from another
+// local named func type (or an unexported local struct holding one), a channel
+// or generic instantiation of those, or one named like a callback (also from another
 // package: pkg.OnFooFunc), a pointer, array, slice or map of those, or an
 // anonymous struct with such a field.
 func isFuncShape(e ast.Expr, funcTypes map[string]bool, depth int) bool {
@@ -297,6 +339,18 @@ func isFuncShape(e ast.Expr, funcTypes map[string]bool, depth int) bool {
 		return isFuncShape(ft.Elt, funcTypes, depth+1)
 	case *ast.MapType:
 		return isFuncShape(ft.Value, funcTypes, depth+1)
+	case *ast.ChanType:
+		return isFuncShape(ft.Value, funcTypes, depth+1)
+	case *ast.IndexExpr:
+		// a generic instantiation holds what its type argument holds
+		return isFuncShape(ft.Index, funcTypes, depth+1) || isFuncShape(ft.X, funcTypes, depth+1)
+	case *ast.IndexListExpr:
+		for _, a := range ft.Indices {
+			if isFuncShape(a, funcTypes, depth+1) {
+				return true
+			}
+		}
+		return isFuncShape(ft.X, funcTypes, depth+1)
 	case *ast.StructType:
 		for _, f := range ft.Fields.List {
 			if isFuncShape(f.Type, funcTypes, depth+1) {
