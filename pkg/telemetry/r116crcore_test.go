@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/vboracle"
@@ -35,21 +34,47 @@ func TestR116crcoreWalkKindsPlainTreeAccepted(t *testing.T) {
 // Ladders of every kind that can hold a typed tool (embedded structs and
 // pointers, boxed structs and arrays, pointer chains) end in bounded work in
 // walkKinds / mapTools and partialView (replaced or rejected, never unbounded).
+// The bound is a work bound, not a wall clock (round 117): at the production
+// limits a walk that passes the cycleguard step bound (several times the
+// limit) panics with the step-bound value and is reported as unbounded.
 func TestR116crcoreKindLaddersAreBounded(t *testing.T) {
-	for _, rung := range []string{"emb", "emb2", "ptrN2", "anon", "boxN2", "arr2", "mapPN2", "sliceN2", "tagged", "map", "slice"} {
+	rungs := []string{"emb", "emb2", "ptrN2", "anon", "boxN2", "arr2", "mapPN2", "sliceN2", "tagged", "map", "slice"}
+	bound := 8*max(cycleguard.WorkLimit, partialWorkLimit) + 200000
+	for _, rung := range rungs {
 		v := vboracle.Ladder(rung, 40, 2)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			mapTools(v)
-			partialView(v)
-		}()
-		select {
-		case <-done:
-		case <-time.After(30 * time.Second):
-			t.Fatalf("%s: a ladder was not bounded", rung)
+		if msg := r116crcoreWalkWithin(bound, v); msg != "" {
+			t.Fatalf("%s: a ladder was not bounded: %s", rung, msg)
 		}
 	}
+	// control: with the limits lifted the same walk passes the bound, so the
+	// bound is wired to the work these walkers count
+	t.Run("control", func(t *testing.T) {
+		defer cycleguard.SetWorkLimitForTest(1 << 50)()
+		defer func(p int) { partialWorkLimit = p }(partialWorkLimit)
+		partialWorkLimit = 1 << 50
+		for _, rung := range []string{"map", "emb2"} {
+			if msg := r116crcoreWalkWithin(1<<18, vboracle.Ladder(rung, 40, 2)); msg == "" {
+				t.Errorf("%s: an unlimited walk of a 2^40-path ladder stayed within the step bound", rung)
+			}
+		}
+	})
+}
+
+// r116crcoreWalkWithin runs mapTools and partialView on v under the step bound
+// and returns "" when both end within it.
+func r116crcoreWalkWithin(bound int, v any) (msg string) {
+	defer cycleguard.SetStepBoundForTest(bound)()
+	defer func() {
+		if r := recover(); r != nil {
+			if !cycleguard.IsStepBound(r) {
+				panic(r)
+			}
+			msg = fmt.Sprintf("passed the step bound of %d units", bound)
+		}
+	}()
+	mapTools(v)
+	partialView(v)
+	return ""
 }
 
 // A plain tree is accepted at production scale (more than WorkLimit units) and
