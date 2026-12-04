@@ -127,6 +127,18 @@ func TestR118providersCredentialFuncAllKinds(t *testing.T) {
 					// possible); the key path of this config is the same function as the image kind's.
 					continue
 				}
+				if v.kind == "blank" && tg.name == "openresponses.APIKeyFunc" {
+					// The Open Responses key is optional: the request goes out with no Authorization header.
+					if len(reqs) == 0 {
+						row(fmt.Sprintf("optional key: no request (err=%v)", cerr))
+					}
+					for _, r := range reqs {
+						if r.Header.Get("Authorization") != "" {
+							row("optional key: an Authorization header was sent for an empty key: " + r.Header.Get("Authorization"))
+						}
+					}
+					continue
+				}
 				switch v.kind {
 				case "blank":
 					if cerr == nil || len(reqs) != 0 {
