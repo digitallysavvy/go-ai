@@ -120,7 +120,7 @@ func (st *CloneStats) Report(t *testing.T, name string) {
 }
 
 // cloneCall runs call under the watchdog and recovers a panic.
-func cloneCall(a CloneAdapter, v any) (out any, err error, hung bool, panicked any) {
+func cloneCall(a CloneAdapter, v any) (out any, hung bool, panicked any, err error) {
 	type res struct {
 		out any
 		err error
@@ -145,9 +145,9 @@ func cloneCall(a CloneAdapter, v any) (out any, err error, hung bool, panicked a
 	defer tm.Stop()
 	select {
 	case r := <-ch:
-		return r.out, r.err, false, r.pan
+		return r.out, false, r.pan, r.err
 	case <-tm.C:
-		return nil, nil, true, nil
+		return nil, true, nil, nil
 	}
 }
 
@@ -171,7 +171,7 @@ func RunCloneModel(t *testing.T, a CloneAdapter, cfg CloneConfig) *CloneStats {
 		st.Recipes++
 		st.Calls++
 		sh := Shared(r)
-		out, err, hung, pan := cloneCall(a, sh)
+		out, hung, pan, err := cloneCall(a, sh)
 		switch {
 		case hung:
 			hungOnce = true // the goroutine still runs: stop calling this entry point
@@ -194,7 +194,7 @@ func RunCloneModel(t *testing.T, a CloneAdapter, cfg CloneConfig) *CloneStats {
 				fail("C4-mutation", r, "the caller's value changed")
 			}
 			st.Calls++
-			uo, uerr, _, upan := cloneCall(a, Unshared(r))
+			uo, _, upan, uerr := cloneCall(a, Unshared(r))
 			if upan != nil || uerr != nil {
 				fail("C2-unshared", r, fmt.Sprint("the unshared value failed: ", uerr, upan))
 				return
