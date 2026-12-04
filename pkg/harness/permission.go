@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
@@ -17,6 +18,19 @@ func ResolvePermissionMode(permissionMode PermissionMode) PermissionMode {
 		return DefaultPermissionMode
 	}
 	return permissionMode
+}
+
+// ValidatePermissionMode is the constructor-side check every adapter's
+// DoStart runs on StartOptions.PermissionMode (round 117 harness): the empty
+// string is the default (allow-all, as TS), a defined mode passes, anything
+// else (wrong case, a typo, padding) is an error with the same text as
+// NewAgent's, never a mode that is read as a different one downstream.
+// harnessID names the adapter in the message.
+func ValidatePermissionMode(harnessID string, permissionMode PermissionMode) error {
+	if permissionMode == "" || permissionMode.Valid() {
+		return nil
+	}
+	return NewHarnessError(fmt.Sprintf("%s: invalid permissionMode %q; use 'allow-reads', 'allow-edits' or 'allow-all'.", harnessID, string(permissionMode)), nil)
 }
 
 // PermissionModeNeedsBuiltinSupport reports whether permissionMode requires

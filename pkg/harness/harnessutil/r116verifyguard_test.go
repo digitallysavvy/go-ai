@@ -1315,14 +1315,13 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 				}
 				return
 			}
+			// Round 117 harness: the DEFAULT sample (the one the matrix runs,
+			// stratified) must catch each defect, not only the nightly one.
 			var outs []gmOutcome
+			sample := gmSample(cases, census, gmCap(62), gmSeed, true)
+			outs = gmRunAll(t, env, "write", sample)
 			if gmFull() {
-				// The larger stratified sample is the nightly run
-				// (R116_GUARDMODEL_FULL): it must catch each defect. The
-				// default run (a small, unstratified sample, 62 runs per
-				// plan, which does not catch these) only runs the rows that
-				// reach the defect: that shows the oracle sees each of them.
-				sample := gmSample(cases, census, 500, gmSeed, true)
+				sample = gmSample(cases, census, 500, gmSeed, true)
 				outs = gmRunAll(t, env, "write", sample)
 				aba := gmABA(cases, census, gmABACap, gmSeed)
 				outs = append(outs, gmRunAll(t, env, "write", aba)...)
@@ -1344,7 +1343,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			if hits == 0 && exh == 0 && !m.survive {
 				t.Errorf("not even the exhaustive rows that reach the defect catch it: the oracle is blind to it")
 			}
-			if hits == 0 && !m.survive && gmFull() {
+			if hits == 0 && !m.survive {
 				t.Errorf("the default sample (%d runs) misses a defect the exhaustive rows catch in %d of %d: the sample is too thin", len(outs), exh, len(rows))
 			}
 		})

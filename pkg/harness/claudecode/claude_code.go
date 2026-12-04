@@ -154,6 +154,9 @@ var createBridgeAuthKeyPair = bridge.CreateBridgeAuthKeyPair
 // deferred attach/replay rungs).
 func (h *Harness) DoStart(ctx context.Context, opts harness.StartOptions) (harness.Session, error) {
 	settings := h.settings
+	if err := harness.ValidatePermissionMode(HarnessID, opts.PermissionMode); err != nil {
+		return nil, err
+	}
 	sandboxSession := opts.SandboxSession
 	restricted := harnessutil.GetRestrictedSandboxSession(sandboxSession)
 	networkSandbox, isNetwork := harness.AsNetworkSandboxSession(sandboxSession)

@@ -2222,6 +2222,21 @@ func gmProfile1(t *testing.T, name string) gmProfile {
 	return gmProfile{}
 }
 
+// gmStratifyPlan: the default run of the write plan the guard's fx session
+// uses is stratified (round 117 harness: every (role, action) pair, every
+// (role, protected-targeting action, stretch) and every step of a short-lived
+// role appears; about 750 of 5256 runs). An unstratified 62-run sample missed
+// three invented mutants (mv without -T, chmod of the temp file by name, a pin
+// without the location check) that the stratified sample kills. The smaller
+// plans stay at their small seeded sample; R116_GUARDMODEL_FULL stratifies
+// every fx plan.
+func gmStratifyPlan(plan gmPlan) bool {
+	if plan.prof != "fx" {
+		return false
+	}
+	return gmFull() || (plan.api == "write" && plan.scen.name == "existing")
+}
+
 // gmRunPlan runs one plan on one tool set and checks the outcomes.
 func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	t.Helper()
@@ -2243,7 +2258,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 			}
 		}
 	}
-	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx" && gmFull())
+	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, gmStratifyPlan(plan))
 	// R116_GUARDMODEL_SLICE=k/n (with FULL): only every n-th case from k, so
 	// the exhaustive pass can run in pieces.
 	slice, sliceN := 0, 1

@@ -183,6 +183,9 @@ func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartO
 	if err := ctx.Err(); err != nil {
 		return nil, context.Cause(ctx)
 	}
+	if err := harness.ValidatePermissionMode(HarnessID, opts.PermissionMode); err != nil {
+		return nil, err
+	}
 	var resume *resumeRef
 	switch {
 	case opts.ContinueFrom != nil:

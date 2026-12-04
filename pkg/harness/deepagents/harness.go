@@ -132,6 +132,9 @@ func unsupported(capability string) error {
 
 func (h *deepAgentsHarness) DoStart(ctx context.Context, opts harness.StartOptions) (harness.Session, error) {
 	settings := h.settings
+	if err := harness.ValidatePermissionMode(HarnessID, opts.PermissionMode); err != nil {
+		return nil, err
+	}
 	sandboxSession := opts.SandboxSession
 	toolSafeSandboxSession := harness.GetRestrictedSandboxSession(sandboxSession)
 	networkSession, isNetwork := harness.AsNetworkSandboxSession(sandboxSession)
