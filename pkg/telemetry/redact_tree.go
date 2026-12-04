@@ -229,6 +229,9 @@ const (
 	scopeBody    scope = iota // a request / response body (root of a body position)
 	scopeOptions              // an event's ProviderOptions (root is the options object)
 	scopeTools                // an event's Tools (root is a list of tool definitions)
+	// scopeGateway is a Gateway options object met as an unexported member of
+	// a holder at the gateway entry of the options (root is that object)
+	scopeGateway
 )
 
 type credentialRule struct {
@@ -250,6 +253,7 @@ var credentialRules = []credentialRule{
 	{scopeBody, path("providerOptions.gateway.byok"), actLeaves},
 	{scopeBody, path("requests[].options.providerOptions.gateway.byok"), actLeaves},
 	{scopeOptions, path("gateway.byok"), actLeaves},
+	{scopeGateway, path("byok"), actLeaves},
 }
 
 // toolRule applies to the object of a tool of that kind (the item itself for a
@@ -913,6 +917,12 @@ func walkHiddenKinds(v any, sc scope) (any, bool, bool) {
 				return rv, false
 			}
 			r, ch := redactValueJSON(rv.Interface(), sc)
+			if sc == scopeOptions {
+				// the holder may be the gateway entry itself: its members are
+				// the gateway object
+				r2, ch2 := redactValueJSON(r, scopeGateway)
+				r, ch = r2, ch || ch2
+			}
 			if !ch {
 				return rv, false
 			}
@@ -985,7 +995,7 @@ func redactValueJSON(v any, sc scope) (out any, changed bool) {
 	}
 	words := bodyWords
 	switch sc {
-	case scopeOptions:
+	case scopeOptions, scopeGateway:
 		words = []string{`"byok"`}
 	case scopeTools:
 		words = []string{`"args"`}

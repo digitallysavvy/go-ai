@@ -769,6 +769,7 @@ func TestR117telHiddenState(t *testing.T) {
 		get func(any) any
 	}{
 		{"Request.Body (wire body)", "tools", r117telToolsList(), r117telPositions()[0].place, r117telPositions()[0].get},
+		{"ProviderOptions.gateway (byok)", "byok", r117telByok(), func(h any) any { return r116c3Event{ProviderOptions: map[string]any{"gateway": h}} }, func(e any) any { return e.(r116c3Event).ProviderOptions }},
 		{"Tools (provider tool)", "tools", r116c3ToolMCP(), func(h any) any { return r116c3Event{Tools: h} }, func(e any) any { return e.(r116c3Event).Tools }},
 	} {
 		for _, root := range r117telSpecials(c.key, c.x) {
