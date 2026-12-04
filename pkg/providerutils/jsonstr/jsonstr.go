@@ -58,7 +58,7 @@ func panicError(r interface{}) error {
 	if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
 		panic(r)
 	}
-	t := cycleguard.Sprint(r)
+	t := cycleguard.PanicText(r)
 	if len(t) > maxPanicText {
 		t = t[:maxPanicText]
 		for !utf8.ValidString(t) {

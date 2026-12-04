@@ -29,7 +29,7 @@ func FaultError(what string, r interface{}, goexit bool) error {
 	if goexit {
 		return &Fault{What: what, Goexit: true}
 	}
-	return &Fault{What: what, PanicText: cycleguard.Sprint(r)}
+	return &Fault{What: what, PanicText: cycleguard.PanicText(r)}
 }
 
 // RunGuarded calls fn on the calling goroutine and reports a fault of the
