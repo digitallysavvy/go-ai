@@ -5,14 +5,17 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -207,7 +210,9 @@ func r117telReach(v any) string {
 						func() {
 							defer func() { _ = recover() }()
 							x := u.Interface()
-							add(fmt.Sprintf("%+v", x))
+							if !r117telCyclic(u) {
+								add(fmt.Sprintf("%+v", x))
+							}
 							if m, ok := x.(json.Marshaler); ok {
 								if enc, err := m.MarshalJSON(); err == nil {
 									add(string(enc))
@@ -279,10 +284,13 @@ func r117telReach(v any) string {
 			add(string(enc))
 		}
 	}()
-	func() {
-		defer func() { _ = recover() }()
-		add(fmt.Sprintf("%+v", v))
-	}()
+	// fmt recurses without a guard into a cyclic map or slice
+	if !r117telCyclic(reflect.ValueOf(v)) {
+		func() {
+			defer func() { _ = recover() }()
+			add(fmt.Sprintf("%+v", v))
+		}()
+	}
 	return b.String()
 }
 
@@ -306,17 +314,33 @@ func r117telHas(text string) bool {
 	return false
 }
 
-// r117telSnap is a deep, deterministic dump with Go types and unexported fields.
+// r117telSnap is a deep, deterministic dump with Go types and unexported
+// fields; a container met twice is written once and referred to after (so a
+// cycle and a shared ladder cost linear work).
 func r117telSnap(v any) string {
 	var b strings.Builder
-	seen := map[uintptr]int{}
+	type key struct {
+		p uintptr
+		t reflect.Type
+		n int
+	}
+	seen := map[key]int{}
+	ref := func(rv reflect.Value, n int) bool {
+		k := key{rv.Pointer(), rv.Type(), n}
+		if id, ok := seen[k]; ok {
+			fmt.Fprintf(&b, "<ref %d>", id)
+			return true
+		}
+		seen[k] = len(seen)
+		return false
+	}
 	var walk func(rv reflect.Value, depth int)
 	walk = func(rv reflect.Value, depth int) {
 		if !rv.IsValid() {
 			b.WriteString("<invalid>")
 			return
 		}
-		if depth > 300 {
+		if depth > 5000 {
 			b.WriteString("<deep>")
 			return
 		}
@@ -328,12 +352,8 @@ func r117telSnap(v any) string {
 				b.WriteString("nil")
 				return
 			}
-			if rv.Kind() == reflect.Pointer {
-				if n, ok := seen[rv.Pointer()]; ok {
-					fmt.Fprintf(&b, "<cycle %d>", n)
-					return
-				}
-				seen[rv.Pointer()] = len(seen)
+			if rv.Kind() == reflect.Pointer && ref(rv, 0) {
+				return
 			}
 			b.WriteString("&")
 			walk(rv.Elem(), depth+1)
@@ -350,25 +370,32 @@ func r117telSnap(v any) string {
 				b.WriteString("nil")
 				return
 			}
-			var parts []string
-			for it := rv.MapRange(); it.Next(); {
-				var kb, vb strings.Builder
-				sb := b
-				_ = sb
-				kb.WriteString(r117telSnap(it.Key().Interface()))
-				vb.WriteString(r117telSnapV(it.Value()))
-				parts = append(parts, kb.String()+"=>"+vb.String())
+			if ref(rv, 0) {
+				return
 			}
-			sort.Strings(parts)
-			b.WriteString("map[" + strings.Join(parts, ";") + "]")
+			keys := rv.MapKeys()
+			sort.Slice(keys, func(i, j int) bool { return fmt.Sprintf("%#v", keys[i]) < fmt.Sprintf("%#v", keys[j]) })
+			b.WriteString("map[")
+			for _, k := range keys {
+				walk(k, depth+1)
+				b.WriteString("=>")
+				walk(rv.MapIndex(k), depth+1)
+				b.WriteString(";")
+			}
+			b.WriteString("]")
 		case reflect.Slice, reflect.Array:
-			if rv.Kind() == reflect.Slice && rv.IsNil() {
-				b.WriteString("nil")
-				return
-			}
-			if rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
-				fmt.Fprintf(&b, "%q", rv.Bytes())
-				return
+			if rv.Kind() == reflect.Slice {
+				if rv.IsNil() {
+					b.WriteString("nil")
+					return
+				}
+				if rv.Type().Elem().Kind() == reflect.Uint8 {
+					fmt.Fprintf(&b, "%q", rv.Bytes())
+					return
+				}
+				if ref(rv, rv.Len()) {
+					return
+				}
 			}
 			b.WriteString("[")
 			for i := 0; i < rv.Len(); i++ {
@@ -386,12 +413,6 @@ func r117telSnap(v any) string {
 	}
 	walk(reflect.ValueOf(&v).Elem(), 0)
 	return b.String()
-}
-
-func r117telSnapV(rv reflect.Value) string {
-	cp := reflect.New(rv.Type()).Elem()
-	cp.Set(rv)
-	return r117telSnap(cp.Interface())
 }
 
 // ---- positions ----
@@ -883,4 +904,333 @@ func TestR117telGeneratedThroughEveryFireEntryPoint(t *testing.T) {
 	if runs < 100 {
 		t.Fatalf("only %d runs", runs)
 	}
+}
+
+type r117telMulti struct{ errs []error }
+
+func (m r117telMulti) Error() string   { return "multi" }
+func (m r117telMulti) Unwrap() []error { return m.errs }
+
+type r117telSingle struct{ err error }
+
+func (m *r117telSingle) Error() string { return "single: " + m.err.Error() }
+func (m *r117telSingle) Unwrap() error { return m.err }
+
+// Error chains (wrapped, joined, custom multi-unwrap, pointer and value
+// wrappers, at depth 0 to 3) around a download error whose URL carries a
+// credential and a provider error whose response headers do: neither reaches
+// the subscriber by any field, by Error() or by %+v, at every error-carrying
+// event, and the caller's chain is untouched.
+func TestR117telErrorChains(t *testing.T) {
+	url := "https://user:" + r115redactMarker + "@host.example/f?api_key=" + r115redactMarker
+	mkBase := func() []error {
+		return []error{
+			&providererrors.DownloadError{URL: url, StatusCode: 403, Message: "x " + url},
+			&providererrors.ProviderError{Provider: "p", Message: "m", ResponseHeaders: map[string]string{"Set-Cookie": r115redactMarker, "X-Keep": "k"}},
+			errors.Join(&providererrors.DownloadError{URL: url}, errors.New("other")),
+			&providererrors.ProviderError{Provider: "p", ResponseHeaders: map[string]string{"Authorization": r115redactMarker}, Cause: &providererrors.DownloadError{URL: url}},
+		}
+	}
+	wraps := []func(error) error{
+		func(e error) error { return e },
+		func(e error) error { return fmt.Errorf("ctx: %w", e) },
+		func(e error) error { return errors.Join(errors.New("first"), e) },
+		func(e error) error { return errors.Join(e, errors.New("last")) },
+		func(e error) error { return r117telMulti{[]error{errors.New("a"), e, errors.New("b")}} },
+		func(e error) error { return &r117telSingle{e} },
+		func(e error) error { return fmt.Errorf("%w and %w", errors.New("x"), e) },
+	}
+	var seqs [][]int
+	seqs = append(seqs, nil)
+	for i := range wraps {
+		seqs = append(seqs, []int{i})
+		for j := range wraps {
+			seqs = append(seqs, []int{i, j})
+			for k := range wraps {
+				seqs = append(seqs, []int{i, j, k})
+			}
+		}
+	}
+	set := &Settings{IsEnabled: Bool(true)}
+	ctx := context.Background()
+	var got []any
+	unsub := SubscribeDiagnostic(func(_ context.Context, msg DiagnosticMessage) error { got = append(got, msg.Event); return nil })
+	defer unsub()
+	runs := 0
+	for bi := range mkBase() {
+		for _, seq := range seqs {
+			build := func() error {
+				e := mkBase()[bi]
+				for _, w := range seq {
+					e = wraps[w](e)
+				}
+				return e
+			}
+			err, ref := build(), build()
+			before := r117telSnap(err)
+			if before != r117telSnap(ref) {
+				t.Fatal("the snapshot is not deterministic")
+			}
+			got = nil
+			FireOnError(ctx, TelemetryErrorEvent{Settings: set, CallID: "c", Error: err})
+			FireOnStepError(ctx, TelemetryErrorEvent{Settings: set, CallID: "c", Error: err})
+			FireOnToolCallFinish(ctx, TelemetryToolCallFinishEvent{Settings: set, CallID: "c", Error: err})
+			FireOnEmbedEnd(ctx, EmbeddingModelCallEndEvent{Settings: set, CallID: "c", Error: err})
+			FireOnRerankEnd(ctx, RerankingModelCallEndEvent{Settings: set, CallID: "c", Error: err})
+			step := types.StepResult{}
+			_ = step
+			out := redactCredentials(r116c3Event{Error: err})
+			got = append(got, out)
+			runs++
+			if after := r117telSnap(err); after != before {
+				t.Errorf("base %d seq %v: the caller's error chain was modified", bi, seq)
+			}
+			for _, e := range got {
+				if r117telHas(r117telReach(e)) {
+					t.Errorf("base %d seq %v: credential reachable through %T", bi, seq, e)
+					break
+				}
+			}
+		}
+	}
+	t.Logf("%d chains", runs)
+}
+
+// The same holders through the legacy and the current OpenTelemetry
+// integrations on in-memory exporters (span attributes and events), a custom
+// integration and a diagnostic subscriber: every sink of r115redactFlow.
+func TestR117telGeneratedThroughSpans(t *testing.T) {
+	roots := append(r117telChains_tools(r117telToolsList()), r117telSpecials("tools", r117telToolsList())...)
+	byok := append(r117telChains_byok(r117telByok()), r117telSpecials("byok", r117telByok())...)
+	tool := r117telChains_tools(r116c3ToolMCP())
+	ws := r117telWraps()
+	stride := 5
+	if raceBuild {
+		stride = 25
+	}
+	n, runs := 0, 0
+	run := func(label string, in r115redactInput) {
+		runs++
+		spans, integ, diag := r115redactFlow(t, fmt.Sprintf("r117-%d", runs), in)
+		for name, s := range map[string]string{"spans": spans, "integration": integ, "subscriber": diag} {
+			if r115redactHas(s) {
+				t.Errorf("%s: credential reached %s", label, name)
+			}
+		}
+	}
+	for _, r := range roots {
+		if r.hidden || r.empty {
+			continue
+		}
+		for k := -1; k < len(ws); k++ {
+			n++
+			if n%stride != 0 {
+				continue
+			}
+			h := r.v
+			if k >= 0 {
+				h, _ = r117telApply(r.v, []int{k})
+			}
+			var encd []byte
+			func() {
+				defer func() { _ = recover() }()
+				encd, _ = json.Marshal(h)
+			}()
+			if !r117telExpect(encd, 0) {
+				continue
+			}
+			run("Body "+r.name, r115redactInput{Body: h})
+		}
+	}
+	for i, r := range byok {
+		if r.hidden || r.empty || i%3 != 0 {
+			continue
+		}
+		var encd []byte
+		func() {
+			defer func() { _ = recover() }()
+			encd, _ = json.Marshal(r.v)
+		}()
+		if r117telByokShape(encd) {
+			run("ProviderOptions "+r.name, r115redactInput{ProviderOp: map[string]any{"gateway": r.v}})
+		}
+	}
+	for i, r := range tool {
+		if r.empty || i%3 != 0 {
+			continue
+		}
+		run("Tools "+r.name, r115redactInput{ToolsAny: r.v})
+	}
+	t.Logf("%d runs", runs)
+	if runs < 60 {
+		t.Fatalf("only %d runs", runs)
+	}
+}
+
+type r117telNode struct {
+	v    any
+	next *r117telNode
+	Keep string
+}
+
+func (n *r117telNode) Get() any { return n.v }
+
+// Cyclic and heavily shared values, in visible and in unexported state, at
+// every position: no secret, no panic, the caller's value untouched, and the
+// work is bounded (a ladder of 30 shared levels has 2^30 paths).
+func TestR117telCyclicAndSharedValues(t *testing.T) {
+	secretBody := func() map[string]any {
+		return map[string]any{"tools": []any{map[string]any{"type": "mcp", "authorization": r115redactMarker}}}
+	}
+	type mk struct {
+		name string
+		f    func() any
+		// the secret is in visible state (a body position)
+		visible bool
+	}
+	ladder := func(depth int, leaf any) any {
+		cur := leaf
+		for i := 0; i < depth; i++ {
+			cur = []any{cur, cur}
+		}
+		return cur
+	}
+	cases := []mk{
+		{"map-self-cycle", func() any { m := secretBody(); m["self"] = m; return m }, true},
+		{"slice-cycle", func() any {
+			m := secretBody()
+			l := []any{m, nil}
+			l[1] = l
+			m["list"] = l
+			return m
+		}, true},
+		{"ptr-struct-cycle", func() any {
+			n := &r117telNode{v: secretBody(), Keep: r117telKeep}
+			n.next = n
+			return n
+		}, false},
+		{"hidden-self-cycle", func() any {
+			n := &r117telNode{Keep: r117telKeep}
+			n.v = map[string]any{"tools": secretBody()["tools"], "me": n}
+			return n
+		}, false},
+		{"hidden-ladder", func() any {
+			return &r117telNode{v: map[string]any{"tools": secretBody()["tools"], "l": ladder(30, "x")}}
+		}, false},
+		{"visible-ladder", func() any { m := secretBody(); m["l"] = ladder(30, "x"); return m }, true},
+		{"hidden-ladder-of-holders", func() any {
+			var cur any = r117telAcc[any]{v: secretBody()}
+			for i := 0; i < 30; i++ {
+				cur = []any{cur, cur}
+			}
+			return cur
+		}, false},
+		{"embedded-cycle", func() any {
+			a := &r117telNode{v: secretBody()}
+			b := &r117telNode{next: a}
+			a.next = b
+			return map[string]any{"tools": secretBody()["tools"], "n": a}
+		}, true},
+	}
+	for _, c := range cases {
+		for pi, p := range r117telPositions() {
+			if strings.Contains(c.name, "ladder") && (raceBuild || pi != 0 && pi != 6) {
+				continue // each ladder costs seconds: two positions
+			}
+			label := fmt.Sprintf("%s / %s", c.name, p.name)
+			h := c.f()
+			before := r117telSnap(h)
+			done := make(chan struct{})
+			var out any
+			var panicked any
+			go func() {
+				defer close(done)
+				defer func() { panicked = recover() }()
+				out = r117telRedact(p.place(h))
+			}()
+			select {
+			case <-done:
+			case <-time.After(60 * time.Second):
+				t.Fatalf("%s: no result in 60 s", label)
+			}
+			if panicked != nil {
+				t.Errorf("%s: panic %v", label, panicked)
+				continue
+			}
+			if after := r117telSnap(h); after != before {
+				t.Errorf("%s: the caller's value was modified", label)
+			}
+			if r117telHas(r117telReach(p.get(out))) {
+				t.Errorf("%s: secret reachable", label)
+			}
+			_ = pi
+		}
+	}
+}
+
+// r117telCyclic reports a pointer, map or slice that contains itself (the
+// shared values of a DAG are visited once per path only up to a budget).
+func r117telCyclic(rv reflect.Value) bool {
+	onPath := map[[2]uintptr]bool{}
+	done := map[[2]uintptr]bool{}
+	var walk func(rv reflect.Value, depth int) bool
+	walk = func(rv reflect.Value, depth int) bool {
+		if !rv.IsValid() || depth > 1000 {
+			return depth > 1000
+		}
+		rv = r117telUnlock(rv)
+		switch rv.Kind() {
+		case reflect.Pointer, reflect.Map, reflect.Slice:
+			if rv.IsNil() {
+				return false
+			}
+			k := [2]uintptr{rv.Pointer(), 0}
+			if rv.Kind() != reflect.Pointer {
+				k[1] = uintptr(rv.Len())
+			}
+			if rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() <= reflect.Float64 {
+				return false
+			}
+			if onPath[k] {
+				return true
+			}
+			if done[k] {
+				return false
+			}
+			onPath[k] = true
+			defer func() { delete(onPath, k); done[k] = true }()
+			switch rv.Kind() {
+			case reflect.Pointer:
+				return walk(rv.Elem(), depth+1)
+			case reflect.Map:
+				for it := rv.MapRange(); it.Next(); {
+					if walk(it.Value(), depth+1) {
+						return true
+					}
+				}
+			default:
+				for i := 0; i < rv.Len(); i++ {
+					if walk(rv.Index(i), depth+1) {
+						return true
+					}
+				}
+			}
+		case reflect.Interface:
+			return !rv.IsNil() && walk(rv.Elem(), depth+1)
+		case reflect.Struct:
+			for i := 0; i < rv.NumField(); i++ {
+				if walk(rv.Field(i), depth+1) {
+					return true
+				}
+			}
+		case reflect.Array:
+			for i := 0; i < rv.Len(); i++ {
+				if walk(rv.Index(i), depth+1) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(rv, 0)
 }
