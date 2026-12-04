@@ -9,6 +9,7 @@ package providers_test
 // path), which a descheduled goroutine never shows (it is "runnable").
 
 import (
+	"context"
 	"net"
 	"runtime"
 	"strings"
@@ -97,4 +98,33 @@ func TestR118providersWSWriteBlockedObservation(t *testing.T) {
 	}
 	_ = c.Close()
 	<-done
+}
+
+// A client that stops pulling WITHOUT a blocked write (it waits for something
+// that never comes) is not "blocked": the cell is vacuous and says so after the
+// hang net, instead of passing on the strength of a quiet source.
+func TestR118providersWSWaitWriterBlockedNeedsABlockedWrite(t *testing.T) {
+	old := confWSFirstPullNet
+	confWSFirstPullNet = 300 * time.Millisecond
+	defer func() { confWSFirstPullNet = old }()
+	a := newConfWSAudio("endless")
+	r := &confWSRun{call: &confWSCall{audio: a}}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ctx := context.Background()
+		for i := 0; i < 3; i++ {
+			if _, err := a.Next(ctx); err != nil {
+				return
+			}
+		}
+		<-stop // waiting for a server message: not a write
+	}()
+	ok, why := r.waitWriterBlocked()
+	close(stop)
+	<-done
+	if ok || !strings.Contains(why, "no goroutine is blocked in a socket write") {
+		t.Fatalf("a client waiting on a channel was judged blocked: ok=%v why=%q", ok, why)
+	}
 }

@@ -601,7 +601,7 @@ const confWSFillBound = 16 << 20
 // confWSFirstPullNet is the hang net for a client that never pulls the
 // source at all (it waits for a server message the canned family does not
 // send). Only a source that was never pulled is judged by it.
-const confWSFirstPullNet = 60 * time.Second
+var confWSFirstPullNet = 60 * time.Second
 
 // waitWriterBlocked waits until the client's write is blocked behind the
 // server that stopped reading. It is bounded by work and by observation, not
