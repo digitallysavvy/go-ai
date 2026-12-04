@@ -101,52 +101,6 @@ func r117coredefDeep(v reflect.Value) reflect.Value {
 	return v
 }
 
-// scribble mutates every map / slice reachable from o in place.
-func r117coredefScribble(v reflect.Value) {
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface:
-		if !v.IsNil() {
-			if v.Kind() == reflect.Pointer && v.Elem().Kind() != reflect.Struct {
-				v.Elem().Set(reflect.Zero(v.Elem().Type()))
-				return
-			}
-			r117coredefScribble(v.Elem())
-		}
-	case reflect.Map:
-		if v.IsNil() {
-			return
-		}
-		for _, k := range v.MapKeys() {
-			r117coredefScribble(v.MapIndex(k))
-		}
-		var kv reflect.Value
-		switch v.Type().Elem().Kind() {
-		case reflect.String:
-			kv = reflect.ValueOf("SCRIBBLE")
-		case reflect.Interface:
-			kv = reflect.ValueOf("SCRIBBLE")
-		default:
-			return
-		}
-		v.SetMapIndex(reflect.ValueOf("SCRIBBLE"), kv)
-	case reflect.Slice:
-		for i := 0; i < v.Len(); i++ {
-			e := v.Index(i)
-			if e.Kind() == reflect.String {
-				e.SetString("SCRIBBLE")
-			} else {
-				r117coredefScribble(e)
-			}
-		}
-	case reflect.Struct:
-		for i := 0; i < v.NumField(); i++ {
-			if v.Field(i).CanSet() {
-				r117coredefScribble(v.Field(i))
-			}
-		}
-	}
-}
-
 // Contract: DefaultSettingsMiddleware precedence is per field (call wins,
 // default fills unset), and the merge never mutates settings or params, and
 // the result shares no mutable storage with settings: scribbling over the
@@ -179,7 +133,7 @@ func TestR117coredefaultsPrecedenceAndAliasing(t *testing.T) {
 			pick := func(name string, got, c, d interface{}) {
 				cv, dv := reflect.ValueOf(c), reflect.ValueOf(d)
 				want := d
-				if !cv.IsNil() && !(cv.Kind() == reflect.Slice && false) {
+				if !cv.IsNil() {
 					want = c
 				}
 				_ = dv

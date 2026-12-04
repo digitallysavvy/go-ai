@@ -109,7 +109,7 @@ func TestR117coreGoroutinesGuardedOrListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	rows := map[string]string{}
 	sc := bufio.NewScanner(fh)
 	for sc.Scan() {

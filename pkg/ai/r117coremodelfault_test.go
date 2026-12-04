@@ -256,7 +256,7 @@ func TestR117coreModelFaults(t *testing.T) {
 					}
 					// a failure that decides the result must not pass as success
 					decides := kind != "block" || true
-					if decides && strings.Contains(line, "hit=true") && strings.Contains(line, "outcome=swallowed") && pt != "close" && !(pt == "err") {
+					if decides && strings.Contains(line, "hit=true") && strings.Contains(line, "outcome=swallowed") && pt != "close" && pt != "err" {
 						t.Errorf("failure %s at %s was swallowed: %s", kind, pt, line)
 					}
 				})

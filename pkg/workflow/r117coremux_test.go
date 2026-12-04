@@ -52,7 +52,7 @@ func TestR117coreMuxSlowReaderSeesEveryEvent(t *testing.T) {
 	if resp == nil {
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	sc := bufio.NewScanner(resp.Body)
 	var got []string
 	for sc.Scan() {
