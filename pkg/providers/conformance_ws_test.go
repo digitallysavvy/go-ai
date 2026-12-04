@@ -98,6 +98,7 @@ type confWSCall struct {
 type confWSAudio struct {
 	shape     string
 	n         atomic.Int64
+	sent      atomic.Int64 // bytes handed to the client (audio bytes, or text bytes for confWSText)
 	cancelled atomic.Int32
 	done      chan struct{}
 	once      sync.Once
@@ -108,30 +109,41 @@ func newConfWSAudio(shape string) *confWSAudio {
 }
 
 func (a *confWSAudio) Next(ctx context.Context) ([]byte, error) {
+	size, err := a.pull(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.sent.Add(int64(size))
+	return make([]byte, size), nil
+}
+
+// pull counts one pull and returns the size of the chunk it stands for (the
+// text form derives its text from the size without allocating the audio).
+func (a *confWSAudio) pull(ctx context.Context) (int, error) {
 	switch a.shape {
 	case "quiet":
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return 0, ctx.Err()
 		case <-a.done:
-			return nil, io.EOF
+			return 0, io.EOF
 		}
 	case "endless":
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return 0, err
 		}
 		select {
 		case <-a.done:
-			return nil, io.EOF
+			return 0, io.EOF
 		default:
 		}
 		a.n.Add(1)
-		return make([]byte, 512*1024), nil
+		return 512 * 1024, nil
 	}
 	if a.n.Add(1) > 3 {
-		return nil, io.EOF
+		return 0, io.EOF
 	}
-	return make([]byte, 3200), nil
+	return 3200, nil
 }
 
 func (a *confWSAudio) Cancel(error) {
@@ -142,11 +154,13 @@ func (a *confWSAudio) Cancel(error) {
 type confWSText struct{ a *confWSAudio }
 
 func (t *confWSText) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
-	b, err := t.a.Next(ctx)
+	size, err := t.a.pull(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &provider.SpeechStreamTextPart{Text: strings.Repeat("x", len(b)/1024+1)}, nil
+	text := strings.Repeat("x", size/1024+1)
+	t.a.sent.Add(int64(len(text)))
+	return &provider.SpeechStreamTextPart{Text: text}, nil
 }
 
 func (t *confWSText) Cancel(r error) { t.a.Cancel(r) }
@@ -577,18 +591,42 @@ func (r *confWSRun) settleOnConnect() string {
 	return "timeout"
 }
 
-// stopWriting waits until the endless audio source stopped being pulled (the
-// client's write is blocked behind the server that stopped reading).
-func (r *confWSRun) waitWriterBlocked() bool {
-	deadline := time.Now().Add(confWSSafety)
+// confWSFillBound is the number of bytes a client may take from the endless
+// source before its write blocks behind a server that stopped reading: far
+// more than a 4 KiB receive window plus any socket send buffer and a client
+// queue hold (measured round 117: audio blocks after 1-2 pulls of 512 KiB,
+// speech text after about 600 KB in 1,200 pulls of 513 bytes).
+const confWSFillBound = 16 << 20
+
+// confWSFirstPullNet is the hang net for a client that never pulls the
+// source at all (it waits for a server message the canned family does not
+// send). Only a source that was never pulled is judged by it.
+const confWSFirstPullNet = 60 * time.Second
+
+// waitWriterBlocked waits until the endless source stopped being pulled (the
+// client's write is blocked behind the server that stopped reading). It is
+// bounded by work, not by a deadline (round 117: on a loaded host the 1,200
+// small speech-text pulls took longer than the old 4 s deadline and the cell
+// reported VACUOUS): it keeps waiting while the client makes progress and
+// fails only when the client took more than confWSFillBound bytes without
+// blocking (it buffers without bound), or never pulled at all within the
+// hang net. The returned text says which.
+func (r *confWSRun) waitWriterBlocked() (bool, string) {
+	start := time.Now()
 	last := int64(-1)
 	stable := 0
-	for time.Now().Before(deadline) {
-		n := r.call.audio.n.Load()
+	for {
+		n, sent := r.call.audio.n.Load(), r.call.audio.sent.Load()
+		if sent > confWSFillBound {
+			return false, fmt.Sprintf("the client took %d bytes in %d pulls without its write blocking (keeps buffering)", sent, n)
+		}
+		if n == 0 && time.Since(start) > confWSFirstPullNet {
+			return false, fmt.Sprintf("the client never pulled the source in %v (waits for a server message the canned family does not send)", confWSFirstPullNet)
+		}
 		if n == last && n >= 1 {
 			stable++
 			if stable >= 40 {
-				return true
+				return true, ""
 			}
 		} else {
 			stable = 0
@@ -597,7 +635,6 @@ func (r *confWSRun) waitWriterBlocked() bool {
 		runtime.Gosched()
 		time.Sleep(time.Millisecond)
 	}
-	return false
 }
 
 func (r *confWSRun) within(what string, d time.Duration, f func()) {
@@ -1060,8 +1097,8 @@ func confWSLifecycleVariants() []confWSVariant {
 			if !r.connect("endless") {
 				return
 			}
-			if !r.waitWriterBlocked() {
-				r.w.errorf("VACUOUS: the audio source was pulled %d times and never went quiet: the client either never writes (waits for a server message the canned family does not send) or keeps buffering; the cell proves nothing", r.call.audio.n.Load())
+			if ok, why := r.waitWriterBlocked(); !ok {
+				r.w.errorf("VACUOUS: %s; the cell proves nothing", why)
 				return
 			}
 			_ = r.closeStream()
@@ -1072,8 +1109,8 @@ func confWSLifecycleVariants() []confWSVariant {
 			if !r.connect("endless") {
 				return
 			}
-			if !r.waitWriterBlocked() {
-				r.w.errorf("VACUOUS: the audio source was pulled %d times and never went quiet: the client either never writes (waits for a server message the canned family does not send) or keeps buffering; the cell proves nothing", r.call.audio.n.Load())
+			if ok, why := r.waitWriterBlocked(); !ok {
+				r.w.errorf("VACUOUS: %s; the cell proves nothing", why)
 				return
 			}
 			r.cancel()
