@@ -152,3 +152,36 @@ func TestR118infraWrapMCPToolsConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// End to end: an OPA policy whose client answers allow exactly at the deadline
+// is a denial for every entry point (the function, the object, WrapMCPTools,
+// Shadow with enforcement), never an approval.
+func TestR118infraOPAAnswerAtTheDeadlineIsDenied(t *testing.T) {
+	late := r117policyClient(func(ctx context.Context, _ string, _ any) (any, error) {
+		<-ctx.Done()
+		return map[string]any{"decision": "allow"}, nil
+	})
+	opts := OPAPolicyOptions{Path: "p", Timeout: time.Millisecond}
+	args := types.ToolApprovalOptions{ToolCall: types.ToolCall{ID: "1", ToolName: "a", Arguments: map[string]any{"x": 1}}}
+	tools := map[string]types.Tool{"a": {Name: "a"}}
+	entries := map[string]func() types.ToolApprovalResult{
+		"OPAPolicy":         func() types.ToolApprovalResult { return OPAPolicy(late, opts)(args) },
+		"NewOPAPolicy.Func": func() types.ToolApprovalResult { return NewOPAPolicy(late, opts).Func()(args) },
+		"WrapMCPTools": func() types.ToolApprovalResult {
+			return WrapMCPTools(tools, NewOPAPolicy(late, opts)).ToolApproval.(types.GenericToolApprovalFunc)(args)
+		},
+		"WrapMCPTools-approved-default": func() types.ToolApprovalResult {
+			return WrapMCPTools(tools, OPAPolicy(late, opts), types.ToolApprovalStatusApproved).ToolApproval.(types.GenericToolApprovalFunc)(args)
+		},
+		"Shadow-enforce": func() types.ToolApprovalResult {
+			return Shadow(OPAPolicy(late, opts), ShadowOptions{Enforce: true})(args)
+		},
+	}
+	for name, f := range entries {
+		for i := 0; i < 100; i++ {
+			if got := f(); got.Status == types.ToolApprovalStatusApproved {
+				t.Fatalf("%s: iteration %d: an answer at the deadline approved the call", name, i)
+			}
+		}
+	}
+}
