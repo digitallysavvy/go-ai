@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -367,19 +367,22 @@ func (c *MCPClient) waitForElicitation(ctx context.Context, handler func(context
 		err    error
 	}
 	ch := make(chan answer, 1)
-	go providerutils.RunGuarded("elicitation handler", func() {
+	guard.Go("elicitation handler", func() {
 		res, err := handler(ctx, req)
 		ch <- answer{res, err}
-	}, func(err error) {
+	}, func(f *guard.Fault) {
 		// a panic or a runtime.Goexit (a recover cannot see it): the
 		// handler's error, so the round does not wait for an answer that
 		// will not come (round 118)
-		// (a panic keeps the text it had before: the panic value's text)
-		var f *providerutils.Fault
-		if errors.As(err, &f) && !f.Goexit {
-			err = errors.New(f.PanicText)
+		if f == nil {
+			return
 		}
-		ch <- answer{err: err}
+		if f.Kind == guard.Panic {
+			// a panic keeps the text it had before: the panic value's text
+			ch <- answer{err: errors.New(f.Text)}
+			return
+		}
+		ch <- answer{err: f}
 	})
 	select {
 	case a := <-ch:

@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providers/bedrock/eventstream"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
@@ -84,32 +84,36 @@ func transformStreamBody(body io.ReadCloser, header http.Header) io.ReadCloser {
 // anthropic.Config.TransformStreamBody (through transformStreamBody).
 func transformEventStreamToSSE(body io.ReadCloser, _ http.Header) io.ReadCloser {
 	pr, pw := io.Pipe()
-	go func() {
-		// The body is the response body of the caller's HTTP client: its Read
-		// and Close run here. A panic or a runtime.Goexit in them is the
-		// stream's read error (round 118), not the end of the process or a
-		// reader that waits for ever.
-		providerutils.RunGuarded("response body", func() {
-			defer body.Close() //nolint:errcheck
-			decoder := NewEventStreamDecoder(body)
-			var err error
-			for {
-				var event *EventStreamEvent
-				event, err = decoder.ReadEvent()
-				if err != nil {
-					break
-				}
-				if writeErr := writeSSEEvent(pw, event); writeErr != nil {
-					err = writeErr
-					break
-				}
+	var streamErr error
+	// The body is the response body of the caller's HTTP client: its Read
+	// and Close run here. A panic or a runtime.Goexit in them is the
+	// stream's read error (round 118), not the end of the process or a
+	// reader that waits for ever.
+	guard.Go("response body", func() {
+		decoder := NewEventStreamDecoder(body)
+		var err error
+		for {
+			var event *EventStreamEvent
+			event, err = decoder.ReadEvent()
+			if err != nil {
+				break
 			}
-			if err == io.EOF {
-				err = nil
+			if writeErr := writeSSEEvent(pw, event); writeErr != nil {
+				err = writeErr
+				break
 			}
-			_ = pw.CloseWithError(err)
-		}, func(err error) { _ = pw.CloseWithError(err) })
-	}()
+		}
+		if err == io.EOF {
+			err = nil
+		}
+		streamErr = err
+	}, func(f *guard.Fault) {
+		if f != nil {
+			streamErr = f
+		}
+		_ = pw.CloseWithError(streamErr)
+		body.Close() //nolint:errcheck // last: the caller's Close may fault or block
+	})
 	return pr
 }
 

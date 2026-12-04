@@ -15,6 +15,7 @@ import (
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // AuthResult is the outcome of Auth: AUTHORIZED means valid tokens are now
@@ -223,10 +224,14 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 	}
 
 	if validator, ok := provider.(OAuthAuthorizationServerURLValidator); ok {
-		if err := validateASURLRecovering(func() error {
-			return validator.ValidateAuthorizationServerURL(ctx, options.ServerURL, authorizationServerURL)
-		}); err != nil {
-			return "", err
+		// a validator that panics rejects the URL (fail closed)
+		var verr error
+		if f := guard.Call("authorization server URL validator", func() {
+			verr = validator.ValidateAuthorizationServerURL(ctx, options.ServerURL, authorizationServerURL)
+		}); f != nil {
+			return "", f
+		} else if verr != nil {
+			return "", verr
 		}
 	}
 

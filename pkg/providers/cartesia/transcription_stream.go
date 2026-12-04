@@ -392,7 +392,6 @@ func (s *cartesiaTranscriptionStream) run(cfg cartesiaTranscriptionStreamConfig)
 	// TS cleanup() cancels the caller's source on every way out (the wrapper
 	// forwards Cancel once).
 	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer
 	// that only drains Next() to io.EOF may never make.

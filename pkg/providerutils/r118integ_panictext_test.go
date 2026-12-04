@@ -7,20 +7,21 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 type r118integGoexitText struct{}
 
 func (r118integGoexitText) Error() string { runtime.Goexit(); return "" }
 
-// Round 118 integration: RunGuarded reports exactly one error for a panic
-// value whose own Error() calls runtime.Goexit (FaultError prints it with
+// Round 118 integration: the guard reports exactly one error for a panic
+// value whose own Error() calls runtime.Goexit (the fault text is printed with
 // cycleguard.PanicText on a helper goroutine). Before, the Goexit ended the
 // deferred report and the caller's report callback never ran.
 func TestR118integRunGuardedPanicValueTextGoexit(t *testing.T) {
 	snap := gosnap.Take()
 	got := make(chan error, 2)
-	go RunGuarded("cb", func() { panic(r118integGoexitText{}) }, func(err error) { got <- err })
+	guard.Go("cb", func() { panic(r118integGoexitText{}) }, func(f *guard.Fault) { got <- f })
 	select {
 	case err := <-got:
 		if err == nil || !strings.Contains(err.Error(), "cb panicked: ") {

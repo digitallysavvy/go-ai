@@ -367,7 +367,6 @@ func (s *fluxTranscriptionStream) run(cfg fluxStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out (the wrapper
 	// forwards Cancel once).
 	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CloseParts()
 	defer s.CancelContext()
 
 	var cancelOnce sync.Once

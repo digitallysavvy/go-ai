@@ -35,7 +35,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"golang.org/x/net/websocket"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
@@ -201,16 +201,18 @@ func ReceiveLoop(ctx context.Context, conn *websocket.Conn, out chan<- Message) 
 // (e.g. a caller-driven duplex session rather than a push-based stream).
 func Receive(ctx context.Context, conn *websocket.Conn) (string, error) {
 	done := make(chan Message, 1)
-	go func() {
-		// the connection may wrap the caller's net.Conn (DialOptions.WrapConn):
-		// a fault there is the call's error (round 118)
-		var res Message
-		defer func() { done <- res }() // also after a runtime.Goexit
-		providerutils.RunGuarded("WebSocket read", func() {
-			msg, err := receiveText(conn)
-			res = Message{Text: msg, Err: err}
-		}, func(err error) { res = Message{Err: err} })
-	}()
+	// the connection may wrap the caller's net.Conn (DialOptions.WrapConn):
+	// a fault there is the call's error (round 118)
+	var res Message
+	guard.Go("WebSocket read", func() {
+		msg, err := receiveText(conn)
+		res = Message{Text: msg, Err: err}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			res = Message{Err: f}
+		}
+		done <- res
+	})
 	select {
 	case <-ctx.Done():
 		return "", context.Cause(ctx) // TS onAbort(abortSignal.reason)
@@ -226,11 +228,13 @@ func Receive(ctx context.Context, conn *websocket.Conn) (string, error) {
 // the underlying write is hung.
 func Send(ctx context.Context, conn *websocket.Conn, v interface{}) error {
 	done := make(chan error, 1)
-	go func() {
-		var err error
-		defer func() { done <- err }() // also after a runtime.Goexit
-		providerutils.RunGuarded("WebSocket write", func() { err = websocket.Message.Send(conn, v) }, func(e error) { err = e })
-	}()
+	var err error
+	guard.Go("WebSocket write", func() { err = websocket.Message.Send(conn, v) }, func(f *guard.Fault) {
+		if f != nil {
+			err = f
+		}
+		done <- err
+	})
 	select {
 	case <-ctx.Done():
 		return context.Cause(ctx) // TS onAbort(abortSignal.reason)
@@ -342,18 +346,20 @@ func dialWrapped(ctx context.Context, config *websocket.Config, wrap func(net.Co
 	var ws *websocket.Conn
 	var wsErr error
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		// the handshake reads and writes the (possibly caller's) wrapped
-		// connection: a fault there is the dial error (round 118)
-		providerutils.RunGuarded("WebSocket handshake", func() {
-			var e error
-			ws, e = websocket.NewClient(config, client)
-			if e != nil {
-				wsErr = &websocket.DialError{Config: config, Err: e}
-			}
-		}, func(e error) { ws, wsErr = nil, &websocket.DialError{Config: config, Err: e} })
-	}()
+	// the handshake reads and writes the (possibly caller's) wrapped
+	// connection: a fault there is the dial error (round 118)
+	guard.Go("WebSocket handshake", func() {
+		var e error
+		ws, e = websocket.NewClient(config, client)
+		if e != nil {
+			wsErr = &websocket.DialError{Config: config, Err: e}
+		}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			ws, wsErr = nil, &websocket.DialError{Config: config, Err: f}
+		}
+		close(done)
+	})
 	select {
 	case <-ctx.Done():
 		_ = client.SetDeadline(time.Now())

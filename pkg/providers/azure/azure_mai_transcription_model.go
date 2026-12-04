@@ -189,7 +189,6 @@ func (s *azureMaiTranscriptionStream) run(cfg azureMaiTranscriptionStreamConfig)
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
 	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CloseParts()
 	defer s.CancelContext()
 
 	fail := func(err error) {

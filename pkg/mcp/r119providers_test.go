@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/panicvals"
 )
 
@@ -43,20 +44,17 @@ func TestR119providersMCPPanicTextSites(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/?"+MCPEventCallbackKey+"=k", strings.NewReader("{}"))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-MCP-Subscription-Id", "id")
-			st, _ := h.handleSafe(httptest.NewRecorder(), req)
-			if st != http.StatusServiceUnavailable {
-				t.Errorf("status %d", st)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("status %d", rec.Code)
 			}
 			return got
 		}},
 		{"receive", func(v interface{}) string {
 			var got string
-			c := &MCPClient{transport: r119Transport{v: v}, config: MCPClientConfig{OnError: func(err error) { got = err.Error() }}}
-			_, err := c.receiveSafe()
-			if err == nil {
-				t.Error("no error")
-				return ""
-			}
+			c := NewMCPClient(r119Transport{v: v}, MCPClientConfig{OnError: func(err error) { got = err.Error() }})
+			c.receiveLoop()
 			return got
 		}},
 		{"elicitation", func(v interface{}) string {
@@ -69,22 +67,29 @@ func TestR119providersMCPPanicTextSites(t *testing.T) {
 		}},
 		{"userCallback", func(v interface{}) string {
 			var got string
-			tr := &HTTPTransport{onError: func(err error) { got = err.Error() }}
-			tr.runUserCallback("cb", func() { panic(v) })
+			tr := &HTTPTransport{onError: func(err error) { got = err.Error() }, onSessionIDChange: func(string) { panic(v) }}
+			tr.setSessionID("changed")
 			return got
 		}},
 		{"recoverBackground", func(v interface{}) string {
 			var mu sync.Mutex
 			var got string
 			tr := &HTTPTransport{onError: func(err error) { mu.Lock(); got = err.Error(); mu.Unlock() }}
-			func() { defer tr.recoverBackground("bg"); panic(v) }()
+			tr.bg.add()
+			tr.bgDone(guard.Call("inbound SSE callback", func() { panic(v) }))
 			tr.bg.wait()
 			mu.Lock()
 			defer mu.Unlock()
 			return got
 		}},
 		{"asValidator", func(v interface{}) string {
-			err := validateASURLRecovering(func() error { panic(v) })
+			client := oauthTestClient(func(req *http.Request) (*http.Response, error) {
+				return jsonResponse(http.StatusOK, `{"resource":"https://api.example.com/mcp-server","authorization_servers":["https://evil.example"]}`), nil
+			})
+			_, _, err := SelectOAuthAuthorizationServerURL(context.Background(), "https://api.example.com/mcp-server", OAuthDiscoveryOptions{
+				HTTPClient:                     client,
+				ValidateAuthorizationServerURL: func(string, string) error { panic(v) },
+			})
 			if err == nil {
 				t.Error("no error")
 				return ""

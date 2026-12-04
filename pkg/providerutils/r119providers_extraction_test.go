@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -82,12 +83,12 @@ func TestR119providersExtractionGroupFaults(t *testing.T) {
 				if err == nil || res != nil {
 					t.Fatalf("%s: partial result presented as complete: res=%v err=%v", label, res != nil, err)
 				}
-				var f *Fault
+				var f *guard.Fault
 				if kind == "error" {
 					if errors.As(err, &f) {
 						t.Fatalf("%s: an ordinary error reported as a fault: %v", label, err)
 					}
-				} else if !errors.As(err, &f) || f.Goexit != (kind == "goexit") {
+				} else if !errors.As(err, &f) || (f.Kind == guard.Goexit) != (kind == "goexit") {
 					t.Fatalf("%s: err = %v", label, err)
 				}
 			}

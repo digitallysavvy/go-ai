@@ -183,7 +183,6 @@ func newGatewayTranscriptionStream(parentCtx context.Context, cfg gatewayTranscr
 }
 
 func (s *gatewayTranscriptionStream) run(cfg gatewayTranscriptionStreamConfig) {
-	defer s.CloseParts()
 	defer failOnAbort(s.SetErr, s.abortCtx)
 	// TS cleanup() cancels the caller's audio on every terminal path: the
 	// finish part (cleanup(1000)), a consumer cancel and an abort, not only

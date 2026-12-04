@@ -16,6 +16,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -425,32 +426,24 @@ func (t *HTTPTransport) setSessionID(sessionID string) {
 // runNow runs a user callback on the calling (foreground) goroutine.
 func runNow(fn func()) { fn() }
 
-// runUserCallback runs a session callback; a panic in it (these also run on
-// the transport's background goroutines, where it would end the process)
-// becomes a non-fatal error reported through OnError.
-func (t *HTTPTransport) runUserCallback(name string, fn func()) {
-	defer func() {
-		if r := recover(); r != nil && t.onError != nil {
-			t.onError(NewTransportError(name+" callback panicked: "+cycleguard.PanicText(r), nil))
-		}
-	}()
-	fn()
+// reportUserFault reports the fault of a session callback (these also run on
+// the transport's background goroutines, where a panic would end the process)
+// as a non-fatal error through OnError.
+func (t *HTTPTransport) reportUserFault(f *guard.Fault) {
+	if t.onError != nil {
+		t.onError(NewTransportError(f.Error(), nil))
+	}
 }
 
-// runInboundSSE is the entry of the inbound SSE goroutine and of its reconnect
-// timer: openInboundSSE recovers a panic itself (round 117); this guard adds
-// what a recover cannot see, a runtime.Goexit in the caller's OAuth provider,
-// RefreshTokenFunc or response body (round 118), reported through OnError.
-func (t *HTTPTransport) runInboundSSE(lifecycleCtx context.Context, triedAuth bool, resumeToken string) {
-	providerutils.RunGuarded("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, triedAuth, resumeToken) }, t.bgReportError)
-}
-
-// recoverBackground is deferred by an entry that runs on an SDK goroutine: a
-// panic from a caller hook below it is reported through OnError (silently
-// dropped inside OnError itself, which guardOnError already covers).
-func (t *HTTPTransport) recoverBackground(what string) {
-	if r := recover(); r != nil {
-		t.bgReportError(NewTransportError(what+" callback panicked: "+cycleguard.PanicText(r), nil))
+// bgDone is the done of a background goroutine that runs the caller's OAuth
+// provider, RefreshTokenFunc or response body (round 118): a fault (a panic, or
+// a runtime.Goexit, which a recover cannot see) is reported through OnError
+// (the caller's code: after the fault is known, and bg.done runs even when
+// OnError ends the goroutine).
+func (t *HTTPTransport) bgDone(f *guard.Fault) {
+	defer t.bg.done()
+	if f != nil {
+		t.bgReportError(NewTransportError(f.Error(), nil))
 	}
 }
 
@@ -464,7 +457,11 @@ func (t *HTTPTransport) setSessionIDVia(sessionID string, run func(func())) {
 	onChange := t.onSessionIDChange
 	t.mu.Unlock()
 	if changed && onChange != nil {
-		run(func() { t.runUserCallback("OnSessionIDChange", func() { onChange(sessionID) }) })
+		run(func() {
+			if f := guard.Call("OnSessionIDChange callback", func() { onChange(sessionID) }); f != nil {
+				t.reportUserFault(f)
+			}
+		})
 	}
 }
 
@@ -488,10 +485,18 @@ func (t *HTTPTransport) expireSessionIDVia(expired string, run func(func())) {
 	onExpired := t.onSessionExpired
 	t.mu.Unlock()
 	if cleared && onChange != nil {
-		run(func() { t.runUserCallback("OnSessionIDChange", func() { onChange("") }) })
+		run(func() {
+			if f := guard.Call("OnSessionIDChange callback", func() { onChange("") }); f != nil {
+				t.reportUserFault(f)
+			}
+		})
 	}
 	if onExpired != nil {
-		run(func() { t.runUserCallback("OnSessionExpired", func() { onExpired(expired) }) })
+		run(func() {
+			if f := guard.Call("OnSessionExpired callback", func() { onExpired(expired) }); f != nil {
+				t.reportUserFault(f)
+			}
+		})
 	}
 }
 
@@ -1065,14 +1070,11 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		if timeoutTimer != nil {
 			timeoutTimer.Stop()
 		}
-		go func() {
-			defer t.bg.done()
-			// The caller's SSEClient body is read and closed on this goroutine:
-			// a fault there is reported through OnError (round 118).
-			providerutils.RunGuarded("SSE response body callback", func() {
-				t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
-			}, t.bgReportError)
-		}()
+		// The caller's SSEClient body is read and closed on this goroutine:
+		// a fault there is reported through OnError (round 118).
+		guard.Go("SSE response body callback", func() {
+			t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
+		}, t.bgDone)
 		return nil
 
 	default:
@@ -1163,7 +1165,11 @@ func closeBodyWhenDone(ctx context.Context, body io.Closer, report func(error)) 
 	var once sync.Once
 	closeBody := func() { once.Do(func() { body.Close() }) } //nolint:errcheck
 	stop := context.AfterFunc(ctx, func() {
-		providerutils.RunGuarded("response body Close", closeBody, report)
+		guard.Go("response body Close", closeBody, func(f *guard.Fault) {
+			if f != nil {
+				report(f)
+			}
+		})
 	})
 	return func() {
 		stop()
@@ -1423,10 +1429,7 @@ func (t *HTTPTransport) startInboundSSE(triedAuth bool, resumeToken string) {
 	t.bg.add()
 	t.sseMu.Unlock()
 
-	go func() {
-		defer t.bg.done()
-		t.runInboundSSE(lifecycleCtx, triedAuth, resumeToken)
-	}()
+	guard.Go("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, triedAuth, resumeToken) }, t.bgDone)
 }
 
 // nextInboundReconnectDelay computes the exponential backoff delay for the
@@ -1464,7 +1467,6 @@ func (t *HTTPTransport) scheduleInboundSSEReconnection() {
 	// The callback takes sseMu before reading timer, and timer is assigned
 	// below while sseMu is still held, so the callback always sees it.
 	timer = time.AfterFunc(delay, func() {
-		defer t.bg.done()
 		t.sseMu.Lock()
 		delete(t.sseReconnectTimers, timer)
 		closing := t.sseClosing
@@ -1473,9 +1475,10 @@ func (t *HTTPTransport) scheduleInboundSSEReconnection() {
 		resumeToken := t.lastInboundEventID
 		t.sseMu.Unlock()
 		if closing || lifecycleCtx == nil || lifecycleCtx.Err() != nil {
+			t.bg.done()
 			return
 		}
-		t.runInboundSSE(lifecycleCtx, false, resumeToken)
+		guard.Go("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, false, resumeToken) }, t.bgDone)
 	})
 	if t.sseReconnectTimers == nil {
 		t.sseReconnectTimers = make(map[*time.Timer]struct{})
@@ -1508,8 +1511,15 @@ func (t *HTTPTransport) openInboundSSE(lifecycleCtx context.Context, triedAuth b
 	// Round 117: this runs on a goroutine the SDK started (and on the
 	// reconnect timer), where the caller's OAuth provider and
 	// RefreshTokenFunc would end the process with a panic. The panic is
-	// reported through OnError.
-	defer t.recoverBackground("inbound SSE")
+	// reported through OnError; a runtime.Goexit, which Call cannot survive,
+	// ends the goroutine guard.Go started and is reported by its done
+	// (round 118).
+	if f := guard.Call("inbound SSE callback", func() { t.openInboundSSEAttempt(lifecycleCtx, triedAuth, resumeToken) }); f != nil {
+		t.bgReportError(NewTransportError(f.Error(), nil))
+	}
+}
+
+func (t *HTTPTransport) openInboundSSEAttempt(lifecycleCtx context.Context, triedAuth bool, resumeToken string) {
 	if t.isModernProtocol() || lifecycleCtx.Err() != nil {
 		return
 	}
@@ -1611,7 +1621,7 @@ func (t *HTTPTransport) openInboundSSE(lifecycleCtx context.Context, triedAuth b
 			return
 		}
 		connCancel()
-		t.openInboundSSE(lifecycleCtx, true, resumeToken)
+		t.openInboundSSEAttempt(lifecycleCtx, true, resumeToken)
 		return
 	}
 
