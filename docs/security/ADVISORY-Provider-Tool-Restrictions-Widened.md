@@ -32,7 +32,7 @@ In v0.6.0 a key the option does not know is an error before any request:
 
 - OpenAI, Anthropic and xAI return a type validation error that names the key. Anthropic `toolConfiguration` accepts `allowedTools` and `enabled` only.
 - Google Interactions drops the tool and adds an `unsupported` warning to the result, because the request cannot carry a tool whose arguments are not understood. Check `result.Warnings`.
-- Open Responses returns an `InvalidArgumentError` for an `allowedTools` value that is not an object, has a key other than `toolNames` and `mode`, has no non-empty list of non-empty strings in `toolNames`, or has a `mode` other than `""`, `"auto"` and `"required"`. A missing or nil `allowedTools` still means no restriction.
+- Open Responses returns an `InvalidArgumentError` for an `allowedTools` value that is not an object, has a key other than `toolNames` and `mode`, has no non-empty list of non-empty strings in `toolNames`, or has a `mode` other than `"auto"` and `"required"` (an absent or nil `mode` means `"auto"`). A missing or nil `allowedTools` still means no restriction.
 
 ## Workaround for v0.5.x
 

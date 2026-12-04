@@ -1190,6 +1190,20 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 - **Kind:** wire/protocol change
 
+### A tool result or ordered schema with too many shared values is not normalised {#tool-result-shared-values-too-large}
+
+- **What changed:** the SDK turns a tool result into JSON (`ai.GenerateText`, `agent.Agent`, response messages) and writes tool schemas with ordered properties. A value that holds one container under many paths has a JSON text of exponential size, and v0.5.x ran `encoding/json` over it until memory or time ran out. v0.6 counts the values first. When the JSON form would exceed 4,194,304 units (2^22) through shared containers, the tool result normalisation gives up the same way it does for a value that contains itself (the result is treated as not encodable), and an ordered schema (`jsonorder.Hinted.MarshalJSON`) returns `jsonstr.ErrSharedValueTooLarge` (`value is too large: its JSON form repeats shared containers`). Callers of an ordered schema already treat a marshal error as "no order" or return it. The output for every plain value is unchanged. TS has no such values: a value decoded from JSON never shares containers.
+- **Am I affected?** Tools that return a value built in Go from shared sub-values, such as a result that is a graph with heavy sharing.
+- **What to do:** Return a tree, or a smaller value.
+- **Kind:** silent behavior change
+
+### Typed provider options that cannot be encoded fail the call {#routed-tool-typed-options-unencodable}
+
+- **What changed:** three places read a typed provider option (a struct or a map type other than `map[string]interface{}`) through its JSON form: the options of a provider-routed tool (`ResolveToolCallerConfiguration` and the tools a `PrepareStep` result brings), and `DefaultSettingsMiddleware`. v0.5.x read an option it could not encode (a complex number or a failing `MarshalJSON`) as no options, so the tool was sent without them, or the default settings left the member out. v0.6 fails the call before any request with an `ArgumentError`: `providerOptions cannot be encoded as JSON: <cause>`. An option that is too large (its JSON form repeats shared values past the limit) fails with `providerOptions.<name> is too large: its JSON form repeats shared values.` and one that contains itself with `providerOptions.<name> must not contain a reference cycle.`; for a routed tool the name is `tools.<tool name>`. A func or chan member is still left out. Typed options that encode, plain maps and nil are unchanged.
+- **Am I affected?** Code that passes typed provider options with a member that cannot be encoded, or a shared graph, to a provider-routed tool, a `PrepareStep` result or `DefaultSettingsMiddleware`.
+- **What to do:** Remove the member that cannot be encoded, or pass a tree.
+- **Kind:** silent behavior change
+
 ## Agents and approvals {#agents-and-approvals}
 
 ### A panicking ToolLoopAgent callback does not skip the other one {#agent-callback-panic-isolation}
@@ -2306,7 +2320,7 @@ _ = msgs
 
 ### A nil, typed nil or empty per-call override keeps the agent value {#per-call-override-unset-keeps-agent-value}
 
-- **What changed:** a per-call value that is unset no longer replaces the value of the agent or workflow agent. Unset means nil, a nil map, a nil pointer or slice held in an interface, and an empty `ExperimentalToolApprovalSecret`. It applies to `ToolApproval`, `ExperimentalSandbox`, `RuntimeContext` and `ExperimentalToolApprovalSecret` in `agent.Agent`, `workflow.WorkflowAgent` (generate and stream) and the `PrepareCall` and `PrepareStep` results. TS keeps the agent value for `undefined` with `??`. v0.5.x replaced it: a nil-map `ToolApproval` cleared the agent's approval rules, a typed nil sandbox replaced the agent's sandbox and an empty secret turned approval signing into signing with an empty key.
+- **What changed:** a per-call value that is unset no longer replaces the value of the agent or workflow agent. Unset means nil, a nil map, a nil pointer or slice held in an interface, and an empty `ExperimentalToolApprovalSecret`. It applies to `ToolApproval`, `ExperimentalSandbox`, `RuntimeContext` and `ExperimentalToolApprovalSecret` in `agent.Agent`, `workflow.WorkflowAgent` (generate and stream) and the `PrepareCall` and `PrepareStep` results. A typed nil `Model`, `RuntimeContext` or `ExperimentalSandbox` in a `PrepareStep` result keeps the step's own value too (a nil model used to replace it and panic in the step), and so does the runtime context of the tool approval. TS keeps the agent value for `undefined` with `??`. v0.5.x replaced it: a nil-map `ToolApproval` cleared the agent's approval rules, a typed nil sandbox replaced the agent's sandbox and an empty secret turned approval signing into signing with an empty key.
 
   To clear the approval rules for one call on purpose, pass an empty non-nil value (`map[string]interface{}{}`). A nil map no longer clears them.
 - **Am I affected?** Calls that pass a nil map or a typed nil as `ToolApproval`, `ExperimentalSandbox` or `RuntimeContext` to override the agent, usually by accident.

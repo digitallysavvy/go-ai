@@ -27,6 +27,7 @@ These approval values were ignored:
 - a per-tool decision object whose `type` is not a status string: a number, a boolean, a list, another named string type, or the typed constant `types.ToolApprovalStatusDenied` (a named type, not a plain string);
 - a decision object with no `type` member, such as `{"status": "denied"}`, `{"Type": "denied"}` or `{"allow": false}`, or with an unknown `type`;
 - a top-level static value passed to `policy.WrapMCPTools` (`"denied"`, a `types.ToolApprovalResult`, a `policy.PolicyDecision`): the value was ignored and every tool received the fallback status. With a fallback of `approved`, a static `denied` therefore approved every tool;
+- a top-level static value passed to `policy.Shadow` that is an unknown status word (`"deny"`), a typed nil pointer or a value of another kind: it was read as no rule, so an enforced `Shadow` let the tool run;
 - a typed per-tool map passed to `policy.WrapMCPTools`, such as `map[string]string` or `map[string]types.ToolApprovalStatus`: it was ignored and every tool received the fallback status.
 
 The OPA policy (`policy.OPAPolicy`, `policy.NewOPACapabilityMiddleware`) failed open in three more ways:
@@ -39,11 +40,11 @@ Each "not-applicable" result above lets an enforced `policy.Shadow` run the tool
 
 ## Fix
 
-In v0.6.0 both functions call every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies the call with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies it with `unsupported tool approval value of type <T>`. In audit mode (without `Enforce`) these denials are reported in the decision event like any other.
+In v0.6.0 both functions call every form: a function literal, declared function or method value is converted to its named type, and any map keyed by strings is a per-tool map. An unknown status denies the call with the reason `unknown tool approval status "<status>"`, and a value of an unsupported type denies it with `unsupported tool approval value of type <T>`. In audit mode (without `Enforce`) these denials are reported in the decision event like any other. A function that panics also denies. In a per-tool map that `policy.WrapMCPTools` returns, a function or static status is passed on to `ai.GenerateText`, which fails the call with an error for an unknown status; the tool does not run in either case.
 
 The further forms are handled like this in v0.6.0:
 
-- A decision object is read through its `type` member. A typed status constant is accepted. A decision object that has members but no `type`, a `type` that is not a string, an unknown status word, or a `reason` that is not a string denies the call with a reason.
+- A decision object is read through its `type` member. A typed status constant is accepted. A decision object that has members but no `type`, has a member other than `type` and `reason`, has a `type` that is not a string (or a `types.ToolApprovalStatus`), an unknown status word or the empty string, or has a `reason` that is not a string denies the call with a reason. An empty object, or a `type` of `nil`, means no rule.
 - A top-level static value (`"denied"`, a `types.ToolApprovalResult`, a non-nil pointer to one, a `policy.PolicyDecision` with a known type) applies to every call in `Shadow` and to every tool in `WrapMCPTools`, exactly as `Shadow` reads it. An unknown or empty string, a named string type, a typed nil pointer and every other kind deny every call or tool. `WrapMCPTools` also honours the entry of each tool listed in a typed per-tool map.
 - An OPA answer with no `result`, a null or non-object `result`, or an object with neither `decision` nor `allow` denies. Only `{"decision": "not-applicable"}` means no opinion. An approving `decision` that contradicts `"allow": false` denies, and so does an unknown or non-string `decision`, even beside `"allow": true`.
 - Each OPA evaluation has a time limit (`OPAPolicyOptions.Timeout` and `CapabilityMiddlewareOptions.Timeout`, default `policy.DefaultPolicyTimeout`, 10 seconds). A timeout denies. A negative value turns the limit off.

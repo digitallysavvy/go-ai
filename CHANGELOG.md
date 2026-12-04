@@ -129,6 +129,10 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   panicking, and `Close` is idempotent. `WorkflowRunMultiplexer` gains
   `RetainFinishedRuns` and `RetainFinishedFor` (defaults 256 runs and 10
   minutes) so finished runs are not kept for ever.
+- `providerutils.NormalizeOptionsJSONChecked(options)` returns the error that
+  `NormalizeOptionsJSON` hides, and `providerutils.CheckMessageOptionsEncodable`
+  checks the provider options and metadata of messages, parts and tool calls
+  for values that cannot be encoded.
 
 ### Changed
 
@@ -324,6 +328,10 @@ search for.
   `bytedance.Error`, `klingai.Error`, `minimax.Error` and more: the guide has
   the full list).
 - Unkeyed `types.ToolApprovalOptions` literals no longer compile.
+- `providerutils.ResolveEmbeddingDimensions` returns `(interface{}, bool)`: an
+  `int`, or a `float64` for a fractional provider option (TS forwards `7.5`).
+  OpenAI, Azure, Fireworks and Together embedding calls send the fraction as
+  given.
 - `anthropic.ToolOptions` marshals as `deferLoading`, `eagerInputStreaming`,
   `allowedCallers` and `cacheControl`; the Alibaba video and Azure speech
   option structs marshal with TS camelCase keys and are now read.
@@ -615,6 +623,47 @@ search for.
 - A harness step's `OnStepEnd` no longer carries the data of the previous step
   after the 10 second step timeout: a late step result for another response ID
   is dropped.
+- Values that share containers are bounded in more places: clones and merges
+  copy a container held from many places once after the first 65,536 visits,
+  converting caller messages to UI messages fails with `messages are too large
+  once their shared values are expanded`, code mode host tool output fails
+  with `CODE_MODE_SERIALIZATION_ERROR`, and `providerutils.StringifyOrderedErr`
+  returns an error. Plain values are unchanged.
+- Tool result normalisation gives up (as for a value that contains itself) and
+  an ordered schema returns `jsonstr.ErrSharedValueTooLarge` when the JSON form
+  would repeat shared containers past 2^22 units; v0.5.x ran out of memory.
+- Typed provider options that cannot be encoded fail the call with an
+  `ArgumentError` in provider-routed tools, in `PrepareStep` results and in
+  `DefaultSettingsMiddleware` (they were read as no options). A typed nil
+  `Model`, `RuntimeContext` or `ExperimentalSandbox` in a `PrepareStep` result
+  keeps the step's own value.
+- Provider options that repeat shared values past the work limit or cannot be
+  encoded fail the call before any request on Cohere, Perplexity, Mistral,
+  Bedrock, Anthropic, Google, Google Vertex, BFL, OpenAI, Groq, MiniMax, LMNT,
+  HeyGen, Tencent, DeepSeek and the AI Gateway (they were read as absent).
+  `types.ToolApprovalRequestContent` and `ToolApprovalResponseContent`
+  `MarshalJSON` return an error for tool call metadata that cannot be encoded.
+- Telemetry attribute walks (`ai.usage.*`, `gen_ai.usage.*`,
+  `ai.settings.context.*`) stop after 65,536 values and add a
+  `<prefix>.truncated` attribute set to true.
+- `provider.SerializableConfig` also judges field, tag and key names by their
+  words: `sessionID`, `connectionString`, `dsn`, `databaseURL`, `webhookURL`,
+  `pat`, `salt`, `pin`, `privKey` and similar are dropped; counts, limits and
+  file names (`maxTokens`, `sortKey`, `apiKeyEnvVar`) stay.
+- `providerOptions.cartesia.volume` of a func or chan type is left out like
+  other options instead of failing the call. The OpenAI-compatible chat decoder
+  (GMI Cloud, Together, Fireworks, Vertex xAI, Ollama, Z.AI) leaves
+  `ToolCall.Arguments` nil for cut-off argument text.
+- `websocket.Session.Next` after the consumer's own `Close` always returns an
+  error instead of one more element.
+- ACP: a cancelled turn settles the caller with the cancellation cause at
+  once, closes an open text or reasoning block and drops the later parts,
+  including `finish`; the next prompt waits for the bridge's `finish`, its exit
+  or `abortedTurnGrace` (10 seconds).
+- `harnessutil.Subscriptions.UnsubscribeAll` runs every unsubscribe even when
+  one panics, then raises the first panic.
+- The fx guard scripts start with `set +u`, so `SHELLOPTS=nounset` does not
+  change how the guard behaves on bash 3.2.
 
 ### Security
 
@@ -762,6 +811,13 @@ search for.
   after 20 times the timeout or one minute) denies new calls at once while a
   client that ignores its context holds that many late evaluations. A hung
   server used to hold the call for ever.
+- Telemetry redaction reads the unexported fields of Go values held in
+  `Tools`, `Request`, `Response`, `FinalResponse` and `Body`, the promoted
+  fields of an embedded unexported struct, any Go type of `Body`, and replaces
+  a call's `gateway` provider options when they cannot be read. It redacts on a
+  copy and no longer writes through a caller's embedded pointer. A holder whose
+  unexported part contains itself or is past the size limit is unreadable: a
+  tool list becomes `"[redacted]"`, metadata its zero value.
 
 ## [0.5.3] - 2026-10-27
 

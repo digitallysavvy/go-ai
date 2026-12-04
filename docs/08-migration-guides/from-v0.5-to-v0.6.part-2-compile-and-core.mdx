@@ -176,6 +176,13 @@ _ = opts
 - **What to do:** classify model IDs yourself (for example `strings.HasPrefix(id, "kimi-")`); `moonshot.SupportsStructuredOutputs` stays.
 - **Kind:** compile error
 
+### ResolveEmbeddingDimensions returns an interface value and a flag {#resolve-embedding-dimensions-signature}
+
+- **What changed:** `providerutils.ResolveEmbeddingDimensions(providerValue, top)` returned `(int, bool)`. It returns `(interface{}, bool)`: an `int`, or a `float64` when the provider option is a finite number with a fraction. TS `z.number()` accepts `7.5` and forwards it, and the API answers with its own error; v0.5.x turned it into the top-level `dimensions` value or into nothing, so the request carried different dimensions than the caller wrote. The OpenAI, Azure, Fireworks and Together embedding models send the fraction as given.
+- **Am I affected?** Code outside this repository that calls `providerutils.ResolveEmbeddingDimensions` and uses the first result as an `int` (a compile error: `cannot use ... (type interface{}) as type int`).
+- **What to do:** Convert the result, for example `if n, ok := d.(int); ok { ... }`, or pass it on as an `interface{}` into a request body.
+- **Kind:** compile error
+
 ## Core text and streaming {#core-text-and-streaming}
 
 ### StreamTextResult.Text() is the final step's text {#streamtext-text-final-step}
@@ -1605,6 +1612,7 @@ _ = text
   | Harness lifecycle callbacks, `AgentSettings.OnLog` | A log line on the turn's error sink (standard error); the turn goes on |
   | `langchain` and `llamaindex` stream callbacks | The stream's error channel |
   | Gateway `APIKeyFunc` and `OIDCTokenFunc` | The error of the metadata fetch; every waiter gets it |
+  | `harnessutil.Subscriptions.UnsubscribeAll` (an unsubscribe function that panics) | Every other unsubscribe still runs, then the first panic is raised again |
   | Terminal `TerminalKeyReader` | An error section in the render |
   | `WorkflowChatTransport` callbacks | The stream's error channel |
   | `bridge.Dial` `OnHello` | Re-raised to the caller after the socket is closed |
@@ -1635,6 +1643,7 @@ _ = text
   - After `Close`, the Bedrock and Hugging Face streams no longer serve chunks that were already queued.
   - `bridge.Channel.Open` after `BeginClose` fails with `SandboxChannel: closed while opening.`.
   - `xNetWebSocketConn.Receive` after the end of the connection fails at once.
+  - `websocket.Session.Next` after the consumer's own `Close` always returns an error (`io.EOF`, or the stream error). It could return one more element when a producer was blocked in `Emit`.
   - `websocket.ReceiveMessage` returns `io.ErrUnexpectedEOF` for a frame that a dropped connection cut, instead of returning the part that arrived as a whole message (binary audio was delivered truncated).
 - **Am I affected?** Code that reads on after the first error of a batch results stream, or that reads from a helper after cancelling it.
 - **What to do:** Stop reading at the first error. Read the error from the call that failed.
@@ -1647,4 +1656,19 @@ _ = text
   The band, as measured at small limits: a value is accepted when it shares no container, or when its fully expanded size is at most 2^22 units. It is rejected when the units written inside the containers met a second or later time exceed the limit plus a small slack (the limit divided by 64, plus the size of the largest single node, at most a few hundred units). Between the two the answer is deterministic for the walkers that sort map keys and can follow Go's map order for the others. The output of a `MarshalJSON` or `MarshalText` method counts as one unit however large. A struct stored in a read-only static box may count as one box.
 - **Am I affected?** Code that builds values in Go that hold the same struct or array value many times through `interface{}` or an embedded pointer. Plain trees and ordinary sharing are accepted as before.
 - **What to do:** Build the value without the ladder, or encode the shared part once and refer to it by id.
+- **Kind:** silent behavior change
+
+### Copies, merges and walks of values that share containers are bounded {#shared-containers-copies-bounded}
+
+- **What changed:** a Go value can hold one map, slice or pointer under many paths (see [Values that share containers](./known-differences.mdx#values-that-share-containers)). v0.5.x copied, merged and walked such a value once per path, so a doubling "ladder" of shared containers took exponential time and memory. v0.6 changes these places:
+
+  - Clones and merges (UI chunks, approval JSON, schema maps, registry settings, deep provider option merges, the legacy telemetry merges and `jsonorder.Plain`) copy a container that is held from many places once, after the first 65,536 visits. The copy shares internally where the original did. The output of a plain value is byte for byte the same.
+  - Converting caller messages to UI messages returns an `InvalidArgumentError` for messages whose JSON form repeats shared values past the limit: `messages are too large once their shared values are expanded`. A typed value of that size inside a UI chunk is kept as it is and is not read as an object by the UI chunk merge.
+  - The harness work directory stripping of a tool result part copies a shared container once and keeps the sharing.
+  - A code mode host tool whose output repeats shared containers past the limit fails with the code `CODE_MODE_SERIALIZATION_ERROR` and the text `host tool output is too large: its JSON form repeats shared containers (more than 4194304 values inside them).`
+  - `providerutils.StringifyOrderedErr` (the OpenAI-compatible realtime frames and the ordered request bodies) returns an error `request body value is too large: its JSON form repeats shared values` instead of expanding without a bound.
+
+  A plain tree of any size, and a value with modest sharing, is not affected.
+- **Am I affected?** Code that builds a value in Go that reaches the same container from many places (a typed value that holds one map from thousands of fields) and passes it as a message, a tool result, a host tool output or provider options.
+- **What to do:** Pass a tree, or flatten the sharing.
 - **Kind:** silent behavior change
