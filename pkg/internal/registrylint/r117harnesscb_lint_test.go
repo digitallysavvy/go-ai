@@ -75,7 +75,7 @@ type r117cbHit struct {
 // given on a goroutine of their own behind a recover that also routes
 // runtime.Goexit (pkg/harness/fx callCaller, round 118): a function that calls
 // one covers what it passes in. The helper's own body must contain a recover.
-var r117cbRecoverHelpers = map[string]bool{"callCaller": true}
+var r117cbRecoverHelpers = map[string]bool{"callCaller": true, "callGuarded": true}
 
 func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 	found := false
@@ -86,6 +86,12 @@ func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 					if fn.body != nil && r117cbContainsRecover(fn.body) {
 						found = true
 					}
+				}
+			}
+			// pkg/harness/internal/guarded.RunCaller / Run (a Goexit-aware helper in another package)
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "RunCaller" || se.Sel.Name == "Run") {
+				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guarded" {
+					found = true
 				}
 			}
 		}

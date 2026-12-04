@@ -6,11 +6,6 @@ pkg/codemode/cpu_budget.go:cpuBudget.fire:onExpire	safe	meter and onExpire are s
 pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:fail	safe	test support package (bridgetest), not product code; its callbacks are the test's own
 pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:onFrame	safe	test support package (bridgetest), not product code; its callbacks are the test's own
 pkg/harness/bridge/channel.go:Channel.drain:fn	safe	listener and close handlers run under Channel.safe (recover); the `fn` is the listener entry
-pkg/harness/bridge/channel.go:Channel.finalizeClose:fn	safe	listener and close handlers run under Channel.safe (recover); the `fn` is the listener entry
-pkg/harness/bridge/channel.go:Channel.stopKeepAliveLocked:stopKeepAlive	safe	stopKeepAlive is the SDK's own timer stop
-pkg/harness/bridge/conn.go:wsConn.Ping:Write	safe	websocket frame write of the SDK's own connection
-pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubscribeReconnect	safe	unsubscribe functions returned by the channel's own On*; SDK closures
-pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubscribeResponse	safe	unsubscribe functions returned by the channel's own On*; SDK closures
 pkg/harness/claudecode/session.go:promptControl.failStart:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
 pkg/harness/claudecode/session.go:promptControl.failStart:Send	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
 pkg/harness/claudecode/session.go:promptControl.settle:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
@@ -20,7 +15,7 @@ pkg/harness/fx/remote_ops.go:remoteOps.run:Run	safe	caller's sandbox Run / Write
 pkg/harness/fx/resume_state.go:stateStore.save:Run	safe	caller's sandbox Run / WriteTextFile on the turn goroutine: covered by activeTurn.runBodySafe (turn error) and transport.pumpSafe (stream error)
 pkg/harness/fx/session.go:activeTurn.suspend:Cancel	safe	engine / runtime-turn interfaces are the SDK's own (libfx); anything they call panics into runBodySafe
 pkg/harness/fx/transport.go:transport.stop:Wait	safe	transport.stop waits on its own WaitGroup (matched by name)
-pkg/harness/run_prompt.go:lit@854:Done	safe	ctx.Done() of a context (matched by name)
+pkg/harness/run_prompt.go:lit@894:Done	safe	ctx.Done() of a context (matched by name)
 pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
 pkg/harness/sandbox/vercel/client.go:APIClient.getLogsOnce:onLog	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 pkg/harness/sandbox/vercel/client.go:APIClient.getLogsStream:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
