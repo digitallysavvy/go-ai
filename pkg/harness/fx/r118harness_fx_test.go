@@ -178,3 +178,135 @@ func TestR118harnessFxPumpFaults(t *testing.T) {
 		})
 	}
 }
+
+// Lifecycle cells of the fx model transport (and its frame pipe): fetch (the
+// response left unread, read to the end, read partly then closed), cancel of
+// the last fetch's context, close of the last body, stop, stop again, in every
+// order up to length 3, each started on its own goroutine so an operation that
+// waits (stop behind an unread response) does not stop the next from being
+// issued. After the sequence every body is closed, every context cancelled and
+// the transport stopped. Oracles: every operation finishes (waits are failure
+// nets, nothing measures time) and no goroutine of the transport is left.
+func r118fxTransportRun(t *testing.T, seq []string) {
+	t.Helper()
+	name := strings.Join(seq, ",")
+	snap := gosnap.Take()
+	fixtures := responsesFixtures(t, "codex", false)
+	h := &transportHarness{turn: newTurnState()}
+	network := func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(fixtures[0])), Request: req}, nil
+	}
+	tr := newTransport(subscriptionOptions(h, "codex", network))
+	var mu sync.Mutex
+	var bodies []io.Closer
+	var cancels []context.CancelFunc
+	var wg sync.WaitGroup
+	issue := func(fn func()) {
+		wg.Add(1)
+		done := make(chan struct{})
+		go func() {
+			defer wg.Done()
+			defer close(done)
+			fn()
+		}()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Millisecond): // proceed; the oracle is at the end
+		}
+	}
+	fetch := func(read string) {
+		ctx, cancel := context.WithCancel(context.Background())
+		mu.Lock()
+		cancels = append(cancels, cancel)
+		mu.Unlock()
+		req := postBody(t, responsesURL("codex"), `{"model":"supplied-model","input":[0]}`, nil).WithContext(ctx)
+		resp, err := tr.fetch(req)
+		if err != nil {
+			return
+		}
+		mu.Lock()
+		bodies = append(bodies, resp.Body)
+		mu.Unlock()
+		switch read {
+		case "all":
+			_, _ = io.Copy(io.Discard, resp.Body)
+		case "part":
+			_, _ = resp.Body.Read(make([]byte, 16))
+			_ = resp.Body.Close()
+		}
+	}
+	for _, op := range seq {
+		switch op {
+		case "fetch-unread":
+			issue(func() { fetch("none") })
+		case "fetch-all":
+			issue(func() { fetch("all") })
+		case "fetch-part":
+			issue(func() { fetch("part") })
+		case "cancel":
+			mu.Lock()
+			if n := len(cancels); n > 0 {
+				cancels[n-1]()
+			}
+			mu.Unlock()
+		case "close-body":
+			mu.Lock()
+			var c io.Closer
+			if n := len(bodies); n > 0 {
+				c = bodies[n-1]
+			}
+			mu.Unlock()
+			if c != nil {
+				issue(func() { _ = c.Close() })
+			}
+		case "stop":
+			issue(tr.stop)
+		}
+	}
+	// cleanup: nothing may stay blocked once the bodies are closed and the
+	// contexts cancelled.
+	mu.Lock()
+	for _, c := range cancels {
+		c()
+	}
+	for _, b := range bodies {
+		_ = b.Close()
+	}
+	mu.Unlock()
+	finished := make(chan struct{})
+	go func() { wg.Wait(); tr.stop(); close(finished) }()
+	select {
+	case <-finished:
+	case <-time.After(30 * time.Second): // failure net only
+		t.Fatalf("%s: HANG: an operation never finished after every body was closed and every context cancelled", name)
+	}
+	if left := snap.Wait(30 * time.Second); len(left) > 0 {
+		t.Fatalf("%s: goroutines left:\n%s", name, strings.Join(left, "\n\n"))
+	}
+}
+
+func TestR118harnessFxTransportLifecycle(t *testing.T) {
+	ops := []string{"fetch-unread", "fetch-all", "fetch-part", "cancel", "close-body", "stop"}
+	total := 0
+	var rec func(seq []string)
+	rec = func(seq []string) {
+		if len(seq) > 0 {
+			total++
+			r118fxTransportRun(t, seq)
+			if t.Failed() {
+				return
+			}
+		}
+		if len(seq) == 3 {
+			return
+		}
+		for _, o := range ops {
+			rec(append(append([]string(nil), seq...), o))
+			if t.Failed() {
+				return
+			}
+		}
+	}
+	rec(nil)
+	t.Logf("r118harness fx transport lifecycle: %d sequences (%d operations, length <= 3)", total, len(ops))
+}

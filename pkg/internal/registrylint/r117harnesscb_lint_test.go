@@ -71,9 +71,24 @@ type r117cbHit struct {
 	line                         int
 }
 
+// r117cbRecoverHelpers are package functions that run the function they are
+// given on a goroutine of their own behind a recover that also routes
+// runtime.Goexit (pkg/harness/fx callCaller, round 118): a function that calls
+// one covers what it passes in. The helper's own body must contain a recover.
+var r117cbRecoverHelpers = map[string]bool{"callCaller": true}
+
 func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok && r117cbRecoverHelpers[id.Name] {
+				for _, fn := range p.decls[id.Name] {
+					if fn.body != nil && r117cbContainsRecover(fn.body) {
+						found = true
+					}
+				}
+			}
+		}
 		d, ok := n.(*ast.DeferStmt)
 		if !ok {
 			return true

@@ -749,33 +749,20 @@ func (a *activeTurn) dispatch() {
 // harness; the panic ruling: call error first, silent only inside an error
 // callback).
 func (a *activeTurn) deliverPart(target harness.EmitFunc, part harness.StreamPart) {
-	finished := false
-	defer func() {
-		if r := recover(); r != nil {
-			a.s.mu.Lock()
-			if a.emitPanic == nil {
-				a.emitPanic = cycleguard.Errorf("fx: the Emit callback panicked: %v", r)
-			}
-			a.s.mu.Unlock()
-			return
+	// On its own goroutine (callCaller): an Emit that ends its goroutine
+	// (runtime.Goexit, as t.Fatal does) would end the dispatcher's and the turn
+	// would never end (round 118).
+	_, err := callCaller("fx: the Emit callback", func() (struct{}, error) {
+		target(part)
+		return struct{}{}, nil
+	})
+	if err != nil {
+		a.s.mu.Lock()
+		if a.emitPanic == nil {
+			a.emitPanic = err
 		}
-		if !finished {
-			// Emit ended the dispatcher's goroutine (runtime.Goexit, as t.Fatal
-			// does): the unwind cannot be stopped, so the part counts as
-			// delivered, the failure is recorded and a new dispatcher takes
-			// over the queue; otherwise the turn would never end (round 118).
-			a.s.mu.Lock()
-			if a.emitPanic == nil {
-				a.emitPanic = errors.New("fx: the Emit callback ended its goroutine (runtime.Goexit)")
-			}
-			a.delivered++
-			a.notifyLocked()
-			a.s.mu.Unlock()
-			go a.dispatch()
-		}
-	}()
-	target(part)
-	finished = true
+		a.s.mu.Unlock()
+	}
 }
 
 // notifyLocked wakes every waitFor.
