@@ -506,7 +506,17 @@ var gmActions = []gmAct{
 		if kind == "none" {
 			return false, "nothing exists at the path (a no-op)"
 		}
-		dest := l.pd
+		// p comes from the census run's layout and l.pd from the generation layout:
+		// two temp roots, so the paths are compared by their place under the
+		// workspace (round 119: the plain comparison never matched, and a sampled
+		// run of fx/top/write moved .agents/skills into itself: "did not apply").
+		under := func(x string) string {
+			if i := strings.Index(x, string(filepath.Separator)+"ws"+string(filepath.Separator)); i >= 0 {
+				return x[i:]
+			}
+			return x
+		}
+		p, dest := under(p), under(l.pd)
 		if p == dest || strings.HasPrefix(dest+"/", p+"/") || strings.HasPrefix(p+"/", dest+"/") {
 			return false, "a directory cannot be renamed into its own subtree / out of the destination it is in (EINVAL, no-op)"
 		}
