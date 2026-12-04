@@ -1373,7 +1373,10 @@ func (a *activeTurn) run() {
 		a.deliver()
 		a.err = failure
 	}
-	if cerr := a.cleanup(); cerr != nil {
+	// The cleanup closes the runtime and saves the session state through the
+	// caller's sandbox, on this goroutine: a panic or Goexit there is the turn's
+	// error like one in the body (round 118: it ended the process).
+	if _, cerr := callCaller("fx: the turn cleanup", func() (struct{}, error) { return struct{}{}, a.cleanup() }); cerr != nil {
 		a.err = cerr
 	}
 	s.mu.Lock()

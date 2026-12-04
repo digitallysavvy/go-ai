@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -483,3 +484,48 @@ type r118closeBody struct {
 }
 
 func (b *r118closeBody) Close() error { b.once.Do(func() { close(b.closed) }); return nil }
+
+// The turn's own cleanup (run after the body, on the turn goroutine) saves the
+// session state through the caller's sandbox: a fault there (panic or Goexit
+// from WriteTextFile once the turn has begun) must end the turn with an error,
+// never the process and never a turn that does not end.
+type r118faultSandbox struct {
+	*fakeSandbox
+	armed atomic.Bool
+	do    func()
+}
+
+func (s *r118faultSandbox) WriteTextFile(ctx context.Context, opts providerutils.SandboxWriteTextFileOptions) error {
+	if s.armed.Load() {
+		s.do()
+	}
+	return s.fakeSandbox.WriteTextFile(ctx, opts)
+}
+
+func TestR118harnessFxSandboxFaultDuringTurnSave(t *testing.T) {
+	for _, f := range r118faults {
+		t.Run(f.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			h, m := newMockHarness(t, Settings{})
+			m.setRun(func(context.Context, runtimeOptions) error { return nil })
+			sb := &r118faultSandbox{fakeSandbox: newFakeSandbox(), do: f.do}
+			opts := startOpts(sb.fakeSandbox, "r118save")
+			opts.SandboxSession = sb
+			s, err := h.DoStart(context.Background(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sb.armed.Store(true)
+			c, err := s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cerr := r118waitTurn(t, c); cerr == nil {
+				t.Fatal("the turn ended without an error although saving its state faulted")
+			}
+			sb.armed.Store(false)
+			_ = s.DoDestroy(context.Background())
+			snap.Settled(t)
+		})
+	}
+}
