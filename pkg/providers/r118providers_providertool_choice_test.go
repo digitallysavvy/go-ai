@@ -16,6 +16,7 @@ import (
 	anthropictools "github.com/digitallysavvy/go-ai/pkg/providers/anthropic/tools"
 	openairesponses "github.com/digitallysavvy/go-ai/pkg/providers/openai/responses"
 	openaitool "github.com/digitallysavvy/go-ai/pkg/providers/openai/tool"
+	xaitools "github.com/digitallysavvy/go-ai/pkg/providers/xai"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
 
@@ -128,3 +129,98 @@ func TestR118providersOpenAIResponsesProviderToolChoiceSpellings(t *testing.T) {
 }
 
 func responsesTool() types.Tool { return openairesponses.NewApplyPatchTool() }
+
+// xAI: a spelling the tool choice check accepts for a provider-defined tool must
+// not make the choice vanish: either the choice reaches the wire or the
+// "toolChoice for server-side tool" warning says why it did not.
+func TestR118providersXAIProviderToolChoiceSpellings(t *testing.T) {
+	rig, err := r116newRig("xai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rig.stop()
+	m, err := rig.p.LanguageModel("grok-4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cons := map[string]types.Tool{
+		"WebSearch":     xaitools.WebSearch(xaitools.WebSearchConfig{}),
+		"CodeExecution": xaitools.CodeExecution(),
+		"ViewImage":     xaitools.ViewImage(),
+		"XSearch":       xaitools.XSearch(xaitools.XSearchConfig{}),
+	}
+	for cn, tool := range cons {
+		id := tool.ProviderID
+		if id == "" {
+			id = tool.Name
+		}
+		unprefixed := id
+		if i := strings.IndexByte(id, '.'); i >= 0 {
+			unprefixed = id[i+1:]
+		}
+		for sn, name := range map[string]string{"Name": tool.Name, "ProviderID": tool.ProviderID, "unprefixed": unprefixed} {
+			if name == "" {
+				continue
+			}
+			rig.srv.mu.Lock()
+			rig.srv.reqs = nil
+			rig.srv.mu.Unlock()
+			st, e := m.DoStream(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool}, ToolChoice: types.ToolChoice{Type: types.ToolChoiceTool, ToolName: name}})
+			warned := false
+			if e == nil {
+				for i := 0; i < 50; i++ {
+					ch, nerr := st.Next()
+					if nerr != nil || ch == nil {
+						break
+					}
+					for _, w := range ch.Warnings {
+						if strings.Contains(w.Feature+w.Message, "toolChoice") {
+							warned = true
+						}
+					}
+				}
+				_ = st.Close()
+			}
+			reqs := rig.srv.Requests()
+			if len(reqs) == 0 {
+				t.Errorf("%s spelled %s (%q): REJECTED: %v", cn, sn, name, e)
+				continue
+			}
+			if !warned && !strings.Contains(string(reqs[0].Body), `"tool_choice"`) {
+				t.Errorf("%s spelled %s (%q): the choice vanished (no tool_choice, no warning)", cn, sn, name)
+			}
+		}
+	}
+}
+
+// The JSON response tool filter ("a named tool choice keeps only that tool next
+// to the JSON tool") selects the tool by the same rule as the tool choice check:
+// a provider tool chosen by its wire name or unprefixed id stays in the request.
+func TestR118providersAnthropicJSONToolModeKeepsChosenProviderTool(t *testing.T) {
+	srv := newConfServer(confOK)
+	defer srv.Stop()
+	p := anthropicpkg.New(anthropicpkg.Config{APIKey: "r118-" + "key", BaseURL: srv.URL})
+	lm, err := p.LanguageModel("claude-sonnet-4-5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := anthropictools.Bash20250124()
+	for _, name := range []string{tool.Name, "bash_20250124", "bash"} {
+		srv.mu.Lock()
+		srv.reqs = nil
+		srv.mu.Unlock()
+		_, _ = lm.DoGenerate(context.Background(), &provider.GenerateOptions{
+			Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool}, ToolChoice: types.ToolChoice{Type: types.ToolChoiceTool, ToolName: name},
+			ResponseFormat:  &provider.ResponseFormat{Type: "json", Schema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{}}},
+			ProviderOptions: map[string]interface{}{"anthropic": map[string]interface{}{"structuredOutputMode": "jsonTool"}},
+		})
+		reqs := srv.Requests()
+		if len(reqs) == 0 {
+			t.Errorf("%q: no request", name)
+			continue
+		}
+		if !strings.Contains(string(reqs[0].Body), `bash_20250124`) {
+			t.Errorf("%q: the chosen provider tool was filtered out of the request: %s", name, reqs[0].Body)
+		}
+	}
+}

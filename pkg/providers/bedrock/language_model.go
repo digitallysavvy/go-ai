@@ -314,7 +314,7 @@ func (m *LanguageModel) getArgs(opts *provider.GenerateOptions) (*converseArgs, 
 		// the user tools and a named toolChoice keeps only that tool.
 		toolsForPrep = nil
 		for _, t := range opts.Tools {
-			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && t.Name != opts.ToolChoice.ToolName) {
+			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && !prompt.ToolChoiceNamesTool(t, opts.ToolChoice.ToolName)) {
 				continue
 			}
 			toolsForPrep = append(toolsForPrep, t)

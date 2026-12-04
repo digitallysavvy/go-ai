@@ -258,6 +258,12 @@ func ValidateToolChoiceType(tools []types.Tool, choice types.ToolChoice) error {
 	return unsupportedFilePart("tool choice type: " + string(choice.Type))
 }
 
+// ToolChoiceNamesTool reports whether a tool choice naming `name` selects tool t
+// (the rule ValidateToolChoiceType applies; a provider that resolves the choice
+// against its own tool list must use the same rule, so that a spelling the check
+// accepts is never dropped later).
+func ToolChoiceNamesTool(t types.Tool, name string) bool { return toolChoiceNamesTool(t, name) }
+
 // toolChoiceNamesTool reports whether name selects tool t: its name, or for a
 // provider-defined tool its id or the id / name without the provider prefix
 // ("openai.web_search" is selected by "web_search", as TS selects a provider

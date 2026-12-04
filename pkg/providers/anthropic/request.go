@@ -703,7 +703,7 @@ func (m *LanguageModel) prepareRequestWithBetas(opts *provider.GenerateOptions, 
 		// toolChoice keeps only that tool next to the JSON response tool.
 		var tools []types.Tool
 		for _, t := range opts.Tools {
-			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && t.Name != opts.ToolChoice.ToolName) {
+			if opts.ToolChoice.Type == types.ToolChoiceNone || (opts.ToolChoice.Type == types.ToolChoiceTool && !prompt.ToolChoiceNamesTool(t, opts.ToolChoice.ToolName)) {
 				continue
 			}
 			tools = append(tools, t)
