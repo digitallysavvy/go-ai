@@ -127,6 +127,7 @@ func (s *r117c2Stream) Close() error {
 type r117c2Model struct {
 	point, kind string
 	ctx         context.Context
+	text        string // when set, the stream is this text, then finish
 }
 
 func (m *r117c2Model) SpecificationVersion() string   { return "v3" }
@@ -136,7 +137,11 @@ func (m *r117c2Model) SupportsTools() bool            { return true }
 func (m *r117c2Model) SupportsStructuredOutput() bool { return true }
 func (m *r117c2Model) SupportsImageInput() bool       { return false }
 func (m *r117c2Model) DoGenerate(ctx context.Context, o *provider.GenerateOptions) (*types.GenerateResult, error) {
-	return &types.GenerateResult{Text: "done", FinishReason: types.FinishReasonStop}, nil
+	text := "done"
+	if m.text != "" {
+		text = m.text
+	}
+	return &types.GenerateResult{Text: text, FinishReason: types.FinishReasonStop}, nil
 }
 func (m *r117c2Model) DoStream(ctx context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
 	if m.point == "do1" {
@@ -144,7 +149,11 @@ func (m *r117c2Model) DoStream(ctx context.Context, o *provider.GenerateOptions)
 			return nil, err
 		}
 	}
-	return r117c2NewStream(m.ctx, m.point, m.kind), nil
+	st := r117c2NewStream(m.ctx, m.point, m.kind)
+	if m.text != "" {
+		st.chunks = []provider.StreamChunk{{Type: provider.ChunkTypeText, Text: m.text}, {Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonStop}}
+	}
+	return st, nil
 }
 
 // r117c2Sync runs a synchronous SDK call that calls the caller's function on
@@ -249,7 +258,7 @@ func r117c2Run(c r117c2Cell) string {
 				d := time.Hour
 				to = &TimeoutConfig{PerChunk: &d}
 			}
-			r, err := StreamText(base, StreamTextOptions{Model: &r117c2Model{c.point, c.kind, sctx}, Prompt: "p", Timeout: to})
+			r, err := StreamText(base, StreamTextOptions{Model: &r117c2Model{point: c.point, kind: c.kind, ctx: sctx}, Prompt: "p", Timeout: to})
 			if err != nil {
 				o.err = err
 				return
@@ -342,7 +351,7 @@ func r117c2Run(c r117c2Cell) string {
 				o.err = r.Err()
 			}
 		case "SingleAllChunks":
-			r, e := StreamTextLowMemory(base, StreamTextOptions{Model: &r117c2Model{c.point, c.kind, sctx}, Prompt: "p"})
+			r, e := StreamTextLowMemory(base, StreamTextOptions{Model: &r117c2Model{point: c.point, kind: c.kind, ctx: sctx}, Prompt: "p"})
 			if e != nil {
 				o.err = e
 				return
@@ -371,7 +380,7 @@ func r117c2Run(c r117c2Cell) string {
 				o.note = "iteration did not end"
 			}
 		case "AllElements", "AllChunks":
-			r, e := StreamText(base, StreamTextOptions{Model: &r117c2Model{c.point, c.kind, sctx}, Prompt: "p"})
+			r, e := StreamText(base, StreamTextOptions{Model: &r117c2Model{point: c.point, kind: c.kind, ctx: sctx}, Prompt: "p"})
 			if e != nil {
 				o.err = e
 				return
