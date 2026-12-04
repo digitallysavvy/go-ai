@@ -95,3 +95,46 @@ func TestR119coreGoGuardedAndReadStreamNextExactlyOnce(t *testing.T) {
 	}
 	t.Logf("%d cells", cells)
 }
+
+// Sweep "terminal state published before the fault is recorded": the guarded
+// body has its own defer (which publishes a terminal flag) and faults after its
+// last real event; done / the result channel still carry an error, never a
+// clean outcome.
+type r119gDeferStream struct {
+	kind      string
+	published *atomic.Bool
+}
+
+func (s *r119gDeferStream) Next() (*provider.StreamChunk, error) {
+	defer s.published.Store(true)
+	if s.kind == "panic" {
+		panic("r119")
+	}
+	runtime.Goexit()
+	return nil, nil
+}
+func (s *r119gDeferStream) Err() error   { return nil }
+func (s *r119gDeferStream) Close() error { return nil }
+
+func TestR119coreGuardedBodyOwnDefersDoNotMaskTheFault(t *testing.T) {
+	for _, kind := range []string{"panic", "goexit"} {
+		var published atomic.Bool
+		got := make(chan error, 1)
+		goGuarded("r119", func() {
+			defer published.Store(true)
+			if kind == "panic" {
+				panic("r119")
+			}
+			runtime.Goexit()
+		}, func(err error) { got <- err })
+		if err := <-got; err == nil || !published.Load() {
+			t.Errorf("goGuarded %s: err=%v published=%v", kind, err, published.Load())
+		}
+		var pub2 atomic.Bool
+		ch := make(chan streamNextResult, 2)
+		go readStreamNext(&r119gDeferStream{kind, &pub2}, ch)
+		if r := <-ch; r.err == nil || r.chunk != nil || !pub2.Load() {
+			t.Errorf("readStreamNext %s: %+v published=%v", kind, r, pub2.Load())
+		}
+	}
+}

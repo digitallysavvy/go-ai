@@ -138,3 +138,50 @@ func TestR119coreTransportCallbackFaultMatrix(t *testing.T) {
 	}
 	t.Logf("%d cells", cells)
 }
+
+// Round 119 sweep: a consumer that reads the chunk channel to its end first
+// and looks at the error channel only afterwards (arriving late) still gets
+// the error of a faulted callback: the error is queued before either channel
+// closes. Callbacks fault after the last real chunk (OnChatEnd) or before any.
+func TestR119coreTransportLateConsumerSeesTheFault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("x-workflow-run-id", "run-r119")
+		sse := streaming.NewSSEWriter(w)
+		writeChunk(t, sse, map[string]interface{}{"type": "start"})
+		writeChunk(t, sse, map[string]interface{}{"type": "finish"})
+	}))
+	defer srv.Close()
+	cells := 0
+	for _, kind := range []string{"panic", "goexit"} {
+		for _, entry := range []string{"SendMessages", "ReconnectToStream"} {
+			cells++
+			fault := func() error {
+				if kind == "panic" {
+					panic("r119")
+				}
+				runtime.Goexit()
+				return nil
+			}
+			tr := NewWorkflowChatTransport(WorkflowChatTransportOptions{API: srv.URL, OnChatEnd: func(WorkflowChatTransportEndEvent) error { return fault() }})
+			var out <-chan ai.UIMessageChunk
+			var errs <-chan error
+			if entry == "SendMessages" {
+				out, errs = tr.SendMessages(context.Background(), ai.ChatTransportSendMessagesRequest{ChatID: "c"})
+			} else {
+				out, errs = tr.ReconnectToStream(context.Background(), ai.ChatTransportReconnectToStreamRequest{ChatID: "c"})
+			}
+			for range out { // to the clean-looking end of the chunks
+			}
+			select {
+			case err := <-errs:
+				if err == nil {
+					t.Errorf("%s/%s: the error channel closed with no error after a faulted callback", kind, entry)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("%s/%s: no error and no close", kind, entry)
+			}
+		}
+	}
+	t.Logf("%d cells", cells)
+}
