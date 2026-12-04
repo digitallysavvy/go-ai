@@ -39,7 +39,7 @@ func r117tcShapes() []r117tcShape {
 	}
 }
 
-func r117tcRun(rig *r116rig, m provider.LanguageModel, tc types.ToolChoice, stream bool) (err error, reqs int, bodies string, warns int) {
+func r117tcRun(rig *r116rig, m provider.LanguageModel, tc types.ToolChoice, stream bool) (reqs int, bodies string, warns int, err error) {
 	rig.srv.mu.Lock()
 	rig.srv.reqs = nil
 	rig.srv.mu.Unlock()
@@ -116,13 +116,13 @@ func TestR117providersToolChoiceShapes(t *testing.T) {
 		for _, nm := range models {
 			lm := nm.lm
 			for _, stream := range []bool{false, true} {
-				_, breqs, base, _ := r117tcRun(rig, lm, types.ToolChoice{}, stream)
+				breqs, base, _, _ := r117tcRun(rig, lm, types.ToolChoice{}, stream)
 				if breqs == 0 {
 					continue
 				}
 				for _, sh := range r117tcShapes() {
 					checked++
-					err, reqs, bodies, warns := r117tcRun(rig, lm, sh.tc, stream)
+					reqs, bodies, warns, err := r117tcRun(rig, lm, sh.tc, stream)
 					mode := nm.ctor + "/generate"
 					if stream {
 						mode = nm.ctor + "/stream"

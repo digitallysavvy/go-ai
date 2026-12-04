@@ -209,15 +209,6 @@ func r117rsWith(m map[string]interface{}, k string, v interface{}) map[string]in
 	cp[k] = v
 	return cp
 }
-func r117rsWithout(m map[string]interface{}, k string) map[string]interface{} {
-	cp := map[string]interface{}{}
-	for kk, vv := range m {
-		if kk != k {
-			cp[kk] = vv
-		}
-	}
-	return cp
-}
 
 // r117rsWritesNothing: a null (TS nullish: not set) or an empty object (a
 // record with no restriction in it) is the caller writing no restriction.
@@ -236,7 +227,7 @@ var r117rsAccepted = map[string]string{
 	"openai.mcp allowedTools filter\t$.allowedTools=>emptylist": "allowedTools [] is the explicit empty list (nothing allowed); readOnly belongs to the object form",
 }
 
-func r117rsRun(rig *r116rig, lm provider.LanguageModel, opts *provider.GenerateOptions) (err error, reqs int, wire string) {
+func r117rsRun(rig *r116rig, lm provider.LanguageModel, opts *provider.GenerateOptions) (reqs int, wire string, err error) {
 	rig.srv.mu.Lock()
 	rig.srv.reqs = nil
 	rig.srv.mu.Unlock()
@@ -286,7 +277,7 @@ func TestR117providersRestrictionShapes(t *testing.T) {
 		if lm == nil {
 			t.Fatalf("%s %s: no model: %v", sh.dir, ctor, out[1].Interface())
 		}
-		err, reqs, base := r117rsRun(rig, lm, sh.build(sh.v0))
+		reqs, base, err := r117rsRun(rig, lm, sh.build(sh.v0))
 		if reqs == 0 {
 			t.Errorf("%s: the valid value sent no request: %v", sh.label, err)
 			continue
@@ -303,7 +294,7 @@ func TestR117providersRestrictionShapes(t *testing.T) {
 				continue // the args of a provider-defined tool are a map by type
 			}
 			checked++
-			err, reqs, wire := r117rsRun(rig, lm, sh.build(mu.val))
+			reqs, wire, err := r117rsRun(rig, lm, sh.build(mu.val))
 			switch {
 			case err != nil && reqs == 0:
 			case reqs == 0:
