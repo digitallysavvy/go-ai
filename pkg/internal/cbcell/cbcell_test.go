@@ -15,6 +15,7 @@ type fixture struct {
 }
 
 func TestFuncFieldsAndPanicking(t *testing.T) {
+	fired.Store(0) // the counter is process-wide: a second iteration (-count=N) starts from the first one's
 	got := FuncFields(reflect.TypeOf(fixture{}))
 	if len(got) != 2 || got[0] != "A" || got[1] != "D" {
 		t.Fatalf("FuncFields = %v", got)
