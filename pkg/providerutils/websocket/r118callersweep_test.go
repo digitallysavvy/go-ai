@@ -68,7 +68,7 @@ func TestR118callersweepWrapConnCells(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer func() { _ = CloseConn(conn) }()
+				defer func() { armed.Store(false); _ = CloseConn(conn) }()
 				armed.Store(true)
 				switch phase {
 				case "receive":

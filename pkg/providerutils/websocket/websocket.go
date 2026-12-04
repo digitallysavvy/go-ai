@@ -35,6 +35,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"golang.org/x/net/websocket"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
@@ -201,8 +202,14 @@ func ReceiveLoop(ctx context.Context, conn *websocket.Conn, out chan<- Message) 
 func Receive(ctx context.Context, conn *websocket.Conn) (string, error) {
 	done := make(chan Message, 1)
 	go func() {
-		msg, err := receiveText(conn)
-		done <- Message{Text: msg, Err: err}
+		// the connection may wrap the caller's net.Conn (DialOptions.WrapConn):
+		// a fault there is the call's error (round 118)
+		var res Message
+		defer func() { done <- res }() // also after a runtime.Goexit
+		providerutils.RunGuarded("WebSocket read", func() {
+			msg, err := receiveText(conn)
+			res = Message{Text: msg, Err: err}
+		}, func(err error) { res = Message{Err: err} })
 	}()
 	select {
 	case <-ctx.Done():
@@ -220,7 +227,9 @@ func Receive(ctx context.Context, conn *websocket.Conn) (string, error) {
 func Send(ctx context.Context, conn *websocket.Conn, v interface{}) error {
 	done := make(chan error, 1)
 	go func() {
-		done <- websocket.Message.Send(conn, v)
+		var err error
+		defer func() { done <- err }() // also after a runtime.Goexit
+		providerutils.RunGuarded("WebSocket write", func() { err = websocket.Message.Send(conn, v) }, func(e error) { err = e })
 	}()
 	select {
 	case <-ctx.Done():
@@ -335,11 +344,15 @@ func dialWrapped(ctx context.Context, config *websocket.Config, wrap func(net.Co
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		var e error
-		ws, e = websocket.NewClient(config, client)
-		if e != nil {
-			wsErr = &websocket.DialError{Config: config, Err: e}
-		}
+		// the handshake reads and writes the (possibly caller's) wrapped
+		// connection: a fault there is the dial error (round 118)
+		providerutils.RunGuarded("WebSocket handshake", func() {
+			var e error
+			ws, e = websocket.NewClient(config, client)
+			if e != nil {
+				wsErr = &websocket.DialError{Config: config, Err: e}
+			}
+		}, func(e error) { ws, wsErr = nil, &websocket.DialError{Config: config, Err: e} })
 	}()
 	select {
 	case <-ctx.Done():
