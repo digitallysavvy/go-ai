@@ -153,7 +153,7 @@ func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) 
 		returned := false
 		defer func() {
 			if rec := recover(); rec != nil {
-				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function panicked: " + cycleguard.Sprint(rec)}}
+				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function panicked: " + cycleguard.PanicText(rec)}}
 			} else if !returned {
 				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function ended its goroutine (runtime.Goexit) without returning a key."}}
 			}

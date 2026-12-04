@@ -115,8 +115,11 @@ func r118csArea(path string) bool {
 	return false
 }
 
-func r118csList(root string) ([]r118csPkg, error) {
+func r118csList(root, overlay string) ([]r118csPkg, error) {
 	args := []string{"list", "-export", "-deps", "-json"}
+	if overlay != "" {
+		args = append(args, "-overlay="+overlay)
+	}
 	for _, a := range []string{"mcp", "providers", "providerutils", "provider", "registry", "internal/fileutil"} {
 		args = append(args, "./pkg/"+a+"/...")
 	}
@@ -178,7 +181,37 @@ func r118csGoGuard(fn *types.Func) int {
 }
 
 func r118csScanAll(root string) ([]r118csHit, error) {
-	list, err := r118csList(root)
+	return r118csScanOverlay(root, nil)
+}
+
+// r118csScanOverlay scans the tree plus virtual files (absolute path ->
+// source), which go list sees through its -overlay flag: the planted shapes
+// of the scan's own test (round 119) without a file on disk.
+func r118csScanOverlay(root string, virtual map[string]string) ([]r118csHit, error) {
+	overlayFile := ""
+	if len(virtual) > 0 {
+		dir, err := os.MkdirTemp("", "r118cs")
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		rep := map[string]string{}
+		i := 0
+		for p, src := range virtual {
+			i++
+			f := filepath.Join(dir, fmt.Sprintf("v%d.go", i))
+			if err := os.WriteFile(f, []byte(src), 0o600); err != nil {
+				return nil, err
+			}
+			rep[p] = f
+		}
+		b, _ := json.Marshal(map[string]map[string]string{"Replace": rep})
+		overlayFile = filepath.Join(dir, "overlay.json")
+		if err := os.WriteFile(overlayFile, b, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	list, err := r118csList(root, overlayFile)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +238,11 @@ func r118csScanAll(root string) ([]r118csHit, error) {
 		c := &r118csChecked{path: p.ImportPath, fset: fset}
 		for _, f := range p.GoFiles {
 			full := filepath.Join(p.Dir, f)
-			af, err := parser.ParseFile(fset, full, nil, parser.SkipObjectResolution)
+			var src interface{}
+			if v, ok := virtual[full]; ok {
+				src = v
+			}
+			af, err := parser.ParseFile(fset, full, src, parser.SkipObjectResolution)
 			if err != nil {
 				return nil, err
 			}
@@ -365,6 +402,9 @@ func (s *r118csScan) entry(c *r118csChecked, kind string, target ast.Expr, pos t
 	case *ast.FuncLit:
 		s.walkBody(c, t.Body, nil, site, enclosing+".lit", false, 0, map[ast.Node]bool{}, enclosing+".lit")
 	case *ast.CallExpr:
+		// go f()(): f runs on the calling goroutine, its result on the new
+		// one, and nothing says what that is (round 119)
+		s.add(r118csHit{File: file, Line: line, Func: enclosing, Callee: types.ExprString(target), Kind: "entry", Detail: "unresolved goroutine target", Entry: site, Path: enclosing, Key: file + ":" + enclosing + ":" + types.ExprString(target)})
 	default:
 		obj := r118csObj(c, target)
 		if d := s.decls[obj]; d != nil {
@@ -717,12 +757,21 @@ func (s *r118csScan) call(c *r118csChecked, x *ast.CallExpr, covered token.Pos, 
 			}
 		case types.MethodVal:
 			fn := sel.Obj().(*types.Func)
-			if _, isIface := sel.Recv().Underlying().(*types.Interface); isIface {
-				if tn := r118csTypeName(sel.Recv()); tn == "context.Context" || strings.HasPrefix(tn, "reflect.") {
+			// the method's own receiver decides, not the selector's: a method
+			// promoted through an embedded interface field (struct{ Poller })
+			// is selected on the struct but is still the caller's code
+			// (round 119)
+			declRecv := sel.Recv()
+			if sg, ok := fn.Type().(*types.Signature); ok && sg.Recv() != nil {
+				declRecv = sg.Recv().Type()
+			}
+			_, isIface := declRecv.Underlying().(*types.Interface)
+			if _, selIface := sel.Recv().Underlying().(*types.Interface); isIface || selIface {
+				tn := r118csTypeName(sel.Recv()) // the type the call names
+				if dn := r118csTypeName(fn.Type().(*types.Signature).Recv().Type()); dn == "context.Context" || strings.HasPrefix(dn, "reflect.") || tn == "context.Context" || strings.HasPrefix(tn, "reflect.") {
 					return
-				} else {
-					emit("iface", types.ExprString(f), tn+"."+fn.Name())
 				}
+				emit("iface", types.ExprString(f), tn+"."+fn.Name())
 				return
 			}
 			s.follow(c, fn, site, path, guarded, panicOK, depth, visited)

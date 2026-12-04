@@ -697,7 +697,7 @@ func oauthClientError(message string) error {
 func validateASURLRecovering(call func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("authorization server URL validator panicked: %s", cycleguard.Sprint(r))
+			err = fmt.Errorf("authorization server URL validator panicked: %s", cycleguard.PanicText(r))
 		}
 	}()
 	return call()

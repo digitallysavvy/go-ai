@@ -1307,7 +1307,7 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			msg, err = nil, NewMCPClientError(0, "MCP transport Receive panicked: "+cycleguard.Sprint(r), nil)
+			msg, err = nil, NewMCPClientError(0, "MCP transport Receive panicked: "+cycleguard.PanicText(r), nil)
 			c.reportError(err)
 		}
 	}()
@@ -1321,10 +1321,13 @@ func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
 // a response the dead loop would have delivered (round 118).
 func (c *MCPClient) runReceiveLoop() {
 	providerutils.RunGuarded("MCP receive loop", c.receiveLoop, func(err error) {
-		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		// the lost connection first: OnError is the caller's code, and a
+		// runtime.Goexit in it would skip whatever follows, leaving every
+		// waiting call on a dead loop (round 119)
 		if c.ctx.Err() == nil {
 			c.connLostOnce.Do(func() { close(c.connLost) })
 		}
+		c.reportError(NewMCPClientError(0, err.Error(), nil))
 	})
 }
 
@@ -1417,7 +1420,7 @@ func (c *MCPClient) reportError(err error) {
 func callElicitationHandler(handler func(context.Context, ElicitationRequest) (ElicitResult, error), ctx context.Context, request ElicitationRequest) (result ElicitResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			result, err = ElicitResult{}, cycleguard.Errorf("elicitation handler panicked: %v", r)
+			result, err = ElicitResult{}, errors.New("elicitation handler panicked: "+cycleguard.PanicText(r))
 		}
 	}()
 	return handler(ctx, request)
@@ -1486,10 +1489,13 @@ func (c *MCPClient) handleRequest(msg *MCPMessage) {
 		return c.sendReply(r)
 	}
 	providerutils.RunGuarded("MCP server request handler", func() { c.handleRequestReplying(msg, reply) }, func(err error) {
-		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		// the server's answer first: OnError is the caller's code, and a
+		// runtime.Goexit in it would skip the reply the server waits for
+		// (round 119)
 		if !replied.Load() && msg.ID != nil {
 			reply(CreateErrorResponse(msg.ID, ErrorCodeInternalError, err.Error(), nil))
 		}
+		c.reportError(NewMCPClientError(0, err.Error(), nil))
 	})
 }
 

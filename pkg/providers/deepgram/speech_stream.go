@@ -344,6 +344,13 @@ type deepgramSpeechStream struct {
 	textExhausted atomic.Bool
 	cancelText    sync.Once
 	done          chan struct{}
+
+	// parent is the caller's context; runReported is set once the run
+	// goroutine's guard has reported (guarded by mu). Until then a cancelled
+	// stream context may be the run's own deferred cancel, not the caller's.
+	parent      context.Context
+	runFirst    bool // the next Go call starts the run goroutine (constructor only)
+	runReported bool
 }
 
 var _ provider.SpeechStreamer = (*SpeechModel)(nil)
@@ -359,11 +366,13 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 		hook:    deepgramSpeechStreamTestHook,
 		changed: make(chan struct{}),
 		done:    make(chan struct{}),
+		parent:  parent,
 	}
 	// A cancelled context must unblock a read or a write that is waiting on
 	// the peer: close the socket from here, independent of the run goroutine
 	// (which may itself be inside a write).
 	context.AfterFunc(ctx, func() { s.closeConn(false) })
+	s.runFirst = true
 	s.Go("run", func() { s.run() })
 	return s
 }
@@ -371,7 +380,22 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 // Go starts fn on a goroutine of the stream; a panic or a runtime.Goexit in
 // it (the caller's text source is read here) fails the stream (round 118).
 func (s *deepgramSpeechStream) Go(what string, fn func()) {
-	providerutils.GoGuarded(what, s.fail, fn)
+	runner := s.runFirst
+	s.runFirst = false
+	if !runner {
+		providerutils.GoGuarded(what, s.fail, fn)
+		return
+	}
+	// the run goroutine: once it returned or its guard reported (a fault), a
+	// cancelled stream context is no longer its own deferred cancel
+	providerutils.GoGuarded(what, func(err error) { s.fail(err); s.markRunReported() }, func() { fn(); s.markRunReported() })
+}
+
+func (s *deepgramSpeechStream) markRunReported() {
+	s.mu.Lock()
+	s.runReported = true
+	s.signalLocked()
+	s.mu.Unlock()
 }
 
 func (s *deepgramSpeechStream) signalLocked() {
@@ -388,7 +412,17 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 			s.mu.Unlock()
 			return nil, io.EOF
 		}
-		if !s.finished && s.ctx.Err() != nil {
+		ctxErr := s.ctx.Err() // once: the context ends without the lock
+		if !s.finished && ctxErr != nil && s.parent.Err() == nil && !s.runReported {
+			// the run goroutine's own deferred cancel, its guard has not
+			// reported yet: wait for the fault it may be about to record
+			// instead of failing the stream with context.Canceled (round 119)
+			ch := s.changed
+			s.mu.Unlock()
+			<-ch
+			continue
+		}
+		if !s.finished && ctxErr != nil {
 			// An abort drops the queued parts (TS controller.error): do not
 			// hand one out in the window before the run goroutine sees it.
 			s.mu.Unlock()
