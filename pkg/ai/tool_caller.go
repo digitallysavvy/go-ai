@@ -281,6 +281,9 @@ func singleTextContent(msg types.Message) (string, bool) {
 	return "", false
 }
 
+// maxOptionDerefs bounds the pointer / interface chain read below.
+const maxOptionDerefs = 64
+
 // checkRoutedToolProviderOptions fails a provider-routed tool whose provider
 // options toolProviderOptionsObject could not read as a JSON object: options
 // that contain themselves or are too large (CheckOptionCycle, its error text
@@ -300,7 +303,7 @@ func checkRoutedToolProviderOptions(toolName string, v interface{}) error {
 	// A func or chan as the whole value (a func or chan MEMBER is omitted
 	// from the JSON form) cannot be read as options: an error, not "no
 	// options" (the standing unencodable-options rule).
-	for rv := reflect.ValueOf(v); rv.IsValid(); {
+	for rv, derefs := reflect.ValueOf(v), 0; rv.IsValid() && derefs < maxOptionDerefs; derefs++ {
 		switch rv.Kind() {
 		case reflect.Func, reflect.Chan:
 			return providererrors.NewArgumentError("providerOptions", fmt.Sprintf("providerOptions of tool %q cannot be encoded as JSON: a %s is not a JSON value", toolName, rv.Kind()), nil)

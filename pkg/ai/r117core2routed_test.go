@@ -40,6 +40,7 @@ type r117c2PanicMarshal struct{}
 
 func (r117c2PanicMarshal) MarshalJSON() ([]byte, error) { panic("marshal panic") }
 
+type r117c2SelfPtr *r117c2SelfPtr
 type r117c2OptMember struct{ M any }
 type r117c2OptNode struct{ Next *r117c2OptNode }
 type r117c2OptDAG struct{ A, B any }
@@ -83,6 +84,7 @@ func r117c2OptKinds() []r117c2OptKind {
 		{"inf-member", func() interface{} { return r117c2OptMember{math.Inf(1)} }, true},
 		{"marshal-panic", func() interface{} { return r117c2OptMember{r117c2PanicMarshal{}} }, true},
 		{"marshal-error", func() interface{} { return r117c2OptMember{r117c2BadMarshal{}} }, true},
+		{"self-pointer", func() interface{} { var p r117c2SelfPtr; p = &p; return p }, true},
 		{"cyclic-map", func() interface{} { m := map[string]interface{}{}; m["self"] = m; return m }, true},
 		{"cyclic-slice-in-map", func() interface{} {
 			s := []interface{}{nil}

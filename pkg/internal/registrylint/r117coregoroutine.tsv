@@ -1,7 +1,6 @@
 # r117 core goroutine lint table: file, function, ordinal, verdict + reason. See r117coregoroutine_lint_test.go.
 # Verdicts: safe (no caller function runs there), guarded (a recover / goGuarded / Goexit handover exists and a test covers it), covered, carry (not probed).
 pkg/ai/audio_stream.go	readerAudioStream.Next	1	safe: read() has its own deferred recover (audio_stream.go)
-pkg/ai/element_stream.go	ElementStream	1	safe: caller callbacks run through safeInvoke / reportError; channel closes in a defer (r116 lifecycle)
 pkg/ai/element_stream.go	streamArrayElements	1	safe: wakes a log on a signal; no caller function
 pkg/ai/generate_video.go	parallelGenerate	1	safe: wg.Wait then close of the SDK's own channel; the model calls use goGuarded
 pkg/ai/generate_video.go	waitForVideoWebhook	1	safe: delayFn is an SDK-internal parameter (defaultVideoPollDelay); the caller's received func uses goGuarded
