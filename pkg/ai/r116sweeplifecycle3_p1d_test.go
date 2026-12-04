@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 type r116sl3FailWriter struct {
@@ -39,7 +41,7 @@ func TestR116SweepLifecycle3UISSETee(t *testing.T) {
 				for _, n := range []int{0, 3} {
 					writer, source, consumer, n := writer, source, consumer, n
 					t.Run(fmt.Sprintf("%s/%s/%s/n%d", writer, source, consumer, n), func(t *testing.T) {
-						base := r116goSnapshot()
+						base := gosnap.Take()
 						chunks := make(chan UIMessageChunk, 8)
 						var w io.Writer = &r116sl3FailWriter{okLeft: -1}
 						switch writer {
@@ -140,7 +142,7 @@ func TestR116SweepLifecycle3UISSETee(t *testing.T) {
 								t.Fatal("the consumer never returned")
 							}
 						}
-						r116s2Settled(t, base)
+						base.Settled(t)
 					})
 				}
 			}
@@ -150,7 +152,7 @@ func TestR116SweepLifecycle3UISSETee(t *testing.T) {
 
 func TestR116SweepLifecycle3UISSETeeBuffer(t *testing.T) {
 	t.Run("close-releases-a-blocked-read-and-queued-bytes-come-first", func(t *testing.T) {
-		base := r116goSnapshot()
+		base := gosnap.Take()
 		b := newUISSETeeBuffer()
 		type res struct {
 			n   int
@@ -184,7 +186,7 @@ func TestR116SweepLifecycle3UISSETeeBuffer(t *testing.T) {
 		if n, err := b.Write([]byte("zz")); n != 2 || err != nil {
 			t.Fatalf("write after close = %d, %v", n, err)
 		}
-		r116s2Settled(t, base)
+		base.Settled(t)
 	})
 	t.Run("stop-drops-queue-and-later-writes", func(t *testing.T) {
 		b := newUISSETeeBuffer()
@@ -229,7 +231,7 @@ func TestR116SweepLifecycle3UISSEConsumerExits(t *testing.T) {
 	for _, mode := range []string{"panic", "goexit"} {
 		mode := mode
 		t.Run(mode, func(t *testing.T) {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			chunks := make(chan UIMessageChunk, 4)
 			chunks <- UIMessageChunk{"type": "text-delta", "id": "1", "delta": "x"}
 			close(chunks)
@@ -256,7 +258,7 @@ func TestR116SweepLifecycle3UISSEConsumerExits(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("release never ran")
 			}
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 	}
 }

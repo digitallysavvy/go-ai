@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
@@ -113,7 +114,7 @@ func TestR116SweepLifecycle3PartialLog(t *testing.T) {
 	})
 	t.Run("blocked-readers-released-by-each-exit", func(t *testing.T) {
 		for _, exit := range []string{"add", "close", "close-error", "stop+wake", "close-twice"} {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			l := newPartialLog()
 			var stopped sync.Mutex
 			isStopped := false
@@ -164,7 +165,7 @@ func TestR116SweepLifecycle3PartialLog(t *testing.T) {
 					t.Fatalf("%s: a reader stayed blocked", exit)
 				}
 			}
-			r116s2Settled(t, base)
+			base.Settled(t)
 		}
 	})
 }
@@ -180,7 +181,7 @@ func TestR116SweepLifecycle3ElementStreamLog(t *testing.T) {
 			}
 			end, ev := end, ev
 			t.Run(end+"/"+ev, func(t *testing.T) {
-				base := r116goSnapshot()
+				base := gosnap.Take()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				var script *r116sl3Text
@@ -230,7 +231,7 @@ func TestR116SweepLifecycle3ElementStreamLog(t *testing.T) {
 					}
 				}
 				cancel()
-				r116s2Settled(t, base)
+				base.Settled(t)
 			})
 		}
 	}
@@ -242,7 +243,7 @@ func TestR116SweepLifecycle3SimulatedReadableStream(t *testing.T) {
 		for _, ev := range []string{"drain", "close-before", "close-after-one", "close-racing-next", "close-twice", "empty"} {
 			delay, ev := delay, ev
 			t.Run(fmt.Sprintf("delay=%v/%s", delay, ev), func(t *testing.T) {
-				base := r116goSnapshot()
+				base := gosnap.Take()
 				in := chunks
 				if ev == "empty" {
 					in = nil
@@ -323,7 +324,7 @@ func TestR116SweepLifecycle3SimulatedReadableStream(t *testing.T) {
 				if err := s.Err(); err != nil {
 					t.Fatalf("Err = %v", err)
 				}
-				r116s2Settled(t, base)
+				base.Settled(t)
 			})
 		}
 	}
@@ -335,7 +336,7 @@ func TestR116SweepLifecycle3PrefixedTextStream(t *testing.T) {
 		for _, ev := range []string{"drain", "close-before", "close-after-prefix-one", "close-racing-blocked-next", "close-twice"} {
 			baseKind, ev := baseKind, ev
 			t.Run(baseKind+"/"+ev, func(t *testing.T) {
-				n0 := r116goSnapshot()
+				n0 := gosnap.Take()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				var inner *r116sl3Text
@@ -426,7 +427,7 @@ func TestR116SweepLifecycle3PrefixedTextStream(t *testing.T) {
 					t.Errorf("Close did not close the base stream")
 				}
 				cancel()
-				r116s2Settled(t, n0)
+				n0.Settled(t)
 			})
 		}
 	}
@@ -450,7 +451,7 @@ func TestR116SweepLifecycle3SingleConsumer(t *testing.T) {
 }
 
 func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
-	base := r116goSnapshot()
+	base := gosnap.Take()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var script *r116sl3Text
@@ -609,5 +610,5 @@ func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
 			_ = st.Close()
 		})
 	}
-	r116s2Settled(t, base)
+	base.Settled(t)
 }

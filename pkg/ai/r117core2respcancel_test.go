@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/testutil"
 )
@@ -80,7 +81,7 @@ func TestR117core2respUIResponseCancelReleasesBlockedWriter(t *testing.T) {
 	model := &testutil.MockLanguageModel{DoStreamFunc: func(c context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
 		return src, nil
 	}}
-	snap := r116goSnapshot()
+	snap := gosnap.Take()
 	ctx, cancel := context.WithCancel(context.Background())
 	res, err := StreamText(ctx, StreamTextOptions{Model: model, Prompt: "p"})
 	if err != nil {
@@ -102,5 +103,5 @@ func TestR117core2respUIResponseCancelReleasesBlockedWriter(t *testing.T) {
 	cancel()
 	_ = res.Close()
 	defer func() { _ = resp.Body.Close() }()
-	r116s2Settled(t, snap)
+	snap.Settled(t)
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -32,7 +33,7 @@ func TestR116SweepLifecycle3ToolSearchState(t *testing.T) {
 	for _, mode := range modes {
 		mode := mode
 		t.Run(mode, func(t *testing.T) {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			search := ToolSearch(ToolSearchConfig{MaxResults: 1})
 			switch mode {
 			case "rank-ok":
@@ -151,7 +152,7 @@ func TestR116SweepLifecycle3ToolSearchState(t *testing.T) {
 				}()
 			}
 			r116s2Within(t, "concurrent Apply/Execute", wg.Wait)
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 	}
 	t.Run("nil-and-no-search-tools", func(t *testing.T) {
@@ -187,7 +188,7 @@ func TestR116SweepLifecycle3ToolStartGate(t *testing.T) {
 			for _, second := range []string{"ok", "error"} {
 				first, limit, second := first, limit, second
 				t.Run(fmt.Sprintf("%s/limit%d/%s", first, limit, second), func(t *testing.T) {
-					base := r116goSnapshot()
+					base := gosnap.Take()
 					ctx, cancel := context.WithCancel(context.Background())
 					defer cancel()
 					var mu sync.Mutex
@@ -272,7 +273,7 @@ func TestR116SweepLifecycle3ToolStartGate(t *testing.T) {
 						t.Errorf("the second call never fired its start callbacks while the first blocked: %v", got)
 					}
 					cancel()
-					r116s2Settled(t, base)
+					base.Settled(t)
 				})
 			}
 		}
@@ -379,7 +380,7 @@ func TestR116SweepLifecycle3BatchResultsStream(t *testing.T) {
 		_ = s.Close()
 	})
 	t.Run("close-releases-a-blocked-next", func(t *testing.T) {
-		base := r116goSnapshot()
+		base := gosnap.Take()
 		inner := &r116sl3BatchInner{errAt: -1, block: make(chan struct{})}
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &BatchResultsStream{inner: inner, ctx: ctx, cancel: cancel}
@@ -395,6 +396,6 @@ func TestR116SweepLifecycle3BatchResultsStream(t *testing.T) {
 			t.Fatal("Close did not release the blocked Next")
 		}
 		r116s2Within(t, "second Close", func() { _ = s.Close() })
-		r116s2Settled(t, base)
+		base.Settled(t)
 	})
 }

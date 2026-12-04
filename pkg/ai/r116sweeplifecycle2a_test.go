@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
@@ -137,7 +138,7 @@ func TestR116SweepLifecycle2aStreamText(t *testing.T) {
 }
 
 func r116s2Cell(t *testing.T, end string, n int, cons, ev string) {
-	base := r116goSnapshot()
+	base := gosnap.Take()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var script *r116s2Script
@@ -231,7 +232,7 @@ func r116s2Cell(t *testing.T, end string, n int, cons, ev string) {
 		}
 	}
 	cancel()
-	r116s2Settled(t, base)
+	base.Settled(t)
 }
 
 // ---- StreamTranscription ----
@@ -311,7 +312,7 @@ func TestR116SweepLifecycle2aStreamTranscription(t *testing.T) {
 }
 
 func r116s2TrCell(t *testing.T, end string, n int, cons, ev string) {
-	base := r116goSnapshot()
+	base := gosnap.Take()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	audio := newMockChanAudioStream() // drained: Next returns EOF
@@ -393,24 +394,24 @@ func r116s2TrCell(t *testing.T, end string, n int, cons, ev string) {
 			t.Errorf("the provider stream was never closed")
 		}
 	}
-	r116s2Settled(t, base)
+	base.Settled(t)
 }
 
 // A caller that starts a finite stream and never reads it, never closes it and
 // never cancels: the producer must not stay blocked on an unread channel.
 func TestR116SweepLifecycle2aAbandonedFiniteStreams(t *testing.T) {
 	t.Run("StreamText", func(t *testing.T) {
-		base := r116goSnapshot()
+		base := gosnap.Take()
 		model := &testutil.MockLanguageModel{DoStreamFunc: func(c context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
 			return &r116s2Script{ctx: c, n: 3, end: "finish", closed: make(chan struct{})}, nil
 		}}
 		if _, err := StreamText(context.Background(), StreamTextOptions{Model: model, Prompt: "p"}); err != nil {
 			t.Fatal(err)
 		}
-		r116s2Settled(t, base)
+		base.Settled(t)
 	})
 	t.Run("StreamTranscription", func(t *testing.T) {
-		base := r116goSnapshot()
+		base := gosnap.Take()
 		model := &mockTranscriptionStreamerModel{doStreamFn: func(c context.Context, o *provider.TranscriptionStreamOptions) (*provider.TranscriptionStreamResult, error) {
 			return &provider.TranscriptionStreamResult{Stream: &r116s2TrScript{ctx: c, n: 3, end: "finish", closed: make(chan struct{})}}, nil
 		}}
@@ -422,7 +423,7 @@ func TestR116SweepLifecycle2aAbandonedFiniteStreams(t *testing.T) {
 			t.Fatal(err)
 		}
 		cancel()
-		r116s2Settled(t, base)
+		base.Settled(t)
 	})
 }
 
@@ -433,7 +434,7 @@ func TestR116SweepLifecycle2aUIMessageResponseAbandoned(t *testing.T) {
 	for _, mode := range []string{"close-body-after-first-read", "close-body-before-read", "body-never-read-ctx-cancel", "pipe-writer-fails"} {
 		for _, end := range []string{"finish", "stall"} {
 			t.Run(mode+"/"+end, func(t *testing.T) {
-				base := r116goSnapshot()
+				base := gosnap.Take()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				model := &testutil.MockLanguageModel{DoStreamFunc: func(c context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
@@ -467,7 +468,7 @@ func TestR116SweepLifecycle2aUIMessageResponseAbandoned(t *testing.T) {
 				if end == "stall" {
 					cancel()
 				}
-				r116s2Settled(t, base)
+				base.Settled(t)
 				_ = res.Close()
 			})
 		}
@@ -546,7 +547,7 @@ func TestR116SweepLifecycle2aStreamSpeech(t *testing.T) {
 }
 
 func r116s2SpCell(t *testing.T, end string, n int, cons, text, ev string) {
-	base := r116goSnapshot()
+	base := gosnap.Take()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var script *r116s2SpScript
@@ -647,7 +648,7 @@ func r116s2SpCell(t *testing.T, end string, n int, cons, text, ev string) {
 			t.Errorf("the provider stream was never closed")
 		}
 	}
-	r116s2Settled(t, base)
+	base.Settled(t)
 }
 
 // StreamObject is a blocking call: a provider failure at any chunk position, an
@@ -657,7 +658,7 @@ func TestR116SweepLifecycle2aStreamObject(t *testing.T) {
 	for _, end := range []string{"error", "eof", "finish", "stall"} {
 		for _, n := range []int{0, 1, 3} {
 			t.Run(fmt.Sprintf("%s/n%d", end, n), func(t *testing.T) {
-				base := r116goSnapshot()
+				base := gosnap.Take()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				var script *r116s2Script
@@ -692,7 +693,7 @@ func TestR116SweepLifecycle2aStreamObject(t *testing.T) {
 					}
 				}
 				cancel()
-				r116s2Settled(t, base)
+				base.Settled(t)
 			})
 		}
 	}

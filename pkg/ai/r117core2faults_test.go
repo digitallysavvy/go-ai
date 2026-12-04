@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -234,7 +235,7 @@ func r117c2Cells(entry string) []r117c2Cell {
 
 // r117c2Run runs one cell; the returned string is a problem ("" is clean).
 func r117c2Run(c r117c2Cell) string {
-	snap := r116goSnapshot()
+	snap := gosnap.Take()
 	base := context.Background()
 	var cancel context.CancelFunc = func() {}
 	if c.ctxStyle != "bg" {
@@ -526,12 +527,7 @@ func r117c2Run(c r117c2Cell) string {
 	if c.decides() && o.err == nil {
 		return "a failure that decides the result was swallowed"
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	left := snap.started()
-	for len(left) > 0 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-		left = snap.started()
-	}
+	left := snap.Wait(10 * time.Second)
 	if len(left) > 0 {
 		s := left[0]
 		if len(s) > 900 {

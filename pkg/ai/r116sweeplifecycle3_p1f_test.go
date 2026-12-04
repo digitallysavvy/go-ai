@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 func TestR116SweepLifecycle3ShellSandboxProcess(t *testing.T) {
@@ -34,7 +36,7 @@ func TestR116SweepLifecycle3ShellSandboxProcess(t *testing.T) {
 				continue
 			}
 			t.Run(cname+"/"+ev, func(t *testing.T) {
-				base := r116goSnapshot()
+				base := gosnap.Take()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				sp, err := NewShellSandbox().Spawn(ctx, SandboxProcessOptions{Command: c.src})
@@ -134,7 +136,7 @@ func TestR116SweepLifecycle3ShellSandboxProcess(t *testing.T) {
 				}
 				// Kill / Wait after the end are immediate and idempotent.
 				r116s2Within(t, "Kill and Wait after the end", func() { _ = p.Kill(); _, _ = p.Wait() })
-				r116s2Settled(t, base)
+				base.Settled(t)
 			})
 		}
 	}

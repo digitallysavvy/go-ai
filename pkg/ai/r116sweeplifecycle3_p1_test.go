@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -203,7 +204,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 	for _, kind := range r116sl3Kinds() {
 		kind := kind
 		t.Run(kind+"/source-eof", func(t *testing.T) {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			s := r116sl3New(kind)
 			if kind != "single-text" {
 				s.feed("a")
@@ -236,13 +237,13 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 			if n := s.cancels.Load(); kind != "reader-audio-closer" && kind != "reader-audio-plain" && kind != "single-text" && n != 1 {
 				t.Fatalf("onCancel ran %d times, want 1", n)
 			}
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 		t.Run(kind+"/ctx-cancelled-before-and-while-blocked", func(t *testing.T) {
 			if !s0(kind) {
 				t.Skip("never blocks")
 			}
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			s := r116sl3New(kind)
 			ctx, cancel := context.WithCancel(context.Background())
 			res := r116sl3NextAsync(s, ctx)
@@ -265,13 +266,13 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 			}
 			s.cancel(context.Canceled)
 			s.eof()
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 		t.Run(kind+"/cancel-races-blocked-next", func(t *testing.T) {
 			if !s0(kind) {
 				t.Skip("never blocks")
 			}
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			s := r116sl3New(kind)
 			res := r116sl3NextAsync(s, context.Background())
 			r116sl3Blocked(t, s)
@@ -288,7 +289,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 				t.Fatalf("Next after Cancel = %q, %v; want io.EOF", r.v, r.err)
 			}
 			s.eof()
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 		t.Run(kind+"/cancel-idempotent-first-reason-wins", func(t *testing.T) {
 			s := r116sl3New(kind)
@@ -309,7 +310,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 	for _, kind := range []string{"reader-audio-closer", "reader-audio-plain"} {
 		kind := kind
 		t.Run(kind+"/source-error-is-delivered-then-cancel", func(t *testing.T) {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			s := r116sl3New(kind)
 			boom := errors.New("source failed")
 			s.feed("a")
@@ -321,7 +322,7 @@ func TestR116SweepLifecycle3StreamHelpers(t *testing.T) {
 				t.Fatalf("source error = %v, want %v", err, boom)
 			}
 			r116sl3Within(t, "Cancel", func() { s.cancel(boom) })
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 	}
 	t.Run("reader-audio-closer/cancel-closes-the-reader-once", func(t *testing.T) {
@@ -366,7 +367,7 @@ func TestR116SweepLifecycle3CancelCallbackExits(t *testing.T) {
 		for _, kind := range []string{"chan-audio", "string-text", "chan-text"} {
 			mode, kind := mode, kind
 			t.Run(kind+"/"+mode, func(t *testing.T) {
-				base := r116goSnapshot()
+				base := gosnap.Take()
 				var cancel func(error)
 				var calls atomic.Int32
 				onCancel := func(error) {
@@ -398,7 +399,7 @@ func TestR116SweepLifecycle3CancelCallbackExits(t *testing.T) {
 				if calls.Load() != 1 {
 					t.Fatalf("callback ran %d times", calls.Load())
 				}
-				r116s2Settled(t, base)
+				base.Settled(t)
 			})
 		}
 	}
@@ -410,7 +411,7 @@ func TestR116SweepLifecycle3ReaderAudioReadExits(t *testing.T) {
 	for _, mode := range []string{"panic", "goexit"} {
 		mode := mode
 		t.Run(mode, func(t *testing.T) {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			st := NewReaderAudioStream(r116sl3FuncReader(func([]byte) (int, error) {
 				if mode == "panic" {
 					panic("reader broke")
@@ -424,7 +425,7 @@ func TestR116SweepLifecycle3ReaderAudioReadExits(t *testing.T) {
 				t.Fatalf("Next = %v, want a read failure", err)
 			}
 			st.Cancel(nil)
-			r116s2Settled(t, base)
+			base.Settled(t)
 		})
 	}
 }
@@ -515,7 +516,7 @@ func TestR116SweepLifecycle3StreamSpeechTranslation(t *testing.T) {
 }
 
 func r116sl3TranslateCell(t *testing.T, end string, n int, cons, ev string) {
-	base := r116goSnapshot()
+	base := gosnap.Take()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	audio := newMockChanAudioStream()
@@ -633,7 +634,7 @@ func r116sl3TranslateCell(t *testing.T, end string, n int, cons, ev string) {
 			t.Errorf("the caller's audio was not cancelled after the call failed (%s)", end)
 		}
 	}
-	r116s2Settled(t, base)
+	base.Settled(t)
 }
 
 func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
@@ -656,7 +657,7 @@ func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
 	})
 	t.Run("blocked-wait-released-by-each-exit", func(t *testing.T) {
 		for _, exit := range []string{"request", "drain", "ctx", "drain-twice"} {
-			base := r116goSnapshot()
+			base := gosnap.Take()
 			d := newStreamDemand()
 			ctx, cancel := context.WithCancel(context.Background())
 			got := make(chan bool, 1)
@@ -695,11 +696,11 @@ func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
 				}
 			}
 			cancel()
-			r116s2Settled(t, base)
+			base.Settled(t)
 		}
 	})
 	t.Run("many-waiters-and-requests-race", func(t *testing.T) {
-		base := r116goSnapshot()
+		base := gosnap.Take()
 		d := newStreamDemand()
 		var wg sync.WaitGroup
 		for i := 0; i < 8; i++ {
@@ -709,6 +710,6 @@ func TestR116SweepLifecycle3StreamDemand(t *testing.T) {
 		}
 		d.drainAll()
 		r116s2Within(t, "waiters", wg.Wait)
-		r116s2Settled(t, base)
+		base.Settled(t)
 	})
 }
