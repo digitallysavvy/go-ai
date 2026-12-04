@@ -7,6 +7,7 @@ package providers_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -56,7 +57,15 @@ func TestR118providersAnthropicProviderToolChoiceSpellings(t *testing.T) {
 			srv.reqs = nil
 			srv.mu.Unlock()
 			_, e := lm.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool}, ToolChoice: types.ToolChoice{Type: types.ToolChoiceTool, ToolName: name}})
-			n := len(srv.Requests())
+			reqs := srv.Requests()
+			n := len(reqs)
+			// The name that reaches the wire must be the one the API knows the tool by.
+			if n > 0 {
+				wire := prompt.AnthropicProviderToolName(id)
+				if !strings.Contains(string(reqs[0].Body), `"tool_choice":{"name":"`+wire+`"`) {
+					t.Errorf("%s spelled %s (%q): the wire tool_choice does not carry the API name %q: %s", cn, sn, name, wire, reqs[0].Body)
+				}
+			}
 			if e != nil && n == 0 {
 				t.Errorf("%s spelled %s (%q) [Name=%q ProviderID=%q]: REJECTED: %v", cn, sn, name, tool.Name, tool.ProviderID, e)
 			}

@@ -355,10 +355,20 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 // wire name; any other name is sent unchanged.
 func forcedToolWireName(tools []types.Tool, name string) string {
 	for _, t := range tools {
-		if t.Name != name || ProviderToolID(t) != name {
+		id := ProviderToolID(t)
+		// The id without its provider prefix ("bash_20250124" for
+		// anthropic.bash_20250124) selects the tool too (the tool choice check
+		// accepts it, round 117); the API knows it by the wire name only.
+		unprefixed := id
+		if i := strings.IndexByte(id, '.'); i >= 0 {
+			unprefixed = id[i+1:]
+		}
+		byName := t.Name == name && id == name
+		byUnprefixedID := t.Type == types.ToolTypeProviderDefined && unprefixed == name
+		if !byName && !byUnprefixedID {
 			continue
 		}
-		if wire := prompt.AnthropicProviderToolName(name); wire != name {
+		if wire := prompt.AnthropicProviderToolName(id); wire != id {
 			return wire
 		}
 	}
