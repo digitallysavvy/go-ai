@@ -255,6 +255,9 @@ func geminiImageProviderOptions(opts *provider.ImageGenerateOptions) (map[string
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := gemini.ValidateImageConfig(user); err != nil {
+		return nil, nil, err
+	}
 	googleOpts, _ := gemini.ImageCallOptions(user, opts.AspectRatio, "imageSize")
 	if !set {
 		return map[string]interface{}{"google": googleOpts}, nil, nil

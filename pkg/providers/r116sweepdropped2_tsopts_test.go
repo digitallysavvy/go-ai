@@ -586,8 +586,6 @@ func r116tsAllowed(c []string) string {
 	switch {
 	case c[0] == "gladia" && c[3] == "customVocabulary":
 		return "parity: the deprecated array form is filtered to strings / objects with a warning, like TS resolveCustomVocabulary"
-	case c[0] == "googlevertex" && c[3] == "outputDimensionality":
-		return "CR-6: OutputDimensionality is a typed *int; a fraction needs the providerutils change"
 	}
 	return ""
 }

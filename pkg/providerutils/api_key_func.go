@@ -154,6 +154,13 @@ func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) 
 		r.key, r.err = fn(ctx)
 		returned = true
 	}()
+	if ctx.Err() != nil {
+		// Already cancelled: the function still runs once and sees it (its
+		// error, usually ctx.Err(), is the call's error), as when it was
+		// called directly.
+		r := <-ch
+		return r.key, r.err
+	}
 	select {
 	case r := <-ch:
 		return r.key, r.err

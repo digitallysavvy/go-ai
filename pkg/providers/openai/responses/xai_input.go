@@ -104,6 +104,15 @@ func xaiPartString(options map[string]interface{}, metadata json.RawMessage, key
 // xaiFilePartOptionsSchema mirrors TS xaiFilePartProviderOptions.
 var xaiFilePartOptionsSchema = providerutils.OptionSchema{"imageDetail": providerutils.OptEnum("low", "high", "auto")}
 
+// xaiDetailValue is the wire value of a parsed imageDetail: absent when empty
+// (UserImageURLPart.Detail is an interface{} that omits only nil).
+func xaiDetailValue(detail string) interface{} {
+	if detail == "" {
+		return nil
+	}
+	return detail
+}
+
 // xaiImageDetail parses providerOptions.xai on an image part the way TS
 // parseProviderOptions does: an invalid imageDetail fails the call.
 func xaiImageDetail(options map[string]interface{}) (string, error) {
@@ -133,7 +142,7 @@ func convertXAIUserParts(msg types.Message) ([]interface{}, error) {
 			if err != nil {
 				return nil, err
 			}
-			parts = append(parts, UserImageURLPart{Type: "input_image", ImageURL: imageURL, Detail: detail})
+			parts = append(parts, UserImageURLPart{Type: "input_image", ImageURL: imageURL, Detail: xaiDetailValue(detail)})
 		case types.FileContent:
 			item, err := convertXAIFilePart(p)
 			if err != nil {
@@ -195,7 +204,7 @@ func convertXAIFilePart(p types.FileContent) (interface{}, error) {
 			if err != nil {
 				return nil, err
 			}
-			return UserImageURLPart{Type: "input_image", ImageURL: imageURL, Detail: detail}, nil
+			return UserImageURLPart{Type: "input_image", ImageURL: imageURL, Detail: xaiDetailValue(detail)}, nil
 		}
 		if fileDataType == types.FileDataTypeURL {
 			if fileURL == "" {

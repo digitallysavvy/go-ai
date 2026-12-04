@@ -114,8 +114,6 @@ func r117nsAccepted(dir, key, path string) string {
 		return "TS getCacheControl treats a falsy value as no cache control"
 	case dir == "xai" && key == "itemId":
 		return "TS convert-to-xai-responses-input: typeof itemId === 'string' ? itemId : undefined"
-	case key == "detail" && (dir == "openai" || dir == "azure"):
-		return "CR r117-providers-to-integrator item 1: providerutils/prompt reads imageDetail / detail only as a string (TS forwards any value)"
 	}
 	return ""
 }

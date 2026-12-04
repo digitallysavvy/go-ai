@@ -123,7 +123,7 @@ func openAIStrictFilePart(file types.FileContent, mode FilePartMode, refs *provi
 		}
 		image := map[string]interface{}{"url": url}
 		if mode == FilePartsOpenAIChat {
-			if detail := openAIImageDetail(file.ProviderOptions); detail != "" {
+			if detail := openAIImageDetail(file.ProviderOptions); detail != nil {
 				image["detail"] = detail
 			}
 		}

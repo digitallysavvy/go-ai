@@ -105,7 +105,11 @@ func (m *ImageModel) doGenerateGemini(ctx context.Context, opts *provider.ImageG
 	if opts.Mask != nil {
 		return nil, providererrors.NewProviderError("google-vertex", 0, "", "Gemini image models do not support mask-based image editing.", nil)
 	}
-	vertexOpts, _ := gemini.ImageCallOptions(extractVertexOptions(opts.ProviderOptions), opts.AspectRatio, "sampleImageSize")
+	userVertexOpts := extractVertexOptions(opts.ProviderOptions)
+	if err := gemini.ValidateImageConfig(userVertexOpts); err != nil {
+		return nil, err
+	}
+	vertexOpts, _ := gemini.ImageCallOptions(userVertexOpts, opts.AspectRatio, "sampleImageSize")
 	lmOpts := &provider.GenerateOptions{
 		Prompt: types.Prompt{
 			Messages: []types.Message{{

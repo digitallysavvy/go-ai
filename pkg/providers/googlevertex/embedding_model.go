@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
@@ -406,6 +407,11 @@ func validateVertexEmbeddingOptions(opts *provider.EmbedModelOptions) error {
 		// undefined, not null).
 		if x, set := m["outputDimensionality"]; set && !isNumber(x) {
 			return bad("outputDimensionality", "a number")
+		} else if set && !isWholeInt(x) {
+			// TS forwards a fraction and the API rejects it; Go reads the
+			// dimension as an int, so a fraction (or NaN / Inf / out of range)
+			// is an error here, not silently dropped (round 117, CR-6).
+			return bad("outputDimensionality", "an integer")
 		}
 		if x, set := m["taskType"]; set {
 			task, isString := x.(string)
@@ -451,6 +457,29 @@ func validVertexTaskType(task string) bool {
 		return true
 	}
 	return false
+}
+
+// isWholeInt reports whether the number v is an integer that fits an int.
+func isWholeInt(v interface{}) bool {
+	var f float64
+	switch n := v.(type) {
+	case float32:
+		f = float64(n)
+	case float64:
+		f = n
+	case json.Number:
+		var err error
+		if f, err = n.Float64(); err != nil {
+			return false
+		}
+		if _, err := n.Int64(); err == nil {
+			return true
+		}
+	default:
+		_, ok := providerutils.CoerceInt(v)
+		return ok
+	}
+	return f == math.Trunc(f) && f >= -(1<<53) && f <= 1<<53
 }
 
 func isNumber(v interface{}) bool {

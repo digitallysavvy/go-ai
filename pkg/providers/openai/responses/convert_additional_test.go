@@ -1385,8 +1385,12 @@ func TestConvertPromptToInput_OpenAICompactionCustomContent(t *testing.T) {
 func TestOpenAIResponsesImageDetailHelper(t *testing.T) {
 	t.Parallel()
 
-	if got := openAIResponsesImageDetail(nil); got != "" {
-		t.Fatalf("nil provider options should return empty detail, got %q", got)
+	if got := openAIResponsesImageDetail(nil); got != nil {
+		t.Fatalf("nil provider options should return no detail, got %q", got)
+	}
+	// Round 117: TS forwards any value of imageDetail.
+	if got := openAIResponsesImageDetail(map[string]interface{}{"openai": map[string]interface{}{"imageDetail": 7.0}}); got != 7.0 {
+		t.Fatalf("a non-string imageDetail must be forwarded as given, got %v", got)
 	}
 	if got := openAIResponsesImageDetail(map[string]interface{}{"openai": map[string]interface{}{"imageDetail": "high"}}); got != "high" {
 		t.Fatalf("imageDetail key parse failed: %q", got)

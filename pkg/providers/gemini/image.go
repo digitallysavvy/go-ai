@@ -47,6 +47,21 @@ func ImageGoogleSearchArgs(user map[string]interface{}) (args map[string]interfa
 	return m, true, nil
 }
 
+// ValidateImageConfig rejects an imageConfig image option that is present and
+// not an object (null counts as absent). Round 117 ruling: a wrong-type option
+// is an error like the other image options, never silently ignored (TS parses
+// imageConfig with the options schema).
+func ValidateImageConfig(user map[string]interface{}) error {
+	v, present := user["imageConfig"]
+	if !present || v == nil {
+		return nil
+	}
+	if _, isMap := v.(map[string]interface{}); !isMap {
+		return providererrors.NewArgumentError("providerOptions", fmt.Sprintf("invalid imageConfig image option: expected an object, received %T", v), nil)
+	}
+	return nil
+}
+
 // ImageCallOptions builds the language-model provider options an image model
 // passes to its underlying Gemini language model. It ports the TS
 // google-image-model.ts / google-vertex-image-model.ts option handling: the

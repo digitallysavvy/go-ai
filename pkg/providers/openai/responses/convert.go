@@ -530,7 +530,7 @@ func convertUserMessage(msg types.Message, opts ConvertOptions) (UserMessage, er
 						"type":    "input_image",
 						"file_id": reference,
 					}
-					if detail := openAIResponsesImageDetail(p.ProviderOptions, providerName); detail != "" {
+					if detail := openAIResponsesImageDetail(p.ProviderOptions, providerName); detail != nil {
 						part["detail"] = detail
 					}
 					parts = append(parts, part)
@@ -546,7 +546,7 @@ func convertUserMessage(msg types.Message, opts ConvertOptions) (UserMessage, er
 							"type":    "input_image",
 							"file_id": fileID,
 						}
-						if detail := openAIResponsesImageDetail(p.ProviderOptions, providerName); detail != "" {
+						if detail := openAIResponsesImageDetail(p.ProviderOptions, providerName); detail != nil {
 							part["detail"] = detail
 						}
 						parts = append(parts, part)
@@ -2667,9 +2667,12 @@ func fileContentBlockDataBase64(block types.FileContentBlock) string {
 	return ""
 }
 
-func openAIResponsesImageDetail(providerOptions map[string]interface{}, providerName ...string) string {
+// openAIResponsesImageDetail is TS `providerOptions[name].imageDetail`: forwarded as
+// given, of any type (nil when absent or null); the Go alias `detail` is read
+// when imageDetail is absent.
+func openAIResponsesImageDetail(providerOptions map[string]interface{}, providerName ...string) interface{} {
 	if providerOptions == nil {
-		return ""
+		return nil
 	}
 	name := "openai"
 	if len(providerName) > 0 && providerName[0] != "" {
@@ -2677,15 +2680,15 @@ func openAIResponsesImageDetail(providerOptions map[string]interface{}, provider
 	}
 	openaiOpts, ok := providerutils.NormalizeProviderOptionsObject(providerOptions[name])
 	if !ok {
-		return ""
+		return nil
 	}
-	if detail, ok := openaiOpts["imageDetail"].(string); ok {
+	if detail, ok := openaiOpts["imageDetail"]; ok && detail != nil {
 		return detail
 	}
-	if detail, ok := openaiOpts["detail"].(string); ok {
+	if detail, ok := openaiOpts["detail"]; ok && detail != nil {
 		return detail
 	}
-	return ""
+	return nil
 }
 
 func isWebSearchToolName(name string, opts ConvertOptions) bool {

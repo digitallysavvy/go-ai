@@ -558,7 +558,7 @@ func toOpenAIMessages(messages []types.Message, opt ToOpenAIMessagesOptions, ref
 					imageURL := map[string]interface{}{
 						"url": imageData,
 					}
-					if detail := openAIImageDetail(p.ProviderOptions); detail != "" {
+					if detail := openAIImageDetail(p.ProviderOptions); detail != nil {
 						imageURL["detail"] = detail
 					}
 					imagePart := map[string]interface{}{
@@ -1051,7 +1051,7 @@ func openAIFileContentPartResolving(file types.FileContent, allowVideo bool, ref
 		image := map[string]interface{}{
 			"url": imageURL,
 		}
-		if detail := openAIImageDetail(file.ProviderOptions); detail != "" {
+		if detail := openAIImageDetail(file.ProviderOptions); detail != nil {
 			image["detail"] = detail
 		}
 		return map[string]interface{}{
@@ -1150,21 +1150,25 @@ func withDefaultPDFFilename(part map[string]interface{}, name string) {
 	}
 }
 
-func openAIImageDetail(providerOptions map[string]interface{}) string {
+// openAIImageDetail is TS `part.providerOptions?.openai?.imageDetail`: the
+// value is forwarded as given, of any type (the API rejects a bad one; TS
+// forwards it too). The Go alias `detail` is read when imageDetail is absent.
+// nil means absent or null.
+func openAIImageDetail(providerOptions map[string]interface{}) interface{} {
 	if providerOptions == nil {
-		return ""
+		return nil
 	}
 	openaiOpts, ok := providerutils.NormalizeProviderOptionsObject(providerOptions["openai"])
 	if !ok {
-		return ""
+		return nil
 	}
-	if detail, ok := openaiOpts["imageDetail"].(string); ok {
+	if detail, ok := openaiOpts["imageDetail"]; ok && detail != nil {
 		return detail
 	}
-	if detail, ok := openaiOpts["detail"].(string); ok {
+	if detail, ok := openaiOpts["detail"]; ok && detail != nil {
 		return detail
 	}
-	return ""
+	return nil
 }
 
 // SimpleTextToMessages converts a simple text prompt to a message list
