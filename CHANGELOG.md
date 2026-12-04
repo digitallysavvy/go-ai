@@ -845,9 +845,9 @@ search for.
   token and registration endpoints, `jwks_uri`) must be http or https.
 - `harness.NewAgent` refuses a `PermissionMode` that is not `allow-reads`,
   `allow-edits` or `allow-all`; any string was accepted, and an adapter without
-  a mapping (ACP) ran with its default permissions. Adapters refuse an unknown
-  mode in `DoStart`, and fx asks for approval for every tool in such a mode
-  (fx is new in v0.6.0). See
+  a mapping (ACP) ran with its default permissions. Every adapter's `DoStart`
+  (ACP, Claude Code, Codex, OpenCode, Deep Agents and fx, which is new in
+  v0.6.0) refuses an unknown mode. See
   [the advisory](./docs/security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
 - Policy decision objects: a per-tool decision object with a non-string or
   unknown `type`, or with no `type` (`{"status": "denied"}`,

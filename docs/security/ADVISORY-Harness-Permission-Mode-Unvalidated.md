@@ -17,7 +17,7 @@ description: "Security advisory for the Go AI SDK: harness.NewAgent accepted any
 
 ## Fix
 
-In v0.6.0 `harness.NewAgent` returns a `HarnessError` for a mode that is not `allow-reads`, `allow-edits` or `allow-all` (an empty mode is the default). Adapters that start a session directly through `DoStart` refuse an unknown mode as well, and the fx runtime asks for approval for every tool when it meets one. The fx runtime is new in v0.6.0 and has no v0.5.x release.
+In v0.6.0 `harness.NewAgent` returns a `HarnessError` for a mode that is not `allow-reads`, `allow-edits` or `allow-all` (an empty mode is the default). Every adapter's `DoStart` (ACP, Claude Code, Codex, OpenCode, Deep Agents and fx) refuses an unknown mode as well, before it starts a process or bridge. The fx runtime is new in v0.6.0 and has no v0.5.x release.
 
 ## Workaround for v0.5.x
 
