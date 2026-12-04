@@ -515,6 +515,13 @@ func cells(opts Options) []cell {
 		dsrc = "idle"
 	}
 	if opts.DoneFrames != nil {
+		// round 119: the stream finishes normally, then the caller source's Cancel
+		// (the run goroutine's last deferred call) ends the goroutine: the consumer
+		// must not see a clean EOF before that fault is recorded
+		cs = append(cs, cell{name: "peer/done-frame-then-source-cancel-goexits", kind: "peer", src: "cancel-goexit", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
+			sendDone(c)
+			drain(rw)
+		})})
 		cs = append(cs, cell{name: "peer/done-frame-after-greeting", kind: "peer", src: dsrc, consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
 			sendDone(c)
 			drain(rw)
@@ -660,12 +667,17 @@ func Run(t *testing.T, open Open, opts Options) {
 				}
 				t.Fatalf("open: %v", openErr)
 			}
+			var first atomic.Pointer[error] // the FIRST terminal error the consumer saw
 			e := &env{st: st, cancel: cancel, src: src, peer: p, opts: opts}
 			if c.consume {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					for st.Next() == nil {
+					for {
+						if err := st.Next(); err != nil {
+							first.Store(&err)
+							return
+						}
 					}
 				}()
 				e.done = done
@@ -680,6 +692,14 @@ func Run(t *testing.T, open Open, opts Options) {
 				Ended(t, "Next after the event", e.done)
 				// the terminal state is sticky: Next again returns at once
 				Within(t, "Next after the stream ended", func() { _ = st.Next() })
+				// round 119: the run goroutine ended in the source's Cancel (a
+				// runtime.Goexit, its last deferred call): the consumer's first
+				// terminal error is the fault, never a clean EOF
+				if c.src == "cancel-goexit" {
+					if ep := first.Load(); ep == nil || *ep == nil || errors.Is(*ep, io.EOF) {
+						t.Errorf("first terminal Next after the source's Cancel ended the run goroutine = %v, want the fault, not a clean end", ep)
+					}
+				}
 			}
 			// Close from the caller, twice.
 			Within(t, "Close", func() { _ = st.Close() })

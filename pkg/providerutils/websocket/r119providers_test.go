@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
@@ -135,4 +136,78 @@ func maskNames(names []string, mask int) []string {
 		}
 	}
 	return out
+}
+
+func r119within(t *testing.T, what string, fn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); fn() }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second): // a failure bound, not an assertion of speed
+		t.Fatalf("HANG: %s", what)
+	}
+}
+
+// Round 119 (coordinator item 2): the run goroutine is stuck in its last
+// deferred call (the caller source's Cancel never returns). A consumer blocked
+// in Next, or arriving later, is released by Close or by its own context with
+// an error that is not io.EOF; Err and Close return at once; when Cancel finally
+// returns the stream ends normally.
+func TestR119providersBlockedCancelReleasesTheConsumer(t *testing.T) {
+	type release func(s *Session[r119Part], cancelParent context.CancelCauseFunc)
+	cause := errors.New("caller gave up")
+	releases := map[string]release{
+		"close":      func(s *Session[r119Part], _ context.CancelCauseFunc) { _ = s.Close() },
+		"ctx-cancel": func(_ *Session[r119Part], c context.CancelCauseFunc) { c(nil) },
+		"ctx-cause":  func(_ *Session[r119Part], c context.CancelCauseFunc) { c(cause) },
+	}
+	cells := 0
+	for name, rel := range releases {
+		for _, late := range []bool{false, true} {
+			for _, bodyEnds := range []string{"clean", "fault"} {
+				cells++
+				parent, cancelParent := context.WithCancelCause(context.Background())
+				s := NewSession[r119Part](parent)
+				blocked := make(chan struct{})
+				unblock := make(chan struct{})
+				s.Go("run", func() {
+					defer s.CloseParts()
+					defer s.CancelContext()
+					defer func() { close(blocked); <-unblock }() // the source's Cancel
+					if bodyEnds == "fault" {
+						panic("run fault")
+					}
+				})
+				<-blocked
+				res := make(chan error, 1)
+				next := func() { _, err := s.Next(); res <- err }
+				if !late {
+					go next()
+					runtime.Gosched()
+				}
+				r119within(t, name+": Err", func() { _ = s.Err() })
+				rel(s, cancelParent)
+				if late {
+					r119within(t, name+": Next", next)
+				}
+				var err error
+				select {
+				case err = <-res:
+				case <-time.After(20 * time.Second):
+					t.Fatalf("HANG: %s late=%v %s: Next is not released", name, late, bodyEnds)
+				}
+				if err == nil || errors.Is(err, io.EOF) {
+					t.Fatalf("%s late=%v %s: Next = %v, want a non-EOF error", name, late, bodyEnds, err)
+				}
+				if name == "ctx-cause" && bodyEnds == "clean" && !errors.Is(err, cause) {
+					t.Fatalf("%s: Next = %v, want the cause", name, err)
+				}
+				r119within(t, name+": Close", func() { _ = s.Close() })
+				close(unblock)
+				cancelParent(nil)
+			}
+		}
+	}
+	t.Logf("%d cells", cells)
 }

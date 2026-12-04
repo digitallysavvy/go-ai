@@ -48,7 +48,21 @@ type Session[T any] struct {
 	runnerDone    bool
 	closeReq      bool
 	partsOnce     sync.Once
+
+	// abandon is closed when the consumer stops waiting: its own Close, or the
+	// caller's context (round 119). A Next blocked because the run goroutine
+	// has not finished (a caller source Cancel that never returns) is
+	// released by it, never with a clean EOF.
+	abandon     chan struct{}
+	abandonOnce sync.Once
 }
+
+func (s *Session[T]) abandonNow() { s.abandonOnce.Do(func() { close(s.abandon) }) }
+
+// ErrAbandoned is what a Next that was waiting for a run goroutine that had
+// not finished returns when the consumer closes the stream or its context
+// ends: the stream did not end, so it is not an io.EOF.
+var ErrAbandoned = errors.New("stream closed before its goroutine finished")
 
 // NewSession creates a Session whose context is derived from parentCtx.
 // Callers start their own run goroutine and must arrange for CloseParts and
@@ -57,7 +71,9 @@ type Session[T any] struct {
 // `defer close(s.parts); defer s.cancel()`.
 func NewSession[T any](parentCtx context.Context) *Session[T] {
 	ctx, cancel := context.WithCancel(parentCtx)
-	return &Session[T]{ctx: ctx, cancel: cancel, parts: make(chan T)}
+	s := &Session[T]{ctx: ctx, cancel: cancel, parts: make(chan T), abandon: make(chan struct{})}
+	context.AfterFunc(parentCtx, func() { s.abandonNow() })
+	return s
 }
 
 // Context returns the session's context, cancelled by Close or CancelContext.
@@ -71,14 +87,32 @@ func (s *Session[T]) Next() (*T, error) {
 	// could be delivered after Close (the stream contract says an error).
 	s.mu.Lock()
 	closed, err := s.closed, s.err
+	running := s.runnerStarted && !s.runnerDone
 	s.mu.Unlock()
 	if closed {
 		if err != nil {
 			return nil, err
 		}
+		if running {
+			// the run goroutine has not finished (round 119): not an end
+			return nil, ErrAbandoned
+		}
 		return nil, io.EOF
 	}
-	part, ok := <-s.parts
+	var part T
+	var ok bool
+	select {
+	case part, ok = <-s.parts:
+	case <-s.abandon:
+		select {
+		case part, ok = <-s.parts: // the run finished meanwhile: its outcome stands
+			if ok {
+				return nil, s.abandonErr()
+			}
+		default:
+			return nil, s.abandonErr()
+		}
+	}
 	if !ok {
 		s.mu.Lock()
 		err := s.err
@@ -89,6 +123,22 @@ func (s *Session[T]) Next() (*T, error) {
 		return nil, io.EOF
 	}
 	return &part, nil
+}
+
+// abandonErr is the error of a Next released while the run had not finished:
+// the stream's recorded error, else the caller's context cause, else
+// ErrAbandoned.
+func (s *Session[T]) abandonErr() error {
+	s.mu.Lock()
+	err := s.err
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if cause := context.Cause(s.ctx); cause != nil && !errors.Is(cause, context.Canceled) {
+		return cause
+	}
+	return ErrAbandoned
 }
 
 // Err implements provider.TranscriptionStream / provider.SpeechTranslationStream.
@@ -104,6 +154,7 @@ func (s *Session[T]) Close() error {
 		s.mu.Lock()
 		s.closed = true
 		s.mu.Unlock()
+		s.abandonNow()
 		s.cancel()
 		s.connMu.Lock()
 		if s.conn != nil {

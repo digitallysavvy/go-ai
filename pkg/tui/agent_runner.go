@@ -382,7 +382,7 @@ func applyToolApprovalResponse(messages []types.Message, request AgentTUIToolApp
 func readToolApprovalRecovering(ctx context.Context, reader AgentTUIToolApprovalReader, request AgentTUIToolApprovalRequest, opts TerminalSessionOptions) (response AgentTUIToolApprovalResponse, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			response, err = AgentTUIToolApprovalResponse{}, fmt.Errorf("tool approval input panicked: %s", cycleguard.Sprint(r))
+			response, err = AgentTUIToolApprovalResponse{}, fmt.Errorf("tool approval input panicked: %s", cycleguard.PanicText(r))
 		}
 	}()
 	return reader.ReadToolApproval(ctx, request, opts)

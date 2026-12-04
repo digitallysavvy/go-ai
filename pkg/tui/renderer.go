@@ -350,7 +350,7 @@ func (r *TerminalRenderer) RenderStream(ctx context.Context, result AgentTUIStre
 						defer func() { _ = recover() }()
 						r.mu.Lock()
 						defer r.mu.Unlock()
-						r.addErrorSectionLocked("Error", cycleguard.Sprintf("the key reader panicked: %v", rec))
+						r.addErrorSectionLocked("Error", "the key reader panicked: "+cycleguard.PanicText(rec))
 					}()
 				}
 			}()

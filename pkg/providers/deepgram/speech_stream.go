@@ -344,6 +344,13 @@ type deepgramSpeechStream struct {
 	textExhausted atomic.Bool
 	cancelText    sync.Once
 	done          chan struct{}
+
+	// parent is the caller's context; runReported is set once the run
+	// goroutine's guard has reported (guarded by mu). Until then a cancelled
+	// stream context may be the run's own deferred cancel, not the caller's.
+	parent      context.Context
+	runFirst    bool // the next Go call starts the run goroutine (constructor only)
+	runReported bool
 }
 
 var _ provider.SpeechStreamer = (*SpeechModel)(nil)
@@ -359,11 +366,13 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 		hook:    deepgramSpeechStreamTestHook,
 		changed: make(chan struct{}),
 		done:    make(chan struct{}),
+		parent:  parent,
 	}
 	// A cancelled context must unblock a read or a write that is waiting on
 	// the peer: close the socket from here, independent of the run goroutine
 	// (which may itself be inside a write).
 	context.AfterFunc(ctx, func() { s.closeConn(false) })
+	s.runFirst = true
 	s.Go("run", func() { s.run() })
 	return s
 }
@@ -371,7 +380,20 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 // Go starts fn on a goroutine of the stream; a panic or a runtime.Goexit in
 // it (the caller's text source is read here) fails the stream (round 118).
 func (s *deepgramSpeechStream) Go(what string, fn func()) {
-	providerutils.GoGuarded(what, s.fail, fn)
+	runner := s.runFirst
+	s.runFirst = false
+	go func() {
+		if runner {
+			// after the guard's report, also after a runtime.Goexit
+			defer func() {
+				s.mu.Lock()
+				s.runReported = true
+				s.signalLocked()
+				s.mu.Unlock()
+			}()
+		}
+		providerutils.RunGuarded(what, fn, s.fail)
+	}()
 }
 
 func (s *deepgramSpeechStream) signalLocked() {
@@ -387,6 +409,15 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 		if s.closed {
 			s.mu.Unlock()
 			return nil, io.EOF
+		}
+		if !s.finished && s.ctx.Err() != nil && s.parent.Err() == nil && !s.runReported {
+			// the run goroutine's own deferred cancel, its guard has not
+			// reported yet: wait for the fault it may be about to record
+			// instead of failing the stream with context.Canceled (round 119)
+			ch := s.changed
+			s.mu.Unlock()
+			<-ch
+			continue
 		}
 		if !s.finished && s.ctx.Err() != nil {
 			// An abort drops the queued parts (TS controller.error): do not
