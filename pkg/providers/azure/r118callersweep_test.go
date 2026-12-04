@@ -55,7 +55,7 @@ func TestR118callersweepAzureMAIImageCells(t *testing.T) {
 			f, site := f, site
 			cells = append(cells, faultcell.Cell{Name: "mai-image/" + site + "/" + f.Name, Run: func(t *testing.T) {
 				p, err := New(Config{APIKey: "k", ResourceName: "r", MaiBaseURL: "http://127.0.0.1:1/mai/v1/", BaseURL: "http://127.0.0.1:1/openai",
-					HTTPClient: &stdhttp.Client{Transport: &r118csRT{do: f.Do, site: site}}})
+					HTTPClient: &stdhttp.Client{Transport: &r118csRT{do: f.Fire, site: site}}})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -36,7 +36,7 @@ func TestR118callersweepBedrockEventStreamBodyCells(t *testing.T) {
 		for _, site := range []string{"read", "close"} {
 			f, site := f, site
 			cells = append(cells, faultcell.Cell{Name: "eventstream/" + site + "/" + f.Name, Run: func(t *testing.T) {
-				rc := transformEventStreamToSSE(&r118csBody{site: site, do: f.Do}, nil)
+				rc := transformEventStreamToSSE(&r118csBody{site: site, do: f.Fire}, nil)
 				var err error
 				faultcell.Within(t, "ReadAll", func() { _, err = io.ReadAll(rc) })
 				// a Close fault comes after a clean end of the stream: the

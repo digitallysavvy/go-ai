@@ -28,106 +28,19 @@ pkg/harness/sandbox/vercel/ndjson.go:sleepCtx:Err	safe	ctx.Err() or the SDK's ow
 pkg/harness/sandbox/vercel/stdin.go:APIClient.writeCommandStdin:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 pkg/harness/sandbox/vercel/stdin.go:commandStdin.usable:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 # round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
-pkg/mcp/client.go:MCPClient.receiveLoop:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
-pkg/mcp/client.go:MCPClient.receiveLoop:Err	safe	ctx.Err() (matched by name)
-pkg/mcp/http_transport.go:HTTPTransport.CloseContext:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
-pkg/mcp/http_transport.go:HTTPTransport.CloseContext:Err	safe	ctx.Err() (matched by name)
-pkg/mcp/http_transport.go:HTTPTransport.CloseContext:Set	safe	http.Header.Set (matched by name)
-pkg/mcp/http_transport.go:HTTPTransport.readMCPHTTPSSEMessages:Err	safe	ctx.Err() (matched by name)
-pkg/mcp/http_transport.go:bgTracker.callback:fn	safe	bgTracker.callback runs an SDK closure that calls onError, which is wrapped by guardOnError
-pkg/mcp/http_transport.go:closeBodyWhenDone:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
-pkg/mcp/http_transport.go:lit@1448:Err	safe	ctx.Err() (matched by name)
-pkg/mcp/http_transport.go:setMCPUserAgent:Get	safe	http.Header.Get (matched by name)
-pkg/mcp/http_transport.go:setMCPUserAgent:Set	safe	http.Header.Set (matched by name)
-pkg/mcp/jsonrpc.go:parseJSONRPCErrorObject:Decode	safe	json.Decoder.Decode of SDK data (matched by name)
-pkg/mcp/jsonrpc.go:parseJSONRPCID:Decode	safe	json.Decoder.Decode of SDK data (matched by name)
 pkg/mcp/safe_json.go:checkServerJSON:Decode	safe	json.Decoder.Decode of SDK data (matched by name)
-pkg/mcp/stdio_proc_windows.go:killStdioProcessTree:Run	safe	exec.Cmd.Run of the SDK own kill command (matched by name)
 pkg/mcp/stdio_transport.go:StdioTransport.scanMessage:Err	safe	ctx.Err() (matched by name)
 pkg/mcp/stdio_transport.go:StdioTransport.watchExit:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
 pkg/mcp/stdio_transport.go:lit@399:Write	safe	the SDK own stdin pipe write (matched by name)
 pkg/mcp/stdio_transport.go:stdioProcess.wait:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
-pkg/mcp/transport_auth.go:transportAuth.setBearer:Set	safe	http.Header.Set (matched by name)
-pkg/mcp/transport_auth.go:transportAuth.setBearer:Tokens	safe	OAuthClientProvider.Tokens reached only through a name match of Close (the real SDK-goroutine paths, inbound SSE and handleRequest, recover since round 117 CR: openInboundSSE recoverBackground, sendReply)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.finish:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.handleMessage:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.handleTurn:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.pumpAudio:Err	safe	ctx.Err() (matched by name)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.pumpAudio:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.pumpAudio:Send	safe	websocket frame write of the SDK own connection (matched by name)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.run:Close	safe	the SDK own body / pipe close (matched by name)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.run:Err	safe	ctx.Err() (matched by name)
-pkg/providers/assemblyai/transcription_stream.go:assemblyAITranscriptionStream.run:Send	safe	websocket frame write of the SDK own connection (matched by name)
-pkg/providers/azure/azure_mai_image_model.go:azureMaiImageModel.call:Close	safe	the SDK own body / pipe close (matched by name)
-pkg/providers/azure/azure_mai_image_model.go:azureMaiImageModel.call:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
-pkg/providers/azure/azure_mai_image_model.go:azureMaiImageModel.call:url	safe	the SDK own request url field (matched by name)
-pkg/providers/azure/azure_mai_transcription_model.go:azureMaiTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/azure/azure_mai_transcription_model.go:azureMaiTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/bedrock/anthropic/stream.go:EventStreamDecoder.ReadEvent:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/bedrock/anthropic/stream.go:lit@86:Close	safe	the SDK own body / pipe close (matched by name)
-pkg/providers/cartesia/transcription_stream.go:cartesiaTranscriptionStream.pumpAudio:Err	safe	ctx.Err() (matched by name)
-pkg/providers/cartesia/transcription_stream.go:cartesiaTranscriptionStream.pumpAudio:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/cartesia/transcription_stream.go:cartesiaTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/cartesia/transcription_stream.go:cartesiaTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/deepgram/flux_transcription_stream.go:fluxTranscriptionStream.handleEvent:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/deepgram/flux_transcription_stream.go:fluxTranscriptionStream.handleEvent:emitFinal	safe	the SDK own closure passed as an argument
-pkg/providers/deepgram/flux_transcription_stream.go:fluxTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/deepgram/flux_transcription_stream.go:fluxTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/deepgram/flux_transcription_stream.go:fluxTranscriptionStream.run:newTimer	safe	unexported stream timer seam, set by the SDK or by tests only
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.releaseText:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.scheduleKeepAlive:after	safe	unexported stream timer seam (time.AfterFunc), set by the SDK or by tests only
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.scheduleKeepAlive:hook	safe	unexported stream test seam, set by the SDK or by tests only
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.scheduleKeepAlive:stopKeepAlive	safe	the SDK own keep-alive timer stop
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.send:Send	safe	websocket frame write of the SDK own connection (matched by name)
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.stopTimer:stopKeepAlive	safe	the SDK own keep-alive timer stop
-pkg/providers/deepgram/speech_stream.go:deepgramSpeechStream.waitForRoom:hook	safe	unexported stream test seam, set by the SDK or by tests only
-pkg/providers/deepgram/transcription_stream.go:deepgramTranscriptionStream.handleEvent:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/deepgram/transcription_stream.go:deepgramTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/deepgram/transcription_stream.go:deepgramTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
 pkg/providers/deepinfra/image_model.go:lit@355:Close	safe	the SDK own body / pipe close (matched by name)
 pkg/providers/deepinfra/image_model.go:writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
-pkg/providers/elevenlabs/normalize_options.go:holdsStruct:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/elevenlabs/normalize_options.go:normalizeOptionValue:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.handleMessage:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.pumpText:Err	safe	ctx.Err() (matched by name)
-pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.pumpText:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
 pkg/providers/elevenlabs/speech_stream.go:elevenLabsSpeechStream.send:Err	safe	ctx.Err() (matched by name)
 pkg/providers/elevenlabs/speech_stream.go:lit@237:Err	safe	ctx.Err() (matched by name)
-pkg/providers/elevenlabs/transcription_stream.go:elevenLabsRealtimeTranscriptionStream.pumpAudio:Err	safe	ctx.Err() (matched by name)
-pkg/providers/elevenlabs/transcription_stream.go:elevenLabsRealtimeTranscriptionStream.pumpAudio:Next	safe	the caller audio / text source is wrapped by wsguard (Next panic becomes the stream error); or reflect.MapIter.Next / the SDK own event-stream decoder / a wstest source (matched by name)
-pkg/providers/elevenlabs/transcription_stream.go:elevenLabsRealtimeTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/elevenlabs/transcription_stream.go:elevenLabsRealtimeTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/gateway/speech_stream.go:gatewaySpeechStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/gateway/speech_stream.go:gatewaySpeechStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/gateway/transcription_stream.go:failOnAbort:setErr	safe	the SDK own session error setter passed as an argument
-pkg/providers/gateway/transcription_stream.go:gatewayStreamTerminalError:wrapError	safe	the SDK own error wrapper passed as an argument
-pkg/providers/gateway/transcription_stream.go:gatewayTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/gateway/transcription_stream.go:gatewayTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/google/live_test_seam.go:liveWrapConn:wrap	safe	WrapConn test seam of the websocket dial, set by tests only
-pkg/providers/google/speech_translation_stream.go:googleLiveSpeechTranslationStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/google/transcription_stream.go:failOnAbort:setErr	safe	the SDK own session error setter passed as an argument
-pkg/providers/google/transcription_stream.go:googleLiveTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/googlevertex/gemini_transcription_stream.go:failOnAbort:Err	safe	ctx.Err() (matched by name)
-pkg/providers/googlevertex/gemini_transcription_stream.go:failOnAbort:setErr	safe	the SDK own session error setter passed as an argument
-pkg/providers/googlevertex/gemini_transcription_stream.go:geminiLiveTranscriptionStream.pumpAudio:Err	safe	ctx.Err() (matched by name)
-pkg/providers/googlevertex/gemini_transcription_stream.go:geminiLiveTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/googlevertex/live_test_seam.go:liveWrapConn:wrap	safe	WrapConn test seam of the websocket dial, set by tests only
-pkg/providers/mistral/transcription_stream.go:mistralRealtimeTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/mistral/transcription_stream.go:mistralRealtimeTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
 pkg/providers/openai/image_model.go:ImageModel.writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
 pkg/providers/openai/image_model.go:writeOpenAIImageMarkup:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
-pkg/providers/openai/speech_translation_stream.go:openAIRealtimeSpeechTranslationStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/openai/speech_translation_stream.go:openAIRealtimeSpeechTranslationStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/openai/transcription_stream.go:openAIRealtimeTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/openai/transcription_stream.go:openAIRealtimeTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providers/xai/transcription_stream.go:xaiTranscriptionStream.run:Cancel	safe	the caller source Cancel is wrapped by wsguard (a panic is dropped, called once) or the SDK own context cancel (matched by name)
-pkg/providers/xai/transcription_stream.go:xaiTranscriptionStream.run:Emit	safe	Session.Emit: the SDK own output-channel send (matched by name); no caller hook
-pkg/providerutils/websocket/message.go:failConn:Send	safe	websocket frame write of the SDK own connection (matched by name)
-pkg/providerutils/websocket/websocket.go:lit@222:Send	safe	websocket frame write of the SDK own connection (matched by name)
 pkg/providerutils/websocket/wstest/wstest.go:Endless.Next:Err	safe	ctx.Err() (matched by name)
 pkg/providerutils/websocket/wstest/wstest.go:EndlessText.Next:Err	safe	ctx.Err() (matched by name)
 pkg/providerutils/websocket/wstest/wstest.go:Idle.Next:Err	safe	ctx.Err() (matched by name)
 pkg/providerutils/websocket/wstest/wstest.go:IdleText.Next:Err	safe	ctx.Err() (matched by name)
+pkg/mcp/http_transport.go:lit@1466:Err	safe	ctx.Err() of the reconnect timer callback (matched by name)

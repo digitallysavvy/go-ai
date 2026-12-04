@@ -56,7 +56,7 @@ func TestR118callersweepWrapConnCells(t *testing.T) {
 				var err error
 				faultcell.Within(t, "Dial", func() {
 					conn, err = Dial(ctx, "ws"+srv.URL[len("http"):], DialOptions{WrapConn: func(c net.Conn) net.Conn {
-						return &r118csConn{Conn: c, armed: &armed, site: site, do: f.Do}
+						return &r118csConn{Conn: c, armed: &armed, site: site, do: f.Fire}
 					}})
 				})
 				if phase == "handshake" {

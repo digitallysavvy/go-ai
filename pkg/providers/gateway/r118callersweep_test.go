@@ -41,7 +41,7 @@ func TestR118callersweepGatewayMetadataCells(t *testing.T) {
 					cfg.APIKey = ""
 				}
 				fv := reflect.ValueOf(&cfg).Elem().FieldByName(field)
-				fv.Set(reflect.MakeFunc(fv.Type(), func([]reflect.Value) []reflect.Value { f.Do(); return nil }))
+				fv.Set(reflect.MakeFunc(fv.Type(), func([]reflect.Value) []reflect.Value { f.Fire(); return nil }))
 				p, err := New(cfg)
 				if err != nil {
 					return // refused at construction: nothing started
@@ -60,7 +60,7 @@ func TestR118callersweepGatewayMetadataCells(t *testing.T) {
 		for _, f := range faultcell.Faults {
 			site, f := site, f
 			cells = append(cells, faultcell.Cell{Name: "metadata/HTTPClient-" + site + "/" + f.Name, Run: func(t *testing.T) {
-				cfg := Config{BaseURL: "http://127.0.0.1:1", APIKey: "k", HTTPClient: &http.Client{Transport: r118csRT{site: site, do: f.Do}}}
+				cfg := Config{BaseURL: "http://127.0.0.1:1", APIKey: "k", HTTPClient: &http.Client{Transport: r118csRT{site: site, do: f.Fire}}}
 				p, err := New(cfg)
 				if err != nil {
 					t.Fatal(err)

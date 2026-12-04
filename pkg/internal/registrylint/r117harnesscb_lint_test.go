@@ -74,6 +74,15 @@ type r117cbHit struct {
 func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
+		// round 118: providerutils.RunGuarded / GoGuarded recover a panic and
+		// route a Goexit for the function they run (the typed scan of
+		// r118callersweep_scan_test.go checks it precisely)
+		if c, ok := n.(*ast.CallExpr); ok {
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "RunGuarded" || se.Sel.Name == "GoGuarded") {
+				found = true
+				return false
+			}
+		}
 		d, ok := n.(*ast.DeferStmt)
 		if !ok {
 			return true

@@ -130,7 +130,7 @@ func tail(s string, n int) string {
 // Fault is one kind of fault of caller code.
 type Fault struct {
 	Name string
-	Do   func()
+	Fire func()
 }
 
 type badValue struct{}

@@ -21,7 +21,7 @@ func TestR118callersweepReplicateCancelPredictionCells(t *testing.T) {
 			called := make(chan struct{}, 1)
 			p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 				called <- struct{}{}
-				f.Do()
+				f.Fire()
 				return replicateJSONResponse(200, `{}`), nil
 			})
 			NewImageModel(p, "owner/model").cancelPrediction(context.Background(), "p1")

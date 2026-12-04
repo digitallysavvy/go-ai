@@ -26,7 +26,7 @@ func TestR118callersweepExtractionGroupCells(t *testing.T) {
 				var calls atomic.Int32
 				s := portcarryNew(t, portcarryInt(16), func(ctx context.Context, g *provider.GenerateOptions) (*types.GenerateResult, error) {
 					if n := calls.Add(1); which == "every-group" || n == 1 {
-						f.Do()
+						f.Fire()
 					}
 					return portcarryRespond(g), nil
 				})
@@ -52,7 +52,7 @@ func TestR118callersweepCredentialFuncFaults(t *testing.T) {
 			faultcell.Within(t, "ResolveAPIKey", func() {
 				_, err = ResolveAPIKey(context.Background(), ResolveAPIKeyOptions{
 					Description: "X",
-					APIKeyFunc:  func(context.Context) (string, error) { f.Do(); return "k", nil },
+					APIKeyFunc:  func(context.Context) (string, error) { f.Fire(); return "k", nil },
 				})
 			})
 			if err == nil {
