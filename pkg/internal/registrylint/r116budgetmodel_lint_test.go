@@ -38,7 +38,7 @@ func r116budgetmodelAdapters(t *testing.T, root string) map[string][]string {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		if b, _ := os.ReadFile(path); !strings.Contains(string(b), "BudgetAdapter{") {
+		if b, _ := os.ReadFile(path); !strings.Contains(string(b), "Adapter{") {
 			return nil
 		}
 		f, perr := parser.ParseFile(fset, path, nil, 0)
@@ -52,7 +52,7 @@ func r116budgetmodelAdapters(t *testing.T, root string) map[string][]string {
 			}
 			isAdapter := func(e ast.Expr) bool {
 				se, ok := e.(*ast.SelectorExpr)
-				return ok && se.Sel.Name == "BudgetAdapter"
+				return ok && (se.Sel.Name == "BudgetAdapter" || se.Sel.Name == "CloneAdapter")
 			}
 			if at, ok := cl.Type.(*ast.ArrayType); ok && isAdapter(at.Elt) {
 				for _, el := range cl.Elts { // []adversarial.BudgetAdapter{{...}, {...}}

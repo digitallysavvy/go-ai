@@ -1,6 +1,9 @@
 package cycleguard
 
-import "reflect"
+import (
+	"reflect"
+	"sync/atomic"
+)
 
 // Copies is the memo of a cloning or merging walk: the copy of each container
 // (a non-empty map or slice, a non-nil pointer) the walk has finished, by the
@@ -31,7 +34,12 @@ type Copies struct {
 
 const copiesAfter = 1 << 16
 
-func (c *Copies) active() bool { return c.visits > copiesAfter }
+func (c *Copies) active() bool {
+	if t := copiesAfterTest.Load(); t != 0 {
+		return c.visits > int(t-1)
+	}
+	return c.visits > copiesAfter
+}
 
 // Copies is the memo that belongs to this path, as Done is.
 func (p *Path) Copies() *Copies { return &p.copies }
@@ -106,3 +114,20 @@ func RecordPair[T any](c *Copies, a, b, out T) {
 
 // Len is the number of copies recorded.
 func (c *Copies) Len() int { return len(c.m) }
+
+// copiesAfterTest is the test hook of copiesAfter: 0 is production, n+1 means
+// the memo starts after n visits (SetCopiesAfterForTest).
+var copiesAfterTest atomic.Int64
+
+// SetCopiesAfterForTest makes every Copies start its memo after n visits (n >=
+// 0; 0: from the first container) instead of 65,536, so that a model of the
+// clones can enumerate small values; it returns the function that restores the
+// production value. Production code never calls it. Tests that install it must
+// not run in parallel with other tests of their package.
+func SetCopiesAfterForTest(n int) (restore func()) {
+	if n < 0 {
+		n = 0
+	}
+	prev := copiesAfterTest.Swap(int64(n) + 1)
+	return func() { copiesAfterTest.Store(prev) }
+}
