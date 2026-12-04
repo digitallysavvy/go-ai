@@ -1819,9 +1819,13 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		// The orphan block error part is enqueued after TS's event processor
 		// (stream-text.ts 1739-1820): it reaches the full stream only, not
 		// onChunk or onError.
-		var orphanErr *orphanBlockPartError
-		if c.Type == provider.ChunkTypeError && errors.As(c.Err, &orphanErr) {
-			return
+		// (declared inside the branch: a variable whose address goes to
+		// errors.As is allocated where it is declared, once per chunk)
+		if c.Type == provider.ChunkTypeError {
+			var orphanErr *orphanBlockPartError
+			if errors.As(c.Err, &orphanErr) {
+				return
+			}
 		}
 		// TS's event processor skips onChunk and onError only for the error
 		// value the model stream reader already reported
@@ -2338,17 +2342,21 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				if transformFailErr != nil {
 					return
 				}
-				var failure *streamTransformFailure
-				if c.Type == provider.ChunkTypeError && errors.As(c.Err, &failure) {
-					transformFailErr = failure.err
-					transformStopped = true
-					return
+				if c.Type == provider.ChunkTypeError {
+					var failure *streamTransformFailure
+					if errors.As(c.Err, &failure) {
+						transformFailErr = failure.err
+						transformStopped = true
+						return
+					}
 				}
 				// TS createOutputTransformStream runs after the user
 				// transforms: the partial output follows the transformed
 				// text, and the first text block's deltas are published
 				// only when the partial changes (outputTextStage).
-				staged := []provider.StreamChunk{c}
+				var stagedOne [1]provider.StreamChunk
+				stagedOne[0] = c
+				staged := stagedOne[:]
 				if r.partialSpec != nil {
 					publish := false
 					if sinkPartialErr == nil {
@@ -2924,6 +2932,9 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		}
 		var firstTokenAt *time.Time
 		var previousOutputChunkAt *time.Time
+		// previousOutputBuf backs previousOutputChunkAt: one allocation per
+		// step instead of one per output chunk.
+		var previousOutputBuf time.Time
 		var outputChunkGapsMs []int64
 		stepProvider := r.cbModel.Provider()
 		stepModelID := r.cbModel.ModelID()
@@ -3312,11 +3323,13 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			if !replayed && isOutputChunkForTiming(*chunk) {
 				now := r.now()
 				if firstTokenAt == nil {
-					firstTokenAt = &now
+					first := now
+					firstTokenAt = &first
 				} else if previousOutputChunkAt != nil {
 					outputChunkGapsMs = append(outputChunkGapsMs, now.Sub(*previousOutputChunkAt).Milliseconds())
 				}
-				previousOutputChunkAt = &now
+				previousOutputBuf = now
+				previousOutputChunkAt = &previousOutputBuf
 			}
 			// Tool choice none rejects every tool call when the model call
 			// finishes. Withhold tool parts so consumers (for example
