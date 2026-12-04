@@ -294,11 +294,13 @@ earlier, upgrade to either.
 - Google Interactions: a tool (`mcp_server`, `computer_use`, `google_search`, `file_search`, `google_maps`, retrieval) with an argument key it does not know is dropped with an `unsupported` warning. The key was dropped, so the tool ran unrestricted.
 - Open Responses `allowedTools` is validated: a value that is not an object, an unknown key, an empty or non-string `toolNames` and an unknown `mode` are an `InvalidArgumentError`; they sent no `tool_choice` restriction, so the model could call every tool.
 - MCP OAuth: an authorization response without `iss` is refused when the authorization server advertises `authorization_response_iss_parameter_supported` (RFC 9207), and OAuth metadata URLs (authorization servers, authorization, token and registration endpoints, `jwks_uri`) must be http or https.
-- `harness.NewAgent` refuses a `PermissionMode` that is not `allow-reads`, `allow-edits` or `allow-all`; any string was accepted, and an adapter without a mapping (ACP) ran with its default permissions. Adapters refuse an unknown mode in `DoStart`, and fx asks for approval for every tool in such a mode (fx is new in v0.6.0). See [the advisory](../docs/security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
+- `harness.NewAgent` refuses a `PermissionMode` that is not `allow-reads`, `allow-edits` or `allow-all`; any string was accepted, and an adapter without a mapping (ACP) ran with its default permissions. Every adapter's `DoStart` (ACP, Claude Code, Codex, OpenCode, Deep Agents and fx, which is new in v0.6.0) refuses an unknown mode. See [the advisory](../docs/security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
 - Policy decision objects: a per-tool decision object with a non-string or unknown `type`, or with no `type` (`{"status": "denied"}`, `{"allow": false}`), ran the tool under an enforced `policy.Shadow`; it now denies. An OPA answer with an unknown `decision` beside `"allow": true`, or `{"decision": "allow", "allow": false}`, was approved; it now denies. See [the advisory](../docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
 - `policy.WrapMCPTools` ignored a top-level static or decision value and gave every tool the fallback, so a static `denied` with the fallback `approved` approved every tool. It now applies the value to every tool, as `Shadow` reads it; unsupported top-level values deny.
 - OPA evaluations are bounded: `OPAPolicyOptions.Timeout` and `CapabilityMiddlewareOptions.Timeout` (default 10 seconds, negative turns the bound off) deny on timeout, and `MaxLateEvaluations` (default 64, expiring after 20 times the timeout or one minute) denies new calls at once while a client that ignores its context holds that many late evaluations. A hung server used to hold the call for ever.
 - Telemetry redaction reads the unexported fields of Go values held in `Tools`, `Request`, `Response`, `FinalResponse` and `Body`, the promoted fields of an embedded unexported struct and a `Body` of any Go type, and replaces a call's `gateway` provider options when they cannot be read. It redacts on a copy and no longer writes through a caller's embedded pointer. A holder whose unexported part contains itself or is past the size limit is unreadable: a tool list becomes `"[redacted]"`, metadata its zero value. [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-redaction-go-values)
+- `policy.WrapMCPTools` gave a typed nil `*types.ToolApprovalResult` per-tool entry no approval (the tool ran whatever the fallback); it gets the fallback. Present in v0.5.0 to v0.5.3. See [the advisory](../docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
+- Open Responses ignored `allowedTools` under a family key that came after another key with options, and a tool choice that named a missing tool was sent as it was (xAI Responses sent no tool choice). The restriction now applies or the call fails. Present in v0.5.0 to v0.5.3. See [the advisory](../docs/security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
 
 ---
 
@@ -326,6 +328,7 @@ and to the pages that hold the entries. Entries marked
 - **WorkflowStreamOptions.ExperimentalTransform is removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#workflow-stream-experimental-transform-removed)
 - **Moonshot model family helpers are removed** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#moonshot-model-family-helpers)
 - **ResolveEmbeddingDimensions returns an interface value and a flag** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#resolve-embedding-dimensions-signature)
+- **The Detail fields of OpenAI Responses image parts are interface values** (compile error). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#openai-responses-image-detail-interface)
 
 ### Behavior changes that can break callers
 
@@ -414,6 +417,10 @@ and to the pages that hold the entries. Entries marked
 - **Generated file URLs use ExperimentalDownload** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#generated-file-experimental-download)
 - **Sandbox description no longer added to the system prompt** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#sandbox-description-not-in-prompt)
 - **DefaultSettingsMiddleware and PrepareStep merge typed provider options** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#default-settings-typed-options-merge)
+- **DefaultSettingsMiddleware results share no top-level map with the settings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#default-settings-results-own-maps)
+- **A panic or runtime.Goexit in a model, stream, transport or function you implement is an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-code-panics-and-goexit-become-errors)
+- **The full stream carries only the TS stream parts** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#full-stream-omits-lifecycle-markers)
+- **A text stream response body ends with the stream's error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#text-stream-response-body-error)
 - **tool-input-start carries the tool title and metadata** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#tool-input-start-title)
 - **Deltas after a block ends are flagged, not recorded** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#orphan-block-delta-error)
 - **StreamText output errors carry the final step's usage and response** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#stream-output-final-step-context)
@@ -478,6 +485,7 @@ and to the pages that hold the entries. Entries marked
 - **Workflow schema serialization: panicking marshalers are an error, json:"-" fields are not a cycle** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-marshal-schema-errors)
 - **ConvertToModelMessages fails on a UI tool input that cannot be encoded** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#convert-ui-tool-input-unencodable)
 - **Downloads refuse a zoned IPv6 address and an unreadable DNS answer** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#download-url-validator-zoned-ipv6-dns)
+- **Downloads judge an IPv6 address that embeds an IPv4 address by that IPv4 address** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#download-url-embedded-ipv4)
 
 #### Tools
 
@@ -496,6 +504,7 @@ and to the pages that hold the entries. Entries marked
 - **Response messages replay tool errors and outputs like TS** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#response-tool-error-replay)
 - **ToolResults holds only successful calls** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-results-exclude-failures)
 - **Tool approval and tool-context errors fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-errors-fail-call)
+- **The agent loop fails on a top-level static ToolApproval** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#agent-static-tool-approval-error)
 - **PrepareStep ActiveTools and ProviderOptions are applied** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#preparestep-active-tools)
 - **Some provider tools are client-executed** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#client-executed-provider-tools)
 - **Tool output NaN and Infinity become null in typed containers** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-output-non-finite-typed)
@@ -558,6 +567,7 @@ and to the pages that hold the entries. Entries marked
 - **The WorkflowAgent root span is ai.workflowAgent.stream for Generate too** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-root-span)
 - **WorkflowAgent answers a provider tool call that got no result** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-missing-provider-result)
 - **WorkflowRunMultiplexer ends on a finish chunk** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-multiplexer-finish)
+- **WorkflowRunMultiplexer readers get every event, in order** (wire/protocol change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-multiplexer-live-reader-every-event)
 - **WorkflowAgent resumed-tool telemetry carries the tool context** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-resumed-tool-telemetry-context)
 - **WorkflowAgent `PrepareCall` sees the agent's generation settings** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-preparecall-agent-settings)
 - **Resolved provider tools are provider-executed only when marked** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#workflow-resolve-provider-executed)
@@ -1195,6 +1205,9 @@ and to the pages that hold the entries. Entries marked
 - **Provider options over the work limit fail the call** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#provider-options-too-large-error)
 - **Serialized model configs judge credential names by their words** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#serializable-config-credential-words)
 - **Cartesia volume is read through its JSON form** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-6-providers-details.mdx#cartesia-volume-json-form)
+- **A tool choice that names a tool missing from the tool list is an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#tool-choice-missing-tool-error)
+- **An empty key from a credential function is an error** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#credential-function-empty-key)
+- **Tool options, tool choice types and a few Go-only options of the wrong type fail the call (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-5-providers-by-group.mdx#provider-tool-options-wrong-type-error)
 
 #### MCP
 
@@ -1227,6 +1240,7 @@ and to the pages that hold the entries. Entries marked
 - **MCP OAuth refuses a callback without iss when the server advertises it** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-iss-required-when-advertised)
 - **MCP OAuth metadata URLs must be http or https** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-oauth-metadata-urls-http-https)
 - **MCP stdio servers start in their own process group** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-process-group)
+- **MCP stdio kills what a server that exited left behind** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-leftovers-killed-on-exit)
 - **StdioTransport.Receive honors its context and wakes every waiter on Close** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#mcp-stdio-receive-context)
 
 #### Code mode
@@ -1351,6 +1365,7 @@ and to the pages that hold the entries. Entries marked
 - **Policy decision objects without a status type deny (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#policy-decision-objects-need-a-type)
 - **Shadow and WrapMCPTools read a top-level value the same way** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#shadow-top-level-values)
 - **OPA evaluations time out and are limited when a client ignores its context** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#opa-timeout-and-late-limit)
+- **WrapMCPTools gives a typed nil per-tool approval the fallback (security)** (silent behavior change). [Migration](../docs/08-migration-guides/from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#wrap-mcp-tools-typed-nil-entry)
 
 #### Already changed in v0.5.3
 
@@ -2008,6 +2023,9 @@ in v0.5.3.
 - Tool result normalisation gives up (as for a value that contains itself) and an ordered schema returns `jsonstr.ErrSharedValueTooLarge` when the JSON form would repeat shared containers past 2^22 units; v0.5.x ran out of memory.
 - Typed provider options that cannot be encoded fail the call with an `ArgumentError` in provider-routed tools, in `PrepareStep` results and in `DefaultSettingsMiddleware` (they were read as no options). A typed nil `Model`, `RuntimeContext` or `ExperimentalSandbox` in a `PrepareStep` result keeps the step's own value.
 - Telemetry attribute walks (`ai.usage.*`, `gen_ai.usage.*`, `ai.settings.context.*`) stop after 65,536 values and add a `<prefix>.truncated` attribute set to true.
+- A panic or `runtime.Goexit` in a model stream, transport, connection, credential function, host tool validator, MCP hook, `Close`, `Output` or `schema.Schema` that you implement, on a goroutine the SDK started, fails the call, stream or response with an error. It ended the process (a `Goexit` left the call blocked or finished it empty) in `StreamText` with a cancellable context, `EmbedMany`, `GenerateImage`, `GenerateVideo`, `CreateDownload`, `ToTextStream`, `NewStreamTextResultFromParts`, the speech and transcription streams, `RepairToolCall`, the UI stream helpers, the MCP client and its webhook handler, code mode host tools and the realtime session.
+- `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`, `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers; `OnChunk` still receives them. The text stream response body ends with the stream's error. `WorkflowRunMultiplexer` live readers get every event in order. `DefaultSettingsMiddleware` results share no top-level map with the settings.
+- Downloads judge an IPv6 address that embeds an IPv4 address (6to4, Teredo, ISATAP, NAT64, mapped and compatible forms) by that address and block a private, loopback or link-local one. A whitespace-only `ExperimentalToolApprovalSecret` fails the call at its start. `StepResult.ToolResults` holds no entry for an invalid or unknown tool call.
 
 ### Providers
 
@@ -2517,7 +2535,7 @@ Notable ones:
 - Tool approval secret: `experimental_toolApprovalSecret` in TS is a string that WebCrypto turns into an HMAC key, and a zero-length key makes signing throw (`DataError`). See [known differences](../docs/08-migration-guides/known-differences.mdx#approval-secret-not-empty).
 - Agent approval without an approver: An agent with `ToolApprovalRequired: true` and no `ToolApprover` denies the tool call. See [known differences](../docs/08-migration-guides/known-differences.mdx#agent-approval-required-no-approver).
 - Per-call overrides that are unset: A per-call override that is nil, a nil map, or a typed nil pointer or slice in an interface keeps the agent value, as TS `x ?? y` does for `undefined`. See [known differences](../docs/08-migration-guides/known-differences.mdx#per-call-override-unset).
-- Download URL validation: `validateDownloadURL` refuses a zoned IPv6 literal and a DNS answer that holds no address. See [known differences](../docs/08-migration-guides/known-differences.mdx#download-url-zoned-ipv6).
+- Download URL validation: `validateDownloadURL` refuses a zoned IPv6 literal and a DNS answer that holds no address, and judges an IPv6 address that embeds an IPv4 address by that address. See [known differences](../docs/08-migration-guides/known-differences.mdx#download-url-zoned-ipv6).
 - Panics in caller callbacks: TS has no recover: a throwing callback rejects the promise it runs in. See [known differences](../docs/08-migration-guides/known-differences.mdx#callback-panics-contained).
 - Provider tool arguments with unknown keys: zod strips a key a provider tool schema does not know, so in TS a restriction written with an unknown key is sent without it and the tool runs unrestricted. See [known differences](../docs/08-migration-guides/known-differences.mdx#provider-tool-args-unknown-keys).
 - MCP OAuth callback and metadata URLs: Go refuses an authorization response without `iss` when the authorization server metadata has `authorization_response_iss_parameter_supported: true` (RFC 9207, section 2.4), where TS checks `iss` only when present. See [known differences](../docs/08-migration-guides/known-differences.mdx#mcp-oauth-iss-and-metadata-urls).
@@ -2527,6 +2545,8 @@ Notable ones:
 - Policy decision objects and OPA answers: A decision object with members but no `type`, with a non-string `type` or `reason`, with an unknown status or with the empty status string denies, and an OPA answer with a present but unknown or non-string `decision` denies even with `allow: true`, or when an approving `decision` contradicts `allow: false`. See [known differences](../docs/08-migration-guides/known-differences.mdx#policy-decision-objects-deny).
 - OPA timeout and late evaluations: `OPAPolicy` and the OPA capability middleware bound each evaluation (`Timeout`, default 10 seconds, negative disables) and a timeout is a denial; TS has no bound. See [known differences](../docs/08-migration-guides/known-differences.mdx#opa-timeout-late-evaluations).
 - Typed provider options that cannot be encoded: TS options are plain objects. A typed Go option that cannot be encoded, or is too large, fails the call before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#typed-provider-options-unencodable).
+- Tool choice that names a missing tool: TS sends the name to the API (xAI Responses drops the choice); Go returns an `InvalidArgumentError` before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#tool-choice-missing-tool).
+- Empty credential from a function: TS sends `Bearer ` for an empty key; Go returns a `LoadAPIKeyError`. See [known differences](../docs/08-migration-guides/known-differences.mdx#empty-credential-from-function).
 
 ---
 

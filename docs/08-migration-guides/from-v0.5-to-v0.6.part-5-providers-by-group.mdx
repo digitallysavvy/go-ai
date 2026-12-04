@@ -2187,3 +2187,37 @@ _ = opts
 - **Am I affected?** Code that passes provider options built from shared graphs, or with a member that cannot be encoded, to these providers.
 - **What to do:** Pass the options as a plain tree.
 - **Kind:** silent behavior change
+
+### A tool choice that names a tool missing from the tool list is an error {#tool-choice-missing-tool-error}
+
+- **What changed:** `types.ToolChoice{Type: "tool", ToolName: "x"}` with an `x` that is not in `Tools`, or with an empty `ToolName`, now fails every provider with an `*InvalidArgumentError` (field `toolChoice`, message `tool choice names tool "x", which is not in the tool list`) before any request, for generate and for stream. v0.5.x put the name on the wire and the API answered with a 4xx, or (xAI Responses) sent the request with no `tool_choice` at all, as TS does. Go refuses to drop a restriction you wrote. The match is exact and case-sensitive. A provider-defined tool is selected by its `Name`, by its `ProviderID`, or by either one without the provider prefix (`openai.web_search` is selected by `web_search`). With an empty tool list nothing is checked, as in TS, which drops the tool choice when there are no tools. A tool choice type other than `auto`, `none`, `required` and `tool` is still an `UnsupportedFunctionalityError`. The providers that were changed: Anthropic (and Bedrock Anthropic and MiniMax, which use it), Bedrock, the AI Gateway, Gemini (Google and Vertex), Moonshot, Open Responses (and QuiverAI), DeepSeek (and Azure DeepSeek), Z.AI and Vertex xAI. The others already called `prompt.ValidateToolChoiceType`, which now checks the name too. See [known differences](./known-differences.mdx#tool-choice-missing-tool).
+- **Am I affected?** Calls that name a tool that is not in the list: a typo, a different case, or a tool removed by `ActiveTools` while the choice stays.
+- **What to do:** Name a tool that is in `Tools`, or drop the choice.
+- **Kind:** silent behavior change
+
+### An empty key from a credential function is an error {#credential-function-empty-key}
+
+- **What changed:** `APIKeyFunc`, `AuthTokenFunc` and `BearerTokenFunc` of a provider config return the credential for one request. An empty result, or one that is only whitespace (JavaScript trim), now fails the call with a `*providererrors.LoadAPIKeyError` (`<provider> API key must be a non-empty string.`) on every provider, before any request. v0.5.x sent it as it was (`Authorization: Bearer `, as TS does), except on Bedrock, Anthropic AWS, the AI Gateway and Vertex express mode. The function now runs on its own goroutine: a panic (any value) or `runtime.Goexit` is a `*LoadAPIKeyError` and no longer unwinds through your call; a function that blocks is abandoned when the call's context ends (the call fails with the context's cause); an already cancelled context still reaches the function once. Nothing is cached between requests. See [known differences](./known-differences.mdx#empty-credential-from-function).
+- **Am I affected?** Code whose function returns `""` on purpose (a gateway with no authentication), or that recovered a panic of the function around `DoGenerate`.
+- **What to do:** Return a placeholder that is not empty for an endpoint without authentication. Handle the error of the call instead of recovering a panic.
+- **Kind:** silent behavior change
+
+### Tool options, tool choice types and a few Go-only options of the wrong type fail the call {#provider-tool-options-wrong-type-error}
+
+- **What changed:** these values were ignored and the request went out without them. The restriction among them (`allowedTools`, `allowedCallers`, a tool choice) is now applied, or the call fails before any request:
+
+  | Option | Now |
+  | --- | --- |
+  | Anthropic function tool `providerOptions.anthropic.eagerInputStreaming` or `deferLoading` that is not a bool | Error (`... must be a boolean`); `null` still means not set |
+  | Anthropic function tool `ProviderOptions` that is a string, number, bool or list; `providerOptions.anthropic` of a tool that is not an object | Error (`anthropic tool options must be an object`); `allowedCallers` inside used to be lost |
+  | Anthropic by-value tool addition (`toolChanges[i].tool`) with a `description` that is not a string, a `strict` that is not a bool, `providerOptions` that is not an object, or an `inputExamples` entry that is not an object with an `input` object | Error (`toolChanges[i].tool: invalid input`); `null` and absent members are unchanged |
+  | Open Responses `logprobs` that is not a bool or number, `textVerbosity` that is not a string (Go extras; QuiverAI uses the same code) | Error |
+  | Open Responses `allowedTools` under a family key (`openai`, `openResponses`, `open-responses` or the provider name) that comes after another key that holds options | Applied: the key that was selected is read first, then every other family key. v0.5.3 read the first key only, so the restriction vanished and every tool stayed allowed. A malformed value errors, as before. Other options keep the rule that the selected key wins wholesale |
+  | DeepSeek Responses and Google Interactions `ToolChoice.Type` that is not `auto`, `none`, `required` or `tool` | Error (`tool choice type: <type>`); the tools went out with no tool choice |
+  | Bedrock `providerOptions.anthropic.taskBudget` (a Go extra) that is not an object with a non-empty string `type` and numbers for `total` and `remaining` | Error; the request went out without the token budget |
+  | OpenAI Responses function tool `providerOptions.openai.namespace` that is not an object with a non-empty string `name` (and a string `description`), or tool options or an `openai` member that is a string, number, bool or list | Error; the tool went out without its namespace |
+  | Google and Vertex image `imageConfig` that is not an object | Error; it was ignored |
+  | Vertex embedding `outputDimensionality` that is a fraction, NaN, infinite or out of range | Error (`outputDimensionality: expected an integer`); it was dropped (TS forwards the fraction and the API rejects it) |
+- **Am I affected?** Code that passes one of these options with the wrong type, or that relied on a tool restriction under a later family key being ignored. A request that relied on `allowedTools` being ignored is now restricted.
+- **What to do:** Pass the right type. Check calls that put `allowedTools` under `openai` next to other options under `openResponses`: the restriction now applies. See the [security advisory](../security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
+- **Kind:** silent behavior change

@@ -367,6 +367,13 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 - **What to do:** Use a URL with a plain host. A custom `Transport` still needs its own check against DNS rebinding.
 - **Kind:** silent behavior change
 
+### Downloads judge an IPv6 address that embeds an IPv4 address by that IPv4 address {#download-url-embedded-ipv4}
+
+- **What changed:** the URL check, each redirect hop, each DNS answer and the dial guard of `ai` downloads (`NewSafeDialContext`) now read the IPv4 address that some IPv6 forms carry, and block the address when the embedded one is private, loopback, link-local or reserved. v0.5.x did this only for IPv4-compatible, IPv4-mapped and the `64:ff9b::/96` forms. The forms judged now: IPv4-compatible (`::/96`), IPv4-mapped (`::ffff:0:0/96`), SIIT (`::ffff:0:0:0/96`), NAT64 (`64:ff9b::/96` and `64:ff9b:1::/48`, by its RFC 6052 encoding and by its tail when that is not zero), 6to4 (`2002::/16`), Teredo (`2001::/32`, the server and the client) and ISATAP (`...:0:5efe:a.b.c.d` and `...:200:5efe:a.b.c.d`). A public embedded address (`2002:0808:0808::1`, `64:ff9b::808:808`) passes. v0.5.x blocked every genuine `64:ff9b:1::/48` address, because it read the all-zero tail as `0.0.0.0`, and let 6to4, Teredo and ISATAP addresses through.
+- **Am I affected?** Downloads from a URL whose host is, or resolves to, one of these addresses with a private embedded address.
+- **What to do:** Use the public address of the host directly. See [known differences](./known-differences.mdx#download-url-zoned-ipv6).
+- **Kind:** silent behavior change
+
 ## Tools {#tools}
 
 ### Tools in a step run concurrently {#tools-concurrent}
@@ -708,9 +715,11 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   `Content`; the model still gets it as an `error-text` / `error-json` tool
   result. TS `toolResults` holds only `tool-result` content parts. Telemetry step-end events
   (`TelemetryStepEndEvent.ToolResults`) still include the failures, since
-  that event has no content.
+  that event has no content. A step whose only call was invalid or unknown has
+  `len(step.ToolResults) == 0`. In v0.5.3 it held one entry for that call.
 - **Am I affected?** Code that loops over `ToolResults` and checks
-  `r.Error != nil`, or that expects one entry per tool call.
+  `r.Error != nil`, that expects one entry per tool call, or that counts
+  `ToolResults` per step to decide whether a tool ran.
 - **What to do:** read the failures from the content. The typed error is in
   `OnToolExecutionEnd`'s `ToolOutput.Error`:
 
@@ -752,6 +761,19 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   // v0.6: the call fails with it
   var validationErr *providererrors.ValidationError
   _ = errors.As(err, &validationErr) // validationErr.Context.Field == "tool context"
+  ```
+
+- **Kind:** silent behavior change
+
+### The agent loop fails on a top-level static ToolApproval {#agent-static-tool-approval-error}
+
+- **What changed:** `agent.ToolLoopAgent` (`Generate`, `GenerateAgent` and `Stream`) read a top-level static `ToolApproval` in v0.5.3 (`"approved"`, `"denied"`, `"user-approval"`, a `types.ToolApprovalStatus`, a `types.ToolApprovalResult` or a non-nil pointer to one) and applied it to every call. v0.6 resolves approvals with the same code as `GenerateText` and `StreamText`, which fail on such a value: the run ends with `unsupported ToolApproval option of type <T>: use a GenericToolApprovalFunc or a map of tool name to approval value` when the model makes a tool call. A per-tool map entry or a function is still read. This does not change `policy.Shadow` and `policy.WrapMCPTools`, which read a top-level static value (see [Shadow and WrapMCPTools read a top-level value the same way](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#shadow-top-level-values)).
+- **Am I affected?** Agents built with `ToolApproval: "denied"` (or another static value) at the top level.
+- **What to do:** Use a per-tool map or a function:
+
+  ```go
+  // v0.5: ToolApproval: "denied"
+  ToolApproval: map[string]interface{}{"deploy": "denied"},
   ```
 
 - **Kind:** silent behavior change
@@ -1200,6 +1222,7 @@ This page is part 3 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 ### Typed provider options that cannot be encoded fail the call {#routed-tool-typed-options-unencodable}
 
 - **What changed:** three places read a typed provider option (a struct or a map type other than `map[string]interface{}`) through its JSON form: the options of a provider-routed tool (`ResolveToolCallerConfiguration` and the tools a `PrepareStep` result brings), and `DefaultSettingsMiddleware`. v0.5.x read an option it could not encode (a complex number or a failing `MarshalJSON`) as no options, so the tool was sent without them, or the default settings left the member out. v0.6 fails the call before any request with an `ArgumentError`: `providerOptions cannot be encoded as JSON: <cause>`. An option that is too large (its JSON form repeats shared values past the limit) fails with `providerOptions.<name> is too large: its JSON form repeats shared values.` and one that contains itself with `providerOptions.<name> must not contain a reference cycle.`; for a routed tool the name is `tools.<tool name>`. A func or chan member is still left out. Typed options that encode, plain maps and nil are unchanged.
+  A provider-routed tool whose whole `ProviderOptions` value is a func or chan was read as no options and now fails the call the same way. A func or chan member inside an object is still left out.
 - **Am I affected?** Code that passes typed provider options with a member that cannot be encoded, or a shared graph, to a provider-routed tool, a `PrepareStep` result or `DefaultSettingsMiddleware`.
 - **What to do:** Remove the member that cannot be encoded, or pass a tree.
 - **Kind:** silent behavior change
@@ -1705,6 +1728,13 @@ These entries apply to the `Execute`, `ExecuteWithMessages` and
   `finish` chunk, or `OnChatSendMessage` callbacks that expect failed sends.
 - **What to do:** end each run with a `finish` chunk; handle failed sends from
   the returned error.
+- **Kind:** wire/protocol change
+
+#### WorkflowRunMultiplexer readers get every event, in order {#workflow-multiplexer-live-reader-every-event}
+
+- **What changed:** a live reader of `WorkflowRunMultiplexer` (`Resume` and the `ServeHTTP` GET with `?runId=`) that was slower than the run missed events without a message: its watcher buffer held 16 events, then it got `[DONE]`. The reader now reads every event from the recorded history in order, and the watcher only wakes it. Recording an event still never blocks the run. A `startIndex` larger than the number of events recorded so far used to deliver the live tail from the current end, so a reconnecting client got events with an index below the one it asked for. It now gets the events with an index at or above `startIndex` as they are recorded, and never one below. A start index inside the history, a negative one (counted from the end), a non-number and an absent one behave as before.
+- **Am I affected?** SSE clients of the multiplexer, in particular clients that reconnect with a start index after a server restart.
+- **What to do:** No action. A client that wants the last `k` events passes `-k`.
 - **Kind:** wire/protocol change
 
 #### WorkflowAgent resumed-tool telemetry carries the tool context {#workflow-resumed-tool-telemetry-context}
@@ -2300,8 +2330,8 @@ _ = msgs
 
 ### An empty or whitespace approval secret is an error {#approval-secret-empty-or-blank}
 
-- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 an `ExperimentalToolApprovalSecret` that was set but empty (`[]byte{}`) signed and verified approvals with a zero-length HMAC key, which anyone can compute, and a whitespace-only secret was used as a key as it was. TS rejects a zero-length key. v0.6 refuses both: `ai.SignToolApproval` and `ai.VerifyToolApprovalSignature` return the error `tool approval secret must not be empty or whitespace only`, an approval request carries no signature, and resuming an approval fails with an `InvalidToolApprovalSignatureError` (reason `missing signature`). A nil secret still turns signing off. Signatures made under a valid secret are byte-identical to v0.5.3.
-- **Am I affected?** Code that sets `ExperimentalToolApprovalSecret` from configuration that can be unset or blank (an empty environment variable read into a non-nil slice), or to a whitespace string. Every approval of such a call now fails to resume.
+- **What changed:** this is a security fix. In v0.5.0 to v0.5.3 an `ExperimentalToolApprovalSecret` that was set but empty (`[]byte{}`) signed and verified approvals with a zero-length HMAC key, which anyone can compute, and a whitespace-only secret was used as a key as it was. TS rejects a zero-length key. v0.6 refuses both: `ai.SignToolApproval` and `ai.VerifyToolApprovalSignature` return the error `tool approval secret must not be empty or whitespace only`, an approval request carries no signature, and resuming an approval fails with an `InvalidToolApprovalSignatureError` (reason `missing signature`). A nil secret and an empty one still turn signing off. A whitespace-only secret also fails the call at its start, before any model request: `GenerateText`, `StreamText`, `ToolLoopAgent.Generate`, `GenerateAgent` and `Stream`, and `WorkflowAgent.Generate` and `Stream` return `ExperimentalToolApprovalSecret: tool approval secret must not be empty or whitespace only`, whether the secret is set on the agent, per call or by a `PrepareCall` or `PrepareStep` override. Signatures made under a valid secret are byte-identical to v0.5.3.
+- **Am I affected?** Code that sets `ExperimentalToolApprovalSecret` from configuration that can be unset or blank (an empty environment variable read into a non-nil slice), or to a whitespace string. A whitespace-only secret fails the call at once; an empty one no longer signs.
 - **What to do:** Pass a secret of at least 32 random bytes, or nil to turn signing off. Check the secret when your service starts. See the [security advisory](../security/ADVISORY-Approval-Signature-Empty-Secret.md).
 - **Kind:** silent behavior change
 

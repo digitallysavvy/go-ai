@@ -64,14 +64,14 @@ The guide is split into 7 pages so that each one loads quickly. Every entry keep
 | Part | Contents | Entries |
 | --- | --- | --- |
 | [Part 1](./from-v0.5-to-v0.6.part-1-quick-scan.mdx) | Quick-scan table | none (table rows link to the entries) |
-| [Part 2](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx) | Compile-time changes, core text and streaming | 128 |
-| [Part 3](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx) | Prompts, tools and agents | 151 |
+| [Part 2](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx) | Compile-time changes, core text and streaming | 133 |
+| [Part 3](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx) | Prompts, tools and agents | 154 |
 | [Part 4](./from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx) | UI message streams, telemetry and errors | 125 |
-| [Part 5](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx) | Providers (all providers, xAI, wrappers) | 149 |
+| [Part 5](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx) | Providers (all providers, xAI, wrappers) | 152 |
 | [Part 6](./from-v0.5-to-v0.6.part-6-providers-details.mdx) | Providers (per-provider entries) | 295 |
-| [Part 7](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx) | MCP, code mode, harness, policy and reference sections | 147 |
+| [Part 7](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx) | MCP, code mode, harness, policy and reference sections | 149 |
 
-The guide has 995 entries: 11 compile error, 679 silent behavior change, 221 wire/protocol change and 84 error text only.
+The guide has 1008 entries: 12 compile error, 690 silent behavior change, 222 wire/protocol change and 84 error text only.
 
 ## For coding agents {#for-coding-agents}
 
@@ -125,6 +125,7 @@ next one.
      -e 'GetTextFromDataURL|ReasonSet|HasReason|HasName\(\)|ToolCall\.Name|Encoding: "|ErrInvalidUTF8Text|"file-data"|"image-url"|anthropicBeta|BaseURL:.*//"|DeprecationWarning' \
      -e 'OutputErr\(\)|OnStepEnd|ApprovalReason|StructuredOutputText|MessageMetadata|ParallelToolCallMetadata|TakoSearch|reasoning-0|CODEX_HOME|CreateFormFile|multipart|failed to download image|provider options|\.Data\b|ProviderUsage|referenceImages|fal_webhook|invalid UI message chunk|SpeechResult' \
      -e 'FileData\{Type: types\.FileDataTypeURL|remote file URL must|Invalid URL|allowed types are|ImageContent\{|ReasoningFileContent|AbortReason|ReadUIMessageStream|continuationToken|errorCode|InteractionsModel|ClientSecret|ConversationModel|NewJSONSchema\(|ResponseBody|xai\.VideoModel|Size:|AspectRatio' \
+     -e 'APIKeyFunc|AuthTokenFunc|BearerTokenFunc|\.Detail\b|ChunkTypeFirstChunk|ChunkTypeStreamFinish|CreateTextStreamResponse|DefaultSettingsMiddleware|allowedTools|taskBudget' \
      -e 'LangSmithDeploymentTransport|LANGGRAPH_API_KEY|aiobj-|LegacyContentType|ExperimentalDownload|WithShellSandboxDescription|MintBridgeToken|BRIDGE_AUTH|bridge\.token|DecisionModel\(|LoadAPIKeyError|RequestCounts|ResponseHeaders\["[A-Z]|exception\.type|toolCall\.durationMs|TranscriptionJob|DoStartBatch|amazon-bedrock request failed|elicitation|MaxInputBytesPerCall|textFormat|ExperimentalToolCallers|MockTextStream|provider error \(0\)' .
    ```
 

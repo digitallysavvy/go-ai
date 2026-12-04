@@ -24,7 +24,7 @@ A nil secret turns signing off and is not affected by this advisory.
 
 ## Fix
 
-In v0.6.0 an empty (non-nil) secret or a whitespace-only secret never signs and never verifies. `ai.SignToolApproval` and `ai.VerifyToolApprovalSignature` return the error `tool approval secret must not be empty or whitespace only`. The approval request carries no signature, and resuming an approval fails with an `InvalidToolApprovalSignatureError` (reason `missing signature`). A call with such a secret therefore cannot be resumed. Signatures made under a valid secret are byte-identical in v0.5.3 and v0.6.0.
+In v0.6.0 an empty (non-nil) secret or a whitespace-only secret never signs and never verifies. `ai.SignToolApproval` and `ai.VerifyToolApprovalSignature` return the error `tool approval secret must not be empty or whitespace only`. The approval request carries no signature, and resuming an approval fails with an `InvalidToolApprovalSignatureError` (reason `missing signature`). A call with an empty secret therefore cannot be resumed. A whitespace-only secret fails the call at its start, before any model request, with `ExperimentalToolApprovalSecret: tool approval secret must not be empty or whitespace only`, in `GenerateText`, `StreamText` and the agents. Signatures made under a valid secret are byte-identical in v0.5.3 and v0.6.0.
 
 ## Workaround for v0.5.x
 

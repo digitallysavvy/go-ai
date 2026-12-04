@@ -332,7 +332,7 @@ File parts of `State` that point to a URL are downloaded before the model call, 
 
 ## Realtime sessions
 
-`ai.ConnectRealtime(ctx, model, opts RealtimeSessionOptions)` opens a `*ai.RealtimeSession` on an experimental realtime model. `Send(ctx, event)` writes a client event. `Read(ctx)` returns the next batch of server events. `Close()` ends the session.
+`ai.ConnectRealtime(ctx, model, opts RealtimeSessionOptions)` opens a `*ai.RealtimeSession` on an experimental realtime model. `Send(ctx, event)` writes a client event. `Read(ctx)` returns the next batch of server events. `Close()` ends the session. `Send` holds the session's send lock while the connection's `Send` runs, so a `Send` that is blocked on a peer that stopped reading delays the next `Send` until the connection closes; `Close` does not wait for it.
 
 | Name | Description |
 | --- | --- |
