@@ -24,13 +24,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
 )
@@ -589,22 +589,23 @@ func Ended(t *testing.T, what string, done <-chan struct{}) {
 	}
 }
 
-func settled(t *testing.T, base int) {
+// settled fails the test unless every goroutine this cell started has left
+// this module's code (identity check, see gosnap; never a count).
+func settled(t *testing.T, snap gosnap.Snap) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	n := runtime.NumGoroutine()
-	for n > base && time.Now().Before(deadline) {
+	deadline := time.Now().Add(gosnap.SettleFor)
+	left := snap.Started()
+	for len(left) > 0 && time.Now().Before(deadline) {
 		http.DefaultTransport.(*http.Transport).CloseIdleConnections()
 		time.Sleep(20 * time.Millisecond)
-		n = runtime.NumGoroutine()
+		left = snap.Started()
 	}
-	if n > base {
-		buf := make([]byte, 1<<17)
-		t.Fatalf("goroutines %d > %d before the stream:\n%s", n, base, buf[:runtime.Stack(buf, true)])
+	if len(left) > 0 {
+		t.Fatalf("%d goroutine(s) started by this cell are still running:\n%s", len(left), strings.Join(left, "\n\n"))
 	}
 }
 
-// Run runs every cell over open. Cells run sequentially (goroutine counts).
+// Run runs every cell over open. Cells run sequentially (the identity check does not need it, a cell's own stream is the unit).
 func Run(t *testing.T, open Open, opts Options) {
 	for _, c := range cells(opts) {
 		c := c
@@ -614,7 +615,7 @@ func Run(t *testing.T, open Open, opts Options) {
 		}
 		t.Run(c.name, func(t *testing.T) {
 			http.DefaultTransport.(*http.Transport).CloseIdleConnections()
-			base := runtime.NumGoroutine()
+			base := gosnap.Take()
 			sc := c.script
 			if sc == nil {
 				sc = func(net.Conn, *bufio.ReadWriter, func() bool) {}

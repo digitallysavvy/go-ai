@@ -19,6 +19,7 @@ import (
 // with R116_GRANDCHILD=parent it starts a grandchild (R116_GRANDCHILD=leaf,
 // which sleeps) and prints both pids; no shell shim.
 func TestMain(m *testing.M) {
+	r117ChildMain()
 	switch os.Getenv("R116_GRANDCHILD") {
 	case "leaf":
 		time.Sleep(10 * time.Minute)

@@ -26,3 +26,13 @@ func killStdioProcessTree(cmd *exec.Cmd) {
 	}
 	_ = cmd.Process.Kill()
 }
+
+// killStdioProcessGroupLeftovers ends what the child left behind in its process
+// group. It must run while the child is exited but NOT yet reaped: the zombie
+// leader keeps the group id reserved, so the kill can only reach the child's own
+// group (after the reap the pid, and so the group id, could be reused).
+func killStdioProcessGroupLeftovers(cmd *exec.Cmd) {
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+}

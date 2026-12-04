@@ -94,7 +94,7 @@ pkg/internal/wslifecycle.env	cancel,done	skip:test fixture
 pkg/mcp.HTTPTransport	refreshCanceled,refreshCh,sseClosing,sseConnCancel,sseLifecycleCancel,started,terminateSessionOnClose	pkg/mcp:TestR116SweepLifecycleMCPHTTP,pkg/mcp:TestR116SweepLifecycleMCPHTTPNoReconnectAfterClose	9 cells + reconnect after Close
 pkg/mcp.MCPClient	cancel,connLost,pending	pkg/mcp:TestR116SweepLifecycleMCPClient,pkg/mcp:TestR116SweepLifecycleMCPConnectFailures	12 + 4 cells; DEFECT FIXED: a panicking elicitation handler or OnError ended the process
 pkg/mcp.SSETransport	cancel,refreshCanceled,refreshCh	pkg/mcp:TestR116SweepLifecycleMCPSSE	5 cells
-pkg/mcp.StdioTransport	connected	pkg/mcp:TestR116SweepLifecycle3StdioScan,pkg/mcp:TestR116SweepLifecycle3StdioOnErrorGoexit,pkg/mcp:TestR116SweepLifecycle2aStdioReceiveCtx	DEFECT FIXED: two Receive waiters, only one woken at Close / peer exit (hang)
+pkg/mcp.StdioTransport	connected,writeSemCh	pkg/mcp:TestR116SweepLifecycle3StdioScan,pkg/mcp:TestR116SweepLifecycle3StdioOnErrorGoexit,pkg/mcp:TestR116SweepLifecycle2aStdioReceiveCtx	DEFECT FIXED: two Receive waiters, only one woken at Close / peer exit (hang)
 pkg/mcp.authFlight	canceled,done	skip:read: runFlight always releases the flight, also on panic (errAuthFlowPanicked); waiters woken after the flight is cleared	
 pkg/mcp.bgTracker	changed,running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
 pkg/mcp.stdioRead	done	pkg/mcp:TestR116SweepLifecycle3StdioScan	one in-flight read shared by every Receive waiter; DEFECT FIXED with StdioTransport
@@ -151,3 +151,11 @@ pkg/workflow.workflowApprovalResumeOptions	startDone	pkg/workflow:TestR116SweepL
 pkg/workflow.workflowFinalMessages	ok	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
 pkg/workflow.workflowStepTools	set	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
 pkg/harness/opencode.turn	drain	pkg/harness/opencode:TestR116crharnessOpencodeSessionLifecycle,pkg/harness/opencode:TestR116opencodefsmTableIsTotal	the per-turn state machine (turn_fsm.go): 18 session-level cells through the shared runner (DrainAbortedTurn) plus the total-table test
+pkg/harness/bridge/bridgetest.MemBridge	notify	skip:test double	
+pkg/harness/sandbox/local.writableProcess	embeds	skip:round 117: facade, adds Stdin only; every exit goes through the embedded process (own row / covering tests)	
+pkg/harness/sandbox/vercel.PolicyManager	queue	skip:round 117: binary semaphore, released by defer (also on panic); the op is a bounded sandbox call, same FIFO chain as TS; no own exit state	
+pkg/harness/sandbox/vercel.writableSandboxProcessAdapter	embeds	skip:round 117: facade, adds Stdin only; exits go through the embedded adapter	
+pkg/policy.policyCaller	late	skip:round 117: owned by the policy slice (late-evaluation counter with expiry, covered by its fail-closed tests); no waiter	
+pkg/providerutils/websocket/wstest.Watcher	big	skip:test double	
+pkg/workflow.ModelCallToUIChunkTransform	uiChunkIndex	skip:round 117: counter; Pipe goroutine ends on ctx cancel or input close and every send selects on ctx	
+pkg/mcp.stdioProcess	reaped	pkg/mcp:TestR117LifecycleStdioProcessGroupMatrix,pkg/mcp:TestR117StdioNoKillAfterReap	round 117: reap-once with the group kill ordered before the reap (mu); a kill is never issued after the reap	

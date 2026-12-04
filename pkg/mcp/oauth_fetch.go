@@ -53,6 +53,11 @@ func assertSafeOAuthEndpoint(endpoint string, allowLoopback bool) error {
 			return nil
 		}
 	}
+	// The download guard also accepts data: URLs; an OAuth endpoint is only ever
+	// requested over http(s), whatever client the caller configured.
+	if u, err := url.Parse(endpoint); err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
+		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", endpoint), Cause: NewMCPClientError(0, "OAuth endpoint URL must use http or https", nil)}
+	}
 	if err := fileutil.ValidateDownloadURL(endpoint); err != nil {
 		return &MCPClientOAuthError{Message: fmt.Sprintf("OAuth endpoint URL is not allowed: %s", endpoint), Cause: err}
 	}
@@ -104,6 +109,11 @@ func oauthMetadataGETOnce(ctx context.Context, client *http.Client, endpoint, pr
 	}
 	current := endpoint
 	for redirects := 0; redirects <= maxOAuthDiscoveryRedirects; redirects++ {
+		// Only http(s) is ever requested: the download guard below also accepts
+		// data: URLs (a redirect hop must not reach a caller's custom scheme handler).
+		if cu, perr := url.Parse(current); perr != nil || (!strings.EqualFold(cu.Scheme, "http") && !strings.EqualFold(cu.Scheme, "https")) {
+			return nil, providererrors.NewDownloadError(current, 0, "", "OAuth metadata URL must use http or https", perr)
+		}
 		trusted := trustedOrigin != "" && fileutil.IsSameOrigin(current, trustedOrigin)
 		if !trusted {
 			if err := fileutil.ValidateDownloadURL(current); err != nil {

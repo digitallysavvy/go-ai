@@ -1,0 +1,68 @@
+# round 117: callback fields only cbcell.LintExtended sees. key = dir.Struct.Field<TAB>sig<TAB>covered_by<TAB>note
+pkg/agent.AgentConfig.ExperimentalOnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentConfig.ExperimentalOnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentConfig.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentConfig.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.ExperimentalOnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.ExperimentalOnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentGenerateOptions.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.AgentStreamOptions.ExperimentalTransform	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.PrepareCallConfig.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/agent.PrepareCallConfig.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.GenerateTextOptions.ExperimentalRefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.GenerateTextOptions.StopWhen	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.ParseToolCallOptions.RefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.ResumeToolApprovalsOptions.RefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.StreamTextOptions.ExperimentalRefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.StreamTextOptions.ExperimentalTransform	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.StreamTextOptions.StopWhen	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/ai.ValidateApprovedToolApprovalsOptions.RefineToolInput	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/ai.ValidateUIMessagesOptions.ExperimentalRefineToolInput	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness.Callbacks.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness.Callbacks.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness/acp.Settings.MintBridgeToken	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness/claudecode.Settings.MintBridgeToken	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/harness/codex.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness/cursor.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness/deepagents.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness/fx.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness/githubcopilot.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness/grokbuild.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/harness/opencode.Settings.MintBridgeToken	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/alibaba.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/anthropic.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/anthropic.Config.AuthTokenFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/anthropicaws.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/azure.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/bedrock.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/bedrock/anthropic.Config.BearerTokenFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/bedrock/mantle.ProviderSettings.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/cerebras.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/cohere.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/deepinfra.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/deepseek.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/elevenlabs.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/fireworks.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/gateway.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/gmicloud.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/google.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/googlevertex.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/groq.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/heygen.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/huggingface.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/minimax.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/mistral.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/moonshot.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/openai.Config.APIKeyFunc	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
+pkg/providers/openresponses.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/perplexity.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/prodia.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/quiverai.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/subquadratic.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/tencent.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/together.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/topaz.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/voyage.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/xai.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/providers/zai.Config.APIKeyFunc	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice

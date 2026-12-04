@@ -66,10 +66,40 @@ type stdioProcess struct {
 	cmd       *exec.Cmd
 	waitOnce  sync.Once
 	watchOnce sync.Once
+
+	// mu orders the group kill against the reap: a kill is only issued while the
+	// child is not reaped (see killTree), so it can never reach a reused pid.
+	mu     sync.Mutex
+	reaped bool
 }
 
+// wait reaps the child exactly once. When the child exits by itself, whatever it
+// left in its process group is killed first, while the exited child is still
+// unreaped (its zombie reserves the group id).
 func (p *stdioProcess) wait() {
-	p.waitOnce.Do(func() { _ = p.cmd.Wait() })
+	p.waitOnce.Do(func() {
+		if p.cmd.Process != nil && waitStdioExitUnreaped(p.cmd.Process.Pid) {
+			p.mu.Lock()
+			killStdioProcessGroupLeftovers(p.cmd)
+			_ = p.cmd.Wait()
+			p.reaped = true
+			p.mu.Unlock()
+			return
+		}
+		_ = p.cmd.Wait()
+		p.mu.Lock()
+		p.reaped = true
+		p.mu.Unlock()
+	})
+}
+
+// killTree ends the child and its group unless the child was already reaped.
+func (p *stdioProcess) killTree() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.reaped {
+		killStdioProcessTree(p.cmd)
+	}
 }
 
 // StdioTransportConfig contains configuration for stdio transport
@@ -289,9 +319,11 @@ func (t *StdioTransport) Close() error {
 
 	// Kill process
 	if t.cmd != nil && t.cmd.Process != nil {
-		killStdioProcessTree(t.cmd)
 		if t.proc != nil {
+			t.proc.killTree()
 			t.proc.wait()
+		} else {
+			killStdioProcessTree(t.cmd)
 		}
 	}
 

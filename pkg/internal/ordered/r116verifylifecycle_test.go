@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Round 116 verify-sweep-lifecycle. Contract: Run(ctx, n, limit, fn) with a
@@ -15,7 +17,7 @@ import (
 // every worker returned and leaves no goroutine; non-panicking calls that were
 // started complete; started[] reports exactly the calls that ran.
 func TestR116VerifyRunPanicMatrix(t *testing.T) {
-	base := runtime.NumGoroutine()
+	base := gosnap.Take()
 	for n := 1; n <= 5; n++ {
 		for limit := 0; limit <= n+1; limit++ {
 			for mask := 1; mask < 1<<n; mask++ { // which calls panic
@@ -51,10 +53,7 @@ func TestR116VerifyRunPanicMatrix(t *testing.T) {
 			}
 		}
 	}
-	time.Sleep(50 * time.Millisecond)
-	if g := runtime.NumGoroutine(); g > base+1 {
-		t.Fatalf("goroutines leaked: %d -> %d", base, g)
-	}
+	base.Settled(t)
 }
 
 // A call that ends its goroutine with runtime.Goexit (t.FailNow in a tool)

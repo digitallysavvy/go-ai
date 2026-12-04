@@ -5,10 +5,11 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 func TestNewMultipartStreamBody_FieldsPrecedeFilePart(t *testing.T) {
@@ -143,7 +144,7 @@ func (errReader) Read([]byte) (int, error) { return 0, io.ErrClosedPipe }
 // instead of leaving it parked forever on a pipe write nobody will ever
 // read.
 func TestNewMultipartStreamBody_CloseWithoutReadingDoesNotLeakGoroutine(t *testing.T) {
-	before := runtime.NumGoroutine()
+	before := gosnap.Take()
 
 	body, _, err := NewMultipartStreamBody([]MultipartStreamPart{
 		{Name: "purpose", Value: "batch"},
@@ -161,16 +162,7 @@ func TestNewMultipartStreamBody_CloseWithoutReadingDoesNotLeakGoroutine(t *testi
 		t.Fatalf("Close: %v", err)
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		if runtime.NumGoroutine() <= before {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("goroutine leak: NumGoroutine before=%d, still elevated after=%d", before, runtime.NumGoroutine())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	before.Settled(t)
 }
 
 type closeTrackingReader struct {

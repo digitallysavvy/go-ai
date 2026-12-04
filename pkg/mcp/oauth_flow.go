@@ -694,6 +694,13 @@ func StartOAuthAuthorization(authorizationServerURL string, params StartOAuthAut
 		authURL = base.ResolveReference(&url.URL{Path: "/authorize"})
 	}
 
+	// The URL goes to the application to open in a browser: only http(s). Auth
+	// reaches here with metadata that passed discovery; a host that runs its own
+	// discovery may pass anything.
+	if scheme := strings.ToLower(authURL.Scheme); (scheme != "http" && scheme != "https") || (authURL.Host == "" && authURL.Opaque == "") {
+		return "", "", &MCPClientOAuthError{Message: fmt.Sprintf("OAuth authorization endpoint must be an http or https URL: %s", authURL.String())}
+	}
+
 	codeVerifier, codeChallenge, err := GenerateOAuthPKCE()
 	if err != nil {
 		return "", "", err

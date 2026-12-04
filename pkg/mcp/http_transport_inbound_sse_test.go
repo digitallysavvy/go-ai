@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Ports the inbound SSE (standing background GET, legacy protocol era)
@@ -115,21 +116,15 @@ func (b *stopOnCloseBody) Close() error {
 	return b.PipeReader.Close()
 }
 
-// eventuallyNoExtraGoroutines polls runtime.NumGoroutine() until it returns
-// to at most `baseline`, or fails the test after timeout. Used to assert
+// eventuallyNoExtraGoroutines polls until no goroutine started since the
+// snapshot is left in this module's code (identity, see gosnap), or fails the
+// test after timeout. Used to assert
 // Close() leaves no inbound-SSE goroutine running.
-func eventuallyNoExtraGoroutines(t *testing.T, baseline int, timeout time.Duration) {
+func eventuallyNoExtraGoroutines(t *testing.T, baseline gosnap.Snap, timeout time.Duration) {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
-	var last int
-	for time.Now().Before(deadline) {
-		last = runtime.NumGoroutine()
-		if last <= baseline {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
+	if left := baseline.Wait(timeout); len(left) > 0 {
+		t.Fatalf("goroutine leak: %d goroutine(s) started by this test still running:\n%s", len(left), strings.Join(left, "\n\n"))
 	}
-	t.Fatalf("goroutine leak: NumGoroutine() = %d, want <= baseline %d", last, baseline)
 }
 
 // TestHTTPTransportInboundSSEOpensStandingGETOnConnect mirrors the implicit
@@ -749,7 +744,7 @@ func TestHTTPTransportInboundSSEReconnectsWithBackoffAndResumesLastEventID(t *te
 // is scheduled (before its backoff elapses), and must return promptly
 // without leaving the pending-reconnect goroutine running.
 func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testing.T) {
-	baseline := runtime.NumGoroutine()
+	baseline := gosnap.Take()
 
 	sse := &scriptedSSEClient{}
 	var pw *io.PipeWriter
@@ -814,7 +809,7 @@ func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testin
 // cancel the read promptly rather than hang, and must not leak the
 // background goroutine.
 func TestHTTPTransportInboundSSECloseCancelsActiveStreamNoLeak(t *testing.T) {
-	baseline := runtime.NumGoroutine()
+	baseline := gosnap.Take()
 
 	sse := &scriptedSSEClient{}
 	ready := make(chan struct{})
