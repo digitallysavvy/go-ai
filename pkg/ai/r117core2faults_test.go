@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,7 +129,10 @@ type r117c2Model struct {
 	point, kind string
 	ctx         context.Context
 	text        string // when set, the stream is this text, then finish
+	n           atomic.Int32
 }
+
+func (m *r117c2Model) calls() int { return int(m.n.Load()) }
 
 func (m *r117c2Model) SpecificationVersion() string   { return "v3" }
 func (m *r117c2Model) Provider() string               { return "r117c2" }
@@ -137,6 +141,7 @@ func (m *r117c2Model) SupportsTools() bool            { return true }
 func (m *r117c2Model) SupportsStructuredOutput() bool { return true }
 func (m *r117c2Model) SupportsImageInput() bool       { return false }
 func (m *r117c2Model) DoGenerate(ctx context.Context, o *provider.GenerateOptions) (*types.GenerateResult, error) {
+	m.n.Add(1)
 	text := "done"
 	if m.text != "" {
 		text = m.text
@@ -144,6 +149,7 @@ func (m *r117c2Model) DoGenerate(ctx context.Context, o *provider.GenerateOption
 	return &types.GenerateResult{Text: text, FinishReason: types.FinishReasonStop}, nil
 }
 func (m *r117c2Model) DoStream(ctx context.Context, o *provider.GenerateOptions) (provider.TextStream, error) {
+	m.n.Add(1)
 	if m.point == "do1" {
 		if err := r117c2Raise(m.kind); err != nil {
 			return nil, err

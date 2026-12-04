@@ -907,6 +907,9 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 	if opts.Model == nil {
 		return nil, fmt.Errorf("model is required")
 	}
+	if err := checkToolApprovalSecretConfig(opts.ExperimentalToolApprovalSecret); err != nil {
+		return nil, err
+	}
 	// TS order: streamTextInternal prepares toolCallConcurrency, then the
 	// DefaultStreamTextResult constructor resolves the tool callers and the
 	// tool search state before prepareRetries checks maxRetries and
