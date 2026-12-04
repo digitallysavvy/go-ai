@@ -213,6 +213,11 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 	go func() {
 		select {
 		case <-ctx.Done():
+			// Close calls the caller's connection on this SDK goroutine: a
+			// panic there must not end the process. The error of Close is
+			// discarded here, and so is a panic (it is a failure of the same
+			// kind).
+			defer func() { _ = recover() }()
 			_ = s.Close()
 		case <-s.done:
 		}
@@ -374,6 +379,10 @@ func (s *RealtimeSession) Close() error {
 		fin := make(chan struct{})
 		go func() {
 			defer close(fin)
+			// The model's serializer and the connection's Send are caller
+			// functions on this SDK goroutine: a panic there is a failed
+			// best-effort send, never the end of the process.
+			defer func() { _ = recover() }()
 			_ = s.Send(finCtx, provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
 		}()
 		select {

@@ -297,6 +297,11 @@ func ElementStreamWithOutput[ELEMENT any](result *StreamTextResult, output Outpu
 
 	go func() {
 		defer close(ch)
+		// The caller's Output (an exported interface) runs on this goroutine:
+		// a panic in it must not end the process. It ends the element stream
+		// like any other error of streamArrayElements, which this function
+		// has no channel to report.
+		defer func() { _ = recover() }()
 		closed := result.closedSignal()
 		spec, _ := output.(outputProcessor)
 		_ = streamArrayElements(result, output, spec, output.ParsePartialOutput, maxItems, func(elem ElementStreamResult[ELEMENT]) bool {

@@ -182,7 +182,7 @@ func (c r117c2Cell) decides() bool {
 	return false
 }
 
-var r117c2Entries = []string{"StreamText", "ToTextStream", "TextStreamResponse", "ExternalParts", "StreamSpeech", "StreamTranscription", "StreamTranslation"}
+var r117c2Entries = []string{"StreamText", "ToTextStream", "TextStreamResponse", "ExternalParts", "StreamSpeech", "StreamTranscription", "StreamTranslation", "AllElements", "AllChunks", "SingleAllChunks"}
 
 func r117c2Cells(entry string) []r117c2Cell {
 	points := []string{"none", "next0", "next1", "next2", "next3", "close", "err", "waitcancel", "closecancel"}
@@ -190,6 +190,9 @@ func r117c2Cells(entry string) []r117c2Cell {
 		points = append(points, "do1")
 	}
 	styles := []string{"bg", "cancel"}
+	if strings.HasPrefix(entry, "All") || entry == "SingleAllChunks" {
+		styles = []string{"cancel"} // the iterator's cancel path needs a cancellable ctx
+	}
 	consumes := []string{"full", "abandon"}
 	if entry == "StreamText" {
 		styles = append(styles, "chunktimeout")
@@ -337,6 +340,72 @@ func r117c2Run(c r117c2Cell) string {
 			_, o.err = r.ReadAll()
 			if o.err == nil {
 				o.err = r.Err()
+			}
+		case "SingleAllChunks":
+			r, e := StreamTextLowMemory(base, StreamTextOptions{Model: &r117c2Model{c.point, c.kind, sctx}, Prompt: "p"})
+			if e != nil {
+				o.err = e
+				return
+			}
+			cleanup = func() { r117c2Sync(func() { _ = r.r.Close() }) }
+			loopDone := make(chan struct{})
+			go func() {
+				defer close(loopDone)
+				defer func() { _ = recover() }()
+				for ch, err := range r.AllChunks(base) {
+					if err != nil {
+						o.err = err
+					} else if ch.Type == provider.ChunkTypeFinish {
+						o.finishes++
+					}
+				}
+			}()
+			if c.consume == "abandon" {
+				time.Sleep(100 * time.Millisecond)
+				stopAll()
+				o.err = nil
+			}
+			select {
+			case <-loopDone:
+			case <-time.After(10 * time.Second):
+				o.note = "iteration did not end"
+			}
+		case "AllElements", "AllChunks":
+			r, e := StreamText(base, StreamTextOptions{Model: &r117c2Model{c.point, c.kind, sctx}, Prompt: "p"})
+			if e != nil {
+				o.err = e
+				return
+			}
+			cleanup = func() { r117c2Sync(func() { _ = r.Close() }) }
+			loopDone := make(chan struct{})
+			go func() {
+				defer close(loopDone)
+				defer func() { _ = recover() }()
+				if c.entry == "AllElements" {
+					for _, err := range AllElements(base, r, ElementStreamOptions[string]{}) {
+						if err != nil {
+							o.err = err
+						}
+					}
+				} else {
+					for ch, err := range r.AllChunks(base) {
+						if err != nil {
+							o.err = err
+						} else if ch.Type == provider.ChunkTypeFinish {
+							o.finishes++
+						}
+					}
+				}
+			}()
+			if c.consume == "abandon" {
+				time.Sleep(100 * time.Millisecond)
+				stopAll()
+				o.err = nil
+			}
+			select {
+			case <-loopDone:
+			case <-time.After(10 * time.Second):
+				o.note = "iteration did not end"
 			}
 		case "StreamTranscription":
 			g := newR117c2Gate(sctx, c.point, c.kind)

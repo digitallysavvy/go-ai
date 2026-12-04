@@ -2,14 +2,11 @@
 # Verdicts: safe (no caller function runs there), guarded (a recover / goGuarded / Goexit handover exists and a test covers it), covered, carry (not probed).
 pkg/ai/audio_stream.go	readerAudioStream.Next	1	safe: read() has its own deferred recover (audio_stream.go)
 pkg/ai/element_stream.go	ElementStream	1	safe: caller callbacks run through safeInvoke / reportError; channel closes in a defer (r116 lifecycle)
-pkg/ai/element_stream.go	ElementStreamWithOutput	1	safe: reads SDK result accessors only; sends are ctx / closed guarded
 pkg/ai/element_stream.go	streamArrayElements	1	safe: wakes a log on a signal; no caller function
 pkg/ai/generate_video.go	parallelGenerate	1	safe: wg.Wait then close of the SDK's own channel; the model calls use goGuarded
 pkg/ai/generate_video.go	waitForVideoWebhook	1	safe: delayFn is an SDK-internal parameter (defaultVideoPollDelay); the caller's received func uses goGuarded
 pkg/ai/notify.go	Notify	1	safe: safeCall recovers each listener and wg.Done is deferred
 pkg/ai/read_ui_message_stream.go	ReadUIMessages	1	guarded: OnError panics are routed by applyForSnapshot; a deferred check reports Goexit on errCh (r117corepipes_test.go ReadUIMessages)
-pkg/ai/realtime_session.go	ConnectRealtime	1	safe: watcher calls s.Close (SDK) on ctx end
-pkg/ai/realtime_session.go	RealtimeSession.Close	1	safe: sends the finalisation event through the SDK session; a model Send that panics is not probed (r118 carry: realtime model panic cells)
 pkg/ai/realtime_session.go	xNetWebSocketConn.SendBinary	1	safe: x/net websocket write, not a caller function
 pkg/ai/realtime_session.go	xNetWebSocketConn.receiveFrame	1	safe: x/net websocket read, not a caller function
 pkg/ai/sandbox_shell.go	ShellSandbox.Run	1	safe: io.Copy of an os/exec pipe the SDK spawned
@@ -25,8 +22,7 @@ pkg/ai/stream_interrupt.go	stepInterrupt.wrap	1	safe: waits on SDK channels only
 pkg/ai/stream_iter.go	StreamTextResult.rangeSharedCursor	1	safe: watcher closes the SDK's own cursor
 pkg/ai/stream_speech.go	ExperimentalStreamSpeech	1	guarded: runSpeechStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeech)
 pkg/ai/stream_speech.go	StreamSpeechResult.consumeStream	1	safe: drains the SDK's own channel
-pkg/ai/stream_speech.go	runSpeechStreamPipeBody	1	safe: ctx watcher calls the SDK's fail / closeStream; closeStream calls the provider stream Close, not probed for panic (r118 carry)
-pkg/ai/stream_transcribe.go	StreamTranscription	1	guarded: runTranscriptionStreamPipe wrapper recovers and handles Goexit (not exercised by a test: r118 carry)
+pkg/ai/stream_transcribe.go	StreamTranscription	1	guarded: runTranscriptionStreamPipe wrapper recovers and handles Goexit (r117core2faults_test.go StreamTranscription)
 pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drains the SDK's own channel
 pkg/ai/stream_translate.go	StreamSpeechTranslation	1	guarded: runTranslationStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeechTranslation)
 pkg/ai/stream_translate.go	StreamSpeechTranslationResult.consumeStream	1	safe: drains the SDK's own channel
@@ -39,3 +35,6 @@ pkg/workflow/to_ui_message_chunk.go	NormalizeUIMessageStreamParts	1	safe: pure S
 pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe: SDK demo run appends fixed events
 pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.ReconnectToStream	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
 pkg/workflow/workflow_chat_transport_client.go	WorkflowChatTransport.SendMessages	1	safe: SSE parsing over an http body; the caller's callbacks run on the caller's goroutine
+pkg/agent/toolloop.go	ToolLoopAgent.executeStep#async	1	safe: context.AfterFunc callback only cancels the SDK's own model call context
+pkg/ai/stream_iter.go	StreamTextSingleConsumerResult.AllChunks#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop's error (r117core2faults_test.go SingleAllChunks)
+pkg/ai/stream_iter.go	rangeElements#async	1	guarded: afterFuncFault.run recovers and handles Goexit, the fault is the loop's error (r117core2faults_test.go AllElements)
