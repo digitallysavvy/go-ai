@@ -8,8 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"strings"
 	"runtime"
+	"strings"
 	"testing"
 
 	godocs "github.com/digitallysavvy/go-ai/docs"
