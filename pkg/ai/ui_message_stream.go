@@ -3431,7 +3431,7 @@ func CreateUIMessageChunksResponseWithContext(ctx context.Context, chunks <-chan
 		// response body (TS tees the stream and does not await
 		// consumeSseStream): the body ends after the last SSE event, and
 		// only a write failure ends it with an error.
-		_ = pw.CloseWithError(writeUIMessageChunksSSEUntil(chunks, pw, init, nil, uiChunkStreamFailure(init), bodyStop))
+		_ = pw.CloseWithError(writeUIMessageChunksSSEUntil(ctx, chunks, pw, init, nil, uiChunkStreamFailure(init), bodyStop))
 	}()
 	return &http.Response{
 		StatusCode: status,
@@ -3523,6 +3523,23 @@ func (b *uiSSETeeBuffer) closeWithError(err error) {
 	b.mu.Unlock()
 }
 
+// abortWith ends the branch for good: later writes are dropped and the reader,
+// after the bytes already queued, gets err instead of io.EOF. The drain (stop
+// channel done) ends. A branch already closed keeps its own end.
+func (b *uiSSETeeBuffer) abortWith(err error) {
+	b.mu.Lock()
+	if !b.discard {
+		b.discard = true
+		close(b.done)
+	}
+	if !b.closed {
+		b.closed = true
+		b.err = err
+	}
+	b.cond.Broadcast()
+	b.mu.Unlock()
+}
+
 // stop drops the queued bytes and every later write (the consumer returned).
 func (b *uiSSETeeBuffer) stop() {
 	b.mu.Lock()
@@ -3561,13 +3578,18 @@ func (b *uiSSETeeBuffer) stopped() bool {
 // JsonToSseTransformStream writes it only in flush, which an errored stream
 // skips), the copy's reader gets that error, and it is returned.
 func writeUIMessageChunksSSE(chunks <-chan UIMessageChunk, w io.Writer, init *UIMessageStreamResponseInit, release func(), failure func() error) error {
-	return writeUIMessageChunksSSEUntil(chunks, w, init, release, failure, nil)
+	return writeUIMessageChunksSSEUntil(context.Background(), chunks, w, init, release, failure, nil)
 }
 
 // writeUIMessageChunksSSEUntil is writeUIMessageChunksSSE that also ends when
 // bodyStop closes (a nil bodyStop never does): the consumer of the response
-// body has gone, which a write would only find out at the next event.
-func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, init *UIMessageStreamResponseInit, release func(), failure func() error, bodyStop <-chan struct{}) error {
+// body has gone, which a write would only find out at the next event. A non-nil
+// ctx that is done ends the ConsumeSSEStream branch as well: its reader gets
+// the bytes already queued, then the cause of ctx (the whole call is over, so
+// nothing keeps draining the source). Without ctx (Body.Close alone) that
+// branch lives until the source ends.
+func writeUIMessageChunksSSEUntil(ctx context.Context, chunks <-chan UIMessageChunk, w io.Writer, init *UIMessageStreamResponseInit, release func(), failure func() error, bodyStop <-chan struct{}) error {
+	drainStarted := false
 	if release == nil {
 		release = func() {}
 	}
@@ -3587,6 +3609,17 @@ func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, ini
 			_ = consume(side)
 		}()
 	}
+
+	var stopCtxWatch = func() bool { return true }
+	if side != nil && ctx != nil {
+		stopCtxWatch = context.AfterFunc(ctx, func() { side.abortWith(context.Cause(ctx)) })
+	}
+	defer func() {
+		// the drain, when it started, owns the watch until it ends
+		if !drainStarted {
+			stopCtxWatch()
+		}
+	}()
 
 	var keepAlive time.Duration
 	if init != nil && init.KeepAliveMs != nil {
@@ -3637,8 +3670,14 @@ func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, ini
 		default:
 		}
 	}
-	if !writeFailed || side == nil || side.stopped() {
+	// sawDone: the copy already got the closing [DONE] (emit queues for it before
+	// the response write that failed), and the source has ended: a drain would
+	// queue a second one.
+	if !writeFailed || side == nil || side.stopped() || sawDone {
 		if side != nil {
+			if ctx != nil && ctx.Err() != nil {
+				side.abortWith(context.Cause(ctx))
+			}
 			if writeFailed {
 				side.Close()
 			} else {
@@ -3648,8 +3687,10 @@ func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, ini
 		release()
 		return err
 	}
+	drainStarted = true
 	go func() {
 		defer release()
+		defer stopCtxWatch()
 		_, drainErr := writeUISSEEvents(chunks, keepAlive, false, side.done, failure, func(event []byte) error {
 			_, _ = side.Write(event)
 			return nil

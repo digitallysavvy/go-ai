@@ -225,9 +225,9 @@ func r118integTransport(opts ai.StreamTextOptions) r118integOutcome {
 // ones, migration guide part 2 "caller code panics and Goexit become errors"):
 //   - Execute and a telemetry integration's ExecuteTool run inside the tool
 //     call: a fault is the stream's error (one "error" chunk, no tool output).
-//   - an approval function that faults never lets the tool run: a panic, and
-//     a Goexit under pkg/policy (runApproval), is a denial; a Goexit in an
-//     approval function given to StreamText directly fails the stream.
+//   - an approval function that faults never lets the tool run: a panic and a
+//     Goexit are both a denial, wherever the function sits (a Goexit in a
+//     function given to StreamText directly failed the stream before round 119).
 //   - a telemetry lifecycle callback is ignored (TS mergeCallbacks,
 //     allSettled): the call completes with the tool's output.
 func r118integJudge(t *testing.T, path, site, kind string, ran int32, o r118integOutcome) {
@@ -261,10 +261,6 @@ func r118integJudge(t *testing.T, path, site, kind string, ran int32, o r118inte
 	case strings.HasPrefix(site, "approval-"):
 		if ran != 0 {
 			t.Fatalf("a faulting approval function let the tool run: %s", desc)
-		}
-		if site == "approval-direct" && kind == "goexit" {
-			wantStreamError()
-			return
 		}
 		if o.err != nil || o.count("error") != 0 || o.count("tool-output-denied") != 1 || o.count("finish") != 1 {
 			t.Fatalf("want one tool-output-denied and a finished stream: %s", desc)
