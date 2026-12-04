@@ -27,6 +27,7 @@ These approval values were ignored:
 - a per-tool decision object whose `type` is not a status string: a number, a boolean, a list, another named string type, or the typed constant `types.ToolApprovalStatusDenied` (a named type, not a plain string);
 - a decision object with no `type` member, such as `{"status": "denied"}`, `{"Type": "denied"}` or `{"allow": false}`, or with an unknown `type`;
 - a top-level static value passed to `policy.WrapMCPTools` (`"denied"`, a `types.ToolApprovalResult`, a `policy.PolicyDecision`): the value was ignored and every tool received the fallback status. With a fallback of `approved`, a static `denied` therefore approved every tool;
+- a top-level static value passed to `policy.Shadow` that is an unknown status word (`"deny"`), a typed nil pointer or a value of another kind: it was read as no rule, so an enforced `Shadow` let the tool run;
 - a typed per-tool map passed to `policy.WrapMCPTools`, such as `map[string]string` or `map[string]types.ToolApprovalStatus`: it was ignored and every tool received the fallback status.
 
 The OPA policy (`policy.OPAPolicy`, `policy.NewOPACapabilityMiddleware`) failed open in three more ways:
