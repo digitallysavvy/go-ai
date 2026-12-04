@@ -503,15 +503,18 @@ func (t *WorkflowRunMultiplexer) serveRun(w http.ResponseWriter, r *http.Request
 	// been written. The watch channel only wakes the loop: its buffer can
 	// overflow (appendEvent never blocks), so what to write next is always
 	// read from the recorded history and a slow reader sees every event.
-	sent := 0
-	if startIndex > 0 {
-		sent = min(startIndex, len(snapshot))
+	//
+	// A start index past the end of the history so far is kept as it is: the
+	// reader gets the events from that index on as they are recorded (it
+	// never receives an event below the index it asked for).
+	sent := max(startIndex, 0)
+	if sent < len(snapshot) {
+		for _, e := range snapshot[sent:] {
+			_ = sse.WriteNamedEvent(e.Event, e.Data)
+			flusher.Flush()
+		}
+		sent = len(snapshot)
 	}
-	for _, e := range snapshot[sent:] {
-		_ = sse.WriteNamedEvent(e.Event, e.Data)
-		flusher.Flush()
-	}
-	sent = len(snapshot)
 	if done {
 		_ = sse.WriteDone()
 		flusher.Flush()
@@ -519,7 +522,10 @@ func (t *WorkflowRunMultiplexer) serveRun(w http.ResponseWriter, r *http.Request
 	}
 	catchUp := func() {
 		rs.mu.Lock()
-		pending := append([]runEvent(nil), rs.events[sent:]...)
+		var pending []runEvent
+		if sent < len(rs.events) {
+			pending = append(pending, rs.events[sent:]...)
+		}
 		rs.mu.Unlock()
 		sent += len(pending)
 		for _, e := range pending {
