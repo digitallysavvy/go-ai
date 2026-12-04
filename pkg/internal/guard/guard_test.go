@@ -531,3 +531,49 @@ func TestGuardWorkerDoCtx(t *testing.T) {
 	w.Close()
 	snap.Settled(t)
 }
+
+// TestGuardWorkerDoUntil: the stop channel gives up like a ctx, with ErrStopped.
+func TestGuardWorkerDoUntil(t *testing.T) {
+	snap := gosnap.Take()
+	var mu sync.Mutex
+	late := 0
+	w := NewWorker("w", func(*Fault) { mu.Lock(); late++; mu.Unlock() })
+	closed := make(chan struct{})
+	close(closed)
+	if f := w.DoUntil(nil, closed, func() { t.Error("ran") }); f == nil || f.Kind != Canceled || !errors.Is(f, ErrStopped) {
+		t.Fatalf("closed stop: %v", f)
+	}
+	stop := make(chan struct{})
+	started, gate, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() { <-started; close(stop) }()
+	f := w.DoUntil(context.Background(), stop, func() { defer close(ended); close(started); <-gate; fire(fkPanicErr) })
+	if f == nil || f.Kind != Canceled || !errors.Is(f, ErrStopped) || errors.Is(f, context.Canceled) {
+		t.Fatalf("stop while running: %v", f)
+	}
+	// waiting for the turn behind the abandoned call: its own stop ends the wait
+	stop2 := make(chan struct{})
+	res := make(chan *Fault, 1)
+	go func() { res <- w.DoUntil(nil, stop2, func() { t.Error("ran behind the abandoned call") }) }()
+	close(stop2)
+	if f := <-res; f == nil || !errors.Is(f, ErrStopped) {
+		t.Fatalf("stop while waiting: %v", f)
+	}
+	// a done ctx names itself, not ErrStopped
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if f := w.DoUntil(ctx, make(chan struct{}), func() {}); f == nil || !errors.Is(f, context.Canceled) || errors.Is(f, ErrStopped) {
+		t.Fatalf("done ctx: %v", f)
+	}
+	close(gate)
+	<-ended
+	if f := w.Do(func() {}); f != nil { // behind the abandoned call
+		t.Fatal(f)
+	}
+	mu.Lock()
+	if late != 1 {
+		t.Fatalf("late fault reported %d times", late)
+	}
+	mu.Unlock()
+	w.Close()
+	snap.Settled(t)
+}

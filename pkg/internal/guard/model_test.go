@@ -77,10 +77,11 @@ type op struct {
 	re     reentry
 	nested fk // fault of the nested call
 	ctx    ctxT
+	stop   bool // Worker: stop by a channel (DoUntil) instead of a context
 }
 
 func (o op) String() string {
-	return fmt.Sprintf("{%s fault=%v done=%v report=%v re=%s nested=%v ctx=%s}", formNames[o.form], o.fault, o.done, o.report, reNames[o.re], o.nested, ctxNames[o.ctx])
+	return fmt.Sprintf("{%s fault=%v done=%v report=%v re=%s nested=%v ctx=%s stop=%v}", formNames[o.form], o.fault, o.done, o.report, reNames[o.re], o.nested, ctxNames[o.ctx], o.stop)
 }
 
 // ---- the reference model ----------------------------------------------
@@ -293,8 +294,18 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 		}
 	case fmWorker:
 		fn := w.body(o, tag)
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx, cancelCtx := context.WithCancel(context.Background())
+		defer cancelCtx()
+		stopCh := make(chan struct{})
+		var stopOnce sync.Once
+		cancel := cancelCtx
+		call := func(fn func()) *Fault { return w.wk.DoCtx(ctx, fn) }
+		wantErr := context.Canceled
+		if o.stop {
+			cancel = func() { stopOnce.Do(func() { close(stopCh) }) }
+			call = func(fn func()) *Fault { return w.wk.DoUntil(nil, stopCh, fn) }
+			wantErr = ErrStopped
+		}
 		started, gate, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		entered := func() {
 			if w.running.Add(1) != 1 {
@@ -309,10 +320,10 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 			f = w.wk.Do(func() { defer w.running.Add(-1); entered(); fn() })
 		case ctxPre:
 			cancel()
-			f = w.wk.DoCtx(ctx, func() { w.fail("%s: fn ran with a done ctx", tag) })
+			f = call(func() { w.fail("%s: fn ran with a done ctx", tag) })
 		case ctxDuring:
 			go func() { <-started; cancel() }()
-			f = w.wk.DoCtx(ctx, func() {
+			f = call(func() {
 				defer close(finished)
 				defer w.running.Add(-1)
 				entered()
@@ -323,12 +334,12 @@ func (w *world) run(actor, idx int, o op, cov *coverage) {
 			close(gate)
 			<-finished
 		case ctxAfter:
-			f = w.wk.DoCtx(ctx, func() { defer w.running.Add(-1); entered(); fn() })
+			f = call(func() { defer w.running.Add(-1); entered(); fn() })
 			cancel()
 		}
 		if e.canceled {
-			if f == nil || f.Kind != Canceled || !errors.Is(f, context.Canceled) || f.What != "w" {
-				w.fail("%s: want a Canceled fault, got %v", tag, f)
+			if f == nil || f.Kind != Canceled || !errors.Is(f, wantErr) || f.What != "w" {
+				w.fail("%s: want a Canceled fault (%v), got %v", tag, wantErr, f)
 			}
 		} else {
 			w.check(f, e.eff, "w", tag)
@@ -352,6 +363,7 @@ func genOp(r *rand.Rand) op {
 	case fmWorker:
 		o.report = pick(r, fkNone, fkNone, fkPanicErr, fkPanicNil, fkGoexit)
 		o.ctx = ctxT(r.IntN(int(ctxCount)))
+		o.stop = r.IntN(2) == 0
 	case fmIso:
 		o.ctx = ctxT(r.IntN(int(ctxCount)))
 	}

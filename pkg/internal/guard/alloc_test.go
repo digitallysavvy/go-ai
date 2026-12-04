@@ -72,6 +72,12 @@ func TestGuardC8AllocationBounds(t *testing.T) {
 	if do > allow {
 		t.Errorf("Worker.Do allocates %v", do)
 	}
+	stopCh := make(chan struct{})
+	doUntil := testing.AllocsPerRun(200, func() { w.DoUntil(cctx, stopCh, nop) })
+	t.Logf("Worker.DoUntil: %v", doUntil)
+	if doUntil > allow {
+		t.Errorf("Worker.DoUntil allocates %v", doUntil)
+	}
 	doCtx := testing.AllocsPerRun(200, func() { w.DoCtx(cctx, nop) })
 	t.Logf("Worker.DoCtx: %v", doCtx)
 	if doCtx > allow {

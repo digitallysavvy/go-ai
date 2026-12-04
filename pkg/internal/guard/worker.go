@@ -2,6 +2,7 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -75,7 +76,7 @@ const (
 
 // Do runs fn on the worker's goroutine and waits. It returns the fault of fn
 // (also reported), or nil. It allocates nothing.
-func (w *Worker) Do(fn func()) *Fault { return w.c.do(nil, fn) }
+func (w *Worker) Do(fn func()) *Fault { return w.c.do(nil, nil, fn) }
 
 // DoCtx is Do that stops waiting when ctx ends, with the rules of CallIsolated:
 // ctx done on entry: fn does not run, the result is a Canceled fault; ctx ends
@@ -87,15 +88,47 @@ func (w *Worker) Do(fn func()) *Fault { return w.c.do(nil, fn) }
 // result arrives: Canceled. A nested call (fn calling DoCtx on its own Worker)
 // cannot give up on itself: it runs at once and ctx is not consulted. ctx nil is
 // Do. It allocates nothing.
-func (w *Worker) DoCtx(ctx context.Context, fn func()) *Fault { return w.c.do(ctx, fn) }
+func (w *Worker) DoCtx(ctx context.Context, fn func()) *Fault { return w.c.do(ctx, nil, fn) }
 
-func (c *core) do(ctx context.Context, fn func()) *Fault {
-	var stop <-chan struct{}
+// ErrStopped is the cause of a Canceled fault that DoUntil returns because its
+// stop channel was closed (a ctx that ended reports its own cause).
+var ErrStopped = errors.New("guard: stopped")
+
+// DoUntil is DoCtx with a second way to stop waiting: the channel stop (a
+// step's interrupt). Either ending gives up as DoCtx does; when it is stop that
+// ended the wait the fault's Err is ErrStopped. ctx may be nil, stop may be nil.
+func (w *Worker) DoUntil(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
+	return w.c.do(ctx, stop, fn)
+}
+
+// cancelFault is the Canceled fault for whatever ended the wait: a done ctx
+// (its cause) or else the stop channel.
+func (c *core) cancelFault(ctx context.Context) *Fault {
+	if ctx != nil && ctx.Err() != nil {
+		return canceled(c.what, ctx)
+	}
+	return &Fault{What: c.what, Kind: Canceled, Err: ErrStopped}
+}
+
+func ended(ctx context.Context, stop <-chan struct{}) bool {
+	if ctx != nil && ctx.Err() != nil {
+		return true
+	}
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *core) do(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
+	var ctxDone <-chan struct{}
 	if ctx != nil {
-		if ctx.Err() != nil {
-			return canceled(c.what, ctx)
-		}
-		stop = ctx.Done()
+		ctxDone = ctx.Done()
+	}
+	if ended(ctx, stop) {
+		return c.cancelFault(ctx)
 	}
 	select {
 	case c.turn <- struct{}{}:
@@ -105,30 +138,39 @@ func (c *core) do(ctx context.Context, fn func()) *Fault {
 		}
 		select {
 		case c.turn <- struct{}{}:
+		case <-ctxDone:
+			return c.cancelFault(ctx)
 		case <-stop:
-			return canceled(c.what, ctx)
+			return c.cancelFault(ctx)
 		}
 	}
 	c.state.Store(callRunning)
-	if !c.handOff(fn, stop) {
+	if !c.handOff(fn, ctxDone, stop) {
 		<-c.turn
-		return canceled(c.what, ctx)
+		return c.cancelFault(ctx)
 	}
 	select {
 	case f := <-c.res:
 		<-c.turn
-		if ctx != nil && ctx.Err() != nil {
-			return canceled(c.what, ctx)
+		if ended(ctx, stop) {
+			return c.cancelFault(ctx)
 		}
 		return f
+	case <-ctxDone:
+		return c.abandon(ctx)
 	case <-stop:
-		if c.state.CompareAndSwap(callRunning, callAbandoned) {
-			return canceled(c.what, ctx) // the worker releases the turn when fn ends
-		}
-		<-c.res // the worker was already delivering
-		<-c.turn
-		return canceled(c.what, ctx)
+		return c.abandon(ctx)
 	}
+}
+
+// abandon gives up on the call in flight: the worker releases the turn when fn
+// ends, unless it is already delivering the result.
+func (c *core) abandon(ctx context.Context) *Fault {
+	if !c.state.CompareAndSwap(callRunning, callAbandoned) {
+		<-c.res
+		<-c.turn
+	}
+	return c.cancelFault(ctx)
 }
 
 // Close ends the worker's goroutine once the call in flight has ended. It never
@@ -148,7 +190,7 @@ func (c *core) closed() bool {
 
 // handOff gives fn to the worker (a goroutine of its own once the worker is
 // closed). It returns false when stop ended first: fn was not handed off.
-func (c *core) handOff(fn func(), stop <-chan struct{}) bool {
+func (c *core) handOff(fn func(), ctxDone, stop <-chan struct{}) bool {
 	if c.closed() {
 		c.oneShot(fn)
 		return true
@@ -161,6 +203,8 @@ func (c *core) handOff(fn func(), stop <-chan struct{}) bool {
 	case c.req <- fn:
 	case <-c.quit:
 		c.oneShot(fn)
+	case <-ctxDone:
+		return false
 	case <-stop:
 		return false
 	}

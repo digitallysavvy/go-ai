@@ -58,6 +58,15 @@
 // timeout). To pass per-call data without allocating, store it in a field of
 // the owner and hand Do a method value made once.
 //
+// # Two traps at the call site
+//
+// A nil *Fault stored in an error variable is a non-nil error: test "f != nil"
+// before converting (the fault methods are on the pointer; the functions return
+// the pointer, never an error interface).
+//
+// Fault.Error is one text for every site. A site whose existing tests pin its
+// own wording builds the error from What, Kind and Text instead.
+//
 // # Goexit and Call
 //
 // Surviving a Goexit on the current goroutine is impossible in Go: the
