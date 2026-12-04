@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -241,6 +242,26 @@ func (d *turnDriver) abort(err error) {
 // consume loop itself failing) settles through this single helper so the
 // abort/error classification is applied consistently everywhere, exactly as
 // TS applies it "at all three settle points".
+// settleAbnormalEnd settles a turn whose driver goroutine ended without
+// returning (r is the panic value, nil for runtime.Goexit), unless the turn had
+// already settled.
+func (d *turnDriver) settleAbnormalEnd(r interface{}) {
+	if d.stream.isClosed() {
+		if r != nil {
+			d.logError("the turn driver panicked after the turn settled", cycleguard.Errorf("%v", r))
+		}
+		return
+	}
+	var err error
+	if r == nil {
+		err = errors.New("the harness turn ended its goroutine (runtime.Goexit)")
+	} else {
+		err = cycleguard.Errorf("the harness turn panicked: %v", r)
+	}
+	defer func() { _ = recover() }() // a fault of the settling callbacks themselves ends here
+	d.settleFailure(err)
+}
+
 func (d *turnDriver) settleFailure(err error) {
 	if d.in.OnTurnFailed != nil && !d.suspending() {
 		d.in.OnTurnFailed()
@@ -259,6 +280,12 @@ func (d *turnDriver) settleFailure(err error) {
 	}
 	d.telError(err)
 	d.fail(err)
+}
+
+func (s *chunkChannelStream) isClosed() bool {
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
+	return s.closed
 }
 
 func (s *chunkChannelStream) isDone() bool {
@@ -457,7 +484,20 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
 	go func() {
 		defer close(done)
+		// Anything the driver calls that is the caller's (a harness adapter's
+		// session methods, approval and lifecycle hooks) may end this goroutine
+		// (a panic outside the guarded calls, runtime.Goexit): the turn is
+		// settled as failed instead of leaving the caller's stream open for good
+		// (round 118).
+		finished := false
+		defer func() {
+			if !finished {
+				r := recover()
+				d.settleAbnormalEnd(r)
+			}
+		}()
 		d.run()
+		finished = true
 	}()
 
 	return &runPromptOutput{Result: result, Done: done}
@@ -2652,33 +2692,31 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 			// A throwing tool is a tool error in TS (the exception is caught
 			// and submitted as `String(err)`); a Go panic must not take the
 			// process down either.
-			defer func() {
-				if r := recover(); r != nil {
-					res, execErr = nil, fmt.Errorf("tool %q panicked: %s", raw.ToolName, cycleguard.Sprint(r))
-				}
-			}()
-			return tool.Execute(execCtx, args, types.ToolExecutionOptions{
-				ToolCallID: raw.ToolCallID, RuntimeContext: d.in.RuntimeContext, ToolContext: toolCtx,
-				ExperimentalSandbox: d.in.SandboxSession,
-				// Each value a generator-form tool yields before its last is
-				// a preliminary tool-result part on the consumer stream (TS
-				// maybeExecuteHostTool onPreliminaryResult). Preliminary
-				// values never reach the runtime, so the work dir is
-				// stripped here like the final result's projection.
-				OnPreliminaryResult: func(prelim interface{}) {
-					display := StripWorkDir(&ToolResultPart{ToolCallID: raw.ToolCallID, ToolName: raw.ToolName, Result: prelim}, d.in.SessionWorkDir)
-					stripped, _ := display.(*ToolResultPart)
-					if stripped == nil {
-						return
-					}
-					d.stream.pushAsync(d.ctx, provider.StreamChunk{
-						Type: provider.ChunkTypeToolResult,
-						ToolResult: &types.ToolResult{
-							ToolCallID: raw.ToolCallID, ToolName: raw.ToolName,
-							Result: stripped.Result, Preliminary: true,
-						},
-					})
-				},
+			// guarded.RunCaller: a panic or a Goexit of the tool is its error.
+			return guarded.RunCaller(fmt.Sprintf("tool %q", raw.ToolName), func() (interface{}, error) {
+				return tool.Execute(execCtx, args, types.ToolExecutionOptions{
+					ToolCallID: raw.ToolCallID, RuntimeContext: d.in.RuntimeContext, ToolContext: toolCtx,
+					ExperimentalSandbox: d.in.SandboxSession,
+					// Each value a generator-form tool yields before its last is
+					// a preliminary tool-result part on the consumer stream (TS
+					// maybeExecuteHostTool onPreliminaryResult). Preliminary
+					// values never reach the runtime, so the work dir is
+					// stripped here like the final result's projection.
+					OnPreliminaryResult: func(prelim interface{}) {
+						display := StripWorkDir(&ToolResultPart{ToolCallID: raw.ToolCallID, ToolName: raw.ToolName, Result: prelim}, d.in.SessionWorkDir)
+						stripped, _ := display.(*ToolResultPart)
+						if stripped == nil {
+							return
+						}
+						d.stream.pushAsync(d.ctx, provider.StreamChunk{
+							Type: provider.ChunkTypeToolResult,
+							ToolResult: &types.ToolResult{
+								ToolCallID: raw.ToolCallID, ToolName: raw.ToolName,
+								Result: stripped.Result, Preliminary: true,
+							},
+						})
+					},
+				})
 			})
 		}
 		var output interface{}
@@ -2700,8 +2738,10 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 		// model-facing representation travels as ToolResult for the adapter
 		// and is cached for ResponseMessages.
 		if tool.ToModelOutput != nil {
-			modelOutput, mErr := tool.ToModelOutput(d.ctx, types.ToModelOutputOptions{
-				ToolCallID: raw.ToolCallID, Input: execArgs, Output: output, Result: output, //nolint:staticcheck // Result is the deprecated alias; set for older callbacks
+			modelOutput, mErr := guarded.RunCaller(fmt.Sprintf("toModelOutput of tool %q", raw.ToolName), func() (*types.ToolResultOutput, error) {
+				return tool.ToModelOutput(d.ctx, types.ToModelOutputOptions{
+					ToolCallID: raw.ToolCallID, Input: execArgs, Output: output, Result: output, //nolint:staticcheck // Result is the deprecated alias; set for older callbacks
+				})
 			})
 			if mErr != nil {
 				d.setHostOutcome(raw.ToolCallID, hostToolOutcome{err: mErr})

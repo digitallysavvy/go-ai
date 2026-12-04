@@ -11,6 +11,7 @@ package registrylint
 import (
 	"fmt"
 	"go/ast"
+	"go/token"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,18 +19,58 @@ import (
 	"testing"
 )
 
+// r118cbXiface: methods of caller-implemented interfaces declared in another
+// package (providerutils Sandbox*, harness Session / Harness / PromptControl,
+// bridge Conn): called through a value the caller supplied. Close / Read /
+// Write / Err / Done / Wait are left out (too many non-caller receivers); the
+// caller-supplied io values are listed by hand in the TSV.
+var r118cbXiface = map[string]bool{}
+
+func init() {
+	for _, n := range []string{"AddRequestTransformations", "BuiltinTools", "CreateSession", "DefaultWorkingDirectory", "DeleteFile", "Destroy", "DoCompact", "DoContinueTurn", "DoDestroy", "DoDetach", "DoPromptTurn", "DoReadHistory", "DoStart", "DoStop", "DoSuspendTurn", "ExitCode", "GetBootstrap", "GetPortEndpoint", "GetPortURL", "IngestDiagnostic", "Kill", "ListDirectory", "PID", "PinCheckpoint", "Ports", "ReadBinaryFile", "ReadFile", "ReadTextFile", "Receive", "ResumeSession", "Run", "Send", "SetNetworkPolicy", "SetPorts", "SetRequestTransformations", "Spawn", "Stat", "Stderr", "Stdin", "Stdout", "SubmitToolApproval", "SubmitToolResult", "SubmitUserMessage", "ValidateLifecycleStateData", "WriteBinaryFile", "WriteFile", "WriteTextFile"} {
+		r118cbXiface[n] = true
+	}
+}
+
 type r118cbHit struct {
 	key, file, entry, path, kind string
 	line                         int
 	panicCov, goexitCov          bool
 }
 
+// r118cbGoexitHelpers are package functions that run their argument on a
+// goroutine of their own behind a recover that also routes runtime.Goexit.
+var r118cbGoexitHelpers = map[string]bool{"callCaller": true, "callGuarded": true, "callSafe": true, "safe": true, "closeConn": true, "closeConnWithReason": true, "sendConn": true, "reportFault": true}
+
+// r118cbGoexitAware: the function (a) calls one of the helpers above, or (b)
+// defers a closure that contains recover() and tests a completion flag
+// (`!finished`, `!sent`, `!ok`, `!done`): the pattern that also sees a
+// Goexit. Heuristic; every row is verdicted by hand in the report.
 func r118cbGoexitAware(body *ast.BlockStmt) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok {
-			if id, ok := c.Fun.(*ast.Ident); ok && r117cbRecoverHelpers[id.Name] {
-				found = true
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			switch f := x.Fun.(type) {
+			case *ast.Ident:
+				if r118cbGoexitHelpers[f.Name] {
+					found = true
+				}
+			case *ast.SelectorExpr:
+				if r118cbGoexitHelpers[f.Sel.Name] {
+					found = true
+				}
+			}
+		case *ast.DeferStmt:
+			if lit, ok := x.Call.Fun.(*ast.FuncLit); ok && r117cbContainsRecover(lit.Body) {
+				ast.Inspect(lit.Body, func(m ast.Node) bool {
+					if u, ok := m.(*ast.UnaryExpr); ok && u.Op == token.NOT {
+						if id, ok := u.X.(*ast.Ident); ok && (id.Name == "finished" || id.Name == "sent" || id.Name == "ok" || id.Name == "done") {
+							found = true
+						}
+					}
+					return !found
+				})
 			}
 		}
 		return !found
@@ -114,6 +155,15 @@ func r118cbScanAll(t *testing.T, root string) []r118cbHit {
 								kind, callee = "iface", f.Sel.Name
 							case p.ifaceM[f.Sel.Name] && p.concrete[f.Sel.Name]:
 								kind, callee = "ifaceconc", f.Sel.Name
+								if depth < 4 {
+									for _, d := range p.decls[f.Sel.Name] {
+										if d.decl != nil && d.decl.Recv != nil {
+											walk(d, depth+1, path+" > "+d.name, visited, pcov, gcov)
+										}
+									}
+								}
+							case r118cbXiface[f.Sel.Name]:
+								kind, callee = "xiface", f.Sel.Name
 								if depth < 4 {
 									for _, d := range p.decls[f.Sel.Name] {
 										if d.decl != nil && d.decl.Recv != nil {
