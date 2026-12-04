@@ -40,7 +40,7 @@ type openAIRealtimeSpeechTranslationStream struct {
 
 func newOpenAIRealtimeSpeechTranslationStream(parentCtx context.Context, cfg openAIRealtimeSpeechTranslationStreamConfig) *openAIRealtimeSpeechTranslationStream {
 	s := &openAIRealtimeSpeechTranslationStream{Session: wsutil.NewSession[provider.SpeechTranslationStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -95,14 +95,14 @@ func (s *openAIRealtimeSpeechTranslationStream) run(cfg openAIRealtimeSpeechTran
 	}
 
 	audioErrCh := make(chan error, 1)
-	go s.pumpAudio(conn, cfg.audio, audioErrCh)
+	s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.audio, audioErrCh) })
 
 	if !s.Emit(streamStart) {
 		return
 	}
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	var sourceText, translationText string
 

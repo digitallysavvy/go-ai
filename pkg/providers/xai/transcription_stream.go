@@ -248,7 +248,7 @@ type xaiTranscriptionStream struct {
 
 func newXAITranscriptionStream(parentCtx context.Context, cfg xaiTranscriptionStreamConfig) *xaiTranscriptionStream {
 	s := &xaiTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -353,7 +353,7 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	audioEndedCh := make(chan struct{})
 	sendErrCh := make(chan error, 1)
@@ -459,7 +459,7 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 				if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 					return
 				}
-				go s.pumpAudio(conn, cfg.audio, audioEndedCh, sendErrCh)
+				s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.audio, audioEndedCh, sendErrCh) })
 
 			case "transcript.partial":
 				channelIndex := 0

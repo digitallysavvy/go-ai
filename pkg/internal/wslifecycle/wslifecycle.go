@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -120,6 +121,10 @@ func (s *Source) Next(ctx context.Context) ([]byte, error) {
 		return nil, io.EOF
 	case "panic":
 		panic("source panic")
+	case "goexit":
+		// t.Fatal off the test goroutine ends the goroutine, not the process
+		runtime.Goexit()
+		return nil, nil
 	case "feed":
 		select {
 		case b := <-s.feed:
@@ -134,7 +139,15 @@ func (s *Source) Next(ctx context.Context) ([]byte, error) {
 }
 
 // Cancel implements provider.AudioStream.
-func (s *Source) Cancel(error) { s.once.Do(func() { close(s.cancel) }) }
+func (s *Source) Cancel(error) {
+	s.once.Do(func() { close(s.cancel) })
+	switch s.mode {
+	case "cancel-panics":
+		panic("source Cancel panic")
+	case "cancel-goexit":
+		runtime.Goexit()
+	}
+}
 
 // Next implements provider.SpeechTextStream.
 func (t *textSource) Next(ctx context.Context) (*provider.SpeechStreamTextPart, error) {
@@ -357,6 +370,15 @@ func cells(opts Options) []cell {
 			drain(rw)
 		})},
 		{name: "peer/audio-source-error", kind: "peer", src: "err", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) { drain(rw) })},
+		{name: "peer/source-goexits", kind: "peer", src: "goexit", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) { drain(rw) })},
+		{name: "peer/source-cancel-panics", kind: "peer", src: "cancel-panics", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
+			_, _ = c.Write(closeFrame(1000))
+			drain(rw)
+		})},
+		{name: "peer/source-cancel-goexits", kind: "peer", src: "cancel-goexit", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
+			_, _ = c.Write(closeFrame(1000))
+			drain(rw)
+		})},
 		{name: "peer/source-panics", kind: "peer", src: "panic", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) { drain(rw) })},
 		{name: "peer/audio-source-eof-silent-peer-then-drop", kind: "peer", src: "eof", consume: true, script: greetThen(func(c net.Conn, rw *bufio.ReadWriter) {
 			// the stream sends its end-of-input frame and waits for the final

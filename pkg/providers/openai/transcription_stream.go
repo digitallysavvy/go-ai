@@ -359,7 +359,7 @@ type openAIRealtimeTranscriptionStream struct {
 
 func NewOpenAIRealtimeTranscriptionStream(parentCtx context.Context, cfg OpenAIRealtimeTranscriptionStreamConfig) *openAIRealtimeTranscriptionStream {
 	s := &openAIRealtimeTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -413,14 +413,14 @@ func (s *openAIRealtimeTranscriptionStream) run(cfg OpenAIRealtimeTranscriptionS
 	}
 
 	audioErrCh := make(chan error, 1)
-	go s.pumpAudio(conn, cfg.Audio, audioErrCh)
+	s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.Audio, audioErrCh) })
 
 	if !s.Emit(streamStart) {
 		return
 	}
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	for {
 		select {

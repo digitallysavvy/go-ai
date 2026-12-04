@@ -364,8 +364,14 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 	// the peer: close the socket from here, independent of the run goroutine
 	// (which may itself be inside a write).
 	context.AfterFunc(ctx, func() { s.closeConn(false) })
-	go s.run()
+	s.Go("run", func() { s.run() })
 	return s
+}
+
+// Go starts fn on a goroutine of the stream; a panic or a runtime.Goexit in
+// it (the caller's text source is read here) fails the stream (round 118).
+func (s *deepgramSpeechStream) Go(what string, fn func()) {
+	providerutils.GoGuarded(what, s.fail, fn)
 }
 
 func (s *deepgramSpeechStream) signalLocked() {
@@ -674,18 +680,18 @@ func (s *deepgramSpeechStream) run() {
 	// TS onOpen: stream-start, the keepalive clock, then the text sender.
 	s.push(provider.SpeechStreamPart{Type: provider.SpeechStreamPartTypeStreamStart, Warnings: s.cfg.warnings}, 0, false)
 	s.scheduleKeepAlive()
-	go func() {
+	s.Go("text sender", func() {
 		if err := s.sendText(); err != nil && s.ctx.Err() == nil {
 			s.fail(err)
 		}
-	}()
+	})
 
 	frames := make(chan wsutil.Frame)
 	wg.Add(1)
-	go func() {
+	s.Go("WebSocket reader", func() {
 		defer wg.Done()
 		wsutil.ReceiveFrames(s.ctx, conn, frames)
-	}()
+	})
 
 	for {
 		// Backpressure: do not read the socket while the queue is full.

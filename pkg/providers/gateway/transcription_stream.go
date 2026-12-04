@@ -178,7 +178,7 @@ type gatewayTranscriptionStream struct {
 func newGatewayTranscriptionStream(parentCtx context.Context, cfg gatewayTranscriptionStreamConfig) *gatewayTranscriptionStream {
 	s := &gatewayTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
 	s.abortCtx = parentCtx
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -237,10 +237,10 @@ func (s *gatewayTranscriptionStream) run(cfg gatewayTranscriptionStreamConfig) {
 	audioCtx, stopAudio := context.WithCancel(s.Context())
 	defer stopAudio()
 	audioErrCh := make(chan error, 1)
-	go s.pumpAudio(audioCtx, conn, cfg.audio, audioErrCh)
+	s.Go("pumpAudio", func() { s.pumpAudio(audioCtx, conn, cfg.audio, audioErrCh) })
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	var lastServerError interface{}
 	hasServerError := false

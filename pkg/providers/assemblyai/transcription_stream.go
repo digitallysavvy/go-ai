@@ -285,14 +285,16 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		abortCtx = ctx
 	}
 	stream := &assemblyAITranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](abortCtx)}
-	go stream.run(assemblyAIStreamConfig{
-		abort:            abortCtx,
-		url:              wsURL,
-		headers:          headers,
-		warnings:         warnings,
-		audio:            wsguard.Audio(opts.Audio),
-		format:           format,
-		includeRawChunks: opts.IncludeRawChunks,
+	stream.Go("run", func() {
+		stream.run(assemblyAIStreamConfig{
+			abort:            abortCtx,
+			url:              wsURL,
+			headers:          headers,
+			warnings:         warnings,
+			audio:            wsguard.Audio(opts.Audio),
+			format:           format,
+			includeRawChunks: opts.IncludeRawChunks,
+		})
 	})
 
 	return &provider.TranscriptionStreamResult{
@@ -417,7 +419,7 @@ func (s *assemblyAITranscriptionStream) run(cfg assemblyAIStreamConfig) {
 
 	errCh := make(chan error, 1)
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	st := &assemblyAISession{finalized: map[string]bool{}, segments: []provider.TranscriptSegment{}}
 	for {
@@ -498,7 +500,7 @@ func (s *assemblyAITranscriptionStream) handleMessage(text string, cfg assemblyA
 		}
 		// The sender starts first so a consumer that has not read
 		// stream-start yet does not hold up the audio.
-		go s.pumpAudio(conn, cfg, errCh)
+		s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg, errCh) })
 		if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 			return false, errSessionDone
 		}

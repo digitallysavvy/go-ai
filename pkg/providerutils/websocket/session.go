@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"golang.org/x/net/websocket"
 )
 
@@ -164,6 +165,20 @@ func (s *Session[T]) SetConn(conn *websocket.Conn) {
 	if closed && conn != nil {
 		_ = CloseConn(conn)
 	}
+}
+
+// Go starts fn on a goroutine of the session. A fault in it that no recover
+// of the stream's own sees (a panic of the caller's audio or text source or of
+// anything else on the goroutine, and a runtime.Goexit, which ends the
+// goroutine without a word) is the stream's error: SetErr, and the session's
+// context is cancelled, so the run loop and the consumer do not wait for what
+// the dead goroutine would have delivered (round 118). The fault is reported
+// once and the goroutine is gone either way.
+func (s *Session[T]) Go(what string, fn func()) {
+	providerutils.GoGuarded(what, func(err error) {
+		s.SetErr(err)
+		s.cancel()
+	}, fn)
 }
 
 // ReportError delivers err on errCh, falling back to ctx.Done() so a send
