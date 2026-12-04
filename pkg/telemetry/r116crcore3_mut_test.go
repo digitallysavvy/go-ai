@@ -211,7 +211,7 @@ func TestR116crcore3HiddenKinds(t *testing.T) {
 	}
 	w := kindWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New(),
 		leaf: func(rv reflect.Value) (reflect.Value, bool, bool) { return rv, false, false }}
-	w.walk(reflect.ValueOf(scalars{d: "x"}))
+	w.walk(reflect.ValueOf(scalars{true, 1, 1i, "x", func() {}, nil, nil}))
 	if got := w.b.Total(); got != 1 {
 		t.Errorf("a struct of hidden scalars cost %d units, want 1", got)
 	}
