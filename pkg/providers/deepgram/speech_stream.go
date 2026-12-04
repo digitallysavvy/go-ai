@@ -412,7 +412,8 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 			s.mu.Unlock()
 			return nil, io.EOF
 		}
-		if !s.finished && s.ctx.Err() != nil && s.parent.Err() == nil && !s.runReported {
+		ctxErr := s.ctx.Err() // once: the context ends without the lock
+		if !s.finished && ctxErr != nil && s.parent.Err() == nil && !s.runReported {
 			// the run goroutine's own deferred cancel, its guard has not
 			// reported yet: wait for the fault it may be about to record
 			// instead of failing the stream with context.Canceled (round 119)
@@ -421,7 +422,7 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 			<-ch
 			continue
 		}
-		if !s.finished && s.ctx.Err() != nil {
+		if !s.finished && ctxErr != nil {
 			// An abort drops the queued parts (TS controller.error): do not
 			// hand one out in the window before the run goroutine sees it.
 			s.mu.Unlock()
