@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -215,6 +216,45 @@ func CheckShardHasTargets(shard, shards, mine int) error {
 	return nil
 }
 
+// runFuzzTarget runs one target, streaming its output and returning a copy.
+func runFuzzTarget(t FuzzTarget, secs int) (string, error) {
+	var buf bytes.Buffer
+	cmd := exec.Command("go", fuzzArgs(t, secs)...)
+	cmd.Stdout = io.MultiWriter(os.Stdout, &buf)
+	cmd.Stderr = io.MultiWriter(os.Stderr, &buf)
+	err := cmd.Run()
+	return buf.String(), err
+}
+
+// IsFuzzDeadlineRace reports a `go test -fuzz` failure that is the Go fuzz
+// coordinator's own race and not a failing input: when the -fuzztime context
+// expires, internal/fuzz's main loop can see the parent context done before
+// the child worker context is cancelled (context closes the parent's done
+// channel before it cancels the children), so `stop(ctx.Err())` does not
+// recognise the deadline as its own and CoordinateFuzzing returns
+// "context deadline exceeded" (CI run 47201772922, FuzzHasCycle, Go 1.26).
+// The output then has the target's FAIL line followed by exactly that line,
+// and nothing that a real failure prints: no failing input, no panic, no
+// t.Fatal text, no other FAIL line.
+func IsFuzzDeadlineRace(out, name string) bool {
+	lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
+	found := false
+	for i, l := range lines {
+		tl := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(tl, "--- FAIL: "):
+			if found || !strings.HasPrefix(tl, "--- FAIL: "+name+" (") || i+1 >= len(lines) || strings.TrimSpace(lines[i+1]) != "context deadline exceeded" {
+				return false
+			}
+			found = true
+		case strings.Contains(tl, "Failing input written"), strings.HasPrefix(tl, "panic:"),
+			strings.Contains(tl, "failure while testing seed corpus"), strings.Contains(tl, ".go:") && !strings.HasPrefix(tl, "fuzz:"):
+			return false
+		}
+	}
+	return found
+}
+
 func runFuzzPlan(args []string) (int, error) {
 	if len(args) < 1 {
 		return 2, fmt.Errorf("usage: fuzzplan matrix <seconds> <budget-minutes> | run <shard> <shards> <seconds>")
@@ -276,10 +316,16 @@ func runFuzzPlan(args []string) (int, error) {
 		failed := 0
 		for _, t := range mine {
 			start := time.Now()
-			cmd := exec.Command("go", fuzzArgs(t, secs)...)
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			res := "ok"
-			if err := cmd.Run(); err != nil {
+			out, err := runFuzzTarget(t, secs)
+			if err != nil && IsFuzzDeadlineRace(out, t.Name) {
+				// The Go fuzz coordinator's own race (no input failed): run the
+				// target once more, a real failure on the rerun still fails.
+				fmt.Printf("::warning::fuzz target %s %s: the Go fuzz coordinator reported its own -fuzztime deadline (no failing input); running it once more\n", t.Pkg, t.Name)
+				res = "ok (rerun after the coordinator deadline race)"
+				_, err = runFuzzTarget(t, secs)
+			}
+			if err != nil {
 				res = "FAILED"
 				failed++
 				fmt.Printf("::error::fuzz target %s %s failed; a failing input is written to testdata/fuzz of its package\n", t.Pkg, t.Name)

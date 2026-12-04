@@ -237,3 +237,37 @@ func TestFuzzDiscoveryFloorAndEmptyShard(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The only failure rerun is the Go fuzz coordinator's deadline race: the
+// exact output of CI run 47201772922; every real failure shape stays a failure.
+func TestIsFuzzDeadlineRace(t *testing.T) {
+	race := "fuzz: elapsed: 11s, execs: 58599 (4408/sec), new interesting: 106 (total: 191)\n" +
+		"--- FAIL: FuzzHasCycle (11.02s)\n    context deadline exceeded\nFAIL\nexit status 1\n" +
+		"FAIL\tgithub.com/digitallysavvy/go-ai/pkg/internal/cycleguard\t11.037s\n"
+	if !IsFuzzDeadlineRace(race, "FuzzHasCycle") {
+		t.Fatal("the coordinator deadline race was not recognised")
+	}
+	if !IsFuzzDeadlineRace(strings.ReplaceAll(race, "\n", "\r\n"), "FuzzHasCycle") {
+		t.Fatal("CRLF output was not recognised")
+	}
+	for name, out := range map[string]string{
+		"other target":  race,
+		"crasher":       "--- FAIL: FuzzHasCycle (0.20s)\n    --- FAIL: FuzzHasCycle (0.00s)\n        fuzz_test.go:30: HasCycle and Check disagree\n    Failing input written to testdata/fuzz/FuzzHasCycle/abc\nFAIL\n",
+		"seed failure":  "failure while testing seed corpus entry: FuzzHasCycle/seed#0\n--- FAIL: FuzzHasCycle (0.01s)\n    context deadline exceeded\nFAIL\n",
+		"panic":         "panic: boom\n--- FAIL: FuzzHasCycle (0.01s)\n    context deadline exceeded\n",
+		"fatal line":    "--- FAIL: FuzzHasCycle (11.02s)\n    context deadline exceeded\n    fuzzkit.go:191: did not return within 30 s\n",
+		"other error":   "--- FAIL: FuzzHasCycle (11.02s)\n    fuzzing process hung or terminated unexpectedly: exit status 2\nFAIL\n",
+		"two FAIL":      race + "--- FAIL: FuzzHasCycle (1.00s)\n    context deadline exceeded\n",
+		"no FAIL":       "FAIL\tgithub.com/x/p [build failed]\n",
+		"FAIL at end":   "--- FAIL: FuzzHasCycle (11.02s)",
+		"build failure": "# github.com/x/p\n./a.go:3:1: syntax error\n--- FAIL: FuzzHasCycle (11.02s)\n    context deadline exceeded\n",
+	} {
+		target := "FuzzHasCycle"
+		if name == "other target" {
+			target = "FuzzCheck"
+		}
+		if IsFuzzDeadlineRace(out, target) {
+			t.Errorf("%s: a real failure was classified as the coordinator race", name)
+		}
+	}
+}
