@@ -18,7 +18,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
@@ -1019,14 +1018,12 @@ func (responsesProtocol) shouldHold(p gatewayPart, terminal bool) bool {
 		(item != nil && item["type"] == "function_call")
 }
 
-// pumpSafe is pump with a panic of anything it calls (the caller's sandbox
+// pumpSafe is pump with a panic or Goexit of anything it calls (the caller's sandbox
 // through the state store, the release hook) ended as the stream's error: this
 // is the pump's own goroutine (round 117 harness callback sweep).
-func (t *transport) pumpSafe(ctx context.Context, index int, record *fxModelRecord, src io.Reader, pipe *framePipe) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = cycleguard.Errorf("fx: the model stream pump panicked: %v", r)
-		}
-	}()
-	return t.pump(ctx, index, record, src, pipe)
+func (t *transport) pumpSafe(ctx context.Context, index int, record *fxModelRecord, src io.Reader, pipe *framePipe) error {
+	_, err := callCaller("fx: the model stream pump", func() (struct{}, error) {
+		return struct{}{}, t.pump(ctx, index, record, src, pipe)
+	})
+	return err
 }

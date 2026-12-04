@@ -749,6 +749,7 @@ func (a *activeTurn) dispatch() {
 // harness; the panic ruling: call error first, silent only inside an error
 // callback).
 func (a *activeTurn) deliverPart(target harness.EmitFunc, part harness.StreamPart) {
+	finished := false
 	defer func() {
 		if r := recover(); r != nil {
 			a.s.mu.Lock()
@@ -756,9 +757,25 @@ func (a *activeTurn) deliverPart(target harness.EmitFunc, part harness.StreamPar
 				a.emitPanic = cycleguard.Errorf("fx: the Emit callback panicked: %v", r)
 			}
 			a.s.mu.Unlock()
+			return
+		}
+		if !finished {
+			// Emit ended the dispatcher's goroutine (runtime.Goexit, as t.Fatal
+			// does): the unwind cannot be stopped, so the part counts as
+			// delivered, the failure is recorded and a new dispatcher takes
+			// over the queue; otherwise the turn would never end (round 118).
+			a.s.mu.Lock()
+			if a.emitPanic == nil {
+				a.emitPanic = errors.New("fx: the Emit callback ended its goroutine (runtime.Goexit)")
+			}
+			a.delivered++
+			a.notifyLocked()
+			a.s.mu.Unlock()
+			go a.dispatch()
 		}
 	}()
 	target(part)
+	finished = true
 }
 
 // notifyLocked wakes every waitFor.
@@ -1191,24 +1208,44 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 // callHostTool runs one host tool's executor. A panic of the caller's tool is
 // the tool's failure, as in codemode: the process must not end, and this
 // runs on the runtime's request goroutine (round 117 harness callback sweep).
-func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (output any, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			output, err = nil, cycleguard.Errorf("host tool panicked: %v", r)
-		}
-	}()
-	return impl(ctx, value)
+func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (any, error) {
+	return callCaller("host tool", func() (any, error) { return impl(ctx, value) })
 }
 
-// runBodySafe is runBody with a panic of anything the turn calls on its goroutine
-// (the caller's sandbox, an engine, a hook) turned into the turn's error.
-func (a *activeTurn) runBodySafe() (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = cycleguard.Errorf("fx: the turn panicked: %v", r)
-		}
+// callCaller runs one caller function (a tool, the turn body) on its own
+// goroutine and waits for it. A panic is the call's error; so is a function
+// that ends its goroutine without returning (runtime.Goexit, as t.Fatal does),
+// which would otherwise end the goroutine of the SDK that called it and leave
+// whatever waits on that goroutine waiting for good (round 118).
+func callCaller[T any](what string, fn func() (T, error)) (T, error) {
+	type outcome struct {
+		v   T
+		err error
+	}
+	ch := make(chan outcome, 1)
+	go func() {
+		sent := false
+		defer func() {
+			var zero T
+			if r := recover(); r != nil {
+				ch <- outcome{zero, cycleguard.Errorf("%s panicked: %v", what, r)}
+			} else if !sent {
+				ch <- outcome{zero, fmt.Errorf("%s ended its goroutine (runtime.Goexit)", what)}
+			}
+		}()
+		v, err := fn()
+		sent = true
+		ch <- outcome{v, err}
 	}()
-	return a.runBody()
+	o := <-ch
+	return o.v, o.err
+}
+
+// runBodySafe is runBody with a panic or Goexit of anything the turn calls (the
+// caller's sandbox, an engine, a hook) turned into the turn's error.
+func (a *activeTurn) runBodySafe() error {
+	_, err := callCaller("fx: the turn", func() (struct{}, error) { return struct{}{}, a.runBody() })
+	return err
 }
 
 // fromTypedResult converts a host tool's rich result for the record.
