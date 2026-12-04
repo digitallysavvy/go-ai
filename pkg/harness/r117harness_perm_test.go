@@ -26,7 +26,7 @@ var r117harnessSpellings = []string{
 	"allow_all", "allow_reads", "allow_edits", "allowAll", "allowReads", "allowEdits",
 	" allow-all", "allow-all ", " allow-reads", "allow-reads\n", "allow-edits\x00", "allow-all\t",
 	"allow", "all", "reads", "edits", "readonly", "read-only", "deny", "none", "default", "bypass",
-	"allow-all,allow-reads", "allow-reads|allow-all", "allow-аll", "allow‑all", "allow-all​",
+	"allow-all,allow-reads", "allow-reads|allow-all", "allow-аll", "allow‑all", "allow-all\u200b",
 }
 
 type r117harnessCtor struct {
@@ -88,7 +88,7 @@ func TestR117harnessPermissionModeAtEveryConstructor(t *testing.T) {
 					}
 					t.Fatalf("mode %q accepted by %s DoStart", sp, c.name)
 				}
-				if !strings.Contains(err.Error(), "invalid permissionMode") && !(c.name == "codex" && strings.Contains(err.Error(), "does not support built-in tool approval")) {
+				if !strings.Contains(err.Error(), "invalid permissionMode") && (c.name != "codex" || !strings.Contains(err.Error(), "does not support built-in tool approval")) {
 					t.Fatalf("mode %q: %s DoStart failed for another reason (the check is missing or comes after other work): %v", sp, c.name, err)
 				}
 			})

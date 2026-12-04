@@ -83,11 +83,6 @@ func r117hTools() []r117hTool {
 	}
 }
 
-type r117hOutcome struct {
-	settled, rejected, fatal int
-	rejections               []string
-}
-
 func r117hLeft() []string {
 	buf := make([]byte, 1<<22)
 	n := runtime.Stack(buf, true)

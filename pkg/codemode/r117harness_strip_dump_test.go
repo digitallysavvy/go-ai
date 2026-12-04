@@ -57,7 +57,7 @@ func TestR117harnessStripDump(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	corpus := r117hSoup(60000)
 	for _, n := range []int{1 << 12, 1 << 16, 1 << 20} {
 		corpus = append(corpus, r117hStripCorpus(n))
@@ -71,9 +71,9 @@ func TestR117harnessStripDump(t *testing.T) {
 			e = err.Error()
 		}
 		if len(src) < 400 {
-			fmt.Fprintf(f, "%d\t%q\t%q\t%q\n", i, src, out, e)
+			_, _ = fmt.Fprintf(f, "%d\t%q\t%q\t%q\n", i, src, out, e)
 		} else {
-			fmt.Fprintf(f, "%d\t%d\t%x\t%d\t%q\n", i, len(src), h.Sum64(), len(out), e)
+			_, _ = fmt.Fprintf(f, "%d\t%d\t%x\t%d\t%q\n", i, len(src), h.Sum64(), len(out), e)
 		}
 	}
 }
