@@ -7,9 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -147,4 +149,39 @@ func TestR118bridgeHelperFaultMatrix(t *testing.T) {
 		t.Fatalf("the child process did not survive / a cell failed (%v):\n%s", err, tail)
 	}
 	t.Logf("%s", strings.TrimSpace(string(out[strings.Index(string(out), "R118_CELLS"):])))
+}
+
+// ForwardEmit: an Emit that panics or ends its goroutine is reported once
+// through the channel's error route and the caller (an adapter's turn) goes on;
+// the part after it is delivered.
+func TestR118bridgeForwardEmitFaults(t *testing.T) {
+	for _, f := range r118Faults {
+		t.Run(f.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			var reports []string
+			var mu sync.Mutex
+			ch := NewChannel(ChannelOptions{Connect: newConnector().connect, Decode: decodeFake, OnBridgeError: func(p *harness.ErrorPart) {
+				mu.Lock()
+				reports = append(reports, fmt.Sprint(p.Error))
+				mu.Unlock()
+			}})
+			calls := 0
+			emit := func(harness.StreamPart) {
+				calls++
+				if calls == 1 {
+					f.do()
+				}
+			}
+			ch.ForwardEmit(emit, &harness.TextDeltaPart{})
+			ch.ForwardEmit(emit, &harness.TextDeltaPart{})
+			mu.Lock()
+			n := len(reports)
+			mu.Unlock()
+			if n != 1 || calls != 2 {
+				t.Fatalf("reports = %d (want 1), emit calls = %d (want 2): %v", n, calls, reports)
+			}
+			ch.Close()
+			snap.Settled(t)
+		})
+	}
 }

@@ -534,8 +534,7 @@ type promptControl struct {
 }
 
 func (c *promptControl) forward(part harness.StreamPart) {
-	defer func() { _ = recover() }()
-	c.emit(part)
+	c.channel.ForwardEmit(c.emit, part)
 }
 
 // addUnsub records a handler's unsubscribe (harnessutil.Subscriptions: a

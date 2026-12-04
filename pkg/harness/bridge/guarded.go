@@ -85,3 +85,15 @@ func (c *Channel) sendConn(conn Conn, data []byte) error {
 	}
 	return err
 }
+
+// ForwardEmit hands one part to the caller's Emit on behalf of an adapter's
+// turn. A panic or runtime.Goexit of Emit must not stop the turn or end the
+// process: it is reported through the channel's error route (OnBridgeError,
+// else the OnDebug event of a callback fault) and the turn goes on (round 118:
+// five adapters dropped it silently).
+func (c *Channel) ForwardEmit(emit harness.EmitFunc, part harness.StreamPart) {
+	if emit == nil {
+		return
+	}
+	c.reportFault(callGuarded("the Emit callback", func() { emit(part) }))
+}

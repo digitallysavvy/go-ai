@@ -149,8 +149,7 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 	}
 
 	forward := func(part harness.StreamPart) {
-		defer func() { _ = recover() }()
-		emit(part)
+		channel.ForwardEmit(emit, part)
 	}
 
 	for _, t := range eventTypes {

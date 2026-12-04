@@ -444,8 +444,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		if drop {
 			return
 		}
-		defer func() { _ = recover() }()
-		emit(part)
+		s.p.channel.ForwardEmit(emit, part)
 	}
 	closeForwardedBlock := func() {
 		fwdMu.Lock()
@@ -473,11 +472,10 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		if id == "" {
 			return
 		}
-		defer func() { _ = recover() }()
 		if typ == "text" {
-			emit(&harness.TextEndPart{ID: id})
+			s.p.channel.ForwardEmit(emit, &harness.TextEndPart{ID: id})
 		} else {
-			emit(&harness.ReasoningEndPart{ID: id})
+			s.p.channel.ForwardEmit(emit, &harness.ReasoningEndPart{ID: id})
 		}
 	}
 

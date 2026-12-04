@@ -892,17 +892,30 @@ func (d *turnDriver) run() {
 	}
 
 	go func() {
-		select {
-		case <-control.Done():
-		case <-exited:
-			// The driver returned before the control settled (a pause for host
-			// input): nothing reads partsCh any more.
-			return
+		// The adapter's control is the caller's when the Harness is: its Done
+		// and Err run on this goroutine, where a panic or Goexit would end the
+		// process or leave the parts channel open for good (round 118).
+		var ctlDone <-chan struct{}
+		doneErr := guarded.Run("PromptControl.Done", func() { ctlDone = control.Done() })
+		if doneErr == nil {
+			select {
+			case <-ctlDone:
+			case <-exited:
+				// The driver returned before the control settled (a pause for host
+				// input): nothing reads partsCh any more.
+				return
+			}
 		}
 		emitMu.Lock()
 		defer emitMu.Unlock()
-		if err := control.Err(); err != nil {
-			send(&ErrorPart{Error: err})
+		ctlErr, errErr := guarded.RunCaller("PromptControl.Err", func() (error, error) { return control.Err(), nil })
+		if doneErr != nil {
+			ctlErr = doneErr
+		} else if errErr != nil {
+			ctlErr = errErr
+		}
+		if ctlErr != nil {
+			send(&ErrorPart{Error: ctlErr})
 		}
 		partsClosed = true
 		close(partsCh)

@@ -7,7 +7,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -83,15 +83,11 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 }
 
 // runSandboxSetup runs the caller's setup on the gate's own goroutine, where a
-// panic would end the process and leave every waiter without a result: it
+// panic or Goexit (t.Fatal) would end the process or leave every waiter without a result: it
 // becomes the run's error, which the waiters get and the next operation retries.
-func runSandboxSetup(setup func(context.Context) error, ctx context.Context) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = cycleguard.Errorf("harness: sandbox setup panicked: %v", r)
-		}
-	}()
-	return setup(ctx)
+func runSandboxSetup(setup func(context.Context) error, ctx context.Context) error {
+	_, err := guarded.RunCaller("harness: sandbox setup", func() (struct{}, error) { return struct{}{}, setup(ctx) })
+	return err
 }
 
 // gatedSandboxSession delegates every file, exec and spawn operation to the

@@ -1,0 +1,6 @@
+# Round 118: `_ = recover()` under pkg/harness/** and pkg/codemode/** (r117harnesscb_r118sweep_test.go). Key = file:function. Columns: key<TAB>reason. A caller fault is never dropped here except inside the error callback itself.
+pkg/harness/run_prompt.go:turnDriver.settleAbnormalEnd	a fault of the SDK's own settling code after the abnormal end was already reported as the turn's failure; nothing further can be reported
+pkg/harness/observability.go:buildObservability	a panic in the stderr report line of a diagnostic whose own fault is being reported (the error-callback rule)
+pkg/harness/settings.go:safeCallback	the report function (the SDK's logger) of an already logged callback fault; a fault there is the only one dropped (the error-callback rule)
+pkg/harness/bridge/diagnostics.go:processExitCode	Wait of the caller's process failed: the result is "no exit code" (the caller of processExitCode treats it as unknown), nothing to report
+pkg/codemode/engine.go:runInSandboxCtx	rt.Close() of the SDK's own QuickJS runtime during teardown after the result was produced

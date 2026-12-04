@@ -11,7 +11,9 @@ package registrylint
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -58,6 +60,9 @@ func r118cbGoexitAware(body *ast.BlockStmt) bool {
 				}
 			case *ast.SelectorExpr:
 				if r118cbGoexitHelpers[f.Sel.Name] {
+					found = true
+				}
+				if id, ok := f.X.(*ast.Ident); ok && id.Name == "guarded" && (f.Sel.Name == "RunCaller" || f.Sel.Name == "Run") {
 					found = true
 				}
 			}
@@ -227,4 +232,88 @@ func TestR118harnessCallerSweepList(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("%d rows", len(rows))
+}
+
+// TestR118harnessSilentRecoverRows: a recover() whose value is thrown away
+// (`_ = recover()`) is a silent drop of a caller's fault. Under pkg/harness/**
+// and pkg/codemode/** each one needs a row (file:function, reason) in
+// r117harnesscb_silentrecover.tsv; the reason says why nothing is lost (the
+// error callback itself, an SDK-owned call, the fault is reported elsewhere).
+// Round 118: five adapters dropped a panicking Emit this way.
+func TestR118harnessSilentRecoverRows(t *testing.T) {
+	root := rlRepo(t).root
+	allow := map[string]bool{}
+	raw, err := os.ReadFile(filepath.Join(root, "pkg/internal/registrylint/r117harnesscb_silentrecover.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.SplitN(line, "\t", 2)
+		if len(f) < 2 || strings.TrimSpace(f[1]) == "" {
+			t.Errorf("row needs key and reason: %q", line)
+			continue
+		}
+		allow[f[0]] = false
+	}
+	for _, sub := range []string{"pkg/harness", "pkg/codemode"} {
+		_ = filepath.WalkDir(filepath.Join(root, sub), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			n := d.Name()
+			if d.IsDir() {
+				if n == "testdata" || n == "third_party" || strings.HasPrefix(n, ".") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+				return nil
+			}
+			fset := token.NewFileSet()
+			f, perr := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+			if perr != nil {
+				t.Fatal(perr)
+			}
+			rel, _ := filepath.Rel(root, path)
+			for _, decl := range f.Decls {
+				fd, ok := decl.(*ast.FuncDecl)
+				if !ok || fd.Body == nil {
+					continue
+				}
+				name := fd.Name.Name
+				if fd.Recv != nil && len(fd.Recv.List) == 1 {
+					name = strings.TrimPrefix(r116slExprString(fd.Recv.List[0].Type), "*") + "." + name
+				}
+				ast.Inspect(fd.Body, func(m ast.Node) bool {
+					as, ok := m.(*ast.AssignStmt)
+					if !ok || len(as.Lhs) != 1 || len(as.Rhs) != 1 {
+						return true
+					}
+					if id, ok := as.Lhs[0].(*ast.Ident); !ok || id.Name != "_" {
+						return true
+					}
+					if c, ok := as.Rhs[0].(*ast.CallExpr); ok {
+						if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "recover" {
+							key := rel + ":" + name
+							if _, ok := allow[key]; !ok {
+								t.Errorf("silent recover (a dropped caller fault) with no row: %s (line %d): report the fault (bridge ForwardEmit / guarded.Run) or add a row with the reason", key, fset.Position(as.Pos()).Line)
+							}
+							allow[key] = true
+						}
+					}
+					return true
+				})
+			}
+			return nil
+		})
+	}
+	for k, used := range allow {
+		if !used {
+			t.Errorf("stale row (no such silent recover): %s", k)
+		}
+	}
 }
