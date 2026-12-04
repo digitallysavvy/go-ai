@@ -40,3 +40,25 @@ func TestR118callersweepExtractionGroupCells(t *testing.T) {
 	}
 	faultcell.RunAll(t, cells)
 }
+
+// The caller's credential function runs on a goroutine of its own
+// (callCredentialFunc): every fault is a LoadAPIKeyError.
+func TestR118callersweepCredentialFuncFaults(t *testing.T) {
+	var cells []faultcell.Cell
+	for _, f := range faultcell.Faults {
+		f := f
+		cells = append(cells, faultcell.Cell{Name: "credential/" + f.Name, Run: func(t *testing.T) {
+			var err error
+			faultcell.Within(t, "ResolveAPIKey", func() {
+				_, err = ResolveAPIKey(context.Background(), ResolveAPIKeyOptions{
+					Description: "X",
+					APIKeyFunc:  func(context.Context) (string, error) { f.Do(); return "k", nil },
+				})
+			})
+			if err == nil {
+				t.Fatal("no error")
+			}
+		}})
+	}
+	faultcell.RunAll(t, cells)
+}
