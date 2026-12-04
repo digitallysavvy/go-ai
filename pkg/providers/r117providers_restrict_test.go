@@ -112,6 +112,16 @@ func r117rsShapes() []r117rsShape {
 			func(v interface{}) *provider.GenerateOptions {
 				return &provider.GenerateOptions{Prompt: types.Prompt{Text: "hello"}, Tools: []types.Tool{{Name: "t1", Description: "d", Parameters: map[string]interface{}{"type": "object"}, ProviderOptions: v}}}
 			}, []string{"allowed_callers", "defer_loading"}, `"t1"`},
+		{"azure", "ResponsesModel", "azure allowedTools", o("mode", "required", "toolNames", l("t1")),
+			func(v interface{}) *provider.GenerateOptions { return r117rsPO("azure", o("allowedTools", v)) }, []string{"allowed_tools"}, `"t2"`},
+		{"azure", "ResponsesModel", "azure allowedTools next to openai options", o("mode", "required", "toolNames", l("t1")),
+			func(v interface{}) *provider.GenerateOptions {
+				g := r117rsPO("azure", o("allowedTools", v))
+				g.ProviderOptions["openai"] = o("user", "u1")
+				return g
+			}, []string{"allowed_tools"}, `"t2"`},
+		{"azure", "ResponsesModel", "azure allowedTools under openai", o("mode", "required", "toolNames", l("t1")),
+			func(v interface{}) *provider.GenerateOptions { return r117rsPO("openai", o("allowedTools", v)) }, []string{"allowed_tools"}, `"t2"`},
 		{"openresponses", "", "openresponses allowedTools", o("mode", "required", "toolNames", l("t1")),
 			func(v interface{}) *provider.GenerateOptions { return r117rsPO("openResponses", o("allowedTools", v)) }, []string{"allowed_tools"}, `"t2"`},
 		{"openresponses", "", "openresponses allowedTools next to openai options", o("mode", "required", "toolNames", l("t1")),
