@@ -137,8 +137,6 @@ func TestR118infraTransportCallbackGoexitEndsWithError(t *testing.T) {
 		if _, err := collectChunks(out, errs, 5*time.Second); err == nil {
 			t.Errorf("%s: the stream closed without an error", mode)
 		}
-		out2, errs2 := tr.ReconnectToStream(context.Background(), ai.ChatTransportReconnectToStreamRequest{ChatID: "c"})
-		_, _ = out2, errs2 // the reconnect path shares recoverTransportPanic; no callback runs before the GET, covered by the helper test below
 	}
 }
 
