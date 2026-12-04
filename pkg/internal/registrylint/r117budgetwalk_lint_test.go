@@ -306,8 +306,11 @@ func TestR117budgetwalkAdaptersAreRun(t *testing.T) {
 		ran := false
 		ast.Inspect(f, func(x ast.Node) bool {
 			if ce, ok := x.(*ast.CallExpr); ok {
-				if se, ok := ce.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "RunModel" || se.Sel.Name == "RunCloneModel") {
-					ran = true
+				switch fn := ce.Fun.(type) {
+				case *ast.SelectorExpr:
+					ran = ran || fn.Sel.Name == "RunModel" || fn.Sel.Name == "RunCloneModel"
+				case *ast.Ident: // inside package adversarial
+					ran = ran || fn.Name == "RunModel" || fn.Name == "RunCloneModel"
 				}
 			}
 			return true

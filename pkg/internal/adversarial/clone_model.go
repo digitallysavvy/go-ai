@@ -400,10 +400,10 @@ func (w *shapeWalk) walk(in, out reflect.Value) string {
 			w.pairs[[2]uintptr{ib, ob}] = true
 		}
 	}
-	for in.Kind() == reflect.Interface && !in.IsNil() {
+	if in.Kind() == reflect.Interface && !in.IsNil() { // an interface holds a non-interface: one step
 		in = in.Elem()
 	}
-	for out.Kind() == reflect.Interface && !out.IsNil() {
+	if out.Kind() == reflect.Interface && !out.IsNil() {
 		out = out.Elem()
 	}
 	if !in.IsValid() || !out.IsValid() {
