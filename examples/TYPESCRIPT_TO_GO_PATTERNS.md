@@ -897,6 +897,6 @@ When translating TypeScript to Go:
 ---
 
 **Reference Examples:**
-- Go examples: `/Users/arlene/Dev/side-projects/go-ai/go-ai/examples/`
-- TypeScript examples: `/Users/arlene/Dev/side-projects/go-ai/ai/examples/`
-- Go SDK packages: `/Users/arlene/Dev/side-projects/go-ai/go-ai/pkg/`
+- Go examples: `examples/` in this repository
+- TypeScript examples: `examples/` in the upstream TypeScript AI SDK repository
+- Go SDK packages: `pkg/` in this repository

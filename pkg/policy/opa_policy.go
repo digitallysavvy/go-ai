@@ -162,10 +162,13 @@ func (a *OPAApproval) Func() types.GenericToolApprovalFunc {
 			// An OPAApproval that NewOPAPolicy did not build has no policy to ask.
 			return denied(errors.New("policy client is nil"))
 		}
-		if stripped, fallback, ok := takeApprovalFallback(approval); ok {
-			return a.forFallback(fallback).approve(stripped)
-		}
-		return a.approve(approval)
+		// the ToInput mapper is caller code: a panic or Goexit in it is a denial
+		return runApproval(func() any {
+			if stripped, fallback, ok := takeApprovalFallback(approval); ok {
+				return a.forFallback(fallback).approve(stripped)
+			}
+			return a.approve(approval)
+		}).(types.ToolApprovalResult)
 	}
 }
 

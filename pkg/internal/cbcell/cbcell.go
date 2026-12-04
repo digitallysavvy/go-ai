@@ -148,10 +148,22 @@ func Parent(t *testing.T, table Table, childTest string) {
 // field fails the lint.
 func Lint(t *testing.T, dir string, table Table, exempt map[string]string) {
 	t.Helper()
+	if LintIsExtended {
+		for _, m := range LintExtended(t, dir, table, exempt) {
+			t.Error(m)
+		}
+		return
+	}
 	for _, m := range lint(t, dir, table, exempt) {
 		t.Error(m)
 	}
 }
+
+// LintIsExtended is the switch of round 118: false keeps Lint on the narrow
+// round-116 shapes; true makes every Lint call judge every shape (LintExtended).
+// It is flipped once every row of r117cbcellshapes.tsv is covered (the two
+// pkg/ai RefineToolInput rows are the last ones); a flip needs no other change.
+const LintIsExtended = false
 
 func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs []string) {
 	return lintShapes(t, dir, table, exempt, true)

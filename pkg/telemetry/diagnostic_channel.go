@@ -135,12 +135,18 @@ func (c *DiagnosticChannel) Publish(ctx context.Context, msg DiagnosticMessage) 
 		wg.Add(1)
 		go func(i int, handler DiagnosticHandler) {
 			defer wg.Done()
+			returned := false
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					errs[i] = cycleguard.Errorf("diagnostic subscriber panic: %v", recovered)
+					errs[i] = cycleguard.Errorf("diagnostic subscriber panic: %s", cycleguard.PanicText(recovered))
+				} else if !returned {
+					// runtime.Goexit in the handler: the goroutine ends, the
+					// publisher still gets an error for it
+					errs[i] = errors.New("diagnostic subscriber ended its goroutine without returning")
 				}
 			}()
 			errs[i] = handler(ctx, msg)
+			returned = true
 		}(i, handler)
 	}
 	wg.Wait()

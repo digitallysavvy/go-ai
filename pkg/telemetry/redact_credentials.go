@@ -418,15 +418,18 @@ func redactErrorValue(f reflect.Value) (result reflect.Value, replaced bool) {
 	if f.IsNil() {
 		return f, false
 	}
-	defer func() {
-		// errors.As runs the caller's Unwrap / As methods: one that panics
-		// is an error that cannot be read, replaced by the placeholder.
-		if recover() != nil {
-			out := reflect.New(f.Type()).Elem()
-			out.Set(reflect.ValueOf(errors.New(filteredErrorText)))
-			result, replaced = out, true
-		}
-	}()
+	// errors.As runs the caller's Unwrap / As methods: one that panics or ends
+	// its goroutine (runtime.Goexit) is an error that cannot be read, replaced
+	// by the placeholder.
+	if !callCaller(func() { result, replaced = redactErrorValueInner(f) }) {
+		out := reflect.New(f.Type()).Elem()
+		out.Set(reflect.ValueOf(errors.New(filteredErrorText)))
+		return out, true
+	}
+	return result, replaced
+}
+
+func redactErrorValueInner(f reflect.Value) (result reflect.Value, replaced bool) {
 	err, ok := f.Interface().(error)
 	if !ok {
 		return f, false

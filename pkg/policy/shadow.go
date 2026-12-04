@@ -63,7 +63,7 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 	}
 	events := &shadowEventQueue{}
 	return func(args types.ToolApprovalOptions) types.ToolApprovalResult {
-		raw := evaluateApprovalConfig(approval, args)
+		raw := evaluateApprovalConfigGuarded(approval, args)
 		decision := decisionFromApproval(raw)
 		effective := PolicyDecision{Type: types.ToolApprovalStatusApproved}
 		if cfg.Enforce {
@@ -87,8 +87,42 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 	}
 }
 
+// runApproval runs caller code of an approval (a function, a ToInput mapper)
+// on a helper goroutine: a panic is a denial through approvalPanicDenied, and so
+// is runtime.Goexit, which recover does not stop and which would otherwise end
+// the goroutine the approval runs on (often one the SDK started) with the tool
+// call undecided. fn returns what it returns; a denial replaces it when it did
+// not return.
+func runApproval(fn func() any) (result any) {
+	done := make(chan struct{})
+	returned, panicked := false, false
+	go func() {
+		defer close(done)
+		defer func() {
+			if r := recover(); r != nil {
+				panicked = true
+				result = approvalPanicDenied(r)
+			}
+		}()
+		result = fn()
+		returned = true
+	}()
+	<-done
+	if !returned && !panicked {
+		reason := "approval function ended its goroutine without returning"
+		result = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+	}
+	return result
+}
+
+// evaluateApprovalConfigGuarded is evaluateApprovalConfig (and through it
+// evaluateApprovalValue) with a Goexit-safe, panic-safe boundary: the one entry
+// the policy package's wrappers call.
+func evaluateApprovalConfigGuarded(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) any {
+	return runApproval(func() any { return evaluateApprovalConfig(approval, args) })
+}
+
 func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
-	defer recoverApprovalPanic(&result)
 	switch v := namedApproval(approval).(type) {
 	case nil:
 		return nil
@@ -159,7 +193,6 @@ func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolAp
 }
 
 func evaluateApprovalValue(value any, args types.ToolApprovalOptions) (result any) {
-	defer recoverApprovalPanic(&result)
 	switch v := namedApproval(value).(type) {
 	case nil:
 		return nil
@@ -215,11 +248,30 @@ func (q *shadowEventQueue) push(deliver func()) {
 }
 
 func (q *shadowEventQueue) run() {
+	// runtime.Goexit in OnDecision ends this goroutine past the recover below:
+	// the queue would stay "running" with nobody delivering, and every later
+	// event would be lost. The deferred check hands the queue to a new
+	// goroutine (or marks it idle) when the loop did not leave normally.
+	left := false
+	defer func() {
+		if left {
+			return
+		}
+		q.mu.Lock()
+		if len(q.pending) == 0 {
+			q.running = false
+			q.mu.Unlock()
+			return
+		}
+		q.mu.Unlock()
+		go q.run()
+	}()
 	for {
 		q.mu.Lock()
 		if len(q.pending) == 0 {
 			q.running = false
 			q.mu.Unlock()
+			left = true
 			return
 		}
 		deliver := q.pending[0]
@@ -244,18 +296,8 @@ func shadowEventInput(in map[string]interface{}) any {
 	return cloneToolInput(in)
 }
 
-// recoverApprovalPanic turns a panic of a caller's approval function into a
-// denial (fail closed; round 114 ruling). The reason names the panic value,
-// formatted with cycleguard because it may contain itself. Deferred directly
-// by every function that calls a caller-supplied approval function.
-func recoverApprovalPanic(result *any) {
-	if r := recover(); r != nil {
-		*result = approvalPanicDenied(r)
-	}
-}
-
 func approvalPanicDenied(r any) types.ToolApprovalResult {
-	reason := cycleguard.Sprintf("approval function panicked: %v", r)
+	reason := "approval function panicked: " + cycleguard.PanicText(r)
 	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
 

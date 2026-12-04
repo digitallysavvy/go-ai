@@ -1287,10 +1287,10 @@ func customSpanAttributes(ctx context.Context, ctorEnrich EnrichSpanFunc, settin
 	if enrich == nil {
 		return nil
 	}
-	defer func() {
-		_ = recover()
-	}()
-	attrs := enrich(ctx, opts)
+	var attrs map[string]interface{}
+	if !callCaller(func() { attrs = enrich(ctx, opts) }) {
+		return nil
+	}
 	if len(attrs) == 0 {
 		return nil
 	}
@@ -2039,12 +2039,15 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		// the size-limited encoder first (a struct that holds a container from many
 		// places is 2^k attributes: such a value is a leaf), the plain one only for
 		// a value it could not drop members of
-		b, err := jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
-		var unsupported *json.UnsupportedValueError
-		if errors.As(err, &unsupported) {
-			b, err = jsonstr.StdMarshalRecovering(rv.Interface())
-		}
-		if err != nil {
+		var b []byte
+		var err error
+		if !callCaller(func() {
+			b, err = jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
+			var unsupported *json.UnsupportedValueError
+			if errors.As(err, &unsupported) {
+				b, err = jsonstr.StdMarshalRecovering(rv.Interface())
+			}
+		}) || err != nil {
 			return nil, nil, false
 		}
 		tree, ok := jsonorder.Parse(b)
@@ -3345,8 +3348,7 @@ func telemetryDisabled(settings *Settings) bool {
 // errors thrown by an integration (Promise.allSettled), so a panicking
 // integration must not fail the generation it observes.
 func callIntegration(fn func()) {
-	defer func() { _ = recover() }()
-	fn()
+	callCaller(fn)
 }
 
 // FireOnStart calls OnStart on every registered integration.

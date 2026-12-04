@@ -22,6 +22,35 @@ type ModelCallStreamPart = provider.StreamChunk
 // invalidated attempt must be forgotten (TS `{ type: 'reset-step' }`).
 const ChunkTypeResetStep provider.ChunkType = "reset-step"
 
+// chunkErrorText is err.Error() for an error the caller built (a tool's error,
+// an invalid call's error, a stream error): conversion runs on the goroutine of
+// Pipe, which the SDK started, so a panic in the caller's Error method (or a
+// nil dereference in a typed-nil error) must not end the process. The text then
+// says so instead of failing the stream.
+func chunkErrorText(err error) string {
+	// The method runs on a helper goroutine: a panic is recovered there and
+	// runtime.Goexit (which recover does not stop, and which would end the
+	// goroutine of Pipe) only ends the helper. Both give the same text.
+	var text string
+	returned := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		text = err.Error()
+		returned = true
+	}()
+	<-done
+	if !returned {
+		return chunkErrorTextUnavailable
+	}
+	return text
+}
+
+// chunkErrorTextUnavailable is a constant: it never repeats anything the
+// failing method held.
+const chunkErrorTextUnavailable = "error text unavailable: the error's Error method panicked"
+
 func chunkProviderMetadata(raw json.RawMessage) (map[string]interface{}, bool) {
 	if len(raw) == 0 {
 		return nil, false
@@ -136,7 +165,7 @@ func ToUIMessageChunk(part ModelCallStreamPart) (ai.UIMessageChunk, bool) {
 		if tc.Invalid {
 			errorText := "Invalid tool call"
 			if tc.Error != nil {
-				errorText = tc.Error.Error()
+				errorText = chunkErrorText(tc.Error)
 			}
 			return ai.UIMessageChunk{
 				"type":       "tool-input-error",
@@ -167,14 +196,14 @@ func ToUIMessageChunk(part ModelCallStreamPart) (ai.UIMessageChunk, bool) {
 		// providerExecuted, providerMetadata, dynamic or preliminary, even
 		// when ToolResult.ProviderExecutedSet is true.
 		if tr.Error != nil {
-			return ai.UIMessageChunk{"type": "tool-output-error", "toolCallId": tr.ToolCallID, "errorText": tr.Error.Error()}, true
+			return ai.UIMessageChunk{"type": "tool-output-error", "toolCallId": tr.ToolCallID, "errorText": chunkErrorText(tr.Error)}, true
 		}
 		return ai.UIMessageChunk{"type": "tool-output-available", "toolCallId": tr.ToolCallID, "output": tr.Result}, true
 
 	case provider.ChunkTypeError:
 		text := part.Text
 		if part.Err != nil {
-			text = part.Err.Error()
+			text = chunkErrorText(part.Err)
 		}
 		return ai.UIMessageChunk{"type": "error", "errorText": text}, true
 
