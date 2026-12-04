@@ -183,6 +183,19 @@ _ = opts
 - **What to do:** Convert the result, for example `if n, ok := d.(int); ok { ... }`, or pass it on as an `interface{}` into a request body.
 - **Kind:** compile error
 
+### The Detail fields of OpenAI Responses image parts are interface values {#openai-responses-image-detail-interface}
+
+- **What changed:** `responses.UserImageURLPart.Detail` and `responses.CustomToolCallOutputPart.Detail` (the OpenAI, Azure and xAI Responses input types) are `interface{}`. They were `string`. TS forwards `providerOptions.openai.imageDetail` of any type, so v0.6 sends the value as given: v0.5.x dropped a value that was not a string, and dropped an empty string. The API rejects a bad value, as it does for TS. `responses.ComputerToolConfig.Detail` is unchanged.
+- **Am I affected?** Code that builds or reads these two structs. Assigning a string to the field still compiles. Reading the field into a `string`, passing it to a function that takes a `string` or switching on it as a string does not compile.
+- **What to do:** Assert the type when you read the value:
+
+  ```go
+  // v0.5: detail := part.Detail
+  detail, _ := part.Detail.(string)
+  ```
+
+- **Kind:** compile error
+
 ## Core text and streaming {#core-text-and-streaming}
 
 ### StreamTextResult.Text() is the final step's text {#streamtext-text-final-step}
@@ -1410,6 +1423,13 @@ res, err := ai.StreamText(ctx, ai.StreamTextOptions{
 - **What to do:** No action unless you relied on the call's value replacing the default.
 - **Kind:** silent behavior change
 
+### DefaultSettingsMiddleware results share no top-level map with the settings {#default-settings-results-own-maps}
+
+- **What changed:** with no call parameters, `DefaultSettingsMiddleware` returned the settings object itself, and when the call left `ProviderOptions` or `ToolsContext` unset its result held the settings' own map. A write into that map changed the defaults of every later call. The result's top-level `Headers`, `ProviderOptions` and `ToolsContext` maps now belong to the call. Nested values and slices are still shared, as TS `mergeObjects` shares references.
+- **Am I affected?** Code, or a middleware placed after this one, that writes into the options a call receives.
+- **What to do:** No action. Copy nested values before you change them.
+- **Kind:** silent behavior change
+
 ### tool-input-start carries the tool title and metadata {#tool-input-start-title}
 
 - **What changed:** A forwarded `tool-input-start` chunk had no tool title or metadata. v0.6 sets `Title` and `ToolMetadata` from the tool (UI chunk `title` / `toolMetadata`), as TS stream-language-model-call.ts.
@@ -1620,6 +1640,42 @@ _ = text
 - **What to do:** Handle the error values listed above. Return an error from your callback when you want to stop.
 - **Kind:** silent behavior change
 
+### A panic or runtime.Goexit in a model, stream, transport or function you implement is an error {#caller-code-panics-and-goexit-become-errors}
+
+- **What changed:** the previous entry covers functions you pass as callbacks. This one covers the code you implement behind an SDK interface (a model, a stream, a transport, a connection, a credential function, a host tool). A panic in it, with any value (a nil value included), or a `runtime.Goexit` (`t.FailNow` in a test is the usual cause) on a goroutine the SDK started now fails the call that owns the goroutine. v0.5.x ended the process on the panic, and a `Goexit` left the call blocked, finished it as an empty success or sent back fewer results than asked for. Where the failure goes:
+
+  | Your code | Reported as |
+  | --- | --- |
+  | `provider.TextStream.Next` of a model read by `StreamText` with a context that can be cancelled (every context but `context.Background()`) | The stream's error |
+  | The model or transport behind `EmbedMany` (several batches), `GenerateImage` (`N` above the per-call limit), `GenerateVideo` (several calls, status polling, webhook) and `CreateDownload` (several URLs) | The error the call returns |
+  | The stream you give to `ToTextStream`, `NewStreamTextResultFromParts`, `StreamSpeech`, `StreamSpeechTranslation`, `StreamTranscription` and `CreateTextStreamResponseFromStream` | The error of the result, stream or response body |
+  | A `RepairToolCall` function, and a `CreateUIMessageStreamWithOptions` `OnStepEnd` or `Execute`, that panics or calls `Goexit` | The stream's error (a `Goexit` in `OnStepEnd` used to hang the stream, and in `Execute` it could close the output channel under a running sender) |
+  | `Close` of a stream, called by the SDK when a loop is cancelled (`AllElements`, `StreamTextLowMemory().AllChunks`, the speech stream) | The loop's error `stream Close panicked: ...` when the `Close` has already panicked when the cancelled loop ends (the loop does not wait for your `Close`, so a later panic is recovered without an error); the speech stream reports it to `OnError` |
+  | `Output.ParsePartialOutput` under `ElementStreamWithOutput`, and a `schema.Schema` under `ElementStream` | `ElementStream` reports it to `OnError` and ends; `ElementStreamWithOutput` has no error channel and ends the channel |
+  | A realtime model's serializer or connection (`Send`, `Close`) in the finalisation send and the context watcher | Dropped, like any failed best-effort send |
+  | `APIKeyFunc`, `AuthTokenFunc` and `BearerTokenFunc` of a provider config | A `*providererrors.LoadAPIKeyError` (see the entry for credential functions) |
+  | An MCP transport's `Receive`, the server-request handlers, the inbound SSE goroutine and its reconnect timer (the OAuth provider's `Tokens` and `RefreshTokenFunc`), and the event webhook handler (`Store`, `OnEvent`, `OnGap`, `OnTerminated`) | `OnError`. A failed `Receive` counts as a lost connection (`MCP transport Receive panicked: ...`). The webhook answers 503 (v0.5.x aborted the connection). A panic inside `OnError` is dropped |
+  | A code mode host tool's `ValidateInput`, schema validator or input defaults | The call's error `CODE_MODE_HOST_TOOL_ERROR` ("Host tool failed.", cause `host tool panicked: ...`); a `Goexit` gives the cause `host tool ended its goroutine (runtime.Goexit)` |
+
+  A panic of your OAuth provider or transport on your own call (`Send`, `Connect`, `Auth` called from your goroutine) still panics on your goroutine, as any Go call does.
+- **Am I affected?** Code that relied on a panic in these places ending the process, and tests that call `t.FailNow` inside a model, stream or tool.
+- **What to do:** Handle the returned error. Return an error from your code instead of panicking.
+- **Kind:** silent behavior change
+
+### The full stream carries only the TS stream parts {#full-stream-omits-lifecycle-markers}
+
+- **What changed:** `StreamTextResult.Chunks()` and `Stream()` no longer deliver four Go-only marker chunks: `stream-start`, `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` (`provider.ChunkTypeStreamStart`, `ChunkTypeResponseMetadata`, `ChunkTypeFirstChunk`, `ChunkTypeStreamFinish`). TS `fullStream` has no such parts. They still reach `OnChunk`. The data they held is on the `start-step` part, the step response and the callbacks.
+- **Am I affected?** Code that waits for one of these chunk types in the full stream, for example to measure the time to the first chunk, or that counts or filters them.
+- **What to do:** Read the markers in `OnChunk`, or use the `start-step` and `finish-step` parts and the step `Response` for the response metadata.
+- **Kind:** silent behavior change
+
+### A text stream response body ends with the stream's error {#text-stream-response-body-error}
+
+- **What changed:** when the stream behind `CreateTextStreamResponse`, `CreateTextStreamResponseWithInit` or `CreateTextStreamResponseFromStream` fails (an error from `Next`, a panic in the stream or a cancelled context), the body now ends with that error (`io.Pipe` `CloseWithError`). v0.5.x ended it with a clean `io.EOF`, so a reader could not tell a cut body from a complete one. A server that serves the body aborts the response, as it does for a failed copy. A cancelled context closes the body with the cancellation cause even when nobody reads it, so a handler that drops the response without closing the body no longer holds the stream open.
+- **Am I affected?** Code that reads the body in process and expected a clean end after a failure. `CreateUIMessageChunksResponse` takes no context: the reader must close its body.
+- **What to do:** Check the error from `Read` (or `io.Copy`).
+- **Kind:** silent behavior change
+
 ### runtime.Goexit in a tool or callback fails the stream {#goexit-in-tool-fails-the-run}
 
 - **What changed:** `runtime.Goexit` in a tool or callback that runs on the stream's goroutine (`t.FailNow` in a test is the usual cause) ended that goroutine, and `StreamText` finished as an empty success. v0.6 fails the stream with the error `stream callback panicked: the stream goroutine was ended by runtime.Goexit`.
@@ -1668,7 +1724,7 @@ _ = text
   - A code mode host tool whose output repeats shared containers past the limit fails with the code `CODE_MODE_SERIALIZATION_ERROR` and the text `host tool output is too large: its JSON form repeats shared containers (more than 4194304 values inside them).`
   - `providerutils.StringifyOrderedErr` (the OpenAI-compatible realtime frames and the ordered request bodies) returns an error `request body value is too large: its JSON form repeats shared values` instead of expanding without a bound.
 
-  A plain tree of any size, and a value with modest sharing, is not affected.
+  A plain tree of any size, and a value with modest sharing, is not affected. A value with fewer than 65,536 container visits is copied once per path, so its copy does not keep the sharing of the input. From 65,536 visits the copy keeps the sharing and takes linear time. Neither case rejects the value. A clone that copies only maps (the registry settings, the middleware deep merge, the legacy telemetry merge) passes slices through as the caller's own.
 - **Am I affected?** Code that builds a value in Go that reaches the same container from many places (a typed value that holds one map from thousands of fields) and passes it as a message, a tool result, a host tool output or provider options.
 - **What to do:** Pass a tree, or flatten the sharing.
 - **Kind:** silent behavior change

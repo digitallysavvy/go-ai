@@ -273,8 +273,8 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### MCP OAuth metadata URLs must be http or https {#mcp-oauth-metadata-urls-http-https}
 
-- **What changed:** the URLs in OAuth metadata (authorization servers, the authorization, token and registration endpoints, `jwks_uri`) must use `http` or `https`. v0.5.x accepted any scheme except `javascript:`, `data:` and `vbscript:`, so `file:`, `blob:`, `intent:` and `ms-msdt:` URLs passed to the host application, which opens or fetches them. Redirect URIs keep the TS rule.
-- **Am I affected?** MCP OAuth clients against a server whose metadata uses another scheme.
+- **What changed:** the URLs in OAuth metadata (authorization servers, the authorization, token and registration endpoints, `jwks_uri`) must use `http` or `https`. v0.5.x accepted any scheme except `javascript:`, `data:` and `vbscript:`, so `file:`, `blob:`, `intent:` and `ms-msdt:` URLs passed to the host application, which opens or fetches them. `Auth` already refused these values when they came from discovery. The exported steps refuse them too: the token, registration and refresh requests (`OAuth endpoint URL is not allowed: <url>`, which also refuses `data:`), a discovery redirect hop (`OAuth metadata URL must use http or https`, a `DownloadError`), and `StartOAuthAuthorization` with metadata you built yourself (`OAuth authorization endpoint must be an http or https URL: <url>`; the URL of any other scheme, a relative one or an empty one used to be returned). Redirect URIs keep the TS rule.
+- **Am I affected?** MCP OAuth clients against a server whose metadata uses another scheme, code that calls the exported OAuth steps with metadata it built, and a custom `HTTPClient` that serves `data:` URLs.
 - **What to do:** Fix the server metadata.
 - **Kind:** silent behavior change
 
@@ -291,6 +291,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   An MCP server that exits on end of input (the norm) is reaped on every signal.
 - **Am I affected?** Command-line hosts that start MCP stdio servers and do not handle SIGINT, with servers that ignore end of input.
 - **What to do:** Trap SIGINT and SIGTERM in the host and call `Close`.
+- **Kind:** silent behavior change
+
+### MCP stdio kills what a server that exited left behind {#mcp-stdio-leftovers-killed-on-exit}
+
+- **What changed:** when the stdio server process exits by itself (its output closes), the transport now kills what is left in the server's process group with `SIGKILL`, after it sees the exit and before it reaps the process. v0.5.x only marked itself disconnected, and a later `Close` did not touch the group, so a worker or daemon the server had started kept running. This happens on Linux (`waitid` without reaping), macOS and FreeBSD (`kqueue`). On other Unix systems no kill happens, because there is no way to wait for the exit without reaping the process, which could signal a reused group. On Windows and other platforms nothing changes. `Close` behaves as before.
+- **Am I affected?** Stdio MCP servers that start a long-lived process in their own process group and then exit.
+- **What to do:** Start a process that must outlive the transport in its own session (`setsid`), as a daemon does.
 - **Kind:** silent behavior change
 
 ### StdioTransport.Receive honors its context and wakes every waiter on Close {#mcp-stdio-receive-context}
@@ -1272,7 +1279,7 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
 
 ### An invalid PermissionMode is an error (security) {#harness-permission-mode-validated}
 
-- **What changed:** this is a security fix. `harness.NewAgent` accepted any string as `AgentSettings.PermissionMode`. An adapter that maps the three known modes found no mapping for a misspelt one (`"deny"`, `"ALLOW-READS"`, `" allow-reads"`) and read that as no restriction: the ACP adapters started the native session with the agent's default permissions. v0.6 returns `HarnessAgent: invalid permissionMode "<mode>"; use 'allow-reads', 'allow-edits' or 'allow-all'.` An empty mode is the default (`allow-all`). Adapters that start a session directly through `DoStart` refuse an unknown mode too, and the fx runtime, which is new in v0.6, asks for approval for every tool in a mode it does not know.
+- **What changed:** this is a security fix. `harness.NewAgent` accepted any string as `AgentSettings.PermissionMode`. An adapter that maps the three known modes found no mapping for a misspelt one (`"deny"`, `"ALLOW-READS"`, `" allow-reads"`) and read that as no restriction: the ACP adapters started the native session with the agent's default permissions. v0.6 returns `HarnessAgent: invalid permissionMode "<mode>"; use 'allow-reads', 'allow-edits' or 'allow-all'.` An empty mode is the default (`allow-all`). Every adapter's `DoStart` refuses an unknown mode too, with `<harness id>: invalid permissionMode "<mode>"; use 'allow-reads', 'allow-edits' or 'allow-all'.`, before any process or bridge starts: the ACP adapters, claudecode, codex, opencode and deepagents (v0.5.x passed a misspelt mode to the bridge of opencode, deepagents and claudecode, which read it as a restricted mode). The fx runtime is new in v0.6 and refuses it too. Codex still refuses every mode except `allow-all` because it has no built-in tool approval, and reports an unknown spelling as invalid first. An empty mode is the default.
 - **Am I affected?** Code that builds `PermissionMode` from configuration, user input or saved state.
 - **What to do:** Use the `harness.PermissionMode*` constants. See the [security advisory](../security/ADVISORY-Harness-Permission-Mode-Unvalidated.md).
 - **Kind:** silent behavior change
@@ -1406,6 +1413,13 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
   - `WrapMCPTools` with a typed per-tool map (`map[string]string`, `map[string]types.ToolApprovalStatus`) honors the entry of each listed tool; v0.5.3 ignored the map. Before: fallback `"denied"` and `{"x": "approved"}` denied `x`; after: `x` runs. Only listed tools change, and no unlisted tool is looser. This follows what you wrote, the same as the unnamed-function-literal and static-value forms.
 - **Am I affected?** Code that passes a static value, a decision value or a typed per-tool map to `Shadow` or `WrapMCPTools`.
 - **What to do:** Write the policy you mean: a per-tool map or an approval function. See the [security advisory](../security/ADVISORY-Policy-Approval-Fail-Open.md).
+- **Kind:** silent behavior change
+
+### WrapMCPTools gives a typed nil per-tool approval the fallback (security) {#wrap-mcp-tools-typed-nil-entry}
+
+- **What changed:** this is a security fix. A per-tool entry of `policy.WrapMCPTools` that was a typed nil `*types.ToolApprovalResult` (`map[string]interface{}{"t": (*types.ToolApprovalResult)(nil)}`) was passed on to `ai.GenerateText`, which reads it as "not configured", so the tool ran with no approval whatever the fallback (`user-approval` or `denied`). v0.6 reads the entry as nil: the tool gets the fallback (TS `configured == null`). This holds for `map[string]interface{}` and `map[string]types.ToolApprovalValue`. This was present in v0.5.0 to v0.5.3.
+- **Am I affected?** Code that builds the per-tool map with a nil pointer variable.
+- **What to do:** Write `"approved"` or `"not-applicable"` for a tool you want to run without approval. See the [security advisory](../security/ADVISORY-Policy-Approval-Fail-Open.md).
 - **Kind:** silent behavior change
 
 ### OPA evaluations time out and are limited when a client ignores its context {#opa-timeout-and-late-limit}
