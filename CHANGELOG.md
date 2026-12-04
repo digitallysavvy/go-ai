@@ -664,6 +664,60 @@ search for.
   one panics, then raises the first panic.
 - The fx guard scripts start with `set +u`, so `SHELLOPTS=nounset` does not
   change how the guard behaves on bash 3.2.
+- A panic or `runtime.Goexit` in a model stream, transport, connection,
+  credential function, host tool validator, MCP hook, `Close`, `Output` or
+  `schema.Schema` that you implement, on a goroutine the SDK started, fails the
+  call, stream or response with an error. It ended the process (a `Goexit` left
+  the call blocked or finished it empty) in `StreamText` with a cancellable
+  context, `EmbedMany`, `GenerateImage`, `GenerateVideo`, `CreateDownload`,
+  `ToTextStream`, `NewStreamTextResultFromParts`, the speech and transcription
+  streams, `RepairToolCall`, the UI stream helpers, the MCP client and its
+  webhook handler, code mode host tools and the realtime session.
+- `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`,
+  `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers,
+  which are not TS stream parts. `OnChunk` still receives them.
+- `CreateTextStreamResponse`, `CreateTextStreamResponseWithInit` and
+  `CreateTextStreamResponseFromStream` end the body with the stream's error
+  instead of a clean end, and a cancelled context releases a body nobody reads.
+- `workflow.WorkflowRunMultiplexer` live readers get every event in order (a
+  slow reader missed events), and a `startIndex` past the history never
+  delivers an event below it.
+- `middleware.DefaultSettingsMiddleware` results share no top-level `Headers`,
+  `ProviderOptions` or `ToolsContext` map with the settings.
+- `agent.ToolLoopAgent` fails on a top-level static `ToolApproval` value (v0.5.3
+  applied it), like `GenerateText` and `StreamText`; use a per-tool map or a
+  function.
+- A whitespace-only `ExperimentalToolApprovalSecret` fails the call at its
+  start with `ExperimentalToolApprovalSecret: tool approval secret must not be
+  empty or whitespace only` (v0.5.3 signed with it).
+- A tool choice that names a tool missing from the tool list, or an empty name,
+  is an `InvalidArgumentError` before any request on every provider (xAI
+  Responses sent the request with no tool choice; TS does too).
+- An empty or whitespace-only key from `APIKeyFunc`, `AuthTokenFunc` or
+  `BearerTokenFunc` is a `LoadAPIKeyError` and no request is sent (TS sends
+  `Bearer `). A panic or `runtime.Goexit` in the function is that error too.
+- `responses.UserImageURLPart.Detail` and `responses.CustomToolCallOutputPart.Detail`
+  are `interface{}`: a compile error where the field is read as a string. A
+  non-string or empty `imageDetail` is sent as given.
+- Provider options of the wrong type are errors instead of being dropped:
+  Anthropic function tool options and by-value tool additions, Open Responses
+  `logprobs` and `textVerbosity`, DeepSeek Responses and Google Interactions tool
+  choice types, Bedrock `anthropic.taskBudget`, OpenAI tool `namespace`, Google
+  and Vertex `imageConfig`, and Vertex `outputDimensionality`.
+- Open Responses reads `allowedTools` from every recognised family key.
+- MCP OAuth refuses a token, registration or refresh endpoint, a discovery
+  redirect hop and an authorization URL (`StartOAuthAuthorization`) that is not
+  `http` or `https`.
+- The MCP stdio transport kills what the server left in its process group when
+  the server exits by itself (Linux, macOS and FreeBSD).
+- Every harness adapter's `DoStart` refuses an unknown permission mode.
+- `StepResult.ToolResults` holds no entry for an invalid or unknown tool call
+  (a step whose only call was invalid has none).
+- A policy client's answer that arrives after the evaluation's context is done is
+  a denial.
+- Downloads judge an IPv6 address that embeds an IPv4 address (6to4, Teredo,
+  ISATAP, NAT64 and the mapped and compatible forms) by that address; a private,
+  loopback or link-local embedded address is blocked.
 
 ### Security
 
@@ -818,6 +872,15 @@ search for.
   copy and no longer writes through a caller's embedded pointer. A holder whose
   unexported part contains itself or is past the size limit is unreadable: a
   tool list becomes `"[redacted]"`, metadata its zero value.
+- `policy.WrapMCPTools` gave a typed nil `*types.ToolApprovalResult` per-tool
+  entry no approval (the tool ran whatever the fallback); it gets the fallback.
+  Present in v0.5.0 to v0.5.3. See
+  [the advisory](./docs/security/ADVISORY-Policy-Approval-Fail-Open.md).
+- Open Responses ignored `allowedTools` under a family key that came after
+  another key with options, and a tool choice that named a missing tool was sent
+  as it was (xAI Responses sent no tool choice). The restriction now applies or
+  the call fails. Present in v0.5.0 to v0.5.3. See
+  [the advisory](./docs/security/ADVISORY-Provider-Tool-Restrictions-Widened.md).
 
 ## [0.5.3] - 2026-10-27
 
