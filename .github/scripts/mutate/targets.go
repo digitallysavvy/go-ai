@@ -192,6 +192,17 @@ var Targets = []Target{
 		Why: "guarded write: outcome parsing, size limit and probe handling decide whether a write into a protected path is allowed",
 	},
 	{
+		File: "pkg/harness/harnessutil/write_protected_path.go",
+		Funcs: []string{"AssertWriteProtectedPathEntries", "isInsideWriteProtectionPath", "asciiFoldInside", "splitWriteProtectionSegments", "isASCIISegment", "asciiLower",
+			"matchesWriteProtectedPath", "IsSandboxWriteProtectedPath", "isSandboxWriteProtected", "decodeWriteProtectionPath", "symlinkComponentProbes", "withoutTrailingSlashes"},
+		Cases: true,
+		Tests: []string{"./pkg/harness/harnessutil"},
+		// The port tests and the table tests of the decision; not the two bash
+		// matrices (they run the script, which this target does not mutate).
+		Run: "TestPortTools(IsSandboxWriteProtected|MatchesWriteProtected)|TestR115guard(OutcomeTable|ProbeOutcomeTable|NoByNameWrites|DecisionFailuresRefuse|Replaceable)|TestR113symlink|R116mut",
+		Why: "write-protected path decision: a missed mutant auto-approves an edit into a protected location",
+	},
+	{
 		File:  "pkg/harness/acp/clone_settings.go",
 		Funcs: []string{"cloneSettingsValue", "settingsCloner.clone", "cloneCallerSettings"},
 		Cases: true,
