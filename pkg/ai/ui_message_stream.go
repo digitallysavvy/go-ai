@@ -3417,18 +3417,21 @@ func CreateUIMessageChunksResponseWithContext(ctx context.Context, chunks <-chan
 	}
 	status, statusText, headers := uiMessageStreamResponseHead(init)
 	pr, pw := io.Pipe()
-	body := &uiChunksBody{PipeReader: pr, stop: make(chan struct{})}
+	bodyStop := make(chan struct{})
+	var stopOnce sync.Once
+	signalStop := func() { stopOnce.Do(func() { close(bodyStop) }) }
+	body := &uiChunksBody{PipeReader: pr, signalStop: signalStop}
 	go func() {
 		stopWatch := context.AfterFunc(ctx, func() {
 			_ = pw.CloseWithError(context.Cause(ctx))
-			body.signalStop()
+			signalStop()
 		})
 		defer stopWatch()
 		// A failing or slow ConsumeSSEStream callback does not affect the
 		// response body (TS tees the stream and does not await
 		// consumeSseStream): the body ends after the last SSE event, and
 		// only a write failure ends it with an error.
-		_ = pw.CloseWithError(writeUIMessageChunksSSEUntil(chunks, pw, init, nil, uiChunkStreamFailure(init), body.stop))
+		_ = pw.CloseWithError(writeUIMessageChunksSSEUntil(chunks, pw, init, nil, uiChunkStreamFailure(init), bodyStop))
 	}()
 	return &http.Response{
 		StatusCode: status,
@@ -3442,11 +3445,8 @@ func CreateUIMessageChunksResponseWithContext(ctx context.Context, chunks <-chan
 // the goroutine that feeds it.
 type uiChunksBody struct {
 	*io.PipeReader
-	once sync.Once
-	stop chan struct{}
+	signalStop func()
 }
-
-func (b *uiChunksBody) signalStop() { b.once.Do(func() { close(b.stop) }) }
 
 func (b *uiChunksBody) Close() error {
 	b.signalStop()
@@ -3621,7 +3621,22 @@ func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, ini
 	if init != nil {
 		newTimer = init.newKeepAliveTimer
 	}
-	writeFailed, err := writeUISSEEvents(chunks, keepAlive, true, bodyStop, failure, emit, newTimer)
+	sawDone := false
+	writeFailed, err := writeUISSEEvents(chunks, keepAlive, true, bodyStop, failure, func(event []byte) error {
+		if string(event) == uiSSEDoneEvent {
+			sawDone = true
+		}
+		return emit(event)
+	}, newTimer)
+	if !writeFailed && err == nil && !sawDone && bodyStop != nil {
+		select {
+		case <-bodyStop:
+			// The response body has gone: like a failed write, and the rest
+			// of the chunks still belong to the ConsumeSSEStream branch.
+			writeFailed = true
+		default:
+		}
+	}
 	if !writeFailed || side == nil || side.stopped() {
 		if side != nil {
 			if writeFailed {
@@ -3644,15 +3659,15 @@ func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, ini
 	return err
 }
 
+const uiSSEDoneEvent = "data: [DONE]\n\n"
+
 // writeUISSEEvents emits the SSE events of chunks: the opening comment (when
 // open and keep-alive is on), one data event per chunk, keep-alive comments
 // after keepAlive without a chunk (0 turns them off), and "data: [DONE]"
 // once chunks closes, unless failure reports that their source failed (that
 // error is returned instead). It stops early when stop closes. writeFailed
 // reports whether err came from emit rather than from the source or from
-// encoding a chunk; a stop of the first pass (open) counts as one, because the
-// response body has gone and the rest of the chunks still belong to the
-// ConsumeSSEStream branch.
+// encoding a chunk.
 //
 // newTimer makes the keep-alive timer (nil: a time.Timer); tests inject one
 // they fire and observe themselves.
@@ -3684,7 +3699,7 @@ func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, ope
 		// nothing is written after it (stop closed by emit itself included).
 		select {
 		case <-stop:
-			return open, nil
+			return false, nil
 		default:
 		}
 		select {
@@ -3695,7 +3710,7 @@ func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, ope
 						return false, err
 					}
 				}
-				if err := emit([]byte("data: [DONE]\n\n")); err != nil {
+				if err := emit([]byte(uiSSEDoneEvent)); err != nil {
 					return true, err
 				}
 				return false, nil
@@ -3716,7 +3731,7 @@ func writeUISSEEvents(chunks <-chan UIMessageChunk, keepAlive time.Duration, ope
 			}
 			timer.Reset(keepAlive)
 		case <-stop:
-			return open, nil
+			return false, nil
 		}
 	}
 }

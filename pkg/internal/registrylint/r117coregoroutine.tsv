@@ -25,10 +25,10 @@ pkg/ai/stream_transcribe.go	StreamTranscription	1	guarded: runTranscriptionStrea
 pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drains the SDK's own channel
 pkg/ai/stream_translate.go	StreamSpeechTranslation	1	guarded: runTranslationStreamPipe wrapper recovers and handles Goexit (r117corepipes_test.go StreamSpeechTranslation)
 pkg/ai/stream_translate.go	StreamSpeechTranslationResult.consumeStream	1	safe: drains the SDK's own channel
-pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponse	1	safe: writeUIMessageChunksSSE guards ConsumeSSEStream with recover and side.stop
+pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext	1	safe: writeUIMessageChunksSSEUntil guards ConsumeSSEStream with recover and side.stop; the goroutine itself calls no caller function
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit	1	safe: PipeUIMessageStreamToResponseWithInit; ConsumeSSEStream guarded in writeUIMessageChunksSSE
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamWithOptions	2	guarded: consumer goroutine drains chunkCh and fails the stream on Goexit (r117coreCallbackPanicKinds goexit/CreateUIMessageStreamWithOptions)
-pkg/ai/ui_message_stream.go	writeUIMessageChunksSSE	2	safe: SDK drain of the tee buffer; no caller function
+pkg/ai/ui_message_stream.go	writeUIMessageChunksSSEUntil	2	safe: SDK drain of the tee buffer; no caller function
 pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	safe: pure SDK transform over channels
 pkg/workflow/to_ui_message_chunk.go	NormalizeUIMessageStreamParts	1	safe: pure SDK transform over channels
 pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe: SDK demo run appends fixed events
@@ -40,3 +40,4 @@ pkg/ai/stream_iter.go	rangeElements#async	1	guarded: afterFuncFault.run recovers
 pkg/ai/stream_iter.go	afterFuncFault.wait	1	guarded: f.cb is the afterFuncFault.run wrapper, which recovers and handles Goexit (r117core2faults_test.go AllElements / SingleAllChunks)
 pkg/ai/text_stream_response.go	CreateTextStreamResponseFromStream#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
 pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
+pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause and signals the SDK stop channel
