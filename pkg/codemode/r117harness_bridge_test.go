@@ -2,6 +2,7 @@ package codemode
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -63,6 +64,47 @@ func r117hTools() []r117hTool {
 		{"panicValidateInput", func(<-chan struct{}) types.Tool {
 			return types.Tool{Name: "panicValidateInput", Parameters: obj,
 				ValidateInput: func(interface{}) (interface{}, error) { panic("validate boom") },
+				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return 1, nil
+				}}
+		}},
+		{"panicNil", func(<-chan struct{}) types.Tool {
+			return types.Tool{Name: "panicNil", Parameters: obj, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				panic(nil)
+			}}
+		}},
+		{"panicError", func(<-chan struct{}) types.Tool {
+			return types.Tool{Name: "panicError", Parameters: obj, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				panic(errors.New("error value"))
+			}}
+		}},
+		{"goexitExec", func(<-chan struct{}) types.Tool {
+			return types.Tool{Name: "goexitExec", Parameters: obj, Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+				runtime.Goexit()
+				return nil, nil
+			}}
+		}},
+		{"goexitValidate", func(<-chan struct{}) types.Tool {
+			return types.Tool{Name: "goexitValidate", Parameters: obj,
+				ValidateInput: func(interface{}) (interface{}, error) { runtime.Goexit(); return nil, nil },
+				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return 1, nil
+				}}
+		}},
+		{"panicValidateErrorValue", func(<-chan struct{}) types.Tool {
+			return types.Tool{Name: "panicValidateErrorValue", Parameters: obj,
+				ValidateInput: func(interface{}) (interface{}, error) { panic(errors.New("validate error value")) },
+				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
+					return 1, nil
+				}}
+		}},
+		{"panicCyclic", func(<-chan struct{}) types.Tool {
+			return types.Tool{Name: "panicCyclic", Parameters: obj,
+				ValidateInput: func(interface{}) (interface{}, error) {
+					m := map[string]interface{}{}
+					m["self"] = m
+					panic(m)
+				},
 				Execute: func(context.Context, map[string]interface{}, types.ToolExecutionOptions) (interface{}, error) {
 					return 1, nil
 				}}

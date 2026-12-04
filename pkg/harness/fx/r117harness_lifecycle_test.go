@@ -341,3 +341,64 @@ func TestR117harnessFxPumpPanicIsTheStreamsError(t *testing.T) {
 		t.Fatalf("stream error = %v, want the panic", err)
 	}
 }
+
+// Second pass: Emit panics on every part (so also on the final one), with a
+// different value each time, with and without a cancelled turn context: the
+// turn ends, Err reports the FIRST panic (or the turn's own failure when there
+// is one), and later parts still reach Emit (documented: delivery continues).
+func TestR117harnessFxEmitPanicEveryPart(t *testing.T) {
+	for _, cancelFirst := range []bool{false, true} {
+		h, m := newMockHarness(t, Settings{})
+		m.setRun(func(ctx context.Context, _ runtimeOptions) error {
+			if cancelFirst {
+				<-ctx.Done()
+				return context.Cause(ctx)
+			}
+			return nil
+		})
+		s, err := h.DoStart(context.Background(), startOpts(newFakeSandbox(), "r117every"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mu sync.Mutex
+		n := 0
+		ctx, cancel := context.WithCancel(context.Background())
+		c, err := s.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {
+			mu.Lock()
+			n++
+			v := n
+			mu.Unlock()
+			switch v % 3 {
+			case 0:
+				panic(errors.New("error-value"))
+			case 1:
+				panic("first-or-later string")
+			}
+			panic(v)
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cancelFirst {
+			cancel()
+		}
+		cerr := waitDone(t, c)
+		mu.Lock()
+		parts := n
+		mu.Unlock()
+		if parts == 0 {
+			t.Fatalf("cancel=%v: no part reached Emit", cancelFirst)
+		}
+		if cerr == nil {
+			t.Fatalf("cancel=%v: the turn ended without an error although Emit panicked on %d parts", cancelFirst, parts)
+		}
+		if !cancelFirst && !strings.Contains(cerr.Error(), "first-or-later string") {
+			t.Fatalf("Err = %v, want the first panic", cerr)
+		}
+		if again := c.Err(); again == nil || again.Error() != cerr.Error() {
+			t.Fatalf("Err is not stable: %v then %v", cerr, again)
+		}
+		cancel()
+		_ = s.DoDestroy(context.Background())
+	}
+}

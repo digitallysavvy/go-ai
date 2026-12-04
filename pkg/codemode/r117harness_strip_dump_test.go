@@ -62,6 +62,23 @@ func TestR117harnessStripDump(t *testing.T) {
 	for _, n := range []int{1 << 12, 1 << 16, 1 << 20} {
 		corpus = append(corpus, r117hStripCorpus(n))
 	}
+	// TSX-like and very long single-token inputs
+	jsx := "const el = <div className=\"x\" onClick={() => go<T>(1)}>{a as string}<Foo<T> prop={x!} /></div>;\n"
+	long := 1 << 20
+	corpus = append(corpus,
+		strings.Repeat(jsx, 2000),
+		"const s = '"+strings.Repeat("a", long)+"';",
+		"const s = \""+strings.Repeat("é", long/2)+"\";",
+		"let "+strings.Repeat("x", long)+" = 1;",
+		"// "+strings.Repeat("c", long)+"\nlet a: number = 1;",
+		"/* "+strings.Repeat("😀", long/4)+" */ let a: number = 1;",
+		"const re = /"+strings.Repeat("a", long)+"/g; let b: string = 'x';",
+		"let n = "+strings.Repeat("1", long)+"; let c: number = n;",
+		"const t = `"+strings.Repeat("t", long)+"${a as T}`;",
+		"const t = `"+strings.Repeat("${", 200)+"x"+strings.Repeat("}", 200)+"`;",
+		strings.Repeat("\xff", 100000),
+		strings.Repeat("(", 255)+strings.Repeat(")", 255),
+	)
 	for i, src := range corpus {
 		out, err := stripTypeScriptAnnotations(src)
 		h := fnv.New64a()
