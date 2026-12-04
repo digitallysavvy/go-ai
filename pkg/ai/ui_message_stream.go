@@ -3637,7 +3637,10 @@ func writeUIMessageChunksSSEUntil(chunks <-chan UIMessageChunk, w io.Writer, ini
 		default:
 		}
 	}
-	if !writeFailed || side == nil || side.stopped() {
+	// sawDone: the copy already got the closing [DONE] (emit queues for it before
+	// the response write that failed), and the source has ended: a drain would
+	// queue a second one.
+	if !writeFailed || side == nil || side.stopped() || sawDone {
 		if side != nil {
 			if writeFailed {
 				side.Close()
