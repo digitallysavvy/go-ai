@@ -56,6 +56,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -321,6 +322,62 @@ func failopenHasSink(nodes ...ast.Node) bool {
 	return found
 }
 
+func failopenHasNormaliseCall(e ast.Node) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok && failopenNormalise.MatchString(failopenCallName(c)) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// failopenNormalisedNames is the set of names (by source text) that the body
+// assigns from an expression holding a normalising call, or from another such
+// name (two propagation rounds).
+func failopenNormalisedNames(body *ast.BlockStmt) map[string]bool {
+	set := map[string]bool{}
+	rhsNorm := func(e ast.Expr) bool { return failopenHasNormaliseCall(e) || set[types.ExprString(e)] }
+	for round := 0; round < 3; round++ {
+		ast.Inspect(body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				if len(x.Lhs) == len(x.Rhs) {
+					for i, l := range x.Lhs {
+						if rhsNorm(x.Rhs[i]) {
+							set[types.ExprString(l)] = true
+						}
+					}
+				} else if len(x.Rhs) == 1 && rhsNorm(x.Rhs[0]) {
+					for _, l := range x.Lhs {
+						set[types.ExprString(l)] = true
+					}
+				}
+			case *ast.ValueSpec:
+				if len(x.Names) == len(x.Values) {
+					for i, nm := range x.Names {
+						if rhsNorm(x.Values[i]) {
+							set[nm.Name] = true
+						}
+					}
+				}
+			case *ast.RangeStmt:
+				if rhsNorm(x.X) {
+					if x.Key != nil {
+						set[types.ExprString(x.Key)] = true
+					}
+					if x.Value != nil {
+						set[types.ExprString(x.Value)] = true
+					}
+				}
+			}
+			return true
+		})
+	}
+	return set
+}
+
 func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 	var out []failopenHit
 	pathGuard := failopenGuardPath.MatchString(rel)
@@ -334,13 +391,13 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 		add := func(pos token.Pos, kind, detail string) {
 			out = append(out, failopenHit{file: rel, fn: fn, kind: kind, line: fset.Position(pos).Line, detail: detail})
 		}
-		normalises := false
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			if c, ok := n.(*ast.CallExpr); ok && failopenNormalise.MatchString(failopenCallName(c)) {
-				normalises = true
-			}
-			return true
-		})
+		// Round 118: exactcase judges the comparison, not the function. A
+		// compared operand is normalised when it contains a normalising call
+		// or is a name / selector assigned (anywhere in the function) from one.
+		normed := failopenNormalisedNames(fd.Body)
+		operandNormalised := func(e ast.Expr) bool {
+			return failopenHasNormaliseCall(e) || normed[types.ExprString(e)]
+		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
 				if se, ok := c.Fun.(*ast.SelectorExpr); ok {
@@ -371,11 +428,17 @@ func failopenFile(fset *token.FileSet, f *ast.File, rel string) []failopenHit {
 					}
 				}
 			case *ast.BinaryExpr:
-				if (x.Op == token.EQL || x.Op == token.NEQ) && !normalises && (failopenStrLit(x.X) != failopenStrLit(x.Y)) {
-					add(x.Pos(), "exactcase", "")
+				if (x.Op == token.EQL || x.Op == token.NEQ) && (failopenStrLit(x.X) != failopenStrLit(x.Y)) {
+					operand := x.X
+					if failopenStrLit(x.X) {
+						operand = x.Y
+					}
+					if !operandNormalised(operand) {
+						add(x.Pos(), "exactcase", "")
+					}
 				}
 			case *ast.SwitchStmt:
-				if x.Tag != nil && !normalises {
+				if x.Tag != nil && !operandNormalised(x.Tag) {
 					for _, s := range x.Body.List {
 						for _, e := range s.(*ast.CaseClause).List {
 							if failopenStrLit(e) {
@@ -698,6 +761,13 @@ func allowAssert(v interface{}) bool {
 }
 func allowPrefix(h string) bool { return strings.HasPrefix(h, "https://good") }
 func allowCase(m string) bool   { return m == "Deny" }
+// round 118: the function normalises ANOTHER operand; the raw comparison of the scheme must still be seen
+func allowMixed(u, host string) bool {
+	if strings.EqualFold(host, "x") {
+		return true
+	}
+	return u == "https"
+}
 func allowFlag(v interface{}) bool { b, _ := v.(bool); return b }
 func allowIP(h string) bool { ip := net.ParseIP(h); return ip == nil }
 func verifySig(err error) {
@@ -738,6 +808,13 @@ func isAllowedDefault(v interface{}) bool {
 		return false
 	}
 }
+func allowMixedFixed(u, host string) bool {
+	s := strings.TrimSpace(u)
+	if strings.EqualFold(host, "x") {
+		return true
+	}
+	return strings.ToLower(s) == "https" || s == "http"
+}
 func allowMode(mode string) error {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "strict":
@@ -769,6 +846,9 @@ func isDenied(v interface{}) bool {
 		if got[kind] == 0 {
 			t.Errorf("detector does not see kind %q on the synthetic bad guard (saw %v)", kind, got)
 		}
+	}
+	if got["exactcase"] < 2 {
+		t.Errorf("exactcase: want the plain case and the raw comparison next to a normalised other operand, saw %d", got["exactcase"])
 	}
 	if got["typeswitch"] < 2 {
 		t.Errorf("typeswitch: want the no-default and the permissive-default form, saw %d", got["typeswitch"])
