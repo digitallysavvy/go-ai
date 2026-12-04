@@ -123,6 +123,18 @@ func TestR117core2EmbeddedIPv4URLs(t *testing.T) {
 	for _, cl := range classes {
 		for _, s := range cl.v4 {
 			for _, e := range r117c2Forms(net.ParseIP(s), net.ParseIP("8.8.8.8")) {
+				cl := cl
+				if strings.HasPrefix(e.form, "nat64-local") {
+					// Round 118 transport ruling: 64:ff9b:1::/48 is judged by
+					// every RFC 6052 reading (/48 /56 /64 /96) and one blocked
+					// reading blocks it. These zero-padded layouts always
+					// carry 0.0.0.0 in another reading (the /96 reading of
+					// the /48 layout, the /48 reading of the /96 layout), so
+					// they are blocked whatever v4 they put in their own
+					// slot. Per-reading cells: pkg/internal/fileutil
+					// r118transport_embedded_test.go.
+					cl.block = true
+				}
 				for _, sp := range r117c2Spell(e.v6) {
 					for _, shape := range []string{"http://[%s]/x", "https://[%s]:8443/x", "http://user:pw@[%s]/x", "HTTP://[%s]"} {
 						u := fmt.Sprintf(shape, sp)
