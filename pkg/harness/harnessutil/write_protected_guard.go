@@ -289,6 +289,16 @@ pin() {
 // chmod through /dev/fd/3 (changes the mode of the file the descriptor
 // refers to), stat of /dev/fd/3 against a name (the inode the descriptor
 // refers to), the size of /dev/fd/3, base64 -d, realpath through a symlink.
+//
+// Every command that reads or changes the descriptor through /dev/fd/3 runs
+// a second time when its first run FAILS (the retry never follows a
+// comparison that came out different, only a command that reported an error):
+// on macOS a stat or chmod of /dev/fd/N in a freshly forked child
+// intermittently fails with "Bad file descriptor" although the shell holds the
+// descriptor open (reproduced with a bare loop of exec 3>f; stat -L /dev/fd/3,
+// no guard involved: about 2 in 10,000 runs under load). A real failure fails
+// the second run too and is reported as before; the result of the retried
+// command is judged by the same unchanged comparison.
 const guardedWriteProbeFunctions = `
 guard_probe() {
   probe_dir=$(mktemp -d 2>/dev/null) || return 1
@@ -315,10 +325,10 @@ guard_probe() {
       set -- $(stat -c '%f %h %u %g' -- "./$probe_tmp") && [ $# = 4 ] &&
       case "$1" in 81[0-9a-f][0-9a-f]) ;; *) false ;; esac &&
       [ "$2" = 1 ] && [ "$3:$4" = "$(stat -c %u:%g -- l)" ] &&
-      [ "$(stat -L -c %i -- /dev/fd/3)" = "$(stat -c %i -- "./$probe_tmp")" ] && [ "$(stat -c %i -- l)" != "$(stat -L -c %i -- /dev/fd/3)" ] &&
-      chmod 751 /dev/fd/3 && [ "$(stat -c %a -- "./$probe_tmp")" = 751 ] &&
+      [ "$(stat -L -c %i -- /dev/fd/3 2>/dev/null || stat -L -c %i -- /dev/fd/3)" = "$(stat -c %i -- "./$probe_tmp")" ] && [ "$(stat -c %i -- l)" != "$(stat -L -c %i -- /dev/fd/3 2>/dev/null || stat -L -c %i -- /dev/fd/3)" ] &&
+      { chmod 751 /dev/fd/3 2>/dev/null || chmod 751 /dev/fd/3; } && [ "$(stat -c %a -- "./$probe_tmp")" = 751 ] &&
       printf 'eA==' | base64 -d >&3 && [ "$(<"./$probe_tmp")" = x ] &&
-      [ "$(stat -L -c %s -- /dev/fd/3)" = 1 ]
+      [ "$(stat -L -c %s -- /dev/fd/3 2>/dev/null || stat -L -c %s -- /dev/fd/3)" = 1 ]
     ) >/dev/null 2>&1 && probe_status=0
   fi
   rm -rf -- "$probe_dir" >/dev/null 2>&1
@@ -590,13 +600,13 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		`if [ "$existed" = 1 ]; then`,
 		`  own=$(stat -c '%u:%g' -- "./$tmp") || exit 16`,
 		`  [ "$own" = "$snap_ug" ] || exit 14`,
-		`  chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 || exit 16`,
+		`  { chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 2>/dev/null || chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3; } || exit 16`,
 		`fi`,
 		`printf '%s' ` + ShellQuote(encoded) + ` | base64 -d >&3 || exit 17`,
 		// The descriptor must now hold exactly the content (a decoder that
 		// exits 0 after a short write, a deferred write error): nothing is
 		// renamed over the target otherwise.
-		`[ "$(stat -L -c %s -- /dev/fd/3)" = ` + strconv.Itoa(len(opts.Content)) + ` ] || exit 17`,
+		`[ "$(stat -L -c %s -- /dev/fd/3 2>/dev/null || stat -L -c %s -- /dev/fd/3)" = ` + strconv.Itoa(len(opts.Content)) + ` ] || exit 17`,
 		// A command the sandbox could not stop when the Go-side deadline passed
 		// (a remote sandbox that only abandons the request) keeps running: the
 		// caller has been told the write failed and asked for approval, so the
@@ -617,13 +627,13 @@ func guardedWriteTextFile(ctx context.Context, opts GuardedWriteOptions, skipDec
 		// another writer's file, replaced after ours (two parallel writes to
 		// one new file), and removing it would delete a write that was
 		// reported as done.
-		`if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3)" ]; then`,
+		`if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3 2>/dev/null || stat -L -c %i -- /dev/fd/3)" ]; then`,
 		`  if [ "$existed" = 0 ] && { [ -L "./$base" ] || [ ! -f "./$base" ] || [ "$(stat -c %h -- "./$base")" != 1 ]; }; then rm -f -- "./$base"; fi`,
 		`  exit 15`,
 		`fi`,
 		`verify; verify_rc=$?`,
 		`if [ "$verify_rc" != 0 ]; then`,
-		`  if [ "$existed" = 0 ] && [ "$(stat -c %i -- "./$base")" = "$(stat -L -c %i -- /dev/fd/3)" ]; then rm -f -- "./$base"; fi`,
+		`  if [ "$existed" = 0 ] && [ "$(stat -c %i -- "./$base")" = "$(stat -L -c %i -- /dev/fd/3 2>/dev/null || stat -L -c %i -- /dev/fd/3)" ]; then rm -f -- "./$base"; fi`,
 		`  if [ "$verify_rc" = 2 ] || [ "$verify_rc" = 3 ]; then exit 15; fi`,
 		`  if [ "$existed" = 0 ]; then exit 11; fi`,
 		`  exit 13`,
