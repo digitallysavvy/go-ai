@@ -79,7 +79,7 @@ func TestR117LintShapes(t *testing.T) {
 	if err := os.WriteFile(dir+"/fx.go", []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got := strings.Join(lint(t, dir, Table{}, nil), "\n")
+	got := strings.Join(LintExtended(t, dir, Table{}, nil), "\n")
 	for _, name := range []string{"Sel", "Sl", "Mp", "Pt", "Dv", "An", "Em"} {
 		if !strings.Contains(got, "struct "+name+" ") {
 			t.Errorf("lint misses struct %s:\n%s", name, got)

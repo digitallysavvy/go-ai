@@ -154,6 +154,19 @@ func Lint(t *testing.T, dir string, table Table, exempt map[string]string) {
 }
 
 func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs []string) {
+	return lintShapes(t, dir, table, exempt, true)
+}
+
+// LintExtended is Lint over every shape a callback can be held in (see
+// isFuncShape). Lint itself keeps the narrower round-116 shapes so a package's
+// existing table stays valid; the registrylint test r117cbcellshapes lists what
+// only this one sees.
+func LintExtended(t *testing.T, dir string, table Table, exempt map[string]string) []string {
+	t.Helper()
+	return lintShapes(t, dir, table, exempt, false)
+}
+
+func lintShapes(t *testing.T, dir string, table Table, exempt map[string]string, narrow bool) (msgs []string) {
 	t.Helper()
 	fset := token.NewFileSet()
 	entries, err := os.ReadDir(dir)
@@ -180,7 +193,7 @@ func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs
 						if _, ok := ts.Type.(*ast.FuncType); ok {
 							funcTypes[ts.Name.Name] = true
 						}
-						if id, ok := ts.Type.(*ast.Ident); ok && funcTypes[id.Name] {
+						if id, ok := ts.Type.(*ast.Ident); ok && funcTypes[id.Name] && !narrow {
 							funcTypes[ts.Name.Name] = true // type A B, B a func type
 						}
 					}
@@ -205,11 +218,14 @@ func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs
 				}
 				for _, fl := range st.Fields.List {
 					isFunc := isFuncShape(fl.Type, funcTypes, 0)
+					if narrow {
+						isFunc = isNarrowFunc(fl.Type, funcTypes)
+					}
 					exported := false
 					for _, n := range fl.Names {
 						exported = exported || n.IsExported()
 					}
-					if len(fl.Names) == 0 { // embedded: the field is named by its type
+					if len(fl.Names) == 0 && !narrow { // embedded: the field is named by its type
 						exported = true
 					}
 					if !isFunc || !exported {
@@ -276,4 +292,22 @@ func isFuncShape(e ast.Expr, funcTypes map[string]bool, depth int) bool {
 		}
 	}
 	return false
+}
+
+// isNarrowFunc is the round-116 rule: a func type, a local func type or a name
+// that ends like a callback.
+func isNarrowFunc(e ast.Expr, funcTypes map[string]bool) bool {
+	switch ft := e.(type) {
+	case *ast.FuncType:
+		return true
+	case *ast.Ident:
+		return funcTypes[ft.Name] || funcishName(ft.Name)
+	}
+	return false
+}
+
+// LintCollect returns the narrow (Lint) findings of dir for an empty table.
+func LintCollect(t *testing.T, dir string) []string {
+	t.Helper()
+	return lintShapes(t, dir, Table{}, nil, true)
 }
