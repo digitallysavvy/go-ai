@@ -382,18 +382,20 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 func (s *deepgramSpeechStream) Go(what string, fn func()) {
 	runner := s.runFirst
 	s.runFirst = false
-	go func() {
-		if runner {
-			// after the guard's report, also after a runtime.Goexit
-			defer func() {
-				s.mu.Lock()
-				s.runReported = true
-				s.signalLocked()
-				s.mu.Unlock()
-			}()
-		}
-		providerutils.RunGuarded(what, fn, s.fail)
-	}()
+	if !runner {
+		providerutils.GoGuarded(what, s.fail, fn)
+		return
+	}
+	// the run goroutine: once it returned or its guard reported (a fault), a
+	// cancelled stream context is no longer its own deferred cancel
+	providerutils.GoGuarded(what, func(err error) { s.fail(err); s.markRunReported() }, func() { fn(); s.markRunReported() })
+}
+
+func (s *deepgramSpeechStream) markRunReported() {
+	s.mu.Lock()
+	s.runReported = true
+	s.signalLocked()
+	s.mu.Unlock()
 }
 
 func (s *deepgramSpeechStream) signalLocked() {

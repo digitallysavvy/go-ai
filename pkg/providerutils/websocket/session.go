@@ -49,8 +49,7 @@ type Session[T any] struct {
 	closeReq      bool
 	partsOnce     sync.Once
 
-	// abandon is closed when the consumer stops waiting: its own Close, or the
-	// caller's context (round 119). A Next blocked because the run goroutine
+	// abandon is closed by the consumer's own Close (round 119). A Next blocked because the run goroutine
 	// has not finished (a caller source Cancel that never returns) is
 	// released by it, never with a clean EOF.
 	abandon     chan struct{}
@@ -60,8 +59,10 @@ type Session[T any] struct {
 func (s *Session[T]) abandonNow() { s.abandonOnce.Do(func() { close(s.abandon) }) }
 
 // ErrAbandoned is what a Next that was waiting for a run goroutine that had
-// not finished returns when the consumer closes the stream or its context
-// ends: the stream did not end, so it is not an io.EOF.
+// not finished returns when the consumer closes the stream: the stream did
+// not end, so it is not an io.EOF. (A cancelled caller context alone does not
+// release it: the run goroutine ends on it, and the order "the source was
+// cancelled, then Next returns the error" is kept.)
 var ErrAbandoned = errors.New("stream closed before its goroutine finished")
 
 // NewSession creates a Session whose context is derived from parentCtx.
@@ -72,7 +73,6 @@ var ErrAbandoned = errors.New("stream closed before its goroutine finished")
 func NewSession[T any](parentCtx context.Context) *Session[T] {
 	ctx, cancel := context.WithCancel(parentCtx)
 	s := &Session[T]{ctx: ctx, cancel: cancel, parts: make(chan T), abandon: make(chan struct{})}
-	context.AfterFunc(parentCtx, func() { s.abandonNow() })
 	return s
 }
 
