@@ -30,6 +30,9 @@ var publishName = regexp.MustCompile(`(?i)^(close|done|seteof|marketeof|closepar
 
 var cancelName = regexp.MustCompile(`(?i)^cancel\w*$`)
 
+// wakeName: waking waiters is a terminal publish too (a sync.Cond).
+var wakeName = regexp.MustCompile(`^(Broadcast|Signal)$`)
+
 // allowTerminal lists "file:function" of a body that may publish in a defer,
 // with the reason. (Empty: the contract has no exception yet.)
 var allowTerminal = map[string]string{}
@@ -47,7 +50,7 @@ func guardAlias(f *ast.File) string {
 	for _, im := range f.Imports {
 		if strings.Trim(im.Path.Value, `"`) == guardPath {
 			if im.Name != nil {
-				return im.Name.Name
+				return im.Name.Name // "." is a dot import: see isPkgCall
 			}
 			return "guard"
 		}
@@ -60,16 +63,75 @@ func isPkgCall(n ast.Node, alias, name string) (*ast.CallExpr, bool) {
 	if !ok {
 		return nil, false
 	}
-	sel, ok := c.Fun.(*ast.SelectorExpr)
+	return c, isPkgRef(c.Fun, alias, name)
+}
+
+// isPkgRef reports whether e names guard.<name> (or <name> under a dot import).
+func isPkgRef(e ast.Expr, alias, name string) bool {
+	for {
+		p, ok := e.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		e = p.X
+	}
+	if alias == "." {
+		id, ok := e.(*ast.Ident)
+		return ok && id.Name == name
+	}
+	sel, ok := e.(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != name {
-		return nil, false
+		return false
 	}
 	id, ok := sel.X.(*ast.Ident)
-	return c, ok && id.Name == alias
+	return ok && id.Name == alias
+}
+
+// scopes calls fn for every top-level declaration of f with the name of the
+// function it is in ("<package-level>" for a var / const initializer, so that a
+// function literal assigned at package level is scanned too).
+func scopes(f *ast.File, fn func(name string, n ast.Node)) {
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if d.Body != nil {
+				fn(d.Name.Name, d.Body)
+			}
+		case *ast.GenDecl:
+			fn("<package-level>", d)
+		}
+	}
+}
+
+// valueUses returns the selectors of guard.<name> that are not the callee of a
+// call: a method value (g := guard.Go), an argument, a package variable.
+func valueUses(n ast.Node, alias, name string) int {
+	calleeOf := map[ast.Expr]bool{}
+	uses := 0
+	ast.Inspect(n, func(x ast.Node) bool {
+		switch x := x.(type) {
+		case *ast.CallExpr:
+			calleeOf[x.Fun] = true
+		case *ast.SelectorExpr, *ast.Ident:
+			if e := x.(ast.Expr); !calleeOf[e] && isPkgRef(e, alias, name) {
+				uses++
+			}
+		}
+		return true
+	})
+	return uses
 }
 
 func calleeName(c *ast.CallExpr) string {
-	switch fn := c.Fun.(type) {
+	fun := c.Fun
+	for {
+		p, ok := fun.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		fun = p.X
+	}
+	switch fn := fun.(type) {
 	case *ast.Ident:
 		return fn.Name
 	case *ast.SelectorExpr:
@@ -78,21 +140,43 @@ func calleeName(c *ast.CallExpr) string {
 	return ""
 }
 
-// publishes returns the first terminal-publishing call inside n.
-func publishes(n ast.Node) string {
+// publishes returns the first terminal-publishing call inside n, following a
+// call to a function or method declared in the same package (by name: untyped,
+// so a name shared by two types is followed for both) up to four levels.
+func publishes(n ast.Node, decls map[string][]*ast.FuncDecl, depth int, seen map[string]bool) string {
 	found := ""
 	ast.Inspect(n, func(x ast.Node) bool {
-		if c, ok := x.(*ast.CallExpr); ok && found == "" {
-			name := calleeName(c)
-			_, isMethod := c.Fun.(*ast.SelectorExpr)
-			// a cancel of the owner's context (s.cancel(), r.Cancel()) publishes
-			// "this stream is over" (round-119 P7); a local "defer cancel()" of a
-			// context the body made itself is cleanup, not a publish
-			if publishName.MatchString(name) || (isMethod && cancelName.MatchString(name)) {
-				found = name
+		if found != "" {
+			return false
+		}
+		if s, ok := x.(*ast.SendStmt); ok {
+			_ = s
+			found = "send"
+			return false
+		}
+		c, ok := x.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		name := calleeName(c)
+		_, isMethod := c.Fun.(*ast.SelectorExpr)
+		// a cancel of the owner's context (s.cancel(), r.Cancel()) publishes
+		// "this stream is over" (round-119 P7); a local "defer cancel()" of a
+		// context the body made itself is cleanup, not a publish
+		if publishName.MatchString(name) || wakeName.MatchString(name) || (isMethod && cancelName.MatchString(name)) {
+			found = name
+			return false
+		}
+		if depth > 0 && !seen[name] {
+			seen[name] = true
+			for _, d := range decls[name] {
+				if hit := publishes(d.Body, decls, depth-1, seen); hit != "" {
+					found = name + " -> " + hit
+					return false
+				}
 			}
 		}
-		return found == ""
+		return true
 	})
 	return found
 }
@@ -101,25 +185,66 @@ func publishes(n ast.Node) string {
 // literals included: a defer there is still a defer of the body's goroutine
 // only when it is the body's own, so nested literals are searched for defers
 // too, conservatively).
-func deferPublishes(body *ast.BlockStmt) string {
+func deferPublishes(body *ast.BlockStmt, decls map[string][]*ast.FuncDecl) string {
 	hit := ""
 	ast.Inspect(body, func(x ast.Node) bool {
 		if d, ok := x.(*ast.DeferStmt); ok && hit == "" {
-			hit = publishes(d.Call)
+			hit = publishes(d.Call, decls, 4, map[string]bool{})
 		}
 		return hit == ""
 	})
 	return hit
 }
 
+// addAliases records, under the variable's name, a synthetic declaration for
+// every "x := <func value>" of f (a function literal, a method value, a
+// function name), so that "defer x()" is followed to what x holds. Untyped and
+// file-wide: conservative.
+func addAliases(f *ast.File, decls map[string][]*ast.FuncDecl) {
+	ast.Inspect(f, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || len(as.Lhs) != len(as.Rhs) {
+			return true
+		}
+		for i, l := range as.Lhs {
+			id, ok := l.(*ast.Ident)
+			if !ok {
+				continue
+			}
+			var body *ast.BlockStmt
+			switch r := as.Rhs[i].(type) {
+			case *ast.FuncLit:
+				body = r.Body
+			case *ast.SelectorExpr, *ast.Ident:
+				name := ""
+				if ri, ok := r.(*ast.Ident); ok {
+					name = ri.Name
+				} else {
+					name = r.(*ast.SelectorExpr).Sel.Name
+				}
+				if name == id.Name {
+					continue
+				}
+				// a call of the held function: synthesize "{ name() }"
+				body = &ast.BlockStmt{List: []ast.Stmt{&ast.ExprStmt{X: &ast.CallExpr{Fun: ast.NewIdent(name)}}}}
+			}
+			if body != nil {
+				decls[id.Name] = append(decls[id.Name], &ast.FuncDecl{Name: id, Body: body})
+			}
+		}
+		return true
+	})
+}
+
 func lintTerminal(files []srcFile) []finding {
-	decls := map[string]*ast.FuncDecl{}
+	decls := map[string][]*ast.FuncDecl{}
 	for _, sf := range files {
 		for _, d := range sf.f.Decls {
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
-				decls[fd.Name.Name] = fd
+				decls[fd.Name.Name] = append(decls[fd.Name.Name], fd)
 			}
 		}
+		addAliases(sf.f, decls)
 	}
 	var out []finding
 	for _, sf := range files {
@@ -127,24 +252,23 @@ func lintTerminal(files []srcFile) []finding {
 		if alias == "" {
 			continue
 		}
-		for _, d := range sf.f.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil {
-				continue
+		scopes(sf.f, func(fnName string, scope ast.Node) {
+			key := sf.name + ":" + fnName
+			if _, ok := allowTerminal[key]; ok {
+				return
 			}
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if n := valueUses(scope, alias, "Go"); n > 0 {
+				out = append(out, finding{sf.name, fnName, "guard.Go used as a value (assigned, passed): the body cannot be checked; call it directly"})
+			}
+			ast.Inspect(scope, func(n ast.Node) bool {
 				c, ok := isPkgCall(n, alias, "Go")
 				if !ok || len(c.Args) < 2 {
 					return true
 				}
-				key := sf.name + ":" + fd.Name.Name
-				if _, ok := allowTerminal[key]; ok {
-					return true
-				}
-				var body *ast.BlockStmt
+				var bodies []*ast.BlockStmt
 				switch b := c.Args[1].(type) {
 				case *ast.FuncLit:
-					body = b.Body
+					bodies = append(bodies, b.Body)
 				case *ast.Ident, *ast.SelectorExpr:
 					name := ""
 					if id, ok := b.(*ast.Ident); ok {
@@ -152,20 +276,23 @@ func lintTerminal(files []srcFile) []finding {
 					} else {
 						name = b.(*ast.SelectorExpr).Sel.Name
 					}
-					if target := decls[name]; target != nil {
-						body = target.Body
+					for _, target := range decls[name] { // every function of that name: untyped
+						bodies = append(bodies, target.Body)
 					}
 				}
-				if body == nil {
-					out = append(out, finding{sf.name, fd.Name.Name, "guard.Go body cannot be resolved here: pass a function literal or a function declared in this package, or add an allow row"})
+				if len(bodies) == 0 {
+					out = append(out, finding{sf.name, fnName, "guard.Go body cannot be resolved here: pass a function literal or a function declared in this package, or add an allow row"})
 					return true
 				}
-				if hit := deferPublishes(body); hit != "" {
-					out = append(out, finding{sf.name, fd.Name.Name, "the body publishes terminal state in a defer (" + hit + "): move it to done"})
+				for _, body := range bodies {
+					if hit := deferPublishes(body, decls); hit != "" {
+						out = append(out, finding{sf.name, fnName, "the body publishes terminal state in a defer (" + hit + "): move it to done"})
+						break
+					}
 				}
 				return true
 			})
-		}
+		})
 	}
 	return out
 }
@@ -288,26 +415,10 @@ func TestGuardLintIsolatedSitesAreListed(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, files := range usersOfGuard(t) {
-		for _, sf := range files {
-			alias := guardAlias(sf.f)
-			if alias == "" {
-				continue
-			}
-			for _, d := range sf.f.Decls {
-				fd, ok := d.(*ast.FuncDecl)
-				if !ok || fd.Body == nil {
-					continue
-				}
-				ast.Inspect(fd.Body, func(n ast.Node) bool {
-					if _, ok := isPkgCall(n, alias, "CallIsolated"); ok {
-						key := sf.name + ":" + fd.Name.Name
-						seen[key] = true
-						if _, ok := rows[key]; !ok {
-							t.Errorf("guard.CallIsolated in %s is not listed in isolated_sites.tsv: add a row with the reason it is not per chunk / token / value, or use a guard.Worker", key)
-						}
-					}
-					return true
-				})
+		for _, key := range isolatedSites(files) {
+			seen[key] = true
+			if _, ok := rows[key]; !ok {
+				t.Errorf("guard.CallIsolated in %s is not listed in isolated_sites.tsv: add a row with the reason it is not per chunk / token / value, or use a guard.Worker", key)
 			}
 		}
 	}
@@ -321,6 +432,32 @@ func TestGuardLintIsolatedSitesAreListed(t *testing.T) {
 	if len(stale) > 0 {
 		t.Errorf("isolated_sites.tsv rows with no CallIsolated site: %v", stale)
 	}
+}
+
+// isolatedSites returns "file:function" for every use of guard.CallIsolated in
+// files: a call, a method value (iso := guard.CallIsolated), an argument, a
+// package-level variable or function literal ("<package-level>").
+func isolatedSites(files []srcFile) []string {
+	var out []string
+	for _, sf := range files {
+		alias := guardAlias(sf.f)
+		if alias == "" {
+			continue
+		}
+		scopes(sf.f, func(fnName string, scope ast.Node) {
+			hit := valueUses(scope, alias, "CallIsolated") > 0
+			ast.Inspect(scope, func(n ast.Node) bool {
+				if _, ok := isPkgCall(n, alias, "CallIsolated"); ok {
+					hit = true
+				}
+				return true
+			})
+			if hit {
+				out = append(out, sf.name+":"+fnName)
+			}
+		})
+	}
+	return out
 }
 
 // TestGuardNoClock (C10): this package and its tests import no "time" and use
