@@ -45,8 +45,11 @@ func ProviderToolBeta(toolName string) (string, bool) {
 const BetaHeaderStructuredOutputs = "structured-outputs-2025-11-13"
 
 type prepareToolsOptions struct {
-	tools      []types.Tool
-	toolChoice *types.ToolChoice
+	tools []types.Tool
+	// choiceTools is every tool a named tool choice may select: the inline tools
+	// of the prompt and the declared tools (nil: tools).
+	choiceTools []types.Tool
+	toolChoice  *types.ToolChoice
 	// hasInlineTools reports tools added by value in the prompt
 	// (mid-conversation tool changes): the model has tools even when tools
 	// is empty, so the tool choice and parallel tool use settings are still
@@ -314,7 +317,11 @@ func prepareTools(o prepareToolsOptions) preparedTools {
 		// (TS #22440).
 		out.toolChoice = map[string]interface{}{"type": "none"}
 	case types.ToolChoiceTool:
-		choiceName := forcedToolWireName(o.tools, o.toolChoice.ToolName)
+		choiceTools := o.tools
+		if o.choiceTools != nil {
+			choiceTools = o.choiceTools
+		}
+		choiceName := forcedToolWireName(choiceTools, o.toolChoice.ToolName)
 		if o.rejectsForcedToolUse {
 			out.warnings = append(out.warnings, types.Warning{
 				Type:    "unsupported",
@@ -370,7 +377,7 @@ func forcedToolWireName(tools []types.Tool, name string) string {
 	// check accepts it, round 117); the API knows it by the wire name only.
 	for _, t := range tools {
 		id := ProviderToolID(t)
-		if i := strings.IndexByte(id, '.'); i >= 0 && t.Type == types.ToolTypeProviderDefined && id[i+1:] == name {
+		if t.Type == types.ToolTypeProviderDefined && (id == name || func() bool { i := strings.IndexByte(id, '.'); return i >= 0 && id[i+1:] == name }()) {
 			if wire := prompt.AnthropicProviderToolName(id); wire != id {
 				return wire
 			}
