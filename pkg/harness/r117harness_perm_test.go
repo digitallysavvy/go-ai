@@ -96,3 +96,27 @@ func TestR117harnessPermissionModeAtEveryConstructor(t *testing.T) {
 	}
 	t.Logf("r117harness permission-mode matrix: %d constructors x %d spellings = %d cells", len(r117harnessCtors()), len(r117harnessSpellings), cells)
 }
+
+// NewAgent is the fifth constructor: spellings x harnesses. An invalid mode is
+// an error naming it; a defined mode (or empty) never is; and the agent keeps
+// exactly the mode written (empty is allow-all, as TS).
+func TestR117harnessNewAgentPermissionMode(t *testing.T) {
+	for _, c := range r117harnessCtors() {
+		if c.name == "codex" { // refuses every non-allow-all mode at NewAgent as unsupported
+			continue
+		}
+		for _, sp := range r117harnessSpellings {
+			h := c.make(t)
+			a, err := harness.NewAgent(harness.AgentSettings{Harness: h, PermissionMode: harness.PermissionMode(sp)})
+			valid := sp == "" || harness.PermissionMode(sp).Valid()
+			switch {
+			case valid && err != nil && strings.Contains(err.Error(), "invalid permissionMode"):
+				t.Errorf("%s %q: refused as invalid: %v", c.name, sp, err)
+			case !valid && err == nil:
+				t.Errorf("%s %q: accepted (%v)", c.name, sp, a != nil)
+			case !valid && !strings.Contains(err.Error(), "invalid permissionMode"):
+				t.Errorf("%s %q: %v", c.name, sp, err)
+			}
+		}
+	}
+}

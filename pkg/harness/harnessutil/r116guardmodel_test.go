@@ -797,7 +797,16 @@ func (r *gmRun) point(pt *gmPoint) {
 		// What the script did so far is checked BEFORE the adversary acts and
 		// the baseline moves on (the adversary's own action is not the
 		// script's).
-		if d := gmDiff(r.base, r.lay.snapshot()); len(d) != 0 {
+		// Round 117 harness (nightly full run, slice 0 of 8: two ABA runs of
+		// the named exception R3 were reported here): the link-count excuse of
+		// the final oracle applies at every later adversary stop as well, not
+		// only at the end (the rename that replaced the planted link has run
+		// by the time the undo stops).
+		cur, before := r.lay.snapshot(), r.base
+		if r.lateLink {
+			cur, before = gmWithoutLinkCounts(cur), gmWithoutLinkCounts(before)
+		}
+		if d := gmDiff(before, cur); len(d) != 0 {
 			rest, ex := gmExcuseMoved(d, r.movedDests)
 			if ex {
 				// The script wrote inside a directory the adversary had moved
