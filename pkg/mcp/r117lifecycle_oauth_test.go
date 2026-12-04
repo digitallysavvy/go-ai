@@ -412,3 +412,67 @@ func TestR117OAuthValidatorPanicValues(t *testing.T) {
 		}
 	}
 }
+
+// Redirect chains of the discovery fetches: whatever a hop's Location says (any
+// spelling of a private address, a non-http(s) scheme, a relative form, a chain
+// of mixed hops), the client never issues a request to a non-http(s) URL or a
+// private address, and never follows an https -> http downgrade.
+func TestR117OAuthDiscoveryRedirectChains(t *testing.T) {
+	entries := map[string]func(c *http.Client) error{
+		"prm": func(c *http.Client) error {
+			_, err := DiscoverOAuthProtectedResourceMetadata(context.Background(), "https://"+r117MCP+"/mcp", OAuthDiscoveryOptions{HTTPClient: c})
+			return err
+		},
+		"as": func(c *http.Client) error {
+			_, err := DiscoverAuthorizationServerMetadata(context.Background(), "https://"+r117AS, OAuthDiscoveryOptions{HTTPClient: c})
+			return err
+		},
+	}
+	hops := r117Values()
+	hops = append(hops, "https://"+r117MCP+"/ok", "/relative", "?q=1", "#frag", "http://"+r117MCP+"/downgrade")
+	for name, entry := range entries {
+		for _, v := range hops {
+			for _, second := range []string{"", "https://" + r117MCP + "/second"} {
+				var reqs []string
+				calls := 0
+				c := oauthTestClient(func(req *http.Request) (*http.Response, error) {
+					reqs = append(reqs, req.URL.String())
+					calls++
+					switch {
+					case calls == 1:
+						return redirectResponse(v), nil
+					case calls == 2 && second != "":
+						return redirectResponse(second), nil
+					case calls > 12:
+						return jsonResponse(500, ""), nil
+					}
+					return jsonResponse(404, "{}"), nil
+				})
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							t.Errorf("%s hop %q: panic %v", name, v, r)
+						}
+					}()
+					_ = entry(c)
+				}()
+				for _, ru := range reqs {
+					pu, err := url.Parse(ru)
+					if err != nil {
+						continue
+					}
+					bad := (pu.Scheme != "http" && pu.Scheme != "https") || r117Private(pu.Hostname())
+					if pu.Scheme == "http" && ru == reqs[0] {
+						bad = false
+					}
+					if bad {
+						t.Errorf("%s: hop %q: request to %q", name, v, ru)
+					}
+					if pu.Scheme == "http" && strings.HasPrefix(reqs[0], "https:") && pu.Hostname() != "" && !r117Private(pu.Hostname()) {
+						t.Errorf("%s: hop %q: https -> http downgrade followed to %q", name, v, ru)
+					}
+				}
+			}
+		}
+	}
+}

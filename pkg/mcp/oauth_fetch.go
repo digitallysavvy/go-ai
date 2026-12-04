@@ -109,6 +109,11 @@ func oauthMetadataGETOnce(ctx context.Context, client *http.Client, endpoint, pr
 	}
 	current := endpoint
 	for redirects := 0; redirects <= maxOAuthDiscoveryRedirects; redirects++ {
+		// Only http(s) is ever requested: the download guard below also accepts
+		// data: URLs (a redirect hop must not reach a caller's custom scheme handler).
+		if cu, perr := url.Parse(current); perr != nil || (!strings.EqualFold(cu.Scheme, "http") && !strings.EqualFold(cu.Scheme, "https")) {
+			return nil, providererrors.NewDownloadError(current, 0, "", "OAuth metadata URL must use http or https", perr)
+		}
 		trusted := trustedOrigin != "" && fileutil.IsSameOrigin(current, trustedOrigin)
 		if !trusted {
 			if err := fileutil.ValidateDownloadURL(current); err != nil {
