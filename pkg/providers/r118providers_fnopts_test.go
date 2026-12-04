@@ -41,15 +41,15 @@ func TestR118providersXAIDeepSeekFunctionToolOptionsAreNotRead(t *testing.T) {
 			rig.stop()
 			t.Fatalf("%s: %v", dir, err)
 		}
-		call := func(po interface{}) (string, error, int) {
+		call := func(po interface{}) (string, int, error) {
 			rig.srv.mu.Lock()
 			rig.srv.reqs = nil
 			rig.srv.mu.Unlock()
 			tool := types.Tool{Name: "fn", Description: "d", Parameters: map[string]interface{}{"type": "object"}, ProviderOptions: po}
 			_, e := lm.DoGenerate(context.Background(), &provider.GenerateOptions{Prompt: types.Prompt{Text: "hi"}, Tools: []types.Tool{tool}})
-			return r116normBodies(confBodies(rig.srv.Requests())), e, len(rig.srv.Requests())
+			return r116normBodies(confBodies(rig.srv.Requests())), len(rig.srv.Requests()), e
 		}
-		base, _, n := call(nil)
+		base, n, _ := call(nil)
 		if n == 0 {
 			rig.stop()
 			t.Fatalf("%s: no baseline request", dir)
@@ -61,7 +61,7 @@ func TestR118providersXAIDeepSeekFunctionToolOptionsAreNotRead(t *testing.T) {
 				"deferLoading":   map[string]interface{}{"openai": map[string]interface{}{"deferLoading": v}},
 				"namespace":      map[string]interface{}{"openai": map[string]interface{}{"namespace": v}},
 			} {
-				body, e, n := call(po)
+				body, n, e := call(po)
 				if e != nil && n == 0 {
 					continue // an error before any request is allowed
 				}
