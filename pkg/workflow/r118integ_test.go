@@ -384,7 +384,7 @@ func (c r118integMCPClient) Do(req *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusAccepted, Header: h, Body: io.NopCloser(bytes.NewReader(nil)), Request: req}, nil
 	default:
 		h.Set("Content-Type", "text/event-stream")
-		return &http.Response{StatusCode: 200, Header: h, Body: r118integFaultBody{c.kind}, Request: req}, nil
+		return &http.Response{StatusCode: 200, Header: h, Body: r118integFaultBody(c), Request: req}, nil
 	}
 }
 
