@@ -310,3 +310,81 @@ func TestR118harnessFxTransportLifecycle(t *testing.T) {
 	rec(nil)
 	t.Logf("r118harness fx transport lifecycle: %d sequences (%d operations, length <= 3)", total, len(ops))
 }
+
+// Second pass: the fault happens on EVERY call (every part / every tool
+// call), the first error is the one reported and stays the same on a second
+// read, and the host tool fault comes only after the turn's context was
+// cancelled.
+func TestR118harnessFxFaultOnEveryCall(t *testing.T) {
+	for _, f := range r118faults {
+		t.Run("emit/"+f.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			h, m := newMockHarness(t, Settings{})
+			m.setRun(func(context.Context, runtimeOptions) error { return nil })
+			s, err := h.DoStart(context.Background(), startOpts(newFakeSandbox(), "r118every"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			calls := 0
+			c, err := s.DoPromptTurn(context.Background(), harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {
+				mu.Lock()
+				calls++
+				mu.Unlock()
+				f.do()
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := r118waitTurn(t, c)
+			if first == nil {
+				t.Fatal("the turn ended without an error although Emit failed on every part")
+			}
+			mu.Lock()
+			if calls < 1 {
+				t.Fatalf("no part reached Emit")
+			}
+			mu.Unlock()
+			if again := c.Err(); again == nil || again.Error() != first.Error() {
+				t.Fatalf("Err is not stable: %v then %v", first, again)
+			}
+			_ = s.DoDestroy(context.Background())
+			snap.Settled(t)
+		})
+		t.Run("tool-after-cancel/"+f.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			h, m := newMockHarness(t, Settings{})
+			sb := newFakeSandbox()
+			started := make(chan struct{})
+			var startedOnce sync.Once
+			sb.handle = func(ctx context.Context, _ providerutils.SandboxProcessOptions) (providerutils.SandboxRunResult, error) {
+				startedOnce.Do(func() { close(started) })
+				<-ctx.Done()
+				f.do()
+				return providerutils.SandboxRunResult{}, nil
+			}
+			m.setRun(func(_ context.Context, o runtimeOptions) error {
+				_, _ = invoke(o, "bash", "call-1", map[string]any{"command": "echo hi"})
+				return nil
+			})
+			s, err := h.DoStart(context.Background(), startOpts(sb, "r118cancel"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			c, err := s.DoPromptTurn(ctx, harness.PromptTurnOptions{Prompt: harness.TextPrompt("go"), Emit: func(harness.StreamPart) {}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-started:
+			case <-time.After(20 * time.Second):
+				t.Fatal("the tool never started")
+			}
+			cancel()
+			_ = r118waitTurn(t, c)
+			_ = s.DoDestroy(context.Background())
+			snap.Settled(t)
+		})
+	}
+}
