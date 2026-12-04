@@ -281,10 +281,11 @@ func callApprovalFunc(ctx context.Context, toolName string, fn func() types.Tool
 }
 
 // approvalPanicDenied is the denial for an approval function that panicked;
-// the reason names the panic value (formatted with cycleguard: it may contain
-// itself).
+// the reason names the panic value (cycleguard.PanicText: it may contain
+// itself, and its own text method may panic or call runtime.Goexit on the
+// recovering goroutine).
 func approvalPanicDenied(toolName string, r any) types.ToolApprovalResult {
-	reason := cycleguard.Sprintf("tool %q: approval function panicked: %v", toolName, r)
+	reason := fmt.Sprintf("tool %q: approval function panicked: %s", toolName, cycleguard.PanicText(r))
 	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
 
