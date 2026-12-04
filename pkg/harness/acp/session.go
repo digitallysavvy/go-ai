@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -200,6 +201,7 @@ type promptControl struct {
 	s          *session
 	channel    *bridge.Channel
 	checkpoint *bridge.CheckpointRecorder
+	d          *bridge.Delivery // nil: Done closes at once
 
 	mu      sync.Mutex
 	settled bool
@@ -218,6 +220,14 @@ type activeQuestion struct {
 }
 
 func (c *promptControl) settle(err error) {
+	if c.d != nil { // Done closes after every part queued before it reached Emit
+		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { c.settleNow(err) }) // nothing begins after Done
+		return
+	}
+	c.settleNow(err)
+}
+
+func (c *promptControl) settleNow(err error) {
 	c.mu.Lock()
 	if c.settled {
 		c.mu.Unlock()
@@ -419,12 +429,17 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 			u()
 		}
 	}
-	// fwdMu guards the open-block bookkeeping and released: the abort
-	// callback runs on its own goroutine. emit is called outside it.
-	var fwdMu sync.Mutex
-	released := false
-	forward := func(part harness.StreamPart) {
-		fwdMu.Lock()
+	// Every delivery to the caller goes through one ordered queue
+	// (bridge.Delivery): a part is checked against the release when its turn
+	// comes (never between a check and the Emit), a release or settle takes
+	// effect at once without waiting for an Emit in flight, and an Emit that
+	// cancels or closes the turn cannot deadlock it (round 119). blockMu guards
+	// the open-block bookkeeping, which the drainer and the release both touch;
+	// it is never held across Emit.
+	var blockMu sync.Mutex
+	before := func(part harness.StreamPart) {
+		blockMu.Lock()
+		defer blockMu.Unlock()
 		switch p := part.(type) {
 		case *harness.TextStartPart:
 			openBlockType, openBlockID = "text", p.ID
@@ -439,44 +454,40 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 				openBlockType, openBlockID = "", ""
 			}
 		}
-		drop := released // the caller was released by its cancellation
-		fwdMu.Unlock()
-		if drop {
-			return
+	}
+	d := bridge.NewDeliveryWithBefore(s.p.channel, before)
+	c.d = d
+	forward := func(part harness.StreamPart) { d.Part(emit, part) } // dropped once the caller was released by its cancellation
+	takeOpenBlock := func() harness.StreamPart {
+		blockMu.Lock()
+		id, typ := openBlockID, openBlockType
+		openBlockType, openBlockID = "", ""
+		blockMu.Unlock()
+		switch {
+		case id == "":
+			return nil
+		case typ == "text":
+			return &harness.TextEndPart{ID: id}
 		}
-		s.p.channel.ForwardEmit(emit, part)
+		return &harness.ReasoningEndPart{ID: id}
 	}
 	closeForwardedBlock := func() {
-		fwdMu.Lock()
-		if openBlockID == "" {
-			fwdMu.Unlock()
-			return
-		}
-		id, typ := openBlockID, openBlockType
-		openBlockType, openBlockID = "", ""
-		fwdMu.Unlock()
-		if typ == "text" {
-			forward(&harness.TextEndPart{ID: id})
-		} else {
-			forward(&harness.ReasoningEndPart{ID: id})
-		}
+		d.Step(func() {
+			if end := takeOpenBlock(); end != nil {
+				d.Emit(emit, end)
+			}
+		})
 	}
 	// releaseCaller closes the block the caller still sees open, then drops
-	// everything the turn emits from here on.
+	// everything the turn emits from here on. While an Emit is in flight the
+	// block cannot be closed in order: it is left open (the abort settles the
+	// turn; the stream consumer closes its side at Done).
 	releaseCaller := func() {
-		fwdMu.Lock()
-		id, typ := openBlockID, openBlockType
-		openBlockType, openBlockID = "", ""
-		released = true
-		fwdMu.Unlock()
-		if id == "" {
-			return
-		}
-		if typ == "text" {
-			s.p.channel.ForwardEmit(emit, &harness.TextEndPart{ID: id})
-		} else {
-			s.p.channel.ForwardEmit(emit, &harness.ReasoningEndPart{ID: id})
-		}
+		d.Seal(func(idle bool, send func(harness.EmitFunc, harness.StreamPart)) {
+			if end := takeOpenBlock(); end != nil && idle {
+				send(emit, end)
+			}
+		})
 	}
 
 	// An abort asks the bridge to stop; the turn then settles with the abort
@@ -1150,7 +1161,11 @@ func (s *session) terminate(command string) error {
 	}
 	if s.p.proc != nil {
 		done := make(chan struct{})
-		go func() { _, _ = s.p.proc.Wait(); close(done) }()
+		go func() {
+			defer close(done)
+			// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
+			_ = guarded.Run("process Wait", func() { _, _ = s.p.proc.Wait() })
+		}()
 		select {
 		case <-done:
 		case <-time.After(stopGrace):

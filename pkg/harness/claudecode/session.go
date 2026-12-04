@@ -13,6 +13,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -444,7 +445,11 @@ func waitForProcOrTimeout(proc providerutils.SandboxProcess, d time.Duration) {
 		return
 	}
 	done := make(chan struct{})
-	go func() { _, _ = proc.Wait(); close(done) }()
+	go func() {
+		defer close(done)
+		// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
+		_ = guarded.Run("process Wait", func() { _, _ = proc.Wait() })
+	}()
 	select {
 	case <-done:
 	case <-time.After(d):
@@ -455,7 +460,7 @@ func waitForProcOrTimeout(proc providerutils.SandboxProcess, d time.Duration) {
 // control surface. startID is the turn's start ("" adopts the first one an
 // event carries). Mirrors TS `wireTurn`.
 func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID string) *promptControl {
-	pc := &promptControl{channel: s.opts.channel, done: make(chan struct{}), bridgeHello: s.opts.bridgeHello, turnStartTimeout: s.opts.turnStartTimeout, expectedStartID: startID}
+	pc := &promptControl{channel: s.opts.channel, d: bridge.NewDelivery(s.opts.channel), done: make(chan struct{}), bridgeHello: s.opts.bridgeHello, turnStartTimeout: s.opts.turnStartTimeout, expectedStartID: startID}
 	s.mu.Lock()
 	s.activeStartID = startID
 	s.mu.Unlock()
@@ -482,7 +487,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, startID s
 	pc.checkpoint = bridge.NewCheckpointRecorder(s.opts.channel)
 	forward := func(part harness.StreamPart) {
 		pc.clearPendingStart()
-		s.opts.channel.ForwardEmit(emit, part)
+		pc.d.Part(emit, part) // dropped once Done closed: no part after the turn settled
 	}
 
 	// Registered before the user-message submitter's own reconnect handler,
@@ -610,6 +615,7 @@ type promptControl struct {
 	channel      *bridge.Channel
 	userMessages *bridge.ExperimentalUserMessageSubmitter
 	checkpoint   *bridge.CheckpointRecorder
+	d            *bridge.Delivery
 
 	bridgeHello      func() *bridge.Hello
 	turnStartTimeout time.Duration
@@ -652,7 +658,7 @@ func (c *promptControl) settle(err error) {
 		if c.userMessages != nil {
 			c.userMessages.Close(err)
 		}
-		close(c.done)
+		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
 }
 

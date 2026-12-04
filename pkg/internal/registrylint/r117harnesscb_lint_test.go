@@ -47,6 +47,10 @@ type r117cbFn struct {
 	name string // Type.Method or func name, "lit@line" for a literal
 	body *ast.BlockStmt
 	typ  *ast.FuncType
+	// outer are the signatures of the functions this literal is lexically inside
+	// (round 119): a func-typed parameter of the enclosing function that the
+	// goroutine calls by capture is a caller hook too.
+	outer []*ast.FuncType
 }
 
 type r117cbPkg struct {
@@ -83,6 +87,15 @@ func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 		if c, ok := n.(*ast.CallExpr); ok {
 			if id, ok := c.Fun.(*ast.Ident); ok && r117cbRecoverHelpers[id.Name] {
 				for _, fn := range p.decls[id.Name] {
+					if fn.body != nil && r117cbContainsRecover(fn.body) {
+						found = true
+					}
+				}
+			}
+			// round 119: bridge Channel.guard runs the function on a reused runner
+			// goroutine whose one() recovers and routes a Goexit
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok && se.Sel.Name == "guard" && len(p.decls["guard"]) > 0 {
+				for _, fn := range p.decls["one"] {
 					if fn.body != nil && r117cbContainsRecover(fn.body) {
 						found = true
 					}
@@ -325,7 +338,25 @@ func r117cbLoad(t *testing.T, root string) []*r117cbPkg {
 				}
 			}
 			// entries
+			var nodes []ast.Node
+			var funcs []*ast.FuncType
 			ast.Inspect(f, func(n ast.Node) bool {
+				if n == nil {
+					top := nodes[len(nodes)-1]
+					nodes = nodes[:len(nodes)-1]
+					switch top.(type) {
+					case *ast.FuncDecl, *ast.FuncLit:
+						funcs = funcs[:len(funcs)-1]
+					}
+					return true
+				}
+				nodes = append(nodes, n)
+				switch x := n.(type) {
+				case *ast.FuncDecl:
+					funcs = append(funcs, x.Type)
+				case *ast.FuncLit:
+					funcs = append(funcs, x.Type)
+				}
 				var call *ast.CallExpr
 				site := ""
 				switch x := n.(type) {
@@ -345,7 +376,11 @@ func r117cbLoad(t *testing.T, root string) []*r117cbPkg {
 				loc := fmt.Sprintf("%s:%d %s", rel, pos.Line, site)
 				switch fn := call.Fun.(type) {
 				case *ast.FuncLit:
-					p.entries = append(p.entries, &r117cbEntry{fn: &r117cbFn{lit: fn, file: rel, name: fmt.Sprintf("lit@%d", pos.Line), body: fn.Body, typ: fn.Type}, site: loc})
+					outer := append([]*ast.FuncType(nil), funcs...)
+					if len(outer) > 0 && outer[len(outer)-1] == fn.Type { // the literal itself is on the stack
+						outer = outer[:len(outer)-1]
+					}
+					p.entries = append(p.entries, &r117cbEntry{fn: &r117cbFn{lit: fn, file: rel, name: fmt.Sprintf("lit@%d", pos.Line), body: fn.Body, typ: fn.Type, outer: outer}, site: loc})
 				case *ast.Ident:
 					p.entries = append(p.entries, &r117cbEntry{fn: &r117cbFn{name: "->" + fn.Name}, site: loc})
 				case *ast.SelectorExpr:
@@ -391,6 +426,11 @@ func r117cbScan(t *testing.T, root string) []r117cbHit {
 						return
 					}
 					params := r117cbFuncParams(fn.typ, p)
+					for _, ot := range fn.outer {
+						for k := range r117cbFuncParams(ot, p) {
+							params[k] = true
+						}
+					}
 					// locals that alias a func-typed field or parameter
 					// (target := a.emitTarget; cb := param)
 					ast.Inspect(fn.body, func(n ast.Node) bool {

@@ -10,8 +10,8 @@ import (
 )
 
 // Round 118 harness: the adapter hands the caller's Emit to the channel's
-// ForwardEmit, which reports a panic or runtime.Goexit once and lets the turn go
-// on (bridge TestR118bridgeForwardEmitFaults). The adapter must not drop such a
+// Delivery, which reports a panic or runtime.Goexit once and lets the turn go
+// on (bridge TestR118bridgeDeliveryFaults). The adapter must not drop such a
 // fault itself: no `_ = recover()` in its non-test code (a revert of the
 // routing fails here).
 func TestR118harnessAdapterDoesNotDropEmitFaults(t *testing.T) {
@@ -36,7 +36,7 @@ func TestR118harnessAdapterDoesNotDropEmitFaults(t *testing.T) {
 			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name == "_" {
 				if c, ok := as.Rhs[0].(*ast.CallExpr); ok {
 					if fn, ok := c.Fun.(*ast.Ident); ok && fn.Name == "recover" {
-						t.Errorf("%s:%d drops a fault silently (`_ = recover()`): route it through Channel.ForwardEmit", e.Name(), fset.Position(as.Pos()).Line)
+						t.Errorf("%s:%d drops a fault silently (`_ = recover()`): route it through Channel.Delivery", e.Name(), fset.Position(as.Pos()).Line)
 					}
 				}
 			}

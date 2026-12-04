@@ -1383,7 +1383,7 @@ func TestR115guardNoByNameWrites(t *testing.T) {
 	for _, l := range lines {
 		for _, part := range separators.Split(l, -1) {
 			part = strings.TrimSpace(part)
-			for _, prefix := range []string{"if ", "then ", "! ", "( ", "do "} {
+			for _, prefix := range []string{"if ", "then ", "! ", "( ", "do ", "fd3_retry "} {
 				part = strings.TrimSpace(strings.TrimPrefix(part, prefix))
 			}
 			part = strings.TrimLeft(part, "!( ")

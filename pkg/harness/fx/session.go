@@ -749,20 +749,40 @@ func (a *activeTurn) dispatch() {
 // harness; the panic ruling: call error first, silent only inside an error
 // callback).
 func (a *activeTurn) deliverPart(target harness.EmitFunc, part harness.StreamPart) {
-	// On its own goroutine (callCaller): an Emit that ends its goroutine
-	// (runtime.Goexit, as t.Fatal does) would end the dispatcher's and the turn
-	// would never end (round 118).
-	_, err := callCaller("fx: the Emit callback", func() (struct{}, error) {
-		target(part)
-		return struct{}{}, nil
-	})
-	if err != nil {
+	// Emit runs on the dispatcher itself (no goroutine, no allocation per part;
+	// round 119 measured the goroutine-per-part form at 4 allocations and about
+	// 400 ns per part). A panic is recovered here. An Emit that ends its
+	// goroutine (runtime.Goexit, as t.Fatal does) ends the dispatcher: this
+	// deferred function then counts the part as delivered and starts the
+	// dispatcher again before the goroutine goes, so the turn still ends
+	// (round 118 needed an extra goroutine per part for the same guarantee).
+	returned := false
+	defer func() {
+		if returned {
+			return
+		}
+		r := recover()
+		var err error
+		if r != nil {
+			err = fmt.Errorf("fx: the Emit callback panicked: %s", cycleguard.PanicText(r))
+		} else {
+			err = errors.New("fx: the Emit callback ended its goroutine (runtime.Goexit)")
+		}
 		a.s.mu.Lock()
 		if a.emitPanic == nil {
 			a.emitPanic = err
 		}
+		if r == nil {
+			a.delivered++
+			a.notifyLocked()
+		}
 		a.s.mu.Unlock()
-	}
+		if r == nil {
+			go a.dispatch()
+		}
+	}()
+	target(part)
+	returned = true
 }
 
 // notifyLocked wakes every waitFor.
@@ -1199,6 +1219,17 @@ func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, er
 	return callCaller("host tool", func() (any, error) { return impl(ctx, value) })
 }
 
+// callerFault marks the error of a caller function that panicked or ended
+// its goroutine: a suspending turn must not read it as the suspension.
+type callerFault struct{ msg string }
+
+func (e *callerFault) Error() string { return e.msg }
+
+func isCallerFault(err error) bool {
+	var cf *callerFault
+	return errors.As(err, &cf)
+}
+
 // callCaller runs one caller function (a tool, the turn body) on its own
 // goroutine and waits for it. A panic is the call's error; so is a function
 // that ends its goroutine without returning (runtime.Goexit, as t.Fatal does),
@@ -1215,9 +1246,9 @@ func callCaller[T any](what string, fn func() (T, error)) (T, error) {
 		defer func() {
 			var zero T
 			if r := recover(); r != nil {
-				ch <- outcome{zero, fmt.Errorf("%s panicked: %s", what, cycleguard.PanicText(r))}
+				ch <- outcome{zero, &callerFault{fmt.Sprintf("%s panicked: %s", what, cycleguard.PanicText(r))}}
 			} else if !sent {
-				ch <- outcome{zero, fmt.Errorf("%s ended its goroutine (runtime.Goexit)", what)}
+				ch <- outcome{zero, &callerFault{fmt.Sprintf("%s ended its goroutine (runtime.Goexit)", what)}}
 			}
 		}()
 		v, err := fn()
@@ -1361,7 +1392,9 @@ func (a *activeTurn) run() {
 	s.mu.Lock()
 	suspending := a.suspending
 	s.mu.Unlock()
-	if err != nil && !suspending {
+	// A fault of the caller's code is a failure even while the turn suspends: it
+	// must not look like the suspension (a truncated turn read as complete).
+	if err != nil && (!suspending || isCallerFault(err)) {
 		s.mu.Lock()
 		s.state.Turn = nil
 		failure := err

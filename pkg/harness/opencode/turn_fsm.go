@@ -270,7 +270,7 @@ func (t *turn) fire(ev tevent, err error, part harness.StreamPart) {
 			if part != nil {
 				// A caller's Emit that panics or ends its goroutine must not stop
 				// the turn: it is reported through the channel's error route.
-				s.p.channel.ForwardEmit(t.emit, part)
+				t.c.d.Part(t.emit, part)
 			}
 		case aSettle:
 			t.c.settle(err)

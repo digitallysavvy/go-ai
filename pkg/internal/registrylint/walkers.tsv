@@ -490,3 +490,5 @@ pkg/mcp.validateASURLRecovering	guarded:cycleguard.PanicText	-	pkg/mcp:TestR119p
 pkg/providerutils.callCredentialFunc	guarded:cycleguard.PanicText	-	pkg/providerutils:TestR119providersCredentialPanicText	pkg/providerutils/api_key_func.go:145 (round 119: panic text through PanicText)
 pkg/tui.TerminalRenderer.RenderStream	guarded:cycleguard.PanicText	-	pkg/tui:TestR119providersTUIPanicText	pkg/tui/renderer.go:307 (round 119: key reader panic text)
 pkg/tui.readToolApprovalRecovering	guarded:cycleguard.PanicText	-	pkg/tui:TestR119providersTUIPanicText	pkg/tui/agent_runner.go:382 (round 119: approval reader panic text)
+pkg/harness/fx.activeTurn.deliverPart	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/harness/fx/session.go (round 119: Emit runs on the dispatcher behind a deferred recover, no goroutine per part)
+pkg/harness/fx.activeTurn.dispatch	guarded:cycleguard.PanicText	-	pkg/internal/cycleguard:TestR118infraPanicText	pkg/harness/fx/session.go (round 119: restarted by deliverPart after a Goexit of Emit)

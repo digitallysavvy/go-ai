@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -66,6 +67,7 @@ var eventTypes = []string{
 type promptControl struct {
 	channel    *bridge.Channel
 	checkpoint *bridge.CheckpointRecorder
+	d          *bridge.Delivery
 
 	mu      sync.Mutex
 	settled bool
@@ -83,7 +85,7 @@ func (c *promptControl) settleSuccess() {
 	c.settled = true
 	c.mu.Unlock()
 	c.subs.UnsubscribeAll()
-	close(c.done)
+	c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 }
 
 func (c *promptControl) settleError(err error) {
@@ -96,7 +98,7 @@ func (c *promptControl) settleError(err error) {
 	c.err = err
 	c.mu.Unlock()
 	c.subs.UnsubscribeAll()
-	close(c.done)
+	c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 }
 
 func (c *promptControl) SubmitToolResult(_ context.Context, r harness.ToolResultSubmission) error {
@@ -135,7 +137,7 @@ func wireTurn(ctx context.Context, channel *bridge.Channel, emit harness.EmitFun
 // wireTurnAfter is wireTurn for a turn that began after the channel had read
 // event skipThrough: events up to it belong to an earlier turn.
 func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.EmitFunc, skipThrough float64) *promptControl {
-	c := &promptControl{channel: channel, done: make(chan struct{})}
+	c := &promptControl{channel: channel, d: bridge.NewDelivery(channel), done: make(chan struct{})}
 	c.checkpoint = bridge.NewCheckpointRecorder(channel)
 	// An event the channel read before this turn began belongs to an earlier
 	// turn (a late finish of an aborted one is replayed to new listeners).
@@ -149,7 +151,7 @@ func wireTurnAfter(ctx context.Context, channel *bridge.Channel, emit harness.Em
 	}
 
 	forward := func(part harness.StreamPart) {
-		channel.ForwardEmit(emit, part)
+		c.d.Part(emit, part) // dropped once Done closed
 	}
 
 	for _, t := range eventTypes {
@@ -344,7 +346,11 @@ func teardown(channel *bridge.Channel, proc providerutils.SandboxProcess, operat
 	}
 	if proc != nil {
 		done := make(chan struct{})
-		go func() { _, _ = proc.Wait(); close(done) }()
+		go func() {
+			defer close(done)
+			// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
+			_ = guarded.Run("process Wait", func() { _, _ = proc.Wait() })
+		}()
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):

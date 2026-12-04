@@ -277,6 +277,7 @@ func r116revguardCommandWords(script string) []string {
 			}
 			part = trimmed
 		}
+		part = strings.TrimSpace(strings.TrimPrefix(part, "fd3_retry ")) // round 119: the retry wrapper runs the command that follows it
 		if part == "" {
 			continue
 		}

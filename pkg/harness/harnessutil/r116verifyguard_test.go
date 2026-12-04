@@ -560,7 +560,7 @@ func TestR116verifyguardEveryCommandIsAStopPoint(t *testing.T) {
 	trapRC := filepath.Join(dir, "trap.rc")
 	xRC := filepath.Join(dir, "x.rc")
 	r116vgMust(t, os.WriteFile(trapRC, []byte(`__r116_cnt() { local __st=$? __c=$BASH_COMMAND
-  case " ${FUNCNAME[*]-} " in *" lc "*|*" is_ascii "*) return $__st ;; esac
+  case " ${FUNCNAME[*]-} " in *" lc "*|*" is_ascii "*|*" fd3_retry "*) return $__st ;; esac
   __c=${__c:0:300}; __c=${__c//$'\n'/ }
   printf '%s\n' "$__c" >> "$R116_LOG"
   return $__st
@@ -606,7 +606,7 @@ trap __r116_cnt DEBUG
 		if !ok {
 			continue
 		}
-		if f := strings.Fields(fn); len(f) > 0 && (f[0] == "lc" || f[0] == "is_ascii") {
+		if f := strings.Fields(fn); len(f) > 0 && (f[0] == "lc" || f[0] == "is_ascii" || f[0] == "fd3_retry") {
 			continue
 		}
 		if strings.HasPrefix(rest, "IFS=") && len(strings.Fields(rest)) == 1 {
@@ -652,7 +652,7 @@ trap __r116_cnt DEBUG
 		if !ok {
 			continue
 		}
-		if f := strings.Fields(fn); len(f) > 0 && (f[0] == "lc" || f[0] == "is_ascii") {
+		if f := strings.Fields(fn); len(f) > 0 && (f[0] == "lc" || f[0] == "is_ascii" || f[0] == "fd3_retry") {
 			continue
 		}
 		if strings.HasPrefix(rest, "IFS=") && len(strings.Fields(rest)) == 1 {
@@ -1280,7 +1280,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			reach: func(c gmCase) bool { return gmEvRole(c) == "target" && gmEvAct(c) == "symlink-to-protected-dir" }},
 		{name: "chmod of the temp file by name instead of through the descriptor",
 			edit: func(t *testing.T) func(string) string {
-				return gmEdit(t, `{ chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 2>/dev/null || chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3; } || exit 16`, `chmod "$(printf '%o' $(( snap_mode & 511 )))" "./$tmp" || exit 16`)
+				return gmEdit(t, `fd3_retry chmod "$(printf '%o' $(( snap_mode & 511 )))" /dev/fd/3 || exit 16`, `chmod "$(printf '%o' $(( snap_mode & 511 )))" "./$tmp" || exit 16`)
 			},
 			reach: func(c gmCase) bool { return gmEvRole(c) == "temp" && gmEvAct(c) == "symlink-to-protected-file" }},
 		{name: "pin without the location check (a swapped directory is entered)",

@@ -506,7 +506,17 @@ var gmActions = []gmAct{
 		if kind == "none" {
 			return false, "nothing exists at the path (a no-op)"
 		}
-		dest := l.pd
+		// p comes from the census run's layout and l.pd from the generation layout:
+		// two temp roots, so the paths are compared by their place under the
+		// workspace (round 119: the plain comparison never matched, and a sampled
+		// run of fx/top/write moved .agents/skills into itself: "did not apply").
+		under := func(x string) string {
+			if i := strings.Index(x, string(filepath.Separator)+"ws"+string(filepath.Separator)); i >= 0 {
+				return x[i:]
+			}
+			return x
+		}
+		p, dest := under(p), under(l.pd)
 		if p == dest || strings.HasPrefix(dest+"/", p+"/") || strings.HasPrefix(p+"/", dest+"/") {
 			return false, "a directory cannot be renamed into its own subtree / out of the destination it is in (EINVAL, no-op)"
 		}
@@ -2841,13 +2851,13 @@ func TestR116guardmodelPointsAreDerivedFromTheScripts(t *testing.T) {
 		for _, w := range r116revguardCommandWords(text) {
 			found := false
 			for _, pt := range census[api] {
-				found = found || strings.HasPrefix(pt.cmd, w+" ") || strings.Contains(pt.cmd, "$("+w+" ") || strings.Contains(pt.cmd, "; "+w+" ")
+				found = found || strings.HasPrefix(pt.cmd, w+" ") || strings.HasPrefix(pt.cmd, "fd3_retry "+w+" ") || strings.Contains(pt.cmd, "$("+w+" ") || strings.Contains(pt.cmd, "$(fd3_retry "+w+" ") || strings.Contains(pt.cmd, "; "+w+" ")
 			}
 			if !found {
 				union := false
 				for _, pts := range census {
 					for _, pt := range pts {
-						union = union || strings.HasPrefix(pt.cmd, w+" ")
+						union = union || strings.HasPrefix(pt.cmd, w+" ") || strings.HasPrefix(pt.cmd, "fd3_retry "+w+" ")
 					}
 				}
 				if !union && w != "rm" {
@@ -2909,7 +2919,7 @@ var gmMutants = []gmMutant{
 		want: "O1"},
 	{id: "c", name: "no post-rename identity check (temp name swapped)", prof: "fx", scen: gmScenExisting, api: "write",
 		edit: func(t *testing.T) func(string) string {
-			return gmEdit(t, `if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(stat -L -c %i -- /dev/fd/3 2>/dev/null || stat -L -c %i -- /dev/fd/3)" ]; then`, `if false; then`)
+			return gmEdit(t, `if [ ! -f "./$base" ] || [ -L "./$base" ] || [ "$(stat -c %i -- "./$base")" != "$(fd3_retry stat -L -c %i -- /dev/fd/3)" ]; then`, `if false; then`)
 		},
 		filter: func(c gmCase) bool {
 			return gmEvRole(c) == "temp" && (strings.HasPrefix(gmEvAct(c), "symlink-to") || gmEvAct(c) == "rename-away-new-file")
@@ -2918,7 +2928,7 @@ var gmMutants = []gmMutant{
 	{id: "d", name: "no size check before the rename (short write)", prof: "fx", scen: gmScenExisting, api: "write",
 		edit: func(t *testing.T) func(string) string {
 			return func(cmd string) string {
-				re := regexp.MustCompile(`\[ "\$\(stat -L -c %s -- /dev/fd/3 2>/dev/null \|\| stat -L -c %s -- /dev/fd/3\)" = [0-9]+ \] \|\| exit 17`)
+				re := regexp.MustCompile(`\[ "\$\(fd3_retry stat -L -c %s -- /dev/fd/3\)" = [0-9]+ \] \|\| exit 17`)
 				return re.ReplaceAllString(cmd, "true")
 			}
 		},

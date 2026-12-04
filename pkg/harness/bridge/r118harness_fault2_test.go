@@ -151,10 +151,10 @@ func TestR118bridgeHelperFaultMatrix(t *testing.T) {
 	t.Logf("%s", strings.TrimSpace(string(out[strings.Index(string(out), "R118_CELLS"):])))
 }
 
-// ForwardEmit: an Emit that panics or ends its goroutine is reported once
+// Delivery (was ForwardEmit, removed in round 119): an Emit that panics or ends its goroutine is reported once
 // through the channel's error route and the caller (an adapter's turn) goes on;
 // the part after it is delivered.
-func TestR118bridgeForwardEmitFaults(t *testing.T) {
+func TestR118bridgeDeliveryEmitFaults(t *testing.T) {
 	for _, f := range r118Faults {
 		t.Run(f.name, func(t *testing.T) {
 			snap := gosnap.Take()
@@ -172,8 +172,10 @@ func TestR118bridgeForwardEmitFaults(t *testing.T) {
 					f.do()
 				}
 			}
-			ch.ForwardEmit(emit, &harness.TextDeltaPart{})
-			ch.ForwardEmit(emit, &harness.TextDeltaPart{})
+			d := NewDelivery(ch)
+			d.Part(emit, &harness.TextDeltaPart{})
+			d.Part(emit, &harness.TextDeltaPart{})
+			d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) {})
 			mu.Lock()
 			n := len(reports)
 			mu.Unlock()

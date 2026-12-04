@@ -20,6 +20,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -426,7 +427,11 @@ func waitForProcOrTimeout(proc providerutils.SandboxProcess, d time.Duration) {
 		return
 	}
 	done := make(chan struct{})
-	go func() { _, _ = proc.Wait(); close(done) }()
+	go func() {
+		defer close(done)
+		// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
+		_ = guarded.Run("process Wait", func() { _, _ = proc.Wait() })
+	}()
 	select {
 	case <-done:
 	case <-time.After(d):
@@ -448,7 +453,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc) *promptCo
 // wireTurnAfter is wireTurn for a turn that began after the channel had read
 // event skipThrough: events up to it belong to an earlier turn.
 func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skipThrough float64) *promptControl {
-	pc := &promptControl{channel: s.opts.channel, done: make(chan struct{}), emit: emit}
+	pc := &promptControl{channel: s.opts.channel, d: bridge.NewDelivery(s.opts.channel), done: make(chan struct{}), emit: emit}
 	pc.checkpoint = bridge.NewCheckpointRecorder(s.opts.channel)
 	// stale: an event of an earlier turn (read before this turn began).
 	on := func(t string, fn func(bridge.Event)) func() {
@@ -524,6 +529,7 @@ func (s *session) wireTurnAfter(ctx context.Context, emit harness.EmitFunc, skip
 type promptControl struct {
 	channel      *bridge.Channel
 	emit         harness.EmitFunc
+	d            *bridge.Delivery
 	subs         harnessutil.Subscriptions
 	userMessages *bridge.ExperimentalUserMessageSubmitter
 	checkpoint   *bridge.CheckpointRecorder
@@ -534,7 +540,7 @@ type promptControl struct {
 }
 
 func (c *promptControl) forward(part harness.StreamPart) {
-	c.channel.ForwardEmit(c.emit, part)
+	c.d.Part(c.emit, part) // dropped once Done closed
 }
 
 // addUnsub records a handler's unsubscribe (harnessutil.Subscriptions: a
@@ -549,7 +555,7 @@ func (c *promptControl) settleSuccess() {
 		if c.userMessages != nil {
 			c.userMessages.Close(nil)
 		}
-		close(c.done)
+		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
 }
 
@@ -560,7 +566,7 @@ func (c *promptControl) settleError(err error) {
 		if c.userMessages != nil {
 			c.userMessages.Close(err)
 		}
-		close(c.done)
+		c.d.Seal(func(bool, func(harness.EmitFunc, harness.StreamPart)) { close(c.done) }) // no part begins after Done
 	})
 }
 

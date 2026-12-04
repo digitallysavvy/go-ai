@@ -11,6 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
+	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -125,6 +126,9 @@ type promptControl struct {
 	channel    *bridge.Channel
 	submitter  *bridge.ExperimentalUserMessageSubmitter
 	checkpoint *bridge.CheckpointRecorder
+	// d carries the parts to the caller's Emit (a worker per turn, not a goroutine
+	// per part; round 119). Done does not wait for it: see settle.
+	d *bridge.Delivery
 
 	// t is the turn's state machine (turn_fsm.go). Nil for a bare control.
 	t *turn
@@ -144,7 +148,14 @@ func (c *promptControl) settle(err error) {
 	if c.submitter != nil {
 		c.submitter.Close(err)
 	}
+	// Done closes at once, even while the terminal frame's Emit is still running:
+	// the state machine (turn_fsm.go) settles the caller on a cancellation inside
+	// that Emit by design (TestR116opencodefsmRealMatchesTable), and no part
+	// starts after it (the table has no forward action in a settled state).
 	close(c.done)
+	if c.d != nil {
+		c.d.Retire()
+	}
 }
 
 // fail reports that the turn's start frame cannot go out (the Do* start paths):
@@ -215,7 +226,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, opts ...w
 	if len(opts) > 0 {
 		o = opts[0]
 	}
-	c := &promptControl{channel: s.p.channel, done: make(chan struct{})}
+	c := &promptControl{channel: s.p.channel, d: bridge.NewDelivery(s.p.channel), done: make(chan struct{})}
 	c.checkpoint = bridge.NewCheckpointRecorder(s.p.channel)
 	if s.p.supportsUserMessageResponses != nil && s.p.supportsUserMessageResponses() {
 		c.submitter = bridge.NewChannelUserMessageSubmitter(s.p.channel)
@@ -720,7 +731,11 @@ func teardownProc(proc providerutils.SandboxProcess) {
 		return
 	}
 	done := make(chan struct{})
-	go func() { _, _ = proc.Wait(); close(done) }()
+	go func() {
+		defer close(done)
+		// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
+		_ = guarded.Run("process Wait", func() { _, _ = proc.Wait() })
+	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
