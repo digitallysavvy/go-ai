@@ -1,6 +1,8 @@
 package acp
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/internal/adversarial"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"reflect"
 	"testing"
 )
@@ -28,4 +30,17 @@ func TestR117budgetSettingsCloneBoxHeldThroughTwoInterfaceTypes(t *testing.T) {
 	if !reflect.DeepEqual(out, in) {
 		t.Errorf("clone = %v, want %v", out, in)
 	}
+}
+
+func TestR117budgetSettingsCloneModel(t *testing.T) {
+	a := adversarial.CloneAdapter{
+		Name:     "acp.cloneSettingsValue",
+		Covers:   []string{"pkg/harness/acp.settingsCloner.clone"},
+		Class:    adversarial.ClassTyped,
+		MayAlias: true, // unexported members are shared
+		Call:     func(v any) (any, error) { return cloneSettingsValue(v) },
+	}
+	cfg := adversarial.StandardCloneConfig(a.Class)
+	cfg.SetAfter = cycleguard.SetCopiesAfterForTest
+	adversarial.RunCloneModel(t, a, cfg).Report(t, a.Name)
 }
