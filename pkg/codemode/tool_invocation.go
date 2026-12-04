@@ -3,6 +3,7 @@ package codemode
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
@@ -286,14 +287,21 @@ func (b *toolBridge) start(toolName, inputJSON string, serializeErr error) int {
 	b.mu.Unlock()
 	go func() {
 		defer b.wg.Done()
-		out, err := b.invoke(n, toolName, inputJSON)
-		b.mu.Lock()
-		b.done = append(b.done, bridgeCompletion{n: n, toolName: toolName, inputJSON: inputJSON, output: out, err: err})
-		b.mu.Unlock()
-		select {
-		case b.notify <- struct{}{}:
-		default:
-		}
+		var out string
+		// A call that ends its goroutine (runtime.Goexit in a validator) never
+		// returns from invoke: its completion is still recorded, as a failure,
+		// or the drive loop would wait for it for good.
+		err := error(goexitError(toolName))
+		defer func() {
+			b.mu.Lock()
+			b.done = append(b.done, bridgeCompletion{n: n, toolName: toolName, inputJSON: inputJSON, output: out, err: err})
+			b.mu.Unlock()
+			select {
+			case b.notify <- struct{}{}:
+			default:
+			}
+		}()
+		out, err = b.invoke(n, toolName, inputJSON)
 	}()
 	return n
 }
@@ -507,6 +515,14 @@ func (b *toolBridge) ledgerLength() int {
 // other than typedErrs; finish records the outcome.
 func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON string, err error) {
 	defer func() {
+		// A panic of a caller function that invoke itself runs (a tool's
+		// ValidateInput, its Parameters validator, a schema default) is a call
+		// error, like one in Execute (raceAgainstAbort recovers that one): this
+		// runs on the call's own goroutine, where nothing above can recover it
+		// and the process would end (round 117 harness).
+		if r := recover(); r != nil {
+			outputJSON, err = "", newHostToolFailedError(toolName, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r)))
+		}
 		if err != nil {
 			if cmErr, ok := err.(CodeModeError); ok {
 				b.mu.Lock()
@@ -982,6 +998,11 @@ func isNilSchemaValue(v interface{}) bool {
 	return false
 }
 
+// goexitError is the failure of a call whose goroutine ended without returning.
+func goexitError(toolName string) CodeModeError {
+	return newHostToolFailedError(toolName, errors.New("host tool ended its goroutine (runtime.Goexit)"))
+}
+
 // raceAgainstAbort runs fn in its own goroutine and returns its result,
 // unless ctx is done first -- in which case it returns immediately with
 // *AbortedError without waiting for fn to finish. If fn never returns (a
@@ -1009,13 +1030,18 @@ func raceAgainstAbort[T any](ctx context.Context, fn func() (T, error)) (T, erro
 	go func() {
 		// A panic in a host tool must not take the process down (this runs on
 		// its own goroutine, where nothing above can recover it): report it
-		// as an ordinary tool failure, like a thrown error in TS.
+		// as an ordinary tool failure, like a thrown error in TS. A tool that
+		// ends the goroutine (runtime.Goexit) is a failure too.
+		sent := false
 		defer func() {
 			if r := recover(); r != nil {
 				ch <- outcome{zero, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r))}
+			} else if !sent {
+				ch <- outcome{zero, errors.New("host tool ended its goroutine (runtime.Goexit)")}
 			}
 		}()
 		v, err := fn()
+		sent = true
 		ch <- outcome{v, err}
 	}()
 

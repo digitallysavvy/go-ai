@@ -797,7 +797,16 @@ func (r *gmRun) point(pt *gmPoint) {
 		// What the script did so far is checked BEFORE the adversary acts and
 		// the baseline moves on (the adversary's own action is not the
 		// script's).
-		if d := gmDiff(r.base, r.lay.snapshot()); len(d) != 0 {
+		// Round 117 harness (nightly full run, slice 0 of 8: two ABA runs of
+		// the named exception R3 were reported here): the link-count excuse of
+		// the final oracle applies at every later adversary stop as well, not
+		// only at the end (the rename that replaced the planted link has run
+		// by the time the undo stops).
+		cur, before := r.lay.snapshot(), r.base
+		if r.lateLink {
+			cur, before = gmWithoutLinkCounts(cur), gmWithoutLinkCounts(before)
+		}
+		if d := gmDiff(before, cur); len(d) != 0 {
 			rest, ex := gmExcuseMoved(d, r.movedDests)
 			if ex {
 				// The script wrote inside a directory the adversary had moved
@@ -1205,7 +1214,19 @@ type gmEnvRun struct {
 	protReadOnly bool
 }
 
-const gmRunDeadline = 60 * time.Second
+// gmRunDeadline is the model's own failure net for one run. The script ends a
+// spinning realpath by its CPU limit (ulimit -t 5): on a host at load 30 and
+// more, five CPU seconds take minutes of wall time, and the default net fired
+// on two runs per slice of the exhaustive pass (round 117 harness: the "hang"
+// of an ABA run that plants a self-containing symlink was the product ending
+// the script by its CPU limit after the net). The exhaustive pass gets five
+// minutes; the default run keeps one.
+var gmRunDeadline = func() time.Duration {
+	if gmFull() {
+		return 5 * time.Minute
+	}
+	return 60 * time.Second
+}()
 
 // gmExecute runs the API once on a fresh layout with the scheduled events and
 // checks the oracle. It never fails the test itself: violations are returned.
@@ -2222,6 +2243,21 @@ func gmProfile1(t *testing.T, name string) gmProfile {
 	return gmProfile{}
 }
 
+// gmStratifyPlan: the default run of the write plan the guard's fx session
+// uses is stratified (round 117 harness: every (role, action) pair, every
+// (role, protected-targeting action, stretch) and every step of a short-lived
+// role appears; about 750 of 5256 runs). An unstratified 62-run sample missed
+// three invented mutants (mv without -T, chmod of the temp file by name, a pin
+// without the location check) that the stratified sample kills. The smaller
+// plans stay at their small seeded sample; R116_GUARDMODEL_FULL stratifies
+// every fx plan.
+func gmStratifyPlan(plan gmPlan) bool {
+	if plan.prof != "fx" {
+		return false
+	}
+	return gmFull() || (plan.api == "write" && plan.scen.name == "existing")
+}
+
 // gmRunPlan runs one plan on one tool set and checks the outcomes.
 func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 	t.Helper()
@@ -2243,7 +2279,7 @@ func gmRunPlan(t *testing.T, ts r115guardTools, plan gmPlan, tot *gmTotals) {
 			}
 		}
 	}
-	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, plan.prof == "fx" && gmFull())
+	run := gmSample(cases, census, gmCap(plan.cap), gmSeed, gmStratifyPlan(plan))
 	// R116_GUARDMODEL_SLICE=k/n (with FULL): only every n-th case from k, so
 	// the exhaustive pass can run in pieces.
 	slice, sliceN := 0, 1

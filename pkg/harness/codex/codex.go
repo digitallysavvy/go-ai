@@ -91,6 +91,9 @@ func (h *Harness) ValidateLifecycleStateData(data json.RawMessage) error {
 // attach/replay rungs).
 func (h *Harness) DoStart(ctx context.Context, opts harness.StartOptions) (harness.Session, error) {
 	settings := h.settings
+	if err := harness.ValidatePermissionMode(HarnessID, opts.PermissionMode); err != nil {
+		return nil, err
+	}
 	if opts.PermissionMode != "" && opts.PermissionMode != harness.PermissionModeAllowAll {
 		return nil, harness.NewCapabilityUnsupportedError("Harness 'codex' does not support built-in tool approval requests; use permissionMode: 'allow-all'.", HarnessID, nil)
 	}

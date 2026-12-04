@@ -155,6 +155,9 @@ func (h *openCodeHarness) DoStart(ctx context.Context, opts harness.StartOptions
 	if err := validateBuiltinToolFiltering(opts.BuiltinToolFiltering); err != nil {
 		return nil, err
 	}
+	if err := harness.ValidatePermissionMode(HarnessID, opts.PermissionMode); err != nil {
+		return nil, err
+	}
 	sandboxSession := opts.SandboxSession
 	toolSafeSandboxSession := harness.GetRestrictedSandboxSession(sandboxSession)
 	networkSession, isNetwork := harness.AsNetworkSandboxSession(sandboxSession)

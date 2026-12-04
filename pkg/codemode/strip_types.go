@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
@@ -268,7 +269,33 @@ func tokenizeTS(src string) []tsToken {
 func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 	runes := []rune(src)
 	n := len(runes)
-	var tokens []tsToken
+	// Token texts are substrings of src (no allocation per token) when src is
+	// valid UTF-8, where the runes re-encode to the same bytes; for invalid
+	// UTF-8 (each bad byte decodes to U+FFFD, three bytes) they are built from
+	// the runes as before. The slice is sized for a typical token density so
+	// appending does not double-and-copy it (round 117 harness: 270 bytes
+	// allocated per input byte, mostly per-token strings and slice growth).
+	validUTF8 := utf8.ValidString(src)
+	curRune, curByte := 0, 0
+	text := func(from, to int) string {
+		if !validUTF8 {
+			return string(runes[from:to])
+		}
+		if from < curRune { // never taken: the scan only moves forward
+			curRune, curByte = 0, 0
+		}
+		for curRune < from {
+			curByte += utf8.RuneLen(runes[curRune])
+			curRune++
+		}
+		start := curByte
+		for curRune < to {
+			curByte += utf8.RuneLen(runes[curRune])
+			curRune++
+		}
+		return src[start:curByte]
+	}
+	tokens := make([]tsToken, 0, n/2+16)
 	// prevSignificant is the kind/text of the last non-space/non-comment
 	// token, used to disambiguate a leading `/` as a regex literal (as
 	// opposed to division) the same way real JS lexers do.
@@ -287,7 +314,7 @@ func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 			for j < n && !isLineTerminator(runes[j]) {
 				j++
 			}
-			tokens = append(tokens, tsToken{"comment", string(runes[i:j]), i})
+			tokens = append(tokens, tsToken{"comment", text(i, j), i})
 			i = j
 
 		case c == '/' && i+1 < n && runes[i+1] == '*':
@@ -299,12 +326,12 @@ func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 			if end > n {
 				end = n
 			}
-			tokens = append(tokens, tsToken{"comment", string(runes[i:end]), i})
+			tokens = append(tokens, tsToken{"comment", text(i, end), i})
 			i = end
 
 		case c == '/' && regexAllowedAfter(prevSignificant) && !divisionAfterPrev && !postfixIncDecBefore(tokens, i):
 			if end, ok := scanRegexLiteral(runes, i, regexMemo); ok {
-				tokens = append(tokens, tsToken{"regex", string(runes[i:end]), i})
+				tokens = append(tokens, tsToken{"regex", text(i, end), i})
 				i = end
 				prevSignificant = &tokens[len(tokens)-1]
 				continue
@@ -313,17 +340,17 @@ func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 
 		case c == '"' || c == '\'':
 			j := scanStringLiteral(runes, i)
-			tokens = append(tokens, tsToken{"string", string(runes[i:j]), i})
+			tokens = append(tokens, tsToken{"string", text(i, j), i})
 			i = j
 
 		case c == '`':
 			j := scanTemplateLiteral(runes, i, regexMemo)
-			tokens = append(tokens, tsToken{"string", string(runes[i:j]), i})
+			tokens = append(tokens, tsToken{"string", text(i, j), i})
 			i = j
 
 		case isDigit(c) || (c == '.' && i+1 < n && isDigit(runes[i+1])):
 			j := scanNumber(runes, i)
-			tokens = append(tokens, tsToken{"number", string(runes[i:j]), i})
+			tokens = append(tokens, tsToken{"number", text(i, j), i})
 			i = j
 
 		case isTSIdentStart(c):
@@ -331,7 +358,7 @@ func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 			for j < n && isTSIdentPart(runes[j]) {
 				j++
 			}
-			tokens = append(tokens, tsToken{"ident", string(runes[i:j]), i})
+			tokens = append(tokens, tsToken{"ident", text(i, j), i})
 			i = j
 
 		case isTSWhitespace(c):
@@ -339,7 +366,7 @@ func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 			for j < n && isTSWhitespace(runes[j]) {
 				j++
 			}
-			tokens = append(tokens, tsToken{"space", string(runes[i:j]), i})
+			tokens = append(tokens, tsToken{"space", text(i, j), i})
 			i = j
 
 		default:
@@ -348,7 +375,7 @@ func tokenizeTSWithMemo(src string, regexMemo *regexFailMemo) []tsToken {
 				tokens = append(tokens, tsToken{"punct", matched, i})
 				i += len([]rune(matched))
 			} else {
-				tokens = append(tokens, tsToken{"punct", string(c), i})
+				tokens = append(tokens, tsToken{"punct", text(i, i+1), i})
 				i++
 			}
 		}

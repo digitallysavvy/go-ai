@@ -1315,14 +1315,27 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 				}
 				return
 			}
+			// Round 117 harness: the DEFAULT sample (the one the matrix runs,
+			// stratified) must catch each defect, not only the nightly one.
 			var outs []gmOutcome
+			// The sample is the matrix's own (same cap, seed and strata). Running
+			// all of its ~750 rows for each mutant took 2.5 minutes a mutant; the
+			// rows of the sample that can reach the defect are what can kill it,
+			// and the sample must hold some of them (the stratification
+			// guarantee), so those are run.
+			sample := gmSample(cases, census, gmCap(62), gmSeed, true)
+			var inSample []gmCase
+			for _, c := range sample {
+				if m.reach(c) {
+					inSample = append(inSample, c)
+				}
+			}
+			if len(inSample) == 0 && !m.survive {
+				t.Fatalf("the default sample (%d runs) holds no row that reaches the defect: the stratification is too thin", len(sample))
+			}
+			outs = gmRunAll(t, env, "write", inSample)
 			if gmFull() {
-				// The larger stratified sample is the nightly run
-				// (R116_GUARDMODEL_FULL): it must catch each defect. The
-				// default run (a small, unstratified sample, 62 runs per
-				// plan, which does not catch these) only runs the rows that
-				// reach the defect: that shows the oracle sees each of them.
-				sample := gmSample(cases, census, 500, gmSeed, true)
+				sample = gmSample(cases, census, 500, gmSeed, true)
 				outs = gmRunAll(t, env, "write", sample)
 				aba := gmABA(cases, census, gmABACap, gmSeed)
 				outs = append(outs, gmRunAll(t, env, "write", aba)...)
@@ -1344,7 +1357,7 @@ func TestR116verifyguardDefaultSampleCatchesUnlistedDefects(t *testing.T) {
 			if hits == 0 && exh == 0 && !m.survive {
 				t.Errorf("not even the exhaustive rows that reach the defect catch it: the oracle is blind to it")
 			}
-			if hits == 0 && !m.survive && gmFull() {
+			if hits == 0 && !m.survive {
 				t.Errorf("the default sample (%d runs) misses a defect the exhaustive rows catch in %d of %d: the sample is too thin", len(outs), exh, len(rows))
 			}
 		})

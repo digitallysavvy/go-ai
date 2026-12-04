@@ -29,7 +29,7 @@ func errUnsupportedTSSyntax(construct string) error {
 // stripTSTokens is the entry point used by stripTypeScriptAnnotations: it
 // runs stripBody over the whole token stream and returns the kept tokens.
 func stripTSTokens(tokens []tsToken) ([]tsToken, error) {
-	var out []tsToken
+	out := make([]tsToken, 0, len(tokens))
 	end, err := stripBody(tokens, 0, &out, nil)
 	if err != nil {
 		return nil, err

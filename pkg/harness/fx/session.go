@@ -20,6 +20,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
@@ -182,6 +183,9 @@ func newPlaceholderCredential() string {
 func startLibfxSession(ctx context.Context, h *libfxHarness, opts harness.StartOptions) (harness.Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, context.Cause(ctx)
+	}
+	if err := harness.ValidatePermissionMode(HarnessID, opts.PermissionMode); err != nil {
+		return nil, err
 	}
 	var resume *resumeRef
 	switch {
@@ -547,6 +551,8 @@ type activeTurn struct {
 	settled chan struct{}
 	done    chan struct{}
 	err     error
+	// emitPanic is the first panic of the caller's Emit (guarded by s.mu).
+	emitPanic error
 
 	// Parts reach emitTarget from one dispatcher goroutine, in order, so no
 	// goroutine that runs the turn ever blocks in the caller's Emit. An Emit
@@ -725,13 +731,34 @@ func (a *activeTurn) dispatch() {
 		target := a.emitTarget
 		s.mu.Unlock()
 		if target != nil {
-			target(q.part)
+			a.deliverPart(target, q.part)
 		}
 		s.mu.Lock()
 		a.delivered++
 		a.notifyLocked()
 		s.mu.Unlock()
 	}
+}
+
+// deliverPart hands one part to the caller's Emit. A panic of Emit would end
+// the process (this is the dispatcher's own goroutine): it is recovered, the
+// first one becomes the turn's error (PromptControl.Err, after the turn ends,
+// when nothing else failed it) and later parts still reach Emit, so the turn
+// and its cleanup run to the end. The stream cannot carry the panic itself:
+// the part that carries it would go to the Emit that just panicked (round 117
+// harness; the panic ruling: call error first, silent only inside an error
+// callback).
+func (a *activeTurn) deliverPart(target harness.EmitFunc, part harness.StreamPart) {
+	defer func() {
+		if r := recover(); r != nil {
+			a.s.mu.Lock()
+			if a.emitPanic == nil {
+				a.emitPanic = cycleguard.Errorf("fx: the Emit callback panicked: %v", r)
+			}
+			a.s.mu.Unlock()
+		}
+	}()
+	target(part)
 }
 
 // notifyLocked wakes every waitFor.
@@ -1097,7 +1124,7 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				if !needsApproval && a.permissionMode() == harness.PermissionModeAllowEdits && kind == harness.BuiltinToolUseKindEdit {
 					execCtx = withFxWriteGuard(execCtx)
 				}
-				output, execErr := impl(execCtx, value)
+				output, execErr := callHostTool(impl, execCtx, value)
 				if errors.Is(execErr, harnessutil.ErrWriteProtectionViolation) {
 					// A write landed in a protected location: a security
 					// event, the turn fails loudly with the path.
@@ -1159,6 +1186,29 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 		return nil, &libfx.ToolResultError{Result: *typed}
 	}
 	return typed, nil
+}
+
+// callHostTool runs one host tool's executor. A panic of the caller's tool is
+// the tool's failure, as in codemode: the process must not end, and this
+// runs on the runtime's request goroutine (round 117 harness callback sweep).
+func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (output any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			output, err = nil, cycleguard.Errorf("host tool panicked: %v", r)
+		}
+	}()
+	return impl(ctx, value)
+}
+
+// runBodySafe is runBody with a panic of anything the turn calls on its goroutine
+// (the caller's sandbox, an engine, a hook) turned into the turn's error.
+func (a *activeTurn) runBodySafe() (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = cycleguard.Errorf("fx: the turn panicked: %v", r)
+		}
+	}()
+	return a.runBody()
 }
 
 // fromTypedResult converts a host tool's rich result for the record.
@@ -1283,7 +1333,7 @@ func hasTool(tools []libfx.Tool, name string) bool {
 
 func (a *activeTurn) run() {
 	s := a.s
-	err := a.runBody()
+	err := a.runBodySafe()
 	s.mu.Lock()
 	suspending := a.suspending
 	s.mu.Unlock()
@@ -1719,7 +1769,12 @@ func (a *activeTurn) Done() <-chan struct{} { return a.done }
 func (a *activeTurn) Err() error {
 	select {
 	case <-a.done:
-		return a.err
+		if a.err != nil {
+			return a.err
+		}
+		a.s.mu.Lock()
+		defer a.s.mu.Unlock()
+		return a.emitPanic
 	default:
 		return nil
 	}

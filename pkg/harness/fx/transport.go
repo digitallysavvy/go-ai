@@ -18,6 +18,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
@@ -694,7 +695,7 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 		defer t.tasks.Done()
 		defer resp.Body.Close() //nolint:errcheck
 		// The core closing its body (an aborted stream) ends the pump.
-		pipe.closeWrite(t.pump(ctx, index, record, resp.Body, pipe))
+		pipe.closeWrite(t.pumpSafe(ctx, index, record, resp.Body, pipe))
 	}()
 	h := cloneHeader(resp.Header)
 	h.Del("Content-Length")
@@ -1016,4 +1017,16 @@ func (responsesProtocol) shouldHold(p gatewayPart, terminal bool) bool {
 	return strings.HasPrefix(p.typ(), "tool-") || terminal ||
 		strings.HasPrefix(p.typ(), "response.function_call_arguments.") ||
 		(item != nil && item["type"] == "function_call")
+}
+
+// pumpSafe is pump with a panic of anything it calls (the caller's sandbox
+// through the state store, the release hook) ended as the stream's error: this
+// is the pump's own goroutine (round 117 harness callback sweep).
+func (t *transport) pumpSafe(ctx context.Context, index int, record *fxModelRecord, src io.Reader, pipe *framePipe) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = cycleguard.Errorf("fx: the model stream pump panicked: %v", r)
+		}
+	}()
+	return t.pump(ctx, index, record, src, pipe)
 }
