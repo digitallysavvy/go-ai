@@ -536,6 +536,9 @@ func TestR116SweepLifecycle3P2CallbackLint(t *testing.T) {
 		"UIMessageStreamOptions":       covered2a,
 		"UIMessageStreamResultOptions": covered2a,
 		"ToolCallRepairOptions":        "InputSchema is created by the library and handed to the caller's RepairToolCall function (an output of the library, not a caller input)",
+		// Round 118: the refiner maps only cbcell.LintExtended sees (LintIsExtended).
+		"ValidateApprovedToolApprovalsOptions": "RefineToolInput: covered by TestR118coreRefineToolInputCells (pkg/ai/r118core_refine_test.go): none / error / block / goexit / panic cells for every refiner entry point",
+		"ValidateUIMessagesOptions":            "ExperimentalRefineToolInput: covered by TestR118coreRefineToolInputCells (pkg/ai/r118core_refine_test.go): none / error / block / goexit / panic cells for every refiner entry point",
 	})
 }
 

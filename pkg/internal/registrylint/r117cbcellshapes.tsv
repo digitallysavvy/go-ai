@@ -17,8 +17,8 @@ pkg/ai.ResumeToolApprovalsOptions.RefineToolInput	extended	skip:struct is in the
 pkg/ai.StreamTextOptions.ExperimentalRefineToolInput	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
 pkg/ai.StreamTextOptions.ExperimentalTransform	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
 pkg/ai.StreamTextOptions.StopWhen	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
-pkg/ai.ValidateApprovedToolApprovalsOptions.RefineToolInput	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
-pkg/ai.ValidateUIMessagesOptions.ExperimentalRefineToolInput	extended	uncovered:W16	CR r117-lifecycle: no callback cell; panic routing of this callback to be swept by the owning slice
+pkg/ai.ValidateApprovedToolApprovalsOptions.RefineToolInput	extended	pkg/ai:TestR118coreRefineToolInputCells	panic / Goexit cells of the refine callback (round 118 core, a45910961); was uncovered:W16 (CR r117-lifecycle)
+pkg/ai.ValidateUIMessagesOptions.ExperimentalRefineToolInput	extended	pkg/ai:TestR118coreRefineToolInputCells	panic / Goexit cells of the refine callback (round 118 core, a45910961); was uncovered:W16 (CR r117-lifecycle)
 pkg/harness.Callbacks.OnLanguageModelCallEnd	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
 pkg/harness.Callbacks.OnLanguageModelCallStart	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	
 pkg/harness/acp.Settings.MintBridgeToken	extended	skip:struct is in the package's cbcell table, which enumerates func fields by reflection (named func types of any package included)	

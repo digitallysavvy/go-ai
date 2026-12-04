@@ -161,9 +161,10 @@ func Lint(t *testing.T, dir string, table Table, exempt map[string]string) {
 
 // LintIsExtended is the switch of round 118: false keeps Lint on the narrow
 // round-116 shapes; true makes every Lint call judge every shape (LintExtended).
-// It is flipped once every row of r117cbcellshapes.tsv is covered (the two
-// pkg/ai RefineToolInput rows are the last ones); a flip needs no other change.
-const LintIsExtended = false
+// Flipped to true by the round-118 integration once every row of
+// r117cbcellshapes.tsv was covered (the two pkg/ai RefineToolInput rows were
+// the last ones).
+const LintIsExtended = true
 
 func lint(t *testing.T, dir string, table Table, exempt map[string]string) (msgs []string) {
 	return lintShapes(t, dir, table, exempt, true)
