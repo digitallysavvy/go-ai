@@ -578,3 +578,37 @@ func TestR118harnessFxSandboxFaultInWriteProtectionCheck(t *testing.T) {
 		})
 	}
 }
+
+// The response body of the caller's HTTPClient: a Close that faults after the
+// pump ended must not end the process (it ran in a defer of the pump goroutine).
+type r118faultBody struct {
+	io.Reader
+	do func()
+}
+
+func (b r118faultBody) Close() error { b.do(); return nil }
+
+func TestR118harnessFxResponseBodyCloseFaults(t *testing.T) {
+	for _, f := range r118faults {
+		t.Run(f.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			fixtures := responsesFixtures(t, "codex", false)
+			h := &transportHarness{turn: newTurnState()}
+			network := func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Header: http.Header{}, Body: r118faultBody{Reader: strings.NewReader(fixtures[0]), do: f.do}, Request: req}, nil
+			}
+			tr := newTransport(subscriptionOptions(h, "codex", network))
+			if _, err := readAll(t, tr, postBody(t, responsesURL("codex"), `{"model":"supplied-model","input":[0]}`, nil)); err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			done := make(chan struct{})
+			go func() { tr.stop(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(20 * time.Second):
+				t.Fatal("HANG: stop never returned")
+			}
+			snap.Settled(t)
+		})
+	}
+}

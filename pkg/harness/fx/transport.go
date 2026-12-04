@@ -703,9 +703,14 @@ func (t *transport) fetch(req *http.Request) (*http.Response, error) {
 	t.o.mu.Unlock()
 	go func() {
 		defer t.tasks.Done()
-		defer resp.Body.Close() //nolint:errcheck
 		// The core closing its body (an aborted stream) ends the pump.
 		pipe.closeWrite(t.pumpSafe(ctx, index, record, resp.Body, pipe))
+		// The body belongs to the caller's HTTPClient: a Close that panics or
+		// ends this goroutine must not end the process (round 118).
+		_, _ = callCaller("fx: the response body Close", func() (struct{}, error) {
+			_ = resp.Body.Close()
+			return struct{}{}, nil
+		})
 	}()
 	h := cloneHeader(resp.Header)
 	h.Del("Content-Length")
