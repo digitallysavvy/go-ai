@@ -138,10 +138,12 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   and whose writer stops when `ctx` ends, also while nobody reads or closes the
   body. `CreateUIMessageChunksResponse` is unchanged and uses
   `context.Background()`.
-- `bridge.Channel.ForwardEmit(emit, part)`: hands one part to the caller's
-  `Emit` for a harness adapter's turn; a panic or `runtime.Goexit` of `Emit` is
-  reported through `OnBridgeError` (else an `OnDebug` `callback-panic` event)
-  and the turn goes on. It is adapter plumbing.
+- `bridge.Delivery` (`bridge.NewDelivery(ch)`): one harness adapter turn's
+  ordered hand-off to the caller's `Emit`. Parts reach `Emit` one at a time and
+  in order; once the turn is released (`Seal`) no part starts, and an `Emit` that
+  cancels the turn and then waits for `Done` does not deadlock. A panic or
+  `runtime.Goexit` of `Emit` is reported through the channel's error route and
+  the parts behind it are still delivered. It is adapter plumbing.
 - `providerutils.RunGuarded`, `providerutils.GoGuarded` and
   `*providerutils.Fault` (`FaultError`) run caller code on an SDK goroutine and
   report a panic or `runtime.Goexit` as the error (`<what> panicked: <value>`,
