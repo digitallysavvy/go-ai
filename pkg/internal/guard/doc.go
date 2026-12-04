@@ -24,8 +24,8 @@
 //     guard has seen the fault, so a reader released there would see "success"
 //     for a body that faulted (the round-119 flaw P1 / P7). A lint in this
 //     package (TestGuardLintNoTerminalPublishInBodyDefer) fails the build for a
-//     body handed to guard.Go that closes a channel, calls Done or sets EOF in a
-//     defer.
+//     body handed to guard.Go that closes a channel, calls Done, sets EOF or
+//     cancels its owner's context (s.cancel()) in a defer.
 //   - A fault inside done or inside a Worker's report function is swallowed (the
 //     only silence the package allows); it never ends the process, never
 //     leaves the guard's state half updated and never keeps a waiter blocked.

@@ -28,6 +28,8 @@ const guardPath = "github.com/digitallysavvy/go-ai/pkg/internal/guard"
 // a channel, Done, an EOF setter, a finish / release / settle.
 var publishName = regexp.MustCompile(`(?i)^(close|done|seteof|marketeof|closeparts|finish\w*|release\w*|settle\w*|\w*eof\w*)$`)
 
+var cancelName = regexp.MustCompile(`(?i)^cancel\w*$`)
+
 // allowTerminal lists "file:function" of a body that may publish in a defer,
 // with the reason. (Empty: the contract has no exception yet.)
 var allowTerminal = map[string]string{}
@@ -81,7 +83,12 @@ func publishes(n ast.Node) string {
 	found := ""
 	ast.Inspect(n, func(x ast.Node) bool {
 		if c, ok := x.(*ast.CallExpr); ok && found == "" {
-			if name := calleeName(c); publishName.MatchString(name) {
+			name := calleeName(c)
+			_, isMethod := c.Fun.(*ast.SelectorExpr)
+			// a cancel of the owner's context (s.cancel(), r.Cancel()) publishes
+			// "this stream is over" (round-119 P7); a local "defer cancel()" of a
+			// context the body made itself is cleanup, not a publish
+			if publishName.MatchString(name) || (isMethod && cancelName.MatchString(name)) {
 				found = name
 			}
 		}
