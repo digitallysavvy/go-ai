@@ -432,14 +432,30 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 		// handler rejects the promises and cancels in one synchronous task,
 		// so an awaiting caller sees both; Go cancels first so a caller
 		// woken by the rejection never sees the text stream still live.
+		//
+		// fail also runs on the cancel watcher's goroutine, and Cancel is the
+		// caller's function: a panic in it must not end the process, and a
+		// panic or runtime.Goexit must not skip the settling below (the
+		// accessors would wait for ever when the model ignores the ctx). The
+		// result fails with err either way; a panic is reported to OnError.
+		defer func() {
+			result.setFinalErr(err)
+			result.rejectAll(err)
+		}()
 		streamMu.Lock()
 		owned := stream != nil
 		streamMu.Unlock()
 		if !owned {
-			text.Cancel(err)
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						defer func() { _ = recover() }()
+						onError(fmt.Errorf("speech text stream Cancel panicked: %s", cycleguard.Sprint(r)))
+					}
+				}()
+				text.Cancel(err)
+			}()
 		}
-		result.setFinalErr(err)
-		result.rejectAll(err)
 	}
 
 	// A cancellation settles the result and errors the output immediately,
