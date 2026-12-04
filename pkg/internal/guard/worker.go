@@ -34,14 +34,40 @@ import (
 //     read the call is treated as NOT nested: it queues (never runs on the wrong
 //     goroutine). A fault of such a nested call is reported and
 //     returned as for any call; a Goexit in it unwinds the enclosing call too,
-//     and both are reported (each run ended without returning).
+//     and both are reported (each run ended without returning). Only the
+//     worker's own goroutine nests: a Do from another goroutine that fn started
+//     and then waits for queues behind fn, and a plain Do there can never
+//     return (fn waits for it, it waits for fn); such a goroutine must use
+//     DoCtx or DoUntil, or fn must not wait for it. The same holds for two
+//     Workers whose calls wait for each other.
 //   - Close ends the goroutine once the call in flight has ended; it never
 //     waits. After Close, Do, DoCtx and DoUntil do NOT run fn: they return a
-//     Canceled fault whose Err is ErrStopped (after waiting for a call still in
-//     flight to end). A site that must run caller code after the Worker is closed
-//     (cleanup) uses CallIsolated there, explicitly. A call nested in fn (see
-//     above) still runs.
-type Worker struct{ c *core }
+//     Canceled fault whose Err is ErrStopped (a Do from a goroutine other than
+//     the one running the call in flight does not wait for that call). A site
+//     that must run caller code after the Worker is closed (cleanup) uses CallIsolated there, explicitly. A call nested in fn (see
+//     above) still runs. Close also releases the calls queued for their turn at
+//     once (the same Canceled fault, fn not run): they do not wait for a call in
+//     flight that may never end.
+type Worker struct {
+	_ noCopy // go vet (copylocks) rejects a copy: a copy shares the core, which the original's collection would close
+	c *core
+}
+
+// noCopy makes go vet report a copy of the struct that holds it.
+type noCopy struct{}
+
+// Lock and Unlock are the methods copylocks looks for; they do nothing.
+func (*noCopy) Lock()   {}
+func (*noCopy) Unlock() {}
+
+// core returns the worker's state, or panics with the fix for a nil or zero
+// Worker (one not made by NewWorker).
+func (w *Worker) core() *core {
+	if w == nil || w.c == nil {
+		panic("guard: Worker used without NewWorker (nil or zero Worker)")
+	}
+	return w.c
+}
 
 type core struct {
 	what   string
@@ -82,7 +108,11 @@ const (
 
 // Do runs fn on the worker's goroutine and waits. It returns the fault of fn
 // (also reported), or nil. It allocates nothing.
-func (w *Worker) Do(fn func()) *Fault { return w.c.do(noCtx, nil, fn) }
+func (w *Worker) Do(fn func()) *Fault {
+	f := w.core().do(noCtx, nil, fn)
+	runtime.KeepAlive(w) // the cleanup of a collected Worker closes it: not under a running call
+	return f
+}
 
 // DoCtx is Do that stops waiting when ctx ends, with the rules of CallIsolated:
 // ctx done on entry: fn does not run, the result is a Canceled fault; ctx ends
@@ -94,7 +124,11 @@ func (w *Worker) Do(fn func()) *Fault { return w.c.do(noCtx, nil, fn) }
 // result arrives: Canceled. A nested call (fn calling DoCtx on its own Worker)
 // cannot give up on itself: it runs at once and ctx is not consulted. ctx nil is
 // Do. It allocates nothing.
-func (w *Worker) DoCtx(ctx context.Context, fn func()) *Fault { return w.c.do(ctx, nil, fn) }
+func (w *Worker) DoCtx(ctx context.Context, fn func()) *Fault {
+	f := w.core().do(ctx, nil, fn)
+	runtime.KeepAlive(w)
+	return f
+}
 
 // ErrStopped is the cause of a Canceled fault that DoUntil returns because its
 // stop channel was closed (a ctx that ended reports its own cause).
@@ -104,7 +138,9 @@ var ErrStopped = errors.New("guard: stopped")
 // step's interrupt). Either ending gives up as DoCtx does; when it is stop that
 // ended the wait the fault's Err is ErrStopped. ctx may be nil, stop may be nil.
 func (w *Worker) DoUntil(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
-	return w.c.do(ctx, stop, fn)
+	f := w.core().do(ctx, stop, fn)
+	runtime.KeepAlive(w)
+	return f
 }
 
 // cancelFault is the Canceled fault for whatever ended the wait: a done ctx
@@ -144,6 +180,8 @@ func (c *core) do(ctx context.Context, stop <-chan struct{}, fn func()) *Fault {
 		}
 		select {
 		case c.turn <- struct{}{}:
+		case <-c.quit: // Close releases the calls queued behind a call that may never end
+			return c.cancelFault(ctx)
 		case <-ctxDone:
 			return c.cancelFault(ctx)
 		case <-stop:
@@ -184,8 +222,14 @@ func (c *core) abandon(ctx context.Context) *Fault {
 }
 
 // Close ends the worker's goroutine once the call in flight has ended. It never
-// waits and is safe to call from inside fn, from report, and more than once.
-func (w *Worker) Close() { w.c.shutdown() }
+// waits and is safe to call from inside fn, from report, more than once, and on
+// a nil or zero Worker (a no-op).
+func (w *Worker) Close() {
+	if w == nil || w.c == nil {
+		return // a deferred Close of a Worker that was never made
+	}
+	w.c.shutdown()
+}
 
 func (c *core) shutdown() { c.once.Do(func() { close(c.quit) }) }
 
@@ -299,7 +343,12 @@ var goidBufs = sync.Pool{New: func() any { return new([40]byte) }}
 func goid() int64 {
 	bp := goidBufs.Get().(*[40]byte) // runtime.Stack makes its argument escape: pool it
 	defer goidBufs.Put(bp)
-	b := bp[:runtime.Stack(bp[:], false)]
+	return parseGoid(bp[:runtime.Stack(bp[:], false)])
+}
+
+// parseGoid reads the id from a stack header. 0: not in the form, cut inside
+// the digits (the id may be longer), or larger than an int64.
+func parseGoid(b []byte) int64 {
 	const prefix = "goroutine "
 	if len(b) <= len(prefix) || string(b[:len(prefix)]) != prefix {
 		return 0
@@ -310,7 +359,11 @@ func goid() int64 {
 		if ch < '0' || ch > '9' {
 			break
 		}
-		n = n*10 + int64(ch-'0')
+		d := int64(ch - '0')
+		if n > (1<<63-1-d)/10 {
+			return 0 // overflow
+		}
+		n = n*10 + d
 		digits++
 	}
 	if digits == 0 || digits == len(b)-len(prefix) {

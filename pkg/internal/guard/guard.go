@@ -146,6 +146,10 @@ func Call(what string, fn func()) (fault *Fault) {
 // never ends, fn has ended when CallIsolated returns, so consecutive calls of one
 // goroutine run in order and never overlap the caller's later code.
 //
+// An fn that never returns keeps its helper goroutine for ever (nothing can
+// stop a goroutine): the call itself still returns when ctx ends, so give such
+// a call a ctx that can end.
+//
 // Cost: at most 4 allocations and one goroutine per call. Do not use it per
 // chunk, token or value: use a Worker.
 func CallIsolated(ctx context.Context, what string, fn func(), late func(*Fault)) *Fault {

@@ -361,3 +361,42 @@ func TestGuardVerifyWorkerProducersCloseEverywhere(t *testing.T) {
 		snap.Settled(t)
 	}
 }
+
+// TestGuardVerifyWorkerCloseReleasesQueuedBehindStuckFn: a call queued for its
+// turn when Close is called returns at once (Canceled / ErrStopped), without
+// waiting for the call in flight to end: that call may never end (caller code),
+// and Close is the owner's way to release everyone else.
+func TestGuardVerifyWorkerCloseReleasesQueuedBehindStuckFn(t *testing.T) {
+	snap := gosnap.Take()
+	for _, form := range []string{"Do", "DoCtx", "DoUntil"} {
+		w := NewWorker("w", nil)
+		inA, gateA := make(chan struct{}), make(chan struct{})
+		resA, resB := make(chan *Fault, 1), make(chan *Fault, 1)
+		go func() { resA <- w.Do(func() { close(inA); <-gateA }) }()
+		<-inA
+		var ranB atomic.Bool
+		go func() {
+			fn := func() { ranB.Store(true) }
+			switch form {
+			case "Do":
+				resB <- w.Do(fn)
+			case "DoCtx":
+				resB <- w.DoCtx(context.Background(), fn)
+			default:
+				resB <- w.DoUntil(nil, make(chan struct{}), fn) //nolint:staticcheck
+			}
+		}()
+		// B is queued once it holds no turn; we cannot observe that without a
+		// clock, so Close until B has answered: a B that arrives after Close
+		// answers at once by the entry check, a queued B by the release.
+		w.Close()
+		if f := <-resB; !isStopped(f) || ranB.Load() {
+			t.Fatalf("%s: %v ran=%v", form, f, ranB.Load())
+		}
+		close(gateA)
+		if f := <-resA; f != nil {
+			t.Fatal(f)
+		}
+	}
+	snap.Settled(t)
+}
