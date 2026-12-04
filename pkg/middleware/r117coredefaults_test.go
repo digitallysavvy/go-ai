@@ -11,7 +11,7 @@ import (
 )
 
 func r117coredefF(v float64) *float64 { return &v }
-func r117coredefI(v int) *int          { return &v }
+func r117coredefI(v int) *int         { return &v }
 
 func r117coredefOpts(rng *rand.Rand, tag string) *provider.GenerateOptions {
 	o := &provider.GenerateOptions{}
