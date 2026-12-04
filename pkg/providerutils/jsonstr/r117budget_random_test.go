@@ -51,7 +51,9 @@ func (s *r117TP) MarshalText() ([]byte, error) {
 
 type r117IntV int
 
-func (i r117IntV) MarshalJSON() ([]byte, error) { return []byte(`"i` + strconv.Itoa(int(i)) + `"`), nil }
+func (i r117IntV) MarshalJSON() ([]byte, error) {
+	return []byte(`"i` + strconv.Itoa(int(i)) + `"`), nil
+}
 
 // method-free exported struct types that StructOf accepts as embedded fields
 type R117EA struct {

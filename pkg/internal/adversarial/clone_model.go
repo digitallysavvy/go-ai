@@ -320,7 +320,7 @@ func shapeID(v reflect.Value) (shapeKey, bool) {
 		}
 		return shapeKey{p: v.Pointer()}, true
 	case reflect.Slice:
-		if v.Len() == 0 && v.Cap() == 0 || v.Type().Elem().Size() == 0 {
+		if v.Len() == 0 || v.Type().Elem().Size() == 0 { // an empty slice holds nothing a ladder could hide in
 			return shapeKey{}, false
 		}
 		return shapeKey{v.Pointer(), uintptr(v.Len())}, true
