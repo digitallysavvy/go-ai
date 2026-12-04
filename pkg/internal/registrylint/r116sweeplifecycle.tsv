@@ -163,3 +163,5 @@ pkg/ai.afterFuncFault	done	pkg/ai:TestR117core2Faults	r117core2 iterator cancel 
 pkg/mcp.sseReady	ch,sent	pkg/mcp:TestR118callersweepMCPSSETransportCells	# pkg/mcp/sse_transport.go
 pkg/harness/bridge.Delivery	q,running	pkg/harness/bridge:TestR119harnessDeliveryOrderEveryInterleaving	726 cases: push from inside an Emit / another goroutine x fault kind x every op sequence up to 4; order, seal, exactly-once, idle after	
 pkg/harness/bridge.emitWorker	req	pkg/harness/bridge:TestR119harnessDeliveryOrderEveryInterleaving	panic and Goexit of Emit with a replacement worker; see Delivery	
+pkg/harness/bridge.guardRunner	exited	pkg/harness/bridge:TestR119harnessGuardRunnersEveryFaultEveryDepth	96 cases: fault kind x nesting depth x pool stopped x rounds; the runner lives on after a panic, ends after a Goexit, a nested call takes another runner	
+pkg/harness/bridge.runnerPool	closed,idle	pkg/harness/bridge:TestR119harnessGuardRunnersEndWithTheChannel	idle runners bounded; none left after the pool stops	

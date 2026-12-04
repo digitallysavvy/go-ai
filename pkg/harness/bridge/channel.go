@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -304,6 +305,8 @@ type Channel struct {
 	newTicker   func(time.Duration) (<-chan time.Time, func())
 	tickSettled func()
 
+	runners runnerPool // runner goroutines of guard (stopped when the channel ends)
+
 	mu sync.Mutex
 	// listeners
 	listeners      map[string][]*listener
@@ -357,6 +360,7 @@ func NewChannel(opts ChannelOptions) *Channel {
 		lastSeen:       opts.InitialLastSeenEventID,
 		done:           make(chan struct{}),
 	}
+	runtime.SetFinalizer(c, func(c *Channel) { c.runners.stop() })
 	if c.decode == nil {
 		c.decode = DecodeOutbound
 	}
@@ -1228,7 +1232,7 @@ func (c *Channel) handleIncoming(data []byte) {
 	var msg OutboundMessage
 	var seq *float64
 	var err error
-	if gerr := callGuarded("decoding a frame", func() { msg, seq, err = c.decode(data) }); gerr != nil {
+	if gerr := c.guard("decoding a frame", func() { msg, seq, err = c.decode(data) }); gerr != nil {
 		err = gerr
 	}
 	if err == nil {
@@ -1432,6 +1436,7 @@ func (c *Channel) finalizeClose(code int, reason string) {
 	for _, h := range handlers {
 		c.safe(func() { h.fn(code, reason) })
 	}
+	c.runners.stop()
 }
 
 // DebugCallbackPanic is the OnDebug event of a recovered callback panic (Cause
@@ -1442,7 +1447,7 @@ const DebugCallbackPanic = "callback-panic"
 // as an error part to OnBridgeError, else as a DebugCallbackPanic event to
 // OnDebug. A panic in that reporting callback is the only one dropped.
 func (c *Channel) safe(fn func()) {
-	c.reportFault(callGuarded("a callback", fn))
+	c.reportFault(c.guard("a callback", fn))
 }
 
 // callSafe runs a caller-supplied callback and drops a panic or Goexit (only

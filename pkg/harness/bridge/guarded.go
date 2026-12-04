@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"fmt"
+	"sync"
+	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -46,6 +48,110 @@ func callGuarded(what string, fn func()) error {
 	return <-ch
 }
 
+// guard is callGuarded for the calls a channel makes per frame (the decoder,
+// the ordered queue's work, every listener, Conn writes): the function runs on a
+// runner goroutine that is reused across calls (round 119: a goroutine, a
+// channel and two closures per call cost 14 more allocations per inbound frame
+// than a774400df). A panic comes back as an error and the runner lives on; a
+// runtime.Goexit ends the runner (the error is the same as callGuarded's) and
+// the next call gets another. A call made from inside a call takes another
+// runner, so a callback that re-enters the channel cannot wait for itself.
+func (c *Channel) guard(what string, fn func()) error {
+	r := c.runners.take()
+	if r == nil { // the channel is gone: no pool
+		return callGuarded(what, fn)
+	}
+	r.req <- guardReq{what, fn}
+	err := <-r.res
+	c.runners.put(r)
+	return err
+}
+
+const maxIdleRunners = 4
+
+type guardReq struct {
+	what string
+	fn   func()
+}
+
+type guardRunner struct {
+	req    chan guardReq
+	res    chan error
+	exited atomic.Bool // the runner's goroutine ended (Goexit)
+}
+
+type runnerPool struct {
+	mu     sync.Mutex
+	idle   []*guardRunner
+	closed bool
+}
+
+func (p *runnerPool) take() *guardRunner {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil
+	}
+	if n := len(p.idle); n > 0 {
+		r := p.idle[n-1]
+		p.idle[n-1] = nil
+		p.idle = p.idle[:n-1]
+		return r
+	}
+	r := &guardRunner{req: make(chan guardReq), res: make(chan error, 1)}
+	go r.loop()
+	return r
+}
+
+func (p *runnerPool) put(r *guardRunner) {
+	if r.exited.Load() {
+		return
+	}
+	p.mu.Lock()
+	if p.closed || len(p.idle) >= maxIdleRunners {
+		p.mu.Unlock()
+		close(r.req)
+		return
+	}
+	p.idle = append(p.idle, r)
+	p.mu.Unlock()
+}
+
+// stop ends the idle runners; runners that come back later end at once.
+func (p *runnerPool) stop() {
+	p.mu.Lock()
+	p.closed = true
+	idle := p.idle
+	p.idle = nil
+	p.mu.Unlock()
+	for _, r := range idle {
+		close(r.req)
+	}
+}
+
+func (r *guardRunner) loop() {
+	for q := range r.req {
+		r.one(q)
+	}
+}
+
+func (r *guardRunner) one(q guardReq) {
+	finished := false
+	defer func() {
+		if finished {
+			r.res <- nil
+			return
+		}
+		p := recover()
+		if p == nil { // runtime.Goexit: this goroutine is ending
+			r.exited.Store(true)
+		}
+		r.res <- faultError(q.what, p)
+	}()
+	q.fn()
+	finished = true
+}
+
 // reportFault routes a fault of caller code: as an error part to OnBridgeError,
 // else as a DebugCallbackPanic event to OnDebug. A fault of the reporting
 // callback itself is the only one dropped (the error-callback rule).
@@ -69,17 +175,17 @@ func (c *Channel) closeConn(conn Conn) {
 	if conn == nil {
 		return
 	}
-	c.reportFault(callGuarded("Conn.Close", func() { _ = conn.Close() }))
+	c.reportFault(c.guard("Conn.Close", func() { _ = conn.Close() }))
 }
 
 func (c *Channel) closeConnWithReason(rc reasonCloser, code int, reason string) {
-	c.reportFault(callGuarded("Conn.CloseWithReason", func() { _ = rc.CloseWithReason(code, reason) }))
+	c.reportFault(c.guard("Conn.CloseWithReason", func() { _ = rc.CloseWithReason(code, reason) }))
 }
 
 // sendConn writes one frame; a fault is the send's error (and is reported).
 func (c *Channel) sendConn(conn Conn, data []byte) error {
 	var err error
-	if gerr := callGuarded("Conn.Send", func() { err = conn.Send(data) }); gerr != nil {
+	if gerr := c.guard("Conn.Send", func() { err = conn.Send(data) }); gerr != nil {
 		c.reportFault(gerr)
 		return gerr
 	}

@@ -92,6 +92,15 @@ func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 					}
 				}
 			}
+			// round 119: bridge Channel.guard runs the function on a reused runner
+			// goroutine whose one() recovers and routes a Goexit
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok && se.Sel.Name == "guard" && len(p.decls["guard"]) > 0 {
+				for _, fn := range p.decls["one"] {
+					if fn.body != nil && r117cbContainsRecover(fn.body) {
+						found = true
+					}
+				}
+			}
 			// pkg/harness/internal/guarded.RunCaller / Run (a Goexit-aware helper in another package)
 			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "RunCaller" || se.Sel.Name == "Run") {
 				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guarded" {
