@@ -3,10 +3,12 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -318,6 +320,26 @@ func (r *StreamTextResult) consumeExternalParts(ctx context.Context, src provide
 		if r.uiChunkBuf != nil {
 			r.uiChunkBuf.close(r.err)
 		}
+	}()
+
+	// A source whose Next panics must not end the process from this goroutine,
+	// and one that calls runtime.Goexit would leave every reader waiting for
+	// a finish that never comes: either fails the result with an error.
+	completed := false
+	defer func() {
+		rec := recover()
+		if completed {
+			return
+		}
+		if rec != nil {
+			r.err = fmt.Errorf("external stream source panicked: %s", cycleguard.Sprint(rec))
+		} else {
+			r.err = errors.New("external stream source ended its goroutine without returning")
+		}
+		r.mu.Lock()
+		r.outputErr = r.err
+		r.status = StreamStatusDone
+		r.mu.Unlock()
 	}()
 
 	onEnd := opts.OnEnd
@@ -821,6 +843,7 @@ consumeLoop:
 	}
 	r.mu.Unlock()
 
+	completed = true
 	if onEnd != nil {
 		safeInvoke(func() { onEnd(r) })
 	}

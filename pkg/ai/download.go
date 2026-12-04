@@ -140,9 +140,14 @@ func CreateDownload(options *DownloadOptions) DownloadFunction {
 				continue
 			}
 			wg.Add(1)
-			go func(i int, request DownloadRequest) {
+			i, request := i, request
+			var result *DownloadResult
+			var err error
+			goGuarded("download", func() { result, err = urlDownload(runCtx, request.URL) }, func(failure error) {
 				defer wg.Done()
-				result, err := urlDownload(runCtx, request.URL)
+				if failure != nil {
+					err = failure
+				}
 				if err != nil {
 					once.Do(func() {
 						firstErr = err
@@ -151,7 +156,7 @@ func CreateDownload(options *DownloadOptions) DownloadFunction {
 					return
 				}
 				results[i] = result
-			}(i, request)
+			})
 		}
 		wg.Wait()
 		if firstErr != nil {
