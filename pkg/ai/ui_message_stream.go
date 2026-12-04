@@ -275,7 +275,7 @@ func panicToError(r interface{}) error {
 	if err, ok := r.(error); ok {
 		return err
 	}
-	return errors.New(cycleguard.Sprint(r))
+	return errors.New(cycleguard.PanicText(r))
 }
 
 // reportUIStreamCallbackFailure fails the stream with what an onEnd callback
@@ -609,7 +609,7 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 						if err, ok := r.(error); ok {
 							enqueueError(err)
 						} else {
-							enqueueError(fmt.Errorf("ui message stream panicked: %s", cycleguard.Sprint(r)))
+							enqueueError(fmt.Errorf("ui message stream panicked: %s", cycleguard.PanicText(r)))
 						}
 					}
 				}()
@@ -681,7 +681,7 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 					if e, ok := r.(error); ok {
 						err = e
 					} else {
-						err = fmt.Errorf("ui message stream panicked: %s", cycleguard.Sprint(r))
+						err = fmt.Errorf("ui message stream panicked: %s", cycleguard.PanicText(r))
 					}
 					enqueueError(err)
 				} else if !executed {

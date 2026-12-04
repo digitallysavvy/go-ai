@@ -326,7 +326,7 @@ func (e *Engine) notify(msg rpcMessage) {
 		if r := recover(); r != nil {
 			e.mu.Lock()
 			if e.handlerErr == nil {
-				e.handlerErr = fmt.Errorf("fx runtime: OnNotification panicked: %s", cycleguard.Sprint(r))
+				e.handlerErr = fmt.Errorf("fx runtime: OnNotification panicked: %s", cycleguard.PanicText(r))
 				if e.exitErr == nil { // the guest already ended cleanly: run will not see it
 					e.exitCode = 1
 					e.exitErr = &ExitError{Code: 1, Err: e.handlerErr, Stderr: e.stderr.String()}

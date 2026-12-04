@@ -521,7 +521,7 @@ func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON strin
 		// runs on the call's own goroutine, where nothing above can recover it
 		// and the process would end (round 117 harness).
 		if r := recover(); r != nil {
-			outputJSON, err = "", newHostToolFailedError(toolName, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r)))
+			outputJSON, err = "", newHostToolFailedError(toolName, fmt.Errorf("host tool panicked: %s", cycleguard.PanicText(r)))
 		}
 		if err != nil {
 			if cmErr, ok := err.(CodeModeError); ok {
@@ -1035,7 +1035,7 @@ func raceAgainstAbort[T any](ctx context.Context, fn func() (T, error)) (T, erro
 		sent := false
 		defer func() {
 			if r := recover(); r != nil {
-				ch <- outcome{zero, fmt.Errorf("host tool panicked: %s", cycleguard.Sprint(r))}
+				ch <- outcome{zero, fmt.Errorf("host tool panicked: %s", cycleguard.PanicText(r))}
 			} else if !sent {
 				ch <- outcome{zero, errors.New("host tool ended its goroutine (runtime.Goexit)")}
 			}

@@ -106,7 +106,7 @@ func stripWithRecover(src string, core func(string) (string, error)) (out string
 	defer func() {
 		if r := recover(); r != nil {
 			out = src
-			err = cycleguard.Errorf("codemode: TypeScript type stripper panicked: %v", r)
+			err = fmt.Errorf("codemode: TypeScript type stripper panicked: %s", cycleguard.PanicText(r))
 		}
 	}()
 	return core(src)

@@ -198,7 +198,7 @@ func (a *OPAApproval) decide(input any) PolicyDecision {
 func snapshotPolicyInput(input any) (out any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			out, err = nil, fmt.Errorf("policy input cannot be copied: %s", cycleguard.Sprint(r))
+			out, err = nil, fmt.Errorf("policy input cannot be copied: %s", cycleguard.PanicText(r))
 		}
 	}()
 	c := &toolCloner{memo: map[toolCloneKey]reflect.Value{}}

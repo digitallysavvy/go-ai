@@ -386,7 +386,7 @@ func runSpeechStreamPipe(pipeCtx context.Context, streamer provider.SpeechStream
 		}
 		var err error
 		if rec != nil {
-			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.Sprint(rec))
+			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.PanicText(rec))
 		} else {
 			err = errors.New("stream pipe ended its goroutine without returning")
 		}
@@ -450,7 +450,7 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 				defer func() {
 					if r := recover(); r != nil {
 						defer func() { _ = recover() }()
-						onError(fmt.Errorf("speech text stream Cancel panicked: %s", cycleguard.Sprint(r)))
+						onError(fmt.Errorf("speech text stream Cancel panicked: %s", cycleguard.PanicText(r)))
 					}
 				}()
 				text.Cancel(err)
@@ -479,7 +479,7 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 			defer func() {
 				if r := recover(); r != nil {
 					defer func() { _ = recover() }()
-					onError(fmt.Errorf("speech stream Close panicked: %s", cycleguard.Sprint(r)))
+					onError(fmt.Errorf("speech stream Close panicked: %s", cycleguard.PanicText(r)))
 				}
 			}()
 			closeStream()

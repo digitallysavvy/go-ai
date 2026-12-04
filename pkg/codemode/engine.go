@@ -310,7 +310,7 @@ func runInSandboxCtx(ctx context.Context, policy resolvedPolicy, drive func(sand
 		var out sandboxOutcome
 		defer func() {
 			if r := recover(); r != nil {
-				out = sandboxOutcome{err: classifySandboxFailure(cycleguard.Errorf("%v", r), ctx, policy, budget)}
+				out = sandboxOutcome{err: classifySandboxFailure(errors.New(cycleguard.PanicText(r)), ctx, policy, budget)}
 			}
 			select {
 			case ch <- out:

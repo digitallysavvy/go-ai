@@ -208,7 +208,7 @@ func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []by
 		if !settled {
 			msg := "fx runtime: fetch ended without a response"
 			if r != nil {
-				msg = "fx runtime: fetch panicked: " + cycleguard.Sprint(r)
+				msg = "fx runtime: fetch panicked: " + cycleguard.PanicText(r)
 			}
 			st.resp, st.err = nil, errors.New(msg)
 			close(st.ready)
@@ -457,7 +457,7 @@ func httpRequest(ctx context.Context, mod api.Module, s []uint64) {
 			if !sent {
 				err := errors.New("fx runtime: fetch ended without a response")
 				if r != nil {
-					err = errors.New("fx runtime: fetch panicked: " + cycleguard.Sprint(r))
+					err = errors.New("fx runtime: fetch panicked: " + cycleguard.PanicText(r))
 				}
 				done <- result{err: err}
 			}

@@ -32,7 +32,7 @@ func goGuarded(what string, fn func(), done func(err error)) {
 			}()
 			switch {
 			case r != nil:
-				err := fmt.Errorf("%s panicked: %s", what, cycleguard.Sprint(r))
+				err := fmt.Errorf("%s panicked: %s", what, cycleguard.PanicText(r))
 				delivered = true
 				done(err)
 			case !returned:

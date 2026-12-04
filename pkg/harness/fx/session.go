@@ -1215,7 +1215,7 @@ func callCaller[T any](what string, fn func() (T, error)) (T, error) {
 		defer func() {
 			var zero T
 			if r := recover(); r != nil {
-				ch <- outcome{zero, cycleguard.Errorf("%s panicked: %v", what, r)}
+				ch <- outcome{zero, fmt.Errorf("%s panicked: %s", what, cycleguard.PanicText(r))}
 			} else if !sent {
 				ch <- outcome{zero, fmt.Errorf("%s ended its goroutine (runtime.Goexit)", what)}
 			}

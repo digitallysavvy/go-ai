@@ -21,7 +21,7 @@ func faultError(what string, r interface{}) error {
 	if r == nil {
 		return fmt.Errorf("SandboxChannel: %s ended its goroutine (runtime.Goexit)", what)
 	}
-	return cycleguard.Errorf("SandboxChannel: %s panicked: %v", what, r)
+	return fmt.Errorf("SandboxChannel: %s panicked: %s", what, cycleguard.PanicText(r))
 }
 
 // callGuarded runs fn on its own goroutine and waits for it: a panic or a

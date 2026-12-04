@@ -991,7 +991,7 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 func callPrepareStep(fn func(context.Context, PrepareStepOptions) PrepareStepOptions, ctx context.Context, opts PrepareStepOptions) (prepared PrepareStepOptions, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = cycleguard.Errorf("PrepareStep panicked: %v", r)
+			err = fmt.Errorf("PrepareStep panicked: %s", cycleguard.PanicText(r))
 		}
 	}()
 	return fn(ctx, opts), nil
@@ -6891,7 +6891,7 @@ func readStreamNext(stream provider.TextStream, resultCh chan<- streamNextResult
 			}
 		}()
 		if r != nil {
-			failure := fmt.Errorf("stream Next panicked: %s", cycleguard.Sprint(r))
+			failure := fmt.Errorf("stream Next panicked: %s", cycleguard.PanicText(r))
 			sent = true
 			resultCh <- streamNextResult{err: failure}
 		} else if !returned {

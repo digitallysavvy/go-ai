@@ -248,7 +248,7 @@ func (d *turnDriver) abort(err error) {
 func (d *turnDriver) settleAbnormalEnd(r interface{}) {
 	if d.stream.isClosed() {
 		if r != nil {
-			d.logError("the turn driver panicked after the turn settled", cycleguard.Errorf("%v", r))
+			d.logError("the turn driver panicked after the turn settled", errors.New(cycleguard.PanicText(r)))
 		}
 		return
 	}
@@ -256,7 +256,7 @@ func (d *turnDriver) settleAbnormalEnd(r interface{}) {
 	if r == nil {
 		err = errors.New("the harness turn ended its goroutine (runtime.Goexit)")
 	} else {
-		err = cycleguard.Errorf("the harness turn panicked: %v", r)
+		err = fmt.Errorf("the harness turn panicked: %s", cycleguard.PanicText(r))
 	}
 	defer func() { _ = recover() }() // a fault of the settling callbacks themselves ends here
 	d.settleFailure(err)
@@ -478,7 +478,7 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 	var d *turnDriver
 	in.Callbacks = in.Callbacks.panicSafe(func(r interface{}) {
 		if d != nil {
-			d.logError("a lifecycle callback panicked", cycleguard.Errorf("%v", r))
+			d.logError("a lifecycle callback panicked", errors.New(cycleguard.PanicText(r)))
 		}
 	})
 	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
@@ -851,7 +851,7 @@ func (d *turnDriver) run() {
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
-				control, err = nil, cycleguard.Errorf("harness adapter panicked while starting the turn: %v", r)
+				control, err = nil, fmt.Errorf("harness adapter panicked while starting the turn: %s", cycleguard.PanicText(r))
 			}
 		}()
 		if d.in.Mode == "continue" {
