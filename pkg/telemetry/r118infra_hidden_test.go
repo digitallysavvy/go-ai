@@ -67,6 +67,27 @@ type r118hShape struct {
 func r118hShapes() []r118hShape {
 	return []r118hShape{
 		{"base", func(x any) any { return &r118hHolder{v: x, Keep: r117telKeep} }},
+		// the hidden member holds a credential the JSON-level pass redacts AND another
+		// holder whose own unexported state holds one: the two passes must combine
+		// (a mutation that walked the original value after the JSON pass kept one)
+		{"both-levels", func(x any) any {
+			top := map[string]any{"inner": &r118hHolder{v: x}}
+			if m, ok := x.(map[string]any); ok {
+				for k, v := range m {
+					top[k] = v
+				}
+			}
+			return &r118hHolder{v: top, Keep: r117telKeep}
+		}},
+		{"both-levels-deep", func(x any) any {
+			top := map[string]any{"a": []any{&r118hHolder{v: map[string]any{"b": &r118hHolder{v: x}}}}}
+			if m, ok := x.(map[string]any); ok {
+				for k, v := range m {
+					top[k] = v
+				}
+			}
+			return r118hViaIface{i: &r118hHolder{v: top}, Keep: r117telKeep}
+		}},
 		{"value", func(x any) any { return r118hHolder{v: x, Keep: r117telKeep} }},
 		{"ptrptr", func(x any) any { p := &r118hHolder{v: x, Keep: r117telKeep}; return &p }},
 		{"ptrptrptr", func(x any) any { p := &r118hHolder{v: x}; q := &p; return &q }},
@@ -146,7 +167,7 @@ func TestR118infraHiddenShapesNeverLeak(t *testing.T) {
 		}
 	}
 	t.Logf("%d cells", cells)
-	if cells < 600 {
+	if cells < 700 {
 		t.Fatalf("only %d cells", cells)
 	}
 }
