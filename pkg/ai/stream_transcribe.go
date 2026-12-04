@@ -306,6 +306,11 @@ func (s telemetryCountingAudioStream) Cancel(reason error) { s.inner.Cancel(reas
 // panics (the process must not end from this goroutine) or ends the goroutine
 // with runtime.Goexit (every accessor would wait for ever).
 func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {
+	// The closed channel (the terminal state) is published after the guard
+	// below has recorded a fault: deferred first, it runs last. In the body it
+	// ran before the record, and a waiting consumer read a clean end for a
+	// failed stream (round 119 integration).
+	defer close(result.ch)
 	completed := false
 	defer func() {
 		rec := recover()
@@ -314,7 +319,7 @@ func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.Trans
 		}
 		var err error
 		if rec != nil {
-			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.Sprint(rec))
+			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.PanicText(rec))
 		} else {
 			err = errors.New("stream pipe ended its goroutine without returning")
 		}
@@ -326,8 +331,6 @@ func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.Trans
 }
 
 func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {
-	defer close(result.ch)
-
 	startedAt := time.Now()
 	response := &TranscriptionModelResponseMetadata{Timestamp: startedAt, ModelID: opts.Model.ModelID()}
 	// providerErr is the latest provider error part, attached as the cause when

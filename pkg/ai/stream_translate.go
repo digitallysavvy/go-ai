@@ -307,6 +307,11 @@ func StreamSpeechTranslation(ctx context.Context, opts StreamSpeechTranslationOp
 // panics (the process must not end from this goroutine) or ends the goroutine
 // with runtime.Goexit (every accessor would wait for ever).
 func runTranslationStreamPipe(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {
+	// The closed channel (the terminal state) is published after the guard
+	// below has recorded a fault: deferred first, it runs last. In the body it
+	// ran before the record, and a waiting consumer read a clean end for a
+	// failed stream (round 119 integration).
+	defer close(result.ch)
 	completed := false
 	defer func() {
 		rec := recover()
@@ -315,7 +320,7 @@ func runTranslationStreamPipe(pipeCtx context.Context, opts StreamSpeechTranslat
 		}
 		var err error
 		if rec != nil {
-			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.Sprint(rec))
+			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.PanicText(rec))
 		} else {
 			err = errors.New("stream pipe ended its goroutine without returning")
 		}
@@ -327,8 +332,6 @@ func runTranslationStreamPipe(pipeCtx context.Context, opts StreamSpeechTranslat
 }
 
 func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {
-	defer close(result.ch)
-
 	startedAt := time.Now()
 	response := SpeechTranslationModelResponseMetadata{Timestamp: startedAt, ModelID: opts.Model.ModelID()}
 	warningsResolved := false

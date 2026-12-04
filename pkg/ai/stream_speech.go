@@ -378,6 +378,14 @@ func speechErrorFromPayload(payload interface{}) error {
 // panics (the process must not end from this goroutine) or ends the goroutine
 // with runtime.Goexit (every accessor would wait for ever).
 func runSpeechStreamPipe(pipeCtx context.Context, streamer provider.SpeechStreamer, opts StreamSpeechOptions, text provider.SpeechTextStream, onError func(error), result *StreamSpeechResult) {
+	// The terminal state (the closed channel, pipeDone, the cancelled context,
+	// in this order) is published after the guard below has recorded a fault:
+	// deferred first, these run last. In the body they ran before the record,
+	// and a waiting consumer read a clean end for a failed stream (round 119
+	// integration).
+	defer result.cancel(nil)
+	defer close(result.pipeDone)
+	defer close(result.ch)
 	completed := false
 	defer func() {
 		rec := recover()
@@ -400,10 +408,8 @@ func runSpeechStreamPipe(pipeCtx context.Context, streamer provider.SpeechStream
 func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechStreamer, opts StreamSpeechOptions, text provider.SpeechTextStream, onError func(error), result *StreamSpeechResult) {
 	// Order matters: the output channel closes before pipeDone, and the
 	// context is cancelled last, so a consumer that sees the cancellation can
-	// tell a finished pipe from an aborted one.
-	defer result.cancel(nil)
-	defer close(result.pipeDone)
-	defer close(result.ch)
+	// tell a finished pipe from an aborted one. The three are deferred by
+	// runSpeechStreamPipe, around its guard.
 
 	modelID := opts.Model.ModelID()
 	startedAt := time.Now()
