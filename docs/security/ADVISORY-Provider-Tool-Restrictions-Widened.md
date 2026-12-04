@@ -26,7 +26,7 @@ Provider tools (MCP servers, web search, web fetch, file search, computer use) t
 | Google (Interactions) | `mcp_server`, `computer_use`, `google_search`, `file_search`, `google_maps` and retrieval args | `excluded_predefined_functions`, `allowed_tools`, `timeRangeFilter` and every other unknown key |
 | Open Responses | `providerOptions.openresponses.allowedTools` | A value that was not an object, a `toolNames` that was empty, not a list or held non-strings, and an unknown `mode`: no `tool_choice` restriction was sent. The same happened when `allowedTools` sat under a family key (`openai`, `openResponses`, `open-responses` or the provider name) that came after another key that held options: only the first key present was read, so the restriction was ignored |
 | Every provider | `ToolChoice` of type `tool` that names a tool that is not in the tool list, or an empty name | The name was sent to the API, which usually answers with an error. On xAI Responses the request went out with no `tool_choice` at all, so the model could call any tool |
-| Anthropic, DeepSeek Responses, Google Interactions, Bedrock, OpenAI Responses | Function tool `providerOptions` (`allowedCallers`), tool choice types, `taskBudget`, tool `namespace` of the wrong type | The option was ignored and the request went out without it |
+| Anthropic, DeepSeek (chat and Responses), Z.AI, Google Interactions, Bedrock, OpenAI Responses | Function tool `providerOptions` (`allowedCallers`), tool choice types, `taskBudget`, tool `namespace` of the wrong type | The option was ignored and the request went out without it |
 
 ## Fix
 

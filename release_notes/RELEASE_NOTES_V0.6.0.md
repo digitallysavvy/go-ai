@@ -2546,6 +2546,7 @@ Notable ones:
 - OPA timeout and late evaluations: `OPAPolicy` and the OPA capability middleware bound each evaluation (`Timeout`, default 10 seconds, negative disables) and a timeout is a denial; TS has no bound. See [known differences](../docs/08-migration-guides/known-differences.mdx#opa-timeout-late-evaluations).
 - Typed provider options that cannot be encoded: TS options are plain objects. A typed Go option that cannot be encoded, or is too large, fails the call before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#typed-provider-options-unencodable).
 - Tool choice that names a missing tool: TS sends the name to the API (xAI Responses drops the choice); Go returns an `InvalidArgumentError` before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#tool-choice-missing-tool).
+- Unknown tool choice type on DeepSeek and Z.AI: TS warns and sends no tool choice; Go returns an `UnsupportedFunctionalityError` before any request. See [known differences](../docs/08-migration-guides/known-differences.mdx#unknown-tool-choice-type-deepseek-zai).
 - Empty credential from a function: TS sends `Bearer ` for an empty key; Go returns a `LoadAPIKeyError`. See [known differences](../docs/08-migration-guides/known-differences.mdx#empty-credential-from-function).
 
 ---

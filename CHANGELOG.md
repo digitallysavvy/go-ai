@@ -701,9 +701,10 @@ search for.
   non-string or empty `imageDetail` is sent as given.
 - Provider options of the wrong type are errors instead of being dropped:
   Anthropic function tool options and by-value tool additions, Open Responses
-  `logprobs` and `textVerbosity`, DeepSeek Responses and Google Interactions tool
-  choice types, Bedrock `anthropic.taskBudget`, OpenAI tool `namespace`, Google
-  and Vertex `imageConfig`, and Vertex `outputDimensionality`.
+  `logprobs` and `textVerbosity`, DeepSeek (chat and Responses), Z.AI and Google
+  Interactions tool choice types, Bedrock `anthropic.taskBudget`, OpenAI tool
+  `namespace`, Google and Vertex `imageConfig`, and Vertex
+  `outputDimensionality`.
 - Open Responses reads `allowedTools` from every recognised family key.
 - MCP OAuth refuses a token, registration or refresh endpoint, a discovery
   redirect hop and an authorization URL (`StartOAuthAuthorization`) that is not

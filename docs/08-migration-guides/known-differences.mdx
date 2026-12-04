@@ -1138,6 +1138,9 @@ Compared option by option with the TS option schemas (44 providers, 95 schemas, 
 ## Tool choice that names a missing tool {#tool-choice-missing-tool}
 In TS a tool choice that names a tool the call does not carry is sent to the API (most providers) or dropped (xAI Responses sends the request with no `tool_choice`). Go returns an `InvalidArgumentError` before any request in every provider, because a restriction you wrote must not be dropped or sent against a tool the request does not have. The name match is exact and case-sensitive. With no tools nothing is checked, as in TS.
 
+## Unknown tool choice type on DeepSeek and Z.AI {#unknown-tool-choice-type-deepseek-zai}
+In TS the DeepSeek chat model and the Z.AI model warn about a tool choice type other than `auto`, `none`, `required` or `tool` and send the request with no tool choice. Go's `deepseek.LanguageModel` and `zai.LanguageModel` return an `UnsupportedFunctionalityError` (`tool choice type: <type>`) before any request, because a restriction you wrote must not be dropped. With no tools nothing is checked, as in TS. Open Responses sends an unknown type as given, as TS does.
+
 ## Empty credential from a function {#empty-credential-from-function}
 TS `loadApiKey` returns any string from the key function unchanged, so an empty key is sent as `Authorization: Bearer `. In Go an empty or whitespace-only result of `APIKeyFunc`, `AuthTokenFunc` or `BearerTokenFunc` is a `LoadAPIKeyError` and no request is sent, because an unauthenticated request is never what a credential function means. Return a non-empty placeholder for an endpoint that needs no key. The function runs on its own goroutine, so a panic or `runtime.Goexit` in it is that error too, and a function that blocks is abandoned when the call's context ends.
 
