@@ -33,7 +33,8 @@ type Config struct {
 	APIKey string `json:"-"`
 	// APIKeyFunc resolves the API key for every request instead of APIKey (TS
 	// `apiKey` as a function). Its error fails the request and no request is
-	// sent; its result is sent as is and the environment is not read. Setting
+	// sent; its result is sent as is (an empty or blank result fails the request with a
+	// LoadAPIKeyError) and the environment is not read. Setting
 	// both APIKey and APIKeyFunc fails every request with an
 	// InvalidArgumentError.
 	APIKeyFunc providerutils.APIKeyFunc `json:"-"`

@@ -83,7 +83,8 @@ type Config struct {
 
 	// APIKeyFunc resolves the API key for every request instead of APIKey
 	// (TS `apiKey` as a function, 7716e189ee). Its error fails the request;
-	// its result is sent as is, an empty string included, and AZURE_API_KEY
+	// its result is sent as is (an empty or blank result fails the request with a
+	// LoadAPIKeyError before any request), and AZURE_API_KEY
 	// is not read. It cannot be combined with APIKey or ADTokenProvider.
 	APIKeyFunc providerutils.APIKeyFunc `json:"-"`
 
