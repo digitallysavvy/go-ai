@@ -157,29 +157,8 @@ func r117policyToResult(v any) types.ToolApprovalResult {
 	return types.ToolApprovalResult{Status: "denied"}
 }
 
-func r117policyOutcome(r types.ToolApprovalResult) string {
-	reason := ""
-	if r.Reason != nil && *r.Reason != "" {
-		reason = "+reason"
-	}
-	return string(r.Status) + reason
-}
-
-func r117policyRun(f func() types.ToolApprovalResult) (out string) {
-	defer func() {
-		if r := recover(); r != nil {
-			out = "PANIC"
-		}
-	}()
-	return r117policyOutcome(f())
-}
-
 func r117policyTools() map[string]types.Tool {
 	return map[string]types.Tool{"t": {Name: "t"}, "u": {Name: "u"}}
-}
-
-func r117policyArgs() types.ToolApprovalOptions {
-	return types.ToolApprovalOptions{ToolCall: types.ToolCall{ID: "c1", ToolName: "t", Arguments: map[string]any{"a": 1}}}
 }
 
 // entry points: each builds the ToolApproval configuration handed to GenerateText

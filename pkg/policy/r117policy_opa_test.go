@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -196,4 +197,53 @@ func TestR117policyOPALateOverLimiterConcurrent(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond) // let late goroutines finish
 	}
+}
+
+// The capability middleware keeps a tool only when the answer is a well-formed
+// allowlist naming it; every other answer (and every client failure) removes
+// every tool.
+func TestR117policyCapabilityMatrix(t *testing.T) {
+	answers := []any{nil, "t", true, 1, []any{"t", 1}, []any{1}, []any{nil}, map[string]any{"tools": "t"}, map[string]any{"tools": nil},
+		map[string]any{"Tools": []any{"t"}}, map[string]any{"result": []any{"t"}}, map[string]any{"tools": map[string]any{"t": true}}, map[string]bool{"t": true},
+		map[string]string{"tools": "t"}, []byte(`["t"]`), json.RawMessage(`["t"]`), struct{ Tools []string }{[]string{"t"}}, &[]string{"t"}, [1]string{"t"},
+		[]any{"T"}, []any{"t "}, []any{""}, []string{"T"}, []string(nil), []any(nil), []any{}, map[string][]string{"tools": {"T"}}}
+	good := []any{[]any{"t"}, []string{"t"}, []any{"x", "t"}, map[string]any{"tools": []any{"t"}}, map[string][]string{"tools": {"t"}}}
+	for _, a := range answers {
+		got := r117policyCapKept(a)
+		if got {
+			t.Errorf("answer %#v kept the tool", a)
+		}
+	}
+	for _, a := range good {
+		if !r117policyCapKept(a) {
+			t.Errorf("answer %#v dropped the tool", a)
+		}
+	}
+	for name, c := range map[string]r117policyClient{
+		"error": func(context.Context, string, any) (any, error) { return nil, errors.New("x") },
+		"panic": func(context.Context, string, any) (any, error) { panic("x") },
+		"late": func(context.Context, string, any) (any, error) {
+			time.Sleep(100 * time.Millisecond)
+			return []any{"t"}, nil
+		},
+		"ctx": func(ctx context.Context, _ string, _ any) (any, error) { <-ctx.Done(); return []any{"t"}, nil },
+	} {
+		if r117policyCapKeptBy(c) {
+			t.Errorf("client failure %s kept the tool", name)
+		}
+	}
+	if r117policyCapKeptBy(nil) {
+		t.Error("nil client kept the tool")
+	}
+}
+
+func r117policyCapKept(answer any) bool {
+	return r117policyCapKeptBy(r117policyClient(func(context.Context, string, any) (any, error) { return answer, nil }))
+}
+
+func r117policyCapKeptBy(c PolicyClient) bool {
+	mw := OPACapabilityMiddleware(c, CapabilityMiddlewareOptions{Path: "p", Timeout: 40 * time.Millisecond})
+	params := &provider.GenerateOptions{Tools: []types.Tool{{Name: "t"}}}
+	out, err := mw.TransformParams(context.Background(), "generate", params, nil)
+	return err == nil && out != nil && len(out.Tools) == 1
 }
