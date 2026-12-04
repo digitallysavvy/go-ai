@@ -505,3 +505,42 @@ func TestR118callersweepMCPSSETransportCells(t *testing.T) {
 	}
 	faultcell.RunAll(t, cells)
 }
+
+// Second pass over the fixes: the body faults in Read AND in Close (two faults
+// on one goroutine, the second while the first unwinds), with the request
+// cancelled: nothing escapes, at least one report reaches OnError, no hang.
+func TestR118callersweepMCPHTTPPostSSEReadAndCloseFaultCells(t *testing.T) {
+	var cells []faultcell.Cell
+	for _, rf := range r118csFaults {
+		for _, cf := range r118csFaults {
+			rf, cf := rf, cf
+			cells = append(cells, faultcell.Cell{Name: "postsse/read-and-close/" + rf.name + "+" + cf.name, Run: func(t *testing.T) {
+				sink := &r117crprovErrSink{}
+				body := newR118csBody(r118csEvent)
+				body.readFault, body.closeFault = rf.do, cf.do
+				tr := NewHTTPTransport(HTTPTransportConfig{
+					URL: "http://localhost:9999/mcp", InitialProtocolVersion: LatestLegacyProtocolVersion,
+					SSEClient: &r118csSSEClient{post: func() *r118csBody { return body }}, OnError: sink.add,
+				})
+				tr.connected = true
+				msg, _ := CreateRequest(7, "tools/list", nil)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				var err error
+				r118csWithin(t, "Send", func() { err = tr.Send(ctx, msg) })
+				if err != nil {
+					t.Fatal(err)
+				}
+				deadline := time.Now().Add(10 * time.Second)
+				for r118csFaultCount(sink) == 0 && time.Now().Before(deadline) {
+					time.Sleep(5 * time.Millisecond)
+				}
+				if r118csFaultCount(sink) == 0 {
+					t.Fatalf("no fault reported: %q", sink.joined())
+				}
+				r118csWithin(t, "Close", func() { _ = tr.Close() })
+			}})
+		}
+	}
+	faultcell.RunAll(t, cells)
+}
