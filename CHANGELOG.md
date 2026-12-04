@@ -142,6 +142,10 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `Emit` for a harness adapter's turn; a panic or `runtime.Goexit` of `Emit` is
   reported through `OnBridgeError` (else an `OnDebug` `callback-panic` event)
   and the turn goes on. It is adapter plumbing.
+- `providerutils.RunGuarded`, `providerutils.GoGuarded` and
+  `*providerutils.Fault` (`FaultError`) run caller code on an SDK goroutine and
+  report a panic or `runtime.Goexit` as the error (`<what> panicked: <value>`,
+  `<what> ended its goroutine (runtime.Goexit) without returning`).
 - `prompt.ToolChoiceNamesTool(tool, name)` and
   `prompt.CanonicalToolChoice(tools, choice)` (`pkg/providerutils/prompt`): the
   rule `prompt.ValidateToolChoiceType` applies to a named tool choice, for a
@@ -696,6 +700,15 @@ search for.
   dropped in the claudecode, codex, deepagents, acp and opencode adapters.
   `Emit` and fx host tool executors run on a goroutine the SDK starts for each
   part or call.
+  Also covered: the response body and round tripper of the MCP HTTP and SSE
+  transports, the MCP client's receive loop, server-request handlers and
+  elicitation handler, the model behind `ExtractionLanguageModel`, Azure MAI
+  image generation, the Replicate prediction cancel, the Bedrock Anthropic
+  stream body, `DialOptions.WrapConn`, the audio and text sources of WebSocket
+  streams and `gateway` `GetAvailableModels`. A `runtime.Goexit` in a caller's
+  `MarshalJSON` is reported by the guard of the SDK goroutine it runs on, not by
+  the JSON helper. A panic in a source's `Cancel` after a WebSocket stream ended
+  is dropped.
 - `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`,
   `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers,
   which are not TS stream parts. `OnChunk` still receives them.
