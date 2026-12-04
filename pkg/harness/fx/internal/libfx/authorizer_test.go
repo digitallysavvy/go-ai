@@ -873,7 +873,7 @@ func TestR117crharnessRefreshJoinerAfterPanickingRefreshGetsAnError(t *testing.T
 			}
 			o := <-second
 			if o.panicked {
-				return // a panic of the joiner is not a silent success
+				t.Fatal("the joined request panicked (it used the nil result of the refresh that panicked)")
 			}
 			if o.c == nil && o.err == nil {
 				t.Fatal("the joined request got (nil, nil): no credentials and no error")
