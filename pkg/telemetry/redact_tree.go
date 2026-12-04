@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 	"unsafe"
 
@@ -881,6 +882,55 @@ func (w *partialWalk) write(buf *bytes.Buffer, rv reflect.Value) {
 // the given scope. changed is false when nothing was redacted; out is then v
 // itself.
 func redactValue(v any, sc scope) (out any, changed bool) {
+	out, changed = redactValueJSON(v, sc)
+	// What the JSON form of a holder omits (an unexported field read by the
+	// holder's own accessor, String, Error, LogValue or Format) still reaches
+	// whoever holds the value: the unexported members are redacted too.
+	switch reflect.ValueOf(out).Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Struct, reflect.Map, reflect.Slice, reflect.Array:
+		rv, ch, ok := walkHiddenKinds(out, sc)
+		if !ok {
+			return redactedToolValue, true
+		}
+		if ch {
+			return rv, true
+		}
+	}
+	return out, changed
+}
+
+// walkHiddenKinds redacts the unexported members of every struct v holds (see
+// walkHiddenField); the copy keeps v's Go types, a member that cannot hold the
+// redacted shape becomes its zero value. ok is false when v cannot be walked.
+func walkHiddenKinds(v any, sc scope) (any, bool, bool) {
+	w := kindWalk{b: cycleguard.NewBudget(cycleguard.WorkLimit), path: cycleguard.New(),
+		leaf: func(rv reflect.Value) (reflect.Value, bool, bool) {
+			// time.Time keeps its clock in unexported fields, none a credential
+			return rv, false, rv.Type() == timeType
+		},
+		hidden: func(rv reflect.Value) (reflect.Value, bool) {
+			if !rv.CanInterface() || isNilValue(rv.Interface()) {
+				return rv, false
+			}
+			r, ch := redactValueJSON(rv.Interface(), sc)
+			if !ch {
+				return rv, false
+			}
+			return fitValue(rv.Type(), reflect.ValueOf(r)), true
+		}}
+	out, ch := w.walk(reflect.ValueOf(v))
+	if w.b.Exceeded() || w.failed {
+		return v, false, false
+	}
+	if !ch {
+		return v, false, true
+	}
+	return out.Interface(), true, true
+}
+
+var timeType = reflect.TypeOf(time.Time{})
+
+func redactValueJSON(v any, sc scope) (out any, changed bool) {
 	if isNilValue(v) {
 		return v, false
 	}
@@ -1113,6 +1163,9 @@ type kindWalk struct {
 	path   *cycleguard.Path
 	leaf   func(reflect.Value) (reflect.Value, bool, bool)
 	failed bool
+	// hidden, when set, redacts the value of each unexported field that is not
+	// an embedded struct before the walk descends into it
+	hidden func(reflect.Value) (reflect.Value, bool)
 	// free is the number of values the next walk calls do not count as a unit:
 	// the promoted fields of an embedded struct belong to the outer object, so
 	// the embedded struct (and the pointer to it) is not a value of its own.
@@ -1286,7 +1339,17 @@ func (w *kindWalk) walkHiddenField(rv reflect.Value, i int, out *reflect.Value) 
 			w.free = 2
 		}
 	}
-	f, ch := w.walk(read)
+	var f reflect.Value
+	ch := false
+	if w.hidden != nil && !embedded {
+		f, ch = w.hidden(read)
+		if ch {
+			read = f
+		}
+	}
+	if f2, ch2 := w.walk(read); ch2 {
+		f, ch = f2, true
+	}
 	w.free = 0
 	if !ch {
 		return
