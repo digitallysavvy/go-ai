@@ -13,7 +13,8 @@ name: Nightly
 #     slices, the other plans and the verifier tests in their own jobs;
 #   - providers-full: the full provider-option tables of pkg/providers that
 #     the pull request gate samples (R116_DROPPED_FULL, R116_ATOMICITY without
-#     -race; R116_RACE_FULL, R116_RESP_FULL with -race);
+#     -race; R116_RACE_FULL, R116_RESP_FULL with -race; R117_CRPROV_WS_FULL,
+#     the nested WebSocket option positions, about 15 minutes);
 #   - harness-sequences-full: the ACP and opencode state-machine sequences
 #     at the exhaustive bounds (R117_ACP_N=5, R117_FSM_N=6);
 #   - mutate: about 650 targeted mutants (operator flips, removed guards,
@@ -369,7 +370,9 @@ jobs:
   # The provider-option tables of pkg/providers in full (round 116): the pull
   # request gate runs the recorded positions (r116dropped_positions.tsv), every
   # third leaf / every other key under -race and one provider per response
-  # family.
+  # family. Round 117 crprov: the nested WebSocket option positions
+  # (TestR117crprovWSNestedOptionMembers, skipped without R117_CRPROV_WS_FULL;
+  # about 852 s locally) run in a row of their own.
   providers-full:
     name: Provider tables full (${{ matrix.name }})
     if: github.repository_owner == 'digitallysavvy'
@@ -381,6 +384,7 @@ jobs:
         include:
           - {name: dropped-and-atomicity, race: '', env: 'R116_DROPPED_FULL=1 R116_ATOMICITY=1', run: '^(TestR116sweepDroppedUnencodableOptionMembers|TestR116sweepWSOptionMembers|TestR116verifyAtomicityOfUnencodableDocumentedOptions)$'}
           - {name: race-samples, race: '-race', env: 'R116_RACE_FULL=1 R116_RESP_FULL=1', run: '^(TestR116sweepDroppedUnencodableOptionMembers|TestR116sweep2TSOptions|TestR116sweep2ResponseWrongTypedFields)$'}
+          - {name: ws-nested, race: '', env: 'R117_CRPROV_WS_FULL=1', run: '^TestR117crprovWSNestedOptionMembers$'}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
