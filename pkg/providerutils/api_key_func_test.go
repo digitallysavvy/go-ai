@@ -34,14 +34,20 @@ func TestResolveAPIKeyFuncIsCalledPerRequestWithCtx(t *testing.T) {
 	}
 }
 
-func TestResolveAPIKeyFuncEmptyIsSentAsIs(t *testing.T) {
+// Round 117 ruling (known difference from TS, which sends `Bearer ` for an
+// empty resolved key): an empty or blank result of the function is an error,
+// and the environment is still not read.
+func TestResolveAPIKeyFuncEmptyIsAnError(t *testing.T) {
 	t.Setenv("R85PREP_KEY", "env-key")
-	got, err := ResolveAPIKey(context.Background(), ResolveAPIKeyOptions{
-		APIKeyFunc: func(context.Context) (string, error) { return "", nil },
-		EnvVar:     "R85PREP_KEY", Description: "Test",
-	})
-	if err != nil || got != "" {
-		t.Fatalf("got (%q, %v), want empty key and no env fallback", got, err)
+	for _, v := range []string{"", " \t\n", "\uFEFF"} {
+		got, err := ResolveAPIKey(context.Background(), ResolveAPIKeyOptions{
+			APIKeyFunc: func(context.Context) (string, error) { return v, nil },
+			EnvVar:     "R85PREP_KEY", Description: "Test",
+		})
+		var lerr *providererrors.LoadAPIKeyError
+		if got != "" || !errors.As(err, &lerr) {
+			t.Fatalf("%q: got (%q, %v), want an empty key and a LoadAPIKeyError, no env fallback", v, got, err)
+		}
 	}
 }
 
