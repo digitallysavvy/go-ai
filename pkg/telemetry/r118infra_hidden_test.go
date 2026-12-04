@@ -323,3 +323,72 @@ func TestR118infraDeepBodyWithACredentialFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+type r118unenc struct {
+	Fn    func()
+	Tools []any
+	Deep  any
+}
+
+// Neither the plain JSON view nor the partial one (a func member, and a shared
+// ladder past the partial view's budget) can be written: the body is replaced
+// whole, never delivered as it is. Mutation survivor of the round-118 run:
+// `if enc, lossy, ok = partialView(v); !ok { return redactedToolValue, true }`.
+func TestR118infraUnwritableBodyIsReplacedWhole(t *testing.T) {
+	prev := partialWorkLimit
+	partialWorkLimit = 256
+	defer func() { partialWorkLimit = prev }()
+	ladder := func(depth int, leaf any) any {
+		cur := leaf
+		for i := 0; i < depth; i++ {
+			cur = []any{cur, cur}
+		}
+		return cur
+	}
+	for pi, p := range r117telPositions()[:3] {
+		v := &r118unenc{Fn: func() {}, Tools: r117telToolsList(), Deep: ladder(30, "x")}
+		ev := p.place(map[string]any{"tools": r117telToolsList(), "holder": v})
+		before := r117telSnap(ev)
+		out := r117telRedact(ev)
+		if r117telSnap(ev) != before {
+			t.Errorf("position %d: the caller's value was modified", pi)
+		}
+		if r117telHas(r117telReach(p.get(out))) {
+			t.Errorf("position %d (%s): the credential is reachable though the body could not be written", pi, p.name)
+		}
+		ev2 := p.place(v)
+		if r117telHas(r117telReach(p.get(r117telRedact(ev2)))) {
+			t.Errorf("position %d (%s): the credential is reachable in an unwritable root", pi, p.name)
+		}
+	}
+}
+
+// A map[string]any body keeps the Go values of the members that were not
+// rewritten (their Go types), whether one or several members were redacted.
+// Mutation survivor of the round-118 run: `len(touched) > 0` with the bound 0
+// moved to 1 sent a body with exactly one redacted member through the decoded
+// tree, which flattens the other members to JSON-decoded values.
+func TestR118infraRedactedMapKeepsTheGoTypesOfTheRest(t *testing.T) {
+	type named struct{ A int }
+	for _, extra := range []string{"", "second"} {
+		body := map[string]any{"model": "m", "tools": r117telToolsList(), "keep": []string{"a", "b"}, "n": int32(5), "named": named{A: 1}}
+		if extra != "" {
+			// a second member the rewrite touches (gateway BYOK credentials)
+			body["providerOptions"] = map[string]any{"gateway": map[string]any{"byok": r117telByok()}}
+		}
+		ev := r117telPositions()[0].place(body)
+		out := r117telPositions()[0].get(r117telRedact(ev)).(types.StepRequest).Body.(map[string]any)
+		if _, ok := out["keep"].([]string); !ok {
+			t.Errorf("extra=%q: keep is %T after the rewrite, want []string", extra, out["keep"])
+		}
+		if _, ok := out["n"].(int32); !ok {
+			t.Errorf("extra=%q: n is %T, want int32", extra, out["n"])
+		}
+		if _, ok := out["named"].(named); !ok {
+			t.Errorf("extra=%q: named is %T, want the caller's struct", extra, out["named"])
+		}
+		if r117telHas(r117telReach(out)) {
+			t.Errorf("extra=%q: the credential is reachable", extra)
+		}
+	}
+}
