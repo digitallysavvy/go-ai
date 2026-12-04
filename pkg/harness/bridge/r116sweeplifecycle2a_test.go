@@ -3,7 +3,6 @@ package bridge_test
 import (
 	"context"
 	"net"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
 )
@@ -132,7 +132,7 @@ func TestR116SweepLifecycle2aBridgeWsConn(t *testing.T) {
 	}
 	for _, cell := range cells {
 		t.Run(cell.name, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			goSnap := gosnap.Take()
 			var srv *wstest.Server
 			if cell.deaf {
 				r116smallSendBuffer(t)
@@ -145,7 +145,7 @@ func TestR116SweepLifecycle2aBridgeWsConn(t *testing.T) {
 			r116within(t, "Close", func() { _ = c.Close() })
 			r116within(t, "second Close", func() { _ = c.Close() })
 			srv.Close()
-			wstest.Settled(t, base)
+			wstest.SettledSince(t, goSnap)
 		})
 	}
 }
@@ -155,7 +155,7 @@ func TestR116SweepLifecycle2aBridgeWsConn(t *testing.T) {
 func TestR116SweepLifecycle2aBridgeDialNeverAnswered(t *testing.T) {
 	for _, mode := range []string{"open-timeout", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
-			base := runtime.NumGoroutine()
+			goSnap := gosnap.Take()
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -189,7 +189,7 @@ func TestR116SweepLifecycle2aBridgeDialNeverAnswered(t *testing.T) {
 				t.Fatal("Dial blocked on a handshake nobody answers")
 			}
 			_ = ln.Close()
-			wstest.Settled(t, base)
+			wstest.SettledSince(t, goSnap)
 		})
 	}
 }

@@ -2,9 +2,9 @@ package mistral
 
 import (
 	"context"
-	"runtime"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
 )
@@ -29,7 +29,7 @@ func TestR111wscloseMistralTranscription(t *testing.T) {
 // while the audio pump's write is still blocked on a peer that stopped
 // reading: Next must end, not wait behind that write.
 func TestR111wscloseMistralDoneWhileAudioWriteBlocked(t *testing.T) {
-	base := runtime.NumGoroutine()
+	goSnap := gosnap.Take()
 	srv := wstest.Deaf(t, `{"type":"session.created"}`, `{"type":"session.updated"}`)
 	w := wstest.Watch(t)
 	rate := 16000
@@ -45,6 +45,6 @@ func TestR111wscloseMistralDoneWhileAudioWriteBlocked(t *testing.T) {
 	// The run goroutine ends by itself after the close frame (nobody called
 	// Close): the frame write is bounded, so no goroutine stays behind it.
 	srv.Close()
-	wstest.Settled(t, base)
+	wstest.SettledSince(t, goSnap)
 	wstest.Within(t, "Close", func() { _ = r.Stream.Close() })
 }

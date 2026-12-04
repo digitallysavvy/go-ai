@@ -3,11 +3,11 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/websocket/wstest"
 )
@@ -17,7 +17,7 @@ import (
 // must not wait behind the stuck write (a plain Close takes the frame write
 // lock that write holds). Next-side: Receive returns once the conn is closed.
 func TestR111wscloseRealtimeConnCloseBehindBlockedSend(t *testing.T) {
-	base := runtime.NumGoroutine()
+	goSnap := gosnap.Take()
 	srv := wstest.Deaf(t)
 	w := wstest.Watch(t)
 	conn, err := WebSocketRealtimeDialer{}.Dial(context.Background(), provider.WebSocketConfig{URL: "ws" + strings.TrimPrefix(srv.URL, "http")})
@@ -37,7 +37,7 @@ func TestR111wscloseRealtimeConnCloseBehindBlockedSend(t *testing.T) {
 	wstest.Within(t, "Close behind the blocked write", func() { _ = conn.Close() })
 	wstest.Within(t, "Receive after Close", func() { <-recv })
 	srv.Close()
-	wstest.Settled(t, base)
+	wstest.SettledSince(t, goSnap)
 }
 
 type r111wscloseModel struct {
@@ -52,7 +52,7 @@ func (r111wscloseModel) SerializeClientEvent(e provider.RealtimeClientEvent) (js
 // while its write is blocked: Session.Close (finalization event, then close)
 // must still return.
 func TestR111wscloseRealtimeSessionCloseBehindBlockedSend(t *testing.T) {
-	base := runtime.NumGoroutine()
+	goSnap := gosnap.Take()
 	srv := wstest.Deaf(t)
 	w := wstest.Watch(t)
 	conn, err := WebSocketRealtimeDialer{}.Dial(context.Background(), provider.WebSocketConfig{URL: "ws" + strings.TrimPrefix(srv.URL, "http")})
@@ -72,5 +72,5 @@ func TestR111wscloseRealtimeSessionCloseBehindBlockedSend(t *testing.T) {
 	wstest.Within(t, "RealtimeSession.Close behind the blocked write", func() { _ = s.Close() })
 	wg.Wait()
 	srv.Close()
-	wstest.Settled(t, base)
+	wstest.SettledSince(t, goSnap)
 }
