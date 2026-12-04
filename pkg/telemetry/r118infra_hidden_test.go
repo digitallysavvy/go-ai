@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -248,5 +249,77 @@ func TestR118infraHiddenWorkIsBoundedByTheInjectedLimit(t *testing.T) {
 			}
 		}
 		t.Logf("%s: max budget total by depth %v", name, maxTotal)
+	}
+}
+
+// A tool list whose Go-level walk cannot finish within the budget (an oversize
+// shared ladder in a member the JSON form omits) must not be delivered as it is: the tools'
+// credentials in members their JSON form omits (Tool.ProviderOptions,
+// Tool.ProviderArgs) would stay. The walk's failure replaces the value (fail
+// closed) at the Tools position and at a body position that holds hosted tools.
+// Found by the round-118 run of the mutation tool over redactValueJSON: the
+// guard `if !ok { return redactedToolValue, true }` after mapTools survived.
+func TestR118infraToolListWithOversizeNeighbourFailsClosed(t *testing.T) {
+	defer cycleguard.SetWorkLimitForTest(256)()
+	ladder := func(depth int, leaf any) any {
+		cur := leaf
+		for i := 0; i < depth; i++ {
+			cur = []any{cur, cur}
+		}
+		return cur
+	}
+	mk := func() []any {
+		// the ladder sits in a member the tool's JSON form omits, so only the
+		// Go-level walk (mapTools) meets it, and exceeds its budget there
+		shell := r116c3ToolShell()
+		shell.ProviderOptions.(map[string]any)["ladder"] = ladder(30, "x")
+		return []any{r116c3ToolMCP(), shell}
+	}
+	cases := map[string]struct {
+		ev  func() any
+		get func(any) any
+	}{
+		"Tools": {func() any { return r116c3Event{Tools: mk()} }, func(e any) any { return e.(r116c3Event).Tools }},
+		"Request.Body": {func() any {
+			return r116c3Event{Request: types.StepRequest{Body: map[string]any{"model": "m", "tools": mk()}}}
+		}, func(e any) any { return e.(r116c3Event).Request }},
+	}
+	for name, c := range cases {
+		ev := c.ev()
+		before := r117telSnap(ev)
+		out := r117telRedact(ev)
+		if r117telSnap(ev) != before {
+			t.Errorf("%s: the caller's value was modified", name)
+		}
+		if r117telHas(r117telReach(c.get(out))) {
+			t.Errorf("%s: a tool credential is reachable after the walk exceeded its budget", name)
+		}
+	}
+}
+
+// JSON nested deeper than the tree decoder reads (cycleguard.MaxDepth) but within
+// what encoding/json writes: the credential at the top of the same body must not
+// survive (fail closed). Mutation survivor of the round-118 run:
+// `if tree, ok := decodeTree(enc); !ok { return redactedToolValue, true }`.
+func TestR118infraDeepBodyWithACredentialFailsClosed(t *testing.T) {
+	for _, depth := range []int{cycleguard.MaxDepth - 2, cycleguard.MaxDepth - 1, cycleguard.MaxDepth, cycleguard.MaxDepth + 1, cycleguard.MaxDepth + 50, 2000} {
+		var deep any = "x"
+		for i := 0; i < depth; i++ {
+			deep = []any{deep}
+		}
+		body := func() any {
+			return map[string]any{"model": "m", "tools": r117telToolsList(), "deep": deep}
+		}
+		for pi, p := range r117telPositions()[:3] {
+			ev := p.place(body())
+			before := r117telSnap(ev)
+			out := r117telRedact(ev)
+			if r117telSnap(ev) != before {
+				t.Errorf("depth %d / %s: the caller's value was modified", depth, p.name)
+			}
+			if r117telHas(r117telReach(p.get(out))) {
+				t.Errorf("depth %d / position %d %s: the credential is reachable in a body nested %d deep", depth, pi, p.name, depth)
+			}
+		}
 	}
 }
