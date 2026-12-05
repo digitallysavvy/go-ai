@@ -9,6 +9,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
@@ -210,18 +211,16 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 	// only when ctx is itself cancelled -- otherwise it leaks for the
 	// lifetime of ctx (forever for context.Background()), one per session
 	// (R1-3).
-	go func() {
+	// Close calls the caller's connection on this SDK goroutine: a panic there
+	// must not end the process. The error of Close is discarded here, and so is
+	// a fault (a failure of the same kind).
+	guard.Go("realtime session Close", func() {
 		select {
 		case <-ctx.Done():
-			// Close calls the caller's connection on this SDK goroutine: a
-			// panic there must not end the process. The error of Close is
-			// discarded here, and so is a panic (it is a failure of the same
-			// kind).
-			defer func() { _ = recover() }()
 			_ = s.Close()
 		case <-s.done:
 		}
-	}()
+	}, func(*guard.Fault) {})
 	return s, nil
 }
 
@@ -377,14 +376,13 @@ func (s *RealtimeSession) Close() error {
 		// below ends the stuck write and so the goroutine.
 		finCtx, cancelFin := context.WithTimeout(context.Background(), wsutil.CloseTimeout)
 		fin := make(chan struct{})
-		go func() {
-			defer close(fin)
-			// The model's serializer and the connection's Send are caller
-			// functions on this SDK goroutine: a panic there is a failed
-			// best-effort send, never the end of the process.
-			defer func() { _ = recover() }()
+		// The model's serializer and the connection's Send are caller
+		// functions on this SDK goroutine: a panic there is a failed
+		// best-effort send, never the end of the process. Close stops waiting
+		// at fin; done releases it, whatever ended the send.
+		guard.Go("realtime finalization send", func() {
 			_ = s.Send(finCtx, provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
-		}()
+		}, func(*guard.Fault) { close(fin) })
 		select {
 		case <-fin:
 		case <-finCtx.Done():

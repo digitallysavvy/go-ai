@@ -5,11 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/panicvals"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
-// Round 119 integration: callApprovalFunc (core C2) recovers an approval
+// Round 119 integration: the approval boundary (guard.CallIsolated, core C2) recovers an approval
 // function's panic on a goroutine the SDK starts and builds the denial reason
 // from the panic value. A value whose Error / String calls runtime.Goexit used
 // to end that goroutine inside the deferred recover, before its send: the
@@ -24,7 +25,11 @@ func TestR119integApprovalPanicValueText(t *testing.T) {
 			}
 			got := make(chan res, 1)
 			go func() {
-				r, err := callApprovalFunc(context.Background(), "probe", func() types.ToolApprovalResult { panic(pv.V) })
+				var out types.ToolApprovalResult
+				r, err := out, error(nil)
+				if f := guard.CallIsolated(context.Background(), approvalWhat, func() { panic(pv.V) }, nil); f != nil {
+					r, err = approvalFaultOutcome("probe", f)
+				}
 				got <- res{r, err}
 			}()
 			select {

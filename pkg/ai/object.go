@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
@@ -1248,7 +1249,7 @@ func generateObjectMode(ctx context.Context, opts GenerateObjectOptions, cc obje
 	}, resolveObjectOnEnd(opts.OnEnd, opts.OnFinishEvent))
 
 	if opts.OnFinish != nil {
-		safeInvoke(func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
+		_ = guard.Call("callback", func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
 	}
 
 	return result, nil
@@ -1418,7 +1419,7 @@ func generateArrayMode(ctx context.Context, opts GenerateObjectOptions, cc objec
 	}, resolveObjectOnEnd(opts.OnEnd, opts.OnFinishEvent))
 
 	if opts.OnFinish != nil {
-		safeInvoke(func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
+		_ = guard.Call("callback", func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
 	}
 
 	return result, nil
@@ -1576,7 +1577,7 @@ func generateEnumMode(ctx context.Context, opts GenerateObjectOptions, cc object
 	}, resolveObjectOnEnd(opts.OnEnd, opts.OnFinishEvent))
 
 	if opts.OnFinish != nil {
-		safeInvoke(func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
+		_ = guard.Call("callback", func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
 	}
 
 	return result, nil
@@ -1728,7 +1729,7 @@ func generateNoSchemaMode(ctx context.Context, opts GenerateObjectOptions, cc ob
 	}, resolveObjectOnEnd(opts.OnEnd, opts.OnFinishEvent))
 
 	if opts.OnFinish != nil {
-		safeInvoke(func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
+		_ = guard.Call("callback", func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
 	}
 
 	return result, nil
@@ -1899,7 +1900,7 @@ func streamObjectPrepError(ctx context.Context, opts StreamObjectOptions, err er
 		return
 	}
 	wrapped := wrapGatewayError(err)
-	safeInvoke(func() { opts.OnError(ctx, wrapped) })
+	_ = guard.Call("callback", func() { opts.OnError(ctx, wrapped) })
 }
 
 // StreamObject performs streaming object generation.
@@ -2078,7 +2079,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 		}
 		err = wrapGatewayError(err)
 		if opts.OnError != nil {
-			safeInvoke(func() { opts.OnError(ctx, err) })
+			_ = guard.Call("callback", func() { opts.OnError(ctx, err) })
 		}
 		// Close the step span (and, for the GenAI integration, the nested
 		// "chat" span) opened by fireObjectStepStart above before the root
@@ -2143,7 +2144,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 			}
 			chunkErr = wrapGatewayError(chunkErr)
 			if opts.OnError != nil {
-				safeInvoke(func() { opts.OnError(ctx, chunkErr) })
+				_ = guard.Call("callback", func() { opts.OnError(ctx, chunkErr) })
 			}
 			if streamErr == nil {
 				streamErr = chunkErr
@@ -2177,7 +2178,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 						lastObject = r.partial
 						havePartial = true
 						if opts.OnChunk != nil {
-							safeInvoke(func() { opts.OnChunk(lastObject) })
+							_ = guard.Call("callback", func() { opts.OnChunk(lastObject) })
 						}
 					}
 					break
@@ -2195,7 +2196,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 				lastObject = partial
 				havePartial = true
 				if opts.OnChunk != nil {
-					safeInvoke(func() { opts.OnChunk(lastObject) })
+					_ = guard.Call("callback", func() { opts.OnChunk(lastObject) })
 				}
 			}
 
@@ -2244,7 +2245,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 			// supplies usage and provider metadata.
 			chunkErr := wrapGatewayError(streamChunkError(chunk))
 			if opts.OnError != nil {
-				safeInvoke(func() { opts.OnError(ctx, chunkErr) })
+				_ = guard.Call("callback", func() { opts.OnError(ctx, chunkErr) })
 			}
 			if streamErr == nil {
 				streamErr = chunkErr
@@ -2459,7 +2460,7 @@ func StreamObject(ctx context.Context, opts StreamObjectOptions) (*GenerateObjec
 
 	// Call legacy OnFinish if provided
 	if opts.OnFinish != nil {
-		safeInvoke(func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
+		_ = guard.Call("callback", func() { opts.OnFinish(ctx, result, opts.ExperimentalContext) })
 	}
 
 	return result, nil

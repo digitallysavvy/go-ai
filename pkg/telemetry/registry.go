@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
@@ -1288,7 +1289,7 @@ func customSpanAttributes(ctx context.Context, ctorEnrich EnrichSpanFunc, settin
 		return nil
 	}
 	var attrs map[string]interface{}
-	if !callCaller(func() { attrs = enrich(ctx, opts) }) {
+	if f := guard.CallIsolated(context.Background(), "EnrichSpan", func() { attrs = enrich(ctx, opts) }, nil); f != nil {
 		return nil
 	}
 	if len(attrs) == 0 {
@@ -2041,13 +2042,13 @@ func runtimeContextObject(value interface{}) ([]string, func(string) interface{}
 		// a value it could not drop members of
 		var b []byte
 		var err error
-		if !callCaller(func() {
+		if f := guard.CallIsolated(context.Background(), "struct marshaler", func() {
 			b, err = jsonstr.StdMarshalOmittingUnsupported(rv.Interface())
 			var unsupported *json.UnsupportedValueError
 			if errors.As(err, &unsupported) {
 				b, err = jsonstr.StdMarshalRecovering(rv.Interface())
 			}
-		}) || err != nil {
+		}, nil); f != nil || err != nil {
 			return nil, nil, false
 		}
 		tree, ok := jsonorder.Parse(b)
@@ -3344,12 +3345,10 @@ func telemetryDisabled(settings *Settings) bool {
 // Fire functions — fan-out to all registered integrations
 // ---------------------------------------------------------------------------
 
-// callIntegration runs one integration callback. TS mergeCallbacks ignores
-// errors thrown by an integration (Promise.allSettled), so a panicking
-// integration must not fail the generation it observes.
-func callIntegration(fn func()) {
-	callCaller(fn)
-}
+// Every integration callback runs through guard.CallIsolated. TS
+// mergeCallbacks ignores errors thrown by an integration (Promise.allSettled),
+// so a panicking integration must not fail the generation it observes, and a
+// runtime.Goexit in one must not end the goroutine that fires the event.
 
 // FireOnStart calls OnStart on every registered integration.
 //
@@ -3381,7 +3380,7 @@ func FireOnStart(ctx context.Context, e TelemetryStartEvent) context.Context {
 	PublishDiagnostic(ctx, DiagnosticEventOnStart, e)
 	result := ctx
 	for _, i := range snapshotFor(e.Settings) {
-		callIntegration(func() { result = i.OnStart(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { result = i.OnStart(ctx, e) }, nil)
 	}
 	return result
 }
@@ -3396,7 +3395,7 @@ func FireOnStepStart(ctx context.Context, e TelemetryStepStartEvent) context.Con
 	e = FilterEvent(e, e.Settings)
 	PublishDiagnostic(ctx, DiagnosticEventOnStepStart, e)
 	for _, i := range snapshotFor(e.Settings) {
-		callIntegration(func() { ctx = i.OnStepStart(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { ctx = i.OnStepStart(ctx, e) }, nil)
 	}
 	return ctx
 }
@@ -3416,7 +3415,7 @@ func FireOnLanguageModelCallStart(ctx context.Context, e LanguageModelCallStartE
 	PublishDiagnostic(ctx, DiagnosticEventOnLanguageModelCallStart, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(languageModelCallStartHandler); ok {
-			callIntegration(func() { ctx = handler.OnLanguageModelCallStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { ctx = handler.OnLanguageModelCallStart(ctx, e) }, nil)
 		}
 	}
 	return ctx
@@ -3432,7 +3431,7 @@ func FireOnLanguageModelCallEnd(ctx context.Context, e LanguageModelCallEndEvent
 	PublishDiagnostic(ctx, DiagnosticEventOnLanguageModelCallEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(languageModelCallEndHandler); ok {
-			callIntegration(func() { handler.OnLanguageModelCallEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnLanguageModelCallEnd(ctx, e) }, nil)
 		}
 	}
 }
@@ -3447,7 +3446,7 @@ func FireOnEmbedStart(ctx context.Context, e EmbeddingModelCallStartEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnEmbedStart, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(embedStartHandler); ok {
-			callIntegration(func() { handler.OnEmbedStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEmbedStart(ctx, e) }, nil)
 		}
 	}
 }
@@ -3462,11 +3461,11 @@ func FireOnEmbedEnd(ctx context.Context, e EmbeddingModelCallEndEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnEmbedEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(embedEndHandler); ok {
-			callIntegration(func() { handler.OnEmbedEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEmbedEnd(ctx, e) }, nil)
 			continue
 		}
 		if handler, ok := integration.(embedFinishHandler); ok {
-			callIntegration(func() { handler.OnEmbedFinish(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEmbedFinish(ctx, e) }, nil)
 		}
 	}
 }
@@ -3488,7 +3487,7 @@ func FireOnRerankStart(ctx context.Context, e RerankingModelCallStartEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnRerankStart, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(rerankStartHandler); ok {
-			callIntegration(func() { handler.OnRerankStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnRerankStart(ctx, e) }, nil)
 		}
 	}
 }
@@ -3503,11 +3502,11 @@ func FireOnRerankEnd(ctx context.Context, e RerankingModelCallEndEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnRerankEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(rerankEndHandler); ok {
-			callIntegration(func() { handler.OnRerankEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnRerankEnd(ctx, e) }, nil)
 			continue
 		}
 		if handler, ok := integration.(rerankFinishHandler); ok {
-			callIntegration(func() { handler.OnRerankFinish(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnRerankFinish(ctx, e) }, nil)
 		}
 	}
 }
@@ -3529,7 +3528,7 @@ func FireOnToolCallStart(ctx context.Context, e TelemetryToolCallStartEvent) con
 	e = FilterEvent(e, e.Settings)
 	PublishDiagnostic(ctx, DiagnosticEventOnToolExecutionStart, e)
 	for _, i := range snapshotFor(e.Settings) {
-		callIntegration(func() { ctx = i.OnToolExecutionStart(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { ctx = i.OnToolExecutionStart(ctx, e) }, nil)
 	}
 	return ctx
 }
@@ -3543,7 +3542,7 @@ func FireOnToolCallFinish(ctx context.Context, e TelemetryToolCallFinishEvent) {
 	e = FilterEvent(e, e.Settings)
 	PublishDiagnostic(ctx, DiagnosticEventOnToolExecutionEnd, e)
 	for _, i := range snapshotFor(e.Settings) {
-		callIntegration(func() { i.OnToolExecutionEnd(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { i.OnToolExecutionEnd(ctx, e) }, nil)
 	}
 }
 
@@ -3571,11 +3570,11 @@ func FireOnStepFinish(ctx context.Context, e TelemetryStepFinishEvent) {
 	// isolated so a panicking OnStepEnd does not skip OnStepFinish.
 	integrations := snapshotFor(e.Settings)
 	for _, i := range integrations {
-		callIntegration(func() { i.OnStepEnd(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { i.OnStepEnd(ctx, e) }, nil)
 	}
 	for _, i := range integrations {
 		if handler, ok := i.(deprecatedStepFinishHandler); ok {
-			callIntegration(func() { handler.OnStepFinish(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnStepFinish(ctx, e) }, nil)
 		}
 	}
 }
@@ -3596,10 +3595,10 @@ func FireOnEnd(ctx context.Context, e TelemetryFinishEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnEnd, e)
 	for _, i := range snapshotFor(e.Settings) {
 		if handler, ok := i.(endHandler); ok {
-			callIntegration(func() { handler.OnEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEnd(ctx, e) }, nil)
 			continue
 		}
-		callIntegration(func() { i.OnFinish(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { i.OnFinish(ctx, e) }, nil)
 	}
 }
 
@@ -3619,7 +3618,7 @@ func FireOnError(ctx context.Context, e TelemetryErrorEvent) {
 	e = FilterEvent(e, e.Settings)
 	PublishDiagnostic(ctx, DiagnosticEventOnError, e)
 	for _, i := range snapshotFor(e.Settings) {
-		callIntegration(func() { i.OnError(ctx, e) })
+		_ = guard.CallIsolated(context.Background(), "integration callback", func() { i.OnError(ctx, e) }, nil)
 	}
 }
 
@@ -3633,7 +3632,7 @@ func FireOnAbort(ctx context.Context, e TelemetryAbortEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnAbort, e)
 	for _, i := range snapshotFor(e.Settings) {
 		if h, ok := i.(abortHandler); ok {
-			callIntegration(func() { h.OnAbort(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { h.OnAbort(ctx, e) }, nil)
 		}
 	}
 }
@@ -3663,7 +3662,7 @@ func FireOnStepError(ctx context.Context, e TelemetryErrorEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnStepError, e)
 	for _, i := range snapshotFor(e.Settings) {
 		if h, ok := i.(stepErrorHandler); ok {
-			callIntegration(func() { h.OnStepError(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { h.OnStepError(ctx, e) }, nil)
 		}
 	}
 }

@@ -3,12 +3,11 @@ package ai
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"iter"
 	"sync/atomic"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -376,10 +375,11 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 }
 
 // afterFuncFault runs a context.AfterFunc callback that calls a caller's
-// function (the model stream's Close, through the result) on its own
-// goroutine: a panic ends the process from there, and runtime.Goexit would
+// function (the model stream's Close, through the result) on a guard.Go
+// goroutine: a panic would end the process from there, and runtime.Goexit would
 // leave the iterator unaware. Both are kept and handed to the iterator, which
-// reports them as its error.
+// reports them as its error. The AfterFunc goroutine itself only starts the
+// guarded one.
 type afterFuncFault struct {
 	done chan struct{}
 	err  error
@@ -388,20 +388,16 @@ type afterFuncFault struct {
 
 func newAfterFuncFault() *afterFuncFault { return &afterFuncFault{done: make(chan struct{})} }
 
-// run wraps fn for context.AfterFunc.
+// run wraps fn for context.AfterFunc. The fault is recorded before done closes,
+// in the guard's done.
 func (f *afterFuncFault) run(fn func()) func() {
 	f.cb = func() {
-		returned := false
-		defer func() {
-			if r := recover(); r != nil {
-				f.err = fmt.Errorf("stream Close panicked: %s", cycleguard.Sprint(r))
-			} else if !returned {
-				f.err = errors.New("stream Close ended its goroutine without returning")
+		guard.Go("stream Close", func() { fn() }, func(fault *guard.Fault) {
+			if fault != nil {
+				f.err = fault
 			}
 			close(f.done)
-		}()
-		fn()
-		returned = true
+		})
 	}
 	return f.cb
 }
@@ -415,7 +411,7 @@ func (f *afterFuncFault) run(fn func()) func() {
 // a cancelled ctx always closes.
 func (f *afterFuncFault) wait(stop func() bool) error {
 	if stop() {
-		go f.cb() // the callback recovers and handles Goexit itself
+		f.cb() // starts the guarded goroutine itself
 		return nil
 	}
 	select {

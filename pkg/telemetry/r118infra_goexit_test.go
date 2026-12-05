@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -25,13 +26,13 @@ func (r118gxUnwrap) Error() string { return "e" }
 func (r118gxUnwrap) Unwrap() error { runtime.Goexit(); return nil }
 
 func TestR118infraCallCallerRoutesPanicAndGoexit(t *testing.T) {
-	if !callCaller(func() {}) {
+	if guard.CallIsolated(context.Background(), "t", func() {}, nil) != nil {
 		t.Error("a function that returns is not completed")
 	}
-	if callCaller(func() { panic("x") }) {
+	if guard.CallIsolated(context.Background(), "t", func() { panic("x") }, nil) == nil {
 		t.Error("a panic reads as completed")
 	}
-	if callCaller(func() { runtime.Goexit() }) {
+	if guard.CallIsolated(context.Background(), "t", func() { runtime.Goexit() }, nil) == nil {
 		t.Error("Goexit reads as completed")
 	}
 }
@@ -41,9 +42,9 @@ func TestR118infraIntegrationGoexitDoesNotEndTheFiringGoroutine(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		callIntegration(func() { runtime.Goexit() })
-		callIntegration(func() { panic("x") })
-		callIntegration(func() { ran++ })
+		_ = guard.CallIsolated(context.Background(), "t", func() { runtime.Goexit() }, nil)
+		_ = guard.CallIsolated(context.Background(), "t", func() { panic("x") }, nil)
+		_ = guard.CallIsolated(context.Background(), "t", func() { ran++ }, nil)
 		ran += 10
 	}()
 	<-done

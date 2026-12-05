@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	promptutils "github.com/digitallysavvy/go-ai/pkg/providerutils/prompt"
 )
 
@@ -143,7 +144,8 @@ func CreateDownload(options *DownloadOptions) DownloadFunction {
 			i, request := i, request
 			var result *DownloadResult
 			var err error
-			goGuarded("download", func() { result, err = urlDownload(runCtx, request.URL) }, func(failure error) {
+			guard.Go("download", func() { result, err = urlDownload(runCtx, request.URL) }, func(fault *guard.Fault) {
+				failure := faultErr(fault)
 				defer wg.Done()
 				if failure != nil {
 					err = failure

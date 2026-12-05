@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"reflect"
 	"sync"
@@ -163,12 +164,17 @@ func (a *OPAApproval) Func() types.GenericToolApprovalFunc {
 			return denied(errors.New("policy client is nil"))
 		}
 		// the ToInput mapper is caller code: a panic or Goexit in it is a denial
-		return runApproval(func() any {
+		var out types.ToolApprovalResult
+		if f := guard.CallIsolated(context.Background(), approvalWhat, func() {
 			if stripped, fallback, ok := takeApprovalFallback(approval); ok {
-				return a.forFallback(fallback).approve(stripped)
+				out = a.forFallback(fallback).approve(stripped)
+				return
 			}
-			return a.approve(approval)
-		}).(types.ToolApprovalResult)
+			out = a.approve(approval)
+		}, nil); f != nil {
+			return approvalFaultDenied(f)
+		}
+		return out
 	}
 }
 

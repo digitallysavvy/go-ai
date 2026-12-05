@@ -1,11 +1,13 @@
 package policy
 
 import (
+	"context"
 	"reflect"
 	"sync"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsdate"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -87,39 +89,18 @@ func shadowFunc(approval types.ToolApprovalConfig, opts ...ShadowOptions) types.
 	}
 }
 
-// runApproval runs caller code of an approval (a function, a ToInput mapper)
-// on a helper goroutine: a panic is a denial through approvalPanicDenied, and so
-// is runtime.Goexit, which recover does not stop and which would otherwise end
-// the goroutine the approval runs on (often one the SDK started) with the tool
-// call undecided. fn returns what it returns; a denial replaces it when it did
-// not return.
-func runApproval(fn func() any) (result any) {
-	done := make(chan struct{})
-	returned, panicked := false, false
-	go func() {
-		defer close(done)
-		defer func() {
-			if r := recover(); r != nil {
-				panicked = true
-				result = approvalPanicDenied(r)
-			}
-		}()
-		result = fn()
-		returned = true
-	}()
-	<-done
-	if !returned && !panicked {
-		reason := "approval function ended its goroutine without returning"
-		result = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
-	}
-	return result
-}
-
 // evaluateApprovalConfigGuarded is evaluateApprovalConfig (and through it
 // evaluateApprovalValue) with a Goexit-safe, panic-safe boundary: the one entry
 // the policy package's wrappers call.
-func evaluateApprovalConfigGuarded(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) any {
-	return runApproval(func() any { return evaluateApprovalConfig(approval, args) })
+//
+// The approval runs isolated: a panic is a denial through approvalFaultDenied,
+// and so is runtime.Goexit, which would otherwise end the goroutine the
+// approval runs on (often one the SDK started) with the tool call undecided.
+func evaluateApprovalConfigGuarded(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
+	if f := guard.CallIsolated(context.Background(), approvalWhat, func() { result = evaluateApprovalConfig(approval, args) }, nil); f != nil {
+		return approvalFaultDenied(f)
+	}
+	return result
 }
 
 func evaluateApprovalConfig(approval types.ToolApprovalConfig, args types.ToolApprovalOptions) (result any) {
@@ -244,45 +225,47 @@ func (q *shadowEventQueue) push(deliver func()) {
 	}
 	q.running = true
 	q.mu.Unlock()
-	go q.run()
+	q.start()
+}
+
+// start runs the delivery loop on a guard.Go goroutine. A throwing logger is
+// contained per event (guard.Call); runtime.Goexit in OnDecision ends the
+// goroutine past it: the queue would stay "running" with nobody delivering,
+// and every later event would be lost, so done hands the queue to a new
+// goroutine (or marks it idle) when the loop did not leave normally. The event
+// being delivered when it ended is not delivered again.
+func (q *shadowEventQueue) start() {
+	guard.Go("OnDecision", q.run, q.runDone)
+}
+
+func (q *shadowEventQueue) runDone(f *guard.Fault) {
+	if f == nil {
+		return // the loop marked the queue idle itself
+	}
+	q.mu.Lock()
+	if len(q.pending) == 0 {
+		q.running = false
+		q.mu.Unlock()
+		return
+	}
+	q.mu.Unlock()
+	q.start()
 }
 
 func (q *shadowEventQueue) run() {
-	// runtime.Goexit in OnDecision ends this goroutine past the recover below:
-	// the queue would stay "running" with nobody delivering, and every later
-	// event would be lost. The deferred check hands the queue to a new
-	// goroutine (or marks it idle) when the loop did not leave normally.
-	left := false
-	defer func() {
-		if left {
-			return
-		}
-		q.mu.Lock()
-		if len(q.pending) == 0 {
-			q.running = false
-			q.mu.Unlock()
-			return
-		}
-		q.mu.Unlock()
-		go q.run()
-	}()
 	for {
 		q.mu.Lock()
 		if len(q.pending) == 0 {
 			q.running = false
 			q.mu.Unlock()
-			left = true
 			return
 		}
 		deliver := q.pending[0]
 		q.pending[0] = nil
 		q.pending = q.pending[1:]
 		q.mu.Unlock()
-		func() {
-			// A throwing logger must not affect enforcement or later events.
-			defer func() { _ = recover() }()
-			deliver()
-		}()
+		// A throwing logger must not affect enforcement or later events.
+		_ = guard.Call("OnDecision", deliver)
 	}
 }
 
@@ -296,8 +279,16 @@ func shadowEventInput(in map[string]interface{}) any {
 	return cloneToolInput(in)
 }
 
-func approvalPanicDenied(r any) types.ToolApprovalResult {
-	reason := "approval function panicked: " + cycleguard.PanicText(r)
+// approvalWhat names a caller's approval function in a guard fault.
+const approvalWhat = "approval function"
+
+// approvalFaultDenied is the denial for an approval function that faulted (the
+// fault of guard.CallIsolated at every approval site of this package).
+func approvalFaultDenied(f *guard.Fault) types.ToolApprovalResult {
+	reason := "approval function panicked: " + f.Text
+	if f.Kind == guard.Goexit {
+		reason = "approval function ended its goroutine without returning"
+	}
 	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
 

@@ -3,12 +3,11 @@ package ai
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -43,26 +42,22 @@ func CreateTextStreamResponseFromStream(ctx context.Context, stream provider.Tex
 	}
 	status, statusText, headers := textStreamResponseHead(init)
 	pr, pw := io.Pipe()
-	go func() {
-		// A cancelled ctx also ends a write blocked on an unread body.
-		stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
-		defer stop()
-		// The body ends with the error that ended the stream, so a reader
-		// does not take a truncated body for a complete one. A panic in the
-		// caller's stream, and runtime.Goexit, end it with an error too.
-		var pipeErr error
-		returned := false
-		defer func() {
-			if r := recover(); r != nil {
-				pipeErr = fmt.Errorf("text stream panicked: %s", cycleguard.Sprint(r))
-			} else if !returned {
-				pipeErr = errors.New("text stream ended its goroutine without returning")
-			}
-			_ = pw.CloseWithError(pipeErr)
-		}()
+	// A cancelled ctx also ends a write blocked on an unread body.
+	stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+	// The body ends with the error that ended the stream, so a reader does not
+	// take a truncated body for a complete one. A panic in the caller's
+	// stream, and runtime.Goexit, end it with an error too: done closes the
+	// body after the fault is known.
+	var pipeErr error
+	guard.Go("text stream", func() {
 		pipeErr = PipeTextStreamToWriter(ctx, stream, pw)
-		returned = true
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			pipeErr = f
+		}
+		_ = pw.CloseWithError(pipeErr)
+		stop()
+	})
 	return &http.Response{
 		StatusCode: status,
 		Status:     statusText,
@@ -216,59 +211,48 @@ func PipeTextStreamToWriter(ctx context.Context, stream provider.TextStream, w i
 func ToTextStream(ctx context.Context, stream provider.TextStream) (<-chan string, <-chan error) {
 	out := make(chan string)
 	errCh := make(chan error, 1)
-	go func() {
-		defer close(out)
-		defer close(errCh)
-		// A panic in the caller's stream must not end the process, and
-		// runtime.Goexit must not end the text stream as if it had finished:
-		// both are reported on errCh.
-		returned := false
-		defer func() {
-			failure := error(nil)
-			if r := recover(); r != nil {
-				failure = fmt.Errorf("text stream panicked: %s", cycleguard.Sprint(r))
-			} else if !returned {
-				failure = errors.New("text stream ended its goroutine without returning")
+	// A panic in the caller's stream must not end the process, and
+	// runtime.Goexit must not end the text stream as if it had finished: both
+	// are reported on errCh, by done, before the channels close.
+	guard.Go("text stream", func() {
+		if stream == nil {
+			errCh <- fmt.Errorf("stream is required")
+			return
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				errCh <- ctx.Err()
+				return
+			default:
 			}
-			if failure != nil {
-				select {
-				case errCh <- failure:
-				default:
+			chunk, err := stream.Next()
+			if err != nil {
+				if err != io.EOF {
+					errCh <- err
 				}
-			}
-		}()
-		func() {
-			if stream == nil {
-				errCh <- fmt.Errorf("stream is required")
 				return
 			}
-			for {
-				select {
-				case <-ctx.Done():
-					errCh <- ctx.Err()
-					return
-				default:
-				}
-				chunk, err := stream.Next()
-				if err != nil {
-					if err != io.EOF {
-						errCh <- err
-					}
-					return
-				}
-				if chunk.Type != provider.ChunkTypeText {
-					continue
-				}
-				select {
-				case <-ctx.Done():
-					errCh <- ctx.Err()
-					return
-				case out <- chunk.Text:
-				}
+			if chunk.Type != provider.ChunkTypeText {
+				continue
 			}
-		}()
-		returned = true
-	}()
+			select {
+			case <-ctx.Done():
+				errCh <- ctx.Err()
+				return
+			case out <- chunk.Text:
+			}
+		}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			select {
+			case errCh <- f:
+			default:
+			}
+		}
+		close(errCh)
+		close(out)
+	})
 	return out, errCh
 }
 

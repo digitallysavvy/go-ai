@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
@@ -216,7 +217,8 @@ func embedManyCalls(ctx context.Context, opts EmbedManyOptions, callID string, m
 				i := i
 				var res *types.EmbeddingsResult
 				var err error
-				goGuarded("embedding model", func() { res, err = callModel(ctx, group[i], groupOptions[i]) }, func(failure error) {
+				guard.Go("embedding model", func() { res, err = callModel(ctx, group[i], groupOptions[i]) }, func(fault *guard.Fault) {
+					failure := faultErr(fault)
 					if failure != nil {
 						res, err = nil, failure
 					}

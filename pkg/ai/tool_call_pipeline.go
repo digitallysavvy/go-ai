@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"reflect"
 	"strings"
 
@@ -314,32 +315,20 @@ func waitForRepair(ctx context.Context, opts ParseToolCallOptions, parseErr erro
 	if ctx.Done() == nil {
 		return opts.RepairToolCall(ctx, repairOpts)
 	}
-	type repairResult struct {
-		call *types.ToolCall
-		err  error
+	// The repair function runs isolated: a panic or runtime.Goexit in it is
+	// the repair's error (never the process, never a wait for ever), and the
+	// wait ends with ctx.
+	var repaired *types.ToolCall
+	var repairErr error
+	if f := guard.CallIsolated(ctx, "repair function", func() {
+		repaired, repairErr = opts.RepairToolCall(ctx, repairOpts)
+	}, nil); f != nil {
+		if f.Kind == guard.Canceled {
+			return nil, ctx.Err()
+		}
+		return nil, f
 	}
-	done := make(chan repairResult, 1)
-	go func() {
-		returned := false
-		defer func() {
-			if r := recover(); r != nil {
-				done <- repairResult{err: fmt.Errorf("repair function panicked: %s", cycleguard.Sprint(r))}
-			} else if !returned {
-				// runtime.Goexit in the repair function: recover() is nil and
-				// no result was sent, so the select below would wait for ever.
-				done <- repairResult{err: errors.New("repair function ended its goroutine without returning")}
-			}
-		}()
-		repairedCall, err := opts.RepairToolCall(ctx, repairOpts)
-		returned = true
-		done <- repairResult{call: repairedCall, err: err}
-	}()
-	select {
-	case result := <-done:
-		return result.call, result.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	return repaired, repairErr
 }
 
 // doParseToolCall also returns the JSON-parsed input before schema

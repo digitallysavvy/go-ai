@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"strings"
 	"sync/atomic"
@@ -1078,7 +1079,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				}
 				reason := abortReason(ctx, err)
 				if onAbort := firstOnAbort(opts.OnAbortEvent, opts.OnAbort); onAbort != nil {
-					safeInvoke(func() { onAbort(ctx, GenerateTextAbortEvent{CallID: callID, Steps: abortSteps, Reason: reason}) })
+					_ = guard.Call("callback", func() { onAbort(ctx, GenerateTextAbortEvent{CallID: callID, Steps: abortSteps, Reason: reason}) })
 				}
 			}
 			// TS generateText has no abort telemetry: an abort or timeout is
@@ -2127,7 +2128,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 
 		// Call step finish callback (v6.0: with user context)
 		if onStepEnd != nil {
-			safeInvoke(func() { onStepEnd(ctx, stepResult, runtimeContext) })
+			_ = guard.Call("callback", func() { onStepEnd(ctx, stepResult, runtimeContext) })
 		}
 
 		// Emit structured OnStepFinishEvent.
@@ -2416,7 +2417,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 
 	// Call end callback (v6.0: with user context)
 	if onEnd != nil {
-		safeInvoke(func() { onEnd(ctx, result, runtimeContext) })
+		_ = guard.Call("callback", func() { onEnd(ctx, result, runtimeContext) })
 	}
 
 	// Emit structured OnFinishEvent.

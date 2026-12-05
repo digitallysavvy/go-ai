@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 )
 
@@ -133,21 +134,21 @@ func (c *DiagnosticChannel) Publish(ctx context.Context, msg DiagnosticMessage) 
 	var wg sync.WaitGroup
 	for i, handler := range handlers {
 		wg.Add(1)
-		go func(i int, handler DiagnosticHandler) {
-			defer wg.Done()
-			returned := false
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					errs[i] = cycleguard.Errorf("diagnostic subscriber panic: %s", cycleguard.PanicText(recovered))
-				} else if !returned {
+		i, handler := i, handler
+		guard.Go("diagnostic subscriber", func() {
+			errs[i] = handler(ctx, msg)
+		}, func(f *guard.Fault) {
+			if f != nil {
+				if f.Kind == guard.Goexit {
 					// runtime.Goexit in the handler: the goroutine ends, the
 					// publisher still gets an error for it
 					errs[i] = errors.New("diagnostic subscriber ended its goroutine without returning")
+				} else {
+					errs[i] = errors.New("diagnostic subscriber panic: " + f.Text)
 				}
-			}()
-			errs[i] = handler(ctx, msg)
-			returned = true
-		}(i, handler)
+			}
+			wg.Done()
+		})
 	}
 	wg.Wait()
 

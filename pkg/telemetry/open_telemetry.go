@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -122,7 +123,7 @@ func (i OpenTelemetry) agentSpanName(operationName, modelID, functionID string) 
 	}
 	if fn := i.opts.AgentSpanNameFunc; fn != nil {
 		custom := ""
-		if !callCaller(func() { custom = fn(AgentSpanNameOptions{ModelID: modelID, FunctionID: functionID}) }) || custom == "" {
+		if f := guard.CallIsolated(context.Background(), "AgentSpanNameFunc", func() { custom = fn(AgentSpanNameOptions{ModelID: modelID, FunctionID: functionID}) }, nil); f != nil || custom == "" {
 			return defaultName
 		}
 		return custom

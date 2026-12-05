@@ -2,12 +2,11 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"io"
 	"sync"
 	"sync/atomic"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -34,7 +33,10 @@ func (c *cancelOnce) cancel(onCancel func(error), reason error) {
 	}
 	close(c.done)
 	if onCancel != nil {
-		runContained(func() { onCancel(reason) })
+		// The callbacks run here are error-path notifications: a fault of one
+		// is dropped. Isolated (a runtime.Goexit in the callback ends only the
+		// helper goroutine), once per cancellation; ctx never ends.
+		_ = guard.CallIsolated(context.Background(), "audio onCancel callback", func() { onCancel(reason) }, nil)
 	}
 }
 
@@ -45,19 +47,6 @@ func (c *cancelOnce) isCancelled() bool {
 	default:
 		return false
 	}
-}
-
-// runContained runs f on its own goroutine and waits for it, so a panic or a
-// runtime.Goexit in a caller-supplied function ends only that goroutine. The
-// callbacks run here are error-path notifications: their failure is dropped.
-func runContained(f func()) {
-	finished := make(chan struct{})
-	go func() {
-		defer close(finished)
-		defer func() { _ = recover() }()
-		f()
-	}()
-	<-finished
 }
 
 // chanAudioStream adapts a Go channel of raw audio chunks to
@@ -142,7 +131,7 @@ func (s *readerAudioStream) Next(ctx context.Context) ([]byte, error) {
 	if s.pending == nil {
 		ch := make(chan readerAudioResult, 1)
 		s.pending = ch
-		go s.read(ch)
+		s.startRead(ch)
 	}
 	ch := s.pending
 	s.mu.Unlock()
@@ -172,25 +161,21 @@ func (s *readerAudioStream) Next(ctx context.Context) ([]byte, error) {
 	}
 }
 
-// read is one read of the source. A reader that panics or exits the
-// goroutine fails the read instead of crashing the process.
-func (s *readerAudioStream) read(out chan<- readerAudioResult) {
+// startRead starts one read of the source. A reader that panics or exits the
+// goroutine fails the read instead of crashing the process: the result is sent
+// by the done of the guard, after the fault is known.
+func (s *readerAudioStream) startRead(out chan<- readerAudioResult) {
 	var res readerAudioResult
-	completed := false
-	defer func() {
-		if !completed {
-			if r := recover(); r != nil {
-				res = readerAudioResult{err: cycleguard.Errorf("audio reader panicked: %v", r)}
-			} else {
-				res = readerAudioResult{err: errors.New("audio reader ended its goroutine")}
-			}
+	guard.Go("audio reader", func() {
+		buf := make([]byte, s.chunkSize)
+		n, err := s.r.Read(buf)
+		res = readerAudioResult{data: buf[:n], err: err}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			res = readerAudioResult{err: f}
 		}
 		out <- res
-	}()
-	buf := make([]byte, s.chunkSize)
-	n, err := s.r.Read(buf)
-	res = readerAudioResult{data: buf[:n], err: err}
-	completed = true
+	})
 }
 
 func (s *readerAudioStream) Cancel(reason error) {

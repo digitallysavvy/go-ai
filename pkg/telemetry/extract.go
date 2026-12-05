@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 
@@ -156,7 +157,7 @@ func FireOnExtractStart(ctx context.Context, e ExtractStartEvent) context.Contex
 	result := ctx
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(extractStartHandler); ok {
-			callIntegration(func() { result = handler.OnExtractStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { result = handler.OnExtractStart(ctx, e) }, nil)
 		}
 	}
 	return result
@@ -173,7 +174,7 @@ func FireOnExtractEnd(ctx context.Context, e ExtractEndEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnExtractEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(extractEndHandler); ok {
-			callIntegration(func() { handler.OnExtractEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnExtractEnd(ctx, e) }, nil)
 		}
 	}
 }
@@ -191,7 +192,7 @@ func FireOnExtractionModelCallStart(ctx context.Context, e ExtractionModelCallSt
 	PublishDiagnostic(ctx, DiagnosticEventOnExtractionModelCallStart, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(extractionModelCallStartHandler); ok {
-			callIntegration(func() { handler.OnExtractionModelCallStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnExtractionModelCallStart(ctx, e) }, nil)
 		}
 	}
 }
@@ -208,7 +209,7 @@ func FireOnExtractionModelCallEnd(ctx context.Context, e ExtractionModelCallEndE
 	PublishDiagnostic(ctx, DiagnosticEventOnExtractionModelCallEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(extractionModelCallEndHandler); ok {
-			callIntegration(func() { handler.OnExtractionModelCallEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnExtractionModelCallEnd(ctx, e) }, nil)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -144,32 +145,56 @@ func resolveToolApprovalValue(
 	runtimeCtx interface{},
 	toolsCtx map[string]interface{},
 	toolApproval interface{},
-) (result types.ToolApprovalResult, err error) {
+) (types.ToolApprovalResult, error) {
 	// A caller's approval function (ToolApproval, a per-tool entry,
 	// NeedsApproval) that panics denies the call: fail closed, the run goes
-	// on and the tool does not execute (round 114 ruling).
-	defer func() {
-		if r := recover(); r != nil {
-			result, err = approvalPanicDenied(call.ToolName, r), nil
-		}
-	}()
+	// on and the tool does not execute (round 114 ruling). The functions
+	// themselves run isolated (below); this guard covers the rest of the
+	// resolution that reaches caller values on the current goroutine.
+	var resolved types.ToolApprovalResult
+	var resolveErr error
+	if f := guard.Call(approvalWhat, func() {
+		resolved, resolveErr = resolveToolApprovalValueUnguarded(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
+	}); f != nil {
+		return approvalFaultDenied(call.ToolName, f), nil
+	}
+	return resolved, resolveErr
+}
+
+func resolveToolApprovalValueUnguarded(
+	ctx context.Context,
+	call types.ToolCall,
+	tools []types.Tool,
+	messages []types.Message,
+	runtimeCtx interface{},
+	toolsCtx map[string]interface{},
+	toolApproval interface{},
+) (types.ToolApprovalResult, error) {
 	tool := findToolForCall(call, tools)
 	if toolApproval != nil {
 		switch v := namedApprovalFunc(toolApproval).(type) {
 		case types.GenericToolApprovalFunc:
-			return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
-				return normalizeToolApprovalResult(v(types.ToolApprovalOptions{
+			var out types.ToolApprovalResult
+			if f := guard.CallIsolated(ctx, approvalWhat, func() {
+				out = normalizeToolApprovalResult(v(types.ToolApprovalOptions{
 					ToolCall:       call,
 					Tools:          tools,
 					ToolsContext:   toolsCtx,
 					RuntimeContext: runtimeCtx,
 					Messages:       messages,
 				}))
-			})
+			}, nil); f != nil {
+				return approvalFaultOutcome(call.ToolName, f)
+			}
+			return out, nil
 		case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-			return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
-				return normalizeToolApprovalResult(v(call, tools, messages, runtimeCtx, toolsCtx))
-			})
+			var out types.ToolApprovalResult
+			if f := guard.CallIsolated(ctx, approvalWhat, func() {
+				out = normalizeToolApprovalResult(v(call, tools, messages, runtimeCtx, toolsCtx))
+			}, nil); f != nil {
+				return approvalFaultOutcome(call.ToolName, f)
+			}
+			return out, nil
 		case map[string]interface{}:
 			// A nil entry is "not configured" (TS: `!= null`), so the tool's
 			// own approval setting still applies.
@@ -206,26 +231,36 @@ func resolveToolApprovalValue(
 		if err != nil {
 			return types.ToolApprovalResult{}, err
 		}
-		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+		var out types.ToolApprovalResult
+		if f := guard.CallIsolated(ctx, approvalWhat, func() {
 			if v(ctx, call.Arguments, types.ToolNeedsApprovalOptions{
 				ToolCallID: call.ID,
 				Messages:   messages,
 				Context:    toolCtx,
 			}) {
-				return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}
+				out = types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}
+				return
 			}
-			return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
-		})
+			out = types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
+		}, nil); f != nil {
+			return approvalFaultOutcome(call.ToolName, f)
+		}
+		return out, nil
 	case types.NeedsApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		if _, err := validateToolContextFor(tool, call.ToolName, toolsCtx[tool.Name]); err != nil {
 			return types.ToolApprovalResult{}, err
 		}
-		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
+		var out types.ToolApprovalResult
+		if f := guard.CallIsolated(ctx, approvalWhat, func() {
 			if v(ctx, call.Arguments) {
-				return types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}
+				out = types.ToolApprovalResult{Status: types.ToolApprovalStatusUserApproval}
+				return
 			}
-			return types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
-		})
+			out = types.ToolApprovalResult{Status: types.ToolApprovalStatusNotApplicable}
+		}, nil); f != nil {
+			return approvalFaultOutcome(call.ToolName, f)
+		}
+		return out, nil
 	case types.ToolApprovalStatus:
 		return normalizeToolApprovalStatus(v), nil
 	case string:
@@ -235,57 +270,31 @@ func resolveToolApprovalValue(
 	return types.ToolApprovalResult{}, cycleguard.Errorf("tool %q: unsupported ToolApproval value of type %T: use a bool, a ToolApprovalStatus or a ToolNeedsApprovalFunc", call.ToolName, setting)
 }
 
-// callApprovalFunc runs a caller's approval function on a helper goroutine and
-// waits for it, or for ctx. A panic is a denial (fail closed, round 114
-// ruling) and so is runtime.Goexit, which recover does not stop and which
+// approvalWhat names a caller's approval function in a guard fault.
+const approvalWhat = "approval function"
+
+// approvalFaultOutcome is the outcome of an approval function that did not
+// answer (the fault of guard.CallIsolated at every approval site). A panic is
+// a denial (fail closed, round 114 ruling) and so is runtime.Goexit, which
 // would otherwise end the goroutine the approval runs on (the caller's, or one
 // the SDK started: StreamText failed the whole stream) with the tool call
 // undecided; both take the same route. A ctx that is done before the function
-// returns ends the wait with the ctx error: the tool does not run, whatever
-// the function answers later.
-func callApprovalFunc(ctx context.Context, toolName string, fn func() types.ToolApprovalResult) (types.ToolApprovalResult, error) {
-	type outcome struct {
-		result types.ToolApprovalResult
+// returns (the fault is Canceled) ends the wait with the ctx cause: the tool
+// does not run, whatever the function answers later.
+func approvalFaultOutcome(toolName string, f *guard.Fault) (types.ToolApprovalResult, error) {
+	if f.Kind == guard.Canceled {
+		return types.ToolApprovalResult{}, f.Err
 	}
-	done := make(chan outcome, 1)
-	go func() {
-		returned := false
-		var out outcome
-		defer func() {
-			if !returned {
-				if r := recover(); r != nil {
-					out.result = approvalPanicDenied(toolName, r)
-				} else {
-					reason := fmt.Sprintf("tool %q: approval function ended its goroutine without returning", toolName)
-					out.result = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
-				}
-			}
-			done <- out
-		}()
-		out.result = fn()
-		returned = true
-	}()
-	var ctxDone <-chan struct{}
-	if ctx != nil {
-		ctxDone = ctx.Done()
-	}
-	select {
-	case out := <-done:
-		if ctx != nil && ctx.Err() != nil {
-			return types.ToolApprovalResult{}, context.Cause(ctx)
-		}
-		return out.result, nil
-	case <-ctxDone:
-		return types.ToolApprovalResult{}, context.Cause(ctx)
-	}
+	return approvalFaultDenied(toolName, f), nil
 }
 
-// approvalPanicDenied is the denial for an approval function that panicked;
-// the reason names the panic value (cycleguard.PanicText: it may contain
-// itself, and its own text method may panic or call runtime.Goexit on the
-// recovering goroutine).
-func approvalPanicDenied(toolName string, r any) types.ToolApprovalResult {
-	reason := fmt.Sprintf("tool %q: approval function panicked: %s", toolName, cycleguard.PanicText(r))
+// approvalFaultDenied is the denial for an approval function that faulted.
+func approvalFaultDenied(toolName string, f *guard.Fault) types.ToolApprovalResult {
+	if f.Kind == guard.Goexit {
+		reason := fmt.Sprintf("tool %q: approval function ended its goroutine without returning", toolName)
+		return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
+	}
+	reason := fmt.Sprintf("tool %q: approval function panicked: %s", toolName, f.Text)
 	return types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 }
 
@@ -314,28 +323,40 @@ func normalizePerToolApprovalValue(
 		if err != nil {
 			return types.ToolApprovalResult{}, err
 		}
-		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
-			return normalizeToolApprovalResult(fn(call.Arguments, types.SingleToolApprovalOptions{
+		var out types.ToolApprovalResult
+		if f := guard.CallIsolated(ctx, approvalWhat, func() {
+			out = normalizeToolApprovalResult(fn(call.Arguments, types.SingleToolApprovalOptions{
 				ToolContext:    toolCtx,
 				RuntimeContext: runtimeCtx,
 				ToolCallID:     call.ID,
 				Messages:       messages,
 			}))
-		})
+		}, nil); f != nil {
+			return approvalFaultOutcome(call.ToolName, f)
+		}
+		return out, nil
 	case types.GenericToolApprovalFunc:
-		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
-			return normalizeToolApprovalResult(fn(types.ToolApprovalOptions{
+		var out types.ToolApprovalResult
+		if f := guard.CallIsolated(ctx, approvalWhat, func() {
+			out = normalizeToolApprovalResult(fn(types.ToolApprovalOptions{
 				ToolCall:       call,
 				Tools:          tools,
 				ToolsContext:   toolsCtx,
 				RuntimeContext: runtimeCtx,
 				Messages:       messages,
 			}))
-		})
+		}, nil); f != nil {
+			return approvalFaultOutcome(call.ToolName, f)
+		}
+		return out, nil
 	case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
-		return callApprovalFunc(ctx, call.ToolName, func() types.ToolApprovalResult {
-			return normalizeToolApprovalResult(fn(call, tools, messages, runtimeCtx, toolsCtx))
-		})
+		var out types.ToolApprovalResult
+		if f := guard.CallIsolated(ctx, approvalWhat, func() {
+			out = normalizeToolApprovalResult(fn(call, tools, messages, runtimeCtx, toolsCtx))
+		}, nil); f != nil {
+			return approvalFaultOutcome(call.ToolName, f)
+		}
+		return out, nil
 	case types.ToolApprovalStatus:
 		return normalizeToolApprovalResult(fn), nil
 	case string:

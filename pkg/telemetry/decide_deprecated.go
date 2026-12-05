@@ -1,6 +1,8 @@
 package telemetry
 
-import "context"
+import (
+	"context"
+)
 
 // Deprecated pre-rename entry points, kept so callers of the exported
 // "evaluate" telemetry API keep compiling (TS #21935 keeps the deprecated

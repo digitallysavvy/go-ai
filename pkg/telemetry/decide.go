@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 
@@ -208,9 +209,9 @@ func FireOnDecideStart(ctx context.Context, e DecideStartEvent) context.Context 
 	result := ctx
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(decideStartHandler); ok {
-			callIntegration(func() { result = handler.OnDecideStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { result = handler.OnDecideStart(ctx, e) }, nil)
 		} else if handler, ok := integration.(evaluateStartHandler); ok {
-			callIntegration(func() { result = handler.OnEvaluateStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { result = handler.OnEvaluateStart(ctx, e) }, nil)
 		}
 	}
 	return result
@@ -226,9 +227,9 @@ func FireOnDecideEnd(ctx context.Context, e DecideEndEvent) {
 	PublishDiagnostic(ctx, DiagnosticEventOnDecideEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(decideEndHandler); ok {
-			callIntegration(func() { handler.OnDecideEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnDecideEnd(ctx, e) }, nil)
 		} else if handler, ok := integration.(evaluateEndHandler); ok {
-			callIntegration(func() { handler.OnEvaluateEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEvaluateEnd(ctx, e) }, nil)
 		}
 	}
 }
@@ -244,9 +245,9 @@ func FireOnDecisionModelCallStart(ctx context.Context, e DecisionModelCallStartE
 	PublishDiagnostic(ctx, DiagnosticEventOnDecisionModelCallStart, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(decisionModelCallStartHandler); ok {
-			callIntegration(func() { handler.OnDecisionModelCallStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnDecisionModelCallStart(ctx, e) }, nil)
 		} else if handler, ok := integration.(evaluationModelCallStartHandler); ok {
-			callIntegration(func() { handler.OnEvaluationModelCallStart(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEvaluationModelCallStart(ctx, e) }, nil)
 		}
 	}
 }
@@ -262,9 +263,9 @@ func FireOnDecisionModelCallEnd(ctx context.Context, e DecisionModelCallEndEvent
 	PublishDiagnostic(ctx, DiagnosticEventOnDecisionModelCallEnd, e)
 	for _, integration := range snapshotFor(e.Settings) {
 		if handler, ok := integration.(decisionModelCallEndHandler); ok {
-			callIntegration(func() { handler.OnDecisionModelCallEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnDecisionModelCallEnd(ctx, e) }, nil)
 		} else if handler, ok := integration.(evaluationModelCallEndHandler); ok {
-			callIntegration(func() { handler.OnEvaluationModelCallEnd(ctx, e) })
+			_ = guard.CallIsolated(context.Background(), "integration callback", func() { handler.OnEvaluationModelCallEnd(ctx, e) }, nil)
 		}
 	}
 }
