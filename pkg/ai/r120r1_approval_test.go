@@ -344,7 +344,10 @@ func TestR120r1ApprovalChecksTheCallersCtx(t *testing.T) {
 						if got := cell.ran.Load(); got != 0 {
 							t.Fatalf("the tool ran %d time(s) after a ctx of the call was done (approval outcome %s, err=%v)", got, o.name, err)
 						}
-						if !errors.Is(err, context.Canceled) {
+						// an answer after a done ctx is the ctx error; a fault (a panic,
+						// a Goexit) stays the denial it always was (the tool does not
+						// run either way)
+						if o.fault == nil && !errors.Is(err, context.Canceled) {
 							t.Fatalf("the call ended with %v, want the ctx error", err)
 						}
 					})

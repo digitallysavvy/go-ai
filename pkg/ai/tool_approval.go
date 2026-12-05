@@ -94,10 +94,12 @@ func normalizeToolApprovalStatus(status types.ToolApprovalStatus) types.ToolAppr
 // handed to the public entry point down to ctx's own parent. The caller's
 // approval function may wait on any of them (the request's ctx, say) and
 // return "approved" the moment one is done; Go closes a parent's Done before it
-// cancels its children, so ctx can still be live for a moment. After the
-// approval returned every one of them is read again and, if one is done, the
-// result is that context's cause and the tool does not run (the same error a
-// ctx that ends during the wait gives, see approvalFaultOutcome). Limit: an
+// cancels its children, so ctx can still be live for a moment. After a
+// caller's function answered (approvalAnswer) every one of them is read again
+// and, if one is done, the result is that context's cause and the tool does not
+// run (the same error a ctx that ends during the wait gives, see
+// approvalFaultOutcome). A call with no function to ask (a static status) is
+// unchanged: its tool runs with the ctx the caller gave it, as TS does. Limit: an
 // ancestor of the caller's own ctx that the SDK never saw is not checked
 // (it cannot be).
 func resolveToolApproval(
@@ -110,14 +112,9 @@ func resolveToolApproval(
 	toolApproval interface{},
 	parents ...context.Context,
 ) (types.ToolApprovalResult, error) {
-	result, err := resolveToolApprovalValue(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
+	result, err := resolveToolApprovalValue(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval, parents)
 	if err != nil {
 		return types.ToolApprovalResult{}, err
-	}
-	for _, p := range parents {
-		if p != nil && p.Err() != nil {
-			return types.ToolApprovalResult{}, context.Cause(p)
-		}
 	}
 	return checkApprovalStatus(call, result)
 }
@@ -162,6 +159,7 @@ func resolveToolApprovalValue(
 	runtimeCtx interface{},
 	toolsCtx map[string]interface{},
 	toolApproval interface{},
+	parents []context.Context,
 ) (types.ToolApprovalResult, error) {
 	// A caller's approval function (ToolApproval, a per-tool entry,
 	// NeedsApproval) that panics denies the call: fail closed, the run goes
@@ -171,7 +169,7 @@ func resolveToolApprovalValue(
 	var resolved types.ToolApprovalResult
 	var resolveErr error
 	if f := guard.Call(approvalWhat, func() {
-		resolved, resolveErr = resolveToolApprovalValueUnguarded(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
+		resolved, resolveErr = resolveToolApprovalValueUnguarded(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval, parents)
 	}); f != nil {
 		return approvalFaultDenied(call.ToolName, f), nil
 	}
@@ -186,6 +184,7 @@ func resolveToolApprovalValueUnguarded(
 	runtimeCtx interface{},
 	toolsCtx map[string]interface{},
 	toolApproval interface{},
+	parents []context.Context,
 ) (types.ToolApprovalResult, error) {
 	tool := findToolForCall(call, tools)
 	if toolApproval != nil {
@@ -203,7 +202,7 @@ func resolveToolApprovalValueUnguarded(
 			}, nil); f != nil {
 				return approvalFaultOutcome(call.ToolName, f)
 			}
-			return out, nil
+			return approvalAnswer(out, parents)
 		case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 			var out types.ToolApprovalResult
 			if f := guard.CallIsolated(ctx, approvalWhat, func() {
@@ -211,16 +210,16 @@ func resolveToolApprovalValueUnguarded(
 			}, nil); f != nil {
 				return approvalFaultOutcome(call.ToolName, f)
 			}
-			return out, nil
+			return approvalAnswer(out, parents)
 		case map[string]interface{}:
 			// A nil entry is "not configured" (TS: `!= null`), so the tool's
 			// own approval setting still applies.
 			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
-				return normalizePerToolApprovalValue(ctx, call, tool, tools, messages, value, runtimeCtx, toolsCtx)
+				return normalizePerToolApprovalValue(ctx, call, tool, tools, messages, value, runtimeCtx, toolsCtx, parents)
 			}
 		case map[string]types.ToolApprovalValue:
 			if value, ok := v[call.ToolName]; ok && !unconfiguredApprovalEntry(value) {
-				return normalizePerToolApprovalValue(ctx, call, tool, tools, messages, value, runtimeCtx, toolsCtx)
+				return normalizePerToolApprovalValue(ctx, call, tool, tools, messages, value, runtimeCtx, toolsCtx, parents)
 			}
 		default:
 			return types.ToolApprovalResult{}, cycleguard.Errorf("unsupported ToolApproval option of type %T: use a GenericToolApprovalFunc or a map of tool name to approval value", toolApproval)
@@ -262,7 +261,7 @@ func resolveToolApprovalValueUnguarded(
 		}, nil); f != nil {
 			return approvalFaultOutcome(call.ToolName, f)
 		}
-		return out, nil
+		return approvalAnswer(out, parents)
 	case types.NeedsApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		if _, err := validateToolContextFor(tool, call.ToolName, toolsCtx[tool.Name]); err != nil {
 			return types.ToolApprovalResult{}, err
@@ -277,7 +276,7 @@ func resolveToolApprovalValueUnguarded(
 		}, nil); f != nil {
 			return approvalFaultOutcome(call.ToolName, f)
 		}
-		return out, nil
+		return approvalAnswer(out, parents)
 	case types.ToolApprovalStatus:
 		return normalizeToolApprovalStatus(v), nil
 	case string:
@@ -303,6 +302,18 @@ func approvalFaultOutcome(toolName string, f *guard.Fault) (types.ToolApprovalRe
 		return types.ToolApprovalResult{}, f.Err
 	}
 	return approvalFaultDenied(toolName, f), nil
+}
+
+// approvalAnswer is the answer of a caller's approval function that arrived
+// with ctx live: unless a ctx of parents (see resolveToolApproval) is done, in
+// which case it is that ctx's cause and the tool does not run.
+func approvalAnswer(out types.ToolApprovalResult, parents []context.Context) (types.ToolApprovalResult, error) {
+	for _, p := range parents {
+		if p != nil && p.Err() != nil {
+			return types.ToolApprovalResult{}, context.Cause(p)
+		}
+	}
+	return out, nil
 }
 
 // approvalFaultDenied is the denial for an approval function that faulted.
@@ -333,6 +344,7 @@ func normalizePerToolApprovalValue(
 	value interface{},
 	runtimeCtx interface{},
 	toolsCtx map[string]interface{},
+	parents []context.Context,
 ) (types.ToolApprovalResult, error) {
 	switch fn := namedApprovalFunc(value).(type) {
 	case types.SingleToolApprovalFunc:
@@ -351,7 +363,7 @@ func normalizePerToolApprovalValue(
 		}, nil); f != nil {
 			return approvalFaultOutcome(call.ToolName, f)
 		}
-		return out, nil
+		return approvalAnswer(out, parents)
 	case types.GenericToolApprovalFunc:
 		var out types.ToolApprovalResult
 		if f := guard.CallIsolated(ctx, approvalWhat, func() {
@@ -365,7 +377,7 @@ func normalizePerToolApprovalValue(
 		}, nil); f != nil {
 			return approvalFaultOutcome(call.ToolName, f)
 		}
-		return out, nil
+		return approvalAnswer(out, parents)
 	case types.ToolApprovalFunc: //nolint:staticcheck // legacy function type still accepted for backward compatibility
 		var out types.ToolApprovalResult
 		if f := guard.CallIsolated(ctx, approvalWhat, func() {
@@ -373,7 +385,7 @@ func normalizePerToolApprovalValue(
 		}, nil); f != nil {
 			return approvalFaultOutcome(call.ToolName, f)
 		}
-		return out, nil
+		return approvalAnswer(out, parents)
 	case types.ToolApprovalStatus:
 		return normalizeToolApprovalResult(fn), nil
 	case string:

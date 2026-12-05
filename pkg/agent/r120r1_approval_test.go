@@ -282,7 +282,7 @@ func TestR120r1ApprovalChecksTheCallersCtx(t *testing.T) {
 					if o.name == "goexit" {
 						return // the goroutine ended: no error to read
 					}
-					if kind == "approver" && o.name != "approve" {
+					if o.fault != nil || (kind == "approver" && o.name != "approve") {
 						// the Go-only ToolApprover has no ctx error today: a denial
 						// or a panic is a denial result and the tool does not run
 						return
