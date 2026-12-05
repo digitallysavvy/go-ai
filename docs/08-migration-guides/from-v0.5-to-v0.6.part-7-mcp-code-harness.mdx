@@ -1143,7 +1143,10 @@ This page is part 7 of 7 of the [v0.5.x to v0.6.0 migration guide](./from-v0.5-t
     fork failure under load), the check could not be made and the call
     fails with `write-protected path: the guarded write of <path> could not
     be verified (a tool failed in the sandbox, ...)`: a file it created was
-    removed, an existing file may have been replaced;
+    removed, an existing file may have been replaced. A `stat` or `chmod` of
+    the open descriptor (`/dev/fd/3`) that reports an error is run again, up
+    to 5 runs in all, with no pause, before the check fails: on macOS under
+    load such a command can fail once in a fresh child process;
   - a sandbox command that reports success without the guarded write's
     confirmation (killed or truncated output) fails with `write-protected
     path: guarded write of <path> ended without confirmation`;
