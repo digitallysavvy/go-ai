@@ -198,3 +198,50 @@ func NoBareGo(t *testing.T, dir string, want int) {
 		t.Fatalf("%s has %d bare go statements, want %d: start goroutines with Session.Go / guard.Go (round 118, 120)", dir, got, want)
 	}
 }
+
+// NoTerminalDefer fails the test when a non-test file of dir defers a call of
+// CloseParts: a WebSocket stream's run goroutine is started with Session.Go,
+// whose guard closes the parts after the run's fault is recorded (round 120);
+// a deferred close in the run body would publish the end of the stream before
+// the guard has seen a fault of the body (rounds 118 / 119: the consumer read a
+// clean io.EOF for a run that faulted).
+func NoTerminalDefer(t *testing.T, dir string) {
+	t.Helper()
+	found, err := terminalDefers(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range found {
+		t.Errorf("%s defers CloseParts: the session guard closes the parts after the run's fault is recorded", f)
+	}
+}
+
+// terminalDefers lists "file:line" of every deferred CloseParts call in the
+// non-test files of dir.
+func terminalDefers(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	fset := token.NewFileSet()
+	var out []string
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, dir+"/"+n, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		ast.Inspect(f, func(x ast.Node) bool {
+			if d, ok := x.(*ast.DeferStmt); ok {
+				if se, ok := d.Call.Fun.(*ast.SelectorExpr); ok && se.Sel.Name == "CloseParts" {
+					out = append(out, fmt.Sprintf("%s/%s:%d", dir, n, fset.Position(d.Pos()).Line))
+				}
+			}
+			return true
+		})
+	}
+	return out, nil
+}

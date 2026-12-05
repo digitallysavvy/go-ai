@@ -2,6 +2,7 @@ package faultcell
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,5 +33,24 @@ func TestRunChildReportsAKilledChild(t *testing.T) {
 func TestFaultsCoverPanicAndGoexit(t *testing.T) {
 	if len(Faults) != 4 {
 		t.Fatalf("faults = %d", len(Faults))
+	}
+}
+
+// Round 120: NoTerminalDefer sees a deferred CloseParts (plain, selector of a
+// field, a literal) and accepts a body that only calls it outside a defer.
+func TestR120mprovTerminalDeferDetector(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("bad.go", "package p\ntype S struct{}\nfunc (S) CloseParts() {}\nfunc run(s S) { defer s.CloseParts() }\n")
+	write("bad2.go", "package p\nfunc run2(x struct{ s S }) { defer x.s.CloseParts() }\n")
+	write("ok.go", "package p\nfunc run3(s S) { s.CloseParts() }\n")
+	write("bad_test.go", "package p\nfunc run4(s S) { defer s.CloseParts() }\n")
+	got, err := terminalDefers(dir)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %v, %v; want the two non-test defers", got, err)
 	}
 }
