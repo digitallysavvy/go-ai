@@ -41,11 +41,36 @@ func (k Kind) String() string {
 // printed by cycleguard.PanicText (safe against a value whose own text method
 // panics or calls Goexit; never a stack). For Kind Goexit, Text is empty. For
 // Kind Canceled, Err is the context's cause and Unwrap returns it.
+//
+// For Kind Panic, Value is the value the code passed to panic (for panic(nil)
+// the *runtime.PanicNilError); nil for Goexit and Canceled. Value is the
+// caller's own object: compare it by identity with ValueIs (a site that must
+// re-panic http.ErrAbortHandler asks f.ValueIs(http.ErrAbortHandler)) and never
+// call its methods outside a guard (its Error or String may panic or Goexit:
+// Text is the safe printing of it).
 type Fault struct {
-	What string
-	Kind Kind
-	Text string
-	Err  error
+	What  string
+	Kind  Kind
+	Text  string
+	Err   error
+	Value any
+}
+
+// ValueIs reports whether the panic value is target, by identity: the same
+// dynamic type and an equal value. It is false for a nil fault, for a Goexit or
+// Canceled fault, and, instead of panicking, when the two values hold the same
+// uncomparable type (comparing two such interface values panics in Go). Sites
+// use it rather than f.Value == target.
+func (f *Fault) ValueIs(target any) (same bool) {
+	if f == nil || f.Kind != Panic {
+		return false
+	}
+	defer func() {
+		if recover() != nil {
+			same = false
+		}
+	}()
+	return f.Value == target
 }
 
 // Error implements error.
@@ -71,7 +96,7 @@ func newFault(what string, rec any) *Fault {
 	if rec == nil {
 		return &Fault{What: what, Kind: Goexit}
 	}
-	return &Fault{What: what, Kind: Panic, Text: cycleguard.PanicText(rec)}
+	return &Fault{What: what, Kind: Panic, Text: cycleguard.PanicText(rec), Value: rec}
 }
 
 // Go starts body on a new goroutine and calls done exactly once, on that
