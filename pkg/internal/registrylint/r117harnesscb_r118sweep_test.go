@@ -42,7 +42,7 @@ type r118cbHit struct {
 
 // r118cbGoexitHelpers are package functions that run their argument through
 // pkg/internal/guard (CallIsolated or a Worker, which also route runtime.Goexit).
-// Round 120: the hand-written helpers (callCaller, callGuarded) are gone.
+// Round 120: the hand-written round-118 helpers of fx and bridge are gone.
 var r118cbGoexitHelpers = map[string]bool{"callSafe": true, "safe": true, "closeConn": true, "closeConnWithReason": true, "sendConn": true, "reportFault": true}
 
 // r118cbGoexitAware: the function (a) calls one of the helpers above, or (b)

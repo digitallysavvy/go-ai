@@ -9,7 +9,7 @@ file	func	reason
 ../../../pkg/harness/bridge/guarded.go	reportFault	the error route: one call per FAULT of caller code (never per frame or per event); ctx Background, late nil (never abandoned); a fault of the reporting callback is the one dropped
 ../../../pkg/harness/bridge/guarded.go	closeConn	one call per connection (a drop, a close, a failed open), not per frame; ctx Background, late nil (never abandoned); a fault is reported through reportFault
 ../../../pkg/harness/bridge/guarded.go	closeConnWithReason	one call per connection close that carries a code, not per frame; ctx Background, late nil (never abandoned); a fault is reported through reportFault
-../../../pkg/harness/fx/session.go	callHostTool	one call per host tool call of a turn, never per chunk; ctx Background on purpose (the call waits for the tool, as callCaller did, an abort is the tool's own business), late nil because nothing is abandoned
+../../../pkg/harness/fx/session.go	callHostTool	one call per host tool call of a turn, never per chunk; ctx Background on purpose (the call waits for the tool, as the round-118 fx helper did, an abort is the tool's own business), late nil because nothing is abandoned
 ../../../pkg/harness/fx/session.go	runBodySafe	one call per turn (the turn body); ctx Background, late nil (never abandoned)
 ../../../pkg/harness/fx/session.go	runTurnBody	one call per turn (the turn cleanup that saves state through the caller's sandbox); ctx Background, late nil (never abandoned)
 ../../../pkg/harness/run_prompt.go	run	two calls per prompt (PromptControl.Done and PromptControl.Err of the adapter's control, from the goroutine that reads them), never per part; ctx Background so they are never abandoned (a pause for host input is the exited channel), late nil
