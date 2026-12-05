@@ -71,7 +71,7 @@ func TestR119providersMCPPanicTextSites(t *testing.T) {
 			tr.setSessionID("changed")
 			return got
 		}},
-		{"recoverBackground", func(v interface{}) string {
+		{"inboundSSE", func(v interface{}) string {
 			var mu sync.Mutex
 			var got string
 			tr := &HTTPTransport{onError: func(err error) { mu.Lock(); got = err.Error(); mu.Unlock() }}

@@ -51,7 +51,7 @@ func r118csLoadAllow(t *testing.T, root string) map[string][]string {
 // Class: caller-supplied code on a goroutine the SDK starts, with a fault
 // (panic, runtime.Goexit) not routed. A hit reachable from a go statement /
 // AfterFunc / group.Go entry of the sweep area is clean when every path to it
-// runs under providerutils.RunGuarded / GoGuarded / Session.Go (panic and
+// runs under guard.Go / guard.CallIsolated / a Worker / Session.Go (panic and
 // Goexit both routed); otherwise it needs a row with a reason, and a row that
 // names a test must name a test that exists.
 func TestR118callersweepUnguardedSites(t *testing.T) {
@@ -67,7 +67,7 @@ func TestR118callersweepUnguardedSites(t *testing.T) {
 	}
 	for k, h := range need {
 		if _, ok := allow[k]; !ok {
-			t.Errorf("caller code on an SDK goroutine, not under RunGuarded / GoGuarded / Session.Go: %s (line %d, %s: %s, origin %s): guard it (providerutils.RunGuarded), or add a row to r118callersweep.tsv with the reason", k, h.Line, h.Kind, h.Detail, h.Entry)
+			t.Errorf("caller code on an SDK goroutine, not under guard.Go / guard.Call (rooted) / guard.CallIsolated / a Worker / Session.Go: %s (line %d, %s: %s, origin %s): guard it (pkg/internal/guard), or add a row to r118callersweep.tsv with the reason", k, h.Line, h.Kind, h.Detail, h.Entry)
 		}
 	}
 	tests := r118csAllTestNames(t, root)

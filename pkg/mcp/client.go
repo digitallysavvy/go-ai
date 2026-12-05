@@ -1332,7 +1332,7 @@ func (c *MCPClient) receiveLoop() {
 
 		// the caller's Transport.Receive: a panic is the error the loop reports
 		// (round 117), so the connection is treated as lost instead of the
-		// process ending; a Goexit ends the loop and reaches receiveLoopDone
+		// process ending; a Goexit ends the loop and reaches the done of runReceiveLoop
 		var msg *MCPMessage
 		var err error
 		fault := guard.Call("MCP transport Receive", func() { msg, err = c.transport.Receive(c.ctx) })
