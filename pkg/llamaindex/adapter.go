@@ -13,9 +13,10 @@ package llamaindex
 
 import (
 	"context"
+	"errors"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -68,20 +69,11 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 	out := make(chan ai.UIMessageChunk)
 	errs := make(chan error, 1)
 
-	go func() {
-		defer close(out)
-		defer close(errs)
-		// A caller callback that panics must not end the process: like a
-		// callback that throws in TS, it errors the stream.
-		defer func() {
-			if r := recover(); r != nil {
-				select {
-				case errs <- cycleguard.Errorf("llamaindex: a stream callback panicked: %v", r):
-				default:
-				}
-			}
-		}()
-
+	// A caller callback that panics or ends the goroutine (runtime.Goexit) must
+	// not end the process or the stream silently: like a callback that throws in
+	// TS, it errors the stream. The channels close in done, after the fault is
+	// recorded.
+	guard.Go("llamaindex stream callback", func() {
 		if callbacks != nil && callbacks.OnStart != nil {
 			if err := callbacks.OnStart(); err != nil {
 				errs <- err
@@ -155,7 +147,20 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 				}
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			text := "llamaindex: a stream callback panicked: " + f.Text
+			if f.Kind == guard.Goexit {
+				text = "llamaindex: a stream callback ended its goroutine (runtime.Goexit)"
+			}
+			select {
+			case errs <- errors.New(text):
+			default:
+			}
+		}
+		close(errs)
+		close(out)
+	})
 
 	return out, errs
 }

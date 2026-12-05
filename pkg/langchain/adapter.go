@@ -15,6 +15,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
@@ -262,20 +263,11 @@ func ToUIMessageStream(ctx context.Context, events <-chan StreamEvent) (<-chan a
 func ToUIMessageStreamWithCallbacks(ctx context.Context, events <-chan StreamEvent, callbacks *StreamCallbacks) (<-chan ai.UIMessageChunk, <-chan error) {
 	out := make(chan ai.UIMessageChunk)
 	errs := make(chan error, 1)
-	go func() {
-		defer close(out)
-		defer close(errs)
-		// A caller callback that panics must not end the process: like a
-		// callback that throws in TS, it errors the stream.
-		defer func() {
-			if r := recover(); r != nil {
-				select {
-				case errs <- cycleguard.Errorf("langchain: a stream callback panicked: %v", r):
-				default:
-				}
-			}
-		}()
-
+	// A caller callback that panics or ends the goroutine (runtime.Goexit) must
+	// not end the process or the stream silently: like a callback that throws in
+	// TS, it errors the stream. The channels close in done, after the fault is
+	// recorded, so a reader never sees a clean end for a faulted stream.
+	guard.Go("langchain stream callback", func() {
 		state := newEventState()
 		var textChunks []string
 		var lastValuesData interface{}
@@ -345,7 +337,20 @@ func ToUIMessageStreamWithCallbacks(ctx context.Context, events <-chan StreamEve
 				}
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			text := "langchain: a stream callback panicked: " + f.Text
+			if f.Kind == guard.Goexit {
+				text = "langchain: a stream callback ended its goroutine (runtime.Goexit)"
+			}
+			select {
+			case errs <- errors.New(text):
+			default:
+			}
+		}
+		close(errs)
+		close(out)
+	})
 	return out, errs
 }
 

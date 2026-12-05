@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -475,9 +476,10 @@ func errLangGraphEventTooLarge() error {
 // requested), and every other event ("metadata", ...) is dropped.
 func readRemoteGraphEvents(ctx context.Context, body io.ReadCloser) <-chan StreamEvent {
 	out := make(chan StreamEvent)
-	go func() {
-		defer close(out)
-		defer func() { _ = body.Close() }()
+	// The body is the caller's HTTP response: a Read or Close that panics or ends
+	// the goroutine (runtime.Goexit) is an error event, never a crash or a clean
+	// end. The Close and the close of out are done's, after the fault is recorded.
+	guard.Go("langchain remote graph body", func() {
 		scanner := bufio.NewScanner(body)
 		scanner.Buffer(make([]byte, 0, 64<<10), maxRemoteGraphLine)
 		scanner.Split((&sseLineSplitter{}).split)
@@ -593,7 +595,17 @@ func readRemoteGraphEvents(ctx context.Context, body io.ReadCloser) <-chan Strea
 			return
 		}
 		dispatch()
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			text := "langchain: the remote graph stream panicked: " + f.Text
+			if f.Kind == guard.Goexit {
+				text = "langchain: the remote graph stream ended its goroutine (runtime.Goexit)"
+			}
+			sendStreamEvent(ctx, out, StreamEvent{Err: errors.New(text)})
+		}
+		_ = guard.CallIsolated(context.Background(), "remote graph Body.Close", func() { _ = body.Close() }, nil)
+		close(out)
+	})
 	return out
 }
 
