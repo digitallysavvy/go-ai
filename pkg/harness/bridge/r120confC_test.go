@@ -88,7 +88,7 @@ func TestR120confCDeliveryFaultMatrix(t *testing.T) {
 							t.Fatalf("delivered %v, want %d parts", got, want)
 						}
 						exp := []string{}
-						for i := 0; i < n && !(re == "seal" && i > pos); i++ {
+						for i := 0; i < n && (re != "seal" || i <= pos); i++ {
 							exp = append(exp, fmt.Sprint(i))
 							if re == "part" && i == pos {
 								exp = append(exp, "100") // queued behind the part that pushed it, ahead of later ones
@@ -130,7 +130,7 @@ func TestR120confCDeliveryConcurrentRetire(t *testing.T) {
 		var emit harness.EmitFunc = func(p harness.StreamPart) {
 			s := confCSeq(p)
 			var pr, i int
-			fmt.Sscanf(s, "%d:%d", &pr, &i)
+			_, _ = fmt.Sscanf(s, "%d:%d", &pr, &i)
 			mu.Lock()
 			seen[s]++
 			if i < last[pr] {

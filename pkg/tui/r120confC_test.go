@@ -16,7 +16,6 @@ import (
 type confCArmedWriter struct {
 	armed atomic.Bool
 	buf   strings.Builder
-	kind  string
 }
 
 func (w *confCArmedWriter) Write(p []byte) (int, error) {
