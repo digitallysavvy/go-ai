@@ -144,10 +144,6 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   cancels the turn and then waits for `Done` does not deadlock. A panic or
   `runtime.Goexit` of `Emit` is reported through the channel's error route and
   the parts behind it are still delivered. It is adapter plumbing.
-- `providerutils.RunGuarded`, `providerutils.GoGuarded` and
-  `*providerutils.Fault` (`FaultError`) run caller code on an SDK goroutine and
-  report a panic or `runtime.Goexit` as the error (`<what> panicked: <value>`,
-  `<what> ended its goroutine (runtime.Goexit) without returning`).
 - `prompt.ToolChoiceNamesTool(tool, name)` and
   `prompt.CanonicalToolChoice(tools, choice)` (`pkg/providerutils/prompt`): the
   rule `prompt.ValidateToolChoiceType` applies to a named tool choice, for a
