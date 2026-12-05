@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -10,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -239,63 +239,229 @@ func addAliases(f *ast.File, decls map[string][]*ast.FuncDecl) {
 	})
 }
 
-func lintTerminal(files []srcFile) []finding {
-	decls := map[string][]*ast.FuncDecl{}
-	for _, sf := range files {
-		for _, d := range sf.f.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
-				decls[fd.Name.Name] = append(decls[fd.Name.Name], fd)
-			}
-		}
-		addAliases(sf.f, decls)
+// passSet maps the name of a function or method to the indexes of its
+// parameters that flow into the body argument of guard.Go (a PASSTHROUGH).
+type passSet map[string]map[int]bool
+
+// funcParams maps the parameter names of fd to their index (the receiver is not
+// counted).
+func funcParams(fd *ast.FuncDecl) map[string]int {
+	out := map[string]int{}
+	i := 0
+	if fd.Type == nil || fd.Type.Params == nil {
+		return out
 	}
-	var out []finding
-	for _, sf := range files {
-		alias := guardAlias(sf.f)
-		if alias == "" {
+	for _, f := range fd.Type.Params.List {
+		if len(f.Names) == 0 {
+			i++
 			continue
 		}
-		scopes(sf.f, func(fnName string, scope ast.Node) {
-			key := sf.name + ":" + fnName
-			if _, ok := allowTerminal[key]; ok {
-				return
+		for _, n := range f.Names {
+			out[n.Name] = i
+			i++
+		}
+	}
+	return out
+}
+
+// flowParam returns the parameter that arg is: the parameter itself, or a
+// function literal that only calls it (func() { fn() }); "" otherwise.
+func flowParam(arg ast.Expr, params map[string]int) string {
+	switch a := arg.(type) {
+	case *ast.ParenExpr:
+		return flowParam(a.X, params)
+	case *ast.Ident:
+		if _, ok := params[a.Name]; ok {
+			return a.Name
+		}
+	case *ast.FuncLit:
+		if len(a.Body.List) != 1 {
+			return ""
+		}
+		es, ok := a.Body.List[0].(*ast.ExprStmt)
+		if !ok {
+			return ""
+		}
+		c, ok := es.X.(*ast.CallExpr)
+		if !ok || len(c.Args) != 0 {
+			return ""
+		}
+		if id, ok := c.Fun.(*ast.Ident); ok {
+			if _, ok := params[id.Name]; ok {
+				return id.Name
 			}
-			if n := valueUses(scope, alias, "Go"); n > 0 {
-				out = append(out, finding{sf.name, fnName, "guard.Go used as a value (assigned, passed): the body cannot be checked; call it directly"})
+		}
+	}
+	return ""
+}
+
+// bodyArgs returns the (index, expression) pairs of call c that are handed to
+// a guarded goroutine as its body: argument 1 of guard.Go, and the passthrough
+// parameters of a call of a passthrough (by name, untyped).
+func bodyArgs(c *ast.CallExpr, alias string, ps passSet) map[int]ast.Expr {
+	out := map[int]ast.Expr{}
+	if alias != "" && isPkgRef(c.Fun, alias, "Go") {
+		if len(c.Args) >= 2 {
+			out[1] = c.Args[1]
+		}
+		return out
+	}
+	if alias != "" && alias != "." {
+		if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == alias {
+				return out // another function of the guard package
 			}
-			ast.Inspect(scope, func(n ast.Node) bool {
-				c, ok := isPkgCall(n, alias, "Go")
-				if !ok || len(c.Args) < 2 {
+		}
+	}
+	for idx := range ps[calleeName(c)] {
+		if len(c.Args) > idx {
+			out[idx] = c.Args[idx]
+		}
+	}
+	return out
+}
+
+// computePassthroughs finds, to a fixpoint, the functions and methods one of
+// whose parameters flows into the body of guard.Go or of another passthrough.
+func computePassthroughs(all []srcFile) passSet {
+	ps := passSet{}
+	for changed := true; changed; {
+		changed = false
+		for _, sf := range all {
+			alias := guardAlias(sf.f)
+			for _, d := range sf.f.Decls {
+				fd, ok := d.(*ast.FuncDecl)
+				if !ok || fd.Body == nil {
+					continue
+				}
+				params := funcParams(fd)
+				if len(params) == 0 {
+					continue
+				}
+				ast.Inspect(fd.Body, func(n ast.Node) bool {
+					c, ok := n.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					for _, arg := range bodyArgs(c, alias, ps) {
+						if p := flowParam(arg, params); p != "" {
+							if ps[fd.Name.Name] == nil {
+								ps[fd.Name.Name] = map[int]bool{}
+							}
+							if !ps[fd.Name.Name][params[p]] {
+								ps[fd.Name.Name][params[p]] = true
+								changed = true
+							}
+						}
+					}
 					return true
+				})
+			}
+		}
+	}
+	return ps
+}
+
+const deferAdvice = "a deferred call of caller code (Cancel, a callback, a release hook) must not be in a defer of a guarded body at all: it runs while the goroutine is panicking or ending in Goexit; put terminal state in done, and run caller code there through guard.CallIsolated or guard.Call"
+
+// lintTerminal is lintTerminalModule over one directory.
+func lintTerminal(files []srcFile) []finding {
+	return lintTerminalModule(map[string][]srcFile{"": files})
+}
+
+// lintTerminalModule checks every body handed to guard.Go, and every body
+// handed to a passthrough of it anywhere in dirs, for a terminal publish in
+// one of its defers.
+func lintTerminalModule(dirs map[string][]srcFile) []finding {
+	var all []srcFile
+	global := map[string][]*ast.FuncDecl{}
+	for _, files := range dirs {
+		all = append(all, files...)
+	}
+	for _, sf := range all {
+		for _, d := range sf.f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+				global[fd.Name.Name] = append(global[fd.Name.Name], fd)
+			}
+		}
+	}
+	ps := computePassthroughs(all)
+	var out []finding
+	for _, files := range dirs {
+		decls := map[string][]*ast.FuncDecl{}
+		for _, sf := range files {
+			for _, d := range sf.f.Decls {
+				if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
+					decls[fd.Name.Name] = append(decls[fd.Name.Name], fd)
 				}
-				var bodies []*ast.BlockStmt
-				switch b := c.Args[1].(type) {
-				case *ast.FuncLit:
-					bodies = append(bodies, b.Body)
-				case *ast.Ident, *ast.SelectorExpr:
-					name := ""
-					if id, ok := b.(*ast.Ident); ok {
-						name = id.Name
-					} else {
-						name = b.(*ast.SelectorExpr).Sel.Name
-					}
-					for _, target := range decls[name] { // every function of that name: untyped
-						bodies = append(bodies, target.Body)
+			}
+			addAliases(sf.f, decls)
+		}
+		for _, sf := range files {
+			alias := guardAlias(sf.f)
+			check := func(fnName string, scope ast.Node, params map[string]int) {
+				key := sf.name + ":" + fnName
+				if _, ok := allowTerminal[key]; ok {
+					return
+				}
+				if alias != "" {
+					if n := valueUses(scope, alias, "Go"); n > 0 {
+						out = append(out, finding{sf.name, fnName, "guard.Go used as a value (assigned, passed): the body cannot be checked; call it directly"})
 					}
 				}
-				if len(bodies) == 0 {
-					out = append(out, finding{sf.name, fnName, "guard.Go body cannot be resolved here: pass a function literal or a function declared in this package, or add an allow row"})
+				ast.Inspect(scope, func(n ast.Node) bool {
+					c, ok := n.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					for _, arg := range bodyArgs(c, alias, ps) {
+						if flowParam(arg, params) != "" {
+							continue // a passthrough passes its own parameter on: its callers are checked
+						}
+						var bodies []*ast.BlockStmt
+						switch b := arg.(type) {
+						case *ast.FuncLit:
+							bodies = append(bodies, b.Body)
+						case *ast.Ident, *ast.SelectorExpr:
+							name := ""
+							if id, ok := b.(*ast.Ident); ok {
+								name = id.Name
+							} else {
+								name = b.(*ast.SelectorExpr).Sel.Name
+							}
+							targets := decls[name] // every function of that name: untyped
+							if len(targets) == 0 {
+								targets = global[name]
+							}
+							for _, target := range targets {
+								bodies = append(bodies, target.Body)
+							}
+						}
+						if len(bodies) == 0 {
+							out = append(out, finding{sf.name, fnName, calleeName(c) + ": the guarded body cannot be resolved here: pass a function literal or a function declared in the module, or add an allow row with the reason"})
+							continue
+						}
+						for _, body := range bodies {
+							if hit := deferPublishes(body, decls); hit != "" {
+								out = append(out, finding{sf.name, fnName, "the body handed to " + calleeName(c) + " publishes terminal state in a defer (" + hit + "): move it to done. " + deferAdvice})
+								break
+							}
+						}
+					}
 					return true
-				}
-				for _, body := range bodies {
-					if hit := deferPublishes(body, decls); hit != "" {
-						out = append(out, finding{sf.name, fnName, "the body publishes terminal state in a defer (" + hit + "): move it to done"})
-						break
+				})
+			}
+			for _, d := range sf.f.Decls {
+				switch d := d.(type) {
+				case *ast.FuncDecl:
+					if d.Body != nil {
+						check(d.Name.Name, d.Body, funcParams(d))
 					}
+				case *ast.GenDecl:
+					check("<package-level>", d, nil)
 				}
-				return true
-			})
-		})
+			}
+		}
 	}
 	return out
 }
@@ -314,22 +480,48 @@ func parseSources(t testing.TB, srcs map[string]string) []srcFile {
 	return out
 }
 
-// usersOfGuard parses the non-test files of pkg/ outside this package that
-// import it, grouped by directory (a body may be declared in another file of
-// its package).
-func usersOfGuard(t testing.TB) map[string][]srcFile {
+// lintRoot is the module root the lints scan: the repository root, or the
+// directory named by GUARD_LINT_ROOT (a copy of another branch, to see what the
+// lints say about it).
+func lintRoot() string {
+	if r := os.Getenv("GUARD_LINT_ROOT"); r != "" {
+		return r
+	}
+	return filepath.Join("..", "..", "..")
+}
+
+var moduleCache = struct {
+	sync.Mutex
+	root string
+	dirs map[string][]srcFile
+}{}
+
+// moduleDirs parses the non-test Go files of the whole module (not the nested
+// modules, hidden or vendored directories, testdata, docs and the website),
+// grouped by directory. One loader for every lint.
+func moduleDirs(t testing.TB) map[string][]srcFile {
 	t.Helper()
-	root := filepath.Join("..", "..") // pkg/
+	root := lintRoot()
+	moduleCache.Lock()
+	defer moduleCache.Unlock()
+	if moduleCache.dirs != nil && moduleCache.root == root {
+		return moduleCache.dirs
+	}
 	fset := token.NewFileSet()
 	out := map[string][]srcFile{}
-	self, _ := filepath.Abs(".")
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if abs, _ := filepath.Abs(p); abs == self || d.Name() == "testdata" || d.Name() == "node_modules" {
+			name := d.Name()
+			if p != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "node_modules" || name == "vendor" || name == "docs" || name == "website") {
 				return filepath.SkipDir
+			}
+			if p != root {
+				if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+					return filepath.SkipDir // a nested module
+				}
 			}
 			return nil
 		}
@@ -340,30 +532,61 @@ func usersOfGuard(t testing.TB) map[string][]srcFile {
 		if err != nil {
 			return err
 		}
-		if !bytes.Contains(src, []byte(guardPath)) {
-			return nil
-		}
 		f, err := parser.ParseFile(fset, p, src, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		rel := filepath.ToSlash(p)
-		out[filepath.Dir(p)] = append(out[filepath.Dir(p)], srcFile{rel, f})
+		out[filepath.Dir(p)] = append(out[filepath.Dir(p)], srcFile{filepath.ToSlash(p), f})
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	moduleCache.root, moduleCache.dirs = root, out
+	return out
+}
+
+// isGuardDir reports whether dir is this package's own directory.
+func isGuardDir(dir string) bool {
+	return strings.HasSuffix(filepath.ToSlash(dir), "pkg/internal/guard")
+}
+
+// usersOfGuard returns the directories under pkg/ (outside this package) with a
+// file that imports it, whole (a body may be declared in another file of its
+// package).
+func usersOfGuard(t testing.TB) map[string][]srcFile {
+	t.Helper()
+	out := map[string][]srcFile{}
+	for dir, files := range moduleDirs(t) {
+		if isGuardDir(dir) || !strings.Contains(filepath.ToSlash(dir)+"/", "/pkg/") {
+			continue
+		}
+		for _, sf := range files {
+			if guardAlias(sf.f) != "" {
+				out[dir] = files
+				break
+			}
+		}
 	}
 	return out
 }
 
 // TestGuardLintNoTerminalPublishInBodyDefer (C3): no body passed to guard.Go
 // closes a channel, calls Done, sets EOF or releases in a defer.
+//
+// It runs over the whole module, and follows a passthrough (a function whose
+// func parameter flows into the body of guard.Go, directly or through another
+// passthrough, like websocket.Session.Go): every body handed to a passthrough
+// anywhere is checked as a guarded body.
 func TestGuardLintNoTerminalPublishInBodyDefer(t *testing.T) {
-	for _, files := range usersOfGuard(t) {
-		for _, f := range lintTerminal(files) {
-			t.Errorf("%s (%s): %s", f.file, f.fn, f.msg)
+	dirs := map[string][]srcFile{}
+	for dir, files := range moduleDirs(t) {
+		if !isGuardDir(dir) {
+			dirs[dir] = files
 		}
+	}
+	for _, f := range lintTerminalModule(dirs) {
+		t.Errorf("%s (%s): %s", f.file, f.fn, f.msg)
 	}
 }
 

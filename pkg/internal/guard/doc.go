@@ -73,6 +73,22 @@
 // timeout). To pass per-call data without allocating, store it in a field of
 // the owner and hand Do a method value made once.
 //
+// # Caller code in a defer of a guarded body
+//
+// The rule is: none. A deferred call of caller code (a Cancel, a release hook, a
+// callback, anything the SDK did not write) inside a body handed to Go runs
+// while the goroutine is panicking or ending in Goexit, before the guard has
+// seen the fault, and may itself panic or Goexit. Terminal state goes in done;
+// caller code that must run at the end runs in done through CallIsolated or
+// Call. The lint (TestGuardLintNoTerminalPublishInBodyDefer) flags a deferred
+// close, Done, EOF setter, release / finish / settle, Cancel, Broadcast or send,
+// a helper that does one of those, and says so. It runs over the whole module
+// and follows a passthrough: a function or method one of whose func parameters
+// flows into the body of Go (directly, through a literal that only calls it, or
+// through another passthrough, like websocket.Session.Go) is a passthrough, and
+// every body handed to it anywhere is checked as a guarded body; an argument it
+// cannot resolve needs an allow row with a reason.
+//
 // # Rooting
 //
 // A goroutine that reaches caller code must be ROOTED in Go or in a Worker: a
