@@ -75,7 +75,7 @@ func okPassUse(cb func())                             { okPass("x", func() { cb(
 		}
 	}
 	for _, h := range hits {
-		if strings.HasSuffix(h.File, "zz_r120plant.go") && strings.HasPrefix(h.Func, "ok") && !(h.Guarded && h.Panic) {
+		if strings.HasSuffix(h.File, "zz_r120plant.go") && strings.HasPrefix(h.Func, "ok") && (!h.Guarded || !h.Panic) {
 			t.Errorf("guarded shape %s: hit %s is not marked guarded", h.Func, h.Key)
 		}
 	}

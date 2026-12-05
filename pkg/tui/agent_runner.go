@@ -382,7 +382,7 @@ func applyToolApprovalResponse(messages []types.Message, request AgentTUIToolApp
 // never per chunk) and waits for the reader however long it takes: the reader
 // owns the terminal and reads ctx itself.
 func readToolApprovalRecovering(ctx context.Context, reader AgentTUIToolApprovalReader, request AgentTUIToolApprovalRequest, opts TerminalSessionOptions) (response AgentTUIToolApprovalResponse, err error) {
-	if f := guard.CallIsolated(nil, "tool approval input", func() { response, err = reader.ReadToolApproval(ctx, request, opts) }, nil); f != nil {
+	if f := guard.CallIsolated(context.Background(), "tool approval input", func() { response, err = reader.ReadToolApproval(ctx, request, opts) }, nil); f != nil {
 		return AgentTUIToolApprovalResponse{}, f
 	}
 	return response, err

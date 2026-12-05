@@ -147,10 +147,10 @@ func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) 
 	var err error
 	// Already cancelled: the function still runs once and sees it (its error,
 	// usually ctx.Err(), is the call's error), as when it was called directly,
-	// so the isolated call is not given the done context.
+	// so the isolated call gets a context that never ends.
 	runCtx := ctx
 	if ctx.Err() != nil {
-		runCtx = nil
+		runCtx = context.WithoutCancel(ctx)
 	}
 	// late is nil: a fault of the function after the request already failed
 	// with the context's cause changes nothing (nothing is cached, the key is
