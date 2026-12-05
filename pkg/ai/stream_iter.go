@@ -224,7 +224,7 @@ func (s *StreamTextSingleConsumerResult) AllChunks(ctx context.Context) iter.Seq
 		// caught and reported as the loop's error instead of ending the
 		// process.
 		closeFault := newAfterFuncFault()
-		stop := context.AfterFunc(ctx, closeFault.run(func() { _ = stream.Close() }))
+		stop := context.AfterFunc(ctx, closeFault.wrapClose(func() { _ = stream.Close() }))
 		defer stop()
 		for chunk, err := range StreamChunks(stream) {
 			if err == nil && ctx.Err() != nil {
@@ -339,7 +339,7 @@ func rangeElements[ELEMENT any](ctx context.Context, result *StreamTextResult, r
 			return
 		}
 		closeFault := newAfterFuncFault()
-		stop := context.AfterFunc(ctx, closeFault.run(func() { _ = result.Close() }))
+		stop := context.AfterFunc(ctx, closeFault.wrapClose(func() { _ = result.Close() }))
 		defer stop()
 		abandoned := false
 		err := run(func(e ElementStreamResult[ELEMENT]) bool {
@@ -388,9 +388,9 @@ type afterFuncFault struct {
 
 func newAfterFuncFault() *afterFuncFault { return &afterFuncFault{done: make(chan struct{})} }
 
-// run wraps fn for context.AfterFunc. The fault is recorded before done closes,
+// wrapClose wraps fn for context.AfterFunc. The fault is recorded before done closes,
 // in the guard's done.
-func (f *afterFuncFault) run(fn func()) func() {
+func (f *afterFuncFault) wrapClose(fn func()) func() {
 	f.cb = func() {
 		guard.Go("stream Close", func() { fn() }, func(fault *guard.Fault) {
 			if fault != nil {
