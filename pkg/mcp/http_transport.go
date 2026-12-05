@@ -16,6 +16,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -425,32 +426,24 @@ func (t *HTTPTransport) setSessionID(sessionID string) {
 // runNow runs a user callback on the calling (foreground) goroutine.
 func runNow(fn func()) { fn() }
 
-// runUserCallback runs a session callback; a panic in it (these also run on
-// the transport's background goroutines, where it would end the process)
-// becomes a non-fatal error reported through OnError.
-func (t *HTTPTransport) runUserCallback(name string, fn func()) {
-	defer func() {
-		if r := recover(); r != nil && t.onError != nil {
-			t.onError(NewTransportError(name+" callback panicked: "+cycleguard.PanicText(r), nil))
-		}
-	}()
-	fn()
+// reportUserFault reports the fault of a session callback (these also run on
+// the transport's background goroutines, where a panic would end the process)
+// as a non-fatal error through OnError.
+func (t *HTTPTransport) reportUserFault(f *guard.Fault) {
+	if t.onError != nil {
+		t.onError(NewTransportError(f.Error(), nil))
+	}
 }
 
-// runInboundSSE is the entry of the inbound SSE goroutine and of its reconnect
-// timer: openInboundSSE recovers a panic itself (round 117); this guard adds
-// what a recover cannot see, a runtime.Goexit in the caller's OAuth provider,
-// RefreshTokenFunc or response body (round 118), reported through OnError.
-func (t *HTTPTransport) runInboundSSE(lifecycleCtx context.Context, triedAuth bool, resumeToken string) {
-	providerutils.RunGuarded("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, triedAuth, resumeToken) }, t.bgReportError)
-}
-
-// recoverBackground is deferred by an entry that runs on an SDK goroutine: a
-// panic from a caller hook below it is reported through OnError (silently
-// dropped inside OnError itself, which guardOnError already covers).
-func (t *HTTPTransport) recoverBackground(what string) {
-	if r := recover(); r != nil {
-		t.bgReportError(NewTransportError(what+" callback panicked: "+cycleguard.PanicText(r), nil))
+// bgDone is the done of a background goroutine that runs the caller's OAuth
+// provider, RefreshTokenFunc or response body (round 118): a fault (a panic, or
+// a runtime.Goexit, which a recover cannot see) is reported through OnError
+// (the caller's code: after the fault is known, and bg.done runs even when
+// OnError ends the goroutine).
+func (t *HTTPTransport) bgDone(f *guard.Fault) {
+	defer t.bg.done()
+	if f != nil {
+		t.bgReportError(NewTransportError(f.Error(), nil))
 	}
 }
 
@@ -464,7 +457,11 @@ func (t *HTTPTransport) setSessionIDVia(sessionID string, run func(func())) {
 	onChange := t.onSessionIDChange
 	t.mu.Unlock()
 	if changed && onChange != nil {
-		run(func() { t.runUserCallback("OnSessionIDChange", func() { onChange(sessionID) }) })
+		run(func() {
+			if f := guard.Call("OnSessionIDChange callback", func() { onChange(sessionID) }); f != nil {
+				t.reportUserFault(f)
+			}
+		})
 	}
 }
 
@@ -488,10 +485,18 @@ func (t *HTTPTransport) expireSessionIDVia(expired string, run func(func())) {
 	onExpired := t.onSessionExpired
 	t.mu.Unlock()
 	if cleared && onChange != nil {
-		run(func() { t.runUserCallback("OnSessionIDChange", func() { onChange("") }) })
+		run(func() {
+			if f := guard.Call("OnSessionIDChange callback", func() { onChange("") }); f != nil {
+				t.reportUserFault(f)
+			}
+		})
 	}
 	if onExpired != nil {
-		run(func() { t.runUserCallback("OnSessionExpired", func() { onExpired(expired) }) })
+		run(func() {
+			if f := guard.Call("OnSessionExpired callback", func() { onExpired(expired) }); f != nil {
+				t.reportUserFault(f)
+			}
+		})
 	}
 }
 
@@ -1065,14 +1070,11 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		if timeoutTimer != nil {
 			timeoutTimer.Stop()
 		}
-		go func() {
-			defer t.bg.done()
-			// The caller's SSEClient body is read and closed on this goroutine:
-			// a fault there is reported through OnError (round 118).
-			providerutils.RunGuarded("SSE response body callback", func() {
-				t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
-			}, t.bgReportError)
-		}()
+		// The caller's SSEClient body is read and closed on this goroutine:
+		// a fault there is reported through OnError (round 118).
+		guard.Go("SSE response body callback", func() {
+			t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
+		}, t.bgDone)
 		return nil
 
 	default:
@@ -1163,7 +1165,11 @@ func closeBodyWhenDone(ctx context.Context, body io.Closer, report func(error)) 
 	var once sync.Once
 	closeBody := func() { once.Do(func() { body.Close() }) } //nolint:errcheck
 	stop := context.AfterFunc(ctx, func() {
-		providerutils.RunGuarded("response body Close", closeBody, report)
+		guard.Go("response body Close", closeBody, func(f *guard.Fault) {
+			if f != nil {
+				report(f)
+			}
+		})
 	})
 	return func() {
 		stop()
@@ -1423,10 +1429,7 @@ func (t *HTTPTransport) startInboundSSE(triedAuth bool, resumeToken string) {
 	t.bg.add()
 	t.sseMu.Unlock()
 
-	go func() {
-		defer t.bg.done()
-		t.runInboundSSE(lifecycleCtx, triedAuth, resumeToken)
-	}()
+	guard.Go("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, triedAuth, resumeToken) }, t.bgDone)
 }
 
 // nextInboundReconnectDelay computes the exponential backoff delay for the
@@ -1464,7 +1467,6 @@ func (t *HTTPTransport) scheduleInboundSSEReconnection() {
 	// The callback takes sseMu before reading timer, and timer is assigned
 	// below while sseMu is still held, so the callback always sees it.
 	timer = time.AfterFunc(delay, func() {
-		defer t.bg.done()
 		t.sseMu.Lock()
 		delete(t.sseReconnectTimers, timer)
 		closing := t.sseClosing
@@ -1473,9 +1475,10 @@ func (t *HTTPTransport) scheduleInboundSSEReconnection() {
 		resumeToken := t.lastInboundEventID
 		t.sseMu.Unlock()
 		if closing || lifecycleCtx == nil || lifecycleCtx.Err() != nil {
+			t.bg.done()
 			return
 		}
-		t.runInboundSSE(lifecycleCtx, false, resumeToken)
+		guard.Go("inbound SSE callback", func() { t.openInboundSSE(lifecycleCtx, false, resumeToken) }, t.bgDone)
 	})
 	if t.sseReconnectTimers == nil {
 		t.sseReconnectTimers = make(map[*time.Timer]struct{})
@@ -1508,149 +1511,154 @@ func (t *HTTPTransport) openInboundSSE(lifecycleCtx context.Context, triedAuth b
 	// Round 117: this runs on a goroutine the SDK started (and on the
 	// reconnect timer), where the caller's OAuth provider and
 	// RefreshTokenFunc would end the process with a panic. The panic is
-	// reported through OnError.
-	defer t.recoverBackground("inbound SSE")
-	if t.isModernProtocol() || lifecycleCtx.Err() != nil {
-		return
-	}
+	// reported through OnError; a runtime.Goexit, which Call cannot survive,
+	// ends the goroutine guard.Go started and is reported by its done
+	// (round 118).
+	if f := guard.Call("inbound SSE callback", func() {
+		if t.isModernProtocol() || lifecycleCtx.Err() != nil {
+			return
+		}
 
-	sessionIDForRequest := t.SessionID()
-	connCtx, connCancel := context.WithCancel(lifecycleCtx)
+		sessionIDForRequest := t.SessionID()
+		connCtx, connCancel := context.WithCancel(lifecycleCtx)
 
-	req, err := http.NewRequestWithContext(connCtx, http.MethodGet, t.url, nil)
-	if err != nil {
-		connCancel()
-		t.bgReportError(NewTransportError("failed to create inbound SSE request", err))
-		// Matches TS: a thrown error while building the request/headers falls
-		// into openInboundSse's outer catch, which schedules a reconnect.
-		t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
-		return
-	}
-	for k, v := range t.config.Headers {
-		req.Header.Set(k, v)
-	}
-	req.Header.Set("Accept", "text/event-stream")
-	req.Header.Set("mcp-protocol-version", t.ProtocolVersion())
-	setMCPUserAgent(req.Header)
-	if sessionIDForRequest != "" {
-		req.Header.Set("mcp-session-id", sessionIDForRequest)
-	}
-	if resumeToken != "" {
-		req.Header.Set("Last-Event-Id", resumeToken)
-	}
-	if token, expired, ok := t.oauthTokenSnapshot(); ok {
-		if expired {
-			if err := t.refreshOAuthToken(connCtx); err != nil {
+		req, err := http.NewRequestWithContext(connCtx, http.MethodGet, t.url, nil)
+		if err != nil {
+			connCancel()
+			t.bgReportError(NewTransportError("failed to create inbound SSE request", err))
+			// Matches TS: a thrown error while building the request/headers falls
+			// into openInboundSse's outer catch, which schedules a reconnect.
+			t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
+			return
+		}
+		for k, v := range t.config.Headers {
+			req.Header.Set(k, v)
+		}
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("mcp-protocol-version", t.ProtocolVersion())
+		setMCPUserAgent(req.Header)
+		if sessionIDForRequest != "" {
+			req.Header.Set("mcp-session-id", sessionIDForRequest)
+		}
+		if resumeToken != "" {
+			req.Header.Set("Last-Event-Id", resumeToken)
+		}
+		if token, expired, ok := t.oauthTokenSnapshot(); ok {
+			if expired {
+				if err := t.refreshOAuthToken(connCtx); err != nil {
+					connCancel()
+					t.bgReportError(NewTransportError("failed to refresh OAuth token", err))
+					return
+				}
+				token, _, ok = t.oauthTokenSnapshot()
+			}
+			if ok && token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+		}
+		if err := t.auth.setBearer(connCtx, req.Header); err != nil {
+			connCancel()
+			t.bgReportError(NewTransportError("failed to load OAuth tokens", err))
+			t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
+			return
+		}
+
+		client := SSEClient(t.streamClient)
+		if t.sseClient != nil {
+			client = t.sseClient
+		}
+
+		resp, err := client.Do(req)
+		if err != nil {
+			aborted := connCtx.Err() != nil
+			connCancel()
+			if aborted {
+				return
+			}
+			t.bgReportError(NewTransportError("failed to establish inbound SSE connection", err))
+			t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
+			return
+		}
+		if resp == nil {
+			connCancel()
+			t.bgReportError(NewTransportError("failed to establish inbound SSE connection", fmt.Errorf("nil HTTP response")))
+			t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
+			return
+		}
+		// TS applySessionIdFromResponse is a no-op for the modern protocol era,
+		// which a SetProtocolVersion can switch to while this GET is in flight.
+		if sessionID := providerutils.FetchHeaderValue(resp.Header, "mcp-session-id"); sessionID != "" && !t.isModernProtocol() {
+			t.setSessionIDVia(sessionID, t.bg.callback)
+		}
+
+		// 401: run the OAuth refresh once (reusing the single-flight path used by
+		// send()), then retry, matching TS's authorizeOnce()-guarded retry.
+		if resp.StatusCode == http.StatusUnauthorized && (t.oauthConfigured() || t.auth.enabled()) && !triedAuth {
+			if resp.Body != nil {
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, mcpMaxErrorBodyBytes))
+				resp.Body.Close() //nolint:errcheck
+			}
+			if t.auth.enabled() {
+				// TS authorizeOnce is not tied to the abort signal: a Close during
+				// the flow does not cancel it, and its failure is still reported
+				// (a success then finds the transport aborted and stops). The flow
+				// runs the provider's callbacks, so Close does not wait for it.
+				var authErr error
+				t.bg.callback(func() { authErr = t.auth.authorize(context.WithoutCancel(connCtx), resp) })
+				if authErr != nil {
+					connCancel()
+					t.bgReportError(authErr)
+					return
+				}
+			} else if err := t.refreshOAuthToken(connCtx); err != nil {
 				connCancel()
 				t.bgReportError(NewTransportError("failed to refresh OAuth token", err))
 				return
 			}
-			token, _, ok = t.oauthTokenSnapshot()
-		}
-		if ok && token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-	}
-	if err := t.auth.setBearer(connCtx, req.Header); err != nil {
-		connCancel()
-		t.bgReportError(NewTransportError("failed to load OAuth tokens", err))
-		t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
-		return
-	}
-
-	client := SSEClient(t.streamClient)
-	if t.sseClient != nil {
-		client = t.sseClient
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		aborted := connCtx.Err() != nil
-		connCancel()
-		if aborted {
-			return
-		}
-		t.bgReportError(NewTransportError("failed to establish inbound SSE connection", err))
-		t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
-		return
-	}
-	if resp == nil {
-		connCancel()
-		t.bgReportError(NewTransportError("failed to establish inbound SSE connection", fmt.Errorf("nil HTTP response")))
-		t.maybeScheduleInboundSSEReconnect(lifecycleCtx)
-		return
-	}
-	// TS applySessionIdFromResponse is a no-op for the modern protocol era,
-	// which a SetProtocolVersion can switch to while this GET is in flight.
-	if sessionID := providerutils.FetchHeaderValue(resp.Header, "mcp-session-id"); sessionID != "" && !t.isModernProtocol() {
-		t.setSessionIDVia(sessionID, t.bg.callback)
-	}
-
-	// 401: run the OAuth refresh once (reusing the single-flight path used by
-	// send()), then retry, matching TS's authorizeOnce()-guarded retry.
-	if resp.StatusCode == http.StatusUnauthorized && (t.oauthConfigured() || t.auth.enabled()) && !triedAuth {
-		if resp.Body != nil {
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, mcpMaxErrorBodyBytes))
-			resp.Body.Close() //nolint:errcheck
-		}
-		if t.auth.enabled() {
-			// TS authorizeOnce is not tied to the abort signal: a Close during
-			// the flow does not cancel it, and its failure is still reported
-			// (a success then finds the transport aborted and stops). The flow
-			// runs the provider's callbacks, so Close does not wait for it.
-			var authErr error
-			t.bg.callback(func() { authErr = t.auth.authorize(context.WithoutCancel(connCtx), resp) })
-			if authErr != nil {
-				connCancel()
-				t.bgReportError(authErr)
-				return
-			}
-		} else if err := t.refreshOAuthToken(connCtx); err != nil {
 			connCancel()
-			t.bgReportError(NewTransportError("failed to refresh OAuth token", err))
+			t.openInboundSSE(lifecycleCtx, true, resumeToken)
 			return
 		}
-		connCancel()
-		t.openInboundSSE(lifecycleCtx, true, resumeToken)
-		return
-	}
 
-	// 405: the server does not support GET on this endpoint. Matching TS,
-	// this is silent (no error reported, no reconnection scheduled).
-	if resp.StatusCode == http.StatusMethodNotAllowed {
-		if resp.Body != nil {
-			drainBody(resp.Body)
-			resp.Body.Close() //nolint:errcheck
+		// 405: the server does not support GET on this endpoint. Matching TS,
+		// this is silent (no error reported, no reconnection scheduled).
+		if resp.StatusCode == http.StatusMethodNotAllowed {
+			if resp.Body != nil {
+				drainBody(resp.Body)
+				resp.Body.Close() //nolint:errcheck
+			}
+			connCancel()
+			return
 		}
-		connCancel()
-		return
-	}
 
-	// Matches TS openInboundSse's `if (!response.ok || !response.body)`: a
-	// missing body fails the same way a non-2xx status does, even when the
-	// status itself is OK (only reachable via a custom SSEClient, since a
-	// real net/http response body is never nil).
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices || fetchNullBody(resp) {
-		if resp.Body != nil {
-			drainBody(resp.Body)
-			resp.Body.Close() //nolint:errcheck
+		// Matches TS openInboundSse's `if (!response.ok || !response.body)`: a
+		// missing body fails the same way a non-2xx status does, even when the
+		// status itself is OK (only reachable via a custom SSEClient, since a
+		// real net/http response body is never nil).
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices || fetchNullBody(resp) {
+			if resp.Body != nil {
+				drainBody(resp.Body)
+				resp.Body.Close() //nolint:errcheck
+			}
+			if resp.StatusCode == http.StatusNotFound && sessionIDForRequest != "" {
+				t.expireSessionIDVia(sessionIDForRequest, t.bg.callback)
+			}
+			message := fmt.Sprintf("MCP HTTP Transport Error: GET SSE failed: %d %s", resp.StatusCode, responseStatusText(resp))
+			// TS reports only the status and URL here, not the response body.
+			t.bgReportError(NewMCPClientError(0, message, nil, WithMCPHTTPStatus(resp.StatusCode), WithMCPHTTPURL(t.url)))
+			connCancel()
+			return
 		}
-		if resp.StatusCode == http.StatusNotFound && sessionIDForRequest != "" {
-			t.expireSessionIDVia(sessionIDForRequest, t.bg.callback)
-		}
-		message := fmt.Sprintf("MCP HTTP Transport Error: GET SSE failed: %d %s", resp.StatusCode, responseStatusText(resp))
-		// TS reports only the status and URL here, not the response body.
-		t.bgReportError(NewMCPClientError(0, message, nil, WithMCPHTTPStatus(resp.StatusCode), WithMCPHTTPURL(t.url)))
-		connCancel()
-		return
+
+		t.sseMu.Lock()
+		t.sseConnCancel = connCancel
+		t.sseReconnectAttempts = 0
+		t.sseMu.Unlock()
+
+		t.readInboundSSEStream(connCtx, connCancel, resp.Body)
+	}); f != nil {
+		t.bgReportError(NewTransportError(f.Error(), nil))
 	}
-
-	t.sseMu.Lock()
-	t.sseConnCancel = connCancel
-	t.sseReconnectAttempts = 0
-	t.sseMu.Unlock()
-
-	t.readInboundSSEStream(connCtx, connCancel, resp.Body)
 }
 
 // readInboundSSEStream parses the inbound SSE stream, tracking the last

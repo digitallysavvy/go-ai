@@ -221,7 +221,6 @@ func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
 	defer wsguard.CancelText(cfg.text)
-	defer s.CloseParts()
 	// Release the session's resources as soon as run() returns for any
 	// reason, not only on an explicit Close().
 	defer s.CancelContext()

@@ -213,7 +213,6 @@ func absPCM16(v int16) int {
 // provider.SpeechTranslationStreamPart values, mirroring TS
 // createGoogleLiveSpeechTranslationStream's ReadableStream `start`.
 func (s *googleLiveSpeechTranslationStream) run(cfg googleLiveSpeechTranslationStreamConfig) {
-	defer s.CloseParts()
 	defer failOnAbort(s.SetErr, s.abortCtx)
 	// TS cleanup() cancels the caller's audio on every terminal path, also a
 	// consumer cancel or an abort that unblocks a pending emit.

@@ -288,7 +288,6 @@ func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out (the wrapper
 	// forwards Cancel once).
 	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CloseParts()
 	defer s.CancelContext()
 
 	var cancelOnce sync.Once

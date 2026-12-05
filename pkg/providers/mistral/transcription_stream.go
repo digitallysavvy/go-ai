@@ -315,7 +315,6 @@ func (e *mistralRealtimeEvent) validate(raw map[string]interface{}) error {
 }
 
 func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptionConfig) {
-	defer s.CloseParts()
 	defer s.CancelContext()
 
 	var cancelOnce sync.Once

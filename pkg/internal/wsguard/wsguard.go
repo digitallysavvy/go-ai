@@ -7,10 +7,9 @@ package wsguard
 
 import (
 	"context"
-	"errors"
 	"sync"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -23,19 +22,16 @@ type audio struct {
 
 // Next calls the source, turning a panic into an error.
 func (a audio) Next(ctx context.Context) (b []byte, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			b, err = nil, errors.New("audio source panicked: "+cycleguard.PanicText(r))
-		}
-	}()
-	return a.AudioStream.Next(ctx)
+	if f := guard.Call("audio source", func() { b, err = a.AudioStream.Next(ctx) }); f != nil {
+		return nil, f
+	}
+	return b, err
 }
 
 // Cancel calls the source's Cancel (the first call only), dropping a panic.
 func (a audio) Cancel(reason error) {
 	a.once.Do(func() {
-		defer func() { _ = recover() }()
-		a.AudioStream.Cancel(reason)
+		_ = guard.Call("audio source Cancel", func() { a.AudioStream.Cancel(reason) })
 	})
 }
 
@@ -54,19 +50,16 @@ type text struct {
 
 // Next calls the source, turning a panic into an error.
 func (a text) Next(ctx context.Context) (p *provider.SpeechStreamTextPart, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			p, err = nil, errors.New("text source panicked: "+cycleguard.PanicText(r))
-		}
-	}()
-	return a.SpeechTextStream.Next(ctx)
+	if f := guard.Call("text source", func() { p, err = a.SpeechTextStream.Next(ctx) }); f != nil {
+		return nil, f
+	}
+	return p, err
 }
 
 // Cancel calls the source's Cancel (the first call only), dropping a panic.
 func (a text) Cancel(reason error) {
 	a.once.Do(func() {
-		defer func() { _ = recover() }()
-		a.SpeechTextStream.Cancel(reason)
+		_ = guard.Call("text source Cancel", func() { a.SpeechTextStream.Cancel(reason) })
 	})
 }
 

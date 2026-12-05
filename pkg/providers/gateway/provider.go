@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
@@ -671,22 +672,24 @@ func (p *Provider) GetAvailableModels(ctx context.Context) (*MetadataResponse, e
 		p.lastFetchTime = now
 		f := &metadataFetch{done: make(chan struct{})}
 		p.pendingMetadata = f
-		go func() {
-			defer close(f.done)
-			// The fetch runs on its own goroutine, where a panic in a caller
-			// function (APIKeyFunc, OIDCTokenFunc, a custom transport) would
-			// end the process and hand the waiters a nil result with a nil
-			// error: it is the fetch's error. So is a runtime.Goexit, which a
-			// recover cannot see (round 118).
-			providerutils.RunGuarded("gateway: fetching the model metadata", func() {
-				f.meta, f.err = p.fetchMetadata(context.WithoutCancel(ctx))
-				if f.err == nil {
-					p.metadataMutex.Lock()
-					p.metadataCache = f.meta
-					p.metadataMutex.Unlock()
-				}
-			}, func(err error) { f.meta, f.err = nil, err })
-		}()
+		// The fetch runs on its own goroutine, where a panic in a caller
+		// function (APIKeyFunc, OIDCTokenFunc, a custom transport) would
+		// end the process and hand the waiters a nil result with a nil
+		// error: it is the fetch's error. So is a runtime.Goexit, which a
+		// recover cannot see (round 118).
+		guard.Go("gateway: fetching the model metadata", func() {
+			f.meta, f.err = p.fetchMetadata(context.WithoutCancel(ctx))
+			if f.err == nil {
+				p.metadataMutex.Lock()
+				p.metadataCache = f.meta
+				p.metadataMutex.Unlock()
+			}
+		}, func(fault *guard.Fault) {
+			if fault != nil {
+				f.meta, f.err = nil, fault
+			}
+			close(f.done)
+		})
 	}
 	cached := p.metadataCache
 	pending := p.pendingMetadata

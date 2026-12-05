@@ -3,7 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"io"
 	"net/http"
 	"strings"
@@ -94,30 +94,24 @@ func ExperimentalCreateMCPEventWebhook(opts MCPEventWebhookOptions) (http.Handle
 // dropped (nothing is left to report it to).
 func (h *mcpEventWebhook) onError(err error) {
 	if h.opts.OnError != nil {
-		defer func() { _ = recover() }()
-		h.opts.OnError(err)
+		_ = guard.Call("OnError", func() { h.opts.OnError(err) })
 	}
 }
 
-// handleSafe runs handle with the caller's Store / OnEvent / OnGap /
-// OnTerminated below it: a panic there is a failed delivery (503, so the
-// server redelivers, as for a returned error) reported through OnError, not
-// an aborted connection.
-func (h *mcpEventWebhook) handleSafe(w http.ResponseWriter, r *http.Request) (status int, body []byte) {
-	defer func() {
-		if rec := recover(); rec != nil {
-			if rec == http.ErrAbortHandler {
-				panic(rec)
-			}
-			h.onError(NewMCPClientError(0, "MCP event webhook callback panicked: "+cycleguard.PanicText(rec), nil))
-			status, body = http.StatusServiceUnavailable, nil
-		}
-	}()
-	return h.handle(w, r)
-}
-
 func (h *mcpEventWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	status, body := h.handleSafe(w, r)
+	// The caller's Store / OnEvent / OnGap / OnTerminated run below handle: a
+	// panic there is a failed delivery (503, so the server redelivers, as for a
+	// returned error) reported through OnError, not an aborted connection.
+	var status int
+	var body []byte
+	if f := guard.Call("MCP event webhook callback", func() { status, body = h.handle(w, r) }); f != nil {
+		if f.Kind == guard.Panic && f.Text == http.ErrAbortHandler.Error() {
+			// net/http's own way to abort the connection is not a failed delivery
+			panic(http.ErrAbortHandler)
+		}
+		h.onError(NewMCPClientError(0, f.Error(), nil))
+		status, body = http.StatusServiceUnavailable, nil
+	}
 	if body != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)

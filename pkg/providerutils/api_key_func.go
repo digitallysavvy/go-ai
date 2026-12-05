@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -143,36 +143,26 @@ func RequestAuthHeaderFunc(ctx context.Context, userHeaders map[string]string, o
 // blocks is abandoned when ctx ends (the request fails with the context's
 // cause). Nothing is cached: the next request calls the function again.
 func callCredentialFunc(ctx context.Context, description string, fn APIKeyFunc) (string, error) {
-	type result struct {
-		key string
-		err error
-	}
-	ch := make(chan result, 1)
-	go func() {
-		var r result
-		returned := false
-		defer func() {
-			if rec := recover(); rec != nil {
-				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function panicked: " + cycleguard.PanicText(rec)}}
-			} else if !returned {
-				r = result{err: &providererrors.LoadAPIKeyError{Message: description + " API key function ended its goroutine (runtime.Goexit) without returning a key."}}
-			}
-			ch <- r
-		}()
-		r.key, r.err = fn(ctx)
-		returned = true
-	}()
+	var key string
+	var err error
+	// Already cancelled: the function still runs once and sees it (its error,
+	// usually ctx.Err(), is the call's error), as when it was called directly,
+	// so the isolated call gets a context that never ends.
+	runCtx := ctx
 	if ctx.Err() != nil {
-		// Already cancelled: the function still runs once and sees it (its
-		// error, usually ctx.Err(), is the call's error), as when it was
-		// called directly.
-		r := <-ch
-		return r.key, r.err
+		runCtx = context.WithoutCancel(ctx)
 	}
-	select {
-	case r := <-ch:
-		return r.key, r.err
-	case <-ctx.Done():
+	// late is nil: a fault of the function after the request already failed
+	// with the context's cause changes nothing (nothing is cached, the key is
+	// never kept).
+	f := guard.CallIsolated(runCtx, "API key function", func() { key, err = fn(ctx) }, nil)
+	switch {
+	case f == nil:
+		return key, err
+	case f.Kind == guard.Canceled:
 		return "", context.Cause(ctx)
+	case f.Kind == guard.Goexit:
+		return "", &providererrors.LoadAPIKeyError{Message: description + " API key function ended its goroutine (runtime.Goexit) without returning a key."}
 	}
+	return "", &providererrors.LoadAPIKeyError{Message: description + " API key function panicked: " + f.Text}
 }

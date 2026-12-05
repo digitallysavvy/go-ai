@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
 )
@@ -295,7 +295,7 @@ func (t *SSETransport) Connect(ctx context.Context) error {
 	t.streamBody = resp.Body
 	t.streamErr = nil
 	t.mu.Unlock()
-	go t.readSSEStream(resp.Body, gen, ready)
+	t.readSSEStream(resp.Body, gen, ready)
 
 	select {
 	case err := <-ready:
@@ -584,20 +584,23 @@ func (r *sseReady) send(err error) {
 // afterwards (round 118); the transport is left as after a read error.
 func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ch chan<- error) {
 	ready := &sseReady{ch: ch}
-	providerutils.RunGuarded("SSE stream reader", func() { t.readSSEStreamLoop(body, gen, ready) }, func(err error) {
+	guard.Go("SSE stream reader", func() { t.readSSEStreamLoop(body, gen, ready) }, func(f *guard.Fault) {
+		if f == nil {
+			return
+		}
 		t.mu.Lock()
 		aborted := t.streamGen != gen
 		if !aborted {
 			t.connected = false
 			t.endpoint = nil
-			t.streamErr = err
+			t.streamErr = f
 		}
 		t.mu.Unlock()
 		switch {
 		case !ready.sent.Load():
-			ready.send(err)
+			ready.send(f)
 		case !aborted:
-			t.reportError(err)
+			t.reportError(f)
 		}
 	})
 }

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
@@ -451,19 +452,18 @@ func (t *StdioTransport) Receive(ctx context.Context) (*MCPMessage, error) {
 		if connected && rd == nil {
 			rd = &stdioRead{done: make(chan struct{})}
 			t.scan = rd
-			go func(reader *bufio.Scanner, proc *stdioProcess) {
-				// A scan that never completes (runtime.Goexit in OnError)
-				// still ends the read, so no waiter stays blocked on it.
-				completed := false
-				defer func() {
-					if !completed {
-						rd.res = stdioScan{err: NewTransportError("read ended before a message", nil)}
-					}
-					close(rd.done)
-				}()
+			reader, proc := t.reader, t.proc
+			// A scan that never completes (runtime.Goexit in OnError) still
+			// ends the read, so no waiter stays blocked on it: the guard's
+			// done publishes the end of the read.
+			guard.Go("MCP stdio read", func() {
 				rd.res = t.scanMessage(reader, proc)
-				completed = true
-			}(t.reader, t.proc)
+			}, func(f *guard.Fault) {
+				if f != nil {
+					rd.res = stdioScan{err: NewTransportError("read ended before a message", nil)}
+				}
+				close(rd.done)
+			})
 		}
 		t.mu.Unlock()
 

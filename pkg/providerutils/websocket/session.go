@@ -6,8 +6,8 @@ import (
 	"io"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	"golang.org/x/net/websocket"
 )
 
@@ -42,11 +42,11 @@ type Session[T any] struct {
 	connMu    sync.Mutex
 	conn      *websocket.Conn
 
-	// the first goroutine started with Go is the run goroutine: the parts
-	// channel closes only once its guard has reported (guarded by mu)
+	// the first goroutine started with Go is the run goroutine: the guard's
+	// done closes the parts channel, after the run's fault is recorded
+	// (guarded by mu)
 	runnerStarted bool
 	runnerDone    bool
-	closeReq      bool
 	partsOnce     sync.Once
 
 	// abandon is closed by the consumer's own Close (round 119). A Next blocked because the run goroutine
@@ -59,10 +59,10 @@ type Session[T any] struct {
 func (s *Session[T]) abandonNow() { s.abandonOnce.Do(func() { close(s.abandon) }) }
 
 // NewSession creates a Session whose context is derived from parentCtx.
-// Callers start their own run goroutine and must arrange for CloseParts and
-// CancelContext to run (typically both deferred at the top of run) once it
-// returns, mirroring every provider's former
-// `defer close(s.parts); defer s.cancel()`.
+// Callers start their run goroutine with Go (the first Go of a session is the
+// run goroutine): the guard closes the parts channel and cancels the context
+// when it ends, after a fault of it is recorded. A stream that does not start
+// its run with Go calls CloseParts itself.
 func NewSession[T any](parentCtx context.Context) *Session[T] {
 	ctx, cancel := context.WithCancel(parentCtx)
 	s := &Session[T]{ctx: ctx, cancel: cancel, parts: make(chan T), abandon: make(chan struct{})}
@@ -187,34 +187,31 @@ func (s *Session[T]) Emit(part T) bool {
 	}
 }
 
-// CloseParts closes the output channel; run() goroutines defer this so a
-// consumer draining Next() observes EOF/the terminal error once run returns.
+// CloseParts closes the output channel so a consumer draining Next() observes
+// EOF/the terminal error.
 //
-// While the run goroutine (the first one started with Go) has not finished,
-// the close waits for it: a run that faults after its deferred CloseParts
-// would otherwise show the consumer a clean io.EOF before the guard has
-// recorded the fault (round 119).
+// While the run goroutine (the first one started with Go) has not finished
+// the call does nothing: the guard's done closes the parts once the run has
+// ended and its fault, if any, is recorded (a close before that would show the
+// consumer a clean io.EOF for a run that faulted; round 119). A run started
+// with Go does not call it.
 func (s *Session[T]) CloseParts() {
 	s.mu.Lock()
-	if s.runnerStarted && !s.runnerDone {
-		s.closeReq = true
-		s.mu.Unlock()
+	pending := s.runnerStarted && !s.runnerDone
+	s.mu.Unlock()
+	if pending {
 		return
 	}
-	s.mu.Unlock()
 	s.partsOnce.Do(func() { close(s.parts) })
 }
 
-// runnerFinished is deferred by the run goroutine's wrapper, after its guard
-// has reported: the parts close the run asked for takes effect now.
+// runnerFinished is the run goroutine's done step, after its fault (if any) is
+// recorded: the parts close now.
 func (s *Session[T]) runnerFinished() {
 	s.mu.Lock()
 	s.runnerDone = true
-	req := s.closeReq
 	s.mu.Unlock()
-	if req {
-		s.partsOnce.Do(func() { close(s.parts) })
-	}
+	s.partsOnce.Do(func() { close(s.parts) })
 }
 
 // CancelContext cancels the session's context directly, releasing its
@@ -251,16 +248,19 @@ func (s *Session[T]) Go(what string, fn func()) {
 	runner := !s.runnerStarted
 	s.runnerStarted = true
 	s.mu.Unlock()
-	go func() {
-		if runner {
-			// after the guard's report, also after a runtime.Goexit
-			defer s.runnerFinished()
-		}
-		providerutils.RunGuarded(what, fn, func(err error) {
-			s.SetErr(err)
+	// the body is a literal that calls fn: the provider's run is checked where
+	// it is written (it must not publish the stream's end in a defer: the done
+	// below does, after a fault is recorded)
+	guard.Go(what, func() { fn() }, func(f *guard.Fault) {
+		if f != nil {
+			s.SetErr(f)
 			s.cancel()
-		})
-	}()
+		}
+		if runner {
+			s.cancel()
+			s.runnerFinished()
+		}
+	})
 }
 
 // ReportError delivers err on errCh, falling back to ctx.Done() so a send

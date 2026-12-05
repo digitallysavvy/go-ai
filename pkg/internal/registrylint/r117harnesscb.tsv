@@ -19,10 +19,7 @@ pkg/harness/sandbox/vercel/ndjson.go:sleepCtx:Err	safe	ctx.Err() or the SDK's ow
 pkg/harness/sandbox/vercel/stdin.go:APIClient.writeCommandStdin:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 pkg/harness/sandbox/vercel/stdin.go:commandStdin.usable:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 # round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
-pkg/mcp/safe_json.go:checkServerJSON:Decode	safe	json.Decoder.Decode of SDK data (matched by name)
-pkg/mcp/stdio_transport.go:StdioTransport.scanMessage:Err	safe	ctx.Err() (matched by name)
-pkg/mcp/stdio_transport.go:StdioTransport.watchExit:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
-pkg/mcp/stdio_transport.go:lit@399:Write	safe	the SDK own stdin pipe write (matched by name)
+pkg/mcp/stdio_transport.go:lit@400:Write	safe	the SDK own stdin pipe write (matched by name)
 pkg/mcp/stdio_transport.go:stdioProcess.wait:Do	safe	http.Client.Do / Process.Do of the SDK own client (matched by name); no caller hook
 pkg/providers/deepinfra/image_model.go:lit@355:Close	safe	the SDK own body / pipe close (matched by name)
 pkg/providers/deepinfra/image_model.go:writeImageFilePart:Write	safe	multipart.Writer / pipe write of the SDK own request body (matched by name)
@@ -36,7 +33,6 @@ pkg/providerutils/websocket/wstest/wstest.go:Idle.Next:Err	safe	ctx.Err() (match
 pkg/providerutils/websocket/wstest/wstest.go:IdleText.Next:Err	safe	ctx.Err() (matched by name)
 pkg/harness/opencode/session.go:promptControl.settle:Close	safe	the SDK's own bridge.Channel.Close (matched by name); the caller Conn behind it is closed through Channel.closeConn (callGuarded, round 118)
 pkg/harness/opencode/turn_fsm.go:turn.fire:Send	safe	the SDK's own bridge.Channel.Send (matched by name); the caller Conn behind it is written through Channel.sendConn (callGuarded, round 118)
-pkg/mcp/http_transport.go:lit@1466:Err	safe	ctx.Err() of the reconnect timer callback (matched by name)
 # round 119: a func-typed parameter of the ENCLOSING function called by a goroutine literal (captured) is now seen; the delivery queue (pkg/harness/bridge/delivery.go) runs SDK steps and the adapter-set Before hook on the draining goroutine and the caller Emit only on its own recovered worker (r119harness_delivery_test.go, every fault kind)
 pkg/harness/bridge/delivery.go:Delivery.drain:before	safe	before is set by the SDK adapter itself (the open-block bookkeeping of acp), never by the caller; the caller Emit runs on emitWorker behind a recover that also routes runtime.Goexit
 pkg/harness/bridge/delivery.go:Delivery.drain:fn	safe	fn is a step the SDK adapter queued (release / settle / close Done), never a caller function; the caller Emit runs on emitWorker

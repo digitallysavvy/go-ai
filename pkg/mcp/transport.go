@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // Transport defines the interface for MCP transport mechanisms
@@ -151,7 +153,6 @@ func guardOnError(fn func(error)) func(error) {
 		return nil
 	}
 	return func(err error) {
-		defer func() { _ = recover() }()
-		fn(err)
+		_ = guard.Call("OnError", func() { fn(err) })
 	}
 }

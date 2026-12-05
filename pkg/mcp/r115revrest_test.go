@@ -7,16 +7,6 @@ import (
 	"testing"
 )
 
-func TestR115revrestValidatorPanicRejectsTheServer(t *testing.T) {
-	err := validateASURLRecovering(func() error { panic("r115 validator boom") })
-	if err == nil || !strings.Contains(err.Error(), "r115 validator boom") {
-		t.Fatalf("err = %v", err)
-	}
-	if err := validateASURLRecovering(func() error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestR115revrestSelectASURLValidatorPanicRejects(t *testing.T) {
 	client := oauthTestClient(func(req *http.Request) (*http.Response, error) {
 		if strings.Contains(req.URL.String(), "oauth-authorization-server") {

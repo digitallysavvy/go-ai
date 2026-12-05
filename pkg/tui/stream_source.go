@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -105,7 +106,13 @@ func (s *StreamRenderSource) Next(ctx context.Context) (*provider.StreamChunk, e
 		s.resultCh = make(chan streamPumpResult)
 		s.stopCh = make(chan struct{})
 		s.stoppedCh = make(chan struct{})
-		go s.runPump(stream, s.resultCh, s.stopCh, s.stoppedCh)
+		resultCh, stopCh, stoppedCh := s.resultCh, s.stopCh, s.stoppedCh
+		// the caller's stream runs here: a fault of Next or Close is the
+		// error the reader gets, never the end of the process; the guard's
+		// done closes the channels after it
+		guard.Go("stream pump", func() { s.runPump(stream, resultCh, stopCh) }, func(f *guard.Fault) {
+			s.pumpDone(stream, resultCh, stopCh, stoppedCh, f)
+		})
 	}
 	resultCh := s.resultCh
 	s.mu.Unlock()
@@ -137,11 +144,7 @@ func (s *StreamRenderSource) Next(ctx context.Context) (*provider.StreamChunk, e
 // the caller stopped selecting on resultCh and asked to stop instead. It
 // always closes the stream itself exactly once before exiting, so it never
 // leaks regardless of why it stopped.
-func (s *StreamRenderSource) runPump(stream provider.TextStream, resultCh chan streamPumpResult, stopCh, stoppedCh chan struct{}) {
-	defer close(stoppedCh)
-	defer close(resultCh)
-	defer func() { _ = stream.Close() }()
-
+func (s *StreamRenderSource) runPump(stream provider.TextStream, resultCh chan streamPumpResult, stopCh chan struct{}) {
 	for {
 		select {
 		case <-stopCh:
@@ -160,6 +163,21 @@ func (s *StreamRenderSource) runPump(stream provider.TextStream, resultCh chan s
 			return
 		}
 	}
+}
+
+// pumpDone is the done of the pump: the fault of Next (if any) is delivered as
+// the last result, then the stream is closed, then the channels close
+// (stoppedCh last: it says the stream is closed).
+func (s *StreamRenderSource) pumpDone(stream provider.TextStream, resultCh chan streamPumpResult, stopCh, stoppedCh chan struct{}, f *guard.Fault) {
+	defer close(stoppedCh)
+	defer close(resultCh)
+	if f != nil {
+		select {
+		case resultCh <- streamPumpResult{err: f}:
+		case <-stopCh:
+		}
+	}
+	_ = guard.Call("stream Close", func() { _ = stream.Close() })
 }
 
 // waitForPumpStop waits for stoppedCh to close, bounded by

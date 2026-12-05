@@ -364,7 +364,6 @@ func (s *assemblyAITranscriptionStream) run(cfg assemblyAIStreamConfig) {
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
 	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CloseParts()
 	defer s.CancelContext()
 
 	var cancelOnce sync.Once

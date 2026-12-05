@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
@@ -344,13 +345,6 @@ type deepgramSpeechStream struct {
 	textExhausted atomic.Bool
 	cancelText    sync.Once
 	done          chan struct{}
-
-	// parent is the caller's context; runReported is set once the run
-	// goroutine's guard has reported (guarded by mu). Until then a cancelled
-	// stream context may be the run's own deferred cancel, not the caller's.
-	parent      context.Context
-	runFirst    bool // the next Go call starts the run goroutine (constructor only)
-	runReported bool
 }
 
 var _ provider.SpeechStreamer = (*SpeechModel)(nil)
@@ -366,36 +360,35 @@ func newDeepgramSpeechStream(parent context.Context, cfg deepgramSpeechStreamCon
 		hook:    deepgramSpeechStreamTestHook,
 		changed: make(chan struct{}),
 		done:    make(chan struct{}),
-		parent:  parent,
 	}
 	// A cancelled context must unblock a read or a write that is waiting on
 	// the peer: close the socket from here, independent of the run goroutine
 	// (which may itself be inside a write).
 	context.AfterFunc(ctx, func() { s.closeConn(false) })
-	s.runFirst = true
-	s.Go("run", func() { s.run() })
+	// the run goroutine: its done records a fault, then cancels the stream
+	// context and releases Close; a cancelled stream context is therefore never
+	// the run's own cancel seen before its fault is recorded (round 119)
+	guard.Go("run", s.run, s.runDone)
 	return s
 }
 
-// Go starts fn on a goroutine of the stream; a panic or a runtime.Goexit in
-// it (the caller's text source is read here) fails the stream (round 118).
-func (s *deepgramSpeechStream) Go(what string, fn func()) {
-	runner := s.runFirst
-	s.runFirst = false
-	if !runner {
-		providerutils.GoGuarded(what, s.fail, fn)
-		return
+// failFault is the done of a goroutine of the stream: a panic or a
+// runtime.Goexit in it (the caller's text source is read there) fails the
+// stream (round 118).
+func (s *deepgramSpeechStream) failFault(f *guard.Fault) {
+	if f != nil {
+		s.fail(f)
 	}
-	// the run goroutine: once it returned or its guard reported (a fault), a
-	// cancelled stream context is no longer its own deferred cancel
-	providerutils.GoGuarded(what, func(err error) { s.fail(err); s.markRunReported() }, func() { fn(); s.markRunReported() })
 }
 
-func (s *deepgramSpeechStream) markRunReported() {
-	s.mu.Lock()
-	s.runReported = true
-	s.signalLocked()
-	s.mu.Unlock()
+// runDone is the done of the run goroutine.
+func (s *deepgramSpeechStream) runDone(f *guard.Fault) {
+	s.failFault(f)
+	s.cancel()
+	// the caller's text source Cancel, once per stream: isolated so a
+	// runtime.Goexit in it cannot skip the release of Close below
+	_ = guard.CallIsolated(context.Background(), "text source Cancel", func() { s.releaseText(nil) }, nil)
+	close(s.done)
 }
 
 func (s *deepgramSpeechStream) signalLocked() {
@@ -413,15 +406,6 @@ func (s *deepgramSpeechStream) Next() (*provider.SpeechStreamPart, error) {
 			return nil, io.EOF
 		}
 		ctxErr := s.ctx.Err() // once: the context ends without the lock
-		if !s.finished && ctxErr != nil && s.parent.Err() == nil && !s.runReported {
-			// the run goroutine's own deferred cancel, its guard has not
-			// reported yet: wait for the fault it may be about to record
-			// instead of failing the stream with context.Canceled (round 119)
-			ch := s.changed
-			s.mu.Unlock()
-			<-ch
-			continue
-		}
 		if !s.finished && ctxErr != nil {
 			// An abort drops the queued parts (TS controller.error): do not
 			// hand one out in the window before the run goroutine sees it.
@@ -644,7 +628,10 @@ func (s *deepgramSpeechStream) scheduleKeepAlive() {
 	}
 	armed := !s.finished && !s.closeSent && s.ctx.Err() == nil
 	if armed {
-		s.stopKeepAlive = s.after(deepgramSpeechStreamKeepAlive, s.keepAliveFired)
+		// the keep-alive write reaches the connection DialOptions.WrapConn may
+		// have wrapped (caller code): it runs under the guard, on a goroutine
+		// of its own, and a fault fails the stream like a failed write
+		s.stopKeepAlive = s.after(deepgramSpeechStreamKeepAlive, func() { guard.Go("keep-alive", s.keepAliveFired, s.failFault) })
 	}
 	s.mu.Unlock()
 	if s.hook != nil {
@@ -686,12 +673,13 @@ func (s *deepgramSpeechStream) sendClose() error {
 }
 
 func (s *deepgramSpeechStream) run() {
-	defer close(s.done)
 	var wg sync.WaitGroup
+	// the reader ends on its own context: the stream's context is cancelled
+	// by runDone, after a fault of this goroutine is recorded
+	readerCtx, stopReader := context.WithCancel(s.ctx)
 	defer func() {
-		s.cancel()
+		stopReader()
 		s.stopTimer()
-		s.releaseText(nil)
 		wg.Wait()
 	}()
 
@@ -714,17 +702,19 @@ func (s *deepgramSpeechStream) run() {
 	// TS onOpen: stream-start, the keepalive clock, then the text sender.
 	s.push(provider.SpeechStreamPart{Type: provider.SpeechStreamPartTypeStreamStart, Warnings: s.cfg.warnings}, 0, false)
 	s.scheduleKeepAlive()
-	s.Go("text sender", func() {
+	guard.Go("text sender", func() {
 		if err := s.sendText(); err != nil && s.ctx.Err() == nil {
 			s.fail(err)
 		}
-	})
+	}, s.failFault)
 
 	frames := make(chan wsutil.Frame)
 	wg.Add(1)
-	s.Go("WebSocket reader", func() {
-		defer wg.Done()
-		wsutil.ReceiveFrames(s.ctx, conn, frames)
+	guard.Go("WebSocket reader", func() {
+		wsutil.ReceiveFrames(readerCtx, conn, frames)
+	}, func(f *guard.Fault) {
+		s.failFault(f)
+		wg.Done()
 	})
 
 	for {

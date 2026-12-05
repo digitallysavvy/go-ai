@@ -32,10 +32,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"golang.org/x/net/websocket"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/testseam"
@@ -200,24 +201,35 @@ func ReceiveLoop(ctx context.Context, conn *websocket.Conn, out chan<- Message) 
 // its own goroutine; Receive is for callers that pull one message per call
 // (e.g. a caller-driven duplex session rather than a push-based stream).
 func Receive(ctx context.Context, conn *websocket.Conn) (string, error) {
-	done := make(chan Message, 1)
-	go func() {
-		// the connection may wrap the caller's net.Conn (DialOptions.WrapConn):
-		// a fault there is the call's error (round 118)
-		var res Message
-		defer func() { done <- res }() // also after a runtime.Goexit
-		providerutils.RunGuarded("WebSocket read", func() {
-			msg, err := receiveText(conn)
-			res = Message{Text: msg, Err: err}
-		}, func(err error) { res = Message{Err: err} })
-	}()
+	done := recvResults.Get().(chan Message)
+	// the connection may wrap the caller's net.Conn (DialOptions.WrapConn):
+	// a fault there is the call's error (round 118). Exactly one result is sent:
+	// by the body when it returns, by the guard's done when it faulted.
+	guard.Go("WebSocket read", func() {
+		msg, err := receiveText(conn)
+		done <- Message{Text: msg, Err: err}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			done <- Message{Err: f}
+		}
+	})
 	select {
 	case <-ctx.Done():
-		return "", context.Cause(ctx) // TS onAbort(abortSignal.reason)
+		return "", context.Cause(ctx) // TS onAbort(abortSignal.reason); the channel is not reused: the goroutine still sends
 	case res := <-done:
+		recvResults.Put(done)
 		return res.Text, res.Err
 	}
 }
+
+// recvResults and sendResults recycle the one-slot result channel of a call
+// (Send runs once per audio chunk of a stream: a channel per call was an
+// allocation the guard's two closures would have added to; round 120). A
+// channel goes back only once its one result was received.
+var (
+	recvResults = sync.Pool{New: func() any { return make(chan Message, 1) }}
+	sendResults = sync.Pool{New: func() any { return make(chan error, 1) }}
+)
 
 // Send writes v (a string for a text frame, or []byte for a binary frame) to
 // conn, mirroring golang.org/x/net/websocket.Message's type-based framing so
@@ -225,16 +237,19 @@ func Receive(ctx context.Context, conn *websocket.Conn) (string, error) {
 // runs on its own goroutine so a cancelled ctx unblocks the caller even if
 // the underlying write is hung.
 func Send(ctx context.Context, conn *websocket.Conn, v interface{}) error {
-	done := make(chan error, 1)
-	go func() {
-		var err error
-		defer func() { done <- err }() // also after a runtime.Goexit
-		providerutils.RunGuarded("WebSocket write", func() { err = websocket.Message.Send(conn, v) }, func(e error) { err = e })
-	}()
+	done := sendResults.Get().(chan error)
+	// Exactly one result is sent: by the body when the write returns, by the
+	// guard's done when it faulted.
+	guard.Go("WebSocket write", func() { done <- websocket.Message.Send(conn, v) }, func(f *guard.Fault) {
+		if f != nil {
+			done <- f
+		}
+	})
 	select {
 	case <-ctx.Done():
-		return context.Cause(ctx) // TS onAbort(abortSignal.reason)
+		return context.Cause(ctx) // TS onAbort(abortSignal.reason); the channel is not reused: the goroutine still sends
 	case err := <-done:
+		sendResults.Put(done)
 		return err
 	}
 }
@@ -342,18 +357,20 @@ func dialWrapped(ctx context.Context, config *websocket.Config, wrap func(net.Co
 	var ws *websocket.Conn
 	var wsErr error
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		// the handshake reads and writes the (possibly caller's) wrapped
-		// connection: a fault there is the dial error (round 118)
-		providerutils.RunGuarded("WebSocket handshake", func() {
-			var e error
-			ws, e = websocket.NewClient(config, client)
-			if e != nil {
-				wsErr = &websocket.DialError{Config: config, Err: e}
-			}
-		}, func(e error) { ws, wsErr = nil, &websocket.DialError{Config: config, Err: e} })
-	}()
+	// the handshake reads and writes the (possibly caller's) wrapped
+	// connection: a fault there is the dial error (round 118)
+	guard.Go("WebSocket handshake", func() {
+		var e error
+		ws, e = websocket.NewClient(config, client)
+		if e != nil {
+			wsErr = &websocket.DialError{Config: config, Err: e}
+		}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			ws, wsErr = nil, &websocket.DialError{Config: config, Err: f}
+		}
+		close(done)
+	})
 	select {
 	case <-ctx.Done():
 		_ = client.SetDeadline(time.Now())

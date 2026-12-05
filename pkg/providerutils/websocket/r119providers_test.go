@@ -3,7 +3,7 @@ package websocket
 import (
 	"context"
 	"errors"
-	"github.com/digitallysavvy/go-ai/pkg/providerutils"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"io"
 	"runtime"
 	"strings"
@@ -101,11 +101,11 @@ func TestR119providersSessionFaultSubsets(t *testing.T) {
 					_, err = s.Next()
 				}
 				label := kind + "/" + strings.Join(maskNames(names, mask), "+")
-				var f *providerutils.Fault
+				var f *guard.Fault
 				if !errors.As(err, &f) {
 					t.Fatalf("%s waiting=%v: Next = %v, want a fault", label, waiting, err)
 				}
-				if f.Goexit != (kind == "goexit") {
+				if (f.Kind == guard.Goexit) != (kind == "goexit") {
 					t.Fatalf("%s: fault %v has the wrong kind", label, f)
 				}
 				ended.Wait()

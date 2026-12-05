@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 func enableRawTerminalMode(input io.Reader) func() {
@@ -77,7 +79,10 @@ func startTerminalResizeWatcher(output io.Writer, repaint func()) func() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, unix.SIGWINCH)
 	done := make(chan struct{})
-	go func() {
+	// repaint writes to the caller's output writer: a fault there ends the
+	// watcher (nothing waits for it; the writer's next fault on the stream's
+	// own goroutine is the one the caller sees)
+	guard.Go("terminal resize repaint", func() {
 		for {
 			select {
 			case <-ch:
@@ -86,7 +91,7 @@ func startTerminalResizeWatcher(output io.Writer, repaint func()) func() {
 				return
 			}
 		}
-	}()
+	}, func(*guard.Fault) {})
 	return func() {
 		signal.Stop(ch)
 		close(done)

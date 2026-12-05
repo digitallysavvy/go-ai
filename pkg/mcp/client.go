@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/retry"
@@ -325,7 +325,7 @@ func (c *MCPClient) Connect(ctx context.Context) error {
 	}
 
 	// Start message receiver
-	go c.runReceiveLoop()
+	c.runReceiveLoop()
 
 	if err := c.handshake(ctx); err != nil {
 		return fail(err)
@@ -1301,33 +1301,23 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 	return c.transport.Send(ctx, msg)
 }
 
-// receiveSafe calls the caller's Transport.Receive on the receive goroutine:
-// a panic becomes the error the loop reports (round 117), so the connection is
-// treated as lost instead of the process ending.
-func (c *MCPClient) receiveSafe() (msg *MCPMessage, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			msg, err = nil, NewMCPClientError(0, "MCP transport Receive panicked: "+cycleguard.PanicText(r), nil)
-			c.reportError(err)
-		}
-	}()
-	return c.transport.Receive(c.ctx)
-}
-
-// runReceiveLoop is the receive goroutine's entry: a fault of the caller's
-// code that the loop's own recovers do not cover (a runtime.Goexit in
-// Transport.Receive or OnError, which a recover cannot see) is reported
-// through OnError, and the connection is treated as lost, so no call waits for
-// a response the dead loop would have delivered (round 118).
+// runReceiveLoop starts the receive goroutine: a fault of the caller's code
+// that the loop's own Call does not cover (a runtime.Goexit in
+// Transport.Receive or OnError, which a recover cannot see) is reported through
+// OnError, and the connection is treated as lost, so no call waits for a
+// response the dead loop would have delivered (round 118).
 func (c *MCPClient) runReceiveLoop() {
-	providerutils.RunGuarded("MCP receive loop", c.receiveLoop, func(err error) {
+	guard.Go("MCP receive loop", c.receiveLoop, func(f *guard.Fault) {
+		if f == nil {
+			return
+		}
 		// the lost connection first: OnError is the caller's code, and a
 		// runtime.Goexit in it would skip whatever follows, leaving every
 		// waiting call on a dead loop (round 119)
 		if c.ctx.Err() == nil {
 			c.connLostOnce.Do(func() { close(c.connLost) })
 		}
-		c.reportError(NewMCPClientError(0, err.Error(), nil))
+		c.reportError(NewMCPClientError(0, f.Error(), nil))
 	})
 }
 
@@ -1340,14 +1330,27 @@ func (c *MCPClient) receiveLoop() {
 		default:
 		}
 
-		msg, err := c.receiveSafe()
-		if err != nil {
+		// the caller's Transport.Receive: a panic is the error the loop reports
+		// (round 117), so the connection is treated as lost instead of the
+		// process ending; a Goexit ends the loop and reaches the done of runReceiveLoop
+		var msg *MCPMessage
+		var err error
+		fault := guard.Call("MCP transport Receive", func() { msg, err = c.transport.Receive(c.ctx) })
+		if fault != nil || err != nil {
 			// Connection closed or error
 			if c.config.EnableLogging {
-				fmt.Printf("MCP receive error: %v\n", err)
+				if fault != nil {
+					fmt.Printf("MCP receive error: %v\n", fault)
+				} else {
+					fmt.Printf("MCP receive error: %v\n", err)
+				}
 			}
 			if c.ctx.Err() == nil {
 				c.connLostOnce.Do(func() { close(c.connLost) })
+			}
+			if fault != nil {
+				// after the lost connection: OnError may itself fault
+				c.reportError(NewMCPClientError(0, fault.Error(), nil))
 			}
 			return
 		}
@@ -1388,7 +1391,8 @@ func (c *MCPClient) receiveLoop() {
 			// further client calls (e.g. list/read) whose responses are only
 			// delivered by this very receive loop; running it inline here
 			// would deadlock any such nested call against its own response.
-			go c.handleRequest(msg)
+			rc := &requestCall{c: c, msg: msg}
+			guard.Go("MCP server request handler", rc.run, rc.fault)
 		}
 	}
 }
@@ -1409,8 +1413,7 @@ func (c *MCPClient) reportError(err error) {
 	if c.config.OnError != nil {
 		// A panicking callback must not kill the receive goroutine (the
 		// process with it): the error is already being reported, drop it.
-		defer func() { _ = recover() }()
-		c.config.OnError(err)
+		_ = guard.Call("OnError", func() { c.config.OnError(err) })
 	}
 }
 
@@ -1418,12 +1421,10 @@ func (c *MCPClient) reportError(err error) {
 // so the server's request is still answered (TS: a throw is answered with
 // -32603).
 func callElicitationHandler(handler func(context.Context, ElicitationRequest) (ElicitResult, error), ctx context.Context, request ElicitationRequest) (result ElicitResult, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			result, err = ElicitResult{}, errors.New("elicitation handler panicked: "+cycleguard.PanicText(r))
-		}
-	}()
-	return handler(ctx, request)
+	if f := guard.Call("elicitation handler", func() { result, err = handler(ctx, request) }); f != nil {
+		return ElicitResult{}, errors.New(f.Error())
+	}
+	return result, err
 }
 
 // pendingKey converts a response ID decoded from JSON into the uint64 key
@@ -1483,20 +1484,39 @@ func (c *MCPClient) handleNotification(msg *MCPMessage) {
 // is answered with an error, as a handler error is, so the server does not
 // wait for it.
 func (c *MCPClient) handleRequest(msg *MCPMessage) {
-	var replied atomic.Bool
-	reply := func(r *MCPMessage) bool {
-		replied.Store(true)
-		return c.sendReply(r)
+	rc := &requestCall{c: c, msg: msg}
+	if f := guard.Call("MCP server request handler", rc.run); f != nil {
+		rc.fault(f)
 	}
-	providerutils.RunGuarded("MCP server request handler", func() { c.handleRequestReplying(msg, reply) }, func(err error) {
-		// the server's answer first: OnError is the caller's code, and a
-		// runtime.Goexit in it would skip the reply the server waits for
-		// (round 119)
-		if !replied.Load() && msg.ID != nil {
-			reply(CreateErrorResponse(msg.ID, ErrorCodeInternalError, err.Error(), nil))
-		}
-		c.reportError(NewMCPClientError(0, err.Error(), nil))
-	})
+}
+
+// requestCall is one server request being answered: the receive loop starts
+// it with guard.Go (run is the body, fault the done); handleRequest is the
+// synchronous form on the calling goroutine.
+type requestCall struct {
+	c       *MCPClient
+	msg     *MCPMessage
+	replied atomic.Bool
+}
+
+func (rc *requestCall) reply(r *MCPMessage) bool {
+	rc.replied.Store(true)
+	return rc.c.sendReply(r)
+}
+
+func (rc *requestCall) run() { rc.c.handleRequestReplying(rc.msg, rc.reply) }
+
+// fault is the done of the request goroutine: the server's answer first
+// (OnError is the caller's code, and a runtime.Goexit in it would skip the
+// reply the server waits for: round 119), then OnError.
+func (rc *requestCall) fault(f *guard.Fault) {
+	if f == nil {
+		return
+	}
+	if !rc.replied.Load() && rc.msg.ID != nil {
+		rc.reply(CreateErrorResponse(rc.msg.ID, ErrorCodeInternalError, f.Error(), nil))
+	}
+	rc.c.reportError(NewMCPClientError(0, f.Error(), nil))
 }
 
 func (c *MCPClient) handleRequestReplying(msg *MCPMessage, reply func(*MCPMessage) bool) {

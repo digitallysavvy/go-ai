@@ -348,7 +348,6 @@ type geminiLiveTranscription struct {
 }
 
 func (s *geminiLiveTranscriptionStream) run(cfg geminiLiveTranscriptionStreamConfig) {
-	defer s.CloseParts()
 	defer failOnAbort(s.SetErr, s.abortCtx)
 	// TS cleanup() cancels the caller's audio on every terminal path, also a
 	// consumer cancel or an abort that unblocks a pending emit.
