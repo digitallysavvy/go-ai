@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -66,8 +68,17 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 	pr, pw := io.Pipe()
 	body := &multipartBody{pr: pr, parts: parts}
 
-	go func() {
-		writeErr := writeMultipartParts(pw, boundary, parts)
+	// A file part's Content is the caller's io.Reader (and io.Closer): its
+	// Read runs on this goroutine. A panic or runtime.Goexit there ends the
+	// body with that fault as the read error (the request fails with it), and the
+	// pipe closes in done, after the fault is known.
+	var writeErr error
+	guard.Go("multipart body writer", func() {
+		writeErr = writeMultipartParts(pw, boundary, parts)
+	}, func(f *guard.Fault) {
+		if f != nil {
+			writeErr = f
+		}
 		// pw.CloseWithError(nil) is equivalent to pw.Close(): io.Pipe reports a
 		// nil error as io.EOF to the reader side.
 		if writeErr == nil {
@@ -75,10 +86,10 @@ func NewMultipartStreamBody(parts []MultipartStreamPart) (io.ReadCloser, string,
 		}
 		_ = pw.CloseWithError(writeErr)
 		if writeErr != nil {
-			// TS dispose(): release every source part after a failed write.
+			// TS dispose(): release every source part after a failed write
 			body.releaseContents()
 		}
-	}()
+	})
 
 	return body, "multipart/form-data; boundary=" + boundary, nil
 }
@@ -111,7 +122,10 @@ func (b *multipartBody) releaseContents() {
 				continue
 			}
 			if c, ok := part.Content.(io.Closer); ok {
-				_ = c.Close()
+				// the caller's Close: also reached from the HTTP transport's own
+				// goroutine (Body.Close), so a panic or runtime.Goexit of it is
+				// survived here, per part (the others still close)
+				_ = guard.CallIsolated(context.Background(), "multipart part Close", func() { _ = c.Close() }, nil)
 			}
 		}
 	})

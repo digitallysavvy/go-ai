@@ -33,6 +33,10 @@ package registrylint
 //	errors errors.Is / errors.As / errors.Join (a caller's Unwrap / Is)
 //	fmt    a fmt verb applied to a non-basic value (fmt recovers a panic of
 //	       Error / String but not runtime.Goexit)
+//	wrap   (round 120) a method of a type from outside the module that wraps
+//	       an interface value (net.Conn, io.Reader, io.Writer, error, ...), such
+//	       as *x/net/websocket.Conn.Close / Write / SetDeadline, bufio.Writer,
+//	       multipart.Writer: see r120wrap_test.go
 //
 // A hit knows whether a deferred recover() is on the path BEFORE the call
 // (panic routed y/n) and whether a call to a pkg/internal/guard form wraps it
@@ -107,9 +111,21 @@ var (
 	r119hsErr  error
 )
 
+// r119hsAreas: round 120 widened the scan from the harness side (harness,
+// codemode, langchain, llamaindex) to every package of pkg/ that starts
+// goroutines outside the providers' area of r118callersweep (the class sweep:
+// pkg/ai, agent, workflow, ... reach caller code through standard-library
+// wrappers too).
+var r119hsAreas = []string{
+	"harness", "codemode", "langchain", "llamaindex",
+	"ai", "agent", "workflow", "middleware", "policy", "telemetry", "tui", "toolbash", "toolwebfetch",
+	"observability", "core", "modelcatalog", "schema", "jsonparser",
+	"internal/http", "internal/polling", "internal/ordered", "internal/wsguard", "internal/wslifecycle", "internal/retry",
+}
+
 func r119hsArea(path string) bool {
 	const m = "github.com/digitallysavvy/go-ai/pkg/"
-	for _, a := range []string{"harness", "codemode", "langchain", "llamaindex"} {
+	for _, a := range r119hsAreas {
 		if path == m+a || strings.HasPrefix(path, m+a+"/") {
 			return true
 		}
@@ -119,7 +135,7 @@ func r119hsArea(path string) bool {
 
 func r119hsList(root string) ([]r119hsPkg, error) {
 	args := []string{"list", "-export", "-deps", "-json"}
-	for _, a := range []string{"harness", "codemode", "langchain", "llamaindex"} {
+	for _, a := range r119hsAreas {
 		args = append(args, "./pkg/"+a+"/...")
 	}
 	cmd := exec.Command("go", args...)
@@ -747,6 +763,9 @@ func (s *r119hsScan) call(c *r119hsChecked, x *ast.CallExpr, covered token.Pos, 
 					emit("iface", types.ExprString(f), tn+"."+fn.Name())
 				}
 				return
+			}
+			if d := r120WrapDetail(fn, sel.Recv()); d != "" && !r119hsStdio[r119hsQual(fn)] {
+				emit("wrap", types.ExprString(f), d)
 			}
 			s.follow(c, fn, site, path, guarded, panicOK, depth, visited)
 			s.specials(c, x, fn, emit)

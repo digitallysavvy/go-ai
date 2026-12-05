@@ -502,13 +502,20 @@ func (c *xNetWebSocketConn) receiveFrame(ctx context.Context) (realtimeFrame, er
 	if c.pending == nil {
 		ch := make(chan realtimeFrameResult, 1)
 		c.pending = ch
-		go func() {
+		// The read reaches the connection a dial hook may have wrapped (caller
+		// code): a panic or runtime.Goexit there is the receive error, sent
+		// from done (exactly one result either way).
+		guard.Go("realtime WebSocket read", func() {
 			// One whole message: continuation frames are joined and the
 			// UTF-8 check runs on the whole text, as the TS WebSocket
 			// message event delivers it (core2-02).
 			data, binary, err := wsutil.ReceiveMessage(c.conn)
 			ch <- realtimeFrameResult{frame: realtimeFrame{data: data, binary: binary}, err: err}
-		}()
+		}, func(f *guard.Fault) {
+			if f != nil {
+				ch <- realtimeFrameResult{err: f}
+			}
+		})
 	}
 	select {
 	case <-ctx.Done():
@@ -540,10 +547,17 @@ func (c *xNetWebSocketConn) SendBinary(ctx context.Context, message []byte) erro
 		return err
 	}
 	done := make(chan error, 1)
-	go func() {
-		defer c.unlockSend()
+	// The write reaches the connection a dial hook may have wrapped (caller
+	// code): a fault is the send error, and the semaphore is released in done,
+	// after it.
+	guard.Go("realtime WebSocket write", func() {
 		done <- websocket.Message.Send(c.conn, message)
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			done <- f
+		}
+		c.unlockSend()
+	})
 	select {
 	case <-ctx.Done():
 		return ctx.Err()

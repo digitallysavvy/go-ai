@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"golang.org/x/net/websocket"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // Frame is one received data message from ReceiveFrames, or the terminal
@@ -46,8 +48,16 @@ type Frame struct {
 //   - ReceiveFrames must not run concurrently with another receive on conn.
 func ReceiveFrames(ctx context.Context, conn *websocket.Conn, out chan<- Frame) {
 	// Unblock a read that is waiting for the peer once ctx is done.
+	// SetReadDeadline reaches the connection a DialOptions.WrapConn hook may
+	// have wrapped (caller code): the AfterFunc goroutine only starts the
+	// guarded one, so a panic or runtime.Goexit of the hook's SetReadDeadline
+	// does not end the process. The fault is dropped by design: ctx is done, the
+	// reader is returning without a frame (see Cancellation above), nobody is
+	// waiting for a result, and the owner closes the connection next.
 	stop := context.AfterFunc(ctx, func() {
-		_ = conn.SetReadDeadline(time.Unix(1, 0))
+		guard.Go("WebSocket read deadline", func() {
+			_ = conn.SetReadDeadline(time.Unix(1, 0))
+		}, func(*guard.Fault) {})
 	})
 	defer stop()
 	for {

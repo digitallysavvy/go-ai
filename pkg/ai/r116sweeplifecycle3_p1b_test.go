@@ -472,6 +472,7 @@ func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
 	signal := func() { once.Do(func() { close(read) }) }
 	var uiChunks <-chan UIMessageChunk
 	var uiErrs <-chan error
+	waitClaim := false
 	switch claim {
 	case "stream-readall":
 		st, err := res.Stream()
@@ -511,9 +512,11 @@ func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
 			signal()
 		}
 	case "consume":
-		go func() { defer close(done); signal(); _ = res.ConsumeStream() }()
+		waitClaim = true
+		go func() { defer close(done); _ = res.ConsumeStream() }()
 	case "pipe-text":
-		go func() { defer close(done); signal(); _ = res.PipeTextStreamToResponse(ctx, &bytes.Buffer{}) }()
+		waitClaim = true
+		go func() { defer close(done); _ = res.PipeTextStreamToResponse(ctx, &bytes.Buffer{}) }()
 	case "response-abandoned":
 		resp, err := res.ToTextStreamResponse(ctx, nil)
 		if err != nil {
@@ -527,14 +530,35 @@ func r116sl3SingleCell(t *testing.T, end, claim, ev string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		signal() // ElementStreamSingleConsumer claimed the stream before it returned
 		go func() {
 			defer close(done)
-			signal()
 			for range ch {
 			}
 		}()
 	default:
 		close(done)
+		signal()
+	}
+	// The consumers that claim inside a call (ConsumeStream, PipeTextStreamToResponse)
+	// are not "reading" until the stream is claimed: signalling from the
+	// goroutine before the call let a second Stream() win the claim under load
+	// (the product claims under s.mu at once, as the cells then show). Wait for
+	// the claim itself, with a bound.
+	if waitClaim {
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			res.mu.Lock()
+			claimed := res.claimed
+			res.mu.Unlock()
+			if claimed {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the first consumer never claimed the stream")
+			}
+			runtime.Gosched()
+		}
 		signal()
 	}
 	<-read

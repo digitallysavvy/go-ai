@@ -247,10 +247,24 @@ func TestPortcarrywfChunkTimerResetsOnlyOnOutput(t *testing.T) {
 		}
 		portcarrywfWantCause(t, model.contexts()[0], "Chunk timeout of 100ms exceeded")
 	})
+	// The product's chunk timer is context.WithTimeoutCause (no clock seam), so
+	// the positive cells (a delta resets the timer) use a wide margin instead of a
+	// fake clock: the timeout is perChunkWide, every gap between deltas is
+	// deltaGap, and the gaps add up to MORE than the timeout (8 x 150ms = 1.2s
+	// > 1s; 4 x 300ms = 1.2s > 1s), so a timer that is not reset still aborts. A
+	// reset timer fails only if one chunk is delivered more than 850ms
+	// (700ms for the tool input cell) later than scheduled, which a loaded
+	// machine does not do (the previous 40ms gap / 150ms timeout left 110ms and
+	// failed under the full-suite load).
+	const (
+		perChunkWide = 1000 * time.Millisecond
+		deltaGap     = 150 * time.Millisecond
+		toolInputGap = 300 * time.Millisecond
+	)
 	deltas := func(kind provider.ChunkType, ids ...string) []portcarrywfSegment {
 		segs := []portcarrywfSegment{}
 		for _, d := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-			segs = append(segs, portcarrywfSegment{after: 40 * time.Millisecond, chunks: []provider.StreamChunk{{Type: kind, ID: ids[0], Text: d, Reasoning: d}}})
+			segs = append(segs, portcarrywfSegment{after: deltaGap, chunks: []provider.StreamChunk{{Type: kind, ID: ids[0], Text: d, Reasoning: d}}})
 		}
 		return segs
 	}
@@ -258,7 +272,7 @@ func TestPortcarrywfChunkTimerResetsOnlyOnOutput(t *testing.T) {
 		segments := append([]portcarrywfSegment{{chunks: []provider.StreamChunk{portcarrywfTextStart("text-1")}}}, deltas(provider.ChunkTypeText, "text-1")...)
 		segments = append(segments, portcarrywfSegment{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeTextEnd, ID: "text-1"}, portcarrywfFinishStop()}, close: true})
 		model := portcarrywfScheduledStreamModel(func(int) []portcarrywfSegment { return segments }, true)
-		run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{PerChunk: portcarrywfDur(150)}, 0, nil)
+		run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{PerChunk: portcarrywfDur(int(perChunkWide / time.Millisecond))}, 0, nil)
 		if len(run.steps) != 1 || run.steps[0].Text != "abcdefgh" {
 			t.Fatalf("steps = %d, text %q, want one step abcdefgh", len(run.steps), func() string {
 				if len(run.steps) > 0 {
@@ -272,7 +286,7 @@ func TestPortcarrywfChunkTimerResetsOnlyOnOutput(t *testing.T) {
 		segments := append([]portcarrywfSegment{{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeReasoningStart, ID: "r-1"}}}}, deltas(provider.ChunkTypeReasoning, "r-1")...)
 		segments = append(segments, portcarrywfSegment{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeReasoningEnd, ID: "r-1"}, portcarrywfFinishStop()}, close: true})
 		model := portcarrywfScheduledStreamModel(func(int) []portcarrywfSegment { return segments }, true)
-		run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{PerChunk: portcarrywfDur(150)}, 0, nil)
+		run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{PerChunk: portcarrywfDur(int(perChunkWide / time.Millisecond))}, 0, nil)
 		if len(run.steps) != 1 || run.steps[0].ReasoningText != "abcdefgh" {
 			t.Fatalf("steps = %d, want one step with reasoning abcdefgh (aborts %d)", len(run.steps), run.aborts)
 		}
@@ -280,7 +294,7 @@ func TestPortcarrywfChunkTimerResetsOnlyOnOutput(t *testing.T) {
 	t.Run("tool input deltas reset it", func(t *testing.T) {
 		segments := []portcarrywfSegment{{chunks: []provider.StreamChunk{{Type: provider.ChunkTypeToolInputStart, ID: "call-1", ToolCall: &types.ToolCall{ID: "call-1", ToolName: "weather"}}}}}
 		for _, d := range []string{`{"ci`, `ty":`, `"Lon`, `don"}`} {
-			segments = append(segments, portcarrywfSegment{after: 40 * time.Millisecond, chunks: []provider.StreamChunk{{Type: provider.ChunkTypeToolInputDelta, ID: "call-1", Text: d}}})
+			segments = append(segments, portcarrywfSegment{after: toolInputGap, chunks: []provider.StreamChunk{{Type: provider.ChunkTypeToolInputDelta, ID: "call-1", Text: d}}})
 		}
 		call := portcarrywfCall("call-1", "weather", map[string]interface{}{"city": "London"})
 		segments = append(segments, portcarrywfSegment{chunks: []provider.StreamChunk{
@@ -290,7 +304,7 @@ func TestPortcarrywfChunkTimerResetsOnlyOnOutput(t *testing.T) {
 		model := portcarrywfScheduledStreamModel(func(int) []portcarrywfSegment { return segments }, true)
 		// A tool without Execute ends the run after the first step.
 		noExec := types.Tool{Name: "weather", Description: "w", Parameters: portcarrywfCitySchema()}
-		run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{PerChunk: portcarrywfDur(150)}, 0, []types.Tool{noExec})
+		run := portcarrywfStreamWithTimeout(t, model, &ai.TimeoutConfig{PerChunk: portcarrywfDur(int(perChunkWide / time.Millisecond))}, 0, []types.Tool{noExec})
 		if len(run.steps) != 1 || len(run.steps[0].ToolCalls) != 1 || run.steps[0].ToolCalls[0].ToolName != "weather" {
 			t.Fatalf("steps = %d (aborts %d), want one step with the weather call", len(run.steps), run.aborts)
 		}

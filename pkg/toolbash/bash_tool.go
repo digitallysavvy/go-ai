@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	providerrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -201,29 +202,60 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	}
 
 	stdout, stderr := newBoundedOutput(b.maxOutput), newBoundedOutput(b.maxOutput)
+	// The process belongs to the caller's sandbox: its readers and its Wait are
+	// caller code. They run under the guard, and a fault of either is the tool's
+	// error (the first one wins), not the end of the process.
 	var readers sync.WaitGroup
-	drain := func(r io.Reader, dst *boundedOutput) {
-		defer readers.Done()
-		_, _ = io.Copy(dst, r)
+	var faultMu sync.Mutex
+	var fault *guard.Fault
+	faulted := make(chan struct{}) // closed by the first reader fault
+	record := func(f *guard.Fault) {
+		if f != nil {
+			faultMu.Lock()
+			if fault == nil {
+				fault = f
+				close(faulted)
+			}
+			faultMu.Unlock()
+		}
+	}
+	drain := func(what string, r io.Reader, dst *boundedOutput) {
+		guard.Go(what, func() { _, _ = io.Copy(dst, r) }, func(f *guard.Fault) {
+			record(f)
+			readers.Done()
+		})
 	}
 	readers.Add(2)
-	go drain(proc.Stdout(), stdout)
-	go drain(proc.Stderr(), stderr)
+	drain("sandbox stdout read", proc.Stdout(), stdout)
+	drain("sandbox stderr read", proc.Stderr(), stderr)
 
 	type waitResult struct {
 		res providerutils.SandboxProcessResult
 		err error
 	}
 	waited := make(chan waitResult, 1)
-	go func() {
+	guard.Go("sandbox process Wait", func() {
 		res, werr := proc.Wait()
 		waited <- waitResult{res, werr}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			waited <- waitResult{err: f}
+		}
+	})
 
 	var result waitResult
 	timedOut := false
 	select {
 	case result = <-waited:
+	case <-faulted:
+		// a reader of the sandbox's output died: nobody drains the pipe any more,
+		// so the process could block on a full pipe for ever: stop it and report
+		// the fault
+		_ = proc.Kill()
+		faultMu.Lock()
+		f := fault
+		faultMu.Unlock()
+		return Output{}, f
 	case <-runCtx.Done():
 		// Kill the process (its whole group on sandboxes that use one)
 		// instead of relying on the sandbox to notice the cancellation.
@@ -250,6 +282,13 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	case <-time.After(ioGrace):
 		closeIfCloser(proc.Stdout())
 		closeIfCloser(proc.Stderr())
+	}
+
+	faultMu.Lock()
+	readFault := fault
+	faultMu.Unlock()
+	if readFault != nil {
+		return Output{}, readFault
 	}
 
 	exitCode := result.res.ExitCode
