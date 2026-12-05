@@ -91,7 +91,7 @@ if [ -z "${GATE_NO_LOCK:-}" ]; then
   else
     lockdir="${XDG_CACHE_HOME:-$HOME/.cache}/go-ai-gate"
   fi
-  mkdir -p "$(dirname "$lockdir")"
+  mkdir -p "$lockdir"
   lock="$lockdir/heavy.lock"
   started="$(ps -o lstart= -p $$ | sed 's/^ *//')"
   take_lock() {
