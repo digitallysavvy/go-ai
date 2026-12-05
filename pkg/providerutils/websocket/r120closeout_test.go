@@ -25,7 +25,7 @@ func TestR120closeoutAtEndOrderAndCause(t *testing.T) {
 	var got []string
 	var errAtCleanup error
 	var ctxDoneAtCleanup bool
-	var causeSeen error = errors.New("unset")
+	causeSeen := errors.New("unset")
 	s.Go("run", func() {
 		s.AtEnd(func(error) { mu.Lock(); got = append(got, "first-registered"); mu.Unlock() })
 		s.AtEnd(func(cause error) {

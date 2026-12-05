@@ -92,8 +92,8 @@ func Run(ctx context.Context, n, limit int, fn func(i int) error) []bool {
 				stopped = true
 				mu.Unlock()
 				panicMu.Lock()
-				switch {
-				case f.Kind == guard.Panic:
+				switch f.Kind {
+				case guard.Panic:
 					// The first panic wins.
 					if !panicked {
 						panicked, panicVal = true, f.Value

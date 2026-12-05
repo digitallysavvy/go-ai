@@ -77,7 +77,7 @@ func (f r120coFault) check(t *testing.T, err error) {
 
 // r120coRooted runs fn on a goroutine started by guard.Go (the rooting the
 // sites have) and returns what fn returned and the fault of that goroutine.
-func r120coRooted(t *testing.T, fn func() error) (error, *guard.Fault) { //nolint:revive // the fault of the goroutine is the second result
+func r120coRooted(t *testing.T, fn func() error) (*guard.Fault, error) {
 	t.Helper()
 	type res struct {
 		err error
@@ -89,7 +89,7 @@ func r120coRooted(t *testing.T, fn func() error) (error, *guard.Fault) { //nolin
 	guard.Go("r120 closeout cell", func() { r.err = fn(); r.ran = true }, func(f *guard.Fault) { r.f = f; got <- r })
 	select {
 	case r = <-got:
-		return r.err, r.f
+		return r.f, r.err
 	case <-time.After(30 * time.Second): // failure net only
 		t.Fatal("HANG")
 		return nil, nil
@@ -125,7 +125,7 @@ func TestR120closeoutAdapterCallbacksBecomeErrors(t *testing.T) {
 	for name, call := range sites {
 		for _, f := range r120coFaults() {
 			t.Run(name+"/"+f.name, func(t *testing.T) {
-				err, fault := r120coRooted(t, func() error { return call(f) })
+				fault, err := r120coRooted(t, func() error { return call(f) })
 				if fault != nil {
 					t.Fatalf("the fault escaped the site: %v", fault)
 				}
