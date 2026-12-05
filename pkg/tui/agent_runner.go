@@ -12,7 +12,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/google/uuid"
 )
@@ -376,14 +376,14 @@ func applyToolApprovalResponse(messages []types.Message, request AgentTUIToolApp
 	return nil
 }
 
-// readToolApprovalRecovering calls the renderer's ReadToolApproval. A panic is
-// an error that ends the run with the call unapproved (fail closed), never an
-// answer.
+// readToolApprovalRecovering calls the renderer's ReadToolApproval. A panic or a
+// runtime.Goexit is an error that ends the run with the call unapproved (fail
+// closed), never an answer. The call is isolated (once per approval request,
+// never per chunk) and waits for the reader however long it takes: the reader
+// owns the terminal and reads ctx itself.
 func readToolApprovalRecovering(ctx context.Context, reader AgentTUIToolApprovalReader, request AgentTUIToolApprovalRequest, opts TerminalSessionOptions) (response AgentTUIToolApprovalResponse, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			response, err = AgentTUIToolApprovalResponse{}, fmt.Errorf("tool approval input panicked: %s", cycleguard.PanicText(r))
-		}
-	}()
-	return reader.ReadToolApproval(ctx, request, opts)
+	if f := guard.CallIsolated(nil, "tool approval input", func() { response, err = reader.ReadToolApproval(ctx, request, opts) }, nil); f != nil {
+		return AgentTUIToolApprovalResponse{}, f
+	}
+	return response, err
 }

@@ -26,10 +26,10 @@ func TestR118callersweepMarshalerGoexitIsTheGuardsFault(t *testing.T) {
 		var got []error
 		var wg sync.WaitGroup
 		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			guard.Go("marshal", func() { _, _ = f(map[string]interface{}{"a": r118csGoexit{}}) }, func(f *guard.Fault) { got = append(got, f) })
-		}()
+		guard.Go("marshal", func() { _, _ = f(map[string]interface{}{"a": r118csGoexit{}}) }, func(f *guard.Fault) {
+			got = append(got, f)
+			wg.Done()
+		})
 		wg.Wait()
 		if len(got) != 1 || !strings.Contains(got[0].Error(), "runtime.Goexit") {
 			t.Errorf("%s: reports %v", name, got)

@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"io"
 	"net/http"
@@ -106,7 +105,7 @@ func (h *mcpEventWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var body []byte
 	if f := guard.Call("MCP event webhook callback", func() { status, body = h.handle(w, r) }); f != nil {
-		if f.Kind == guard.Panic && f.Text == cycleguard.PanicText(http.ErrAbortHandler) {
+		if f.Kind == guard.Panic && f.Text == http.ErrAbortHandler.Error() {
 			// net/http's own way to abort the connection is not a failed delivery
 			panic(http.ErrAbortHandler)
 		}

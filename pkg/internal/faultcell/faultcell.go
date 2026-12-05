@@ -167,7 +167,7 @@ func Within(t *testing.T, what string, fn func()) {
 
 // NoBareGo fails the test when a non-test file of dir holds more `go`
 // statements than want. The goroutines of the WebSocket streams start through
-// Session.Go (providerutils.GoGuarded), so a stream package wants 0; a package
+// Session.Go (guard.Go), so a stream package wants 0; a package
 // that keeps a bare `go` (a pipe writer of SDK data) names the count here, so a
 // new one is a deliberate edit.
 func NoBareGo(t *testing.T, dir string, want int) {
@@ -195,6 +195,6 @@ func NoBareGo(t *testing.T, dir string, want int) {
 		})
 	}
 	if got != want {
-		t.Fatalf("%s has %d bare go statements, want %d: start goroutines with Session.Go / providerutils.GoGuarded (round 118)", dir, got, want)
+		t.Fatalf("%s has %d bare go statements, want %d: start goroutines with Session.Go / guard.Go (round 118, 120)", dir, got, want)
 	}
 }

@@ -325,11 +325,7 @@ func (c *MCPClient) Connect(ctx context.Context) error {
 	}
 
 	// Start message receiver
-	// a fault of the caller's code that the loop's own Call does not cover (a
-	// runtime.Goexit in Transport.Receive or OnError, which a recover cannot see)
-	// is reported through OnError, and the connection is treated as lost, so no
-	// call waits for a response the dead loop would have delivered (round 118).
-	guard.Go("MCP receive loop", c.receiveLoop, c.receiveLoopDone)
+	c.runReceiveLoop()
 
 	if err := c.handshake(ctx); err != nil {
 		return fail(err)
@@ -1305,18 +1301,24 @@ func (c *MCPClient) notify(ctx context.Context, method string, params interface{
 	return c.transport.Send(ctx, msg)
 }
 
-// receiveLoopDone is the done of the receive goroutine: on a fault the lost
-// connection is published first, then OnError: OnError is the caller's code,
-// and a runtime.Goexit in it would skip whatever follows, leaving every waiting
-// call on a dead loop (round 119).
-func (c *MCPClient) receiveLoopDone(f *guard.Fault) {
-	if f == nil {
-		return
-	}
-	if c.ctx.Err() == nil {
-		c.connLostOnce.Do(func() { close(c.connLost) })
-	}
-	c.reportError(NewMCPClientError(0, f.Error(), nil))
+// runReceiveLoop starts the receive goroutine: a fault of the caller's code
+// that the loop's own Call does not cover (a runtime.Goexit in
+// Transport.Receive or OnError, which a recover cannot see) is reported through
+// OnError, and the connection is treated as lost, so no call waits for a
+// response the dead loop would have delivered (round 118).
+func (c *MCPClient) runReceiveLoop() {
+	guard.Go("MCP receive loop", c.receiveLoop, func(f *guard.Fault) {
+		if f == nil {
+			return
+		}
+		// the lost connection first: OnError is the caller's code, and a
+		// runtime.Goexit in it would skip whatever follows, leaving every
+		// waiting call on a dead loop (round 119)
+		if c.ctx.Err() == nil {
+			c.connLostOnce.Do(func() { close(c.connLost) })
+		}
+		c.reportError(NewMCPClientError(0, f.Error(), nil))
+	})
 }
 
 // receiveLoop continuously receives messages from the transport

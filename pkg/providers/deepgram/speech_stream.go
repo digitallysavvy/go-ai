@@ -628,7 +628,10 @@ func (s *deepgramSpeechStream) scheduleKeepAlive() {
 	}
 	armed := !s.finished && !s.closeSent && s.ctx.Err() == nil
 	if armed {
-		s.stopKeepAlive = s.after(deepgramSpeechStreamKeepAlive, s.keepAliveFired)
+		// the keep-alive write reaches the connection DialOptions.WrapConn may
+		// have wrapped (caller code): it runs under the guard, on a goroutine
+		// of its own, and a fault fails the stream like a failed write
+		s.stopKeepAlive = s.after(deepgramSpeechStreamKeepAlive, func() { guard.Go("keep-alive", s.keepAliveFired, s.failFault) })
 	}
 	s.mu.Unlock()
 	if s.hook != nil {

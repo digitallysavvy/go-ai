@@ -18,6 +18,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/jsonparser"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -219,7 +220,22 @@ func (r *TerminalRenderer) ReadPrompt(ctx context.Context, options TerminalSessi
 	r.mu.Unlock()
 	blinkDone := make(chan struct{})
 	defer close(blinkDone)
-	go func() {
+	// The blink repaint writes to the caller's output writer: a fault there ends
+	// the blink and is recorded as an error section (the lock is released by
+	// the deferred unlock, so the record below can take it).
+	blink := func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		select {
+		case <-blinkDone:
+			return false
+		default:
+		}
+		cursorVisible = !cursorVisible
+		r.paintLocked(inputText, true, cursorVisible, contextSize)
+		return true
+	}
+	guard.Go("cursor blink", func() {
 		ticker := time.NewTicker(inputCursorBlink)
 		defer ticker.Stop()
 		for {
@@ -227,19 +243,18 @@ func (r *TerminalRenderer) ReadPrompt(ctx context.Context, options TerminalSessi
 			case <-blinkDone:
 				return
 			case <-ticker.C:
-				r.mu.Lock()
-				select {
-				case <-blinkDone:
-					r.mu.Unlock()
+				if !blink() {
 					return
-				default:
 				}
-				cursorVisible = !cursorVisible
-				r.paintLocked(inputText, true, cursorVisible, contextSize)
-				r.mu.Unlock()
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.addErrorSectionLocked("Error", f.Error())
+		}
+	})
 
 	for {
 		key, err := readTerminalKey(ctx, r.input, &r.keyReader)
@@ -338,24 +353,21 @@ func (r *TerminalRenderer) RenderStream(ctx context.Context, result AgentTUIStre
 	// raced over the shared key reader) by a listener that is still winding down.
 	listenerDone := make(chan struct{})
 	if _, ok := r.input.(TerminalKeyReader); ok || isTerminalInput(r.input) {
-		go func() {
-			defer close(listenerDone)
-			// The caller's key reader runs here: a panic must not end the
-			// process, it ends the listener like a read error.
-			defer func() {
-				if rec := recover(); rec != nil {
-					// Not silent: the panic becomes an error section of the
-					// render (a panic while recording it is dropped).
-					func() {
-						defer func() { _ = recover() }()
-						r.mu.Lock()
-						defer r.mu.Unlock()
-						r.addErrorSectionLocked("Error", "the key reader panicked: "+cycleguard.PanicText(rec))
-					}()
-				}
-			}()
+		// The caller's key reader runs here: a panic or a runtime.Goexit must not
+		// end the process or the renderer, it ends the listener like a read
+		// error; the guard's done closes listenerDone after the fault is recorded.
+		guard.Go("the key reader", func() {
 			r.listenForStreamKeys(streamCtx, cancelStream, interrupt, options)
-		}()
+		}, func(f *guard.Fault) {
+			defer close(listenerDone)
+			if f != nil {
+				// Not silent: the fault becomes an error section of the
+				// render (a panic while recording it is dropped by the guard).
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				r.addErrorSectionLocked("Error", f.Error())
+			}
+		})
 	} else {
 		close(listenerDone)
 	}
@@ -1603,17 +1615,15 @@ func formatValue(value interface{}) (out string) {
 		return s
 	}
 	// A value whose MarshalJSON panics is shown like an unencodable one.
-	defer func() {
-		if r := recover(); r != nil {
-			out = cycleguard.Sprint(value)
-		}
-	}()
-	// JSON.stringify(value, null, 2): no HTML escaping of <, > and &.
 	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(value); err != nil {
+	var encErr error
+	if f := guard.Call("value MarshalJSON", func() {
+		// JSON.stringify(value, null, 2): no HTML escaping of <, > and &.
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		encErr = enc.Encode(value)
+	}); f != nil || encErr != nil {
 		return cycleguard.Sprint(value)
 	}
 	return strings.TrimSuffix(buf.String(), "\n")
