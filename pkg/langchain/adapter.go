@@ -139,8 +139,10 @@ func ToUIMessageStreamFromRaw(ctx context.Context, events <-chan []interface{}) 
 // invokes stream lifecycle callbacks.
 func ToUIMessageStreamFromRawWithCallbacks(ctx context.Context, events <-chan []interface{}, callbacks *StreamCallbacks) (<-chan ai.UIMessageChunk, <-chan error) {
 	converted := make(chan StreamEvent)
-	go func() {
-		defer close(converted)
+	// ParseLangGraphEvent reads the caller's event values (a fmt.Stringer mode):
+	// a panic or Goexit there is the stream's error, delivered before the
+	// channel closes (done), never a crash or a clean end.
+	guard.Go("langchain event converter", func() {
 		for {
 			// Not `range events`: a producer that never sends and never closes
 			// must not keep this goroutine blocked once ctx is done.
@@ -160,7 +162,7 @@ func ToUIMessageStreamFromRawWithCallbacks(ctx context.Context, events <-chan []
 			case converted <- ParseLangGraphEvent(event):
 			}
 		}
-	}()
+	}, func(f *guard.Fault) { endConverter(ctx, converted, f) })
 	return ToUIMessageStreamWithCallbacks(ctx, converted, callbacks)
 }
 
@@ -177,8 +179,7 @@ func ToUIMessageStreamFromAny(ctx context.Context, events <-chan interface{}) (<
 // invokes stream lifecycle callbacks.
 func ToUIMessageStreamFromAnyWithCallbacks(ctx context.Context, events <-chan interface{}, callbacks *StreamCallbacks) (<-chan ai.UIMessageChunk, <-chan error) {
 	converted := make(chan StreamEvent)
-	go func() {
-		defer close(converted)
+	guard.Go("langchain event converter", func() {
 		// The stream type is decided by the first value, like TS.
 		streamType := ""
 		for {
@@ -218,8 +219,22 @@ func ToUIMessageStreamFromAnyWithCallbacks(ctx context.Context, events <-chan in
 			case converted <- streamEvent:
 			}
 		}
-	}()
+	}, func(f *guard.Fault) { endConverter(ctx, converted, f) })
 	return ToUIMessageStreamWithCallbacks(ctx, converted, callbacks)
+}
+
+// endConverter is the done of a converter goroutine: a fault becomes the
+// stream's error event (the route of an upstream failure), sent before the
+// channel closes.
+func endConverter(ctx context.Context, converted chan<- StreamEvent, f *guard.Fault) {
+	if f != nil {
+		text := "langchain: the event converter panicked: " + f.Text
+		if f.Kind == guard.Goexit {
+			text = "langchain: the event converter ended its goroutine (runtime.Goexit)"
+		}
+		sendStreamEvent(ctx, converted, StreamEvent{Err: errors.New(text)})
+	}
+	close(converted)
 }
 
 func isTuple(v interface{}) bool {

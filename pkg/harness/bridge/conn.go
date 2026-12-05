@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 	"golang.org/x/net/websocket"
 )
@@ -255,9 +256,14 @@ func dial(ctx context.Context, endpoint harness.PortEndpoint, opts DialOptions, 
 	// server's close frame off the raw connection.
 	closeInfo := &wsutil.CloseInfo{}
 	read := &readCounter{}
+	var rawMu sync.Mutex
+	var raw net.Conn // the dialled connection below every wrapper
 	ws, err := wsutil.Dial(dialCtx, endpoint.URL, wsutil.DialOptions{
 		Headers: endpoint.Headers,
 		WrapConn: func(c net.Conn) net.Conn {
+			rawMu.Lock()
+			raw = c
+			rawMu.Unlock()
 			return &countingConn{Conn: closeInfo.Wrap(c), c: read}
 		},
 	})
@@ -287,11 +293,29 @@ func dial(ctx context.Context, endpoint harness.PortEndpoint, opts DialOptions, 
 	// Abort: unblock the pending read by expiring its deadline.
 	var aborted bool
 	var abortMu sync.Mutex
+	// SetReadDeadline reaches the connection a WrapConn hook wrapped (caller
+	// code): the AfterFunc goroutine only starts the guarded one, so a panic or
+	// runtime.Goexit of the hook is not the end of the process. When it faults the
+	// pending read is not woken by the deadline: the dialled connection itself is
+	// closed in done (no wrapper above it), which ends the read, and the loop
+	// below reports the abort.
 	stop := context.AfterFunc(ctx, func() {
 		abortMu.Lock()
 		aborted = true
 		abortMu.Unlock()
-		_ = ws.SetReadDeadline(time.Now())
+		guard.Go("bridge read deadline", func() {
+			_ = ws.SetReadDeadline(time.Now())
+		}, func(f *guard.Fault) {
+			if f == nil {
+				return
+			}
+			rawMu.Lock()
+			c := raw
+			rawMu.Unlock()
+			if c != nil {
+				_ = c.Close()
+			}
+		})
 	})
 	defer stop()
 
