@@ -540,6 +540,10 @@ jobs:
   coverage:
     name: Coverage
     needs: [base, test, test-split]
+    # Runs after a failed test job too (so the changed-line report of a ci/**
+    # push still appears); the profiles of the failed jobs are then missing, the
+    # summary says so, and the badge is published only from a green run.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -574,12 +578,19 @@ jobs:
 
       # Coverage of the SDK packages (pkg/...), written to the run's Summary page.
       - name: Coverage summary
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          SPLIT_RESULT: ${{ needs.test-split.result }}
         run: |
           grep -v -E '/(examples|pkg/testutil|pkg/internal/third_party)/' coverage.out > sdk.cov
           total=$(go tool cover -func=sdk.cov | awk '/^total:/ {print $3}')
           {
             echo "## Test coverage: ${total}"
             echo
+            if [ "$TEST_RESULT" != success ] || [ "$SPLIT_RESULT" != success ]; then
+              echo "**Partial: a test job failed (test: $TEST_RESULT, test-split: $SPLIT_RESULT), so its profile is missing.**"
+              echo
+            fi
             echo "SDK packages only (pkg/..., excluding test helpers and vendored code)."
             echo
             echo "<details><summary>Per package</summary>"
@@ -608,7 +619,7 @@ jobs:
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.test-split.result == 'success'
         continue-on-error: true
         run: |
           pct=$(go tool cover -func=sdk.cov | awk '/^total:/ {sub("%", "", $3); print $3}')
