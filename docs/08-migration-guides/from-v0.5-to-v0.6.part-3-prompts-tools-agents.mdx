@@ -2294,11 +2294,17 @@ _ = msgs
   decision event reports the denial and the tool keeps its effective
   approval, as for any other denial.
 
-  An approval function that ends its goroutine with `runtime.Goexit`
-  (`t.FailNow` in a test) is a denial on every route, as a panic is
-  (reason: `tool "deploy": approval function ended its goroutine without
-  returning`). v0.5 let `GenerateText` lose the caller's goroutine and
-  `StreamText` fail the whole stream.
+  A `ToolApproval` or `NeedsApproval` function, a function wrapped by
+  `policy.Shadow` or `policy.WrapMCPTools`, or a `PolicyClient.Evaluate`
+  that ends its goroutine with `runtime.Goexit` (`t.FailNow` in a test) is a
+  denial on every route, as a panic is (reason: `tool "deploy": approval
+  function ended its goroutine without returning`). v0.5 let `GenerateText`
+  lose the caller's goroutine and `StreamText` fail the whole stream. In code
+  mode a `runtime.Goexit` in the approval callback or needs-approval function
+  fails the tool call (`host tool ended its goroutine (runtime.Goexit)`) and
+  the tool does not run. The agent `ToolApprover` runs on the goroutine that
+  called `Execute`, so a `runtime.Goexit` in it ends that goroutine, as in any
+  Go program.
 
   The SDK runs a function you supply for `ToolApproval` or `NeedsApproval`
   on a goroutine it starts for that call (one per call of the function, none
@@ -2338,8 +2344,9 @@ _ = msgs
   during the wait gives. v0.5 read only the innermost derived context again, so
   a function that waited on your own context and answered "approved" the moment
   it ended could still get one tool run, because Go closes a parent's `Done`
-  channel before it cancels the contexts derived from it. A panic or `Goexit`
-  of the function stays a denial. A call that has no function to ask (a static
+  channel before it cancels the contexts derived from it. A panic of the
+  function stays a denial, and a `runtime.Goexit` keeps the outcome described
+  in the entry above. A call that has no function to ask (a static
   status) is unchanged: its tool runs with the context it was given, as in TS.
   The agent `ToolApprover` that has no context keeps its denial for a deny or
   a panic; only an approving answer after a done context becomes the context

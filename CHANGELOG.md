@@ -261,8 +261,9 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   and `OPACapabilityMiddleware`, code mode `OnApprovalRequired`, the agent
   `ToolApprover`) denies the tool call, with the panic value in the reason;
   `GenerateText` re-panicked and `StreamText` crashed the process. An approval
-  function that ends its goroutine (`runtime.Goexit`) denies the call on every
-  route too. The SDK runs a function you supply for `ToolApproval` or
+  or policy function that ends its goroutine (`runtime.Goexit`) denies the call
+  too, except in code mode (the tool call fails) and the agent `ToolApprover`
+  (the goroutine that called `Execute` ends). The SDK runs a function you supply for `ToolApproval` or
   `NeedsApproval` on a goroutine it starts for that call, and a context of the
   call that ends first ends the call with its cause; the tool does not run.
 - A tool does not run when a context of the call ended while its approval

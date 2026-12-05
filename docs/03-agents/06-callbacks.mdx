@@ -423,7 +423,7 @@ OnToolEnd: func(toolResult types.ToolResult) {
 
 ### 2. Handle Errors in Callbacks
 
-Panics in callbacks can crash your application:
+The agent does not recover a panic in these callbacks. It propagates out of `Execute` on your goroutine (a panic in the callback of a parallel tool call is re-raised there after the other calls return) and ends the program unless you recover it:
 
 ```go
 OnChainEnd: func(result *agent.AgentResult) {
