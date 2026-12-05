@@ -34,9 +34,7 @@ func TestR120confCDetectorStillSeesTheAbortGoroutine(t *testing.T) {
 		t.Fatal(err)
 	}
 	// (1) the turn is wired, the context not cancelled: the abort goroutine waits in its select
-	if !r116v4AbortGoroutineInSelect() {
-		t.Fatal("the abort goroutine of a live turn is not seen in its select")
-	}
+	g.poll("the abort goroutine of a live turn to park in its select", r116v4AbortGoroutineInSelect)
 	// (2) the dispatch goroutine blocked in Emit (a Worker.Do frame under a wireTurn closure)
 	g.frame("finish")
 	<-inEmit
