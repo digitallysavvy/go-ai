@@ -33,8 +33,8 @@ package registrylint
 //	       Error / String but not runtime.Goexit)
 //
 // A hit knows whether a deferred recover() is on the path BEFORE the call
-// (panic routed y/n) and whether a call to a shared guard helper wraps it
-// (goexit routed). The committed table r118callersweep.tsv gives every hit a
+// (panic routed y/n) and whether a call to a pkg/internal/guard form wraps it
+// (goexit routed). The committed table r119harnesstyped.tsv gives every hit a
 // verdict and a reason; a new unlisted hit or a stale row fails.
 //
 // Limits (stated, also in the report): host GOOS only (files built only for
