@@ -18,7 +18,7 @@ type r120faultStream struct {
 }
 
 func (s *r120faultStream) Next() (*provider.StreamChunk, error) { return s.next() }
-func (s *r120faultStream) Err() error                          { return nil }
+func (s *r120faultStream) Err() error                           { return nil }
 func (s *r120faultStream) Close() error {
 	s.closed.Add(1)
 	if s.closeF != nil {
