@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"go/ast"
 	"strings"
 	"testing"
 )
@@ -92,7 +93,7 @@ func Run(what string, fn func()) { guard.Go(what, fn, func(*guard.Fault) {}) }
 func Two(fn func()) { Run("two", fn) }
 func Three(fn func()) { Two(func() { fn() }) }
 `
-	vNoGuard = "package q\n"
+	vNoGuard = "package q\nimport \"" + modulePath + "pkg/p\"\n"
 )
 
 func lintDirs(t *testing.T, dirs map[string]map[string]string) []finding {
@@ -119,15 +120,15 @@ func TestGuardVerifyLintPassthrough(t *testing.T) {
 		"unresolvable": "func f(s *S) { s.Go(\"x\", mk()) }",
 	}
 	for name, src := range caught {
-		got := lintDirs(t, map[string]map[string]string{"p": {"def.go": vPassDef, "use.go": vHead + src}})
+		got := lintDirs(t, map[string]map[string]string{"pkg/p": {"def.go": vPassDef, "use.go": vHead + src}})
 		if len(got) != 1 {
 			t.Errorf("%s: %d findings, want 1: %v", name, len(got), got)
 		}
 	}
 	// a passthrough in another package, called from a file that does not import guard
 	other := map[string]map[string]string{
-		"p": {"def.go": vPassDef},
-		"q": {"use.go": vNoGuard + "func f(s *p.S, ch chan int) { s.Go(\"x\", func() { defer close(ch) }) }\nfunc g(ch chan int) { p.Run(\"x\", func() { defer close(ch) }) }"},
+		"pkg/p": {"def.go": vPassDef},
+		"pkg/q": {"use.go": vNoGuard + "func f(s *p.S, ch chan int) { s.Go(\"x\", func() { defer close(ch) }) }\nfunc g(ch chan int) { p.Run(\"x\", func() { defer close(ch) }) }"},
 	}
 	if got := lintDirs(t, other); len(got) != 2 {
 		t.Errorf("other package: %v", got)
@@ -139,24 +140,70 @@ func TestGuardVerifyLintPassthrough(t *testing.T) {
 		"local-with-cancel": "func f(s *S) { s.Go(\"x\", func() { ctx, cancel := context.WithCancel(bg); defer cancel(); work(ctx) }) }",
 	}
 	for name, src := range clean {
-		if got := lintDirs(t, map[string]map[string]string{"p": {"def.go": vPassDef, "use.go": vHead + src}}); len(got) != 0 {
+		if got := lintDirs(t, map[string]map[string]string{"pkg/p": {"def.go": vPassDef, "use.go": vHead + src}}); len(got) != 0 {
 			t.Errorf("%s: false positive %v", name, got)
 		}
 	}
 	// the advice reaches the engineer
-	got := lintDirs(t, map[string]map[string]string{"p": {"def.go": vPassDef, "use.go": vHead + caught["caller-hook"]}})
+	got := lintDirs(t, map[string]map[string]string{"pkg/p": {"def.go": vPassDef, "use.go": vHead + caught["caller-hook"]}})
 	if len(got) != 1 || !strings.Contains(got[0].msg, "must not be in a defer of a guarded body at all") || !strings.Contains(got[0].msg, "CallIsolated") {
 		t.Errorf("message: %v", got)
 	}
 	// the definitions alone are clean (a passthrough passing its own parameter on)
-	if got := lintDirs(t, map[string]map[string]string{"p": {"def.go": vPassDef}}); len(got) != 0 {
+	if got := lintDirs(t, map[string]map[string]string{"pkg/p": {"def.go": vPassDef}}); len(got) != 0 {
 		t.Errorf("definitions: %v", got)
 	}
 	// the passthrough set itself
-	ps := computePassthroughs(parseSources(t, map[string]string{"def.go": vPassDef}))
+	pi := newPassInfo(map[string][]srcFile{"pkg/p": parseSources(t, map[string]string{"def.go": vPassDef})})
 	for _, name := range []string{"Go", "Run", "Two", "Three"} {
-		if len(ps[name]) != 1 {
-			t.Errorf("passthrough %s: %v", name, ps[name])
+		if len(pi.defs[name]) != 1 || len(pi.defs[name][0].idx) != 1 {
+			t.Errorf("passthrough %s: %v", name, pi.defs[name])
+		}
+	}
+	// look-alikes are not matched: a same-name plain function of a directory the
+	// caller does not share, a method of a package it does not import, a
+	// parameter that is not a func, a literal argument
+	look := map[string]map[string]string{
+		"pkg/p": {"def.go": vPassDef + "func Plain(ctx context.Context, s string) { guard.Go(\"x\", func() { use(ctx) }, nil) }"},
+		"pkg/r": {"use.go": "package r\nfunc Run(what string, fn func()) { fn() }\nfunc f(ch chan int, s S) { Run(\"x\", func() { defer close(ch) }); s.Go(\"x\", func() { defer close(ch) }); Plain(ctx, \"text\") }"},
+	}
+	if got := lintDirs(t, look); len(got) != 0 {
+		t.Errorf("look-alikes: %v", got)
+	}
+	if got := newPassInfo(map[string][]srcFile{"pkg/p": parseSources(t, map[string]string{"def.go": vPassDef + "func Plain(ctx context.Context, s string) { guard.Go(\"x\", func() { use(ctx) }, nil) }"})}); len(got.defs["Plain"]) != 0 {
+		t.Errorf("a non-func parameter is a passthrough: %v", got.defs["Plain"])
+	}
+}
+
+// TestGuardVerifyLintCalleeDepth: the body func() { s.run(cfg) } hides the defers
+// of run at depth 0 (the enforced rule); GUARD_LINT_DEPTH=1 sees them, through
+// helpers up to the depth, and not beyond.
+func TestGuardVerifyLintCalleeDepth(t *testing.T) {
+	src := vHead + `func f(s S) { guard.Go("x", func() { s.run(1) }, nil) }
+func (s S) run(c int) { defer s.cleanup(); work() }
+func (s S) cleanup() { s.deep() }
+func (s S) deep() { defer s.Cancel() }
+`
+	files := parseSources(t, map[string]string{"a.go": src})
+	decls := map[string][]*ast.FuncDecl{}
+	var body *ast.BlockStmt
+	for _, d := range files[0].f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok {
+			decls[fd.Name.Name] = append(decls[fd.Name.Name], fd)
+			if fd.Name.Name == "f" {
+				ast.Inspect(fd.Body, func(n ast.Node) bool {
+					if fl, ok := n.(*ast.FuncLit); ok {
+						body = fl.Body
+					}
+					return true
+				})
+			}
+		}
+	}
+	for depth, want := range map[int]bool{0: false, 1: true, 2: true, 3: true} {
+		hit, _ := reachableDeferPublishes(body, decls, depth, map[*ast.BlockStmt]bool{})
+		if (hit != "") != want {
+			t.Errorf("depth %d: hit %q, want hit=%v", depth, hit, want)
 		}
 	}
 }

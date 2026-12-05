@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +41,7 @@ var allowTerminal = map[string]string{}
 type finding struct{ file, fn, msg string }
 
 type srcFile struct {
+	fset *token.FileSet
 	name string
 	f    *ast.File
 }
@@ -185,15 +187,68 @@ func publishes(n ast.Node, decls map[string][]*ast.FuncDecl, depth int, seen map
 // literals included: a defer there is still a defer of the body's goroutine
 // only when it is the body's own, so nested literals are searched for defers
 // too, conservatively).
-func deferPublishes(body *ast.BlockStmt, decls map[string][]*ast.FuncDecl) string {
+func deferPublishes(body *ast.BlockStmt, decls map[string][]*ast.FuncDecl) (string, *ast.DeferStmt) {
 	hit := ""
+	var at *ast.DeferStmt
 	ast.Inspect(body, func(x ast.Node) bool {
 		if d, ok := x.(*ast.DeferStmt); ok && hit == "" {
 			hit = publishes(d.Call, decls, 4, map[string]bool{})
+			at = d
 		}
 		return hit == ""
 	})
-	return hit
+	return hit, at
+}
+
+// lintDepth is how many levels of callees of a guarded body the lint follows for
+// a deferred publish. 0 (the rule enforced: the body's own defers); the
+// environment variable GUARD_LINT_DEPTH raises it to see what a deeper rule
+// would say about a tree (exploratory, never set in CI).
+func lintDepth() int {
+	n, _ := strconv.Atoi(os.Getenv("GUARD_LINT_DEPTH"))
+	return n
+}
+
+// reachableDeferPublishes is deferPublishes over body and over the functions
+// body calls (by name, declared in the same package, to depth 3): the defers of
+// a callee unwind inside the guarded goroutine too, before the guard sees the
+// fault (the usual shape: the body is func() { s.run(cfg) } and run defers).
+func reachableDeferPublishes(body *ast.BlockStmt, decls map[string][]*ast.FuncDecl, depth int, seen map[*ast.BlockStmt]bool) (string, *ast.DeferStmt) {
+	if seen[body] {
+		return "", nil
+	}
+	seen[body] = true
+	if hit, at := deferPublishes(body, decls); hit != "" {
+		return hit, at
+	}
+	if depth == 0 {
+		return "", nil
+	}
+	var hit string
+	var at *ast.DeferStmt
+	ast.Inspect(body, func(n ast.Node) bool {
+		if hit != "" {
+			return false
+		}
+		if _, ok := n.(*ast.DeferStmt); ok {
+			return false // checked above
+		}
+		c, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		for _, d := range decls[calleeName(c)] {
+			if d.Type == nil || d.Body == nil || d.Name == nil || d.Body.Pos() == token.NoPos {
+				continue // a synthetic alias declaration
+			}
+			if h, a := reachableDeferPublishes(d.Body, decls, depth-1, seen); h != "" {
+				hit, at = h, a
+				return false
+			}
+		}
+		return true
+	})
+	return hit, at
 }
 
 // addAliases records, under the variable's name, a synthetic declaration for
@@ -239,13 +294,170 @@ func addAliases(f *ast.File, decls map[string][]*ast.FuncDecl) {
 	})
 }
 
-// passSet maps the name of a function or method to the indexes of its
-// parameters that flow into the body argument of guard.Go (a PASSTHROUGH).
-type passSet map[string]map[int]bool
+// modulePath is the import path prefix of this module.
+const modulePath = "github.com/digitallysavvy/go-ai/"
 
-// funcParams maps the parameter names of fd to their index (the receiver is not
-// counted).
-func funcParams(fd *ast.FuncDecl) map[string]int {
+// passDef is one function or method that is a passthrough of guard.Go: the
+// indexes of its func-typed parameters that flow into a guarded body.
+type passDef struct {
+	dir    string
+	method bool
+	idx    map[int]bool
+}
+
+// passInfo is what the lint knows about the module: its passthroughs (by name),
+// which directories import which, and the local package names of each file.
+type passInfo struct {
+	defs      map[string][]*passDef
+	imports   map[string]map[string]bool // dir -> directories it imports
+	aliases   map[*ast.File]map[string]string
+	funcTypes map[string]bool // names of declared func types
+}
+
+// dirOfImport returns the directory in dirs that an import path names ("" if
+// none).
+func dirOfImport(dirs map[string][]srcFile, path string) string {
+	rel := strings.TrimPrefix(path, modulePath)
+	for d := range dirs {
+		sd := filepath.ToSlash(d)
+		if sd == rel || strings.HasSuffix(sd, "/"+rel) {
+			return d
+		}
+	}
+	return ""
+}
+
+func newPassInfo(dirs map[string][]srcFile) *passInfo {
+	pi := &passInfo{
+		defs:      map[string][]*passDef{},
+		imports:   map[string]map[string]bool{},
+		aliases:   map[*ast.File]map[string]string{},
+		funcTypes: map[string]bool{},
+	}
+	pkgName := map[string]string{}
+	for d, files := range dirs {
+		for _, sf := range files {
+			pkgName[d] = sf.f.Name.Name
+			for _, decl := range sf.f.Decls {
+				if g, ok := decl.(*ast.GenDecl); ok {
+					for _, sp := range g.Specs {
+						if ts, ok := sp.(*ast.TypeSpec); ok {
+							if _, ok := ts.Type.(*ast.FuncType); ok {
+								pi.funcTypes[ts.Name.Name] = true
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	for d, files := range dirs {
+		pi.imports[d] = map[string]bool{}
+		for _, sf := range files {
+			al := map[string]string{}
+			for _, im := range sf.f.Imports {
+				path := strings.Trim(im.Path.Value, `"`)
+				if !strings.HasPrefix(path, modulePath) && !strings.Contains(path, "/") && dirOfImport(dirs, path) == "" {
+					continue
+				}
+				td := dirOfImport(dirs, path)
+				if td == "" {
+					continue
+				}
+				pi.imports[d][td] = true
+				name := pkgName[td]
+				if im.Name != nil {
+					name = im.Name.Name
+				}
+				al[name] = td
+			}
+			pi.aliases[sf.f] = al
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for d, files := range dirs {
+			for _, sf := range files {
+				alias := guardAlias(sf.f)
+				for _, decl := range sf.f.Decls {
+					fd, ok := decl.(*ast.FuncDecl)
+					if !ok || fd.Body == nil {
+						continue
+					}
+					params := pi.funcParams(fd)
+					if len(params) == 0 {
+						continue
+					}
+					ast.Inspect(fd.Body, func(n ast.Node) bool {
+						c, ok := n.(*ast.CallExpr)
+						if !ok {
+							return true
+						}
+						for _, arg := range pi.bodyArgs(c, sf, d, alias) {
+							if p := flowParam(arg, params); p != "" && pi.mark(d, fd, params[p]) {
+								changed = true
+							}
+						}
+						return true
+					})
+				}
+			}
+		}
+	}
+	return pi
+}
+
+// mark records that parameter idx of fd is a passthrough parameter; true if new.
+func (pi *passInfo) mark(dir string, fd *ast.FuncDecl, idx int) bool {
+	method := fd.Recv != nil
+	for _, d := range pi.defs[fd.Name.Name] {
+		if d.dir == dir && d.method == method {
+			if d.idx[idx] {
+				return false
+			}
+			d.idx[idx] = true
+			return true
+		}
+	}
+	pi.defs[fd.Name.Name] = append(pi.defs[fd.Name.Name], &passDef{dir: dir, method: method, idx: map[int]bool{idx: true}})
+	return true
+}
+
+// funcParams maps the func-typed parameter names of fd to their index (the
+// receiver is not counted): only a func can flow into a body.
+func (pi *passInfo) funcParams(fd *ast.FuncDecl) map[string]int {
+	out := map[string]int{}
+	i := 0
+	if fd.Type == nil || fd.Type.Params == nil {
+		return out
+	}
+	for _, f := range fd.Type.Params.List {
+		isFunc := false
+		switch t := f.Type.(type) {
+		case *ast.FuncType:
+			isFunc = true
+		case *ast.Ident:
+			isFunc = pi.funcTypes[t.Name]
+		case *ast.SelectorExpr:
+			isFunc = pi.funcTypes[t.Sel.Name]
+		}
+		n := len(f.Names)
+		if n == 0 {
+			n = 1
+		}
+		for k := 0; k < n; k++ {
+			if isFunc && len(f.Names) > 0 {
+				out[f.Names[k].Name] = i
+			}
+			i++
+		}
+	}
+	return out
+}
+
+// funcParams (untyped, every parameter) is kept for the callers that only need
+// the names of the enclosing function.
+func funcParamNames(fd *ast.FuncDecl) map[string]int {
 	out := map[string]int{}
 	i := 0
 	if fd.Type == nil || fd.Type.Params == nil {
@@ -297,8 +509,11 @@ func flowParam(arg ast.Expr, params map[string]int) string {
 
 // bodyArgs returns the (index, expression) pairs of call c that are handed to
 // a guarded goroutine as its body: argument 1 of guard.Go, and the passthrough
-// parameters of a call of a passthrough (by name, untyped).
-func bodyArgs(c *ast.CallExpr, alias string, ps passSet) map[int]ast.Expr {
+// parameters of a call of a passthrough. A passthrough is matched only where
+// the call can reach it: a plain function in the caller's own directory or
+// through an import alias of its directory; a method (untyped receiver) when
+// its directory is the caller's or one the caller's directory imports.
+func (pi *passInfo) bodyArgs(c *ast.CallExpr, sf srcFile, dir, alias string) map[int]ast.Expr {
 	out := map[int]ast.Expr{}
 	if alias != "" && isPkgRef(c.Fun, alias, "Go") {
 		if len(c.Args) >= 2 {
@@ -306,63 +521,51 @@ func bodyArgs(c *ast.CallExpr, alias string, ps passSet) map[int]ast.Expr {
 		}
 		return out
 	}
-	if alias != "" && alias != "." {
-		if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == alias {
-				return out // another function of the guard package
-			}
+	name := calleeName(c)
+	defs := pi.defs[name]
+	if len(defs) == 0 {
+		return out
+	}
+	var qualifier string
+	if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+		if id, ok := sel.X.(*ast.Ident); ok {
+			qualifier = id.Name
 		}
 	}
-	for idx := range ps[calleeName(c)] {
-		if len(c.Args) > idx {
-			out[idx] = c.Args[idx]
+	target, viaImport := "", false
+	if qualifier != "" {
+		if td, ok := pi.aliases[sf.f][qualifier]; ok {
+			target, viaImport = td, true
+		}
+	}
+	_, isSel := c.Fun.(*ast.SelectorExpr)
+	for _, d := range defs {
+		ok := false
+		switch {
+		case viaImport:
+			ok = !d.method && d.dir == target
+		case isSel:
+			ok = d.method && (d.dir == dir || pi.imports[dir][d.dir])
+		default:
+			ok = !d.method && d.dir == dir
+		}
+		if !ok {
+			continue
+		}
+		for idx := range d.idx {
+			if len(c.Args) > idx {
+				out[idx] = c.Args[idx]
+			}
 		}
 	}
 	return out
 }
 
-// computePassthroughs finds, to a fixpoint, the functions and methods one of
-// whose parameters flows into the body of guard.Go or of another passthrough.
-func computePassthroughs(all []srcFile) passSet {
-	ps := passSet{}
-	for changed := true; changed; {
-		changed = false
-		for _, sf := range all {
-			alias := guardAlias(sf.f)
-			for _, d := range sf.f.Decls {
-				fd, ok := d.(*ast.FuncDecl)
-				if !ok || fd.Body == nil {
-					continue
-				}
-				params := funcParams(fd)
-				if len(params) == 0 {
-					continue
-				}
-				ast.Inspect(fd.Body, func(n ast.Node) bool {
-					c, ok := n.(*ast.CallExpr)
-					if !ok {
-						return true
-					}
-					for _, arg := range bodyArgs(c, alias, ps) {
-						if p := flowParam(arg, params); p != "" {
-							if ps[fd.Name.Name] == nil {
-								ps[fd.Name.Name] = map[int]bool{}
-							}
-							if !ps[fd.Name.Name][params[p]] {
-								ps[fd.Name.Name][params[p]] = true
-								changed = true
-							}
-						}
-					}
-					return true
-				})
-			}
-		}
-	}
-	return ps
-}
-
 const deferAdvice = "a deferred call of caller code (Cancel, a callback, a release hook) must not be in a defer of a guarded body at all: it runs while the goroutine is panicking or ending in Goexit; put terminal state in done, and run caller code there through guard.CallIsolated or guard.Call"
+
+func line(sf srcFile, n ast.Node) string {
+	return "line " + strconv.Itoa(sf.fset.Position(n.Pos()).Line) + ": "
+}
 
 // lintTerminal is lintTerminalModule over one directory.
 func lintTerminal(files []srcFile) []finding {
@@ -385,9 +588,9 @@ func lintTerminalModule(dirs map[string][]srcFile) []finding {
 			}
 		}
 	}
-	ps := computePassthroughs(all)
+	pi := newPassInfo(dirs)
 	var out []finding
-	for _, files := range dirs {
+	for dir, files := range dirs {
 		decls := map[string][]*ast.FuncDecl{}
 		for _, sf := range files {
 			for _, d := range sf.f.Decls {
@@ -414,9 +617,12 @@ func lintTerminalModule(dirs map[string][]srcFile) []finding {
 					if !ok {
 						return true
 					}
-					for _, arg := range bodyArgs(c, alias, ps) {
+					for _, arg := range pi.bodyArgs(c, sf, dir, alias) {
 						if flowParam(arg, params) != "" {
 							continue // a passthrough passes its own parameter on: its callers are checked
+						}
+						if _, ok := arg.(*ast.BasicLit); ok {
+							continue // a literal is no function: the name matched a look-alike
 						}
 						var bodies []*ast.BlockStmt
 						switch b := arg.(type) {
@@ -430,6 +636,15 @@ func lintTerminalModule(dirs map[string][]srcFile) []finding {
 								name = b.(*ast.SelectorExpr).Sel.Name
 							}
 							targets := decls[name] // every function of that name: untyped
+							var local []*ast.FuncDecl
+							for _, d := range targets { // the same file first: a name shared by two types of a package
+								if d.Type == nil || filepath.ToSlash(sf.fset.Position(d.Name.Pos()).Filename) == sf.name { // an alias declaration has no type: keep it
+									local = append(local, d)
+								}
+							}
+							if len(local) > 0 {
+								targets = local
+							}
 							if len(targets) == 0 {
 								targets = global[name]
 							}
@@ -438,12 +653,13 @@ func lintTerminalModule(dirs map[string][]srcFile) []finding {
 							}
 						}
 						if len(bodies) == 0 {
-							out = append(out, finding{sf.name, fnName, calleeName(c) + ": the guarded body cannot be resolved here: pass a function literal or a function declared in the module, or add an allow row with the reason"})
+							out = append(out, finding{sf.name, fnName, line(sf, c) + calleeName(c) + ": the guarded body cannot be resolved here: pass a function literal or a function declared in the module, or add an allow row with the reason"})
 							continue
 						}
 						for _, body := range bodies {
-							if hit := deferPublishes(body, decls); hit != "" {
-								out = append(out, finding{sf.name, fnName, "the body handed to " + calleeName(c) + " publishes terminal state in a defer (" + hit + "): move it to done. " + deferAdvice})
+							if hit, at := reachableDeferPublishes(body, decls, lintDepth(), map[*ast.BlockStmt]bool{}); hit != "" {
+								pos := sf.fset.Position(at.Pos())
+								out = append(out, finding{sf.name, fnName, line(sf, c) + "the body handed to " + calleeName(c) + " publishes terminal state in a defer (" + hit + ") at " + filepath.ToSlash(pos.Filename) + ":" + strconv.Itoa(pos.Line) + ": move it to done. " + deferAdvice})
 								break
 							}
 						}
@@ -455,7 +671,7 @@ func lintTerminalModule(dirs map[string][]srcFile) []finding {
 				switch d := d.(type) {
 				case *ast.FuncDecl:
 					if d.Body != nil {
-						check(d.Name.Name, d.Body, funcParams(d))
+						check(d.Name.Name, d.Body, funcParamNames(d))
 					}
 				case *ast.GenDecl:
 					check("<package-level>", d, nil)
@@ -475,7 +691,7 @@ func parseSources(t testing.TB, srcs map[string]string) []srcFile {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, srcFile{name, f})
+		out = append(out, srcFile{fset, name, f})
 	}
 	return out
 }
@@ -536,7 +752,7 @@ func moduleDirs(t testing.TB) map[string][]srcFile {
 		if err != nil {
 			return err
 		}
-		out[filepath.Dir(p)] = append(out[filepath.Dir(p)], srcFile{filepath.ToSlash(p), f})
+		out[filepath.Dir(p)] = append(out[filepath.Dir(p)], srcFile{fset, filepath.ToSlash(p), f})
 		return nil
 	})
 	if err != nil {

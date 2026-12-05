@@ -87,7 +87,11 @@
 // flows into the body of Go (directly, through a literal that only calls it, or
 // through another passthrough, like websocket.Session.Go) is a passthrough, and
 // every body handed to it anywhere is checked as a guarded body; an argument it
-// cannot resolve needs an allow row with a reason.
+// cannot resolve needs an allow row with a reason. Only the body's own defers
+// are checked (the enforced depth is 0); a body that is just func() { s.run() }
+// hides the defers of run: GUARD_LINT_DEPTH=1 (exploratory) follows the callees
+// of a body that many levels and prints what a deeper rule would say about a
+// tree.
 //
 // # Rooting
 //
