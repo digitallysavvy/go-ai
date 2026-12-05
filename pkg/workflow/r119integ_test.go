@@ -115,6 +115,13 @@ func TestR119integApprovalPastCtxNeverRunsTheTool(t *testing.T) {
 							http.Error(w, "no reconnect", http.StatusNotFound)
 							return
 						}
+						// read the request to its end, as a real handler does (it decodes
+						// the messages): net/http starts the background read that cancels
+						// r.Context() when the client goes away only after the body hit
+						// EOF; without it the request ctx can outlive the client's
+						// cancel and the approval below waits for ever (round 120
+						// integration: the 892 s / 1907 s pkg/workflow runs)
+						_, _ = io.Copy(io.Discard, r.Body)
 						ctx := r.Context()
 						srvCtx.Store(&ctx)
 						close(ready)
