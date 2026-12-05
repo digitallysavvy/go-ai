@@ -11,7 +11,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness"
 	"github.com/digitallysavvy/go-ai/pkg/harness/bridge"
 	"github.com/digitallysavvy/go-ai/pkg/harness/harnessutil"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -1161,11 +1161,9 @@ func (s *session) terminate(command string) error {
 	}
 	if s.p.proc != nil {
 		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			// the process is the caller's: a Wait that panics or ends the goroutine is "exited" (round 119)
-			_ = guarded.Run("process Wait", func() { _, _ = s.p.proc.Wait() })
-		}()
+		// the process is the caller's: a Wait that panics or ends the goroutine is "exited"
+		// (round 119); done closes the channel after the fault is known (round 120)
+		guard.Go("process Wait", func() { _, _ = s.p.proc.Wait() }, func(*guard.Fault) { close(done) })
 		select {
 		case <-done:
 		case <-time.After(stopGrace):

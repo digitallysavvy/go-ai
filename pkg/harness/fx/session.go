@@ -20,7 +20,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
@@ -502,7 +502,7 @@ func (s *libfxSession) runTurn(ctx context.Context, settings harness.TurnSetting
 	a := newActiveTurn(ctx, s, turn, emit, settings, fast, ultrafast)
 	s.active = a
 	s.mu.Unlock()
-	go a.run()
+	guard.Go("fx: the turn goroutine", a.runTurnBody, a.finishRun)
 	return a, nil
 }
 
@@ -562,6 +562,7 @@ type activeTurn struct {
 	emitQueue  []queuedPart
 	emitSignal chan struct{} // capacity 1: wakes the dispatcher
 	emitClosed bool          // set once settled; the dispatcher then drains and closes done
+	inEmit     bool          // the dispatcher is inside the caller's Emit (touched by the dispatcher goroutine and its done only, which never overlap)
 	enqueued   int           // parts queued so far
 	delivered  int           // parts the dispatcher has handed to Emit
 	// controlWaiters counts control calls blocked on turn progress. While
@@ -611,7 +612,7 @@ func newActiveTurn(ctx context.Context, s *libfxSession, turn *fxTurnState, emit
 		<-a.settled
 		stop()
 	}()
-	go a.dispatch()
+	a.dispatch()
 	return a
 }
 
@@ -709,9 +710,18 @@ func (a *activeTurn) controlWaitLocked(wait func() error) error {
 	return wait()
 }
 
-// dispatch hands queued parts to the caller in order, then closes done
-// once the turn has settled and the queue is empty.
+// dispatch starts the goroutine that hands queued parts to the caller in order
+// and closes done once the turn has settled and the queue is empty. It is the
+// guard's hot-path pattern (round 120): guard.Go roots the goroutine, guard.Call
+// survives a panic of Emit per part (a few ns, no allocation), and the guard's
+// done restarts the dispatcher after a runtime.Goexit of Emit ended it (the
+// part is counted as delivered first, so the turn still ends). Callers start it
+// once per turn and never twice.
 func (a *activeTurn) dispatch() {
+	guard.Go("fx dispatcher", a.dispatchLoop, a.dispatchDone)
+}
+
+func (a *activeTurn) dispatchLoop() {
 	s := a.s
 	for {
 		s.mu.Lock()
@@ -719,8 +729,7 @@ func (a *activeTurn) dispatch() {
 			closed := a.emitClosed
 			s.mu.Unlock()
 			if closed {
-				close(a.done)
-				return
+				return // dispatchDone closes a.done
 			}
 			<-a.emitSignal
 			continue
@@ -740,49 +749,59 @@ func (a *activeTurn) dispatch() {
 	}
 }
 
+// dispatchDone ends one run of the dispatcher goroutine. A normal end (the turn
+// settled and the queue is empty) publishes done. A fault ended the run: a
+// runtime.Goexit of Emit (t.Fatal in a test callback); the part that was in
+// flight counts as delivered, the fault is the turn's emit error, and the
+// dispatcher starts again for the parts behind it (round 118 needed an extra
+// goroutine per part for the same guarantee).
+func (a *activeTurn) dispatchDone(f *guard.Fault) {
+	if f == nil {
+		close(a.done)
+		return
+	}
+	a.s.mu.Lock()
+	if a.emitPanic == nil {
+		a.emitPanic = emitFaultError(f)
+	}
+	if a.inEmit { // set by the dispatcher goroutine itself, which has ended
+		a.inEmit = false
+		a.delivered++
+		a.notifyLocked()
+	}
+	a.s.mu.Unlock()
+	a.dispatch()
+}
+
+// emitFaultError is the turn's error for a fault of the caller's Emit.
+func emitFaultError(f *guard.Fault) error {
+	if f.Kind == guard.Goexit {
+		return errors.New("fx: the Emit callback ended its goroutine (runtime.Goexit)")
+	}
+	return fmt.Errorf("fx: the Emit callback panicked: %s", f.Text)
+}
+
 // deliverPart hands one part to the caller's Emit. A panic of Emit would end
-// the process (this is the dispatcher's own goroutine): it is recovered, the
-// first one becomes the turn's error (PromptControl.Err, after the turn ends,
-// when nothing else failed it) and later parts still reach Emit, so the turn
-// and its cleanup run to the end. The stream cannot carry the panic itself:
+// the process (this is the dispatcher's own goroutine): guard.Call recovers it,
+// the first one becomes the turn's error (PromptControl.Err, after the turn
+// ends, when nothing else failed it) and later parts still reach Emit, so the
+// turn and its cleanup run to the end. The stream cannot carry the panic itself:
 // the part that carries it would go to the Emit that just panicked (round 117
 // harness; the panic ruling: call error first, silent only inside an error
-// callback).
+// callback). Emit runs on the dispatcher itself (no goroutine, no allocation
+// per part; round 119 measured the goroutine-per-part form at 4 allocations and
+// about 400 ns per part). A Goexit of Emit ends the dispatcher: dispatchDone
+// counts the part and starts it again.
 func (a *activeTurn) deliverPart(target harness.EmitFunc, part harness.StreamPart) {
-	// Emit runs on the dispatcher itself (no goroutine, no allocation per part;
-	// round 119 measured the goroutine-per-part form at 4 allocations and about
-	// 400 ns per part). A panic is recovered here. An Emit that ends its
-	// goroutine (runtime.Goexit, as t.Fatal does) ends the dispatcher: this
-	// deferred function then counts the part as delivered and starts the
-	// dispatcher again before the goroutine goes, so the turn still ends
-	// (round 118 needed an extra goroutine per part for the same guarantee).
-	returned := false
-	defer func() {
-		if returned {
-			return
-		}
-		r := recover()
-		var err error
-		if r != nil {
-			err = fmt.Errorf("fx: the Emit callback panicked: %s", cycleguard.PanicText(r))
-		} else {
-			err = errors.New("fx: the Emit callback ended its goroutine (runtime.Goexit)")
-		}
+	a.inEmit = true
+	if f := guard.Call("the Emit callback", func() { target(part) }); f != nil {
 		a.s.mu.Lock()
 		if a.emitPanic == nil {
-			a.emitPanic = err
-		}
-		if r == nil {
-			a.delivered++
-			a.notifyLocked()
+			a.emitPanic = emitFaultError(f)
 		}
 		a.s.mu.Unlock()
-		if r == nil {
-			go a.dispatch()
-		}
-	}()
-	target(part)
-	returned = true
+	}
+	a.inEmit = false
 }
 
 // notifyLocked wakes every waitFor.
@@ -1214,9 +1233,17 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 
 // callHostTool runs one host tool's executor. A panic of the caller's tool is
 // the tool's failure, as in codemode: the process must not end, and this
-// runs on the runtime's request goroutine (round 117 harness callback sweep).
-func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (any, error) {
-	return callCaller("host tool", func() (any, error) { return impl(ctx, value) })
+// runs on the runtime's request goroutine (round 117 harness callback sweep). A
+// tool that ends the goroutine (runtime.Goexit, as t.Fatal does) would end the
+// goroutine of the SDK that called it and leave whatever waits on that goroutine
+// waiting for good (round 118): the call runs isolated and waits for the tool
+// (once per tool call; ctx never ends: an abort is the tool's own business, as
+// it was).
+func callHostTool(impl func(ctx context.Context, input json.RawMessage) (any, error), ctx context.Context, value json.RawMessage) (v any, err error) {
+	if f := guard.CallIsolated(context.Background(), "host tool", func() { v, err = impl(ctx, value) }, nil); f != nil {
+		return nil, callerFaultError("host tool", f)
+	}
+	return v, err
 }
 
 // callerFault marks the error of a caller function that panicked or ended
@@ -1225,45 +1252,25 @@ type callerFault struct{ msg string }
 
 func (e *callerFault) Error() string { return e.msg }
 
-func isCallerFault(err error) bool {
-	var cf *callerFault
-	return errors.As(err, &cf)
-}
-
-// callCaller runs one caller function (a tool, the turn body) on its own
-// goroutine and waits for it. A panic is the call's error; so is a function
-// that ends its goroutine without returning (runtime.Goexit, as t.Fatal does),
-// which would otherwise end the goroutine of the SDK that called it and leave
-// whatever waits on that goroutine waiting for good (round 118).
-func callCaller[T any](what string, fn func() (T, error)) (T, error) {
-	type outcome struct {
-		v   T
-		err error
+// callerFaultError is the turn's error for a caller function (a tool, the turn
+// body) whose guarded run ended in the fault f, in the wording of fx (the
+// guard's own text adds "without returning" to the Goexit form).
+func callerFaultError(what string, f *guard.Fault) error {
+	if f.Kind == guard.Goexit {
+		return &callerFault{fmt.Sprintf("%s ended its goroutine (runtime.Goexit)", what)}
 	}
-	ch := make(chan outcome, 1)
-	go func() {
-		sent := false
-		defer func() {
-			var zero T
-			if r := recover(); r != nil {
-				ch <- outcome{zero, &callerFault{fmt.Sprintf("%s panicked: %s", what, cycleguard.PanicText(r))}}
-			} else if !sent {
-				ch <- outcome{zero, &callerFault{fmt.Sprintf("%s ended its goroutine (runtime.Goexit)", what)}}
-			}
-		}()
-		v, err := fn()
-		sent = true
-		ch <- outcome{v, err}
-	}()
-	o := <-ch
-	return o.v, o.err
+	return &callerFault{fmt.Sprintf("%s panicked: %s", what, f.Text)}
 }
 
 // runBodySafe is runBody with a panic or Goexit of anything the turn calls (the
-// caller's sandbox, an engine, a hook) turned into the turn's error.
-func (a *activeTurn) runBodySafe() error {
-	_, err := callCaller("fx: the turn", func() (struct{}, error) { return struct{}{}, a.runBody() })
-	return err
+// caller's sandbox, an engine, a hook) turned into the turn's error; faulted
+// says the error is such a fault. Once per turn, isolated; ctx never ends (the
+// turn waits for its own body).
+func (a *activeTurn) runBodySafe() (faulted bool, err error) {
+	if f := guard.CallIsolated(context.Background(), "fx: the turn", func() { err = a.runBody() }, nil); f != nil {
+		return true, callerFaultError("fx: the turn", f)
+	}
+	return false, err
 }
 
 // fromTypedResult converts a host tool's rich result for the record.
@@ -1386,15 +1393,21 @@ func hasTool(tools []libfx.Tool, name string) bool {
 	return false
 }
 
-func (a *activeTurn) run() {
+// runTurnBody is the turn goroutine's body (rooted in guard.Go at its one start): the
+// turn body, the failure record and the cleanup. What publishes the end of the
+// turn (settled, the closed queue, the dispatcher wake-up) is finishRun, which
+// the guard calls after runTurnBody ended, whatever way it ended.
+func (a *activeTurn) runTurnBody() {
 	s := a.s
-	err := a.runBodySafe()
+	callerFaulted, err := a.runBodySafe()
 	s.mu.Lock()
 	suspending := a.suspending
 	s.mu.Unlock()
 	// A fault of the caller's code is a failure even while the turn suspends: it
-	// must not look like the suspension (a truncated turn read as complete).
-	if err != nil && (!suspending || isCallerFault(err)) {
+	// must not look like the suspension (a truncated turn read as complete). The
+	// fault is known from the guard's result, not by walking the error chain (a
+	// caller's error value has methods of its own that run caller code).
+	if err != nil && (!suspending || callerFaulted) {
 		s.mu.Lock()
 		s.state.Turn = nil
 		failure := err
@@ -1409,10 +1422,29 @@ func (a *activeTurn) run() {
 	// The cleanup closes the runtime and saves the session state through the
 	// caller's sandbox, on this goroutine: a panic or Goexit there is the turn's
 	// error like one in the body (round 118: it ended the process).
-	if _, cerr := callCaller("fx: the turn cleanup", func() (struct{}, error) { return struct{}{}, a.cleanup() }); cerr != nil {
+	// Once per turn, isolated; ctx never ends.
+	var cerr error
+	if f := guard.CallIsolated(context.Background(), "fx: the turn cleanup", func() { cerr = a.cleanup() }, nil); f != nil {
+		cerr = callerFaultError("fx: the turn cleanup", f)
+	}
+	if cerr != nil {
 		a.err = cerr
 	}
+}
+
+// finishRun publishes the end of the turn goroutine: after runTurnBody ended normally, or
+// after a fault of the SDK's own bookkeeping in it (every call of caller code in
+// it is isolated, so only an SDK defect can fault it): that fault is
+// the turn's error unless one was recorded, and the turn still settles, so no
+// waiter (suspend, the next prompt, PromptControl.Done) waits for good.
+func (a *activeTurn) finishRun(f *guard.Fault) {
+	s := a.s
 	s.mu.Lock()
+	if f != nil && a.err == nil {
+		a.err = callerFaultError("fx: the turn", f)
+		s.state.Turn = nil
+		a.emitLocked(&harness.ErrorPart{Error: a.err})
+	}
 	if s.active == a {
 		s.active = nil
 	}

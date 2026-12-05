@@ -10,7 +10,7 @@ import (
 // Channel.guard (round 119): the runner goroutines are reused; a panic is the
 // call's error and the runner lives on; a Goexit is the call's error and ends
 // that runner only; a call from inside a call takes another runner (no
-// self-wait); after the pool stops every call still works (callGuarded).
+// self-wait); after the pool stops every call still works (isolatedCall).
 func TestR119harnessGuardRunnersEveryFaultEveryDepth(t *testing.T) {
 	cases := 0
 	for _, fault := range []string{"none", "panic", "goexit", "panic-nil"} {

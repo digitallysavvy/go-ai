@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
@@ -177,8 +177,9 @@ func (r *TraceTreeReporter) OnEnd(_ context.Context, e telemetry.TelemetryFinish
 	// would end the turn driver's goroutine; the fault goes to stderr, where the
 	// default write goes (round 118).
 	text := sb.String()
-	if err := guarded.Run("the trace tree writer", func() { r.write(text) }); err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "[harness:trace] %v\n", err)
+	// Once per finished turn (one write per trace tree, not per token); ctx never ends.
+	if f := guard.CallIsolated(context.Background(), "the trace tree writer", func() { r.write(text) }, nil); f != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "[harness:trace] %v\n", faultError("the trace tree writer", f))
 	}
 }
 

@@ -20,7 +20,7 @@ func TestR118integPanicValueTextGoexit(t *testing.T) {
 	snap := gosnap.Take()
 	got := make(chan error, 1)
 	go func() {
-		got <- func() error { return callGuarded("cb", func() { panic(r118integGoexitText{}) }) }()
+		got <- func() error { return isolatedCall("cb", func() { panic(r118integGoexitText{}) }) }()
 	}()
 	select {
 	case err := <-got:

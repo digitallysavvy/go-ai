@@ -117,7 +117,10 @@ func r116v4AbortGoroutineInSelect() bool {
 	buf := make([]byte, 1<<20)
 	buf = buf[:runtime.Stack(buf, true)]
 	for _, gr := range strings.Split(string(buf), "\n\n") {
-		if strings.Contains(gr, "(*session).wireTurn.func") && strings.Contains(gr, "[select") {
+		// A goroutine parked in a guard.Worker hand-off (the dispatch goroutine
+		// waiting for its Emit, now a select of the Worker where the hand-written
+		// worker waited in a channel receive) is not the abort goroutine.
+		if strings.Contains(gr, "(*session).wireTurn.func") && strings.Contains(gr, "[select") && !strings.Contains(gr, "guard.(*Worker).Do") {
 			return true
 		}
 	}

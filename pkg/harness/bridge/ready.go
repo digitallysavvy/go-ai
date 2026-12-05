@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -100,29 +101,21 @@ func WaitForBridgeReady(ctx context.Context, opts WaitForBridgeReadyOptions) (Re
 		err  error
 	}
 	stdoutEvents := make(chan stdoutEvent)
-	go func() {
-		send := func(ev stdoutEvent) bool {
-			select {
-			case stdoutEvents <- ev:
-				return true
-			case <-done:
-				return false
-			}
+	send := func(ev stdoutEvent) bool {
+		select {
+		case stdoutEvents <- ev:
+			return true
+		case <-done:
+			return false
 		}
-		// opts.Proc is the caller's process: a Stdout or Read that panics or
-		// ends this goroutine is a read error of the wait, never the end of the
-		// process or a wait for good (round 118).
-		finished := false
-		defer func() {
-			if !finished {
-				fault := faultError("the bridge process stdout", recover())
-				send(stdoutEvent{err: fault})
-			}
-		}()
+	}
+	// opts.Proc is the caller's process: a Stdout or Read that panics or ends
+	// this goroutine is a read error of the wait, never the end of the process or
+	// a wait for good (round 118). done delivers that error (round 120).
+	guard.Go("the bridge process stdout", func() {
 		r := opts.Proc.Stdout()
 		if r == nil {
 			send(stdoutEvent{eof: true})
-			finished = true
 			return
 		}
 		decoder := &lineDecoder{}
@@ -150,11 +143,14 @@ func WaitForBridgeReady(ctx context.Context, opts WaitForBridgeReadyOptions) (Re
 						send(stdoutEvent{err: err})
 					}
 				}
-				finished = true
 				return
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			send(stdoutEvent{err: faultErr("the bridge process stdout", f)})
+		}
+	})
 
 	metaCtx, cancelMeta := context.WithCancel(ctx)
 	defer cancelMeta()
@@ -183,15 +179,17 @@ func WaitForBridgeReady(ctx context.Context, opts WaitForBridgeReadyOptions) (Re
 
 		if !metaPending && !time.Now().Before(nextMetaRead) {
 			metaPending = true
-			go func() {
-				// opts.Sandbox is the caller's: a fault of its file reads is
-				// "no port yet", like a failed read (round 118).
-				port := 0
-				_ = callGuarded("the sandbox metadata read", func() {
-					port = readBridgeMetaReady(metaCtx, opts.Sandbox, opts.BridgeStateDir, opts.BridgeType)
-				})
+			// opts.Sandbox is the caller's: a fault of its file reads is "no port
+			// yet", like a failed read (round 118). done sends the answer.
+			port := 0
+			guard.Go("the sandbox metadata read", func() {
+				port = readBridgeMetaReady(metaCtx, opts.Sandbox, opts.BridgeStateDir, opts.BridgeType)
+			}, func(f *guard.Fault) {
+				if f != nil {
+					port = 0
+				}
 				metaResults <- port
-			}()
+			})
 		}
 		wait := remaining
 		if metaPending {

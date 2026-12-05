@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/securejson"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -243,23 +243,19 @@ func (d *turnDriver) abort(err error) {
 // abort/error classification is applied consistently everywhere, exactly as
 // TS applies it "at all three settle points".
 // settleAbnormalEnd settles a turn whose driver goroutine ended without
-// returning (r is the panic value, nil for runtime.Goexit), unless the turn had
-// already settled.
-func (d *turnDriver) settleAbnormalEnd(r interface{}) {
+// returning (f is the guard's fault: a panic or runtime.Goexit), unless the turn
+// had already settled.
+func (d *turnDriver) settleAbnormalEnd(f *guard.Fault) {
 	if d.stream.isClosed() {
-		if r != nil {
-			d.logError("the turn driver panicked after the turn settled", errors.New(cycleguard.PanicText(r)))
+		if f.Kind == guard.Panic {
+			d.logError("the turn driver panicked after the turn settled", errors.New(f.Text))
 		}
 		return
 	}
-	var err error
-	if r == nil {
-		err = errors.New("the harness turn ended its goroutine (runtime.Goexit)")
-	} else {
-		err = fmt.Errorf("the harness turn panicked: %s", cycleguard.PanicText(r))
-	}
-	defer func() { _ = recover() }() // a fault of the settling callbacks themselves ends here
-	d.settleFailure(err)
+	// Runs only as the guard's done of the driver goroutine, which swallows a
+	// panic of the settling callbacks themselves (the one place silence is
+	// allowed); the turn's own channel closes in a defer of that done.
+	d.settleFailure(faultError("the harness turn", f))
 }
 
 func (d *turnDriver) settleFailure(err error) {
@@ -482,23 +478,20 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 		}
 	})
 	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
-	go func() {
+	// Anything the driver calls that is the caller's (a harness adapter's session
+	// methods, approval and lifecycle hooks) may end this goroutine (a panic
+	// outside the guarded calls, runtime.Goexit): the turn is settled as failed
+	// instead of leaving the caller's stream open for good (round 118). Round
+	// 120: Done is published by the guard's done, after the fault settled the
+	// turn (it was a deferred close registered first so that it ran last).
+	exited := make(chan struct{}) // closed once run ended, however it ended
+	guard.Go("the harness turn", func() { d.run(exited) }, func(f *guard.Fault) {
 		defer close(done)
-		// Anything the driver calls that is the caller's (a harness adapter's
-		// session methods, approval and lifecycle hooks) may end this goroutine
-		// (a panic outside the guarded calls, runtime.Goexit): the turn is
-		// settled as failed instead of leaving the caller's stream open for good
-		// (round 118).
-		finished := false
-		defer func() {
-			if !finished {
-				r := recover()
-				d.settleAbnormalEnd(r)
-			}
-		}()
-		d.run()
-		finished = true
-	}()
+		close(exited) // the control goroutine stops waiting: nothing reads partsCh any more
+		if f != nil {
+			d.settleAbnormalEnd(f)
+		}
+	})
 
 	return &runPromptOutput{Result: result, Done: done}
 }
@@ -761,7 +754,7 @@ func (d *turnDriver) logError(context string, err any) {
 	})
 }
 
-func (d *turnDriver) run() {
+func (d *turnDriver) run(exited chan struct{}) {
 	d.rawToolCallsByID = map[string]*ToolCallPart{}
 	d.toolCallsByID = map[string]types.ToolCall{}
 	d.validatedHostCallsByID = map[string]*types.ToolCall{}
@@ -823,8 +816,6 @@ func (d *turnDriver) run() {
 	// instead of a send on a closed channel; exited unblocks a blocked send
 	// once this driver has returned.
 	partsCh := make(chan StreamPart, 64)
-	exited := make(chan struct{})
-	defer close(exited)
 	var emitMu sync.Mutex
 	partsClosed := false
 	send := func(part StreamPart) {
@@ -848,12 +839,7 @@ func (d *turnDriver) run() {
 	// The adapter's start call runs on the driver goroutine, where a panic
 	// would end the process and leave the session's turn running for good:
 	// it fails the turn like any start error.
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				control, err = nil, fmt.Errorf("harness adapter panicked while starting the turn: %s", cycleguard.PanicText(r))
-			}
-		}()
+	if f := guard.Call("harness adapter", func() {
 		if d.in.Mode == "continue" {
 			control, err = d.in.Session.DoContinueTurn(d.ctx, ContinueTurnOptions{
 				TurnSettings:   TurnSettings{Model: d.in.Model, Skills: d.in.Skills, Instructions: d.in.Instructions, Tools: d.in.ToolSpecs},
@@ -868,7 +854,9 @@ func (d *turnDriver) run() {
 				Emit:           emit,
 			})
 		}
-	}()
+	}); f != nil {
+		control, err = nil, fmt.Errorf("harness adapter panicked while starting the turn: %s", f.Text)
+	}
 	if err == nil && control == nil {
 		// A third-party adapter breaking its contract must fail the turn, not
 		// crash the driver goroutine (and with it the process).
@@ -894,9 +882,14 @@ func (d *turnDriver) run() {
 	go func() {
 		// The adapter's control is the caller's when the Harness is: its Done
 		// and Err run on this goroutine, where a panic or Goexit would end the
-		// process or leave the parts channel open for good (round 118).
+		// process or leave the parts channel open for good (round 118). Each
+		// call runs isolated: once per prompt; ctx never ends (a pause for host
+		// input is the exited channel below, not an abandoned call).
 		var ctlDone <-chan struct{}
-		doneErr := guarded.Run("PromptControl.Done", func() { ctlDone = control.Done() })
+		var doneErr error
+		if f := guard.CallIsolated(context.Background(), "PromptControl.Done", func() { ctlDone = control.Done() }, nil); f != nil {
+			doneErr = faultError("PromptControl.Done", f)
+		}
 		if doneErr == nil {
 			select {
 			case <-ctlDone:
@@ -908,7 +901,10 @@ func (d *turnDriver) run() {
 		}
 		emitMu.Lock()
 		defer emitMu.Unlock()
-		ctlErr, errErr := guarded.RunCaller("PromptControl.Err", func() (error, error) { return control.Err(), nil })
+		var ctlErr, errErr error
+		if f := guard.CallIsolated(context.Background(), "PromptControl.Err", func() { ctlErr = control.Err() }, nil); f != nil {
+			ctlErr, errErr = nil, faultError("PromptControl.Err", f)
+		}
 		if doneErr != nil {
 			ctlErr = doneErr
 		} else if errErr != nil {
@@ -2667,7 +2663,6 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 	}
 	d.execWG.Add(1)
 	body := func() {
-		defer d.execWG.Done()
 		start := time.Now()
 		var toolCtx interface{}
 		if ctxValue, ok := d.in.ToolsContext[raw.ToolName]; ok {
@@ -2705,9 +2700,12 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 			// A throwing tool is a tool error in TS (the exception is caught
 			// and submitted as `String(err)`); a Go panic must not take the
 			// process down either.
-			// guarded.RunCaller: a panic or a Goexit of the tool is its error.
-			return guarded.RunCaller(fmt.Sprintf("tool %q", raw.ToolName), func() (interface{}, error) {
-				return tool.Execute(execCtx, args, types.ToolExecutionOptions{
+			// The tool runs isolated (a panic or a Goexit of it is its error), and
+			// the call waits for it: once per tool call, ctx never ends here (the
+			// tool's own ctx is the tool's business).
+			what := fmt.Sprintf("tool %q", raw.ToolName)
+			if f := guard.CallIsolated(context.Background(), what, func() {
+				res, execErr = tool.Execute(execCtx, args, types.ToolExecutionOptions{
 					ToolCallID: raw.ToolCallID, RuntimeContext: d.in.RuntimeContext, ToolContext: toolCtx,
 					ExperimentalSandbox: d.in.SandboxSession,
 					// Each value a generator-form tool yields before its last is
@@ -2730,7 +2728,10 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 						})
 					},
 				})
-			})
+			}, nil); f != nil {
+				return nil, faultError(what, f)
+			}
+			return res, execErr
 		}
 		var output interface{}
 		var err error
@@ -2751,11 +2752,17 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 		// model-facing representation travels as ToolResult for the adapter
 		// and is cached for ResponseMessages.
 		if tool.ToModelOutput != nil {
-			modelOutput, mErr := guarded.RunCaller(fmt.Sprintf("toModelOutput of tool %q", raw.ToolName), func() (*types.ToolResultOutput, error) {
-				return tool.ToModelOutput(d.ctx, types.ToModelOutputOptions{
+			var modelOutput *types.ToolResultOutput
+			var mErr error
+			// Once per submitted result; ctx never ends.
+			what := fmt.Sprintf("toModelOutput of tool %q", raw.ToolName)
+			if f := guard.CallIsolated(context.Background(), what, func() {
+				modelOutput, mErr = tool.ToModelOutput(d.ctx, types.ToModelOutputOptions{
 					ToolCallID: raw.ToolCallID, Input: execArgs, Output: output, Result: output, //nolint:staticcheck // Result is the deprecated alias; set for older callbacks
 				})
-			})
+			}, nil); f != nil {
+				modelOutput, mErr = nil, faultError(what, f)
+			}
 			if mErr != nil {
 				d.setHostOutcome(raw.ToolCallID, hostToolOutcome{err: mErr})
 				d.submitHostToolResult(raw.ToolCallID, ToolResultSubmission{ToolCallID: raw.ToolCallID, Output: map[string]interface{}{"error": toolErrorString(mErr)}, IsError: true})
@@ -2776,6 +2783,7 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 		}
 	}
 	if inline {
+		defer d.execWG.Done()
 		body()
 		return
 	}
@@ -2783,16 +2791,24 @@ func (d *turnDriver) executeHostToolAsync(tool types.Tool, raw *ToolCallPart, ca
 	// error values, its context schema, the adapter's SubmitToolResult): a panic
 	// or runtime.Goexit anywhere in it must neither end the process nor leave the
 	// call without an outcome (round 119 typed scan). The failure is the tool's
-	// error, submitted like any other.
-	go func() {
-		if err := guarded.Run("a host tool step", body); err != nil {
-			_ = guarded.Run("the host tool failure report", func() {
-				d.setHostOutcome(raw.ToolCallID, hostToolOutcome{err: err})
-				d.submitHostToolResult(raw.ToolCallID, ToolResultSubmission{ToolCallID: raw.ToolCallID, Output: map[string]interface{}{"error": "Error: " + err.Error()}, IsError: true})
-			})
-			d.logError("a host tool step failed", err)
+	// error, submitted like any other. Round 120: the join (execWG.Done) is
+	// published by the guard's done, AFTER the failure is recorded (a deferred
+	// Done in the body ran before the failure report, so a join could read the
+	// outcome of a faulted step before it existed).
+	guard.Go("a host tool step", body, func(f *guard.Fault) {
+		defer d.execWG.Done()
+		if f == nil {
+			return
 		}
-	}()
+		err := faultError("a host tool step", f)
+		// The failure report is caller code too (the adapter's SubmitToolResult):
+		// once per failed step, isolated; ctx never ends.
+		_ = guard.CallIsolated(context.Background(), "the host tool failure report", func() {
+			d.setHostOutcome(raw.ToolCallID, hostToolOutcome{err: err})
+			d.submitHostToolResult(raw.ToolCallID, ToolResultSubmission{ToolCallID: raw.ToolCallID, Output: map[string]interface{}{"error": "Error: " + err.Error()}, IsError: true})
+		}, nil)
+		d.logError("a host tool step failed", err)
+	})
 }
 
 func (d *turnDriver) setHostOutcome(toolCallID string, o hostToolOutcome) {

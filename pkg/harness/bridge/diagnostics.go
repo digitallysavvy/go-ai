@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -156,20 +157,18 @@ func processExitCode(proc providerutils.SandboxProcess, grace time.Duration) (in
 		err  error
 	}
 	ch := make(chan result, 1)
-	go func() {
-		// proc is the caller's: a Wait that panics or ends the goroutine is
-		// "no exit code" (round 118).
-		ok := false
-		defer func() {
-			if !ok {
-				_ = recover()
-				ch <- result{0, errors.New("process Wait failed")}
-			}
-		}()
-		r, err := proc.Wait()
-		ok = true
-		ch <- result{r.ExitCode, err}
-	}()
+	var r result
+	// proc is the caller's: a Wait that panics or ends the goroutine is "no exit
+	// code" (round 118). done sends the result, after the body ended.
+	guard.Go("process Wait", func() {
+		res, err := proc.Wait()
+		r = result{res.ExitCode, err}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			r = result{0, errors.New("process Wait failed")}
+		}
+		ch <- r
+	})
 	select {
 	case r := <-ch:
 		if r.err != nil {
@@ -207,20 +206,17 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 	if write == nil {
 		write = writeToStderr
 	}
-	go func() {
-		defer close(done)
-		// r is the caller's reader: a Read that panics or ends the goroutine
-		// stops the forwarding and says so on stderr (round 118: it ended the
-		// process).
-		finished := false
-		defer func() {
-			if !finished {
-				fault := faultError("the process stream reader", recover())
-				callSafe(func() { writeToStderr("[harness:" + source + ":" + opts.StreamName + "] " + fault.Error() + "\n") })
-			}
-		}()
+	// The sink is the caller's function and runs on this goroutine: a panic or a
+	// Goexit must neither end the process nor stop the reading (the bridge would
+	// block on a full pipe), so every call of it goes through a Worker of its own
+	// (one goroutine for all lines, not one per line). done closes the Worker and
+	// the channel.
+	var sink *guard.Worker
+	prefix := "[harness:" + source + ":" + opts.StreamName + "] "
+	// r is the caller's reader: a Read that panics or ends the goroutine stops
+	// the forwarding and says so on stderr (round 118: it ended the process).
+	guard.Go("the process stream reader", func() {
 		if r == nil {
-			finished = true
 			return
 		}
 		decoder := &lineDecoder{}
@@ -236,22 +232,28 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 			}
 			for _, line := range lines {
 				opts.Tail.Push(line)
-				// The sink is the caller's function and runs on this goroutine:
-				// a panic must neither end the process nor stop the reading
-				// (the bridge would block on a full pipe).
-				prefix := "[harness:" + source + ":" + opts.StreamName + "] "
+				if sink == nil {
+					sink = guard.NewWorker("the output sink", nil)
+				}
 				// Not silent: a fault of the sink goes to stderr, where the line
 				// itself would have gone by default.
-				if gerr := callGuarded("the output sink", func() { write(prefix + line + "\n") }); gerr != nil {
+				if f := sink.Do(func() { write(prefix + line + "\n") }); f != nil {
+					gerr := faultErr("the output sink", f)
 					callSafe(func() { writeToStderr(prefix + gerr.Error() + "\n") })
 				}
 			}
 			if err != nil {
-				finished = true
 				return
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		defer close(done)
+		sink.Close()
+		if f != nil {
+			fault := faultErr("the process stream reader", f)
+			callSafe(func() { writeToStderr(prefix + fault.Error() + "\n") })
+		}
+	})
 	return done
 }
 
@@ -260,12 +262,19 @@ func ForwardBridgeProcessStream(r io.Reader, opts ForwardOptions) <-chan struct{
 // Mirrors TS `drainBridgeProcessStream`.
 func DrainBridgeProcessStream(r io.Reader) <-chan struct{} {
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
+	// r is the caller's reader: a Read that panics or ends the goroutine stops
+	// the drain and says so on stderr (it ended the process before round 120).
+	guard.Go("the process stream drain", func() {
 		if r != nil {
 			_, _ = io.Copy(io.Discard, r)
 		}
-	}()
+	}, func(f *guard.Fault) {
+		defer close(done)
+		if f != nil {
+			fault := faultErr("the process stream drain", f)
+			callSafe(func() { writeToStderr("[harness:bridge:drain] " + fault.Error() + "\n") })
+		}
+	})
 	return done
 }
 

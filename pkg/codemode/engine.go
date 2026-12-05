@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs"
 )
 
@@ -301,22 +301,19 @@ func runInSandboxCtx(ctx context.Context, policy resolvedPolicy, drive func(sand
 	defer budget.stop()
 
 	ch := make(chan sandboxOutcome, 1)
-	go func() {
+	var out sandboxOutcome
+	var rt *qjs.Runtime
+	// The sandbox goroutine is rooted in the guard (round 120): a panic or a
+	// runtime.Goexit anywhere on it (the engine, an error value's own methods in
+	// classifySandboxFailure, a host callback) is the invocation's failure, never
+	// the process ending or an empty result that looks like success (a Goexit used
+	// to publish the zero outcome from the deferred send). The runtime is closed
+	// and the outcome published by done, after the fault is known.
+	guard.Go("code mode sandbox", func() {
 		// Pin the sandbox to one OS thread so the CPU budget can read that
 		// thread's CPU time (cpu_meter_linux.go, cpu_meter_darwin.go,
-		// cpu_meter_windows.go).
+		// cpu_meter_windows.go); done unlocks it.
 		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		var out sandboxOutcome
-		defer func() {
-			if r := recover(); r != nil {
-				out = sandboxOutcome{err: classifySandboxFailure(errors.New(cycleguard.PanicText(r)), ctx, policy, budget)}
-			}
-			select {
-			case ch <- out:
-			default:
-			}
-		}()
 
 		// Console output is capped and confined to the sandbox (see
 		// sandbox_hardening.go's cappedConsoleBudget doc comment): both
@@ -338,7 +335,8 @@ func runInSandboxCtx(ctx context.Context, policy resolvedPolicy, drive func(sand
 		// was previously believed impossible without a C rebuild, and why
 		// this rebuild closes that gap.
 		consoleBudget := newCappedConsoleBudget(policy.MaxConsoleOutputBytes)
-		rt, nerr := qjs.New(qjs.Option{
+		var nerr error
+		rt, nerr = qjs.New(qjs.Option{
 			MemoryLimit:        policy.MemoryLimitBytes,
 			MaxStackSize:       policy.MaxStackSizeBytes,
 			MaxExecutionTime:   policy.TimeoutMs,
@@ -353,10 +351,6 @@ func runInSandboxCtx(ctx context.Context, policy resolvedPolicy, drive func(sand
 			out.err = classifySandboxFailure(nerr, ctx, policy, budget)
 			return
 		}
-		defer func() {
-			defer func() { _ = recover() }()
-			rt.Close()
-		}()
 
 		jsCtx := rt.Context()
 		// Strip every quickjs-libc host-escape global (std/os/print/
@@ -394,7 +388,26 @@ func runInSandboxCtx(ctx context.Context, policy resolvedPolicy, drive func(sand
 		out.resultJSON = rJSON
 		out.isUndefined = isUndef
 		out.interrupted = interruptedResult
-	}()
+	}, func(f *guard.Fault) {
+		if rt != nil {
+			// The engine's Close: a panic of it is dropped (the outcome stands).
+			_ = guard.Call("code mode sandbox runtime Close", func() { rt.Close() })
+		}
+		if f != nil {
+			var ferr error
+			if f.Kind == guard.Goexit {
+				ferr = errors.New("code mode sandbox ended its goroutine (runtime.Goexit)")
+			} else {
+				ferr = errors.New(f.Text)
+			}
+			out = sandboxOutcome{err: classifySandboxFailure(ferr, ctx, policy, budget)}
+		}
+		select {
+		case ch <- out:
+		default:
+		}
+		runtime.UnlockOSThread()
+	})
 
 	select {
 	case out := <-ch:

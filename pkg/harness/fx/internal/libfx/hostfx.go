@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
@@ -115,15 +115,18 @@ func hostToolCall(ctx context.Context, mod api.Module, s []uint64) {
 	// tool that ignores ctx finishes in the background and its result is
 	// dropped.
 	done := make(chan outcome, 1)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				done <- outcome{err: fmt.Errorf("host tool %s panicked: %s", name, cycleguard.PanicText(r))}
-			}
-		}()
-		res, err := inst.executeTool(ectx, name, json.RawMessage(args), callID)
-		done <- outcome{res, err}
-	}()
+	var ran outcome
+	// A panic or runtime.Goexit of the executor fails the call (never the end of
+	// the process or a wait for the context); done sends the outcome after the
+	// fault is known.
+	guard.Go("host tool "+name, func() {
+		ran.res, ran.err = inst.executeTool(ectx, name, json.RawMessage(args), callID)
+	}, func(f *guard.Fault) {
+		if f != nil {
+			ran = outcome{err: f}
+		}
+		done <- ran
+	})
 	var o outcome
 	select {
 	case o = <-done:

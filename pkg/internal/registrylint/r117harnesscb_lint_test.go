@@ -75,36 +75,34 @@ type r117cbHit struct {
 	line                         int
 }
 
-// r117cbRecoverHelpers are package functions that run the function they are
-// given on a goroutine of their own behind a recover that also routes
-// runtime.Goexit (pkg/harness/fx callCaller, round 118): a function that calls
-// one covers what it passes in. The helper's own body must contain a recover.
-var r117cbRecoverHelpers = map[string]bool{"callCaller": true, "callGuarded": true}
-
 func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if c, ok := n.(*ast.CallExpr); ok {
-			if id, ok := c.Fun.(*ast.Ident); ok && r117cbRecoverHelpers[id.Name] {
-				for _, fn := range p.decls[id.Name] {
-					if fn.body != nil && r117cbContainsRecover(fn.body) {
-						found = true
-					}
-				}
-			}
-			// round 119: bridge Channel.guard runs the function on a reused runner
-			// goroutine whose one() recovers and routes a Goexit
-			if se, ok := c.Fun.(*ast.SelectorExpr); ok && se.Sel.Name == "guard" && len(p.decls["guard"]) > 0 {
-				for _, fn := range p.decls["one"] {
-					if fn.body != nil && r117cbContainsRecover(fn.body) {
-						found = true
-					}
-				}
-			}
-			// pkg/harness/internal/guarded.RunCaller / Run (a Goexit-aware helper in another package)
-			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "RunCaller" || se.Sel.Name == "Run") {
-				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guarded" {
+			// round 120: pkg/internal/guard is the one guard. Call recovers a panic
+			// of the function it is given (on the current goroutine); CallIsolated
+			// and a Worker's Do / DoCtx / DoUntil run it on a goroutine of the
+			// guard's own behind a recover that also routes runtime.Goexit. A
+			// goroutine started by guard.Go is not a `go` statement and is not an
+			// entry here at all (the typed scan r119harness_typedscan checks it).
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok {
+				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guard" && (se.Sel.Name == "Call" || se.Sel.Name == "CallIsolated") {
 					found = true
+					return false
+				}
+				if (se.Sel.Name == "Do" || se.Sel.Name == "DoCtx" || se.Sel.Name == "DoUntil") && p.imports["guard"] {
+					found = true // (*guard.Worker).Do
+					return false
+				}
+				// a package method that runs the function on a guard.Worker (the
+				// bridge Channel.guard): covered when its declaration calls Do
+				if se.Sel.Name == "guard" {
+					for _, fn := range p.decls["guard"] {
+						if fn.body != nil && r117cbCallsWorkerDo(fn.body) {
+							found = true
+							return false
+						}
+					}
 				}
 			}
 			// round 120: guard.Go / Call / CallIsolated (pkg/internal/guard) recover a
@@ -143,6 +141,21 @@ func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 				if fn.body != nil && r117cbContainsRecover(fn.body) {
 					found = true
 				}
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// r117cbCallsWorkerDo reports whether body calls a method named Do / DoCtx /
+// DoUntil (a guard.Worker hand-off).
+func r117cbCallsWorkerDo(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "Do" || se.Sel.Name == "DoCtx" || se.Sel.Name == "DoUntil") {
+				found = true
 			}
 		}
 		return !found

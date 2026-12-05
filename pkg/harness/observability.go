@@ -2,10 +2,10 @@ package harness
 
 import (
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"os"
 	"strings"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -134,23 +134,17 @@ func buildObservability(settings AgentSettings) *Observability {
 			// Report runs on the adapters' goroutines: a panicking OnLog or
 			// consumer must not end the process or starve the others. The panic
 			// goes to stderr, next to the default line (a panic there is dropped).
-			guard := func(what string, fn func()) {
-				defer func() {
-					if r := recover(); r != nil {
-						func() {
-							defer func() { _ = recover() }()
-							_, _ = fmt.Fprintf(os.Stderr, "[harness:diagnostic] %s panicked: %v\n", what, cycleguard.Sprintf("%v", r))
-						}()
-					}
-				}()
-				fn()
+			run := func(what string, fn func()) {
+				if f := guard.Call(what, fn); f != nil {
+					_, _ = fmt.Fprintf(os.Stderr, "[harness:diagnostic] %s panicked: %s\n", what, f.Text)
+				}
 			}
 			if onLog != nil {
-				guard("OnLog", func() { onLog(d) })
+				run("OnLog", func() { onLog(d) })
 			}
 			for _, c := range consumers {
 				c := c
-				guard("a diagnostic consumer", func() { c.IngestDiagnostic(d) })
+				run("a diagnostic consumer", func() { c.IngestDiagnostic(d) })
 			}
 		},
 	}

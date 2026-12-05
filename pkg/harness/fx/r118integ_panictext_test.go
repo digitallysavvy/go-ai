@@ -1,6 +1,8 @@
 package fx
 
 import (
+	"context"
+	"encoding/json"
 	"runtime"
 	"strings"
 	"testing"
@@ -21,14 +23,14 @@ func TestR118integPanicValueTextGoexit(t *testing.T) {
 	got := make(chan error, 1)
 	go func() {
 		got <- func() error {
-			_, err := callCaller("cb", func() (int, error) { panic(r118integGoexitText{}) })
+			_, err := callHostTool(func(context.Context, json.RawMessage) (any, error) { panic(r118integGoexitText{}) }, context.Background(), nil)
 			return err
 		}()
 	}()
 	select {
 	case err := <-got:
-		if err == nil || !strings.Contains(err.Error(), "cb panicked: ") {
-			t.Fatalf("err = %v, want an error containing %q", err, "cb panicked: ")
+		if err == nil || !strings.Contains(err.Error(), "host tool panicked: ") {
+			t.Fatalf("err = %v, want an error containing %q", err, "host tool panicked: ")
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("no result for a panic value whose Error() calls runtime.Goexit")

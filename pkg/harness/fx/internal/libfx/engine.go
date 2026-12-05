@@ -14,7 +14,7 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/sys"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // closeGrace is how long Close waits for the core to exit after stdin
@@ -134,6 +134,7 @@ type Engine struct {
 	closing     bool
 	exitErr     error // nil for a clean exit 0
 	handlerErr  error // a panic of the caller's OnNotification
+	startErr    error // how _start ended (guest goroutine only; read by finishRun after it)
 	exitCode    uint32
 }
 
@@ -196,8 +197,12 @@ func Start(ctx context.Context, opts Options) (*Engine, error) {
 	}
 	e.mod = guest
 	start := guest.ExportedFunction("_start")
-	go e.dispatch()
-	go e.run(callCtx, start)
+	e.startDispatch()
+	// The guest runs the host functions (fetch, host tools, OnGuestNotification)
+	// on this goroutine: a fault there must still settle the engine (round 120:
+	// the end of the run is published by the guard's done, so a runtime.Goexit of
+	// a host callback cannot leave Wait / Close blocked for good).
+	guard.Go("fx runtime: the guest", func() { e.callStart(callCtx, start) }, e.finishRun)
 	return e, nil
 }
 
@@ -234,13 +239,22 @@ func agentEnvironment(o Options) ([]string, error) {
 	return env, nil
 }
 
-// run calls _start on the guest goroutine and records how it ended.
-func (e *Engine) run(ctx context.Context, start api.Function) {
-	_, err := start.Call(ctx)
+// callStart calls _start on the guest goroutine and keeps how it ended.
+func (e *Engine) callStart(ctx context.Context, start api.Function) {
+	_, e.startErr = start.Call(ctx)
+}
+
+// finishRun records how the guest ended and publishes the end (done runs after
+// callStart ended, normally or by a fault of a host callback).
+func (e *Engine) finishRun(f *guard.Fault) {
+	err := e.startErr
 	code := uint32(0)
 	var cause error
 	var exit *sys.ExitError
 	switch {
+	case f != nil:
+		code = 1
+		cause = f
 	case err == nil:
 		cause = e.inst.out.finish()
 	case errors.As(err, &exit):
@@ -288,10 +302,16 @@ func (e *Engine) onLine(line []byte, size int) error {
 	}
 }
 
-// dispatch routes core messages: responses to their requests,
-// notifications to OnNotification, and core requests to their handlers.
+// startDispatch starts the goroutine that routes core messages: responses to
+// their requests, notifications to OnNotification, and core requests to their
+// handlers. A panic of OnNotification is survived per message (guard.Call); a
+// runtime.Goexit of it ends the loop, and dispatchDone stops the core as for a
+// panic and starts the loop again for the messages behind it.
+func (e *Engine) startDispatch() {
+	guard.Go("fx runtime: the dispatcher", e.dispatch, e.dispatchDone)
+}
+
 func (e *Engine) dispatch() {
-	defer close(e.dispatched)
 	for msg := range e.inbox {
 		switch {
 		case msg.Method == "" && len(msg.ID) > 0:
@@ -301,9 +321,34 @@ func (e *Engine) dispatch() {
 				e.notify(msg)
 			}
 		case msg.Method != "":
-			go e.handleCoreRequest(msg)
+			e.startCoreRequest(msg)
 		}
 	}
+}
+
+// startCoreRequest runs one core request on a goroutine of its own (a host tool
+// may take long): the tool's own faults are the fx session's (callHostTool); a
+// fault of the SDK's reply path ends only this call, and done reports nothing
+// more than the missing reply, which the core's own timeout handles.
+func (e *Engine) startCoreRequest(msg rpcMessage) {
+	guard.Go("fx runtime: core request "+msg.Method, func() { e.handleCoreRequest(msg) }, func(f *guard.Fault) {
+		if f != nil {
+			e.recordHandlerFault("fx runtime: core request "+msg.Method, f)
+		}
+	})
+}
+
+// dispatchDone ends one run of the dispatcher. A normal end (the inbox closed:
+// the guest ended) fails the pending requests and publishes the end. A fault
+// (runtime.Goexit of OnNotification) stops the core like a panic and the loop
+// goes on.
+func (e *Engine) dispatchDone(f *guard.Fault) {
+	if f != nil {
+		e.recordHandlerFault("fx runtime: OnNotification", f)
+		e.startDispatch()
+		return
+	}
+	defer close(e.dispatched)
 	e.mu.Lock()
 	err := e.exitErr
 	if err == nil {
@@ -322,21 +367,28 @@ func (e *Engine) dispatch() {
 // the process (this is the dispatch goroutine): it stops the core instead, and
 // the engine's error says why.
 func (e *Engine) notify(msg rpcMessage) {
-	defer func() {
-		if r := recover(); r != nil {
-			e.mu.Lock()
-			if e.handlerErr == nil {
-				e.handlerErr = fmt.Errorf("fx runtime: OnNotification panicked: %s", cycleguard.PanicText(r))
-				if e.exitErr == nil { // the guest already ended cleanly: run will not see it
-					e.exitCode = 1
-					e.exitErr = &ExitError{Code: 1, Err: e.handlerErr, Stderr: e.stderr.String()}
-				}
-			}
-			e.mu.Unlock()
-			e.runCancel()
+	if f := guard.Call("fx runtime: OnNotification", func() { e.opts.OnNotification(msg.Method, msg.Params) }); f != nil {
+		e.recordHandlerFault("fx runtime: OnNotification", f)
+	}
+}
+
+// recordHandlerFault makes a fault of a handler the engine's error and stops the
+// core (the first fault wins).
+func (e *Engine) recordHandlerFault(what string, f *guard.Fault) {
+	e.mu.Lock()
+	if e.handlerErr == nil {
+		if f.Kind == guard.Goexit {
+			e.handlerErr = fmt.Errorf("%s ended its goroutine (runtime.Goexit)", what)
+		} else {
+			e.handlerErr = fmt.Errorf("%s panicked: %s", what, f.Text)
 		}
-	}()
-	e.opts.OnNotification(msg.Method, msg.Params)
+		if e.exitErr == nil { // the guest already ended cleanly: finishRun will not see it
+			e.exitCode = 1
+			e.exitErr = &ExitError{Code: 1, Err: e.handlerErr, Stderr: e.stderr.String()}
+		}
+	}
+	e.mu.Unlock()
+	e.runCancel()
 }
 
 func (e *Engine) resolve(msg rpcMessage) {
