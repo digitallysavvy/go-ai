@@ -252,7 +252,9 @@ func (d *turnDriver) settleAbnormalEnd(f *guard.Fault) {
 		}
 		return
 	}
-	defer func() { _ = recover() }() // a fault of the settling callbacks themselves ends here
+	// Runs only as the guard's done of the driver goroutine, which swallows a
+	// panic of the settling callbacks themselves (the one place silence is
+	// allowed); the turn's own channel closes in a defer of that done.
 	d.settleFailure(faultError("the harness turn", f))
 }
 

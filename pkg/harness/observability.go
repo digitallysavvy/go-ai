@@ -136,10 +136,7 @@ func buildObservability(settings AgentSettings) *Observability {
 			// goes to stderr, next to the default line (a panic there is dropped).
 			run := func(what string, fn func()) {
 				if f := guard.Call(what, fn); f != nil {
-					func() {
-						defer func() { _ = recover() }()
-						_, _ = fmt.Fprintf(os.Stderr, "[harness:diagnostic] %s panicked: %s\n", what, f.Text)
-					}()
+					_, _ = fmt.Fprintf(os.Stderr, "[harness:diagnostic] %s panicked: %s\n", what, f.Text)
 				}
 			}
 			if onLog != nil {
