@@ -504,14 +504,23 @@ func (m *azureMaiImageModel) call(ctx context.Context, baseHeaders, extra map[st
 		// wrapper unchanged, else the retryable "Cannot connect to API" error.
 		return azureMaiImageCallResult{}, internalhttp.TransportErrorCtx(req.Context(), err)
 	}
-	respBody, err := fileutil.ReadResponseWithSizeLimit(resp, urlStr, fileutil.DefaultMaxDownloadSize)
+	var respBody []byte
+	// The read of the caller's body is guarded too: a Read that panics must not
+	// skip the Close below (the old defer closed the body while it unwound).
+	readFault := guard.Call("HTTP client call", func() {
+		respBody, err = fileutil.ReadResponseWithSizeLimit(resp, urlStr, fileutil.DefaultMaxDownloadSize)
+	})
 	// The body belongs to the caller's http.Client: its Close is the caller's
 	// code, so it is a guarded call after the read, not a defer that would unwind
 	// with the fault of this goroutine. A panic of it is this request's failure
 	// (it was, as a panic out of the deferred call), named like the goroutine's own
 	// fault.
-	if f := guard.Call("HTTP client call", func() { resp.Body.Close() }); f != nil { //nolint:errcheck
-		return azureMaiImageCallResult{}, f
+	closeFault := guard.Call("HTTP client call", func() { resp.Body.Close() }) //nolint:errcheck
+	if readFault != nil {
+		return azureMaiImageCallResult{}, readFault
+	}
+	if closeFault != nil {
+		return azureMaiImageCallResult{}, closeFault
 	}
 	if err != nil {
 		return azureMaiImageCallResult{}, err

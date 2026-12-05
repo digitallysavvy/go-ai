@@ -178,7 +178,7 @@ func (c *promptControl) failOnPanic() {
 		panic(r)
 	}
 	c.t.s.mu.Lock()
-	pending := c.t.st == tsWired
+	pending := c.t.st == tsWired || c.t.st == tsCancelWired // a cancel during the start path moved it on
 	c.t.s.mu.Unlock()
 	if pending {
 		c.fail(errors.New("opencode: the turn could not start: the start path ended its goroutine (runtime.Goexit)"))

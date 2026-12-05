@@ -49,6 +49,8 @@ type Session[T any] struct {
 	runnerDone    bool
 	partsOnce     sync.Once
 	cleanups      []func(cause error) // AtEnd, run by the run goroutine's done (guarded by mu)
+	cleanupsDone  bool                // the cleanups ran: a later AtEnd runs its fn at once (guarded by mu)
+	endCause      error               // the cause the cleanups ran with (guarded by mu)
 
 	// abandon is closed by the consumer's own Close (round 119). A Next blocked because the run goroutine
 	// has not finished (a caller source Cancel that never returns) is
@@ -286,16 +288,37 @@ func (s *Session[T]) Go(what string, fn func()) {
 // first thing that can end it.
 func (s *Session[T]) AtEnd(fn func(cause error)) {
 	s.mu.Lock()
+	if s.cleanupsDone {
+		// registered after the end (or by a cleanup): run it now, isolated
+		cause := s.endCause
+		s.mu.Unlock()
+		s.runCleanupList([]func(error){fn}, cause)
+		return
+	}
 	s.cleanups = append(s.cleanups, fn)
 	s.mu.Unlock()
 }
 
-// runCleanups runs the AtEnd cleanups once, last registered first.
+// runCleanups runs the AtEnd cleanups once, last registered first. A cleanup
+// registered by a cleanup runs before the parts close, too.
 func (s *Session[T]) runCleanups(cause error) {
-	s.mu.Lock()
-	list := s.cleanups
-	s.cleanups = nil
-	s.mu.Unlock()
+	for {
+		s.mu.Lock()
+		list := s.cleanups
+		s.cleanups = nil
+		if len(list) == 0 {
+			s.cleanupsDone, s.endCause = true, cause
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+		s.runCleanupList(list, cause)
+	}
+}
+
+// runCleanupList runs list last first, each isolated; a fault is the stream's
+// error unless one is recorded.
+func (s *Session[T]) runCleanupList(list []func(cause error), cause error) {
 	for i := len(list) - 1; i >= 0; i-- {
 		fn := list[i]
 		if f := guard.CallIsolated(context.Background(), "stream cleanup", func() { fn(cause) }, nil); f != nil {
