@@ -220,10 +220,10 @@ func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out, a finished
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
-	defer wsguard.CancelText(cfg.text)
-	// Release the session's resources as soon as run() returns for any
-	// reason, not only on an explicit Close().
-	defer s.CancelContext()
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code. The session context is cancelled
+	// there too, as soon as run() returns for any reason.
+	s.AtEnd(func(error) { wsguard.CancelText(cfg.text) })
 	var cancelTextOnce sync.Once
 	cancelText := func(reason error) {
 		cancelTextOnce.Do(func() { cfg.text.Cancel(reason) })
@@ -231,11 +231,11 @@ func (s *gatewaySpeechStream) run(cfg gatewaySpeechStreamConfig) {
 	// The provider owns the text stream and releases it on every terminal
 	// path: a normal finish before the text ended, a failure, a server error
 	// part, and a cancellation.
-	defer func() {
+	s.AtEnd(func(error) {
 		if !s.textExhausted.Load() {
 			cancelText(nil)
 		}
-	}()
+	})
 
 	fail := func(err error) {
 		// TS finishWithError runs every terminal error except an abort reason

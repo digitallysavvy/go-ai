@@ -363,8 +363,9 @@ func (s *assemblyAITranscriptionStream) run(cfg assemblyAIStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out, a finished
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
-	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CancelContext()
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code.
+	s.AtEnd(func(error) { wsguard.CancelAudio(cfg.audio) })
 
 	var cancelOnce sync.Once
 	cancelAudio := func(reason error) {

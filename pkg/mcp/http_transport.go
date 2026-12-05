@@ -1070,11 +1070,16 @@ func (t *HTTPTransport) send(ctx context.Context, message *MCPMessage, extraHead
 		if timeoutTimer != nil {
 			timeoutTimer.Stop()
 		}
-		// The caller's SSEClient body is read and closed on this goroutine:
-		// a fault there is reported through OnError (round 118).
+		// The caller's SSEClient body is read on this goroutine and closed by its
+		// done: a fault there is reported through OnError (round 118). The Close
+		// is the caller's code, so it runs in done, not in a defer of the body.
+		st := &mcpSSEResponse{}
+		requestID := mcpSSERequestID(message)
 		guard.Go("SSE response body callback", func() {
-			t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, resp.Body, mcpSSERequestID(message))
-		}, t.bgDone)
+			t.readMCPHTTPSSEMessages(reqCtx, lifecycleCtx, resp.Body, requestID, st)
+		}, func(f *guard.Fault) {
+			t.finishMCPHTTPSSEMessages(reqCtx, lifecycleCtx, release, requestID, st, f)
+		})
 		return nil
 
 	default:
@@ -1190,33 +1195,22 @@ func closeBodyWhenDone(ctx context.Context, body io.Closer, report func(error)) 
 // signal in the merged `AbortSignal.any`), which is exactly what checking
 // this combined ctx captures in one condition. A malformed message is
 // reported via OnError but does not stop the loop, matching TS's inner catch
-// around `parseJSONRPCMessage`. release is deriveRequestContext's cleanup
-// func for ctx, invoked once this goroutine is done with it.
+// around `parseJSONRPCMessage`. The body is closed, release (deriveRequestContext's
+// cleanup func for ctx) is invoked and the request-specific error of a stream
+// that ended without its response is queued by finishMCPHTTPSSEMessages, the done
+// of the goroutine, once this reader is done with them.
 //
 // Once ctx or lifecycleCtx (the transport-lifetime context ctx derives from,
 // nil before Connect) is done, no further event is delivered or reported: TS
 // close() and a caller abort cancel the reader, which discards the events
 // still buffered. lifecycleCtx is checked as well because ctx follows it only
 // asynchronously, and an OnError that calls Close resumes this loop at once.
-func (t *HTTPTransport) readMCPHTTPSSEMessages(ctx, lifecycleCtx context.Context, release context.CancelFunc, body io.ReadCloser, requestID interface{}) {
-	defer release()
-	// TS (95b78c93e7): a request whose SSE response ends (cleanly or with a
-	// read error) before its own JSON-RPC response arrives gets a
-	// request-specific error, so the client rejects and cleans up the pending
-	// call instead of waiting forever. Not for an aborted request.
-	receivedResponse := false
-	defer func() {
-		aborted := ctx.Err() != nil || (lifecycleCtx != nil && lifecycleCtx.Err() != nil)
-		if requestID == nil || receivedResponse || aborted {
-			return
-		}
-		t.queueReceivedMessages([]*MCPMessage{CreateErrorResponse(requestID, -32000,
-			fmt.Sprintf("MCP HTTP Transport Error: SSE stream ended before the response for request %s", mcpSSERequestIDText(requestID)), nil)})
-	}()
+func (t *HTTPTransport) readMCPHTTPSSEMessages(ctx, lifecycleCtx context.Context, body io.ReadCloser, requestID interface{}, st *mcpSSEResponse) {
 	// TS close() cancels the reader, which cancels the body. A body from a
 	// custom SSEClient may not watch the request context, so close it when
-	// ctx ends; otherwise Close would wait on this goroutine forever.
-	defer closeBodyWhenDone(ctx, body, t.bgReportError)()
+	// ctx ends; otherwise Close would wait on this goroutine forever. The
+	// close at the end of the read is finishMCPHTTPSSEMessages's.
+	st.stopBody = closeBodyWhenDone(ctx, body, t.bgReportError)
 	parser := streaming.NewSSEParser(body)
 	for {
 		event, err := parser.Next()
@@ -1246,10 +1240,42 @@ func (t *HTTPTransport) readMCPHTTPSSEMessages(ctx, lifecycleCtx context.Context
 			continue
 		}
 		if msg.Method == "" && (msg.Result != nil || msg.Error != nil) && requestID != nil && mcpSSEIDsEqual(msg.ID, requestID) {
-			receivedResponse = true
+			st.receivedResponse = true
 		}
 		t.queueReceivedMessages([]*MCPMessage{msg})
 	}
+}
+
+// mcpSSEResponse is what the reader of one POST's SSE response leaves for its
+// done: written by the reader goroutine only, read by its done after the reader
+// ended.
+type mcpSSEResponse struct {
+	receivedResponse bool
+	stopBody         func() // stops the close-at-ctx-end watcher and closes the body (once)
+}
+
+// finishMCPHTTPSSEMessages is the done of the POST response reader: the order is
+// the old defers' (the body's Close, the request-specific error, release),
+// then the fault, if any, is reported (bgDone). The body belongs to the caller's
+// SSEClient: its Close runs isolated, and a fault of it is reported like a fault
+// of the reader when there is none.
+func (t *HTTPTransport) finishMCPHTTPSSEMessages(ctx, lifecycleCtx context.Context, release context.CancelFunc, requestID interface{}, st *mcpSSEResponse, f *guard.Fault) {
+	if st.stopBody != nil {
+		if g := guard.CallIsolated(context.Background(), "SSE response Body.Close", st.stopBody, nil); g != nil && f == nil {
+			f = g
+		}
+	}
+	// TS (95b78c93e7): a request whose SSE response ends (cleanly or with a
+	// read error) before its own JSON-RPC response arrives gets a
+	// request-specific error, so the client rejects and cleans up the pending
+	// call instead of waiting forever. Not for an aborted request.
+	aborted := ctx.Err() != nil || (lifecycleCtx != nil && lifecycleCtx.Err() != nil)
+	if requestID != nil && !st.receivedResponse && !aborted {
+		t.queueReceivedMessages([]*MCPMessage{CreateErrorResponse(requestID, -32000,
+			fmt.Sprintf("MCP HTTP Transport Error: SSE stream ended before the response for request %s", mcpSSERequestIDText(requestID)), nil)})
+	}
+	release()
+	t.bgDone(f)
 }
 
 // mcpSSERequestID is TS `'method' in message ? message.id : undefined`: the

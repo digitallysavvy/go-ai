@@ -315,7 +315,8 @@ func (e *mistralRealtimeEvent) validate(raw map[string]interface{}) error {
 }
 
 func (s *mistralRealtimeTranscriptionStream) run(cfg mistralRealtimeTranscriptionConfig) {
-	defer s.CancelContext()
+	// The session context is cancelled by the guard's done as soon as run()
+	// returns for any reason (and after the fault is recorded), not by a defer.
 
 	var cancelOnce sync.Once
 	cancelAudio := func(reason error) {

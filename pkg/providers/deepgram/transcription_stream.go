@@ -287,8 +287,9 @@ type deepgramFinalText struct {
 func (s *deepgramTranscriptionStream) run(cfg deepgramStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out (the wrapper
 	// forwards Cancel once).
-	defer wsguard.CancelAudio(cfg.audio)
-	defer s.CancelContext()
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code.
+	s.AtEnd(func(error) { wsguard.CancelAudio(cfg.audio) })
 
 	var cancelOnce sync.Once
 	cancelAudio := func(reason error) {
