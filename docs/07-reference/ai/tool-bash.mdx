@@ -68,6 +68,14 @@ Shell state (`cd`, exported variables) does not persist between calls; files
 do. If the call's context is cancelled, the command is killed and the tool
 returns the context's error.
 
+The tool reads the process's stdout and stderr and calls its `Wait` on
+goroutines it starts. If your sandbox's process panics or calls
+`runtime.Goexit` there, the tool returns that fault as its error instead of
+ending your program: `sandbox stdout read panicked: <value>` (also
+`sandbox stderr read` and `sandbox process Wait`), or `<what> ended its
+goroutine (runtime.Goexit) without returning`. A fault in a reader also kills
+the process, so a full output pipe cannot keep it blocked.
+
 ```go
 timeoutMs := 5_000
 bash, err := toolbash.CreateBashTool(ctx, toolbash.Options{

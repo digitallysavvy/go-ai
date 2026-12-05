@@ -29,6 +29,10 @@ lists them.
   is `https://api.cohere.com/v2` (was `https://api.cohere.ai/v1`) and
   `version.Version` reports `0.5.3` (was `0.5.0`).
 
+v0.6.0 also fixes defects that v0.5.x has, among them the security issues in
+the advisories and panics in your code that ended the process. v0.5.x does not
+receive these fixes; upgrade to v0.6.0.
+
 Most v0.5.x code compiles unchanged. A few struct fields changed type, and
 those fail at compile time. The other changes match TypeScript behavior:
 your code still compiles but can behave differently at run time, send

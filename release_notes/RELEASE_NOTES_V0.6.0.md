@@ -8,6 +8,10 @@ v0.6.0 tracks TypeScript AI SDK parity target **`ai@7.0.187` (cb13b44329)** and 
 `ai@7.0.127` in v0.5.x; later TypeScript changes go to v0.6.1). It is built on v0.5.3 and includes every fix
 shipped there.
 
+v0.6.0 also fixes defects that v0.5.x has, among them the security issues in
+the advisories and panics in your code that ended the process. v0.5.x does not
+receive these fixes; upgrade to v0.6.0.
+
 Most v0.5.x code compiles and runs unchanged. A few option types changed to
 pointers so that "unset" and "explicitly off" can be told apart, as in TS,
 and a set of behavior changes now match TS where Go used to differ. Both are
