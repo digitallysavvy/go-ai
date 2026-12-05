@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -272,9 +273,9 @@ func Embed(ctx context.Context, opts EmbedOptions) (*EmbedResult, error) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
 	}
 	if opts.OnStart != nil {
-		safeInvoke(func() { opts.OnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
 	} else if opts.ExperimentalOnStart != nil {
-		safeInvoke(func() { opts.ExperimentalOnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.ExperimentalOnStart(startEvent) })
 	}
 	ctx = telemetry.FireOnStart(ctx, telemetry.TelemetryStartEvent{
 		CallID:         callID,
@@ -402,13 +403,13 @@ func Embed(ctx context.Context, opts EmbedOptions) (*EmbedResult, error) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
 	}
 	if opts.OnEnd != nil {
-		safeInvoke(func() { opts.OnEnd(finishEvent) })
+		_ = guard.Call("callback", func() { opts.OnEnd(finishEvent) })
 	} else {
 		if opts.ExperimentalOnEnd != nil {
-			safeInvoke(func() { opts.ExperimentalOnEnd(finishEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnEnd(finishEvent) })
 		}
 		if opts.ExperimentalOnFinish != nil {
-			safeInvoke(func() { opts.ExperimentalOnFinish(finishEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnFinish(finishEvent) })
 		}
 	}
 	telemetry.FireOnEnd(ctx, telemetry.TelemetryFinishEvent{
@@ -584,9 +585,9 @@ func EmbedMany(ctx context.Context, opts EmbedManyOptions) (*EmbedManyResult, er
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
 	}
 	if opts.OnStart != nil {
-		safeInvoke(func() { opts.OnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
 	} else if opts.ExperimentalOnStart != nil {
-		safeInvoke(func() { opts.ExperimentalOnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.ExperimentalOnStart(startEvent) })
 	}
 	ctx = telemetry.FireOnStart(ctx, telemetry.TelemetryStartEvent{
 		CallID:         callID,
@@ -636,13 +637,13 @@ func EmbedMany(ctx context.Context, opts EmbedManyOptions) (*EmbedManyResult, er
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnEmbedEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
 	}
 	if opts.OnEnd != nil {
-		safeInvoke(func() { opts.OnEnd(finishEvent) })
+		_ = guard.Call("callback", func() { opts.OnEnd(finishEvent) })
 	} else {
 		if opts.ExperimentalOnEnd != nil {
-			safeInvoke(func() { opts.ExperimentalOnEnd(finishEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnEnd(finishEvent) })
 		}
 		if opts.ExperimentalOnFinish != nil {
-			safeInvoke(func() { opts.ExperimentalOnFinish(finishEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnFinish(finishEvent) })
 		}
 	}
 	telemetry.FireOnEnd(ctx, telemetry.TelemetryFinishEvent{

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -245,7 +246,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 	telemetryStart.ReferenceDateSet = opts.ReferenceDateSet
 	// TS notify([onStart, telemetry.onStart]): the user callback first.
 	if opts.OnStart != nil {
-		safeInvoke(func() { opts.OnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
 	}
 	ctx = telemetry.FireOnExtractStart(ctx, telemetryStart)
 
@@ -395,7 +396,7 @@ func ExperimentalExtract(ctx context.Context, opts ExtractOptions) (*ExtractResu
 			ProviderMetadata:    extractResult.ProviderMetadata,
 			Response:            extractResult.Response,
 		}
-		safeInvoke(func() { opts.OnEnd(endEvent) })
+		_ = guard.Call("callback", func() { opts.OnEnd(endEvent) })
 	}
 	telemetry.FireOnExtractEnd(ctx, telemetry.ExtractEndEvent{
 		ExtractStartEvent: telemetryStart,

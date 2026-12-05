@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -244,7 +245,7 @@ func ExperimentalDecide(ctx context.Context, opts DecideOptions) (*DecideResult,
 	// TS notify([onStart, telemetry.onStart]) starts the user callback
 	// first; OnStart takes no context, so nothing depends on the span.
 	if opts.OnStart != nil {
-		safeInvoke(func() { opts.OnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
 	}
 	ctx = telemetry.FireOnDecideStart(ctx, telemetryStartEvent)
 
@@ -412,7 +413,7 @@ func ExperimentalDecide(ctx context.Context, opts DecideOptions) (*DecideResult,
 			ProviderMetadata:   evalResult.ProviderMetadata,
 			Response:           evalResult.Response,
 		}
-		safeInvoke(func() { opts.OnEnd(endEvent) })
+		_ = guard.Call("callback", func() { opts.OnEnd(endEvent) })
 	}
 
 	// Mirrors onDecideOperationEnd: ai.decision.answers is also recorded

@@ -1,8 +1,10 @@
 package policy
 
 import (
+	"context"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -148,7 +150,9 @@ func wrapPerToolApproval(value types.ToolApprovalValue, fallback types.ToolAppro
 	// orFallback calls the caller's function; a panic is a denial (fail
 	// closed, round 114 ruling), never the fallback.
 	orFallback := func(call func() types.ToolApprovalResult) (result types.ToolApprovalResult) {
-		result = runApproval(func() any { return call() }).(types.ToolApprovalResult)
+		if f := guard.CallIsolated(context.Background(), approvalWhat, func() { result = call() }, nil); f != nil {
+			result = approvalFaultDenied(f)
+		}
 		if result.Status == "" || result.Status == types.ToolApprovalStatusNotApplicable {
 			return types.ToolApprovalResult{Status: fallback}
 		}

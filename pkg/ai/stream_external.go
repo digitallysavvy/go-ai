@@ -3,12 +3,11 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -154,7 +153,7 @@ func NewStreamTextResultFromParts(ctx context.Context, src provider.TextStream, 
 	result.uiChunkBuf = newChunkBuffer()
 	result.processingDone = make(chan struct{})
 
-	go result.consumeExternalParts(ctx, src, opts)
+	guard.Go("external stream source", func() { result.consumeExternalParts(ctx, src, opts) }, result.externalPartsDone)
 
 	return result
 }
@@ -307,41 +306,36 @@ type externalStepAccum struct {
 	response         types.StepResponse
 }
 
+// externalPartsDone is the done of the external source goroutine (guard.Go):
+// the only place that publishes the end of the run. A source whose Next
+// panics must not end the process from this goroutine, and one that calls
+// runtime.Goexit would leave every reader waiting for a finish that never
+// comes: either fails the result with an error, recorded before the buffers
+// and processingDone are released so a waiting reader never sees a clean end
+// for a failed run. A fault after the result completed (OnEnd ending the
+// goroutine) is not a failure of the source.
+func (r *StreamTextResult) externalPartsDone(f *guard.Fault) {
+	if f != nil && !r.externalCompleted {
+		r.err = f
+		r.mu.Lock()
+		r.outputErr = r.err
+		r.status = StreamStatusDone
+		r.mu.Unlock()
+	}
+	if r.chunkBuf != nil {
+		r.chunkBuf.close(r.err)
+	}
+	if r.uiChunkBuf != nil {
+		r.uiChunkBuf.close(r.err)
+	}
+	close(r.processingDone)
+}
+
 // consumeExternalParts reads src to completion, accumulating steps and the
 // result's aggregate fields exactly like processStream's per-chunk
 // bookkeeping, but without ever calling a provider.LanguageModel or
 // executing a tool.
 func (r *StreamTextResult) consumeExternalParts(ctx context.Context, src provider.TextStream, opts ExternalStreamOptions) {
-	defer close(r.processingDone)
-	defer func() {
-		if r.chunkBuf != nil {
-			r.chunkBuf.close(r.err)
-		}
-		if r.uiChunkBuf != nil {
-			r.uiChunkBuf.close(r.err)
-		}
-	}()
-
-	// A source whose Next panics must not end the process from this goroutine,
-	// and one that calls runtime.Goexit would leave every reader waiting for
-	// a finish that never comes: either fails the result with an error.
-	completed := false
-	defer func() {
-		rec := recover()
-		if completed {
-			return
-		}
-		if rec != nil {
-			r.err = fmt.Errorf("external stream source panicked: %s", cycleguard.Sprint(rec))
-		} else {
-			r.err = errors.New("external stream source ended its goroutine without returning")
-		}
-		r.mu.Lock()
-		r.outputErr = r.err
-		r.status = StreamStatusDone
-		r.mu.Unlock()
-	}()
-
 	onEnd := opts.OnEnd
 	if onEnd == nil {
 		onEnd = opts.OnFinish
@@ -465,7 +459,7 @@ func (r *StreamTextResult) consumeExternalParts(ctx context.Context, src provide
 		step = &externalStepAccum{}
 		stepStarted = false
 		if opts.OnStep != nil {
-			safeInvoke(func() { opts.OnStep(result) })
+			_ = guard.Call("callback", func() { opts.OnStep(result) })
 		}
 	}
 
@@ -500,7 +494,7 @@ consumeLoop:
 			failure := fmt.Errorf("%s", errExternalUnclosedFinish)
 			errChunk := provider.StreamChunk{Type: provider.ChunkTypeError, Text: failure.Error(), Err: failure}
 			if opts.OnChunk != nil {
-				safeInvoke(func() { opts.OnChunk(errChunk) })
+				_ = guard.Call("callback", func() { opts.OnChunk(errChunk) })
 			}
 			if r.uiChunkBuf != nil {
 				r.uiChunkBuf.push(errChunk)
@@ -513,7 +507,7 @@ consumeLoop:
 		}
 
 		if opts.OnChunk != nil {
-			safeInvoke(func() { opts.OnChunk(*chunk) })
+			_ = guard.Call("callback", func() { opts.OnChunk(*chunk) })
 		}
 		r.mu.Lock()
 		if r.status == StreamStatusSubmitted {
@@ -843,9 +837,11 @@ consumeLoop:
 	}
 	r.mu.Unlock()
 
-	completed = true
+	// From here on a fault (OnEnd ending the goroutine) is not a failure of the
+	// source: the result is complete (externalPartsDone checks the flag).
+	r.externalCompleted = true
 	if onEnd != nil {
-		safeInvoke(func() { onEnd(r) })
+		_ = guard.Call("callback", func() { onEnd(r) })
 	}
 }
 

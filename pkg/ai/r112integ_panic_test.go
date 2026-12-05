@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // A panic or error value the caller built may contain itself: turning it
@@ -17,7 +19,7 @@ func TestR112integCyclicPanicValuesBecomeErrors(t *testing.T) {
 	for name, v := range map[string]any{"cyclic map": cyc, "cyclic slice": sl, "uncomparable": []int{1}} {
 		done := make(chan string, 2)
 		go func() {
-			done <- panicToError(v).Error()
+			done <- uiFaultError(guard.Call("t", func() { panic(v) })).Error()
 			done <- providerToolResultError(v).Error()
 		}()
 		for i := 0; i < 2; i++ {

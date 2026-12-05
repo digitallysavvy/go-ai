@@ -3,7 +3,7 @@ package ai
 import (
 	"context"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
@@ -74,55 +74,58 @@ func ElementStream[ELEMENT any](result *StreamTextResult, opts ElementStreamOpti
 	ch := make(chan ElementStreamResult[ELEMENT], 10)
 	arr := &arrayOutput[ELEMENT]{elementSchema: schemaOrNil(opts.ElementSchema), maxItems: opts.MaxItems}
 
-	go func() {
-		defer close(ch)
-		// A panic in a caller callback must not end the process: OnElement and
-		// OnComplete failures go to OnError (a panic in OnError itself is
-		// dropped); an OnElement failure also ends the element stream. The
-		// deferred calls run on runtime.Goexit too, so the channel always closes.
-		reportError := func(err error) {
-			if opts.OnError != nil {
-				safeInvoke(func() { opts.OnError(err) })
-			}
+	// A panic in a caller callback must not end the process: OnElement and
+	// OnComplete failures go to OnError (a panic in OnError itself is
+	// dropped); an OnElement failure also ends the element stream. The channel
+	// closes in done, after the last report, whatever ended the body
+	// (runtime.Goexit included).
+	//
+	// reportError also runs from done, where a runtime.Goexit in OnError must
+	// not skip the close of the channel: isolated, once per error.
+	reportError := func(err error) {
+		if opts.OnError != nil {
+			_ = guard.CallIsolated(context.Background(), "OnError", func() { opts.OnError(err) }, nil)
 		}
-		defer func() {
-			if opts.OnComplete != nil {
-				if perr := elementCallbackPanic(opts.OnComplete); perr != nil {
-					reportError(perr)
-				}
-			}
-		}()
+	}
+	reported := false
+	guard.Go("element stream", func() {
 		var callbackErr error
 		closed := result.closedSignal()
 		// The caller's ElementSchema (an interface) runs inside the walk: a
 		// panic there ends the element stream through OnError, like a panic
-		// in OnElement.
-		err := func() (err error) {
-			defer func() {
-				if r := recover(); r != nil {
-					err = cycleguard.Errorf("element stream panicked: %v", r)
-				}
-			}()
-			return streamArrayElements(result, nil, arr, arr.ParsePartialOutput, arr.maxItems, func(elem ElementStreamResult[ELEMENT]) bool {
-				if !sendUnlessClosed(ch, elem, closed) {
+		// in OnElement (done reports the fault).
+		err := streamArrayElements(result, nil, arr, arr.ParsePartialOutput, arr.maxItems, func(elem ElementStreamResult[ELEMENT]) bool {
+			if !sendUnlessClosed(ch, elem, closed) {
+				return false
+			}
+			if opts.OnElement != nil {
+				if f := guard.Call("element stream callback", func() { opts.OnElement(elem) }); f != nil {
+					callbackErr = f
 					return false
 				}
-				if opts.OnElement != nil {
-					if perr := elementCallbackPanic(func() { opts.OnElement(elem) }); perr != nil {
-						callbackErr = perr
-						return false
-					}
-				}
-				return true
-			})
-		}()
+			}
+			return true
+		})
 		if err == nil {
 			err = callbackErr
 		}
 		if err != nil {
+			reported = true
 			reportError(err)
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil && !reported {
+			reportError(f)
+		}
+		if opts.OnComplete != nil {
+			// OnComplete runs before the close (as it always did), isolated:
+			// a runtime.Goexit in it must not keep the channel open.
+			if cf := guard.CallIsolated(context.Background(), "element stream callback", opts.OnComplete, nil); cf != nil {
+				reportError(cf)
+			}
+		}
+		close(ch)
+	})
 
 	return ch
 }
@@ -305,19 +308,17 @@ func ElementStreamWithOutput[ELEMENT any](result *StreamTextResult, output Outpu
 		maxItems = arr.maxItems
 	}
 
-	go func() {
-		defer close(ch)
-		// The caller's Output (an exported interface) runs on this goroutine:
-		// a panic in it must not end the process. It ends the element stream
-		// like any other error of streamArrayElements, which this function
-		// has no channel to report.
-		defer func() { _ = recover() }()
+	// The caller's Output (an exported interface) runs on this goroutine: a
+	// panic in it must not end the process. It ends the element stream like any
+	// other error of streamArrayElements, which this function has no channel to
+	// report. The channel closes in done, whatever ended the body.
+	guard.Go("element stream output", func() {
 		closed := result.closedSignal()
 		spec, _ := output.(outputProcessor)
 		_ = streamArrayElements(result, output, spec, output.ParsePartialOutput, maxItems, func(elem ElementStreamResult[ELEMENT]) bool {
 			return sendUnlessClosed(ch, elem, closed)
 		})
-	}()
+	}, func(*guard.Fault) { close(ch) })
 
 	return ch
 }
@@ -332,16 +333,4 @@ func sendUnlessClosed[T any](ch chan<- T, v T, closed <-chan struct{}) bool {
 	case <-closed:
 		return false
 	}
-}
-
-// elementCallbackPanic runs fn and returns an error describing a panic in it,
-// nil when it returned.
-func elementCallbackPanic(fn func()) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = cycleguard.Errorf("element stream callback panicked: %v", r)
-		}
-	}()
-	fn()
-	return nil
 }

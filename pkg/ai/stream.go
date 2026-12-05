@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"io"
 	"math"
@@ -610,6 +611,12 @@ type StreamTextResult struct {
 	mu            sync.Mutex
 	partialOutput any
 
+	// streamGen counts setStream calls and nextRd is the reader of the
+	// current stream's guarded Next calls (see streamNextReader); both are
+	// protected by mu.
+	streamGen uint64
+	nextRd    *streamNextReader
+
 	// lastPartialJSON is the JSON representation of the last published partialOutput.
 	// Used for deduplication — only written from the stream-consuming goroutine.
 	lastPartialJSON string
@@ -826,6 +833,16 @@ type StreamTextResult struct {
 
 	processingDone chan struct{}
 
+	// processStarted, bootFailed and bootFailErr are written by the stream
+	// goroutine's body and read by its done, on the same goroutine.
+	processStarted bool
+	bootFailed     bool
+	bootFailErr    error
+
+	// externalCompleted: consumeExternalParts finished the result (written by
+	// the external source goroutine's body, read by its done).
+	externalCompleted bool
+
 	// onStreamDone is InternalOptions.onStreamDone, run once before
 	// processingDone closes; streamDoneOnce guards it.
 	onStreamDone func(aibridge.StreamDoneInfo)
@@ -979,65 +996,77 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		result.callerRootStart = opts.Internal.callerRootStart
 	}
 
-	go result.bootstrapAndStream(bootstrapCtx, opts, instructionMessages)
+	guard.Go("the stream goroutine", func() { result.bootstrapAndStreamSteps(bootstrapCtx, opts, instructionMessages) }, func(f *guard.Fault) { result.bootstrapDone(bootstrapCtx, f) })
 
 	return result, nil
 }
 
-// callPrepareStep runs the caller's PrepareStep on StreamText's own goroutine,
-// where a panic would end the process and no caller could recover it: the
-// panic becomes the step's error, which fails the stream like any other
-// PrepareStep failure.
-func callPrepareStep(fn func(context.Context, PrepareStepOptions) PrepareStepOptions, ctx context.Context, opts PrepareStepOptions) (prepared PrepareStepOptions, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("PrepareStep panicked: %s", cycleguard.PanicText(r))
-		}
-	}()
-	return fn(ctx, opts), nil
-}
+// The stream goroutine is started by guard.Go with bootstrapAndStreamSteps as
+// its body and bootstrapDone as its done. bootstrapAndStreamSteps runs
+// everything that TS's streamText() does inside its async IIFE before the
+// first step's stream loop starts: normalizing the prompt, firing OnStart,
+// resuming approved tool calls from the input history, running PrepareStep
+// and firing OnStepStart for the first step, and making the first provider
+// stream request. On success it hands off to processStream; on failure it
+// records the failure (fail) the same way a mid-stream error does, so
+// Err()/ReadAll()/Stream() behave identically regardless of which phase
+// produced the error: matching TS, where none of this can make streamText()
+// itself throw or return a rejected promise.
+//
+// A panic in a caller function that runs on this goroutine (the tool resume,
+// download, message conversion, tool functions, a tool's Execute, a StopWhen
+// condition, a refiner...) would end the process, and runtime.Goexit in one
+// (t.FailNow in a test) is not a panic but the run did not complete: both
+// reach bootstrapDone as a fault and fail the stream. The terminal publish
+// (the buffers, OnStreamDone, processingDone, the bootstrap context) happens
+// in bootstrapDone only, after the fault is recorded: a reader released
+// earlier would see a clean end for a failed run.
 
-// bootstrapAndStream runs everything that TS's streamText() does inside its
-// async IIFE before the first step's stream loop starts: normalizing the
-// prompt, firing OnStart, resuming approved tool calls from the input
-// history, running PrepareStep and firing OnStepStart for the first step,
-// and making the first provider stream request. On success it hands off to
-// processStream; on failure it fails the result the same way a mid-stream
-// error does (via fail), so Err()/ReadAll()/Stream() behave identically
-// regardless of which phase produced the error — matching TS, where none of
-// this can make streamText() itself throw or return a rejected promise.
-func (r *StreamTextResult) bootstrapAndStream(ctx context.Context, opts StreamTextOptions, instructionMessages []types.Message) {
+// bootstrapDone is the done of the stream goroutine and the only place that
+// publishes the end of the run.
+func (r *StreamTextResult) bootstrapDone(ctx context.Context, f *guard.Fault) {
 	// Release the bootstrap context once all processing is done, so callers
 	// that never call Close() don't leave it registered on a long-lived
-	// parent context. processStream runs synchronously below, so nothing
-	// uses ctx after this returns. Close() may also call it; that's a no-op.
+	// parent context. Close() may also call it; that's a no-op. Last: it is
+	// not part of the end that readers wait for.
 	defer r.cancelBootstrap()
-	// A panic in a caller function that runs before processStream takes over
-	// (the tool resume, download, message conversion, tool functions...)
-	// would end the process: nothing above this goroutine can recover it. It
-	// fails the stream instead, like any other bootstrap error.
-	// runtime.Goexit in such a function (t.FailNow in a test) is not a panic
-	// either, but the run did not complete: it fails the same way.
-	completed := false
-	defer func() {
-		rec := recover()
-		if rec == nil && !completed {
-			rec = "the stream goroutine was ended by runtime.Goexit"
+	r.closeNextReader()
+	switch {
+	case r.processStarted:
+		// The step loop ran (or started to). A fault of a caller function
+		// in it ends the run with an error, state released and waiters
+		// woken below, instead of ending the process.
+		if f != nil {
+			r.settlePanic(ctx, faultPanicText(f))
 		}
-		if rec != nil {
-			select {
-			case <-r.processingDone: // the run had settled already
-				return
-			default:
-			}
-			r.fail(ctx, cycleguard.Errorf("stream callback panicked: %v", rec))
+		r.notifyStreamDone()
+		r.partials.close(r.err)
+		if r.chunkBuf != nil {
+			r.chunkBuf.close(r.err)
 		}
-	}()
-	r.bootstrapAndStreamSteps(ctx, opts, instructionMessages)
-	completed = true
+		if r.processingDone != nil {
+			close(r.processingDone)
+		}
+	case r.bootFailed:
+		// The bootstrap failed the run itself; a fault after that point (in
+		// the cleanup before the body returned) is dropped: the run had
+		// settled already.
+		r.publishFail(ctx, r.bootFailErr)
+	case f != nil:
+		r.publishFail(ctx, errors.New("stream callback panicked: "+faultPanicText(f)))
+	}
 }
 
-// bootstrapAndStreamSteps is the body of bootstrapAndStream.
+// faultPanicText is the text of a stream goroutine fault as the stream error
+// has always carried it.
+func faultPanicText(f *guard.Fault) string {
+	if f.Kind == guard.Goexit {
+		return "the stream goroutine was ended by runtime.Goexit"
+	}
+	return f.Text
+}
+
+// bootstrapAndStreamSteps is the body of the stream goroutine.
 func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts StreamTextOptions, instructionMessages []types.Message) {
 	telemetrySettings := effectiveTelemetrySettings(opts.Telemetry, opts.ExperimentalTelemetry)
 	runtimeContext := effectiveRuntimeContext(opts.RuntimeContext, opts.ExperimentalContext)
@@ -1322,38 +1351,44 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 	stepAllowSystem := allowSystem
 	if opts.PrepareStep != nil {
 		givenInstructions := stepSystem
-		prepared, prepErr := callPrepareStep(opts.PrepareStep, ctx, PrepareStepOptions{
-			Model:                        stepModel,
-			System:                       stepSystem,
-			Instructions:                 &givenInstructions,
-			InitialInstructions:          &system,
-			InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
-			InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
-			ExperimentalSteeringMessages: append([]types.Message(nil), steeringMessages...),
-			Messages:                     append([]types.Message(nil), stepMessages...),
-			InitialMessages:              append([]types.Message(nil), prompt.Messages...),
-			ResponseMessages:             responseMessagesWithInitial(initialResponseMessages, nil),
-			UserContext:                  runtimeContext,
-			RuntimeContext:               runtimeContext,
-			ToolsContext:                 toolsContext,
-			StepNumber:                   0,
-			Steps:                        nil,
-			Tools:                        stepTools,
-			ToolChoice:                   stepToolChoice,
-			ActiveTools:                  opts.ActiveTools,
-			ToolOrder:                    stepToolOrder,
-			ProviderOptions:              stepProviderOptions,
-			ExperimentalSandbox:          stepSandbox,
-			MaxOutputTokens:              stepMaxTokens,
-			Temperature:                  stepTemperature,
-			TopP:                         stepTopP,
-			TopK:                         stepTopK,
-			PresencePenalty:              stepPresencePenalty,
-			FrequencyPenalty:             stepFrequencyPenalty,
-			StopSequences:                stepStopSequences,
-			Seed:                         stepSeed,
-			Reasoning:                    stepReasoningLevel,
-		})
+		var prepared PrepareStepOptions
+		var prepErr error
+		if f := guard.Call("PrepareStep", func() {
+			prepared = opts.PrepareStep(ctx, PrepareStepOptions{
+				Model:                        stepModel,
+				System:                       stepSystem,
+				Instructions:                 &givenInstructions,
+				InitialInstructions:          &system,
+				InstructionMessages:          cloneInstructionMessages(stepInstructionMessages),
+				InitialInstructionMessages:   cloneInstructionMessages(instructionMessages),
+				ExperimentalSteeringMessages: append([]types.Message(nil), steeringMessages...),
+				Messages:                     append([]types.Message(nil), stepMessages...),
+				InitialMessages:              append([]types.Message(nil), prompt.Messages...),
+				ResponseMessages:             responseMessagesWithInitial(initialResponseMessages, nil),
+				UserContext:                  runtimeContext,
+				RuntimeContext:               runtimeContext,
+				ToolsContext:                 toolsContext,
+				StepNumber:                   0,
+				Steps:                        nil,
+				Tools:                        stepTools,
+				ToolChoice:                   stepToolChoice,
+				ActiveTools:                  opts.ActiveTools,
+				ToolOrder:                    stepToolOrder,
+				ProviderOptions:              stepProviderOptions,
+				ExperimentalSandbox:          stepSandbox,
+				MaxOutputTokens:              stepMaxTokens,
+				Temperature:                  stepTemperature,
+				TopP:                         stepTopP,
+				TopK:                         stepTopK,
+				PresencePenalty:              stepPresencePenalty,
+				FrequencyPenalty:             stepFrequencyPenalty,
+				StopSequences:                stepStopSequences,
+				Seed:                         stepSeed,
+				Reasoning:                    stepReasoningLevel,
+			})
+		}); f != nil {
+			prepErr = f
+		}
 		if prepErr != nil {
 			if stepCancel != nil {
 				stepCancel()
@@ -1833,11 +1868,11 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		// transform chain reaches both.
 		handled := r.takeOnChunkReportedErr(c)
 		if userOnChunk != nil && !handled {
-			safeInvoke(func() { userOnChunk(c) })
+			_ = guard.Call("callback", func() { userOnChunk(c) })
 		}
 		if c.Type == provider.ChunkTypeError && !handled && opts.OnError != nil {
 			partErr := wrapGatewayError(streamChunkError(&c))
-			safeInvoke(func() { opts.OnError(ctx, partErr) })
+			_ = guard.Call("callback", func() { opts.OnError(ctx, partErr) })
 		}
 	}
 	r.processStream(ctx, combinedOnChunk, onEnd)
@@ -1849,7 +1884,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 // pass through the full stream then skips OnChunk.
 func (r *StreamTextResult) reportModelErrorPartToOnChunk(onChunk func(provider.StreamChunk), chunk provider.StreamChunk) {
 	if onChunk != nil {
-		safeInvoke(func() { onChunk(chunk) })
+		_ = guard.Call("callback", func() { onChunk(chunk) })
 	}
 	r.onChunkReportedErr = &chunk
 }
@@ -1959,11 +1994,11 @@ func (r *StreamTextResult) deliverPreStreamPart(ctx context.Context, opts Stream
 	}
 	r.chunkBuf.push(c)
 	if opts.OnChunk != nil {
-		safeInvoke(func() { opts.OnChunk(c) })
+		_ = guard.Call("callback", func() { opts.OnChunk(c) })
 	}
 	if c.Type == provider.ChunkTypeError && opts.OnError != nil {
 		partErr := wrapGatewayError(streamChunkError(&c))
-		safeInvoke(func() { opts.OnError(ctx, partErr) })
+		_ = guard.Call("callback", func() { opts.OnError(ctx, partErr) })
 	}
 }
 
@@ -2022,7 +2057,7 @@ func (r *StreamTextResult) abortBeforeStream(ctx context.Context, opts StreamTex
 		r.deliverPreStreamPart(ctx, opts, parts[i])
 	}
 	if onAbort := firstOnAbort(opts.OnAbortEvent, opts.OnAbort); onAbort != nil {
-		safeInvoke(func() { onAbort(ctx, GenerateTextAbortEvent{CallID: call.callID, Reason: reason}) })
+		_ = guard.Call("callback", func() { onAbort(ctx, GenerateTextAbortEvent{CallID: call.callID, Reason: reason}) })
 	}
 	if call.telemetryCtx != nil {
 		r.fireRootAbort(call.telemetryCtx, telemetry.TelemetryAbortEvent{Settings: call.telemetrySettings, CallID: call.callID, Reason: reason})
@@ -2040,6 +2075,15 @@ func (r *StreamTextResult) abortBeforeStream(ctx context.Context, opts StreamTex
 // produced the error. ctx is the run's context: an aborted run reports the
 // abort reason (runAbortReason) from Err() and OutputErr().
 func (r *StreamTextResult) fail(ctx context.Context, err error) {
+	// Recorded here, published by bootstrapDone (the goroutine's done).
+	r.err = err
+	r.bootFailed = true
+	r.bootFailErr = err
+}
+
+// publishFail ends a run that failed before processStream took over: called
+// by bootstrapDone only.
+func (r *StreamTextResult) publishFail(ctx context.Context, err error) {
 	r.err = err
 	resultErr := err
 	if reason := runAbortReason(ctx, err); reason != nil {
@@ -2077,7 +2121,11 @@ func (r *StreamTextResult) settlePanic(ctx context.Context, rec interface{}) {
 	r.mu.Unlock()
 	r.steering.end(steeringEndReasonFor(ctx, r.err))
 	if s := r.currentStream(); s != nil {
-		_ = s.Close()
+		// The provider stream's Close is the caller's code and runs from done:
+		// a panic or runtime.Goexit in it (it may be the very fault that
+		// ended the run) must not skip the publish that follows, so it runs
+		// isolated (once per failed run).
+		_ = guard.CallIsolated(context.Background(), "stream Close", func() { _ = s.Close() }, nil)
 	}
 }
 
@@ -2133,7 +2181,9 @@ func (r *StreamTextResult) notifyStreamDone() {
 		if r.streamModeUsage {
 			info.Usage = streamModeUsage(steps)
 		}
-		safeInvoke(func() { r.onStreamDone(info) })
+		// Runs from done: a runtime.Goexit in the hook must not skip the
+		// release of the readers after it, so it is isolated (once per run).
+		_ = guard.CallIsolated(context.Background(), "OnStreamDone", func() { r.onStreamDone(info) }, nil)
 	})
 }
 
@@ -2144,6 +2194,7 @@ func (r *StreamTextResult) notifyStreamDone() {
 func (r *StreamTextResult) setStream(s provider.TextStream) {
 	r.mu.Lock()
 	r.stream = s
+	r.streamGen++
 	r.mu.Unlock()
 }
 
@@ -2173,34 +2224,13 @@ func (r *StreamTextResult) setInitialStep(ctx context.Context, cancel context.Ca
 // Supports multi-step continuation for provider tools with SupportsDeferredResults.
 // When such tools are pending, processStream starts a new DoStream call and loops.
 func (r *StreamTextResult) processStream(ctx context.Context, onChunk func(provider.StreamChunk), onFinish func(*StreamTextResult)) {
-	if r.processingDone != nil {
-		defer close(r.processingDone)
-	}
-	if r.chunkBuf != nil {
-		defer func() { r.chunkBuf.close(r.err) }()
-	}
-	defer func() { r.partials.close(r.err) }()
-	defer r.notifyStreamDone()
-	// A panic in a caller function that runs on this goroutine (a tool's
-	// Execute, ValidateInput, ToModelOutput, DescriptionFunc,
-	// OnInputAvailable, a StopWhen condition, a refiner, the download, ...)
-	// ends the run with an error, state released and waiters woken by the
-	// deferred cleanups above and below, instead of ending the process.
-	// A caller function that ends this goroutine with runtime.Goexit (t.FailNow
-	// in a tool) is not a panic, but the run did not complete either: it fails
-	// the same way instead of ending as a truncated success.
-	completed := false
-	defer func() {
-		rec := recover()
-		if rec == nil && !completed {
-			rec = "the stream goroutine was ended by runtime.Goexit"
-		}
-		if rec != nil {
-			r.settlePanic(ctx, rec)
-		}
-	}()
+	// Nothing here publishes the end of the run: bootstrapDone does, after a
+	// fault of a caller function (a tool's Execute, ValidateInput,
+	// ToModelOutput, DescriptionFunc, OnInputAvailable, a StopWhen condition,
+	// a refiner, the download, ...) was recorded, so a reader released by the
+	// close of processingDone never sees a clean end for a failed run.
+	r.processStarted = true
 	r.processStreamSteps(ctx, onChunk, onFinish)
-	completed = true
 }
 
 // processStreamSteps is the body of processStream: the step loop.
@@ -2287,7 +2317,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				Steps:  append([]types.StepResult(nil), allSteps...),
 				Reason: reason,
 			}
-			safeInvoke(func() { onAbort(ctx, abortEvent) })
+			_ = guard.Call("callback", func() { onAbort(ctx, abortEvent) })
 		}
 		r.fireRootAbort(r.telemetryCtx, telemetry.TelemetryAbortEvent{
 			Settings: r.telemetrySettings,
@@ -2531,39 +2561,45 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if opts.PrepareStep != nil {
 			initialSystem := r.cbInitialSystem
 			givenInstructions := nextSystem
-			prepared, prepErr := callPrepareStep(opts.PrepareStep, ctx, PrepareStepOptions{
-				Model:                        nextModel,
-				System:                       nextSystem,
-				Instructions:                 &givenInstructions,
-				InitialInstructions:          &initialSystem,
-				InstructionMessages:          cloneInstructionMessages(nextInstructionMessages),
-				InitialInstructionMessages:   cloneInstructionMessages(r.cbInitialInstructionMessages),
-				ExperimentalSteeringMessages: append([]types.Message(nil), nextSteering...),
-				Messages:                     append([]types.Message(nil), nextMessages...),
-				InitialMessages:              append([]types.Message(nil), r.cbInitialMessages...),
-				ResponseMessages:             responseMessagesWithInitial(r.initialResponseMessages, allSteps),
-				UserContext:                  r.cbRuntimeCtx,
-				RuntimeContext:               r.cbRuntimeCtx,
-				ToolsContext:                 r.cbToolsCtx,
-				StepNumber:                   index,
-				Steps:                        append([]types.StepResult(nil), allSteps...),
-				Tools:                        nextTools,
-				ToolChoice:                   nextToolChoice,
-				ActiveTools:                  opts.ActiveTools,
-				ToolOrder:                    nextToolOrder,
-				ProviderOptions:              nextProviderOptions,
-				ExperimentalSandbox:          nextSandbox,
-				AccumulatedUsage:             r.usage,
-				MaxOutputTokens:              nextMaxTokens,
-				Temperature:                  nextTemperature,
-				TopP:                         nextTopP,
-				TopK:                         nextTopK,
-				PresencePenalty:              nextPresencePenalty,
-				FrequencyPenalty:             nextFrequencyPenalty,
-				StopSequences:                nextStopSequences,
-				Seed:                         nextSeed,
-				Reasoning:                    nextReasoningLevel,
-			})
+			var prepared PrepareStepOptions
+			var prepErr error
+			if f := guard.Call("PrepareStep", func() {
+				prepared = opts.PrepareStep(ctx, PrepareStepOptions{
+					Model:                        nextModel,
+					System:                       nextSystem,
+					Instructions:                 &givenInstructions,
+					InitialInstructions:          &initialSystem,
+					InstructionMessages:          cloneInstructionMessages(nextInstructionMessages),
+					InitialInstructionMessages:   cloneInstructionMessages(r.cbInitialInstructionMessages),
+					ExperimentalSteeringMessages: append([]types.Message(nil), nextSteering...),
+					Messages:                     append([]types.Message(nil), nextMessages...),
+					InitialMessages:              append([]types.Message(nil), r.cbInitialMessages...),
+					ResponseMessages:             responseMessagesWithInitial(r.initialResponseMessages, allSteps),
+					UserContext:                  r.cbRuntimeCtx,
+					RuntimeContext:               r.cbRuntimeCtx,
+					ToolsContext:                 r.cbToolsCtx,
+					StepNumber:                   index,
+					Steps:                        append([]types.StepResult(nil), allSteps...),
+					Tools:                        nextTools,
+					ToolChoice:                   nextToolChoice,
+					ActiveTools:                  opts.ActiveTools,
+					ToolOrder:                    nextToolOrder,
+					ProviderOptions:              nextProviderOptions,
+					ExperimentalSandbox:          nextSandbox,
+					AccumulatedUsage:             r.usage,
+					MaxOutputTokens:              nextMaxTokens,
+					Temperature:                  nextTemperature,
+					TopP:                         nextTopP,
+					TopK:                         nextTopK,
+					PresencePenalty:              nextPresencePenalty,
+					FrequencyPenalty:             nextFrequencyPenalty,
+					StopSequences:                nextStopSequences,
+					Seed:                         nextSeed,
+					Reasoning:                    nextReasoningLevel,
+				})
+			}); f != nil {
+				prepErr = f
+			}
 			if prepErr != nil {
 				nextStepCancel()
 				failNextStep(prepErr)
@@ -3812,7 +3848,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 					// With StopOnStreamError only the step's first error part is
 					// reported (TS retains the first model error as the step's
 					// terminalError and fires onError once for the run).
-					safeInvoke(func() { opts.OnError(ctx, normalizedErr) })
+					_ = guard.Call("callback", func() { opts.OnError(ctx, normalizedErr) })
 				}
 
 				// TS's automatic streamRetries budget (stream-text.ts's
@@ -3838,9 +3874,12 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				// observers."
 				callbackRetry := false
 				if !alreadyDecided && !isToolChoiceViolation && !automaticRetry && opts.StreamRetries != nil && opts.OnErrorRetry != nil && callbackStreamRetryCount < 1 {
-					callbackRetry = safeInvokeBool(func() bool {
-						return opts.OnErrorRetry(ctx, StreamTextOnErrorRetryEvent{Error: normalizedErr})
-					})
+					// A panic in the callback is "no retry requested".
+					if f := guard.Call("OnErrorRetry", func() {
+						callbackRetry = opts.OnErrorRetry(ctx, StreamTextOnErrorRetryEvent{Error: normalizedErr})
+					}); f != nil {
+						callbackRetry = false
+					}
 				}
 
 				if (automaticRetry || callbackRetry) && r.stepReopenModel != nil && r.stepReopenGenOpts != nil {
@@ -4199,7 +4238,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 			// stream-language-model-call): onChunk, then onError.
 			r.reportModelErrorPartToOnChunk(opts.OnChunk, violationPart)
 			if opts.OnError != nil {
-				safeInvoke(func() { opts.OnError(ctx, violation) })
+				_ = guard.Call("callback", func() { opts.OnError(ctx, violation) })
 			}
 			forwardThroughTransformChain(0, []provider.StreamChunk{violationPart})
 			r.mu.Lock()
@@ -4352,7 +4391,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				r.err = failure
 				var tcf *toolCallFailureError
 				if errors.As(toolsErr, &tcf) && tcf.toolContext && opts.OnError != nil {
-					safeInvoke(func() { opts.OnError(ctx, failure) })
+					_ = guard.Call("callback", func() { opts.OnError(ctx, failure) })
 				}
 				cancelStep()
 				break
@@ -4805,7 +4844,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		// Call the simple step-end callback (mirrors GenerateTextOptions.OnStepEnd
 		// exactly — see the doc comment on StreamTextOptions.OnStepEnd).
 		if r.cbOnStepEnd != nil {
-			safeInvoke(func() { r.cbOnStepEnd(ctx, stepResult, r.cbRuntimeCtx) })
+			_ = guard.Call("callback", func() { r.cbOnStepEnd(ctx, stepResult, r.cbRuntimeCtx) })
 		}
 		Notify(ctx, OnStepFinishEvent{
 			CallID:             r.cbCallID,
@@ -5212,7 +5251,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 
 	// Call finish callback
 	if onFinish != nil {
-		safeInvoke(func() { onFinish(r) })
+		_ = guard.Call("callback", func() { onFinish(r) })
 	}
 
 	// Emit structured step-finish and generation-finish events.
@@ -6820,19 +6859,17 @@ func (r *StreamTextResult) nextChunk(ctx context.Context) (*provider.StreamChunk
 		return stream.Next()
 	}
 
-	// Channel to receive the chunk
-	resultCh := make(chan streamNextResult, 1)
-
-	// Start goroutine to read chunk
-	go readStreamNext(stream, resultCh)
-
-	// Wait for chunk or timeout
-	select {
-	case result := <-resultCh:
-		return result.chunk, result.err
-	case <-chunkCtx.Done():
-		return nil, r.timeout.timeoutError(TimeoutReasonChunk, chunkCtx.Err())
+	// Read the chunk on the stream's guarded reader, giving up when the chunk
+	// context ends.
+	rd := r.nextReader()
+	res, fault := rd.read(chunkCtx, nil)
+	if fault != nil {
+		if fault.Kind == guard.Canceled {
+			return nil, r.timeout.timeoutError(TimeoutReasonChunk, chunkCtx.Err())
+		}
+		return nil, fault
 	}
+	return res.chunk, res.err
 }
 
 // stepStartTelemetryPrompt clears the step prompt, tools and tool choice of
@@ -6867,41 +6904,74 @@ func (r *StreamTextResult) readChunk(ctx context.Context) (*provider.StreamChunk
 	return r.readChunkInterruptible(ctx, nil)
 }
 
-// streamNextResult is one stream.Next result handed over a channel.
+// streamNextReader runs the caller's stream.Next for the guarded reads of one
+// provider stream on a guard.Worker: a panic or runtime.Goexit in Next comes
+// back as a fault (never a hang, never the process), and a read can be given
+// up on (a chunk timeout, the context, a step's interrupt) without a goroutine
+// per chunk. The read's result is handed over in chunk and err; the method
+// value call is made once, so a read allocates nothing.
+//
+// The Worker has no report function: the fault of a read in flight is returned
+// to the reader, and the late fault of a read that was given up on has no
+// consumer (as with the goroutine this replaces).
+// streamNextResult is one stream.Next result.
 type streamNextResult struct {
 	chunk *provider.StreamChunk
 	err   error
 }
 
-// readStreamNext calls the caller's stream.Next on its own goroutine and
-// always sends exactly one result: a panic must not end the process from this
-// goroutine, and runtime.Goexit would leave the reader waiting for ever, so
-// both become an error.
-func readStreamNext(stream provider.TextStream, resultCh chan<- streamNextResult) {
-	returned := false
-	defer func() {
-		r := recover()
-		sent := false
-		// A panic value whose own text method calls runtime.Goexit ends this
-		// deferred call before the send: the nested defer still sends one
-		// result.
-		defer func() {
-			if !sent && !returned {
-				resultCh <- streamNextResult{err: errors.New("stream Next panicked with a value whose text ended the goroutine")}
-			}
-		}()
-		if r != nil {
-			failure := fmt.Errorf("stream Next panicked: %s", cycleguard.PanicText(r))
-			sent = true
-			resultCh <- streamNextResult{err: failure}
-		} else if !returned {
-			sent = true
-			resultCh <- streamNextResult{err: errors.New("stream Next ended its goroutine without returning")}
-		}
-	}()
-	chunk, err := stream.Next()
-	returned = true
-	resultCh <- streamNextResult{chunk: chunk, err: err}
+type streamNextReader struct {
+	w      *guard.Worker
+	gen    uint64
+	stream provider.TextStream
+	chunk  *provider.StreamChunk
+	err    error
+	call   func()
+}
+
+func (s *streamNextReader) next() { s.chunk, s.err = s.stream.Next() }
+
+// read returns stream.Next's result, or the fault that ended the read: a
+// Canceled fault when ctx ended or stop was closed first (Err is guard.ErrStopped
+// for stop), or the fault of Next itself.
+func (s *streamNextReader) read(ctx context.Context, stop <-chan struct{}) (streamNextResult, *guard.Fault) {
+	if f := s.w.DoUntil(ctx, stop, s.call); f != nil {
+		return streamNextResult{}, f
+	}
+	res := streamNextResult{chunk: s.chunk, err: s.err}
+	s.chunk, s.err = nil, nil
+	return res, nil
+}
+
+// nextReader returns the reader of the current stream, made at the first
+// guarded read of it. A step that opens a new stream gets a new reader: the old
+// one is closed (it never waits) and a read of it that was given up on runs to
+// its end on its own goroutine, as a goroutine per read would have.
+func (r *StreamTextResult) nextReader() *streamNextReader {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if rd := r.nextRd; rd != nil && rd.gen == r.streamGen {
+		return rd
+	}
+	if r.nextRd != nil {
+		r.nextRd.w.Close()
+	}
+	rd := &streamNextReader{gen: r.streamGen, stream: r.stream, w: guard.NewWorker("stream Next", nil)}
+	rd.call = rd.next
+	r.nextRd = rd
+	return rd
+}
+
+// closeNextReader ends the reader at the end of the stream; a later guarded read
+// makes a new one.
+func (r *StreamTextResult) closeNextReader() {
+	r.mu.Lock()
+	rd := r.nextRd
+	r.nextRd = nil
+	r.mu.Unlock()
+	if rd != nil {
+		rd.w.Close()
+	}
 }
 
 // readChunkInterruptible is readChunk that also returns errStepInterrupted
@@ -6922,17 +6992,27 @@ func (r *StreamTextResult) readChunkInterruptible(ctx context.Context, interrupt
 		return nil, ctx.Err()
 	default:
 	}
-	resultCh := make(chan streamNextResult, 1)
-	go readStreamNext(stream, resultCh)
-	select {
-	case result := <-resultCh:
-		return result.chunk, result.err
-	case <-interrupt:
-		return nil, errStepInterrupted
-	case <-ctxDone:
-		return nil, ctx.Err()
+	res, fault := r.nextReader().read(ctx, interrupt)
+	if fault != nil {
+		if fault.Kind == guard.Canceled {
+			if fault.Err == guard.ErrStopped {
+				select {
+				case <-interrupt:
+					return nil, errStepInterrupted
+				default:
+					return nil, errStreamReaderClosed
+				}
+			}
+			return nil, ctx.Err()
+		}
+		return nil, fault
 	}
+	return res.chunk, res.err
 }
+
+// errStreamReaderClosed is the read of a stream whose reader was closed under
+// the read (the stream ended).
+var errStreamReaderClosed = errors.New("stream reader closed")
 
 func isModelOutputChunkType(chunkType provider.ChunkType) bool {
 	switch chunkType {
@@ -7429,7 +7509,7 @@ func logCallWarnings(onWarning LogWarningsFunction, options LogWarningsOptions) 
 	if len(options.Warnings) == 0 {
 		return
 	}
-	safeInvoke(func() { onWarning(options) })
+	_ = guard.Call("callback", func() { onWarning(options) })
 }
 
 // logPromptWarnings logs the prompt conversion warnings of a step once, as one

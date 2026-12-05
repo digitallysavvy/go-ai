@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/telemetry"
 )
 
@@ -28,10 +29,12 @@ func Notify[E any](ctx context.Context, event E, listeners ...Listener[E]) {
 			continue
 		}
 		wg.Add(1)
-		go func(fn Listener[E]) {
-			defer wg.Done()
-			safeCall(ctx, event, fn)
-		}(fn)
+		fn := fn
+		guard.Go("listener", func() { fn(ctx, event) }, func(*guard.Fault) {
+			// A fault of a listener is silently discarded; the wait is released
+			// here, after the listener has ended however it ended.
+			wg.Done()
+		})
 	}
 	wg.Wait()
 }
@@ -67,36 +70,4 @@ func publishDiagnosticForCallbackEvent[E any](ctx context.Context, event E) {
 	case ObjectOnFinishEvent:
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnFinish, telemetry.FilterEvent(e, settings))
 	}
-}
-
-// safeCall invokes fn(ctx, event) and recovers from any panic.
-func safeCall[E any](ctx context.Context, event E, fn Listener[E]) {
-	defer func() {
-		recover() //nolint:errcheck // intentionally ignore panic value
-	}()
-	fn(ctx, event)
-}
-
-// safeInvoke calls fn() and recovers from any panic, so a panicking
-// synchronous callback (e.g. StreamText/StreamObject's OnChunk or OnError)
-// cannot kill the stream-processing goroutine mid-stream (audit row 9a37469
-// / WG5). Unlike Notify/safeCall, this does not run fn concurrently: OnChunk
-// and OnError must observe chunks/errors in stream order.
-func safeInvoke(fn func()) {
-	defer func() {
-		recover() //nolint:errcheck // intentionally ignore panic value
-	}()
-	fn()
-}
-
-// safeInvokeBool is safeInvoke for a fn that returns a bool (e.g.
-// StreamTextOptions.OnErrorRetry): a panic is treated as "false" (no retry
-// requested) rather than propagating.
-func safeInvokeBool(fn func() bool) (result bool) {
-	defer func() {
-		if recover() != nil { //nolint:errcheck // intentionally ignore panic value
-			result = false
-		}
-	}()
-	return fn()
 }

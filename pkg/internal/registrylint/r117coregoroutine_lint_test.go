@@ -6,12 +6,17 @@ package registrylint
 // from that goroutine and runtime.Goexit leaves whoever waits for its result
 // blocked for ever.
 //
-// Detector: every `go` statement in the non-test files of pkg/ai, agent,
-// workflow, middleware, registry and provider whose function literal has no
-// recover() call in its body (a `go` of a named function is always a hit; the
-// guarded form is ai.goGuarded, whose own goroutine recovers). Each hit needs
-// a row in r117coregoroutine.tsv: file <TAB> function <TAB> ordinal <TAB>
-// verdict + reason. A row that matches no hit is stale and fails too.
+// Detector (round 120): every `go` statement, time.AfterFunc / context.AfterFunc
+// call and one-argument Go method call (WaitGroup.Go, errgroup.Group.Go) in the
+// non-test files of pkg/ai, agent, workflow, middleware, policy, telemetry,
+// registry and provider is a hit. The only guarded forms are guard.Go (three
+// arguments, so it is not a hit: its goroutine is the guard package's own),
+// guard.Call, guard.CallIsolated and guard.Worker; a hand-written recover in the
+// goroutine no longer excuses it. Each hit needs a row in
+// r117coregoroutine.tsv: file <TAB> function <TAB> ordinal <TAB> verdict +
+// reason (safe: no caller function runs there; the callers' code on that
+// goroutine runs through the guard). A row that matches no hit is stale and
+// fails too.
 
 import (
 	"bufio"
@@ -37,7 +42,7 @@ func (h r117cgHit) key() string { return fmt.Sprintf("%s\t%s\t%d", h.file, h.fn,
 func r117cgScan(t *testing.T, root string) []r117cgHit {
 	var hits []r117cgHit
 	fset := token.NewFileSet()
-	for _, dir := range []string{"ai", "agent", "workflow", "middleware", "registry", "provider", "internal/fileutil"} {
+	for _, dir := range []string{"ai", "agent", "workflow", "middleware", "policy", "telemetry", "registry", "provider", "internal/fileutil"} {
 		_ = filepath.WalkDir(filepath.Join(root, "pkg", dir), func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 				return nil
@@ -53,34 +58,6 @@ func r117cgScan(t *testing.T, root string) []r117cgHit {
 	}
 	sort.Slice(hits, func(i, j int) bool { return hits[i].key() < hits[j].key() })
 	return hits
-}
-
-// r117cgDeferRecovers reports whether the function literal has a deferred
-// function literal that calls recover() directly (a recover anywhere else
-// recovers nothing).
-func r117cgDeferRecovers(lit *ast.FuncLit) bool {
-	found := false
-	ast.Inspect(lit.Body, func(n ast.Node) bool {
-		d, ok := n.(*ast.DeferStmt)
-		if !ok {
-			return true
-		}
-		if dl, ok := d.Call.Fun.(*ast.FuncLit); ok {
-			ast.Inspect(dl.Body, func(m ast.Node) bool {
-				if _, nested := m.(*ast.FuncLit); nested {
-					return false
-				}
-				if c, ok := m.(*ast.CallExpr); ok {
-					if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "recover" {
-						found = true
-					}
-				}
-				return true
-			})
-		}
-		return true
-	})
-	return found
 }
 
 // r117cgAsyncCall reports a call that starts a goroutine without a go
@@ -115,19 +92,11 @@ func r117cgFileHits(f *ast.File, rel string) []r117cgHit {
 			switch x := node.(type) {
 			case *ast.GoStmt:
 				n++
-				if lit, isLit := x.Call.Fun.(*ast.FuncLit); !isLit || !r117cgDeferRecovers(lit) {
-					hits = append(hits, r117cgHit{rel, name, n})
-				}
+				hits = append(hits, r117cgHit{rel, name, n})
 			case *ast.CallExpr:
 				if r117cgAsyncCall(x) {
 					na++
-					lit, isLit := (*ast.FuncLit)(nil), false
-					if len(x.Args) > 0 {
-						lit, isLit = x.Args[len(x.Args)-1].(*ast.FuncLit)
-					}
-					if !isLit || !r117cgDeferRecovers(lit) {
-						hits = append(hits, r117cgHit{rel, name + "#async", na})
-					}
+					hits = append(hits, r117cgHit{rel, name + "#async", na})
 				}
 			}
 			return true
@@ -176,7 +145,7 @@ func TestR117coreGoroutinesGuardedOrListed(t *testing.T) {
 	for _, h := range hits {
 		seen[h.key()] = true
 		if _, ok := rows[h.key()]; !ok {
-			t.Errorf("go statement %s (%s, #%d) runs with no recover: guard the caller call with ai.goGuarded / a deferred recover, or add a row with the reason it calls no caller function", h.file, h.fn, h.n)
+			t.Errorf("go statement %s (%s, #%d) is not a guard.Go: start it with guard.Go (a hand-written recover does not count), or add a row with the reason it calls no caller function", h.file, h.fn, h.n)
 		}
 	}
 	for k := range rows {

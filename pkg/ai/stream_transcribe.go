@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -274,7 +274,7 @@ func StreamTranscription(ctx context.Context, opts StreamTranscriptionOptions) (
 		cancel:            cancel,
 	}
 
-	go runTranscriptionStreamPipe(pipeCtx, streamer, opts, callID, result)
+	guard.Go("stream pipe", func() { runTranscriptionStreamPipeBody(pipeCtx, streamer, opts, callID, result) }, func(f *guard.Fault) { runTranscriptionStreamPipeDone(f, result) })
 
 	return result, nil
 }
@@ -302,32 +302,20 @@ func (s telemetryCountingAudioStream) Next(ctx context.Context) ([]byte, error) 
 
 func (s telemetryCountingAudioStream) Cancel(reason error) { s.inner.Cancel(reason) }
 
-// runTranscriptionStreamPipe runs the pipe and fails the result when the caller's model or stream
-// panics (the process must not end from this goroutine) or ends the goroutine
-// with runtime.Goexit (every accessor would wait for ever).
-func runTranscriptionStreamPipe(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {
-	// The closed channel (the terminal state) is published after the guard
-	// below has recorded a fault: deferred first, it runs last. In the body it
-	// ran before the record, and a waiting consumer read a clean end for a
-	// failed stream (round 119 integration).
-	defer close(result.ch)
-	completed := false
-	defer func() {
-		rec := recover()
-		if completed {
-			return
-		}
-		var err error
-		if rec != nil {
-			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.PanicText(rec))
-		} else {
-			err = errors.New("stream pipe ended its goroutine without returning")
-		}
+// runTranscriptionStreamPipeDone is the done of the transcription pipe goroutine (guard.Go): the only
+// place that publishes the end of the pipe. A fault of the caller's model or
+// stream (a panic, or runtime.Goexit: every accessor would wait for ever)
+// fails the result first; then the result channel closes, so a consumer woken
+// by the close finds the fault already recorded (round 119 integration: the
+// body used to close the channel in its own defer, before the fault was
+// recorded, and a waiting consumer read a clean end for a failed stream).
+func runTranscriptionStreamPipeDone(f *guard.Fault, result *StreamTranscriptionResult) {
+	if f != nil {
+		var err error = f
 		result.setFinalErr(err)
 		result.rejectAll(err)
-	}()
-	runTranscriptionStreamPipeBody(pipeCtx, streamer, opts, callID, result)
-	completed = true
+	}
+	close(result.ch)
 }
 
 func runTranscriptionStreamPipeBody(pipeCtx context.Context, streamer provider.TranscriptionStreamer, opts StreamTranscriptionOptions, callID string, result *StreamTranscriptionResult) {

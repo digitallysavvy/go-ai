@@ -1,9 +1,11 @@
 package telemetry
 
 import (
+	"context"
 	"errors"
 	"reflect"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -421,7 +423,7 @@ func redactErrorValue(f reflect.Value) (result reflect.Value, replaced bool) {
 	// errors.As runs the caller's Unwrap / As methods: one that panics or ends
 	// its goroutine (runtime.Goexit) is an error that cannot be read, replaced
 	// by the placeholder.
-	if !callCaller(func() { result, replaced = redactErrorValueInner(f) }) {
+	if fault := guard.CallIsolated(context.Background(), "error Unwrap / As", func() { result, replaced = redactErrorValueInner(f) }, nil); fault != nil {
 		out := reflect.New(f.Type()).Elem()
 		out.Set(reflect.ValueOf(errors.New(filteredErrorText)))
 		return out, true

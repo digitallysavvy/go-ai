@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -112,7 +113,8 @@ func parallelGenerate(ctx context.Context, opts GenerateVideoOptions, maxPerCall
 		index, n := i, n
 		var resp *provider.VideoModelV3Response
 		var err error
-		goGuarded("video model", func() { resp, err = runVideoCall(ctx, opts, normalized, n) }, func(failure error) {
+		guard.Go("video model", func() { resp, err = runVideoCall(ctx, opts, normalized, n) }, func(fault *guard.Fault) {
+			failure := faultErr(fault)
 			defer wg.Done()
 			if failure != nil {
 				resp, err = nil, failure
@@ -482,7 +484,8 @@ func executeStartStatusFlow(ctx context.Context, opts startStatusFlowOptions) (*
 			outcomeCh := make(chan statusOutcome, 1)
 			var r *provider.VideoModelV3OperationStatusResult
 			var e error
-			goGuarded("video status check", func() { r, e = doStatusVideoWithRetry(statusCtx, opts.checker, statusOpts, opts.maxRetries) }, func(failure error) {
+			guard.Go("video status check", func() { r, e = doStatusVideoWithRetry(statusCtx, opts.checker, statusOpts, opts.maxRetries) }, func(fault *guard.Fault) {
+				failure := faultErr(fault)
 				if failure != nil {
 					r, e = nil, failure
 				}
@@ -601,7 +604,8 @@ func waitForVideoWebhook(ctx context.Context, received provider.VideoWebhookRece
 
 	resultCh := make(chan error, 1)
 	var receivedErr error
-	goGuarded("video webhook", func() { _, receivedErr = received(timeoutCtx) }, func(failure error) {
+	guard.Go("video webhook", func() { _, receivedErr = received(timeoutCtx) }, func(fault *guard.Fault) {
+		failure := faultErr(fault)
 		if failure != nil {
 			receivedErr = failure
 		}

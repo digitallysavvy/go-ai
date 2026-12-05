@@ -1,7 +1,9 @@
 package registrylint
 
 // Round 117 core2: the goroutine detector must see every way a goroutine can
-// be started, and must not take a recover that recovers nothing for a guard.
+// be started. Round 120: a hand-written recover is no guard at all (the only
+// guards are guard.Go, guard.Call, guard.CallIsolated and guard.Worker), so a
+// goroutine with a deferred recover is a hit like any other.
 
 import (
 	"go/parser"
@@ -16,7 +18,8 @@ func TestR117core2GoroutineDetectorShapes(t *testing.T) {
 		want int
 	}{
 		{"plain literal", `func f(){ go func(){ x() }() }`, 1},
-		{"literal with deferred recover", `func f(){ go func(){ defer func(){ _ = recover() }(); x() }() }`, 0},
+		{"literal with deferred recover", `func f(){ go func(){ defer func(){ _ = recover() }(); x() }() }`, 1},
+		{"guard.Go with a done", `func f(){ guard.Go("w", func(){ x() }, func(*guard.Fault){}) }`, 0},
 		{"recover not deferred", `func f(){ go func(){ _ = recover(); x() }() }`, 1},
 		{"recover in a nested literal only", `func f(){ go func(){ g := func(){ _ = recover() }; g(); x() }() }`, 1},
 		{"deferred literal whose nested literal recovers", `func f(){ go func(){ defer func(){ h := func(){ _ = recover() }; h() }(); x() }() }`, 1},
@@ -28,7 +31,7 @@ func TestR117core2GoroutineDetectorShapes(t *testing.T) {
 		{"errgroup Go", `func f(g *errgroup.Group){ g.Go(func() error { x(); return nil }) }`, 1},
 		{"time.AfterFunc", `func f(){ time.AfterFunc(d, func(){ x() }) }`, 1},
 		{"context.AfterFunc", `func f(ctx context.Context){ context.AfterFunc(ctx, func(){ x() }) }`, 1},
-		{"AfterFunc guarded", `func f(){ time.AfterFunc(d, func(){ defer func(){ _ = recover() }(); x() }) }`, 0},
+		{"AfterFunc with a deferred recover", `func f(){ time.AfterFunc(d, func(){ defer func(){ _ = recover() }(); x() }) }`, 1},
 		{"nested in a closure", `func f(){ h := func(){ go x() }; h() }`, 1},
 		{"package-level var", `var v = func(){ go x() }`, 1},
 		{"method named Go with two args", `func f(){ a.Go(1, 2) }`, 0},

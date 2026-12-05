@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // DefaultMaxLateEvaluations bounds the evaluations of one client that are still
@@ -158,22 +159,21 @@ func (c *policyCaller) call(ctx context.Context, input any) (any, error) {
 	var state atomic.Int32
 	var slot atomic.Uint64 // the late slot of this call, set when it is abandoned
 	done := make(chan policyAnswer, 1)
-	go func() {
-		var a policyAnswer
-		defer func() {
-			if r := recover(); r != nil {
-				a = policyAnswer{err: fmt.Errorf("policy evaluation panicked: %s", cycleguard.PanicText(r))}
-			}
-			if state.CompareAndSwap(callRunning, callDone) {
-				done <- a
-			} else {
-				// abandoned: nobody reads the answer; free the slot (no-op if it expired).
-				// The slot is set before the state is, so it is visible here.
-				c.release(slot.Load())
-			}
-		}()
-		a.result, a.err = c.client.Evaluate(ctx, c.path, input)
-	}()
+	var answer policyAnswer // written by the evaluation goroutine only
+	guard.Go("policy evaluation", func() {
+		answer.result, answer.err = c.client.Evaluate(ctx, c.path, input)
+	}, func(f *guard.Fault) {
+		if f != nil {
+			answer = policyAnswer{err: f}
+		}
+		if state.CompareAndSwap(callRunning, callDone) {
+			done <- answer
+		} else {
+			// abandoned: nobody reads the answer; free the slot (no-op if it expired).
+			// The slot is set before the state is, so it is visible here.
+			c.release(slot.Load())
+		}
+	})
 	var a policyAnswer
 	select {
 	case a = <-done:

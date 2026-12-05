@@ -7,6 +7,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
@@ -28,20 +29,12 @@ const ChunkTypeResetStep provider.ChunkType = "reset-step"
 // nil dereference in a typed-nil error) must not end the process. The text then
 // says so instead of failing the stream.
 func chunkErrorText(err error) string {
-	// The method runs on a helper goroutine: a panic is recovered there and
-	// runtime.Goexit (which recover does not stop, and which would end the
-	// goroutine of Pipe) only ends the helper. Both give the same text.
+	// The method runs isolated: a panic is a fault of the call, and
+	// runtime.Goexit (which would end the goroutine of Pipe) only ends the
+	// helper. Both give the same text. Once per error chunk, never per text
+	// chunk.
 	var text string
-	returned := false
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer func() { _ = recover() }()
-		text = err.Error()
-		returned = true
-	}()
-	<-done
-	if !returned {
+	if f := guard.CallIsolated(context.Background(), "error text", func() { text = err.Error() }, nil); f != nil {
 		return chunkErrorTextUnavailable
 	}
 	return text

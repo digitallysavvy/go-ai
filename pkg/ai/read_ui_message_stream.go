@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // ReadUIMessagesOptions configures ReadUIMessages.
@@ -32,17 +34,10 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 	out := make(chan UIMessage)
 	errCh := make(chan error, 1)
 
-	go func() {
-		defer close(out)
-		defer close(errCh)
-		// runtime.Goexit in OnError must not end the stream as if it had
-		// finished: the reader gets an error.
-		finished := false
-		defer func() {
-			if !finished {
-				sendUIStreamErr(errCh, errors.New("ui message stream callback ended its goroutine without returning"))
-			}
-		}()
+	// The channels close in done, after the fault (a runtime.Goexit in OnError
+	// must not end the stream as if it had finished: the reader gets an
+	// error) is sent; errCh closes before out, as it always did.
+	guard.Go("ui message stream callback", func() {
 		func() {
 			if ctx == nil {
 				ctx = context.Background()
@@ -118,8 +113,13 @@ func ReadUIMessages(ctx context.Context, opts ReadUIMessagesOptions) (<-chan UIM
 				}
 			}
 		}()
-		finished = true
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			sendUIStreamErr(errCh, f)
+		}
+		close(errCh)
+		close(out)
+	})
 	return out, errCh
 }
 
@@ -139,7 +139,7 @@ func (s *uiMessageCallbackState) applyForSnapshot(chunk UIMessageChunk, onError 
 			// A panic in the caller's error callback must not end the process
 			// (ReadUIMessages runs it on its own goroutine); like the callback's
 			// own failure it is dropped.
-			safeInvoke(func() { onError(err) })
+			_ = guard.Call("callback", func() { onError(err) })
 		}
 		return ""
 	})

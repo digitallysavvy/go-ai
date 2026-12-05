@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	retryutil "github.com/digitallysavvy/go-ai/pkg/internal/retry"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -150,7 +151,7 @@ func GenerateImage(ctx context.Context, opts GenerateImageOptions) (*GenerateIma
 		i, callN := i, callImageCount
 		var attempts []*types.ImageResult
 		var err error
-		goGuarded("image model", func() {
+		guard.Go("image model", func() {
 			_, attempts, err = doGenerateImageWithRetry(callCtx, opts.Model, &provider.ImageGenerateOptions{
 				Prompt:          opts.Prompt,
 				N:               &callN,
@@ -164,7 +165,8 @@ func GenerateImage(ctx context.Context, opts GenerateImageOptions) (*GenerateIma
 				ProviderOptions: opts.ProviderOptions,
 				Headers:         opts.Headers,
 			}, opts.MaxRetries)
-		}, func(failure error) {
+		}, func(fault *guard.Fault) {
+			failure := faultErr(fault)
 			defer wg.Done()
 			if failure != nil {
 				attempts, err = nil, failure

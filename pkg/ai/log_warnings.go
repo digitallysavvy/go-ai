@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
 
@@ -178,7 +179,7 @@ func createLogWarnings(onWarning LogWarningsFunction) LogWarningsFunction {
 	}
 	return func(options LogWarningsOptions) {
 		if len(options.Warnings) > 0 {
-			safeInvoke(func() { onWarning(options) })
+			_ = guard.Call("callback", func() { onWarning(options) })
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -298,37 +299,25 @@ func StreamSpeechTranslation(ctx context.Context, opts StreamSpeechTranslationOp
 		cancel:            cancel,
 	}
 
-	go runTranslationStreamPipe(pipeCtx, opts, result)
+	guard.Go("stream pipe", func() { runTranslationStreamPipeBody(pipeCtx, opts, result) }, func(f *guard.Fault) { runTranslationStreamPipeDone(f, result) })
 
 	return result, nil
 }
 
-// runTranslationStreamPipe runs the pipe and fails the result when the caller's model or stream
-// panics (the process must not end from this goroutine) or ends the goroutine
-// with runtime.Goexit (every accessor would wait for ever).
-func runTranslationStreamPipe(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {
-	// The closed channel (the terminal state) is published after the guard
-	// below has recorded a fault: deferred first, it runs last. In the body it
-	// ran before the record, and a waiting consumer read a clean end for a
-	// failed stream (round 119 integration).
-	defer close(result.ch)
-	completed := false
-	defer func() {
-		rec := recover()
-		if completed {
-			return
-		}
-		var err error
-		if rec != nil {
-			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.PanicText(rec))
-		} else {
-			err = errors.New("stream pipe ended its goroutine without returning")
-		}
+// runTranslationStreamPipeDone is the done of the translation pipe goroutine (guard.Go): the only
+// place that publishes the end of the pipe. A fault of the caller's model or
+// stream (a panic, or runtime.Goexit: every accessor would wait for ever)
+// fails the result first; then the result channel closes, so a consumer woken
+// by the close finds the fault already recorded (round 119 integration: the
+// body used to close the channel in its own defer, before the fault was
+// recorded, and a waiting consumer read a clean end for a failed stream).
+func runTranslationStreamPipeDone(f *guard.Fault, result *StreamSpeechTranslationResult) {
+	if f != nil {
+		var err error = f
 		result.setFinalErr(err)
 		result.rejectAll(err)
-	}()
-	runTranslationStreamPipeBody(pipeCtx, opts, result)
-	completed = true
+	}
+	close(result.ch)
 }
 
 func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTranslationOptions, result *StreamSpeechTranslationResult) {

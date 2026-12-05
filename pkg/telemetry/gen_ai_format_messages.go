@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jscase"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -42,20 +44,18 @@ var semConvPartKeyOrder = []string{"type", "id", "name", "arguments", "response"
 // MarshalJSON writes the part's keys in TS literal order; keys outside that
 // order follow, sorted.
 func (p SemConvPart) MarshalJSON() (out []byte, err error) {
-	// a runtime.Goexit in a caller's marshaler below is an error too
-	if !callCaller(func() { out, err = p.marshalJSON() }) {
-		return nil, errors.New("telemetry: encoding a part: a value's marshaler ended its goroutine")
+	// A part value (caller data) whose own marshaler panics is an error, and a
+	// runtime.Goexit in a caller's marshaler below is an error too: isolated.
+	if f := guard.CallIsolated(context.Background(), "part marshaler", func() { out, err = p.marshalJSON() }, nil); f != nil {
+		if f.Kind == guard.Goexit {
+			return nil, errors.New("telemetry: encoding a part: a value's marshaler ended its goroutine")
+		}
+		return nil, fmt.Errorf("telemetry: encoding a part: %s", f.Text)
 	}
 	return out, err
 }
 
 func (p SemConvPart) marshalJSON() (_ []byte, err error) {
-	// A part value (caller data) whose own marshaler panics is an error.
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("telemetry: encoding a part: %s", cycleguard.PanicText(r))
-		}
-	}()
 	keys := make([]string, 0, len(p))
 	seen := make(map[string]bool, len(p))
 	for _, k := range semConvPartKeyOrder {

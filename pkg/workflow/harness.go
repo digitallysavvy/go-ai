@@ -25,7 +25,7 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/agent"
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/harness"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
@@ -745,20 +745,18 @@ func newSuspendGate(ctx context.Context, session *harness.AgentSession, timeSlic
 		}
 		close(g.firedCh)
 		g.mu.Unlock()
-		// Runs on the timer's own goroutine: a panic in the adapter's
-		// suspend must neither end the process nor leave wait() blocked.
-		defer close(g.doneCh)
-		suspended := false
-		defer func() {
-			if r := recover(); r != nil {
-				g.state, g.err = nil, cycleguard.Errorf("harness suspend panicked: %s", cycleguard.PanicText(r))
-			} else if !suspended {
-				// runtime.Goexit in the adapter's suspend: not a state, not success
-				g.state, g.err = nil, errors.New("harness suspend ended its goroutine without returning")
+		// The adapter's suspend runs on a guarded goroutine: a panic in it must
+		// neither end the process nor leave wait() blocked. done records the
+		// fault before it releases wait(): a runtime.Goexit in the adapter's
+		// suspend is not a state, not success.
+		guard.Go("harness suspend", func() {
+			g.state, g.err = session.SuspendTurn(ctx)
+		}, func(f *guard.Fault) {
+			if f != nil {
+				g.state, g.err = nil, f
 			}
-		}()
-		g.state, g.err = session.SuspendTurn(ctx)
-		suspended = true
+			close(g.doneCh)
+		})
 	})
 	return g
 }

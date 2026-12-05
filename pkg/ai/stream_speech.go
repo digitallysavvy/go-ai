@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -358,7 +359,7 @@ func ExperimentalStreamSpeech(ctx context.Context, opts StreamSpeechOptions) (*S
 		onError = func(err error) { fmt.Fprintln(os.Stderr, err) }
 	}
 
-	go runSpeechStreamPipe(pipeCtx, streamer, opts, text, onError, result)
+	guard.Go("stream pipe", func() { runSpeechStreamPipeBody(pipeCtx, streamer, opts, text, onError, result) }, func(f *guard.Fault) { speechPipeDone(f, result) })
 	return result, nil
 }
 
@@ -374,42 +375,29 @@ func speechErrorFromPayload(payload interface{}) error {
 	}
 }
 
-// runSpeechStreamPipe runs the pipe and fails the result when the caller's model or stream
-// panics (the process must not end from this goroutine) or ends the goroutine
-// with runtime.Goexit (every accessor would wait for ever).
-func runSpeechStreamPipe(pipeCtx context.Context, streamer provider.SpeechStreamer, opts StreamSpeechOptions, text provider.SpeechTextStream, onError func(error), result *StreamSpeechResult) {
-	// The terminal state (the closed channel, pipeDone, the cancelled context,
-	// in this order) is published after the guard below has recorded a fault:
-	// deferred first, these run last. In the body they ran before the record,
-	// and a waiting consumer read a clean end for a failed stream (round 119
-	// integration).
-	defer result.cancel(nil)
-	defer close(result.pipeDone)
-	defer close(result.ch)
-	completed := false
-	defer func() {
-		rec := recover()
-		if completed {
-			return
-		}
-		var err error
-		if rec != nil {
-			err = fmt.Errorf("%s panicked: %s", "stream pipe", cycleguard.PanicText(rec))
-		} else {
-			err = errors.New("stream pipe ended its goroutine without returning")
-		}
+// speechPipeDone is the done of the speech pipe goroutine (guard.Go): the
+// only place that publishes the end of the pipe. A fault of the caller's model
+// or stream (a panic, or runtime.Goexit: every accessor would wait for ever)
+// fails the result first; then the terminal state is published in this order:
+// the output channel closes before pipeDone, and the context is cancelled last,
+// so a consumer that sees the cancellation can tell a finished pipe from an
+// aborted one, and a consumer woken by the closed channel finds the fault
+// already recorded (round 119 integration: the body used to close them in its
+// own defers, before the fault was recorded).
+func speechPipeDone(f *guard.Fault, result *StreamSpeechResult) {
+	if f != nil {
+		var err error = f
 		result.setFinalErr(err)
 		result.rejectAll(err)
-	}()
-	runSpeechStreamPipeBody(pipeCtx, streamer, opts, text, onError, result)
-	completed = true
+	}
+	close(result.ch)
+	close(result.pipeDone)
+	result.cancel(nil)
 }
 
 func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechStreamer, opts StreamSpeechOptions, text provider.SpeechTextStream, onError func(error), result *StreamSpeechResult) {
-	// Order matters: the output channel closes before pipeDone, and the
-	// context is cancelled last, so a consumer that sees the cancellation can
-	// tell a finished pipe from an aborted one. The three are deferred by
-	// runSpeechStreamPipe, around its guard.
+	// The terminal state (the closed channel, pipeDone, the cancelled context)
+	// is published by speechPipeDone, not here: see its comment.
 
 	modelID := opts.Model.ModelID()
 	startedAt := time.Now()
@@ -445,10 +433,11 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 		// panic or runtime.Goexit must not skip the settling below (the
 		// accessors would wait for ever when the model ignores the ctx). The
 		// result fails with err either way; a panic is reported to OnError.
-		defer func() {
-			result.setFinalErr(err)
-			result.rejectAll(err)
-		}()
+		//
+		// The result is settled after the Cancel call, whatever it did: the
+		// Cancel runs isolated (a panic is reported to OnError; a
+		// runtime.Goexit ends only the helper goroutine), so nothing here
+		// can skip the settling below.
 		streamMu.Lock()
 		owned := stream != nil
 		streamMu.Unlock()
@@ -456,23 +445,26 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 			// once: the cancel watcher and the pipe's own error path can both
 			// get here for one cancellation (the model returns the ctx error)
 			textCancelOnce.Do(func() {
-				defer func() {
-					if r := recover(); r != nil {
-						defer func() { _ = recover() }()
-						onError(fmt.Errorf("speech text stream Cancel panicked: %s", cycleguard.PanicText(r)))
-					}
-				}()
-				text.Cancel(err)
+				if f := guard.CallIsolated(context.Background(), "speech text stream Cancel", func() { text.Cancel(err) }, nil); f != nil {
+					// isolated too: a runtime.Goexit in OnError must not skip
+					// the settling below
+					_ = guard.CallIsolated(context.Background(), "OnError", func() { onError(f) }, nil)
+				}
 			})
 		}
+		result.setFinalErr(err)
+		result.rejectAll(err)
 	}
 
 	// A cancellation settles the result and errors the output immediately,
 	// even while DoStreamSpeech is pending or the provider ignores the
 	// context: pending accessors reject now and the provider stream closes.
-	watcherDone := make(chan struct{})
-	defer close(watcherDone)
-	go func() {
+	//
+	// The watcher ends with the pipe: speechPipeDone closes pipeDone, which
+	// the watcher waits for as well. Its fault (the provider's Close panics or
+	// ends the goroutine) is reported to OnError by its done; the result is
+	// already failed with the cancellation cause by then.
+	guard.Go("speech stream Close", func() {
 		select {
 		case <-pipeCtx.Done():
 			select {
@@ -480,21 +472,15 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 				return
 			default:
 			}
-			err := context.Cause(pipeCtx)
-			fail(err)
-			// The provider's Close runs on this SDK goroutine: a panic in it
-			// must not end the process. The result is already failed with the
-			// cancellation cause; the panic is reported to OnError.
-			defer func() {
-				if r := recover(); r != nil {
-					defer func() { _ = recover() }()
-					onError(fmt.Errorf("speech stream Close panicked: %s", cycleguard.PanicText(r)))
-				}
-			}()
+			fail(context.Cause(pipeCtx))
 			closeStream()
-		case <-watcherDone:
+		case <-result.pipeDone:
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			_ = guard.Call("OnError", func() { onError(f) })
+		}
+	})
 
 	streamResult, err := streamer.DoStreamSpeech(pipeCtx, &provider.SpeechStreamOptions{
 		Text:             text,
@@ -629,10 +615,10 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 
 		case provider.SpeechStreamPartTypeError:
 			lastError = part.Err
-			go func(payload interface{}) {
-				defer func() { _ = recover() }()
-				onError(speechErrorFromPayload(payload))
-			}(part.Err)
+			payload := part.Err
+			guard.Go("OnError", func() { onError(speechErrorFromPayload(payload)) }, func(*guard.Fault) {
+				// OnError is the error route: its own fault has nowhere to go.
+			})
 			if !emit(SpeechStreamPart{Type: provider.SpeechStreamPartTypeError, Err: part.Err}) {
 				fail(context.Cause(pipeCtx))
 				return

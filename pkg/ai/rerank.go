@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -263,9 +264,9 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(emptyStartEvent, opts.ExperimentalTelemetry))
 		}
 		if opts.OnStart != nil {
-			safeInvoke(func() { opts.OnStart(emptyStartEvent) })
+			_ = guard.Call("callback", func() { opts.OnStart(emptyStartEvent) })
 		} else if opts.ExperimentalOnStart != nil {
-			safeInvoke(func() { opts.ExperimentalOnStart(emptyStartEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnStart(emptyStartEvent) })
 		}
 		// TS notifies telemetryDispatcher.onStart/onEnd on this path too, so
 		// registered integrations still see the (empty) operation.
@@ -294,7 +295,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			Response:          emptyResponse,
 		}
 		if opts.OnFinish != nil {
-			safeInvoke(func() { opts.OnFinish(emptyResult) })
+			_ = guard.Call("callback", func() { opts.OnFinish(emptyResult) })
 		}
 		emptyFinishEvent := RerankOnFinishEvent{
 			CallID:         callID,
@@ -317,13 +318,13 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 			telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(emptyFinishEvent, opts.ExperimentalTelemetry))
 		}
 		if opts.OnEnd != nil {
-			safeInvoke(func() { opts.OnEnd(emptyFinishEvent) })
+			_ = guard.Call("callback", func() { opts.OnEnd(emptyFinishEvent) })
 		} else {
 			if opts.ExperimentalOnEnd != nil {
-				safeInvoke(func() { opts.ExperimentalOnEnd(emptyFinishEvent) })
+				_ = guard.Call("callback", func() { opts.ExperimentalOnEnd(emptyFinishEvent) })
 			}
 			if opts.ExperimentalOnFinish != nil {
-				safeInvoke(func() { opts.ExperimentalOnFinish(emptyFinishEvent) })
+				_ = guard.Call("callback", func() { opts.ExperimentalOnFinish(emptyFinishEvent) })
 			}
 		}
 		telemetry.FireOnEnd(ctx, telemetry.TelemetryFinishEvent{
@@ -365,9 +366,9 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankStart, telemetry.FilterEvent(startEvent, opts.ExperimentalTelemetry))
 	}
 	if opts.OnStart != nil {
-		safeInvoke(func() { opts.OnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.OnStart(startEvent) })
 	} else if opts.ExperimentalOnStart != nil {
-		safeInvoke(func() { opts.ExperimentalOnStart(startEvent) })
+		_ = guard.Call("callback", func() { opts.ExperimentalOnStart(startEvent) })
 	}
 	ctx = telemetry.FireOnStart(ctx, telemetry.TelemetryStartEvent{
 		CallID:         callID,
@@ -502,7 +503,7 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 
 	// Call finish callback
 	if opts.OnFinish != nil {
-		safeInvoke(func() { opts.OnFinish(result) })
+		_ = guard.Call("callback", func() { opts.OnFinish(result) })
 	}
 
 	// Fire ExperimentalOnFinish callback
@@ -538,13 +539,13 @@ func Rerank(ctx context.Context, opts RerankOptions) (*RerankResult, error) {
 		telemetry.PublishDiagnostic(ctx, telemetry.DiagnosticEventOnRerankEnd, telemetry.FilterEvent(finishEvent, opts.ExperimentalTelemetry))
 	}
 	if opts.OnEnd != nil {
-		safeInvoke(func() { opts.OnEnd(finishEvent) })
+		_ = guard.Call("callback", func() { opts.OnEnd(finishEvent) })
 	} else {
 		if opts.ExperimentalOnEnd != nil {
-			safeInvoke(func() { opts.ExperimentalOnEnd(finishEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnEnd(finishEvent) })
 		}
 		if opts.ExperimentalOnFinish != nil {
-			safeInvoke(func() { opts.ExperimentalOnFinish(finishEvent) })
+			_ = guard.Call("callback", func() { opts.ExperimentalOnFinish(finishEvent) })
 		}
 	}
 	telemetry.FireOnEnd(ctx, telemetry.TelemetryFinishEvent{

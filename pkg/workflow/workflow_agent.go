@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"maps"
 	"math"
@@ -1636,10 +1637,7 @@ func mergeSafe[E any](a, b func(context.Context, E)) func(context.Context, E) {
 			if fn == nil {
 				continue
 			}
-			func() {
-				defer func() { _ = recover() }()
-				fn(ctx, e)
-			}()
+			_ = guard.Call("callback", func() { fn(ctx, e) })
 		}
 	}
 }
@@ -1772,10 +1770,7 @@ func mergeError(a, b ErrorCallback) ErrorCallback {
 			if fn == nil {
 				continue
 			}
-			func() {
-				defer func() { _ = recover() }()
-				fn(ctx, err)
-			}()
+			_ = guard.Call("callback", func() { fn(ctx, err) })
 		}
 	}
 }
@@ -1789,10 +1784,7 @@ func mergeAbort(a, b AbortCallback) AbortCallback {
 			if fn == nil {
 				continue
 			}
-			func() {
-				defer func() { _ = recover() }()
-				fn(ctx, steps)
-			}()
+			_ = guard.Call("callback", func() { fn(ctx, steps) })
 		}
 	}
 }

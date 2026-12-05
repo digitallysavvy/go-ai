@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"io"
 	"log"
 	"net/http"
@@ -135,37 +135,28 @@ func NewWorkflowChatTransport(opts WorkflowChatTransportOptions) *WorkflowChatTr
 func (t *WorkflowChatTransport) SendMessages(ctx context.Context, req ai.ChatTransportSendMessagesRequest) (<-chan ai.UIMessageChunk, <-chan error) {
 	out := make(chan ai.UIMessageChunk)
 	errs := make(chan error, 1)
-	go func() {
-		defer close(out)
-		defer close(errs)
-		completed := false
-		defer recoverTransportPanic(errs, &completed)
+	// A panic of a caller callback (OnChatSendMessage, OnChatEnd, the Prepare*
+	// hooks), which runs on the transport's own goroutine, and a runtime.Goexit
+	// in one (the stream must not close as if it had finished) become the
+	// stream's error, recorded by done before the channels close.
+	guard.Go("workflow chat transport", func() {
 		t.sendMessages(ctx, req, out, errs)
-		completed = true
-	}()
+	}, func(f *guard.Fault) { finishTransportStream(f, out, errs) })
 	return out, errs
 }
 
-// recoverTransportPanic turns a panic of a caller callback (OnChatSendMessage,
-// OnChatEnd, the Prepare* hooks), which runs on the transport's own goroutine,
-// into the stream's error instead of ending the process.
-func recoverTransportPanic(errs chan<- error, completed *bool) {
-	r := recover()
-	var err error
-	switch {
-	case r != nil:
-		err = cycleguard.Errorf("workflow chat transport: a callback panicked: %s", cycleguard.PanicText(r))
-	case !*completed:
-		// runtime.Goexit in a callback: recover cannot stop it, but the stream
-		// still ends with an error instead of closing as if it had finished
-		err = errors.New("workflow chat transport: a callback ended its goroutine without returning")
-	default:
-		return
+// finishTransportStream is the done of the transport goroutines: the fault, if
+// any, is the stream's error (unless one is already there); then the channels
+// close.
+func finishTransportStream(f *guard.Fault, out chan<- ai.UIMessageChunk, errs chan error) {
+	if f != nil {
+		select {
+		case errs <- f:
+		default:
+		}
 	}
-	select {
-	case errs <- err:
-	default:
-	}
+	close(errs)
+	close(out)
 }
 
 // ReconnectToStream implements ai.ChatTransport.ReconnectToStream: it resumes
@@ -176,15 +167,10 @@ func recoverTransportPanic(errs chan<- error, completed *bool) {
 func (t *WorkflowChatTransport) ReconnectToStream(ctx context.Context, req ai.ChatTransportReconnectToStreamRequest) (<-chan ai.UIMessageChunk, <-chan error) {
 	out := make(chan ai.UIMessageChunk)
 	errs := make(chan error, 1)
-	go func() {
-		defer close(out)
-		defer close(errs)
-		completed := false
-		defer recoverTransportPanic(errs, &completed)
+	guard.Go("workflow chat transport", func() {
 		normalizer := newUIStreamNormalizer()
 		t.reconnectLoop(ctx, req.ChatID, req.ChatID, 0, req.StartIndex, normalizer, out, errs)
-		completed = true
-	}()
+	}, func(f *guard.Fault) { finishTransportStream(f, out, errs) })
 	return out, errs
 }
 

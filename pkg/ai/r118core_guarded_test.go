@@ -1,10 +1,11 @@
 package ai
 
-// Round 118 core: the contract of goGuarded, over every way fn can end and
+// Round 118 core: the contract of guard.Go as the SDK sites use it, over every way fn can end and
 // every kind of panic value. done runs exactly once, on the new goroutine,
 // with nil only when fn returned; the message names what, and a panic value whose own methods panic does not stop done.
 
 import (
+	"context"
 	"errors"
 	"runtime"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -49,9 +51,9 @@ func TestR118coreGoGuardedContract(t *testing.T) {
 			snap := gosnap.Take()
 			var calls atomic.Int32
 			got := make(chan error, 2)
-			goGuarded("thing", fn, func(err error) {
+			guard.Go("thing", fn, func(f *guard.Fault) {
 				calls.Add(1)
-				got <- err
+				got <- faultErr(f)
 			})
 			var err error
 			select {
@@ -79,8 +81,8 @@ func TestR118coreGoGuardedContract(t *testing.T) {
 	}
 }
 
-// readStreamNext sends exactly one result for every way Next can end,
-// including a panic value whose own text ends the goroutine.
+// A guarded Next read (the stream reader) gives exactly one result for every
+// way Next can end, including a panic value whose own text ends the goroutine.
 func TestR118coreReadStreamNextSendsOneResult(t *testing.T) {
 	kinds := map[string]func() (*provider.StreamChunk, error){
 		"return-chunk":     func() (*provider.StreamChunk, error) { return &provider.StreamChunk{}, nil },
@@ -95,23 +97,24 @@ func TestR118coreReadStreamNextSendsOneResult(t *testing.T) {
 		name, next := name, next
 		t.Run(name, func(t *testing.T) {
 			snap := gosnap.Take()
-			ch := make(chan streamNextResult, 1)
-			go readStreamNext(r118nextStream{next}, ch)
+			rd := &streamNextReader{stream: r118nextStream{next}, w: guard.NewWorker("stream Next", nil)}
+			rd.call = rd.next
+			defer rd.w.Close()
+			got := make(chan bool, 1)
+			go func() {
+				r, f := rd.read(context.Background(), nil)
+				got <- f != nil || r.err != nil
+			}()
 			select {
-			case r := <-ch:
-				failing := name != "return-chunk"
-				if failing != (r.err != nil) {
-					t.Fatalf("err = %v for %s", r.err, name)
+			case failed := <-got:
+				if failing := name != "return-chunk"; failing != failed {
+					t.Fatalf("failed = %v for %s", failed, name)
 				}
 			case <-time.After(20 * time.Second):
 				t.Fatal("no result")
 			}
+			rd.w.Close()
 			snap.Settled(t)
-			select {
-			case r := <-ch:
-				t.Fatalf("a second result: %+v", r)
-			default:
-			}
 		})
 	}
 }

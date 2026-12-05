@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
@@ -271,6 +272,11 @@ func resolveUIMessageStreamOnEnd(onEnd, onFinish UIMessageStreamOnEndCallback) U
 	return onFinish
 }
 
+// panicToError is the error a panic value of a caller callback of a UI
+// message stream is reported as: the value itself when it is an error (the
+// stream's error is then that error: errors.Is and identity hold), else its
+// text. It stays a recover at the callback sites below because guard.Fault does
+// not carry the panic value (round 120: FOR THE COORDINATOR in the report).
 func panicToError(r interface{}) error {
 	if err, ok := r.(error); ok {
 		return err
@@ -278,18 +284,25 @@ func panicToError(r interface{}) error {
 	return errors.New(cycleguard.PanicText(r))
 }
 
-// reportUIStreamCallbackFailure fails the stream with what an onEnd callback
-// panicked with. errCh holds one error; the first failure wins.
+// reportUIStreamCallbackFailure fails the stream with what a callback panicked
+// with. errCh holds one error; the first failure wins.
 func reportUIStreamCallbackFailure(errCh chan<- error, r interface{}) {
-	select {
-	case errCh <- panicToError(r):
-	default:
+	sendUIStreamErr(errCh, panicToError(r))
+}
+
+// uiFaultError is the error a fault of a UI message stream goroutine that the
+// callbacks' own recovers did not see (a runtime.Goexit) is reported as.
+func uiFaultError(f *guard.Fault) error {
+	if f.Kind == guard.Goexit {
+		return errors.New("ui message stream callback ended its goroutine without returning")
 	}
+	return errors.New(f.Text)
 }
 
 // sendUIStreamErr fails the stream with err unless an earlier failure (for
 // example a step callback whose onError panicked) already filled errCh, so
 // the stream goroutine never blocks on the one-slot channel and out closes.
+// errCh holds one error; the first failure wins.
 func sendUIStreamErr(errCh chan<- error, err error) {
 	select {
 	case errCh <- err:
@@ -302,10 +315,11 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 	out := make(chan UIMessageChunk)
 	errCh := make(chan error, 1)
 
-	go func() {
-		defer close(out)
-		defer close(errCh)
-
+	// finish is set by the body once the pipeline (consumer, merges, writer)
+	// exists: the orderly end of the stream, run by done. The channels close
+	// in done, after the last fault is recorded and OnEnd has run.
+	var finish func(*guard.Fault)
+	guard.Go("ui message stream", func() {
 		if options.Execute == nil {
 			errCh <- fmt.Errorf("execute is required")
 			return
@@ -421,13 +435,19 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 				finishEvent["isCancelled"] = true
 			}
 			// TS handleUIMessageStreamFinish awaits onEnd in the transform's
-			// flush/cancel, so an error it throws fails the stream.
-			defer func() {
-				if r := recover(); r != nil {
-					reportUIStreamCallbackFailure(errCh, r)
-				}
-			}()
-			onEnd(finishEvent)
+			// flush/cancel, so an error it throws fails the stream. OnEnd runs
+			// from done, where a runtime.Goexit must not skip the close of
+			// the channels: isolated, once per stream. The panic is recovered
+			// inside the call so the stream's error is the panic value itself.
+			var endPanic interface{}
+			if f := guard.CallIsolated(context.Background(), "OnEnd", func() {
+				defer func() { endPanic = recover() }()
+				onEnd(finishEvent)
+			}, nil); f != nil {
+				sendUIStreamErr(errCh, uiFaultError(f))
+			} else if endPanic != nil {
+				reportUIStreamCallbackFailure(errCh, endPanic)
+			}
 		}
 
 		onStepEnd := resolveUIMessageStreamOnStepEnd(options.OnStepEnd, options.OnStepFinish)
@@ -441,19 +461,26 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 				"messages":        uiState.messages(),
 			}
 			// TS callOnStepFinish catches what onStepEnd throws and reports it
-			// through the stream's onError; the stream keeps going.
-			defer func() {
-				if r := recover(); r != nil {
-					defer func() {
-						if r2 := recover(); r2 != nil {
-							stepEndFailed = true
-							reportUIStreamCallbackFailure(errCh, r2)
-						}
-					}()
-					onError(panicToError(r))
-				}
+			// through the stream's onError; the stream keeps going. The panic
+			// value is the error onError gets, and a panic of that onError
+			// fails the stream with its value (recovers: guard.Fault does not
+			// carry the panic value).
+			var stepPanic interface{}
+			func() {
+				defer func() { stepPanic = recover() }()
+				onStepEnd(stepEvent)
 			}()
-			onStepEnd(stepEvent)
+			if stepPanic != nil {
+				var reportPanic interface{}
+				func() {
+					defer func() { reportPanic = recover() }()
+					onError(panicToError(stepPanic))
+				}()
+				if reportPanic != nil {
+					stepEndFailed = true
+					reportUIStreamCallbackFailure(errCh, reportPanic)
+				}
+			}
 		}
 		// TS handleUIMessageStreamFinish only processes the chunks (message
 		// state, step callbacks) when an end or step-end callback is set.
@@ -511,29 +538,25 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 		// occur when Execute merges more than one stream (R1-1).
 		chunkCh := make(chan UIMessageChunk)
 		consumerDone := make(chan struct{})
-		go func() {
-			defer close(consumerDone)
-			finished := false
-			defer func() {
-				if finished {
-					return
-				}
+		guard.Go("ui message stream consumer", func() {
+			for chunk := range chunkCh {
+				processAndEnqueue(chunk)
+			}
+		}, func(f *guard.Fault) {
+			if f != nil {
 				// A caller callback ended this goroutine with runtime.Goexit
 				// (a panic is recovered where it is called): the stream
 				// fails, and the chunks still being written are drained so no
 				// writer or merge goroutine blocks on chunkCh for ever.
 				if processingErr == nil {
-					processingErr = errors.New("ui message stream callback ended its goroutine without returning")
+					processingErr = uiFaultError(f)
 					sendUIStreamErr(errCh, processingErr)
 				}
 				for range chunkCh {
 				}
-			}()
-			for chunk := range chunkCh {
-				processAndEnqueue(chunk)
 			}
-			finished = true
-		}()
+			close(consumerDone)
+		})
 		// chunkClosed guards chunkCh: a writer or merge goroutine the caller
 		// keeps running after Execute returns must not send on the closed
 		// channel. Late chunks are dropped, as safeEnqueue already does for
@@ -558,16 +581,23 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 		enqueueError := func(err error) {
 			failOutcome(err)
 			// TS handleError: an onError that throws fails the stream with
-			// that error instead of writing an error chunk.
-			defer func() {
-				if r := recover(); r != nil {
-					onErrorErr := panicToError(r)
-					failOutcome(onErrorErr)
-					sourceErrored.Store(true)
-					reportUIStreamCallbackFailure(errCh, r)
-				}
-			}()
-			appendErrorChunk(onError, sendChunk, err)
+			// that error instead of writing an error chunk. It also runs from
+			// done, where a runtime.Goexit in it must not skip the close of
+			// the channels: isolated (once per error, never per chunk).
+			var errPanic interface{}
+			if f := guard.CallIsolated(context.Background(), "OnError", func() {
+				defer func() { errPanic = recover() }()
+				appendErrorChunk(onError, sendChunk, err)
+			}, nil); f != nil {
+				onErrorErr := uiFaultError(f)
+				failOutcome(onErrorErr)
+				sourceErrored.Store(true)
+				sendUIStreamErr(errCh, onErrorErr)
+			} else if errPanic != nil {
+				failOutcome(panicToError(errPanic))
+				sourceErrored.Store(true)
+				reportUIStreamCallbackFailure(errCh, errPanic)
+			}
 		}
 
 		// activeMerges counts the running merge goroutines. The stream ends
@@ -602,17 +632,7 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			}
 			activeMerges++
 			mergeMu.Unlock()
-			go func() {
-				defer mergeDone()
-				defer func() {
-					if r := recover(); r != nil {
-						if err, ok := r.(error); ok {
-							enqueueError(err)
-						} else {
-							enqueueError(fmt.Errorf("ui message stream panicked: %s", cycleguard.PanicText(r)))
-						}
-					}
-				}()
+			guard.Go("ui message stream merge", func() {
 				for {
 					// Check ctx.Done() first (non-blocking) so a consumer
 					// cancellation that raced with a chunk already sitting
@@ -637,7 +657,12 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 						sendChunk(chunk)
 					}
 				}
-			}()
+			}, func(f *guard.Fault) {
+				if f != nil {
+					enqueueError(uiFaultError(f))
+				}
+				mergeDone()
+			})
 		}
 
 		writer := UIMessageStreamWriter{
@@ -648,11 +673,11 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 		}
 
 		// The orderly end (wait for the merges, close chunkCh, wait for the
-		// consumer, run onEnd) is deferred around Execute so that it also runs
-		// when Execute ends this goroutine with runtime.Goexit (t.FailNow in a
-		// test): otherwise the deferred close(out) below ran while the
-		// consumer goroutine could still send on out (send on a closed
-		// channel: process exit), and a merge goroutine kept writing.
+		// consumer, run onEnd) runs in done, so that it also runs when Execute
+		// ends this goroutine with runtime.Goexit (t.FailNow in a test):
+		// otherwise the close of out below would run while the consumer
+		// goroutine could still send on out (send on a closed channel:
+		// process exit), and a merge goroutine kept writing.
 		shutdown := func() {
 			mergeMu.Lock()
 			for activeMerges > 0 {
@@ -672,26 +697,39 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 
 			callOnEnd()
 		}
+		finish = func(f *guard.Fault) {
+			if f != nil {
+				enqueueError(uiFaultError(f))
+			}
+			shutdown()
+		}
+		// A panic in Execute is an error of the stream, written like any other
+		// error (the panic value itself when it is an error); a runtime.Goexit
+		// in it ends the body and reaches finish as a fault, which is written
+		// the same way.
+		var executePanic interface{}
 		func() {
-			executed := false
-			defer shutdown()
-			defer func() {
-				if r := recover(); r != nil {
-					var err error
-					if e, ok := r.(error); ok {
-						err = e
-					} else {
-						err = fmt.Errorf("ui message stream panicked: %s", cycleguard.PanicText(r))
-					}
-					enqueueError(err)
-				} else if !executed {
-					enqueueError(errors.New("ui message stream execute ended its goroutine without returning"))
-				}
-			}()
+			defer func() { executePanic = recover() }()
 			options.Execute(writer)
-			executed = true
 		}()
-	}()
+		if executePanic != nil {
+			var err error
+			if e, ok := executePanic.(error); ok {
+				err = e
+			} else {
+				err = fmt.Errorf("ui message stream panicked: %s", cycleguard.PanicText(executePanic))
+			}
+			enqueueError(err)
+		}
+	}, func(f *guard.Fault) {
+		if finish != nil {
+			finish(f)
+		} else if f != nil {
+			sendUIStreamErr(errCh, uiFaultError(f))
+		}
+		close(errCh)
+		close(out)
+	})
 
 	return out, errCh
 }
@@ -751,877 +789,905 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 	out := make(chan UIMessageChunk)
 	errCh := make(chan error, 1)
 
-	go func() {
-		defer close(out)
-		defer close(errCh)
-		// An OnError, MessageMetadata or conversion callback that panics
-		// fails the stream (TS: an error thrown in the transform errors the
-		// stream) instead of crashing the program from this goroutine, and
-		// OnEnd runs once with that error as the failed outcome (TS
-		// failOutcome, then handleUIMessageStreamFinish's cancel).
-		var endOnPanic func(error)
-		defer func() {
-			if r := recover(); r != nil {
-				reportUIStreamCallbackFailure(errCh, r)
-				if endOnPanic != nil {
-					endOnPanic(panicToError(r))
-				}
-			}
-		}()
-		if stream == nil {
-			errCh <- fmt.Errorf("stream is required")
-			return
-		}
-		var abortWrap *abortAsFinishStream
-		if m, ok := stream.(interface{ uiAbortAsFinish() bool }); ok && m.uiAbortAsFinish() {
-			// WorkflowAgent run (TS closeOutput): an aborted run ends with `finish`.
-			abortWrap = &abortAsFinishStream{base: stream}
-			stream = abortWrap
-		}
-
-		options := UIMessageStreamResultOptions{}
-		if len(opts) > 0 {
-			options = opts[0]
-		}
-
-		onError := getDefaultMessageErrorHandler(options.OnError)
-		sendStart := boolOption(options.SendStart, true)
-		sendFinish := boolOption(options.SendFinish, true)
-		sendReasoning := boolOption(options.SendReasoning, true)
-
-		// TS toUIMessageStream: the start chunk carries responseMessageId
-		// when it is defined; handleUIMessageStreamFinish's messageId is
-		// `responseMessageId ?? generateMessageId?.()`, replaced by the
-		// continued assistant message's id (undefined when it has none), and
-		// is injected into a start chunk without one.
-		streamMessageID, hasStreamMessageID := responseUIMessageIDOK(options)
-		callbackMessageID, hasCallbackMessageID := streamMessageID, hasStreamMessageID
-		if !hasCallbackMessageID && options.GenerateMessageID != nil {
-			callbackMessageID, hasCallbackMessageID = options.GenerateMessageID(), true
-		}
-		if last, ok := lastAssistantUIMessage(options.OriginalMessages); ok {
-			callbackMessageID, hasCallbackMessageID = last["id"].(string)
-		}
-
-		uiState := newUIMessageCallbackState(options.OriginalMessages, callbackMessageID)
-
-		// sourceOutcome mirrors TS to-ui-message-stream.ts's setSourceOutcome/
-		// failOutcome: derives the operation-level outcome from the source
-		// stream's own finish/abort/error parts (audit row #103).
-		sourceOutcome := UIMessageStreamOutcome{Status: UIMessageStreamOutcomeUnknown}
-		hasFatalOutcomeFailure := false
-		setSourceOutcome := func(newOutcome UIMessageStreamOutcome) {
-			if hasFatalOutcomeFailure ||
-				sourceOutcome.Status == UIMessageStreamOutcomeCompleted ||
-				sourceOutcome.Status == UIMessageStreamOutcomeAborted ||
-				newOutcome.Status == UIMessageStreamOutcomeUnknown ||
-				(sourceOutcome.Status != UIMessageStreamOutcomeUnknown && newOutcome.Status == UIMessageStreamOutcomeFailed) {
+	// An OnError, MessageMetadata or conversion callback that panics (or ends
+	// the goroutine with runtime.Goexit) fails the stream (TS: an error thrown
+	// in the transform errors the stream) instead of crashing the program from
+	// this goroutine, and OnEnd runs once with that error as the failed outcome
+	// (TS failOutcome, then handleUIMessageStreamFinish's cancel). Both happen
+	// in done, before the channels close.
+	var endOnPanic func(error)
+	guard.Go("ui message stream", func() {
+		// A panic of a caller callback is recorded here, in the body, before the
+		// channels close in done (the panic value itself is the stream's error:
+		// guard.Fault does not carry it); a runtime.Goexit reaches done as a
+		// fault.
+		var bodyPanic interface{}
+		func() {
+			defer func() { bodyPanic = recover() }()
+			if stream == nil {
+				errCh <- fmt.Errorf("stream is required")
 				return
 			}
-			sourceOutcome = newOutcome
-		}
-		failSourceOutcome := func(err error) {
-			hasFatalOutcomeFailure = true
-			sourceOutcome = UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: err}
-		}
+			var abortWrap *abortAsFinishStream
+			if m, ok := stream.(interface{ uiAbortAsFinish() bool }); ok && m.uiAbortAsFinish() {
+				// WorkflowAgent run (TS closeOutput): an aborted run ends with `finish`.
+				abortWrap = &abortAsFinishStream{base: stream}
+				stream = abortWrap
+			}
 
-		onEnd := resolveUIMessageStreamOnEnd(options.OnEnd, options.OnFinish)
-		// processingErr is the first chunk the callback state could not apply
-		// (TS processUIMessageStream throws a UIMessageStreamError, which
-		// errors the stream and becomes the outcome).
-		var processingErr error
-		// stepEndFailed: an onError that threw while reporting an onStepEnd
-		// error. TS: the throw rejects handleUIMessageStreamFinish's own
-		// transform, so the stream errors there; that finish-step and every
-		// later chunk are not written, and onEnd is not called (neither flush
-		// nor cancel runs).
-		stepEndFailed := false
-		endCalled := false
-		callOnEnd := func() {
-			if onEnd == nil || endCalled || stepEndFailed {
-				return
+			options := UIMessageStreamResultOptions{}
+			if len(opts) > 0 {
+				options = opts[0]
 			}
-			endCalled = true
-			// TS handleUIMessageStreamFinish passes state.finishReason: the
-			// reason of the last finish chunk the message state applied, so
-			// none when SendFinish is false or the stream failed before its
-			// finish chunk.
-			finishReason := types.FinishReason("")
-			switch reason := uiState.finishReason.(type) {
-			case string:
-				finishReason = types.FinishReason(reason)
-			case types.FinishReason:
-				finishReason = reason
-			}
-			if processingErr != nil {
-				sourceOutcome = UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: processingErr}
-			}
-			// isCancelled reflects the consumer stopping (ctx cancelled) before
-			// the source stream itself declared an outcome; isAborted reflects
-			// the source stream's own abort part. Mirrors CreateUIMessageStream
-			// above and TS to-ui-message-stream.ts (audit row #10/#103).
-			isCancelled := uiConsumerErr(ctx) != nil && sourceOutcome.Status == UIMessageStreamOutcomeUnknown
-			finishEvent := map[string]interface{}{
-				"isContinuation":  uiState.continuation(),
-				"isAborted":       uiState.isAborted || sourceOutcome.Status == UIMessageStreamOutcomeAborted,
-				"responseMessage": uiState.responseMessage(),
-				"messages":        uiState.messages(),
-				"finishReason":    finishReason,
-				"outcome":         uiMessageStreamOutcomeMap(sourceOutcome),
-			}
-			if isCancelled {
-				finishEvent["isCancelled"] = true
-			}
-			// TS handleUIMessageStreamFinish awaits onEnd in the transform's
-			// flush/cancel, so an error it throws fails the stream.
-			defer func() {
-				if r := recover(); r != nil {
-					reportUIStreamCallbackFailure(errCh, r)
-				}
-			}()
-			onEnd(finishEvent)
-		}
-		finishReason := types.FinishReason("")
-		endOnPanic = func(err error) {
-			failSourceOutcome(err)
-			callOnEnd()
-		}
 
-		onStepEnd := resolveUIMessageStreamOnStepEnd(options.OnStepEnd, options.OnStepFinish)
-		callOnStepFinish := func() {
-			if onStepEnd == nil {
-				return
-			}
-			stepEvent := map[string]interface{}{
-				"isContinuation":  uiState.continuation(),
-				"responseMessage": uiState.responseMessage(),
-				"messages":        uiState.messages(),
-			}
-			// TS callOnStepFinish catches what onStepEnd throws and reports it
-			// through the stream's onError; the stream keeps going.
-			defer func() {
-				if r := recover(); r != nil {
-					defer func() {
-						if r2 := recover(); r2 != nil {
-							stepEndFailed = true
-							reportUIStreamCallbackFailure(errCh, r2)
-						}
-					}()
-					onError(panicToError(r))
-				}
-			}()
-			onStepEnd(stepEvent)
-		}
+			onError := getDefaultMessageErrorHandler(options.OnError)
+			sendStart := boolOption(options.SendStart, true)
+			sendFinish := boolOption(options.SendFinish, true)
+			sendReasoning := boolOption(options.SendReasoning, true)
 
-		safeEnqueue := func(part UIMessageChunk) {
-			// A cancelled ctx wins over a ready reader (non-blocking check
-			// first, as the CreateUIMessageStream merge does): once the
-			// consumer is cancelled nothing more is written, so a part the
-			// source produced after the cancellation (StreamText's abort part
-			// when the same ctx drives both) is never written, instead of Go's
-			// select picking between the two ready cases at random. TS: a
-			// cancelled reader receives no further value.
-			if ctx.Err() != nil {
-				return
+			// TS toUIMessageStream: the start chunk carries responseMessageId
+			// when it is defined; handleUIMessageStreamFinish's messageId is
+			// `responseMessageId ?? generateMessageId?.()`, replaced by the
+			// continued assistant message's id (undefined when it has none), and
+			// is injected into a start chunk without one.
+			streamMessageID, hasStreamMessageID := responseUIMessageIDOK(options)
+			callbackMessageID, hasCallbackMessageID := streamMessageID, hasStreamMessageID
+			if !hasCallbackMessageID && options.GenerateMessageID != nil {
+				callbackMessageID, hasCallbackMessageID = options.GenerateMessageID(), true
 			}
-			select {
-			case <-ctx.Done():
-				return
-			case out <- part:
+			if last, ok := lastAssistantUIMessage(options.OriginalMessages); ok {
+				callbackMessageID, hasCallbackMessageID = last["id"].(string)
 			}
-		}
 
-		// TS handleUIMessageStreamFinish only processes the chunks (message
-		// state, step callbacks) when an end or step-end callback is set.
-		processing := onEnd != nil || onStepEnd != nil
-		processChunk := func(chunk UIMessageChunk) {
-			if processingErr != nil || stepEndFailed {
-				return
-			}
-			if ctx.Err() != nil {
-				// A cancelled consumer: TS processes no further chunk (the
-				// message state and step callbacks stop with the stream).
-				return
-			}
-			if processing {
-				if err := applyUIStateChunk(uiState, chunk, onError); err != nil {
-					processingErr = err
-					sendUIStreamErr(errCh, err)
+			uiState := newUIMessageCallbackState(options.OriginalMessages, callbackMessageID)
+
+			// sourceOutcome mirrors TS to-ui-message-stream.ts's setSourceOutcome/
+			// failOutcome: derives the operation-level outcome from the source
+			// stream's own finish/abort/error parts (audit row #103).
+			sourceOutcome := UIMessageStreamOutcome{Status: UIMessageStreamOutcomeUnknown}
+			hasFatalOutcomeFailure := false
+			setSourceOutcome := func(newOutcome UIMessageStreamOutcome) {
+				if hasFatalOutcomeFailure ||
+					sourceOutcome.Status == UIMessageStreamOutcomeCompleted ||
+					sourceOutcome.Status == UIMessageStreamOutcomeAborted ||
+					newOutcome.Status == UIMessageStreamOutcomeUnknown ||
+					(sourceOutcome.Status != UIMessageStreamOutcomeUnknown && newOutcome.Status == UIMessageStreamOutcomeFailed) {
 					return
 				}
-				if chunk["type"] == "finish-step" {
-					callOnStepFinish()
-					if stepEndFailed {
+				sourceOutcome = newOutcome
+			}
+			failSourceOutcome := func(err error) {
+				hasFatalOutcomeFailure = true
+				sourceOutcome = UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: err}
+			}
+
+			onEnd := resolveUIMessageStreamOnEnd(options.OnEnd, options.OnFinish)
+			// processingErr is the first chunk the callback state could not apply
+			// (TS processUIMessageStream throws a UIMessageStreamError, which
+			// errors the stream and becomes the outcome).
+			var processingErr error
+			// stepEndFailed: an onError that threw while reporting an onStepEnd
+			// error. TS: the throw rejects handleUIMessageStreamFinish's own
+			// transform, so the stream errors there; that finish-step and every
+			// later chunk are not written, and onEnd is not called (neither flush
+			// nor cancel runs).
+			stepEndFailed := false
+			endCalled := false
+			callOnEnd := func() {
+				if onEnd == nil || endCalled || stepEndFailed {
+					return
+				}
+				endCalled = true
+				// TS handleUIMessageStreamFinish passes state.finishReason: the
+				// reason of the last finish chunk the message state applied, so
+				// none when SendFinish is false or the stream failed before its
+				// finish chunk.
+				finishReason := types.FinishReason("")
+				switch reason := uiState.finishReason.(type) {
+				case string:
+					finishReason = types.FinishReason(reason)
+				case types.FinishReason:
+					finishReason = reason
+				}
+				if processingErr != nil {
+					sourceOutcome = UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: processingErr}
+				}
+				// isCancelled reflects the consumer stopping (ctx cancelled) before
+				// the source stream itself declared an outcome; isAborted reflects
+				// the source stream's own abort part. Mirrors CreateUIMessageStream
+				// above and TS to-ui-message-stream.ts (audit row #10/#103).
+				isCancelled := uiConsumerErr(ctx) != nil && sourceOutcome.Status == UIMessageStreamOutcomeUnknown
+				finishEvent := map[string]interface{}{
+					"isContinuation":  uiState.continuation(),
+					"isAborted":       uiState.isAborted || sourceOutcome.Status == UIMessageStreamOutcomeAborted,
+					"responseMessage": uiState.responseMessage(),
+					"messages":        uiState.messages(),
+					"finishReason":    finishReason,
+					"outcome":         uiMessageStreamOutcomeMap(sourceOutcome),
+				}
+				if isCancelled {
+					finishEvent["isCancelled"] = true
+				}
+				// TS handleUIMessageStreamFinish awaits onEnd in the transform's
+				// flush/cancel, so an error it throws fails the stream. OnEnd runs
+				// from done as well (endOnPanic), where a runtime.Goexit must not skip the close of
+				// the channels: isolated, once per stream. The panic is recovered
+				// inside the call so the stream's error is the panic value itself.
+				var endPanic interface{}
+				if f := guard.CallIsolated(context.Background(), "OnEnd", func() {
+					defer func() { endPanic = recover() }()
+					onEnd(finishEvent)
+				}, nil); f != nil {
+					sendUIStreamErr(errCh, uiFaultError(f))
+				} else if endPanic != nil {
+					reportUIStreamCallbackFailure(errCh, endPanic)
+				}
+			}
+			finishReason := types.FinishReason("")
+			endOnPanic = func(err error) {
+				failSourceOutcome(err)
+				callOnEnd()
+			}
+
+			onStepEnd := resolveUIMessageStreamOnStepEnd(options.OnStepEnd, options.OnStepFinish)
+			callOnStepFinish := func() {
+				if onStepEnd == nil {
+					return
+				}
+				stepEvent := map[string]interface{}{
+					"isContinuation":  uiState.continuation(),
+					"responseMessage": uiState.responseMessage(),
+					"messages":        uiState.messages(),
+				}
+				// TS callOnStepFinish catches what onStepEnd throws and reports it
+				// through the stream's onError; the stream keeps going. The panic
+				// value is the error onError gets, and a panic of that onError
+				// fails the stream with its value (recovers: guard.Fault does not
+				// carry the panic value).
+				var stepPanic interface{}
+				func() {
+					defer func() { stepPanic = recover() }()
+					onStepEnd(stepEvent)
+				}()
+				if stepPanic != nil {
+					var reportPanic interface{}
+					func() {
+						defer func() { reportPanic = recover() }()
+						onError(panicToError(stepPanic))
+					}()
+					if reportPanic != nil {
+						stepEndFailed = true
+						reportUIStreamCallbackFailure(errCh, reportPanic)
+					}
+				}
+			}
+
+			safeEnqueue := func(part UIMessageChunk) {
+				// A cancelled ctx wins over a ready reader (non-blocking check
+				// first, as the CreateUIMessageStream merge does): once the
+				// consumer is cancelled nothing more is written, so a part the
+				// source produced after the cancellation (StreamText's abort part
+				// when the same ctx drives both) is never written, instead of Go's
+				// select picking between the two ready cases at random. TS: a
+				// cancelled reader receives no further value.
+				if ctx.Err() != nil {
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case out <- part:
+				}
+			}
+
+			// TS handleUIMessageStreamFinish only processes the chunks (message
+			// state, step callbacks) when an end or step-end callback is set.
+			processing := onEnd != nil || onStepEnd != nil
+			processChunk := func(chunk UIMessageChunk) {
+				if processingErr != nil || stepEndFailed {
+					return
+				}
+				if ctx.Err() != nil {
+					// A cancelled consumer: TS processes no further chunk (the
+					// message state and step callbacks stop with the stream).
+					return
+				}
+				if processing {
+					if err := applyUIStateChunk(uiState, chunk, onError); err != nil {
+						processingErr = err
+						sendUIStreamErr(errCh, err)
 						return
 					}
-				}
-			}
-			safeEnqueue(chunk)
-		}
-		messageMetadataInput := func(part provider.StreamChunk, overrideType string) map[string]interface{} {
-			partType := string(part.Type)
-			if overrideType != "" {
-				partType = overrideType
-			} else {
-				switch part.Type {
-				case provider.ChunkTypeStreamStart:
-					partType = "start-step"
-				case provider.ChunkTypeFinish, provider.ChunkTypeStreamFinish:
-					partType = "finish-step"
-				case provider.ChunkTypeText:
-					partType = "text-delta"
-				case provider.ChunkTypeReasoning:
-					partType = "reasoning-delta"
-				case provider.ChunkTypeToolResult:
-					// A failed tool result is the TS tool-error part.
-					if part.ToolResult != nil && part.ToolResult.Error != nil {
-						partType = "tool-error"
+					if chunk["type"] == "finish-step" {
+						callOnStepFinish()
+						if stepEndFailed {
+							return
+						}
 					}
 				}
+				safeEnqueue(chunk)
 			}
-			metadataPart := part
-			metadataPart.Type = provider.ChunkType(partType)
-			return map[string]interface{}{
-				"type": partType,
-				"part": metadataPart,
+			messageMetadataInput := func(part provider.StreamChunk, overrideType string) map[string]interface{} {
+				partType := string(part.Type)
+				if overrideType != "" {
+					partType = overrideType
+				} else {
+					switch part.Type {
+					case provider.ChunkTypeStreamStart:
+						partType = "start-step"
+					case provider.ChunkTypeFinish, provider.ChunkTypeStreamFinish:
+						partType = "finish-step"
+					case provider.ChunkTypeText:
+						partType = "text-delta"
+					case provider.ChunkTypeReasoning:
+						partType = "reasoning-delta"
+					case provider.ChunkTypeToolResult:
+						// A failed tool result is the TS tool-error part.
+						if part.ToolResult != nil && part.ToolResult.Error != nil {
+							partType = "tool-error"
+						}
+					}
+				}
+				metadataPart := part
+				metadataPart.Type = provider.ChunkType(partType)
+				return map[string]interface{}{
+					"type": partType,
+					"part": metadataPart,
+				}
 			}
-		}
-		// messageMetadataChunk calls MessageMetadata for part and returns the
-		// message-metadata chunk to write for it, if any.
-		messageMetadataChunk := func(part provider.StreamChunk) UIMessageChunk {
-			// The start part's metadata was taken once, for the start chunk
-			// sent before the source is read: TS calls messageMetadata once per
-			// part, so the source's own start part does not call it again.
-			if options.MessageMetadata == nil || part.Type == provider.ChunkTypeStart {
+			// messageMetadataChunk calls MessageMetadata for part and returns the
+			// message-metadata chunk to write for it, if any.
+			messageMetadataChunk := func(part provider.StreamChunk) UIMessageChunk {
+				// The start part's metadata was taken once, for the start chunk
+				// sent before the source is read: TS calls messageMetadata once per
+				// part, so the source's own start part does not call it again.
+				if options.MessageMetadata == nil || part.Type == provider.ChunkTypeStart {
+					return nil
+				}
+				// Go-only bookkeeping markers are not TS TextStreamParts, so
+				// TS messageMetadata never sees them (harness-stream-text-result.ts
+				// enqueues no such part).
+				if part.Type == provider.ChunkTypeResponseMetadata || part.Type == provider.ChunkTypeFirstChunk {
+					return nil
+				}
+				input := messageMetadataInput(part, "")
+				partType, _ := input["type"].(string)
+				metadata := options.MessageMetadata(input)
+				if metadata != nil && partType != "start" && partType != "finish" {
+					return UIMessageChunk{
+						"type":            "message-metadata",
+						"messageMetadata": metadata,
+					}
+				}
 				return nil
 			}
-			// Go-only bookkeeping markers are not TS TextStreamParts, so
-			// TS messageMetadata never sees them (harness-stream-text-result.ts
-			// enqueues no such part).
-			if part.Type == provider.ChunkTypeResponseMetadata || part.Type == provider.ChunkTypeFirstChunk {
-				return nil
-			}
-			input := messageMetadataInput(part, "")
-			partType, _ := input["type"].(string)
-			metadata := options.MessageMetadata(input)
-			if metadata != nil && partType != "start" && partType != "finish" {
-				return UIMessageChunk{
-					"type":            "message-metadata",
-					"messageMetadata": metadata,
+			processMessageMetadata := func(part provider.StreamChunk) {
+				if metadataChunk := messageMetadataChunk(part); metadataChunk != nil {
+					processChunk(metadataChunk)
 				}
 			}
-			return nil
-		}
-		processMessageMetadata := func(part provider.StreamChunk) {
-			if metadataChunk := messageMetadataChunk(part); metadataChunk != nil {
-				processChunk(metadataChunk)
-			}
-		}
 
-		startMessageID, hasStartMessageID := streamMessageID, hasStreamMessageID
-		if !hasStartMessageID {
-			startMessageID, hasStartMessageID = callbackMessageID, hasCallbackMessageID
-		}
-		// writeStart writes the UI "start" chunk for a start part (TS
-		// toUIMessageChunk 'start': messageMetadata, then messageId), calling
-		// messageMetadata once for it even when SendStart is false.
-		writeStart := func() {
-			var startMetadata map[string]interface{}
-			if options.MessageMetadata != nil {
-				startMetadata = options.MessageMetadata(messageMetadataInput(provider.StreamChunk{Type: provider.ChunkType("start")}, "start"))
+			startMessageID, hasStartMessageID := streamMessageID, hasStreamMessageID
+			if !hasStartMessageID {
+				startMessageID, hasStartMessageID = callbackMessageID, hasCallbackMessageID
 			}
-			if !sendStart {
-				return
+			// writeStart writes the UI "start" chunk for a start part (TS
+			// toUIMessageChunk 'start': messageMetadata, then messageId), calling
+			// messageMetadata once for it even when SendStart is false.
+			writeStart := func() {
+				var startMetadata map[string]interface{}
+				if options.MessageMetadata != nil {
+					startMetadata = options.MessageMetadata(messageMetadataInput(provider.StreamChunk{Type: provider.ChunkType("start")}, "start"))
+				}
+				if !sendStart {
+					return
+				}
+				startEvent := map[string]interface{}{
+					"type": "start",
+				}
+				if hasStartMessageID {
+					startEvent["messageId"] = startMessageID
+				}
+				if startMetadata != nil {
+					startEvent["messageMetadata"] = startMetadata
+				}
+				processChunk(startEvent)
 			}
-			startEvent := map[string]interface{}{
-				"type": "start",
-			}
-			if hasStartMessageID {
-				startEvent["messageId"] = startMessageID
-			}
-			if startMetadata != nil {
-				startEvent["messageMetadata"] = startMetadata
-			}
-			processChunk(startEvent)
-		}
 
-		// oneToOne: the source's first part is a ChunkTypeStart part, so it is
-		// a StreamText-shaped TextStreamPart sequence (StreamText,
-		// NewStreamTextResultFromParts, harness streams, or a caller's own
-		// part slice). TS toUIMessageStream maps such a source one to one:
-		// the start part writes the start chunk, the finish part writes the
-		// finish chunk where it occurs, and the end of the source adds
-		// nothing (no closing of open blocks, no finish-step or finish, no
-		// incomplete-stream error). A raw provider stream never starts with
-		// a start part and keeps Go's framing below (owner ruling
-		// 2026-10-30, option (a)).
-		oneToOne := false
-		var peeked *provider.StreamChunk
-		var peekedErr error
-		hasPeeked := false
-		select {
-		case <-ctx.Done():
-		default:
-			first, err := stream.Next()
-			hasPeeked = true
-			peekedErr = err
-			if err == nil && first != nil {
-				firstCopy := *first
-				peeked = &firstCopy
-				oneToOne = first.Type == provider.ChunkTypeStart
-			}
-		}
-		if !oneToOne {
-			writeStart()
-		}
-
-		sawTerminal := false
-		sawFinishChunk := false
-		sawOutput := false
-		// allowStepStartUI dedupes the UI "start-step" part within one step
-		// boundary: a stream produced by stream.go's own StreamText loop now
-		// carries BOTH the genuine, once-per-step ChunkTypeStartStep chunk
-		// AND (when a provider surfaces pre-stream warnings) the older
-		// ChunkTypeStreamStart chunk that used to be this package's only
-		// source for the "start-step" UI part before ChunkTypeStartStep
-		// existed — both map to "start-step". Only the first of either
-		// within a step boundary is converted; see the dedup switch below
-		// for why "finish-step" is handled differently (not deduped against
-		// itself the same way).
-		allowStepStartUI := true
-		// sawStepFinishStep tracks whether a genuine ChunkTypeFinishStep has
-		// already closed the current step boundary. stream.go's own
-		// StreamText loop (and the harness bridge) always emits an explicit
-		// ChunkTypeFinishStep before the call-level ChunkTypeFinish that
-		// follows it, so ChunkTypeFinish must NOT also convert to its own
-		// "finish-step" UI part in that case — TS's to-ui-message-chunk.ts
-		// maps 'finish-step' and 'finish' to two fully independent UI part
-		// types, and a 'finish' part never produces "finish-step". But a
-		// bare/raw provider stream with no separate ChunkTypeFinishStep at
-		// all (e.g. a hand-built StreamTextResult, or any TextStream fed
-		// straight into ToUIMessageStream without going through stream.go's
-		// own multi-step processStream loop) has only ChunkTypeFinish as its
-		// single step-and-call boundary signal, so in that case it must
-		// still convert to "finish-step" the same way a genuine
-		// ChunkTypeFinishStep would (existing, pinned contract — see
-		// TestStreamTextResult_ToUIMessageStream_OptionsAndCallbacks and
-		// TestToUIMessageStream_MessageMetadataReceivesUIPartTypes). Reset to
-		// false on every ChunkTypeStartStep/ChunkTypeStreamStart (a new step
-		// boundary starting) so a multi-step external/harness stream whose
-		// LAST step has no explicit ChunkTypeFinishStep of its own (only a
-		// terminal ChunkTypeFinish that carries that step's own new content —
-		// see stream_external.go's consumeExternalParts doc comment) still
-		// gets its own "finish-step" instead of being wrongly suppressed by
-		// an earlier step's ChunkTypeFinishStep (see
-		// TestNewStreamTextResultFromParts_ToUIMessageStream).
-		sawStepFinishStep := false
-		// announcedApprovals holds the approval IDs whose tool-approval-request
-		// part the source already carried. StreamText sends the request and
-		// response parts itself, then the approved call's tool-result (which
-		// still records its ApprovalStatus); TS maps that result to the
-		// tool-output chunk only, so the result must not expand into a second
-		// request/response pair.
-		announcedApprovals := map[string]bool{}
-		// sawStartStepChunk marks a source that carries genuine
-		// ChunkTypeStartStep parts: a StreamText or NewStreamTextResultFromParts
-		// full stream, whose ChunkTypeFinish is always the TS call-level
-		// 'finish' part. TS to-ui-message-chunk.ts maps 'finish' to the UI
-		// "finish" part only: no "finish-step", and no closing of text or
-		// reasoning blocks (a harness turn suspended mid-step ends with a
-		// bare 'finish' after its open step was discarded, and leaves those
-		// blocks open for the next slice). Only a raw provider stream, which
-		// has no ChunkTypeStartStep, still treats ChunkTypeFinish as its
-		// step boundary.
-		sawStartStepChunk := false
-		endedWithCallFinish := false
-		// callFinishPart is the source's last ChunkTypeFinish: the TS 'finish'
-		// part messageMetadata sees carries the call's finishReason,
-		// rawFinishReason and totalUsage.
-		var callFinishPart *provider.StreamChunk
-		// lastPartErr is the error of the source's previous part when it was
-		// an error part carrying one, else nil (the value, not the part: a
-		// TextStream may reuse the chunk it returned).
-		var lastPartErr error
-		// lastPartAbort: the source's previous part was an abort part;
-		// sawAbortPart: any part was.
-		lastPartAbort := false
-		sawAbortPart := false
-		// invalidToolCallIDs: client tool calls streamed as invalid. TS
-		// toUIMessageStream skips the tool-error StreamText injects after an
-		// invalid call, so onError runs once, with the call's own error
-		// (tool-input-error).
-		invalidToolCallIDs := map[string]bool{}
-		// When tool errors are redacted a failed tool call has two error
-		// texts: the model receives getErrorMessage(error) with the next
-		// step, and the UI receives the OnError result. Reasoning from a
-		// later step was produced after the model read its text, so UI
-		// messages that contain both no longer reproduce the history that
-		// reasoning belongs to (TS ceeee29f9a).
-		var mismatchedToolCallIDInCurrentStep, mismatchedToolCallIDInEarlierStep string
-		hasWarnedAboutToolErrorMismatch := false
-		activeTextIDs := &orderedIDSet{}
-		activeReasoningIDs := &orderedIDSet{}
-		textID := ""
-		reasoningID := ""
-		textSeq := 0
-		reasoningSeq := 0
-		ensureTextStart := func(id string) string {
-			if id == "" {
-				if textID == "" {
-					textSeq++
-					textID = fmt.Sprintf("text-%d", textSeq)
-				}
-				id = textID
-			}
-			if !activeTextIDs.has(id) {
-				activeTextIDs.add(id)
-				processChunk(UIMessageChunk{"type": "text-start", "id": id})
-			}
-			return id
-		}
-		ensureReasoningStart := func(id string) string {
-			if id == "" {
-				if reasoningID == "" {
-					reasoningSeq++
-					reasoningID = fmt.Sprintf("reasoning-%d", reasoningSeq)
-				}
-				id = reasoningID
-			}
-			if !activeReasoningIDs.has(id) {
-				activeReasoningIDs.add(id)
-				processChunk(UIMessageChunk{"type": "reasoning-start", "id": id})
-			}
-			return id
-		}
-		closeOpenParts := func() {
-			for _, id := range activeTextIDs.snapshot() {
-				processChunk(UIMessageChunk{"type": "text-end", "id": id})
-				activeTextIDs.remove(id)
-			}
-			if sendReasoning {
-				for _, id := range activeReasoningIDs.snapshot() {
-					processChunk(UIMessageChunk{"type": "reasoning-end", "id": id})
-					activeReasoningIDs.remove(id)
-				}
-			} else {
-				activeReasoningIDs.clear()
-			}
-		}
-		for {
-			if processingErr != nil || stepEndFailed {
-				callOnEnd()
-				return
-			}
+			// oneToOne: the source's first part is a ChunkTypeStart part, so it is
+			// a StreamText-shaped TextStreamPart sequence (StreamText,
+			// NewStreamTextResultFromParts, harness streams, or a caller's own
+			// part slice). TS toUIMessageStream maps such a source one to one:
+			// the start part writes the start chunk, the finish part writes the
+			// finish chunk where it occurs, and the end of the source adds
+			// nothing (no closing of open blocks, no finish-step or finish, no
+			// incomplete-stream error). A raw provider stream never starts with
+			// a start part and keeps Go's framing below (owner ruling
+			// 2026-10-30, option (a)).
+			oneToOne := false
+			var peeked *provider.StreamChunk
+			var peekedErr error
+			hasPeeked := false
 			select {
 			case <-ctx.Done():
-				sendUIStreamErr(errCh, ctx.Err())
-				callOnEnd()
-				return
 			default:
-			}
-			var chunk *provider.StreamChunk
-			var err error
-			if hasPeeked {
-				chunk, err = peeked, peekedErr
-				hasPeeked, peeked, peekedErr = false, nil, nil
-			} else {
-				chunk, err = stream.Next()
-			}
-			if consumerErr := uiConsumerErr(ctx); consumerErr != nil {
-				// The consumer was cancelled while the read was in flight:
-				// the part it returned (StreamText's abort part, or the ctx
-				// error of a source on the same ctx) is not processed, so
-				// OnEnd always reports the cancellation (isCancelled), not an
-				// abort that was never written. TS: a cancelled reader
-				// cancels the pipeline, and handleUIMessageStreamFinish's
-				// cancel calls onEnd without processing another chunk.
-				sendUIStreamErr(errCh, consumerErr)
-				callOnEnd()
-				return
-			}
-			if err != nil {
-				if err == io.EOF {
-					break
+				first, err := stream.Next()
+				hasPeeked = true
+				peekedErr = err
+				if err == nil && first != nil {
+					firstCopy := *first
+					peeked = &firstCopy
+					oneToOne = first.Type == provider.ChunkTypeStart
 				}
-				if isAbortErr(ctx, err) {
-					setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeAborted})
-					if lastPartAbort {
-						// A StreamText run TS ends with an `abort` part closes
-						// its Go stream with the abort error after the part:
-						// TS's source ends normally there, so the part's own
-						// abort chunk is the only one.
-						callOnEnd()
-						return
+			}
+			if !oneToOne {
+				writeStart()
+			}
+
+			sawTerminal := false
+			sawFinishChunk := false
+			sawOutput := false
+			// allowStepStartUI dedupes the UI "start-step" part within one step
+			// boundary: a stream produced by stream.go's own StreamText loop now
+			// carries BOTH the genuine, once-per-step ChunkTypeStartStep chunk
+			// AND (when a provider surfaces pre-stream warnings) the older
+			// ChunkTypeStreamStart chunk that used to be this package's only
+			// source for the "start-step" UI part before ChunkTypeStartStep
+			// existed — both map to "start-step". Only the first of either
+			// within a step boundary is converted; see the dedup switch below
+			// for why "finish-step" is handled differently (not deduped against
+			// itself the same way).
+			allowStepStartUI := true
+			// sawStepFinishStep tracks whether a genuine ChunkTypeFinishStep has
+			// already closed the current step boundary. stream.go's own
+			// StreamText loop (and the harness bridge) always emits an explicit
+			// ChunkTypeFinishStep before the call-level ChunkTypeFinish that
+			// follows it, so ChunkTypeFinish must NOT also convert to its own
+			// "finish-step" UI part in that case — TS's to-ui-message-chunk.ts
+			// maps 'finish-step' and 'finish' to two fully independent UI part
+			// types, and a 'finish' part never produces "finish-step". But a
+			// bare/raw provider stream with no separate ChunkTypeFinishStep at
+			// all (e.g. a hand-built StreamTextResult, or any TextStream fed
+			// straight into ToUIMessageStream without going through stream.go's
+			// own multi-step processStream loop) has only ChunkTypeFinish as its
+			// single step-and-call boundary signal, so in that case it must
+			// still convert to "finish-step" the same way a genuine
+			// ChunkTypeFinishStep would (existing, pinned contract — see
+			// TestStreamTextResult_ToUIMessageStream_OptionsAndCallbacks and
+			// TestToUIMessageStream_MessageMetadataReceivesUIPartTypes). Reset to
+			// false on every ChunkTypeStartStep/ChunkTypeStreamStart (a new step
+			// boundary starting) so a multi-step external/harness stream whose
+			// LAST step has no explicit ChunkTypeFinishStep of its own (only a
+			// terminal ChunkTypeFinish that carries that step's own new content —
+			// see stream_external.go's consumeExternalParts doc comment) still
+			// gets its own "finish-step" instead of being wrongly suppressed by
+			// an earlier step's ChunkTypeFinishStep (see
+			// TestNewStreamTextResultFromParts_ToUIMessageStream).
+			sawStepFinishStep := false
+			// announcedApprovals holds the approval IDs whose tool-approval-request
+			// part the source already carried. StreamText sends the request and
+			// response parts itself, then the approved call's tool-result (which
+			// still records its ApprovalStatus); TS maps that result to the
+			// tool-output chunk only, so the result must not expand into a second
+			// request/response pair.
+			announcedApprovals := map[string]bool{}
+			// sawStartStepChunk marks a source that carries genuine
+			// ChunkTypeStartStep parts: a StreamText or NewStreamTextResultFromParts
+			// full stream, whose ChunkTypeFinish is always the TS call-level
+			// 'finish' part. TS to-ui-message-chunk.ts maps 'finish' to the UI
+			// "finish" part only: no "finish-step", and no closing of text or
+			// reasoning blocks (a harness turn suspended mid-step ends with a
+			// bare 'finish' after its open step was discarded, and leaves those
+			// blocks open for the next slice). Only a raw provider stream, which
+			// has no ChunkTypeStartStep, still treats ChunkTypeFinish as its
+			// step boundary.
+			sawStartStepChunk := false
+			endedWithCallFinish := false
+			// callFinishPart is the source's last ChunkTypeFinish: the TS 'finish'
+			// part messageMetadata sees carries the call's finishReason,
+			// rawFinishReason and totalUsage.
+			var callFinishPart *provider.StreamChunk
+			// lastPartErr is the error of the source's previous part when it was
+			// an error part carrying one, else nil (the value, not the part: a
+			// TextStream may reuse the chunk it returned).
+			var lastPartErr error
+			// lastPartAbort: the source's previous part was an abort part;
+			// sawAbortPart: any part was.
+			lastPartAbort := false
+			sawAbortPart := false
+			// invalidToolCallIDs: client tool calls streamed as invalid. TS
+			// toUIMessageStream skips the tool-error StreamText injects after an
+			// invalid call, so onError runs once, with the call's own error
+			// (tool-input-error).
+			invalidToolCallIDs := map[string]bool{}
+			// When tool errors are redacted a failed tool call has two error
+			// texts: the model receives getErrorMessage(error) with the next
+			// step, and the UI receives the OnError result. Reasoning from a
+			// later step was produced after the model read its text, so UI
+			// messages that contain both no longer reproduce the history that
+			// reasoning belongs to (TS ceeee29f9a).
+			var mismatchedToolCallIDInCurrentStep, mismatchedToolCallIDInEarlierStep string
+			hasWarnedAboutToolErrorMismatch := false
+			activeTextIDs := &orderedIDSet{}
+			activeReasoningIDs := &orderedIDSet{}
+			textID := ""
+			reasoningID := ""
+			textSeq := 0
+			reasoningSeq := 0
+			ensureTextStart := func(id string) string {
+				if id == "" {
+					if textID == "" {
+						textSeq++
+						textID = fmt.Sprintf("text-%d", textSeq)
 					}
-					abortPart := provider.StreamChunk{Type: provider.ChunkTypeAbort}
-					abortChunk := UIMessageChunk{"type": "abort"}
-					if reason := abortReasonMessage(err); reason != "" {
-						abortPart.AbortReason = reason
-						abortChunk["reason"] = reason
+					id = textID
+				}
+				if !activeTextIDs.has(id) {
+					activeTextIDs.add(id)
+					processChunk(UIMessageChunk{"type": "text-start", "id": id})
+				}
+				return id
+			}
+			ensureReasoningStart := func(id string) string {
+				if id == "" {
+					if reasoningID == "" {
+						reasoningSeq++
+						reasoningID = fmt.Sprintf("reasoning-%d", reasoningSeq)
 					}
-					processChunk(abortChunk)
-					processMessageMetadata(abortPart)
+					id = reasoningID
+				}
+				if !activeReasoningIDs.has(id) {
+					activeReasoningIDs.add(id)
+					processChunk(UIMessageChunk{"type": "reasoning-start", "id": id})
+				}
+				return id
+			}
+			closeOpenParts := func() {
+				for _, id := range activeTextIDs.snapshot() {
+					processChunk(UIMessageChunk{"type": "text-end", "id": id})
+					activeTextIDs.remove(id)
+				}
+				if sendReasoning {
+					for _, id := range activeReasoningIDs.snapshot() {
+						processChunk(UIMessageChunk{"type": "reasoning-end", "id": id})
+						activeReasoningIDs.remove(id)
+					}
+				} else {
+					activeReasoningIDs.clear()
+				}
+			}
+			for {
+				if processingErr != nil || stepEndFailed {
 					callOnEnd()
 					return
 				}
-				sendUIStreamErr(errCh, err)
-				// A StreamText run that TS ends with an `error` part (a model
-				// call that fails to open, a failed step preparation, a model
-				// stream without output) closes its Go stream with that same
-				// error after the part. TS's source stream ends normally
-				// there, so the part's own error chunk is the only one and
-				// the outcome stays the part's failed outcome.
-				if lastPartErr == nil || !errors.Is(err, lastPartErr) {
-					failSourceOutcome(err)
-					appendErrorChunk(onError, safeEnqueue, err)
+				select {
+				case <-ctx.Done():
+					sendUIStreamErr(errCh, ctx.Err())
+					callOnEnd()
+					return
+				default:
 				}
-				callOnEnd()
-				return
-			}
-			lastPartErr = nil
-			if chunk.Type == provider.ChunkTypeError {
-				lastPartErr = chunk.Err
-			}
-			lastPartAbort = chunk.Type == provider.ChunkTypeAbort
-			if lastPartAbort {
-				sawAbortPart = true
-			}
-
-			if chunk.Type == provider.ChunkTypeFinish || chunk.Type == provider.ChunkTypeFinishStep {
-				sawTerminal = true
-				sawFinishChunk = true
-				finishReason = chunk.FinishReason
-			}
-			// The source outcome only goes Completed on the call-level,
-			// once-only ChunkTypeFinish — not on a per-step ChunkTypeFinishStep
-			// — because setSourceOutcome's guard ignores any update once the
-			// outcome is Completed, and an intermediate step's finish-step
-			// must not block a later real error in the same call from being
-			// recorded as Failed.
-			if chunk.Type == provider.ChunkTypeFinish {
-				setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeCompleted})
-				finishPart := *chunk
-				callFinishPart = &finishPart
-			}
-			if chunk.Type == provider.ChunkTypeAbort {
-				// TS: part.type === 'abort' → setSourceOutcome aborted.
-				setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeAborted})
-			}
-			if chunk.Type == provider.ChunkTypeError {
-				sawTerminal = true
-				if finishReason == "" {
-					finishReason = types.FinishReasonError
-				}
-				setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: streamChunkError(chunk)})
-			}
-			if isModelOutputChunkType(chunk.Type) {
-				sawOutput = true
-			}
-			// A StreamText-shaped source maps every text-delta, an empty one
-			// included (TS toUIMessageChunk 'text-delta'; StreamText's output
-			// stage drops empty deltas of the step's first text block only).
-			// A raw provider stream's empty delta is a UI text-delta only
-			// when it carries provider metadata (e.g. a Gemini thought
-			// signature).
-			if !oneToOne && chunk.Type == provider.ChunkTypeText && chunk.Text == "" && len(chunk.ProviderMetadata) == 0 {
-				continue
-			}
-			if oneToOne && chunk.Type == provider.ChunkTypeStart {
-				writeStart()
-				continue
-			}
-			if oneToOne && chunk.Type == provider.ChunkTypeFinish {
-				// TS 'finish': the call-level finish chunk, where it occurs,
-				// with the messageMetadata of the finish part itself.
-				var metadata map[string]interface{}
-				if options.MessageMetadata != nil {
-					finishPart := *chunk
-					finishPart.Type = provider.ChunkType("finish")
-					metadata = options.MessageMetadata(messageMetadataInput(finishPart, "finish"))
-				}
-				allowStepStartUI = true
-				if sendFinish {
-					finishEvent := map[string]interface{}{"type": "finish"}
-					if chunk.FinishReason != "" {
-						// TS finishReason: undefined is not serialized (the abort
-						// `finish` of a WorkflowAgent run has none).
-						finishEvent["finishReason"] = string(chunk.FinishReason)
-					}
-					if metadata != nil {
-						finishEvent["messageMetadata"] = metadata
-					}
-					processChunk(finishEvent)
-				}
-				continue
-			}
-			if chunk.Type == provider.ChunkTypeStartStep {
-				sawStartStepChunk = true
-			}
-			callLevelFinish := chunk.Type == provider.ChunkTypeFinish && sawStartStepChunk
-			if callLevelFinish {
-				endedWithCallFinish = true
-			}
-			chunkForConversion := *chunk
-			if chunk.Type == provider.ChunkTypeToolApprovalRequest && chunk.ToolApprovalRequest != nil {
-				announcedApprovals[chunk.ToolApprovalRequest.ApprovalID] = true
-			}
-			if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil &&
-				chunk.ToolResult.ApprovalStatus == types.ToolApprovalStatusApproved {
-				approvalID := chunk.ToolResult.ApprovalID
-				if approvalID == "" {
-					approvalID = chunk.ToolResult.ToolCallID
-				}
-				if announcedApprovals[approvalID] {
-					result := *chunk.ToolResult
-					result.ApprovalStatus = ""
-					// The locally executed output of an approved call has no
-					// providerExecuted flag in TS (it came from the call).
-					if !result.ProviderExecuted {
-						result.ProviderExecutedSet = false
-					}
-					chunkForConversion.ToolResult = &result
-				}
-			}
-			switch chunk.Type {
-			case provider.ChunkTypeTextStart:
-				id := chunk.ID
-				if id == "" {
-					textSeq++
-					id = fmt.Sprintf("text-%d", textSeq)
-					textID = id
-				}
-				activeTextIDs.add(id)
-				chunkForConversion.ID = id
-			case provider.ChunkTypeText:
-				chunkForConversion.ID = ensureTextStart(chunk.ID)
-			case provider.ChunkTypeTextEnd:
-				id := chunk.ID
-				if id == "" {
-					id = textID
-				}
-				chunkForConversion.ID = id
-				activeTextIDs.remove(id)
-				if id == textID {
-					textID = ""
-				}
-			case provider.ChunkTypeReasoningStart:
-				if !sendReasoning {
-					break
-				}
-				id := chunk.ID
-				if id == "" {
-					reasoningSeq++
-					id = fmt.Sprintf("reasoning-%d", reasoningSeq)
-					reasoningID = id
-				}
-				activeReasoningIDs.add(id)
-				chunkForConversion.ID = id
-			case provider.ChunkTypeReasoning:
-				if sendReasoning {
-					chunkForConversion.ID = ensureReasoningStart(chunk.ID)
-				}
-			case provider.ChunkTypeReasoningEnd:
-				if !sendReasoning {
-					break
-				}
-				id := chunk.ID
-				if id == "" {
-					id = reasoningID
-				}
-				chunkForConversion.ID = id
-				activeReasoningIDs.remove(id)
-				if id == reasoningID {
-					reasoningID = ""
-				}
-			case provider.ChunkTypeFinish, provider.ChunkTypeFinishStep:
-				// The finish-step of an aborted WorkflowAgent run is TS
-				// closeOutput's: it leaves open text, reasoning and tool-input
-				// parts open.
-				if !callLevelFinish && (abortWrap == nil || !abortWrap.synthetic) {
-					closeOpenParts()
-				}
-			}
-
-			// Dedupe the "start-step" UI part within one step boundary (see
-			// allowStepStartUI's doc comment above): a stream produced by
-			// stream.go's own StreamText loop now carries the genuine,
-			// once-per-step ChunkTypeStartStep chunk in addition to a
-			// provider's own ChunkTypeStreamStart chunk (when it has
-			// pre-stream warnings) — both map to "start-step" — so only the
-			// first of either within a step boundary is converted.
-			//
-			// ChunkTypeFinish is skipped here ONLY when a genuine
-			// ChunkTypeFinishStep already closed the current step boundary
-			// (sawStepFinishStep, see its doc comment above): TS's
-			// to-ui-message-chunk.ts maps 'finish-step' and 'finish' to two
-			// completely independent UI part types, so once a real
-			// "finish-step" has already been produced for this step, the
-			// call-level ChunkTypeFinish that follows it must not ALSO
-			// convert to another one — its own UI "finish" part
-			// (finishReason + messageMetadata) is synthesized once below,
-			// after the loop ends, from finishReason (kept up to date by
-			// every ChunkTypeFinish/ChunkTypeFinishStep chunk above). See
-			// TestToUIMessageStream_MultiStepFinishStepAndFinishCounts and
-			// pkg/workflow/harness_test.go, whose want slices assert exactly
-			// one "finish-step" per real step. ChunkTypeStreamFinish is
-			// Go-only and always immediately follows a real ChunkTypeFinish,
-			// so it is skipped unconditionally.
-			skipStepBoundaryDup := false
-			switch chunk.Type {
-			case provider.ChunkTypeStartStep, provider.ChunkTypeStreamStart:
-				// A new step boundary starts: reset sawStepFinishStep so a
-				// later step's own terminal ChunkTypeFinish (with no
-				// explicit ChunkTypeFinishStep of its own — see
-				// TestNewStreamTextResultFromParts_ToUIMessageStream) is not
-				// wrongly skipped because an EARLIER step's FinishStep set
-				// the flag.
-				sawStepFinishStep = false
-				if allowStepStartUI {
-					allowStepStartUI = false
+				var chunk *provider.StreamChunk
+				var err error
+				if hasPeeked {
+					chunk, err = peeked, peekedErr
+					hasPeeked, peeked, peekedErr = false, nil, nil
 				} else {
-					skipStepBoundaryDup = true
+					chunk, err = stream.Next()
 				}
-			case provider.ChunkTypeFinishStep:
-				allowStepStartUI = true
-				sawStepFinishStep = true
-			case provider.ChunkTypeFinish:
-				allowStepStartUI = true
-				if sawStepFinishStep || callLevelFinish {
-					skipStepBoundaryDup = true
+				if consumerErr := uiConsumerErr(ctx); consumerErr != nil {
+					// The consumer was cancelled while the read was in flight:
+					// the part it returned (StreamText's abort part, or the ctx
+					// error of a source on the same ctx) is not processed, so
+					// OnEnd always reports the cancellation (isCancelled), not an
+					// abort that was never written. TS: a cancelled reader
+					// cancels the pipeline, and handleUIMessageStreamFinish's
+					// cancel calls onEnd without processing another chunk.
+					sendUIStreamErr(errCh, consumerErr)
+					callOnEnd()
+					return
 				}
-			case provider.ChunkTypeStreamFinish:
-				skipStepBoundaryDup = true
-			}
-			if !skipStepBoundaryDup {
-				// TS calls messageMetadata for the part before toUIMessageChunk
-				// (which calls onError for error and tool-error parts).
-				if chunk.Type == provider.ChunkTypeToolCall && chunk.ToolCall != nil && chunk.ToolCall.Invalid {
-					invalidToolCallIDs[chunk.ToolCall.ID] = true
-				}
-				isInvalidToolCallError := false
-				if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && chunk.ToolResult.Error != nil &&
-					!chunk.ToolResult.ProviderExecuted && invalidToolCallIDs[chunk.ToolResult.ToolCallID] {
-					delete(invalidToolCallIDs, chunk.ToolResult.ToolCallID)
-					isInvalidToolCallError = true
-				}
-				metadataChunk := messageMetadataChunk(*chunk)
-				var converted []UIMessageChunk
-				if !isInvalidToolCallError {
-					converted = toUIMessageChunks(chunkForConversion, options)
-				}
-				switch {
-				case chunk.Type == provider.ChunkTypeStartStep || chunk.Type == provider.ChunkTypeStreamStart:
-					// the model receives the tool errors of a step with the next step
-					if mismatchedToolCallIDInEarlierStep == "" {
-						mismatchedToolCallIDInEarlierStep = mismatchedToolCallIDInCurrentStep
+				if err != nil {
+					if err == io.EOF {
+						break
 					}
-					mismatchedToolCallIDInCurrentStep = ""
-				case len(converted) > 0 && (converted[0]["type"] == "tool-output-error" || converted[0]["type"] == "tool-input-error") &&
-					((chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && !chunk.ToolResult.ProviderExecuted) ||
-						(chunk.Type == provider.ChunkTypeToolCall && chunk.ToolCall != nil && !chunk.ToolCall.ProviderExecuted)):
-					var toolCallID string
-					var toolErr error
-					if chunk.Type == provider.ChunkTypeToolResult {
-						toolCallID, toolErr = chunk.ToolResult.ToolCallID, chunk.ToolResult.Error
-					} else {
-						toolCallID, toolErr = chunk.ToolCall.ID, chunk.ToolCall.Error
+					if isAbortErr(ctx, err) {
+						setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeAborted})
+						if lastPartAbort {
+							// A StreamText run TS ends with an `abort` part closes
+							// its Go stream with the abort error after the part:
+							// TS's source ends normally there, so the part's own
+							// abort chunk is the only one.
+							callOnEnd()
+							return
+						}
+						abortPart := provider.StreamChunk{Type: provider.ChunkTypeAbort}
+						abortChunk := UIMessageChunk{"type": "abort"}
+						if reason := abortReasonMessage(err); reason != "" {
+							abortPart.AbortReason = reason
+							abortChunk["reason"] = reason
+						}
+						processChunk(abortChunk)
+						processMessageMetadata(abortPart)
+						callOnEnd()
+						return
 					}
-					if errorText, _ := converted[0]["errorText"].(string); errorText != providerutils.ToolErrorText(toolErr) && mismatchedToolCallIDInCurrentStep == "" {
-						mismatchedToolCallIDInCurrentStep = toolCallID
+					sendUIStreamErr(errCh, err)
+					// A StreamText run that TS ends with an `error` part (a model
+					// call that fails to open, a failed step preparation, a model
+					// stream without output) closes its Go stream with that same
+					// error after the part. TS's source stream ends normally
+					// there, so the part's own error chunk is the only one and
+					// the outcome stays the part's failed outcome.
+					if lastPartErr == nil || !errors.Is(err, lastPartErr) {
+						failSourceOutcome(err)
+						appendErrorChunk(onError, safeEnqueue, err)
 					}
-				case len(converted) > 0 && converted[0]["type"] == "reasoning-start" && mismatchedToolCallIDInEarlierStep != "" && !hasWarnedAboutToolErrorMismatch:
-					hasWarnedAboutToolErrorMismatch = true
-					LogWarnings(LogWarningsOptions{Warnings: []types.Warning{{
-						Type: "other",
-						Message: `The error text sent to the UI for tool call "` + mismatchedToolCallIDInEarlierStep + `" differs from the error text the model received, ` +
-							"and reasoning from a later step was sent to the UI. " +
-							"Converting these UI messages back to model messages changes the tool result. " +
-							"Models that bind reasoning to the preceding messages (for example Anthropic models with preserved thinking) reject that history. " +
-							"See https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-tool-usage#tool-error-text-and-message-history",
-					}}})
+					callOnEnd()
+					return
 				}
+				lastPartErr = nil
+				if chunk.Type == provider.ChunkTypeError {
+					lastPartErr = chunk.Err
+				}
+				lastPartAbort = chunk.Type == provider.ChunkTypeAbort
+				if lastPartAbort {
+					sawAbortPart = true
+				}
+
 				if chunk.Type == provider.ChunkTypeFinish || chunk.Type == provider.ChunkTypeFinishStep {
-					// Apply step metadata before the finish-step boundary, so
-					// the OnStepEnd snapshot includes it (TS #22268).
-					if metadataChunk != nil {
-						processChunk(metadataChunk)
+					sawTerminal = true
+					sawFinishChunk = true
+					finishReason = chunk.FinishReason
+				}
+				// The source outcome only goes Completed on the call-level,
+				// once-only ChunkTypeFinish — not on a per-step ChunkTypeFinishStep
+				// — because setSourceOutcome's guard ignores any update once the
+				// outcome is Completed, and an intermediate step's finish-step
+				// must not block a later real error in the same call from being
+				// recorded as Failed.
+				if chunk.Type == provider.ChunkTypeFinish {
+					setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeCompleted})
+					finishPart := *chunk
+					callFinishPart = &finishPart
+				}
+				if chunk.Type == provider.ChunkTypeAbort {
+					// TS: part.type === 'abort' → setSourceOutcome aborted.
+					setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeAborted})
+				}
+				if chunk.Type == provider.ChunkTypeError {
+					sawTerminal = true
+					if finishReason == "" {
+						finishReason = types.FinishReasonError
 					}
-					for _, uiChunk := range converted {
-						processChunk(uiChunk)
+					setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: streamChunkError(chunk)})
+				}
+				if isModelOutputChunkType(chunk.Type) {
+					sawOutput = true
+				}
+				// A StreamText-shaped source maps every text-delta, an empty one
+				// included (TS toUIMessageChunk 'text-delta'; StreamText's output
+				// stage drops empty deltas of the step's first text block only).
+				// A raw provider stream's empty delta is a UI text-delta only
+				// when it carries provider metadata (e.g. a Gemini thought
+				// signature).
+				if !oneToOne && chunk.Type == provider.ChunkTypeText && chunk.Text == "" && len(chunk.ProviderMetadata) == 0 {
+					continue
+				}
+				if oneToOne && chunk.Type == provider.ChunkTypeStart {
+					writeStart()
+					continue
+				}
+				if oneToOne && chunk.Type == provider.ChunkTypeFinish {
+					// TS 'finish': the call-level finish chunk, where it occurs,
+					// with the messageMetadata of the finish part itself.
+					var metadata map[string]interface{}
+					if options.MessageMetadata != nil {
+						finishPart := *chunk
+						finishPart.Type = provider.ChunkType("finish")
+						metadata = options.MessageMetadata(messageMetadataInput(finishPart, "finish"))
 					}
-				} else {
-					for _, uiChunk := range converted {
-						processChunk(uiChunk)
+					allowStepStartUI = true
+					if sendFinish {
+						finishEvent := map[string]interface{}{"type": "finish"}
+						if chunk.FinishReason != "" {
+							// TS finishReason: undefined is not serialized (the abort
+							// `finish` of a WorkflowAgent run has none).
+							finishEvent["finishReason"] = string(chunk.FinishReason)
+						}
+						if metadata != nil {
+							finishEvent["messageMetadata"] = metadata
+						}
+						processChunk(finishEvent)
 					}
-					if metadataChunk != nil {
-						processChunk(metadataChunk)
+					continue
+				}
+				if chunk.Type == provider.ChunkTypeStartStep {
+					sawStartStepChunk = true
+				}
+				callLevelFinish := chunk.Type == provider.ChunkTypeFinish && sawStartStepChunk
+				if callLevelFinish {
+					endedWithCallFinish = true
+				}
+				chunkForConversion := *chunk
+				if chunk.Type == provider.ChunkTypeToolApprovalRequest && chunk.ToolApprovalRequest != nil {
+					announcedApprovals[chunk.ToolApprovalRequest.ApprovalID] = true
+				}
+				if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil &&
+					chunk.ToolResult.ApprovalStatus == types.ToolApprovalStatusApproved {
+					approvalID := chunk.ToolResult.ApprovalID
+					if approvalID == "" {
+						approvalID = chunk.ToolResult.ToolCallID
+					}
+					if announcedApprovals[approvalID] {
+						result := *chunk.ToolResult
+						result.ApprovalStatus = ""
+						// The locally executed output of an approved call has no
+						// providerExecuted flag in TS (it came from the call).
+						if !result.ProviderExecuted {
+							result.ProviderExecutedSet = false
+						}
+						chunkForConversion.ToolResult = &result
+					}
+				}
+				switch chunk.Type {
+				case provider.ChunkTypeTextStart:
+					id := chunk.ID
+					if id == "" {
+						textSeq++
+						id = fmt.Sprintf("text-%d", textSeq)
+						textID = id
+					}
+					activeTextIDs.add(id)
+					chunkForConversion.ID = id
+				case provider.ChunkTypeText:
+					chunkForConversion.ID = ensureTextStart(chunk.ID)
+				case provider.ChunkTypeTextEnd:
+					id := chunk.ID
+					if id == "" {
+						id = textID
+					}
+					chunkForConversion.ID = id
+					activeTextIDs.remove(id)
+					if id == textID {
+						textID = ""
+					}
+				case provider.ChunkTypeReasoningStart:
+					if !sendReasoning {
+						break
+					}
+					id := chunk.ID
+					if id == "" {
+						reasoningSeq++
+						id = fmt.Sprintf("reasoning-%d", reasoningSeq)
+						reasoningID = id
+					}
+					activeReasoningIDs.add(id)
+					chunkForConversion.ID = id
+				case provider.ChunkTypeReasoning:
+					if sendReasoning {
+						chunkForConversion.ID = ensureReasoningStart(chunk.ID)
+					}
+				case provider.ChunkTypeReasoningEnd:
+					if !sendReasoning {
+						break
+					}
+					id := chunk.ID
+					if id == "" {
+						id = reasoningID
+					}
+					chunkForConversion.ID = id
+					activeReasoningIDs.remove(id)
+					if id == reasoningID {
+						reasoningID = ""
+					}
+				case provider.ChunkTypeFinish, provider.ChunkTypeFinishStep:
+					// The finish-step of an aborted WorkflowAgent run is TS
+					// closeOutput's: it leaves open text, reasoning and tool-input
+					// parts open.
+					if !callLevelFinish && (abortWrap == nil || !abortWrap.synthetic) {
+						closeOpenParts()
+					}
+				}
+
+				// Dedupe the "start-step" UI part within one step boundary (see
+				// allowStepStartUI's doc comment above): a stream produced by
+				// stream.go's own StreamText loop now carries the genuine,
+				// once-per-step ChunkTypeStartStep chunk in addition to a
+				// provider's own ChunkTypeStreamStart chunk (when it has
+				// pre-stream warnings) — both map to "start-step" — so only the
+				// first of either within a step boundary is converted.
+				//
+				// ChunkTypeFinish is skipped here ONLY when a genuine
+				// ChunkTypeFinishStep already closed the current step boundary
+				// (sawStepFinishStep, see its doc comment above): TS's
+				// to-ui-message-chunk.ts maps 'finish-step' and 'finish' to two
+				// completely independent UI part types, so once a real
+				// "finish-step" has already been produced for this step, the
+				// call-level ChunkTypeFinish that follows it must not ALSO
+				// convert to another one — its own UI "finish" part
+				// (finishReason + messageMetadata) is synthesized once below,
+				// after the loop ends, from finishReason (kept up to date by
+				// every ChunkTypeFinish/ChunkTypeFinishStep chunk above). See
+				// TestToUIMessageStream_MultiStepFinishStepAndFinishCounts and
+				// pkg/workflow/harness_test.go, whose want slices assert exactly
+				// one "finish-step" per real step. ChunkTypeStreamFinish is
+				// Go-only and always immediately follows a real ChunkTypeFinish,
+				// so it is skipped unconditionally.
+				skipStepBoundaryDup := false
+				switch chunk.Type {
+				case provider.ChunkTypeStartStep, provider.ChunkTypeStreamStart:
+					// A new step boundary starts: reset sawStepFinishStep so a
+					// later step's own terminal ChunkTypeFinish (with no
+					// explicit ChunkTypeFinishStep of its own — see
+					// TestNewStreamTextResultFromParts_ToUIMessageStream) is not
+					// wrongly skipped because an EARLIER step's FinishStep set
+					// the flag.
+					sawStepFinishStep = false
+					if allowStepStartUI {
+						allowStepStartUI = false
+					} else {
+						skipStepBoundaryDup = true
+					}
+				case provider.ChunkTypeFinishStep:
+					allowStepStartUI = true
+					sawStepFinishStep = true
+				case provider.ChunkTypeFinish:
+					allowStepStartUI = true
+					if sawStepFinishStep || callLevelFinish {
+						skipStepBoundaryDup = true
+					}
+				case provider.ChunkTypeStreamFinish:
+					skipStepBoundaryDup = true
+				}
+				if !skipStepBoundaryDup {
+					// TS calls messageMetadata for the part before toUIMessageChunk
+					// (which calls onError for error and tool-error parts).
+					if chunk.Type == provider.ChunkTypeToolCall && chunk.ToolCall != nil && chunk.ToolCall.Invalid {
+						invalidToolCallIDs[chunk.ToolCall.ID] = true
+					}
+					isInvalidToolCallError := false
+					if chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && chunk.ToolResult.Error != nil &&
+						!chunk.ToolResult.ProviderExecuted && invalidToolCallIDs[chunk.ToolResult.ToolCallID] {
+						delete(invalidToolCallIDs, chunk.ToolResult.ToolCallID)
+						isInvalidToolCallError = true
+					}
+					metadataChunk := messageMetadataChunk(*chunk)
+					var converted []UIMessageChunk
+					if !isInvalidToolCallError {
+						converted = toUIMessageChunks(chunkForConversion, options)
+					}
+					switch {
+					case chunk.Type == provider.ChunkTypeStartStep || chunk.Type == provider.ChunkTypeStreamStart:
+						// the model receives the tool errors of a step with the next step
+						if mismatchedToolCallIDInEarlierStep == "" {
+							mismatchedToolCallIDInEarlierStep = mismatchedToolCallIDInCurrentStep
+						}
+						mismatchedToolCallIDInCurrentStep = ""
+					case len(converted) > 0 && (converted[0]["type"] == "tool-output-error" || converted[0]["type"] == "tool-input-error") &&
+						((chunk.Type == provider.ChunkTypeToolResult && chunk.ToolResult != nil && !chunk.ToolResult.ProviderExecuted) ||
+							(chunk.Type == provider.ChunkTypeToolCall && chunk.ToolCall != nil && !chunk.ToolCall.ProviderExecuted)):
+						var toolCallID string
+						var toolErr error
+						if chunk.Type == provider.ChunkTypeToolResult {
+							toolCallID, toolErr = chunk.ToolResult.ToolCallID, chunk.ToolResult.Error
+						} else {
+							toolCallID, toolErr = chunk.ToolCall.ID, chunk.ToolCall.Error
+						}
+						if errorText, _ := converted[0]["errorText"].(string); errorText != providerutils.ToolErrorText(toolErr) && mismatchedToolCallIDInCurrentStep == "" {
+							mismatchedToolCallIDInCurrentStep = toolCallID
+						}
+					case len(converted) > 0 && converted[0]["type"] == "reasoning-start" && mismatchedToolCallIDInEarlierStep != "" && !hasWarnedAboutToolErrorMismatch:
+						hasWarnedAboutToolErrorMismatch = true
+						LogWarnings(LogWarningsOptions{Warnings: []types.Warning{{
+							Type: "other",
+							Message: `The error text sent to the UI for tool call "` + mismatchedToolCallIDInEarlierStep + `" differs from the error text the model received, ` +
+								"and reasoning from a later step was sent to the UI. " +
+								"Converting these UI messages back to model messages changes the tool result. " +
+								"Models that bind reasoning to the preceding messages (for example Anthropic models with preserved thinking) reject that history. " +
+								"See https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-tool-usage#tool-error-text-and-message-history",
+						}}})
+					}
+					if chunk.Type == provider.ChunkTypeFinish || chunk.Type == provider.ChunkTypeFinishStep {
+						// Apply step metadata before the finish-step boundary, so
+						// the OnStepEnd snapshot includes it (TS #22268).
+						if metadataChunk != nil {
+							processChunk(metadataChunk)
+						}
+						for _, uiChunk := range converted {
+							processChunk(uiChunk)
+						}
+					} else {
+						for _, uiChunk := range converted {
+							processChunk(uiChunk)
+						}
+						if metadataChunk != nil {
+							processChunk(metadataChunk)
+						}
 					}
 				}
 			}
-		}
 
-		if oneToOne || (!sawTerminal && options.PartialStream) {
-			callOnEnd()
-			return
-		}
-		if !sawTerminal && sawAbortPart {
-			// TS writes the abort part's chunk and nothing after it: an
-			// aborted source is not an incomplete one, and has no finish.
-			callOnEnd()
-			return
-		}
-		if !sawTerminal {
-			if !sawOutput {
-				err := newIncompleteModelStreamError()
-				setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: err})
-				appendErrorChunk(onError, processChunk, err)
-				processMessageMetadata(provider.StreamChunk{
-					Type: provider.ChunkTypeError,
-					Text: err.Error(),
-				})
+			if oneToOne || (!sawTerminal && options.PartialStream) {
 				callOnEnd()
 				return
 			}
-			finishReason = types.FinishReasonOther
-		}
-		if !endedWithCallFinish {
-			closeOpenParts()
-		}
-		if !sawFinishChunk && finishReason != "" {
-			processMessageMetadata(provider.StreamChunk{
-				Type:         provider.ChunkTypeFinish,
-				FinishReason: finishReason,
-			})
-			processChunk(UIMessageChunk{"type": "finish-step"})
-		}
-		var finishMetadata map[string]interface{}
-		if options.MessageMetadata != nil {
-			finishPart := provider.StreamChunk{}
-			if callFinishPart != nil {
-				finishPart = *callFinishPart
+			if !sawTerminal && sawAbortPart {
+				// TS writes the abort part's chunk and nothing after it: an
+				// aborted source is not an incomplete one, and has no finish.
+				callOnEnd()
+				return
 			}
-			finishPart.Type = provider.ChunkType("finish")
-			finishPart.FinishReason = finishReason
-			finishMetadata = options.MessageMetadata(messageMetadataInput(finishPart, "finish"))
-		}
-		// TS writes the finish chunk for the source's `finish` part only: a
-		// StreamText run that ends without one (a later step that failed to
-		// prepare or open ends with its error part) gets none. A raw
-		// provider stream has no call-level finish part, so its end writes
-		// one.
-		if sendFinish && (endedWithCallFinish || !sawStartStepChunk) {
-			finishEvent := map[string]interface{}{"type": "finish"}
-			if finishReason != "" {
-				// TS finishReason is optional: undefined is not serialized.
-				finishEvent["finishReason"] = string(finishReason)
+			if !sawTerminal {
+				if !sawOutput {
+					err := newIncompleteModelStreamError()
+					setSourceOutcome(UIMessageStreamOutcome{Status: UIMessageStreamOutcomeFailed, Error: err})
+					appendErrorChunk(onError, processChunk, err)
+					processMessageMetadata(provider.StreamChunk{
+						Type: provider.ChunkTypeError,
+						Text: err.Error(),
+					})
+					callOnEnd()
+					return
+				}
+				finishReason = types.FinishReasonOther
 			}
-			if finishMetadata != nil {
-				finishEvent["messageMetadata"] = finishMetadata
+			if !endedWithCallFinish {
+				closeOpenParts()
 			}
-			processChunk(finishEvent)
+			if !sawFinishChunk && finishReason != "" {
+				processMessageMetadata(provider.StreamChunk{
+					Type:         provider.ChunkTypeFinish,
+					FinishReason: finishReason,
+				})
+				processChunk(UIMessageChunk{"type": "finish-step"})
+			}
+			var finishMetadata map[string]interface{}
+			if options.MessageMetadata != nil {
+				finishPart := provider.StreamChunk{}
+				if callFinishPart != nil {
+					finishPart = *callFinishPart
+				}
+				finishPart.Type = provider.ChunkType("finish")
+				finishPart.FinishReason = finishReason
+				finishMetadata = options.MessageMetadata(messageMetadataInput(finishPart, "finish"))
+			}
+			// TS writes the finish chunk for the source's `finish` part only: a
+			// StreamText run that ends without one (a later step that failed to
+			// prepare or open ends with its error part) gets none. A raw
+			// provider stream has no call-level finish part, so its end writes
+			// one.
+			if sendFinish && (endedWithCallFinish || !sawStartStepChunk) {
+				finishEvent := map[string]interface{}{"type": "finish"}
+				if finishReason != "" {
+					// TS finishReason is optional: undefined is not serialized.
+					finishEvent["finishReason"] = string(finishReason)
+				}
+				if finishMetadata != nil {
+					finishEvent["messageMetadata"] = finishMetadata
+				}
+				processChunk(finishEvent)
+			}
+			callOnEnd()
+		}()
+		if bodyPanic != nil {
+			reportUIStreamCallbackFailure(errCh, bodyPanic)
+			if endOnPanic != nil {
+				endOnPanic(panicToError(bodyPanic))
+			}
 		}
-		callOnEnd()
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			failure := uiFaultError(f)
+			sendUIStreamErr(errCh, failure)
+			if endOnPanic != nil {
+				endOnPanic(failure)
+			}
+		}
+		close(errCh)
+		close(out)
+	})
 	return out, errCh
 }
 
@@ -3597,17 +3663,15 @@ func writeUIMessageChunksSSEUntil(ctx context.Context, chunks <-chan UIMessageCh
 	if init != nil && init.ConsumeSSEStream != nil {
 		side = newUISSETeeBuffer()
 		consume := init.ConsumeSSEStream
-		go func() {
-			// A consumer that stops reading early must not keep the rest
-			// of the response queued; this also runs when the callback
-			// panics or calls runtime.Goexit.
-			defer side.stop()
-			// A panic in the caller's callback must not end the process;
-			// like its error, it is not reported (TS does not await it).
-			defer func() { _ = recover() }()
+		// A panic in the caller's callback must not end the process; like its
+		// error, it is not reported (TS does not await it). A consumer that
+		// stops reading early must not keep the rest of the response queued:
+		// the stop is in done, which also runs when the callback panics or
+		// calls runtime.Goexit.
+		guard.Go("ConsumeSSEStream", func() {
 			// The callback's error is not returned (TS does not await it).
 			_ = consume(side)
-		}()
+		}, func(*guard.Fault) { side.stop() })
 	}
 
 	var stopCtxWatch = func() bool { return true }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/override"
 	"reflect"
 	"sort"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/internal/aibridge"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/urlnorm"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -199,18 +199,9 @@ func mergeListener[E any](a, b func(ctx context.Context, e E)) func(ctx context.
 	// TS mergeCallbacks awaits Promise.allSettled: a throwing callback does
 	// not stop the other one.
 	return func(ctx context.Context, e E) {
-		agentSafeCall(func() { a(ctx, e) })
-		agentSafeCall(func() { b(ctx, e) })
+		_ = guard.Call("callback", func() { a(ctx, e) })
+		_ = guard.Call("callback", func() { b(ctx, e) })
 	}
-}
-
-// agentSafeCall runs fn and discards a panic, as TS notify and
-// mergeCallbacks ignore a throwing callback.
-func agentSafeCall(fn func()) {
-	defer func() {
-		_ = recover()
-	}()
-	fn()
 }
 
 // Context keys for run tracking
@@ -455,7 +446,7 @@ func (a *ToolLoopAgent) Generate(ctx context.Context, opts AgentGenerateOptions)
 		!errors.Is(genErr, context.Canceled) && !errors.Is(genErr, context.DeadlineExceeded) {
 		// TS notify swallows a throwing onError and rethrows the generate
 		// error.
-		agentSafeCall(func() { config.ErrorHandler(ctx, genErr) })
+		_ = guard.Call("ErrorHandler", func() { config.ErrorHandler(ctx, genErr) })
 	}
 	return result, genErr
 }
@@ -2617,9 +2608,19 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 				reason := fmt.Sprintf("tool %q: ToolApprovalRequired is set but ToolApprover is nil", call.ToolName)
 				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: &reason}
 				approverDenied = true
-			} else if ok, panicReason := callToolApprover(a.config.ToolApprover, call); !ok {
-				approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: panicReason}
-				approverDenied = true
+			} else {
+				// A panic in the caller's ToolApprover denies the call (fail
+				// closed, round 114 ruling) with a reason naming the panic.
+				approved := false
+				var panicReason *string
+				if f := guard.Call("ToolApprover", func() { approved = a.config.ToolApprover(call) }); f != nil {
+					reason := fmt.Sprintf("tool %q: ToolApprover panicked: %s", call.ToolName, f.Text)
+					approved, panicReason = false, &reason
+				}
+				if !approved {
+					approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: panicReason}
+					approverDenied = true
+				}
 			}
 		}
 		switch approval.Status {
@@ -3651,19 +3652,6 @@ func (a *ToolLoopAgent) resolveToolApproval(ctx context.Context, call types.Tool
 	// Shared with ai.GenerateText so the loop fails closed the same way: an
 	// unknown status or unsupported configuration is an error, not a pass.
 	return aibridge.ResolveToolApproval(ctx, call, tools, messages, runtimeContext, toolsContext, toolApproval)
-}
-
-// callToolApprover calls the caller's ToolApprover. A panic denies the call
-// (fail closed, round 114 ruling) with a reason naming the panic (formatted
-// with cycleguard: the value may contain itself).
-func callToolApprover(approver func(types.ToolCall) bool, call types.ToolCall) (ok bool, panicReason *string) {
-	defer func() {
-		if r := recover(); r != nil {
-			reason := cycleguard.Sprintf("tool %q: ToolApprover panicked: %v", call.ToolName, r)
-			ok, panicReason = false, &reason
-		}
-	}()
-	return approver(call), nil
 }
 
 func findAgentTool(toolName string, tools []types.Tool) *types.Tool {

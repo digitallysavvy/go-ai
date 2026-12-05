@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"bytes"
+	"context"
 	"encoding"
 	"encoding/base64"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
@@ -743,18 +745,44 @@ func redactJSONValues(text []byte, layer int) (out []byte, changed, ok bool) {
 func jsonView(v any) ([]byte, bool) {
 	var enc []byte
 	var err error
-	// the caller's marshalers run on a helper goroutine: a runtime.Goexit in one
-	// is an unreadable value like a panic, never the end of this goroutine
-	if !callCaller(func() {
+	encode := func() {
 		enc, err = jsonstr.StdMarshalOmittingUnsupported(v)
 		var unsupported *json.UnsupportedValueError
 		if errors.As(err, &unsupported) {
 			enc, err = jsonstr.Marshal(v)
 		}
-	}) {
+	}
+	// A plain scalar runs no caller code (the walk of unexported members asks
+	// for each one): encoded inline, no helper goroutine per value.
+	if !mayRunCallerCode(v) {
+		encode()
+		return enc, err == nil
+	}
+	// the caller's marshalers run on a helper goroutine: a runtime.Goexit in one
+	// is an unreadable value like a panic, never the end of this goroutine
+	if f := guard.CallIsolated(context.Background(), "marshaler", encode, nil); f != nil {
 		return nil, false
 	}
 	return enc, err == nil
+}
+
+// mayRunCallerCode reports whether encoding v can call a function of the
+// caller's: false only for a string, bool or number whose type has no JSON or
+// text marshaler (encoding/json calls nothing else on a scalar).
+func mayRunCallerCode(v any) bool {
+	switch v.(type) {
+	case json.Marshaler, encoding.TextMarshaler:
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.String, reflect.Bool,
+		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Float32, reflect.Float64:
+		return false
+	}
+	return true
 }
 
 // partialView is jsonView for a value with unreadable members: the maps (string

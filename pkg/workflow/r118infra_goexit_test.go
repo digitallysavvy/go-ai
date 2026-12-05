@@ -13,6 +13,7 @@ import (
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/streaming"
@@ -140,47 +141,30 @@ func TestR118infraTransportCallbackGoexitEndsWithError(t *testing.T) {
 	}
 }
 
-func TestR118infraRecoverTransportPanicHelper(t *testing.T) {
+func TestR118infraTransportDoneRecordsTheFaultBeforeTheChannelsClose(t *testing.T) {
+	// A normal end closes both channels with no error; a panic and a Goexit
+	// of a callback put an error in errs before it closes.
 	for _, c := range []struct {
 		name     string
-		run      func(errs chan<- error)
+		body     func()
 		wantErr  bool
 		contains string
 	}{
-		{"completed", func(errs chan<- error) {
-			completed := false
-			func() { defer recoverTransportPanic(errs, &completed); completed = true }()
-		}, false, ""},
-		{"panic", func(errs chan<- error) {
-			completed := false
-			func() { defer recoverTransportPanic(errs, &completed); panic("x") }()
-		}, true, "panicked"},
+		{"completed", func() {}, false, ""},
+		{"panic", func() { panic("x") }, true, "panicked"},
+		{"goexit", func() { runtime.Goexit() }, true, "ended its goroutine"},
 	} {
+		out := make(chan ai.UIMessageChunk)
 		errs := make(chan error, 1)
-		c.run(errs)
-		select {
-		case err := <-errs:
-			if !c.wantErr || !strings.Contains(err.Error(), c.contains) {
-				t.Errorf("%s: %v", c.name, err)
-			}
-		default:
-			if c.wantErr {
-				t.Errorf("%s: no error", c.name)
-			}
+		guard.Go("workflow chat transport", c.body, func(f *guard.Fault) { finishTransportStream(f, out, errs) })
+		<-out // closed after the fault is recorded
+		err, open := <-errs
+		switch {
+		case c.wantErr && (!open || err == nil || !strings.Contains(err.Error(), c.contains)):
+			t.Errorf("%s: err = %v (open %v)", c.name, err, open)
+		case !c.wantErr && open:
+			t.Errorf("%s: err = %v, want a clean close", c.name, err)
 		}
-	}
-	// Goexit needs its own goroutine
-	errs := make(chan error, 1)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		completed := false
-		defer recoverTransportPanic(errs, &completed)
-		runtime.Goexit()
-	}()
-	<-done
-	if err := <-errs; !strings.Contains(err.Error(), "ended its goroutine") {
-		t.Errorf("goexit: %v", err)
 	}
 }
 
