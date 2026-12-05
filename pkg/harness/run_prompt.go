@@ -475,16 +475,17 @@ func runPrompt(ctx context.Context, in runPromptInput) *runPromptOutput {
 			d.logError("a lifecycle callback panicked", errors.New(cycleguard.PanicText(r)))
 		}
 	})
-	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps, exited: make(chan struct{})}
+	d = &turnDriver{ctx: ctx, in: in, stream: stream, telCallID: callID, steps: steps}
 	// Anything the driver calls that is the caller's (a harness adapter's session
 	// methods, approval and lifecycle hooks) may end this goroutine (a panic
 	// outside the guarded calls, runtime.Goexit): the turn is settled as failed
 	// instead of leaving the caller's stream open for good (round 118). Round
 	// 120: Done is published by the guard's done, after the fault settled the
 	// turn (it was a deferred close registered first so that it ran last).
-	guard.Go("the harness turn", d.driveTurn, func(f *guard.Fault) {
+	exited := make(chan struct{}) // closed once run ended, however it ended
+	guard.Go("the harness turn", func() { d.run(exited) }, func(f *guard.Fault) {
 		defer close(done)
-		close(d.exited) // the control goroutine stops waiting: nothing reads partsCh any more
+		close(exited) // the control goroutine stops waiting: nothing reads partsCh any more
 		if f != nil {
 			d.settleAbnormalEnd(f)
 		}
@@ -504,10 +505,6 @@ type turnDriver struct {
 	// steps hands the driver the StepResult the result built for each
 	// finish-step chunk it pushed (see completeStep).
 	steps *stepSink
-
-	// exited is closed by the guard's done once driveTurn ended (however it ended):
-	// the goroutine that reads the prompt control stops waiting for it.
-	exited chan struct{}
 
 	control        PromptControl
 	activeToolSet  map[string]struct{}
@@ -755,7 +752,7 @@ func (d *turnDriver) logError(context string, err any) {
 	})
 }
 
-func (d *turnDriver) driveTurn() {
+func (d *turnDriver) run(exited chan struct{}) {
 	d.rawToolCallsByID = map[string]*ToolCallPart{}
 	d.toolCallsByID = map[string]types.ToolCall{}
 	d.validatedHostCallsByID = map[string]*types.ToolCall{}
@@ -817,7 +814,6 @@ func (d *turnDriver) driveTurn() {
 	// instead of a send on a closed channel; exited unblocks a blocked send
 	// once this driver has returned.
 	partsCh := make(chan StreamPart, 64)
-	exited := d.exited
 	var emitMu sync.Mutex
 	partsClosed := false
 	send := func(part StreamPart) {
