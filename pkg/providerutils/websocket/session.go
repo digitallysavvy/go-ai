@@ -48,6 +48,7 @@ type Session[T any] struct {
 	runnerStarted bool
 	runnerDone    bool
 	partsOnce     sync.Once
+	cleanups      []func(cause error) // AtEnd, run by the run goroutine's done (guarded by mu)
 
 	// abandon is closed by the consumer's own Close (round 119). A Next blocked because the run goroutine
 	// has not finished (a caller source Cancel that never returns) is
@@ -243,6 +244,12 @@ func (s *Session[T]) SetConn(conn *websocket.Conn) {
 // context is cancelled, so the run loop and the consumer do not wait for what
 // the dead goroutine would have delivered (round 118). The fault is reported
 // once and the goroutine is gone either way.
+//
+// When the run goroutine ends the guard's done, in this order: reads the cause
+// of the session's context (as it was when the run ended), records the fault,
+// cancels the context, runs the AtEnd cleanups (last registered first) and
+// closes the parts. The body
+// publishes nothing in its defers.
 func (s *Session[T]) Go(what string, fn func()) {
 	s.mu.Lock()
 	runner := !s.runnerStarted
@@ -252,15 +259,49 @@ func (s *Session[T]) Go(what string, fn func()) {
 	// it is written (it must not publish the stream's end in a defer: the done
 	// below does, after a fault is recorded)
 	guard.Go(what, func() { fn() }, func(f *guard.Fault) {
+		// the cause the context had when the run ended, before this done cancels it
+		cause := context.Cause(s.ctx)
 		if f != nil {
 			s.SetErr(f)
 			s.cancel()
 		}
 		if runner {
 			s.cancel()
+			s.runCleanups(cause)
 			s.runnerFinished()
 		}
 	})
+}
+
+// AtEnd registers fn to run when the run goroutine (the first goroutine started
+// with Go) ends, from the guard's done: after the fault of the run, if any, is
+// recorded and the session's context is cancelled, before the parts close. It
+// is for caller code the run must call on every way out (a source's Cancel): a
+// deferred call of it in the run would unwind before the guard has seen the
+// fault. cause is context.Cause of the session's context as it was when the run
+// ended (nil while the context was alive). Each fn runs isolated, in the
+// reverse order of registration like defers, so a panic or runtime.Goexit in it
+// neither ends the goroutine nor skips the close of the parts; a fault of it is
+// the stream's error unless one is recorded. Call it from the run, before the
+// first thing that can end it.
+func (s *Session[T]) AtEnd(fn func(cause error)) {
+	s.mu.Lock()
+	s.cleanups = append(s.cleanups, fn)
+	s.mu.Unlock()
+}
+
+// runCleanups runs the AtEnd cleanups once, last registered first.
+func (s *Session[T]) runCleanups(cause error) {
+	s.mu.Lock()
+	list := s.cleanups
+	s.cleanups = nil
+	s.mu.Unlock()
+	for i := len(list) - 1; i >= 0; i-- {
+		fn := list[i]
+		if f := guard.CallIsolated(context.Background(), "stream cleanup", func() { fn(cause) }, nil); f != nil {
+			s.SetErr(f)
+		}
+	}
 }
 
 // ReportError delivers err on errCh, falling back to ctx.Done() so a send

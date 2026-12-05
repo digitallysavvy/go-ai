@@ -367,11 +367,11 @@ func (s *openAIRealtimeTranscriptionStream) run(cfg OpenAIRealtimeTranscriptionS
 	// TS cleanup() cancels the caller's audio on every way out, a finished
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
-	defer wsguard.CancelAudio(cfg.Audio)
-	// Release the session's resources as soon as run() returns for any
-	// reason instead of only on an explicit Close() call, which a consumer
-	// that only drains Next() to io.EOF may never make.
-	defer s.CancelContext()
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code.
+	s.AtEnd(func(error) { wsguard.CancelAudio(cfg.Audio) })
+	// The session context is cancelled by the guard's done as soon as run()
+	// returns for any reason (and after the fault is recorded), not by a defer.
 
 	conn, err := s.dial(cfg.URL, cfg.Headers)
 	if err != nil {

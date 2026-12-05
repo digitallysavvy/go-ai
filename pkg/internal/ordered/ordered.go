@@ -6,6 +6,8 @@ import (
 	"context"
 	"runtime"
 	"sync"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // Run calls fn(i) for each i in [0, n) with at most limit calls running at
@@ -80,37 +82,33 @@ func Run(ctx context.Context, n, limit int, fn func(i int) error) []bool {
 	)
 	wg.Add(workers)
 	for w := 0; w < workers; w++ {
-		go func() {
-			defer wg.Done()
-			completed := false
-			defer func() {
-				r := recover()
-				if r == nil && !completed {
+		// The worker runs the caller's calls. A panic or runtime.Goexit in one
+		// reaches done as a fault (with the panic value itself, which is what
+		// Run re-raises); wg.Done is done's, after the fault is recorded, so
+		// Run never returns before it.
+		guard.Go("ordered call", worker, func(f *guard.Fault) {
+			if f != nil {
+				mu.Lock()
+				stopped = true
+				mu.Unlock()
+				panicMu.Lock()
+				switch f.Kind {
+				case guard.Panic:
+					// The first panic wins.
+					if !panicked {
+						panicked, panicVal = true, f.Value
+					}
+				default:
 					// runtime.Goexit in a call (t.FailNow in a tool): the call
 					// produced no result. A sequential run ends the caller's
 					// goroutine the same way; do that here too instead of
 					// returning as if every call had finished.
-					mu.Lock()
-					stopped = true
-					mu.Unlock()
-					panicMu.Lock()
 					goexit = true
-					panicMu.Unlock()
 				}
-				if r != nil {
-					mu.Lock()
-					stopped = true
-					mu.Unlock()
-					panicMu.Lock()
-					if !panicked {
-						panicked, panicVal = true, r
-					}
-					panicMu.Unlock()
-				}
-			}()
-			worker()
-			completed = true
-		}()
+				panicMu.Unlock()
+			}
+			wg.Done()
+		})
 	}
 	wg.Wait()
 	if panicked {

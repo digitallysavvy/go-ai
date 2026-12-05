@@ -855,13 +855,15 @@ func (b *toolBridge) resolveApproval(tool types.Tool, toolName string, input map
 
 	decision, derr := raceAgainstAbort(b.toolCtx, func() (decision ApprovalDecision, err error) {
 		// A panic of the caller's approval function is a denial naming the
-		// panic (fail closed, round 114 ruling), not a tool failure.
-		defer func() {
-			if r := recover(); r != nil {
-				decision, err = ApprovalDecision{Reason: approvalPanicReason(r)}, nil
-			}
-		}()
-		return onApprovalRequired(b.toolCtx, ApprovalRequest{ToolName: toolName, Input: input, ToolCallID: toolCallID})
+		// panic (fail closed, round 114 ruling), not a tool failure. A Goexit
+		// ends this isolated helper goroutine and raceAgainstAbort turns it
+		// into a failure (also closed); the end of the run's context aborts.
+		if f := guard.Call("approval function", func() {
+			decision, err = onApprovalRequired(b.toolCtx, ApprovalRequest{ToolName: toolName, Input: input, ToolCallID: toolCallID})
+		}); f != nil {
+			return ApprovalDecision{Reason: approvalPanicReason(f)}, nil
+		}
+		return decision, err
 	})
 	if derr != nil {
 		return derr
@@ -885,12 +887,20 @@ func (b *toolBridge) resolveApproval(tool types.Tool, toolName string, input map
 // the nil call panics and a panic is a denial.
 func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string, input map[string]interface{}, options types.ToolExecutionOptions) (needs bool, err error) {
 	// A needs-approval function that panics denies the call (fail closed,
-	// round 114 ruling): *ToolApprovalDeniedError with the panic as reason.
-	defer func() {
-		if r := recover(); r != nil {
-			needs, err = false, NewToolApprovalDeniedError(toolName, input, options.ToolCallID, approvalPanicReason(r))
-		}
-	}()
+	// round 114 ruling): *ToolApprovalDeniedError with the panic as reason. A
+	// Goexit ends the isolated helper goroutine of raceAgainstAbort, which
+	// reports a failure (closed too).
+	if f := guard.Call("needs-approval function", func() {
+		needs, err = resolveNeedsApprovalSetting(ctx, tool, toolName, input, options)
+	}); f != nil {
+		return false, NewToolApprovalDeniedError(toolName, input, options.ToolCallID, approvalPanicReason(f))
+	}
+	return needs, err
+}
+
+// resolveNeedsApprovalSetting is the body of resolveNeedsApproval: it reads the
+// tool's approval setting and calls it (caller code).
+func resolveNeedsApprovalSetting(ctx context.Context, tool types.Tool, toolName string, input map[string]interface{}, options types.ToolExecutionOptions) (needs bool, err error) {
 	setting := tool.ToolApproval
 	if setting == nil {
 		setting = tool.NeedsApproval
@@ -928,10 +938,11 @@ func resolveNeedsApproval(ctx context.Context, tool types.Tool, toolName string,
 // approvalStatusNeedsApproval maps a static approval status on a host tool:
 // user-approval asks, denied rejects the call, approved / not-applicable /
 // "" run it, and an unknown status fails closed.
-// approvalPanicReason names the panic of a caller's approval function
-// (formatted with cycleguard: the value may contain itself).
-func approvalPanicReason(r any) string {
-	return cycleguard.Sprintf("approval function panicked: %v", r)
+// approvalPanicReason names the panic of a caller's approval function (the
+// fault's text is the value printed safely: it may contain itself, or have an
+// Error method that panics).
+func approvalPanicReason(f *guard.Fault) string {
+	return "approval function panicked: " + f.Text
 }
 
 func approvalStatusNeedsApproval(status types.ToolApprovalStatus, toolName string, input map[string]interface{}, toolCallID string) (bool, error) {

@@ -585,6 +585,13 @@ func (r *sseReady) send(err error) {
 func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ch chan<- error) {
 	ready := &sseReady{ch: ch}
 	guard.Go("SSE stream reader", func() { t.readSSEStreamLoop(body, gen, ready) }, func(f *guard.Fault) {
+		// The body is the caller's SSEClient's: its Close is the caller's code and
+		// runs here, isolated, not in a defer of the reader (the old defer ran
+		// before the fault was recorded, and a Close that panicked or ended the
+		// goroutine there replaced the reader's own fault).
+		if g := guard.CallIsolated(context.Background(), "SSE body Close", func() { body.Close() }, nil); g != nil && f == nil { //nolint:errcheck
+			f = g
+		}
 		if f == nil {
 			return
 		}
@@ -606,7 +613,6 @@ func (t *SSETransport) readSSEStream(body io.ReadCloser, gen uint64, ch chan<- e
 }
 
 func (t *SSETransport) readSSEStreamLoop(body io.ReadCloser, gen uint64, ready *sseReady) {
-	defer body.Close() //nolint:errcheck
 	parser := streaming.NewSSEParser(body)
 	readySent := false
 	for {

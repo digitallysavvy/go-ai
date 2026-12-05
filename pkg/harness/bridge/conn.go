@@ -365,16 +365,18 @@ func dial(ctx context.Context, endpoint harness.PortEndpoint, opts DialOptions, 
 		}
 		_ = ws.SetReadDeadline(time.Time{})
 		if opts.OnHello != nil {
-			// A panicking OnHello must not leave the socket open: the caller
-			// never gets the Conn it could close.
+			// An OnHello that panics or ends the goroutine (runtime.Goexit) must
+			// not leave the socket open: the caller never gets the Conn it could
+			// close. The defer swallows nothing: the panic or the Goexit goes on.
 			func() {
+				returned := false
 				defer func() {
-					if r := recover(); r != nil {
+					if !returned {
 						_ = conn.Close()
-						panic(r)
 					}
 				}()
 				opts.OnHello(hello)
+				returned = true
 			}()
 		}
 		return conn, nil

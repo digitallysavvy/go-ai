@@ -291,12 +291,12 @@ func (c *promptControl) SubmitToolResult(_ context.Context, r harness.ToolResult
 // throw is a rejected promise the host observes, so it is returned as an
 // error instead of unwinding the host's goroutine.
 func (c *promptControl) toNativeResponse(nativeRequest any, toolResult types.ToolResultContent) (output any, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = harness.ErrorFromValue(r)
-		}
-	}()
-	return c.s.p.askUserQuestions.ToNativeResponse(nativeRequest, toolResult), nil
+	if f := guard.CallIsolated(context.Background(), "ACP askUserQuestions.ToNativeResponse", func() {
+		output = c.s.p.askUserQuestions.ToNativeResponse(nativeRequest, toolResult)
+	}, nil); f != nil {
+		return nil, faultError(f)
+	}
+	return output, nil
 }
 
 func (c *promptControl) Done() <-chan struct{} { return c.done }
@@ -371,16 +371,15 @@ func (s *session) takeBufferedQuestionResult(toolCallID string, nativeRequest an
 // reporting it as a tool-call classification error (delivered to the
 // consumer when the tool call itself is forwarded).
 func classifyToolCallCandidate(askUserQuestions *AskUserQuestionsSettings, isMcpToolCall func(ToolCall) bool, toolCall ToolCall) (suppress, dynamic bool, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = harness.ErrorFromValue(r)
+	if f := guard.CallIsolated(context.Background(), "ACP tool call classifier", func() {
+		if askUserQuestions != nil && askUserQuestions.IsNativeToolCall != nil {
+			suppress = askUserQuestions.IsNativeToolCall(toolCall)
 		}
-	}()
-	if askUserQuestions != nil && askUserQuestions.IsNativeToolCall != nil {
-		suppress = askUserQuestions.IsNativeToolCall(toolCall)
-	}
-	if isMcpToolCall != nil {
-		dynamic = isMcpToolCall(toolCall)
+		if isMcpToolCall != nil {
+			dynamic = isMcpToolCall(toolCall)
+		}
+	}, nil); f != nil {
+		return suppress, dynamic, faultError(f)
 	}
 	return suppress, dynamic, nil
 }
@@ -566,12 +565,7 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 		// the adapter's callbacks (a panic in Go) or a misconfigured
 		// fromNativeRequest settles the turn with an error part and an
 		// abort command.
-		err := func() (err error) {
-			defer func() {
-				if r := recover(); r != nil {
-					err = harness.ErrorFromValue(r)
-				}
-			}()
+		handle := func() error {
 			if s.p.askUserQuestions == nil {
 				_ = s.p.channel.Send(bridge.ToolResultCommand{ToolCallID: f.RequestID, Output: map[string]any{"type": "unhandled"}})
 				return nil
@@ -626,7 +620,11 @@ func (s *session) wireTurn(ctx context.Context, emit harness.EmitFunc, start fun
 			output := s.p.askUserQuestions.ToNativeResponse(nativeRequest, tr)
 			_ = s.p.channel.Send(bridge.ToolResultCommand{ToolCallID: withNative.ToolCallID, Output: output, IsError: isErr, ToolResult: buffered.ToolResult})
 			return nil
-		}()
+		}
+		var err error
+		if f := guard.CallIsolated(context.Background(), "ACP askUserQuestions", func() { err = handle() }, nil); f != nil {
+			err = faultError(f)
+		}
 		if err != nil {
 			closeForwardedBlock()
 			forward(&harness.ErrorPart{Error: err})
@@ -1328,4 +1326,25 @@ func attachToRunningBridge(ctx context.Context, sandboxSession providerutils.San
 		p.restoration = &restorationInfo{Method: resumeData.Restoration.Method}
 	}
 	return newSession(p), nil
+}
+
+// faultError is the error a fault of an adapter callback (the askUserQuestions
+// functions, the tool call classifiers, the host tool resolver) is reported as,
+// like a TS throw: the panic value itself when it is an error (errors.As keeps
+// working), else harness.ErrorFromValue of it. ErrorFromValue renders a value
+// that is not an error by marshalling it, which can call the caller's own
+// MarshalJSON, so it runs under a guard too; a value that cannot be rendered
+// is the fault's own text.
+func faultError(f *guard.Fault) error {
+	if f.Kind != guard.Panic { // a Goexit has no value: the fault is the error
+		return f
+	}
+	if err, ok := f.Value.(error); ok {
+		return err
+	}
+	var err error
+	if g := guard.CallIsolated(context.Background(), "ACP fault value", func() { err = harness.ErrorFromValue(f.Value) }, nil); g != nil || err == nil {
+		return f
+	}
+	return err
 }

@@ -35,8 +35,16 @@ var cancelName = regexp.MustCompile(`(?i)^cancel\w*$`)
 var wakeName = regexp.MustCompile(`^(Broadcast|Signal)$`)
 
 // allowTerminal lists "file:function" of a body that may publish in a defer,
-// with the reason. (Empty: the contract has no exception yet.)
-var allowTerminal = map[string]string{}
+// with the reason. Each row is a hit of the depth-1 rule (the defers of the
+// functions a body calls) that was read and is not a terminal publish or a call
+// of caller code, or is a name collision of the untyped matcher.
+var allowTerminal = map[string]string{
+	"../../../pkg/providers/assemblyai/transcription_stream.go:DoStream": "run's deferred conn.Close (transcription_stream.go:412, after the best-effort Terminate frame) closes the SDK's own dialed socket, which only run itself reads; the pump's write error goes to ReportError, whose reader (run) has returned; nothing a consumer waits on: the parts close in the session's done, after the fault is recorded",
+	"../../../pkg/ai/element_stream.go:ElementStream":                    "the defer close(finished) (element_stream.go:175, in streamArrayElements) closes a channel the function made a few lines above to stop its own helper goroutine that wakes the partial log; no reader of the element stream waits on it: ch closes in done",
+	"../../../pkg/ai/element_stream.go:ElementStreamWithOutput":          "the same defer close(finished) of streamArrayElements (element_stream.go:175), reached through the body's call: a local helper-goroutine stop channel, not the element channel (that one closes in done)",
+	"../../../pkg/ai/stream.go:streamTextInternal":                       "name collision: the body's callees include `cancel`, which the untyped matcher resolves to (*cancelOnce).cancel (audio_stream.go:28, which does close(c.done)); the defer at stream.go:1229 is the local cancel of the total-timeout context bootstrapAndStreamSteps made two lines above (context.WithTimeoutCause), publishing nothing; the stream's channels close in bootstrapDone",
+	"../../../pkg/codemode/engine.go:runInSandboxCtx":                    "false positive: the defer b.wg.Done() (tool_invocation.go:301) sits inside the DONE function literal of the host-tool guard.Go that toolBridge.start launches (reached because the sandbox body calls start, and nested literals are searched conservatively): wg.Done is published by a done, where it belongs",
+}
 
 type finding struct{ file, fn, msg string }
 
@@ -201,12 +209,17 @@ func deferPublishes(body *ast.BlockStmt, decls map[string][]*ast.FuncDecl) (stri
 }
 
 // lintDepth is how many levels of callees of a guarded body the lint follows for
-// a deferred publish. 0 (the rule enforced: the body's own defers); the
-// environment variable GUARD_LINT_DEPTH raises it to see what a deeper rule
-// would say about a tree (exploratory, never set in CI).
+// a deferred publish. 1 is the rule enforced: the body's own defers and those of
+// the functions it calls (the usual shape is a body func() { s.run(cfg) } whose
+// run defers: round 120 closeout). The environment variable GUARD_LINT_DEPTH
+// overrides it: a larger value shows what a deeper rule would say about a tree
+// (exploratory, never set in CI), 0 the literal body only.
 func lintDepth() int {
-	n, _ := strconv.Atoi(os.Getenv("GUARD_LINT_DEPTH"))
-	return n
+	if v, ok := os.LookupEnv("GUARD_LINT_DEPTH"); ok {
+		n, _ := strconv.Atoi(v)
+		return n
+	}
+	return 1
 }
 
 // reachableDeferPublishes is deferPublishes over body and over the functions

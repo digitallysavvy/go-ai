@@ -218,12 +218,13 @@ func (s *googleLiveSpeechTranslationStream) run(cfg googleLiveSpeechTranslationS
 	// consumer cancel or an abort that unblocks a pending emit.
 	if cfg.audio != nil {
 		cfg.audio = &googleLiveAudioCancelOnce{AudioStream: cfg.audio}
-		defer wsguard.CancelAudio(cfg.audio)
+		// Run by the guard\'s done (AtEnd), after the fault is recorded, not in a
+		// defer: Cancel is the caller\'s code.
+		audio := cfg.audio
+		s.AtEnd(func(error) { wsguard.CancelAudio(audio) })
 	}
-	// Release the session's resources as soon as run() returns for any
-	// reason instead of only on an explicit Close() call, which a consumer
-	// that only drains Next() to io.EOF may never make.
-	defer s.CancelContext()
+	// The session context is cancelled by the guard's done as soon as run()
+	// returns for any reason (and after the fault is recorded), not by a defer.
 
 	var finishTimer *time.Timer
 	var finishTimerC <-chan time.Time

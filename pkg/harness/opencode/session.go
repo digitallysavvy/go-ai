@@ -167,11 +167,21 @@ func (c *promptControl) fail(err error) { c.t.fire(evStartFail, err, nil) }
 func (c *promptControl) markStarted() { c.t.fire(evStartOK, nil, nil) }
 
 // failOnPanic is deferred by the Do* start paths: a panic out of them (a model
-// transform that panics) fails the turn. The panic continues.
+// transform that panics) fails the turn. The panic continues. A runtime.Goexit
+// out of them (a transform that calls t.FailNow) ends the goroutine, which a
+// recover cannot see: every normal return has fired markStarted or fail, so a
+// turn still wired when the defer runs without a panic is a Goexit, and it fails
+// the turn too (the goroutine's own end continues).
 func (c *promptControl) failOnPanic() {
 	if r := recover(); r != nil {
 		c.fail(cycleguard.Errorf("opencode: the turn could not start: %v", r))
 		panic(r)
+	}
+	c.t.s.mu.Lock()
+	pending := c.t.st == tsWired
+	c.t.s.mu.Unlock()
+	if pending {
+		c.fail(errors.New("opencode: the turn could not start: the start path ended its goroutine (runtime.Goexit)"))
 	}
 }
 

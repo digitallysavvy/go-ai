@@ -391,11 +391,11 @@ func (s *cartesiaTranscriptionStream) pumpAudio(conn *websocket.Conn, cfg cartes
 func (s *cartesiaTranscriptionStream) run(cfg cartesiaTranscriptionStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out (the wrapper
 	// forwards Cancel once).
-	defer wsguard.CancelAudio(cfg.audio)
-	// Release the session's resources as soon as run() returns for any
-	// reason instead of only on an explicit Close() call, which a consumer
-	// that only drains Next() to io.EOF may never make.
-	defer s.CancelContext()
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code.
+	s.AtEnd(func(error) { wsguard.CancelAudio(cfg.audio) })
+	// The session context is cancelled by the guard's done as soon as run()
+	// returns for any reason (and after the fault is recorded), not by a defer.
 
 	var finished bool
 

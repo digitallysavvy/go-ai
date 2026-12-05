@@ -129,6 +129,10 @@ type StreamSpeechTranslationResult struct {
 	responseP         *streamPromise[SpeechTranslationModelResponseMetadata]
 	providerMetadataP *streamPromise[map[string]interface{}]
 
+	// closeModelStream closes the model's stream: set by the pipe body, run by
+	// the pipe's done.
+	closeModelStream func()
+
 	mu          sync.Mutex
 	streamOwner string
 	ch          chan SpeechTranslationStreamPart
@@ -312,6 +316,16 @@ func StreamSpeechTranslation(ctx context.Context, opts StreamSpeechTranslationOp
 // body used to close the channel in its own defer, before the fault was
 // recorded, and a waiting consumer read a clean end for a failed stream).
 func runTranslationStreamPipeDone(f *guard.Fault, result *StreamSpeechTranslationResult) {
+	// The model's stream is closed here, not in a defer of the body: its Close is
+	// the caller's code (a panic or runtime.Goexit in a defer would unwind before
+	// the fault of the body is known). Isolated, once per stream; a fault of the
+	// Close fails the result like any fault of the pipe. The order is the old
+	// one: the close, then the failure is recorded, then the channel closes.
+	if closeStream := result.closeModelStream; closeStream != nil {
+		if g := guard.CallIsolated(context.Background(), "speech translation stream Close", closeStream, nil); g != nil && f == nil {
+			f = g
+		}
+	}
 	if f != nil {
 		var err error = f
 		result.setFinalErr(err)
@@ -373,7 +387,8 @@ func runTranslationStreamPipeBody(pipeCtx context.Context, opts StreamSpeechTran
 			Headers:   streamResult.Response.Headers,
 		}
 	}
-	defer streamResult.Stream.Close() //nolint:errcheck
+	// Closed by runTranslationStreamPipeDone (the caller's model stream).
+	result.closeModelStream = func() { _ = streamResult.Stream.Close() }
 
 	resolveWarnings := func(warnings []types.Warning) {
 		if warnings == nil {

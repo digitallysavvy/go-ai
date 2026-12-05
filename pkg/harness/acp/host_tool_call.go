@@ -1,10 +1,11 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
-	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // TypeHostToolCallResolutionRequest is the ACP bridge frame that asks the
@@ -88,12 +89,11 @@ func validateHostToolCallResolutionFields(fields map[string]json.RawMessage) err
 // result must name one of the offered tools and carry an object input. A
 // panic in the resolver is reported as an error, like a TS throw.
 func resolveHostToolCall(harnessID string, resolver ResolveHostToolCallFunc, f HostToolCallResolutionRequestFrame) (out *ResolvedHostToolCall, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			out, err = nil, harness.ErrorFromValue(r)
-		}
-	}()
-	out = resolver(ResolveHostToolCallOptions{ToolCall: f.ToolCall, ServerName: f.ServerName, ToolNames: append([]string(nil), f.ToolNames...)})
+	if fault := guard.CallIsolated(context.Background(), "ACP resolveHostToolCall", func() {
+		out = resolver(ResolveHostToolCallOptions{ToolCall: f.ToolCall, ServerName: f.ServerName, ToolNames: append([]string(nil), f.ToolNames...)})
+	}, nil); fault != nil {
+		return nil, faultError(fault)
+	}
 	if out == nil {
 		return nil, nil
 	}

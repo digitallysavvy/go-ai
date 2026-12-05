@@ -187,16 +187,14 @@ func (s *gatewayTranscriptionStream) run(cfg gatewayTranscriptionStreamConfig) {
 	// TS cleanup() cancels the caller's audio on every terminal path: the
 	// finish part (cleanup(1000)), a consumer cancel and an abort, not only
 	// a failure. A failure has cancelled it with its error already.
-	defer func() {
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code. The session context is cancelled
+	// there too, as soon as run() returns for any reason.
+	s.AtEnd(func(error) {
 		if !s.audioExhausted.Load() {
 			cfg.audio.Cancel(nil)
 		}
-	}()
-	// Release the session's resources as soon as run() returns for any
-	// reason (finish, error, or cancellation) instead of only on an
-	// explicit Close() call, which a consumer that only drains Next() to
-	// io.EOF may never make.
-	defer s.CancelContext()
+	})
 
 	fail := func(err error) {
 		err = gatewayStreamTerminalError(s.abortCtx, err, cfg.wrapError)

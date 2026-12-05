@@ -272,29 +272,21 @@ func resolveUIMessageStreamOnEnd(onEnd, onFinish UIMessageStreamOnEndCallback) U
 	return onFinish
 }
 
-// panicToError is the error a panic value of a caller callback of a UI
-// message stream is reported as: the value itself when it is an error (the
-// stream's error is then that error: errors.Is and identity hold), else its
-// text. It stays a recover at the callback sites below because guard.Fault does
-// not carry the panic value (round 120: FOR THE COORDINATOR in the report).
-func panicToError(r interface{}) error {
-	if err, ok := r.(error); ok {
-		return err
-	}
-	return errors.New(cycleguard.PanicText(r))
-}
-
-// reportUIStreamCallbackFailure fails the stream with what a callback panicked
-// with. errCh holds one error; the first failure wins.
-func reportUIStreamCallbackFailure(errCh chan<- error, r interface{}) {
-	sendUIStreamErr(errCh, panicToError(r))
-}
-
-// uiFaultError is the error a fault of a UI message stream goroutine that the
-// callbacks' own recovers did not see (a runtime.Goexit) is reported as.
+// uiFaultError is the error a fault of caller code of a UI message stream is
+// reported as: the panic value itself when it is an error (the stream's error
+// is then that very error: errors.Is and identity hold, and none of its methods
+// is called here: it is stored as the old recover stored it), else the text of
+// the fault. A runtime.Goexit has no value.
 func uiFaultError(f *guard.Fault) error {
-	if f.Kind == guard.Goexit {
+	switch f.Kind {
+	case guard.Goexit:
 		return errors.New("ui message stream callback ended its goroutine without returning")
+	case guard.Panic:
+		if err, ok := f.Value.(error); ok {
+			return err
+		}
+	case guard.Canceled:
+		return f
 	}
 	return errors.New(f.Text)
 }
@@ -370,16 +362,11 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			// TS default: the built-in generateId (16 alphanumerics, no prefix).
 			generateID = GenerateID
 		}
-		// A panicking GenerateMessageID runs on this goroutine, which nothing
-		// can recover: it fails the stream like a throwing callback.
+		// A panicking GenerateMessageID fails the stream like a throwing
+		// callback; a Goexit in it ends this goroutine and reaches done.
 		var firstID string
-		var idPanic interface{}
-		func() {
-			defer func() { idPanic = recover() }()
-			firstID = generateID()
-		}()
-		if idPanic != nil {
-			reportUIStreamCallbackFailure(errCh, idPanic)
+		if f := guard.Call("GenerateMessageID", func() { firstID = generateID() }); f != nil {
+			sendUIStreamErr(errCh, uiFaultError(f))
 			return
 		}
 		uiState := newUIMessageCallbackState(options.OriginalMessages, firstID)
@@ -437,16 +424,12 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			// TS handleUIMessageStreamFinish awaits onEnd in the transform's
 			// flush/cancel, so an error it throws fails the stream. OnEnd runs
 			// from done, where a runtime.Goexit must not skip the close of
-			// the channels: isolated, once per stream. The panic is recovered
-			// inside the call so the stream's error is the panic value itself.
-			var endPanic interface{}
+			// the channels: isolated, once per stream. The stream's error is the
+			// panic value itself when it is an error (uiFaultError).
 			if f := guard.CallIsolated(context.Background(), "OnEnd", func() {
-				defer func() { endPanic = recover() }()
 				onEnd(finishEvent)
 			}, nil); f != nil {
 				sendUIStreamErr(errCh, uiFaultError(f))
-			} else if endPanic != nil {
-				reportUIStreamCallbackFailure(errCh, endPanic)
 			}
 		}
 
@@ -463,22 +446,12 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			// TS callOnStepFinish catches what onStepEnd throws and reports it
 			// through the stream's onError; the stream keeps going. The panic
 			// value is the error onError gets, and a panic of that onError
-			// fails the stream with its value (recovers: guard.Fault does not
-			// carry the panic value).
-			var stepPanic interface{}
-			func() {
-				defer func() { stepPanic = recover() }()
-				onStepEnd(stepEvent)
-			}()
-			if stepPanic != nil {
-				var reportPanic interface{}
-				func() {
-					defer func() { reportPanic = recover() }()
-					onError(panicToError(stepPanic))
-				}()
-				if reportPanic != nil {
+			// fails the stream with its value (uiFaultError). A Goexit in either
+			// ends this goroutine, which was started by guard.Go.
+			if f := guard.Call("OnStepEnd", func() { onStepEnd(stepEvent) }); f != nil {
+				if rf := guard.Call("OnError", func() { onError(uiFaultError(f)) }); rf != nil {
 					stepEndFailed = true
-					reportUIStreamCallbackFailure(errCh, reportPanic)
+					sendUIStreamErr(errCh, uiFaultError(rf))
 				}
 			}
 		}
@@ -584,19 +557,13 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 			// that error instead of writing an error chunk. It also runs from
 			// done, where a runtime.Goexit in it must not skip the close of
 			// the channels: isolated (once per error, never per chunk).
-			var errPanic interface{}
 			if f := guard.CallIsolated(context.Background(), "OnError", func() {
-				defer func() { errPanic = recover() }()
 				appendErrorChunk(onError, sendChunk, err)
 			}, nil); f != nil {
 				onErrorErr := uiFaultError(f)
 				failOutcome(onErrorErr)
 				sourceErrored.Store(true)
 				sendUIStreamErr(errCh, onErrorErr)
-			} else if errPanic != nil {
-				failOutcome(panicToError(errPanic))
-				sourceErrored.Store(true)
-				reportUIStreamCallbackFailure(errCh, errPanic)
 			}
 		}
 
@@ -707,17 +674,12 @@ func CreateUIMessageStreamWithOptions(ctx context.Context, options UIMessageStre
 		// error (the panic value itself when it is an error); a runtime.Goexit
 		// in it ends the body and reaches finish as a fault, which is written
 		// the same way.
-		var executePanic interface{}
-		func() {
-			defer func() { executePanic = recover() }()
-			options.Execute(writer)
-		}()
-		if executePanic != nil {
+		if f := guard.Call("Execute", func() { options.Execute(writer) }); f != nil {
 			var err error
-			if e, ok := executePanic.(error); ok {
+			if e, ok := f.Value.(error); ok && f.Kind == guard.Panic {
 				err = e
 			} else {
-				err = fmt.Errorf("ui message stream panicked: %s", cycleguard.PanicText(executePanic))
+				err = fmt.Errorf("ui message stream panicked: %s", f.Text)
 			}
 			enqueueError(err)
 		}
@@ -797,13 +759,10 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 	// in done, before the channels close.
 	var endOnPanic func(error)
 	guard.Go("ui message stream", func() {
-		// A panic of a caller callback is recorded here, in the body, before the
-		// channels close in done (the panic value itself is the stream's error:
-		// guard.Fault does not carry it); a runtime.Goexit reaches done as a
-		// fault.
-		var bodyPanic interface{}
+		// A panic or Goexit of a caller callback reaches done as a fault (the
+		// panic value itself is the stream's error when it is an error), before
+		// the channels close.
 		func() {
-			defer func() { bodyPanic = recover() }()
 			if stream == nil {
 				errCh <- fmt.Errorf("stream is required")
 				return
@@ -911,16 +870,12 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 				// TS handleUIMessageStreamFinish awaits onEnd in the transform's
 				// flush/cancel, so an error it throws fails the stream. OnEnd runs
 				// from done as well (endOnPanic), where a runtime.Goexit must not skip the close of
-				// the channels: isolated, once per stream. The panic is recovered
-				// inside the call so the stream's error is the panic value itself.
-				var endPanic interface{}
+				// the channels: isolated, once per stream. The stream's error is the
+				// panic value itself when it is an error (uiFaultError).
 				if f := guard.CallIsolated(context.Background(), "OnEnd", func() {
-					defer func() { endPanic = recover() }()
 					onEnd(finishEvent)
 				}, nil); f != nil {
 					sendUIStreamErr(errCh, uiFaultError(f))
-				} else if endPanic != nil {
-					reportUIStreamCallbackFailure(errCh, endPanic)
 				}
 			}
 			finishReason := types.FinishReason("")
@@ -942,22 +897,12 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 				// TS callOnStepFinish catches what onStepEnd throws and reports it
 				// through the stream's onError; the stream keeps going. The panic
 				// value is the error onError gets, and a panic of that onError
-				// fails the stream with its value (recovers: guard.Fault does not
-				// carry the panic value).
-				var stepPanic interface{}
-				func() {
-					defer func() { stepPanic = recover() }()
-					onStepEnd(stepEvent)
-				}()
-				if stepPanic != nil {
-					var reportPanic interface{}
-					func() {
-						defer func() { reportPanic = recover() }()
-						onError(panicToError(stepPanic))
-					}()
-					if reportPanic != nil {
+				// fails the stream with its value (uiFaultError). A Goexit in either
+				// ends this goroutine, which was started by guard.Go.
+				if f := guard.Call("OnStepEnd", func() { onStepEnd(stepEvent) }); f != nil {
+					if rf := guard.Call("OnError", func() { onError(uiFaultError(f)) }); rf != nil {
 						stepEndFailed = true
-						reportUIStreamCallbackFailure(errCh, reportPanic)
+						sendUIStreamErr(errCh, uiFaultError(rf))
 					}
 				}
 			}
@@ -1671,12 +1616,6 @@ func ToUIMessageStream(ctx context.Context, stream provider.TextStream, opts ...
 			}
 			callOnEnd()
 		}()
-		if bodyPanic != nil {
-			reportUIStreamCallbackFailure(errCh, bodyPanic)
-			if endOnPanic != nil {
-				endOnPanic(panicToError(bodyPanic))
-			}
-		}
 	}, func(f *guard.Fault) {
 		if f != nil {
 			failure := uiFaultError(f)
@@ -2504,22 +2443,22 @@ func withoutTitle(chunk UIMessageChunk) UIMessageChunk {
 // reported through onError and is not a failure.
 func applyUIStateChunk(state *uiMessageCallbackState, chunk UIMessageChunk, onError func(error) string) (failure error) {
 	// An onError that panics for an error chunk fails the processing too
-	// (TS: the error thrown in the transform errors the stream).
-	defer func() {
-		if r := recover(); r != nil {
-			failure = panicToError(r)
-		}
-	}()
+	// (TS: the error thrown in the transform errors the stream). Runs on a
+	// goroutine started by guard.Go, so a Goexit is reported there.
 	isErrorChunk := chunk["type"] == "error"
-	state.apply(chunk, func(err error) string {
-		if isErrorChunk {
-			return onError(err)
-		}
-		if failure == nil {
-			failure = err
-		}
-		return ""
-	})
+	if f := guard.Call("OnError", func() {
+		state.apply(chunk, func(err error) string {
+			if isErrorChunk {
+				return onError(err)
+			}
+			if failure == nil {
+				failure = err
+			}
+			return ""
+		})
+	}); f != nil {
+		failure = uiFaultError(f)
+	}
 	return failure
 }
 

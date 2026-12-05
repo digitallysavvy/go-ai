@@ -126,6 +126,10 @@ type StreamSpeechResult struct {
 	responsesP        *streamPromise[[]SpeechModelResponseMetadata]
 	providerMetadataP *streamPromise[map[string]interface{}]
 
+	// closeModelStream closes the model's stream: set by the pipe body, run by
+	// the pipe's done.
+	closeModelStream func()
+
 	mu          sync.Mutex
 	streamOwner string // "unclaimed" | "audio-stream" | "full-stream" | "result-promises"
 	ch          chan SpeechStreamPart
@@ -385,6 +389,16 @@ func speechErrorFromPayload(payload interface{}) error {
 // already recorded (round 119 integration: the body used to close them in its
 // own defers, before the fault was recorded).
 func speechPipeDone(f *guard.Fault, result *StreamSpeechResult) {
+	// The model's stream is closed here, not in a defer of the body: its Close is
+	// the caller's code (a panic or runtime.Goexit in a defer would unwind before
+	// the fault of the body is known). Isolated, once per stream; a fault of the
+	// Close fails the result like any fault of the pipe. The order is the old
+	// one: the close, then the failure is recorded, then the channel closes.
+	if closeStream := result.closeModelStream; closeStream != nil {
+		if g := guard.CallIsolated(context.Background(), "speech stream Close", closeStream, nil); g != nil && f == nil {
+			f = g
+		}
+	}
 	if f != nil {
 		var err error = f
 		result.setFinalErr(err)
@@ -505,7 +519,7 @@ func runSpeechStreamPipeBody(pipeCtx context.Context, streamer provider.SpeechSt
 	streamMu.Lock()
 	stream = streamResult.Stream
 	streamMu.Unlock()
-	defer closeStream()
+	result.closeModelStream = closeStream // closed by speechPipeDone (the caller's model stream)
 	if pipeCtx.Err() != nil {
 		closeStream() // cancelled while DoStreamSpeech was pending
 	}

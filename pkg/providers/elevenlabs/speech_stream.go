@@ -258,21 +258,21 @@ func (s *elevenLabsSpeechStream) run(cfg speechStreamConfig) {
 	// TS cleanup() cancels the caller's source on every way out, a finished
 	// stream and a consumer that went away included (Cancel is idempotent:
 	// an earlier reason wins).
-	defer wsguard.CancelText(cfg.text)
-	// Release the session's resources as soon as run() returns for any
-	// reason, not only on an explicit Close().
-	defer s.CancelContext()
+	// Run by the guard's done (AtEnd), after the fault is recorded, not in a
+	// defer: Cancel is the caller's code. The session context is cancelled
+	// there too, as soon as run() returns for any reason.
+	s.AtEnd(func(error) { wsguard.CancelText(cfg.text) })
 	defer s.stopKeepalive()
 
 	var cancelOnce sync.Once
 	cancelText := func(reason error) { cancelOnce.Do(func() { cfg.text.Cancel(reason) }) }
 	// The provider owns the text stream and releases it on every terminal
 	// path other than a fully-read normal finish.
-	defer func() {
+	s.AtEnd(func(error) {
 		if !s.textExhausted.Load() {
 			cancelText(nil)
 		}
-	}()
+	})
 	fail := func(err error) {
 		s.SetErr(err)
 		cancelText(err)
