@@ -5,13 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
 	"net/http"
+
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
 // maxPolicyResponseBytes caps the OPA REST API response body this client
@@ -64,7 +68,7 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 	for key, value := range c.headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := c.client.Do(req)
+	resp, err := internalhttp.WithFetchRedirects(c.client).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -74,16 +78,20 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("OPA HTTP status %d: %s", resp.StatusCode, string(body))
+		// A typed API error (status, headers, body); the text is unchanged.
+		return nil, providererrors.NewProviderError("opa", 0, "", fmt.Sprintf("OPA HTTP status %d: %s", resp.StatusCode, string(body)), internalhttp.StatusErrorFromRaw(resp, body))
 	}
+	// A member that appears twice takes its last value (encoding/json, as
+	// JSON.parse in TS); OPA itself never emits duplicate members.
 	var decoded any
-	if err := json.Unmarshal(body, &decoded); err != nil {
+	if err := json.Unmarshal([]byte(textdecode.UTF8(body)), &decoded); err != nil {
 		return nil, err
 	}
 	if record, ok := decoded.(map[string]any); ok {
-		if result, ok := record["result"]; ok {
-			return result, nil
-		}
+		// OPA answers an undefined decision (no rule matched) with `{}`: the
+		// TS client returns the response's `result` field, undefined here,
+		// which normalizes to not-applicable rather than a denial.
+		return record["result"], nil
 	}
 	return decoded, nil
 }

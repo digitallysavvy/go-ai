@@ -2,13 +2,19 @@ package replicate
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
+	"github.com/digitallysavvy/go-ai/pkg/internal/textdecode"
+	"io"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // LanguageModel implements the provider.LanguageModel interface for Replicate
@@ -27,7 +33,7 @@ func NewLanguageModel(provider *Provider, modelID string) *LanguageModel {
 
 // SpecificationVersion returns the specification version
 func (m *LanguageModel) SpecificationVersion() string {
-	return "v3"
+	return "v4"
 }
 
 // Provider returns the provider name
@@ -57,37 +63,73 @@ func (m *LanguageModel) SupportsImageInput() bool {
 
 // DoGenerate performs non-streaming text generation
 func (m *LanguageModel) DoGenerate(ctx context.Context, opts *provider.GenerateOptions) (*types.GenerateResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("replicate", opts.ProviderOptions["replicate"]); err != nil {
+			return nil, err
+		}
+	}
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
+	// No test can observe this guard today: this model sends no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	if opts == nil {
 		opts = &provider.GenerateOptions{}
 	}
 	reqBody := m.buildRequestBody(opts)
 
 	// Create prediction
-	resp, err := m.provider.client.Post(ctx, "/predictions", reqBody)
+	resp, err := m.provider.client.Do(ctx, internalhttp.Request{Method: "POST", Path: "/predictions", Body: reqBody, Headers: opts.Headers})
 	if err != nil {
-		return nil, providererrors.NewProviderError("replicate", 0, "", err.Error(), err)
+		return nil, err // TS postJsonToApi lets a transport failure propagate unchanged
 	}
 
-	if resp.StatusCode != 201 && resp.StatusCode != 200 {
-		return nil, fmt.Errorf("replicate API returned status %d: %s", resp.StatusCode, string(resp.Body))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, internalhttp.StatusProviderErrorFrom("replicate", resp.StatusError(resp.Body))
 	}
 
 	var prediction replicatePrediction
-	if err := json.Unmarshal(resp.Body, &prediction); err != nil {
+	if err := jsonexact.Unmarshal([]byte(textdecode.UTF8(resp.Body)), &prediction); err != nil {
 		return nil, fmt.Errorf("failed to decode prediction response: %w", err)
 	}
 
 	// Poll for completion
-	prediction, err = m.pollPrediction(ctx, prediction.ID)
+	prediction, err = m.pollPrediction(ctx, prediction.ID, opts.Headers)
 	if err != nil {
 		return nil, err
 	}
 
-	return m.convertResponse(prediction), nil
+	result := m.convertResponse(prediction)
+	result.Warnings = append(result.Warnings, unsupportedToolWarnings(opts)...)
+	return result, nil
+}
+
+// unsupportedToolWarnings names what this model cannot do with the tools and the
+// tool choice of the call (the same two warnings TS gives the completion models):
+// a restriction the caller wrote is never dropped silently.
+func unsupportedToolWarnings(opts *provider.GenerateOptions) []types.Warning {
+	var warnings []types.Warning
+	if len(opts.Tools) > 0 {
+		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "tools"})
+	}
+	if opts.ToolChoice.Type != "" {
+		warnings = append(warnings, types.Warning{Type: "unsupported", Feature: "toolChoice"})
+	}
+	return warnings
 }
 
 // DoStream performs streaming text generation
 func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOptions) (provider.TextStream, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("replicate", opts.ProviderOptions["replicate"]); err != nil {
+			return nil, err
+		}
+	}
+	if err := providerutils.CheckResponseFormatSchema(opts); err != nil {
+		return nil, err
+	}
+	// No test can observe this guard today: this model sends no tools or response format, so the body is the same with or without the guard (kept so a later schema field cannot send a typed nil as null).
+	opts = providerutils.WithoutTypedNilSchemas(opts)
 	// Replicate supports streaming, but for simplicity we simulate it
 	result, err := m.DoGenerate(ctx, opts)
 	if err != nil {
@@ -106,6 +148,9 @@ func (m *LanguageModel) DoStream(ctx context.Context, opts *provider.GenerateOpt
 func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions) map[string]interface{} {
 	// Build prompt from messages
 	var promptText string
+	if opts.Prompt.System != "" {
+		promptText += fmt.Sprintf("System: %s\n", opts.Prompt.System)
+	}
 	if opts.Prompt.IsMessages() {
 		for _, msg := range opts.Prompt.Messages {
 			content := ""
@@ -126,7 +171,7 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions) map[str
 		}
 		promptText += "Assistant: "
 	} else if opts.Prompt.IsSimple() {
-		promptText = opts.Prompt.Text
+		promptText += opts.Prompt.Text
 	}
 
 	input := map[string]interface{}{
@@ -151,7 +196,7 @@ func (m *LanguageModel) buildRequestBody(opts *provider.GenerateOptions) map[str
 	}
 }
 
-func (m *LanguageModel) pollPrediction(ctx context.Context, predictionID string) (replicatePrediction, error) {
+func (m *LanguageModel) pollPrediction(ctx context.Context, predictionID string, headers map[string]string) (replicatePrediction, error) {
 	maxAttempts := 60
 	pollInterval := 2 * time.Second
 
@@ -162,7 +207,7 @@ func (m *LanguageModel) pollPrediction(ctx context.Context, predictionID string)
 		default:
 		}
 
-		resp, err := m.provider.client.Get(ctx, "/predictions/"+predictionID)
+		resp, err := m.provider.client.Do(ctx, internalhttp.Request{Method: "GET", Path: "/predictions/" + providerutils.EncodePathSegment(predictionID), Headers: headers}) // the ID is response data: one path segment, as the image model's cancel URL
 		if err != nil {
 			return replicatePrediction{}, err
 		}
@@ -170,12 +215,11 @@ func (m *LanguageModel) pollPrediction(ctx context.Context, predictionID string)
 		// progress (its body would otherwise decode to an empty status and the
 		// loop would spin until the attempt limit).
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return replicatePrediction{}, providererrors.NewProviderError("replicate", resp.StatusCode, "",
-				fmt.Sprintf("replicate API returned status %d: %s", resp.StatusCode, string(resp.Body)), nil)
+			return replicatePrediction{}, internalhttp.StatusProviderErrorFrom("replicate", resp.StatusError(resp.Body))
 		}
 
 		var prediction replicatePrediction
-		if err := json.Unmarshal(resp.Body, &prediction); err != nil {
+		if err := jsonexact.Unmarshal([]byte(textdecode.UTF8(resp.Body)), &prediction); err != nil {
 			return replicatePrediction{}, fmt.Errorf("failed to decode prediction: %w", err)
 		}
 
@@ -186,21 +230,27 @@ func (m *LanguageModel) pollPrediction(ctx context.Context, predictionID string)
 		if prediction.Status == "failed" || prediction.Status == "canceled" {
 			return replicatePrediction{}, providererrors.NewInvalidResponseDataError(
 				prediction,
-				fmt.Sprintf("Replicate generation %s: %s", prediction.Status, replicateErrorOrUnknown(prediction.Error)),
+				fmt.Sprintf("Replicate generation %s: %s", prediction.Status, replicateErrorOrUnknown(optionalString(prediction.Error))),
 			)
 		}
 
 		// select on ctx.Done() during the wait (not a plain time.Sleep), so
 		// cancellation/timeout is honored promptly instead of being delayed
 		// by up to a full poll interval (mirrors revai's pollJobStatus).
-		select {
-		case <-ctx.Done():
-			return replicatePrediction{}, ctx.Err()
-		case <-time.After(pollInterval):
+		if err := m.provider.pollWait(ctx, pollInterval); err != nil {
+			return replicatePrediction{}, err
 		}
 	}
 
 	return replicatePrediction{}, fmt.Errorf("prediction timed out after %d attempts", maxAttempts)
+}
+
+// optionalString is nil for "" (this Go-only model has no nullish distinction).
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func (m *LanguageModel) convertResponse(prediction replicatePrediction) *types.GenerateResult {
@@ -236,11 +286,15 @@ type replicateStream struct {
 	result   *types.GenerateResult
 	position int
 	done     bool
+	// closed is set by Close, which may run on another goroutine while
+	// Next is consuming the stream (StreamTextResult.Close).
+	closed atomic.Bool
 }
 
 func (s *replicateStream) Next() (*provider.StreamChunk, error) {
-	if s.done {
-		return nil, fmt.Errorf("stream exhausted")
+	if s.done || s.closed.Load() {
+		// TextStream contract: io.EOF once complete or closed.
+		return nil, io.EOF
 	}
 
 	// Emit text in chunks
@@ -261,6 +315,11 @@ func (s *replicateStream) Next() (*provider.StreamChunk, error) {
 	if end > len(text) {
 		end = len(text)
 	}
+	// Never split a multi-byte rune: an invalid-UTF-8 delta would be
+	// corrupted (U+FFFD) when the chunk is JSON-encoded downstream.
+	for end < len(text) && !utf8.RuneStart(text[end]) {
+		end++
+	}
 
 	chunk := text[s.position:end]
 	s.position = end
@@ -276,6 +335,6 @@ func (s *replicateStream) Err() error {
 }
 
 func (s *replicateStream) Close() error {
-	s.done = true
+	s.closed.Store(true)
 	return nil
 }

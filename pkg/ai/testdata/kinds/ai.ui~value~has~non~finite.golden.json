@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "ai.uiValueHasNonFinite",
+ "kinds": {
+  "ordinary-object": {
+   "out": "false"
+  },
+  "ordinary-schema": {
+   "out": "false"
+  }
+ }
+}

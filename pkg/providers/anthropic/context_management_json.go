@@ -3,6 +3,10 @@ package anthropic
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 )
 
 // MarshalJSON implements custom JSON marshaling for ContextManagement
@@ -17,7 +21,7 @@ func (cm *ContextManagement) MarshalJSON() ([]byte, error) {
 		editsJSON = append(editsJSON, editMap)
 	}
 
-	return json.Marshal(map[string]interface{}{
+	return jsonstr.StdMarshalRecovering(map[string]interface{}{
 		"edits": editsJSON,
 	})
 }
@@ -40,7 +44,7 @@ func (e *ClearThinkingEdit) MarshalJSON() ([]byte, error) {
 		}
 	}
 
-	return json.Marshal(result)
+	return jsonstr.StdMarshalRecovering(result)
 }
 
 // marshalEdit converts a ContextManagementEdit to a map for JSON serialization
@@ -53,7 +57,7 @@ func marshalEdit(edit ContextManagementEdit) (map[string]interface{}, error) {
 	case *CompactEdit:
 		return marshalCompactEdit(e)
 	default:
-		return nil, fmt.Errorf("unknown edit type: %T", edit)
+		return nil, cycleguard.Errorf("unknown edit type: %T", edit)
 	}
 }
 
@@ -88,7 +92,7 @@ func marshalClearToolUsesEdit(e *ClearToolUsesEdit) (map[string]interface{}, err
 		result["clearToolInputs"] = *e.ClearToolInputs
 	}
 
-	if len(e.ExcludeTools) > 0 {
+	if e.ExcludeTools != nil {
 		result["excludeTools"] = e.ExcludeTools
 	}
 
@@ -112,7 +116,7 @@ func marshalClearThinkingEdit(e *ClearThinkingEdit) (map[string]interface{}, err
 				"value": k.Value,
 			}
 		default:
-			return nil, fmt.Errorf("unknown keep type: %T", k)
+			return nil, cycleguard.Errorf("unknown keep type: %T", k)
 		}
 	}
 
@@ -152,7 +156,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Edits []json.RawMessage `json:"edits"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := unmarshalOptionsExact(data, &raw); err != nil {
 		return err
 	}
 
@@ -161,14 +165,14 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 		var typeCheck struct {
 			Type string `json:"type"`
 		}
-		if err := json.Unmarshal(rawEdit, &typeCheck); err != nil {
+		if err := unmarshalOptionsExact(rawEdit, &typeCheck); err != nil {
 			return err
 		}
 
 		switch typeCheck.Type {
 		case "clear_tool_uses_20250919":
 			var e ClearToolUsesEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := unmarshalOptionsExact(rawEdit, &e); err != nil {
 				return err
 			}
 			edits = append(edits, &e)
@@ -178,7 +182,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 				Type string          `json:"type"`
 				Keep json.RawMessage `json:"keep"`
 			}
-			if err := json.Unmarshal(rawEdit, &raw2); err != nil {
+			if err := unmarshalOptionsExact(rawEdit, &raw2); err != nil {
 				return err
 			}
 			e := &ClearThinkingEdit{Type: raw2.Type}
@@ -191,7 +195,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 					e.Keep = &KeepAllThinking{Value: "all"}
 				} else {
 					var turns KeepRecentThinkingTurns
-					if err := json.Unmarshal(raw2.Keep, &turns); err != nil {
+					if err := unmarshalOptionsExact(raw2.Keep, &turns); err != nil {
 						return err
 					}
 					e.Keep = &turns
@@ -201,7 +205,7 @@ func (cm *ContextManagement) UnmarshalJSON(data []byte) error {
 
 		case "compact_20260112":
 			var e CompactEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := unmarshalOptionsExact(rawEdit, &e); err != nil {
 				return err
 			}
 			edits = append(edits, &e)
@@ -221,7 +225,7 @@ func (cmr *ContextManagementResponse) UnmarshalJSON(data []byte) error {
 		AppliedEdits []json.RawMessage `json:"applied_edits"`
 	}
 
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := jsonexact.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
@@ -232,7 +236,7 @@ func (cmr *ContextManagementResponse) UnmarshalJSON(data []byte) error {
 		var typeCheck struct {
 			Type string `json:"type"`
 		}
-		if err := json.Unmarshal(rawEdit, &typeCheck); err != nil {
+		if err := jsonexact.Unmarshal(rawEdit, &typeCheck); err != nil {
 			return err
 		}
 
@@ -241,21 +245,21 @@ func (cmr *ContextManagementResponse) UnmarshalJSON(data []byte) error {
 		switch typeCheck.Type {
 		case "clear_tool_uses_20250919":
 			var e AppliedClearToolUsesEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := jsonexact.Unmarshal(rawEdit, &e); err != nil {
 				return err
 			}
 			edit = &e
 
 		case "clear_thinking_20251015":
 			var e AppliedClearThinkingEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := jsonexact.Unmarshal(rawEdit, &e); err != nil {
 				return err
 			}
 			edit = &e
 
 		case "compact_20260112":
 			var e AppliedCompactEdit
-			if err := json.Unmarshal(rawEdit, &e); err != nil {
+			if err := jsonexact.Unmarshal(rawEdit, &e); err != nil {
 				return err
 			}
 			edit = &e
@@ -269,4 +273,39 @@ func (cmr *ContextManagementResponse) UnmarshalJSON(data []byte) error {
 	}
 
 	return nil
+}
+
+// wireContextManagement is the request body form of the option: the API names
+// the clear_tool_uses and compact fields in snake_case (TS maps clearAtLeast
+// to clear_at_least, and so on); MarshalJSON keeps the camelCase option names
+// so the type round-trips through UnmarshalJSON.
+func wireContextManagement(cm *ContextManagement) (map[string]interface{}, error) {
+	edits := make([]map[string]interface{}, 0, len(cm.Edits))
+	for _, edit := range cm.Edits {
+		m, err := marshalEdit(edit)
+		if err != nil {
+			return nil, err
+		}
+		for from, to := range map[string]string{
+			"clearAtLeast":         "clear_at_least",
+			"clearToolInputs":      "clear_tool_inputs",
+			"excludeTools":         "exclude_tools",
+			"pauseAfterCompaction": "pause_after_compaction",
+		} {
+			if v, ok := m[from]; ok {
+				delete(m, from)
+				m[to] = v
+			}
+		}
+		edits = append(edits, m)
+	}
+	return map[string]interface{}{"edits": edits}, nil
+}
+
+// unmarshalOptionsExact is json.Unmarshal for user-supplied provider options
+// with exact (case-sensitive) key matching: zod matches keys exactly and
+// strips an unknown one, while encoding/json would also fill a field from a
+// key that differs only in case.
+func unmarshalOptionsExact(data []byte, v interface{}) error {
+	return json.Unmarshal(jsonexact.Filter(data, v), v)
 }

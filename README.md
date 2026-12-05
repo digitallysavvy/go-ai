@@ -13,7 +13,7 @@
 <p align="center">
   <b>The AI SDK, in Go.</b><br>
   Generate and stream text, call tools, run agents and connect to MCP servers<br>
-  across 49 providers, with one API that tracks the TypeScript AI SDK.
+  across 55 providers, with one API that tracks the TypeScript AI SDK.
 </p>
 
 <p align="center">
@@ -45,19 +45,23 @@ The [Go AI SDK](https://github.com/digitallysavvy/go-ai) is a comprehensive tool
 
 To learn more about how to use the Go AI SDK, check out the [documentation](https://goaisdk.com/).
 
-### What's new in v0.5.0
+### What's new in v0.6.0
 
-- **Single-step default** — `GenerateText` / `StreamText` now stop after one step unless you set `StopWhen` (TS parity); use `ai.IsStepCount(n)` or `ai.IsLoopFinished()` to run tool loops. `agent.NewToolLoopAgent` defaults to 20 steps
-- **StreamText lifecycle** — `ChunkTypeFinish` now fires once per call (not once per step); each step is bracketed by new `ChunkTypeStartStep` / `ChunkTypeFinishStep` chunks, and `StreamText` itself returns before the first model request
-- **xAI Responses-only** — the Chat Completions API is removed; `LanguageModel()` (Responses API) is the only xAI language model
-- **Bedrock Converse** — `bedrock.LanguageModel` now calls the Converse API instead of `/invoke`; Bedrock-Anthropic is rebuilt on `anthropic.LanguageModel`
-- **Async video** — `ai.ExperimentalStartVideo` / `ExperimentalGetVideoStatus` for fal, Google, Google Vertex, Replicate and xAI, plus Google Vertex Veo support
-- **Code-mode (experimental)** — `pkg/codemode` runs model-written JavaScript in a QuickJS-on-WebAssembly sandbox with TS execution-policy limits
-- **Harness** — `pkg/harness` (Go port of `@ai-sdk/harness`) with adapters for Claude Code, Codex, OpenCode, Deep Agents, ACP, Cursor, GitHub Copilot, Grok Build, and a Vercel Sandbox provider
-- **New providers** — GMI Cloud, Z.AI, MiniMax, TypeSafe AI, Fish Audio, Cartesia, Rev.ai, Hume, Luma, Topaz Labs
-- **Security** — tool approvals verified on resume (HMAC v1), DNS-pinned downloads, MCP OAuth SSRF guards
+- **TS parity** — catches up to `ai@7.0.187` (cb13b44329) (from `ai@7.0.127`); v0.6.0 is pinned to that TS release
+- **Steering (experimental)** — `ai.NewSteering()` with `ExperimentalSteering` injects messages into a running tool loop between steps
+- **`OnStepError`** — `GenerateText`, `StreamText` and the agent report a step that fails before producing a result; tools in a step now run concurrently by default (`ToolCallConcurrency`)
+- **Streaming speech (experimental)** — `ai.ExperimentalStreamSpeech` streams audio from text or a text stream, over WebSocket for ElevenLabs and the AI Gateway
+- **Bash and web fetch tools** — `pkg/toolbash` runs commands in a sandbox session; `pkg/toolwebfetch` fetches pages with SSRF checks and HTML-to-Markdown
+- **MCP events** — `ExperimentalEvents` subscriptions and `ExperimentalCreateMCPEventWebhook`, a signed-webhook `http.Handler`
+- **fx on libfx** — opt-in `fx.Settings{Runtime: fx.RuntimeLibfx}` runs the TS fx core in process; the sandbox `fx acp` runtime stays the default
+- **Decide** — `box` questions, `MaxOutputTokens` / `Reasoning`, ordered questions, and a Perplexity decision model
+- **New provider and models** — HeyGen video; Claude Haiku 5.5, `gemini-4-argon`, MiniMax M3.1, `kimi-k3.1-pro`, Voxtral 3, `grok-imagine-image-2.0`, flux-3
+- **32-bit platforms** — builds and vets on linux/386 and linux/arm
+- **Faster code mode** — QuickJS compiles once per process (about 2.4 ms per trivial run, was 4.3 ms); wazero v1.12.0
+- **Breaking** — `GenerateObject` `MaxRetries` is `*int`; telemetry `RecordInputs` / `RecordOutputs` are `*bool` and record when unset; prompt validation matches TS
+- **Security** — approval policies fail closed (unknown values, decision objects without a type, OPA answers without a result, a missing `ToolApprover`), empty approval secrets, unknown permission modes and provider tool restrictions written with an unknown key are refused, and telemetry redacts credentials in values of your own types; see the [security advisories](./docs/security/ADVISORY-Policy-Approval-Fail-Open.md) and the [migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx)
 
-See the full [release notes](./release_notes/RELEASE_NOTES_V0.5.0.md) and [changelog](./CHANGELOG.md), and the [v0.4 → v0.5 migration guide](./docs/08-migration-guides/from-v0.4-to-v0.5.mdx).
+**Upgrading from v0.5:** read the [v0.5 → v0.6 migration guide](./docs/08-migration-guides/from-v0.5-to-v0.6.mdx) and the [v0.6.0 release notes](./release_notes/RELEASE_NOTES_V0.6.0.md). See also the [changelog](./CHANGELOG.md).
 
 ## Installation
 
@@ -66,6 +70,8 @@ You will need Go 1.26+ installed on your local development machine.
 ```bash
 go get github.com/digitallysavvy/go-ai@v0.5.3
 ```
+
+<!-- bump to v0.6.0 at release -->
 
 ## Unified Provider Architecture
 
@@ -128,39 +134,50 @@ for chunk := range stream.Chunks() {
 }
 ```
 
+To range over text with the error as the second value, use the iterator form:
+
+```go
+for delta, err := range stream.TextDeltas(ctx) {
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Print(delta)
+}
+```
+
+`stream.AllChunks(ctx)` yields every chunk, including tool calls and step
+boundaries. Breaking out of the loop releases the iterator.
+
 ### Generating Structured Data
 
 📖 [Generating structured data](https://goaisdk.com/docs/ai-sdk-core/generating-structured-data)
 
 ```go
-import "github.com/digitallysavvy/go-ai/pkg/schema"
-
 type Recipe struct {
     Name        string   `json:"name"`
     Ingredients []string `json:"ingredients"`
     Steps       []string `json:"steps"`
 }
 
-recipeSchema := schema.NewSimpleJSONSchema(map[string]interface{}{
-    "type": "object",
-    "properties": map[string]interface{}{
-        "name":        map[string]interface{}{"type": "string"},
-        "ingredients": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}},
-        "steps":       map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}},
-    },
-    "required": []string{"name", "ingredients", "steps"},
-})
-
-result, _ := ai.GenerateObject(ctx, ai.GenerateObjectOptions{
+result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Model:  model,
     Prompt: "Generate a lasagna recipe.",
-    Schema: recipeSchema,
+    Output: ai.ObjectOutput[Recipe](ai.ObjectOutputOptions{
+        Schema: ai.SchemaFor[Recipe](),
+        Name:   "recipe",
+    }),
 })
 
-var recipe Recipe
-json.Unmarshal([]byte(result.Object), &recipe)
+recipe := result.Output.(Recipe)
 fmt.Printf("Recipe: %s\n", recipe.Name)
 ```
+
+`ai.SchemaFor[T]()` builds the JSON Schema from the struct: fields are
+required unless they have `omitempty` or `omitzero` or are pointers. For a list,
+use `ai.ArrayOutput[Recipe](ai.ArrayOutputOptions[Recipe]{ElementSchema: ai.SchemaFor[Recipe]()})`;
+`result.Output` is then a `[]Recipe`. Hand-written schemas
+(`schema.NewSimpleJSONSchema(map[string]interface{}{...})`) and
+`GenerateObject` still work.
 
 ### Agents
 
@@ -197,32 +214,51 @@ Extend AI capabilities with custom tools:
 ```go
 import "github.com/digitallysavvy/go-ai/pkg/provider/types"
 
-weatherTool := types.Tool{
-    Name:        "get_weather",
-    Description: "Get current weather for a location",
-    Parameters: map[string]interface{}{
-        "type": "object",
-        "properties": map[string]interface{}{
-            "location": map[string]interface{}{
-                "type":        "string",
-                "description": "City name",
-            },
-        },
-        "required": []string{"location"},
-    },
-    Execute: func(ctx context.Context, params map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
-        location := params["location"].(string)
-        return map[string]interface{}{
-            "temperature": 72,
-            "condition":   "sunny",
-        }, nil
-    },
+type WeatherInput struct {
+    Cities []string `json:"cities"`
+    Unit   string   `json:"unit" validate:"oneof=c f"`
 }
+
+weatherTool := ai.MustNewTool("get_weather", "Get current weather for cities",
+    func(ctx context.Context, in WeatherInput, opts types.ToolExecutionOptions) (map[string]any, error) {
+        out := map[string]any{}
+        for _, city := range in.Cities {
+            out[city] = "21 " + in.Unit
+        }
+        return out, nil
+    })
 
 result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Model:  model,
-    Prompt: "What's the weather in San Francisco?",
+    Prompt: "What's the weather in Oslo and Rome?",
     Tools:  []types.Tool{weatherTool},
+})
+```
+
+`ai.NewTool[In, Out]` derives the input schema from `In` with `ai.SchemaFor`
+and hands `execute` the decoded struct, so `Cities` arrives as a `[]string`.
+`ai.NewTool` returns an error for a bad input type and `ai.MustNewTool`
+panics. A `types.Tool` literal with a hand-written `Parameters` map and a
+`map[string]interface{}` input still works.
+
+### Step-End Callbacks
+
+📖 [Event callbacks](https://goaisdk.com/docs/ai-sdk-core/event-callbacks) · [Agent callbacks](https://goaisdk.com/docs/agents/callbacks)
+
+`ai.StepEndCallback` is one step-end function you can pass to `GenerateText`,
+`StreamText`, the agent, the workflow agent and the harness:
+
+```go
+logStep := ai.StepEndCallback(func(ctx context.Context, e ai.OnStepFinishEvent) {
+    log.Printf("step %d: %s", e.StepNumber, e.FinishReason)
+})
+
+result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:          model,
+    Prompt:         "What's the weather in Oslo?",
+    Tools:          []types.Tool{weatherTool},
+    StopWhen:       []ai.StopCondition{ai.StepCountIs(3)},
+    OnStepEndEvent: logStep,
 })
 ```
 
@@ -315,7 +351,7 @@ See [examples/features/retention](./examples/features/retention) for detailed us
 
 ## Supported Providers
 
-The Go AI SDK supports 49 providers:
+The Go AI SDK supports 55 providers:
 
 | Provider         | Language Models              | Embeddings | Images / Video   | Speech       |
 | ---------------- | ---------------------------- | ---------- | ---------------- | ------------ |
@@ -337,27 +373,32 @@ The Go AI SDK supports 49 providers:
 | **QuiverAI**     | SVG generation/vectorization | -          | SVG              | -            |
 | **KlingAI**      | -                            | -          | Video (v3.0)     | -            |
 | **Prodia**       | img2img                      | -          | Video (T2V/I2V)  | -            |
+| **HeyGen**       | -                            | -          | Video (T2V/I2V/R2V) | -         |
+| **Tencent Cloud**| Hunyuan (TokenHub)           | -          | Video (Kling, Seedance) | -     |
 | **Ollama**       | Local models                 | ✓          | -                | -            |
 
-And more (Replicate, Hugging Face, Stability, ElevenLabs, Deepgram, Gladia, LMNT, ByteDance, Baseten, Cerebras, DeepInfra, Gateway, GMI Cloud, Z.AI, MiniMax, TypeSafe AI, Fish Audio, Cartesia, Rev.ai, Hume, Luma, BFL, Voyage, AssemblyAI, Vercel, Moonshot, Anthropic AWS, Google Vertex xAI, Open Responses, QuiverAI, Topaz Labs)...
+And more (Replicate, Hugging Face, Stability, ElevenLabs, Deepgram, Gladia, LMNT, ByteDance, Baseten, Cerebras, DeepInfra, Gateway, GMI Cloud, Z.AI, MiniMax, TypeSafe AI, Liquid, ScaleDown, Parallel, SubQ, Fish Audio, Cartesia, Rev.ai, Hume, Luma, BFL, Voyage, AssemblyAI, Vercel, Moonshot, Anthropic AWS, Google Vertex xAI, Open Responses, Topaz Labs, You.com tools)
 
 ## Features
 
-- ✅ **Unified API** — one interface for 49 providers
+- ✅ **Unified API** — one interface for 55 providers
 - ✅ **Text Generation** — `GenerateText()` and `StreamText()`
 - ✅ **Structured Output** — type-safe `GenerateObject()` with JSON validation
 - ✅ **Tool Calling** — custom functions with per-tool timeouts
 - ✅ **Reasoning** — portable `Reasoning` parameter across providers (Anthropic, OpenAI, Google, Bedrock, xAI, and more)
 - ✅ **Deferred Tools** — async provider tools (web search, code execution) with step loop continuation
-- ✅ **Agents** — autonomous multi-step reasoning with `ToolLoopAgent`
+- ✅ **Agents** — autonomous multi-step reasoning with `ToolLoopAgent`, steering and concurrent tool calls
+- ✅ **Harness** — coding-agent adapters (Claude Code, Codex, OpenCode, Deep Agents, ACP, Cursor, fx, GitHub Copilot, Grok Build) via `pkg/harness`
+- ✅ **Code Mode** — model-written JavaScript in a QuickJS-on-WebAssembly sandbox (`pkg/codemode`)
+- ✅ **Built-in Tools** — `pkg/toolbash` (sandboxed bash) and `pkg/toolwebfetch` (SSRF-checked web fetch)
 - ✅ **Embeddings** — generate and search with vector embeddings, multimodal support
 - ✅ **Image Generation** — text-to-image with multiple providers
-- ✅ **Video Generation** — text/image-to-video (KlingAI, Prodia, ByteDance, xAI)
-- ✅ **Speech** — TTS and transcription capabilities
+- ✅ **Video Generation** — text/image-to-video (KlingAI, Prodia, ByteDance, xAI, HeyGen, Tencent Cloud)
+- ✅ **Speech** — TTS, transcription, and experimental streaming speech (`ExperimentalStreamSpeech`)
 - ✅ **Middleware** — logging, caching, rate limiting, and more
 - ✅ **Telemetry** — global registry with OpenTelemetry integration
 - ✅ **Security** — SSRF protection, constant-time OAuth validation
-- ✅ **MCP** — Model Context Protocol client with redirect control
+- ✅ **MCP** — Model Context Protocol client with OAuth, redirect control, and experimental events and webhooks
 - ✅ **Registry** — resolve models by string ID (e.g., `"openai:gpt-5.4"`)
 - ✅ **Context Support** — native Go context cancellation and timeouts
 - ✅ **Streaming** — deferred tool execution, real-time responses with backpressure
@@ -387,7 +428,7 @@ While Python dominates AI/ML model training, **Go excels at building production 
 
 ## Examples
 
-We provide **50+ production-ready examples** covering every feature. See the [examples directory](./examples) for complete working code.
+We provide **170+ runnable examples** covering every feature. See the [examples directory](./examples) for complete working code.
 
 ### 🚀 HTTP Servers (5 examples)
 - **[http-server](./examples/http-server)** - Standard `net/http` with SSE streaming
@@ -430,7 +471,7 @@ We provide **50+ production-ready examples** covering every feature. See the [ex
 - ✅ Follow Go best practices
 - ✅ Work with real API calls
 
-[Browse all 50+ examples →](./examples)
+[Browse all 170+ examples →](./examples)
 
 ## Reference app
 
@@ -461,12 +502,12 @@ The full docs site is at <https://goaisdk.com/>.
 
 ## TypeScript Parity
 
-This SDK maintains 1:1 feature parity with the [Vercel AI SDK](https://ai-sdk.dev) **ai@7.0.127** for backend functionality:
+This SDK maintains 1:1 feature parity with the [Vercel AI SDK](https://ai-sdk.dev) **ai@7.0.187 (cb13b44329)** for backend functionality (v0.6.0 is pinned to that TS release):
 
 - Same public APIs and response shapes
 - Same provider interfaces and tool system
 - Same middleware and telemetry patterns
-- Compatible workflows across all 49 providers
+- Compatible workflows across all 55 providers
 - Feature complete for server-side use
 
 A handful of features are intentionally TS-only (browser WebRTC realtime, the

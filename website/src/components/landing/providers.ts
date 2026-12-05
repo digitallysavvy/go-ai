@@ -1,6 +1,6 @@
 // One entry per provider package directory under pkg/providers, excluding the
 // two non-provider helpers in that directory (gemini: shared Google/Vertex
-// implementation; youcom: tool factories). Keep alphabetical.
+// implementation; youcom: tool factories) and testdata. Keep alphabetical.
 
 export type ProviderEntry = {
   pkg: string;
@@ -11,13 +11,13 @@ export type ProviderEntry = {
 export const PROVIDER_PACKAGES: ProviderEntry[] = [
   { pkg: 'alibaba', docs: '/docs/providers/alibaba' },
   { pkg: 'anthropic', docs: '/docs/providers/anthropic' },
-  { pkg: 'anthropicaws', docs: '/docs/providers/anthropic#claude-platform-on-aws' },
+  { pkg: 'anthropicaws', docs: '/docs/providers/anthropic-aws' },
   { pkg: 'assemblyai', docs: '/docs/providers/assemblyai' },
   { pkg: 'azure', docs: '/docs/providers/azure' },
   { pkg: 'baseten', docs: '/docs/providers/baseten' },
   { pkg: 'bedrock', docs: '/docs/providers/bedrock' },
   { pkg: 'bfl', docs: '/docs/providers/bfl' },
-  { pkg: 'bytedance', docs: '/docs/providers/bytedance-video-generation' },
+  { pkg: 'bytedance', docs: '/docs/providers/bytedance' },
   { pkg: 'cartesia', docs: '/docs/providers/cartesia' },
   { pkg: 'cerebras', docs: '/docs/providers/cerebras' },
   { pkg: 'cohere', docs: '/docs/providers/cohere' },
@@ -34,9 +34,11 @@ export const PROVIDER_PACKAGES: ProviderEntry[] = [
   { pkg: 'google', docs: '/docs/providers/google' },
   { pkg: 'googlevertex', docs: '/docs/providers/google-vertex' },
   { pkg: 'groq', docs: '/docs/providers/groq' },
+  { pkg: 'heygen', docs: '/docs/providers/heygen' },
   { pkg: 'huggingface', docs: '/docs/providers/huggingface' },
   { pkg: 'hume', docs: '/docs/providers/hume' },
   { pkg: 'klingai', docs: '/docs/providers/klingai' },
+  { pkg: 'liquid', docs: '/docs/providers/liquid' },
   { pkg: 'lmnt', docs: '/docs/providers/lmnt' },
   { pkg: 'luma', docs: '/docs/providers/luma' },
   { pkg: 'minimax', docs: '/docs/providers/minimax' },
@@ -45,12 +47,16 @@ export const PROVIDER_PACKAGES: ProviderEntry[] = [
   { pkg: 'ollama', docs: '/docs/providers/ollama' },
   { pkg: 'openai', docs: '/docs/providers/openai' },
   { pkg: 'openresponses', docs: '/docs/providers/openresponses' },
+  { pkg: 'parallel', docs: '/docs/providers/parallel' },
   { pkg: 'perplexity', docs: '/docs/providers/perplexity' },
   { pkg: 'prodia', docs: '/docs/providers/prodia' },
   { pkg: 'quiverai', docs: '/docs/providers/quiverai' },
   { pkg: 'replicate', docs: '/docs/providers/replicate' },
   { pkg: 'revai', docs: '/docs/providers/revai' },
+  { pkg: 'scaledown', docs: '/docs/providers/scaledown' },
   { pkg: 'stability', docs: '/docs/providers/stability' },
+  { pkg: 'subquadratic', docs: '/docs/providers/subquadratic' },
+  { pkg: 'tencent', docs: '/docs/providers/tencent' },
   { pkg: 'together', docs: '/docs/providers/together' },
   { pkg: 'topaz', docs: '/docs/providers/topaz' },
   { pkg: 'typesafeai', docs: '/docs/providers/typesafeai' },

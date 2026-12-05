@@ -25,14 +25,17 @@ func Transcribe(ctx context.Context, opts TranscribeOptions) (*TranscribeResult,
 | `ProviderOptions` | `map[string]interface{}` | No | Provider-specific options keyed by provider name |
 | `Headers` | `map[string]string` | No | Extra request headers |
 | `Download` | `ai.URLDownloadFunction` | No | Custom single-URL downloader for `AudioURL`; defaults to `CreateURLDownload(nil)` |
+| `TimestampGranularities` | `[]string` | No | Shared word / segment timing request (`"word"`, `"segment"`), forwarded as `provider.TranscriptionOptions.TimestampGranularities` when non-nil. An empty slice is an explicit empty request. A provider option of the same name wins (TS `timestampGranularities`) |
 | `MaxRetries` | `*int` | No | Maximum retries per transcription call. Defaults to 2; set to 0 to disable |
 | `Telemetry` | `*ai.TelemetrySettings` | No | Observability configuration for this call. `ExperimentalTelemetry` is a deprecated alias; `Telemetry` wins when both are set |
 
 *Provide one of `Audio`, `AudioBase64`, or `AudioURL`.
 
+An `AudioURL` is downloaded, validated, and sent as bytes. When the model implements `provider.TranscriptionURLModel` (Groq) and neither `Download` nor `DownloadWithMetadata` is set, an http(s) `AudioURL` is sent to the provider instead; if the provider declines the URL, `Transcribe` falls back to the validated download. A downloaded generic `Content-Type` (not a full `audio/<subtype>`) is ignored and the media type is detected from the bytes.
+
 ### Telemetry
 
-When a telemetry integration is registered (global via `telemetry.RegisterTelemetryIntegration`, or per-call via `Telemetry.Integrations`), `Transcribe` emits an `ai.transcribe` root span covering the whole call (including retries), with the input audio's size/media type (`ai.request.audio.*`, input-gated), the transcript text (`ai.response.text`, output-gated), and the provider's reported usage flattened into numeric `ai.usage.*` / `gen_ai.usage.*` attributes (e.g. `ai.usage.seconds` for a provider that reports `{"seconds": N}`; see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription) for the key-normalization rules). A failed call — including a provider response with no transcript — ends the span with `codes.Error` status. `ExperimentalStreamTranscribe` (below) emits the analogous `ai.streamTranscribe` span.
+When a telemetry integration is registered (global via `telemetry.RegisterTelemetryIntegration`, or per-call via `Telemetry.Integrations`), `Transcribe` emits an `ai.transcribe` root span covering the whole call (including retries), with the input audio's size/media type (`ai.request.audio.*`, input-gated), the transcript text (`ai.response.text`, output-gated), and the provider's reported usage flattened into numeric `ai.usage.*` / `gen_ai.usage.*` attributes (e.g. `ai.usage.seconds` for a provider that reports `{"seconds": N}`; see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription) for the key-normalization rules). A failed call — including a provider response with no transcript — ends the span with `codes.Error` status. `StreamTranscription` (below) emits the analogous `ai.streamTranscribe` span.
 
 ## TranscribeResult
 
@@ -40,6 +43,7 @@ When a telemetry integration is registered (global via `telemetry.RegisterTeleme
 |---|---|---|
 | `Text` | `string` | Transcribed text |
 | `Segments` | `[]TranscriptionSegment` | Segment-level timing entries |
+| `Words` | `[]ai.TranscriptionWord` | Word-level timings (`Text`, `StartSecond`, `EndSecond`) when the provider reports them; `ai.TranscriptionWord` is `types.TranscriptionWord` |
 | `Language` | `string` | Detected language when returned by the provider |
 | `DurationInSeconds` | `*float64` | Optional duration (provider-dependent) |
 | `Warnings` | `[]types.Warning` | Provider warnings (if exposed) |
@@ -92,8 +96,9 @@ result, err := ai.Transcribe(ctx, ai.TranscribeOptions{
 
 ## Errors
 
-When the provider response contains no transcript text, `Transcribe` returns a
-typed `NoTranscriptGeneratedError` with response metadata:
+When the provider returns no transcription result, `Transcribe` returns a
+typed `NoTranscriptGeneratedError` with response metadata. An empty transcript
+(for example, from silent audio) is a valid result and is returned as `""`:
 
 ```go
 result, err := ai.Transcribe(ctx, opts)
@@ -102,17 +107,20 @@ if ai.IsNoTranscriptGeneratedError(err) {
 }
 ```
 
-## ExperimentalStreamTranscribe
+## StreamTranscription
 
 Streams transcripts using a transcription model that implements `provider.TranscriptionStreamer`.
+`ai.ExperimentalStreamTranscribe` and `ai.StreamTranscribeOptions` are deprecated names for
+`StreamTranscription` and `StreamTranscriptionOptions` (see
+[Streaming transcription and translation](./streaming-audio.mdx)).
 
 ### Signature
 
 ```go
-func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscribeOptions) (*StreamTranscriptionResult, error)
+func StreamTranscription(ctx context.Context, opts StreamTranscriptionOptions) (*StreamTranscriptionResult, error)
 ```
 
-### StreamTranscribeOptions
+### StreamTranscriptionOptions
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -126,13 +134,13 @@ func ExperimentalStreamTranscribe(ctx context.Context, opts StreamTranscribeOpti
 
 ### Telemetry
 
-When a telemetry integration is registered, `ExperimentalStreamTranscribe` emits an `ai.streamTranscribe` root span spanning the whole stream (from before `DoStream` is called until the final `finish` part), with `gen_ai.request.stream: true`, the input audio's accumulated byte length/media type, the final transcript text, and the provider's reported usage flattened into `ai.usage.*` / `gen_ai.usage.*` attributes — the same shape as `Transcribe`'s `ai.transcribe` span (see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription)). The span ends with `codes.Error` status, and `OnError` fires, if the stream fails or is cancelled before a `finish` part arrives.
+When a telemetry integration is registered, `StreamTranscription` emits an `ai.streamTranscribe` root span spanning the whole stream (from before `DoStream` is called until the final `finish` part), with `gen_ai.request.stream: true`, the input audio's accumulated byte length/media type, the final transcript text, and the provider's reported usage flattened into `ai.usage.*` / `gen_ai.usage.*` attributes — the same shape as `Transcribe`'s `ai.transcribe` span (see the [Telemetry guide](/docs/ai-sdk-core/telemetry#speech-and-transcription)). The span ends with `codes.Error` status, and `OnError` fires, if the stream fails or is cancelled before a `finish` part arrives.
 
 ### Example
 
 ```go
 sampleRate := 16000
-result, err := ai.ExperimentalStreamTranscribe(ctx, ai.StreamTranscribeOptions{
+result, err := ai.StreamTranscription(ctx, ai.StreamTranscriptionOptions{
     Model:            streamingTranscriptionModel,
     Audio:            audioStream,
     InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: &sampleRate},

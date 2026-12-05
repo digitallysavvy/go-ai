@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // MCPHeaderValueType is the JSON Schema `type` an `x-mcp-header`-annotated
@@ -52,6 +54,10 @@ func EncodeMCPHeaderValue(value string) string {
 	return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(value)) + "?="
 }
 
+// headerBindingsProbe, when set by a test, sees the walk's path (and so its
+// memo) when GetMCPToolHeaderBindings returns.
+var headerBindingsProbe func(walk *cycleguard.Path)
+
 // GetMCPToolHeaderBindings walks a tool's JSON Schema input schema for
 // `x-mcp-header`-annotated properties reachable only through `properties`
 // nesting (an array's `items`, `additionalProperties`, or any other
@@ -70,12 +76,36 @@ func GetMCPToolHeaderBindings(inputSchema interface{}) (bindings []MCPToolHeader
 	}
 
 	headerNames := map[string]bool{}
+	walk := cycleguard.New()
+	// clean holds the subschemas visited without finding an x-mcp-header
+	// anywhere below: the result for one does not depend on its path or on
+	// whether it is statically reachable, so a schema that shares a subschema
+	// by many paths (a Go caller can build one) is visited once per node. A
+	// subschema that holds a header is never visited twice without an error
+	// (the name is then not unique).
+	clean := walk.Done()
+	if headerBindingsProbe != nil {
+		defer func() { headerBindingsProbe(walk) }()
+	}
 	var visit func(value interface{}, path []string, staticallyReachable bool) error
 	visit = func(value interface{}, path []string, staticallyReachable bool) error {
 		node, ok := value.(map[string]interface{})
 		if !ok {
 			return nil
 		}
+		tok, skip := clean.Visit(node, walk)
+		if skip {
+			return nil
+		}
+		boundBefore := len(bindings)
+		// The schema is the caller's own map: one that contains itself (or is
+		// nested past cycleguard.MaxDepth) is an error, not a walk until the
+		// stack overflows.
+		ref, enterErr := walk.Enter(node)
+		if enterErr != nil {
+			return fmt.Errorf("inputSchema: %w", enterErr)
+		}
+		defer walk.Leave(ref)
 
 		if rawHeaderName, present := node["x-mcp-header"]; present {
 			if !staticallyReachable || len(path) == 0 {
@@ -100,13 +130,17 @@ func GetMCPToolHeaderBindings(inputSchema interface{}) (bindings []MCPToolHeader
 			bindings = append(bindings, MCPToolHeaderBinding{HeaderName: headerName, Path: append([]string(nil), path...), ValueType: valueType})
 		}
 
-		for key, child := range node {
+		// Sorted keys: Go's decoded schema has no declaration order, but the
+		// first violation reported must not change from call to call.
+		for _, key := range sortedSchemaKeys(node) {
+			child := node[key]
 			if key == "x-mcp-header" {
 				continue
 			}
 			if key == "properties" {
 				if properties, ok := child.(map[string]interface{}); ok {
-					for propertyName, propertySchema := range properties {
+					for _, propertyName := range sortedSchemaKeys(properties) {
+						propertySchema := properties[propertyName]
 						if visitErr := visit(propertySchema, append(append([]string(nil), path...), propertyName), staticallyReachable); visitErr != nil {
 							return visitErr
 						}
@@ -117,6 +151,9 @@ func GetMCPToolHeaderBindings(inputSchema interface{}) (bindings []MCPToolHeader
 			if visitErr := visit(child, path, false); visitErr != nil {
 				return visitErr
 			}
+		}
+		if len(bindings) == boundBefore {
+			clean.Finish(tok, walk)
 		}
 		return nil
 	}
@@ -199,7 +236,7 @@ func mcpHeaderSafeInteger(value interface{}) (int64, bool) {
 		if v != float64(int64(v)) {
 			return 0, false
 		}
-		const maxSafeInteger = 1 << 53
+		const maxSafeInteger = 1<<53 - 1 // Number.MAX_SAFE_INTEGER
 		if v > maxSafeInteger || v < -maxSafeInteger {
 			return 0, false
 		}
@@ -213,4 +250,13 @@ func mcpHeaderSafeInteger(value interface{}) (int64, bool) {
 	default:
 		return 0, false
 	}
+}
+
+func sortedSchemaKeys(m map[string]interface{}) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

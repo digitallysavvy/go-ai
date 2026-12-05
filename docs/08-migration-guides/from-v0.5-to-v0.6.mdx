@@ -1,0 +1,155 @@
+---
+title: Migrating from v0.5.x to v0.6.0
+description: "Migration guide for upgrading Go AI SDK apps from v0.5.x to v0.6.0: a quick-scan table of every breaking change, one entry per change with what to search for and what to do, and a checklist for coding agents."
+---
+
+# Migrate Go AI SDK v0.5.x to v0.6.0
+
+v0.6.0 catches up with the TypeScript AI SDK `ai@7.0.187` (cb13b44329) and is pinned to that TS release. Read this page if
+you upgrade an application from any v0.5.x release (v0.5.0 to v0.5.3).
+
+The module path (`github.com/digitallysavvy/go-ai`) and the minimum Go version
+(1.26) are unchanged from v0.5.x.
+
+**Which release are you coming from?** v0.6.0 is built on v0.5.3, the latest
+v0.5 release (2026-10-27), so it includes every v0.5.3 fix. Entries marked
+"(v0.5.3)" shipped there, and the section
+[Already changed in v0.5.3](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#already-in-v053)
+lists them.
+
+- From **v0.5.3**: apply every entry that is not marked "(v0.5.3)".
+- From **v0.5.2 or earlier**: apply all entries, including the ones marked
+  "(v0.5.3)", and read the v0.5.3 section of the
+  [changelog](https://github.com/digitallysavvy/go-ai/blob/main/CHANGELOG.md).
+  v0.5.3 added 23 exported symbols and changed two values: the ACP mapping and
+  authentication types gained JSON tags and `MarshalJSON` / `UnmarshalJSON`;
+  `providererrors.HTTPStatusDetails` and `providererrors.ExtractAPIErrorMessage`;
+  `bedrock.NewAWSSignerForService`; `openai.Config.APIKeyEnvVar`, `NoAPIKey`
+  and `OmitStreamUsage`; `toolutil.ResolveToolSchemas`. `cohere.DefaultBaseURL`
+  is `https://api.cohere.com/v2` (was `https://api.cohere.ai/v1`) and
+  `version.Version` reports `0.5.3` (was `0.5.0`).
+
+Most v0.5.x code compiles unchanged. A few struct fields changed type, and
+those fail at compile time. The other changes match TypeScript behavior:
+your code still compiles but can behave differently at run time, send
+different requests, or return different error text.
+
+How to use this page:
+
+1. Scan the [quick-scan table](./from-v0.5-to-v0.6.part-1-quick-scan.mdx#quick-scan-table). Each row gives a pattern
+   to search your code for.
+2. For each pattern you find, open its section and follow **What to do**.
+3. Rows without a match need no action.
+
+Coding agents can follow the [checklist for coding agents](#for-coding-agents)
+step by step.
+
+Each entry uses the same template:
+
+- **What changed:** the v0.5 behavior, the v0.6 behavior, and the
+  TypeScript reason.
+- **Am I affected?** the identifiers, fields, callbacks or wire behavior to
+  search for.
+- **What to do:** a before/after snippet, or "No action unless you ...".
+- **Kind:** `compile error`, `silent behavior change`, `wire/protocol change`
+  or `error text only`.
+
+Entries marked "(v0.5.3)" also shipped in v0.5.3. If you are on v0.5.3
+already, you can skip them.
+
+## Parts of this guide
+
+The guide is split into 7 pages so that each one loads quickly. Every entry keeps its anchor, and each quick-scan row links to the page that holds its entry.
+
+| Part | Contents | Entries |
+| --- | --- | --- |
+| [Part 1](./from-v0.5-to-v0.6.part-1-quick-scan.mdx) | Quick-scan table | none (table rows link to the entries) |
+| [Part 2](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx) | Compile-time changes, core text and streaming | 133 |
+| [Part 3](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx) | Prompts, tools and agents | 154 |
+| [Part 4](./from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx) | UI message streams, telemetry and errors | 125 |
+| [Part 5](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx) | Providers (all providers, xAI, wrappers) | 152 |
+| [Part 6](./from-v0.5-to-v0.6.part-6-providers-details.mdx) | Providers (per-provider entries) | 297 |
+| [Part 7](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx) | MCP, code mode, harness, policy and reference sections | 149 |
+
+The guide has 1010 entries: 12 compile error, 692 silent behavior change, 222 wire/protocol change and 84 error text only.
+
+## For coding agents {#for-coding-agents}
+
+Follow these steps in order. Do each step completely before you start the
+next one.
+
+1. Upgrade the module and tidy:
+
+   ```bash
+   go get github.com/digitallysavvy/go-ai@v0.6.0
+   go mod tidy
+   ```
+
+2. Build and vet. Fix every error with the matching entry under
+   [Compile-time changes](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#compile-time-changes):
+
+   ```bash
+   go build ./... && go vet ./...
+   ```
+
+3. Search the code for each pattern in the
+   [quick-scan table](./from-v0.5-to-v0.6.part-1-quick-scan.mdx#quick-scan-table). This command covers most of
+   them; run it from the module root:
+
+   ```bash
+   grep -rnE --include='*.go' \
+     -e 'MaxRetries:|RecordInputs:|RecordOutputs:|Evaluate(OnEnd|End)Event\{|EvaluationModelCallEndEvent\{|TextContentBlock\{"' \
+     -e '\.Text\(\)|OnFinish:|TotalTokens|ReasoningText|OnError:|PrepareStep:|OnLanguageModelCallStart:|Request\(\)' \
+     -e 'stream-start|response-metadata|FinishReasonOther|TimeoutError|PerStep|MaxTokens:|OnStartEvent|StopWhen:|"call-"' \
+     -e 'AllowSystemMessages|InstructionMessages|ToolCallConcurrency|ToolChoice|ProviderExecuted|ToolResults|ContextSchema:|ToolApproval:' \
+     -e 'ToolCallID|ActiveTools:|Request\.Messages|DeadlineExceeded|context\.Canceled|ResponseMessages|LanguageModelCallOptions|WorkflowStreamOptions' \
+     -e 'workflowAgent\.generate|WorkflowRunMultiplexer|OnChatSendMessage|UIMessageStreamWithOptions|ToUIMessageStream|KeepAliveMs' \
+     -e 'Integrations:|"ai-sdk"|"go-ai"|TracerName|EnrichSpan|onEvaluate|ai\.evaluat|err\.Error\(\)|\.Provider\(\)' \
+     -e 'promptCacheOptions|OPENAI_API_KEY|DEEPSEEK_API_KEY|DownloadError|klingai|perplexity|Issuer|RequestTimeoutMS|TimeoutMS' \
+     -e 'codemode\.|wazero|acp\.|ClientAppName|AgentSettings|"terminal"|fx\.Settings|policy\.|cohere' \
+     -e 'OnStepStart|PrepareCall:|ParseCompleteOutput|StreamTranscri|no such (evaluation|decision)Model|finishReason|is not allowed' \
+     -e 'ToUIMessageChunk|event\.Ranking|ToolErrorContent|IsError|RepairText|NewStreamTextResultFromParts|xai\.(MCPServer|FileSearch)' \
+     -e 'ai\.ranking|SerializableToolDef|ToolApprovalResponseContent|ConsumeSSEStream|NoObjectGeneratedError|ProviderMetadata|ReasoningFile' \
+     -e 'openaitool\.|anthropic/tools|gateway/tools|providers/xai|\.Title|tool_search|NewShellTool|ProviderArgs|Warnings' \
+     -e 'ResolveSerializableTools|Bash202|Sandbox is not available|return [A-Za-z]*[Ee]rr(or)?(\(.*\))?, nil|OnInput(Start|Delta|Available)|logprobs' \
+     -e 'InputSchemaInput|ExperimentalRefineToolInput|SupportsDeferredResults|UIMessageStreamResponseInit|reasoningEncryptedContent|budgetTokens|redactedData|ExperimentalSandbox|CustomData|Timestamp\.IsZero' \
+     -e 'ToolCallRepairError|InvalidToolCall|ValidateUIMessages|UncheckedStrictToolCalls|serviceTier|safetyIdentifier|promptCacheKey|\[DONE\]|"data-' \
+     -e 'EmbeddingUsage|DoEmbed|SubscribeDiagnostic|NewSimpleStructSchema|NewStructSchema|inputSchemaInput|InputSchema\(|gmicloud|ollama|mistral|no embedding|ToolUIPart\{' \
+     -e 'InvalidToolInputError|SpanRecorder|Ended\(\)|groundingMetadata|safetyRatings|promptFeedback|urlContextMetadata|StopSequences|RawArguments|ResponseHeaders|FinishReasonInterrupted|Prompt\{|ToolChoice\{Type|InputTokens' \
+     -e 'validate:"|ai\.usage\.tokens|Collect(ToolApproval|ToolResult)Continuations|isAborted|isCancelled|ReadUIMessages|ChunksContext|StreamTranslat|DataString|Request\.Body|RawRequest|RequestBody\(\)|alibaba|moonshot|CompletionModel|computer|thoughtSignature|cerebras|bedrock|googlevertex|closed unexpectedly' \
+     -e 'MCPToolSchema|ToolSpec|InputSchema|unsupported part type|languageCode|inputTranscription|SourceText|mai-image|azure|prodia|toolwebfetch|ToolChoice\{|s3://|ParametersMap' \
+     -e 'PerChunk|FirstChunk|Response\.Headers|ResponseHeadersMap|ai\.prompt\.(toolChoice|messages|tools)|JSONSchema\(\)|ResponseFormat\.Schema|jsonschema:"|Files\(\)|Skills\(\)|DecisionJSONPart|signature|zai|huggingface|openresponses|anthropic|perplexity' \
+     -e 'quiverai|reasoning effort none|replicate|InteractionsAgent|bridge\.Conn' \
+     -e 'readableSkillRoots|nativeToolName|ResolveHostToolCall|IsMcpToolCall|SandboxCreator|OnBootstrap|invoke_agent|structuredOutputMode|wav_44100|eleven_v4|searchQueries|reasoningEffort|reasoning_effort|input_required|PolicySandbox|SetNetworkPolicy|FixJSON|web_search_call|AI_NoSuchToolError|propertyNames|IsRealtimeTranscriptionModelID|SSEParser|ToolUIPart|ExperimentalDecide|ToolApproval|SmoothStream|thinkingBudget|disable_parallel_tool_use|GatewayTimeoutError|heygen|topaz|toolwebfetch' \
+     -e 'ToolCallConcurrency|ToolResults|ChunkTypeToolResult|WorkflowChatTransport|locales|phraseList|diarization|keyframes|utterances|domainSecrets|pendingSafetyChecks|responseJsonSchema|ClientAppVersion|expiresAfter|blackForestLabs|hume|rawInput' \
+     -e 'GetTextFromDataURL|ReasonSet|HasReason|HasName\(\)|ToolCall\.Name|Encoding: "|ErrInvalidUTF8Text|"file-data"|"image-url"|anthropicBeta|BaseURL:.*//"|DeprecationWarning' \
+     -e 'OutputErr\(\)|OnStepEnd|ApprovalReason|StructuredOutputText|MessageMetadata|ParallelToolCallMetadata|TakoSearch|reasoning-0|CODEX_HOME|CreateFormFile|multipart|failed to download image|provider options|\.Data\b|ProviderUsage|referenceImages|fal_webhook|invalid UI message chunk|SpeechResult' \
+     -e 'FileData\{Type: types\.FileDataTypeURL|remote file URL must|Invalid URL|allowed types are|ImageContent\{|ReasoningFileContent|AbortReason|ReadUIMessageStream|continuationToken|errorCode|InteractionsModel|ClientSecret|ConversationModel|NewJSONSchema\(|ResponseBody|xai\.VideoModel|Size:|AspectRatio' \
+     -e 'APIKeyFunc|AuthTokenFunc|BearerTokenFunc|\.Detail\b|ChunkTypeFirstChunk|ChunkTypeStreamFinish|CreateTextStreamResponse|DefaultSettingsMiddleware|allowedTools|taskBudget' \
+     -e 'LangSmithDeploymentTransport|LANGGRAPH_API_KEY|aiobj-|LegacyContentType|ExperimentalDownload|WithShellSandboxDescription|MintBridgeToken|BRIDGE_AUTH|bridge\.token|DecisionModel\(|LoadAPIKeyError|RequestCounts|ResponseHeaders\["[A-Z]|exception\.type|toolCall\.durationMs|TranscriptionJob|DoStartBatch|amazon-bedrock request failed|elicitation|MaxInputBytesPerCall|textFormat|ExperimentalToolCallers|MockTextStream|provider error \(0\)' .
+   ```
+
+4. For each match, open the entry the table links to. Apply **What to do**.
+   If the entry says "No action unless you ...", check the condition and
+   move on if it does not apply.
+5. Check what the grep cannot find: telemetry dashboards and queries
+   ([Telemetry and events](./from-v0.5-to-v0.6.part-4-ui-telemetry-errors.mdx#telemetry-and-events)), persisted ACP or fx
+   state ([ACP state](./from-v0.5-to-v0.6.part-7-mcp-code-harness.mdx#acp-state)), environment variables for wrapper
+   providers ([Wrapper API keys](./from-v0.5-to-v0.6.part-5-providers-by-group.mdx#wrapper-api-keys)), OpenAI-compatible
+   servers that reject `tool_choice` ([Unset ToolChoice](./from-v0.5-to-v0.6.part-3-prompts-tools-agents.mdx#tool-choice-auto)),
+   and golden files with escaped JSON ([JSON escaping](./from-v0.5-to-v0.6.part-2-compile-and-core.mdx#json-not-html-escaped)).
+6. Run the tests with the race detector, since tools now run concurrently:
+
+   ```bash
+   go test -race ./...
+   ```
+
+7. Fix failing tests by the entry that covers them. Do not change an
+   assertion to match new behavior unless an entry on this page describes
+   that behavior.
+
+## Related documentation
+
+- [Known differences from the TypeScript AI SDK](./known-differences.mdx)
+- [Migrating from v0.4.x to v0.5.0](./from-v0.4-to-v0.5.mdx)
+- [Migrating from the TypeScript AI SDK](./from-typescript-ai-sdk.mdx)

@@ -1,0 +1,5 @@
+== pkg/providers/prodia.prodiaJobResponse
+json: {"id":"sample id","created_at":"sample createdat","updated_at":"sample updatedat","expires_at":"sample expiresat","state":{"current":"sample current"},"config":{"seed":1.5},"metrics":{"elapsed":1.5,"ips":1.5},"price":{"product":"sample product","dollars":1.5}}
+goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: exact

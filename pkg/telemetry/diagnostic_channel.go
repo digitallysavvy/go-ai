@@ -3,34 +3,46 @@ package telemetry
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"sync/atomic"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/sdkversion"
 )
 
 // DiagnosticEventType is the stable name of a telemetry diagnostic event.
 type DiagnosticEventType string
 
 const (
-	DiagnosticEventOnStart                    DiagnosticEventType = "onStart"
-	DiagnosticEventOnStepStart                DiagnosticEventType = "onStepStart"
-	DiagnosticEventOnLanguageModelCallStart   DiagnosticEventType = "onLanguageModelCallStart"
-	DiagnosticEventOnLanguageModelCallEnd     DiagnosticEventType = "onLanguageModelCallEnd"
-	DiagnosticEventOnToolExecutionStart       DiagnosticEventType = "onToolExecutionStart"
-	DiagnosticEventOnToolExecutionEnd         DiagnosticEventType = "onToolExecutionEnd"
-	DiagnosticEventOnChunk                    DiagnosticEventType = "onChunk"
-	DiagnosticEventOnStepEnd                  DiagnosticEventType = "onStepEnd"
-	DiagnosticEventOnStepFinish               DiagnosticEventType = "onStepFinish"
-	DiagnosticEventOnObjectStepStart          DiagnosticEventType = "onObjectStepStart"
-	DiagnosticEventOnObjectStepFinish         DiagnosticEventType = "onObjectStepFinish"
-	DiagnosticEventOnEmbedStart               DiagnosticEventType = "onEmbedStart"
-	DiagnosticEventOnEmbedEnd                 DiagnosticEventType = "onEmbedEnd"
-	DiagnosticEventOnRerankStart              DiagnosticEventType = "onRerankStart"
-	DiagnosticEventOnRerankEnd                DiagnosticEventType = "onRerankEnd"
-	DiagnosticEventOnEvaluateStart            DiagnosticEventType = "experimental_onEvaluateStart"
-	DiagnosticEventOnEvaluateEnd              DiagnosticEventType = "experimental_onEvaluateEnd"
-	DiagnosticEventOnEvaluationModelCallStart DiagnosticEventType = "experimental_onEvaluationModelCallStart"
-	DiagnosticEventOnEvaluationModelCallEnd   DiagnosticEventType = "experimental_onEvaluationModelCallEnd"
+	DiagnosticEventOnStart                  DiagnosticEventType = "onStart"
+	DiagnosticEventOnStepStart              DiagnosticEventType = "onStepStart"
+	DiagnosticEventOnLanguageModelCallStart DiagnosticEventType = "onLanguageModelCallStart"
+	DiagnosticEventOnLanguageModelCallEnd   DiagnosticEventType = "onLanguageModelCallEnd"
+	DiagnosticEventOnToolExecutionStart     DiagnosticEventType = "onToolExecutionStart"
+	DiagnosticEventOnToolExecutionEnd       DiagnosticEventType = "onToolExecutionEnd"
+	DiagnosticEventOnChunk                  DiagnosticEventType = "onChunk"
+	DiagnosticEventOnStepEnd                DiagnosticEventType = "onStepEnd"
+	DiagnosticEventOnStepFinish             DiagnosticEventType = "onStepFinish"
+	// DiagnosticEventOnStepError is published by FireOnStepError (TS
+	// onStepError: a started step failed or was aborted before it produced
+	// a result).
+	DiagnosticEventOnStepError              DiagnosticEventType = "onStepError"
+	DiagnosticEventOnObjectStepStart        DiagnosticEventType = "onObjectStepStart"
+	DiagnosticEventOnObjectStepFinish       DiagnosticEventType = "onObjectStepFinish"
+	DiagnosticEventOnEmbedStart             DiagnosticEventType = "onEmbedStart"
+	DiagnosticEventOnEmbedEnd               DiagnosticEventType = "onEmbedEnd"
+	DiagnosticEventOnRerankStart            DiagnosticEventType = "onRerankStart"
+	DiagnosticEventOnRerankEnd              DiagnosticEventType = "onRerankEnd"
+	DiagnosticEventOnDecideStart            DiagnosticEventType = "experimental_onDecideStart"
+	DiagnosticEventOnDecideEnd              DiagnosticEventType = "experimental_onDecideEnd"
+	DiagnosticEventOnDecisionModelCallStart DiagnosticEventType = "experimental_onDecisionModelCallStart"
+	DiagnosticEventOnDecisionModelCallEnd   DiagnosticEventType = "experimental_onDecisionModelCallEnd"
+
+	DiagnosticEventOnExtractStart             DiagnosticEventType = "experimental_onExtractStart"
+	DiagnosticEventOnExtractEnd               DiagnosticEventType = "experimental_onExtractEnd"
+	DiagnosticEventOnExtractionModelCallStart DiagnosticEventType = "experimental_onExtractionModelCallStart"
+	DiagnosticEventOnExtractionModelCallEnd   DiagnosticEventType = "experimental_onExtractionModelCallEnd"
 	DiagnosticEventOnEnd                      DiagnosticEventType = "onEnd"
 	DiagnosticEventOnError                    DiagnosticEventType = "onError"
 	DiagnosticEventOnAbort                    DiagnosticEventType = "onAbort"
@@ -39,6 +51,13 @@ const (
 	DiagnosticEventOnEmbedFinish  DiagnosticEventType = DiagnosticEventOnEmbedEnd
 	DiagnosticEventOnRerankFinish DiagnosticEventType = DiagnosticEventOnRerankEnd
 	DiagnosticEventOnFinish       DiagnosticEventType = DiagnosticEventOnEnd
+
+	// Deprecated: the evaluate events were renamed to decide; the published
+	// event type is the decide one.
+	DiagnosticEventOnEvaluateStart            DiagnosticEventType = DiagnosticEventOnDecideStart
+	DiagnosticEventOnEvaluateEnd              DiagnosticEventType = DiagnosticEventOnDecideEnd
+	DiagnosticEventOnEvaluationModelCallStart DiagnosticEventType = DiagnosticEventOnDecisionModelCallStart
+	DiagnosticEventOnEvaluationModelCallEnd   DiagnosticEventType = DiagnosticEventOnDecisionModelCallEnd
 )
 
 // DiagnosticMessage is published to diagnostic subscribers for every telemetry
@@ -46,6 +65,11 @@ const (
 type DiagnosticMessage struct {
 	Type  DiagnosticEventType
 	Event interface{}
+	// AIVersion is the version of the SDK that emitted the event, so
+	// subscribers can tell which release filtered runtime and tool context.
+	// Publish fills it in when empty. Mirrors the TS `aiVersion` field the
+	// telemetry dispatcher adds to every event (TS #23958).
+	AIVersion string
 }
 
 // DiagnosticHandler receives diagnostic messages.
@@ -93,6 +117,9 @@ func (c *DiagnosticChannel) Publish(ctx context.Context, msg DiagnosticMessage) 
 	if c == nil {
 		return nil
 	}
+	if msg.AIVersion == "" {
+		msg.AIVersion = sdkversion.Version
+	}
 	c.mu.RLock()
 	handlers := make([]DiagnosticHandler, 0, len(c.subscribers))
 	for _, handler := range c.subscribers {
@@ -107,15 +134,21 @@ func (c *DiagnosticChannel) Publish(ctx context.Context, msg DiagnosticMessage) 
 	var wg sync.WaitGroup
 	for i, handler := range handlers {
 		wg.Add(1)
-		go func(i int, handler DiagnosticHandler) {
-			defer wg.Done()
-			defer func() {
-				if recovered := recover(); recovered != nil {
-					errs[i] = fmt.Errorf("diagnostic subscriber panic: %v", recovered)
-				}
-			}()
+		i, handler := i, handler
+		guard.Go("diagnostic subscriber", func() {
 			errs[i] = handler(ctx, msg)
-		}(i, handler)
+		}, func(f *guard.Fault) {
+			if f != nil {
+				if f.Kind == guard.Goexit {
+					// runtime.Goexit in the handler: the goroutine ends, the
+					// publisher still gets an error for it
+					errs[i] = errors.New("diagnostic subscriber ended its goroutine without returning")
+				} else {
+					errs[i] = errors.New("diagnostic subscriber panic: " + f.Text)
+				}
+			}
+			wg.Done()
+		})
 	}
 	wg.Wait()
 
@@ -152,7 +185,7 @@ func SubscribeDiagnosticTyped[E any](eventType DiagnosticEventType, handler func
 		}
 		event, ok := msg.Event.(E)
 		if !ok {
-			return fmt.Errorf("diagnostic event %s has payload %T", msg.Type, msg.Event)
+			return cycleguard.Errorf("diagnostic event %s has payload %T", msg.Type, msg.Event)
 		}
 		return handler(ctx, event)
 	})

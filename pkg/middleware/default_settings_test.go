@@ -99,8 +99,9 @@ func TestMergeGenerateOptions_NilOverrides(t *testing.T) {
 
 	result := mergeGenerateOptions(defaults, nil)
 
-	if result != defaults {
-		t.Error("expected defaults to be returned when overrides is nil")
+	// r117: an equal copy, not the shared settings object itself.
+	if result == defaults || result.Temperature != defaults.Temperature {
+		t.Error("expected a copy of defaults when overrides is nil")
 	}
 }
 
@@ -663,5 +664,16 @@ func TestGenerateOptions_AllFieldsCoveredByMerge(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("field %s was dropped or altered by mergeGenerateOptions: got %#v, want %#v", name, got, want)
 		}
+	}
+}
+
+func TestMergeGenerateOptions_ResponseFormatMergesKeysLikeMergeObjects(t *testing.T) {
+	got := mergeGenerateOptions(
+		&provider.GenerateOptions{ResponseFormat: &provider.ResponseFormat{Type: "json", Name: "person", Description: "a person"}},
+		&provider.GenerateOptions{ResponseFormat: &provider.ResponseFormat{Type: "json", Schema: map[string]interface{}{"type": "object"}}},
+	)
+	rf := got.ResponseFormat
+	if rf.Name != "person" || rf.Description != "a person" || rf.Schema == nil {
+		t.Fatalf("response format = %+v", rf)
 	}
 }

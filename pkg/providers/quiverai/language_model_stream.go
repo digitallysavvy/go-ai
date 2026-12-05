@@ -1,6 +1,9 @@
 package quiverai
 
 import (
+	"io"
+	"sync/atomic"
+
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -23,9 +26,16 @@ type quiverAIStream struct {
 	hasPending   bool
 	pendingChunk *provider.StreamChunk
 	pendingErr   error
+
+	// closed is set by Close, which may run on another goroutine while Next
+	// is consuming the stream.
+	closed atomic.Bool
 }
 
 func (s *quiverAIStream) Next() (*provider.StreamChunk, error) {
+	if s.closed.Load() {
+		return nil, io.EOF
+	}
 	if !s.started {
 		s.started = true
 		chunk, err := s.inner.Next()
@@ -48,8 +58,11 @@ func (s *quiverAIStream) Next() (*provider.StreamChunk, error) {
 	return s.inner.Next()
 }
 
-func (s *quiverAIStream) Err() error   { return s.inner.Err() }
-func (s *quiverAIStream) Close() error { return s.inner.Close() }
+func (s *quiverAIStream) Err() error { return s.inner.Err() }
+func (s *quiverAIStream) Close() error {
+	s.closed.Store(true)
+	return s.inner.Close()
+}
 
 // RequestBody implements provider.StreamRequestBody by delegating to inner
 // when inner implements it, so wrapping the Open Responses stream doesn't
@@ -57,6 +70,24 @@ func (s *quiverAIStream) Close() error { return s.inner.Close() }
 func (s *quiverAIStream) RequestBody() interface{} {
 	if rb, ok := s.inner.(provider.StreamRequestBody); ok {
 		return rb.RequestBody()
+	}
+	return nil
+}
+
+// RequestURL implements provider.StreamRequestURL by delegating to the
+// wrapped stream.
+func (s *quiverAIStream) RequestURL() string {
+	if ru, ok := s.inner.(provider.StreamRequestURL); ok {
+		return ru.RequestURL()
+	}
+	return ""
+}
+
+// ResponseHeaders implements provider.StreamResponseHeaders by delegating to
+// the wrapped stream (TS doStream response.headers, review round 87e).
+func (s *quiverAIStream) ResponseHeaders() map[string]string {
+	if rh, ok := s.inner.(provider.StreamResponseHeaders); ok {
+		return rh.ResponseHeaders()
 	}
 	return nil
 }

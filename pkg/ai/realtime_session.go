@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 	"golang.org/x/net/websocket"
 )
@@ -40,6 +43,61 @@ type RealtimeSessionOptions struct {
 	ClientSecret  *provider.ClientSecretResult
 	SessionConfig *provider.RealtimeSessionConfig
 	Dialer        RealtimeDialer
+
+	// Intent, when set, connects server-side to the endpoint variant for
+	// that intent through the model's provider.RealtimeServerConnectionProvider
+	// (the long-lived provider credential, never a client secret; meant for
+	// trusted servers) and serializes client events with its
+	// provider.RealtimeIntentCodec when it has one. ClientSecret is then
+	// ignored. Empty (the default) keeps the existing connection flow, so
+	// existing callers never switch to the long-lived key. Mirrors the TS
+	// getServerWebSocketConfig({ intent }) / serializeClientEvent(event,
+	// { intent }) server flow (892af4dab7).
+	Intent RealtimeSessionIntent
+}
+
+// RealtimeSessionIntent selects the realtime endpoint variant (TS
+// Experimental_RealtimeSessionIntent).
+type RealtimeSessionIntent = provider.RealtimeSessionIntent
+
+// Realtime session intents (TS 'conversation' | 'transcription').
+const (
+	RealtimeSessionIntentConversation  = provider.RealtimeSessionIntentConversation
+	RealtimeSessionIntentTranscription = provider.RealtimeSessionIntentTranscription
+)
+
+// Realtime connection kinds a model can declare through
+// RealtimeConnectionsProvider (TS capabilities.connections).
+const (
+	// RealtimeConnectionClientSecretWebSocket connects with a short-lived
+	// client secret (DoCreateClientSecret + GetWebSocketConfig).
+	RealtimeConnectionClientSecretWebSocket = "client-secret-websocket"
+	// RealtimeConnectionServerWebSocket connects server-side with the
+	// provider credential in request headers.
+	RealtimeConnectionServerWebSocket = "server-websocket"
+)
+
+// RealtimeConversationContinuous is the RealtimeConversationProvider value
+// of a continuous (PCM audio-chunk) model; any other value is turn-based
+// (TS capabilities.conversation).
+const RealtimeConversationContinuous = "continuous"
+
+// RealtimeConnectionsProvider is an optional realtime model capability that
+// declares the connection kinds the model supports (TS
+// capabilities.connections). ConnectRealtime rejects a connection kind the
+// model did not declare. A model that does not implement it is not checked,
+// so existing models keep their behavior.
+type RealtimeConnectionsProvider interface {
+	RealtimeConnections() []string
+}
+
+// RealtimeConversationProvider is an optional realtime model capability that
+// reports the conversation kind (TS capabilities.conversation): "continuous"
+// or "turn-based". A continuous model connects with a client secret only
+// when it explicitly declares RealtimeConnectionClientSecretWebSocket in
+// RealtimeConnectionsProvider; the turn-based default does not count.
+type RealtimeConversationProvider interface {
+	RealtimeConversation() string
 }
 
 type RealtimeSession struct {
@@ -50,6 +108,7 @@ type RealtimeSession struct {
 	closeOnce sync.Once
 	parser    func(raw json.RawMessage) ([]provider.RealtimeServerEvent, error)
 	lifecycle provider.RealtimeLifecycle
+	intent    RealtimeSessionIntent
 }
 
 func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeModelV4, opts RealtimeSessionOptions) (*RealtimeSession, error) {
@@ -61,12 +120,29 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 		dialer = WebSocketRealtimeDialer{}
 	}
 
+	if err := checkRealtimeConnection(model, opts); err != nil {
+		return nil, err
+	}
+	if err := checkRealtimeSessionOptions(opts.SessionConfig); err != nil {
+		return nil, err
+	}
+
 	// A server-websocket-config model (e.g. OpenAI Live) authenticates the
 	// connection itself with request headers instead of a per-connection
 	// token minted via DoCreateClientSecret, matching TS
 	// getServerWebSocketConfig().
 	var cfg provider.WebSocketConfig
-	if serverModel, ok := model.(provider.RealtimeServerWebSocketConfigProvider); ok {
+	if opts.Intent != "" {
+		connector, ok := model.(provider.RealtimeServerConnectionProvider)
+		if !ok {
+			return nil, fmt.Errorf("realtime model does not support server connections for the '%s' session intent (RealtimeServerConnectionProvider)", opts.Intent)
+		}
+		built, err := connector.GetServerConnection(ctx, provider.RealtimeServerConnectionOptions{Intent: opts.Intent})
+		if err != nil {
+			return nil, err
+		}
+		cfg = built
+	} else if serverModel, ok := model.(provider.RealtimeServerWebSocketConfigProvider); ok {
 		built, err := serverModel.GetServerWebSocketConfig()
 		if err != nil {
 			return nil, err
@@ -92,12 +168,18 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 		cfg = wsConfigProvider.GetWebSocketConfig(secret.Token, secret.URL)
 	}
 
+	// TS connect() re-checks current() after the token request: a session
+	// disconnected (here: ctx done) while the setup was in flight opens no
+	// socket, even when the request itself succeeded.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	conn, err := dialer.Dial(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	s := &RealtimeSession{model: model, conn: conn, done: make(chan struct{})}
+	s := &RealtimeSession{model: model, conn: conn, done: make(chan struct{}), intent: opts.Intent}
 	if factory, ok := model.(provider.RealtimeServerEventParserFactory); ok {
 		s.parser = factory.NewServerEventParser()
 	}
@@ -129,13 +211,16 @@ func ConnectRealtime(ctx context.Context, model provider.Experimental_RealtimeMo
 	// only when ctx is itself cancelled -- otherwise it leaks for the
 	// lifetime of ctx (forever for context.Background()), one per session
 	// (R1-3).
-	go func() {
+	// Close calls the caller's connection on this SDK goroutine: a panic there
+	// must not end the process. The error of Close is discarded here, and so is
+	// a fault (a failure of the same kind).
+	guard.Go("realtime session Close", func() {
 		select {
 		case <-ctx.Done():
 			_ = s.Close()
 		case <-s.done:
 		}
-	}()
+	}, func(*guard.Fault) {})
 	return s, nil
 }
 
@@ -166,7 +251,13 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 			return s.conn.Send(ctx, data)
 		}
 	}
-	raw, err := s.model.SerializeClientEvent(event)
+	var raw json.RawMessage
+	var err error
+	if codec, ok := s.model.(provider.RealtimeIntentCodec); ok && s.intent != "" {
+		raw, err = codec.SerializeClientEventForIntent(event, s.intent)
+	} else {
+		raw, err = s.model.SerializeClientEvent(event)
+	}
 	if err != nil {
 		return err
 	}
@@ -176,6 +267,15 @@ func (s *RealtimeSession) Send(ctx context.Context, event provider.RealtimeClien
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.conn.Send(ctx, raw)
+}
+
+// sendLocked writes a text frame under the session's send lock, so a
+// health-check response written from Read never overlaps a Send from another
+// goroutine (a RealtimeWebSocketConn is not required to be write-safe).
+func (s *RealtimeSession) sendLocked(ctx context.Context, data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conn.Send(ctx, data)
 }
 
 func (s *RealtimeSession) Read(ctx context.Context) ([]provider.RealtimeServerEvent, error) {
@@ -212,7 +312,7 @@ func (s *RealtimeSession) Read(ctx context.Context) ([]provider.RealtimeServerEv
 					if checker, ok := s.model.(provider.RealtimeHealthCheckResponder); ok {
 						response, ok := checker.GetHealthCheckResponse(raw)
 						if ok && len(response) > 0 && string(response) != "null" {
-							if err := s.conn.Send(ctx, response); err != nil {
+							if err := s.sendLocked(ctx, response); err != nil {
 								return nil, err
 							}
 						}
@@ -235,7 +335,7 @@ func (s *RealtimeSession) Read(ctx context.Context) ([]provider.RealtimeServerEv
 		if checker, ok := s.model.(provider.RealtimeHealthCheckResponder); ok {
 			response, ok := checker.GetHealthCheckResponse(raw)
 			if ok && len(response) > 0 && string(response) != "null" {
-				if err := s.conn.Send(ctx, response); err != nil {
+				if err := s.sendLocked(ctx, response); err != nil {
 					return nil, err
 				}
 			}
@@ -269,7 +369,25 @@ func (s *RealtimeSession) Close() error {
 		// Best-effort: a graceful finalization event (e.g. OpenAI Live's
 		// "session-close") lets the provider end the session cleanly. A
 		// failure here must not prevent the socket from closing.
-		_ = s.Send(context.Background(), provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
+		// Bounded: a peer that stopped reading must not hold Close.
+		// Send waits on the session's send lock (not ctx-aware), which a Send
+		// stuck on such a peer holds: so it runs on its own goroutine, and
+		// Close stops waiting for it at the bound; the connection close
+		// below ends the stuck write and so the goroutine.
+		finCtx, cancelFin := context.WithTimeout(context.Background(), wsutil.CloseTimeout)
+		fin := make(chan struct{})
+		// The model's serializer and the connection's Send are caller
+		// functions on this SDK goroutine: a panic there is a failed
+		// best-effort send, never the end of the process. Close stops waiting
+		// at fin; done releases it, whatever ended the send.
+		guard.Go("realtime finalization send", func() {
+			_ = s.Send(finCtx, provider.RealtimeClientEvent{Type: s.lifecycle.FinalizationEventType})
+		}, func(*guard.Fault) { close(fin) })
+		select {
+		case <-fin:
+		case <-finCtx.Done():
+		}
+		cancelFin()
 	}
 	return s.conn.Close()
 }
@@ -302,10 +420,22 @@ type xNetWebSocketConn struct {
 	// before the ctx select, so a stalled concurrent send could block a
 	// subsequent call's ctx cancellation indefinitely).
 	sendSem chan struct{}
+
+	// recvSem serializes receives; pending holds the single in-flight read
+	// started by a receive whose ctx ended first, so the frame it eventually
+	// reads goes to the next receive instead of being dropped.
+	recvSem chan struct{}
+	pending chan realtimeFrameResult
+	// recvErr is the error that ended the receive side (a close frame, a
+	// failed or malformed frame, a dropped socket). It is final, as a closed
+	// ReadableStream stays closed: a later receive returns it at once instead
+	// of starting a read on a connection the peer has finished with, which
+	// would block until ctx ends. Guarded by recvSem.
+	recvErr error
 }
 
 func newXNetWebSocketConn(conn *websocket.Conn) *xNetWebSocketConn {
-	return &xNetWebSocketConn{conn: conn, sendSem: make(chan struct{}, 1)}
+	return &xNetWebSocketConn{conn: conn, sendSem: make(chan struct{}, 1), recvSem: make(chan struct{}, 1)}
 }
 
 // lockSend acquires the send semaphore, respecting ctx cancellation while
@@ -337,21 +467,68 @@ func (c *xNetWebSocketConn) Send(ctx context.Context, message []byte) error {
 }
 
 func (c *xNetWebSocketConn) Receive(ctx context.Context) ([]byte, error) {
-	text, err := wsutil.Receive(ctx, c.conn)
+	frame, err := c.receiveFrame(ctx)
 	if err != nil {
-		if wsutil.IsCleanClose(err) {
+		if errors.Is(err, io.EOF) || wsutil.IsCleanClose(err) {
 			return nil, io.EOF
+		}
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			return nil, err
 		}
 		return nil, fmt.Errorf("realtime websocket receive failed: %w", err)
 	}
-	return []byte(text), nil
+	return frame.data, nil
+}
+
+type realtimeFrameResult struct {
+	frame realtimeFrame
+	err   error
+}
+
+// receiveFrame returns the next frame. The read runs on its own goroutine so
+// ctx can end the wait; when it does, that read stays pending and its frame
+// is handed to the next call (a second concurrent reader would race it and
+// drop or reorder frames).
+func (c *xNetWebSocketConn) receiveFrame(ctx context.Context) (realtimeFrame, error) {
+	select {
+	case c.recvSem <- struct{}{}:
+	case <-ctx.Done():
+		return realtimeFrame{}, ctx.Err()
+	}
+	defer func() { <-c.recvSem }()
+	if c.recvErr != nil {
+		return realtimeFrame{}, c.recvErr
+	}
+	if c.pending == nil {
+		ch := make(chan realtimeFrameResult, 1)
+		c.pending = ch
+		go func() {
+			// One whole message: continuation frames are joined and the
+			// UTF-8 check runs on the whole text, as the TS WebSocket
+			// message event delivers it (core2-02).
+			data, binary, err := wsutil.ReceiveMessage(c.conn)
+			ch <- realtimeFrameResult{frame: realtimeFrame{data: data, binary: binary}, err: err}
+		}()
+	}
+	select {
+	case <-ctx.Done():
+		return realtimeFrame{}, ctx.Err()
+	case res := <-c.pending:
+		c.pending = nil
+		if res.err != nil {
+			c.recvErr = res.err
+		}
+		return res.frame, res.err
+	}
 }
 
 func (c *xNetWebSocketConn) Close() error {
 	if c == nil || c.conn == nil {
 		return nil
 	}
-	return c.conn.Close()
+	// CloseConn: a plain Close waits behind a write blocked on a peer that
+	// stopped reading (it takes the frame write lock).
+	return wsutil.CloseConn(c.conn)
 }
 
 // SendBinary sends message as a binary WS frame (RealtimeBinaryConn), unlike
@@ -378,8 +555,9 @@ func (c *xNetWebSocketConn) SendBinary(ctx context.Context, message []byte) erro
 // realtimeFrameTypeCodec mirrors websocket.Message but additionally reports
 // the frame's payload type. websocket.Message discards it: its Unmarshal
 // only inspects the target's Go type (*string/*[]byte), never the frame's
-// actual TextFrame/BinaryFrame opcode, so there is no way to learn whether a
-// received frame was binary through the public Codec API.
+// actual TextFrame/BinaryFrame opcode. It reads a single frame, so the
+// session receives with wsutil.ReceiveMessage; the codec remains for the
+// frame-level test servers.
 var realtimeFrameTypeCodec = websocket.Codec{
 	Marshal: func(v interface{}) (msg []byte, payloadType byte, err error) {
 		switch data := v.(type) {
@@ -409,26 +587,71 @@ type realtimeFrame struct {
 // ReceiveFrame implements RealtimeBinaryConn, reporting whether the received
 // frame was a binary (vs. text) WS frame.
 func (c *xNetWebSocketConn) ReceiveFrame(ctx context.Context) ([]byte, bool, error) {
-	type result struct {
-		frame realtimeFrame
-		err   error
-	}
-	ch := make(chan result, 1)
-	go func() {
-		var frame realtimeFrame
-		err := realtimeFrameTypeCodec.Receive(c.conn, &frame)
-		ch <- result{frame: frame, err: err}
-	}()
-	select {
-	case <-ctx.Done():
-		return nil, false, ctx.Err()
-	case res := <-ch:
-		if res.err != nil {
-			if errors.Is(res.err, io.EOF) {
-				return nil, false, io.EOF
-			}
-			return nil, false, fmt.Errorf("realtime websocket receive failed: %w", res.err)
+	frame, err := c.receiveFrame(ctx)
+	if err != nil {
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			return nil, false, err
 		}
-		return res.frame.data, res.frame.binary, nil
+		if errors.Is(err, io.EOF) {
+			return nil, false, io.EOF
+		}
+		return nil, false, fmt.Errorf("realtime websocket receive failed: %w", err)
 	}
+	return frame.data, frame.binary, nil
+}
+
+// checkRealtimeSessionOptions rejects a session provider option that contains
+// itself before anything is dialed or requested: the session config is sent
+// as the first frame after the dial, so without this check the socket (or the
+// client-secret request) reached the server first and the cycle failed, or was
+// dropped, only afterwards. Every key is checked, in sorted order, with the
+// same CheckOptionCycle the HTTP model kinds call.
+func checkRealtimeSessionOptions(config *provider.RealtimeSessionConfig) error {
+	if config == nil || len(config.ProviderOptions) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(config.ProviderOptions))
+	for k := range config.ProviderOptions {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if err := providerutils.CheckOptionCycle(k, config.ProviderOptions[k]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkRealtimeConnection mirrors TS validateConnection(): the connection
+// kind ConnectRealtime is about to use must be one the model declares
+// (RealtimeConnectionsProvider), and a continuous model must declare
+// client-secret-websocket explicitly before it connects with a client secret
+// (the legacy default does not count). It runs before any client secret is
+// minted or socket dialed.
+func checkRealtimeConnection(model provider.Experimental_RealtimeModelV4, opts RealtimeSessionOptions) error {
+	connection := RealtimeConnectionClientSecretWebSocket
+	if _, ok := model.(provider.RealtimeServerWebSocketConfigProvider); opts.Intent != "" || ok {
+		connection = RealtimeConnectionServerWebSocket
+	}
+	var kinds []string
+	declared := false
+	if declarer, ok := model.(RealtimeConnectionsProvider); ok {
+		kinds, declared = declarer.RealtimeConnections(), true
+	}
+	supported := !declared
+	for _, kind := range kinds {
+		if kind == connection {
+			supported = true
+		}
+	}
+	if connection == RealtimeConnectionClientSecretWebSocket {
+		if conv, ok := model.(RealtimeConversationProvider); ok && conv.RealtimeConversation() == RealtimeConversationContinuous && !declared {
+			supported = false
+		}
+	}
+	if !supported {
+		return fmt.Errorf("Realtime model does not support %s", connection) //nolint:staticcheck // matches TS SDK's exact error text
+	}
+	return nil
 }

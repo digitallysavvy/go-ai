@@ -1,13 +1,17 @@
 package schema
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
 	"regexp"
+	"sort"
+	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // regexCache memoizes compiled "pattern"/"patternProperties" regular
@@ -141,6 +145,10 @@ func validateArrayConstraints(value interface{}, sch map[string]interface{}, pat
 		}
 	}
 
+	if err := validateContains(rv, n, sch, path, root); err != nil {
+		return err
+	}
+
 	if prefixItems, ok := interfaceSlice(sch["prefixItems"]); ok && len(prefixItems) > 0 {
 		return validateTupleItems(rv, n, prefixItems, sch["items"], nil, path, root)
 	}
@@ -201,18 +209,21 @@ func validateUniqueItems(rv reflect.Value, n int, path string) error {
 // to float64 first so that, e.g., int(1) and float64(1) (which JSON Schema
 // treats as the equal number 1) produce the same key.
 func canonicalUniqueItemsKey(value interface{}) (string, error) {
-	normalized, err := normalizeForCanonicalKey(value)
+	// The value is the caller's data: one that contains itself is an error,
+	// not a walk until the stack overflows. The walk keeps its own path
+	// (cost proportional to the element, not a second pass over it).
+	normalized, err := normalizeForCanonicalKey(value, cycleguard.New())
 	if err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(normalized)
+	b, err := marshalCaller("uniqueItems", normalized)
 	if err != nil {
 		return "", err
 	}
 	return string(b), nil
 }
 
-func normalizeForCanonicalKey(value interface{}) (interface{}, error) {
+func normalizeForCanonicalKey(value interface{}, path *cycleguard.Path) (interface{}, error) {
 	if f, ok := toFloat64(value); ok {
 		return f, nil
 	}
@@ -220,11 +231,16 @@ func normalizeForCanonicalKey(value interface{}) (interface{}, error) {
 	if !rv.IsValid() {
 		return nil, nil
 	}
+	ref, err := path.EnterValue(rv)
+	if err != nil {
+		return nil, err
+	}
+	defer path.Leave(ref)
 	switch rv.Kind() {
 	case reflect.Slice, reflect.Array:
 		out := make([]interface{}, rv.Len())
 		for i := 0; i < rv.Len(); i++ {
-			normalized, err := normalizeForCanonicalKey(rv.Index(i).Interface())
+			normalized, err := normalizeForCanonicalKey(rv.Index(i).Interface(), path)
 			if err != nil {
 				return nil, err
 			}
@@ -233,12 +249,12 @@ func normalizeForCanonicalKey(value interface{}) (interface{}, error) {
 		return out, nil
 	case reflect.Map:
 		if rv.Type().Key().Kind() != reflect.String {
-			return nil, fmt.Errorf("unsupported map key type %s", rv.Type().Key())
+			return nil, cycleguard.Errorf("unsupported map key type %s", rv.Type().Key())
 		}
 		out := make(map[string]interface{}, rv.Len())
 		iter := rv.MapRange()
 		for iter.Next() {
-			normalized, err := normalizeForCanonicalKey(iter.Value().Interface())
+			normalized, err := normalizeForCanonicalKey(iter.Value().Interface(), path)
 			if err != nil {
 				return nil, err
 			}
@@ -305,6 +321,33 @@ func validateObjectConstraints(obj map[string]interface{}, sch map[string]interf
 	}
 	if maxProps, ok := toInt(sch["maxProperties"]); ok && len(obj) > maxProps {
 		return fmt.Errorf("%s: maxProperties: object has %d properties, more than %d", path, len(obj), maxProps)
+	}
+
+	// dependentRequired (JSON Schema 2019-09 / 2020-12): when a property is
+	// present, the properties it lists must be present too. Enforced only for
+	// schemas that declare one of those dialects in the root $schema, matching
+	// TS (Ajv2020 enforces it; the default draft-07 Ajv ignores it).
+	if dependent, ok := sch["dependentRequired"].(map[string]interface{}); ok && supportsDependentRequired(root) {
+		keys := make([]string, 0, len(dependent))
+		for key := range dependent {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if _, present := obj[key]; !present {
+				continue
+			}
+			required, _ := stringSlice(dependent[key])
+			for _, dep := range required {
+				if _, exists := obj[dep]; !exists {
+					return fmt.Errorf("%s.%s: dependentRequired: property is required when %q is present", path, dep, key)
+				}
+			}
+		}
+	}
+
+	if err := validateDependencies(obj, sch, path, root); err != nil {
+		return err
 	}
 
 	if propertyNamesSchema, ok := sch["propertyNames"].(map[string]interface{}); ok {
@@ -378,5 +421,119 @@ func validateObjectConstraints(obj map[string]interface{}, sch map[string]interf
 		}
 	}
 
+	return nil
+}
+
+// supportsDependentRequired reports whether the root schema declares a JSON
+// Schema dialect (2019-09 or 2020-12) that defines dependentRequired.
+func supportsDependentRequired(root map[string]interface{}) bool {
+	dialect, _ := root["$schema"].(string)
+	dialect = strings.TrimSuffix(dialect, "#")
+	return dialect == "https://json-schema.org/draft/2020-12/schema" ||
+		dialect == "https://json-schema.org/draft/2019-09/schema"
+}
+
+// validateAnySchema validates value against a subschema that may be a boolean
+// (true accepts everything, false rejects everything) or an object schema.
+// Any other shape is ignored, like the other applicators.
+func validateAnySchema(value interface{}, raw interface{}, path string, root map[string]interface{}, guard *refGuard) error {
+	switch s := raw.(type) {
+	case bool:
+		if !s {
+			return fmt.Errorf("%s: boolean schema is false", path)
+		}
+	case map[string]interface{}:
+		return validateSchemaValue(value, s, path, root, guard)
+	}
+	return nil
+}
+
+// validateContains mirrors Ajv's contains keyword. minContains and
+// maxContains apply only under JSON Schema 2019-09 / 2020-12 (Ajv2019 and
+// Ajv2020 set opts.next); under draft-07 contains means "at least one item
+// matches".
+func validateContains(rv reflect.Value, n int, sch map[string]interface{}, path string, root map[string]interface{}) error {
+	contains, has := sch["contains"]
+	if !has {
+		return nil
+	}
+	minC, maxC, hasMax := 1, 0, false
+	if supportsDependentRequired(root) {
+		if m, ok := toInt(sch["minContains"]); ok {
+			minC = m
+		}
+		if m, ok := toInt(sch["maxContains"]); ok {
+			maxC, hasMax = m, true
+		}
+	}
+	if !hasMax && minC == 0 {
+		return nil
+	}
+	count := 0
+	for i := 0; i < n; i++ {
+		err := validateAnySchema(rv.Index(i).Interface(), contains, fmt.Sprintf("%s[%d]", path, i), root, newRefGuard())
+		if err == nil {
+			count++
+			continue
+		}
+		if errors.Is(err, errCircularRef) {
+			return err
+		}
+	}
+	if hasMax {
+		if count < minC || count > maxC {
+			return fmt.Errorf("%s: contains: array must contain at least %d and no more than %d valid item(s), found %d", path, minC, maxC, count)
+		}
+		return nil
+	}
+	if count < minC {
+		return fmt.Errorf("%s: contains: array must contain at least %d valid item(s), found %d", path, minC, count)
+	}
+	return nil
+}
+
+// validateDependencies mirrors Ajv's dependencies (property and schema
+// dependencies, draft-07, always enforced like the TS validator) and
+// dependentSchemas (2019-09 / 2020-12 only).
+func validateDependencies(obj map[string]interface{}, sch map[string]interface{}, path string, root map[string]interface{}) error {
+	check := func(keyword string) error {
+		deps, ok := sch[keyword].(map[string]interface{})
+		if !ok {
+			return nil
+		}
+		keys := make([]string, 0, len(deps))
+		for key := range deps {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if _, present := obj[key]; !present {
+				continue
+			}
+			if keyword == "dependencies" {
+				if required, ok := stringSlice(deps[key]); ok {
+					for _, dep := range required {
+						if _, exists := obj[dep]; !exists {
+							return fmt.Errorf("%s.%s: dependencies: property is required when %q is present", path, dep, key)
+						}
+					}
+					continue
+				}
+			}
+			if err := validateAnySchema(obj, deps[key], path, root, newRefGuard()); err != nil {
+				if errors.Is(err, errCircularRef) {
+					return err
+				}
+				return fmt.Errorf("%s: %s: %q schema failed (%s)", path, keyword, key, err.Error())
+			}
+		}
+		return nil
+	}
+	if err := check("dependencies"); err != nil {
+		return err
+	}
+	if supportsDependentRequired(root) {
+		return check("dependentSchemas")
+	}
 	return nil
 }

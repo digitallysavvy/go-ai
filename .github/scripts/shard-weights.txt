@@ -1,0 +1,128 @@
+# Relative cost of the packages in the race-test shards, used by
+# shard-packages.sh. Format: <import path suffix after the module path> <weight>.
+# Packages not listed weigh 1. The weights only balance the shards; they never
+# decide whether a package runs (the "shards-prove" job checks that).
+# pkg/providers is not sharded here: the CI "Test providers" job runs it in
+# its own groups (wire-groups.sh), so the ci.yml shard step leaves it out.
+#
+# Weights are the measured `go test -race` seconds of each package in CI trial
+# run 2 (ci/infra-trial, run 46323277112, 4 shards; round 108), rounded, for
+# packages over 3 s. pkg/workflow carries +20 for the round-108 kind tests,
+# and the new harness packages (registrylint, adversarial) their local times.
+# pkg/codemode (469 s) and pkg/providers/openai (457 s) each weigh more than
+# the average load of the other shards, so each runs in a shard of its own
+# with SHARDS=5 (they ran together in trial shard 1, 10.0 min); the other
+# three shards hold about 725 s of package time each (estimated 5-6 min per
+# job; pkg/providers/xai, 225 s, is the floor).
+#
+# Round 111 gate fix (r111g-bounds). Run 46673173040 (66b0a9950, 5 shards) took
+# 7.8 / 5.0 / 6.5 / 8.6 / 10.8 minutes per job (codemode alone / openai alone /
+# the rest). Changes: pkg/internal/cycleguard 201 -> 100 (its two seeded
+# differential tests now run a reduced count under -race: 95 s -> 27 s locally;
+# it took 304 s on the starved shard-3 runner), placed (by the greedy split)
+# with xai, groq, google, mcp and prompt, away from pkg/ai, pkg/provider,
+# pkg/workflow, gateway, anthropic and openai; pkg/workflow 46 -> 150 (130 s
+# under -race, round-111 kind tests; it was the 10.8-minute shard); pkg/providers/openai
+# 800 -> 300 (5.0 min as a job on its own, about 3 min of it test time) so its
+# shard takes other packages. pkg/codemode (7.8 min) stays alone. Expected job
+# minutes: about 7.8 for codemode, 6.5 to 7 for the others. Five shards cannot
+# get every job under 6 minutes: the five jobs' test time sums to about 27
+# minutes and codemode alone is 5.8 of them (see reports/r111g-bounds.md).
+#
+# Round 111 gate, second change (integrator): every weight above 3 is now the
+# measured `go test -race` seconds of the package in run 46673173040 (the
+# "ok <pkg> <seconds>" lines of the five shard jobs), except
+# pkg/internal/cycleguard: 305 s there, 90 here (27 s against 95 s locally
+# after be0a4d6df reduced its seeded counts under -race). pkg/codemode and
+# pkg/workflow are not sharded any more: each runs in split jobs by test name
+# (test-splits.txt), so they have no weight here. SHARDS stays 5: about
+# 625 s of package time per shard (run 46673173040's shard 2 held 978 s in
+# 6.5 minutes), the heaviest packages (xai 267, openai 235) in different shards.
+# Round 112 rebalance. Run 46733093424 (234ea6731) ran the five shard jobs in
+# 4.6 / 7.1 / 4.1 / 5.9 / 4.4 minutes although the weights above gave every
+# shard 625: a shard's job time is about 1.5 min of setup plus its test time,
+# and its test time per weight unit differed by shard (0.30 / 0.54 / 0.25 /
+# 0.42 / 0.28 s). Shard 1 held openai, whose package run plus its kind matrix
+# (a separate step since 234ea6731) costs more than its 235 seconds. Every
+# weight of a listed package below was multiplied by its shard's measured
+# seconds per weight unit relative to the mean (0.83 / 1.51 / 0.70 / 1.18 /
+# 0.78 for shards 0-4), so a weight is now "job seconds" rather than the
+# package's own `ok` seconds; the greedy split then gives every shard about
+# 223 s of test time (5.2 minutes a job; the aim is every job under 6).
+pkg/internal/cycleguard 106
+pkg/providers/xai 223
+pkg/providers/openai 354
+pkg/providers/gateway 108
+pkg/harness/fx 180
+pkg/harness/fx/internal/libfx 105
+pkg/providerutils/streaming 104
+pkg/ai 157
+pkg/providers/gemini 85
+pkg/internal/jsdate 151
+pkg/providers/google 82
+pkg/providers/deepseek 75
+pkg/providers/moonshot 64
+pkg/providers/groq 135
+pkg/internal/third_party/qjs 50
+pkg/providers/anthropic 46
+pkg/providers/deepgram 66
+pkg/provider 39
+pkg/providers/alibaba 38
+pkg/providerutils 41
+pkg/internal/registrylint 42
+pkg/providers/elevenlabs 56
+pkg/providers/cohere 71
+pkg/providers/openresponses 62
+pkg/mcp 33
+pkg/providers/assemblyai 18
+pkg/providers/mistral 15
+pkg/providers/googlevertex 25
+pkg/internal/adversarial 25
+pkg/telemetry 16
+pkg/providers/azure 13
+pkg/toolbash 27
+pkg/schema 19
+pkg/providerutils/tool 12
+pkg/internal/tsfixture 11
+pkg/internal/jsonorder 13
+pkg/harness/sandbox/vercel 21
+cmd/goai-docs-mcp 12
+pkg/providerutils/prompt 9
+pkg/harness/acp 8
+pkg/harness 13
+pkg/providerutils/websocket 7
+pkg/providers/bedrock 15
+pkg/internal/adversarial/schemakinds 8
+pkg/middleware 11
+pkg/langchain 12
+pkg/harness/harnessutil 7
+pkg/harness/bridge 6
+pkg/providers/perplexity 5
+pkg/providers/cartesia 8
+pkg/harness/claudecode 5
+pkg/internal/jscase 5
+pkg/tui 6
+pkg/toolwebfetch 8
+pkg/registry 4
+pkg/providers/typesafeai 3
+pkg/providers/openai/responses 6
+pkg/policy 3
+pkg/internal/jsonexact 3
+pkg/agent 3
+pkg/providerutils/jsonstr 5
+pkg/providers/topaz 3
+pkg/providers/klingai 2
+pkg/providers/heygen 4
+pkg/internal/fileutil 4
+# TestTSWire recordings (wire-groups.sh): measured -race seconds in trial run
+# 2. gladia (363 s: three cases wait out the 2-minute -race call timeout) and
+# topaz (120 s) each get a group; others weigh 1.
+tswire/gladia 363
+tswire/topaz 120
+tswire/xai 42
+tswire/gateway 41
+tswire/google 16
+tswire/black-forest-labs 11
+tswire/anthropic 9
+tswire/minimax 7
+tswire/deepseek 3

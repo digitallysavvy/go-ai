@@ -234,8 +234,8 @@ config := agent.AgentConfig{
     OnStepStart: func(stepNum int) {
         fmt.Printf("Starting step %d\n", stepNum)
     },
-    OnStepFinish: func(step types.StepResult) {
-        fmt.Printf("Step %d complete: %s\n", step.StepNumber, step.Text)
+    OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+        fmt.Printf("Step %d complete: %s\n", e.StepNumber, e.Text)
     },
     OnToolCall: func(toolCall types.ToolCall) {
         fmt.Printf("Calling tool: %s\n", toolCall.ToolName)
@@ -310,6 +310,7 @@ import (
     "os"
 
     "github.com/digitallysavvy/go-ai/pkg/agent"
+    "github.com/digitallysavvy/go-ai/pkg/ai"
     "github.com/digitallysavvy/go-ai/pkg/provider/types"
     "github.com/digitallysavvy/go-ai/pkg/providers/anthropic"
 )
@@ -370,8 +371,8 @@ func main() {
             },
         },
         MaxSteps: 15,
-        OnStepFinish: func(step types.StepResult) {
-            fmt.Printf("[Step %d] %s\n", step.StepNumber, step.Text)
+        OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+            fmt.Printf("[Step %d] %s\n", e.StepNumber, e.Text)
         },
     })
 

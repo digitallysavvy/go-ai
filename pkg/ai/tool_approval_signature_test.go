@@ -133,12 +133,10 @@ func TestToolResultsToContentPartsSignsWithConfiguredEmptySecret(t *testing.T) {
 	if !ok {
 		t.Fatalf("part = %T, want ToolApprovalRequestContent", parts[0])
 	}
-	if req.Signature == "" {
-		t.Fatal("expected empty-but-configured secret to sign approval request")
-	}
-	valid, err := VerifyToolApprovalSignature([]byte{}, req.Signature, "approval-1", "call-1", "deleteFile", map[string]interface{}{"path": "/tmp/cache"})
-	if err != nil || !valid {
-		t.Fatalf("signature valid = %v, err = %v", valid, err)
+	// Round 116: an empty secret is a key anyone knows (TS: WebCrypto rejects a
+	// zero-length HMAC key with a DataError), so it never signs.
+	if req.Signature != "" {
+		t.Fatalf("empty secret signed approval request: %+v", req)
 	}
 
 	parts = toolResultsToContentParts([]types.ToolResult{{

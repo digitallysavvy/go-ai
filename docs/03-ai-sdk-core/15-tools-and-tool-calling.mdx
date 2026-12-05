@@ -77,6 +77,94 @@ func main() {
 
 > **Note:** When a model uses a tool, it is called a "tool call" and the output of the tool is called a "tool result".
 
+## Typed Tools
+
+`ai.NewTool` builds a tool whose `execute` function receives its input already decoded into a Go type, so arrays arrive as `[]string` or `[]Item` instead of `[]interface{}`. It is the Go counterpart of TypeScript `tool({ inputSchema, execute })`, with the Go type in the place of the Zod schema.
+
+```go
+type WeatherInput struct {
+    Cities []string `json:"cities"`
+    Unit   string   `json:"unit" validate:"oneof=c f"`
+}
+
+weather := ai.MustNewTool("weather", "Look up the weather",
+    func(ctx context.Context, in WeatherInput, opts types.ToolExecutionOptions) (map[string]any, error) {
+        out := map[string]any{}
+        for _, city := range in.Cities {
+            out[city] = "21 " + in.Unit
+        }
+        return out, nil
+    })
+
+result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:  model,
+    Prompt: "Weather in Oslo and Rome?",
+    Tools:  []types.Tool{weather},
+})
+```
+
+The result is an ordinary `types.Tool`. Set `Title`, `Strict`, `ToolApproval`, `ToModelOutput` and the other fields on it after construction. Do not replace `Parameters` or `ValidateInput`; use `ai.WithToolSchema` instead.
+
+| Constructor | Use |
+| --- | --- |
+| `ai.NewTool[In, Out](name, description, execute, opts...)` | Returns `(types.Tool, error)`. |
+| `ai.MustNewTool[In, Out](...)` | Same, panics on a construction error. For package-level variables. |
+| `ai.NewStreamingTool[In, Out](name, description, execute, opts...)` | `execute` returns `iter.Seq2[Out, error]`. Every yielded value is a preliminary result and the last one is the tool output. |
+| `ai.MustNewStreamingTool[In, Out](...)` | Same, panics on a construction error. |
+| `ai.WithToolSchema(s)` | Option: send `s` to the model and validate against it instead of the schema generated from `In`. The input is still decoded into `In`. |
+
+`In` must be a struct, a pointer to a struct, or a map with string keys. Any other type, an empty name or a nil `execute` is a construction error.
+
+### The input schema
+
+The model is sent `ai.SchemaFor[In]()`, so the rules in [SchemaFor](./10-generating-structured-data.mdx#schemafor-helper) apply. The ones that matter most for tools:
+
+- A field is required unless its `json` tag has `omitempty` or `omitzero`, or it is a pointer. `validate:"required"` forces a field to be required.
+- `validate:"oneof=c f"` becomes an enum, and `description:"..."` becomes the field description.
+- Every struct object is closed (`additionalProperties: false`), as the TypeScript SDK does for Zod schemas. A call with an unknown key is not invalid: the key is dropped from the call's input, as zod strips it.
+
+Input that fails the schema, or does not decode into `In`, is an invalid tool call, exactly as for an untyped tool: the model sees an `InvalidToolInputError` and tool-call repair works unchanged. `Out` is returned as the tool result without conversion.
+
+To send your own schema, for example one written by hand, pass `ai.WithToolSchema`:
+
+```go
+tool := ai.MustNewTool("lookup", "Look up a record",
+    func(ctx context.Context, in LookupInput, _ types.ToolExecutionOptions) (string, error) {
+        return find(ctx, in.ID)
+    },
+    ai.WithToolSchema(schema.NewSimpleJSONSchema(map[string]interface{}{
+        "type":       "object",
+        "properties": map[string]interface{}{"id": map[string]interface{}{"type": "string"}},
+        "required":   []string{"id"},
+    })))
+```
+
+### Streaming tools
+
+`ai.NewStreamingTool` is the typed form of a generator tool. Each yielded value is sent to the caller as a preliminary result; the last value is the final output.
+
+```go
+type CountdownInput struct {
+    From int `json:"from"`
+}
+
+countdown := ai.MustNewStreamingTool("countdown", "Count down from a number",
+    func(ctx context.Context, in CountdownInput, _ types.ToolExecutionOptions) iter.Seq2[string, error] {
+        return func(yield func(string, error) bool) {
+            for i := in.From; i > 0; i-- {
+                if !yield(fmt.Sprint(i), nil) {
+                    return
+                }
+            }
+            yield("liftoff", nil)
+        }
+    })
+```
+
+### Typed tools and strict mode
+
+Set `Strict` on the returned tool: `weather.Strict = types.BoolPtr(true)`. The generated schema is closed, which strict mode needs. OpenAI strict function schemas also require every property to be listed in `required`, and the Go OpenAI provider does not rewrite schemas, as in TypeScript. A typed tool whose fields are all required (no `omitempty`, `omitzero` or pointer fields) works in strict mode on OpenAI. A tool with optional fields is closed but OpenAI rejects it in strict mode, the same as a Zod schema with `.optional()`.
+
 ## Strict Mode
 
 When enabled, language model providers that support strict tool calling will only generate tool calls that are valid according to your defined `Parameters` schema. This increases the reliability of tool calling. However, not all schemas may be supported in strict mode, and what is supported depends on the specific provider.
@@ -102,7 +190,7 @@ weatherTool := types.Tool{
 }
 ```
 
-> **Note:** Not all providers or models support strict mode. For those that do not, this option is ignored.
+> **Note:** Not all providers or models support strict mode. For those that do not, this option is ignored. For typed tools see [Typed tools and strict mode](#typed-tools-and-strict-mode).
 
 ## Multi-Step Calls
 
@@ -299,6 +387,8 @@ result, _ := ai.GenerateText(ctx, ai.GenerateTextOptions{
     Prompt: "What's the weather?",
 })
 ```
+
+When `ToolChoice` is `none`, the SDK keeps the tool definitions in the request but rejects any tool call the model returns anyway. `GenerateText` and `StreamText` fail with an `ai.ToolChoiceViolationError` (`"Model response contained a tool call even though tool choice was none."`) and never execute the tool or run its `OnInputStart`, `OnInputDelta` and `OnInputAvailable` callbacks. With `StreamText`, tool parts are also withheld from the stream, so client-side tools cannot act on them, and `RepairToolCall` and `ExperimentalRefineToolInput` are not invoked for the rejected calls. A `PrepareStep` override that replaces `none` with another choice lifts the restriction for that step.
 
 ## Tool Execution Options
 
@@ -774,11 +864,12 @@ if err != nil {
     return
 }
 
-// Check for tool errors in the steps
+// Check for tool errors in the steps: a failed call is a tool-error content
+// part (ToolResults holds only successful results, as in TS).
 for _, step := range result.Steps {
-    for _, toolResult := range step.ToolResults {
-        if toolResult.Error != nil {
-            fmt.Printf("Tool %s failed: %v\n", toolResult.ToolName, toolResult.Error)
+    for _, part := range step.Content {
+        if te, ok := part.(types.ToolErrorContent); ok {
+            fmt.Printf("Tool %s failed: %v\n", te.ToolName, te.Error)
         }
     }
 }
@@ -799,7 +890,22 @@ for _, step := range result.Steps {
 
 ## Concurrency and Parallel Tool Execution
 
-The Go AI SDK executes tools sequentially by default, but you can implement parallel execution patterns:
+The Go AI SDK executes all tool calls of a step concurrently by default, as the TypeScript AI SDK does, and returns the results in the order the model generated the calls. Set `ToolCallConcurrency` on `ai.GenerateTextOptions`, `ai.StreamTextOptions`, `agent.AgentConfig` or `agent.AgentGenerateOptions` to run them concurrently with a bound:
+
+```go
+concurrency := 2 // at most two tool calls run at once; 1 means sequential, in model order
+result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
+    Model:               model,
+    Prompt:              "Check the weather in three cities.",
+    Tools:               tools,
+    ToolCallConcurrency: &concurrency,
+    StopWhen:            []ai.StopCondition{ai.IsStepCount(5)},
+})
+```
+
+The value must be at least `1`; otherwise the call returns an `*errors.InvalidArgumentError` for `toolCallConcurrency` before the model is called. Results stay in model order whatever the finishing order. Queued calls are not started after the context is cancelled or a tool execution fails. This option limits SDK-executed (local) tool calls only; provider-executed tools and provider-side parallel tool call settings are unaffected. Approved tool calls resumed from message history run in model order and follow the same default and limit. Because tool `Execute` functions can run at the same time, they must be safe for concurrent use; set `ToolCallConcurrency` to `1` for side-effecting tools that need model order. The legacy `agent.ToolLoopAgent` loop (`Execute`, `GenerateAgent`) follows the same default and bound.
+
+You can also implement your own parallel execution patterns:
 
 ```go
 type ParallelToolExecutor struct {
@@ -940,3 +1046,5 @@ tools := []types.Tool{
 - [Settings](./25-settings.mdx)
 - [Error Handling](./50-error-handling.mdx)
 - [API Reference: Tool Types](../07-reference/types/tools.mdx)
+- [API Reference: Bash Tool](../07-reference/ai/tool-bash.mdx)
+- [API Reference: Web Fetch Tool](../07-reference/ai/tool-web-fetch.mdx)

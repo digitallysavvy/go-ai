@@ -3,8 +3,9 @@ package lmnt
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
+	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 	"io"
 	"net/http"
 	"time"
@@ -38,20 +39,31 @@ func (m *SpeechModel) ModelID() string {
 
 // SpeechModelOptions contains LMNT-specific speech provider options.
 type SpeechModelOptions struct {
-	Conversational *bool
-	Length         *float64
-	Seed           *int
-	Speed          *float64
-	Temperature    *float64
-	TopP           *float64
-	SampleRate     *int
+	Conversational *bool    `json:"conversational,omitempty"`
+	Length         *float64 `json:"length,omitempty"`
+	Seed           *int     `json:"seed,omitempty"`
+	Speed          *float64 `json:"speed,omitempty"`
+	Temperature    *float64 `json:"temperature,omitempty"`
+	TopP           *float64 `json:"topP,omitempty"`
+	SampleRate     *int     `json:"sampleRate,omitempty"`
 }
 
 // DoGenerate synthesizes speech from text
 func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGenerateOptions) (*types.SpeechResult, error) {
+	if opts != nil {
+		if err := providerutils.CheckOptionCycle("lmnt", opts.ProviderOptions["lmnt"]); err != nil {
+			return nil, err
+		}
+	}
+	if opts == nil {
+		opts = &provider.SpeechGenerateOptions{}
+	}
+	if err := validateSpeechOptions(opts.ProviderOptions); err != nil {
+		return nil, err
+	}
 	reqBody, warnings := m.buildRequestBody(opts)
 
-	jsonData, err := json.Marshal(reqBody)
+	jsonData, err := jsonstr.StdMarshalRecovering(reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
@@ -79,14 +91,16 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		// Like every raw-client site: the caller's abort stays as is, a
+		// network failure is the retryable "Cannot connect to API" error.
+		return nil, internalhttp.TransportErrorCtx(req.Context(), err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
 	// Check response status
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		bodyBytes, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(bodyBytes))
+		return nil, internalhttp.StatusProviderErrorFrom("lmnt", internalhttp.StatusErrorFromRaw(resp, bodyBytes))
 	}
 
 	// Read audio data
@@ -106,7 +120,6 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 			Timestamp: currentDate,
 			ModelID:   m.modelID,
 			Headers:   providerutils.ExtractHeaders(resp.Header),
-			Body:      audioData,
 		},
 	}
 
@@ -194,7 +207,7 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) (SpeechMo
 		return SpeechModelOptions{}, false
 	}
 	raw, ok := providerOptions["lmnt"]
-	if !ok {
+	if !ok || raw == nil {
 		return SpeechModelOptions{}, false
 	}
 	switch value := raw.(type) {
@@ -202,13 +215,21 @@ func extractSpeechModelOptions(providerOptions map[string]interface{}) (SpeechMo
 		return value, true
 	case *SpeechModelOptions:
 		if value == nil {
-			return SpeechModelOptions{}, true
+			// A typed nil pointer is absent, like null (TS parseProviderOptions
+			// returns undefined and no option or default is applied).
+			return SpeechModelOptions{}, false
 		}
 		return *value, true
-	case map[string]interface{}:
-		return parseSpeechModelOptionsMap(value), true
 	default:
-		return SpeechModelOptions{}, true
+		// Maps, typed maps and other literals read through their JSON form,
+		// so every integer and float kind parses (typed-option ruling). A nil
+		// map or slice (JSON null) is absent, not an empty options object.
+		normalized, present := providerutils.NormalizeOptionsJSON(map[string]interface{}{"lmnt": value})["lmnt"]
+		if !present || normalized == nil {
+			return SpeechModelOptions{}, false
+		}
+		m, _ := normalized.(map[string]interface{})
+		return parseSpeechModelOptionsMap(m), true
 	}
 }
 

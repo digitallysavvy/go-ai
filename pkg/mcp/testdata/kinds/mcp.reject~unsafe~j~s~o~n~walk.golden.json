@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "mcp.rejectUnsafeJSONWalk",
+ "kinds": {
+  "ordinary-object": {
+   "out": "11"
+  },
+  "ordinary-schema": {
+   "out": "21"
+  }
+ }
+}

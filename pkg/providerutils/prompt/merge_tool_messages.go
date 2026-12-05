@@ -1,8 +1,12 @@
 package prompt
 
 import (
+	"reflect"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/intsafe"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // MergeConsecutiveToolMessages combines consecutive tool-role messages into a
@@ -65,8 +69,16 @@ func MergeConsecutiveToolMessages(messages []types.Message) []types.Message {
 				merged[n-1] = pushDownProviderOptions(merged[n-1], lastMsg.ProviderOptions)
 			}
 			merged = append(merged, msg.Content...)
+			// An empty previous tool message (for example approval-only
+			// responses already filtered out) has no part to carry its
+			// options, so merge them into the combined message instead of
+			// dropping them. Mirrors TS #22178.
+			if len(lastMsg.Content) == 0 {
+				lastMsg.ProviderOptions = mergeProviderOptionsDeep(lastMsg.ProviderOptions, msg.ProviderOptions)
+			} else {
+				lastMsg.ProviderOptions = msg.ProviderOptions
+			}
 			lastMsg.Content = merged
-			lastMsg.ProviderOptions = msg.ProviderOptions
 			continue
 		}
 
@@ -93,10 +105,61 @@ func pushDownProviderOptions(part types.ContentPart, base map[string]interface{}
 }
 
 // mergeProviderOptionsDeep mirrors TS util/merge-objects.ts mergeObjects:
-// overrides win over base on conflicting keys, nested maps are merged
-// recursively, and any other value (including slices) is replaced wholesale
-// by the overrides value.
+// overrides win over base on conflicting keys, objects on both sides are
+// merged recursively, and any other value (including slices) is replaced
+// wholesale by the overrides value. Go-typed objects (typed option structs,
+// map[string]string, pointers to them) are objects too and merge through
+// their JSON form, as TS merges every plain object (typed-option ruling);
+// the prototype-polluting keys TS skips are skipped.
 func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string]interface{} {
+	return mergeProviderOptionsDeepWith(base, overrides, make([]mergeFrame, 0, 8))
+}
+
+// mergeProviderOptionsDeepWith is mergeProviderOptionsDeep with the override
+// objects on the current merge path: an override that contains itself is not
+// merged again, it replaces the base value as it is.
+func mergeProviderOptionsDeepWith(base, overrides map[string]interface{}, path []mergeFrame) map[string]interface{} {
+	// A short path is scanned; from mergeSetFrom frames on, the frames are
+	// also counted in a set, so the cycle check costs O(1) per level instead
+	// of a scan of the path (a 10,000-level chain was 5e7 frame comparisons,
+	// over the 10 s kind-matrix bound under -race on CI ci/r110). Ordinary
+	// options never reach the set and allocate nothing more.
+	return mergeProviderOptionsDeepWithSet(base, overrides, path, mergeSetFor(path))
+}
+
+// mergeSetFrom is the path length from which the frames are kept in a set.
+const mergeSetFrom = 32
+
+// mergeSetFor returns the frame set of a path that long, else nil.
+func mergeSetFor(path []mergeFrame) map[mergeFrame]int {
+	if len(path) < mergeSetFrom {
+		return nil
+	}
+	on := make(map[mergeFrame]int, len(path))
+	for _, f := range path {
+		on[f]++
+	}
+	return on
+}
+
+// onMergePath reports whether f is on the path (on is the path's frame set
+// once it exists).
+func onMergePath(path []mergeFrame, on map[mergeFrame]int, f mergeFrame) bool {
+	if f.n == 0 {
+		return false
+	}
+	if on != nil {
+		return on[f] > 0
+	}
+	for _, p := range path {
+		if p == f {
+			return true
+		}
+	}
+	return false
+}
+
+func mergeProviderOptionsDeepWithSet(base, overrides map[string]interface{}, path []mergeFrame, on map[mergeFrame]int) map[string]interface{} {
 	if base == nil && overrides == nil {
 		return nil
 	}
@@ -112,14 +175,25 @@ func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string
 		result[k] = v
 	}
 	for k, v := range overrides {
-		if v == nil {
+		// TS skips only undefined overrides (an absent key here); an explicit
+		// nil is JSON null and replaces the base value, like TS null.
+		if k == "__proto__" || k == "constructor" || k == "prototype" {
 			continue
 		}
 		if baseVal, ok := result[k]; ok {
-			if baseMap, ok1 := baseVal.(map[string]interface{}); ok1 {
-				if overrideMap, ok2 := v.(map[string]interface{}); ok2 {
-					result[k] = mergeProviderOptionsDeep(baseMap, overrideMap)
-					continue
+			if overrideMap, ok1 := optionsObject(v); ok1 {
+				if baseMap, ok2 := optionsObject(baseVal); ok2 {
+					if frame, _ := newMergeFrame(overrideMap); !onMergePath(path, on, frame) && len(path) < cycleguard.MaxDepth {
+						next := append(path, frame)
+						if on == nil {
+							result[k] = mergeProviderOptionsDeepWithSet(baseMap, overrideMap, next, mergeSetFor(next))
+							continue
+						}
+						on[frame]++
+						result[k] = mergeProviderOptionsDeepWithSet(baseMap, overrideMap, next, on)
+						on[frame]--
+						continue
+					}
 				}
 			}
 		}
@@ -127,3 +201,63 @@ func mergeProviderOptionsDeep(base, overrides map[string]interface{}) map[string
 	}
 	return result
 }
+
+// optionsObject returns v as a JSON object when it is one: a
+// map[string]interface{} as is, and a Go-typed map with string keys, a
+// struct or a pointer to one through its JSON form
+// (providerutils.NormalizeOptionsJSON). Arrays, primitives and nil are not
+// objects.
+func optionsObject(v interface{}) (map[string]interface{}, bool) {
+	if m, ok := v.(map[string]interface{}); ok {
+		return m, true
+	}
+	rv := reflect.ValueOf(v)
+	for n := 0; rv.Kind() == reflect.Pointer; n++ {
+		// A pointer chain longer than maxPointerChain (a self-referencing
+		// named pointer type, type P *P) is not an object.
+		if rv.IsNil() || n >= maxPointerChain {
+			return nil, false
+		}
+		rv = rv.Elem()
+	}
+	switch {
+	case rv.Kind() == reflect.Struct:
+	case rv.Kind() == reflect.Map && rv.Type().Key().Kind() == reflect.String:
+		if rv.IsNil() {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	normalized := providerutils.NormalizeOptionsJSON(map[string]interface{}{"v": v})
+	m, ok := normalized["v"].(map[string]interface{})
+	return m, ok
+}
+
+// MergeProviderOptions deep-merges overrides onto base (TS mergeObjects) and
+// returns the result without mutating either input.
+func MergeProviderOptions(base, overrides map[string]interface{}) map[string]interface{} {
+	return mergeProviderOptionsDeep(base, overrides)
+}
+
+// mergeFrame identifies an override object on the current merge path (its
+// address and length, as cycleguard.Ref does for a map). The path is a short
+// slice scanned linearly: a merge runs on every request over many small
+// objects, where a hash set costs more than the scan.
+type mergeFrame struct {
+	ptr uintptr
+	n   int
+}
+
+// newMergeFrame returns the frame of m; an empty map has none (it cannot
+// contain itself) and the zero frame is never on the path.
+func newMergeFrame(m map[string]interface{}) (mergeFrame, bool) {
+	if len(m) == 0 {
+		return mergeFrame{}, false
+	}
+	return mergeFrame{ptr: reflect.ValueOf(m).Pointer(), n: len(m)}, true
+}
+
+// maxPointerChain bounds the pointer dereferences of one caller value (the
+// bound providerutils uses for option pointer chains).
+const maxPointerChain = 1000

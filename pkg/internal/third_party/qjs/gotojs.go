@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 // ToJsValue converts any Go value to a QuickJS value.
@@ -105,7 +107,7 @@ func (tracker *Tracker[T]) GoMapToJs(
 			if key.Kind() == reflect.String {
 				keyStr = key.String()
 			} else {
-				keyStr = fmt.Sprintf("%v", key.Interface())
+				keyStr = cycleguard.Sprintf("%v", key.Interface())
 			}
 
 			jsValue, err := tracker.toJsValue(c, value.Interface())

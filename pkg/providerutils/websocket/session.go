@@ -2,9 +2,11 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"golang.org/x/net/websocket"
 )
@@ -36,18 +38,35 @@ type Session[T any] struct {
 	err error
 
 	closeOnce sync.Once
+	closed    bool // Close was called (guarded by mu)
 	connMu    sync.Mutex
 	conn      *websocket.Conn
+
+	// the first goroutine started with Go is the run goroutine: the guard's
+	// done closes the parts channel, after the run's fault is recorded
+	// (guarded by mu)
+	runnerStarted bool
+	runnerDone    bool
+	partsOnce     sync.Once
+
+	// abandon is closed by the consumer's own Close (round 119). A Next blocked because the run goroutine
+	// has not finished (a caller source Cancel that never returns) is
+	// released by it, never with a clean EOF.
+	abandon     chan struct{}
+	abandonOnce sync.Once
 }
 
+func (s *Session[T]) abandonNow() { s.abandonOnce.Do(func() { close(s.abandon) }) }
+
 // NewSession creates a Session whose context is derived from parentCtx.
-// Callers start their own run goroutine and must arrange for CloseParts and
-// CancelContext to run (typically both deferred at the top of run) once it
-// returns, mirroring every provider's former
-// `defer close(s.parts); defer s.cancel()`.
+// Callers start their run goroutine with Go (the first Go of a session is the
+// run goroutine): the guard closes the parts channel and cancels the context
+// when it ends, after a fault of it is recorded. A stream that does not start
+// its run with Go calls CloseParts itself.
 func NewSession[T any](parentCtx context.Context) *Session[T] {
 	ctx, cancel := context.WithCancel(parentCtx)
-	return &Session[T]{ctx: ctx, cancel: cancel, parts: make(chan T)}
+	s := &Session[T]{ctx: ctx, cancel: cancel, parts: make(chan T), abandon: make(chan struct{})}
+	return s
 }
 
 // Context returns the session's context, cancelled by Close or CancelContext.
@@ -55,7 +74,33 @@ func (s *Session[T]) Context() context.Context { return s.ctx }
 
 // Next implements provider.TranscriptionStream / provider.SpeechTranslationStream.
 func (s *Session[T]) Next() (*T, error) {
-	part, ok := <-s.parts
+	// After the consumer's own Close, Next never returns an element: an emitter
+	// still blocked in Emit has both its send and ctx.Done ready once a reader
+	// arrives, and select picks one at random, so without this check a part
+	// could be delivered after Close (the stream contract says an error).
+	s.mu.Lock()
+	closed, err := s.closed, s.err
+	s.mu.Unlock()
+	if closed {
+		if err != nil {
+			return nil, err
+		}
+		return nil, io.EOF
+	}
+	var part T
+	var ok bool
+	select {
+	case part, ok = <-s.parts:
+	case <-s.abandon:
+		select {
+		case part, ok = <-s.parts: // the run finished meanwhile: its outcome stands
+			if ok {
+				return nil, s.abandonErr()
+			}
+		default:
+			return nil, s.abandonErr()
+		}
+	}
 	if !ok {
 		s.mu.Lock()
 		err := s.err
@@ -68,6 +113,22 @@ func (s *Session[T]) Next() (*T, error) {
 	return &part, nil
 }
 
+// abandonErr is the result of a Next released by the consumer's own Close
+// while the run had not finished: the stream's recorded error, else io.EOF
+// (the stream contract: a pending Next returns io.EOF after Close and Err is
+// nil). A cancelled caller context alone does not release it: the run
+// goroutine ends on it and the order "the source was cancelled, then Next
+// returns the error" is kept.
+func (s *Session[T]) abandonErr() error {
+	s.mu.Lock()
+	err := s.err
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return io.EOF
+}
+
 // Err implements provider.TranscriptionStream / provider.SpeechTranslationStream.
 func (s *Session[T]) Err() error {
 	s.mu.Lock()
@@ -78,10 +139,14 @@ func (s *Session[T]) Err() error {
 // Close implements provider.TranscriptionStream / provider.SpeechTranslationStream.
 func (s *Session[T]) Close() error {
 	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		s.mu.Unlock()
+		s.abandonNow()
 		s.cancel()
 		s.connMu.Lock()
 		if s.conn != nil {
-			_ = s.conn.Close()
+			_ = CloseConn(s.conn)
 		}
 		s.connMu.Unlock()
 	})
@@ -92,7 +157,10 @@ func (s *Session[T]) Close() error {
 // set (later calls are no-ops), mirroring every provider's former setErr.
 func (s *Session[T]) SetErr(err error) {
 	s.mu.Lock()
-	if s.err == nil {
+	// The consumer's own Close cancels the session context: that cancel is
+	// not a failure of the stream (stream contract: Err is nil after a clean
+	// consumer Close). A caller's ctx cancel before Close stays an error.
+	if s.err == nil && (!s.closed || !errors.Is(err, context.Canceled)) {
 		s.err = err
 	}
 	s.mu.Unlock()
@@ -106,13 +174,45 @@ func (s *Session[T]) Emit(part T) bool {
 	case s.parts <- part:
 		return true
 	case <-s.ctx.Done():
+		// TS connectToWebSocket: an abort fails the stream with
+		// abortSignal.reason (controller.error), even while a part is still
+		// waiting for the consumer; a part pending when the caller closed
+		// the stream is simply dropped.
+		s.mu.Lock()
+		if !s.closed && s.err == nil {
+			s.err = context.Cause(s.ctx)
+		}
+		s.mu.Unlock()
 		return false
 	}
 }
 
-// CloseParts closes the output channel; run() goroutines defer this so a
-// consumer draining Next() observes EOF/the terminal error once run returns.
-func (s *Session[T]) CloseParts() { close(s.parts) }
+// CloseParts closes the output channel so a consumer draining Next() observes
+// EOF/the terminal error.
+//
+// While the run goroutine (the first one started with Go) has not finished
+// the call does nothing: the guard's done closes the parts once the run has
+// ended and its fault, if any, is recorded (a close before that would show the
+// consumer a clean io.EOF for a run that faulted; round 119). A run started
+// with Go does not call it.
+func (s *Session[T]) CloseParts() {
+	s.mu.Lock()
+	pending := s.runnerStarted && !s.runnerDone
+	s.mu.Unlock()
+	if pending {
+		return
+	}
+	s.partsOnce.Do(func() { close(s.parts) })
+}
+
+// runnerFinished is the run goroutine's done step, after its fault (if any) is
+// recorded: the parts close now.
+func (s *Session[T]) runnerFinished() {
+	s.mu.Lock()
+	s.runnerDone = true
+	s.mu.Unlock()
+	s.partsOnce.Do(func() { close(s.parts) })
+}
 
 // CancelContext cancels the session's context directly, releasing its
 // resources as soon as run() returns for any reason instead of only on an
@@ -122,10 +222,45 @@ func (s *Session[T]) CloseParts() { close(s.parts) }
 func (s *Session[T]) CancelContext() { s.cancel() }
 
 // SetConn records the active WebSocket connection so Close can close it.
+//
+// When the session was already closed (Close ran before the dial finished and
+// found no connection to tear down), conn is closed immediately instead of
+// being leaked with a read loop that nothing can interrupt.
 func (s *Session[T]) SetConn(conn *websocket.Conn) {
 	s.connMu.Lock()
 	s.conn = conn
+	closed := s.ctx.Err() != nil
 	s.connMu.Unlock()
+	if closed && conn != nil {
+		_ = CloseConn(conn)
+	}
+}
+
+// Go starts fn on a goroutine of the session. A fault in it that no recover
+// of the stream's own sees (a panic of the caller's audio or text source or of
+// anything else on the goroutine, and a runtime.Goexit, which ends the
+// goroutine without a word) is the stream's error: SetErr, and the session's
+// context is cancelled, so the run loop and the consumer do not wait for what
+// the dead goroutine would have delivered (round 118). The fault is reported
+// once and the goroutine is gone either way.
+func (s *Session[T]) Go(what string, fn func()) {
+	s.mu.Lock()
+	runner := !s.runnerStarted
+	s.runnerStarted = true
+	s.mu.Unlock()
+	// the body is a literal that calls fn: the provider's run is checked where
+	// it is written (it must not publish the stream's end in a defer: the done
+	// below does, after a fault is recorded)
+	guard.Go(what, func() { fn() }, func(f *guard.Fault) {
+		if f != nil {
+			s.SetErr(f)
+			s.cancel()
+		}
+		if runner {
+			s.cancel()
+			s.runnerFinished()
+		}
+	})
 }
 
 // ReportError delivers err on errCh, falling back to ctx.Done() so a send

@@ -1,15 +1,15 @@
 ---
 title: "ByteDance Video Generation"
-description: "Guide to text-to-video and image-to-video generation with the ByteDance Volcengine provider in the Go AI SDK, covering start/end frames and resolution."
+description: "Guide to text-to-video and image-to-video generation with the ByteDance (BytePlus ModelArk) provider in the Go AI SDK, covering start/end frames and resolution."
 ---
 
 # ByteDance Video Generation
 
-This guide covers video generation using the ByteDance (Volcengine) provider in the Go AI SDK.
+This guide covers video generation using the ByteDance (BytePlus ModelArk) provider in the Go AI SDK.
 
 ## Overview
 
-ByteDance's Volcengine Ark platform offers high-quality video generation models through the Seedance model family:
+ByteDance's BytePlus ModelArk platform offers high-quality video generation models through the Seedance model family:
 
 - Text-to-video generation
 - Image-to-video animation
@@ -137,8 +137,8 @@ response, err := model.DoGenerate(ctx, &provider.VideoModelV3CallOptions{
 | `draft` | `bool` | Draft mode (faster but lower quality) |
 | `lastFrameImage` | `string` | URL of the desired last frame |
 | `referenceImages` | `[]string` | Reference image URLs |
-| `pollIntervalMs` | `int` | Status polling interval when calling `model.DoGenerate` directly (default: 5000ms). Deprecated: emits a warning, and has no effect through `ai.GenerateVideo`/`ai.ExperimentalStartVideo` — use `Poll: &ai.VideoPollOptions{IntervalMs: ...}` instead. |
-| `pollTimeoutMs` | `int` | Max polling timeout when calling `model.DoGenerate` directly (default: 600000ms). Same deprecation as `pollIntervalMs` — use `ai.VideoPollOptions.TimeoutMs` instead. |
+| `pollIntervalMs` | `int` | Status polling interval (default: 5000ms). Deprecated: emits a warning. `ai.GenerateVideo` and `model.DoGenerate` still use it as the default; `Poll: &ai.VideoPollOptions{IntervalMs: ...}` wins when set. |
+| `pollTimeoutMs` | `int` | Max polling timeout (default: 600000ms). Same deprecation and behavior as `pollIntervalMs`; `ai.VideoPollOptions.TimeoutMs` wins when set. |
 
 ## Async Polling
 
@@ -230,6 +230,6 @@ func main() {
 
 ## References
 
-- [ByteDance Ark Platform](https://ark.volces.com)
+- [BytePlus ModelArk documentation](https://docs.byteplus.com/en/docs/ModelArk/)
 - [Provider package documentation](https://github.com/digitallysavvy/go-ai/blob/main/pkg/providers/bytedance/README.md)
 - [Example: text-to-video](https://github.com/digitallysavvy/go-ai/blob/main/examples/providers/bytedance/01-text-to-video.go)

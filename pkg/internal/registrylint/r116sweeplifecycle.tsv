@@ -1,0 +1,166 @@
+# lifecycle sweep (round 116, slice sweep-lifecycle): every struct type under pkg/ that holds a mutex or a channel together with a state / pending / closed field or a map of in-flight requests.
+# Class: a stateful session has an exit path that does not release its state, so everything after it waits forever or is refused.
+# Columns: key<TAB>sig (the type's state fields)<TAB>covered_by<TAB>note. covered_by: [pkg/dir:]TestName[,...] | uncovered:W16 (sweep still to do) | skip:<reason>.
+# A new session-like type with no row fails TestRegistryLifecycle. Exit events to sweep for each: success, peer error, send failure, read failure / EOF / malformed frame, peer exit with and without a final frame, ctx cancel and deadline at each blocking point, Close in each state, abort racing completion, panic in a caller callback, a second call from a callback or a woken waiter.
+pkg/agent.SkillRegistry	skills	skip:read: mu guards map access only; Execute calls the handler after RUnlock; no goroutine or waiter	
+pkg/agent.agentToolStartGate	done	skip:read: release is a sync.Once per call run from a defer after the ordered wait; waits are ctx-bounded	
+pkg/ai.BatchResultsStream	cancel	pkg/ai:TestR116SweepLifecycle3BatchResultsStream	DEFECT FIXED: an error was not terminal; timeout ctx kept after EOF
+pkg/ai.ReadUIMessagesOptions	TerminateOnError	pkg/ai:TestR116SweepLifecycle3P2CallbackCells,pkg/ai:TestR116SweepLifecycle3P2CallbackGoexit	options struct; OnError panic / Goexit cells; DEFECT FIXED: OnError panic ended the process
+pkg/ai.RealtimeSession	done	pkg/ai:TestR116SweepLifecycleRealtimeSession	12 cells: startup send failure, peer EOF, Close during Read / blocked Send / stuck finalization, ctx cancel, failed health reply, concurrent Close
+pkg/ai.SteerHandle	done	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	resolved by Steering.end on every exit
+pkg/ai.Steering	onInterrupt,outcomes,pending	pkg/ai:TestR116SweepLifecycleSteeringResolvesOnPanic	DEFECT FIXED: a panic in PrepareStep left the run (and every SteerHandle) unresolved; GenerateText and StreamText now end the run on a panic
+pkg/ai.StreamSpeechResult	cancel,pipeDone	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	same table as transcription over FullStream / AudioStream / Usage, string and channel text	
+pkg/ai.StreamSpeechTranslationResult	cancel	pkg/ai:TestR116SweepLifecycle3StreamSpeechTranslation	swept (~300 cells: error, error part, eof, finish, stall, doStream error / block x consumers x none / cancel / Close); no defect
+pkg/ai.StreamTextResult	abortBootstrap,abortCause,cancelBootstrap,closedCh,closedFlag,endOnError,initialStepCancel,onStreamDone,pendingSteering,processStarted,processingDone,stepCallStartedAt,stepStartedAt,stopReason,stoppedBy,streamDoneOnce	pkg/ai:TestR116SweepLifecycleStreamTextCallbackPanic	PARTIAL: ten caller callbacks panicking (DEFECT FIXED: PrepareStep crashed the process); provider error / cancel / abandon cells not swept beyond streams.tsv Close contract
+pkg/ai.StreamTextSingleConsumerResult	claimed	pkg/ai:TestR116SweepLifecycle3SingleConsumer	~90 cells, no defect
+pkg/ai.StreamTranscriptionResult	cancel	pkg/ai:TestR116SweepLifecycle2aStreamTranscription	provider error / error part / EOF / finish / stall / DoStream error / DoStream blocked x consumers (FullStream, Text, abandoned, abandoned after one part) x none / cancel / Close; a result nobody reads is demand driven (TS) and is released by cancelling ctx: documented limit	
+pkg/ai.ToolSearchState	discovered	pkg/ai:TestR116SweepLifecycle3ToolSearchState	no defect
+pkg/ai.cancelOnce	done,started	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3CancelCallbackExits	shared cancel flag + done channel of the audio / speech text helpers (new this round)
+pkg/ai.chanAudioStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3CancelCallbackExits	DEFECT FIXED: Cancel did not release a blocked Next; onCancel ran under a lock uncontained (panic crashed, re-entry deadlocked)
+pkg/ai.chanSpeechTextStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle2aStreamSpeech	cancelled by the pipe on every failure path (channel text cells)	
+pkg/ai.chunkBuffer	closed	pkg/ai:TestR116SweepLifecycle2aStreamText	StreamText table: provider error / EOF / finish / stall / error-chunk retry at 0, 1, 3 chunks x Stream, ReadAll, UI stream, Chunks, abandoned, second view only x none / cancel / Close	
+pkg/ai.partialLog	done	pkg/ai:TestR116SweepLifecycle3PartialLog,pkg/ai:TestR116SweepLifecycle3ElementStreamLog	no defect
+pkg/ai.prefixedTextStream	closed	pkg/ai:TestR116SweepLifecycle3PrefixedTextStream	15 cells, no defect
+pkg/ai.readerAudioStream	cancelOnce,pending	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3ReaderAudioReadExits	DEFECT FIXED: Read ignored ctx and Cancel; a panic in Read crashed
+pkg/ai.shellSandboxProcess	exited,waitDone	pkg/ai:TestR116SweepLifecycle3ShellSandboxProcess	~21 cells with real children, no defect
+pkg/ai.simulatedReadableStream	done	pkg/ai:TestR116SweepLifecycle3SimulatedReadableStream	no defect
+pkg/ai.singleSpeechTextStream	done	pkg/ai:TestR116SweepLifecycle3StreamHelpers	no defect
+pkg/ai.stepInterrupt	cancels,stop,windowClosed	pkg/ai:TestR116SweepLifecycle2aStreamText	retry wait cancelled / closed (retry cells); also r112retry tests	
+pkg/ai.streamDemand	drain	pkg/ai:TestR116SweepLifecycle3StreamDemand	no defect
+pkg/ai.streamPromise	done	pkg/ai:TestR116SweepLifecycle2aStreamTranscription	rejected on every failure path (Text consumer cells)	
+pkg/ai.stringSpeechTextStream	cancelOnce,onCancel	pkg/ai:TestR116SweepLifecycle3StreamHelpers,pkg/ai:TestR116SweepLifecycle3CancelCallbackExits	DEFECT FIXED as chanAudioStream
+pkg/ai.toolCallEventCallbacks	startDone	pkg/ai:TestR116SweepLifecycle3ToolStartGate	30 cells, no defect
+pkg/ai.uiSSETeeBuffer	closed,done	pkg/ai:TestR116SweepLifecycle3UISSETee,pkg/ai:TestR116SweepLifecycle3UISSETeeBuffer,pkg/ai:TestR116SweepLifecycle3UISSEConsumerExits	DEFECT FIXED: a ConsumeSSEStream panic / Goexit ended the process or left the copy queueing
+pkg/ai.xNetWebSocketConn	pending	pkg/ai:TestR116SweepLifecycle3XNetWebSocketConn,pkg/ai:TestR116SweepLifecycle3XNetWebSocketConnClose	DEFECT FIXED: Receive after a close frame / malformed frame / read failure blocked until ctx
+pkg/codemode.cpuBudget	running,stopped	pkg/codemode:TestR116crharnessCPUBudgetEvents	every sequence of up to 4 events after start against a model; no defect
+pkg/codemode.toolBridge	cancelTools,closed,done,finished,inFlight,pendingBatch,resumePendings	pkg/codemode:TestR117harnessToolBridgeLifecycle	sequences of up to 3 operations (round 117 / 118 harness); no hang, no goroutine left
+pkg/harness.AgentSession	activeHandoff,activePromptDone,activeTurn,activeTurnID,pendingApprovals,pendingResults,turnSeq,turnSettings,turnState	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits,pkg/harness:TestR116SweepLifecycleHarnessAgentOpenTurnExits	start error, nil control (DEFECT FIXED: crash), error end, no-part end, ctx cancel, stream Close, Destroy mid-turn, next turn
+pkg/harness.FileReporter	closed,lastOpen,turns	pkg/harness:TestR116Sweep2bReporterExits	read + cells: every end event releases the turn; Close final; unwritable dir never fails a turn	
+pkg/harness.TraceTreeReporter	turns	pkg/harness:TestR116Sweep2bReporterExits	same; a panicking write does not wedge the reporter	
+pkg/harness.chunkChannelStream	ch,closed,done	pkg/harness:TestR116SweepLifecycleHarnessAgentOpenTurnExits	via the AgentSession cells
+pkg/harness.runPromptOutput	Done	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits	via the AgentSession cells
+pkg/harness.sandboxSetupGate	done,inflight	pkg/harness:TestR116SweepLifecycleSandboxSetupGate	DEFECT FIXED: a panicking setup crashed the process
+pkg/harness.sandboxSetupRun	finished	pkg/harness:TestR116SweepLifecycleSandboxSetupGate	see sandboxSetupGate
+pkg/harness.steerHandoff	turnID	pkg/harness:TestR116Sweep2bSteerHandoffExits	5 exits (start error, waiter ctx, Destroy, SuspendTurn, Detach) wake the waiter	
+pkg/harness.stepSink	waiting	pkg/harness:TestR116SweepLifecycle3StepSink	low residual: a result after the 10 s step timeout can reach the next step waiter
+pkg/harness.suspendCall	done	pkg/harness:TestR116Sweep2bSuspendCallSettles,pkg/harness:TestR116Sweep2bSuspendWaiterCtx	DEFECT FIXED: a panicking DoSuspendTurn left `done` open for every waiter	
+pkg/harness.turnDriver	activeToolSet,closingResumedStep,endedToolExecutions,pendingApprovalsByApprovalID,pendingApprovalsByToolCallID,pendingFinishChunk,pendingResultsByToolCallID,pendingStopBoundary,rawToolCallsByID,startedToolExecutions,suspendedOutcomes,telEnded,telModelCallStartedAt,toolCallsByID,validatedHostCallsByID	pkg/harness:TestR116SweepLifecycleHarnessAgentTurnExits	via the AgentSession cells
+pkg/harness/acp.promptControl	activeQuestions,done,dynamicToolCalls	pkg/harness/acp:TestR116crharnessACPSessionLifecycle	via the session cells
+pkg/harness/acp.session	abandonDrain,drain,stopped,turnInFlight,turnStartConfig	pkg/harness/acp:TestR116crharnessACPSessionLifecycle,pkg/harness/acp:TestR116ACPAbortAgainstSilentBridge,pkg/harness/acp:TestR116ACPWaitingPromptHonoursItsContext	17 cells (detach-mid-turn skipped: DoDetach refuses an in-flight turn); DEFECT FIXED: per-turn OnClose leak; a cancelled call against a silent bridge is released at once, a later prompt waits for the owed finish / exit / abortedTurnGrace
+pkg/harness/bridge.Channel	activeConnect,closeHandlers,closing,done,listeners,pendingSends,qRunning,queue,reconnectAbort,reconnectHandlers,stopKeepAlive,suspended	pkg/harness/claudecode:TestR116SweepLifecycleSession,pkg/harness/bridge:TestR116Sweep2bChannelReconnectLoop,pkg/harness/bridge:TestR116Sweep2bChannelCallbackPanic	replace the PARTIAL note: reconnect loop swept (drop, budget, Close / Suspend during backoff and during a hung connect, queued sends, failed flush, replayed duplicates); DEFECT FIXED: every Channel callback panicking ended the process	
+pkg/harness/bridge.CheckpointRecorder	has	pkg/harness/bridge:TestR116SweepLifecycle3CheckpointRecorder	
+pkg/harness/bridge.ExperimentalUserMessageSubmitter	closed,pending	pkg/harness/bridge:TestR116SweepLifecycleUserMessageSubmitter	9 cells: accepted, rejected, send failure, ctx cancel, Close with and without error, response racing Close, reconnect then Close
+pkg/harness/bridge.Launched	StderrDone	pkg/harness/bridge:TestR116Sweep2bLaunchExits	DEFECT FIXED: Launch left the spawned bridge running after a stdout failure / endpoint failure	
+pkg/harness/bridge.StartupErrorOptions	StderrDone	pkg/harness/bridge:TestR116Sweep2bLaunchExits	see Launched	
+pkg/harness/bridge.cancelHandle	cancel	pkg/harness/bridge:TestR116SweepLifecycle3OpenRacingExit,pkg/harness/bridge:TestR116SweepLifecycle3OpenCloseDuringHungConnect,pkg/harness/bridge:TestR116Sweep2bChannelReconnectLoop	DEFECT FIXED: Open racing Close left a socket and reader on an ended channel
+pkg/harness/bridge.wsConn	closed	pkg/harness/bridge:TestR116Sweep2bWSConnExits	DEFECT FIXED: Send after a peer close succeeded silently	
+pkg/harness/bridge/bridgetest.Process	doneCh	skip:test double	
+pkg/harness/bridge/bridgetest.Server	active	skip:test double	
+pkg/harness/bridge/bridgetest.memConn	closed	skip:test double	
+pkg/harness/bridge/bridgetest.memStream	closed	skip:test double	
+pkg/harness/claudecode.promptControl	done,pendingStart,turnStartTimeout	pkg/harness/claudecode:TestR116SweepLifecycleSession	17 cells
+pkg/harness/claudecode.session	activeStartID,finishAttachment,pendingResumeFlag,stopped	pkg/harness/claudecode:TestR116SweepLifecycleSession,pkg/harness/claudecode:TestR116SweepLifecycleFailedStopReleasesBridge	17 cells; DEFECT FIXED: a failed DoStop left the bridge process and channel running
+pkg/harness/codex.promptControl	done	pkg/harness/codex:TestR116SweepLifecycleSession	17 cells
+pkg/harness/codex.session	latestTurnConfigurationFingerprint,pendingResumeThreadID,stopped	pkg/harness/codex:TestR116SweepLifecycleSession,pkg/harness/codex:TestR116SweepLifecycleFailedStopReleasesBridge	17 cells; DEFECTS FIXED: late finish of an aborted turn ended the next turn empty; a failed DoStop left the bridge running
+pkg/harness/deepagents.promptControl	done	pkg/harness/deepagents:TestR116SweepLifecycleSession	17 cells; DEFECT FIXED: late finish of an aborted turn ended the next turn empty
+pkg/harness/deepagents.session	stopped	pkg/harness/deepagents:TestR116SweepLifecycle3DeepagentsSessionExit,pkg/harness/deepagents:TestR116SweepLifecycle3DeepagentsSessionRace,pkg/harness/deepagents:TestR116SweepLifecycleSession	72 exit cells + 20 racing rounds, no defect
+pkg/harness/fx.activeTurn	cancel,controlWaiters,done,emitClosed,mcpTools,pendingOutput,pendingSteers,runtimeTurn,settled,suspending,turn,wake	pkg/harness/fx:TestR117harnessFxSessionLifecycle	sequences of up to 3 operations (round 117 / 118 harness); no hang, no goroutine left
+pkg/harness/fx.framePipe	changed,closed	pkg/harness/fx:TestR118harnessFxTransportLifecycle	sequences of up to 3 operations (round 117 / 118 harness); no hang, no goroutine left
+pkg/harness/fx.libfxSession	active,stopped	pkg/harness/fx:TestR117harnessFxSessionLifecycle	sequences of up to 3 operations (round 117 / 118 harness); no hang, no goroutine left
+pkg/harness/fx.remoteOps	rootDone	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx.transport	active,toolCalls	pkg/harness/fx:TestR118harnessFxTransportLifecycle	sequences of up to 3 operations (round 117 / 118 harness); no hang, no goroutine left
+pkg/harness/fx.transportOptions	turn	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.Agent	active,closing,tools	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.CredentialMemory	refreshing	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: refreshing[key] task released by the refresher on every return; cells as text in the CR (fx owner)
+pkg/harness/fx/internal/libfx.Engine	closing,dispatched,done,inbox,pending,pendingDone,runCancel	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.Turn	cancelled,changed,controllers,done,finished,started	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.byteQueue	closed,wake	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.instance	effects,exited,pendingToolResult,streams	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.refreshTask	done	skip:another round-116 slice owns the package; the cells are delivered as change-request text (bridgetest.RunSessionLifecycle)	
+pkg/harness/fx/internal/libfx.stream	pumped,ready	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: pumped closes when run returns on every exit; cells as text in the CR (fx owner)
+pkg/harness/harnessutil.Subscriptions	list	pkg/harness/harnessutil:TestR116crharnessSubscriptionsPanickingUnsubscribeDoesNotSkipTheRest	DEFECT FIXED: a panicking unsubscribe skipped the rest
+pkg/harness/opencode.promptControl	done	pkg/harness/opencode:TestR116crharnessOpencodeSessionLifecycle	via the session cells
+pkg/harness/opencode.session	abortedTurnDrain,activeTurn,latestOpenCodeSessionID,pendingCompaction,pendingResumeSessionID,pendingTurnDrain,stopped,turns	pkg/harness/opencode:TestR116crharnessOpencodeSessionLifecycle	18 cells (DrainAbortedTurn)
+pkg/harness/sandbox/local.Session	stopped	pkg/harness/sandbox/local:TestR116SweepLifecycle3LocalSession,pkg/harness/sandbox/local:TestR116Sweep2bLocalProcessExits	real children, no defect
+pkg/harness/sandbox/local.process	done,exited	pkg/harness/sandbox/local:TestR116Sweep2bLocalProcessExits	11 cells; known limitation (low): a group member outlives Stop once its leader exited	
+pkg/harness/sandbox/vercel.RemoteProcess	cancelLogs,exited,logsDone	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelRemoteProcessExits	7 cells, no defect	
+pkg/harness/sandbox/vercel.commandStdin	closed	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelStdinExits	no defect	
+pkg/harness/sandbox/vercel.sandboxProcessAdapter	stopKillOnCancel	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelRemoteProcessExits	no defect	
+pkg/harness/sandbox/vercel.streamBuffer	done	pkg/harness/sandbox/vercel:TestR116Sweep2bVercelRemoteProcessExits	by design unbounded (TS enqueue)	
+pkg/internal/http.multipartBody	()Close	pkg/internal/http:TestR116SL3QMultipartBodyExits	2 variants x 12 cells, no defect
+pkg/internal/third_party/qjs.Pool	setupFuncs	skip:vendored, no repo caller, no goroutine or waiter (read)	
+pkg/internal/wslifecycle.Source	cancel	skip:test fixture (the caller source of the lifecycle cells)	
+pkg/internal/wslifecycle.env	cancel,done	skip:test fixture	
+pkg/mcp.HTTPTransport	refreshCanceled,refreshCh,sseClosing,sseConnCancel,sseLifecycleCancel,started,terminateSessionOnClose	pkg/mcp:TestR116SweepLifecycleMCPHTTP,pkg/mcp:TestR116SweepLifecycleMCPHTTPNoReconnectAfterClose	9 cells + reconnect after Close
+pkg/mcp.MCPClient	cancel,connLost,pending	pkg/mcp:TestR116SweepLifecycleMCPClient,pkg/mcp:TestR116SweepLifecycleMCPConnectFailures	12 + 4 cells; DEFECT FIXED: a panicking elicitation handler or OnError ended the process
+pkg/mcp.SSETransport	cancel,refreshCanceled,refreshCh	pkg/mcp:TestR116SweepLifecycleMCPSSE	5 cells
+pkg/mcp.StdioTransport	connected,writeSemCh	pkg/mcp:TestR116SweepLifecycle3StdioScan,pkg/mcp:TestR116SweepLifecycle3StdioOnErrorGoexit,pkg/mcp:TestR116SweepLifecycle2aStdioReceiveCtx	DEFECT FIXED: two Receive waiters, only one woken at Close / peer exit (hang)
+pkg/mcp.authFlight	canceled,done	skip:read: runFlight always releases the flight, also on panic (errAuthFlowPanicked); waiters woken after the flight is cleared	
+pkg/mcp.bgTracker	changed,running	pkg/mcp:TestR116SweepLifecycleMCPHTTP	Close waits for the tracker in every HTTP cell
+pkg/mcp.stdioRead	done	pkg/mcp:TestR116SweepLifecycle3StdioScan	one in-flight read shared by every Receive waiter; DEFECT FIXED with StdioTransport
+pkg/mcp.transportAuth	inflight	skip:read: see authFlight	
+pkg/middleware.simulatedStream	closed	pkg/middleware:TestR116SL3QSimulatedStreamEveryPosition	memory replay, no defect
+pkg/policy.OPAApproval	variants	skip:derived-approval cache under mu, no goroutine, no waiter	read: derived-approval cache under mu, no goroutine, no waiter
+pkg/policy.opaState	responses	skip:per-approval evaluation history, no goroutine, no waiter	read: per-approval evaluation history, no goroutine, no waiter
+pkg/policy.shadowEventQueue	pending,running	skip:pkg/policy is owned by another round-116 slice	
+pkg/providers/assemblyai.assemblyAITranscriptionStream	audioStarted,finished,sessionEnded	pkg/providers/assemblyai:TestR116SweepLifecycle2aAssemblyAITranscription	exercised by the 2a cell
+pkg/providers/bedrock.bedrockConverseStream	closed,done,stopSequence,stopSequenceSet	pkg/providers/bedrock:TestR116SL3QBedrockConverseStreamExits	DEFECT FIXED: error not sticky (next Next was a clean EOF), chunks served after Close
+pkg/providers/cartesia.RealtimeModel	useTurnDetection	skip:provider package owned by another round-116 slice	
+pkg/providers/cartesia.cartesiaTranscriptionStream	finished	skip:provider package owned by another round-116 slice; still open: a panicking audio source ends the process (verifier CR-2, repeated in cr-r116-sweep-lifecycle3)	
+pkg/providers/deepgram.deepgramSpeechStream	awaitingTurnEnd,cancel,cancelText,changed,closed,done,finished,stopKeepAlive	skip:provider package owned by another round-116 slice	
+pkg/providers/deepgram.deepgramTranscriptionStream	finished,inputEnded	skip:provider package owned by another round-116 slice; still open: a panicking audio source ends the process (verifier CR-2, repeated in cr-r116-sweep-lifecycle3)	
+pkg/providers/deepgram.fluxTranscriptionStream	finished,inputEnded	skip:provider package owned by another round-116 slice	
+pkg/providers/deepseek.deepseekResponsesStream	closed,finished,functionCalls,pending,started	pkg/providers/deepseek:TestR116SL3QDeepseekResponsesStreamExits	12 generated exit cells, no defect
+pkg/providers/elevenlabs.elevenLabsSpeechStream	inputEnded	pkg/providers/elevenlabs:TestR116SweepLifecycle2aSpeech	exercised by the 2a cell
+pkg/providers/gateway.Provider	pendingMetadata	pkg/providers/gateway:TestR116Sweep2bGatewayMetadataPanic,pkg/providers/gateway:TestR116Sweep2bGatewayMetadataExits	DEFECT FIXED: a panic in APIKeyFunc / OIDCTokenFunc on the metadata goroutine ended the process	
+pkg/providers/gateway.gatewaySpeechStream	abortCtx	pkg/providers/gateway:TestR116SweepLifecycle2aGatewaySpeech	exercised by the 2a cell
+pkg/providers/gateway.gatewayTranscriptionStream	abortCtx	pkg/providers/gateway:TestR116SweepLifecycle2aGatewayTranscription	exercised by the 2a cell
+pkg/providers/gateway.metadataFetch	done	pkg/providers/gateway:TestR116Sweep2bGatewayMetadataPanic,pkg/providers/gateway:TestR116Sweep2bGatewayMetadataExits	DEFECT FIXED: a panic in APIKeyFunc / OIDCTokenFunc on the metadata goroutine ended the process	
+pkg/providers/google.googleBatchInlineResultsStream	closed	pkg/providers/google:TestR116SL3QGoogleBatchInlineResultsStreamEveryPosition	memory replay, no defect
+pkg/providers/google.googleLiveTranscriptionStream	abortCtx	pkg/providers/google:TestR116SweepLifecycle2aGoogleTranscription	exercised by the 2a cell
+pkg/providers/google.interactionsStream	cancelSent,closed,finished,pendingOpen	pkg/providers/google:TestR116Sweep2bInteractionsStreamExits	DEFECT FIXED: Close hung as long as the cancel POST hung	
+pkg/providers/google.sliceTextStream	closed	pkg/providers/google:TestR116SL3QSliceTextStreamEveryPosition	memory replay, no defect
+pkg/providers/googlevertex.geminiLiveTranscriptionStream	abortCtx	pkg/providers/googlevertex:TestR116SweepLifecycle2aVertexTranscription	exercised by the 2a cell
+pkg/providers/googlevertex/xai.Provider	ready	pkg/providers/googlevertex/xai:TestR116SL3QProviderResolveFailureNotCachedSuccessIsCached,pkg/providers/googlevertex/xai:TestR116SL3QProviderResolveConcurrent	failed resolve not cached, concurrent resolve
+pkg/providers/huggingface.hfStream	closed,finished,pending	pkg/providers/huggingface:TestR116SL3QHFStreamExits	DEFECT FIXED: Close before first Next still served chunks; error flipped to EOF
+pkg/providers/openai.openAIBatchResultsStream	cancel,closed	pkg/providers/openai:TestR116Sweep2bBatchResultsStreamExits	DEFECT FIXED: a stream error was not terminal (later files served, failed file skipped)	
+pkg/providers/perplexity.perplexityAgentStream	activeReasoningID,closed,done,pending,pendingSourceOrder,pendingSources,seenFunctionCalls,started	pkg/providers/perplexity:TestR116SL3QPerplexityAgentStreamExits	DEFECT FIXED: read error flipped to EOF on the next Next
+pkg/providers/prodia.prodiaTextStream	closed	pkg/providers/prodia:TestR116SL3QProdiaTextStreamEveryPosition,pkg/providers/prodia:TestR116SL3QProdiaTextStreamContract	memory replay, no defect
+pkg/providers/quiverai.quiverAIStream	closed,hasPending,pendingChunk,pendingErr,started	pkg/providers/quiverai:TestR116SL3QQuiverAIStreamExits	12 generated exit cells, no defect
+pkg/providers/replicate.replicateStream	closed,done	pkg/providers/replicate:TestR116SL3QReplicateStreamCloseAtEveryPosition,pkg/providers/replicate:TestR116SL3QReplicateStreamContract	memory replay, no defect
+pkg/providers/xai.xaiBatchResultsStream	cancel,closed,done,started	pkg/providers/xai:TestR116SL3QXAIBatchResultsStreamExits	DEFECT FIXED: after a page failure the next Next re-requested the page and served results after the error
+pkg/providerutils/websocket.CloseInfo	seen	skip:one-shot recorder of the first close frame, no waiter	read: one-shot recorder of the first close frame, no waiter
+pkg/providerutils/websocket.Session	abandon,cancel,closed,parts,runnerDone,runnerStarted	pkg/providers/openai:TestR116SweepLifecycle2aOpenAITranscription	Session and every provider run loop built on it (openai x2, xai, mistral, azure, google x2, googlevertex, assemblyai, gateway x2, elevenlabs x2; cartesia and deepgram x3 via the CR): ~45 cells each from pkg/internal/wslifecycle (peer close / RST / FIN / malformed / oversized / fragmented / bad UTF-8 / provider error and done frames x malformed event shapes, handshake refused / never answered, cancel / Close / abandon at each state, write failure mid-send, source error / EOF / panic). DEFECTS FIXED: the caller source was not cancelled on a finished stream; a panicking source crashed the process (wsguard). DEFECT in the CR: ReceiveMessage returned a frame cut by a dropped connection as a whole message	
+pkg/providerutils/websocket/wstest.Server	closed	skip:test double	test double
+pkg/registry.Registry	tools	pkg/registry:TestR116SweepLifecycle3RegistryFactoryRunsOutsideTheLock	DEFECT FIXED: provider factory ran under the registry RLock (deadlock when it registers)
+pkg/telemetry.DiagnosticChannel	subscribers	skip:another round-116 slice owns the package; the cells are delivered as change-request text (cr-r116-sweep-lifecycle3)	read: Publish waits its handler goroutines (recover per handler); LOW in the CR: a handler that calls runtime.Goexit is a silent nil error
+pkg/testutil.MockTextStream	closed	skip:test double	
+pkg/tui.StreamRenderSource	closed,started,stopCh,stopOnce,stoppedCh	pkg/tui:TestR116Sweep2bStreamRenderSourceExits	6 cells, no defect (abandoning without Close leaks the pump + stream by contract)	
+pkg/tui.TerminalFrameBuffer	externalWrite	pkg/tui:TestR116SweepLifecycle3TerminalFrameBuffer	DEFECT FIXED: a failed write advanced the diff base
+pkg/tui.TerminalRenderer	interactive,pendingToolResults,restoreRawMode,stopResizeWatcher	pkg/tui:TestR116Sweep2bRendererKeyReader	PARTIAL: only the stream-key listener swept; DEFECT FIXED: a panicking / ctx-ignoring TerminalKeyReader	
+pkg/tui.transportTextStream	chunks,closed,done,errs,finished	pkg/tui:TestR116SL3QTransportTextStreamExits	14 cells, no defect
+pkg/workflow.ChanHarnessWorkflowWriter	ch,closed,done	pkg/workflow:TestR116SweepLifecycle3ChanWriter	DEFECT FIXED: Write after Close / Close twice panicked
+pkg/workflow.StreamTextIterator	closed,done	pkg/workflow:TestR116Sweep2bStreamTextIteratorExits	7 cells, no defect	
+pkg/workflow.WorkflowRunMultiplexer	RetainFinishedFor,RetainFinishedRuns,finished	pkg/workflow:TestR116Sweep2bRunStateRetention	retention bound 256 runs / 10 min; Runs pruned (see verify)
+pkg/workflow.prepareCallState	started	pkg/workflow:TestR116Sweep2bWorkflowCallbackPanic	per-run state; the PrepareCall / PrepareStep / FilterActiveTools cells cover its exits	
+pkg/workflow.runState	done,doneAt	pkg/workflow:TestR116Sweep2bRunStateExits	7 cells, no defect; Runs is never pruned (low, by design for Resume)	
+pkg/workflow.stepCallSettings	set	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
+pkg/workflow.stepPersistence	set	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
+pkg/workflow.suspendGate	doneCh,stopped	pkg/workflow:TestR116Sweep2bRunHarnessAgentExits	DEFECTS FIXED: DestroyOnFinish ran no destroy on any error return; timer left armed after a writer panic	
+pkg/workflow.workflowApprovalResumeOptions	startDone	pkg/workflow:TestR116SweepLifecycle3ApprovalResumeStartGate	generated matrix, no defect
+pkg/workflow.workflowFinalMessages	ok	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
+pkg/workflow.workflowStepTools	set	pkg/workflow:TestR116SweepLifecycle3PerRunHolders	mutex-only per-run holder, no defect
+pkg/harness/opencode.turn	drain	pkg/harness/opencode:TestR116crharnessOpencodeSessionLifecycle,pkg/harness/opencode:TestR116opencodefsmTableIsTotal	the per-turn state machine (turn_fsm.go): 18 session-level cells through the shared runner (DrainAbortedTurn) plus the total-table test
+pkg/harness/bridge/bridgetest.MemBridge	notify	skip:test double	
+pkg/harness/sandbox/local.writableProcess	embeds	skip:round 117: facade, adds Stdin only; every exit goes through the embedded process (own row / covering tests)	
+pkg/harness/sandbox/vercel.PolicyManager	queue	skip:round 117: binary semaphore, released by defer (also on panic); the op is a bounded sandbox call, same FIFO chain as TS; no own exit state	
+pkg/harness/sandbox/vercel.writableSandboxProcessAdapter	embeds	skip:round 117: facade, adds Stdin only; exits go through the embedded adapter	
+pkg/providerutils/websocket/wstest.Watcher	big	skip:test double	
+pkg/workflow.ModelCallToUIChunkTransform	uiChunkIndex	skip:round 117: counter; Pipe goroutine ends on ctx cancel or input close and every send selects on ctx	
+pkg/mcp.stdioProcess	noRawKill,reaped	pkg/mcp:TestR117LifecycleStdioProcessGroupMatrix,pkg/mcp:TestR117StdioNoKillAfterReap,pkg/mcp:TestR118transportFallbackNoRawKillAfterMark,pkg/mcp:TestR118transportFallbackCloseRacesWaiter	round 117: reap-once with the group kill ordered before the reap (mu); a kill is never issued after the reap; round 118: the fallback waiter marks noRawKill before cmd.Wait and a later Close uses only the os.Process handle	
+pkg/ai.afterFuncFault	done	pkg/ai:TestR117core2Faults	r117core2 iterator cancel watcher: Close panic / Goexit on the AfterFunc goroutine is the loop error (AllElements, SingleAllChunks cells closecancel x 7 kinds)
+pkg/mcp.sseReady	ch,sent	pkg/mcp:TestR118callersweepMCPSSETransportCells	# pkg/mcp/sse_transport.go
+pkg/harness/bridge.Delivery	q,running	pkg/harness/bridge:TestR119harnessDeliveryModel,pkg/harness/bridge:TestR119harnessDeliveryBackpressure,pkg/harness/bridge:TestR119harnessDeliverySealFromInsideEmit	10,000 seeded schedules from up to 3 goroutines (parts, steps, seal, re-entry, panic / Goexit), -race; backpressure at 1e5 pushes; seal from inside Emit	
+pkg/harness/bridge.runnerPool	closed,idle	pkg/harness/bridge:TestR119harnessGuardRunnersEndWithTheChannel	idle runners bounded; none left after the pool stops	
+pkg/internal/guard.core	quit,started,turn	pkg/internal/guard:TestGuardWorkerOrderAndReplacement,pkg/internal/guard:TestGuardWorkerDoCtx,pkg/internal/guard:TestGuardWorkerDoUntil,pkg/internal/guard:TestGuardScheduleModel	guard.Worker: the turn channel serialises calls, quit ends the goroutine, started is read only under turn; Close / replacement after Goexit / abandoned call / nested Do are cells of the schedule model
+pkg/mcp.requestCall	replied	pkg/mcp:TestR119providersMCPRequestAnsweredBeforeOnError,pkg/mcp:TestR118transportServerRequestPanicCells	the server request is answered once before OnError after a fault of the handler (round 120: the state of one request, formerly a local of handleRequest)

@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // toolApprovalPayloadVersion is the domain-separation prefix of the injective
@@ -32,6 +35,13 @@ func (e *InvalidToolApprovalSignatureError) Error() string {
 	return fmt.Sprintf(`Tool approval signature verification failed for approval "%s" (tool call "%s"): %s`, e.ApprovalID, e.ToolCallID, e.Reason)
 }
 
+// ErrorName is the TS error name (AI_InvalidToolApprovalSignatureError), used
+// where TS shows error.toString(), for example the WorkflowAgent approval
+// resume tool result.
+func (e *InvalidToolApprovalSignatureError) ErrorName() string {
+	return "AI_InvalidToolApprovalSignatureError"
+}
+
 // IsInvalidToolApprovalSignatureError reports whether err is an
 // InvalidToolApprovalSignatureError. This is the Go equivalent of the
 // TypeScript SDK's InvalidToolApprovalSignatureError.isInstance helper.
@@ -39,6 +49,11 @@ func IsInvalidToolApprovalSignatureError(err error) bool {
 	var target *InvalidToolApprovalSignatureError
 	return errors.As(err, &target)
 }
+
+// errEmptyApprovalSecret is the refusal of an empty signing secret: an HMAC
+// under a zero-length key is a signature anyone can compute, so it never signs
+// and never verifies (TS: WebCrypto importKey rejects a zero-length HMAC key).
+var errEmptyApprovalSecret = errors.New("tool approval secret must not be empty or whitespace only")
 
 // SignToolApproval signs a tool approval request with HMAC-SHA256.
 //
@@ -48,6 +63,9 @@ func IsInvalidToolApprovalSignatureError(err error) bool {
 // input. The bytes are identical to the TypeScript SDK's JSON.stringify
 // output, so signatures verify across both SDKs.
 func SignToolApproval(secret []byte, approvalID, toolCallID, toolName string, input interface{}) (string, error) {
+	if len(bytes.TrimSpace(secret)) == 0 {
+		return "", errEmptyApprovalSecret
+	}
 	inputDigest, err := hashCanonical(input)
 	if err != nil {
 		return "", err
@@ -64,6 +82,9 @@ func SignToolApproval(secret []byte, approvalID, toolCallID, toolName string, in
 // toolName contain a newline (the condition that made the legacy format
 // ambiguous). Mirrors TS verifyToolApprovalSignature.
 func VerifyToolApprovalSignature(secret []byte, signature, approvalID, toolCallID, toolName string, input interface{}) (bool, error) {
+	if len(bytes.TrimSpace(secret)) == 0 {
+		return false, errEmptyApprovalSecret
+	}
 	got, err := decodeBase64URLLenient(signature)
 	if err != nil {
 		return false, err
@@ -124,23 +145,71 @@ func hashCanonical(value interface{}) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(digest[:]), nil
 }
 
+// newCanonicalBudget is the budget of one canonical encoding: a
+// cycleguard.Budget (see its invariant). The writer calls Work for every value
+// it writes and Enter / Leave for every container it enters; a value that
+// re-enters containers and repeats more than maxCanonicalWork units of work
+// inside them fails closed (errCanonicalJSONTooLarge); a plain value, a tree of
+// any size, never does.
+func newCanonicalBudget() *cycleguard.Budget {
+	return cycleguard.NewBudget(maxCanonicalWork)
+}
+
+// maxCanonicalWork is the work (values written) a canonical encoding may
+// repeat inside re-entered containers. Overridden in tests.
+var maxCanonicalWork = cycleguard.WorkLimit
+
+var errCanonicalJSONTooLarge = errors.New("canonical JSON of the value repeats shared containers too many times (a value that shares containers repeats them in its JSON form)")
+
 // canonicalJSON serializes value with sorted object keys. The output is
 // byte-identical to TS canonicalJSON (JSON.stringify for primitives), which
 // means strings are NOT HTML-escaped and U+2028/U+2029 are NOT escaped.
 func canonicalJSON(value interface{}) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := writeCanonicalJSON(&buf, value); err != nil {
+	budget := newCanonicalBudget()
+	if err := writeCanonicalJSON(&buf, value, cycleguard.New(), budget); err != nil {
 		return nil, err
+	}
+	if budget.Exceeded() {
+		// the check at the entry of a value comes before its text is counted:
+		// the last string written can be the one that passes the budget
+		return nil, errCanonicalJSONTooLarge
 	}
 	return buf.Bytes(), nil
 }
 
-func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
+// canonicalTypedTooLarge reports whether a typed value (a struct, pointer,
+// typed map or slice) repeats shared containers past the budget. encoding/json
+// writes such a value, not this walk, so the one pre-pass of the budget
+// (Budget.CountJSON) walks it the way encoding/json does and feeds the same
+// budget.
+func canonicalTypedTooLarge(value interface{}, b *cycleguard.Budget) bool {
+	// the writer has entered value with b already (a container is a re-entry
+	// only when it is met twice)
+	return b.CountJSONEntered(value)
+}
+
+// writeCanonicalJSON writes value as canonical JSON. A map or slice that
+// contains itself (or is nested past cycleguard.MaxDepth) is an error, as
+// encoding/json reports it, not an unbounded recursion.
+func writeCanonicalJSON(buf *bytes.Buffer, value interface{}, path *cycleguard.Path, limit *cycleguard.Budget) error {
+	ref, err := path.Enter(value)
+	if err != nil {
+		return err
+	}
+	defer path.Leave(ref)
+	limit.Work(1)
+	tok := limit.Enter(value)
+	defer limit.Leave(tok)
+	if limit.Exceeded() {
+		return errCanonicalJSONTooLarge
+	}
 	switch v := value.(type) {
 	case nil:
 		buf.WriteString("null")
 		return nil
 	case string:
+		limit.WorkBytes(len(v))
 		writeJSString(buf, v)
 		return nil
 	case bool:
@@ -207,9 +276,10 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
+			limit.WorkBytes(len(key))
 			writeJSString(buf, key)
 			buf.WriteByte(':')
-			if err := writeCanonicalJSON(buf, v[key]); err != nil {
+			if err := writeCanonicalJSON(buf, v[key], path, limit); err != nil {
 				return err
 			}
 		}
@@ -221,18 +291,21 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			if err := writeCanonicalJSON(buf, item); err != nil {
+			if err := writeCanonicalJSON(buf, item, path, limit); err != nil {
 				return err
 			}
 		}
 		buf.WriteByte(']')
 		return nil
 	case json.RawMessage:
+		limit.WorkBytes(len(v))
 		var decoded interface{}
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded)
+		// the text is counted above (one unit per 64 bytes, as everywhere); the
+		// tree it decodes to is fresh and as large as the text
+		return writeCanonicalJSON(buf, decoded, path, nil)
 	default:
 		rv := reflect.ValueOf(value)
 		if (rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface || rv.Kind() == reflect.Map || rv.Kind() == reflect.Slice) && rv.IsNil() {
@@ -241,7 +314,10 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 		}
 		// Structs, typed maps and slices: normalize through encoding/json to
 		// the generic JSON value model, then canonicalize.
-		data, err := json.Marshal(value)
+		if canonicalTypedTooLarge(value, limit) {
+			return errCanonicalJSONTooLarge
+		}
+		data, err := jsonstr.StdMarshalRecovering(value)
 		if err != nil {
 			return err
 		}
@@ -249,7 +325,9 @@ func writeCanonicalJSON(buf *bytes.Buffer, value interface{}) error {
 		if err := json.Unmarshal(data, &decoded); err != nil {
 			return err
 		}
-		return writeCanonicalJSON(buf, decoded)
+		// decoded is a fresh tree whose values the pre-pass above has counted:
+		// it is written without a budget, or every typed value would count twice.
+		return writeCanonicalJSON(buf, decoded, path, nil)
 	}
 }
 

@@ -27,10 +27,23 @@ These callbacks provide basic step-level tracking:
 | Callback | Invoked When | Parameters |
 |----------|-------------|------------|
 | `OnStepStart` | Step begins | `stepNum int` |
-| `OnStepFinish` | Step completes | `step types.StepResult` |
+| `OnStepEnd` (deprecated) | Step completes | `step types.StepResult` |
+| `OnStepFinish` (deprecated) | Step completes | `step types.StepResult` |
 | `OnToolCall` | Tool is called | `toolCall types.ToolCall` |
 | `OnToolResult` | Tool execution completes | `toolResult types.ToolResult` |
 | `OnFinish` | Agent completes | `result *AgentResult` |
+
+Both step callbacks are deprecated and run only for `Execute`, `ExecuteWithMessages` and `GenerateAgent`; `Generate` and `Stream` never call them. Use `OnStepEndEvent`, which receives `(ctx, ai.OnStepFinishEvent)` and is the same shape as on `ai.GenerateText`. `e.StepResult()` gives the `types.StepResult`. See [Step-end callbacks](../03-ai-sdk-core/65-event-callbacks.mdx#step-end-callbacks) for the table of entry points and the precedence rules.
+
+```go
+config := agent.AgentConfig{
+    Model: model,
+    OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+        step := e.StepResult()
+        log.Printf("step %d: %d tool calls", e.StepNumber, len(step.ToolCalls))
+    },
+}
+```
 
 ### LangChain-Style Callbacks (v6.0.60+)
 
@@ -74,13 +87,13 @@ myAgent := agent.NewToolLoopAgent(agent.AgentConfig{
     System: "You are a helpful assistant.",
     Tools: tools,
 
-    // Legacy callbacks
+    // Step callbacks
     OnStepStart: func(stepNum int) {
         log.Printf("Starting step %d", stepNum)
     },
 
-    OnStepFinish: func(step types.StepResult) {
-        log.Printf("Step %d finished: %s", step.StepNumber, step.FinishReason)
+    OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+        log.Printf("Step %d finished: %s", e.StepNumber, e.FinishReason)
     },
 
     // LangChain-style callbacks
@@ -95,6 +108,24 @@ myAgent := agent.NewToolLoopAgent(agent.AgentConfig{
     OnChainError: func(err error) {
         log.Printf("Agent error: %v", err)
     },
+})
+```
+
+### Step Errors, Errors and Aborts
+
+`AgentConfig` also accepts `OnStepError`, `ErrorHandler` and `AbortHandler`. They are set on the agent, not per call.
+
+- `OnStepError` receives an `ai.OnStepErrorEvent` when a step that started fails before it produces a step result (see [event callbacks](../03-ai-sdk-core/65-event-callbacks.mdx)). `OnStepEnd` is not called for that step.
+- `ErrorHandler` receives the errors of `Stream`, and the error `Generate` returns, just before it is returned. Aborts and timeouts are not reported. A per-call `AgentStreamOptions.OnError` runs after it.
+- `AbortHandler` runs when `Stream` is aborted or times out. `Generate` does not call it: its aborted step ends with `OnStepError`.
+
+```go
+agent := agent.NewToolLoopAgent(agent.AgentConfig{
+    Model: model,
+    OnStepError: func(ctx context.Context, e ai.OnStepErrorEvent) {
+        log.Printf("step %d failed: %v", e.StepNumber, e.Error)
+    },
+    ErrorHandler: func(ctx context.Context, err error) { log.Println("agent error:", err) },
 })
 ```
 
@@ -172,9 +203,9 @@ config := agent.AgentConfig{
     Model: model,
     Tools: tools,
 
-    OnStepFinish: func(step types.StepResult) {
-        if step.Usage.GetTotalTokens() > 0 {
-            tracker.addUsage(step.Usage.GetTotalTokens())
+    OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+        if e.Usage.GetTotalTokens() > 0 {
+            tracker.addUsage(e.Usage.GetTotalTokens())
         }
     },
 
@@ -256,7 +287,7 @@ config := agent.AgentConfig{
         monitor.stepStart = time.Now()
     },
 
-    OnStepFinish: func(step types.StepResult) {
+    OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
         duration := time.Since(monitor.stepStart)
         monitor.stepTimes = append(monitor.stepTimes, duration)
     },
@@ -463,8 +494,8 @@ config := agent.AgentConfig{
     Model: model,
     Tools: tools,
 
-    // Legacy - for backward compatibility
-    OnStepFinish: func(step types.StepResult) {
+    // Step end: the event-shaped callback
+    OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
         // Your existing logic
     },
 
@@ -672,7 +703,7 @@ highComplexityRuns := analytics.FindByTag("complexity:high")
 
 See complete examples in `examples/agents/callbacks/`:
 
-- **onstepfinish**: Basic step tracking with OnStepFinish
+- **onstepfinish**: Basic step tracking with OnStepEndEvent
 - **early-stopping**: Token limit monitoring with callbacks
 - **langchain-style**: Comprehensive example of all LangChain-style callbacks (includes run tracking demo)
 

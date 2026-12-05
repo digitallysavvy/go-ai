@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -50,16 +49,16 @@ func TestReplicateLanguageDoGenerateWithPolling(t *testing.T) {
 	p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost && r.URL.Path == "/predictions" {
 			_ = json.NewDecoder(r.Body).Decode(&postBody)
-			return replicateJSONResponse(200, `{"id":"pred1","status":"starting"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred1","status":"starting","urls":{"get":"https://replicate.example/predictions/pred1"}}`), nil
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred1" {
-			return replicateJSONResponse(200, `{"id":"pred1","status":"succeeded","output":["hello ","world"]}`), nil
+			return replicateJSONResponse(200, `{"id":"pred1","status":"succeeded","output":["hello ","world"],"urls":{"get":"https://replicate.example/predictions/pred1"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
 
 	lm := NewLanguageModel(p, "ver-1")
-	if lm.SpecificationVersion() != "v3" || lm.Provider() != "replicate" || lm.ModelID() != "ver-1" {
+	if lm.SpecificationVersion() != "v4" || lm.Provider() != "replicate" || lm.ModelID() != "ver-1" {
 		t.Fatalf("metadata mismatch")
 	}
 	if lm.SupportsTools() || lm.SupportsStructuredOutput() || lm.SupportsImageInput() {
@@ -77,20 +76,22 @@ func TestReplicateLanguageDoGenerateWithPolling(t *testing.T) {
 func TestReplicateImageDoGeneratePollingAndNoURLError(t *testing.T) {
 	p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost && r.URL.Path == "/predictions" {
-			return replicateJSONResponse(200, `{"id":"pred2","status":"processing"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred2","status":"processing","urls":{"get":"https://replicate.example/predictions/pred2"}}`), nil
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred2" {
-			return replicateJSONResponse(200, `{"id":"pred2","status":"succeeded","output":[]}`), nil
+			return replicateJSONResponse(200, `{"id":"pred2","status":"succeeded","output":[],"urls":{"get":"https://replicate.example/predictions/pred2"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
-	im := NewImageModel(p, "img-ver")
-	if im.SpecificationVersion() != "v4" || im.Provider() != "replicate" || im.ModelID() != "img-ver" {
+	im := NewImageModel(p, "img-ver:v1")
+	if im.SpecificationVersion() != "v4" || im.Provider() != "replicate" || im.ModelID() != "img-ver:v1" {
 		t.Fatalf("metadata mismatch")
 	}
-	_, err := im.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "cat"})
-	if err == nil || !strings.Contains(err.Error(), "no image URL in prediction output") {
-		t.Fatalf("expected no-image-url error, got %v", err)
+	// TS returns the empty output as no images (r98: core reports
+	// NoImageGeneratedError); it is not a provider error.
+	res, err := im.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "cat"})
+	if err != nil || len(res.Images) != 0 {
+		t.Fatalf("expected no images, got %v, %v", res, err)
 	}
 }
 
@@ -100,12 +101,12 @@ func TestReplicateVideoDoGeneratePollingNoVideo(t *testing.T) {
 			return replicateJSONResponse(200, `{"id":"pred3","status":"starting","urls":{"get":"https://replicate.example/predictions/pred3"}}`), nil
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred3" {
-			return replicateJSONResponse(200, `{"id":"pred3","status":"succeeded","output":[]}`), nil
+			return replicateJSONResponse(200, `{"id":"pred3","status":"succeeded","output":null,"urls":{"get":"https://replicate.example/predictions/pred3"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
 	vm := NewVideoModel(p, "vid-ver:vid-version-id")
-	if vm.SpecificationVersion() != "v3" || vm.Provider() != "replicate" || vm.ModelID() != "vid-ver:vid-version-id" {
+	if vm.SpecificationVersion() != "v4" || vm.Provider() != "replicate.video" || vm.ModelID() != "vid-ver:vid-version-id" {
 		t.Fatalf("metadata mismatch")
 	}
 	if got := vm.MaxVideosPerCall(); got == nil || *got != 1 {
@@ -125,10 +126,10 @@ func TestReplicateVideoDoGeneratePollingNoVideo(t *testing.T) {
 func TestReplicatePollingFailuresAndStreamHelpers(t *testing.T) {
 	pFail := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost && r.URL.Path == "/predictions" {
-			return replicateJSONResponse(200, `{"id":"pred4","status":"starting"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred4","status":"starting","urls":{"get":"https://replicate.example/predictions/pred4"}}`), nil
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred4" {
-			return replicateJSONResponse(200, `{"id":"pred4","status":"failed","error":"bad"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred4","status":"failed","error":"bad","urls":{"get":"https://replicate.example/predictions/pred4"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
@@ -144,14 +145,14 @@ func TestReplicatePollingFailuresAndStreamHelpers(t *testing.T) {
 
 	pCancel := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost && r.URL.Path == "/predictions" {
-			return replicateJSONResponse(200, `{"id":"pred5","status":"starting"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred5","status":"starting","urls":{"get":"https://replicate.example/predictions/pred5"}}`), nil
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred5" {
-			return replicateJSONResponse(200, `{"id":"pred5","status":"canceled","error":"canceled"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred5","status":"canceled","error":"canceled","urls":{"get":"https://replicate.example/predictions/pred5"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
-	_, err = NewImageModel(pCancel, "img").DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "x"})
+	_, err = NewImageModel(pCancel, "img:v1").DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "x"})
 	if err == nil || !errors.As(err, &respErr) || !strings.Contains(err.Error(), "Replicate image generation canceled: canceled") {
 		t.Fatalf("expected InvalidResponseDataError with 'Replicate image generation canceled: canceled', got %v", err)
 	}
@@ -173,15 +174,15 @@ func TestReplicateImageDoGenerateWiresProviderOptionsIntoPolling(t *testing.T) {
 	var getCount int
 	p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost && r.URL.Path == "/predictions" {
-			return replicateJSONResponse(200, `{"id":"pred-wire","status":"starting"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred-wire","status":"starting","urls":{"get":"https://replicate.example/predictions/pred-wire"}}`), nil
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred-wire" {
 			getCount++
-			return replicateJSONResponse(200, `{"id":"pred-wire","status":"processing"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred-wire","status":"processing","urls":{"get":"https://replicate.example/predictions/pred-wire"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
-	im := NewImageModel(p, "img-wire")
+	im := NewImageModel(p, "img-wire:v1")
 	_, err := im.DoGenerate(context.Background(), &provider.ImageGenerateOptions{
 		Prompt: "cat",
 		ProviderOptions: map[string]interface{}{
@@ -191,7 +192,7 @@ func TestReplicateImageDoGenerateWiresProviderOptionsIntoPolling(t *testing.T) {
 			},
 		},
 	})
-	if err == nil || !strings.Contains(err.Error(), "timed out after 3 attempts") {
+	if err == nil || !strings.Contains(err.Error(), "did not complete after 3 polling attempts") {
 		t.Fatalf("error = %v, want timeout after 3 attempts (ProviderOptions wired through)", err)
 	}
 	if getCount != 3 {
@@ -202,11 +203,11 @@ func TestReplicateImageDoGenerateWiresProviderOptionsIntoPolling(t *testing.T) {
 func TestReplicateImageNullOutputAfterCompletionReturnsInvalidResponseDataError(t *testing.T) {
 	p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost && r.URL.Path == "/predictions" {
-			return replicateJSONResponse(200, `{"id":"pred-null","status":"succeeded","output":null}`), nil
+			return replicateJSONResponse(200, `{"id":"pred-null","status":"succeeded","output":null,"urls":{"get":"https://replicate.example/predictions/pred-null"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
-	im := NewImageModel(p, "img-ver")
+	im := NewImageModel(p, "img-ver:v1")
 	_, err := im.DoGenerate(context.Background(), &provider.ImageGenerateOptions{Prompt: "cat"})
 	if err == nil {
 		t.Fatal("expected InvalidResponseDataError for null output")
@@ -222,22 +223,25 @@ func TestReplicateImagePollingRespectsCustomPollOptions(t *testing.T) {
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred-poll" {
 			getCount++
 			if getCount < 3 {
-				return replicateJSONResponse(200, `{"id":"pred-poll","status":"processing"}`), nil
+				return replicateJSONResponse(200, `{"id":"pred-poll","status":"processing","urls":{"get":"https://replicate.example/predictions/pred-poll"}}`), nil
 			}
-			return replicateJSONResponse(200, `{"id":"pred-poll","status":"succeeded","output":["https://example.test/out.png"]}`), nil
+			return replicateJSONResponse(200, `{"id":"pred-poll","status":"succeeded","output":["https://example.test/out.png"],"urls":{"get":"https://replicate.example/predictions/pred-poll"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
 	im := NewImageModel(p, "img-poll")
 
+	// The waits are the injected ones: no clock, the requested durations are
+	// the evidence (a default interval would be requested instead of 5 ms).
+	var waits []time.Duration
+	p.pollWaitFn = func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }
+
 	pollIntervalMillis := 5
 	maxPollAttempts := 10
-	start := time.Now()
-	prediction, err := im.pollImagePrediction(context.Background(), "pred-poll", ReplicateImagePollOptions{
+	prediction, err := im.pollImagePrediction(context.Background(), replicateImagePrediction{ID: "pred-poll", Status: "starting"}, nil, ReplicateImagePollOptions{
 		PollIntervalMillis: &pollIntervalMillis,
 		MaxPollAttempts:    &maxPollAttempts,
 	})
-	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("pollImagePrediction error = %v", err)
 	}
@@ -247,96 +251,96 @@ func TestReplicateImagePollingRespectsCustomPollOptions(t *testing.T) {
 	if getCount != 3 {
 		t.Fatalf("getCount = %d, want 3 poll attempts", getCount)
 	}
-	// With a 5ms poll interval and 2 sleeps before success, this should complete
-	// almost immediately — well under the default 2s poll interval that would
-	// otherwise make this test take 4+ seconds.
-	if elapsed > time.Second {
-		t.Fatalf("elapsed = %v, want well under 1s with custom pollIntervalMillis", elapsed)
+	// Three polls, success on the third. TS waits after every poll that is not
+	// the last attempt, the succeeding one included, so three waits, each the
+	// custom interval.
+	if len(waits) != 3 || waits[0] != 5*time.Millisecond || waits[1] != 5*time.Millisecond || waits[2] != 5*time.Millisecond {
+		t.Fatalf("waits = %v, want three waits of 5ms", waits)
 	}
 }
 
 func TestReplicateImagePollingRespectsMaxPollAttempts(t *testing.T) {
 	p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodGet && r.URL.Path == "/predictions/pred-timeout" {
-			return replicateJSONResponse(200, `{"id":"pred-timeout","status":"processing"}`), nil
+			return replicateJSONResponse(200, `{"id":"pred-timeout","status":"processing","urls":{"get":"https://replicate.example/predictions/pred-timeout"}}`), nil
 		}
 		return nil, errors.New("unexpected request")
 	})
 	im := NewImageModel(p, "img-timeout")
+	var waits []time.Duration
+	p.pollWaitFn = func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }
 	pollIntervalMillis := 1
 	maxPollAttempts := 2
-	_, err := im.pollImagePrediction(context.Background(), "pred-timeout", ReplicateImagePollOptions{
+	_, err := im.pollImagePrediction(context.Background(), replicateImagePrediction{ID: "pred-timeout", Status: "starting"}, nil, ReplicateImagePollOptions{
 		PollIntervalMillis: &pollIntervalMillis,
 		MaxPollAttempts:    &maxPollAttempts,
 	})
-	if err == nil || !strings.Contains(err.Error(), "timed out after 2 attempts") {
+	if err == nil || !strings.Contains(err.Error(), "did not complete after 2 polling attempts") {
 		t.Fatalf("error = %v, want timeout after 2 attempts", err)
+	}
+	// No wait after the last attempt (TS: i < maxPollAttempts - 1).
+	if len(waits) != 1 || waits[0] != time.Millisecond {
+		t.Fatalf("waits = %v, want one wait of 1ms", waits)
 	}
 }
 
 type replicateRoundTripper func(*http.Request) (*http.Response, error)
 
-// TestPollPrediction_RespondsPromptlyToContextCancellation is a regression
-// test: pollPrediction checked ctx.Done() once per loop iteration, then
-// called a plain time.Sleep(pollInterval) (hardcoded 2s) instead of
-// selecting on ctx.Done() during the wait. Cancelling the context mid-sleep
-// went unnoticed until the next iteration, delaying cancellation by up to a
-// full poll interval.
-func TestPollPrediction_RespondsPromptlyToContextCancellation(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"p1","status":"processing"}`))
-	}))
-	defer srv.Close()
-
-	p := New(Config{APIKey: "test", BaseURL: srv.URL})
-	m := NewLanguageModel(p, "owner/model:version")
-
+// pollWait ends with the context, never with the interval: the language and
+// image polls both wait through it, so a cancelled context is honoured at
+// once instead of after a full poll interval (the old regression was a plain
+// time.Sleep). A day-long interval makes a wait that ignores ctx hang.
+func TestPollWait_EndsWithTheContext(t *testing.T) {
+	p := New(Config{APIKey: "k"})
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
-
-	start := time.Now()
-	_, err := m.pollPrediction(ctx, "p1")
-	elapsed := time.Since(start)
-
-	if err == nil {
-		t.Fatal("expected context cancellation error")
+	cancel()
+	done := make(chan error, 1)
+	go func() { done <- p.pollWait(ctx, 24*time.Hour) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("pollWait error = %v, want context.Canceled", err)
+		}
+	case <-time.After(30 * time.Second): // hang net
+		t.Fatal("pollWait did not return for a cancelled context")
 	}
-	if elapsed > 500*time.Millisecond {
-		t.Fatalf("pollPrediction took %v to notice ctx cancellation (expected <500ms)", elapsed)
+	if err := p.pollWait(context.Background(), 0); err != nil {
+		t.Fatalf("pollWait with no wait = %v", err)
 	}
 }
 
-// TestPollImagePrediction_RespondsPromptlyToContextCancellation is the
-// image-model analogue of TestPollPrediction_RespondsPromptlyToContextCancellation.
-func TestPollImagePrediction_RespondsPromptlyToContextCancellation(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"p1","status":"processing"}`))
-	}))
-	defer srv.Close()
-
-	p := New(Config{APIKey: "test", BaseURL: srv.URL})
-	m := NewImageModel(p, "owner/model:version")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
-
-	start := time.Now()
-	_, err := m.pollImagePrediction(ctx, "p1", ReplicateImagePollOptions{})
-	elapsed := time.Since(start)
-
-	if err == nil {
-		t.Fatal("expected context cancellation error")
-	}
-	if elapsed > 500*time.Millisecond {
-		t.Fatalf("pollImagePrediction took %v to notice ctx cancellation (expected <500ms)", elapsed)
+// The polls wait the default interval once per unfinished poll and return the
+// wait's error (a cancelled context) as the poll's error, without another
+// request: the language model waits 2 s, the image model 500 ms.
+func TestPollPrediction_StopsWithTheWaitError(t *testing.T) {
+	for _, kind := range []string{"language", "image"} {
+		t.Run(kind, func(t *testing.T) {
+			gets := 0
+			p := newReplicateProviderWithTransport(t, func(r *http.Request) (*http.Response, error) {
+				gets++
+				return replicateJSONResponse(200, `{"id":"p1","status":"processing","urls":{"get":"https://replicate.example/predictions/p1"}}`), nil
+			})
+			var waits []time.Duration
+			p.pollWaitFn = func(_ context.Context, d time.Duration) error {
+				waits = append(waits, d)
+				return context.Canceled
+			}
+			var err error
+			var want time.Duration
+			if kind == "language" {
+				want = 2 * time.Second
+				_, err = NewLanguageModel(p, "owner/model:version").pollPrediction(context.Background(), "p1", nil)
+			} else {
+				want = 500 * time.Millisecond
+				_, err = NewImageModel(p, "owner/model:version").pollImagePrediction(context.Background(), replicateImagePrediction{ID: "p1", Status: "starting"}, nil, ReplicateImagePollOptions{})
+			}
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want the wait's context.Canceled", err)
+			}
+			if len(waits) != 1 || waits[0] != want || gets != 1 {
+				t.Fatalf("waits = %v, requests = %d, want one wait of %v after one request", waits, gets, want)
+			}
+		})
 	}
 }
 
@@ -350,7 +354,7 @@ func newReplicateProviderWithTransport(t *testing.T, rt replicateRoundTripper) *
 	p.client = internalhttp.NewClient(internalhttp.Config{
 		BaseURL: "https://replicate.example",
 		Headers: map[string]string{
-			"Authorization": "Token k",
+			"Authorization": "Bearer k",
 			"Content-Type":  "application/json",
 		},
 		HTTPClient: &http.Client{Transport: rt},

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
 
@@ -30,7 +31,7 @@ func CreateTextStreamResponseWithInit(ctx context.Context, result *StreamTextRes
 	if result == nil {
 		return nil, fmt.Errorf("result is required")
 	}
-	return CreateTextStreamResponseFromStream(ctx, result.Stream(), init)
+	return CreateTextStreamResponseFromStream(ctx, result.NewStream(), init)
 }
 
 // CreateTextStreamResponseFromStream creates an HTTP response with a plain-text
@@ -41,10 +42,22 @@ func CreateTextStreamResponseFromStream(ctx context.Context, stream provider.Tex
 	}
 	status, statusText, headers := textStreamResponseHead(init)
 	pr, pw := io.Pipe()
-	go func() {
-		defer func() { _ = pw.Close() }()
-		_ = PipeTextStreamToWriter(ctx, stream, pw)
-	}()
+	// A cancelled ctx also ends a write blocked on an unread body.
+	stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(context.Cause(ctx)) })
+	// The body ends with the error that ended the stream, so a reader does not
+	// take a truncated body for a complete one. A panic in the caller's
+	// stream, and runtime.Goexit, end it with an error too: done closes the
+	// body after the fault is known.
+	var pipeErr error
+	guard.Go("text stream", func() {
+		pipeErr = PipeTextStreamToWriter(ctx, stream, pw)
+	}, func(f *guard.Fault) {
+		if f != nil {
+			pipeErr = f
+		}
+		_ = pw.CloseWithError(pipeErr)
+		stop()
+	})
 	return &http.Response{
 		StatusCode: status,
 		Status:     statusText,
@@ -106,7 +119,7 @@ func PipeTextStreamToResponseWithInit(ctx context.Context, result *StreamTextRes
 	}
 	status, _, headers := textStreamResponseHead(init)
 	writeResponseHead(w, status, headers)
-	return PipeTextStreamToWriter(ctx, result.Stream(), w)
+	return PipeTextStreamToWriter(ctx, result.NewStream(), w)
 }
 
 // PipeTextStreamToWriter writes text delta chunks from a provider stream to w as
@@ -198,9 +211,10 @@ func PipeTextStreamToWriter(ctx context.Context, stream provider.TextStream, w i
 func ToTextStream(ctx context.Context, stream provider.TextStream) (<-chan string, <-chan error) {
 	out := make(chan string)
 	errCh := make(chan error, 1)
-	go func() {
-		defer close(out)
-		defer close(errCh)
+	// A panic in the caller's stream must not end the process, and
+	// runtime.Goexit must not end the text stream as if it had finished: both
+	// are reported on errCh, by done, before the channels close.
+	guard.Go("text stream", func() {
 		if stream == nil {
 			errCh <- fmt.Errorf("stream is required")
 			return
@@ -229,7 +243,16 @@ func ToTextStream(ctx context.Context, stream provider.TextStream) (<-chan strin
 			case out <- chunk.Text:
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			select {
+			case errCh <- f:
+			default:
+			}
+		}
+		close(errCh)
+		close(out)
+	})
 	return out, errCh
 }
 

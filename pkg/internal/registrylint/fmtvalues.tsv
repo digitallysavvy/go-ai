@@ -1,0 +1,11 @@
+# Format calls whose operand is interface-typed or recovered and not wrapped in cycleguard (r112fmtvalues_lint_test.go).
+# Columns: file<TAB>function<TAB>reason the operand can never contain itself.
+pkg/internal/adversarial/registry.go	Invoke	test support: formats the panic value of an entry under test; runs only inside the adversarial test binary (and its child), never in a product path
+pkg/internal/cycleguard/cycleguard.go	Sprint	the guard itself: formats v only after check(v) found no cycle and no excess depth
+pkg/internal/kindsmatrix/clone.go	Clone.checkOne	test support: formats fixture values built by the matrix, acyclic by construction
+pkg/internal/kindsmatrix/clone.go	show	test support: renders an acyclic clone fixture for a failure message
+pkg/internal/kindsmatrix/kindsmatrix.go	goldenProblems	test support: failure text over matrix outcomes (strings), not caller values
+pkg/internal/tsfixture/wire_run.go	wireRerank	test support: reads a recorded TS fixture (decoded JSON, acyclic)
+pkg/internal/tsfixture/wire.go	diffRequest	test support: diffs recorded fixture requests (decoded JSON, acyclic)
+pkg/providers/anthropic/call_options.go	decodeAnthropicCallOptions	the %q operand v is the string-typed binding of `case string:` in a type switch; no other operand of the function reaches a format verb
+pkg/providers/gateway/internal/gen/main.go	fatalf	code generator (go:generate), formats its own diagnostics, not a runtime path

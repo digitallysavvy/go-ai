@@ -210,8 +210,9 @@ if err != nil {
 }
 
 expires := 60
-token, err := provider.GetRealtimeToken(context.Background(), "openai/gpt-realtime", &gateway.RealtimeClientSecretOptions{
-    ExpiresAfterSeconds: &expires,
+token, err := provider.GetRealtimeToken(context.Background(), goprovider.RealtimeFactoryGetTokenOptions{
+    Model:               "openai/gpt-realtime",
+    ClientSecretOptions: goprovider.ClientSecretOptions{ExpiresAfterSeconds: &expires},
 })
 if err != nil {
     log.Fatal(err)
@@ -221,6 +222,14 @@ model := provider.ExperimentalRealtime("openai/gpt-realtime")
 ws := model.GetWebSocketConfig(token.Token, token.URL)
 fmt.Println(ws.URL, ws.Protocols)
 ```
+
+Model IDs in `GatewayLiveModelIDs` (`openai/gpt-live-1`, `openai/gpt-live-1.1`), or
+`RealtimeModelOptions{API: &live}` with `live := gateway.RealtimeAPILive`, select the
+continuous Live model: `provider.ExperimentalRealtimeModel(modelID, opts)` returns
+it (`provider.ExperimentalLive(modelID)` builds it directly), and `GetRealtimeToken`
+mints a Live-bound secret whose URL is the `/live-model` route. A Live model
+accepts only `instructions`, `voice`, `inputAudioFormat`, `outputAudioFormat` and
+`providerOptions` in its session config.
 
 `MintRealtimeClientSecret` sends `POST /v1/realtime/client-secrets` at the
 Gateway origin with `{"model": "...", "expiresIn": ...}` and the normal Gateway
@@ -249,8 +258,8 @@ model := provider.ExperimentalTranscription("openai/gpt-realtime-whisper")
 `gateway.ToGatewayTranscriptionURL(baseURL, modelID)` builds the streaming
 transcription WebSocket URL directly (HTTP(S) base upgraded to WS(S), model
 id passed as the `ai-model-id` query parameter). Streaming transcription
-itself (`TranscriptionModel.DoStream` over WebSocket) is not yet implemented;
-`TranscriptionModel.DoTranscribe` (non-streaming, HTTP) is available today.
+runs over WebSocket through `TranscriptionModel.DoStream`; `DoTranscribe`
+(non-streaming) uses HTTP.
 
 ## Provider-Executed Tools
 
@@ -309,7 +318,7 @@ func main() {
 
     // Create parallel search tool
     parallelSearch := tools.NewParallelSearch(tools.ParallelSearchConfig{
-        Mode:       "one-shot", // or "agentic"
+        Mode:       tools.ParallelSearchModeBasic, // turbo, fast, basic (default), advanced
         MaxResults: intPtr(10),
         SourcePolicy: &tools.ParallelSearchSourcePolicy{
             IncludeDomains: []string{"wikipedia.org", "nature.com"},
@@ -334,8 +343,22 @@ func main() {
 
 #### Parallel Search Modes
 
-- **one-shot**: Comprehensive results with longer excerpts for single-response answers
-- **agentic**: Concise, token-efficient results for multi-step workflows
+The tool runs on Parallel's GA Search API:
+
+- **turbo**: Fastest, shorter excerpts (English and Japanese only)
+- **fast**: Low latency with shorter excerpts
+- **basic**: Balanced (default)
+- **advanced**: Most thorough
+- **one-shot** and **agentic**: Deprecated aliases of `basic` and `advanced`
+
+Other options: `Location` (ISO 3166-1 alpha-2 country code), `MaxCharsTotal`
+(replaces the deprecated `Excerpts.MaxCharsTotal`), and `FetchPolicy.TimeoutSeconds` /
+`FetchPolicy.DisableCacheFallback`. `FetchPolicy.MaxAgeSeconds` has a minimum of 600.
+
+Results are returned in Parallel's snake_case shape: `search_id`, `results[]` with
+`url`, `title`, `publish_date` and `excerpts` (a list of strings), plus optional
+`warnings`, `usage` and `session_id`. Errors add `execution_error`,
+`gateway_rate_limit` and `unknown_tool`.
 
 ### Perplexity Search
 
@@ -497,12 +520,12 @@ the `ai-o11y-project-id` header alongside other Vercel observability headers.
 - `order` ([]string): Preferred provider order
 - `sort` (string): Gateway routing sort strategy: `cost`, `ttft`, or `tps`
 - `tags` ([]string): Routing tags
-- `models` ([]string): Fallback model list
+- `models` ([]GatewayModelFallback): Fallback models in order; on decision requests the first entry may be a conditional fallback (`GatewayConditionalModelFallback`)
 - `zeroDataRetention` (bool): Per-call zero data retention
 - `disallowPromptTraining` (bool): Per-call no-prompt-training restriction
 - `quotaEntityId` (string): Per-call quota identity
 - `has` ([]string): Restrict routing to models with all given capability tags
-  (`GatewayHasImplicitCaching`, `GatewayHasReasoning`, `GatewayHasToolUse`,
+  (`GatewayHasImplicitCaching`, `GatewayHasReasoning`, `GatewayHasStructuredOutput`, `GatewayHasToolUse`,
   `GatewayHasVision`) or weight-format conditions built with
   `GatewayHasQuantization("fp8")` / `GatewayHasNotQuantization("fp8")`
 - `idempotencyKey` (string): Idempotency key for `experimental_startBatch` retries
@@ -515,11 +538,13 @@ the `ai-o11y-project-id` header alongside other Vercel observability headers.
 
 ### Parallel Search Config
 
-- `Mode` (string): "one-shot" or "agentic"
+- `Mode` (string): "turbo", "fast", "basic" (default), "advanced" (or the deprecated "one-shot" / "agentic")
 - `MaxResults` (int): Maximum results (1-20, default: 10)
 - `SourcePolicy` (*ParallelSearchSourcePolicy): Domain and date filtering
 - `Excerpts` (*ParallelSearchExcerpts): Excerpt length configuration
-- `FetchPolicy` (*ParallelSearchFetchPolicy): Content freshness settings
+- `MaxCharsTotal` (*int): Maximum total characters across all result excerpts
+- `Location` (string): ISO 3166-1 alpha-2 country code to localize results
+- `FetchPolicy` (*ParallelSearchFetchPolicy): Content freshness settings (`MaxAgeSeconds`, `TimeoutSeconds`, `DisableCacheFallback`)
 
 ### Perplexity Search Config
 
@@ -571,6 +596,9 @@ settings unions:
 - `GatewayRerankingModelID` / `GatewayRerankingModelIDs`
 - `GatewaySpeechModelID` / `GatewaySpeechModelIDs`
 - `GatewayTranscriptionModelID` / `GatewayTranscriptionModelIDs`
+- `GatewayRealtimeModelID` / `GatewayRealtimeModelIDs`
+- `GatewayDecisionModelID` / `GatewayDecisionModelIDs`
+- `GatewayExtractionModelID` / `GatewayExtractionModelIDs`
 
 Examples:
 
@@ -584,9 +612,10 @@ Examples:
 - `gateway.GatewayVideoModelAlibabaWanV26T2v`
 - `gateway.GatewayRerankingModelCohereRerankV4Pro`
 
-June 21 catalog evidence is generated from the TypeScript Gateway settings:
-196 language IDs, 24 embedding IDs, 30 image IDs, 27 video IDs, 5 reranking IDs,
-and unconstrained speech/transcription ID types.
+`model_ids.go` is generated from `gateway-model-catalog.ts` of the TypeScript
+AI SDK (`go generate`, see `internal/gen`). IDs that left the TypeScript catalog
+stay in `model_ids_deprecated.go` as deprecated constants so existing code
+compiles; the Gateway accepts any string, so they remain usable.
 
 Check available models using `provider.GetAvailableModels()`.
 
@@ -599,6 +628,7 @@ Inline `[]byte` file data in Gateway language-model requests is base64-encoded e
 Gateway response errors are decoded into typed errors under `pkg/providers/gateway/errors`. The common `GatewayError` interface exposes status code, public type, generation ID, and retryability. Unknown Gateway error types preserve the raw type through `GatewayErrorDetails`.
 
 - `GatewayForbiddenError.RuleID` identifies which routing rule denied the request, when the Gateway reports one.
+- `GatewayAccessPolicyDeniedError` (type `access_policy_denied`, HTTP 403) is returned when an access policy denies the requested model or provider. It is not a `GatewayForbiddenError`. `PolicyIDs`, `RemovedModels` and `RemovedProviders` hold what the Gateway reported in the error param and are nil when absent.
 - `GatewayNotFoundError` (type `not_found`) is returned for unknown Gateway resources (e.g. an async batch/video job id) and is distinct from `GatewayModelNotFoundError`, which is model-specific.
 
 ```go

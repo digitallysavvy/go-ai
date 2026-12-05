@@ -1,0 +1,12 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "internal/zodlite.orderSource.build.walk",
+ "kinds": {
+  "ordinary-object": {
+   "out": "true"
+  },
+  "ordinary-schema": {
+   "out": "true"
+  }
+ }
+}

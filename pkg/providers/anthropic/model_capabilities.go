@@ -36,6 +36,11 @@ type ModelCapabilities struct {
 	// thinking.type "disabled" and "enabled" are rejected.
 	RejectsThinkingDisabled bool
 
+	// RejectsBudgetThinking reports that budget-based thinking
+	// (thinking.type "enabled" with budget_tokens) is rejected; only adaptive
+	// thinking is supported.
+	RejectsBudgetThinking bool
+
 	// RejectsForcedToolUse reports that tool_choice "any" or a named tool is
 	// rejected.
 	RejectsForcedToolUse bool
@@ -59,7 +64,12 @@ var (
 )
 
 // GetModelCapabilities returns the capabilities of a Claude model. Mirrors
-// getModelCapabilities in the TypeScript SDK.
+// getAnthropicModelCapabilities (anthropic-model-catalog.ts, TS ad5f2ad965):
+// the branches below are the family rules of the TS catalog
+// (unlistedModelFamilies, first match wins) and reproduce the projection of
+// every listed row; TestPortprovaCatalogDifferential compares the listed rows
+// and TestR100provaUnlistedModelIDsMatchTheTSFamilies the unlisted IDs with
+// the TS source.
 func GetModelCapabilities(modelID string) ModelCapabilities {
 	switch {
 	case strings.Contains(modelID, "claude-sonnet-5-5"):
@@ -71,6 +81,7 @@ func GetModelCapabilities(modelID string) ModelCapabilities {
 			SupportsXHighEffort:                    true,
 			RejectsThinkingDisabledAboveHighEffort: true,
 			RejectsThinkingDisabled:                true,
+			RejectsBudgetThinking:                  true,
 			RejectsForcedToolUse:                   true,
 			SupportsBetweenToolsThinking:           true,
 			IsKnownModel:                           true,
@@ -84,7 +95,20 @@ func GetModelCapabilities(modelID string) ModelCapabilities {
 			SupportsXHighEffort:                    true,
 			RejectsThinkingDisabledAboveHighEffort: true,
 			RejectsThinkingDisabled:                true,
+			RejectsBudgetThinking:                  true,
 			RejectsForcedToolUse:                   true,
+			IsKnownModel:                           true,
+		}
+	case strings.Contains(modelID, "claude-haiku-5-5"):
+		// Thinking can be turned off, but only up to "high" effort.
+		return ModelCapabilities{
+			MaxOutputTokens:                        128000,
+			SupportsStructuredOutput:               true,
+			SupportsAdaptiveThinking:               true,
+			RejectsSamplingParameters:              true,
+			SupportsXHighEffort:                    true,
+			RejectsThinkingDisabledAboveHighEffort: true,
+			RejectsBudgetThinking:                  true,
 			IsKnownModel:                           true,
 		}
 	case strings.Contains(modelID, "claude-opus-5"):
@@ -95,28 +119,33 @@ func GetModelCapabilities(modelID string) ModelCapabilities {
 			RejectsSamplingParameters:              true,
 			SupportsXHighEffort:                    true,
 			RejectsThinkingDisabledAboveHighEffort: true,
+			RejectsBudgetThinking:                  true,
 			IsKnownModel:                           true,
 		}
-	case strings.Contains(modelID, "claude-fable-5-1"):
+	case strings.Contains(modelID, "claude-fable-5-2") || strings.Contains(modelID, "claude-fable-5-1"):
 		return ModelCapabilities{
-			MaxOutputTokens:           128000,
-			SupportsStructuredOutput:  true,
-			SupportsAdaptiveThinking:  true,
-			RejectsSamplingParameters: true,
-			SupportsXHighEffort:       true,
-			RejectsThinkingDisabled:   true,
-			RejectsForcedToolUse:      true,
-			IsKnownModel:              true,
+			MaxOutputTokens:                        128000,
+			SupportsStructuredOutput:               true,
+			SupportsAdaptiveThinking:               true,
+			RejectsSamplingParameters:              true,
+			SupportsXHighEffort:                    true,
+			RejectsThinkingDisabledAboveHighEffort: true,
+			RejectsThinkingDisabled:                true,
+			RejectsBudgetThinking:                  true,
+			RejectsForcedToolUse:                   true,
+			IsKnownModel:                           true,
 		}
 	case strings.Contains(modelID, "claude-fable-5"):
 		return ModelCapabilities{
-			MaxOutputTokens:           128000,
-			SupportsStructuredOutput:  true,
-			SupportsAdaptiveThinking:  true,
-			RejectsSamplingParameters: true,
-			SupportsXHighEffort:       true,
-			RejectsThinkingDisabled:   true,
-			IsKnownModel:              true,
+			MaxOutputTokens:                        128000,
+			SupportsStructuredOutput:               true,
+			SupportsAdaptiveThinking:               true,
+			RejectsSamplingParameters:              true,
+			SupportsXHighEffort:                    true,
+			RejectsThinkingDisabledAboveHighEffort: true,
+			RejectsThinkingDisabled:                true,
+			RejectsBudgetThinking:                  true,
+			IsKnownModel:                           true,
 		}
 	case strings.Contains(modelID, "claude-opus-4-8"),
 		strings.Contains(modelID, "claude-opus-4-7"),
@@ -127,6 +156,7 @@ func GetModelCapabilities(modelID string) ModelCapabilities {
 			SupportsAdaptiveThinking:  true,
 			RejectsSamplingParameters: true,
 			SupportsXHighEffort:       true,
+			RejectsBudgetThinking:     true,
 			IsKnownModel:              true,
 		}
 	case strings.Contains(modelID, "claude-sonnet-4-6"),

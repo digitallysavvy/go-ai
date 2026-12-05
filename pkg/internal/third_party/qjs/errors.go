@@ -4,7 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"runtime/debug"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 )
 
 var (
@@ -56,7 +57,7 @@ func newMaxLengthExceededErr(request uint, maxLen int64, index int) error {
 }
 
 func newOverflowErr(value any, targetType string) error {
-	return fmt.Errorf("value %v overflows %s", value, targetType)
+	return cycleguard.Errorf("value %v overflows %s", value, targetType)
 }
 
 func newGoToJsErr(kind string, err error, details ...string) error {
@@ -109,7 +110,7 @@ func newArgConversionErr(index int, err error) error {
 }
 
 func newInvalidGoTypeErr(expect string, got any) error {
-	return fmt.Errorf("expected GO type %s, got %T", expect, got)
+	return cycleguard.Errorf("expected GO type %s, got %T", expect, got)
 }
 
 func newInvalidJsInputErr(kind string, input *Value) (err error) {
@@ -127,14 +128,14 @@ func newJsStringifyErr(kind string, err error) error {
 
 func newProxyErr(id uint64, r any) error {
 	if err, ok := r.(error); ok {
-		return fmt.Errorf("functionProxy [%d]: %w\n%s", id, err, debug.Stack())
+		return fmt.Errorf("functionProxy [%d]: %w", id, err)
 	}
 
 	if str, ok := r.(string); ok {
-		return fmt.Errorf("functionProxy [%d]: %s\n%s", id, str, debug.Stack())
+		return fmt.Errorf("functionProxy [%d]: %s", id, str)
 	}
 
-	return fmt.Errorf("functionProxy [%d]: %v\n%s", id, r, debug.Stack())
+	return cycleguard.Errorf("functionProxy [%d]: %v", id, r)
 }
 
 func newInvokeErr(input *Value, err error) error {

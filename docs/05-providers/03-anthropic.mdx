@@ -91,6 +91,7 @@ Use the constants in `pkg/providers/anthropic/model_ids.go` instead of raw strin
 | `claude-opus-5` | `anthropic.ClaudeOpus5` | Supports `fallbacks: 'default'` |
 | `claude-sonnet-5-5` | `anthropic.ClaudeSonnet5_5` | Between-tools thinking; rejects disabled thinking and forced tool use |
 | `claude-sonnet-5` | `anthropic.ClaudeSonnet5` | Current-generation Sonnet |
+| `claude-haiku-5-5` | `anthropic.ClaudeHaiku5_5` | Adaptive thinking with all five effort levels; budget-based thinking is converted to adaptive with a warning; thinking can be disabled only at `low`, `medium` and `high` effort |
 | `claude-fable-5-1` | `anthropic.ClaudeFable5_1` | Always-adaptive thinking, system-message `clearAt` and effort |
 | `claude-fable-5` | `anthropic.ClaudeFable5` | Server-side fallbacks |
 | `claude-opus-4-8` | `anthropic.ClaudeOpus4_8` | Native structured output |
@@ -112,6 +113,8 @@ These IDs still have constants. Prefer the current models above for new code.
 | `claude-sonnet-4-0` | `anthropic.ClaudeSonnet4_0` |
 
 Dated variants such as `claude-sonnet-4-5-20250929` and `claude-haiku-4-5-20251001` also have constants. The Claude 3 and 3.5 models are deprecated by Anthropic.
+
+`claude-opus-4-0`, `claude-opus-4-1`, and `claude-sonnet-4-0` are hidden from the TS model catalog because requests returned 404s. Their historical capability declarations could not be revalidated and may be outdated. Their constants and request settings are kept for compatibility.
 
 ## Provider-Specific Features
 
@@ -248,6 +251,8 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 
 Cache writes cost more than normal input tokens and cache reads cost much less. See [Anthropic's pricing page](https://www.anthropic.com/pricing) for current multipliers. Cached content is valid for 5 minutes by default.
 
+A system message that has no text block (only `toolChanges`) puts its cache control on its last tool change, unless that change adds a tool by value whose definition carries its own `cache_control`. A system message that follows user or assistant messages is moved to the top-level system prompt by default. Set `ModelOptions.MidConversationSystemMessages` (`providerOptions.anthropic.midConversationSystemMessages: true`) to keep it in place, with its cache control, so its breakpoint caches the messages before it; the provider then sends the `mid-conversation-system-2026-04-07` beta. Enable it only for models that support mid-conversation system messages (TS 55d9909f1c).
+
 ### Thinking (Extended Reasoning)
 
 Claude 4.5 supports extended thinking for complex problems:
@@ -286,6 +291,47 @@ model, err := provider.LanguageModelWithOptions(anthropic.ClaudeSonnet5_5, &anth
     Effort:   anthropic.EffortMedium,
 })
 ```
+
+### Model capability notes
+
+These notes follow the TS model catalog of `ai@7.0.187`. Go does not reject
+the combinations itself except where noted; the API does.
+
+- **Thinking budgets:** `claude-opus-4-7`, `claude-opus-4-8`, `claude-opus-5`
+  and `claude-sonnet-5` support adaptive thinking but reject thinking token
+  budgets. The SDK converts `thinking: {type: "enabled", budgetTokens}` to
+  `{type: "adaptive"}` and emits an `unsupported` warning. Use `effort` to
+  control how much these models think.
+- **Sampling:** `claude-opus-4-7`, `claude-opus-4-8` and Claude 5 models do not
+  support configurable `temperature`, `topP` or `topK`; the SDK omits these
+  settings with a warning. A fixed temperature of `1` may be accepted with
+  adaptive thinking, but does not provide a configurable sampling control.
+  Claude 4.5 and 4.6 models accept sampling settings when thinking is
+  disabled; the SDK omits sampling settings when thinking is enabled.
+- **Effort:** `claude-opus-4-5` accepts `low`, `medium` and `high`.
+  `claude-opus-4-6` and `claude-sonnet-4-6` also accept `max`, but reject
+  `xhigh`. `claude-haiku-4-5` and `claude-sonnet-4-5` do not support the
+  effort option.
+- **Fast mode:** available for `claude-opus-4-6`, `claude-opus-4-8`,
+  `claude-opus-5`, `claude-opus-5-5` and `claude-fable-5-2`.
+- **Task budgets:** `claude-opus-4-5`, `claude-opus-4-6`, `claude-sonnet-4-6`,
+  `claude-haiku-4-5` and `claude-sonnet-4-5` reject task budgets.
+- **Inference geography:** `claude-opus-4-5`, `claude-haiku-4-5` and
+  `claude-sonnet-4-5` do not support this option.
+- **Context management:** `claude-opus-4-5`, `claude-haiku-4-5` and
+  `claude-sonnet-4-5` accept tool-use clearing configuration, but reject
+  compaction edits and the `compaction` provider option.
+- **Mid-conversation system messages:** `claude-opus-4-5`, `claude-opus-4-6`,
+  `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5` and
+  `claude-sonnet-4-5` reject system messages inside the message history.
+- **Computer use:** `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`
+  and `claude-fable-5-2` require `computer_toolset_20260801`;
+  `claude-opus-5`, `claude-sonnet-5`, `claude-fable-5-1`, `claude-fable-5`
+  and `claude-opus-4-8` require `computer_20251124` or
+  `computer_toolset_20260801`; `claude-opus-4-7`, `claude-opus-4-6` and
+  `claude-sonnet-4-6` require `computer_20251124`; `claude-opus-4-5` requires
+  `computer_20250124` or `computer_20251124`; `claude-haiku-4-5` and
+  `claude-sonnet-4-5` require `computer_20250124`.
 
 ### Context Management (Beta)
 
@@ -379,6 +425,21 @@ if stream.Err() != nil {
     log.Fatal(stream.Err())
 }
 ```
+
+#### Message-start events
+
+Each Anthropic `message_start` event is exposed as an `anthropic.message_start` custom stream chunk (`provider.ChunkTypeCustom`) containing the message ID, model, and raw initial token usage. No option is required. The initial usage may be incomplete; use the final result usage for token counts.
+
+```go
+// chunk is a *provider.StreamChunk read from the model stream.
+if chunk.Type == provider.ChunkTypeCustom && chunk.CustomContent != nil &&
+    chunk.CustomContent.Kind == "anthropic.message_start" {
+    // {"anthropic":{"id":"msg_...","model":"...","usage":{...}}}
+    fmt.Println(string(chunk.CustomContent.ProviderMetadata))
+}
+```
+
+Like other custom parts, it is included in response content and forwarded to UI message streams. It is ignored when the conversation is replayed to Anthropic. Replaying an `anthropic.fallback` block also adds the `server-side-fallback-2026-06-01` beta header automatically, even when no `Fallbacks` chain is configured.
 
 ## Examples
 
@@ -624,6 +685,18 @@ provider := anthropic.New(anthropic.Config{
 })
 ```
 
+### Forced tool choice with budget thinking
+
+Anthropic rejects forced tool use (`ToolChoiceRequired` or a named tool) when budget-based thinking (`thinking.type: "enabled"`) is on, including thinking set through the top-level `Reasoning` option on models that use budgets. The SDK falls back to `auto` tool choice, sends only the named tool for a named choice, and returns an `unsupported` `toolChoice` warning. This also applies to the synthetic JSON response tool used for structured output.
+
+### Tool choice none
+
+`ToolChoiceNone` keeps the tool definitions in the request and sends `tool_choice: {"type": "none"}`, so earlier server-tool calls in the conversation history remain valid. Failed Anthropic tool-search results (`error-json`, or JSON with `type: "tool_search_tool_result_error"`) are replayed as `tool_search_tool_result_error` blocks.
+
+### Strict tools
+
+On models without strict tool support, a tool with `Strict: true` produces an `unsupported` warning and the flag is dropped. `Strict: false` is dropped without a warning. For Claude Platform on AWS, request headers with non-ASCII values are sent but excluded from SigV4 signing.
+
 ### Beta Features
 
 Most beta headers (prompt caching, extended thinking, context management, and so on) are added automatically based on the `ModelOptions` you set. To send an additional `anthropic-beta` flag that isn't covered by a dedicated option, set `AnthropicBeta` on `ModelOptions`:
@@ -844,6 +917,22 @@ non-`"other"` finish reasons, matching TS:
 `"pause_turn"`), so you can distinguish these cases from a plain `end_turn`
 even though they share the same normalized `FinishReason`.
 
+## Extraction models
+
+`Provider.ExtractionModel(id)` returns an extraction model for [`ai.ExperimentalExtract`](../03-ai-sdk-core/33-extractions.mdx). It wraps the Messages model with `providerutils.NewExtractionLanguageModel` and uses structured output. Anthropic limits union-typed parameters per schema, so more than 16 fields are split into parallel calls whose answers are merged (usage is summed; response and provider metadata come from the first call). The provider name is `anthropic.extraction`.
+
+```go
+model, err := p.ExtractionModel("claude-sonnet-4-6")
+if err != nil {
+    log.Fatal(err)
+}
+result, err := ai.ExperimentalExtract(ctx, ai.ExtractOptions{
+    Model:  model,
+    State:  "Invoice INV-2041, total due $1,250.00.",
+    Fields: map[string]provider.ExtractionField{"invoiceNumber": {Type: provider.ExtractionFieldText}},
+})
+```
+
 ## Workflow Serialization
 
 Anthropic language models can cross a workflow boundary with
@@ -889,3 +978,12 @@ model, err := p.LanguageModelWithOptions(anthropic.ClaudeOpus4_7, &anthropic.Mod
 ### Schema and beta header behavior
 
 The provider sanitizes unsupported JSON Schema validation properties before sending tools or structured output requests to Anthropic. The obsolete fine-grained tool streaming beta header is no longer injected.
+
+## November 8 2026 catch-up
+
+- **Pings.** `ModelOptions.IncludePings` (`includePings`) streams the API's `ping` events as `provider.ChunkTypePing` parts; StreamText forwards them without affecting output.
+- **Message threads.** `ModelOptions.Thread` (`anthropic.ThreadOption`) creates or continues a server-side message thread (`message-threads-2026-08-12` beta). Platforms set `Config.SupportsMessageThreads` (nil means supported); Vertex, Bedrock and MiniMax reject threads before the request.
+- **Inline tools.** A `toolChanges` tool addition can carry the tool by value; it is sent as an inline `tool_definition` with the `inline-tools-2026-09-15` beta and joins the tool name mapping.
+- **Service tiers.** `serviceTier` accepts `auto` and `standard_only` (Anthropic) or `standard` and `priority` (MiniMax); another tier warns and is omitted. `providerMetadata.anthropic.serviceTier` reports the applied tier.
+- **Files API.** `FilesAPI.GetFileMetadata`, `DownloadFile` and `DeleteFile`; upload results fill `ByteSize`, `CreatedAt` and `ExpiresAt`.
+- **Computer toolset.** The member the API selects is the action; unknown, disabled or undeclared members fail with `InvalidResponseDataError`.

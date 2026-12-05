@@ -1,0 +1,11 @@
+== pkg/providers/huggingface.hfContentPart
+json: {"type":"input_image","image_url":"sample imageurl"}
+goequal: normalised fields ImageURL,Text
+unmarked: Type
+unknown: dropped
+keycase: insensitive
+== pkg/providers/huggingface.hfUsage
+json: {"input_tokens":7,"input_tokens_details":{"cached_tokens":7},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":7},"total_tokens":7}
+goequal: normalised fields (unexported state)
+unknown: dropped
+keycase: exact

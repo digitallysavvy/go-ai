@@ -14,6 +14,17 @@ go run docs/scripts/compile-snippets.go
 
 See `docs/CONTRIBUTING_DOCS.md` for the policy.
 
+### mdx-safety.go
+
+Checks that every `.mdx` page compiles as MDX, which the Docusaurus build requires. Outside code fences and inline code it flags tag-like tokens (`<name>`, `<!-- -->`, autolinks) that are not an allowed component or HTML element or are never closed, and unescaped `{` / `}`. Put placeholders and code-like text in backticks, or escape them (`\<id>`, `\{`). Run from the repository root:
+
+```bash
+go run docs/scripts/mdx-safety.go -docs=docs/
+go test docs/scripts/mdx-safety.go docs/scripts/mdx_safety_test.go
+```
+
+Plain `.md` pages are CommonMark in the site's `detect` mode and are skipped unless `-md` is given. `-list-tags` prints every tag name found.
+
 ### validate-links.go
 
 Scans all documentation files and validates internal links.

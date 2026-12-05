@@ -139,8 +139,8 @@ stream, err := ai.StreamText(ctx, ai.StreamTextOptions{
     Model:  model,
     Prompt: query,
     Tools:  tools,
-    MaxSteps: &maxSteps,
-    OnStepFinish: func(step types.StepResult) {
+    StopWhen: []ai.StopCondition{ai.IsStepCount(6)},
+    OnStepEnd: func(ctx context.Context, step types.StepResult, _ interface{}) {
         // Display step information in real-time
         showToolCalls(step.ToolCalls)
         showToolResults(step.ToolResults)
@@ -167,7 +167,7 @@ for chunk := range stream.Chunks() {
 ### Step Visualization
 
 ```go
-OnStepFinish: func(step types.StepResult) {
+OnStepEnd: func(ctx context.Context, step types.StepResult, _ interface{}) {
     fmt.Printf("\n[Step %d]\n", stepCount)
 
     // Show tool calls with arguments
@@ -254,7 +254,7 @@ for chunk := range stream.Chunks() {
 
 ```go
 totalSteps := 5
-OnStepFinish: func(step types.StepResult) {
+OnStepEnd: func(ctx context.Context, step types.StepResult, _ interface{}) {
     currentStep++
     percentage := (currentStep * 100) / totalSteps
     fmt.Printf("[%d%%] Step %d/%d\n", percentage, currentStep, totalSteps)

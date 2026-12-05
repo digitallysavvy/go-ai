@@ -1,0 +1,5 @@
+== pkg/providers/deepseek.deepseekLogprobs
+json: {"content":[{"token":"sample token","logprob":1.5,"bytes":[7,7],"top_logprobs":[{"token":"sample token","logprob":1.5,"bytes":[7,7]},{"token":"sample token","logprob":1.5,"bytes":[7,7]}]},{"token":"sample token","logprob":1.5,"bytes":[7,7],"top_logprobs":[{"token":"sample token","logprob":1.5,"bytes":[7,7]},{"token":"sample token","logprob":1.5,"bytes":[7,7]}]}],"reasoning_content":[{"token":"sample token","logprob":1.5,"bytes":[7,7],"top_logprobs":[{"token":"sample token","logprob":1.5,"bytes":[7,7]},{"token":"sample token","logprob":1.5,"bytes":[7,7]}]},{"token":"sample token","logprob":1.5,"bytes":[7,7],"top_logprobs":[{"token":"sample token","logprob":1.5,"bytes":[7,7]},{"token":"sample token","logprob":1.5,"bytes":[7,7]}]}]}
+goequal: yes
+unknown: dropped
+keycase: exact

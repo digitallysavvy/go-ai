@@ -1,0 +1,261 @@
+{
+ "embedding/embed/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding_format": "base64_int8",
+    "input": [
+     "hello"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "embedding/embedMany/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/embeddings",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "encoding_format": "base64_int8",
+    "input": [
+     "hello",
+     "world"
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "model": "m"
+   }
+  }
+ ],
+ "language/generate/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "json_schema": {
+      "name": "out",
+      "schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "json_schema"
+    }
+   }
+  }
+ ],
+ "language/generate/sampling": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "max_output_tokens": 64,
+    "model": "m",
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/generate/tool": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "model": "m",
+    "tools": [
+     {
+      "description": "d",
+      "name": "lookup",
+      "parameters": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ],
+ "language/stream/plain": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "model": "m",
+    "stream": true
+   }
+  }
+ ],
+ "language/stream/responseSchema": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "model": "m",
+    "response_format": {
+     "json_schema": {
+      "name": "out",
+      "schema": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "strict": true
+     },
+     "type": "json_schema"
+    },
+    "stream": true
+   }
+  }
+ ],
+ "language/stream/sampling": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "max_output_tokens": 64,
+    "model": "m",
+    "stream": true,
+    "temperature": 0.5,
+    "top_p": 0.9
+   }
+  }
+ ],
+ "language/stream/tool": [
+  {
+   "method": "POST",
+   "path": "/v1/agent",
+   "headers": {
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "body": {
+    "input": [
+     {
+      "content": "hello",
+      "role": "user",
+      "type": "message"
+     }
+    ],
+    "model": "m",
+    "stream": true,
+    "tools": [
+     {
+      "description": "d",
+      "name": "lookup",
+      "parameters": {
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "function"
+     }
+    ]
+   }
+  }
+ ]
+}

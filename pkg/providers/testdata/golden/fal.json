@@ -1,0 +1,21 @@
+{
+ "image/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/m",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "image_size": {
+     "height": 512,
+     "width": 512
+    },
+    "num_images": 1,
+    "prompt": "a cat"
+   }
+  }
+ ],
+ "speech/generate/plain": null,
+ "transcription/transcribe/plain": null
+}

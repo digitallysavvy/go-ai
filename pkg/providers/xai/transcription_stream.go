@@ -2,9 +2,9 @@ package xai
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"io"
 	"net/url"
 	"sort"
@@ -14,99 +14,129 @@ import (
 	"time"
 
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
+	"github.com/digitallysavvy/go-ai/pkg/internal/jsonexact"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 	wsutil "github.com/digitallysavvy/go-ai/pkg/providerutils/websocket"
 	"golang.org/x/net/websocket"
 )
 
+// xaiInputAudioFormatEncodings maps a recognized inputAudioFormat.type to
+// xAI's `encoding` query parameter, in the order TS lists them
+// (inputAudioFormatEncodings).
+var xaiInputAudioFormatEncodings = []struct{ typ, encoding string }{
+	{"audio/pcm", "pcm"},
+	{"audio/pcmu", "mulaw"},
+	{"audio/pcma", "alaw"},
+	{"audio/opus", "opus"},
+}
+
 // isKnownXAIInputAudioFormatType reports whether typ is one of xAI's
-// recognized raw input audio encodings, mirroring TS
-// isKnownInputAudioFormat.
+// recognized input audio encodings, mirroring TS
+// inputAudioFormatEncodings.has.
 func isKnownXAIInputAudioFormatType(typ string) bool {
-	return typ == "audio/pcm" || typ == "audio/pcmu" || typ == "audio/pcma"
+	for _, e := range xaiInputAudioFormatEncodings {
+		if e.typ == typ {
+			return true
+		}
+	}
+	return false
 }
 
 // xaiEncodingFromInputAudioFormat maps an inputAudioFormat.type to xAI's
-// `encoding` query parameter, mirroring TS encodingFromInputAudioFormat.
+// `encoding` query parameter, falling back to "pcm" for unrecognized types.
 func xaiEncodingFromInputAudioFormat(typ string) string {
-	switch typ {
-	case "audio/pcmu":
-		return "mulaw"
-	case "audio/pcma":
-		return "alaw"
-	default:
-		return "pcm"
+	for _, e := range xaiInputAudioFormatEncodings {
+		if e.typ == typ {
+			return e.encoding
+		}
 	}
+	return "pcm"
+}
+
+// xaiInputAudioFormatTypesList is the comma-separated list of recognized
+// inputAudioFormat types used in the unrecognized-format warning.
+func xaiInputAudioFormatTypesList() string {
+	types := make([]string, len(xaiInputAudioFormatEncodings))
+	for i, e := range xaiInputAudioFormatEncodings {
+		types[i] = e.typ
+	}
+	return strings.Join(types, ", ")
 }
 
 // buildXAIStreamingTranscriptionURL builds the wss:// streaming
 // transcription URL with query parameters, mirroring TS
 // buildXaiStreamingTranscriptionUrl.
-func buildXAIStreamingTranscriptionURL(baseURL string, inputAudioFormat provider.AudioFormat, opts XAITranscriptionProviderOptions) (*url.URL, error) {
-	full := strings.TrimRight(baseURL, "/") + "/stt"
-	u, err := url.Parse(full)
+func buildXAIStreamingTranscriptionURL(baseURL, modelID string, inputAudioFormat provider.AudioFormat, opts XAITranscriptionProviderOptions) (*url.URL, error) {
+	// TS toWebSocketUrl(`${baseURL}/stt`): new URL (WHATWG: host
+	// lower-cased, a default port left out), http: to ws:, https: to wss:.
+	// New removed one trailing "/".
+	normalized, err := wsutil.ToWebSocketURL(baseURL + "/stt")
 	if err != nil {
 		return nil, err
 	}
-	switch u.Scheme {
-	case "https":
-		u.Scheme = "wss"
-	case "http":
-		u.Scheme = "ws"
+	u, err := url.Parse(normalized)
+	if err != nil {
+		return nil, err
 	}
 
-	q := u.Query()
+	// TS appendXaiSttParams appends to url.searchParams in object order
+	// (getXaiSttParams, then encoding and the streaming options), skips
+	// null values, and URLSearchParams re-serializes the whole query with
+	// form escaping ("~" -> %7E, "*" literal, space "+"), keeping the order
+	// and any query of the base URL first.
+	params := internalhttp.ParseSearchParams(u.RawQuery)
+	add := params.Append
+	addBool := func(k string, b *bool) {
+		if b != nil {
+			add(k, strconv.FormatBool(*b))
+		}
+	}
+	addInt := func(k string, n *int) {
+		if n != nil {
+			add(k, strconv.Itoa(*n))
+		}
+	}
+	addNum := func(k string, f *float64) {
+		if f != nil {
+			add(k, providerutils.JSNumberString(*f)) // TS String(number)
+		}
+	}
 
+	if modelID != "" {
+		add("model", modelID)
+	}
 	sampleRate := opts.SampleRate
 	if sampleRate == nil {
 		sampleRate = inputAudioFormat.Rate
 	}
-	if sampleRate != nil {
-		q.Set("sample_rate", strconv.Itoa(*sampleRate))
+	addInt("sample_rate", sampleRate)
+	if opts.Language != nil {
+		add("language", *opts.Language)
 	}
-
+	addBool("multichannel", opts.Multichannel)
+	addInt("channels", opts.Channels)
+	addBool("diarize", opts.Diarize)
+	addBool("filler_words", opts.FillerWords)
+	addNum("vad_threshold", opts.VadThreshold)
+	for _, kt := range xaiKeyterms(opts.Keyterm) {
+		add("keyterm", kt)
+	}
 	encoding := xaiEncodingFromInputAudioFormat(inputAudioFormat.Type)
 	if opts.AudioFormat != nil {
 		encoding = *opts.AudioFormat
 	}
-	q.Set("encoding", encoding)
-
-	if opts.Language != nil {
-		q.Set("language", *opts.Language)
-	}
-	if opts.Diarize != nil {
-		q.Set("diarize", strconv.FormatBool(*opts.Diarize))
-	}
-	if opts.FillerWords != nil {
-		q.Set("filler_words", strconv.FormatBool(*opts.FillerWords))
-	}
-	if opts.Multichannel != nil {
-		q.Set("multichannel", strconv.FormatBool(*opts.Multichannel))
-	}
-	if opts.Channels != nil {
-		q.Set("channels", strconv.Itoa(*opts.Channels))
-	}
+	add("encoding", encoding)
 	if opts.Streaming != nil {
-		if opts.Streaming.InterimResults != nil {
-			q.Set("interim_results", strconv.FormatBool(*opts.Streaming.InterimResults))
-		}
-		if opts.Streaming.Endpointing != nil {
-			q.Set("endpointing", strconv.Itoa(*opts.Streaming.Endpointing))
-		}
-		if opts.Streaming.SmartTurn != nil {
-			q.Set("smart_turn", strconv.FormatFloat(*opts.Streaming.SmartTurn, 'f', -1, 64))
-		}
-		if opts.Streaming.SmartTurnTimeout != nil {
-			q.Set("smart_turn_timeout", strconv.Itoa(*opts.Streaming.SmartTurnTimeout))
-		}
-	}
-	for _, kt := range xaiKeyterms(opts.Keyterm) {
-		q.Add("keyterm", kt)
+		addBool("interim_results", opts.Streaming.InterimResults)
+		addInt("endpointing", opts.Streaming.Endpointing)
+		addNum("smart_turn", opts.Streaming.SmartTurn)
+		addInt("smart_turn_timeout", opts.Streaming.SmartTurnTimeout)
 	}
 
-	u.RawQuery = q.Encode()
+	u.RawQuery = params.Encode()
 	return u, nil
 }
 
@@ -123,10 +153,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	}
 
 	if xaiOpts.Multichannel != nil && *xaiOpts.Multichannel && xaiOpts.Channels == nil {
-		return nil, &providererrors.InvalidArgumentError{
-			Field:   "providerOptions",
-			Message: "providerOptions.xai.channels is required when providerOptions.xai.multichannel is true",
-		}
+		return nil, providererrors.NewArgumentError("providerOptions", "providerOptions.xai.channels is required when providerOptions.xai.multichannel is true", nil)
 	}
 
 	warnings := []types.Warning{}
@@ -141,14 +168,14 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 		warnings = append(warnings, types.Warning{
 			Type: "other",
 			Message: fmt.Sprintf(
-				"Unrecognized inputAudioFormat.type %q; falling back to raw PCM encoding. "+
-					"Use audio/pcm, audio/pcmu, or audio/pcma, or set providerOptions.xai.audioFormat explicitly.",
-				opts.InputAudioFormat.Type,
+				"Unrecognized inputAudioFormat.type \"%s\"; falling back to raw PCM encoding. "+
+					"Use %s, or set providerOptions.xai.audioFormat explicitly.",
+				opts.InputAudioFormat.Type, xaiInputAudioFormatTypesList(),
 			),
 		})
 	}
 
-	wsURL, err := buildXAIStreamingTranscriptionURL(m.provider.config.BaseURL, opts.InputAudioFormat, xaiOpts)
+	wsURL, err := buildXAIStreamingTranscriptionURL(m.provider.config.BaseURL, m.modelID, opts.InputAudioFormat, xaiOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +184,11 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	// headers, and the `ai-sdk-xai/VERSION` User-Agent tag) instead of
 	// rebuilding an untagged set, mirroring TS xai-transcription-model.ts's
 	// doStream, which reuses `this.config.headers()`.
-	headers := internalhttp.MergeHeaders(m.provider.client.Headers(), opts.Headers)
+	baseHeaders, err := m.provider.client.RequestHeadersCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	headers := internalhttp.MergeHeaders(baseHeaders, opts.Headers)
 
 	expectedDoneCount := 1
 	if xaiOpts.Multichannel != nil && *xaiOpts.Multichannel && xaiOpts.Channels != nil {
@@ -179,7 +210,7 @@ func (m *TranscriptionModel) DoStream(ctx context.Context, opts *provider.Transc
 	stream := newXAITranscriptionStream(abortCtx, xaiTranscriptionStreamConfig{
 		url:               wsURL,
 		headers:           headers,
-		audio:             opts.Audio,
+		audio:             wsguard.Audio(opts.Audio),
 		warnings:          warnings,
 		language:          language,
 		expectedDoneCount: expectedDoneCount,
@@ -217,7 +248,7 @@ type xaiTranscriptionStream struct {
 
 func newXAITranscriptionStream(parentCtx context.Context, cfg xaiTranscriptionStreamConfig) *xaiTranscriptionStream {
 	s := &xaiTranscriptionStream{Session: wsutil.NewSession[provider.TranscriptionStreamPart](parentCtx)}
-	go s.run(cfg)
+	s.Go("run", func() { s.run(cfg) })
 	return s
 }
 
@@ -231,7 +262,9 @@ type xaiStreamingTranscriptionEvent struct {
 	Start        *float64 `json:"start,omitempty"`
 	Duration     *float64 `json:"duration,omitempty"`
 	ChannelIndex *int     `json:"channel_index,omitempty"`
-	Message      string   `json:"message,omitempty"`
+	// Message is untyped: TS new Error(raw.message ?? ...) takes String()
+	// of any non-null value.
+	Message interface{} `json:"message,omitempty"`
 }
 
 // pumpAudio forwards raw audio chunks as binary WebSocket frames (xAI reads
@@ -254,11 +287,19 @@ func (s *xaiTranscriptionStream) pumpAudio(conn *websocket.Conn, audio provider.
 				}
 				return
 			}
-			wsutil.ReportError(s.Context(), sendErrCh, err)
+			// A read or send that failed because the stream was cancelled
+			// is not reported: run() fails with the cancellation cause (TS
+			// onAbort(abortSignal.reason)); reporting it here would race
+			// that and could replace the cause with context.Canceled.
+			if s.Context().Err() == nil {
+				wsutil.ReportError(s.Context(), sendErrCh, err)
+			}
 			return
 		}
 		if err := s.sendBinary(conn, chunk); err != nil {
-			wsutil.ReportError(s.Context(), sendErrCh, err)
+			if s.Context().Err() == nil {
+				wsutil.ReportError(s.Context(), sendErrCh, err)
+			}
 			return
 		}
 	}
@@ -272,7 +313,10 @@ func xaiChannelID(channelIndex *int) string {
 }
 
 func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
-	defer s.CloseParts()
+	// TS cleanup() cancels the caller's source on every way out, a finished
+	// stream and a consumer that went away included (Cancel is idempotent:
+	// an earlier reason wins).
+	defer wsguard.CancelAudio(cfg.audio)
 	// Release the session's resources as soon as run() returns for any
 	// reason instead of only on an explicit Close() call, which a consumer
 	// that only drains Next() to io.EOF may never make.
@@ -286,7 +330,7 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 	// audio.cancel()/audioReader.cancel().
 	var cancelAudioOnce sync.Once
 	cancelAudio := func(err error) { cancelAudioOnce.Do(func() { cfg.audio.Cancel(err) }) }
-	defer func() { cancelAudio(s.Context().Err()) }()
+	defer func() { cancelAudio(context.Cause(s.Context())) }()
 
 	fail := func(err error) {
 		s.SetErr(err)
@@ -295,14 +339,20 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 
 	conn, err := s.dial(cfg.url, cfg.headers)
 	if err != nil {
-		fail(err)
+		// TS connectToWebSocket: an abort fails with abortSignal.reason; a
+		// socket that fails to open fires onerror (onSocketError's text).
+		if cause := context.Cause(s.Context()); cause != nil {
+			fail(cause)
+		} else {
+			fail(errors.New("xAI streaming transcription error.")) //nolint:staticcheck // TS error text
+		}
 		return
 	}
 	s.SetConn(conn)
-	defer conn.Close() //nolint:errcheck
+	defer func() { _ = wsutil.CloseConn(conn) }()
 
 	msgCh := make(chan wsutil.Message)
-	go wsutil.ReceiveLoop(s.Context(), conn, msgCh)
+	s.Go("ReceiveLoop", func() { wsutil.ReceiveLoop(s.Context(), conn, msgCh) })
 
 	audioEndedCh := make(chan struct{})
 	sendErrCh := make(chan error, 1)
@@ -346,7 +396,7 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 	for {
 		select {
 		case <-s.Context().Done():
-			fail(s.Context().Err())
+			fail(context.Cause(s.Context())) // TS onAbort(abortSignal.reason)
 			return
 
 		case <-audioEndedCh:
@@ -381,17 +431,26 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 				continue
 			}
 
-			var raw xaiStreamingTranscriptionEvent
-			if jsonErr := json.Unmarshal([]byte(res.Text), &raw); jsonErr != nil {
+			// TS safeParseJSON: any JSON value is a message and is reported
+			// as a raw part; only an object with known fields is an event.
+			var rawValue interface{}
+			if jsonErr := jsonexact.Unmarshal([]byte(res.Text), &rawValue); jsonErr != nil {
 				continue
 			}
-
 			if cfg.includeRawChunks {
-				var rawValue interface{}
-				_ = json.Unmarshal([]byte(res.Text), &rawValue)
 				if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeRaw, RawValue: rawValue}) {
 					return
 				}
+			}
+			if rawValue == nil {
+				// TS reads raw.type of a JSON null: the TypeError fails the
+				// stream through onProcessingError.
+				fail(errors.New("Cannot read properties of null (reading 'type')")) //nolint:staticcheck // ST1005: TypeError text from TS
+				return
+			}
+			var raw xaiStreamingTranscriptionEvent
+			if jsonErr := jsonexact.Unmarshal([]byte(res.Text), &raw); jsonErr != nil {
+				continue
 			}
 
 			switch raw.Type {
@@ -399,7 +458,7 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 				if !s.Emit(provider.TranscriptionStreamPart{Type: provider.TranscriptionStreamPartTypeStreamStart, Warnings: cfg.warnings}) {
 					return
 				}
-				go s.pumpAudio(conn, cfg.audio, audioEndedCh, sendErrCh)
+				s.Go("pumpAudio", func() { s.pumpAudio(conn, cfg.audio, audioEndedCh, sendErrCh) })
 
 			case "transcript.partial":
 				channelIndex := 0
@@ -472,9 +531,11 @@ func (s *xaiTranscriptionStream) run(cfg xaiTranscriptionStreamConfig) {
 			case "error":
 				// xAI STT errors are terminal: surface the server message
 				// instead of letting the socket close mask it.
-				msg := raw.Message
-				if msg == "" {
-					msg = "xAI STT error"
+				// TS `raw.message ?? 'xAI STT error'`: a present empty message
+				// is kept.
+				msg := "xAI STT error"
+				if raw.Message != nil {
+					msg = providerutils.JSString(raw.Message)
 				}
 				fail(errors.New(msg))
 				return

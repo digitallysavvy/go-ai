@@ -1,6 +1,10 @@
 package topaz
 
-import "encoding/json"
+import (
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
+
+	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+)
 
 // ImageModelOptions contains provider options for Topaz generative image
 // models (Wonder 3.5).
@@ -73,21 +77,30 @@ type ImageModelOptions struct {
 // ProviderOptions["topaz"] map produced by SDK callers. A missing or
 // malformed entry returns nil, matching TS parseProviderOptions returning
 // undefined for an absent key.
-func parseImageModelOptions(providerOptions map[string]interface{}) *ImageModelOptions {
+func parseImageModelOptionsErr(providerOptions map[string]interface{}) (*ImageModelOptions, error) {
 	if providerOptions == nil {
-		return nil
+		return nil, nil
 	}
 	raw, ok := providerOptions["topaz"]
-	if !ok || raw == nil {
-		return nil
+	if !ok || raw == nil || topazOptionIsNil(raw) {
+		return nil, nil
 	}
-	data, err := json.Marshal(raw)
+	data, err := jsonstr.StdMarshalOmittingUnsupported(raw)
 	if err != nil {
-		return nil
+		// A value JSON cannot hold (a cycle, a channel, a function, NaN) must
+		// not drop the whole options object: the call fails before any request.
+		return nil, providererrors.NewArgumentError("providerOptions.topaz", "invalid topaz provider options: "+err.Error(), err)
 	}
 	var opts ImageModelOptions
-	if err := json.Unmarshal(data, &opts); err != nil {
-		return nil
+	if err := unmarshalExactKeys(data, &opts); err != nil {
+		return nil, nil
 	}
-	return &opts
+	return &opts, nil
+}
+
+// parseImageModelOptions is parseImageModelOptionsErr without the error: a value that cannot be encoded
+// reads as absent.
+func parseImageModelOptions(providerOptions map[string]interface{}) *ImageModelOptions {
+	opts, _ := parseImageModelOptionsErr(providerOptions)
+	return opts
 }

@@ -59,7 +59,7 @@ func main() {
     symbol: 'StreamText',
     file: 'main.go',
     summary:
-      'Chunks arrive on a channel. Range over them and print as the model writes; Close when you are done.',
+      'Range over the text deltas and print as the model writes. The error is the second value; Close when you are done.',
     docs: '/docs/ai-sdk-core/generating-text',
     docsLabel: 'Streaming',
     code: `package main
@@ -71,18 +71,18 @@ import (
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
-	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
 func main() {
+	ctx := context.Background()
 	p := openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY")})
 	model, err := p.LanguageModel(openai.ModelGPT5Mini)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	stream, err := ai.StreamText(context.Background(), ai.StreamTextOptions{
+	stream, err := ai.StreamText(ctx, ai.StreamTextOptions{
 		Model:  model,
 		Prompt: "Write a limerick about goroutines.",
 	})
@@ -91,10 +91,11 @@ func main() {
 	}
 	defer stream.Close()
 
-	for chunk := range stream.Chunks() {
-		if chunk.Type == provider.ChunkTypeText {
-			fmt.Print(chunk.Text)
+	for delta, err := range stream.TextDeltas(ctx) {
+		if err != nil {
+			log.Fatal(err)
 		}
+		fmt.Print(delta)
 	}
 }
 `,
@@ -105,7 +106,7 @@ func main() {
     symbol: 'ToolLoopAgent',
     file: 'main.go',
     summary:
-      'A tool is a name, a JSON schema and an Execute func. The agent loops through tool calls until a StopWhen condition is met.',
+      'A tool is a name, a description and a func that takes a Go struct. NewTool derives the JSON schema from the struct. The agent loops through tool calls until a StopWhen condition is met.',
     docs: '/docs/agents/overview',
     docsLabel: 'Agents',
     code: `package main
@@ -122,6 +123,10 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
+type WeatherInput struct {
+	City string \`json:"city"\`
+}
+
 func main() {
 	p := openai.New(openai.Config{APIKey: os.Getenv("OPENAI_API_KEY")})
 	model, err := p.LanguageModel(openai.ModelGPT5Mini)
@@ -129,18 +134,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	weather := types.Tool{
-		Name:        "getWeather",
-		Description: "Current weather for a city.",
-		Parameters: map[string]interface{}{
-			"type":       "object",
-			"properties": map[string]interface{}{"city": map[string]interface{}{"type": "string"}},
-			"required":   []string{"city"},
-		},
-		Execute: func(ctx context.Context, input map[string]interface{}, _ types.ToolExecutionOptions) (interface{}, error) {
-			return map[string]interface{}{"city": input["city"], "tempC": 17, "rain": true}, nil
-		},
-	}
+	weather := ai.MustNewTool("getWeather", "Current weather for a city.",
+		func(ctx context.Context, in WeatherInput, _ types.ToolExecutionOptions) (map[string]any, error) {
+			return map[string]any{"city": in.City, "tempC": 17, "rain": true}, nil
+		})
 
 	a := agent.NewToolLoopAgent(agent.AgentConfig{
 		Model:    model,
@@ -251,8 +248,6 @@ func main() {
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("X-Vercel-AI-UI-Message-Stream", "v1")
 		if err := ai.PipeUIMessageStreamToResponse(r.Context(), stream, w); err != nil {
 			log.Println(err)
 		}

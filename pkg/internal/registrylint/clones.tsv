@@ -1,0 +1,58 @@
+# clones (W3b): every function or method matching rlCloneName (clones_lint_test.go).
+# W4 TestCloneNoAliasing mutates the source after cloning for each row.
+# Columns: key<TAB>sig<TAB>covered_by[<TAB>note]. covered_by: pkg/dir:TestName[,...] | TestName | uncovered:<plan item> | skip:<reason>.
+# Rows are append-only: a deleted row needs an owner ruling. Fill uncovered rows as the owning plan item lands.
+pkg/agent.cloneAgentStringAnyMap	-	pkg/agent:TestCloneNoAliasing
+pkg/ai.cloneApprovalArguments	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneApprovalElem	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneApprovalJSON	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
+pkg/ai.cloneApprovalJSONPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneApprovalJSONOnPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneInstructionMessages	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneSchemaMap	-	pkg/ai:TestR105cycCloneKeepsTheCyclicMemberAndCopiesTheRest,pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
+pkg/ai.cloneSchemaMapPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneSchemaValue	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneStepMessages	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneStringAnyMap	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneUIMessageChunk	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
+pkg/ai.cloneUIMessageChunkPath	-	pkg/ai:TestCloneNoAliasing
+pkg/ai.cloneUIValue	-	pkg/ai:TestR106coreClonesMatchOldAndStayDeep,pkg/ai:TestR106integCycleTrackingPinned
+pkg/ai.cloneUIValuePath	-	pkg/ai:TestCloneNoAliasing
+pkg/harness/fx.cloneHeader	-	pkg/harness/fx:TestCloneNoAliasing
+pkg/harness/fx.copyObject	-	pkg/harness/fx:TestCloneNoAliasing
+pkg/harness/sandbox/vercel.cloneForwardRules	-	pkg/harness/sandbox/vercel:TestCloneNoAliasing
+pkg/harness/sandbox/vercel.clonePolicyRuleMatch	-	pkg/harness/sandbox/vercel:TestCloneNoAliasing
+pkg/harness/sandbox/vercel.cloneRequestTransformation	-	pkg/harness/sandbox/vercel:TestCloneNoAliasing
+pkg/harness/sandbox/vercel.cloneRequestTransformations	-	pkg/harness/sandbox/vercel:TestCloneNoAliasing
+pkg/harness/sandbox/vercel.cloneStringSlice	-	pkg/harness/sandbox/vercel:TestCloneNoAliasing
+pkg/internal/third_party/qjs.Value.Clone	-	skip:Value.Clone duplicates a QuickJS value handle (reference count), it is not a data copy
+pkg/mcp.cloneJSONMap	-	pkg/mcp:TestCloneNoAliasing
+pkg/mcp.copyMap	-	pkg/mcp:TestCloneNoAliasing
+pkg/mcp.copyRawFields	-	pkg/mcp:TestCloneNoAliasing
+pkg/policy.cloneToolInput	-	pkg/policy:TestR102secCloneToolInputIsDeep
+pkg/provider/types.copyRaw	-	pkg/provider/types:TestCloneNoAliasing
+pkg/providers/anthropicaws.cloneHTTPClient	-	pkg/providers/anthropicaws:TestCloneNoAliasing
+pkg/providers/bedrock.cloneMap	-	pkg/providers/bedrock:TestCloneNoAliasing
+pkg/providers/bedrock/mantle.copyHeaders	-	pkg/providers/bedrock/mantle:TestCloneNoAliasing
+pkg/providers/gateway.cloneMapStringInterface	-	pkg/providers/gateway:TestCloneNoAliasing
+pkg/providers/gateway.cloneProviderOptions	-	pkg/providers/gateway:TestCloneNoAliasing
+pkg/providerutils/streaming.cloneIntPtr	-	pkg/providerutils/streaming:TestCloneNoAliasing
+pkg/registry.cloneMap	-	pkg/registry:TestR106rtCloneMapDifferentialAndDeep
+pkg/registry.cloneMapPath	-	pkg/registry:TestCloneNoAliasing
+pkg/registry.cloneToolEntry	-	pkg/registry:TestR106integCycleTrackingPinned
+pkg/schema.cloneJSONValue	-	pkg/schema:TestR106coreUniqueItemsKeyMatchesOldAndIsCheap,pkg/schema:TestR106coreCloneJSONValueDeepAndEqual
+pkg/schema.cloneJSONValuePath	-	pkg/schema:TestCloneNoAliasing
+pkg/workflow.cloneChunk	-	pkg/workflow:TestCloneNoAliasing
+pkg/harness/sandbox/vercel.cloneKeyValueMatchers	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/policy_manager.go:640
+pkg/harness/sandbox/vercel.clonePolicyKeyValueMatchers	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/network_policy_types.go:306
+pkg/harness/sandbox/vercel.clonePolicyRuleMatcher	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/network_policy_types.go:298
+pkg/harness/sandbox/vercel.cloneStringMatcher	-	pkg/harness/sandbox/vercel:TestR110provfix2ClonesShareNoMatcher,pkg/harness/sandbox/vercel:TestCloneNoAliasing	# pkg/harness/sandbox/vercel/policy_manager.go:632
+pkg/harness/acp.cloneCallerSettings	-	pkg/harness/acp:TestR115revrestCreateACPDeepCopiesNestedSettings	# pkg/harness/acp/clone_settings.go:142 (round 115)
+pkg/harness/acp.cloneSettingsValue	-	pkg/harness/acp:TestR115revrestCreateACPDeepCopiesNestedSettings,pkg/harness/acp:TestR115revrestCreateACPCloneCyclesAndDepth	# pkg/harness/acp/clone_settings.go:19 (round 115)
+pkg/harness/acp.settingsCloner.clone	-	pkg/harness/acp:TestR115revrestCreateACPCloneCyclesAndDepth	# pkg/harness/acp/clone_settings.go:39 (round 115)
+pkg/internal/adversarial.RunCloneModel	-	skip:test-harness clone model, not a clone of a caller value
+pkg/internal/adversarial.StandardCloneConfig	-	skip:test-harness clone model, not a clone of a caller value
+pkg/internal/adversarial.cloneCall	-	skip:test-harness clone model, not a clone of a caller value
+pkg/internal/adversarial.cloneShape	-	skip:test-harness clone model, not a clone of a caller value
+pkg/internal/adversarial.runCloneSpace	-	skip:test-harness clone model, not a clone of a caller value
+pkg/middleware.copyAnyMap	-	pkg/middleware:TestR117coredefaultsPrecedenceAndAliasing

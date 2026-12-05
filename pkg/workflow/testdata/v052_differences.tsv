@@ -1,0 +1,4 @@
+# Cells of the r110wfv matrix whose difference from v0.5.2 (frozen oracle: serializable_validate_v052_oracle_test.go)
+# no checked rule of r110wfvEvaluate explains, judged one by one. Exact: kind, shape (no globs), v0.5.2 class,
+# current class, class (intended: a migration entry covers it; ts-parity: the TS / Ajv result), note.
+float64-1e300	root/type-integer	invalid	valid	ts-parity	Ajv type integer is Number.isInteger: 1e300 is an integer (sem/number-js)

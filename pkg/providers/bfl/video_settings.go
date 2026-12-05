@@ -1,5 +1,7 @@
 package bfl
 
+import "github.com/digitallysavvy/go-ai/pkg/providerutils"
+
 // VideoModelID identifies a Black Forest Labs video generation model.
 // https://docs.bfl.ai/api-reference/utility/generate-a-video-with-flux-3
 const VideoModelFlux3Video = "flux-3-video"
@@ -34,30 +36,35 @@ var videoTerminalFailureStatuses = map[string]bool{
 
 // VideoModelOptions carries Black Forest Labs FLUX 3 video-specific
 // settings, read from VideoModelV3CallOptions.ProviderOptions["blackForestLabs"]
-// (TS BlackForestLabsVideoModelOptions).
+// (TS BlackForestLabsVideoModelOptions). The value may be this struct (or a
+// pointer to it) or a map; both are validated and read through their JSON
+// form, whose keys are the TS option names (the json tags below).
 type VideoModelOptions struct {
 	// Resolution is the output resolution tier ("hd" or "fhd"). Takes
 	// precedence over the top-level Resolution, which is "{width}x{height}"
 	// and has to be mapped onto a tier.
-	Resolution *string
+	Resolution *string `json:"resolution,omitempty"`
 	// AspectRatio takes precedence over the top-level AspectRatio, and
 	// unlike it can be set to "auto".
-	AspectRatio *string
-	// Keyframes are for image-to-video generation: each entry is either a
-	// plain URL/base64 string, or a [seconds, url] pair. Takes precedence
-	// over both Image and FrameImages.
-	Keyframes []interface{}
+	AspectRatio *string `json:"aspectRatio,omitempty"`
+	// Keyframes are for image-to-video generation: 1 to 10 entries, either
+	// all plain URL/base64 strings, or all [seconds, url] pairs with
+	// strictly increasing seconds in 0..20 (TS z.union of the two array
+	// schemas: a mixed list is rejected). Each pair is a []interface{} of a
+	// number and a string, or any Go value whose JSON form is that. Takes
+	// precedence over both Image and FrameImages.
+	Keyframes []interface{} `json:"keyframes,omitempty"`
 	// SafetyTolerance is moderation strictness from 0 (strictest) to 4.
 	// Defaults to 2.
-	SafetyTolerance *int
+	SafetyTolerance *int `json:"safetyTolerance,omitempty"`
 	// Draft renders a fast, lower-quality preview instead of the finished
 	// video. Defaults to false.
-	Draft *bool
+	Draft *bool `json:"draft,omitempty"`
 	// DraftCache is an encrypted draft-cache bundle from a prior Draft
 	// generation, which switches the request to draft-enhance mode.
-	DraftCache *string
+	DraftCache *string `json:"draftCache,omitempty"`
 	// Version pins the model version. Only "latest" is available today.
-	Version *string
+	Version *string `json:"version,omitempty"`
 }
 
 // parseVideoModelOptions extracts VideoModelOptions from the generic
@@ -66,10 +73,14 @@ func parseVideoModelOptions(providerOptions map[string]interface{}) *VideoModelO
 	if providerOptions == nil {
 		return nil
 	}
-	raw, ok := providerOptions["blackForestLabs"].(map[string]interface{})
+	raw, ok := providerutils.NormalizeOptionsJSON(providerOptions)["blackForestLabs"].(map[string]interface{})
 	if !ok {
 		return nil
 	}
+	// TS parses the JSON value: Go-typed values ([]string keyframes,
+	// [][]interface{} timed keyframes) read like their JSON form (the
+	// validator accepted them, but they were dropped from the request).
+	raw = providerutils.NormalizeOptionsJSON(raw)
 
 	opts := &VideoModelOptions{}
 	if v, ok := raw["resolution"].(string); ok {

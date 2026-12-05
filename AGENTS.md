@@ -25,7 +25,7 @@ use the rest of this file. Instead:
 
 `github.com/digitallysavvy/go-ai` is the Go AI SDK: a Go port of Vercel's
 TypeScript AI SDK (`ai` on npm), tracking it 1:1 for server-side features.
-The current parity target is `ai@7.0.127`. Intentional differences are listed in
+The current parity target is `ai@7.0.187` (cb13b44329): v0.6.0 is pinned to that TS release. Intentional differences are listed in
 `docs/08-migration-guides/known-differences.mdx`; anything else that behaves
 differently from TypeScript is a bug.
 
@@ -79,5 +79,79 @@ For docs-site changes, also run `npm ci && npm run build` in `website/`.
 - **Examples** that hold several `main` programs in one directory need a
   `//go:build ignore` tag on each file.
 - **Minimum Go version** is 1.26; CI tests 1.26 and 1.27.
-- Keep `pkg/internal/third_party/qjs` on wazero v1.9.x; newer versions break the
-  code-mode sandbox (see `.github/dependabot.yml`).
+- wazero is pinned at v1.12.0 (code mode's qjs and the fx libfx core share it).
+  Bump it only deliberately, with the full `pkg/codemode`, qjs and
+  `GOAI_FX_WASM_TEST=1 ./pkg/harness/fx/...` suites (see `.github/dependabot.yml`).
+
+## Mock credentials in tests
+
+Test fixtures that look like credentials must be visibly fake, and must never
+appear as one source literal that matches a provider token pattern (`xoxb-`,
+`ghp_`, `hf_`, `glpat-`, `AIza`, `sk-ant-`, `sk_live_` and the like). Build them
+from a prefix and a body through a test helper, for example
+`r107integFakeSecret("ghp_", "FAKEefghijklmnopqrstuvwxyz0123456789")` in
+`pkg/provider/r106ser_test.go` (one helper per package, comment "Generated
+test fixture, not a credential. Built from parts so that no source literal
+matches a token pattern."). Put FAKE or EXAMPLE in the body wherever the
+assertion allows. Never paste a real key, even an expired one.
+
+Why: GitHub push protection blocks the push of a matching literal, for this
+repo and for every fork, and secret scanners flag it. If a push is blocked, fix
+the commit (rewrite the literal as prefix plus body and amend or rebase it out
+of history). Do not use the bypass link. The one allowed literal is AWS's
+documented example key `AKIAIOSFODNN7EXAMPLE`.
+
+`TestRepoSecretFixtures` in `pkg/providers/secret_fixtures_test.go` fails on a
+single-literal match of those patterns anywhere in the tracked files.
+
+## Tests move with code
+
+- Every change to non-test Go code ships, in the same commit or pull request,
+  with a test in that package: one that fails without the change (a fix) or
+  that covers the new behavior (a feature).
+- A change that alters existing behavior updates the tests that pinned the old
+  behavior, and the commit message says so.
+- A new recursive walker over caller values, a new provider, or a new provider
+  option struct is added to the repo's registry and table tests. The ones that
+  exist: the decode ledger `TestR94integProviderResponsesDecodeCaseExact`
+  (`r94integDirectDecodes`) in `pkg/providers/r94_integ_test.go`, the
+  deserializer registry walk in `pkg/providers/serialization_registry_test.go`
+  (every provider package is blank-imported there), `TestTSWire` with its
+  `wireSuites` table in `pkg/providers/ts_wire_registry_test.go`, and the
+  cycle-guard tests in `pkg/internal/cycleguard`.
+- A safety guard (a cycle check, a limit, a sanitizer) ships with a
+  differential test on ordinary input that shows the output is unchanged, not
+  only the adversarial case.
+- A guard or validator must check the value the code goes on to walk: resolve
+  wrappers (`schema.Schema`, `Validator`, `*schema.OrderedSchema`,
+  `json.RawMessage`, pointers) first, then check, then recurse on the same
+  resolved value. Its test is a table over the input kinds the function accepts
+  (map, slice, pointer, typed nil, each wrapper), run through the public entry
+  point.
+- Never weaken an assertion or raise a deadline to make a test pass.
+- When a repository harness fails (registry tables, walkers, pointer loops,
+  conformance, golden bodies, config redaction, warning scan, JSON round trip),
+  its message prints the row or line to add. The row formats, file paths and
+  the commands are in CONTRIBUTING.md, "Repository test harnesses: what to do
+  when one fails". Add the row and the covering test in the same commit.
+
+CI enforces the first rule on pull requests (job "Tests move with code",
+`.github/scripts/tmwc`): it fails when a non-test `.go` file under `pkg/`
+changes in a package with no `_test.go` change in that package. `doc.go`,
+generated files, and comment-only or gofmt-only changes do not count. If the
+test lives in another package, or none is needed, add a
+`Tests-Not-Needed(pkg/path): <reason>` line to a commit message of the pull
+request, naming the package and giving the reason (several packages:
+`Tests-Not-Needed(pkg/a, pkg/b): <reason>`). It exempts only the packages it
+names; a bare `Tests-Not-Needed:` without a package is an error. The
+`tests-not-needed` PR label exempts the whole pull request (re-run the job
+after labelling) and is listed as a warning in the job summary, so prefer the
+per-package line.
+
+- A row removed from `pkg/internal/registrylint/*.tsv`, `pkg/providers/options_exceptions.tsv`,
+  `testdata/fuzz` or a golden directory fails the "Append-only tables" job unless a
+  commit says `Spec-Change(<file>): <reason>`. Adding rows and files is always allowed.
+- A fix commit may carry `Regression-Test: <package path>.<TestName>`; the report-only job
+  "Regression tests fail without the fix" reverts the commit's non-test files and requires
+  that test to fail (`Regression-Test-Compile: <why>` for a test that cannot build without
+  a new helper), then to pass with the fix.

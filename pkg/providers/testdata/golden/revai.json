@@ -1,0 +1,16 @@
+{
+ "transcription/transcribe/plain": [
+  {
+   "method": "POST",
+   "path": "/speechtotext/v1/jobs",
+   "headers": {
+    "content-type": "multipart/form-data; boundary=BOUNDARY"
+   },
+   "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"media\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF....WAVEfmt \r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\n{\"transcriber\":\"m\"}\r\n--BOUNDARY--\r\n"
+  },
+  {
+   "method": "GET",
+   "path": "/speechtotext/v1/jobs/id-1/transcript"
+  }
+ ]
+}

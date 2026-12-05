@@ -2,6 +2,7 @@ package cohere
 
 import (
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 )
@@ -45,7 +46,7 @@ func prepareCohereTools(tools []types.Tool, toolChoice types.ToolChoice, hasTool
 		if t.Description != "" {
 			fn["description"] = t.Description
 		}
-		fn["parameters"] = t.Parameters
+		fn["parameters"] = providerutils.ToolParametersOrEmptyObject(t.Parameters)
 
 		cohereTools = append(cohereTools, map[string]interface{}{
 			"type":     "function",

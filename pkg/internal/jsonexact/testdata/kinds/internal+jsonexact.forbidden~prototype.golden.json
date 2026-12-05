@@ -1,0 +1,8 @@
+{
+ "reference": "4f4eb4625",
+ "entry": "internal/jsonexact.forbiddenPrototype",
+ "kinds": {
+  "ordinary-object": {},
+  "ordinary-schema": {}
+ }
+}

@@ -48,19 +48,19 @@ func TestStreamTranscribe_Telemetry_OpenTelemetry(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model:            model,
 		Audio:            newMockChanAudioStream([]byte("abcde"), []byte("fg")),
 		InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"},
 		Telemetry: &TelemetrySettings{
 			IsEnabled:     telemetry.Bool(true),
-			RecordInputs:  true,
-			RecordOutputs: true,
+			RecordInputs:  telemetry.Bool(true),
+			RecordOutputs: telemetry.Bool(true),
 			Integrations:  []telemetry.TelemetryIntegration{telemetry.NewOpenTelemetry(telemetry.OpenTelemetryOptions{Tracer: tracer, Usage: true})},
 		},
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	text, err := result.Text()
 	if err != nil || text != "hello world" {
@@ -110,7 +110,7 @@ func TestStreamTranscribe_Telemetry_ErrorStatus(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream(),
 		Telemetry: &TelemetrySettings{
@@ -119,7 +119,7 @@ func TestStreamTranscribe_Telemetry_ErrorStatus(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	if _, err := result.Text(); err == nil {
 		t.Fatal("expected Text() to return an error")
@@ -154,19 +154,19 @@ func TestStreamTranscribe_Telemetry_LegacyOpenTelemetry(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model:            model,
 		Audio:            newMockChanAudioStream(),
 		InputAudioFormat: provider.AudioFormat{Type: "audio/pcm"},
 		Telemetry: &TelemetrySettings{
 			IsEnabled:     telemetry.Bool(true),
-			RecordInputs:  true,
-			RecordOutputs: true,
+			RecordInputs:  telemetry.Bool(true),
+			RecordOutputs: telemetry.Bool(true),
 			Integrations:  []telemetry.TelemetryIntegration{telemetry.NewLegacyOpenTelemetry(telemetry.LegacyOpenTelemetryOptions{Tracer: tracer})},
 		},
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	text, err := result.Text()
 	if err != nil || text != "hola" {
@@ -186,13 +186,13 @@ func TestStreamTranscribe_Telemetry_LegacyOpenTelemetry(t *testing.T) {
 	}
 	// input_tokens alias: normalizeUsageKey("inputTokens") matches the
 	// "inputtokens" alias and normalizes to "input_tokens".
-	if got, ok := gotAttrs["ai.usage.input_tokens"]; !ok || got != 4.0 {
+	if got, ok := gotAttrs["ai.usage.input_tokens"]; !ok || got != int64(4) {
 		t.Errorf("ai.usage.input_tokens = %v (ok=%v), want 4", got, ok)
 	}
 }
 
 // TestStreamTranscribe_Telemetry_DiagnosticsChannel verifies that
-// ExperimentalStreamTranscribe publishes onStart/onEnd diagnostic events for
+// StreamTranscription publishes onStart/onEnd diagnostic events for
 // "ai.streamTranscribe" (TS's diagnostics-channel tracing, ported via Go's
 // PublishDiagnostic calls inside FireOnStart/FireOnEnd), independent of any
 // registered OTel integration. This is the mechanism behind TS's
@@ -229,7 +229,7 @@ func TestStreamTranscribe_Telemetry_DiagnosticsChannel(t *testing.T) {
 		},
 	}
 
-	result, err := ExperimentalStreamTranscribe(context.Background(), StreamTranscribeOptions{
+	result, err := StreamTranscription(context.Background(), StreamTranscriptionOptions{
 		Model: model,
 		Audio: newMockChanAudioStream(),
 		Telemetry: &TelemetrySettings{
@@ -237,7 +237,7 @@ func TestStreamTranscribe_Telemetry_DiagnosticsChannel(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("ExperimentalStreamTranscribe error = %v", err)
+		t.Fatalf("StreamTranscription error = %v", err)
 	}
 	if _, err := result.Text(); err != nil {
 		t.Fatalf("Text() error = %v", err)

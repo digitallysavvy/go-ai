@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"github.com/digitallysavvy/go-ai/pkg/internal/wsguard"
 	"time"
 
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
 	internalhttp "github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/gemini"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // liveSpeechTranslationWebSocketPath is the Live API bidi service path for
@@ -67,7 +69,16 @@ func (p *Provider) SpeechTranslationModel(modelID string) (provider.SpeechTransl
 	return NewSpeechTranslationModel(p, modelID), nil
 }
 
-// Translation is an alias for SpeechTranslationModel (TS provider.translation).
+// SpeechTranslation is the shortcut for SpeechTranslationModel (TS
+// provider.speechTranslation).
+func (p *Provider) SpeechTranslation(modelID string) (provider.SpeechTranslationModel, error) {
+	return p.SpeechTranslationModel(modelID)
+}
+
+// Translation is the former name of SpeechTranslation (TS provider.translation,
+// deprecated).
+//
+// Deprecated: use SpeechTranslation.
 func (p *Provider) Translation(modelID string) (provider.SpeechTranslationModel, error) {
 	return p.SpeechTranslationModel(modelID)
 }
@@ -86,16 +97,35 @@ type speechTranslationModelOptions struct {
 	EchoTargetLanguage *bool
 }
 
-func parseSpeechTranslationModelOptions(providerOptions map[string]interface{}) speechTranslationModelOptions {
+// parseSpeechTranslationModelOptionsChecked mirrors TS parseProviderOptions
+// with googleSpeechTranslationModelOptions: a present value of the wrong type
+// fails with an InvalidArgumentError.
+func parseSpeechTranslationModelOptionsChecked(providerOptions map[string]interface{}) (speechTranslationModelOptions, error) {
+	// Typed-option ruling: Go-typed literals are read in their JSON form.
+	optsChecked1, optsErr1 := providerutils.NormalizeOptionsJSONChecked(providerOptions)
+	if optsErr1 != nil {
+		return speechTranslationModelOptions{}, optsErr1
+	}
+	providerOptions = optsChecked1
 	var out speechTranslationModelOptions
-	google, _ := providerOptions["google"].(map[string]interface{})
-	if google == nil {
-		return out
+	raw, ok := providerOptions["google"]
+	if !ok || raw == nil {
+		return out, nil
 	}
-	if v, ok := google["echoTargetLanguage"].(bool); ok {
-		out.EchoTargetLanguage = &v
+	google, isMap := raw.(map[string]interface{})
+	if !isMap {
+		return out, invalidGoogleFilesOptions(cycleguard.Errorf("google: expected object, received %T", raw))
 	}
-	return out
+	// echoTargetLanguage is z.boolean().optional(): an explicit null fails
+	// (zod accepts undefined, not null).
+	if v, present := google["echoTargetLanguage"]; present {
+		b, isBool := v.(bool)
+		if !isBool {
+			return out, invalidGoogleFilesOptions(cycleguard.Errorf("echoTargetLanguage: expected boolean, received %T", v))
+		}
+		out.EchoTargetLanguage = &b
+	}
+	return out, nil
 }
 
 // validateSpeechTranslationInputAudioFormat mirrors TS
@@ -103,10 +133,7 @@ func parseSpeechTranslationModelOptions(providerOptions map[string]interface{}) 
 // translation API only accepts 16kHz 16-bit PCM input audio.
 func validateSpeechTranslationInputAudioFormat(format provider.AudioFormat) error {
 	if format.Type != "audio/pcm" || (format.Rate != nil && *format.Rate != 16000) {
-		return &providererrors.InvalidArgumentError{
-			Field:   "inputAudioFormat",
-			Message: "The Gemini Live translation API only supports 16kHz 16-bit PCM input audio.",
-		}
+		return providererrors.NewArgumentError("inputAudioFormat", "The Gemini Live translation API only supports 16kHz 16-bit PCM input audio.", nil)
 	}
 	return nil
 }
@@ -135,7 +162,7 @@ func buildSpeechTranslationSetup(modelID, targetLanguage string, opts speechTran
 // per-call options.headers -- the same tagged getHeaders() closure used for
 // REST calls, not a freshly rebuilt untagged header set.
 func (m *SpeechTranslationModel) baseSpeechTranslationHeaders() map[string]string {
-	return m.prov.client.Headers()
+	return m.prov.headersSnapshot()
 }
 
 // getLiveSpeechTranslationWebSocketURL builds the wss:// Live API URL for
@@ -143,14 +170,20 @@ func (m *SpeechTranslationModel) baseSpeechTranslationHeaders() map[string]strin
 // getRealtimeWebSocketURL): the base URL's trailing /v1beta or /v1alpha
 // segment is stripped, the scheme is upgraded to ws(s), and the API key
 // rides the `key` query parameter.
-func getLiveSpeechTranslationWebSocketURL(baseURL, apiKey string) string {
-	u := googleRealtimeBaseURL(baseURL)
-	u.Scheme = strings.Replace(u.Scheme, "http", "ws", 1)
-	u.Path = strings.TrimRight(u.Path, "/") + "/ws/" + liveSpeechTranslationWebSocketPath
-	q := u.Query()
-	q.Set("key", apiKey)
-	u.RawQuery = q.Encode()
-	return u.String()
+func getLiveSpeechTranslationWebSocketURL(baseURL, apiKey string) (string, error) {
+	u, err := googleRealtimeWebSocketURL(baseURL, liveSpeechTranslationWebSocketPath)
+	if err != nil {
+		return "", err
+	}
+	// TS url.searchParams.set('key', apiKey): the base URL's own parameters
+	// keep their order and the whole query uses URLSearchParams escaping.
+	query := ""
+	if u.Query != nil {
+		query = *u.Query
+	}
+	query = internalhttp.SetSearchParam(query, "key", apiKey)
+	u.Query = &query
+	return u.String(), nil
 }
 
 // DoStream streams a speech-to-speech translation over the Gemini Live API
@@ -160,13 +193,17 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 		opts = &provider.SpeechTranslationStreamOptions{}
 	}
 	if opts.TargetLanguage == "" {
-		return nil, &providererrors.InvalidArgumentError{
-			Field:   "targetLanguage",
-			Message: fmt.Sprintf("targetLanguage is required for translation model '%s'.", m.modelID),
-		}
+		return nil, providererrors.NewArgumentError("targetLanguage", fmt.Sprintf("targetLanguage is required for translation model '%s'.", m.modelID), nil)
 	}
 
-	translationOpts := parseSpeechTranslationModelOptions(opts.ProviderOptions)
+	// A cyclic option member fails the call before the socket is dialed.
+	if err := providerutils.CheckOptionCycle("google", opts.ProviderOptions["google"]); err != nil {
+		return nil, err
+	}
+	translationOpts, err := parseSpeechTranslationModelOptionsChecked(opts.ProviderOptions)
+	if err != nil {
+		return nil, err
+	}
 
 	var warnings []types.Warning
 
@@ -192,7 +229,12 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 	// Resolve the API key from the provider-level and per-call header maps
 	// separately, with the per-call value taking precedence, before merging
 	// them (see the matching comment in transcription_stream.go DoStream).
-	baseAPIKey, filteredBaseHeaders := extractGoogleAPIKeyHeader(m.baseSpeechTranslationHeaders())
+	// TS getHeaders() loads the key first: a missing key is a LoadAPIKeyError.
+	baseHeaders, err := m.prov.requestHeaders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	baseAPIKey, filteredBaseHeaders := extractGoogleAPIKeyHeader(baseHeaders)
 	callAPIKey, filteredCallHeaders := extractGoogleAPIKeyHeader(opts.Headers)
 	apiKey := baseAPIKey
 	if callAPIKey != "" {
@@ -215,7 +257,10 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 		finishGrace = speechTranslationDefaultFinishGraceDuration
 	}
 
-	wsURL := getLiveSpeechTranslationWebSocketURL(m.prov.config.BaseURL, apiKey)
+	wsURL, err := getLiveSpeechTranslationWebSocketURL(m.prov.config.BaseURL, apiKey)
+	if err != nil {
+		return nil, err
+	}
 
 	abortCtx := opts.AbortSignal
 	if abortCtx == nil {
@@ -229,7 +274,7 @@ func (m *SpeechTranslationModel) DoStream(ctx context.Context, opts *provider.Sp
 		inputAudioRate:   inputAudioRate,
 		finishGrace:      finishGrace,
 		warnings:         warnings,
-		audio:            opts.Audio,
+		audio:            wsguard.Audio(opts.Audio),
 		includeRawChunks: opts.IncludeRawChunks,
 	})
 

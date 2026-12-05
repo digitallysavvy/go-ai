@@ -1,0 +1,31 @@
+# r117 core goroutine lint table: file, function, ordinal, verdict + reason. See r117coregoroutine_lint_test.go.
+# Verdicts (round 120): safe (no caller function runs on that goroutine itself: the caller's code it reaches runs through guard.Go / guard.Call / guard.CallIsolated / guard.Worker, named in the reason). A goroutine that runs a caller's function is started with guard.Go and has no row: a hand-written recover does not exempt a go statement.
+pkg/ai/element_stream.go	streamArrayElements	1	safe: wakes a log on a signal; no caller function
+pkg/ai/generate_video.go	parallelGenerate	1	safe: wg.Wait then close of the SDK's own channel; the model calls use guard.Go
+pkg/ai/generate_video.go	waitForVideoWebhook	1	safe: delayFn is an SDK-internal parameter (defaultVideoPollDelay); the caller's received func uses guard.Go
+pkg/ai/realtime_session.go	xNetWebSocketConn.SendBinary	1	safe: x/net websocket write, not a caller function
+pkg/ai/realtime_session.go	xNetWebSocketConn.receiveFrame	1	safe: x/net websocket read, not a caller function
+pkg/ai/sandbox_shell.go	ShellSandbox.Run	1	safe: io.Copy of an os/exec pipe the SDK spawned
+pkg/ai/sandbox_shell.go	ShellSandbox.Run	2	safe: io.Copy of an os/exec pipe the SDK spawned
+pkg/ai/sandbox_shell.go	ShellSandbox.Run	3	safe: ctx watcher kills the SDK's own process
+pkg/ai/stream.go	StreamTextResult.ChunksContext	1	safe: watcher closes the SDK's own cursor
+pkg/ai/stream.go	StreamTextResult.ChunksContext	2	safe: reads the SDK's own chunk buffer (chunkBufferReader), not a caller stream
+pkg/ai/stream_interrupt.go	stepInterrupt.wrap	1	safe: waits on SDK channels only
+pkg/ai/stream_iter.go	StreamTextResult.rangeSharedCursor	1	safe: watcher closes the SDK's own cursor
+pkg/ai/stream_speech.go	StreamSpeechResult.consumeStream	1	safe: drains the SDK's own channel
+pkg/ai/stream_transcribe.go	StreamTranscriptionResult.consumeStream	1	safe: drains the SDK's own channel
+pkg/ai/stream_translate.go	StreamSpeechTranslationResult.consumeStream	1	safe: drains the SDK's own channel
+pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext	1	safe: writeUIMessageChunksSSEUntil runs ConsumeSSEStream under guard.Go (done: side.stop); the goroutine itself calls no caller function
+pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit	1	safe: PipeUIMessageStreamToResponseWithInit; ConsumeSSEStream guarded in writeUIMessageChunksSSE
+pkg/workflow/to_ui_message_chunk.go	ModelCallToUIChunkTransform.Pipe	1	safe: the goroutine runs no caller function itself: caller error text (ToolCall.Error, ToolResult.Error, StreamChunk.Err) goes through chunkErrorText, which runs Error() under guard.CallIsolated (a panic and a Goexit both read as the constant unavailable text)
+pkg/workflow/to_ui_message_chunk.go	NormalizeUIMessageStreamParts	1	safe: pure SDK transform over channels
+pkg/workflow/workflow_chat_transport.go	WorkflowRunMultiplexer.ServeHTTP	1	safe: SDK demo run appends fixed events
+pkg/agent/toolloop.go	ToolLoopAgent.executeStep#async	1	safe: context.AfterFunc callback only cancels the SDK's own model call context
+pkg/ai/stream_iter.go	StreamTextSingleConsumerResult.AllChunks#async	1	safe: the AfterFunc goroutine only starts the guard.Go goroutine of afterFuncFault.wrapClose (the caller's stream Close runs there); the fault is the loop error when it has happened by the loop end (r117core2faults_test.go SingleAllChunks)
+pkg/ai/stream_iter.go	rangeElements#async	1	safe: the AfterFunc goroutine only starts the guard.Go goroutine of afterFuncFault.wrapClose (the caller's stream Close runs there); the fault is the loop error when it has happened by the loop end (r117core2faults_test.go AllElements)
+pkg/ai/text_stream_response.go	CreateTextStreamResponseFromStream#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
+pkg/ai/ui_message_stream.go	CreateUIMessageStreamResponseWithInit#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause
+pkg/ai/ui_message_stream.go	CreateUIMessageChunksResponseWithContext#async	1	safe: AfterFunc only closes the SDK pipe writer with the ctx cause and signals the SDK stop channel
+pkg/ai/ui_message_stream.go	writeUIMessageChunksSSEUntil#async	1	safe: context.AfterFunc callback is side.abortWith, an SDK buffer method that calls no caller function (ctx cancellation ends the ConsumeSSEStream branch)
+pkg/ai/ui_message_stream.go	writeUIMessageChunksSSEUntil	1	safe: SDK drain of the tee buffer; no caller function (the ConsumeSSEStream callback runs under guard.Go in the same function)
+pkg/workflow/harness.go	newSuspendGate#async	1	safe: the timer callback only decides and starts the adapter's suspend under guard.Go; no caller function runs on the timer goroutine

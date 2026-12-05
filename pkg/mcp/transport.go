@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // Transport defines the interface for MCP transport mechanisms
@@ -33,11 +35,24 @@ type ProtocolVersionTransport interface {
 
 // ProtocolVersionDiscoveryTransport is implemented by transports that support
 // probing the 2026-07-28 `server/discover` method before falling back to a
-// legacy `initialize` handshake (hash e6a9927). Only HTTPTransport
-// (streamable HTTP) reports true, matching TS StreamableHTTPClientTransport;
-// stdio and legacy SSE transports do not implement this interface.
+// legacy `initialize` handshake (hash e6a9927). HTTPTransport (streamable
+// HTTP) and StdioTransport report true, matching TS
+// StreamableHTTPClientTransport and StdioMCPTransport; the legacy SSE
+// transport does not implement this interface.
 type ProtocolVersionDiscoveryTransport interface {
 	SupportsProtocolVersionDiscovery() bool
+}
+
+// ProtocolVersionDiscoveryWaiter is an optional extension of
+// ProtocolVersionDiscoveryTransport (TS MCPTransport.waitsForProtocolVersionDiscovery,
+// TS #22042). A transport that reports true always delivers a response to
+// `server/discover` (Streamable HTTP), so the client waits for it, bounded
+// only by the Connect context, instead of treating a slow response as a
+// legacy server after DefaultProtocolDiscoveryTimeoutMS. Other transports
+// (stdio, custom) keep the short probe timeout because a legacy server may
+// never answer the unknown method.
+type ProtocolVersionDiscoveryWaiter interface {
+	WaitsForProtocolVersionDiscovery() bool
 }
 
 // MCPToolParameterHeadersTransport is implemented by transports that support
@@ -128,4 +143,16 @@ type TransportConfig struct {
 	// Default (zero value) is MCPRedirectError — redirects cause an error.
 	// Set to MCPRedirectFollow to allow the transport to follow redirects.
 	Redirect MCPRedirectMode
+}
+
+// guardOnError wraps a transport's OnError callback so a panic in it is
+// dropped (the error is already being reported; the callback runs on the
+// transport's read goroutines, where an escaping panic ends the process).
+func guardOnError(fn func(error)) func(error) {
+	if fn == nil {
+		return nil
+	}
+	return func(err error) {
+		_ = guard.Call("OnError", func() { fn(err) })
+	}
 }

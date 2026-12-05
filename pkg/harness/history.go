@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -81,7 +82,7 @@ func (s *AgentSession) ReadHistory(ctx context.Context, since string) (*ReadHist
 	underlying := s.underlying
 	s.mu.Unlock()
 	if !active || underlying == nil {
-		return nil, fmt.Errorf("harness session '%s' is not active and cannot read history", s.sessionID)
+		return nil, fmt.Errorf("Harness session %s is not active and cannot read history.", s.sessionID) //nolint:staticcheck // matches TS SDK exact error text
 	}
 	reader, ok := underlying.(HistoryReader)
 	if !ok {
@@ -91,4 +92,24 @@ func (s *AgentSession) ReadHistory(ctx context.Context, since string) (*ReadHist
 		)
 	}
 	return reader.DoReadHistory(ctx, since)
+}
+
+// UnmarshalJSON reads the message members through types.Message (whose content
+// parts need its own decoder) and keeps `at` and `harnessMetadata`. Without it
+// the decoder promoted from the embedded types.Message would take the whole
+// object and drop both.
+func (m *HistoryMessage) UnmarshalJSON(data []byte) error {
+	var msg types.Message
+	if err := json.Unmarshal(data, &msg); err != nil {
+		return err
+	}
+	var rest struct {
+		At              string   `json:"at"`
+		HarnessMetadata Metadata `json:"harnessMetadata"`
+	}
+	if err := json.Unmarshal(data, &rest); err != nil {
+		return err
+	}
+	*m = HistoryMessage{Message: msg, At: rest.At, HarnessMetadata: rest.HarnessMetadata}
+	return nil
 }

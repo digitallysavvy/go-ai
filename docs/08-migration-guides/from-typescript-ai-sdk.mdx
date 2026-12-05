@@ -7,7 +7,7 @@ description: Map Vercel AI SDK (ai@7.0.x) calls to their Go SDK equivalents, and
 
 This guide is for developers who know the [Vercel AI SDK](https://ai-sdk.dev) and are porting an app to Go, or building a new Go backend behind an existing TypeScript frontend. It assumes no Go SDK experience.
 
-The Go SDK (`github.com/digitallysavvy/go-ai`) targets 1:1 parity with TypeScript `ai@7.0.127`. Most concepts map directly: same function names in spirit, same option names where Go syntax allows, same wire formats for anything that crosses a network boundary (provider requests, UI message streams). The core package is `pkg/ai`, mirroring the `ai` package; individual providers live under `pkg/providers/*`, mirroring `@ai-sdk/*`.
+The Go SDK (`github.com/digitallysavvy/go-ai`) targets 1:1 parity with TypeScript `ai@7.0.187` (cb13b44329) (v0.6.0 is pinned to that TS release). Most concepts map directly: same function names in spirit, same option names where Go syntax allows, same wire formats for anything that crosses a network boundary (provider requests, UI message streams). The core package is `pkg/ai`, mirroring the `ai` package; individual providers live under `pkg/providers/*`, mirroring `@ai-sdk/*`.
 
 If you're coming from TypeScript v5 or v6 rather than v7, read [Coming from TS v5 or v6](#coming-from-ts-v5-or-v6) first — several TS names changed on the way to v7, and Go only implements the current (v7) names.
 
@@ -39,12 +39,12 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 | TypeScript | Go | Note |
 |---|---|---|
 | `Output.object({schema, name, description})` | `ai.ObjectOutput[T](ai.ObjectOutputOptions{Schema: ai.SchemaFor[T](), Name: "...", Description: "..."})` | `pkg/ai/output.go`. `T` is a real Go generic type parameter — see [Generics](#generics-typed-tool-input-and-output). |
-| `Output.array({schema})` | `ai.ArrayOutput[ELEMENT](ai.ArrayOutputOptions[ELEMENT]{...})` | `output.go`. |
+| `Output.array({element})` | `ai.ArrayOutput[ELEMENT](ai.ArrayOutputOptions[ELEMENT]{ElementSchema: ai.SchemaFor[ELEMENT]()})` | `output.go`. `result.Output` is a `[]ELEMENT`. |
 | `Output.choice({values})` | `ai.ChoiceOutput[CHOICE](ai.ChoiceOutputOptions[CHOICE]{...})` | `output.go`. `CHOICE` must be a `~string` type. |
 | `Output.text()` | `ai.TextOutput()` | `output.go`. |
 | `Output.json()` | `ai.JSONOutput(ai.JSONOutputOptions{...})` | `output.go`. |
 | `generateText({output})` | `ai.GenerateTextOptions{Output: ai.ObjectOutput[T](...)}` | Result is `result.Output any` — type-assert to `T`. |
-| `streamText({output})`, `result.partialOutputStream` | `ai.StreamTextOptions{Output: ...}`, `result.PartialOutput()` | `PartialOutput()` returns the latest partial parse; `Output()` returns the final one after the stream drains. |
+| `streamText({output})`, `result.partialOutputStream` | `ai.StreamTextOptions{Output: ...}`, `result.PartialOutput()` | `PartialOutput()` returns the latest partial parse; `Output()` returns the final one after the stream drains. Without `Output` it is the step's text so far, as TS `partialOutputStream` yields text. |
 | `generateObject({model, schema, prompt})` (deprecated) | `ai.GenerateObject(ctx, ai.GenerateObjectOptions{Model: model, Schema: mySchema, Prompt: "..."})` | `pkg/ai/object.go`. `Schema` is a `schema.Schema`, not a Go generic — `result.Object` is `interface{}`. |
 | — | `ai.GenerateObjectInto(ctx, opts, &target)` | Go-only convenience: unmarshals straight into a struct pointer via reflection, no type assertion needed. |
 
@@ -74,7 +74,9 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 
 | TypeScript | Go | Note |
 |---|---|---|
-| `tool({description, inputSchema, execute})` | `types.Tool{Name: "...", Description: "...", Parameters: schemaValue, Execute: fn}` | `pkg/provider/types/tool.go`. No `tool()` constructor — you build the struct directly, and `Name` is a real field (TS infers it from the object key). |
+| `tool({description, inputSchema: z.object({...}), execute})` | `ai.NewTool[In, Out]("name", "description", func(ctx, in In, opts types.ToolExecutionOptions) (Out, error) {...})` | `pkg/ai/typed_tool.go`. The Go struct `In` replaces the Zod schema: the schema is `ai.SchemaFor[In]()` and `execute` gets the decoded struct. `MustNewTool` panics on a construction error; `ai.WithToolSchema(s)` sends your own schema. |
+| `tool({..., execute: async function* () {...}})` | `ai.NewStreamingTool[In, Out](...)` | `execute` returns `iter.Seq2[Out, error]`; yielded values are preliminary results. |
+| `tool({description, inputSchema, execute})` with a hand-written schema | `types.Tool{Name: "...", Description: "...", Parameters: schemaValue, Execute: fn}` | `pkg/provider/types/tool.go`. Still supported: `Execute` receives `map[string]interface{}`. `Name` is a real field (TS infers it from the object key). |
 | `dynamicTool({...})` | `types.Tool{..., Type: types.ToolTypeDynamic}` | `tool.go`. Set `Type` explicitly instead of calling a separate constructor. |
 | `execute: async ({location}, {toolCallId}) => ...` | `Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error)` | `tool.go`. Three parameters, always: context, raw input map, and call metadata (`opts.ToolCallID`, `opts.RuntimeContext`, `opts.ToolContext`). |
 | `tools: {weather: weatherTool}` | `Tools: []types.Tool{weatherTool}` | Tools are a slice, not a map — the tool's `Name` field does the job the object key does in TS. |
@@ -89,7 +91,7 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 | TypeScript | Go | Note |
 |---|---|---|
 | `wrapLanguageModel({model, middleware})` | `middleware.WrapLanguageModel(model, []*middleware.LanguageModelMiddleware{mw}, nil, nil)` | `pkg/middleware/language_model_middleware.go`. The trailing `nil, nil` are optional model-ID/provider-ID overrides. |
-| `wrapImageModel({model, middleware})` | `middleware.WrapImageModel(model, []*middleware.ImageModelMiddleware{mw}, nil, nil)` | `pkg/middleware/wrap_image_model.go`, added this cycle. `WrapProvider(..., WithImageModelMiddleware(...))` applies it provider-wide. |
+| `wrapImageModel({model, middleware})` | `middleware.WrapImageModel(model, []*middleware.ImageModelMiddleware{mw}, nil, nil)` | `pkg/middleware/wrap_image_model.go`, added. `WrapProvider(..., WithImageModelMiddleware(...))` applies it provider-wide. |
 | `middleware.transformParams` | `LanguageModelMiddleware.TransformParams func(ctx, callType string, params *provider.GenerateOptions, model) (*provider.GenerateOptions, error)` | `language_model_middleware.go`. |
 | `middleware.wrapGenerate` / `wrapStream` | `LanguageModelMiddleware.WrapGenerate` / `.WrapStream` | Same two-hook split as TS (no combined `wrapResult`). |
 | `middleware.overrideSupportedUrls` | `LanguageModelMiddleware.OverrideSupportedURLs func(model provider.LanguageModel) map[string][]string` | `language_model_middleware.go`. A wrapped model without this set forwards the underlying model's `SupportedURLs()` unchanged. |
@@ -127,7 +129,7 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 | `UI_MESSAGE_STREAM_HEADERS` | `ai.UIMessageStreamHeaders()` | The `Pipe*` helpers set these on an `http.ResponseWriter` for you. |
 | `createAgentUIStreamResponse({ agent, uiMessages })` / `pipeAgentUIStreamToResponse({ response, agent, uiMessages })` | `agent.CreateAgentUIStreamResponseFromUIMessages` / `agent.PipeAgentUIStreamFromUIMessagesToResponse` | Validate and convert `useChat` messages, then stream the agent's reply. See [Agent UI Stream Helpers](../07-reference/ai/agent-ui-stream-helpers.mdx).
 | `readUIMessageStream(stream)` | `ai.ReadUIMessageStream(r io.Reader)` | `ui_message_stream.go`. |
-| chunk-sequence error passed to `onError` | `ai.UIMessageStreamError` / `ai.IsUIMessageStreamError(err)` | Typed error for malformed UI message stream sequences. |
+| chunk-sequence error (`AI_UIMessageStreamError`) | `ai.UIMessageStreamError` / `ai.IsUIMessageStreamError(err)` | Typed error for malformed UI message stream sequences. |
 | `lastAssistantMessageIsCompleteWithToolCalls` | `ai.LastAssistantMessageIsCompleteWithToolCalls(messages)` | Also `ai.LastAssistantMessageIsCompleteWithApprovalResponses`. |
 | `generateId()` / `createIdGenerator({...})` | `ai.GenerateID()` / `ai.CreateIDGenerator(ai.CreateIDGeneratorOptions{...})` | `pkg/ai/generate_id.go`. See [GenerateID reference](../07-reference/ai/generate-id.mdx). |
 
@@ -143,8 +145,8 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 
 | TypeScript | Go | Note |
 |---|---|---|
-| `registerTelemetry(new OpenTelemetry())` (`ai.* span names, from `@ai-sdk/otel`) | `telemetry.RegisterTelemetryIntegration(telemetry.NewLegacyOpenTelemetry(telemetry.LegacyOpenTelemetryOptions{}))` | `pkg/telemetry/registry.go`. `LegacyOpenTelemetry` is the current name; `OTelTelemetryIntegration` remains only as a deprecated type alias. |
-| `registerTelemetry(new OpenTelemetry({semconv: 'genai'}))` (`gen_ai.*` span names) | `telemetry.RegisterTelemetryIntegration(telemetry.NewOpenTelemetry(telemetry.OpenTelemetryOptions{}))` | Added this cycle: a second integration following the OpenTelemetry GenAI semantic conventions. Both integrations can be registered together. |
+| `registerTelemetry(new OpenTelemetry())` (`ai.*` span names, from `@ai-sdk/otel`) | `telemetry.RegisterTelemetryIntegration(telemetry.NewLegacyOpenTelemetry(telemetry.LegacyOpenTelemetryOptions{}))` | `pkg/telemetry/registry.go`. `LegacyOpenTelemetry` is the current name; `OTelTelemetryIntegration` remains only as a deprecated type alias. |
+| `registerTelemetry(new OpenTelemetry({semconv: 'genai'}))` (`gen_ai.*` span names) | `telemetry.RegisterTelemetryIntegration(telemetry.NewOpenTelemetry(telemetry.OpenTelemetryOptions{}))` | Added: a second integration following the OpenTelemetry GenAI semantic conventions. Both integrations can be registered together. |
 | `generateText({telemetry: {functionId}})` | `ai.GenerateTextOptions{Telemetry: &telemetry.Options{FunctionID: "..."}}` | `pkg/telemetry/settings.go`. `telemetry.Settings` is a type alias for `telemetry.Options`; use `Options` in new code. Setting a tracer per call (`telemetry.Options.Tracer`) is removed — construct the integration with its tracer instead. |
 
 ### Errors
@@ -152,45 +154,46 @@ Go ships two mechanisms. Prefer the `Output` one; `GenerateObject`/`StreamObject
 | TypeScript | Go | Note |
 |---|---|---|
 | `try { ... } catch (e) { if (e instanceof APICallError) ... }` | `result, err := ai.GenerateText(...); var apiErr *providererrors.ProviderError; if errors.As(err, &apiErr) { ... }` | `pkg/provider/errors/errors.go`. `ProviderError` is the Go name for TS `APICallError`. |
-| `RateLimitError`, `InvalidArgumentError`, `NoSuchModelError`, ... | `providererrors.RateLimitError`, `providererrors.InvalidArgumentError`, `providererrors.NoSuchModelError`, ... plus one `Is*Error(err) bool` helper per type | `errors.go` — every helper is a thin `errors.As` wrapper, e.g. `IsRateLimitError`. |
-| model ignores a forced/specific `toolChoice` | `providererrors.ToolChoiceViolationError` | New this cycle: returned from `GenerateText`/`StreamText` when the model ignores a required or specific tool choice. |
+| `InvalidArgumentError`, `NoSuchModelError`, ... | `providererrors.InvalidArgumentError`, `providererrors.NoSuchModelError`, ... plus one `Is*Error(err) bool` helper per type | `errors.go` — most helpers are thin `errors.As` wrappers. |
+| a rate limit (TS has no `RateLimitError` class: it is an `APICallError` with `statusCode` 429) | `providererrors.IsRateLimitError(err)`; the `retry-after` header is `providerErr.ResponseHeader("retry-after")` | `*ProviderError` with `StatusCode` 429. `providererrors.RateLimitError` is deprecated and no provider returns it. |
+| model ignores a forced/specific `toolChoice` | `providererrors.ToolChoiceViolationError` | New: returned from `GenerateText`/`StreamText` when the model ignores a required or specific tool choice. |
 
 ### Harness
 
 | TypeScript | Go | Note |
 |---|---|---|
 | `@ai-sdk/harness` + `HarnessV1Session` | `pkg/harness`, `harness.Session` | `pkg/harness/spec.go`. The low-level adapter protocol: adapts an external coding-agent runtime (Claude Code, Codex, Cursor, ...) into the shared `harness-v1` session/lifecycle/bootstrap protocol; the in-sandbox bridge scripts are the unchanged TS ones. |
-| `session.readHistory({ since })` / `HarnessV1Session.doReadHistory` | `AgentSession.ReadHistory` / `harness.HistoryReader` | Added this cycle (contract only — no adapter implements it yet): reads the conversation history the runtime itself persisted, normalized to `[]harness.HistoryMessage` plus an opaque `Cursor` for incremental reads. Returns `CapabilityUnsupportedError` when the adapter doesn't implement `HistoryReader`, or `HistoryUnavailableError` when it does but can't reach the runtime's store. |
-| `Agent` / `AgentSession` (harness runtime) | `harness.Agent` / `harness.AgentSession` | Added this cycle: a higher-level session runtime on top of `harness.Session` — host/builtin tool approvals, client-side tool pauses, continuations, `StopWhen`, active/inactive tools, structured output, `ExperimentalSteer`. |
+| `session.readHistory({ since })` / `HarnessV1Session.doReadHistory` | `AgentSession.ReadHistory` / `harness.HistoryReader` | Added (contract only — no adapter implements it yet): reads the conversation history the runtime itself persisted, normalized to `[]harness.HistoryMessage` plus an opaque `Cursor` for incremental reads. Returns `CapabilityUnsupportedError` when the adapter doesn't implement `HistoryReader`, or `HistoryUnavailableError` when it does but can't reach the runtime's store. |
+| `Agent` / `AgentSession` (harness runtime) | `harness.Agent` / `harness.AgentSession` | Added: a higher-level session runtime on top of `harness.Session` — host/builtin tool approvals, client-side tool pauses, continuations, `StopWhen`, active/inactive tools, structured output, `ExperimentalSteer`. |
 | adapter packages (`@ai-sdk/harness-claude-code`, `-codex`, `-opencode`, `-deepagents`, `-acp`, `-cursor`, `-fx`, `-github-copilot`, `-grok-build`) | `pkg/harness/claudecode`, `codex`, `opencode`, `deepagents`, `acp`, and ACP-based Cursor/fx/GitHub Copilot/Grok Build adapters | File-based subscription credentials with OAuth refresh; disk-log replay and rerun reconnection. |
-| `createClaudeCode({ agentProgressSummaries, forwardSubagentText })` | `claudecode.Settings{AgentProgressSummaries: true, ForwardSubagentText: true}` | Added this cycle: sub-agent tool activity, text, and background-task notifications (previously discarded for messages carrying `parent_tool_use_id`) are now forwarded as `harness.RawPart` stream parts, alongside Claude's own tool-progress and per-response `message_stop` usage boundaries. |
-| `claude-opus-5-5` (`TurnSettings.Model`) | `harness.TurnSettings{Model: "claude-opus-5-5"}` | Added this cycle: the embedded Claude Code bridge's `@anthropic-ai/claude-code`/`@anthropic-ai/claude-agent-sdk` dependencies were bumped to 2.1.281/0.3.281, which know this model. |
-| `resolveSandboxCredentialEnvironment()` | `harnessutil.ResolveSandboxCredentialEnvironment` | Changed this cycle (replaces `CreateSandboxCredentialEnvironment`, removed): resuming a session now resolves each credential variable individually — a name already saved in the resumed lifecycle state's `PreviousSandboxCredentialEnvironment` is reused verbatim, while a new or removed credential variable is still generated or dropped correctly, instead of the old all-or-nothing "reuse the whole saved map or regenerate everything" behavior. |
-| `sandboxConfig.workDir: '.'` | `harness.SandboxConfig{WorkDir: "."}` | Added this cycle: `"."` is the literal alias for the sandbox's own default working directory — sessions and lifecycle callbacks (`OnBootstrap`, `OnSession`) then run directly there instead of a generated `<harnessId>-<sessionId>` or fixed subdirectory. Any other input that merely normalizes to the sandbox root (`"./"`, `"repo/.."`, ...) is still rejected. |
-| `HarnessAgentSettings.runtimeContext` | `harness.AgentSettings.RuntimeContext` | Fixed this cycle: `Agent.Generate`/`Stream`/`ContinueGenerate`/`ContinueStream` now forward the agent's configured `RuntimeContext` (previously always dropped in favor of an empty value) to lifecycle callbacks and telemetry, unless a per-call `agent.AgentGenerateOptions.RuntimeContext` or a `PrepareCallResult{HasRuntimeContext: true}` override takes precedence. `CreateSessionOptions.RuntimeContext` rebinds it when resuming an unfinished turn from `ContinueFrom`/`ResumeFrom`, mirroring the existing `ToolsContext` rebind. |
-| `google/*` models via `GOOGLE_GENERATIVE_AI_API_KEY` | `opencode.AuthGoogle` | Fixed this cycle: OpenCode now resolves `google/*` models and a supplied/ambient `GOOGLE_GENERATIVE_AI_API_KEY` to the Google provider, forwards and brokers it (`x-goog-api-key` against `generativelanguage.googleapis.com`), and includes it in the sandbox credential allowlist. Automatic startup inference selects Google only for a non-empty key with no competing non-empty direct-provider credential; an explicit `anthropic`/`openai` auth mode stays authoritative. |
-| Tool lifecycle timing within a step | (no Go-side API change) | Fixed this cycle: `Callbacks.OnToolExecutionStart` (and the OpenTelemetry `execute_tool` span) now fires as a tool's execution actually begins — synchronously, before a host tool's own goroutine is even spawned, so a step's telemetry span state is never read concurrently with the main goroutine advancing past it — instead of being held until the tool's outcome is already known, and each tool's result (`OnToolExecutionEnd`, the matching span's end, and its streamed `tool-result` chunk) now publishes as soon as that tool finishes instead of waiting for every tool in the same step — a fast tool's result and end callback no longer wait behind a slower sibling. |
-| workflow harness detach failures | `pkg/workflow.RunHarnessAgent`/`RunHarnessAgentTimeSlice` | Fixed this cycle: a finished turn's `AgentSession.Detach` failure now propagates instead of being swallowed in favor of the previous (now stale) `ResumeFrom`, which would otherwise resume from the wrong point. `AgentSession.Detach` itself already only marked the session detached after a successful `Detach`, so a failed detach already left the local handle usable for `Stop`-based cleanup — a regression test now locks that in. |
-| Codex MCP tool-call names | (embedded bridge; no Go-side API change) | Fixed this cycle: a Codex MCP tool call now gets a `mcp__<server>__<tool>` name when the item carries a server identity (so tool calls from different MCP servers are distinguishable), falling back to the bare tool name only when no server is present. |
-| OpenCode turn cancellation | (no Go-side API change) | Fixed this cycle: cancelling an OpenCode turn (ctx cancellation on `DoPromptTurn`) now actually stops OpenCode generating (`session.abort`) and a replacement `DoPromptTurn`/`DoContinueTurn` call on the same session waits for the aborted turn to fully drain (stray events dropped, a draining error swallowed, then its trailing `finish`) before starting, instead of racing it. |
-| ACP host-tool relay request | (embedded bridge; no Go-side API change) | Fixed this cycle: the embedded ACP bridge's host-tool relay now requires a one-use authorization from an independently observed ACP tool call (matching tool name and input) before executing a host tool, closing a gap where the relay only checked its sandbox bearer token. |
-| bare LangChain tool lifecycles (`pkg/langchain` UI message stream) | `pkg/langchain` | Fixed this cycle: a `tool-input-start`/`tool-output-available` pair for a bare (non-ToolMessage) tool call is now tracked as unfinished per LangGraph namespace until its output arrives, so a provider reusing the same tool-call ID for a later, unrelated call in a different namespace or step is no longer mistaken for a delayed output of the earlier one. |
-| sandbox providers (`@vercel/sandbox`, ...) | `pkg/harness/sandbox/vercel` | Added this cycle: runs harness sandboxes on Vercel Sandbox. Credentials from `VERCEL_OIDC_TOKEN` or explicit `Token`/`TeamID`/`ProjectID` — see [Known differences](./known-differences.mdx#vercel-sandbox-no-oidc-token-refresh-loop). |
-| model-written-code tool execution (no direct TS equivalent shipped) | `pkg/codemode` | Added this cycle, experimental: runs model-written JavaScript in a QuickJS-on-WebAssembly sandbox with TS execution-policy limits. See [Known differences](./known-differences.mdx#code-mode-never-settling-promises-and-in-flight-limits). |
+| `createClaudeCode({ agentProgressSummaries, forwardSubagentText })` | `claudecode.Settings{AgentProgressSummaries: true, ForwardSubagentText: true}` | Added: sub-agent tool activity, text, and background-task notifications (previously discarded for messages carrying `parent_tool_use_id`) are now forwarded as `harness.RawPart` stream parts, alongside Claude's own tool-progress and per-response `message_stop` usage boundaries. |
+| `claude-opus-5-5` (`TurnSettings.Model`) | `harness.TurnSettings{Model: "claude-opus-5-5"}` | Added: the embedded Claude Code bridge's `@anthropic-ai/claude-code`/`@anthropic-ai/claude-agent-sdk` dependencies were bumped to 2.1.281/0.3.281, which know this model. |
+| `resolveSandboxCredentialEnvironment()` | `harnessutil.ResolveSandboxCredentialEnvironment` | Changed (replaces `CreateSandboxCredentialEnvironment`, removed): resuming a session now resolves each credential variable individually — a name already saved in the resumed lifecycle state's `PreviousSandboxCredentialEnvironment` is reused verbatim, while a new or removed credential variable is still generated or dropped correctly, instead of the old all-or-nothing "reuse the whole saved map or regenerate everything" behavior. |
+| `sandboxConfig.workDir: '.'` | `harness.SandboxConfig{WorkDir: "."}` | Added: `"."` is the literal alias for the sandbox's own default working directory — sessions and lifecycle callbacks (`OnBootstrap`, `OnSession`) then run directly there instead of a generated `<harnessId>-<sessionId>` or fixed subdirectory. Any other input that merely normalizes to the sandbox root (`"./"`, `"repo/.."`, ...) is still rejected. |
+| `HarnessAgentSettings.runtimeContext` | `harness.AgentSettings.RuntimeContext` | Fixed: `Agent.Generate`/`Stream`/`ContinueGenerate`/`ContinueStream` now forward the agent's configured `RuntimeContext` (previously always dropped in favor of an empty value) to lifecycle callbacks and telemetry, unless a per-call `agent.AgentGenerateOptions.RuntimeContext` or a `PrepareCallResult{HasRuntimeContext: true}` override takes precedence. `CreateSessionOptions.RuntimeContext` rebinds it when resuming an unfinished turn from `ContinueFrom`/`ResumeFrom`, mirroring the existing `ToolsContext` rebind. |
+| `google/*` models via `GOOGLE_GENERATIVE_AI_API_KEY` | `opencode.AuthGoogle` | Fixed: OpenCode now resolves `google/*` models and a supplied/ambient `GOOGLE_GENERATIVE_AI_API_KEY` to the Google provider, forwards and brokers it (`x-goog-api-key` against `generativelanguage.googleapis.com`), and includes it in the sandbox credential allowlist. Automatic startup inference selects Google only for a non-empty key with no competing non-empty direct-provider credential; an explicit `anthropic`/`openai` auth mode stays authoritative. |
+| Tool lifecycle timing within a step | (no Go-side API change) | Fixed: `Callbacks.OnToolExecutionStart` (and the OpenTelemetry `execute_tool` span) now fires as a tool's execution actually begins — synchronously, before a host tool's own goroutine is even spawned, so a step's telemetry span state is never read concurrently with the main goroutine advancing past it — instead of being held until the tool's outcome is already known, and each tool's result (`OnToolExecutionEnd`, the matching span's end, and its streamed `tool-result` chunk) now publishes as soon as that tool finishes instead of waiting for every tool in the same step — a fast tool's result and end callback no longer wait behind a slower sibling. |
+| workflow harness detach failures | `pkg/workflow.RunHarnessAgent`/`RunHarnessAgentTimeSlice` | Fixed: a finished turn's `AgentSession.Detach` failure now propagates instead of being swallowed in favor of the previous (now stale) `ResumeFrom`, which would otherwise resume from the wrong point. `AgentSession.Detach` itself already only marked the session detached after a successful `Detach`, so a failed detach already left the local handle usable for `Stop`-based cleanup — a regression test now locks that in. |
+| Codex MCP tool-call names | (embedded bridge; no Go-side API change) | Fixed: a Codex MCP tool call now gets a `mcp__<server>__<tool>` name when the item carries a server identity (so tool calls from different MCP servers are distinguishable), falling back to the bare tool name only when no server is present. |
+| OpenCode turn cancellation | (no Go-side API change) | Fixed: cancelling an OpenCode turn (ctx cancellation on `DoPromptTurn`) now actually stops OpenCode generating (`session.abort`) and a replacement `DoPromptTurn`/`DoContinueTurn` call on the same session waits for the aborted turn to fully drain (stray events dropped, a draining error swallowed, then its trailing `finish`) before starting, instead of racing it. |
+| ACP host-tool relay request | (embedded bridge; no Go-side API change) | Fixed: the embedded ACP bridge's host-tool relay now requires a one-use authorization from an independently observed ACP tool call (matching tool name and input) before executing a host tool, closing a gap where the relay only checked its sandbox bearer token. |
+| bare LangChain tool lifecycles (`pkg/langchain` UI message stream) | `pkg/langchain` | Fixed: a `tool-input-start`/`tool-output-available` pair for a bare (non-ToolMessage) tool call is now tracked as unfinished per LangGraph namespace until its output arrives, so a provider reusing the same tool-call ID for a later, unrelated call in a different namespace or step is no longer mistaken for a delayed output of the earlier one. |
+| sandbox providers (`@vercel/sandbox`, ...) | `pkg/harness/sandbox/vercel` | Added: runs harness sandboxes on Vercel Sandbox. Credentials from `VERCEL_OIDC_TOKEN` or explicit `Token`/`TeamID`/`ProjectID` — opt-in OIDC refresh with `OIDCRefresh`; see [Known differences](./known-differences.mdx#vercel-sandbox-oidc-token-refresh). |
+| model-written-code tool execution (no direct TS equivalent shipped) | `pkg/codemode` | Added, experimental: runs model-written JavaScript in a QuickJS-on-WebAssembly sandbox with TS execution-policy limits. See [Known differences](./known-differences.mdx#code-mode-never-settling-promises-and-in-flight-limits). |
 
 ### Batch, evaluate, and files
 
 | TypeScript | Go | Note |
 |---|---|---|
 | `experimental_startBatch` / `getBatchStatus` / `getBatchResults` / `cancelBatch` / `listBatches` | `ai.ExperimentalStartBatch` / `ExperimentalGetBatchStatus` / `ExperimentalGetBatchResults` / `ExperimentalCancelBatch` / `ExperimentalListBatches` | `pkg/ai/batch.go`. Implemented by Anthropic, OpenAI, and Google (including image requests), plus AI Gateway batch passthrough. |
-| `experimental_evaluate` | `ai.ExperimentalEvaluate` | `pkg/ai/evaluate.go`. Native `EvaluationModel()` on Anthropic, OpenAI, and Google; `ai.NewEvaluationLanguageModel` evaluates with any language model. |
-| `getFileMetadata` / `downloadFile` / `deleteFile` | `ai.GetFileMetadata` / `ai.DownloadFile` / `ai.DeleteFile` | Files API v4, with streamed multipart uploads; implemented for OpenAI (new this cycle), Anthropic, Google, DeepSeek. |
+| `experimental_decide` | `ai.ExperimentalDecide` | `pkg/ai/decide.go`. Native `DecisionModel()` on Anthropic, OpenAI, and Google; `ai.NewDecisionLanguageModel` decides with any language model. |
+| `getFileMetadata` / `downloadFile` / `deleteFile` | `ai.GetFileMetadata` / `ai.DownloadFile` / `ai.DeleteFile` | Files API v4, with streamed multipart uploads; implemented for OpenAI (new), Anthropic, Google, DeepSeek. |
 
 ## Where Go differs
 
 ### Promises and async iterables vs. return values and channels
 
-TS awaits a promise and iterates `result.stream` with `for await`. Go returns `(*Result, error)` immediately and hands you a `provider.TextStream` you drain in a loop, or a `<-chan provider.StreamChunk` you `range` over. `provider.TextStream` only has `Next()`, `Err()`, and `Close()` — it does **not** implement `io.Reader` (`pkg/provider/language_model.go`).
+TS awaits a promise and iterates `result.stream` with `for await`. Go returns `(*Result, error)` immediately and hands you a `provider.TextStream` you drain in a loop, a `<-chan provider.StreamChunk` you `range` over, or an iterator you `range` over with the error as the second value. `provider.TextStream` only has `Next()`, `Err()`, and `Close()` — it does **not** implement `io.Reader` (`pkg/provider/language_model.go`).
 
 ```typescript
 const result = streamText({ model, prompt: 'Count to five.' });
@@ -217,6 +220,19 @@ if err := stream.Err(); err != nil { // check AFTER the range, not during
 }
 ```
 
+`for await (const delta of result.textStream)` maps to `for delta, err := range result.TextDeltas(ctx)`, and `result.fullStream` to `result.AllChunks(ctx)`. The error is the second value, so check it on every iteration:
+
+```go
+for delta, err := range stream.TextDeltas(ctx) {
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Print(delta)
+}
+```
+
+`elementStream` maps to `ai.AllElements(ctx, result, opts)`. See [Iterating with range-over-func](../02-foundations/05-streaming.mdx#iterating-with-range-over-func).
+
 ### AbortSignal vs. context.Context
 
 TS cancels a call by passing an `AbortSignal`. Go threads a `context.Context` as the first argument everywhere and cancels or times it out the normal Go way; there's no separate signal object to construct or pass down.
@@ -235,7 +251,7 @@ _, err := ai.GenerateText(ctx, ai.GenerateTextOptions{Model: model, Prompt: prom
 
 ### zod / Standard Schema vs. pkg/schema
 
-TS accepts any [Standard Schema](https://standardschema.dev) value (zod, valibot, arktype) for `schema`/`inputSchema` and infers the TypeScript type from it. Go has no schema-inference library; `pkg/schema.Schema` (`pkg/schema/validator.go`) is a thin interface — `schema.NewSimpleJSONSchema(map[string]interface{}{...})` for a hand-written JSON Schema, or `ai.SchemaFor[T]()` (`pkg/ai/output.go`) to reflect one from a Go struct's `json` tags. `schema.ApplyDefaults` applies JSON Schema `default` values before validation, and a `$ref` cycle that never consumes input now returns a validation error instead of overflowing the stack — see [JSON Schema reference](../07-reference/schema/json-schema.mdx).
+TS accepts any [Standard Schema](https://standardschema.dev) value (zod, valibot, arktype) for `schema`/`inputSchema` and infers the TypeScript type from it. Go has no schema-inference library; `pkg/schema.Schema` (`pkg/schema/validator.go`) is a thin interface — `schema.NewSimpleJSONSchema(map[string]interface{}{...})` for a hand-written JSON Schema, or `ai.SchemaFor[T]()` (`pkg/ai/output.go`) to reflect one from a Go struct: `json` tags name the fields, a field is required unless it has `omitempty` or `omitzero` or is a pointer, and every object is closed as with a Zod object. `schema.ApplyDefaults` applies JSON Schema `default` values before validation, and a `$ref` cycle that never consumes input now returns a validation error instead of overflowing the stack — see [JSON Schema reference](../07-reference/schema/json-schema.mdx).
 
 ```typescript
 const weatherTool = tool({
@@ -246,19 +262,17 @@ const weatherTool = tool({
 ```
 
 ```go
-weatherTool := types.Tool{
-    Name:        "get_weather",
-    Description: "Get the weather",
-    Parameters: map[string]interface{}{
-        "type":       "object",
-        "properties": map[string]interface{}{"location": map[string]interface{}{"type": "string"}},
-        "required":   []string{"location"},
-    },
-    Execute: func(ctx context.Context, input map[string]interface{}, opts types.ToolExecutionOptions) (interface{}, error) {
-        return fetchWeather(input["location"].(string))
-    },
+type WeatherInput struct {
+    Location string `json:"location"`
 }
+
+weatherTool := ai.MustNewTool("get_weather", "Get the weather",
+    func(ctx context.Context, in WeatherInput, opts types.ToolExecutionOptions) (string, error) {
+        return fetchWeather(in.Location)
+    })
 ```
+
+The untyped form, a `types.Tool` with a `Parameters` schema and an `Execute` that takes `map[string]interface{}`, still works.
 
 ### Generics: typed tool input and Output
 
@@ -276,7 +290,7 @@ result, err := ai.GenerateText(ctx, ai.GenerateTextOptions{
 recipe, ok := result.Output.(Recipe) // one assertion, not compile-time inference
 ```
 
-Tool `Execute` functions have no generic input type at all — `input` is always `map[string]interface{}`, unmarshaled by hand or via `pkg/schema`'s struct validator.
+`ai.NewTool[In, Out]` gives a tool `Execute` a typed input: `In` is the decoded struct, so arrays arrive as `[]string` or `[]Item`. A hand-built `types.Tool` still receives `map[string]interface{}`.
 
 ### StreamObject is not lazy
 
@@ -347,10 +361,10 @@ TS throws typed error classes you catch with `instanceof`. Go returns `error` fr
 result, err := ai.GenerateText(ctx, opts)
 if err != nil {
     var apiErr *providererrors.ProviderError
-    if errors.As(err, &apiErr) {
+    if providererrors.IsRateLimitError(err) {
+        // back off and retry (a 429 is also a *ProviderError, so check it first)
+    } else if errors.As(err, &apiErr) {
         log.Printf("provider %s: HTTP %d: %s", apiErr.Provider, apiErr.StatusCode, apiErr.Message)
-    } else if providererrors.IsRateLimitError(err) {
-        // back off and retry
     }
     return err
 }
@@ -358,7 +372,7 @@ if err != nil {
 
 ### experimental_ prefixes → Go naming
 
-Where TS 7.0 graduated an `experimental_` option to a stable name, Go uses the stable name too: `telemetry` (not `experimental_telemetry`), `output` (not `experimental_output`), `onStart`/`onEnd` on `generateText`/`streamText`. Where TS 7.0 has **not** graduated something, Go keeps the same prefix rather than getting ahead of upstream: `ExperimentalTransform` (`smoothStream` input), `ExperimentalRepairText`, the `Embed`/`Rerank` `ExperimentalOnStart`/`ExperimentalOnEnd` callbacks, and the newer additions this cycle — `ai.ExperimentalStartBatch`/`ExperimentalEvaluate`/`ExperimentalStartVideo`/`ExperimentalStreamTranscribe`/`ExperimentalToolCallers` — all mirror TS's own `experimental_` state rather than being stale Go naming.
+Where TS 7.0 graduated an `experimental_` option to a stable name, Go uses the stable name too: `telemetry` (not `experimental_telemetry`), `output` (not `experimental_output`), `onStart`/`onEnd` on `generateText`/`streamText`. Where TS 7.0 has **not** graduated something, Go keeps the same prefix rather than getting ahead of upstream: `ExperimentalTransform` (`smoothStream` input), `ExperimentalRepairText`, the `Embed`/`Rerank` `ExperimentalOnStart`/`ExperimentalOnEnd` callbacks, and the newer additions — `ai.ExperimentalStartBatch`/`ExperimentalDecide`/`ExperimentalStartVideo`/`ExperimentalStreamTranscribe`/`ExperimentalToolCallers` — all mirror TS's own `experimental_` state rather than being stale Go naming.
 
 ### Dependency injection of fetch vs. http.Client
 
@@ -420,7 +434,7 @@ See [Known differences from the TypeScript AI SDK](./known-differences.mdx) for 
 
 As of v0.5.0, all of the following shipped and are no longer gaps: the
 **Batch API** (`ai.ExperimentalStartBatch` and friends), **`evaluate`**
-(`ai.ExperimentalEvaluate`), **async video jobs**
+(`ai.ExperimentalDecide`), **async video jobs**
 (`ai.ExperimentalStartVideo`/`ExperimentalGetVideoStatus`), **streaming
 transcription** (`ai.ExperimentalStreamTranscribe`, plus
 `ai.ExperimentalStreamTranslate` for speech translation), and **tool search /
@@ -487,4 +501,5 @@ For keep-alive, CORS, proxies, custom data parts and tool approval, see [Serve a
 ## See Also
 
 - [Migrating from v0.4.x to v0.5.0](./from-v0.4-to-v0.5.mdx)
+- [Migrating from v0.5.x to v0.6.0](./from-v0.5-to-v0.6.mdx)
 - [Known differences from the TypeScript AI SDK](./known-differences.mdx)

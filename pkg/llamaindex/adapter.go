@@ -13,10 +13,10 @@ package llamaindex
 
 import (
 	"context"
-	"strings"
-	"unicode"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // EngineResponse is the minimal Go analog of a LlamaIndex chat-engine
@@ -71,6 +71,16 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 	go func() {
 		defer close(out)
 		defer close(errs)
+		// A caller callback that panics must not end the process: like a
+		// callback that throws in TS, it errors the stream.
+		defer func() {
+			if r := recover(); r != nil {
+				select {
+				case errs <- cycleguard.Errorf("llamaindex: a stream callback panicked: %v", r):
+				default:
+				}
+			}
+		}()
 
 		if callbacks != nil && callbacks.OnStart != nil {
 			if err := callbacks.OnStart(); err != nil {
@@ -150,11 +160,10 @@ func ToUIMessageStream(ctx context.Context, stream <-chan EngineResponse, callba
 	return out, errs
 }
 
-// trimStart mirrors JavaScript's String.prototype.trimStart: it strips
-// leading Unicode whitespace only, matching `text.trimStart()` in the
-// TypeScript adapter.
+// trimStart mirrors JavaScript's String.prototype.trimStart, matching
+// `text.trimStart()` in the TypeScript adapter.
 func trimStart(text string) string {
-	return strings.TrimLeftFunc(text, unicode.IsSpace)
+	return providerutils.JSTrimStart(text)
 }
 
 func sendChunk(ctx context.Context, out chan<- ai.UIMessageChunk, chunk ai.UIMessageChunk) bool {

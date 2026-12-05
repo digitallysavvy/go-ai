@@ -1,0 +1,32 @@
+== pkg/providers/openai/responses.FunctionToolDef
+json: {"type":"sample type","name":"sample name","description":"sample description","parameters":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"strict":true,"defer_loading":true,"async":true,"allowed_callers":["sample allowedcallers[0]","sample allowedcallers[1]"],"output_schema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}
+goequal: yes
+unmarked: Strict,DeferLoading,Async
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openai/responses.McpErrorValue
+json: {"sample":"value"}
+goequal: normalised fields Message
+unmarked: Raw
+unknown: kept
+keycase: exact
+== pkg/providers/openai/responses.ResponsesAPIUsage
+json: {"input_tokens":7,"output_tokens":7,"cost_in_usd_ticks":7,"input_tokens_cost":1.5,"output_tokens_cost":1.5,"input_tokens_details":{"cached_tokens":7,"cache_write_tokens":7},"output_tokens_details":{"reasoning_tokens":7}}
+goequal: normalised fields Raw
+unknown: dropped
+keycase: exact
+== pkg/providers/openai/responses.ShellNetworkPolicy
+json: {"type":"sample type","allowed_domains":["sample alloweddomains[0]","sample alloweddomains[1]"],"domain_secrets":[{"domain":"sample domain","name":"sample name","value":"sample value"},{"domain":"sample domain","name":"sample name","value":"sample value"}]}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openai/responses.ShellToolDefEnvironment
+json: {"type":"sample type","file_ids":["sample fileids[0]","sample fileids[1]"],"memory_limit":"sample memorylimit","network_policy":{"type":"sample type","allowed_domains":["sample alloweddomains[0]","sample alloweddomains[1]"],"domain_secrets":[{"domain":"sample domain","name":"sample name","value":"sample value"},{"domain":"sample domain","name":"sample name","value":"sample value"}]},"skills":[{"type":"sample type","skill_id":"sample skillid","version":"sample version","name":"sample name","description":"sample description","source":{"type":"sample type","media_type":"sample mediatype","data":"sample data"},"path":"sample path"},{"type":"sample type","skill_id":"sample skillid","version":"sample version","name":"sample name","description":"sample description","source":{"type":"sample type","media_type":"sample mediatype","data":"sample data"},"path":"sample path"}],"container_id":"sample containerid"}
+goequal: yes
+unknown: dropped
+keycase: insensitive
+== pkg/providers/openai/responses.TextAnnotation
+json: {"type":"sample type","start_index":7,"end_index":7,"url":"sample url","title":"sample title","file_id":"sample fileid","filename":"sample filename","index":7,"container_id":"sample containerid"}
+goequal: yes
+unknown: dropped
+keycase: insensitive

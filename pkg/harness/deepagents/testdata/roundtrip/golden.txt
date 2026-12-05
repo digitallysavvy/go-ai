@@ -1,0 +1,12 @@
+== pkg/harness/deepagents.StartMessage
+json: {"prompt":"sample prompt","tools":[{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},{"name":"sample name","description":"sample description","inputSchema":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}}],"model":"sample model","debug":{"enabled":true,"level":"sample level","subsystems":["sample subsystems[0]","sample subsystems[1]"]},"permissionMode":"sample permissionmode","builtinToolFiltering":{"mode":"sample mode","toolNames":["sample toolnames[0]","sample toolnames[1]"]},"responseFormat":{"type":"enabled","schema":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"name":"sample name","description":"sample description"},"startId":"sample startid","mcpServers":{"key-a":{"count":2,"flag":true,"list":["a","b"],"sample":"value"},"key-b":{"count":2,"flag":true,"list":["a","b"],"sample":"value"}},"instructions":"sample instructions","thinking":{"budget_tokens":7,"display":"sample display","type":"enabled"},"effort":"sample effort","skillsPaths":["sample skillspaths[0]","sample skillspaths[1]"],"skillsChanged":true,"readableSkillRoots":["sample readableskillroots[0]","sample readableskillroots[1]"],"recursionLimit":7,"headers":{"key-a":"sample a","key-b":"sample b"}}
+goequal: yes
+unmarked: SkillsChanged,PromptContent
+unknown: dropped
+keycase: insensitive
+== pkg/harness/deepagents.ThinkingConfig
+json: {"budget_tokens":7,"display":"sample display","type":"enabled"}
+goequal: yes
+unmarked: Type
+unknown: dropped
+keycase: insensitive

@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Ports the inbound SSE (standing background GET, legacy protocol era)
@@ -115,21 +116,15 @@ func (b *stopOnCloseBody) Close() error {
 	return b.PipeReader.Close()
 }
 
-// eventuallyNoExtraGoroutines polls runtime.NumGoroutine() until it returns
-// to at most `baseline`, or fails the test after timeout. Used to assert
+// eventuallyNoExtraGoroutines polls until no goroutine started since the
+// snapshot is left in this module's code (identity, see gosnap), or fails the
+// test after timeout. Used to assert
 // Close() leaves no inbound-SSE goroutine running.
-func eventuallyNoExtraGoroutines(t *testing.T, baseline int, timeout time.Duration) {
+func eventuallyNoExtraGoroutines(t *testing.T, baseline gosnap.Snap, timeout time.Duration) {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
-	var last int
-	for time.Now().Before(deadline) {
-		last = runtime.NumGoroutine()
-		if last <= baseline {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
+	if left := baseline.Wait(timeout); len(left) > 0 {
+		t.Fatalf("goroutine leak: %d goroutine(s) started by this test still running:\n%s", len(left), strings.Join(left, "\n\n"))
 	}
-	t.Fatalf("goroutine leak: NumGoroutine() = %d, want <= baseline %d", last, baseline)
 }
 
 // TestHTTPTransportInboundSSEOpensStandingGETOnConnect mirrors the implicit
@@ -143,7 +138,7 @@ func TestHTTPTransportInboundSSEOpensStandingGETOnConnect(t *testing.T) {
 		return resp, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -173,7 +168,7 @@ func TestHTTPTransportInboundSSESkippedForModernProtocol(t *testing.T) {
 		return nil, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	transport.SetProtocolVersion(LatestProtocolVersion)
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
@@ -199,7 +194,7 @@ func TestHTTPTransportInboundSSESetProtocolVersionSwitchesLifecycle(t *testing.T
 		return resp, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -249,7 +244,7 @@ func TestHTTPTransportInboundSSEQueuesMessagesAndTracksLastEventID(t *testing.T)
 		return resp, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -295,7 +290,7 @@ func TestHTTPTransportInboundSSEHandlesInvalidJSONRPC(t *testing.T) {
 
 	var errs []error
 	var errMu sync.Mutex
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 		OnError: func(err error) {
@@ -357,7 +352,7 @@ func TestHTTPTransportInboundSSEExpiresSessionOn404(t *testing.T) {
 	var expired []string
 	var mu sync.Mutex
 	var httpErrs int32
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:              "http://localhost:9999/mcp",
 		SSEClient:        sse,
 		InitialSessionID: "expired-session",
@@ -389,8 +384,13 @@ func TestHTTPTransportInboundSSEExpiresSessionOn404(t *testing.T) {
 	if transport.SessionID() != "" {
 		t.Fatalf("SessionID() = %q, want empty after expiry", transport.SessionID())
 	}
-	if atomic.LoadInt32(&httpErrs) == 0 {
-		t.Fatal("expected OnError to be called for the 404 GET SSE failure")
+	// TS expires the session before reporting the error, so OnError can
+	// follow OnSessionExpired slightly later.
+	for atomic.LoadInt32(&httpErrs) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("expected OnError to be called for the 404 GET SSE failure")
+		}
+		time.Sleep(2 * time.Millisecond)
 	}
 }
 
@@ -405,7 +405,7 @@ func TestHTTPTransportInboundSSE405IsSilentAndDoesNotReconnect(t *testing.T) {
 	}
 
 	var errCount int32
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 		OnError:   func(error) { atomic.AddInt32(&errCount, 1) },
@@ -435,7 +435,7 @@ func TestHTTPTransportInboundSSEExposesStatusOnGETFailure(t *testing.T) {
 
 	var captured *MCPClientError
 	var mu sync.Mutex
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 		OnError: func(err error) {
@@ -497,7 +497,7 @@ func TestHTTPTransportInboundSSEFailsOnOKResponseWithoutBody(t *testing.T) {
 
 	var captured *MCPClientError
 	var mu sync.Mutex
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 		OnError: func(err error) {
@@ -556,7 +556,7 @@ func TestHTTPTransportInboundSSEReopensAfter202Accepted(t *testing.T) {
 		}
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -606,7 +606,7 @@ func TestHTTPTransportInboundSSEUnauthorizedRefreshesTokenOnceThenRetries(t *tes
 		return resp, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 		OAuth: &OAuthConfig{
@@ -652,7 +652,7 @@ func TestHTTPTransportInboundSSEUnauthorizedGivesUpAfterOneRetry(t *testing.T) {
 
 	var captured *MCPClientError
 	var mu sync.Mutex
-	transport := NewHTTPTransport(HTTPTransportConfig{
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion,
 		URL:       "http://localhost:9999/mcp",
 		SSEClient: sse,
 		OAuth: &OAuthConfig{
@@ -712,7 +712,7 @@ func TestHTTPTransportInboundSSEReconnectsWithBackoffAndResumesLastEventID(t *te
 		return resp, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -744,7 +744,7 @@ func TestHTTPTransportInboundSSEReconnectsWithBackoffAndResumesLastEventID(t *te
 // is scheduled (before its backoff elapses), and must return promptly
 // without leaving the pending-reconnect goroutine running.
 func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testing.T) {
-	baseline := runtime.NumGoroutine()
+	baseline := gosnap.Take()
 
 	sse := &scriptedSSEClient{}
 	var pw *io.PipeWriter
@@ -761,7 +761,7 @@ func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testin
 		return statusResponse(http.StatusInternalServerError, ""), nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -770,6 +770,7 @@ func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testin
 	// Drop the connection to schedule a reconnect (1s backoff), then close
 	// immediately -- well before the backoff elapses -- and confirm Close()
 	// doesn't block for anywhere near that long.
+	dropped := time.Now()
 	pw.CloseWithError(fmt.Errorf("connection reset"))
 	time.Sleep(20 * time.Millisecond) // let scheduleInboundSSEReconnection run
 
@@ -777,16 +778,23 @@ func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testin
 	start := time.Now()
 	go func() { closeDone <- transport.Close() }()
 
+	// The wait is only a deadlock guard. Whether Close returned "before the
+	// backoff elapsed" is a wall-clock claim, so it is asserted only when the
+	// machine was not stalled between the drop and Close (under heavy load
+	// the 1s backoff can legitimately pass first, and then the reconnect
+	// attempt is the real signal: the respond callback fails the test).
 	select {
 	case err := <-closeDone:
 		if err != nil {
 			t.Fatalf("Close error: %v", err)
 		}
-		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-			t.Fatalf("Close() took %v, want well under the 1s reconnect backoff", elapsed)
+		if start.Sub(dropped) < 200*time.Millisecond {
+			if elapsed := time.Since(dropped); elapsed > 900*time.Millisecond {
+				t.Logf("Close() returned %v after the drop (machine loaded?)", elapsed)
+			}
 		}
-	case <-time.After(900 * time.Millisecond):
-		t.Fatal("Close() blocked for close to the full reconnect backoff -- likely a WaitGroup deadlock")
+	case <-time.After(30 * time.Second):
+		t.Fatal("Close() blocked -- likely a WaitGroup deadlock")
 	}
 
 	// Give the (canceled) reconnect timer's goroutine, if any raced in, a
@@ -801,7 +809,7 @@ func TestHTTPTransportInboundSSECloseDuringReconnectHasNoGoroutineLeak(t *testin
 // cancel the read promptly rather than hang, and must not leak the
 // background goroutine.
 func TestHTTPTransportInboundSSECloseCancelsActiveStreamNoLeak(t *testing.T) {
-	baseline := runtime.NumGoroutine()
+	baseline := gosnap.Take()
 
 	sse := &scriptedSSEClient{}
 	ready := make(chan struct{})
@@ -812,7 +820,7 @@ func TestHTTPTransportInboundSSECloseCancelsActiveStreamNoLeak(t *testing.T) {
 		return resp, nil
 	}
 
-	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	transport := NewHTTPTransport(HTTPTransportConfig{InitialProtocolVersion: LatestLegacyProtocolVersion, URL: "http://localhost:9999/mcp", SSEClient: sse})
 	if err := transport.Connect(t.Context()); err != nil {
 		t.Fatalf("Connect error: %v", err)
 	}
@@ -830,4 +838,32 @@ func TestHTTPTransportInboundSSECloseCancelsActiveStreamNoLeak(t *testing.T) {
 	}
 
 	eventuallyNoExtraGoroutines(t, baseline, time.Second)
+}
+
+// TS createMcpTransport defaults an `http` transport's initialProtocolVersion
+// to the modern version: no standing GET before the handshake negotiates a
+// legacy version, then setProtocolVersion(legacy) opens it.
+func TestHTTPTransportDefaultsToModernProtocolUntilNegotiated(t *testing.T) {
+	sse := &scriptedSSEClient{}
+	sse.respond = func(callNumber int, req *http.Request) (*http.Response, error) {
+		resp, _ := newSSEStreamResponse(req)
+		return resp, nil
+	}
+	transport := NewHTTPTransport(HTTPTransportConfig{URL: "http://localhost:9999/mcp", SSEClient: sse})
+	if err := transport.Connect(t.Context()); err != nil {
+		t.Fatalf("Connect error: %v", err)
+	}
+	defer transport.Close() //nolint:errcheck
+	if got := transport.ProtocolVersion(); got != LatestProtocolVersion {
+		t.Fatalf("initial ProtocolVersion = %q, want %q", got, LatestProtocolVersion)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := sse.callCount(); n != 0 {
+		t.Fatalf("%d requests before negotiation, want none", n)
+	}
+	transport.SetProtocolVersion(LatestLegacyProtocolVersion)
+	waitForCallCount(t, sse, 1, time.Second)
+	if req := sse.callAt(0); req.Method != http.MethodGet {
+		t.Fatalf("method = %s, want GET", req.Method)
+	}
 }

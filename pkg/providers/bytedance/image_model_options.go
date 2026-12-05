@@ -3,6 +3,7 @@ package bytedance
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
 )
 
 // ImageModelOptions contains ByteDance-specific options for image generation
@@ -68,14 +69,19 @@ func extractImageProviderOptions(opts map[string]interface{}) (*ImageModelOption
 	if !ok {
 		return &ImageModelOptions{}, nil
 	}
+	if err := validateByteDanceOptions(opts, byteDanceImageOptionsSchema); err != nil {
+		return nil, err
+	}
 
-	jsonData, err := json.Marshal(bdOpts)
+	jsonData, err := jsonstr.StdMarshalOmittingUnsupported(bdOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal bytedance image provider options: %w", err)
 	}
 
+	// Only the exact declared keys decode into the struct (z.looseObject:
+	// "Size" is an unknown passthrough key, not the size option).
 	var provOpts ImageModelOptions
-	if err := json.Unmarshal(jsonData, &provOpts); err != nil {
+	if err := json.Unmarshal(exactKeyJSON(jsonData, handledImageProviderOptionKeys), &provOpts); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal bytedance image provider options: %w", err)
 	}
 
@@ -93,4 +99,37 @@ func extractImageProviderOptions(opts map[string]interface{}) (*ImageModelOption
 	}
 
 	return &provOpts, nil
+}
+
+// MarshalJSON writes the handled options and then the Additional passthrough
+// members (a handled key wins), so a typed ImageModelOptions put into
+// providerOptions["bytedance"] carries Additional exactly as the equivalent
+// map does.
+func (o ImageModelOptions) MarshalJSON() ([]byte, error) {
+	type plain ImageModelOptions
+	return marshalWithAdditional(plain(o), o.Additional)
+}
+
+// marshalWithAdditional encodes base (a struct without its own MarshalJSON)
+// and adds the additional members whose key base does not already set.
+func marshalWithAdditional(base interface{}, additional map[string]interface{}) ([]byte, error) {
+	encoded, err := jsonstr.StdMarshalRecovering(base)
+	if err != nil || len(additional) == 0 {
+		return encoded, err
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &members); err != nil {
+		return nil, err
+	}
+	for k, v := range additional {
+		if _, set := members[k]; set {
+			continue
+		}
+		raw, err := jsonstr.StdMarshalRecovering(v)
+		if err != nil {
+			return nil, err
+		}
+		members[k] = raw
+	}
+	return jsonstr.StdMarshalRecovering(members)
 }

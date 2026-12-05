@@ -38,7 +38,7 @@ func TestToolsCustomTool(t *testing.T) {
 
 	// The factory-built tool round-trips through convertToolsToOpenResponses
 	// exactly like the hand-built types.Tool literal other tests use.
-	converted, _, warnings := convertToolsToOpenResponses([]types.Tool{tool}, nil, "acme.custom")
+	converted, _, warnings, _ := convertToolsToOpenResponses([]types.Tool{tool}, nil, "acme.custom")
 	if len(warnings) != 0 {
 		t.Fatalf("warnings = %+v, want none", warnings)
 	}

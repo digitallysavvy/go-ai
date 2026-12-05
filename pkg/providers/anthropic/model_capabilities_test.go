@@ -18,7 +18,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
 				RejectsSamplingParameters: true, SupportsXHighEffort: true,
-				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true, RejectsBudgetThinking: true,
 				RejectsForcedToolUse: true, SupportsBetweenToolsThinking: true, IsKnownModel: true,
 			},
 		},
@@ -28,7 +28,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
 				RejectsSamplingParameters: true, SupportsXHighEffort: true,
-				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true, RejectsBudgetThinking: true,
 				RejectsForcedToolUse: true, IsKnownModel: true,
 			},
 		},
@@ -38,7 +38,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
 				RejectsSamplingParameters: true, SupportsXHighEffort: true,
-				RejectsThinkingDisabledAboveHighEffort: true, IsKnownModel: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -47,7 +47,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
 				RejectsSamplingParameters: true, SupportsXHighEffort: true,
-				RejectsThinkingDisabled: true, RejectsForcedToolUse: true, IsKnownModel: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true, RejectsBudgetThinking: true, RejectsForcedToolUse: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -56,7 +56,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
 				RejectsSamplingParameters: true, SupportsXHighEffort: true,
-				RejectsThinkingDisabled: true, IsKnownModel: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -64,7 +64,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "claude-opus-4-8",
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
-				RejectsSamplingParameters: true, SupportsXHighEffort: true, IsKnownModel: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -72,7 +72,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "claude-opus-4-7",
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
-				RejectsSamplingParameters: true, SupportsXHighEffort: true, IsKnownModel: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -80,7 +80,7 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "claude-sonnet-5",
 			want: ModelCapabilities{
 				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
-				RejectsSamplingParameters: true, SupportsXHighEffort: true, IsKnownModel: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true, RejectsBudgetThinking: true, IsKnownModel: true,
 			},
 		},
 		{
@@ -173,6 +173,34 @@ func TestGetModelCapabilities(t *testing.T) {
 			modelID: "future-model",
 			want:    ModelCapabilities{MaxOutputTokens: 4096},
 		},
+		// TS 'should recognize an unknown platform-prefixed Claude model'.
+		{
+			name:    "unknown platform-prefixed claude model",
+			modelID: "us.anthropic.claude-future-9-20990101-v1:0",
+			want: ModelCapabilities{
+				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true,
+				RejectsThinkingDisabledAboveHighEffort: true,
+			},
+		},
+		// TS 'should retain conservative capabilities for legacy Claude model %s'.
+		{name: "legacy platform claude-3-5-sonnet", modelID: "anthropic.claude-3-5-sonnet-20241022-v2:0", want: ModelCapabilities{MaxOutputTokens: 4096}},
+		{name: "legacy platform claude-3-7-sonnet", modelID: "us.anthropic.claude-3-7-sonnet-20250219-v1:0", want: ModelCapabilities{MaxOutputTokens: 4096}},
+		{name: "legacy platform claude-v2:1", modelID: "anthropic.claude-v2:1", want: ModelCapabilities{MaxOutputTokens: 4096}},
+		{name: "legacy platform claude-instant", modelID: "anthropic.claude-instant-v1", want: ModelCapabilities{MaxOutputTokens: 4096}},
+		// TS 'should return correct capabilities for claude-fable-5-2'.
+		{
+			name:    "claude-fable-5-2",
+			modelID: "claude-fable-5-2",
+			want: ModelCapabilities{
+				MaxOutputTokens: 128000, SupportsStructuredOutput: true, SupportsAdaptiveThinking: true,
+				RejectsSamplingParameters: true, SupportsXHighEffort: true,
+				RejectsThinkingDisabledAboveHighEffort: true, RejectsThinkingDisabled: true, RejectsBudgetThinking: true, RejectsForcedToolUse: true, IsKnownModel: true,
+			},
+		},
+		// TS 'should return current-generation capabilities for an unknown
+		// non-Claude model' (third-party-future-model).
+		{name: "third-party-future-model", modelID: "third-party-future-model", want: ModelCapabilities{MaxOutputTokens: 4096}},
 	}
 
 	for _, tt := range tests {

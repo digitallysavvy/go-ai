@@ -495,6 +495,9 @@ Several providers offer speech synthesis models:
 | **LMNT** | `aurora` | Various | English |
 | **LMNT** | `blizzard` | Various | English |
 | **Hume** | `default` | Expressive | English |
+| **Deepgram** | `flux` | Flux voices (`flux-<voice>-<language>`, e.g. `flux-haley-en`); also streaming | Per voice |
+| **Deepgram** | `aura-2` | Aura voices (e.g. `aura-2-thalia-en`) | Multiple |
+| **AssemblyAI** | `assemblyai-tts-1` | `aai-*` voices | Multiple |
 
 ### Example with Different Providers
 
@@ -585,7 +588,56 @@ if err := validateTextLength(text, 4096); err != nil {
 }
 ```
 
-## Speech Translation (Experimental)
+## Streaming Speech (Experimental)
+
+`ExperimentalStreamSpeech` synthesizes speech for text that arrives
+incrementally, such as the output of a language model, and streams audio back
+as it is generated. The model must implement the optional
+`provider.SpeechStreamer` interface; the existing `provider.SpeechModel`
+interface is unchanged. ElevenLabs, the AI Gateway and Deepgram (Flux voices,
+see [Deepgram](../05-providers/24-deepgram.mdx#streaming-speech-flux)) support it.
+
+```go
+deltas := make(chan string)
+go func() {
+    defer close(deltas)
+    for _, d := range []string{"Hello, ", "streamed ", "speech."} {
+        deltas <- d
+    }
+}()
+
+result, err := ai.ExperimentalStreamSpeech(ctx, ai.StreamSpeechOptions{
+    Model:      speechModel,
+    TextStream: ai.NewChannelStringSpeechTextStream(deltas, nil),
+})
+if err != nil {
+    log.Fatal(err)
+}
+audio, err := result.AudioStream()
+if err != nil {
+    log.Fatal(err)
+}
+defer audio.Close()
+for {
+    chunk, err := audio.Next()
+    if err == io.EOF {
+        break
+    }
+    if err != nil {
+        log.Fatal(err)
+    }
+    play(chunk)
+}
+```
+
+For a complete string, set `Text` instead of `TextStream`. Use
+`FullStream()` to also see raw and error parts, and read `Usage()`,
+`Warnings()` and `ProviderMetadata()` after the stream finishes. See the
+[API reference](../07-reference/ai/stream-speech.mdx).
+
+This feature is experimental and its API may change.
+
+## Speech Translation {#speech-translation-experimental}
 
 Speech-to-speech translation streams source-language audio in and receives
 translated audio (and text) out, over a WebSocket connection. It is separate
@@ -595,7 +647,8 @@ Google (`SpeechTranslationModel`, Live Translation over the
 BidiGenerateContent WebSocket) and OpenAI (`SpeechTranslationModel`, the
 `/realtime/translations` WebSocket) implement `provider.SpeechTranslationModel`,
 accessed through `Provider.SpeechTranslationModel(modelID)` or the
-TS-compatible alias `Provider.Translation(modelID)`:
+TS-compatible alias `Provider.SpeechTranslation(modelID)`. `Provider.Translation(modelID)`
+still works and is deprecated:
 
 ```go
 prov := google.New(google.Config{APIKey: os.Getenv("GOOGLE_GENERATIVE_AI_API_KEY")})
@@ -604,7 +657,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-result, err := ai.ExperimentalStreamTranslate(ctx, ai.StreamTranslateOptions{
+result, err := ai.StreamSpeechTranslation(ctx, ai.StreamSpeechTranslationOptions{
     Model:            translationModel,
     Audio:            audioStream, // provider.AudioStream of raw input chunks
     InputAudioFormat: provider.AudioFormat{Type: "audio/pcm", Rate: intPtr(16000)},
@@ -637,3 +690,4 @@ under `pkg/providers/google` and `pkg/providers/openai` for the current
 - [Settings](./25-settings.mdx)
 - [Error Handling](./50-error-handling.mdx)
 - [API Reference: GenerateSpeech](../07-reference/ai/generate-speech.mdx)
+- [API Reference: ExperimentalStreamSpeech](../07-reference/ai/stream-speech.mdx)

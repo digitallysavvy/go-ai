@@ -1,0 +1,25 @@
+{
+ "speech/generate/plain": [
+  {
+   "method": "POST",
+   "path": "/tts/bytes",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "model_id": "m",
+    "output_format": {
+     "bit_rate": 128000,
+     "container": "mp3",
+     "sample_rate": 44100
+    },
+    "transcript": "hello",
+    "voice": {
+     "id": "v",
+     "mode": "id"
+    }
+   }
+  }
+ ],
+ "transcription/transcribe/plain": null
+}

@@ -2,7 +2,11 @@ package harness
 
 import (
 	"encoding/json"
-	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
 // StripWorkDir removes the session working-directory prefix from path-bearing
@@ -59,20 +63,55 @@ func stripString(value, workDir string) string {
 // arbitrary JSON-like value (as produced by encoding/json.Unmarshal into
 // interface{}: map[string]interface{}, []interface{}, string, and other
 // scalar leaves left unchanged).
+//
+// A host tool's output reaches it as the caller built it, so a map or slice
+// that contains itself (or is nested past cycleguard.MaxDepth) is kept as the
+// caller's own value at that point: the copy ends there instead of recursing
+// until the stack overflows, and the part's encoding reports the cycle.
 func stripDeep(value interface{}, workDir string) interface{} {
+	return stripDeepPath(value, workDir, cycleguard.New())
+}
+
+// stripDeepPath is stripDeepMemo with a memo of its own.
+func stripDeepPath(value interface{}, workDir string, path *cycleguard.Path) interface{} {
+	return stripDeepMemo(value, workDir, path, map[cycleguard.Ref]interface{}{})
+}
+
+// stripDeepMemo copies value with every string stripped. memo holds the copy
+// of every container already finished, so a container the value reaches along
+// several paths (a Go-built DAG) is copied once and the copy keeps the
+// sharing: the work is linear in the distinct containers, not in the paths.
+func stripDeepMemo(value interface{}, workDir string, path *cycleguard.Path, memo map[cycleguard.Ref]interface{}) interface{} {
+	id, shareable := cycleguard.RefOf(value)
+	if shareable {
+		if done, ok := memo[id]; ok {
+			return done
+		}
+	}
+	ref, err := path.Enter(value)
+	if err != nil {
+		return value
+	}
+	defer path.Leave(ref)
 	switch v := value.(type) {
 	case string:
 		return stripString(v, workDir)
 	case []interface{}:
 		out := make([]interface{}, len(v))
 		for i, item := range v {
-			out[i] = stripDeep(item, workDir)
+			out[i] = stripDeepMemo(item, workDir, path, memo)
+		}
+		if shareable {
+			memo[id] = out
 		}
 		return out
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(v))
 		for k, val := range v {
-			out[k] = stripDeep(val, workDir)
+			out[k] = stripDeepMemo(val, workDir, path, memo)
+		}
+		if shareable {
+			memo[id] = out
 		}
 		return out
 	case json.RawMessage:
@@ -80,7 +119,7 @@ func stripDeep(value interface{}, workDir string) interface{} {
 		if err := json.Unmarshal(v, &decoded); err != nil {
 			return v
 		}
-		return stripDeep(decoded, workDir)
+		return stripDeepMemo(decoded, workDir, path, memo)
 	default:
 		return value
 	}
@@ -155,13 +194,13 @@ func (s *toolInputWorkDirStripper) strip(part StreamPart) []StreamPart {
 		pendingStart := len(value) - len(pending)
 		if len(pending) > 0 {
 			if pendingStart > 0 {
-				st.precedingCharacter = string(value[pendingStart-1])
+				st.precedingCharacter = lastRuneString(value[:pendingStart])
 				st.havePrecedingChar = true
 			}
 			// else: keep the previous preceding character (nothing consumed
 			// yet from this delta).
 		} else if len(value) > 0 {
-			st.precedingCharacter = string(value[len(value)-1])
+			st.precedingCharacter = lastRuneString(value)
 			st.havePrecedingChar = true
 		}
 		st.pending = pending
@@ -189,9 +228,6 @@ func (s *toolInputWorkDirStripper) strip(part StreamPart) []StreamPart {
 	}
 }
 
-var pathBoundaryRe = regexp.MustCompile(`[\s"'` + "`" + `=]`)
-var pathTerminatorRe = regexp.MustCompile(`[\s"'` + "`" + `;|&<>()]`)
-
 // stripStreamingStringWithPending incrementally strips workDir occurrences
 // from value. When final is false, a trailing fragment that might still
 // become a match once more input arrives is held back in the returned
@@ -218,7 +254,7 @@ func stripStreamingStringWithPending(value, workDir string, final bool, precedin
 			if !isPath {
 				output += remaining[:followingIndex]
 				if followingIndex > 0 {
-					characterBeforeRemaining = string(remaining[followingIndex-1])
+					characterBeforeRemaining = lastRuneString(remaining[:followingIndex])
 					haveChar = true
 				}
 				remaining = remaining[followingIndex:]
@@ -273,22 +309,36 @@ func hasPrefix(s, prefix string) bool {
 	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }
 
+// isJSSpace reports whether r matches the JavaScript regex class `\s`, which
+// (unlike Go's ASCII-only `\s`) includes the vertical tab, no-break space,
+// the Unicode space separators, the line/paragraph separators and the BOM:
+// the same set String.prototype.trim strips.
+func isJSSpace(r rune) bool { return providerutils.IsJSWhiteSpace(r) }
+
 func isPathBoundary(value string, index int, precedingCharacter string, havePrecedingCharacter bool) bool {
-	var character string
+	var r rune
 	if index == 0 {
 		if !havePrecedingCharacter {
 			return true
 		}
-		character = precedingCharacter
+		r, _ = utf8.DecodeLastRuneInString(precedingCharacter)
 	} else {
-		character = string(value[index-1])
+		r, _ = utf8.DecodeLastRuneInString(value[:index])
 	}
-	return pathBoundaryRe.MatchString(character)
+	return isJSSpace(r) || r == '"' || r == '\'' || r == '`' || r == '='
 }
 
 func isPathTerminatorByte(value string, index int) bool {
 	if index >= len(value) {
 		return true
 	}
-	return pathTerminatorRe.MatchString(string(value[index]))
+	r, _ := utf8.DecodeRuneInString(value[index:])
+	return isJSSpace(r) || strings.ContainsRune("\"'`;|&<>()", r)
+}
+
+// lastRuneString returns the final character of s (a whole UTF-8 sequence,
+// not its last byte).
+func lastRuneString(s string) string {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return string(r)
 }

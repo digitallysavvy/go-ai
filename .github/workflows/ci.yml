@@ -1,23 +1,56 @@
 name: CI
 
+# The release gate, run as parallel jobs. A final `gate` job needs all of them,
+# so one status says pass or fail.
+#
+# Scratch branches named ci/** run the full gate before a PR branch is updated:
+#   git push origin <branch>:ci/<name>
 on:
   push:
     branches:
       - main
+      - 'ci/**'
   pull_request:
     branches:
       - main
 
+# One run per ref; a newer push cancels the older run. Runs on main are never
+# cancelled, so every main commit publishes its coverage badge.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  # Race-test shards of every package except pkg/providers and the packages
+  # in .github/scripts/test-splits.txt: keep in step with the `test` matrix
+  # below. The split packages run in the `test-split` job (two halves by test
+  # name each). pkg/providers runs in the `test-providers` job, split into
+  # WIRE_GROUPS groups of TestTSWire recordings, "heavy" (the top-level tests
+  # named in PROVIDERS_HEAVY) and "rest". The shards-prove job fails if a split
+  # is not a partition; TestTestSplitsMatchWorkflows (CI scripts) fails if the
+  # matrices here and in nightly.yml disagree with these values.
+  SHARDS: '5'
+  WIRE_GROUPS: '4'
+  PROVIDERS_HEAVY: 'TestConformance|TestConformanceWS|TestR111prov2OrdinaryValuesInUnreadMembersChangeNothing'
+  # Passed to every go test run; under the jobs' timeout-minutes.
+  TEST_TIMEOUT: '40m'
+  # Fuzz job: seconds per target, and the longest a shard may run (minutes).
+  FUZZ_SECONDS: '10'
+  FUZZ_BUDGET_MIN: '5'
+
 jobs:
-  test:
-    name: Test
+  # Proves the splits: every package from `go list ./...` is in exactly one
+  # shard or is pkg/providers, every TestTSWire recording is in exactly one
+  # wire group, and the "everything else" run of pkg/providers plus the wire
+  # groups cover every top-level test of pkg/providers exactly once. Needs no
+  # run of the tests, so it fails fast (it compiles pkg/providers' tests once).
+  shards-prove:
+    name: Shards cover every package
     runs-on: ubuntu-latest
-    permissions:
-      # Pushes the coverage badge JSON to the `badges` branch (main only).
-      contents: write
-    strategy:
-      matrix:
-        go-version: ['1.26', '1.27']
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -25,7 +58,75 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: ${{ matrix.go-version }}
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check that the shards are a partition of go list ./...
+        run: |
+          module=$(go list -m)
+          go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh --check "$SHARDS"
+          go list ./... | grep -c -x "$module/pkg/providers" | grep -x 1
+
+      - name: Check the split packages (test-splits.txt)
+        run: .github/scripts/test-splits.sh --check
+
+      - name: Check the non-race groups (norace-splits.txt)
+        run: .github/scripts/norace.sh --check
+
+      - name: Check that the wire groups cover every recording once
+        run: .github/scripts/wire-groups.sh --check "$WIRE_GROUPS"
+
+      # The "rest" run uses -skip '^TestTSWire$'; the wire groups use
+      # -run '^TestTSWire$'. A top-level test matches exactly one of the two
+      # patterns, so together they run every top-level test once, provided
+      # the pattern selects exactly one test (go test -list ignores -skip, so
+      # the selection is listed with -run).
+      # "heavy" uses -run '^(PROVIDERS_HEAVY)$', "rest" -skip
+      # '^(TestTSWire|PROVIDERS_HEAVY)$': every name in PROVIDERS_HEAVY must be
+      # one existing top-level test other than TestTSWire.
+      - name: Check the pkg/providers split covers every top-level test
+        run: |
+          go test ./pkg/providers -list '.*' | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/all.txt"
+          wire=$(go test ./pkg/providers -list '^TestTSWire$' | grep -E '^(Test|Example|Fuzz|Benchmark)')
+          test "$wire" = "TestTSWire"
+          grep -x -c 'TestTSWire' "$RUNNER_TEMP/all.txt" | grep -x 1
+          go test ./pkg/providers -list "^($PROVIDERS_HEAVY)\$" | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/heavy.txt"
+          printf '%s\n' "$PROVIDERS_HEAVY" | tr '|' '\n' | sort > "$RUNNER_TEMP/named.txt"
+          diff "$RUNNER_TEMP/named.txt" "$RUNNER_TEMP/heavy.txt"
+          if grep -x -q 'TestTSWire' "$RUNNER_TEMP/heavy.txt"; then echo "PROVIDERS_HEAVY must not name TestTSWire" >&2; exit 1; fi
+          total=$(wc -l < "$RUNNER_TEMP/all.txt" | tr -d ' ')
+          heavy=$(wc -l < "$RUNNER_TEMP/heavy.txt" | tr -d ' ')
+          echo "ok: $total top-level tests; TestTSWire runs in $WIRE_GROUPS groups, $heavy in heavy, the other $((total - 1 - heavy)) in rest"
+
+  # go test -race over every package except pkg/providers, split into shards
+  # that run in parallel; weights are in .github/scripts/shard-weights.txt.
+  test:
+    name: Test (${{ matrix.go }}, shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        # "mod" is the Go version in go.mod. ci/** scratch branches run it only;
+        # pull requests and main also run Go 1.27.
+        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go (go.mod)
+        if: matrix.go == 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Go ${{ matrix.go }}
+        if: matrix.go != 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
           cache: true
 
       - name: Download dependencies
@@ -34,12 +135,235 @@ jobs:
       - name: Verify dependencies
         run: go mod verify
 
+      # The libfx runtime tests boot the real fx-core.wasm. Its pinned version
+      # and sha256 come from pin_gen.go, so a pin bump changes the cache key.
+      - name: Read the fx-core.wasm pin
+        id: fxpin
+        run: |
+          pin=pkg/harness/fx/internal/libfx/pin_gen.go
+          version=$(sed -n 's/^[[:space:]]*Version *= *"\([^"]*\)"/\1/p' "$pin")
+          sha256=$(sed -n 's/^[[:space:]]*WasmSHA256 *= *"\([0-9a-f]*\)"/\1/p' "$pin")
+          # A pin the patterns no longer match must not share a cache key.
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || ! printf '%s' "$sha256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "could not read the fx-core.wasm pin from $pin" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      # Only the module is cached: the SDK checks its sha256 on every load.
+      # wazero's compilation cache (machine code with only a CRC check) is
+      # rebuilt in each run rather than restored.
+      - name: Cache fx-core.wasm
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-ai/fx/${{ steps.fxpin.outputs.version }}/fx-core.wasm
+          key: fx-wasm-${{ runner.os }}-${{ steps.fxpin.outputs.sha256 }}
+
+      - name: Pick this shard's packages
+        run: |
+          go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "${{ matrix.shard }}" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
+          echo "shard ${{ matrix.shard }}: $(wc -l < "$RUNNER_TEMP/packages.txt") packages"
+          cat "$RUNNER_TEMP/packages.txt"
+
       - name: Run tests
-        run: go test -v -race -coverprofile=coverage.out ./...
+        # GOAI_FX_WASM_TEST=1 makes the real fx-core.wasm tests required: they
+        # download the pinned module on a cache miss and fail, not skip,
+        # when it cannot be prepared.
+        env:
+          GOAI_FX_WASM_TEST: '1'
+        run: xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt"
+
+      # The kind matrices run each kind in a child process that writes no
+      # coverage; without -cover the child is not slowed about 3x by atomic
+      # counters under -race (see kinds-matrix.sh).
+      - name: Run the kind matrices (no coverage)
+        run: .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
+
+      - name: Upload coverage profile
+        if: matrix.go == 'mod'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage.out
+          retention-days: 1
+
+  # go test -race of the packages in .github/scripts/test-splits.txt, each in
+  # two halves by top-level test name ("<pkg>-heavy" runs the tests the regex
+  # names, "<pkg>-rest" the others); the shards leave these packages out. The
+  # matrix lists exactly `test-splits.sh groups` (TestTestSplitsMatchWorkflows).
+  test-split:
+    name: Test (${{ matrix.go }}, ${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        group: [codemode-heavy, codemode-rest, workflow-budgets, workflow-differential, workflow-rest, provider-budget-ladders, provider-budget-limits, provider-rest, ai-budget-ladders, ai-budget-adversarial, ai-callback-matrices, ai-rest, harnessutil-guardmodel, harnessutil-guardmodel-checks, harnessutil-verifyguard, harnessutil-matrices, harnessutil-rest, providerutils-budgetmodel, providerutils-rest, cycleguard-budget-work, cycleguard-budget-trees, cycleguard-rest, telemetry-corpus, telemetry-rest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go (go.mod)
+        if: matrix.go == 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Go ${{ matrix.go }}
+        if: matrix.go != 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run tests
+        env:
+          SPLIT_SKIP_ALSO: TestAdversarialKinds
+        run: .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out
+
+      # As in the shards: the rest group's package runs its kind matrix
+      # without coverage (the named groups never select it).
+      - name: Run the kind matrix (no coverage)
+        if: endsWith(matrix.group, '-rest')
+        run: .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT"
+
+      - name: Upload coverage profile
+        if: matrix.go == 'mod'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-shard-${{ matrix.group }}
+          path: coverage.out
+          retention-days: 1
+
+  # go test WITHOUT -race of the packages that have a file with a `race` or
+  # `!race` build tag (pkg/workflow, pkg/telemetry, pkg/internal/{cycleguard,
+  # fuzzkit,perfgate,tsfixture}): a -race binary skips or reduces some of their
+  # tests (the workflow validator's large ordinary inputs and heavy matrix
+  # kinds, cycleguard's seeded differentials at full count, telemetry's deep
+  # accumulator chains), and every other job here runs with -race, so those
+  # tests would run only in the nightly job of the same name. The groups are
+  # `norace.sh groups` (pkg/workflow in two halves by test name, the second
+  # half with the other five packages); TestR112a2miscNoRacePRJob checks the
+  # matrix and the gate.
+  test-norace:
+    name: Test without -race (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    # Longer than TEST_TIMEOUT (40m), so a hang ends in go test's goroutine dump.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [workflow-racedeferred, workflow-rest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the tests without -race
+        run: .github/scripts/norace.sh run "${{ matrix.group }}" -v -count=1 -timeout "$TEST_TIMEOUT"
+
+  # go test -race of pkg/providers, split by test name into parallel groups: the
+  # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
+  # under -race) in WIRE_GROUPS groups selected with TSWIRE_PKG, "heavy" (the
+  # tests named in PROVIDERS_HEAVY) and "rest" (every other test). The shards-prove job checks the split. The package has
+  # no non-test code, so there is no coverage profile to merge.
+  test-providers:
+    name: Test providers (${{ matrix.go }}, ${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        group: [heavy, rest, wire-0, wire-1, wire-2, wire-3]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go (go.mod)
+        if: matrix.go == 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Go ${{ matrix.go }}
+        if: matrix.go != 'mod'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run tests
+        run: |
+          group="${{ matrix.group }}"
+          if [ "$group" = heavy ]; then
+            go test -v -race -timeout "$TEST_TIMEOUT" -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
+          elif [ "$group" = rest ]; then
+            go test -v -race -timeout "$TEST_TIMEOUT" -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
+          else
+            TSWIRE_PKG="$(.github/scripts/wire-groups.sh "${group#wire-}" "$WIRE_GROUPS")"
+            echo "TSWIRE_PKG=$TSWIRE_PKG"
+            TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
+          fi
+
+  # Merges the shards' coverage profiles (the shards share no package; the two
+  # halves of a split package report the same blocks, whose counts are added),
+  # writes the summary, and publishes the badge from main.
+  coverage:
+    name: Coverage
+    needs: [test, test-split]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Pushes the coverage badge JSON to the `badges` branch (main only).
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # Full history: the changed-line coverage step diffs against the base commit.
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download coverage profiles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-shard-*
+          path: profiles
+
+      - name: Merge profiles
+        run: |
+          set -e
+          first=$(ls profiles/*/coverage.out | head -n 1)
+          head -n 1 "$first" > coverage.out
+          for f in profiles/*/coverage.out; do tail -n +2 "$f"; done |
+            awk '{ k = $1 " " $2; if (!(k in c)) order[++n] = k; c[k] += $3 } END { for (i = 1; i <= n; i++) print order[i], c[order[i]] }' >> coverage.out
 
       # Coverage of the SDK packages (pkg/...), written to the run's Summary page.
       - name: Coverage summary
-        if: matrix.go-version == '1.26'
         run: |
           grep -v -E '/(examples|pkg/testutil|pkg/internal/third_party)/' coverage.out > sdk.cov
           total=$(go tool cover -func=sdk.cov | awk '/^total:/ {print $3}')
@@ -57,9 +381,22 @@ jobs:
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Report only (M2): coverage of the lines this pull request adds to
+      # non-test Go files under pkg/, per package, in the job summary. It never
+      # fails (the step is continue-on-error and the program exits 0); the data
+      # is for choosing a threshold later. Only a package's own tests count
+      # (no -coverpkg), so code exercised mostly by other packages' tests
+      # reads low. Logic and tests: .github/scripts/cichecks (changedcov).
+      - name: Changed-line coverage (report only)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" HEAD sdk.cov
+
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
-        if: matrix.go-version == '1.26' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           pct=$(go tool cover -func=sdk.cov | awk '/^total:/ {sub("%", "", $3); print $3}')
@@ -82,6 +419,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -89,11 +427,21 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
           cache: true
 
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would change these files:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        # v9.3.0, pinned by commit (third-party action).
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a
         with:
           # Pinned so a new release can't change lint results on unchanged code;
           # bump deliberately (and run it locally) when upgrading.
@@ -102,6 +450,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -109,15 +458,26 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
           cache: true
 
       - name: Build
         run: go build -v ./...
 
-  build-examples:
-    name: Build Examples
+      - name: Vet
+        run: go vet ./...
+
+  # int is 32 bits on these targets, so an untyped constant above
+  # 2^31-1 used as int fails to compile there. vet also compiles the
+  # test files, which go build skips.
+  vet-32bit:
+    name: Vet (linux/${{ matrix.goarch }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: ['386', arm]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -125,8 +485,242 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+        run: go vet ./...
+
+  build-examples:
+    name: Build Examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
           cache: true
 
       - name: Build examples
         run: ./.github/scripts/build-examples.sh
+
+  # Pull requests only: non-test Go code under pkg/ may not change in a package
+  # without a _test.go change in the same package. Override with a
+  # "Tests-Not-Needed(pkg/path): <reason>" line in a commit message (per
+  # package), or the PR label tests-not-needed (PR-wide, shown as a warning;
+  # add the label, then re-run this job). See AGENTS.md.
+  tests-move-with-code:
+    name: Tests move with code
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Find packages changed without a test change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          # Stdout lists the offending packages; the report (offenders, bare
+          # trailers, exemptions, label warning) goes to stderr and to the job summary.
+          if ! go run ./.github/scripts/tmwc "$BASE_SHA" "$HEAD_SHA" > offenders.txt; then
+            echo "Fix: add a test in the package that fails without the change, or name the package in a commit message: 'Tests-Not-Needed(pkg/path): <reason>' (a bare 'Tests-Not-Needed:' is an error). The 'tests-not-needed' PR label exempts the whole PR and shows as a warning (re-run the job after labelling)." >&2
+            exit 1
+          fi
+          cat offenders.txt
+
+  # Unit tests of the CI scripts themselves (.github/scripts/*, Go packages in
+  # directories the ./... pattern does not match).
+  ci-scripts:
+    name: CI scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet and test the scripts
+        run: |
+          go vet ./.github/scripts/...
+          go test -race ./.github/scripts/...
+
+  # Pull requests only (M9): the spec tables (pkg/internal/registrylint/*.tsv,
+  # pkg/providers/options_exceptions.tsv) and the seeds (testdata/fuzz, golden
+  # files) only grow. A deleted file or row, or a row whose first column
+  # disappears, fails unless a commit of the pull request says
+  # "Spec-Change(<file>): <reason>". Logic and tests: .github/scripts/cichecks.
+  append-only-tables:
+    name: Append-only tables
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Reject removed rows and files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./.github/scripts/cichecks appendonly "$BASE_SHA" "$HEAD_SHA"
+
+  # Fuzz targets (M5), pull requests and ci/** scratch branches: every Fuzz
+  # function found by `go test -list` runs for FUZZ_SECONDS, one target per go
+  # test invocation (a Go requirement), in shards of at most FUZZ_BUDGET_MIN
+  # minutes of planned time (FUZZ_SECONDS + 30 s of instrumented build per
+  # target, see FuzzOverheadSeconds). A plan that finds fewer targets than
+  # FuzzTargetFloor fails (an empty plan would skip the job and pass the gate);
+  # new targets are picked up with no change here, and the floor is raised.
+  # A failing input is written to testdata/fuzz of its package and uploaded as
+  # an artifact: commit it with the fix (append-only, see above). Logic and
+  # tests: .github/scripts/cichecks (fuzzplan).
+  fuzz-plan:
+    name: Fuzz targets
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/ci/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      count: ${{ steps.plan.outputs.count }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: List the fuzz targets
+        id: plan
+        run: go run ./.github/scripts/cichecks fuzzplan matrix "$FUZZ_SECONDS" "$FUZZ_BUDGET_MIN"
+
+  fuzz:
+    name: Fuzz (shard ${{ matrix.shard }})
+    needs: fuzz-plan
+    if: needs.fuzz-plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.fuzz-plan.outputs.shards) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Fuzz this shard's targets
+        run: go run ./.github/scripts/cichecks fuzzplan run "${{ matrix.shard }}" "${{ strategy.job-total }}" "$FUZZ_SECONDS"
+
+      - name: Collect failing inputs
+        if: failure()
+        run: |
+          mkdir -p fuzz-failures
+          git ls-files --others --exclude-standard -- '*/testdata/fuzz/*' | while read -r f; do
+            mkdir -p "fuzz-failures/$(dirname "$f")"
+            cp "$f" "fuzz-failures/$f"
+          done
+
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failures-shard-${{ matrix.shard }}
+          path: fuzz-failures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Pull requests only, REPORT ONLY (M7): for each commit with a
+  # "Regression-Test: <package path>.<TestName>" trailer, put the commit's
+  # non-test files back to the parent's version and run that test, which must
+  # fail (an assertion, a panic or a timeout; a build error needs
+  # "Regression-Test-Compile: <why>"); with the fix it must pass. The table is in
+  # the job summary. Not in `gate` yet: continue-on-error keeps a finding from
+  # failing the run. Move it into the gate once a few rounds of trailers
+  # have shown it has no false positives. Logic and tests:
+  # .github/scripts/cichecks (revertrun).
+  revert-and-run:
+    name: Regression tests fail without the fix (report only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Revert each fix and run its regression test
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: go run ./.github/scripts/cichecks revertrun "$BASE_SHA" "$HEAD_SHA"
+
+  # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
+  # code, or a floor) is not added yet; a separate analysis is evaluating it.
+  # Add it here and to the `needs` of `gate`. The `coverage` job above only
+  # merges the shards' profiles for the summary and the badge; it gates nothing.
+
+  # One status for the whole gate (tests-move-with-code is skipped outside pull
+  # requests, which counts as passed). The docs checks (snippets, reference, links)
+  # run in the Deploy Docs workflow, which also triggers on ci/** pushes and
+  # reports its own status.
+  gate:
+    name: Gate
+    if: always()
+    needs: [shards-prove, test, test-split, test-norace, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null

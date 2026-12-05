@@ -59,10 +59,12 @@ func TestSetMaxWorkers_RejectsNegativeValues(t *testing.T) {
 	}
 }
 
-func TestSetMaxWorkers_AcceptsZeroAsUnlimited(t *testing.T) {
-	// Unlike TypeScript's setMaxWorkers, 0 is Go's "unlimited" sentinel
-	// here, not a rejected value -- see SetMaxWorkers's doc comment.
-	if err := SetMaxWorkers(0); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestSetMaxWorkers_RejectsZero(t *testing.T) {
+	// TS options.test.ts: setMaxWorkers(0) throws "maxWorkers must be a
+	// positive integer".
+	t.Cleanup(ResetMaxWorkers)
+	err := SetMaxWorkers(0)
+	if err == nil || !strings.Contains(err.Error(), "maxWorkers must be a positive integer.") {
+		t.Fatalf("SetMaxWorkers(0) = %v, want the positive integer error", err)
 	}
 }

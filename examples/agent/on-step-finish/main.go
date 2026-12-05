@@ -7,11 +7,12 @@ import (
 	"os"
 
 	"github.com/digitallysavvy/go-ai/pkg/agent"
+	"github.com/digitallysavvy/go-ai/pkg/ai"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providers/openai"
 )
 
-// Example demonstrating the OnStepEnd callback for monitoring multi-step agent execution
+// Example demonstrating the OnStepEndEvent callback for monitoring multi-step agent execution
 // The callback is triggered after each step in the agent's tool loop, allowing you to:
 // - Track progress in real-time
 // - Log intermediate results
@@ -62,15 +63,16 @@ func main() {
 	var totalSteps int
 	var totalInputTokens, totalOutputTokens int64
 
-	// Create agent with OnStepEnd callback
+	// Create agent with OnStepEndEvent callback
 	agentInstance := agent.NewToolLoopAgent(agent.AgentConfig{
 		Model:  model,
 		System: "You are a helpful assistant that can check the weather.",
 		Tools:  []types.Tool{weatherTool},
 
-		// OnStepEnd is called after EACH step in the agent's execution
+		// OnStepEndEvent is called after EACH step in the agent's execution
 		// This allows you to monitor progress, log results, and track usage
-		OnStepEnd: func(step types.StepResult) {
+		OnStepEndEvent: func(ctx context.Context, e ai.OnStepFinishEvent) {
+			step := e.StepResult()
 			totalSteps++
 
 			// Track token usage
