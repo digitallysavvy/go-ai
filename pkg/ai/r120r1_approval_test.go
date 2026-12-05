@@ -122,9 +122,8 @@ func newR120r1Model(withToolCall bool) *r120r1Model {
 // ended: it answers, or faults.
 type r120r1Outcome struct {
 	name  string
-	do    func() types.ToolApprovalResult // nil: a fault outcome
-	fault func()                          // panic / Goexit
-	allow bool                            // the answer lets the tool run
+	fault func() // panic / Goexit
+	allow bool   // the answer lets the tool run
 }
 
 func r120r1Outcomes() []r120r1Outcome {
@@ -161,7 +160,6 @@ type r120r1Cell struct {
 	// root: the ctx an integration's OnStart handed back as the call's root
 	// (the "root" variant ends it instead of the caller's ctx)
 	root atomic.Pointer[r120r1Held]
-	tool types.Tool
 }
 
 // r120r1Tel returns a held ctx of its own from OnStart: the SDK derives every
@@ -340,7 +338,7 @@ func TestR120r1ApprovalChecksTheCallersCtx(t *testing.T) {
 						// GenerateText resumes approvals on the root ctx itself (no
 						// derived ctx of its own there): the ctx the function is
 						// handed is the ended one, and the guard catches that
-						if kind == "needs" && !(route.name == "generate-resume" && variant == "root") && cell.derivedLive.Load() == 0 {
+						if kind == "needs" && (route.name != "generate-resume" || variant != "root") && cell.derivedLive.Load() == 0 {
 							t.Fatal("the SDK's derived ctx was already done when the ctx ended: the window was not built")
 						}
 						if got := cell.ran.Load(); got != 0 {

@@ -696,7 +696,7 @@ func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON strin
 	// be live for a moment: read the caller's ctx again, the tool does not run
 	// once it is done (the error a done ctx gives raceAgainstAbort). The limit
 	// is stated at ai.resolveToolApproval.
-	if b.ctx != nil && b.ctx.Err() != nil {
+	if b.ctx.Err() != nil {
 		return "", NewAbortedError()
 	}
 	output, oerr := raceAgainstAbort(b.toolCtx, func() (interface{}, error) {
