@@ -176,8 +176,9 @@ func TestGuardVerifyLintPassthrough(t *testing.T) {
 }
 
 // TestGuardVerifyLintCalleeDepth: the body func() { s.run(cfg) } hides the defers
-// of run at depth 0 (the enforced rule); GUARD_LINT_DEPTH=1 sees them, through
-// helpers up to the depth, and not beyond.
+// of run at depth 0 (GUARD_LINT_DEPTH=0, the round-119 rule); depth 1 (the
+// enforced default, lintDepth()) sees them, through helpers up to the depth,
+// and not beyond.
 func TestGuardVerifyLintCalleeDepth(t *testing.T) {
 	src := vHead + `func f(s S) { guard.Go("x", func() { s.run(1) }, nil) }
 func (s S) run(c int) { defer s.cleanup(); work() }

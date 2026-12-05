@@ -223,7 +223,8 @@ func lintDepth() int {
 }
 
 // reachableDeferPublishes is deferPublishes over body and over the functions
-// body calls (by name, declared in the same package, to depth 3): the defers of
+// body calls (by name, declared in the same package, to depth levels; the
+// enforced depth is lintDepth()): the defers of
 // a callee unwind inside the guarded goroutine too, before the guard sees the
 // fault (the usual shape: the body is func() { s.run(cfg) } and run defers).
 func reachableDeferPublishes(body *ast.BlockStmt, decls map[string][]*ast.FuncDecl, depth int, seen map[*ast.BlockStmt]bool) (string, *ast.DeferStmt) {

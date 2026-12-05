@@ -87,11 +87,10 @@
 // flows into the body of Go (directly, through a literal that only calls it, or
 // through another passthrough, like websocket.Session.Go) is a passthrough, and
 // every body handed to it anywhere is checked as a guarded body; an argument it
-// cannot resolve needs an allow row with a reason. Only the body's own defers
-// are checked (the enforced depth is 0); a body that is just func() { s.run() }
-// hides the defers of run: GUARD_LINT_DEPTH=1 (exploratory) follows the callees
-// of a body that many levels and prints what a deeper rule would say about a
-// tree.
+// cannot resolve needs an allow row with a reason. The enforced depth is 1: the
+// body's own defers and those of the functions it calls (same package, by name,
+// so a name collision needs an allowTerminal row with its reason);
+// GUARD_LINT_DEPTH overrides it.
 //
 // # Rooting
 //
