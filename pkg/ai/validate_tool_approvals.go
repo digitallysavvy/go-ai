@@ -77,6 +77,13 @@ type ValidateApprovedToolApprovalsResult struct {
 //
 // A missing or invalid signature returns *InvalidToolApprovalSignatureError.
 func ValidateApprovedToolApprovals(ctx context.Context, opts ValidateApprovedToolApprovalsOptions) (ValidateApprovedToolApprovalsResult, error) {
+	return validateApprovedToolApprovals(ctx, opts)
+}
+
+// validateApprovedToolApprovals is ValidateApprovedToolApprovals for a ctx the
+// SDK derived: parents are the contexts it was derived from (see
+// resolveToolApproval).
+func validateApprovedToolApprovals(ctx context.Context, opts ValidateApprovedToolApprovalsOptions, parents ...context.Context) (ValidateApprovedToolApprovalsResult, error) {
 	var result ValidateApprovedToolApprovalsResult
 	toolsContext := opts.ToolsContext
 	if toolsContext == nil {
@@ -132,7 +139,7 @@ func ValidateApprovedToolApprovals(ctx context.Context, opts ValidateApprovedToo
 			}
 		}
 
-		status, err := resolveToolApproval(ctx, call, opts.Tools, opts.Messages, opts.RuntimeContext, toolsContext, opts.ToolApproval)
+		status, err := resolveToolApproval(ctx, call, opts.Tools, opts.Messages, opts.RuntimeContext, toolsContext, opts.ToolApproval, parents...)
 		if err != nil {
 			return ValidateApprovedToolApprovalsResult{}, err
 		}

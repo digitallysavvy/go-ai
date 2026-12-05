@@ -845,6 +845,10 @@ type GenerateTextResult struct {
 
 // GenerateText performs non-streaming text generation with optional tool calling
 func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *GenerateTextResult, err error) {
+	// every ctx the call derives its tools' ctx from, the caller's first: an
+	// approval function that waited on one of them is checked against all of
+	// them (resolveToolApproval)
+	ctxChain := []context.Context{ctx}
 	// TS generateText rethrows every failure through wrapGatewayError.
 	defer func() {
 		if err != nil {
@@ -1099,6 +1103,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// TS's AbortSignal.timeout reason, as in StreamText.
 		ctx, cancel = opts.Timeout.CreateTimeoutContext(ctx, "total")
 		defer cancel()
+		ctxChain = append(ctxChain, ctx)
 	}
 
 	// Extract telemetry info once for all callback events
@@ -1162,6 +1167,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 	// The callback ran outside the root span, as in TS; everything after it
 	// runs inside it.
 	ctx = telemetry.FireOnStart(ctx, telemetryStart)
+	ctxChain = append(ctxChain, ctx)
 
 	// Initialize result (named return — assign, not declare)
 	result = &GenerateTextResult{
@@ -1192,6 +1198,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		usage:               &result.Usage,
 		toolCallConcurrency: toolCallConcurrency,
 		callbacks: toolCallEventCallbacks{
+			ctxParents:          ctxChain,
 			callID:              callID,
 			onStart:             opts.OnToolExecutionStart,
 			onFinish:            opts.OnToolExecutionEnd,
@@ -1893,7 +1900,8 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 		// generateText: per valid call with a known tool, OnInputStart, then
 		// OnInputAvailable, then resolveToolApproval; an error fails the call).
 		approvalIDs := toolCallEventCallbacks{generateID: generateID, approvalID: internalApprovalID(opts.Internal, generateID)}
-		preApprovals, err := notifyToolCallsAndResolveApprovals(stepCtx, genResult.ToolCalls, stepExecutionTools, stepMessages, runtimeContext, toolsContext, opts.ToolApproval, resolveApprovals, approvalIDs.newApprovalID)
+		stepParents := append(ctxChain[:len(ctxChain):len(ctxChain)], stepCtx)
+		preApprovals, err := notifyToolCallsAndResolveApprovals(stepCtx, genResult.ToolCalls, stepExecutionTools, stepMessages, runtimeContext, toolsContext, opts.ToolApproval, resolveApprovals, approvalIDs.newApprovalID, stepParents...)
 		if err != nil {
 			return nil, err
 		}
@@ -1923,6 +1931,7 @@ func GenerateText(ctx context.Context, opts GenerateTextOptions) (result *Genera
 				approvalID:          approvalIDs.approvalID,
 				executionBlocked:    !isToolExecutionAllowedFinishReason(genResult.FinishReason),
 				withoutCallMetadata: opts.Internal != nil && opts.Internal.ClientToolResultsWithoutCallMetadata,
+				ctxParents:          stepParents,
 			}
 			toolCallbacks.preApprovals = preApprovals
 			// Tools run inside the step context: the TS step timeout aborts the
@@ -2559,7 +2568,10 @@ func finalStepModel(steps []types.StepResult, provider, modelID string) (string,
 // fallbackStart/fallbackFinish are the deprecated OnToolCallStart/
 // OnToolCallFinish; each runs only when onStart/onFinish is nil.
 type toolCallEventCallbacks struct {
-	callID              string
+	callID string
+	// ctxParents are the contexts the call's ctx was derived from, the
+	// caller's first (see resolveToolApproval).
+	ctxParents          []context.Context
 	onStart             func(ctx context.Context, e OnToolCallStartEvent)
 	onFinish            func(ctx context.Context, e OnToolCallFinishEvent)
 	fallbackStart       func(ctx context.Context, e OnToolCallStartEvent)
@@ -2709,7 +2721,7 @@ func unwrapToolCallFailure(err error) error {
 // generateText does in its tool-call notification loop: an error in either
 // fails the call before any tool executes. Approval ids are generated in call
 // order, only for calls whose approval applies.
-func notifyToolCallsAndResolveApprovals(ctx context.Context, calls []types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}, toolApproval interface{}, resolveApprovals bool, newID func(toolCallID string) string) (map[string]preResolvedApproval, error) {
+func notifyToolCallsAndResolveApprovals(ctx context.Context, calls []types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}, toolApproval interface{}, resolveApprovals bool, newID func(toolCallID string) string, parents ...context.Context) (map[string]preResolvedApproval, error) {
 	if toolsCtx == nil {
 		toolsCtx = map[string]interface{}{}
 	}
@@ -2728,7 +2740,7 @@ func notifyToolCallsAndResolveApprovals(ctx context.Context, calls []types.ToolC
 		if !resolveApprovals {
 			continue
 		}
-		approval, err := resolveToolApproval(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
+		approval, err := resolveToolApproval(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval, parents...)
 		if err != nil {
 			return nil, err
 		}
@@ -2977,7 +2989,7 @@ func executeTools(ctx context.Context, toolCalls []types.ToolCall, availableTool
 		if pre, ok := callbacks.preApprovals[call.ID]; ok {
 			approval, approvalErr, approvalID = pre.approval, pre.err, pre.id
 		} else {
-			approval, approvalErr = resolveToolApproval(ctx, call, availableTools, callbacks.toolMessages(), runtimeContext, toolsContext, toolApproval)
+			approval, approvalErr = resolveToolApproval(ctx, call, availableTools, callbacks.toolMessages(), runtimeContext, toolsContext, toolApproval, callbacks.ctxParents...)
 			if approval.Status == types.ToolApprovalStatusUserApproval ||
 				approval.Status == types.ToolApprovalStatusApproved ||
 				approval.Status == types.ToolApprovalStatusDenied {

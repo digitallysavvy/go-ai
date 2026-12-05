@@ -690,6 +690,15 @@ func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON strin
 		}
 	}
 
+	// The approval above is caller code that may have waited on the ctx the
+	// caller handed to the run (b.ctx) and answered the moment it ended. Go
+	// closes a parent's Done before it cancels its children, so b.toolCtx can
+	// be live for a moment: read the caller's ctx again, the tool does not run
+	// once it is done (the error a done ctx gives raceAgainstAbort). The limit
+	// is stated at ai.resolveToolApproval.
+	if b.ctx != nil && b.ctx.Err() != nil {
+		return "", NewAbortedError()
+	}
 	output, oerr := raceAgainstAbort(b.toolCtx, func() (interface{}, error) {
 		return tool.Execute(b.toolCtx, input, execOptions)
 	})

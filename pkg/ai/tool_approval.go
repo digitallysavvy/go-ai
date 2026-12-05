@@ -89,6 +89,17 @@ func normalizeToolApprovalStatus(status types.ToolApprovalStatus) types.ToolAppr
 // closed: a configuration value or status it doesn't recognize is an error,
 // which fails the call (as a TS resolveToolApproval throw does) instead of
 // running the tool.
+//
+// parents are the contexts the SDK derived ctx from, from the one the caller
+// handed to the public entry point down to ctx's own parent. The caller's
+// approval function may wait on any of them (the request's ctx, say) and
+// return "approved" the moment one is done; Go closes a parent's Done before it
+// cancels its children, so ctx can still be live for a moment. After the
+// approval returned every one of them is read again and, if one is done, the
+// result is that context's cause and the tool does not run (the same error a
+// ctx that ends during the wait gives, see approvalFaultOutcome). Limit: an
+// ancestor of the caller's own ctx that the SDK never saw is not checked
+// (it cannot be).
 func resolveToolApproval(
 	ctx context.Context,
 	call types.ToolCall,
@@ -97,10 +108,16 @@ func resolveToolApproval(
 	runtimeCtx interface{},
 	toolsCtx map[string]interface{},
 	toolApproval interface{},
+	parents ...context.Context,
 ) (types.ToolApprovalResult, error) {
 	result, err := resolveToolApprovalValue(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
 	if err != nil {
 		return types.ToolApprovalResult{}, err
+	}
+	for _, p := range parents {
+		if p != nil && p.Err() != nil {
+			return types.ToolApprovalResult{}, context.Cause(p)
+		}
 	}
 	return checkApprovalStatus(call, result)
 }

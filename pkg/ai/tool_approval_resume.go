@@ -67,7 +67,7 @@ func resumeToolApprovals(ctx context.Context, opts toolApprovalResumeOptions) (t
 			localApproved = append(localApproved, approval)
 		}
 	}
-	validated, err := ValidateApprovedToolApprovals(ctx, ValidateApprovedToolApprovalsOptions{
+	validated, err := validateApprovedToolApprovals(ctx, ValidateApprovedToolApprovalsOptions{
 		ApprovedToolApprovals: localApproved,
 		Tools:                 opts.tools,
 		ToolApproval:          opts.toolApproval,
@@ -76,7 +76,7 @@ func resumeToolApprovals(ctx context.Context, opts toolApprovalResumeOptions) (t
 		RuntimeContext:        opts.runtimeContext,
 		ToolApprovalSecret:    opts.secret,
 		RefineToolInput:       opts.refine,
-	})
+	}, opts.callbacks.ctxParents...)
 	if err != nil {
 		return out, err
 	}
@@ -508,6 +508,13 @@ type ResumeToolApprovalsResult struct {
 // GenerateText/StreamText (review finding F5,
 // state/parity/sep_23_2026/review-p0-1-p0-2-round1.md).
 func ResumeToolApprovals(ctx context.Context, opts ResumeToolApprovalsOptions) (ResumeToolApprovalsResult, error) {
+	return resumeToolApprovalsWithParents(ctx, opts, nil)
+}
+
+// resumeToolApprovalsWithParents is ResumeToolApprovals for a ctx the caller
+// derived from others (aibridge.ResumeToolApprovals): parents are the contexts
+// it was derived from (see resolveToolApproval).
+func resumeToolApprovalsWithParents(ctx context.Context, opts ResumeToolApprovalsOptions, parents []context.Context) (ResumeToolApprovalsResult, error) {
 	var usage types.Usage
 	concurrency, err := prepareToolCallConcurrency(opts.ToolCallConcurrency)
 	if err != nil {
@@ -524,6 +531,7 @@ func ResumeToolApprovals(ctx context.Context, opts ResumeToolApprovalsOptions) (
 		refine:              opts.RefineToolInput,
 		usage:               &usage,
 		callbacks: toolCallEventCallbacks{
+			ctxParents:          parents,
 			callID:              opts.CallID,
 			onStart:             opts.OnToolExecutionStart,
 			onFinish:            opts.OnToolExecutionEnd,
