@@ -63,6 +63,8 @@ type r117cbPkg struct {
 	concrete   map[string]bool
 	entries    []*r117cbEntry
 	imports    map[string]bool
+	files      []*ast.File
+	workers    map[string]bool // names bound to a *guard.Worker (fields, variables): see r117cbWorkerNames
 }
 
 type r117cbEntry struct {
@@ -86,33 +88,26 @@ func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 			// goroutine started by guard.Go is not a `go` statement and is not an
 			// entry here at all (the typed scan r119harness_typedscan checks it).
 			if se, ok := c.Fun.(*ast.SelectorExpr); ok {
-				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guard" && (se.Sel.Name == "Call" || se.Sel.Name == "CallIsolated") {
+				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guard" && (se.Sel.Name == "Go" || se.Sel.Name == "Call" || se.Sel.Name == "CallIsolated") {
 					found = true
 					return false
 				}
-				if (se.Sel.Name == "Do" || se.Sel.Name == "DoCtx" || se.Sel.Name == "DoUntil") && p.imports["guard"] {
-					found = true // (*guard.Worker).Do
+				// (*guard.Worker).Do / DoCtx / DoUntil: only on a receiver whose name
+				// is bound to a guard.Worker in this package (a sync.Once or an
+				// http.Client Do is not a guard)
+				if (se.Sel.Name == "Do" || se.Sel.Name == "DoCtx" || se.Sel.Name == "DoUntil") && p.workers[r117cbTerminalName(se.X)] {
+					found = true
 					return false
 				}
 				// a package method that runs the function on a guard.Worker (the
 				// bridge Channel.guard): covered when its declaration calls Do
 				if se.Sel.Name == "guard" {
 					for _, fn := range p.decls["guard"] {
-						if fn.body != nil && r117cbCallsWorkerDo(fn.body) {
+						if fn.body != nil && r117cbCallsWorkerDo(fn.body, p) {
 							found = true
 							return false
 						}
 					}
-				}
-			}
-			// round 120: guard.Go / Call / CallIsolated (pkg/internal/guard) recover a
-			// panic and route a Goexit for the function they run (the typed scan
-			// of r118callersweep_scan_test.go checks it precisely, with the
-			// Rooting rule for Call)
-			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "Go" || se.Sel.Name == "Call" || se.Sel.Name == "CallIsolated") {
-				if id, ok := se.X.(*ast.Ident); ok && id.Name == "guard" {
-					found = true
-					return false
 				}
 			}
 		}
@@ -150,11 +145,11 @@ func r117cbHasRecover(body *ast.BlockStmt, p *r117cbPkg) bool {
 
 // r117cbCallsWorkerDo reports whether body calls a method named Do / DoCtx /
 // DoUntil (a guard.Worker hand-off).
-func r117cbCallsWorkerDo(body *ast.BlockStmt) bool {
+func r117cbCallsWorkerDo(body *ast.BlockStmt, p *r117cbPkg) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if c, ok := n.(*ast.CallExpr); ok {
-			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "Do" || se.Sel.Name == "DoCtx" || se.Sel.Name == "DoUntil") {
+			if se, ok := c.Fun.(*ast.SelectorExpr); ok && (se.Sel.Name == "Do" || se.Sel.Name == "DoCtx" || se.Sel.Name == "DoUntil") && p.workers[r117cbTerminalName(se.X)] {
 				found = true
 			}
 		}
@@ -293,7 +288,7 @@ func r117cbLoad(t *testing.T, root string) []*r117cbPkg {
 			dir := filepath.Dir(path)
 			p := byDir[dir]
 			if p == nil {
-				p = &r117cbPkg{dir: dir, fset: token.NewFileSet(), decls: map[string][]*r117cbFn{}, funcFields: map[string]bool{}, funcTypes: map[string]bool{}, ifaceM: map[string]bool{}, concrete: map[string]bool{}, imports: map[string]bool{}}
+				p = &r117cbPkg{dir: dir, fset: token.NewFileSet(), decls: map[string][]*r117cbFn{}, funcFields: map[string]bool{}, funcTypes: map[string]bool{}, ifaceM: map[string]bool{}, concrete: map[string]bool{}, imports: map[string]bool{}, workers: map[string]bool{}}
 				byDir[dir] = p
 				dirs = append(dirs, dir)
 			}
@@ -301,6 +296,7 @@ func r117cbLoad(t *testing.T, root string) []*r117cbPkg {
 			if err != nil {
 				return err
 			}
+			p.files = append(p.files, f)
 			rel, _ := filepath.Rel(root, path)
 			for _, im := range f.Imports {
 				pth := strings.Trim(im.Path.Value, `"`)
@@ -413,6 +409,7 @@ func r117cbLoad(t *testing.T, root string) []*r117cbPkg {
 	sort.Strings(dirs)
 	var out []*r117cbPkg
 	for _, d := range dirs {
+		r117cbWorkerNames(byDir[d])
 		out = append(out, byDir[d])
 	}
 	return out
@@ -574,4 +571,89 @@ func TestR117harnessCallbackOnSDKGoroutine(t *testing.T) {
 		}
 	}
 	t.Logf("%d hits, %d distinct keys", len(hits), len(used))
+}
+
+// r117cbTerminalName is the last name of a receiver expression: w for w, w for
+// d.w, "" for anything else.
+func r117cbTerminalName(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		return x.Sel.Name
+	}
+	return ""
+}
+
+// r117cbWorkerNames records the names bound to a guard.Worker in p: a field or
+// variable declared as guard.Worker / *guard.Worker, a name assigned from
+// guard.NewWorker, and (to a fixed point) a name assigned from one of those
+// (w := d.w). Untyped, by name: a name shared with a non-worker in the same
+// package would be over-trusted, which the typed scans (r118callersweep,
+// r119harnesstyped) check precisely.
+func r117cbWorkerNames(p *r117cbPkg) {
+	isWorkerType := func(e ast.Expr) bool {
+		if st, ok := e.(*ast.StarExpr); ok {
+			e = st.X
+		}
+		se, ok := e.(*ast.SelectorExpr)
+		if !ok || se.Sel.Name != "Worker" {
+			return false
+		}
+		id, ok := se.X.(*ast.Ident)
+		return ok && id.Name == "guard"
+	}
+	isNewWorker := func(e ast.Expr) bool {
+		c, ok := e.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		se, ok := c.Fun.(*ast.SelectorExpr)
+		if !ok || se.Sel.Name != "NewWorker" {
+			return false
+		}
+		id, ok := se.X.(*ast.Ident)
+		return ok && id.Name == "guard"
+	}
+	for changed := true; changed; {
+		changed = false
+		add := func(n string) {
+			if n != "" && n != "_" && !p.workers[n] {
+				p.workers[n] = true
+				changed = true
+			}
+		}
+		for _, f := range p.files {
+			ast.Inspect(f, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.Field:
+					if isWorkerType(x.Type) {
+						for _, nm := range x.Names {
+							add(nm.Name)
+						}
+					}
+				case *ast.ValueSpec:
+					if x.Type != nil && isWorkerType(x.Type) {
+						for _, nm := range x.Names {
+							add(nm.Name)
+						}
+					}
+					for i, v := range x.Values {
+						if i < len(x.Names) && (isNewWorker(v) || p.workers[r117cbTerminalName(v)]) {
+							add(x.Names[i].Name)
+						}
+					}
+				case *ast.AssignStmt:
+					if len(x.Lhs) == len(x.Rhs) {
+						for i, v := range x.Rhs {
+							if isNewWorker(v) || p.workers[r117cbTerminalName(v)] {
+								add(r117cbTerminalName(x.Lhs[i]))
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
 }
