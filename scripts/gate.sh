@@ -24,6 +24,7 @@
 #   GATE_P=<n>            go test -p (default 2)
 #   GATE_TEST_TIMEOUT     go test -timeout per package (default 20m)
 #   GATE_LOCK_DIR         lock directory (default: <user cache dir>/go-ai-gate)
+#   GATE_LIST_ONLY=1      print the changed and affected packages and stop
 #   GATE_NO_LOCK=1        do not take the machine lock (never use this on the shared laptop)
 #
 # Temp files go to <repo>/.scratch/gotmp (GOTMPDIR) and step logs to
@@ -145,7 +146,7 @@ step() {
   echo "== [$n] $name: $*" >&2
   "$@" > "$log" 2>&1
   code=$?
-  last="$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | cut -c1-300)"
+  last="$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | tr '\t' ' ' | cut -c1-300)"
   [ -n "$last" ] || last="(no output)"
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$code" "$(( $(date +%s) - t0 ))s" "$last" "$log" >> "$summary"
   echo "   exit $code, $(( $(date +%s) - t0 ))s: $last" >&2
@@ -221,6 +222,12 @@ else
 fi
 heavy_lints="$module/pkg/internal/registrylint $module/pkg/internal/guard"
 affected="$(printf '%s\n' "$affected" | grep -v -x -F -e "${heavy_lints%% *}" -e "${heavy_lints##* }" | grep -v '^$' || true)"
+
+if [ -n "${GATE_LIST_ONLY:-}" ]; then
+  echo "changed packages:"; printf '%s\n' "$changed" | grep -v '^$' | rel | sed 's/^/  /'
+  echo "affected packages (changed + direct dependents, without registrylint and guard):"; printf '%s\n' "$affected" | grep -v '^$' | rel | sed 's/^/  /'
+  exit 0
+fi
 
 step gofmt gofmt_all
 step build go build ./...
