@@ -55,8 +55,9 @@ env:
   # pkg/workflow 512 s, pkg/provider 462 s, providers/openai 460 s,
   # pkg/telemetry 435 s, pkg/providers 424 s, cycleguard 315 s, moonshot 304 s,
   # registrylint 295 s): the split groups ai-*, workflow-*, provider-*,
-  # telemetry-*, cycleguard-*, providers heavy and rest, and a shard that holds
-  # a package of SLOW_SHARD_PACKAGES. Both are under the jobs' timeout-minutes.
+  # telemetry-*, cycleguard-*, providers heavy and rest, and the packages of
+  # SLOW_SHARD_PACKAGES, which a shard runs in a go test of their own. Both
+  # are under the jobs' timeout-minutes.
   TEST_TIMEOUT: '20m'
   SLOW_TEST_TIMEOUT: '30m'
   SLOW_SHARD_PACKAGES: '(pkg/harness/acp|pkg/providers/openai|pkg/providers/moonshot|pkg/internal/registrylint)$'
@@ -237,11 +238,12 @@ jobs:
           go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "${{ matrix.shard }}" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
           echo "shard ${{ matrix.shard }}: $(wc -l < "$RUNNER_TEMP/packages.txt") packages"
           cat "$RUNNER_TEMP/packages.txt"
-          # A shard with one of the slow packages gets the longer timeout (a
-          # value written to GITHUB_ENV replaces the workflow's for later steps).
-          if grep -E -q "$SLOW_SHARD_PACKAGES" "$RUNNER_TEMP/packages.txt"; then
-            echo "TEST_TIMEOUT=$SLOW_TEST_TIMEOUT" >> "$GITHUB_ENV"
-          fi
+          # The slow packages run in a go test of their own with the longer
+          # timeout; packages.txt keeps the others.
+          grep -E "$SLOW_SHARD_PACKAGES" "$RUNNER_TEMP/packages.txt" > "$RUNNER_TEMP/packages-slow.txt" || true
+          grep -E -v "$SLOW_SHARD_PACKAGES" "$RUNNER_TEMP/packages.txt" > "$RUNNER_TEMP/packages-fast.txt" || true
+          mv "$RUNNER_TEMP/packages-fast.txt" "$RUNNER_TEMP/packages.txt"
+          echo "slow packages of this shard: $(wc -l < "$RUNNER_TEMP/packages-slow.txt")"
 
       - name: Run tests
         # GOAI_FX_WASM_TEST=1 makes the real fx-core.wasm tests required: they
@@ -252,8 +254,14 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/testlogs"
-          echo "go test -timeout $TEST_TIMEOUT per package"
-          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log"
+          echo "go test -timeout $TEST_TIMEOUT per package ($SLOW_TEST_TIMEOUT for the slow ones)"
+          status=0
+          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
+          if [ -s "$RUNNER_TEMP/packages-slow.txt" ]; then
+            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverprofile=coverage-slow.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
+            if [ -f coverage-slow.out ]; then tail -n +2 coverage-slow.out >> coverage.out; fi
+          fi
+          exit "$status"
 
       # The kind matrices run each kind in a child process that writes no
       # coverage; without -cover the child is not slowed about 3x by atomic
@@ -262,7 +270,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/testlogs"
-          .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log"
+          status=0
+          .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log" || status=1
+          .github/scripts/kinds-matrix.sh -v -race -timeout "$SLOW_TEST_TIMEOUT" < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds-slow.log" || status=1
+          exit "$status"
 
       - name: Upload coverage profile
         if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
