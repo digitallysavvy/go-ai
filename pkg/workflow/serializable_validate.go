@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 )
 
@@ -795,18 +797,17 @@ func (st *ajvViewState) viewCoercedKeys(t map[string]interface{}) (interface{}, 
 // encode (a func, a chan, NaN, a MarshalJSON error), and pv is the panic
 // value when one panicked (the rule: ajvCallerPanic).
 func ajvMarshal(v interface{}) (b []byte, ok bool, pv interface{}, panicked bool) {
-	defer func() {
-		if p := recover(); p != nil {
-			b, ok, pv, panicked = nil, false, ajvCallerPanic(p), true
-		}
-	}()
-	b, err := json.Marshal(v)
+	var err error
+	if f := guard.Call("MarshalJSON", func() { b, err = json.Marshal(v) }); f != nil {
+		ajvCallerPanic(f)
+		return nil, false, f.Value, true
+	}
 	return b, err == nil, nil, false
 }
 
-// ajvCallerPanic is the one recover rule of this file, shared by ajvMarshal,
-// ajvJSONString and ajvJSONEqual. Each defers it around a call that runs only
-// encoding/json and the caller's MarshalJSON / MarshalText methods
+// ajvCallerPanic is the one fault rule of this file, shared by ajvMarshal,
+// ajvJSONString and ajvJSONEqual. Each runs under guard.Call a call that runs
+// only encoding/json and the caller's MarshalJSON / MarshalText methods
 // (json.Marshal, or jsonString / jsonEqual, which are json.Marshal), and
 // encoding/json recovers its own internal panics: so a panic seen there was
 // raised by the caller's code, even a runtime.Error (a nil dereference inside
@@ -817,11 +818,26 @@ func ajvMarshal(v interface{}) (b []byte, ok bool, pv interface{}, panicked bool
 //   - a panic in the walker's own code (the view, the walk, the keywords) is
 //     outside every recovered call and propagates as a crash: it is never
 //     reported as an issue about the caller's input.
-func ajvCallerPanic(p interface{}) interface{} {
-	if e, ok := p.(error); ok && errors.Is(e, http.ErrAbortHandler) {
-		panic(p)
+//
+// The value is the fault's own (guard.Fault.Value, the object the caller
+// panicked with): it is compared by identity, and errors.Is, which calls the
+// caller's own Is / Unwrap methods, runs isolated (a method that panics or ends
+// the goroutine is not the sentinel).
+func ajvCallerPanic(f *guard.Fault) {
+	if f.Kind != guard.Panic {
+		return
 	}
-	return p
+	if f.ValueIs(http.ErrAbortHandler) {
+		panic(f.Value)
+	}
+	e, ok := f.Value.(error)
+	if !ok {
+		return
+	}
+	wrapped := false
+	if g := guard.CallIsolated(context.Background(), "panic value Is", func() { wrapped = errors.Is(e, http.ErrAbortHandler) }, nil); g == nil && wrapped {
+		panic(f.Value)
+	}
 }
 
 // ajvMaxPanicText bounds the panic text an issue quotes.
@@ -832,21 +848,22 @@ const ajvMaxPanicText = 120
 // struct, a self-referencing value) by its type only, never printed with %v.
 // The text is cut at ajvMaxPanicText bytes.
 func ajvPanicText(p interface{}) (s string) {
-	defer func() {
-		if r := recover(); r != nil {
-			ajvCallerPanic(r)
-			s = cycleguard.Sprintf("a %T", p) // its Error method panicked too
+	// Once per reported issue, never per value: isolated, so an Error method
+	// that ends the goroutine is survived too.
+	if f := guard.CallIsolated(context.Background(), "panic value text", func() {
+		switch t := p.(type) {
+		case string:
+			s = strconv.Quote(ajvCut(t))
+		case error:
+			s = strconv.Quote(ajvCut(t.Error()))
+		case bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+			s = cycleguard.Sprint(t)
+		default:
+			s = cycleguard.Sprintf("a %T", p)
 		}
-	}()
-	switch t := p.(type) {
-	case string:
-		s = strconv.Quote(ajvCut(t))
-	case error:
-		s = strconv.Quote(ajvCut(t.Error()))
-	case bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
-		s = cycleguard.Sprint(t)
-	default:
-		s = cycleguard.Sprintf("a %T", p)
+	}, nil); f != nil {
+		ajvCallerPanic(f)
+		s = cycleguard.Sprintf("a %T", p) // its Error method panicked too
 	}
 	return s
 }
@@ -865,13 +882,11 @@ func ajvCut(s string) string {
 // ajvJSONString is jsonString that survives a panicking MarshalJSON
 // (ajvCallerPanic).
 func ajvJSONString(v interface{}) (s string) {
-	defer func() {
-		if p := recover(); p != nil {
-			ajvCallerPanic(p)
-			s = cycleguard.Sprintf("%T", v)
-		}
-	}()
-	return jsonString(v)
+	if f := guard.Call("MarshalJSON", func() { s = jsonString(v) }); f != nil {
+		ajvCallerPanic(f)
+		return cycleguard.Sprintf("%T", v)
+	}
+	return s
 }
 
 // ajvJSONEqual is Ajv's equal (fast-deep-equal) on JSON values: numbers by
@@ -923,13 +938,11 @@ func ajvJSONEqual(a, b interface{}) (eq bool) {
 	case nil, bool, string, map[string]interface{}, []interface{}:
 		return false
 	}
-	defer func() {
-		if p := recover(); p != nil {
-			ajvCallerPanic(p)
-			eq = false
-		}
-	}()
-	return jsonEqual(a, b)
+	if f := guard.Call("MarshalJSON", func() { eq = jsonEqual(a, b) }); f != nil {
+		ajvCallerPanic(f)
+		return false
+	}
+	return eq
 }
 
 // ajvScalarKey is the key Ajv's typed uniqueItems fast path gives a scalar

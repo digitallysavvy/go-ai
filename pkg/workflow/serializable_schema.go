@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr"
@@ -571,15 +572,12 @@ func marshalRecovering(v interface{}) (b []byte, panicked bool) {
 // panicked. The panic http.ErrAbortHandler is how a handler ends its request
 // on purpose: it is not a failure of the value and goes on.
 func marshalCatching(v interface{}) (b []byte, panicked bool, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			if r == http.ErrAbortHandler { //nolint:errorlint // the sentinel panic value itself
-				panic(r)
-			}
-			b, panicked, err = nil, true, nil
+	if f := guard.Call("MarshalJSON", func() { b, err = json.Marshal(v) }); f != nil {
+		if f.ValueIs(http.ErrAbortHandler) {
+			panic(f.Value)
 		}
-	}()
-	b, err = json.Marshal(v)
+		return nil, true, nil
+	}
 	return b, false, err
 }
 
