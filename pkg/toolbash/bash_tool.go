@@ -247,6 +247,11 @@ func (b *bashTool) execute(ctx context.Context, command string) (Output, error) 
 	timedOut := false
 	select {
 	case result = <-waited:
+		var wf *guard.Fault
+		if errors.As(result.err, &wf) {
+			// the sandbox's Wait faulted: nothing reaps the process, stop it
+			_ = proc.Kill()
+		}
 	case <-faulted:
 		// a reader of the sandbox's output died: nobody drains the pipe any more,
 		// so the process could block on a full pipe for ever: stop it and report

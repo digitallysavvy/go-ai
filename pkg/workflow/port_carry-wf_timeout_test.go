@@ -251,15 +251,15 @@ func TestPortcarrywfChunkTimerResetsOnlyOnOutput(t *testing.T) {
 	// the positive cells (a delta resets the timer) use a wide margin instead of a
 	// fake clock: the timeout is perChunkWide, every gap between deltas is
 	// deltaGap, and the gaps add up to MORE than the timeout (8 x 150ms = 1.2s
-	// > 1s; 4 x 300ms = 1.2s > 1s), so a timer that is not reset still aborts. A
+	// > 1s; 4 x 400ms > 1s), so a timer that is not reset still aborts. A
 	// reset timer fails only if one chunk is delivered more than 850ms
-	// (700ms for the tool input cell) later than scheduled, which a loaded
+	// (600ms for the tool input cell) later than scheduled, which a loaded
 	// machine does not do (the previous 40ms gap / 150ms timeout left 110ms and
 	// failed under the full-suite load).
 	const (
 		perChunkWide = 1000 * time.Millisecond
 		deltaGap     = 150 * time.Millisecond
-		toolInputGap = 300 * time.Millisecond
+		toolInputGap = 400 * time.Millisecond // the timer is armed by the FIRST delta: 3 gaps x 400ms = 1.2s > 1s
 	)
 	deltas := func(kind provider.ChunkType, ids ...string) []portcarrywfSegment {
 		segs := []portcarrywfSegment{}

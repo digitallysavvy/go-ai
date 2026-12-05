@@ -51,13 +51,17 @@ func ReceiveFrames(ctx context.Context, conn *websocket.Conn, out chan<- Frame) 
 	// SetReadDeadline reaches the connection a DialOptions.WrapConn hook may
 	// have wrapped (caller code): the AfterFunc goroutine only starts the
 	// guarded one, so a panic or runtime.Goexit of the hook's SetReadDeadline
-	// does not end the process. The fault is dropped by design: ctx is done, the
-	// reader is returning without a frame (see Cancellation above), nobody is
-	// waiting for a result, and the owner closes the connection next.
+	// does not end the process. On a fault the connection is closed in done, so the
+	// pending read still ends (see Cancellation above).
 	stop := context.AfterFunc(ctx, func() {
 		guard.Go("WebSocket read deadline", func() {
 			_ = conn.SetReadDeadline(time.Unix(1, 0))
-		}, func(*guard.Fault) {})
+		}, func(f *guard.Fault) {
+			if f != nil {
+				// the deadline was not set: end the pending read by closing
+				_ = conn.Close()
+			}
+		})
 	})
 	defer stop()
 	for {
