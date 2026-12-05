@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"runtime"
@@ -14,8 +15,9 @@ import (
 
 // Round 120 closeout: the HTTP policy client closes the response of the caller's
 // http.Client with a guarded call after the read, not with a defer. A Close that
-// panics is dropped (as its error was), the answer stands; a Close that ends the
-// goroutine ends only the evaluation goroutine, whose done reports the fault.
+// panics is the evaluation's fault (as it was when it escaped the deferred call);
+// a Close that ends the goroutine ends only the evaluation goroutine, whose done
+// reports the fault.
 type r120coBody struct {
 	io.Reader
 	fire func()
@@ -31,19 +33,16 @@ func (rt r120coRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
 
 func TestR120closeoutHTTPClientBodyCloseFault(t *testing.T) {
 	c := HTTPPolicyClient("http://opa.test", HTTPClientOptions{Client: &http.Client{Transport: r120coRoundTripper{func() { panic("close boom") }}}})
-	got := make(chan any, 1)
+	got := make(chan error, 1)
 	go func() {
-		res, err := c.Evaluate(context.Background(), "p", map[string]any{})
-		if err != nil {
-			got <- err
-			return
-		}
-		got <- res
+		_, err := c.Evaluate(context.Background(), "p", map[string]any{})
+		got <- err
 	}()
 	select {
-	case r := <-got:
-		if r != true {
-			t.Fatalf("a Close that panics changed the answer: %v", r)
+	case err := <-got:
+		var f *guard.Fault
+		if !errors.As(err, &f) || f.Kind != guard.Panic || f.Text != "close boom" {
+			t.Fatalf("a Close that panics: err = %v, want its fault (the evaluation fails, closed)", err)
 		}
 	case <-time.After(60 * time.Second): // failure net only
 		t.Fatal("HANG")

@@ -507,9 +507,12 @@ func (m *azureMaiImageModel) call(ctx context.Context, baseHeaders, extra map[st
 	respBody, err := fileutil.ReadResponseWithSizeLimit(resp, urlStr, fileutil.DefaultMaxDownloadSize)
 	// The body belongs to the caller's http.Client: its Close is the caller's
 	// code, so it is a guarded call after the read, not a defer that would unwind
-	// with the fault of this goroutine (a panic of it is dropped, as the
-	// ignored Close error was).
-	_ = guard.Call("response Body.Close", func() { resp.Body.Close() }) //nolint:errcheck
+	// with the fault of this goroutine. A panic of it is this request's failure
+	// (it was, as a panic out of the deferred call), named like the goroutine's own
+	// fault.
+	if f := guard.Call("HTTP client call", func() { resp.Body.Close() }); f != nil { //nolint:errcheck
+		return azureMaiImageCallResult{}, f
+	}
 	if err != nil {
 		return azureMaiImageCallResult{}, err
 	}
