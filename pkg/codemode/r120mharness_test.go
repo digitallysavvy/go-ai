@@ -26,10 +26,10 @@ func TestR120mharnessSandboxGoroutineFaultIsAnError(t *testing.T) {
 		do   func() error
 		want string
 	}{
-		"panic":            {func() error { panic("r120 drive boom") }, "r120 drive boom"},
-		"goexit":           {func() error { runtime.Goexit(); return nil }, "ended its goroutine"},
-		"panic-nil":        {func() error { panic(nil) }, ""},
-		"goexit-in-error":  {func() error { return r120mharnessErrGoexit{} }, "ended its goroutine"},
+		"panic":             {func() error { panic("r120 drive boom") }, "r120 drive boom"},
+		"goexit":            {func() error { runtime.Goexit(); return nil }, "ended its goroutine"},
+		"panic-nil":         {func() error { panic(nil) }, ""},
+		"goexit-in-error":   {func() error { return r120mharnessErrGoexit{} }, "ended its goroutine"},
 		"goexit-in-wrapped": {func() error { return errors.Join(errors.New("a"), r120mharnessErrGoexit{}) }, "ended its goroutine"},
 	}
 	policy, err := resolveExecutionPolicy(&ExecutionPolicy{TimeoutMs: 10_000})
