@@ -148,6 +148,24 @@ steering interrupt arrives (the step is made again at once) or the result is
 closed; the model is not called again after a cancel, a timeout or `Close`.
 `Timeout.PerStep` also covers the wait, so size it for the backoff.
 
+### Code you supply that panics or ends its goroutine
+
+The SDK runs code you supply (tools, callbacks, models, streams, transports,
+credential functions, approval functions) on goroutines it starts. In the
+places the migration guide lists, it survives two faults of that code: a panic, with any value, and a call to
+`runtime.Goexit`, which is what `t.FailNow` and `t.Fatal` do in a test. The
+process does not end and the call does not hang. The fault is reported
+through the error path of the call that owns the code: the error a function
+returns, the error of a stream or its error channel, an `OnError` callback, a
+log line, or an error section in the terminal UI. The text names the code and
+the fault (`<what> panicked: <value>`, or `<what> ended its goroutine
+(runtime.Goexit) without returning`). An approval function that panics or
+ends its goroutine denies the tool call. Code of yours that the SDK calls on
+your own goroutine, such as a method you call directly, still panics on your
+goroutine as in any Go program. The
+[migration guide](../08-migration-guides/from-v0.5-to-v0.6.part-2-compile-and-core.mdx#caller-code-panics-and-goexit-become-errors)
+lists those places and where each fault goes.
+
 ### Values that contain themselves
 
 An error or warning text built from a value of yours (a recovered panic value,

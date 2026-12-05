@@ -2294,6 +2294,21 @@ _ = msgs
   decision event reports the denial and the tool keeps its effective
   approval, as for any other denial.
 
+  An approval function that ends its goroutine with `runtime.Goexit`
+  (`t.FailNow` in a test) is a denial on every route, as a panic is
+  (reason: `tool "deploy": approval function ended its goroutine without
+  returning`). v0.5 let `GenerateText` lose the caller's goroutine and
+  `StreamText` fail the whole stream.
+
+  The SDK runs a function you supply for `ToolApproval` or `NeedsApproval`
+  on a goroutine it starts for that call (one per call of the function, none
+  for a static status such as `true` or `"approved"`), and waits for the
+  function or for the context of the call. Code in the function that depends
+  on goroutine identity (a goroutine-local lock owner,
+  `runtime.LockOSThread`) must not. A context that ends first ends the call
+  with the cause of that context, the tool does not run, and whatever the
+  function answers later is ignored.
+
   ```text
   v0.5: panic: boom   (GenerateText re-panics; StreamText ends the process)
   v0.6: tool call denied, reason: tool "deploy": approval function panicked: boom
@@ -2304,7 +2319,35 @@ _ = msgs
   function stopping the run, or that recovered it around `GenerateText`.
 - **What to do:** no action for most callers. Return an error or a denial
   yourself if you need a specific reason; read the denial reason to detect
-  a panic.
+  a panic or a `Goexit`. Do not rely on the goroutine an approval function
+  runs on.
+- **Kind:** silent behavior change
+
+### A tool does not run when the call's context ended while the approval function answered {#approval-answer-after-context-done}
+
+- **What changed:** when a function you supply to decide a tool approval
+  (`ToolApproval` in every form, a tool's own approval or `NeedsApproval`
+  function, the agent `ToolApprover`, the code mode approval callback or
+  needs-approval function) returns after a context of the call has ended, the
+  tool does not run, whatever the function answered (approved, denied, needs
+  approval or not). A context of the call is the one you passed to
+  `StreamText`, `GenerateText`, `ToolLoopAgent.Execute*` or the code mode run,
+  and every context the SDK derived from it (the telemetry root, the total and
+  step timeouts). The call ends with `context.Cause` of the context that is
+  done (code mode: the aborted error), the same error a context that ends
+  during the wait gives. v0.5 read only the innermost derived context again, so
+  a function that waited on your own context and answered "approved" the moment
+  it ended could still get one tool run, because Go closes a parent's `Done`
+  channel before it cancels the contexts derived from it. A panic or `Goexit`
+  of the function stays a denial. A call that has no function to ask (a static
+  status) is unchanged: its tool runs with the context it was given, as in TS.
+  The agent `ToolApprover` that has no context keeps its denial for a deny or
+  a panic; only an approving answer after a done context becomes the context
+  error. A context above the one you passed in, which the SDK never saw (a
+  parent of your own request context), is not checked.
+- **Am I affected?** Approval functions that wait on a context and approve
+  when it ends, and code that counted such a tool run.
+- **What to do:** nothing; check the context error the call returns.
 - **Kind:** silent behavior change
 
 ### A deprecated per-call tool callback is ignored when a stable one is set {#agent-deprecated-per-call-tool-callbacks}

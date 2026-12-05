@@ -136,14 +136,18 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
 - `ai.CreateUIMessageChunksResponseWithContext(ctx, chunks, init)`:
   `CreateUIMessageChunksResponse` whose body fails with `context.Cause(ctx)`
   and whose writer stops when `ctx` ends, also while nobody reads or closes the
-  body. `CreateUIMessageChunksResponse` is unchanged and uses
-  `context.Background()`.
+  body. A cancelled `ctx` also ends the `ConsumeSSEStream` branch: its reader
+  gets the bytes already queued, then the cause of `ctx` (no `data: [DONE]`).
+  With `CreateUIMessageChunksResponse`, which uses `context.Background()`, a
+  closed body does not end that branch: it keeps receiving the remaining chunks
+  until the source ends.
 - `bridge.Delivery` (`bridge.NewDelivery(ch)`): one harness adapter turn's
   ordered hand-off to the caller's `Emit`. Parts reach `Emit` one at a time and
   in order; once the turn is released (`Seal`) no part starts, and an `Emit` that
   cancels the turn and then waits for `Done` does not deadlock. A panic or
   `runtime.Goexit` of `Emit` is reported through the channel's error route and
-  the parts behind it are still delivered. It is adapter plumbing.
+  the parts behind it are still delivered. A producer waits while 4096 parts
+  are queued behind a slow `Emit`. It is adapter plumbing.
 - `prompt.ToolChoiceNamesTool(tool, name)` and
   `prompt.CanonicalToolChoice(tools, choice)` (`pkg/providerutils/prompt`): the
   rule `prompt.ValidateToolChoiceType` applies to a named tool choice, for a
@@ -256,7 +260,18 @@ The LMNT provider (`pkg/providers/lmnt`) is kept although TS removed
   `policy.WrapMCPTools`, `PolicyClient.Evaluate` behind `policy.OPAPolicy`
   and `OPACapabilityMiddleware`, code mode `OnApprovalRequired`, the agent
   `ToolApprover`) denies the tool call, with the panic value in the reason;
-  `GenerateText` re-panicked and `StreamText` crashed the process.
+  `GenerateText` re-panicked and `StreamText` crashed the process. An approval
+  function that ends its goroutine (`runtime.Goexit`) denies the call on every
+  route too. The SDK runs a function you supply for `ToolApproval` or
+  `NeedsApproval` on a goroutine it starts for that call, and a context of the
+  call that ends first ends the call with its cause; the tool does not run.
+- A tool does not run when a context of the call ended while its approval
+  function (`ToolApproval`, `NeedsApproval`, the agent `ToolApprover`, the code
+  mode approval callback) answered: the call ends with the cause of the context
+  that is done. v0.5.x read only the innermost derived context again, so a
+  function that waited on your context and answered "approved" when it ended
+  could get one tool run. A static status is unchanged; a parent of your own
+  context that the SDK never saw is not checked.
 - `acp.Settings.CustomExtensionMethods`: a name listed twice, or one that is a
   built-in ACP client method, the ask-user-questions method, a `$/` or
   `rpc.` name after trimming, NFKC normalization and lower-casing, fails
@@ -696,8 +711,9 @@ search for.
   (`runtime.Goexit`) is the call's error instead of a hang. A panic in the
   caller's `Emit` is reported (`OnBridgeError` or a debug event) instead of
   dropped in the claudecode, codex, deepagents, acp and opencode adapters.
-  `Emit` and fx host tool executors run on a goroutine the SDK starts for each
-  part or call.
+  `Emit` runs on a goroutine the SDK starts for the turn, one part at a time
+  and in order; fx host tool executors run on a goroutine the SDK starts for
+  each call.
   Also covered: the response body and round tripper of the MCP HTTP and SSE
   transports, the MCP client's receive loop, server-request handlers and
   elicitation handler, the model behind `ExtractionLanguageModel`, Azure MAI
@@ -705,8 +721,28 @@ search for.
   stream body, `DialOptions.WrapConn`, the audio and text sources of WebSocket
   streams and `gateway` `GetAvailableModels`. A `runtime.Goexit` in a caller's
   `MarshalJSON` is reported by the guard of the SDK goroutine it runs on, not by
-  the JSON helper. A panic in a source's `Cancel` (called only on a WebSocket
-  stream's failure or exit) is dropped.
+  the JSON helper. A panic in a source's `Cancel` (called once, when a
+  WebSocket stream ends) is dropped. The consumer of a WebSocket stream gets
+  the fault of the stream's own goroutine from `Next`, never a clean `io.EOF`
+  first; `Next` returns `io.EOF` only after the source's `Cancel` returned, and
+  the consumer's `Close` releases a `Next` behind a `Cancel` that never
+  returns. A recovered panic's text is made without trusting the panic value
+  (`[panic value could not be printed]` when it cannot be printed).
+  A fault is also the error, instead of the end of the process or a clean end,
+  for the `pkg/tui` stream, key reader and approval reader, the keep-alive
+  write of the Deepgram speech stream, the `StdioTransport` read goroutine
+  (`read ended before a message`), the code mode sandbox goroutine, an
+  adapter's suspend step, `bridge.DrainBridgeProcessStream`, the host tool
+  steps and process wait of the harness adapters, a UI message stream
+  callback (a panic with an error value fails the stream with that error), the
+  `langchain` and `llamaindex` stream callbacks, the `langchain` remote graph
+  response body, the ACP adapter callbacks and the OpenCode start path. The MCP
+  client marks a connection lost before it calls `OnError` for a fault of its
+  receive loop, and sends the reply to a failed server request first. A
+  credential function whose result and the request context's end come in the
+  same instant returns the cause of the context. The fx guarded write runs a
+  `stat` or `chmod` of `/dev/fd/3` again, up to 5 runs in all, when it reports
+  an error.
 - `StreamTextResult.Chunks()` and `Stream()` no longer carry the `stream-start`,
   `response-metadata`, `ai.stream.firstChunk` and `ai.stream.finish` markers,
   which are not TS stream parts. `OnChunk` still receives them.
