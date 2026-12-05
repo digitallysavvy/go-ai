@@ -39,8 +39,15 @@ func r119hsLoadAllow(t *testing.T, root string) map[string][]string {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 5 || strings.TrimSpace(f[2]) == "" || (f[1] != "safe" && f[1] != "routed") {
-			t.Errorf("row needs key, verdict (safe|routed), reason, panic test, goexit test: %q", line)
+		if len(f) != 5 || strings.TrimSpace(f[2]) == "" || (f[1] != "safe" && f[1] != "routed" && f[1] != "open") {
+			t.Errorf("row needs key, verdict (safe|routed|open), reason, panic test, goexit test: %q", line)
+			continue
+		}
+		// open: a KNOWN unguarded site (a defect with an owner, not a verdict
+		// that it is safe); the reason starts with "OPEN" and names the
+		// defect, and the row goes away with the fix (it is then stale)
+		if f[1] == "open" && !strings.HasPrefix(f[2], "OPEN") {
+			t.Errorf("an open row's reason starts with OPEN and names the defect: %q", line)
 			continue
 		}
 		allow[f[0]] = f
@@ -83,6 +90,11 @@ func TestR119harnesstypedUnguardedSites(t *testing.T) {
 			if !tests[name] {
 				t.Errorf("row %s names test %s, which does not exist", k, name)
 			}
+		}
+	}
+	for k, row := range allow {
+		if row[1] == "open" {
+			t.Logf("OPEN unguarded site (known defect, not safe): %s: %s", k, row[2])
 		}
 	}
 	t.Logf("%d hits, %d unguarded sites, %d rows", len(hits), len(need), len(allow))

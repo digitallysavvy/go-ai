@@ -1,6 +1,8 @@
 package registrylint
 
-// Round 119 typed scan over pkg/harness and pkg/codemode (generated from r118callersweep_scan_test.go with the area and the guard helpers replaced).
+// Round 119 typed scan over pkg/harness and pkg/codemode, and since round 120
+// also pkg/langchain and pkg/llamaindex (generated from r118callersweep_scan_test.go
+// with the area and the guard helpers replaced).
 //
 // Class: caller-supplied code that executes on a goroutine the SDK starts,
 // where a fault (a panic of any value, runtime.Goexit, a block past
@@ -107,7 +109,7 @@ var (
 
 func r119hsArea(path string) bool {
 	const m = "github.com/digitallysavvy/go-ai/pkg/"
-	for _, a := range []string{"harness", "codemode"} {
+	for _, a := range []string{"harness", "codemode", "langchain", "llamaindex"} {
 		if path == m+a || strings.HasPrefix(path, m+a+"/") {
 			return true
 		}
@@ -117,7 +119,7 @@ func r119hsArea(path string) bool {
 
 func r119hsList(root string) ([]r119hsPkg, error) {
 	args := []string{"list", "-export", "-deps", "-json"}
-	for _, a := range []string{"harness", "codemode"} {
+	for _, a := range []string{"harness", "codemode", "langchain", "llamaindex"} {
 		args = append(args, "./pkg/"+a+"/...")
 	}
 	cmd := exec.Command("go", args...)
