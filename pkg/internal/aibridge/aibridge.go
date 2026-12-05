@@ -88,7 +88,14 @@ var (
 	// ResolveToolApproval is TS resolveToolApproval for the legacy agent
 	// loop. It fails closed: an unknown approval status or an unsupported
 	// configuration value is an error instead of letting the tool run.
-	ResolveToolApproval func(ctx context.Context, call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}, toolApproval interface{}) (types.ToolApprovalResult, error)
+	// ResumeToolApprovals is ai.ResumeToolApprovals for a ctx the loop derived
+	// from others: parents are the contexts it was derived from, the caller's
+	// first (an approval function that waited on one of them must not let a
+	// tool run). opts is an ai.ResumeToolApprovalsOptions, the result an
+	// ai.ResumeToolApprovalsResult.
+	ResumeToolApprovals func(ctx context.Context, opts interface{}, parents []context.Context) (interface{}, error)
+
+	ResolveToolApproval func(ctx context.Context, call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeCtx interface{}, toolsCtx map[string]interface{}, toolApproval interface{}, parents ...context.Context) (types.ToolApprovalResult, error)
 
 	// WrapGatewayError is TS wrapGatewayError (an unauthenticated AI Gateway
 	// error becomes one that says how to authenticate).

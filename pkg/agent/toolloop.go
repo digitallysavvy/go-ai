@@ -656,6 +656,11 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		a = &localAgent
 	}
 
+	// every ctx the loop derives its tools' ctx from, the caller's first: an
+	// approval function that waited on one of them is checked against all of
+	// them (ai.resolveToolApproval, through aibridge)
+	ctxChain := []context.Context{ctx}
+
 	// Initialize run tracking in context if not already present
 	// Generate a new run ID if one doesn't exist
 	if ctx.Value(runIDKey) == nil {
@@ -750,6 +755,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 	// The root span opens after the user OnStart, as TS notify([onStart,
 	// telemetry.onStart]) starts the callback first.
 	ctx = startLoopTelemetry(ctx)
+	ctxChain = append(ctxChain, ctx)
 
 	// Apply total timeout if configured (TS `timeout ?? preparedCall.timeout`)
 	var cancel context.CancelFunc
@@ -759,6 +765,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		// GenerateText.
 		ctx, cancel = fc.Timeout.CreateTimeoutContext(ctx, "total")
 		defer cancel()
+		ctxChain = append(ctxChain, ctx)
 	}
 
 	// Initialize result
@@ -785,7 +792,8 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 	var resumed ai.ResumeToolApprovalsResult
 	var resumeErr error
 	if fc.Internal == nil || !fc.Internal.ApprovalsResumed {
-		resumed, resumeErr = ai.ResumeToolApprovals(ctx, ai.ResumeToolApprovalsOptions{
+		var resumedAny interface{}
+		resumedAny, resumeErr = aibridge.ResumeToolApprovals(ctx, ai.ResumeToolApprovalsOptions{
 			Messages:             currentMessages,
 			Tools:                fc.Tools,
 			ToolApproval:         fc.ToolApproval,
@@ -798,7 +806,10 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 			ModelID:              fc.Model.ModelID(),
 			OnToolExecutionStart: cbs.onToolCallStart,
 			OnToolExecutionEnd:   cbs.onToolCallFinish,
-		})
+		}, ctxChain)
+		if resumeErr == nil {
+			resumed = resumedAny.(ai.ResumeToolApprovalsResult)
+		}
 	}
 	if resumeErr != nil {
 		if a.config.OnChainError != nil {
@@ -964,6 +975,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		// model call and the step's tool execution, as TS generateText's
 		// step timeout aborts mergedAbortSignal, which executeTools uses.
 		stepCtx, cancelStepTimeout := a.stepTimeoutContext(stepTel.stepCtx, callConfig)
+		stepParents := append(ctxChain[:len(ctxChain):len(ctxChain)], stepTel.stepCtx)
 
 		// Execute one step with custom data
 		stepStarted := time.Now()
@@ -1022,7 +1034,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 		// The tool input callbacks get the same messages as the tool start
 		// event (TS WorkflowAgent invokeToolInputLifecycleCallbacks with
 		// stepInputMessages, the conversation prompt).
-		preApprovals, inputErr, approvalErr := a.notifyToolCallsAndResolveApprovals(stepCtx, stepResult.ToolCalls, executionTools, toolEventMessages, stepCbs.executeMessages, callConfig.RuntimeContext, callConfig.ToolsContext, callConfig.ToolApproval, len(stepResult.ToolCalls) > 0 && !workflowBlocked)
+		preApprovals, inputErr, approvalErr := a.notifyToolCallsAndResolveApprovals(stepCtx, stepResult.ToolCalls, executionTools, toolEventMessages, stepCbs.executeMessages, callConfig.RuntimeContext, callConfig.ToolsContext, callConfig.ToolApproval, len(stepResult.ToolCalls) > 0 && !workflowBlocked, stepParents...)
 		if inputErr != nil || approvalErr != nil {
 			cancelStepTimeout()
 			failErr := approvalErr
@@ -1105,7 +1117,7 @@ func (a *ToolLoopAgent) runLoop(ctx context.Context, messages []types.Message, c
 				local.config.Model = callConfig.Model
 				stepAgent = &local
 			}
-			toolResults, err := stepAgent.executeTools(stepCtx, stepResult.ToolCalls, callTools, toolEventMessages, stepIndex, callConfig.RuntimeContext, callConfig.ToolsContext, callConfig.ExperimentalSandbox, callConfig.ToolApproval, preApprovals, stepCbs, result.Usage.Add(stepResult.Usage), timings)
+			toolResults, err := stepAgent.executeTools(stepCtx, stepResult.ToolCalls, callTools, toolEventMessages, stepIndex, callConfig.RuntimeContext, callConfig.ToolsContext, callConfig.ExperimentalSandbox, callConfig.ToolApproval, preApprovals, stepCbs, result.Usage.Add(stepResult.Usage), timings, stepParents...)
 			if err != nil {
 				cancelStepTimeout()
 				var conversionErr *toolResultModelOutputError
@@ -2491,7 +2503,7 @@ func (a *ToolLoopAgent) executeStep(ctx context.Context, callConfig PrepareCallC
 // executeTools executes a list of tool calls with optional approval
 // Updated in v6.0.57 to handle provider-executed (deferrable) tools
 // Updated in v6.1 (CB-T23) to fire structured OnToolCallStart/Finish events
-func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.ToolCall, tools []types.Tool, messages []types.Message, stepNum int, runtimeContext interface{}, toolsContext map[string]interface{}, experimentalSandbox interface{}, toolApproval types.ToolApprovalConfig, preApprovals map[string]types.ToolApprovalResult, cbs agentCallbacks, usage types.Usage, timings *toolTimings) ([]types.ToolResult, error) {
+func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.ToolCall, tools []types.Tool, messages []types.Message, stepNum int, runtimeContext interface{}, toolsContext map[string]interface{}, experimentalSandbox interface{}, toolApproval types.ToolApprovalConfig, preApprovals map[string]types.ToolApprovalResult, cbs agentCallbacks, usage types.Usage, timings *toolTimings, parents ...context.Context) ([]types.ToolResult, error) {
 	if toolsContext == nil {
 		toolsContext = map[string]interface{}{}
 	}
@@ -2593,7 +2605,7 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 		approval, resolved := preApprovals[call.ID]
 		var approvalErr error
 		if !resolved {
-			approval, approvalErr = a.resolveToolApproval(ctx, call, tools, cbs.toolMessages(messages), runtimeContext, toolsContext, toolApproval)
+			approval, approvalErr = a.resolveToolApproval(ctx, call, tools, cbs.toolMessages(messages), runtimeContext, toolsContext, toolApproval, parents...)
 		}
 		if approvalErr != nil {
 			// TS generateText: a tool approval that cannot be resolved
@@ -2620,6 +2632,20 @@ func (a *ToolLoopAgent) executeTools(ctx context.Context, toolCalls []types.Tool
 				if !approved {
 					approval = types.ToolApprovalResult{Status: types.ToolApprovalStatusDenied, Reason: panicReason}
 					approverDenied = true
+				} else {
+					// the approver may have waited on the caller's ctx (or any
+					// other of the chain) and answered the moment it ended; Go
+					// closes a parent's Done before it cancels its children, so
+					// ctx can still be live: read every one again, the tool does
+					// not run once one is done (as ai.resolveToolApproval does)
+					if ctx.Err() != nil {
+						return nil, context.Cause(ctx)
+					}
+					for _, p := range parents {
+						if p != nil && p.Err() != nil {
+							return nil, context.Cause(p)
+						}
+					}
 				}
 			}
 		}
@@ -3621,7 +3647,7 @@ func filterAgentDynamicToolResults(results []types.ToolResult) []types.ToolResul
 // tool-call notification loop does before any tool executes. inputErr is a
 // failed input callback (or tool context), approvalErr an approval that
 // could not be resolved.
-func (a *ToolLoopAgent) notifyToolCallsAndResolveApprovals(ctx context.Context, calls []types.ToolCall, tools []types.Tool, messages, approvalMessages []types.Message, runtimeContext interface{}, toolsContext map[string]interface{}, toolApproval types.ToolApprovalConfig, resolve bool) (approvals map[string]types.ToolApprovalResult, inputErr, approvalErr error) {
+func (a *ToolLoopAgent) notifyToolCallsAndResolveApprovals(ctx context.Context, calls []types.ToolCall, tools []types.Tool, messages, approvalMessages []types.Message, runtimeContext interface{}, toolsContext map[string]interface{}, toolApproval types.ToolApprovalConfig, resolve bool, parents ...context.Context) (approvals map[string]types.ToolApprovalResult, inputErr, approvalErr error) {
 	if toolsContext == nil {
 		toolsContext = map[string]interface{}{}
 	}
@@ -3639,7 +3665,7 @@ func (a *ToolLoopAgent) notifyToolCallsAndResolveApprovals(ctx context.Context, 
 		if approvalMessages == nil {
 			approvalMessages = messages
 		}
-		approval, err := a.resolveToolApproval(ctx, call, tools, approvalMessages, runtimeContext, toolsContext, toolApproval)
+		approval, err := a.resolveToolApproval(ctx, call, tools, approvalMessages, runtimeContext, toolsContext, toolApproval, parents...)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -3648,10 +3674,10 @@ func (a *ToolLoopAgent) notifyToolCallsAndResolveApprovals(ctx context.Context, 
 	return approvals, nil, nil
 }
 
-func (a *ToolLoopAgent) resolveToolApproval(ctx context.Context, call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeContext interface{}, toolsContext map[string]interface{}, toolApproval types.ToolApprovalConfig) (types.ToolApprovalResult, error) {
+func (a *ToolLoopAgent) resolveToolApproval(ctx context.Context, call types.ToolCall, tools []types.Tool, messages []types.Message, runtimeContext interface{}, toolsContext map[string]interface{}, toolApproval types.ToolApprovalConfig, parents ...context.Context) (types.ToolApprovalResult, error) {
 	// Shared with ai.GenerateText so the loop fails closed the same way: an
 	// unknown status or unsupported configuration is an error, not a pass.
-	return aibridge.ResolveToolApproval(ctx, call, tools, messages, runtimeContext, toolsContext, toolApproval)
+	return aibridge.ResolveToolApproval(ctx, call, tools, messages, runtimeContext, toolsContext, toolApproval, parents...)
 }
 
 func findAgentTool(toolName string, tools []types.Tool) *types.Tool {

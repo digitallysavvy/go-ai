@@ -35,6 +35,7 @@ func eagerApprovalChunks(
 	toolApproval interface{},
 	secret []byte,
 	newApprovalID func(toolCallID string) string,
+	parents ...context.Context,
 ) (pre preResolvedApproval, chunks []provider.StreamChunk, parts []types.ContentPart, handled bool) {
 	if call.Invalid {
 		return pre, nil, nil, false
@@ -46,7 +47,7 @@ func eagerApprovalChunks(
 	if toolsCtx == nil {
 		toolsCtx = map[string]interface{}{}
 	}
-	approval, err := resolveToolApproval(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval)
+	approval, err := resolveToolApproval(ctx, call, tools, messages, runtimeCtx, toolsCtx, toolApproval, parents...)
 	pre = preResolvedApproval{approval: approval, err: err}
 	switch approval.Status {
 	case types.ToolApprovalStatusUserApproval, types.ToolApprovalStatusApproved, types.ToolApprovalStatusDenied:

@@ -643,7 +643,12 @@ type StreamTextResult struct {
 	initialStepCtx context.Context
 	// totalParentCtx is the context the total timeout was armed on, so a
 	// total deadline is told apart from the caller's cancellation.
-	totalParentCtx    context.Context
+	totalParentCtx context.Context
+	// ctxParents are the contexts the run's step ctx is derived from, the
+	// ctx the caller handed to StreamText first (resolveToolApproval reads
+	// them all again after an approval function returned). Written by the
+	// stream goroutine before it starts any tool.
+	ctxParents        []context.Context
 	initialStepCancel context.CancelFunc
 
 	// telemetryCtx is the context returned by FireOnStart, with any integration
@@ -972,6 +977,7 @@ func streamTextInternal(ctx context.Context, opts StreamTextOptions, steeringRun
 		toolSearchState:     toolSearchState,
 		requestTools:        opts.Tools,
 		hasOutputSpec:       opts.Output != nil,
+		ctxParents:          []context.Context{ctx, bootstrapCtx},
 	}
 	result.chunkBuf = newChunkBuffer()
 	if opts.lowMemory {
@@ -1211,6 +1217,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		ToolsContext:        telemetryToolsContext(telemetrySettings, toolsContext),
 	})
 	telemetryCtx := ctx // snapshot ctx with embedded spans before timeout wrapping
+	r.ctxParents = append(r.ctxParents, ctx)
 
 	// Apply total timeout if configured. This cancel must live for the
 	// lifetime of this goroutine — which now always runs processStream to
@@ -1227,6 +1234,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeoutCause(ctx, *opts.Timeout.Total, opts.Timeout.timeoutError(TimeoutReasonTotal, context.DeadlineExceeded))
 		defer cancel()
+		r.ctxParents = append(r.ctxParents, ctx)
 	}
 
 	opts.RuntimeContext = runtimeContext
@@ -1270,6 +1278,7 @@ func (r *StreamTextResult) bootstrapAndStreamSteps(ctx context.Context, opts Str
 		streaming:           true,
 		toolCallConcurrency: resumeToolCallConcurrency,
 		callbacks: toolCallEventCallbacks{
+			ctxParents:          r.ctxParents,
 			callID:              callID,
 			onStart:             opts.OnToolExecutionStart,
 			onFinish:            opts.OnToolExecutionEnd,
@@ -3631,7 +3640,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 				// With tool choice none the call is rejected at the end of the
 				// model call, so no approval is requested for it.
 				if !withholdToolParts && !deferApprovalRequests(opts.Internal) {
-					if pre, approvalChunks, approvalParts, handled := eagerApprovalChunks(stepCtx, refined, &parsed, stepExecutionTools, currentMessages, r.cbRuntimeCtx, r.cbToolsCtx, opts.ToolApproval, opts.ExperimentalToolApprovalSecret, internalApprovalID(opts.Internal, remapGenerateID)); handled {
+					if pre, approvalChunks, approvalParts, handled := eagerApprovalChunks(stepCtx, refined, &parsed, stepExecutionTools, currentMessages, r.cbRuntimeCtx, r.cbToolsCtx, opts.ToolApproval, opts.ExperimentalToolApprovalSecret, internalApprovalID(opts.Internal, remapGenerateID), r.ctxParents...); handled {
 						if pre.err != nil {
 							// TS resolveToolApproval throws inside the
 							// stream transform: the stream errors once the
@@ -4266,6 +4275,7 @@ func (r *StreamTextResult) processStreamSteps(ctx context.Context, onChunk func(
 		if len(callsToExecute) > 0 && !skipStepTools {
 			toolExecutionMs = map[string]int64{}
 			toolCallbacks := toolCallEventCallbacks{
+				ctxParents:          r.ctxParents,
 				callID:              r.cbCallID,
 				onStart:             r.cbOnToolCallStart,
 				onFinish:            r.cbOnToolCallFinish,

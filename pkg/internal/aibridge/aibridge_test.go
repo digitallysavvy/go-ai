@@ -38,6 +38,7 @@ func hooks() map[string]interface{} {
 		"ParseToolCallWithInputSchemaInput": aibridge.ParseToolCallWithInputSchemaInput,
 		"ValidateToolContext":               aibridge.ValidateToolContext,
 		"ResolveToolApproval":               aibridge.ResolveToolApproval,
+		"ResumeToolApprovals":               aibridge.ResumeToolApprovals,
 		"WrapGatewayError":                  aibridge.WrapGatewayError,
 		"SetWorkflowStreamHooks":            aibridge.SetWorkflowStreamHooks,
 		"SetCallerRootStart":                aibridge.SetCallerRootStart,

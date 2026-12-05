@@ -36,6 +36,9 @@ func init() {
 	}
 	aibridge.ValidateToolContext = validateToolContext
 	aibridge.ResolveToolApproval = resolveToolApproval
+	aibridge.ResumeToolApprovals = func(ctx context.Context, opts interface{}, parents []context.Context) (interface{}, error) {
+		return resumeToolApprovalsWithParents(ctx, opts.(ResumeToolApprovalsOptions), parents)
+	}
 	aibridge.WrapGatewayError = wrapGatewayError
 	aibridge.SetWorkflowStreamHooks = setWorkflowStreamHooks
 	aibridge.SetCallerRootStart = setCallerRootStart
