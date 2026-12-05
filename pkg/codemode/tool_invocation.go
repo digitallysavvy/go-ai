@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/internal/jsonorder"
 	"github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -285,24 +286,43 @@ func (b *toolBridge) start(toolName, inputJSON string, serializeErr error) int {
 	b.inFlight++
 	b.wg.Add(1)
 	b.mu.Unlock()
-	go func() {
-		defer b.wg.Done()
-		var out string
-		// A call that ends its goroutine (runtime.Goexit in a validator) never
-		// returns from invoke: its completion is still recorded, as a failure,
-		// or the drive loop would wait for it for good.
-		err := error(goexitError(toolName))
-		defer func() {
-			b.mu.Lock()
-			b.done = append(b.done, bridgeCompletion{n: n, toolName: toolName, inputJSON: inputJSON, output: out, err: err})
-			b.mu.Unlock()
-			select {
-			case b.notify <- struct{}{}:
-			default:
-			}
-		}()
+	// The host call runs on a goroutine rooted in the guard: a panic or a
+	// runtime.Goexit of anything invoke calls (a validator, a schema default, an
+	// error value's own methods) is the call's failure, recorded by done before
+	// the call is counted as finished (the drive loop would otherwise wait for it
+	// for good, or read a faulted call as a success). Round 120: the completion
+	// and the join (wg.Done) are published by done, not by deferred functions of
+	// the body.
+	var out string
+	var err error
+	guard.Go("host tool", func() {
 		out, err = b.invoke(n, toolName, inputJSON)
-	}()
+	}, func(f *guard.Fault) {
+		defer b.wg.Done()
+		if f != nil {
+			out = ""
+			if f.Kind == guard.Goexit {
+				err = goexitError(toolName)
+			} else {
+				// A panic of a caller function that invoke itself runs (a tool's
+				// ValidateInput, its Parameters validator, a schema default) is a
+				// call error, like one in Execute (raceAgainstAbort reports that
+				// one): round 117 harness; the typed error is kept for the run.
+				cmErr := newHostToolFailedError(toolName, errors.New("host tool panicked: "+f.Text))
+				err = cmErr
+				b.mu.Lock()
+				b.typedErrs = append(b.typedErrs, cmErr)
+				b.mu.Unlock()
+			}
+		}
+		b.mu.Lock()
+		b.done = append(b.done, bridgeCompletion{n: n, toolName: toolName, inputJSON: inputJSON, output: out, err: err})
+		b.mu.Unlock()
+		select {
+		case b.notify <- struct{}{}:
+		default:
+		}
+	})
 	return n
 }
 
@@ -515,14 +535,9 @@ func (b *toolBridge) ledgerLength() int {
 // other than typedErrs; finish records the outcome.
 func (b *toolBridge) invoke(n int, toolName, inputJSON string) (outputJSON string, err error) {
 	defer func() {
-		// A panic of a caller function that invoke itself runs (a tool's
-		// ValidateInput, its Parameters validator, a schema default) is a call
-		// error, like one in Execute (raceAgainstAbort recovers that one): this
-		// runs on the call's own goroutine, where nothing above can recover it
-		// and the process would end (round 117 harness).
-		if r := recover(); r != nil {
-			outputJSON, err = "", newHostToolFailedError(toolName, fmt.Errorf("host tool panicked: %s", cycleguard.PanicText(r)))
-		}
+		// A panic of a caller function that invoke itself runs is the guard's
+		// fault of the goroutine (start's done records it as the call's error and
+		// its typed error); nothing is recovered here.
 		if err != nil {
 			if cmErr, ok := err.(CodeModeError); ok {
 				b.mu.Lock()
@@ -1021,36 +1036,26 @@ func raceAgainstAbort[T any](ctx context.Context, fn func() (T, error)) (T, erro
 	if err := ctx.Err(); err != nil {
 		return zero, NewAbortedError()
 	}
-
-	type outcome struct {
-		v   T
-		err error
+	// One call per nested host-tool step, never per chunk. The step runs isolated
+	// (a panic of a host tool must not take the process down: it is an ordinary
+	// tool failure, like a thrown error in TS; a tool that ends the goroutine,
+	// runtime.Goexit, is a failure too) and ctx ends the wait. A step that outlives
+	// an abort finishes on its helper goroutine and its result is discarded by
+	// design (TS raceAgainstAbort): there is no error callback to route a late
+	// fault to, so late is nil.
+	var v T
+	var ferr error
+	f := guard.CallIsolated(ctx, "host tool", func() { v, ferr = fn() }, nil)
+	if f == nil {
+		return v, ferr
 	}
-	ch := make(chan outcome, 1)
-	go func() {
-		// A panic in a host tool must not take the process down (this runs on
-		// its own goroutine, where nothing above can recover it): report it
-		// as an ordinary tool failure, like a thrown error in TS. A tool that
-		// ends the goroutine (runtime.Goexit) is a failure too.
-		sent := false
-		defer func() {
-			if r := recover(); r != nil {
-				ch <- outcome{zero, fmt.Errorf("host tool panicked: %s", cycleguard.PanicText(r))}
-			} else if !sent {
-				ch <- outcome{zero, errors.New("host tool ended its goroutine (runtime.Goexit)")}
-			}
-		}()
-		v, err := fn()
-		sent = true
-		ch <- outcome{v, err}
-	}()
-
-	select {
-	case out := <-ch:
-		return out.v, out.err
-	case <-ctx.Done():
+	switch f.Kind {
+	case guard.Canceled:
 		return zero, NewAbortedError()
+	case guard.Goexit:
+		return zero, errors.New("host tool ended its goroutine (runtime.Goexit)")
 	}
+	return zero, fmt.Errorf("host tool panicked: %s", f.Text)
 }
 
 // isHintedParameters reports whether a tool's Parameters is a

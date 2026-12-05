@@ -5,7 +5,7 @@ package registrylint
 // including a method that also has a concrete namesake in the package) that
 // runs on a goroutine the SDK starts, WITH the recover state of the path:
 // panicCov = a function on the path defers a recover; goexitCov = a function on
-// the path runs the callee through a Goexit-aware helper (callCaller). Output:
+// the path runs the callee through a Goexit-aware guard form (CallIsolated, a Worker). Output:
 // R118_CALLERSWEEP_OUT=<file>. Syntactic like r117cbScan (same limits).
 
 import (
@@ -40,9 +40,10 @@ type r118cbHit struct {
 	panicCov, goexitCov          bool
 }
 
-// r118cbGoexitHelpers are package functions that run their argument on a
-// goroutine of their own behind a recover that also routes runtime.Goexit.
-var r118cbGoexitHelpers = map[string]bool{"callCaller": true, "callGuarded": true, "callSafe": true, "safe": true, "closeConn": true, "closeConnWithReason": true, "sendConn": true, "reportFault": true}
+// r118cbGoexitHelpers are package functions that run their argument through
+// pkg/internal/guard (CallIsolated or a Worker, which also route runtime.Goexit).
+// Round 120: the hand-written helpers (callCaller, callGuarded) are gone.
+var r118cbGoexitHelpers = map[string]bool{"callSafe": true, "safe": true, "closeConn": true, "closeConnWithReason": true, "sendConn": true, "reportFault": true}
 
 // r118cbGoexitAware: the function (a) calls one of the helpers above, or (b)
 // defers a closure that contains recover() and tests a completion flag
@@ -62,8 +63,11 @@ func r118cbGoexitAware(body *ast.BlockStmt) bool {
 				if r118cbGoexitHelpers[f.Sel.Name] {
 					found = true
 				}
-				if id, ok := f.X.(*ast.Ident); ok && id.Name == "guarded" && (f.Sel.Name == "RunCaller" || f.Sel.Name == "Run") {
+				if id, ok := f.X.(*ast.Ident); ok && id.Name == "guard" && f.Sel.Name == "CallIsolated" {
 					found = true
+				}
+				if f.Sel.Name == "Do" || f.Sel.Name == "DoCtx" || f.Sel.Name == "DoUntil" {
+					found = true // (*guard.Worker)
 				}
 			}
 		case *ast.DeferStmt:
@@ -300,7 +304,7 @@ func TestR118harnessSilentRecoverRows(t *testing.T) {
 						if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "recover" {
 							key := rel + ":" + name
 							if _, ok := allow[key]; !ok {
-								t.Errorf("silent recover (a dropped caller fault) with no row: %s (line %d): report the fault (bridge ForwardEmit / guarded.Run) or add a row with the reason", key, fset.Position(as.Pos()).Line)
+								t.Errorf("silent recover (a dropped caller fault) with no row: %s (line %d): report the fault (bridge ForwardEmit / guard.CallIsolated) or add a row with the reason", key, fset.Position(as.Pos()).Line)
 							}
 							allow[key] = true
 						}

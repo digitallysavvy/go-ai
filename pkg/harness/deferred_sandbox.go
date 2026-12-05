@@ -7,7 +7,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -61,8 +61,17 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 	if run == nil {
 		run = &sandboxSetupRun{finished: make(chan struct{})}
 		g.inflight = run
-		go func(setupCtx context.Context) {
-			err := runSandboxSetup(g.setup, setupCtx)
+		// The caller's setup runs on the gate's own goroutine, where a panic or
+		// Goexit (t.Fatal) would end the process or leave every waiter without a
+		// result: it becomes the run's error, which the waiters get and the next
+		// operation retries. The result is published by the guard's done, after
+		// the fault is known.
+		setupCtx := context.WithoutCancel(ctx)
+		var err error
+		guard.Go("harness: sandbox setup", func() { err = g.setup(setupCtx) }, func(f *guard.Fault) {
+			if f != nil {
+				err = faultError("harness: sandbox setup", f)
+			}
 			g.mu.Lock()
 			run.err = err
 			g.inflight = nil
@@ -71,7 +80,7 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 			}
 			g.mu.Unlock()
 			close(run.finished)
-		}(context.WithoutCancel(ctx))
+		})
 	}
 	g.mu.Unlock()
 	select {
@@ -80,14 +89,6 @@ func (g *sandboxSetupGate) ensure(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-
-// runSandboxSetup runs the caller's setup on the gate's own goroutine, where a
-// panic or Goexit (t.Fatal) would end the process or leave every waiter without a result: it
-// becomes the run's error, which the waiters get and the next operation retries.
-func runSandboxSetup(setup func(context.Context) error, ctx context.Context) error {
-	_, err := guarded.RunCaller("harness: sandbox setup", func() (struct{}, error) { return struct{}{}, setup(ctx) })
-	return err
 }
 
 // gatedSandboxSession delegates every file, exec and spawn operation to the

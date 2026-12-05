@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // ConnectReason says why a Channel is connecting. Mirrors TS
@@ -103,7 +104,17 @@ func NewBridgeConnectFunc(endpoint harness.PortEndpoint, opts BridgeConnectOptio
 			var cancel context.CancelCauseFunc
 			ctx, cancel = context.WithCancelCause(ctx)
 			defer cancel(nil)
-			stop := context.AfterFunc(opts.StartContext, func() { cancel(abortError(opts.StartContext)) })
+			// The abort reason is the caller's context cause: abortError walks it with
+			// errors.Is, which runs the cause's own Is / Unwrap methods (caller code) on
+			// the AfterFunc goroutine. The hook starts a rooted goroutine for it; a
+			// fault there still aborts the connect, with the default reason.
+			stop := context.AfterFunc(opts.StartContext, func() {
+				guard.Go("the StartContext abort reason", func() { cancel(abortError(opts.StartContext)) }, func(f *guard.Fault) {
+					if f != nil {
+						cancel(errConnectionAborted)
+					}
+				})
+			})
 			defer stop()
 		}
 		if initial && opts.OpenRetryTimeout > 0 {

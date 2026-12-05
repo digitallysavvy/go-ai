@@ -3,7 +3,7 @@ package harness
 import (
 	"context"
 	"fmt"
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"sync"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
@@ -621,19 +621,23 @@ func (s *AgentSession) suspendCurrentTurn(ctx context.Context) (*ContinueTurnSta
 	s.mu.Unlock()
 
 	if owner {
-		// An adapter that panics must still settle the call: a waiter on
-		// done would otherwise block for good and the memoized call would
-		// stay unsettled, and the call can run on a driver goroutine no
-		// caller can recover. The panic is the call's error.
-		func() {
-			settled := false
-			defer func() {
-				if r := recover(); r != nil && !settled {
-					call.err = NewHarnessError(cycleguard.Sprintf("Harness session panicked while suspending the turn: %v", r), nil)
-					close(call.done)
-				}
-			}()
-			raw, err := underlying.DoSuspendTurn(ctx)
+		// An adapter that panics or ends its goroutine must still settle the call:
+		// a waiter on done would otherwise block for good and the memoized call
+		// would stay unsettled, and the call can run on a driver goroutine no
+		// caller can recover. The fault is the call's error. Isolated (once per
+		// suspended turn; ctx never ends: the adapter's own ctx is the ctx given
+		// to it), so a runtime.Goexit is survived as well (it left done open).
+		var raw *ContinueTurnState
+		var err error
+		f := guard.CallIsolated(context.Background(), "Harness session", func() {
+			raw, err = underlying.DoSuspendTurn(ctx)
+		}, nil)
+		switch {
+		case f != nil && f.Kind == guard.Goexit:
+			err = NewHarnessError("Harness session ended its goroutine (runtime.Goexit) while suspending the turn.", nil)
+		case f != nil:
+			err = NewHarnessError("Harness session panicked while suspending the turn: "+f.Text, nil)
+		default:
 			if err == nil && raw == nil {
 				err = NewHarnessError("Harness session returned no state when suspending the turn.", nil)
 			}
@@ -643,10 +647,9 @@ func (s *AgentSession) suspendCurrentTurn(ctx context.Context) (*ContinueTurnSta
 			if err == nil {
 				call.state = s.addPendingToolState(raw)
 			}
-			call.err = err
-			settled = true
-			close(call.done)
-		}()
+		}
+		call.err = err
+		close(call.done)
 	} else {
 		select {
 		case <-call.done:

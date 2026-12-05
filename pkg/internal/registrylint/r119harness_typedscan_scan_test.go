@@ -154,25 +154,38 @@ func (i *r119hsImporter) Import(path string) (*types.Package, error) {
 	return i.gc.Import(path)
 }
 
-func r119hsGuardFuncs() map[string]bool {
-	// qualified names of shared guard helpers: a literal handed to one of
-	// them runs with panic and Goexit routed. The Go forms also start the
-	// goroutine (they are entries, see r119hsGoGuard).
-	const m = "github.com/digitallysavvy/go-ai/pkg/"
-	return map[string]bool{
-		m + "harness/internal/guarded.RunCaller":   true,
-		m + "harness/internal/guarded.Run":         true,
-		m + "harness/fx.callCaller":                true,
-		m + "harness/bridge.callGuarded":           true,
-		"(*" + m + "harness/bridge.Channel).guard": true,
-		m + "codemode.raceAgainstAbort":            true,
-		m + "providerutils.RunGuarded":             true,
+// r119hsGuardPkg is the one guard (round 120): the only forms the scan
+// recognises. Go starts the goroutine itself (body and done are both routed);
+// CallIsolated and a Worker's Do / DoCtx / DoUntil route a panic and a
+// runtime.Goexit of the function they are given; Call recovers a panic only (a
+// Goexit ends the calling goroutine), so it counts as guarded only inside a
+// goroutine that is itself rooted in Go / a Worker (the walk carries that along).
+const r119hsGuardPkg = "github.com/digitallysavvy/go-ai/pkg/internal/guard"
+
+// r119hsGuardKind: "full" (panic and Goexit routed for the function arguments),
+// "call" (panic only; the rooting of the surrounding goroutine decides the
+// rest), "" (not a guard form). Go is handled as an entry (r119hsGoGuard).
+func r119hsGuardKind(q string) string {
+	switch q {
+	case r119hsGuardPkg + ".CallIsolated",
+		"(*" + r119hsGuardPkg + ".Worker).Do",
+		"(*" + r119hsGuardPkg + ".Worker).DoCtx",
+		"(*" + r119hsGuardPkg + ".Worker).DoUntil":
+		return "full"
+	case r119hsGuardPkg + ".Call":
+		return "call"
 	}
+	return ""
 }
 
-// r119hsGoGuard reports the argument index of the function a guarded Go
-// helper runs on its new goroutine (-1: not such a helper).
-func r119hsGoGuard(fn *types.Func) int { return -1 }
+// r119hsGoGuard returns the argument indexes of the functions guard.Go runs on
+// its new goroutine: the body and done (nil: not guard.Go).
+func r119hsGoGuard(fn *types.Func) []int {
+	if fn.FullName() == r119hsGuardPkg+".Go" {
+		return []int{1, 2}
+	}
+	return nil
+}
 
 func r119hsScanAll(root string) ([]r119hsHit, error) {
 	list, err := r119hsList(root)
@@ -225,7 +238,7 @@ func r119hsScanAll(root string) ([]r119hsHit, error) {
 		imp.checked[p.ImportPath] = tp
 		checked = append(checked, c)
 	}
-	s := &r119hsScan{root: root, decls: map[types.Object]*r119hsDecl{}, guards: r119hsGuardFuncs()}
+	s := &r119hsScan{root: root, decls: map[types.Object]*r119hsDecl{}}
 	for _, c := range checked {
 		for _, f := range c.files {
 			for _, d := range f.Decls {
@@ -246,12 +259,11 @@ func r119hsScanAll(root string) ([]r119hsHit, error) {
 }
 
 type r119hsScan struct {
-	root   string
-	pkgs   []*r119hsChecked
-	decls  map[types.Object]*r119hsDecl
-	guards map[string]bool
-	hits   []r119hsHit
-	seen   map[string]bool
+	root  string
+	pkgs  []*r119hsChecked
+	decls map[types.Object]*r119hsDecl
+	hits  []r119hsHit
+	seen  map[string]bool
 }
 
 func (s *r119hsScan) rel(c *r119hsChecked, pos token.Pos) (string, int) {
@@ -282,8 +294,12 @@ func (s *r119hsScan) run() []r119hsHit {
 					s.entry(c, "go", x.Call.Fun, x.Pos(), stack)
 				case *ast.CallExpr:
 					if fn, ok := r119hsObj(c, x.Fun).(*types.Func); ok {
-						if idx := r119hsGoGuard(fn); idx >= 0 && idx < len(x.Args) && !strings.HasPrefix(r119hsEnclosing(c, stack), "Session[T].Go") {
-							s.guardedEntry(c, x, idx, stack)
+						if idxs := r119hsGoGuard(fn); idxs != nil {
+							for _, idx := range idxs {
+								if idx < len(x.Args) {
+									s.guardedEntry(c, x, idx, stack)
+								}
+							}
 						}
 					}
 					if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
@@ -329,9 +345,11 @@ func r119hsPkgIdent(c *r119hsChecked, e ast.Expr) string {
 
 func r119hsSkipGoHelper(c *r119hsChecked, x *ast.CallExpr, skip map[*ast.FuncLit]bool) {
 	if fn, ok := r119hsObj(c, x.Fun).(*types.Func); ok {
-		if idx := r119hsGoGuard(fn); idx >= 0 && idx < len(x.Args) {
-			if fl, ok := ast.Unparen(x.Args[idx]).(*ast.FuncLit); ok {
-				skip[fl] = true
+		for _, idx := range r119hsGoGuard(fn) {
+			if idx < len(x.Args) {
+				if fl, ok := ast.Unparen(x.Args[idx]).(*ast.FuncLit); ok {
+					skip[fl] = true
+				}
 			}
 		}
 	}
@@ -344,7 +362,7 @@ func (s *r119hsScan) guardedEntry(c *r119hsChecked, x *ast.CallExpr, idx int, st
 	site := fmt.Sprintf("%s:%d guarded-go", file, line)
 	enclosing := r119hsEnclosing(c, stack)
 	if fl, ok := ast.Unparen(x.Args[idx]).(*ast.FuncLit); ok {
-		s.walkGuardedLit(c, fl, site, enclosing+".lit", 0, map[ast.Node]bool{}, enclosing+".lit")
+		s.walkGuardedLit(c, fl, true, site, enclosing+".lit", 0, map[ast.Node]bool{}, enclosing+".lit")
 		return
 	}
 	if d := s.decls[r119hsObj(c, x.Args[idx])]; d != nil {
@@ -575,14 +593,17 @@ func (s *r119hsScan) walkBody(c *r119hsChecked, body *ast.BlockStmt, _ *ast.Func
 				return false
 			case *ast.CallExpr:
 				s.call(c, x, covered, g, recPos, site, path, depth, visited, fname)
-				// arguments that are literals handed to a guard helper
-				if fn, ok := r119hsObj(c, x.Fun).(*types.Func); ok && s.guards[r119hsQual(fn)] {
-					for _, a := range x.Args {
-						if fl, ok := ast.Unparen(a).(*ast.FuncLit); ok {
-							skip[fl] = true
-							s.walkGuardedLit(c, fl, site, path, depth, visited, fname)
-						} else {
-							s.walkGuardedNamed(c, a, site, path, depth, visited)
+				// arguments that are literals handed to a guard form
+				if fn, ok := r119hsObj(c, x.Fun).(*types.Func); ok {
+					if kind := r119hsGuardKind(r119hsQual(fn)); kind != "" {
+						gg := g || kind == "full"
+						for _, a := range x.Args {
+							if fl, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+								skip[fl] = true
+								s.walkGuardedLit(c, fl, gg, site, path, depth, visited, fname)
+							} else {
+								s.walkGuardedNamed(c, a, gg, site, path, depth, visited)
+							}
 						}
 					}
 				}
@@ -602,19 +623,19 @@ func r119hsWalkLit(s *r119hsScan, c *r119hsChecked, fl *ast.FuncLit, covered tok
 }
 
 // walkGuardedNamed walks a function (or method value) handed to a guard helper.
-func (s *r119hsScan) walkGuardedNamed(c *r119hsChecked, a ast.Expr, site, path string, depth int, visited map[ast.Node]bool) {
+func (s *r119hsScan) walkGuardedNamed(c *r119hsChecked, a ast.Expr, guarded bool, site, path string, depth int, visited map[ast.Node]bool) {
 	if d := s.decls[r119hsObj(c, a)]; d != nil && !visited[d.decl.Body] {
 		visited[d.decl.Body] = true
-		s.walkBodyCovered(d.pkg, d.decl.Body, d.decl.Body.Pos()-1, site, path+" > "+r119hsDeclName(d.decl), true, depth+1, visited, r119hsDeclName(d.decl))
+		s.walkBodyCovered(d.pkg, d.decl.Body, d.decl.Body.Pos()-1, site, path+" > "+r119hsDeclName(d.decl), guarded, depth+1, visited, r119hsDeclName(d.decl))
 	}
 }
 
-func (s *r119hsScan) walkGuardedLit(c *r119hsChecked, fl *ast.FuncLit, site, path string, depth int, visited map[ast.Node]bool, fname string) {
+func (s *r119hsScan) walkGuardedLit(c *r119hsChecked, fl *ast.FuncLit, guarded bool, site, path string, depth int, visited map[ast.Node]bool, fname string) {
 	if visited[fl.Body] {
 		return
 	}
 	visited[fl.Body] = true
-	s.walkLitBody(c, fl, fl.Pos()-1, true, site, path, depth, visited, fname)
+	s.walkLitBody(c, fl, fl.Pos()-1, guarded, site, path, depth, visited, fname)
 }
 
 func (s *r119hsScan) walkLitBody(c *r119hsChecked, fl *ast.FuncLit, covered token.Pos, g bool, site, path string, depth int, visited map[ast.Node]bool, fname string) {
@@ -653,13 +674,16 @@ func (s *r119hsScan) walkLitBody(c *r119hsChecked, fl *ast.FuncLit, covered toke
 			return false
 		case *ast.CallExpr:
 			s.call(c, x, recPos, g, recPos, site, path, depth, visited, fname)
-			if fn, ok := r119hsObj(c, x.Fun).(*types.Func); ok && s.guards[r119hsQual(fn)] {
-				for _, a := range x.Args {
-					if l, ok := ast.Unparen(a).(*ast.FuncLit); ok {
-						sub[l] = true
-						s.walkGuardedLit(c, l, site, path, depth, visited, fname)
-					} else {
-						s.walkGuardedNamed(c, a, site, path, depth, visited)
+			if fn, ok := r119hsObj(c, x.Fun).(*types.Func); ok {
+				if kind := r119hsGuardKind(r119hsQual(fn)); kind != "" {
+					gg := g || kind == "full"
+					for _, a := range x.Args {
+						if l, ok := ast.Unparen(a).(*ast.FuncLit); ok {
+							sub[l] = true
+							s.walkGuardedLit(c, l, gg, site, path, depth, visited, fname)
+						} else {
+							s.walkGuardedNamed(c, a, gg, site, path, depth, visited)
+						}
 					}
 				}
 			}

@@ -1,10 +1,11 @@
 package bridge
 
 import (
-	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // Delivery is one turn's ordered hand-off to the caller's Emit (round 119).
@@ -47,11 +48,12 @@ type Delivery struct {
 	head     int
 	running  bool
 	sealed   bool
-	emitting bool // an Emit is chosen / running
-	entered  bool // ... and has entered the caller's function
-	w        *emitWorker
-	fin      bool
+	emitting bool          // an Emit is chosen / running
+	entered  bool          // ... and has entered the caller's function
+	w        *guard.Worker // the Emit worker; nil while idle (a later part makes a new one)
 	enter    func()
+	report   func(*guard.Fault)
+	free     atomic.Pointer[emitSlot] // one finished slot kept for the next call
 }
 
 // maxQueuedParts bounds the parts waiting behind a slow Emit.
@@ -73,6 +75,7 @@ func NewDeliveryWithBefore(ch *Channel, before func(harness.StreamPart)) *Delive
 	d := &Delivery{ch: ch, before: before}
 	d.cond = sync.NewCond(&d.mu)
 	d.enter = d.markEntered
+	d.report = func(f *guard.Fault) { ch.reportFault(faultErr("the Emit callback", f)) }
 	return d
 }
 
@@ -230,79 +233,69 @@ func (d *Delivery) drain() {
 	}
 }
 
+// emitSlot is one hand-off of a part to the worker: the part, its emit and the
+// method value the worker runs, made once and reused (the delivery hands parts
+// one at a time, but a Seal on another goroutine may make an idle emit while
+// the drainer emits, so a slot is taken per call, never shared).
+type emitSlot struct {
+	d    *Delivery
+	run  func() // s.runEmit, made once
+	emit harness.EmitFunc
+	part harness.StreamPart
+}
+
+// runEmit is the function the worker runs: the enter marker, then the caller's
+// Emit. A fault is reported by the worker's report function (the channel's error
+// route) exactly once; Do returns it too and nothing more is done with it.
+func (s *emitSlot) runEmit() {
+	emit, part := s.emit, s.part
+	s.emit, s.part = nil, nil
+	s.d.enter()
+	emit(part)
+}
+
 func (d *Delivery) callEmit(emit harness.EmitFunc, part harness.StreamPart) {
-	d.mu.Lock()
-	if d.w == nil {
-		d.w = newEmitWorker()
-		if !d.fin {
-			d.fin = true
-			runtime.SetFinalizer(d, func(d *Delivery) {
-				d.mu.Lock()
-				d.stopWorkerLocked()
-				d.mu.Unlock()
-			})
+	for {
+		d.mu.Lock()
+		if d.w == nil {
+			d.w = guard.NewWorker("the Emit callback", d.report)
 		}
-	}
-	w := d.w
-	d.mu.Unlock()
-	if err := w.call(emit, part, d.enter); err != nil {
-		d.ch.reportFault(err)
+		w := d.w
+		d.mu.Unlock()
+		// A slot is taken per call, never shared (a Seal on another goroutine may
+		// make an idle emit while the drainer emits); one finished slot is kept
+		// for the next call, so the steady state allocates nothing.
+		s := d.free.Swap(nil)
+		if s == nil {
+			s = &emitSlot{d: d}
+			s.run = s.runEmit
+		}
+		s.emit, s.part = emit, part
+		f := w.Do(s.run)
+		s.emit, s.part = nil, nil
+		d.free.Store(s)
+		if f != nil && f.Kind == guard.Canceled && f.Err == guard.ErrStopped {
+			// The worker was stopped between taking it and the hand-off (a Seal
+			// or Retire on another goroutine ended an idle worker): the part
+			// never ran. Deliver it on a fresh worker (the hand-written worker
+			// panicked sending on a closed channel here).
+			d.mu.Lock()
+			if d.w == w {
+				d.w = nil
+			}
+			d.mu.Unlock()
+			continue
+		}
+		return
 	}
 }
 
 func (d *Delivery) stopWorkerLocked() {
 	if d.w != nil {
-		d.w.stop()
+		// Close never waits for caller code (it may be called with d.mu held);
+		// nothing is in flight here (the worker is stopped only when no Emit is
+		// chosen), and a late Do on it is a stopped fault that callEmit retries.
+		d.w.Close()
 		d.w = nil
 	}
-}
-
-// emitWorker runs the caller's Emit one call at a time on its own goroutine.
-type emitWorker struct {
-	req  chan emitReq
-	resp chan error
-}
-
-type emitReq struct {
-	emit  harness.EmitFunc
-	part  harness.StreamPart
-	enter func()
-}
-
-func newEmitWorker() *emitWorker {
-	w := &emitWorker{req: make(chan emitReq), resp: make(chan error, 1)}
-	go w.loop()
-	return w
-}
-
-func (w *emitWorker) stop() { close(w.req) }
-
-// call runs one Emit and returns its fault, if any.
-func (w *emitWorker) call(emit harness.EmitFunc, part harness.StreamPart, enter func()) error {
-	w.req <- emitReq{emit, part, enter}
-	return <-w.resp
-}
-
-func (w *emitWorker) loop() {
-	for r := range w.req {
-		w.one(r)
-	}
-}
-
-func (w *emitWorker) one(r emitReq) {
-	returned := false
-	defer func() {
-		if returned {
-			w.resp <- nil
-			return
-		}
-		p := recover()
-		w.resp <- faultError("the Emit callback", p)
-		if p == nil { // runtime.Goexit: this goroutine is ending; the next call needs a worker
-			go w.loop()
-		}
-	}()
-	r.enter()
-	r.emit(r.part)
-	returned = true
 }

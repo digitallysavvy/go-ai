@@ -13,7 +13,7 @@ import (
 
 	"github.com/tetratelabs/wazero/api"
 
-	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // pollInterval is how long a stream import waits before answering "not
@@ -125,6 +125,11 @@ type stream struct {
 	chunks chan chunkResult // body chunks, produced on demand
 	pumped chan struct{}    // closed when run returns, however it exits
 
+	// Owned by the stream's goroutine (run and its done, which never overlap).
+	settled bool // st.resp / st.err are set and ready is closed
+	body    io.ReadCloser
+	unhook  func() bool
+
 	// Guest-goroutine state.
 	leftover []byte
 	readErr  error
@@ -190,31 +195,18 @@ func streamOpen(ctx context.Context, mod api.Module, s []uint64) {
 	handle := inst.nextHandle
 	inst.streams[handle] = st
 	inst.mu.Unlock()
-	go st.run(inst.fetch, method, rawURL, headers, body, ok)
+	// A panic or runtime.Goexit of the caller's Fetch or of its response body
+	// fails the stream, never the end of the process or a guest that waits for
+	// good: done settles the stream as failed when the fetch had not settled it,
+	// closes the body, and publishes the end of the pump last (round 120: the
+	// publishes moved out of the body's defers, after the fault is recorded).
+	guard.Go("fx runtime: fetch", func() { st.run(inst.fetch, method, rawURL, headers, body, ok) }, st.end)
 	ret(s, handle)
 }
 
 func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []byte, argsOK bool) {
 	var resp *http.Response
 	var err error
-	settled := false
-	// However run ends, the guest must not wait on it: a fetch that ends the
-	// goroutine (runtime.Goexit, as t.Fatal does in a test RoundTripper)
-	// skips the code below, so settle the stream as failed and wake pollers.
-	// A panic of the caller's Fetch or of its response body is the same: the
-	// stream fails, the process does not end.
-	defer func() {
-		r := recover()
-		if !settled {
-			msg := "fx runtime: fetch ended without a response"
-			if r != nil {
-				msg = "fx runtime: fetch panicked: " + cycleguard.PanicText(r)
-			}
-			st.resp, st.err = nil, errors.New(msg)
-			close(st.ready)
-		}
-		close(st.pumped)
-	}()
 	if !argsOK {
 		err = errors.New("fx runtime: request arguments are out of bounds")
 	} else {
@@ -234,16 +226,20 @@ func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []by
 		resp, err = nil, st.ctx.Err()
 	}
 	st.resp, st.err = resp, err
-	settled = true
+	st.settled = true
 	close(st.ready)
 	if resp == nil {
 		return
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	st.body = resp.Body
 	// Closing the body on abort unblocks a Read that ignores ctx (a custom
 	// Fetch), so the pump never outlives the stream.
-	stop := context.AfterFunc(st.ctx, func() { _ = resp.Body.Close() })
-	defer stop()
+	// The body is the caller's HTTPClient's: its Close runs on a rooted goroutine
+	// (a panic or Goexit of it is dropped, as its error always was, and never ends
+	// the process).
+	st.unhook = context.AfterFunc(st.ctx, func() {
+		guard.Go("fx runtime: response body Close on abort", func() { _ = resp.Body.Close() }, func(*guard.Fault) {})
+	})
 	for {
 		buf := make([]byte, streamChunkBytes)
 		n, rerr := resp.Body.Read(buf)
@@ -264,6 +260,30 @@ func (st *stream) run(fetch FetchFunc, method, rawURL string, headers, body []by
 			}
 			return
 		}
+	}
+}
+
+// end is the guard's done of the stream's goroutine: it runs after run ended,
+// normally or by a fault. A fault before the fetch settled the stream fails it
+// (the guest must not wait on it); the abort hook and the body go next (the body
+// is the caller's: a panic of its Close is dropped, a Goexit ends this goroutine
+// only, after the publishes in the defers); the end of the pump is published
+// last.
+func (st *stream) end(f *guard.Fault) {
+	defer close(st.pumped)
+	if !st.settled {
+		msg := "fx runtime: fetch ended without a response"
+		if f != nil && f.Kind == guard.Panic {
+			msg = "fx runtime: fetch panicked: " + f.Text
+		}
+		st.resp, st.err = nil, errors.New(msg)
+		close(st.ready)
+	}
+	if st.unhook != nil {
+		st.unhook()
+	}
+	if st.body != nil {
+		_ = guard.Call("fx runtime: response body Close", func() { _ = st.body.Close() })
 	}
 }
 
@@ -447,28 +467,15 @@ func httpRequest(ctx context.Context, mod api.Module, s []uint64) {
 		err    error
 	}
 	done := make(chan result, 1)
-	go func() {
-		sent := false
-		defer func() {
-			// A fetch that ends the goroutine (runtime.Goexit) sends nothing:
-			// fail the call instead of waiting for the context. A panic of the
-			// caller's Fetch or body fails the call too.
-			r := recover()
-			if !sent {
-				err := errors.New("fx runtime: fetch ended without a response")
-				if r != nil {
-					err = errors.New("fx runtime: fetch panicked: " + cycleguard.PanicText(r))
-				}
-				done <- result{err: err}
-			}
-		}()
-		send := func(r result) {
-			sent = true
-			done <- r
-		}
+	var res result
+	// A fetch that ends the goroutine (runtime.Goexit) fails the call instead of
+	// waiting for the context; a panic of the caller's Fetch or body fails the
+	// call too. done sends the result after the fault is known (round 120).
+	var body0 io.ReadCloser
+	guard.Go("fx runtime: fetch", func() {
 		req, err := buildRequest(ectx, method, rawURL, headers, body)
 		if err != nil {
-			send(result{err: err})
+			res = result{err: err}
 			return
 		}
 		resp, err := inst.fetch(req)
@@ -476,17 +483,31 @@ func httpRequest(ctx context.Context, mod api.Module, s []uint64) {
 			err = errors.New("fx runtime: fetch returned no response")
 		}
 		if err != nil {
-			send(result{err: err})
+			res = result{err: err}
 			return
 		}
-		defer resp.Body.Close() //nolint:errcheck
+		body0 = resp.Body
 		data, err := io.ReadAll(io.LimitReader(resp.Body, int64(respCap)+1))
 		if err != nil {
-			send(result{err: err})
+			res = result{err: err}
 			return
 		}
-		send(result{status: resp.StatusCode, body: data, tooBig: int64(len(data)) > int64(respCap)})
-	}()
+		res = result{status: resp.StatusCode, body: data, tooBig: int64(len(data)) > int64(respCap)}
+	}, func(f *guard.Fault) {
+		if f != nil {
+			msg := "fx runtime: fetch ended without a response"
+			if f.Kind == guard.Panic {
+				msg = "fx runtime: fetch panicked: " + f.Text
+			}
+			res = result{err: errors.New(msg)}
+		}
+		done <- res
+		// The body is the caller's: a panic of its Close is dropped, and it comes
+		// after the result is published (as the deferred Close always did).
+		if body0 != nil {
+			_ = guard.Call("fx runtime: response body Close", func() { _ = body0.Close() })
+		}
+	})
 	var r result
 	select {
 	case r = <-done:

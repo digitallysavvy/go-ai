@@ -8,16 +8,7 @@ pkg/harness/bridge/bridgetest/membridge.go:memConn.Send:onFrame	safe	test suppor
 pkg/harness/bridge/channel.go:Channel.drain:fn	safe	listener and close handlers run under Channel.safe (recover); the `fn` is the listener entry
 pkg/harness/claudecode/session.go:promptControl.failStart:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
 pkg/harness/claudecode/session.go:promptControl.failStart:Send	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
-pkg/harness/claudecode/session.go:promptControl.settle:Close	safe	methods of the SDK's bridge.Channel (Send / Close), not a caller hook; matched only by name
-pkg/harness/fx/internal/libfx/engine.go:Engine.executeTool:ExecuteTool	safe	Options.ExecuteTool is the fx session's executor, which recovers (callHostTool, round 117); the engine is internal
-pkg/harness/fx/internal/libfx/engine.go:Engine.run:Call	safe	wazero guest call: runtime code, not a caller hook
-pkg/harness/fx/remote_ops.go:remoteOps.run:Run	safe	caller's sandbox Run / WriteTextFile on the turn goroutine: covered by activeTurn.runBodySafe (turn error) and transport.pumpSafe (stream error)
 pkg/harness/sandbox/local/local.go:process.wait:Err	safe	ctx.Err() (matched by name)
-pkg/harness/sandbox/vercel/client.go:APIClient.getLogsOnce:onLog	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
-pkg/harness/sandbox/vercel/client.go:APIClient.getLogsStream:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
-pkg/harness/sandbox/vercel/ndjson.go:sleepCtx:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
-pkg/harness/sandbox/vercel/stdin.go:APIClient.writeCommandStdin:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
-pkg/harness/sandbox/vercel/stdin.go:commandStdin.usable:Err	safe	ctx.Err() or the SDK's own log callback (matched by name); no caller hook
 # round 117 CR (crprov): pkg/providers, pkg/providerutils, pkg/mcp. Real caller hooks found by the sweep were fixed (mcp: openInboundSSE, sendReply, handleRequest, receiveLoop Transport.Receive, event webhook); the rest are name matches.
 pkg/mcp/safe_json.go:checkServerJSON:Decode	safe	json.Decoder.Decode of SDK data (matched by name)
 pkg/mcp/stdio_transport.go:StdioTransport.scanMessage:Err	safe	ctx.Err() (matched by name)
@@ -41,3 +32,8 @@ pkg/mcp/http_transport.go:lit@1466:Err	safe	ctx.Err() of the reconnect timer cal
 pkg/harness/bridge/delivery.go:Delivery.drain:before	safe	before is set by the SDK adapter itself (the open-block bookkeeping of acp), never by the caller; the caller Emit runs on emitWorker behind a recover that also routes runtime.Goexit
 pkg/harness/bridge/delivery.go:Delivery.drain:fn	safe	fn is a step the SDK adapter queued (release / settle / close Done), never a caller function; the caller Emit runs on emitWorker
 pkg/providerutils/websocket/wstest/wstest.go:lit@309:f	safe	test support package (wstest.Within): f is the calling test's own function, the wait is bounded and the test reports; not product code, no caller hook
+# round 120: Delivery.stopWorkerLocked now calls guard.Worker.Close; this syntactic scan follows a method name to EVERY declaration of that name in the package, so the call is matched to Channel.Close and the Close of the user-message submitter. The Worker's Close runs no SDK or caller function on the path.
+pkg/harness/bridge/channel.go:Channel.finalizeClose:fn	safe	reached only by the NAME Close (guard.Worker.Close of Delivery.stopWorkerLocked, followed to Channel.Close by name); the close handlers there run under c.safe -> Channel.guard -> a guard.Worker
+pkg/harness/bridge/channel.go:Channel.stopKeepAliveLocked:stopKeepAlive	safe	reached only by the NAME Close (guard.Worker.Close matched to Channel.Close); stopKeepAlive is the stop closure wire() builds (sync.Once close(done)), no caller hook
+pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubscribeReconnect	safe	reached only by the NAME Close (guard.Worker.Close matched to the submitter's Close); the func is the unsubscribe Channel.OnReconnect returned, SDK code
+pkg/harness/bridge/user_message.go:ExperimentalUserMessageSubmitter.Close:unsubscribeResponse	safe	reached only by the NAME Close (guard.Worker.Close matched to the submitter's Close); the func is the unsubscribe Channel.On returned, SDK code

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // ConnectFunc opens a fresh connection to the bridge and returns once it is
@@ -718,18 +719,11 @@ func (c *Channel) wire(conn Conn) {
 		drop(1006, "heartbeat timeout")
 	})
 	c.stopKeepAlive = stop
-	go func() {
-		// A Receive that panics or ends this goroutine (runtime.Goexit) is a
-		// failed read: the socket is dropped and the fault is reported once
-		// (round 118: it ended the process).
-		finished := false
-		defer func() {
-			if !finished {
-				r := recover()
-				c.reportFault(faultError("Conn.Receive", r))
-				drop(1006, "socket error")
-			}
-		}()
+	// A Receive that panics or ends this goroutine (runtime.Goexit) is a failed
+	// read: the socket is dropped and the fault is reported once (round 118: it
+	// ended the process). The drop of a faulted run is published by done, after
+	// the fault is reported (round 120).
+	guard.Go("Conn.Receive", func() {
 		for {
 			data, err := conn.Receive()
 			if err != nil {
@@ -739,7 +733,6 @@ func (c *Channel) wire(conn Conn) {
 					code, reason = ce.Code, ce.Reason
 				}
 				drop(code, reason)
-				finished = true
 				return
 			}
 			c.mu.Lock()
@@ -750,7 +743,12 @@ func (c *Channel) wire(conn Conn) {
 			}
 			c.enqueue(func() { c.handleIncoming(data) })
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			c.reportFault(faultErr("Conn.Receive", f))
+			drop(1006, "socket error")
+		}
+	})
 }
 
 // stopKeepAliveLocked stops the current heartbeat. c.mu must be held.
@@ -786,25 +784,18 @@ func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func
 		ticker := time.NewTicker(c.keepAlive)
 		ticks, stopTicker = ticker.C, ticker.Stop
 	}
-	settled := c.tickSettled
-	go func() {
+	afterTick := c.tickSettled
+	// A Ping / BytesRead that panics or ends this goroutine ends the heartbeat
+	// like a failed ping: the socket is dropped (round 118). done reports the
+	// fault, then drops (round 120).
+	guard.Go("Conn heartbeat (Ping / BytesRead)", func() {
 		defer stopTicker()
-		// A Ping / BytesRead that panics or ends this goroutine ends the
-		// heartbeat like a failed ping: the socket is dropped (round 118).
-		finished := false
-		defer func() {
-			if !finished {
-				r := recover()
-				c.reportFault(faultError("Conn heartbeat (Ping / BytesRead)", r))
-				onTimeout()
-			}
-		}()
 		unanswered := 0
 		lastBytes := hb.BytesRead()
 		// handle runs one tick and reports whether the heartbeat is over.
 		handle := func() (over bool) {
-			if settled != nil {
-				defer settled()
+			if afterTick != nil {
+				defer afterTick()
 			}
 			if !connIsOpen(conn) {
 				return false
@@ -831,16 +822,19 @@ func (c *Channel) startKeepAlive(conn Conn, done <-chan struct{}, onTimeout func
 		for {
 			select {
 			case <-done:
-				finished = true
 				return
 			case <-ticks:
 			}
 			if handle() {
-				finished = true
 				return
 			}
 		}
-	}()
+	}, func(f *guard.Fault) {
+		if f != nil {
+			c.reportFault(faultErr("Conn heartbeat (Ping / BytesRead)", f))
+			onTimeout()
+		}
+	})
 }
 
 func (c *Channel) onDrop(conn Conn, code int, reason string) {
@@ -1004,58 +998,55 @@ func (c *Channel) stopping() bool {
 }
 
 // connectOnce runs ConnectFunc bounded by ctx. A connection that arrives
-// after ctx was aborted is closed.
+// after ctx was aborted is closed. Connect is the caller's: it runs isolated
+// (a panic or runtime.Goexit is the error Open returns), and when ctx ends first
+// the call is abandoned and the connection it returns later is closed by the
+// call itself.
 func (c *Channel) connectOnce(ctx context.Context) (Conn, error) {
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
-	type result struct {
-		conn Conn
-		err  error
+	var mu sync.Mutex
+	var conn Conn
+	var err error
+	finished, abandoned := false, false
+	// A fault of Connect after the open gave up has no waiter: it goes to the
+	// channel's error route (late is called once, on the helper goroutine).
+	f := guard.CallIsolated(ctx, "connect", func() {
+		cn, cerr := c.connect(ctx)
+		mu.Lock()
+		if abandoned {
+			mu.Unlock()
+			if cn != nil {
+				c.closeConn(cn) // arrived after the open gave up
+			}
+			return
+		}
+		conn, err, finished = cn, cerr, true
+		mu.Unlock()
+	}, func(lf *guard.Fault) { c.reportFault(faultErr("connect", lf)) })
+	mu.Lock()
+	if f != nil && !finished {
+		abandoned = true // ctx ended first, or Connect faulted
 	}
-	ch := make(chan result, 1)
-	go func() {
-		var conn Conn
-		var err error
-		sent := false
-		defer func() {
-			if !sent {
-				// Connect ended the goroutine (runtime.Goexit): the open must
-				// not wait for it for good.
-				ch <- result{nil, faultError("connect", nil)}
-			}
-		}()
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					conn, err = nil, faultError("connect", r)
-				}
-			}()
-			conn, err = c.connect(ctx)
-		}()
-		sent = true
-		ch <- result{conn, err}
-	}()
-	select {
-	case r := <-ch:
-		if ctx.Err() != nil {
-			if r.conn != nil {
-				c.closeConn(r.conn)
-			}
-			return nil, context.Cause(ctx)
+	cn, cerr, fin := conn, err, finished
+	mu.Unlock()
+	if f != nil && f.Kind != guard.Canceled {
+		return nil, faultErr("connect", f)
+	}
+	if ctx.Err() != nil {
+		if fin && cn != nil {
+			c.closeConn(cn)
 		}
-		if r.err == nil && r.conn == nil {
-			return nil, errors.New("SandboxChannel: connect returned no connection")
-		}
-		return r.conn, r.err
-	case <-ctx.Done():
-		go func() {
-			if r := <-ch; r.conn != nil {
-				c.closeConn(r.conn)
-			}
-		}()
 		return nil, context.Cause(ctx)
 	}
+	if f != nil { // canceled by something other than ctx: cannot happen (ctx is the only stop)
+		return nil, faultErr("connect", f)
+	}
+	if cerr == nil && cn == nil {
+		return nil, errors.New("SandboxChannel: connect returned no connection")
+	}
+	return cn, cerr
 }
 
 func (c *Channel) abortActiveConnect() {
@@ -1209,7 +1200,27 @@ func (c *Channel) enqueue(work func()) {
 	}
 	c.qRunning = true
 	c.qmu.Unlock()
-	go c.runQueue()
+	guard.Go("the channel queue", c.runQueue, c.queueDone)
+}
+
+// queueDone ends a run of the queue. A normal end already cleared qRunning
+// under the lock (runQueue does it when it finds the queue empty). A fault can
+// only come from the SDK's own bookkeeping (every work item runs under the
+// pool's Worker in c.safe): it is reported, and the queue goes on with a new run
+// when work is waiting, so nothing queued is stranded.
+func (c *Channel) queueDone(f *guard.Fault) {
+	if f == nil {
+		return
+	}
+	c.reportFault(faultErr("the channel queue", f))
+	c.qmu.Lock()
+	if len(c.queue) == 0 {
+		c.qRunning = false
+		c.qmu.Unlock()
+		return
+	}
+	c.qmu.Unlock()
+	guard.Go("the channel queue", c.runQueue, c.queueDone) // qRunning stays true
 }
 
 func (c *Channel) runQueue() {
@@ -1456,7 +1467,8 @@ func (c *Channel) safe(fn func()) {
 // the selective-flush timer), where either would end the process or leave the
 // queue half run.
 func callSafe(fn func()) {
-	_ = callGuarded("the error callback", fn)
+	// Error route only, never per frame; ctx never ends, nothing to abandon.
+	_ = guard.CallIsolated(context.Background(), "the error callback", fn, nil)
 }
 
 func mustMarshalInbound(cmd InboundCommand) []byte {

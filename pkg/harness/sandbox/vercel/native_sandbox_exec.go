@@ -7,6 +7,8 @@ import (
 	"path"
 	"strings"
 	"sync"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // RunResult is the outcome of a blocking Sandbox.RunCommand call.
@@ -99,10 +101,20 @@ func (s *Sandbox) spawnCommand(ctx context.Context, cmd string, args []string, c
 	}
 	logsCtx, cancelLogs := context.WithCancel(ctx)
 	p.cancelLogs = cancelLogs
-	go func() {
-		p.consumeLogs(logsCtx)
+	// The log stream talks to the Vercel API through a transport that can reach a
+	// caller's http.Client (OIDCRefresh.HTTPClient refreshes the token inside
+	// it): a panic or runtime.Goexit there must not end the process or leave
+	// Wait on logsDone for good. The end of the stream (the buffers' close,
+	// logsDone) is published by the guard's done, after the fault is known.
+	guard.Go("vercel sandbox command logs", func() { p.consumeLogs(logsCtx) }, func(f *guard.Fault) {
+		if f != nil {
+			p.logsErr = f
+		}
+		p.stdout.Close(p.logsErr)
+		p.stderr.Close(p.logsErr)
+		close(p.logsDone)
 		cancelLogs()
-	}()
+	})
 	return p, nil
 }
 
@@ -125,9 +137,6 @@ func (p *RemoteProcess) consumeLogs(ctx context.Context) {
 		}
 	})
 	p.logsErr = err
-	p.stdout.Close(err)
-	p.stderr.Close(err)
-	close(p.logsDone)
 }
 
 // PID is unavailable via the Vercel Sandbox HTTP API.

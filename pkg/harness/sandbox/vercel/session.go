@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/posixpath"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
 )
 
@@ -137,7 +138,13 @@ func (s *Session) Spawn(ctx context.Context, opts providerutils.SandboxProcessOp
 		spawnSeam("started")
 	}
 	a := &sandboxProcessAdapter{ctx: ctx, proc: proc}
-	stop := context.AfterFunc(ctx, func() { _ = a.Kill() })
+	// The kill request goes through the same transport as every API call (it can
+	// reach a caller's OIDCRefresh.HTTPClient): the hook starts a rooted goroutine
+	// for it, so a panic or runtime.Goexit there is dropped like the kill's error
+	// (nothing waits for a kill-on-cancel) and never ends the process.
+	stop := context.AfterFunc(ctx, func() {
+		guard.Go("vercel sandbox kill on cancel", func() { _ = a.Kill() }, func(*guard.Fault) {})
+	})
 	if spawnSeam != nil {
 		spawnSeam("registered")
 	}

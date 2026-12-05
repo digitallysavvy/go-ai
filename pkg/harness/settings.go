@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/digitallysavvy/go-ai/pkg/ai"
-	"github.com/digitallysavvy/go-ai/pkg/harness/internal/guarded"
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 	"github.com/digitallysavvy/go-ai/pkg/provider/types"
 	"github.com/digitallysavvy/go-ai/pkg/providerutils"
@@ -120,16 +120,17 @@ func safeCallback[E any](fn func(context.Context, E), report func(recovered inte
 		return nil
 	}
 	return func(ctx context.Context, e E) {
-		// guarded.Run: a callback that panics or ends its goroutine
+		// guard.CallIsolated: a callback that panics or ends its goroutine
 		// (runtime.Goexit, t.Fatal) is logged and the turn goes on (TS
 		// allSettled); run on the driver goroutine, a Goexit would end it and
 		// leave the caller's stream open for good (round 118).
-		if err := guarded.Run("the callback", func() { fn(ctx, e) }); err != nil && report != nil {
+		// Once per lifecycle event (not per chunk); ctx never ends (the turn
+		// goes on after the callback, it is never abandoned).
+		if f := guard.CallIsolated(context.Background(), "the callback", func() { fn(ctx, e) }, nil); f != nil && report != nil {
 			// Not silent: the turn goes on, the failure is logged.
-			func() {
-				defer func() { _ = recover() }()
-				report(err)
-			}()
+			err := faultError("the callback", f)
+			// A fault of the reporting hook itself is the only one dropped.
+			_ = guard.Call("the callback fault report", func() { report(err) })
 		}
 	}
 }

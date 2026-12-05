@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/digitallysavvy/go-ai/pkg/harness/internal/jsstr"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
 
 // This file ports the part of libfx's createFxEngine (fx-sdk.js:2252-3494)
@@ -938,11 +939,19 @@ func (a *Agent) Prompt(ctx context.Context, blocks []PromptBlock) (*Turn, error)
 	a.mu.Unlock()
 	a.engine.OpenSteering()
 	stop := context.AfterFunc(ctx, t.Cancel)
-	go func() {
+	// Rooted in the guard: a fault of anything the request path calls is the
+	// turn's error, never a turn that waits for good (done publishes the end).
+	var res TurnResult
+	var sendErr error
+	guard.Go("fx runtime: the prompt request", func() {
+		res, sendErr = a.sendPrompt(sessionID, t.id, prompt, images)
+	}, func(f *guard.Fault) {
 		defer stop()
-		res, err := a.sendPrompt(sessionID, t.id, prompt, images)
-		t.finish(res, err)
-	}()
+		if f != nil {
+			res, sendErr = TurnResult{}, f
+		}
+		t.finish(res, sendErr)
+	})
 	return t, nil
 }
 
