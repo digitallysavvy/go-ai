@@ -49,7 +49,10 @@ func TestR120closeoutApprovalSitesFailClosed(t *testing.T) {
 			}}}
 		}},
 		{"needs-approval", func(fire func(), _ chan struct{}) (interface{}, *Options) {
-			return types.ToolNeedsApprovalFunc(func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool { fire(); return false }),
+			return types.ToolNeedsApprovalFunc(func(context.Context, map[string]interface{}, types.ToolNeedsApprovalOptions) bool {
+					fire()
+					return false
+				}),
 				&Options{Approval: &ApprovalOptions{OnApprovalRequired: func(context.Context, ApprovalRequest) (ApprovalDecision, error) { return Approved(), nil }}}
 		}},
 	}
