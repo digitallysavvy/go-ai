@@ -423,13 +423,23 @@ func fetchResponseOKWithBody(resp *http.Response) bool {
 // invalid sequences replaced). A failed body read rejects with its own
 // error, as response.text() does. The body is closed.
 func failedFetchChatError(resp *http.Response, rawURL string) error {
-	payload, err := fileutil.ReadResponseWithSizeLimit(resp, rawURL, fileutil.DefaultMaxDownloadSize)
+	var payload []byte
+	var err error
+	// The read of the caller's body is guarded too: a Read that panics must not
+	// skip the Close below (the old defer closed the body while it unwound).
+	readFault := guard.Call("workflow chat transport", func() {
+		payload, err = fileutil.ReadResponseWithSizeLimit(resp, rawURL, fileutil.DefaultMaxDownloadSize)
+	})
 	// The body belongs to the caller's http.Client: its Close is the caller's
 	// code, a guarded call after the read, not a defer that would unwind with the
 	// fault of the transport goroutine. A panic of it is that goroutine's fault
 	// (the stream's error), as it was when it escaped the deferred call.
-	if f := guard.Call("workflow chat transport", func() { resp.Body.Close() }); f != nil { //nolint:errcheck
-		return f
+	closeFault := guard.Call("workflow chat transport", func() { resp.Body.Close() }) //nolint:errcheck
+	if readFault != nil {
+		return readFault
+	}
+	if closeFault != nil {
+		return closeFault
 	}
 	if err != nil {
 		return err
