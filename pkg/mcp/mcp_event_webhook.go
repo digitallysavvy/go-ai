@@ -105,7 +105,7 @@ func (h *mcpEventWebhook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var body []byte
 	if f := guard.Call("MCP event webhook callback", func() { status, body = h.handle(w, r) }); f != nil {
-		if f.Kind == guard.Panic && f.Text == http.ErrAbortHandler.Error() {
+		if f.ValueIs(http.ErrAbortHandler) {
 			// net/http's own way to abort the connection is not a failed delivery
 			panic(http.ErrAbortHandler)
 		}
