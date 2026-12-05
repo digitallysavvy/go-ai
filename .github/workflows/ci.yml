@@ -5,6 +5,14 @@ name: CI
 #
 # Scratch branches named ci/** run the full gate before a PR branch is updated:
 #   git push origin <branch>:ci/<name>
+# A ci/** push runs everything a pull request runs. The jobs that compare against
+# a base (Tests move with code, Append-only tables, Regression tests, changed-line
+# coverage) get theirs from the "Resolve the base" job: the pull request's base,
+# or on a push the input `base` of a manual run, else a `Ci-Base: <sha>` trailer
+# in the head commit's message, else the merge base with origin/catchup-7.0.140
+# (scripts/gate.sh base). Race and non-race tests run on Linux (Go 1.26 and
+# 1.27) and on macOS (Go 1.26). Every go test run has a per-package timeout, and
+# a failed job uploads its test log.
 on:
   push:
     branches:
@@ -13,6 +21,12 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Commit the base-dependent jobs compare against (default: the Ci-Base trailer of the head commit, else the merge base with origin/catchup-7.0.140)'
+        required: false
+        default: ''
 
 # One run per ref; a newer push cancels the older run. Runs on main are never
 # cancelled, so every main commit publishes its coverage badge.
@@ -35,13 +49,66 @@ env:
   SHARDS: '5'
   WIRE_GROUPS: '4'
   PROVIDERS_HEAVY: 'TestConformance|TestConformanceWS|TestR111prov2OrdinaryValuesInUnreadMembersChangeNothing'
-  # Passed to every go test run; under the jobs' timeout-minutes.
-  TEST_TIMEOUT: '40m'
+  # go test -timeout, per package binary: a hang fails in minutes with a
+  # goroutine dump. SLOW_TEST_TIMEOUT is for the race packages that take over
+  # 8 minutes in a run (run 47495780481: pkg/ai 995 s, harness/acp 602 s,
+  # pkg/workflow 512 s, pkg/provider 462 s, providers/openai 460 s,
+  # pkg/telemetry 435 s, pkg/providers 424 s, cycleguard 315 s, moonshot 304 s,
+  # registrylint 295 s): the split groups ai-*, workflow-*, provider-*,
+  # telemetry-*, cycleguard-*, providers heavy and rest, and a shard that holds
+  # a package of SLOW_SHARD_PACKAGES. Both are under the jobs' timeout-minutes.
+  TEST_TIMEOUT: '20m'
+  SLOW_TEST_TIMEOUT: '30m'
+  SLOW_SHARD_PACKAGES: '(pkg/harness/acp|pkg/providers/openai|pkg/providers/moonshot|pkg/internal/registrylint)$'
   # Fuzz job: seconds per target, and the longest a shard may run (minutes).
   FUZZ_SECONDS: '10'
   FUZZ_BUDGET_MIN: '5'
 
 jobs:
+  # The base the comparing jobs use (see the header). Pull requests: the PR's
+  # base and head. A ci/** push or a manual run: head = the pushed commit, base
+  # from scripts/gate.sh base (a base that cannot be resolved fails here, not
+  # in the jobs). Other pushes (main) compare nothing and get empty outputs.
+  base:
+    name: Resolve the base
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+      head: ${{ steps.base.outputs.head }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve the base and the head
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          DISPATCH_BASE: ${{ github.event.inputs.base }}
+        run: |
+          base=""
+          head=""
+          if [ "$EVENT" = pull_request ]; then
+            base="$PR_BASE"
+            head="$PR_HEAD"
+          elif [ "$EVENT" = workflow_dispatch ] || [ "${REF#refs/heads/ci/}" != "$REF" ]; then
+            head="$GITHUB_SHA"
+            base="$(GATE_BASE="$DISPATCH_BASE" scripts/gate.sh base "$head")"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Base of the comparing jobs"
+            echo
+            echo "- base: \`${base:-none}\`"
+            echo "- head: \`${head:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Proves the splits: every package from `go list ./...` is in exactly one
   # shard or is pkg/providers, every TestTSWire recording is in exactly one
   # wire group, and the "everything else" run of pkg/providers plus the wire
@@ -86,11 +153,11 @@ jobs:
       # one existing top-level test other than TestTSWire.
       - name: Check the pkg/providers split covers every top-level test
         run: |
-          go test ./pkg/providers -list '.*' | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/all.txt"
-          wire=$(go test ./pkg/providers -list '^TestTSWire$' | grep -E '^(Test|Example|Fuzz|Benchmark)')
+          go test -timeout "$TEST_TIMEOUT" ./pkg/providers -list '.*' | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/all.txt"
+          wire=$(go test -timeout "$TEST_TIMEOUT" ./pkg/providers -list '^TestTSWire$' | grep -E '^(Test|Example|Fuzz|Benchmark)')
           test "$wire" = "TestTSWire"
           grep -x -c 'TestTSWire' "$RUNNER_TEMP/all.txt" | grep -x 1
-          go test ./pkg/providers -list "^($PROVIDERS_HEAVY)\$" | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/heavy.txt"
+          go test -timeout "$TEST_TIMEOUT" ./pkg/providers -list "^($PROVIDERS_HEAVY)\$" | grep -E '^(Test|Example|Fuzz|Benchmark)' | sort > "$RUNNER_TEMP/heavy.txt"
           printf '%s\n' "$PROVIDERS_HEAVY" | tr '|' '\n' | sort > "$RUNNER_TEMP/named.txt"
           diff "$RUNNER_TEMP/named.txt" "$RUNNER_TEMP/heavy.txt"
           if grep -x -q 'TestTSWire' "$RUNNER_TEMP/heavy.txt"; then echo "PROVIDERS_HEAVY must not name TestTSWire" >&2; exit 1; fi
@@ -101,16 +168,20 @@ jobs:
   # go test -race over every package except pkg/providers, split into shards
   # that run in parallel; weights are in .github/scripts/shard-weights.txt.
   test:
-    name: Test (${{ matrix.go }}, shard ${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
+    name: Test (${{ matrix.go }}, shard ${{ matrix.shard }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 70 || 50 }}
     strategy:
       fail-fast: false
       matrix:
-        # "mod" is the Go version in go.mod. ci/** scratch branches run it only;
-        # pull requests and main also run Go 1.27.
-        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        # "mod" is the Go version in go.mod. Linux runs it and Go 1.27; macOS
+        # (darwin-only paths: kqueue, process groups, fd hand-off) runs "mod".
+        go: [mod, '1.27']
+        os: [ubuntu-latest, macos-latest]
         shard: [0, 1, 2, 3, 4]
+        exclude:
+          - os: macos-latest
+            go: '1.27'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -155,6 +226,7 @@ jobs:
       # wazero's compilation cache (machine code with only a CRC check) is
       # rebuilt in each run rather than restored.
       - name: Cache fx-core.wasm
+        if: runner.os == 'Linux'
         uses: actions/cache@v4
         with:
           path: ~/.cache/go-ai/fx/${{ steps.fxpin.outputs.version }}/fx-core.wasm
@@ -165,6 +237,11 @@ jobs:
           go list ./... | grep -v -x "$(go list -m)/pkg/providers" | .github/scripts/shard-packages.sh "${{ matrix.shard }}" "$SHARDS" > "$RUNNER_TEMP/packages.txt"
           echo "shard ${{ matrix.shard }}: $(wc -l < "$RUNNER_TEMP/packages.txt") packages"
           cat "$RUNNER_TEMP/packages.txt"
+          # A shard with one of the slow packages gets the longer timeout (a
+          # value written to GITHUB_ENV replaces the workflow's for later steps).
+          if grep -E -q "$SLOW_SHARD_PACKAGES" "$RUNNER_TEMP/packages.txt"; then
+            echo "TEST_TIMEOUT=$SLOW_TEST_TIMEOUT" >> "$GITHUB_ENV"
+          fi
 
       - name: Run tests
         # GOAI_FX_WASM_TEST=1 makes the real fx-core.wasm tests required: they
@@ -172,34 +249,54 @@ jobs:
         # when it cannot be prepared.
         env:
           GOAI_FX_WASM_TEST: '1'
-        run: xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt"
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          echo "go test -timeout $TEST_TIMEOUT per package"
+          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log"
 
       # The kind matrices run each kind in a child process that writes no
       # coverage; without -cover the child is not slowed about 3x by atomic
       # counters under -race (see kinds-matrix.sh).
       - name: Run the kind matrices (no coverage)
-        run: .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt"
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log"
 
       - name: Upload coverage profile
-        if: matrix.go == 'mod'
+        if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: coverage.out
           retention-days: 1
 
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-${{ matrix.os }}-${{ matrix.go }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
+
   # go test -race of the packages in .github/scripts/test-splits.txt, each in
   # two halves by top-level test name ("<pkg>-heavy" runs the tests the regex
   # names, "<pkg>-rest" the others); the shards leave these packages out. The
   # matrix lists exactly `test-splits.sh groups` (TestTestSplitsMatchWorkflows).
   test-split:
-    name: Test (${{ matrix.go }}, ${{ matrix.group }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
+    name: Test (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 70 || 50 }}
     strategy:
       fail-fast: false
       matrix:
-        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        go: [mod, '1.27']
+        os: [ubuntu-latest, macos-latest]
+        exclude:
+          - os: macos-latest
+            go: '1.27'
         group: [codemode-heavy, codemode-rest, workflow-budgets, workflow-differential, workflow-rest, provider-budget-ladders, provider-budget-limits, provider-rest, ai-budget-ladders, ai-budget-adversarial, ai-callback-matrices, ai-rest, harnessutil-guardmodel, harnessutil-guardmodel-checks, harnessutil-verifyguard, harnessutil-matrices, harnessutil-rest, providerutils-budgetmodel, providerutils-rest, cycleguard-budget-work, cycleguard-budget-trees, cycleguard-rest, telemetry-corpus, telemetry-rest]
     steps:
       - name: Checkout code
@@ -225,21 +322,40 @@ jobs:
       - name: Run tests
         env:
           SPLIT_SKIP_ALSO: TestAdversarialKinds
-        run: .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          case "${{ matrix.group }}" in
+            ai-*|workflow-*|provider-*|telemetry-*|cycleguard-*) TEST_TIMEOUT="$SLOW_TEST_TIMEOUT" ;;
+          esac
+          echo "go test -timeout $TEST_TIMEOUT"
+          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
 
       # As in the shards: the rest group's package runs its kind matrix
       # without coverage (the named groups never select it).
       - name: Run the kind matrix (no coverage)
         if: endsWith(matrix.group, '-rest')
-        run: .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT"
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log"
 
       - name: Upload coverage profile
-        if: matrix.go == 'mod'
+        if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.group }}
           path: coverage.out
           retention-days: 1
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-${{ matrix.os }}-${{ matrix.go }}-${{ matrix.group }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # go test WITHOUT -race of the packages that have a file with a `race` or
   # `!race` build tag (pkg/workflow, pkg/telemetry, pkg/internal/{cycleguard,
@@ -254,7 +370,7 @@ jobs:
   test-norace:
     name: Test without -race (${{ matrix.group }})
     runs-on: ubuntu-latest
-    # Longer than TEST_TIMEOUT (40m), so a hang ends in go test's goroutine dump.
+    # Longer than TEST_TIMEOUT, so a hang ends in go test's goroutine dump.
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -274,7 +390,19 @@ jobs:
         run: go mod download
 
       - name: Run the tests without -race
-        run: .github/scripts/norace.sh run "${{ matrix.group }}" -v -count=1 -timeout "$TEST_TIMEOUT"
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          .github/scripts/norace.sh run "${{ matrix.group }}" -v -count=1 -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/norace.log"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-norace-${{ matrix.group }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # go test -race of pkg/providers, split by test name into parallel groups: the
   # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
@@ -282,13 +410,17 @@ jobs:
   # tests named in PROVIDERS_HEAVY) and "rest" (every other test). The shards-prove job checks the split. The package has
   # no non-test code, so there is no coverage profile to merge.
   test-providers:
-    name: Test providers (${{ matrix.go }}, ${{ matrix.group }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
+    name: Test providers (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 70 || 50 }}
     strategy:
       fail-fast: false
       matrix:
-        go: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["mod"]' || '["mod","1.27"]') }}
+        go: [mod, '1.27']
+        os: [ubuntu-latest, macos-latest]
+        exclude:
+          - os: macos-latest
+            go: '1.27'
         group: [heavy, rest, wire-0, wire-1, wire-2, wire-3]
     steps:
       - name: Checkout code
@@ -313,23 +445,90 @@ jobs:
 
       - name: Run tests
         run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
           group="${{ matrix.group }}"
-          if [ "$group" = heavy ]; then
-            go test -v -race -timeout "$TEST_TIMEOUT" -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
-          elif [ "$group" = rest ]; then
-            go test -v -race -timeout "$TEST_TIMEOUT" -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
-          else
-            TSWIRE_PKG="$(.github/scripts/wire-groups.sh "${group#wire-}" "$WIRE_GROUPS")"
-            echo "TSWIRE_PKG=$TSWIRE_PKG"
-            TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
-          fi
+          {
+            if [ "$group" = heavy ]; then
+              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
+            elif [ "$group" = rest ]; then
+              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
+            else
+              TSWIRE_PKG="$(.github/scripts/wire-groups.sh "${group#wire-}" "$WIRE_GROUPS")"
+              echo "TSWIRE_PKG=$TSWIRE_PKG"
+              TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
+            fi
+          } 2>&1 | tee "$RUNNER_TEMP/testlogs/providers.log"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-${{ matrix.os }}-${{ matrix.go }}-providers-${{ matrix.group }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # go test WITHOUT -race on macOS, the whole module in 7 jobs: the 5 shards of
+  # shard-packages.sh (every package except pkg/providers and the split
+  # packages), the split packages whole (test-splits.sh packages) and
+  # pkg/providers whole. The race jobs above run the same packages on macOS too
+  # (their matrices have os: macos-latest); together they are the full suite on
+  # the platform the laptop uses. No coverage.
+  test-macos-plain:
+    name: Test without -race on macOS (${{ matrix.group }})
+    runs-on: macos-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [shard-0, shard-1, shard-2, shard-3, shard-4, split-packages, providers]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run the tests without -race
+        env:
+          GOAI_FX_WASM_TEST: '1'
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/testlogs"
+          module="$(go list -m)"
+          group="${{ matrix.group }}"
+          timeout="$TEST_TIMEOUT"
+          case "$group" in
+            shard-*) go list ./... | grep -v -x "$module/pkg/providers" | .github/scripts/shard-packages.sh "${group#shard-}" "$SHARDS" > "$RUNNER_TEMP/packages.txt" ;;
+            split-packages) .github/scripts/test-splits.sh packages > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+            providers) echo "$module/pkg/providers" > "$RUNNER_TEMP/packages.txt"; timeout="$SLOW_TEST_TIMEOUT" ;;
+          esac
+          echo "$group: $(wc -l < "$RUNNER_TEMP/packages.txt") packages, go test -timeout $timeout"
+          cat "$RUNNER_TEMP/packages.txt"
+          xargs go test -v -count=1 -timeout "$timeout" < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/plain.log"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-macos-plain-${{ matrix.group }}
+          path: ${{ runner.temp }}/testlogs
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Merges the shards' coverage profiles (the shards share no package; the two
   # halves of a split package report the same blocks, whose counts are added),
   # writes the summary, and publishes the badge from main.
   coverage:
     name: Coverage
-    needs: [test, test-split]
+    needs: [base, test, test-split]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -381,18 +580,20 @@ jobs:
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Report only (M2): coverage of the lines this pull request adds to
+      # Report only (M2): coverage of the lines this pull request (or a ci/**
+      # push, against its resolved base) adds to
       # non-test Go files under pkg/, per package, in the job summary. It never
       # fails (the step is continue-on-error and the program exits 0); the data
       # is for choosing a threshold later. Only a package's own tests count
       # (no -coverpkg), so code exercised mostly by other packages' tests
       # reads low. Logic and tests: .github/scripts/cichecks (changedcov).
       - name: Changed-line coverage (report only)
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
         continue-on-error: true
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" HEAD sdk.cov
+          BASE_SHA: ${{ needs.base.outputs.base }}
+          HEAD_SHA: ${{ needs.base.outputs.head }}
+        run: go run ./.github/scripts/cichecks changedcov "$BASE_SHA" "$HEAD_SHA" sdk.cov
 
       # README badge: shields.io reads badges/coverage.json from the `badges` branch.
       - name: Publish coverage badge
@@ -511,14 +712,16 @@ jobs:
       - name: Build examples
         run: ./.github/scripts/build-examples.sh
 
-  # Pull requests only: non-test Go code under pkg/ may not change in a package
+  # Pull requests and ci/** pushes (against the base of the "Resolve the base"
+  # job): non-test Go code under pkg/ may not change in a package
   # without a _test.go change in the same package. Override with a
   # "Tests-Not-Needed(pkg/path): <reason>" line in a commit message (per
   # package), or the PR label tests-not-needed (PR-wide, shown as a warning;
   # add the label, then re-run this job). See AGENTS.md.
   tests-move-with-code:
     name: Tests move with code
-    if: github.event_name == 'pull_request'
+    needs: base
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -535,8 +738,8 @@ jobs:
 
       - name: Find packages changed without a test change
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ needs.base.outputs.base }}
+          HEAD_SHA: ${{ needs.base.outputs.head }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           # Stdout lists the offending packages; the report (offenders, bare
@@ -566,16 +769,17 @@ jobs:
       - name: Vet and test the scripts
         run: |
           go vet ./.github/scripts/...
-          go test -race ./.github/scripts/...
+          go test -race -timeout "$TEST_TIMEOUT" ./.github/scripts/...
 
-  # Pull requests only (M9): the spec tables (pkg/internal/registrylint/*.tsv,
+  # Pull requests and ci/** pushes (M9): the spec tables (pkg/internal/registrylint/*.tsv,
   # pkg/providers/options_exceptions.tsv) and the seeds (testdata/fuzz, golden
   # files) only grow. A deleted file or row, or a row whose first column
   # disappears, fails unless a commit of the pull request says
   # "Spec-Change(<file>): <reason>". Logic and tests: .github/scripts/cichecks.
   append-only-tables:
     name: Append-only tables
-    if: github.event_name == 'pull_request'
+    needs: base
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -592,8 +796,8 @@ jobs:
 
       - name: Reject removed rows and files
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ needs.base.outputs.base }}
+          HEAD_SHA: ${{ needs.base.outputs.head }}
         run: go run ./.github/scripts/cichecks appendonly "$BASE_SHA" "$HEAD_SHA"
 
   # Fuzz targets (M5), pull requests and ci/** scratch branches: every Fuzz
@@ -608,7 +812,7 @@ jobs:
   # tests: .github/scripts/cichecks (fuzzplan).
   fuzz-plan:
     name: Fuzz targets
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/ci/')
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -669,7 +873,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Pull requests only, REPORT ONLY (M7): for each commit with a
+  # Pull requests and ci/** pushes, REPORT ONLY (M7): for each commit with a
   # "Regression-Test: <package path>.<TestName>" trailer, put the commit's
   # non-test files back to the parent's version and run that test, which must
   # fail (an assertion, a panic or a timeout; a build error needs
@@ -680,7 +884,8 @@ jobs:
   # .github/scripts/cichecks (revertrun).
   revert-and-run:
     name: Regression tests fail without the fix (report only)
-    if: github.event_name == 'pull_request'
+    needs: base
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/heads/ci/')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     continue-on-error: true
@@ -698,8 +903,8 @@ jobs:
 
       - name: Revert each fix and run its regression test
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ needs.base.outputs.base }}
+          HEAD_SHA: ${{ needs.base.outputs.head }}
         run: go run ./.github/scripts/cichecks revertrun "$BASE_SHA" "$HEAD_SHA"
 
   # PLACEHOLDER (owner, round 108): a coverage job (gate on coverage of changed
@@ -707,14 +912,14 @@ jobs:
   # Add it here and to the `needs` of `gate`. The `coverage` job above only
   # merges the shards' profiles for the summary and the badge; it gates nothing.
 
-  # One status for the whole gate (tests-move-with-code is skipped outside pull
-  # requests, which counts as passed). The docs checks (snippets, reference, links)
+  # One status for the whole gate (the comparing jobs are skipped on pushes to
+  # main, which counts as passed). The docs checks (snippets, reference, links)
   # run in the Deploy Docs workflow, which also triggers on ci/** pushes and
   # reports its own status.
   gate:
     name: Gate
     if: always()
-    needs: [shards-prove, test, test-split, test-norace, test-providers, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
+    needs: [base, shards-prove, test, test-split, test-norace, test-providers, test-macos-plain, coverage, lint, build, vet-32bit, build-examples, tests-move-with-code, ci-scripts, append-only-tables, fuzz-plan, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
