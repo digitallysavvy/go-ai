@@ -18,7 +18,7 @@ func (b r120confAReadPanicBody) Close() error             { b.closed.Add(1); ret
 type r120confAReadPanicRT struct{ closed *atomic.Int32 }
 
 func (rt r120confAReadPanicRT) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: r120confAReadPanicBody{rt.closed}}, nil
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: r120confAReadPanicBody(rt)}, nil
 }
 
 func TestR120confAPolicyBodyClosedWhenReadPanics(t *testing.T) {
