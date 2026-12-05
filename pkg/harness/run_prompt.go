@@ -1078,7 +1078,15 @@ func (d *turnDriver) consumeLoop(partsCh <-chan StreamPart) (finished bool, alre
 	// error return — not just the two paths that release it explicitly below.
 	// Mirrors TS run-prompt.ts's top-level `try { ... } finally {
 	// releasePendingStopBoundary(); }` around the whole read loop.
-	defer d.releasePendingStopBoundary()
+	// The release is the adapter's (PinCheckpoint's release func: caller code when
+	// the adapter is the caller's), so the deferred call runs it isolated: a panic
+	// or runtime.Goexit in it neither replaces the fault this goroutine is
+	// unwinding with nor ends it; with no other failure it is the loop's error.
+	defer func() {
+		if f := d.releasePendingStopBoundaryIsolated(); f != nil && err == nil {
+			err = f
+		}
+	}()
 	for {
 		// A pause requested earlier is waiting on the echo of host tool
 		// results started in this response; once they have all arrived,
@@ -2182,6 +2190,18 @@ func (p *pendingStopBoundary) release() {
 	if p.releaseCheckpoint != nil {
 		p.releaseCheckpoint()
 	}
+}
+
+// releasePendingStopBoundaryIsolated is releasePendingStopBoundary for the
+// deferred release of consumeLoop: the pin's release func runs isolated, once
+// per turn, and its fault is returned.
+func (d *turnDriver) releasePendingStopBoundaryIsolated() *guard.Fault {
+	psb := d.pendingStopBoundary
+	if psb == nil {
+		return nil
+	}
+	d.pendingStopBoundary = nil
+	return guard.CallIsolated(context.Background(), "checkpoint release", psb.release, nil)
 }
 
 // releasePendingStopBoundary releases and clears d.pendingStopBoundary, if

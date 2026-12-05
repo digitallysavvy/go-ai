@@ -39,7 +39,9 @@ func TestR120closeoutMarshalFaultsBecomeIssues(t *testing.T) {
 		values = append(values, pv.V)
 	}
 	inputs := map[string]func(v interface{}) interface{}{
-		"view":  func(v interface{}) interface{} { return map[string]interface{}{"a": []interface{}{r111wfvPanicWith{v}}} },
+		"view": func(v interface{}) interface{} {
+			return map[string]interface{}{"a": []interface{}{r111wfvPanicWith{v}}}
+		},
 		"typed": func(v interface{}) interface{} { return r111wfvPanicWith{v} },
 	}
 	schemas := map[string]map[string]interface{}{

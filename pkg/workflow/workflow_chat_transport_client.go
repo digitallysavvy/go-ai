@@ -423,8 +423,11 @@ func fetchResponseOKWithBody(resp *http.Response) bool {
 // invalid sequences replaced). A failed body read rejects with its own
 // error, as response.text() does. The body is closed.
 func failedFetchChatError(resp *http.Response, rawURL string) error {
-	defer resp.Body.Close() //nolint:errcheck
 	payload, err := fileutil.ReadResponseWithSizeLimit(resp, rawURL, fileutil.DefaultMaxDownloadSize)
+	// The body belongs to the caller's http.Client: its Close is the caller's
+	// code, a guarded call after the read, not a defer that would unwind with the
+	// fault of the transport goroutine (a panic of it is dropped).
+	_ = guard.Call("response Body.Close", func() { resp.Body.Close() }) //nolint:errcheck
 	if err != nil {
 		return err
 	}

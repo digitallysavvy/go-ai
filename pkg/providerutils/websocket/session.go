@@ -245,9 +245,10 @@ func (s *Session[T]) SetConn(conn *websocket.Conn) {
 // the dead goroutine would have delivered (round 118). The fault is reported
 // once and the goroutine is gone either way.
 //
-// When the run goroutine ends the guard's done, in this order: records the
-// fault, reads the cause of the session's context, cancels the context, runs
-// the AtEnd cleanups (last registered first) and closes the parts. The body
+// When the run goroutine ends the guard's done, in this order: reads the cause
+// of the session's context (as it was when the run ended), records the fault,
+// cancels the context, runs the AtEnd cleanups (last registered first) and
+// closes the parts. The body
 // publishes nothing in its defers.
 func (s *Session[T]) Go(what string, fn func()) {
 	s.mu.Lock()
@@ -258,12 +259,13 @@ func (s *Session[T]) Go(what string, fn func()) {
 	// it is written (it must not publish the stream's end in a defer: the done
 	// below does, after a fault is recorded)
 	guard.Go(what, func() { fn() }, func(f *guard.Fault) {
+		// the cause the context had when the run ended, before this done cancels it
+		cause := context.Cause(s.ctx)
 		if f != nil {
 			s.SetErr(f)
 			s.cancel()
 		}
 		if runner {
-			cause := context.Cause(s.ctx)
 			s.cancel()
 			s.runCleanups(cause)
 			s.runnerFinished()

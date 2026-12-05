@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/fileutil"
+	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
 )
 
@@ -72,8 +73,12 @@ func (c *httpPolicyClient) Evaluate(ctx context.Context, policyPath string, inpu
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = resp.Body.Close() }()
 	body, err := fileutil.ReadResponseWithSizeLimit(resp, c.evaluateURL(policyPath), maxPolicyResponseBytes)
+	// The body belongs to the caller's http.Client: its Close is the caller's
+	// code, a guarded call after the read, not a defer that would unwind with the
+	// fault of the evaluation goroutine (a panic of it is dropped, as the ignored
+	// Close error was).
+	_ = guard.Call("response Body.Close", func() { _ = resp.Body.Close() })
 	if err != nil {
 		return nil, err
 	}
