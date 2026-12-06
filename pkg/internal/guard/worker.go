@@ -351,7 +351,7 @@ func (c *core) runOne(fn func()) {
 		}()
 		f = newFault(c.what, rec)
 		c.callReport(f)
-		ending = rec == nil
+		ending = f.Kind == Goexit // a recovered panic (panic(nil) under panicnil=1 included) leaves the goroutine running
 	}()
 	fn()
 	returned = true

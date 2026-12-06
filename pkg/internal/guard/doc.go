@@ -140,20 +140,59 @@
 //	ErrorText(ctx, what, err, fallback)
 //	ErrorIs(ctx, what, err, target)
 //
-// and never touches it again outside read (a lint fails errors.Is / As / Unwrap,
-// err.Error() and an fmt verb on an inspected error). Inspect returns read's
-// result and a nil fault; the zero result and one fault (Panic, Goexit) when read
-// faulted; the zero result and a fault of Kind Abandoned when ctx ended first,
-// without waiting for the helper: what the helper produces later is discarded
-// inside the package, never observable by the caller. read returns what it
-// learned and writes no captured variable (it may run after Inspect returned; a
-// lint fails an assignment or an address-of of a captured variable). A nil error
-// is not read. A nil or Background ctx waits for read: the site's row says why
-// that is right. Inspect is not for per-chunk or per-token paths and is not
-// called with a lock held.
+// Inspect returns read's result and a nil fault; the zero result and one fault
+// (Panic, Goexit) when read faulted; the zero result and a fault of Kind
+// Abandoned when ctx ended first, without waiting for the helper: what the
+// helper produces later is discarded inside the package, never observable by the
+// caller. An Abandoned (and a Canceled) fault is errors.Is context.Canceled or
+// context.DeadlineExceeded as ctx.Err() says AND errors.Is the cause the context
+// was ended with (Unwrap returns the cause); its Error text never calls the
+// cause. A nil error is not read (zero result, nil fault). A nil, Background,
+// TODO or WithoutCancel ctx waits for read: the site's row says why that is
+// right. Inspect is not for per-chunk or per-token paths and is not called with
+// a lock held. Under GODEBUG=panicnil=1 a panic(nil) is still a Panic fault.
 //
-// Every site is a row of inspect_sites.tsv with what bounds its ctx and what it
-// does on a fault.
+// Cost: ErrorText, ErrorIs and Inspect each cost the allocations of CallIsolated
+// plus one (the hand-off cell): 5 against 4, measured and pinned.
+//
+// # What read may be (the shapes the lint accepts)
+//
+// The helper may still be running after Inspect returned, so read must write
+// nothing the caller can see. The lint therefore accepts only this shape: the
+// read argument of Inspect is a FUNCTION LITERAL written at the call (not a
+// named function, a variable or a method value), it returns what it learned (a
+// small struct for several answers), and its body uses no variable from outside
+// the literal except values of basic, string or error type, declared before the
+// call and only READ (no assignment, ++, &, range assignment, method call or
+// field access). It reads the inspected error through its parameter:
+//
+//	type waitInfo struct{ own, benign bool }
+//	info, f := guard.Inspect(ctx, "sandbox Wait error", err, func(e error) waitInfo {
+//		var g *guard.Fault // declared inside: free to write
+//		return waitInfo{errors.As(e, &g), errors.Is(e, context.Canceled)}
+//	})
+//
+// A decision that has to be made before a later, riskier read (a protection
+// check, then a text) is its own Inspect (or ErrorIs), so the decision survives
+// a fault of the second read.
+//
+// # Passing the error on after inspecting it
+//
+// A site that inspected err still hands the ORIGINAL value on: return it, store
+// it in a field or a named result, put it in a composite literal or a channel,
+// or compare it with nil. Nothing else touches it outside read (no errors.Is /
+// As / Unwrap, no err.Error(), no fmt, log or slog verb, no helper, no copy into
+// a local variable, no type assertion): the lint fails each, and the only calls
+// that may take it are the functions on the pass-through list in the lint, each
+// with the reason it runs none of its methods. Never wrap it with %w (or a
+// wrapper type whose Error calls the inner one) and then read the wrapper: that
+// moves caller code to whoever formats the wrapper, and does not make it safe.
+//
+//	text := guard.ErrorText(ctx, "host tool error", err, "") // inspected once, here
+//	return &hostToolFailure{err: err, text: text}               // passed on unchanged
+//
+// A caller that later formats the stored error (a logger, a UI) is a site of its
+// own and inspects it the same way.
 //
 // # The rule for a fault of Inspect (fail closed)
 //
@@ -163,8 +202,23 @@
 // Abandoned included: "the error could not be read" is "not allowed", "protected",
 // "denied", never "allowed". A classification that only picks a message or a log
 // line keeps the earlier value (the error as it was, a fixed text) on any fault.
-// The row of a site names which of fail-closed, fixed-text or keep-earlier-value
-// it is.
+// Every site is a row of inspect_sites.tsv with what bounds its ctx and which of
+// fail-closed, fixed-text or keep-earlier-value it does.
+//
+// # Outside the lints
+//
+// The lints read one function body, on resolved identities (an aliased import,
+// a dot import or guard.Inspect[T] is the same site; a method value or a
+// variable holding an entry point is itself a finding). They cannot see, and the
+// rules below are the reviewer's: (1) a lock held by a CALLER of the function
+// that inspects (the lint sees only locks, lock-named helpers, channel
+// semaphores and sync.Once functions inside one body); (2) a function the read
+// literal CALLS that writes shared state (the literal itself writes nothing
+// outside; its callees are trusted to be pure reads); (3) a different function
+// that later formats the error the inspecting function returned or stored; (4) a
+// read that starts a goroutine which goes on mutating a value it returned. Each
+// is pinned as "not seen" in the plants so that a lint which learns one must
+// change this paragraph.
 //
 // # Goexit and Call
 //

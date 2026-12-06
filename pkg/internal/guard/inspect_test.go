@@ -5,15 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/faultcell"
 	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
+	"github.com/digitallysavvy/go-ai/pkg/internal/panicvals"
 )
 
 // Proof of Inspect (r121 contract I1 to I7, I9, I11): a model with seeded random
@@ -427,8 +430,9 @@ func TestGuardInspectAbandonedResultIsNeverObserved(t *testing.T) {
 	snap.Settled(t)
 }
 
-// TestGuardInspectAllocationBound (I7): at most the allocations of CallIsolated
-// plus one.
+// TestGuardInspectAllocationBound (I7): each of the three costs at most the
+// allocations of CallIsolated plus one: the cell. (Measured under -race, which
+// adds none here: CallIsolated 4, Inspect 5, ErrorText 5, ErrorIs 5.)
 func TestGuardInspectAllocationBound(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -436,16 +440,25 @@ func TestGuardInspectAllocationBound(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		ctx  context.Context
-	}{{"nil", nil}, {"background", context.Background()}, {"cancelable", ctx}} {
+	}{{"nil", noCtx}, {"background", context.Background()}, {"cancelable", ctx}} {
 		iso := testing.AllocsPerRun(200, func() { _ = CallIsolated(c.ctx, "x", nop, nil) })
-		ins := testing.AllocsPerRun(200, func() { _, _ = Inspect(c.ctx, "x", errBoom, read) })
-		t.Logf("%s: CallIsolated=%v Inspect=%v", c.name, iso, ins)
-		if ins > iso+1 {
-			t.Errorf("%s: Inspect allocates %v, CallIsolated %v (bound: +1)", c.name, ins, iso)
+		for fn, run := range map[string]func(){
+			"Inspect":   func() { _, _ = Inspect(c.ctx, "x", errBoom, read) },
+			"ErrorText": func() { _ = ErrorText(c.ctx, "x", errBoom, "") },
+			"ErrorIs":   func() { _, _ = ErrorIs(c.ctx, "x", errBoom, errSentinel) },
+		} {
+			n := testing.AllocsPerRun(200, run)
+			t.Logf("%s %s: %v (CallIsolated %v)", c.name, fn, n, iso)
+			if n > iso+1 {
+				t.Errorf("%s %s allocates %v, CallIsolated %v (bound +1)", c.name, fn, n, iso)
+			}
 		}
 	}
 	if n := testing.AllocsPerRun(200, func() { _, _ = Inspect(noCtx, "x", nil, read) }); n != 0 {
 		t.Errorf("Inspect of a nil error allocates %v", n)
+	}
+	if n := testing.AllocsPerRun(200, func() { _, _ = ErrorIs(noCtx, "x", nil, errSentinel) }); n != 0 {
+		t.Errorf("ErrorIs of a nil error allocates %v", n)
 	}
 }
 
@@ -547,6 +560,199 @@ func TestGuardInspectNoFaultKillsTheProcess(t *testing.T) {
 				t.Fatalf("%d %v", v, f)
 			}
 		})
+	}
+	faultcell.RunAll(t, cells)
+}
+
+// TestGuardAbandonedIsCanceledWithCause (M1, I3): the fault of an ended context
+// is errors.Is context.Canceled / DeadlineExceeded as ctx.Err() says, AND
+// errors.Is the cause the context was ended with.
+func TestGuardAbandonedIsCanceledWithCause(t *testing.T) {
+	cause := errors.New("the turn was stopped by the user")
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(cause)
+	_, f := Inspect(ctx, "x", errBoom, func(error) int { return 1 })
+	if f == nil || f.Kind != Abandoned {
+		t.Fatalf("want Abandoned, got %v", f)
+	}
+	if !errors.Is(f, context.Canceled) || !errors.Is(f, cause) || errors.Is(f, context.DeadlineExceeded) {
+		t.Errorf("Canceled=%v cause=%v Deadline=%v", errors.Is(f, context.Canceled), errors.Is(f, cause), errors.Is(f, context.DeadlineExceeded))
+	}
+	tctx, tcancel := context.WithTimeoutCause(context.Background(), 0, cause)
+	defer tcancel()
+	<-tctx.Done()
+	_, f = Inspect(tctx, "x", errBoom, func(error) int { return 1 })
+	if !errors.Is(f, context.DeadlineExceeded) || !errors.Is(f, cause) || errors.Is(f, context.Canceled) {
+		t.Errorf("deadline: Deadline=%v cause=%v Canceled=%v", errors.Is(f, context.DeadlineExceeded), errors.Is(f, cause), errors.Is(f, context.Canceled))
+	}
+	// the same through ErrorIs and CallIsolated (the Canceled fault)
+	_, f = ErrorIs(ctx, "x", errBoom, errSentinel)
+	if !errors.Is(f, context.Canceled) || !errors.Is(f, cause) {
+		t.Errorf("ErrorIs fault: %v", f)
+	}
+	if f := CallIsolated(ctx, "x", nop, nil); f == nil || f.Kind != Canceled || !errors.Is(f, context.Canceled) || !errors.Is(f, cause) {
+		t.Errorf("CallIsolated fault: %v", f)
+	}
+	// a fault that is not a context end is none of them
+	if _, f := Inspect(noCtx, "x", errBoom, func(error) int { panic("x") }); errors.Is(f, context.Canceled) || errors.Is(f, errSentinel) {
+		t.Errorf("a Panic fault is Is something it is not: %v", f)
+	}
+}
+
+type loudCause struct{ called *atomic.Int32 }
+
+func (c loudCause) Error() string { c.called.Add(1); return "loud" }
+
+// TestGuardAbandonedFaultDoesNotCallTheCause (L9): the fault's Error, Unwrap and
+// Is run no method of the context's cause (a cause can be caller code) beyond
+// what errors.Is on the fault itself requires (comparing it, here: none).
+func TestGuardAbandonedFaultDoesNotCallTheCause(t *testing.T) {
+	var called atomic.Int32
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(loudCause{&called})
+	_, f := Inspect(ctx, "x", errBoom, func(error) int { return 1 })
+	_ = f.Error()
+	_ = errors.Unwrap(f)
+	_ = errors.Is(f, context.Canceled) // matched by the fault's own Is: the cause is not asked
+	_ = errors.Is(f, errSentinel)      // walks to the cause: == only, loudCause has no Is method
+	var ff *Fault
+	if !errors.As(f, &ff) || ff != f {
+		t.Error("errors.As does not find the fault")
+	}
+	if n := called.Load(); n != 0 {
+		t.Errorf("a method of the cause was called %d times", n)
+	}
+}
+
+// TestGuardErrorTextDoesNotPinTheCallersText (L5): the bounded result is a copy,
+// valid UTF-8, cut at a character boundary.
+func TestGuardErrorTextDoesNotPinTheCallersText(t *testing.T) {
+	big := strings.Repeat("x", 64<<20)
+	got := ErrorText(noCtx, "x", errors.New(big), "fb")
+	if len(got) != MaxErrorText {
+		t.Fatalf("len %d", len(got))
+	}
+	if unsafe.StringData(got) == unsafe.StringData(big) {
+		t.Errorf("the result shares the %d-byte backing array of the caller's text", len(big))
+	}
+	if got := ErrorText(noCtx, "x", errors.New("a\xffb\xc3"), "fb"); got != "a\uFFFDb\uFFFD" {
+		t.Errorf("invalid UTF-8 is not made valid: %q", got)
+	}
+}
+
+type pvErr struct {
+	m method
+	v any
+}
+
+func (e *pvErr) hit(m method) {
+	if m == e.m {
+		panic(e.v)
+	}
+}
+func (e *pvErr) Error() string { e.hit(mError); return "pv" }
+func (e *pvErr) Is(error) bool { e.hit(mIs); return false }
+func (e *pvErr) As(any) bool   { e.hit(mAs); return false }
+func (e *pvErr) Unwrap() error { e.hit(mUnwrap); return nil }
+
+// TestGuardInspectPanicValueMatrix (L8): Goexit plus every value of
+// panicvals.All() (8) x 4 methods of the caller's error, in child processes.
+func TestGuardInspectPanicValueMatrix(t *testing.T) {
+	var cells []faultcell.Cell
+	read := func(err error) int {
+		_ = err.Error()
+		_ = errors.Is(err, errSentinel)
+		var a *asTarget
+		_ = errors.As(err, &a)
+		_ = errors.Unwrap(err)
+		return 7
+	}
+	for _, pv := range panicvals.All() {
+		for m := mError; m < mCount; m++ {
+			e := &pvErr{m: m, v: pv.V}
+			cells = append(cells, faultcell.Cell{Name: "panic/" + pv.Name + "/" + m.String(), Run: func(t *testing.T) {
+				v, f := Inspect(noCtx, "c", e, read)
+				if v != 0 || f == nil || (f.Kind != Panic && f.Kind != Goexit) {
+					t.Fatalf("got (%d, %v)", v, f)
+				}
+				if len(f.Text) > 2<<20 {
+					t.Fatalf("text %d bytes", len(f.Text))
+				}
+			}})
+		}
+	}
+	for m := mError; m < mCount; m++ {
+		e := &probeErr{m: m, k: fkGoexit}
+		cells = append(cells, faultcell.Cell{Name: "goexit/" + m.String(), Run: func(t *testing.T) {
+			v, f := Inspect(noCtx, "c", e, read)
+			if v != 0 || f == nil || f.Kind != Goexit {
+				t.Fatalf("got (%d, %v)", v, f)
+			}
+		}})
+	}
+	faultcell.RunAll(t, cells)
+}
+
+// TestGuardPanicNilUnderGODEBUG (L11): with GODEBUG=panicnil=1, recover() returns
+// nil for panic(nil); the fault is still a Panic (and a Goexit still a Goexit),
+// for every form. The children run with the setting.
+func TestGuardPanicNilUnderGODEBUG(t *testing.T) {
+	if os.Getenv(faultcell.Env) == "" {
+		t.Setenv("GODEBUG", "panicnil=1") // the children inherit it
+	}
+	cells := []faultcell.Cell{
+		{Name: "probe", Run: func(t *testing.T) {
+			if !panicNilRecovers() {
+				t.Fatal("GODEBUG=panicnil=1 is not in effect in the child")
+			}
+		}},
+		{Name: "inspect", Run: func(t *testing.T) {
+			if v, f := Inspect(noCtx, "x", errBoom, func(error) int { panic(nil) }); v != 0 || f == nil || f.Kind != Panic {
+				t.Fatalf("panic(nil): (%d, %v)", v, f)
+			}
+			if v, f := Inspect(noCtx, "x", errBoom, func(error) int { runtime.Goexit(); return 1 }); v != 0 || f == nil || f.Kind != Goexit {
+				t.Fatalf("Goexit: (%d, %v)", v, f)
+			}
+		}},
+		{Name: "call-isolated", Run: func(t *testing.T) {
+			if f := CallIsolated(noCtx, "x", func() { panic(nil) }, nil); f == nil || f.Kind != Panic {
+				t.Fatalf("%v", f)
+			}
+			if f := CallIsolated(noCtx, "x", func() { runtime.Goexit() }, nil); f == nil || f.Kind != Goexit {
+				t.Fatalf("%v", f)
+			}
+		}},
+		{Name: "go-and-call", Run: func(t *testing.T) {
+			got := make(chan *Fault, 1)
+			Go("x", func() { panic(nil) }, func(f *Fault) { got <- f })
+			if f := <-got; f == nil || f.Kind != Panic {
+				t.Fatalf("Go: %v", f)
+			}
+			Go("x", func() { runtime.Goexit() }, func(f *Fault) { got <- f })
+			if f := <-got; f == nil || f.Kind != Goexit {
+				t.Fatalf("Go Goexit: %v", f)
+			}
+			if f := Call("x", func() { panic(nil) }); f == nil || f.Kind != Panic {
+				t.Fatalf("Call: %v", f)
+			}
+		}},
+		{Name: "worker", Run: func(t *testing.T) {
+			w := NewWorker("w", nil)
+			defer w.Close()
+			if f := w.Do(func() { panic(nil) }); f == nil || f.Kind != Panic {
+				t.Fatalf("Do: %v", f)
+			}
+			// the panic was recovered: the worker goroutine goes on, ONE of it
+			if f := w.Do(func() {}); f != nil {
+				t.Fatalf("next Do: %v", f)
+			}
+			if f := w.Do(func() { runtime.Goexit() }); f == nil || f.Kind != Goexit {
+				t.Fatalf("Do Goexit: %v", f)
+			}
+			if f := w.Do(func() {}); f != nil {
+				t.Fatalf("Do after Goexit: %v", f)
+			}
+		}},
 	}
 	faultcell.RunAll(t, cells)
 }

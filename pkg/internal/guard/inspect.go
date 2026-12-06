@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"unicode/utf8"
 )
@@ -55,10 +56,7 @@ func Inspect[T any](ctx context.Context, what string, err error, read func(error
 	}
 	c := &inspection[T]{err: err, read: read}
 	if f := callIsolated(ctx, what, nil, c, nil); f != nil {
-		if f.Kind == Canceled {
-			f = &Fault{What: what, Kind: Abandoned, Err: f.Err}
-		}
-		return zero, f
+		return zero, abandonedOf(what, f)
 	}
 	// The helper delivered normally, so its value is complete; the lock orders
 	// this read after its write.
@@ -86,7 +84,9 @@ func (c *inspection[T]) run() {
 	c.mu.Unlock()
 }
 
-// ErrorText is err.Error(), read through Inspect, cut to MaxErrorText bytes; the
+// ErrorText is err.Error(), read through Inspect, cut to MaxErrorText bytes at a
+// character boundary and returned as valid UTF-8 (a bad byte becomes U+FFFD; the
+// cut text is a copy, it does not keep the caller's text alive); the
 // fallback when err is nil or the read faulted or was abandoned. A text of an
 // error that is itself empty is returned as is (empty). It is for a site that
 // only picks a message or a log line: a decision uses Inspect and fails closed.
@@ -105,7 +105,7 @@ func errorString(e error) string { return e.Error() }
 
 func cutText(s string) string {
 	if len(s) <= MaxErrorText {
-		return s
+		return strings.ToValidUTF8(s, "\uFFFD")
 	}
 	s = s[:MaxErrorText]
 	// Drop a character the cut split (at most utf8.UTFMax-1 bytes).
@@ -115,12 +115,47 @@ func cutText(s string) string {
 		}
 		s = s[:len(s)-1]
 	}
-	return s
+	// A copy: the cut string shares the caller's text, which can be megabytes
+	// and would stay alive as long as the result does.
+	return strings.ToValidUTF8(strings.Clone(s), "\uFFFD")
 }
 
-// ErrorIs is errors.Is(err, target), read through Inspect. is is false when
-// err is nil (even for a nil target) and when fault is not nil: a caller that
-// decides on the answer looks at fault first and fails closed.
+// ErrorIs is errors.Is(err, target), read through the same hand-off as Inspect.
+// is is false when err is nil (even for a nil target) and when fault is not nil:
+// a caller that decides on the answer looks at fault first and fails closed.
 func ErrorIs(ctx context.Context, what string, err error, target error) (is bool, fault *Fault) {
-	return Inspect(ctx, what, err, func(e error) bool { return errors.Is(e, target) })
+	if err == nil {
+		return false, nil
+	}
+	c := &isCell{err: err, target: target}
+	if f := callIsolated(ctx, what, nil, c, nil); f != nil {
+		return false, abandonedOf(what, f)
+	}
+	c.mu.Lock()
+	is = c.val
+	c.mu.Unlock()
+	return is, nil
+}
+
+// isCell is Inspect's cell for ErrorIs, without the closure that capturing
+// target would allocate.
+type isCell struct {
+	err, target error
+	mu          sync.Mutex
+	val         bool
+}
+
+func (c *isCell) run() {
+	v := errors.Is(c.err, c.target)
+	c.mu.Lock()
+	c.val = v
+	c.mu.Unlock()
+}
+
+// abandonedOf turns the Canceled fault of an isolated call into the Abandoned one.
+func abandonedOf(what string, f *Fault) *Fault {
+	if f.Kind == Canceled {
+		return &Fault{What: what, Kind: Abandoned, Err: f.Err, ctxErr: f.ctxErr}
+	}
+	return f
 }

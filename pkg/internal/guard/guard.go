@@ -1,7 +1,10 @@
 package guard
 
 import (
+	"bytes"
 	"context"
+	"runtime"
+	"sync"
 	"sync/atomic"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/cycleguard"
@@ -60,6 +63,33 @@ type Fault struct {
 	Text  string
 	Err   error
 	Value any
+
+	// ctxErr is ctx.Err() of a Canceled or Abandoned fault (context.Canceled or
+	// context.DeadlineExceeded, whatever the cause is): errors.Is(fault, it) holds
+	// next to errors.Is(fault, cause).
+	ctxErr error
+}
+
+// Is makes errors.Is(fault, context.Canceled) / (fault, context.DeadlineExceeded)
+// true for a Canceled or Abandoned fault whatever cause the context was ended
+// with (Unwrap returns the cause). It compares with the context's own error
+// only; no method of the cause or of any caller error runs here.
+func (f *Fault) Is(target error) bool {
+	if f == nil || f.ctxErr == nil || target == nil {
+		return false
+	}
+	return sameError(f.ctxErr, target)
+}
+
+// sameError is a == b, false instead of a panic for two uncomparable values of
+// one type.
+func sameError(a, b error) (same bool) {
+	defer func() {
+		if recover() != nil {
+			same = false
+		}
+	}()
+	return a == b
 }
 
 // ValueIs reports whether the panic value is target, by identity: the same
@@ -90,8 +120,8 @@ func (f *Fault) Error() string {
 		}
 		return f.What + ": canceled"
 	case Abandoned:
-		// Never f.Err.Error(): the text of an abandoned read says nothing about
-		// the caller's error, and a context cause may be caller code too.
+		// Never f.Err.Error(): the cause of a context may be caller code, and the
+		// text says nothing the Kind does not (a test pins it).
 		return f.What + ": abandoned (the context ended before the read of the error did)"
 	}
 	return f.What + " panicked: " + f.Text
@@ -100,13 +130,37 @@ func (f *Fault) Error() string {
 // Unwrap returns the context cause of a Canceled fault, else nil.
 func (f *Fault) Unwrap() error { return f.Err }
 
-// newFault builds the fault for what recover returned: a nil value is a
-// Goexit (a panic(nil) is a *runtime.PanicNilError, never nil).
+// newFault builds the fault for what recover returned. A nil value is a Goexit
+// (a panic(nil) is a *runtime.PanicNilError, never nil), except under
+// GODEBUG=panicnil=1, where recover also returns nil for panic(nil): the stack
+// then says which of the two the deferred call is running under. It must be
+// called from the deferred function that called recover.
 func newFault(what string, rec any) *Fault {
 	if rec == nil {
-		return &Fault{What: what, Kind: Goexit}
+		if !panicNilRecovers() || endingInGoexit() {
+			return &Fault{What: what, Kind: Goexit}
+		}
+		rec = new(runtime.PanicNilError) // panic(nil) under panicnil=1
 	}
 	return &Fault{What: what, Kind: Panic, Text: cycleguard.PanicText(rec), Value: rec}
+}
+
+// panicNilRecovers reports whether recover() returns nil for panic(nil) in this
+// process (GODEBUG=panicnil=1, also set by a //go:debug line of the main package).
+var panicNilRecovers = sync.OnceValue(func() (nilValue bool) {
+	func() {
+		defer func() { nilValue = recover() == nil }()
+		panic(nil)
+	}()
+	return nilValue
+})
+
+// endingInGoexit reports whether the calling deferred function runs because the
+// goroutine is in runtime.Goexit (and not in a panic). Only reached for a nil
+// recover value under panicnil=1.
+func endingInGoexit() bool {
+	var buf [2048]byte
+	return bytes.Contains(buf[:runtime.Stack(buf[:], false)], []byte("runtime.Goexit"))
 }
 
 // Go starts body on a new goroutine and calls done exactly once, on that
@@ -199,11 +253,12 @@ func callIsolated(ctx context.Context, what string, fn func(), r runner, late fu
 	var stop <-chan struct{}
 	if ctx != nil {
 		if ctx.Err() != nil {
+			trace(evEntryDone, what, nil)
 			return canceled(what, ctx)
 		}
 		stop = ctx.Done()
 	}
-	c := &isoCall{res: make(chan *Fault, 1)}
+	c := &isoCall{res: make(chan *Fault, 1), what: what}
 	go isolated(what, fn, r, late, c)
 	return await(ctx, what, late, c, stop)
 }
@@ -218,29 +273,59 @@ const (
 type isoCall struct {
 	res   chan *Fault // room for the one result: the helper never blocks
 	state atomic.Int32
+	what  string
+}
+
+// isoEvent names a point of an isolated call at which the test build can pause or
+// count (see trace). No test hook is set in production: each point is one atomic
+// load.
+type isoEvent uint8
+
+const (
+	evEntryDone isoEvent = iota + 1 // ctx already done at entry: fn never starts
+	evAwait                         // the caller is about to wait (before its select)
+	evResLive                       // the result arrived first and ctx is live
+	evResDone                       // the result arrived first (or with it) and ctx is done
+	evStopWon                       // ctx ended first and the caller abandoned the helper
+	evStopLost                      // ctx ended first but the helper was already delivering
+	evDeliver                       // the helper won the hand-off, before it sends the result
+)
+
+// isoTraceFn is set by tests only.
+var isoTraceFn atomic.Pointer[func(ev isoEvent, what string, c *isoCall)]
+
+func trace(ev isoEvent, what string, c *isoCall) {
+	if p := isoTraceFn.Load(); p != nil {
+		(*p)(ev, what, c)
+	}
 }
 
 // await waits for the helper's result or for the end of ctx; a result that
 // arrives with ctx done is the ctx fault.
 func await(ctx context.Context, what string, late func(*Fault), c *isoCall, stop <-chan struct{}) *Fault {
+	trace(evAwait, what, c)
 	select {
 	case f := <-c.res:
 		return arrived(ctx, what, late, f)
 	case <-stop:
 		if c.state.CompareAndSwap(isoRunning, isoAbandoned) {
+			trace(evStopWon, what, c)
 			return canceled(what, ctx) // the helper reports a late fault to late
 		}
+		trace(evStopLost, what, c)
 		return arrived(ctx, what, late, <-c.res) // the helper was already delivering
 	}
 }
 
 func arrived(ctx context.Context, what string, late func(*Fault), f *Fault) *Fault {
 	if ctx != nil && ctx.Err() != nil {
+		trace(evResDone, what, nil)
 		if f != nil && late != nil {
 			go callLate(late, f)
 		}
 		return canceled(what, ctx)
 	}
+	trace(evResLive, what, nil)
 	return f
 }
 
@@ -252,6 +337,7 @@ func isolated(what string, fn func(), r runner, late func(*Fault), c *isoCall) {
 			f = newFault(what, recover())
 		}
 		if c.state.CompareAndSwap(isoRunning, isoDelivered) {
+			trace(evDeliver, what, c)
 			c.res <- f
 			return
 		}
@@ -278,5 +364,5 @@ func callLate(late func(*Fault), f *Fault) {
 }
 
 func canceled(what string, ctx context.Context) *Fault {
-	return &Fault{What: what, Kind: Canceled, Err: context.Cause(ctx)}
+	return &Fault{What: what, Kind: Canceled, Err: context.Cause(ctx), ctxErr: ctx.Err()}
 }
