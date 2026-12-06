@@ -211,3 +211,61 @@ func TestAreasTableCoversTheTree(t *testing.T) {
 		t.Fatalf("%s", out)
 	}
 }
+
+func readFile(t *testing.T, parts ...string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(append([]string{repoRoot(t)}, parts...)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Every setup-go step asks for the Go line of go.mod and its latest patch
+// (go-version-file would install the exact "go 1.26.0" of go.mod, whose
+// standard library has fixed advisories), and pull requests start for the
+// base branches main and release/**.
+func TestWorkflowGoVersionAndTriggers(t *testing.T) {
+	gomod := readFile(t, "go.mod")
+	var line string
+	for _, l := range strings.Split(gomod, "\n") {
+		if strings.HasPrefix(l, "go ") {
+			line = strings.TrimSpace(strings.TrimPrefix(l, "go "))
+		}
+	}
+	parts := strings.Split(line, ".")
+	if len(parts) < 2 {
+		t.Fatalf("go line %q", line)
+	}
+	minor := parts[0] + "." + parts[1]
+	for _, wf := range []string{"ci.yml", "nightly.yml", "release.yml", "docs.yml", "codeql.yml"} {
+		text := readFile(t, ".github", "workflows", wf)
+		if strings.Contains(text, "go-version-file") {
+			t.Errorf("%s: go-version-file installs the exact go.mod patch; use go-version: '%s' with check-latest", wf, minor)
+		}
+		blocks := strings.Split(text, "uses: actions/setup-go@")[1:]
+		for i, b := range blocks {
+			if end := strings.Index(b, "\n      - "); end >= 0 {
+				b = b[:end]
+			}
+			if !strings.Contains(b, "check-latest: true") {
+				t.Errorf("%s: setup-go step %d lacks check-latest: true", wf, i+1)
+			}
+			if !strings.Contains(b, "go-version: '"+minor+"'") && !strings.Contains(b, "go-version: ${{ matrix.go }}") {
+				t.Errorf("%s: setup-go step %d is not go-version: '%s'", wf, i+1, minor)
+			}
+		}
+	}
+	ci := readFile(t, ".github", "workflows", "ci.yml")
+	pr := ci[strings.Index(ci, "  pull_request:"):]
+	pr = pr[:strings.Index(pr, "  workflow_dispatch:")]
+	for _, want := range []string{"- main", "- 'release/**'"} {
+		if !strings.Contains(pr, want) {
+			t.Errorf("ci.yml pull_request branches lack %s", want)
+		}
+	}
+	nightly := readFile(t, ".github", "workflows", "nightly.yml")
+	if !strings.Contains(nightly, "- 'ci/nightly-**'") {
+		t.Error("nightly.yml has no push trigger for ci/nightly-**")
+	}
+}

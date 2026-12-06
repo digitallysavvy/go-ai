@@ -18,9 +18,12 @@ on:
     branches:
       - main
       - 'ci/**'
+  # Pull requests run for the base branches main and release/** (a release
+  # branch gets its own pull requests, on both Go versions).
   pull_request:
     branches:
       - main
+      - 'release/**'
   workflow_dispatch:
     inputs:
       base:
@@ -126,7 +129,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Check that the shards are a partition of go list ./...
@@ -191,7 +195,8 @@ jobs:
         if: matrix.go == 'mod'
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Set up Go ${{ matrix.go }}
@@ -199,6 +204,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -317,7 +323,8 @@ jobs:
         if: matrix.go == 'mod'
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Set up Go ${{ matrix.go }}
@@ -325,6 +332,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -394,7 +402,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -442,7 +451,8 @@ jobs:
         if: matrix.go == 'mod'
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Set up Go ${{ matrix.go }}
@@ -450,6 +460,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -510,7 +521,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Download dependencies
@@ -568,7 +580,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Download coverage profiles
@@ -678,7 +691,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: gofmt
@@ -709,7 +723,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Build
@@ -736,7 +751,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Vet
@@ -756,7 +772,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Build examples
@@ -783,7 +800,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Find packages changed without a test change
@@ -813,7 +831,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Vet and test the scripts
@@ -841,7 +860,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Reject removed rows and files
@@ -875,7 +895,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: List the fuzz targets
@@ -899,7 +920,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Fuzz this shard's targets
@@ -948,7 +970,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: '1.26'
+          check-latest: true
           cache: true
 
       - name: Revert each fix and run its regression test
