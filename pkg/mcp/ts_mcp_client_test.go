@@ -15,8 +15,6 @@ import (
 	"github.com/digitallysavvy/go-ai/pkg/schema"
 )
 
-const tsClientFile = "packages/mcp/src/tool/mcp-client.test.ts"
-
 // tsAssertJSON fails unless got marshals to the same JSON value as want.
 func tsAssertJSON(t *testing.T, got interface{}, want string) {
 	t.Helper()

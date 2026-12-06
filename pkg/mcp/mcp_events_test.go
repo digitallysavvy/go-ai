@@ -823,6 +823,7 @@ func TestManagedMCPEventsDelegateToAdapter(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > binds the configured %s URL once before starting, without passing credentials
 func TestManagedMCPEventsAdapterBinding(t *testing.T) {
 	ops := &fakeOps{sub: &ManagedSubscription{ID: "m"}}
 	for _, tc := range []struct {
@@ -841,6 +842,10 @@ func TestManagedMCPEventsAdapterBinding(t *testing.T) {
 	}
 }
 
+// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > rejects an invalid operations result (%j) before starting the transport
+// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > preserves adapter errors without starting or modifying the transport
+// TS: packages/mcp/src/tool/mcp-events-adapter-creation.test.ts :: managed MCP event adapter creation > rejects mixed configuration before invoking the adapter: %j
+// TS: packages/mcp/src/tool/mcp-events-adapter.test.ts :: managed MCP events > rejects mixed managed/direct configuration before starting a transport: %j
 func TestManagedMCPEventsConfigErrorsSurfaceBeforeTransportStarts(t *testing.T) {
 	for name, tc := range map[string]struct {
 		cfg  *MCPEventsConfig
