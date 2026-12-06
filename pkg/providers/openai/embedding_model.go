@@ -145,6 +145,7 @@ func (m *EmbeddingModel) DoEmbedMany(ctx context.Context, inputs []string, opts 
 		ValidateResponse: m.responseValidator(),
 		Method:           http.MethodPost,
 		Path:             "/embeddings",
+		Query:            m.provider.config.EmbeddingQuery,
 		Body:             reqBody,
 		Headers:          optsHeaders(opts),
 	}, &response)

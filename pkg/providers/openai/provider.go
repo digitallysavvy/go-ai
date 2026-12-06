@@ -107,6 +107,11 @@ type Config struct {
 	// requests (Azure api-version).
 	ImageQuery map[string]string
 
+	// EmbeddingQuery contains query parameters added to embeddings requests
+	// (TS openai-compatible queryParams reach the embedding URL like every
+	// other model's).
+	EmbeddingQuery map[string]string
+
 	// CompletionProviderName overrides the provider identifier returned by
 	// CompletionModel. Defaults to "openai.completion".
 	CompletionProviderName string
