@@ -175,23 +175,12 @@ func TestTSSSETransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 	if err := tr.Send(t.Context(), msg); err != nil {
 		t.Fatal(err)
 	}
-	check := func(label string, h http.Header, want map[string]string) {
-		t.Helper()
-		for k, v := range want {
-			if h.Get(k) != v {
-				t.Fatalf("%s %s = %q, want %q (headers %v)", label, k, h.Get(k), v, h)
-			}
-		}
-		if !strings.Contains(h.Get("User-Agent"), "ai-sdk/") {
-			t.Fatalf("%s User-Agent = %q", label, h.Get("User-Agent"))
-		}
-	}
-	check("GET", client.getReq.Header, map[string]string{
+	tsAssertExactHeaders(t, "GET", client.getReq.Header, map[string]string{
 		"Mcp-Protocol-Version": LatestLegacyProtocolVersion, "Accept": "text/event-stream",
 		"Authorization": "Bearer test-token", "X-Custom-Header": "test-value",
 	})
 	post, _ := client.firstPost()
-	check("POST", post.Header, map[string]string{
+	tsAssertExactHeaders(t, "POST", post.Header, map[string]string{
 		"Content-Type": "application/json", "Mcp-Protocol-Version": LatestLegacyProtocolVersion,
 		"Authorization": "Bearer test-token", "X-Custom-Header": "test-value",
 	})

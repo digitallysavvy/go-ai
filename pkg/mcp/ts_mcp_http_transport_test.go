@@ -367,15 +367,6 @@ func TestTSHTTPTransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 	if err := tr.Send(t.Context(), msg); err != nil {
 		t.Fatal(err)
 	}
-	check := func(c tsFetchCall, accept string, ctype string) {
-		t.Helper()
-		h := c.Header
-		if h.Get("Authorization") != "Bearer test-token" || h.Get("X-Custom-Header") != "test-value" ||
-			h.Get("Mcp-Protocol-Version") != LatestLegacyProtocolVersion || h.Get("Accept") != accept || h.Get("Content-Type") != ctype ||
-			!strings.Contains(h.Get("User-Agent"), "ai-sdk/") {
-			t.Fatalf("%s headers = %v", c.Method, h)
-		}
-	}
 	for len(f.find(http.MethodGet)) == 0 {
 		runtimeGosched() // the inbound SSE GET is opened by a goroutine
 	}
@@ -383,8 +374,35 @@ func TestTSHTTPTransportSendsCustomHeadersWithAllRequests(t *testing.T) {
 	if len(gets) == 0 || len(posts) != 1 {
 		t.Fatalf("GET %d, POST %d", len(gets), len(posts))
 	}
-	check(gets[0], "text/event-stream", "")
-	check(posts[0], "application/json, text/event-stream", "application/json")
+	// toEqual on the request headers: exactly this set, the user agent apart.
+	tsAssertExactHeaders(t, "GET", gets[0].Header, map[string]string{
+		"Mcp-Protocol-Version": LatestLegacyProtocolVersion, "Accept": "text/event-stream",
+		"Authorization": "Bearer test-token", "X-Custom-Header": "test-value",
+	})
+	tsAssertExactHeaders(t, "POST", posts[0].Header, map[string]string{
+		"Content-Type": "application/json", "Mcp-Protocol-Version": LatestLegacyProtocolVersion,
+		"Accept": "application/json, text/event-stream", "Authorization": "Bearer test-token", "X-Custom-Header": "test-value",
+	})
+}
+
+// tsAssertExactHeaders is TS `expect(requestHeaders).toEqual({...})` plus
+// `expect(requestUserAgent).toContain('ai-sdk/')`: h holds exactly the headers
+// of want (names and values) and a User-Agent naming the SDK.
+func tsAssertExactHeaders(t *testing.T, label string, h http.Header, want map[string]string) {
+	t.Helper()
+	got := map[string]string{}
+	for k := range h {
+		if k == "User-Agent" {
+			continue
+		}
+		got[k] = h.Get(k)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s headers = %v, want exactly %v", label, got, want)
+	}
+	if !strings.Contains(h.Get("User-Agent"), "ai-sdk/") {
+		t.Fatalf("%s User-Agent = %q", label, h.Get("User-Agent"))
+	}
 }
 
 // TS: packages/mcp/src/tool/mcp-http-transport.test.ts :: HttpMCPTransport > should deduplicate OAuth refresh when inbound SSE and initialize both get 401

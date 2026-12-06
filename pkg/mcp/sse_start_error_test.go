@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -25,7 +26,6 @@ func (c *sseStatusClient) Do(*http.Request) (*http.Response, error) {
 // TS #19430: a non-2xx SSE start response keeps its body verbatim in the
 // message (no trimming) and on statusCode / url / responseBody.
 // TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should throw if server returns non-200 status
-// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should handle invalid endpoint URLs
 func TestSSETransportStartErrorKeepsResponseBody(t *testing.T) {
 	cases := []struct {
 		status int
@@ -52,5 +52,31 @@ func TestSSETransportStartErrorKeepsResponseBody(t *testing.T) {
 		if ce.StatusCode != tc.status || ce.URL != "http://localhost:3000/sse" || ce.ResponseBody != tc.body {
 			t.Errorf("%d: status/url/body = %d %q %q", tc.status, ce.StatusCode, ce.URL, ce.ResponseBody)
 		}
+	}
+}
+
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should handle invalid endpoint URLs
+//
+// start() rejects AND onerror receives the error whose message contains
+// "MCP SSE Transport Error: 500 Internal Server Error".
+func TestSSETransportInvalidEndpointURLsRejectsAndReportsToOnError(t *testing.T) {
+	var mu sync.Mutex
+	var reported []error
+	tr := NewSSETransport(SSETransportConfig{
+		URL:       "http://localhost:3333/sse",
+		SSEClient: &sseStatusClient{status: http.StatusInternalServerError, body: "Internal Server Error"},
+		OnError: func(err error) {
+			mu.Lock()
+			reported = append(reported, err)
+			mu.Unlock()
+		},
+	})
+	if err := tr.Connect(t.Context()); err == nil {
+		t.Fatal("Connect succeeded, want a rejection")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reported) != 1 || !strings.Contains(reported[0].Error(), "MCP SSE Transport Error: 500 Internal Server Error") {
+		t.Fatalf("OnError got %v, want one error containing the 500 message", reported)
 	}
 }
