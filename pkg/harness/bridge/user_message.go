@@ -87,6 +87,9 @@ func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text stri
 	s.order = append(s.order, entry.request.MessageID)
 	s.mu.Unlock()
 
+	if testHookSubmitPending != nil {
+		testHookSubmitPending()
+	}
 	s.send(entry.request)
 
 	select {
@@ -99,6 +102,10 @@ func (s *ExperimentalUserMessageSubmitter) Submit(ctx context.Context, text stri
 		return context.Cause(ctx)
 	}
 }
+
+// testHookSubmitPending is a test seam: called by Submit after the message is
+// pending and before it is sent (nil in production).
+var testHookSubmitPending func()
 
 // Close rejects pending and future messages with err (default
 // ErrUserMessageTurnDone for pending ones) and unsubscribes.

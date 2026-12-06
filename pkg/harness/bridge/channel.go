@@ -255,8 +255,9 @@ type reconnectHandler struct{ fn func() }
 // pendingSend is a frame queued while disconnected, with its optional
 // SendOptions.OnSent notification. Mirrors TS `PendingSend`.
 type pendingSend struct {
-	data   []byte
-	onSent func()
+	data      []byte
+	onSent    func()
+	onWritten func(WriteInfo)
 }
 
 // SendOptions tunes one SendWithOptions call. Mirrors the TS
@@ -272,6 +273,26 @@ type SendOptions struct {
 	// the next reconnect, or discard it when the caller owns reconnect
 	// replay (false).
 	QueueIfDisconnected *bool
+	// OnWritten is told where the frame went, synchronously, while the channel's
+	// send lock is held: after it returns no reconnect can have published a new
+	// connection, so what it records is exact. It is called when the frame is
+	// written to a socket (Queued false, Generation the connection's), when it is
+	// queued for a later flush (Queued true), and again when a queued frame is
+	// flushed. It must be short, must not block and must not call the channel;
+	// a fault of it is reported like any callback fault. Use it, not OnSent, to
+	// decide after a reconnect whether a frame still has to be sent again: OnSent
+	// runs on another goroutine after the lock was released.
+	OnWritten func(WriteInfo)
+}
+
+// WriteInfo says where one SendOptions.OnWritten frame went.
+type WriteInfo struct {
+	// Generation numbers the connection the frame was written to: it grows by
+	// one with every connection the channel publishes (Open, each reconnect).
+	// Zero when Queued.
+	Generation uint64
+	// Queued is true when the frame is waiting for the next flush.
+	Queued bool
 }
 
 type cancelHandle struct{ cancel context.CancelCauseFunc }
@@ -336,18 +357,20 @@ type Channel struct {
 	// lifecycle
 	closeHandlers     []*closeHandler
 	reconnectHandlers []*reconnectHandler
-	ws                Conn
-	connected         bool
-	closing           bool
-	suspended         bool
-	terminal          bool
-	pinned            *pinnedCursor
-	lastSeen          float64
-	pendingSends      []pendingSend
-	activeConnect     *cancelHandle
-	stopKeepAlive     func() // stops the current connection's heartbeat
-	reconnectAbort    *cancelHandle
-	done              chan struct{}
+	// connGen counts the connections published (guarded by mu).
+	connGen        uint64
+	ws             Conn
+	connected      bool
+	closing        bool
+	suspended      bool
+	terminal       bool
+	pinned         *pinnedCursor
+	lastSeen       float64
+	pendingSends   []pendingSend
+	activeConnect  *cancelHandle
+	stopKeepAlive  func() // stops the current connection's heartbeat
+	reconnectAbort *cancelHandle
+	done           chan struct{}
 
 	sendMu sync.Mutex
 
@@ -459,6 +482,7 @@ func (c *Channel) Open(ctx context.Context, resume bool) error {
 		return errors.New("SandboxChannel: closed while opening.") //nolint:staticcheck // matches the TS SDK's error style
 	}
 	c.ws = conn
+	c.connGen++
 	c.connected = true
 	c.wire(conn)
 	var seed = c.lastSeen
@@ -606,11 +630,19 @@ func (c *Channel) SendWithOptions(cmd InboundCommand, opts SendOptions) error {
 		return err
 	}
 	queue := opts.QueueIfDisconnected == nil || *opts.QueueIfDisconnected
-	if c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent}, queue) && opts.OnSent != nil {
+	sent := c.rawSendFrame(pendingSend{data: data, onSent: opts.OnSent, onWritten: opts.OnWritten}, queue)
+	if testHookAfterWrite != nil {
+		testHookAfterWrite()
+	}
+	if sent && opts.OnSent != nil {
 		c.safe(opts.OnSent)
 	}
 	return nil
 }
+
+// testHookAfterWrite is a test seam: called by SendWithOptions after the frame
+// was written and the send lock released, before OnSent (nil in production).
+var testHookAfterWrite func()
 
 // BeginClose marks that the host is tearing the session down: the next
 // socket close is terminal rather than triggering a reconnect. Call it before
@@ -939,6 +971,7 @@ func (c *Channel) reconnectLoop() {
 				return
 			}
 			c.ws = conn
+			c.connGen++
 			c.connected = true
 			c.wire(conn)
 			seed := c.lastSeen
@@ -1123,11 +1156,15 @@ func (c *Channel) rawSendFrame(frame pendingSend, queue bool) bool {
 func (c *Channel) rawSendLocked(frame pendingSend, queue bool) (sent bool, failed Conn) {
 	c.mu.Lock()
 	conn := c.ws
+	gen := c.connGen
 	if !c.connected || conn == nil || !connIsOpen(conn) {
 		if queue {
 			c.pendingSends = append(c.pendingSends, frame)
 		}
 		c.mu.Unlock()
+		if queue {
+			c.written(frame, WriteInfo{Queued: true})
+		}
 		return false, nil
 	}
 	c.mu.Unlock()
@@ -1137,10 +1174,27 @@ func (c *Channel) rawSendLocked(frame pendingSend, queue bool) (sent bool, faile
 			c.mu.Lock()
 			c.pendingSends = append(c.pendingSends, frame)
 			c.mu.Unlock()
+			c.written(frame, WriteInfo{Queued: true})
 		}
 		return false, conn
 	}
+	c.written(frame, WriteInfo{Generation: gen})
 	return true, nil
+}
+
+// written reports where a frame went to its OnWritten (c.sendMu held).
+func (c *Channel) written(frame pendingSend, info WriteInfo) {
+	if frame.onWritten != nil {
+		c.safe(func() { frame.onWritten(info) })
+	}
+}
+
+// ConnectionGeneration is the number of connections the channel has published
+// (Open and every reconnect): the generation SendOptions.OnWritten reports.
+func (c *Channel) ConnectionGeneration() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.connGen
 }
 
 // flushPendingLocked mirrors TS `flushPending`: it sends the queued frames
@@ -1153,6 +1207,7 @@ func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
 	for {
 		c.mu.Lock()
 		conn := c.ws
+		gen := c.connGen
 		if !c.connected || conn == nil || !connIsOpen(conn) || len(c.pendingSends) == 0 {
 			c.mu.Unlock()
 			return nil, onSent
@@ -1163,6 +1218,7 @@ func (c *Channel) flushPendingLocked() (failed Conn, onSent []func()) {
 			markConnClosed(conn)
 			return conn, onSent
 		}
+		c.written(frame, WriteInfo{Generation: gen})
 		if frame.onSent != nil {
 			onSent = append(onSent, frame.onSent)
 		}

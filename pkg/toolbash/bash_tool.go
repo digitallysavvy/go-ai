@@ -322,8 +322,8 @@ var errWaitErrorUnreadable = errors.New("bash: the sandbox's Wait error could no
 // readWaitError reads the sandbox's Wait error, which is caller code's, through
 // guard.Inspect on the tool ctx: whether it is the SDK's own guard fault
 // (waitFault), and whether it is a context end (benign). readFault says the read
-// itself faulted; a read that only ended because ctx ended (Abandoned) is not a
-// fault (the caller returns the context's cause).
+// itself faulted (any fault, Abandoned included: an Abandoned read means ctx is
+// done, and execute returns the context's cause before it looks at this).
 func readWaitError(ctx context.Context, err error) (waitFault, readFault, benign bool) {
 	type waitRead struct{ waitFault, benign bool }
 	r, f := guard.Inspect(ctx, "sandbox Wait error", err, func(e error) waitRead {
@@ -331,7 +331,7 @@ func readWaitError(ctx context.Context, err error) (waitFault, readFault, benign
 		return waitRead{errors.As(e, &g), errors.Is(e, context.DeadlineExceeded) || errors.Is(e, context.Canceled)}
 	})
 	if f != nil {
-		return false, f.Kind != guard.Abandoned, false
+		return false, true, false
 	}
 	return r.waitFault, false, r.benign
 }

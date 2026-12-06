@@ -207,7 +207,7 @@ func (d *turnDriver) suspending() bool {
 // (via settleFailure below), so a separate hard, non-data-preserving
 // channel-level failure path is never needed.
 func (d *turnDriver) fail(err error) {
-	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeError, Err: err, Text: err.Error()})
+	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeError, Err: err, Text: d.errText(err)})
 	d.stream.closeOK()
 }
 
@@ -223,9 +223,9 @@ func (d *turnDriver) abort(err error) {
 		if cause := context.Cause(d.ctx); cause != nil {
 			ctxErr = cause
 		}
-		reason = ctxErr.Error()
+		reason = d.errText(ctxErr)
 	} else if err != nil {
-		reason = err.Error()
+		reason = d.errText(err)
 	}
 	d.stream.push(provider.StreamChunk{Type: provider.ChunkTypeAbort, AbortReason: reason})
 	d.stream.closeOK()
@@ -872,7 +872,7 @@ func (d *turnDriver) run(exited chan struct{}) {
 		// turn-state callback has already run, or AgentSession.
 		// HasUnfinishedTurn() could still (harmlessly but confusingly)
 		// report true for an instant after the caller's own wait returned.
-		d.logError("failed to start harness turn", err)
+		d.logError("failed to start harness turn", d.errText(err))
 		d.settleFailure(err)
 		return
 	}
@@ -939,7 +939,7 @@ func (d *turnDriver) run(exited chan struct{}) {
 		// error"); the caller's own cancellation is not a malfunction. Every
 		// other failure is "harness turn failed" (TS run-prompt.ts catch).
 		if !d.streamErrorLogged && !d.endedByOwnCancel(turnErr) {
-			d.logError("harness turn failed", turnErr)
+			d.logError("harness turn failed", d.errText(turnErr))
 		}
 		d.settleFailure(turnErr)
 		return
@@ -2255,6 +2255,30 @@ func (d *turnDriver) releasePendingStopBoundary() {
 // decision is pending. Correctness never depended on this — DoSuspendTurn
 // (not this driver) is what actually freezes the adapter's cursor — it is
 // purely the replay-safety optimization CheckpointPinner's own doc describes.
+// errTextFallback is the text of an error whose Error could not be read.
+const errTextFallback = "the error text could not be read"
+
+// errText is the text of an error that came from caller code (an adapter, the
+// caller's context cause), read once through guard.ErrorText on a bounded wait:
+// its Error may panic, end its goroutine or block, and the turn goroutine must
+// not. The text is passed on from here (the log line, the stream's error text,
+// the abort reason), never read again from the error.
+func (d *turnDriver) errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d.readBound())
+	defer cancel()
+	return guard.ErrorText(ctx, "turn error text", err, errTextFallback)
+}
+
+func (d *turnDriver) readBound() time.Duration {
+	if d.ownCancelBound != 0 {
+		return d.ownCancelBound
+	}
+	return ownCancelReadBound
+}
+
 // ownCancelReadBound bounds the read of an error that ended a cancelled turn.
 const ownCancelReadBound = 5 * time.Second
 
@@ -2268,11 +2292,7 @@ func (d *turnDriver) endedByOwnCancel(err error) bool {
 	if ctxErr == nil {
 		return false
 	}
-	bound := d.ownCancelBound
-	if bound == 0 {
-		bound = ownCancelReadBound
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), bound)
+	ctx, cancel := context.WithTimeout(context.Background(), d.readBound())
 	defer cancel()
 	own, f := guard.ErrorIs(ctx, "turn error check", err, ctxErr)
 	return f == nil && own
@@ -2286,7 +2306,7 @@ func (d *turnDriver) suspendOrFinishNow(finishReason FinishReason) {
 			// failed suspension fails the turn ("harness turn failed").
 			_ = d.joinOutstandingExecutions()
 			if !d.endedByOwnCancel(err) {
-				d.logError("harness turn failed", err)
+				d.logError("harness turn failed", d.errText(err))
 			}
 			d.settleFailure(err)
 			return

@@ -1171,8 +1171,11 @@ func (a *activeTurn) executeTool(name string, impl func(ctx context.Context, inp
 				if failure != nil {
 					if failure.protected {
 						// A write landed in a protected location: a security
-						// event, the turn fails loudly with the path.
-						a.cancel(failure.err)
+						// event, the turn fails loudly with the path. The cause
+						// carries the text read once under the guard; the caller's
+						// error stays reachable through Unwrap (errors.Is), but its
+						// Error is not called again.
+						a.cancel(protectedCause(failure))
 					}
 					if aerr := a.abortErr(); aerr != nil {
 						return nil, aerr
@@ -1280,6 +1283,28 @@ func inspectHostToolError(ctx context.Context, err error) *hostToolFailure {
 	}
 	return out
 }
+
+// protectedCause is the turn's cancel cause for a host tool failure that counts
+// as a write-protection violation: the text was read under the guard.
+func protectedCause(f *hostToolFailure) error {
+	if f.err == errToolErrorUninspectable {
+		return f.err
+	}
+	text := f.text
+	if text == "" {
+		text = errToolErrorUninspectable.Error()
+	}
+	return &guardedToolError{text: text, cause: f.err}
+}
+
+// guardedToolError is a caller's tool error with its text already read.
+type guardedToolError struct {
+	text  string
+	cause error
+}
+
+func (e *guardedToolError) Error() string { return e.text }
+func (e *guardedToolError) Unwrap() error { return e.cause }
 
 // errToolErrorUninspectable is the turn's error for a host tool whose error
 // could not be read (its Is, As, Unwrap or Error faulted, or the turn ended while

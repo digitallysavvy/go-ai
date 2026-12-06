@@ -625,11 +625,16 @@ type promptControl struct {
 	mu      sync.Mutex
 	settled bool
 	// pendingStart is the start frame until the turn's first event (or its
-	// settlement); awaitingStartSend is true while it is queued but not yet
-	// written; startCursor is the event cursor when it was first sent.
-	// Mirrors TS `pendingStart`, `awaitingStartSend`, `startCursor`.
-	pendingStart      *StartFrame
-	awaitingStartSend bool
+	// settlement); startCursor is the event cursor when it was first sent.
+	// startWritten / startGen record, synchronously in the send
+	// path (SendOptions.OnWritten, under the channel's send lock), where the
+	// start went last: written to the connection of generation startGen; not written when it was
+	// never sent or is queued for the next flush. TS keeps a flag that the
+	// send's callback clears; on one thread that cannot interleave with a
+	// reconnect, here it can, so the decision rests on the recorded facts.
+	pendingStart *StartFrame
+	startWritten bool
+	startGen     uint64
 	// expectedStartID is the start this turn's events must carry (TS
 	// `expectedStartId`); "" until the first tagged event when unknown.
 	expectedStartID string
@@ -716,6 +721,9 @@ func (c *promptControl) sendStart(frame *StartFrame) error {
 		})
 	}
 	c.mu.Unlock()
+	if testHookStartPending != nil {
+		testHookStartPending()
+	}
 	if err := c.sendPendingStart(); err != nil {
 		c.settleError(err)
 		return err
@@ -723,49 +731,51 @@ func (c *promptControl) sendStart(frame *StartFrame) error {
 	return nil
 }
 
-// sendPendingStart (re)sends the pending start frame. awaitingStartSend
-// stays true until the frame was handed to the socket, so a reconnect that
-// flushes the queued frame does not send it a second time. Mirrors TS
-// `sendPendingStart`.
+// testHookStartPending is a test seam: called by sendStart after the start is
+// recorded as pending and before it is sent (nil in production).
+var testHookStartPending func()
+
+// sendPendingStart (re)sends the pending start frame and records where it went
+// (see the fields of promptControl). Mirrors TS `sendPendingStart`.
 func (c *promptControl) sendPendingStart() error {
 	c.mu.Lock()
 	frame := c.pendingStart
+	c.mu.Unlock()
 	if frame == nil {
-		c.mu.Unlock()
 		return nil
 	}
-	c.awaitingStartSend = true
-	c.mu.Unlock()
-	err := c.channel.SendWithOptions(frame, bridge.SendOptions{OnSent: func() {
-		c.mu.Lock()
-		c.awaitingStartSend = false
-		c.mu.Unlock()
-	}})
-	if err != nil {
-		c.mu.Lock()
-		c.awaitingStartSend = false
-		c.mu.Unlock()
-	}
-	return err
+	return c.channel.SendWithOptions(frame, bridge.SendOptions{OnWritten: c.recordStartWrite})
 }
 
-// retryStartAfterReconnect resends a start the bridge never received: only
-// when the reconnected bridge reports it is waiting for a turn and has not
-// emitted an event past the start's cursor. A bridge without
-// idempotentStart cannot tell a resend from a new turn, so the turn fails
-// instead. Mirrors the TS `channel.onReconnect` handler in `wireTurn`.
-func (c *promptControl) retryStartAfterReconnect() {
+// recordStartWrite records, under the channel's send lock, where the start went.
+func (c *promptControl) recordStartWrite(w bridge.WriteInfo) {
 	c.mu.Lock()
-	if c.pendingStart == nil || c.settled || c.awaitingStartSend {
+	// a queued start is flushed by the reconnect: not written yet
+	c.startWritten = !w.Queued
+	if !w.Queued {
+		c.startGen = w.Generation
+	}
+	c.mu.Unlock()
+}
+
+// retryStartAfterReconnect resends a start the bridge may never have received:
+// only a start that is still pending, not settled, and was last written to a
+// connection older than the current one (a start that is queued is flushed by
+// the reconnect, one never sent is sent by its sender, one written to the
+// current connection already arrived there). An idempotent bridge drops a
+// repeated startId; one without that capability goes through the waiting /
+// cursor check and then fails the turn instead. Mirrors the TS
+// `channel.onReconnect` handler in `wireTurn`.
+func (c *promptControl) retryStartAfterReconnect() {
+	gen := c.channel.ConnectionGeneration()
+	c.mu.Lock()
+	if c.pendingStart == nil || c.settled || !c.startWritten || c.startGen >= gen {
 		c.mu.Unlock()
 		return
 	}
 	cursor := c.startCursor
 	c.mu.Unlock()
 	hello := c.hello()
-	// TS 5a05735ed0: a bridge that drops a repeated startId always gets the
-	// pending start again; only one without that capability goes through
-	// the waiting / cursor check, and then fails.
 	if hello != nil && hello.SupportsIdempotentStart() {
 		_ = c.sendPendingStart()
 		return
