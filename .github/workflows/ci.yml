@@ -256,9 +256,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/testlogs"
           echo "go test -timeout $TEST_TIMEOUT per package ($SLOW_TEST_TIMEOUT for the slow ones)"
           status=0
-          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
+          xargs go test -v -race -timeout "$TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard.log" || status=1
           if [ -s "$RUNNER_TEMP/packages-slow.txt" ]; then
-            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverprofile=coverage-slow.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
+            xargs go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage-slow.out -skip '^TestAdversarialKinds$' < "$RUNNER_TEMP/packages-slow.txt" 2>&1 | tee "$RUNNER_TEMP/testlogs/shard-slow.log" || status=1
             if [ -f coverage-slow.out ]; then tail -n +2 coverage-slow.out >> coverage.out; fi
           fi
           exit "$status"
@@ -276,10 +276,10 @@ jobs:
           exit "$status"
 
       - name: Upload coverage profile
-        if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
+        if: matrix.go == 'mod'
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-shard-${{ matrix.shard }}
+          name: coverage-profile-${{ matrix.os }}-shard-${{ matrix.shard }}
           path: coverage.out
           retention-days: 1
 
@@ -340,7 +340,7 @@ jobs:
             ai-*|workflow-*|provider-*|telemetry-*|cycleguard-*) TEST_TIMEOUT="$SLOW_TEST_TIMEOUT" ;;
           esac
           echo "go test -timeout $TEST_TIMEOUT"
-          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverprofile=coverage.out 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
+          .github/scripts/test-splits.sh run "${{ matrix.group }}" -v -race -timeout "$TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out 2>&1 | tee "$RUNNER_TEMP/testlogs/split.log"
 
       # As in the shards: the rest group's package runs its kind matrix
       # without coverage (the named groups never select it).
@@ -352,10 +352,10 @@ jobs:
           .github/scripts/test-splits.sh package "${{ matrix.group }}" | .github/scripts/kinds-matrix.sh -v -race -timeout "$TEST_TIMEOUT" 2>&1 | tee "$RUNNER_TEMP/testlogs/kinds.log"
 
       - name: Upload coverage profile
-        if: matrix.go == 'mod' && matrix.os == 'ubuntu-latest'
+        if: matrix.go == 'mod'
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-shard-${{ matrix.group }}
+          name: coverage-profile-${{ matrix.os }}-split-${{ matrix.group }}
           path: coverage.out
           retention-days: 1
 
@@ -419,7 +419,8 @@ jobs:
   # TestTSWire wire recordings (some wait for a call timeout, which is 2 minutes
   # under -race) in WIRE_GROUPS groups selected with TSWIRE_PKG, "heavy" (the
   # tests named in PROVIDERS_HEAVY) and "rest" (every other test). The shards-prove job checks the split. The package has
-  # no non-test code, so there is no coverage profile to merge.
+  # no non-test code, but its tests run the providers, so each group writes a
+  # coverage profile (-coverpkg=./pkg/...) that the coverage job merges.
   test-providers:
     name: Test providers (${{ matrix.go }}, ${{ matrix.group }})${{ matrix.os == 'macos-latest' && ' on macOS' || '' }}
     runs-on: ${{ matrix.os }}
@@ -461,15 +462,23 @@ jobs:
           group="${{ matrix.group }}"
           {
             if [ "$group" = heavy ]; then
-              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
+              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -run "^($PROVIDERS_HEAVY)\$" ./pkg/providers
             elif [ "$group" = rest ]; then
-              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
+              go test -v -race -timeout "$SLOW_TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -skip "^(TestTSWire|$PROVIDERS_HEAVY)\$" ./pkg/providers
             else
               TSWIRE_PKG="$(.github/scripts/wire-groups.sh "${group#wire-}" "$WIRE_GROUPS")"
               echo "TSWIRE_PKG=$TSWIRE_PKG"
-              TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -run '^TestTSWire$' ./pkg/providers
+              TSWIRE_PKG="$TSWIRE_PKG" go test -v -race -timeout "$TEST_TIMEOUT" -coverpkg=./pkg/... -coverprofile=coverage.out -run '^TestTSWire$' ./pkg/providers
             fi
           } 2>&1 | tee "$RUNNER_TEMP/testlogs/providers.log"
+
+      - name: Upload coverage profile
+        if: matrix.go == 'mod'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-profile-${{ matrix.os }}-providers-${{ matrix.group }}
+          path: coverage.out
+          retention-days: 1
 
       - name: Upload the test logs
         if: failure()
@@ -565,16 +574,35 @@ jobs:
       - name: Download coverage profiles
         uses: actions/download-artifact@v8
         with:
-          pattern: coverage-shard-*
+          pattern: coverage-profile-*
           path: profiles
 
+      # Every profile is built with -coverpkg=./pkg/... (a test counts for the
+      # code it runs in other packages) in atomic mode (-race). The same block
+      # in several profiles has its counts added. scripts/covergate merge.
       - name: Merge profiles
         run: |
           set -e
-          first=$(ls profiles/*/coverage.out | head -n 1)
-          head -n 1 "$first" > coverage.out
-          for f in profiles/*/coverage.out; do tail -n +2 "$f"; done |
-            awk '{ k = $1 " " $2; if (!(k in c)) order[++n] = k; c[k] += $3 } END { for (i = 1; i <= n; i++) print order[i], c[order[i]] }' >> coverage.out
+          ls profiles | sort
+          echo "profiles: $(ls profiles | wc -l | tr -d ' ')"
+          scripts/covergate merge -o coverage.out profiles/*/coverage.out
+
+      # The per-package table and the report of what is uncovered (kept as an
+      # artifact; scripts/coverage/baseline.tsv is made from one of these).
+      - name: Coverage baseline table and report
+        run: |
+          mkdir -p covout
+          scripts/covergate baseline -profile coverage.out -tsv covout/baseline.tsv -md covout/coverage-baseline.md \
+            -info "CI run ${GITHUB_RUN_ID}, commit ${GITHUB_SHA}, $(ls profiles | wc -l | tr -d ' ') profiles."
+          cp coverage.out covout/merged.cov
+          cat covout/coverage-baseline.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage tables
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-tables
+          path: covout
+          retention-days: 7
 
       # Coverage of the SDK packages (pkg/...), written to the run's Summary page.
       - name: Coverage summary
