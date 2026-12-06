@@ -1042,6 +1042,9 @@ type Path struct {
 	// GuardCalls: guard.Call sites reached on this (bare) goroutine.
 	GuardCalls []token.Pos
 	Reached    map[*Body]bool
+	// FactsAt (SearchAll only): every fact that holds on some path, by
+	// position, with its origin.
+	FactsAt map[token.Pos]string
 }
 
 const maxContexts = 6 // distinct parameter bindings explored per body, then context-insensitive
@@ -1049,6 +1052,14 @@ const maxContexts = 6 // distinct parameter bindings explored per body, then con
 // Search runs a breadth-first search from the initial summary (the start's
 // own effects, decided in an unknown context) over the body summaries.
 func (e *Engine) Search(init *summary) *Path { return e.search(init, true) }
+
+// SearchAll is Search that goes on after the first fact and records every
+// fact that holds (the audit of the old allow rows).
+func (e *Engine) SearchAll(init *summary) *Path {
+	e.collect = true
+	defer func() { e.collect = false }()
+	return e.search(init, true)
+}
 
 // SearchCI is Search without parameter bindings (every parameter resolves
 // to everything it can hold): the reachable bodies, cheaply.
@@ -1101,6 +1112,19 @@ func (e *Engine) search(init *summary, ctx bool) *Path {
 			p.Kinds[k] += v
 		}
 		p.GuardCalls = append(p.GuardCalls, s.gcall...)
+		if e.collect {
+			if p.FactsAt == nil {
+				p.FactsAt = map[token.Pos]string{}
+			}
+			for _, f := range s.facts {
+				if _, done := p.FactsAt[f.pos]; done {
+					continue
+				}
+				if why, ok := e.holds(f, e.resolve(f.sym, bind)); ok {
+					p.FactsAt[f.pos] = why
+				}
+			}
+		}
 		if !p.Found {
 			for _, f := range s.facts {
 				if why, ok := e.holds(f, e.resolve(f.sym, bind)); ok {

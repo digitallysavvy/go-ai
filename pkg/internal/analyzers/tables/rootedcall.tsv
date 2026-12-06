@@ -1,0 +1,2 @@
+# rootedcall rows: key (guard.Call symbol key) <TAB> safe|open <TAB> reason.
+github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx.Engine.onLine:gcall#1	open	coordinator item C4 (lead): onLine is reached from the streamNext wazero host function; whether the goroutine calling into wasm is rooted in guard.Go was not verified

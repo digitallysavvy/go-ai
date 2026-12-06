@@ -1,0 +1,31 @@
+# recovercensus rows: key (recover symbol key) <TAB> safe|open <TAB> what it recovers and where the fault goes.
+github.com/digitallysavvy/go-ai/pkg/ai.GenerateText:recover#1	safe	ends waiting steering messages (steeringRun.end) and re-panics the same value at once: the panic goes on to the caller, nothing is swallowed
+github.com/digitallysavvy/go-ai/pkg/ai.sameErrorValue:recover#1	safe	guards == of two error interface values whose dynamic type may be uncomparable (== panics then); the answer is just "not the same"
+github.com/digitallysavvy/go-ai/pkg/ai.sameOutputValue:recover#1	safe	guards == of two output values whose dynamic type may be uncomparable; a panic of the comparison means "not the same", no caller code runs
+github.com/digitallysavvy/go-ai/pkg/ai.CreateUIMessageStreamWithOptions:recover#1	safe	swallows the send-on-closed-channel panic of a reader racing the cancelled consumer (ui_message_stream.go:332); a cancelled consumer wins, no caller code is in the protected region
+github.com/digitallysavvy/go-ai/pkg/codemode.stripWithRecover:recover#1	safe	turns a panic of the TypeScript type stripper (SDK code over model source) into an error carrying cycleguard.PanicText; the original source is used
+github.com/digitallysavvy/go-ai/pkg/harness/fx/internal/libfx.newHost:recover#1	safe	a panic of the wazero compiler while instantiating the SDK's own libfx module becomes a compilerPanic error and the runtime is closed
+github.com/digitallysavvy/go-ai/pkg/harness/harnessutil.Subscriptions.UnsubscribeAll:recover#1	safe	runs every unsubscriber even if one panics, keeps the first panic and re-raises it after the loop (subscriptions.go:40): nothing is dropped
+github.com/digitallysavvy/go-ai/pkg/harness/opencode.promptControl.failOnPanic:recover#1	safe	fails the turn with the panic text and re-panics the same value: the goroutine's own guard still sees the fault
+github.com/digitallysavvy/go-ai/pkg/internal/adversarial.model.call:recover#1	safe	test support: recognises the step-bound panic of the adversarial budget model and re-panics anything else
+github.com/digitallysavvy/go-ai/pkg/internal/adversarial.model.minimise:recover#1	safe	test support: a panic while minimising a recipe means the candidate does not reproduce; only test-built recipes run here
+github.com/digitallysavvy/go-ai/pkg/internal/adversarial.cloneCall:recover#1	safe	test support: records the panic of the clone under test into the result sent on ch, which the test compares
+github.com/digitallysavvy/go-ai/pkg/internal/adversarial.Oracle:recover#1	safe	test support: the cyclicity oracle reports a json.Marshal panic as VerdictPanic for the test matrix
+github.com/digitallysavvy/go-ai/pkg/internal/adversarial.Invoke:recover#1	safe	test support: records the panic of the entry under test as the outcome the matrix asserts on
+github.com/digitallysavvy/go-ai/pkg/internal/cycleguard.CatchMarshal:recover#1	safe	the K3/K5 mechanism: a panicking MarshalJSON becomes ErrMarshalPanic with the cycle-safe text; http.ErrAbortHandler is re-panicked
+github.com/digitallysavvy/go-ai/pkg/internal/cycleguard.PanicText:recover#1	safe	the K3 mechanism: printing a recovered value on a helper goroutine; a panic of the value's own methods is caught and the text falls back
+github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs.createFuncProxyWithRegistry:recover#1	safe	vendored qjs: a panic of the Go function a script calls becomes a JS exception (handlePanicRecovery); the SDK's functions are host tools behind guard.Call
+github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs.New:recover#1	safe	vendored qjs: a panic while creating the QuickJS runtime becomes the error of New
+github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs.Runtime.FreeQJSRuntime:recover#1	safe	vendored qjs: wraps a panic of freeing the runtime into an error and re-panics it, nothing is dropped
+github.com/digitallysavvy/go-ai/pkg/internal/third_party/qjs.Value.JSONStringify:recover#1	safe	vendored qjs: a panic of JSON.stringify inside the wasm module becomes the returned error
+github.com/digitallysavvy/go-ai/pkg/internal/tsfixture.evalJS:recover#1	safe	test support: a panic of the fixture JS evaluation counts as "assertion not satisfied" for the replay
+github.com/digitallysavvy/go-ai/pkg/internal/vboracle.Entry.call:recover#1	safe	test support: recognises the step-bound panic of the value-boundary oracle, re-panics anything else
+github.com/digitallysavvy/go-ai/pkg/internal/vboracle.RunLadders:recover#1	safe	test support: a ladder that cannot be built at a depth is skipped (v = nil)
+github.com/digitallysavvy/go-ai/pkg/internal/vboracle.RunCopyLadders:recover#1	safe	test support: same as RunLadders for the copy ladders: an unbuildable ladder is skipped
+github.com/digitallysavvy/go-ai/pkg/internal/vboracle.RunOdd:recover#1	safe	test support: a panic of the entry under test is reported with t.Errorf, the test fails loudly
+github.com/digitallysavvy/go-ai/pkg/internal/vboracle.RunRegistryLadders:recover#1	safe	test support: the panic of the entry is sent on done and ignored on purpose; the panic matrix covers it
+github.com/digitallysavvy/go-ai/pkg/policy.snapshotPolicyInput:recover#1	safe	a policy input that cannot be copied (a panic of the reflective clone) becomes an error, and the call is denied (fail closed)
+github.com/digitallysavvy/go-ai/pkg/provider/errors.sameJSValue:recover#1	safe	guards == of values that may hold an uncomparable dynamic type in an interface field; a panic means "not the same"
+github.com/digitallysavvy/go-ai/pkg/providerutils/jsonstr.recovering:recover#1	safe	the K5 mechanism: a panicking MarshalJSON / MarshalText becomes MarshalPanicError; http.ErrAbortHandler is re-panicked
+github.com/digitallysavvy/go-ai/pkg/providerutils.isComparableSame:recover#1	safe	guards == of two option values of possibly uncomparable dynamic type; the result is false on a panic
+github.com/digitallysavvy/go-ai/pkg/workflow.RunHarnessAgent:recover#1	safe	destroys the session on a panic of the caller's writer or a run error and then re-raises (harness.go:309 onward); the panic is not dropped

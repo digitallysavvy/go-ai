@@ -225,6 +225,7 @@ type Engine struct {
 	carry map[types.Type]bool
 
 	cmemo      map[*Body]map[int]bool
+	collect    bool
 	instMemo   map[holder]srcSet
 	tfcMemo    map[string]string
 	ifaceNames map[string]bool
