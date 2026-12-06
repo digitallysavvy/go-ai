@@ -25,13 +25,13 @@ const (
 
 // How a row was filled.
 const (
-	HowFixture  = "fixture"
-	HowOldMap   = "oldmap"
-	HowPath     = "path"
-	HowCases    = "tscases"
-	HowCite     = "cite"
-	HowTitle    = "title"
-	HowVerified = "verified-by-read"
+	HowFixture = "fixture"
+	HowOldMap  = "oldmap"
+	HowPath    = "path"
+	HowNaCase  = "na-case"
+	HowCases   = "tscases"
+	HowCite    = "cite"
+	HowTitle   = "title"
 )
 
 var placeholderRe = regexp.MustCompile(`%[sdifjoOp#%]|\$\{[^}]*\}|\$#|\$[A-Za-z_][A-Za-z0-9_.]*`)
@@ -186,6 +186,35 @@ type CaseEntry struct {
 	TopDescribe string // "" for files whose entries carry the whole chain in Test (langchain)
 	// What tsfixture.Run and tsfixture.RunFn look at to drop a case.
 	HasCall, RespOK, Suspect, RouteErr, HasAsserts bool
+	ExpExprs                                       []string
+	Aliases                                        map[string]string
+}
+
+// Evaluated reports that the runner checks at least one expectation of the
+// case: an assertion (runAsserts), or a snapshot of an expression the runner
+// reads (the result content, the stream, the request body, the usage, the
+// finish reason), or any other snapshot when the loader opts in with
+// tsfixture.EvalPathSnapshots. A case whose only expectations are of other
+// expressions is replayed but compares nothing.
+func (e CaseEntry) Evaluated(t *GoTest) bool {
+	if e.HasAsserts {
+		return true
+	}
+	for _, x := range e.ExpExprs {
+		switch {
+		case x == "result.content", strings.HasPrefix(x, "await convertReadableStreamToArray("),
+			e.Aliases[x] == "result.stream", strings.HasSuffix(x, ".at(-1)"),
+			x == "await server.calls[0].requestBodyJson", x == "request", x == "result.usage", x == "usage",
+			x == "result.finishReason", x == "response.finishReason":
+			return true
+		case x == "result" || x == "response":
+		default:
+			if t.UsesPathSnaps {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // RunsIn reports whether the replay runs the case: tsfixture.Run drops one
@@ -262,6 +291,10 @@ func ReadCaseFiles(root, dir string) ([]CaseEntry, error) {
 				Response *resp `json:"response"`
 			} `json:"routes"`
 			Asserts []json.RawMessage `json:"asserts"`
+			Exps    []struct {
+				Expr string `json:"expr"`
+			} `json:"exps"`
+			Aliases map[string]string `json:"aliases"`
 		}
 		var list []ent
 		if json.Unmarshal(raw, &list) != nil {
@@ -290,6 +323,10 @@ func ReadCaseFiles(root, dir string) ([]CaseEntry, error) {
 				}
 			}
 			ce.HasAsserts = len(x.Asserts) > 0
+			for _, ex := range x.Exps {
+				ce.ExpExprs = append(ce.ExpExprs, ex.Expr)
+			}
+			ce.Aliases = x.Aliases
 			if x.Test == "" { // langchain-style entries: replayed by the loader as a whole
 				ce.HasCall, ce.RespOK, ce.HasAsserts = true, true, true
 			}
@@ -375,18 +412,32 @@ func subRef(t *GoTest, title string) string {
 	return t.File + ":" + t.Name
 }
 
-// CaseLoader returns a Go test whose body names the data file.
+// CaseLoader returns the Go test that replays the data file: among the tests
+// whose body names the file, the one that calls tsfixture.Run / RunFn, then
+// the one named *TSCases*, then the first in file order.
 func CaseLoader(ix *GoIndex, dataFile string) *GoTest {
 	base := path.Base(dataFile)
 	stem := strings.TrimSuffix(base, ".json.gz")
+	var best *GoTest
+	bestScore := -1
 	for _, gf := range ix.SortedFiles() {
 		for _, t := range gf.Tests {
 			for _, f := range t.Fixtures {
 				if path.Base(f) == base || path.Base(f) == stem+".json" {
-					return t
+					score := 0
+					if t.UsesRun || t.UsesRunFn {
+						score += 2
+					}
+					if strings.Contains(t.Name, "TSCases") {
+						score++
+					}
+					if score > bestScore {
+						best, bestScore = t, score
+					}
+					break
 				}
 			}
 		}
 	}
-	return nil
+	return best
 }

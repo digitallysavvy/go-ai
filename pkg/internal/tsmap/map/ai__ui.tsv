@@ -464,7 +464,7 @@ e4453a05bdbd	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages 
 64ae75063219	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should not copy JSON values in tool part metadata	missing			
 cf40b5945b19	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should not copy JSON values in citation provider metadata	missing			
 2203a2f4d576	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should read JSON values in provider metadata once	missing			
-e57198608817	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should remove __proto__ keys from JSON values in provider metadata	not-applicable	js-runtime port wave 1 known difference "JSON payloads with __proto__"	oldmap	
+e57198608817	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should remove __proto__ keys from JSON values in provider metadata	not-applicable	js-runtime JSON payloads with __proto__ keys: Go JSON has no prototype keys to reject.	na-case	
 db60c2fbdca1	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should accept undefined properties in provider metadata	missing			
 145576b4de02	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should reject provider metadata that is %s	missing			
 bad83150abb8	packages/ai/src/ui/validate-ui-messages.test.ts	validateUIMessages > valid JSON values in metadata > should reject tool metadata that is not an object	missing			

@@ -22,4 +22,4 @@ c21c590acf20	packages/tool-bash/src/bash-tool.test.ts	createBashTool > does not 
 e487ce4f2554	packages/tool-bash/src/bash-tool.test.ts	createBashTool > leaves output at the limit unchanged	missing			
 d287f903c61a	packages/tool-bash/src/bash-tool.test.ts	createBashTool > rejects an invalid output limit: %s	missing			
 13581ceb5c92	packages/tool-bash/src/bash-tool.test.ts	createBashTool > executes as a function tool in the standard AI SDK loop	missing			
-1c7953d18214	packages/tool-bash/src/index.test.ts	exports > keeps experimental_createBashTool as a deprecated alias of createBashTool	not-applicable	ts-only-api TS deprecated export alias; Go has no experimental name) r112-harnport none	oldmap	
+1c7953d18214	packages/tool-bash/src/index.test.ts	exports > keeps experimental_createBashTool as a deprecated alias of createBashTool	not-applicable	ts-only-api TS deprecated export alias: Go has no experimental name.	na-case	

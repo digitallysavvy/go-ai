@@ -1,88 +1,27 @@
+#count	alibaba	6
+#count	gateway	3
+#count	google	2
+#count	google-vertex	2
+#count	open-responses	6
+#count	replicate	1
 #key	kind	note
-00d2afaddf6a	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesChatAsserts
-07c288fffe18	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-07d54a12aef6	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
-0a27fbf87129	run-skipped	tscases sub-test skipped: TestR77ProvbTSCasesConvertInput
 0b11cad44cee	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
-0b6e828b2d48	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesLanguage
-0c918f228e0f	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-0f2db4f0437c	run-skipped	tscases sub-test skipped: TestTSCasesResponses
 1127810fc8a3	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
-15d3207ddf87	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesConversation
-1718bf9ac9c6	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-17af4f1ee460	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
-184a18d03824	run-skipped	tscases sub-test skipped: TestR79prova_TSCasesChatAsserts
 1be3c585f846	run-skipped	skipped by every replay variant: google-vertex-image-model.test.ts
 2071b6473a50	run-skipped	skipped by every replay variant: google-video-model.test.ts
-2155a00b6cca	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
 21ac07a43e3d	run-skipped	skipped by every replay variant: replicate-video-model.test.ts
-277104b4c9e3	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-2837213e1bbf	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesLanguage
-28cb295d6df9	run-skipped	tscases sub-test skipped: TestTSCasesChat
 2dd6e9a21553	run-skipped	skipped by every replay variant: google-vertex-video-model.test.ts
-2ef8c0a17640	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-346025b6df5a	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesChatAsserts
-36298ef8b8d5	run-skipped	tscases sub-test skipped: TestTSCasesConvertMessages
 3b19ef714886	run-skipped	skipped by every replay variant: gateway-image-model.test.ts
 3f29e04d588f	run-skipped	skipped by every replay variant: google-image-model.test.ts
-3f358fcc488d	run-skipped	tscases sub-test skipped: TestTSCasesResponses
-41838096542a	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-470e49d0f196	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesChatAsserts
-4d2afe24f173	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-4e1f363edaa8	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
-4ed8c8cb3837	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
 4f30691c4af1	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
-4fbe6882083c	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
-50c166f1f8f6	run-skipped	tscases sub-test skipped: TestR79prova_TSCasesChatAsserts
-522059430fe0	run-skipped	tscases sub-test skipped: TestR74ProvbTSCasesPrepareTools
-535710e79990	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-54aca47e067f	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
 59132629fa21	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
-62388b45f6e1	run-skipped	tscases sub-test skipped: TestTSCasesConvertMessages
-697da49b4721	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-6aad9555adca	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesConversation
-6e051aa88cc2	run-skipped	tscases sub-test skipped: TestTSCasesResponses
-6ec41b0b22c5	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesChatAsserts
-701b2dbe3dcf	run-skipped	tscases sub-test skipped: TestR79prova_TSCasesChatAsserts
-70d739753900	run-skipped	tscases sub-test skipped: TestR79prova_TSCasesChatAsserts
-745dab56c54b	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-7476659fefa8	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesLanguage
-77c6b3b515c1	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
 859eed889d71	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
-85d6b8cf89a4	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-966f887765bf	run-skipped	tscases sub-test skipped: TestR77ProvbTSCasesConvertInput
 967ad8f1778f	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
-97f25bcdb1f3	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesConversation
-9a5c4b7f73d2	run-skipped	tscases sub-test skipped: TestR79provbTSCasesConvertInput
 9dc1cf3423b0	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
-9e92595f5bcd	run-skipped	tscases sub-test skipped: TestR79provbTSCasesConvertInput
-a1dba3be7316	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
 a2be11951ccd	run-skipped	skipped by every replay variant: gateway-image-model.test.ts
-a380042dc19c	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-a3d8fe03a1c1	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesPrepareToolsWithTSShapedTools
-a6423f9bc971	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-abbbe576daf5	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-adde5fa3511b	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-b00ced4e6e5a	run-skipped	tscases sub-test skipped: TestR74ProvbTSCasesPrepareTools
-b7f0666a4224	run-skipped	tscases sub-test skipped: TestR79prova_TSCasesDecisionState
 b89786fadf2c	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
 bc19fc5e1a24	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
-bd3f460964b0	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
 c190ad96cbb8	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
-c58fbc268019	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-c619b8b74194	run-skipped	tscases sub-test skipped: TestTSCasesResponses
-ca0aa7f9076a	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
-cafec666b90f	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-d00d967aff9c	run-skipped	tscases sub-test skipped: TestTSCasesResponses
-d148d40d4f0a	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames
-d1dc62b9724e	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
 d2a383c3b5c7	run-skipped	tscases sub-test skipped: TestR78provbTSCasesConvertMessages
-d8b6938b1099	run-skipped	tscases sub-test skipped: TestR79provbTSCasesConvertInput
-db52aeb4efa9	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-dc36510f1e49	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesChatWithTSShapedTools
 dd0dc2d28b38	run-skipped	skipped by every replay variant: gateway-video-model.test.ts
 df6b0cc8fc66	run-skipped	skipped by every replay variant: open-responses-language-model.test.ts
-e1c6ce1b68a0	run-skipped	tscases sub-test skipped: TestR78prova_TSCasesLanguage
-ed8b4726dab9	run-skipped	tscases sub-test skipped: TestR77ProvbTSCasesConvertInput
-f8da8356b05b	run-skipped	tscases sub-test skipped: TestTSCasesLanguage
-fc0e9562dc07	run-skipped	tscases sub-test skipped: TestR74prova_TSCasesLanguageWithTSToolNames

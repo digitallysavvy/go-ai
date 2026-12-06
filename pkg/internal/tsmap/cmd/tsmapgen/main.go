@@ -98,6 +98,7 @@ func build(args []string) error {
 	fs := flag.NewFlagSet("build", flag.ExitOnError)
 	oldPath := fs.String("old", "", "old coverage report (Appendix A rows) to reuse")
 	ledger := fs.Bool("ledger", false, "append the settled and known keys to the append-only tables")
+	reset := fs.Bool("reset-ledger", false, "rewrite the ledger from the settled rows (a rule change that unsettles rows; the commit must carry Spec-Change(pkg/internal/registrylint/tsmap_ledger.tsv): <reason>)")
 	_ = fs.Parse(args)
 	b, err := os.ReadFile(filepath.Join(dir, tsmap.SnapshotFile))
 	if err != nil {
@@ -123,11 +124,15 @@ func build(args []string) error {
 	if err != nil {
 		return err
 	}
-	census, verified, err := loadHandTables()
+	census, err := loadCensus()
 	if err != nil {
 		return err
 	}
-	rows, err := tsmap.Build(tsmap.BuildInput{Rows: snap.Rows, GoRoot: ".", Recordings: recs, Wire: wire, Old: old, Census: census, Verified: verified})
+	na, err := tsmap.LoadNaTables(dir)
+	if err != nil {
+		return err
+	}
+	rows, err := tsmap.Build(tsmap.BuildInput{Rows: snap.Rows, GoRoot: ".", Recordings: recs, Wire: wire, Old: old, Census: census, Na: na})
 	if err != nil {
 		return err
 	}
@@ -138,6 +143,11 @@ func build(args []string) error {
 	for _, r := range rows {
 		if r.Status != tsmap.StatusMissing && r.Status != tsmap.StatusErrNotCompared {
 			settled = append(settled, r.Key)
+		}
+	}
+	if *reset {
+		if err := os.WriteFile(tsmap.LedgerPath, []byte("#key\n"), 0o644); err != nil {
+			return err
 		}
 	}
 	if _, err := tsmap.AppendKeys(tsmap.LedgerPath, "#key", settled); err != nil {
@@ -214,23 +224,13 @@ func allowInit(force bool) error {
 	return tsmap.WriteAllow(filepath.Join(dir, tsmap.AllowFile), missing)
 }
 
-// loadHandTables reads the census and the table of rows checked by hand.
-func loadHandTables() (tsmap.Census, map[string]string, error) {
-	census := tsmap.Census{}
-	if b, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile)); err == nil {
-		if census, err = tsmap.ReadCensus(b); err != nil {
-			return nil, nil, err
-		}
+// loadCensus reads the replay census.
+func loadCensus() (tsmap.Census, error) {
+	b, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile))
+	if err != nil {
+		return tsmap.Census{}, nil
 	}
-	verified := map[string]string{}
-	if b, err := os.ReadFile(filepath.Join(dir, tsmap.VerifiedFile)); err == nil {
-		for _, ln := range strings.Split(string(b), "\n") {
-			if f := strings.Split(ln, "\t"); len(f) >= 2 && !strings.HasPrefix(ln, "#") {
-				verified[f[0]] = f[1]
-			}
-		}
-	}
-	return census, verified, nil
+	return tsmap.ReadCensus(b)
 }
 
 // evalSample measures the committed map against hand-read verdict files (the

@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-2e885ff01971	packages/azure/src/azure-image-download-auth.test.ts	%s fetch > %s authentication > keeps credentials off %s image downloads and redirects	not-applicable	documented-difference:dns-protection-on-by-default known difference "DNS protection on by default", S2; Go downloads edit inputs without provider headers) `pkg/providers/azure/azure_mai_image_model.go`	oldmap	
+2e885ff01971	packages/azure/src/azure-image-download-auth.test.ts	%s fetch > %s authentication > keeps credentials off %s image downloads and redirects	not-applicable	documented-difference Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.	na-case	
 f96bac9998cb	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > returns n images for MAI-Image deployments	missing			
 aa83200cf804	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > returns n images when api: mai overrides an OpenAI-looking deployment	missing			
 b93832ee6c89	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > sends a transparent background for MAI-Image-2.7 models	missing			
@@ -32,7 +32,7 @@ fd626f288b4a	packages/azure/src/azure-mai-image-model.test.ts	generations > auth
 245243012243	packages/azure/src/azure-mai-image-model.test.ts	edits > sends background as a form field	missing			
 98e6d4053d35	packages/azure/src/azure-mai-image-model.test.ts	edits > drops background auto from edits with a warning	missing			
 917964106784	packages/azure/src/azure-mai-image-model.test.ts	edits > sums text and image input tokens for edits	missing			
-6a24bd275d1b	packages/azure/src/azure-mai-image-model.test.ts	edits > downloads URL reference images with the abort signal	not-applicable	documented-difference:dns-protection-on-by-default known difference "DNS protection on by default", S2: the case routes the download through a caller fetch) -	oldmap	
+6a24bd275d1b	packages/azure/src/azure-mai-image-model.test.ts	edits > downloads URL reference images with the abort signal	not-applicable	documented-difference Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.	na-case	
 8b375f08511d	packages/azure/src/azure-mai-image-model.test.ts	edits > stops before the MAI request when a download is aborted	missing			
 797a94ae542b	packages/azure/src/azure-mai-image-model.test.ts	dimensionsForAspectRatio > maps %s	missing			
 c38990d29a8f	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > configures the session, streams audio, and maps transcript events	missing			
@@ -71,7 +71,7 @@ ebdb7b8981d7	packages/azure/src/azure-openai-provider.test.ts	responses (default
 a5b8a1956b56	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should pass headers	missing			
 268c80b710cc	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use the baseURL correctly	missing			
 fbccdf813da1	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use $name baseURL correctly	missing			
-11fc5419bdf2	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use custom gateway baseURL as-is	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+11fc5419bdf2	packages/azure/src/azure-openai-provider.test.ts	chat > doGenerate > should use custom gateway baseURL as-is	error-not-compared		error-not-compared	
 4e8c7e5223c4	packages/azure/src/azure-openai-provider.test.ts	deepseek > %s strict tools > should forward strict tools with companion strict=%s when endpoint support is unspecified	missing			
 563ef8cac5b2	packages/azure/src/azure-openai-provider.test.ts	deepseek > should map top-level reasoning to Azure DeepSeek reasoning effort	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
 02c7f18c6e2b	packages/azure/src/azure-openai-provider.test.ts	deepseek > should parse providerOptions from the azure namespace	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
@@ -81,7 +81,7 @@ a47ecbed5b69	packages/azure/src/azure-openai-provider.test.ts	deepseek > should 
 b33b5fcfdd8d	packages/azure/src/azure-openai-provider.test.ts	completion > doGenerate > should pass headers	missing			
 b971f4775e69	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use correct URL format	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 946f92662a34	packages/azure/src/azure-openai-provider.test.ts	transcription > doGenerate > should use deployment-based URL format when useDeploymentBasedUrls is true	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
-f851b8d99512	packages/azure/src/azure-openai-provider.test.ts	speech > doGenerate > should use correct URL format	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+f851b8d99512	packages/azure/src/azure-openai-provider.test.ts	speech > doGenerate > should use correct URL format	error-not-compared		error-not-compared	
 dddf252df7f8	packages/azure/src/azure-openai-provider.test.ts	embedding > should expose the aggregate token limit	missing			
 755f9e7cca93	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should set the correct api version	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 3b2146eff260	packages/azure/src/azure-openai-provider.test.ts	embedding > doEmbed > should pass headers	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
@@ -93,14 +93,14 @@ b148ac62a43e	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate
 814237d3923f	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should extract the generated images	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 b4cd73b54b87	packages/azure/src/azure-openai-provider.test.ts	image > doGenerate > should send the correct request body	covered-by-fixture	tswire:azure.jsonl.gz@pkg/providers/azure/ts_wire_test.go:TestTSWire	fixture	
 4f87353729ce	packages/azure/src/azure-openai-provider.test.ts	image > imageModel method > should create the same model as image method	missing			
-3ea8293901a8	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > text > should extract text content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
-19c7b4162fd3	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool call > should extract tool call content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+3ea8293901a8	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > text > should extract text content	error-not-compared		error-not-compared	
+19c7b4162fd3	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > tool call > should extract tool call content	error-not-compared		error-not-compared	
 4b673b7d446f	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract usage	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
-53fd961f108a	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract response metadata	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+53fd961f108a	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract response metadata	error-not-compared		error-not-compared	
 f8e4bad62a34	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should extract response headers	missing			
-b293b95fd267	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should set the correct api version	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+b293b95fd267	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should set the correct api version	error-not-compared		error-not-compared	
 4991cf074653	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should pass headers	missing			
-d9a433f39645	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should use the baseURL correctly	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+d9a433f39645	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should use the baseURL correctly	error-not-compared		error-not-compared	
 f97d82216b50	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should handle Azure file IDs with assistant- prefix	missing			
 e6375cec0578	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should handle PDF files with assistant- prefix	missing			
 141b6c392859	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > should fall back to base64 for non-assistant file IDs	missing			
@@ -113,7 +113,7 @@ f6b267de73e7	packages/azure/src/azure-openai-provider.test.ts	responses > doGene
 236baef44a41	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > file search tool > with results include > should send request body with tool	missing			
 aade7cd0cb8c	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > file search tool > with results include > should include file search tool call and result in content	missing			
 1cbc32b5ffad	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > web search preview tool > should retain web search preview citation sources	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
-8a8d835013e4	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > reasoning > should generate with reasoning encrypted content	covered-by-fixture	tscases:pkg/providers/azure/testdata/tscases/provider.json.gz@pkg/providers/azure/ts_cases_test.go:TestTSCases	tscases	
+8a8d835013e4	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > reasoning > should generate with reasoning encrypted content	error-not-compared		error-not-compared	
 364fada6249d	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > exposes the shared provider-defined custom tool factory	missing			
 e25d53b56c65	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > sends custom tool definitions and parses raw string inputs with Azure metadata	missing			
 137f60ccaced	packages/azure/src/azure-openai-provider.test.ts	responses > doGenerate > custom tool > streams raw custom input deltas and the final Azure tool call	missing			

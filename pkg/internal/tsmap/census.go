@@ -7,6 +7,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -19,12 +20,38 @@ const (
 	// CensusNotCompared: the replay runs the case but does not compare what the
 	// TS test asserts.
 	CensusNotCompared = "not-compared"
+	// CensusUnobservable: a replay runs the case but cannot observe what the TS
+	// test asserts (for example the number of zod schema constructions); the
+	// case is not a fixture row. Added by hand, with the reason.
+	CensusUnobservable = "unobservable"
 )
 
 // CensusFile is the committed table, in the package directory: key, kind,
 // note. `tsmapgen replay-census` writes the run-skipped rows from a -v run of
 // the replays; a not-compared row is added by hand with the evidence.
 const CensusFile = "replay_census.tsv"
+
+// CensusCountPrefix starts the header lines only `replay-census` writes:
+// "#count<TAB><suite><TAB><n>", the number of run-skipped cases it found per
+// suite (the TS package of the case). The checker requires at least that many
+// run-skipped rows per suite in the file, so deleting a row fails.
+const CensusCountPrefix = "#count\t"
+
+// ReadCensusCounts parses the "#count" header lines.
+func ReadCensusCounts(data []byte) map[string]int {
+	out := map[string]int{}
+	for _, ln := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(ln, CensusCountPrefix) {
+			f := strings.Split(ln, "\t")
+			if len(f) == 3 {
+				if n, err := strconv.Atoi(f[2]); err == nil {
+					out[f[1]] = n
+				}
+			}
+		}
+	}
+	return out
+}
 
 // Census maps a TS case key to a census kind.
 type Census map[string]string
@@ -37,7 +64,7 @@ func ReadCensus(data []byte) (Census, error) {
 			continue
 		}
 		f := strings.Split(ln, "\t")
-		if len(f) != 3 || (f[1] != CensusRunSkipped && f[1] != CensusNotCompared) {
+		if len(f) != 3 || (f[1] != CensusRunSkipped && f[1] != CensusNotCompared && f[1] != CensusUnobservable) {
 			return nil, fmt.Errorf("bad census row %q", ln)
 		}
 		c[f[0]] = f[1]
@@ -46,9 +73,17 @@ func ReadCensus(data []byte) (Census, error) {
 }
 
 // WriteCensus writes rows (key, kind, note), sorted by key.
-func WriteCensus(p string, rows [][3]string) error {
+func WriteCensus(p string, rows [][3]string, counts map[string]int) error {
 	sort.Slice(rows, func(i, j int) bool { return rows[i][0] < rows[j][0] })
 	var b strings.Builder
+	var suites []string
+	for k := range counts {
+		suites = append(suites, k)
+	}
+	sort.Strings(suites)
+	for _, k := range suites {
+		fmt.Fprintf(&b, "%s%s\t%d\n", CensusCountPrefix, k, counts[k])
+	}
 	b.WriteString("#key\tkind\tnote\n")
 	for _, r := range rows {
 		fmt.Fprintf(&b, "%s\t%s\t%s\n", r[0], r[1], esc(r[2]))

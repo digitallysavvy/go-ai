@@ -572,7 +572,7 @@ c9375d150502	packages/harness/src/utils/shell-quote.test.ts	shellQuote > escapes
 40add6a9bd72	packages/harness/src/utils/sleep.test.ts	sleep > resolves when the abort signal fires	missing			
 ce7cdd5910e4	packages/harness/src/utils/sleep.test.ts	sleep > resolves immediately for an already-aborted signal	missing			
 a5d8587b0f5f	packages/harness/src/utils/stop-previous-bridge.test.ts	stopPreviousBridge > signals nothing for %s	missing			
-6f03f187c12c	packages/harness/src/utils/stop-previous-bridge.test.ts	stopPreviousBridge > signals nothing when the recorded process %s	covered	pkg/harness/bridge/stop_previous_bridge_port_test.go:TestPortcarryharStopPreviousBridgeSkipsReusedPidAndZombie	verified-by-read	
+6f03f187c12c	packages/harness/src/utils/stop-previous-bridge.test.ts	stopPreviousBridge > signals nothing when the recorded process %s	missing			
 073265c5b3e3	packages/harness/src/utils/stop-previous-bridge.test.ts	stopPreviousBridge > stops a running bridge with SIGTERM	missing			
 603df546e6bc	packages/harness/src/utils/stop-previous-bridge.test.ts	stopPreviousBridge > stops every process the bridge started, and nothing else	missing			
 dcbbf2ad428e	packages/harness/src/utils/stop-previous-bridge.test.ts	stopPreviousBridge > ignores processes that have already exited	missing			

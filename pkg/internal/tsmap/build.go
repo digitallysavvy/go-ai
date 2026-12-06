@@ -19,8 +19,8 @@ type BuildInput struct {
 	Recordings []WireEntry
 	Wire       map[string]WireInfo // TS packages with a Go replay suite
 	Old        []OldRow
-	Census     Census            // fixture rows a default run skips or does not compare
-	Verified   map[string]string // key -> Go reference: rows checked by hand
+	Census     Census    // fixture rows a default run skips or does not compare
+	Na         *NaTables // not-applicable path rules and per-case rows
 }
 
 type caseInfo struct {
@@ -38,6 +38,12 @@ type caseInfo struct {
 //	cite (a "// TS:" comment above a Go test), fixture (TS-wire recording),
 //	tscases, oldmap, cite (a comment naming the TS file and title), title, sim,
 //	then the not-applicable path rules.
+//
+// unobservableFixtureFiles are TS test files whose assertions no replay can
+// see (the lazy-schemas tests count zod schema constructions): their cases are
+// never fixture rows.
+var unobservableFixtureFiles = map[string]bool{"lazy-schemas.test.ts": true}
+
 func Build(in BuildInput) ([]Row, error) {
 	var infos []*caseInfo
 	byPkgTitle := map[string]int{}
@@ -79,7 +85,8 @@ func Build(in BuildInput) ([]Row, error) {
 	}
 
 	// 0. "// TS:" directives anywhere under pkg/
-	dirs, _, err := ScanDirectives(in.GoRoot)
+	scan, err := ScanDirectives(in.GoRoot)
+	dirs := scan.ByKey
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +116,7 @@ func Build(in BuildInput) ([]Row, error) {
 		if done[i] {
 			continue
 		}
-		if kind := in.Census[ci.row.Key]; kind == CensusRunSkipped {
+		if kind := in.Census[ci.row.Key]; kind == CensusRunSkipped || kind == CensusUnobservable || unobservableFixtureFiles[ci.fileTS] {
 			continue
 		}
 		m := titleMatcher(ci.row.ChainTitle)
@@ -186,7 +193,11 @@ func Build(in BuildInput) ([]Row, error) {
 			if runs, _ := e.RunsIn(loader); !runs {
 				continue
 			}
-			if kind := in.Census[infos[hit[0]].row.Key]; kind == CensusRunSkipped {
+			if !e.Evaluated(loader) {
+				errNC[hit[0]] = true // replayed, but no expectation of the case is evaluated
+				continue
+			}
+			if kind := in.Census[infos[hit[0]].row.Key]; kind == CensusRunSkipped || kind == CensusUnobservable {
 				continue
 			} else if kind == CensusNotCompared {
 				errNC[hit[0]] = true
@@ -199,20 +210,6 @@ func Build(in BuildInput) ([]Row, error) {
 	// 2. the old report
 	if err := applyOldMap(in, infos, out, done, getIdx); err != nil {
 		return nil, err
-	}
-
-	// 3. rows checked by hand (the test is named; it is re-checked like any other)
-	for i, ci := range infos {
-		if done[i] || in.Verified[ci.row.Key] == "" {
-			continue
-		}
-		if file, name, sub, ok := ParseRef(in.Verified[ci.row.Key]); ok {
-			if gf, err := parseCached(in.GoRoot, file); err == nil {
-				if t := (&GoIndex{Files: map[string]*GoFile{file: gf}}).Find(file, name, sub); t != nil && ContentProblem(gf, t, sub) == "" && InScopeDir(ci.pkg, file) {
-					set(i, StatusCovered, in.Verified[ci.row.Key], HowVerified)
-				}
-			}
-		}
 	}
 
 	// 4. title: an exact t.Run / table name equal to a long TS title that is unique in the package
@@ -229,13 +226,15 @@ func Build(in BuildInput) ([]Row, error) {
 		}
 	}
 
-	// 5. the documented bridge area, by path
+	// 5. not-applicable: the two committed tables
 	for i, ci := range infos {
-		if done[i] {
+		if done[i] || in.Na == nil {
 			continue
 		}
-		if reason := PathNotApplicable(ci.row.Path); reason != "" {
-			set(i, StatusNA, reason, HowPath)
+		if c, ok := in.Na.Cases[ci.row.Key]; ok {
+			set(i, StatusNA, CaseReason(c[0], c[1]), HowNaCase)
+		} else if p := in.Na.PathRule(ci.row.Path); p != nil {
+			set(i, StatusNA, p.PathReason(), HowPath)
 		}
 	}
 
@@ -311,25 +310,36 @@ func ContentProblem(gf *GoFile, t *GoTest, sub string) string {
 
 // ScanDirective is a directive found in a Go test, with the test it sits on.
 type ScanDirective struct {
-	Test *GoTest
-	Sub  string
+	Test       *GoTest
+	Sub        string
+	File       string
+	Line       int
+	Path, Case string // as written: TS path and chain title
 }
 
 func directiveKey(tsPath, chainTitle string) string {
 	return strings.TrimPrefix(tsPath, "packages/") + "\x00" + chainTitle
 }
 
-// ScanDirectives finds every "// TS: <path> :: <chain>" comment above a Go
-// test or t.Run call under pkg/, by TS path and chain title. Tests that are
-// skipped or not built by a default run are ignored.
-func ScanDirectives(goRoot string) (map[string][]ScanDirective, []string, error) {
-	out := map[string][]ScanDirective{}
-	var bad []string
+// DirectiveScan is what ScanDirectives found under pkg/.
+type DirectiveScan struct {
+	ByKey      map[string][]ScanDirective // usable tests only (built, not skipped, can fail)
+	All        []ScanDirective            // every attached directive
+	Unattached []string                   // file:line of comments above nothing
+}
+
+// ScanDirectives finds every "// TS: <path> :: <chain>" comment under pkg/: it
+// sits directly above a test function, above a t.Run call (a string literal
+// names the sub-test; any other name attaches it to the enclosing test
+// function), or above a table row (a composite literal element of a test
+// function, which attaches it to that function).
+func ScanDirectives(goRoot string) (*DirectiveScan, error) {
+	out := &DirectiveScan{ByKey: map[string][]ScanDirective{}}
 	pat := "*_test.go"
 	for depth := 0; depth < 8; depth++ {
 		files, err := filepath.Glob(filepath.Join(goRoot, "pkg", pat))
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		pat = "*/" + pat
 		for _, p := range files {
@@ -340,7 +350,7 @@ func ScanDirectives(goRoot string) (map[string][]ScanDirective, []string, error)
 			}
 			b, err := os.ReadFile(p)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			if !strings.Contains(string(b), "// TS: ") {
 				continue
@@ -349,21 +359,76 @@ func ScanDirectives(goRoot string) (map[string][]ScanDirective, []string, error)
 			if err != nil {
 				continue
 			}
+			out.Unattached = append(out.Unattached, gf.Unattached...)
 			for _, t := range gf.Tests {
-				for _, ln := range t.BadDirectives {
-					bad = append(bad, fmt.Sprintf("%s:%d: a // TS: comment above a t.Run whose name is not a string literal", rel, ln))
-				}
-				if !t.Usable {
-					continue
-				}
 				for _, d := range t.Directives {
-					k := directiveKey(d.Path, d.ChainTitle)
-					out[k] = append(out[k], ScanDirective{Test: t, Sub: d.Sub})
+					sd := ScanDirective{Test: t, Sub: d.Sub, File: rel, Line: d.Line, Path: d.Path, Case: d.ChainTitle}
+					out.All = append(out.All, sd)
+					if t.Usable && (d.Sub == "" || t.SubCanFail[d.Sub]) {
+						k := directiveKey(d.Path, d.ChainTitle)
+						out.ByKey[k] = append(out.ByKey[k], sd)
+					}
 				}
 			}
 		}
 	}
-	return out, bad, nil
+	return out, nil
+}
+
+// DirectiveProblems reports what is wrong with the directives: one that sits
+// above nothing, one that matches no TS case (with the nearest titles of that
+// file), and two for one case.
+func DirectiveProblems(scan *DirectiveScan, snap []Row) []string {
+	var out []string
+	for _, u := range scan.Unattached {
+		out = append(out, u+": a // TS: comment above nothing a directive may sit above (a test function, a t.Run call, a table row of a test function): remove the blank line or move it")
+	}
+	byKey := map[string]Row{}
+	byPath := map[string][]Row{}
+	for _, r := range snap {
+		byKey[directiveKey(r.Path, r.ChainTitle)] = r
+		byPath[strings.TrimPrefix(r.Path, "packages/")] = append(byPath[strings.TrimPrefix(r.Path, "packages/")], r)
+	}
+	seen := map[string]ScanDirective{}
+	for _, d := range scan.All {
+		k := directiveKey(d.Path, d.Case)
+		if _, ok := byKey[k]; !ok {
+			msg := fmt.Sprintf("%s:%d: the directive matches no TS case: %s :: %s (the title must be the TS title verbatim, placeholders such as %%s and $name included)", d.File, d.Line, d.Path, d.Case)
+			if near := nearestTitles(byPath[strings.TrimPrefix(d.Path, "packages/")], d.Case); len(near) > 0 {
+				msg += "; nearest TS titles in that file: " + strings.Join(near, " | ")
+			} else {
+				msg += "; that TS file has no case in the snapshot"
+			}
+			out = append(out, msg)
+			continue
+		}
+		if prev, dup := seen[k]; dup {
+			out = append(out, fmt.Sprintf("%s:%d: duplicate directive for %s :: %s (first at %s:%d)", d.File, d.Line, d.Path, d.Case, prev.File, prev.Line))
+			continue
+		}
+		seen[k] = d
+	}
+	sort.Strings(out)
+	return out
+}
+
+func nearestTitles(rows []Row, want string) []string {
+	type sc struct {
+		s float64
+		t string
+	}
+	ws := tokenSet(want)
+	var all []sc
+	for _, r := range rows {
+		j, _ := jaccard(ws, tokenSet(r.ChainTitle))
+		all = append(all, sc{j, r.ChainTitle})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].s > all[j].s })
+	var out []string
+	for i := 0; i < len(all) && i < 3; i++ {
+		out = append(out, all[i].t)
+	}
+	return out
 }
 
 // InScopeDir reports whether the Go file is in one of the Go directories
@@ -381,11 +446,6 @@ func InScopeDir(pkg, goFile string) bool {
 		}
 	}
 	return false
-}
-
-func oneLine(s string) string {
-	s = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ").Replace(s)
-	return strings.Join(strings.Fields(s), " ")
 }
 
 // ---- loose normalisation, tokens ----

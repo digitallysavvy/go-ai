@@ -88,10 +88,16 @@ func TestTSMapIsComplete(t *testing.T) {
 		if in.Census, err = ReadCensus(b); err != nil {
 			t.Fatal(err)
 		}
+		in.CensusCounts = ReadCensusCounts(b)
 	}
-	var scanErr error
-	if _, in.BadDirectives, scanErr = ScanDirectives(repoRoot); scanErr != nil {
+	scan, scanErr := ScanDirectives(repoRoot)
+	if scanErr != nil {
 		t.Fatal(scanErr)
+	}
+	in.DirectiveProblems = DirectiveProblems(scan, live)
+	var naErr error
+	if in.Na, naErr = LoadNaTables("."); naErr != nil {
+		t.Fatal(naErr)
 	}
 	if ref := os.Getenv(BaseRefEnv); ref != "" {
 		out, err := exec.Command("git", "-C", repoRoot, "show", ref+":pkg/internal/tsmap/"+AllowFile).Output()
@@ -106,6 +112,13 @@ func TestTSMapIsComplete(t *testing.T) {
 	}
 	rep := Check(in)
 	printCounts(t, rep.Counts)
+	cite := 0
+	for _, r := range rows {
+		if r.How == HowCite {
+			cite++
+		}
+	}
+	t.Logf("rows covered by the directive rule (cite): %d", cite)
 	if n := len(rep.Problems); n > 0 {
 		var b strings.Builder
 		for _, p := range rep.Problems {

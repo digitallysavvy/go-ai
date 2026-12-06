@@ -1,6 +1,0 @@
-#key	go_ref	note
-6f03f187c12c	pkg/harness/bridge/stop_previous_bridge_port_test.go:TestPortcarryharStopPreviousBridgeSkipsReusedPidAndZombie	read by hand, confirmed by the second verifier
-3906c0155171	pkg/harness/codex/subscription_test.go:TestReadCodexSubscription_ConfigTomlStoreMode	read by hand, confirmed by the second verifier
-12252dd683a0	pkg/providers/openai/files_api_v4_test.go:TestFilesAPI_UploadFile_Stream	read by hand, confirmed by the second verifier
-c8b5a632312c	pkg/ai/generate_image_inputs_r32_test.go:TestGenerateImageNormalizesInputImageMediaTypes	read by hand, confirmed by the second verifier
-a1421139a368	pkg/providers/openai/realtime_model_test.go:TestRealtimeSerializePreservesEventID	read by hand, confirmed by the second verifier

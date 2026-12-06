@@ -3,32 +3,176 @@ package tsmap
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
-// Reason codes of a not-applicable row. A reason is "<code>[:<arg>] <text>"
-// with at least MinReasonLength characters of free text after the code.
+// Reason codes of a not-applicable row.
 //
-//	js-runtime            behaviour of the JavaScript runtime itself (AbortSignal
-//	                      identity, prototypes, sparse arrays, Promise, NaN timers)
-//	type-level            a TS type-level or compile-time check that Go does not have
-//	ts-only-api           a TS API, adapter or library that Go does not port (zod,
-//	                      V2 / V3 model adapters, Standard Schema, deprecated aliases)
-//	framework-ui          browser / client-framework code (chat client, WebMCP,
-//	                      audio playback)
-//	no-go-counterpart:<p> code that has no Go counterpart, documented at the repo
-//	                      path <p> (a file that exists)
-//	documented-difference:<anchor>
-//	                      a difference listed in the docs: <anchor> is a heading
-//	                      slug of known-differences.mdx, or <file>.mdx#<slug> of
-//	                      docs/08-migration-guides
+//	js-runtime            behaviour of the JavaScript runtime itself
+//	type-level            a TS type-level or compile-time check Go does not have
+//	ts-only-api           a TS API, adapter or library Go does not port
+//	framework-ui          browser / client-framework code
+//	no-go-counterpart     code with no Go counterpart, documented at a repo path
+//	documented-difference a difference listed in known-differences.mdx
+//
+// Where a not-applicable row comes from. There are exactly two sources, both
+// committed tables a reviewer reads in the diff:
+//
+//   - na_paths.tsv: a TS path glob, a reason code, the docs anchor or Go file
+//     that documents the area, base names excepted, and a reason. The checker
+//     only verifies that the anchor or file exists (and that the row's path
+//     matches the glob).
+//   - na_cases.tsv: one line per case (key, code, one-sentence reason).
+//
+// Whether a case really is not applicable is established by hand samples, not
+// by this checker (doc.go gives the measured numbers). A "covered by X unit
+// tests" reason is a coverage claim, not a reason: such a row is missing until
+// a directive exists.
 var ReasonCodes = []string{"js-runtime", "type-level", "ts-only-api", "framework-ui", "no-go-counterpart", "documented-difference"}
 
 const docsDir = "docs/08-migration-guides"
+
+// NA table file names, in the package directory.
+const (
+	NaPathsFile = "na_paths.tsv"
+	NaCasesFile = "na_cases.tsv"
+)
+
+// NaPath is a row of na_paths.tsv.
+type NaPath struct {
+	Glob, Code, Source, Reason string
+	Except                     map[string]bool
+	re                         *regexp.Regexp
+}
+
+// NaTables are the two tables.
+type NaTables struct {
+	Paths []NaPath
+	Cases map[string][2]string // key -> code, reason
+}
+
+func globRegexp(g string) *regexp.Regexp {
+	var b strings.Builder
+	b.WriteString("^")
+	for i := 0; i < len(g); i++ {
+		switch {
+		case strings.HasPrefix(g[i:], "**"):
+			b.WriteString(".*")
+			i++
+		case g[i] == '*':
+			b.WriteString("[^/]*")
+		default:
+			b.WriteString(regexp.QuoteMeta(string(g[i])))
+		}
+	}
+	b.WriteString("$")
+	return regexp.MustCompile(b.String())
+}
+
+// ReadNaTables parses na_paths.tsv and na_cases.tsv contents.
+func ReadNaTables(paths, cases []byte) (*NaTables, error) {
+	t := &NaTables{Cases: map[string][2]string{}}
+	for _, ln := range strings.Split(string(paths), "\n") {
+		if ln == "" || strings.HasPrefix(ln, "#") {
+			continue
+		}
+		f := strings.Split(ln, "\t")
+		if len(f) != 5 {
+			return nil, fmt.Errorf("bad na_paths row %q", ln)
+		}
+		p := NaPath{Glob: f[0], Code: f[1], Source: f[2], Reason: f[4], Except: map[string]bool{}}
+		for _, e := range strings.Split(f[3], ",") {
+			if e != "" {
+				p.Except[e] = true
+			}
+		}
+		p.re = globRegexp(p.Glob)
+		t.Paths = append(t.Paths, p)
+	}
+	for _, ln := range strings.Split(string(cases), "\n") {
+		if ln == "" || strings.HasPrefix(ln, "#") {
+			continue
+		}
+		f := strings.Split(ln, "\t")
+		if len(f) != 3 {
+			return nil, fmt.Errorf("bad na_cases row %q", ln)
+		}
+		if _, dup := t.Cases[f[0]]; dup {
+			return nil, fmt.Errorf("duplicate na_cases key %s", f[0])
+		}
+		t.Cases[f[0]] = [2]string{f[1], f[2]}
+	}
+	return t, nil
+}
+
+// LoadNaTables reads the two tables from the package directory.
+func LoadNaTables(dir string) (*NaTables, error) {
+	p, err := os.ReadFile(filepath.Join(dir, NaPathsFile))
+	if err != nil {
+		return nil, err
+	}
+	c, err := os.ReadFile(filepath.Join(dir, NaCasesFile))
+	if err != nil {
+		return nil, err
+	}
+	return ReadNaTables(p, c)
+}
+
+// PathRule returns the na_paths row whose glob matches a TS path, or nil.
+func (t *NaTables) PathRule(tsPath string) *NaPath {
+	if t == nil {
+		return nil
+	}
+	base := tsPath[strings.LastIndex(tsPath, "/")+1:]
+	for i := range t.Paths {
+		if t.Paths[i].re.MatchString(tsPath) && !t.Paths[i].Except[base] {
+			return &t.Paths[i]
+		}
+	}
+	return nil
+}
+
+// PathReason is the reason text a path rule gives its rows: "<code>:<source> <reason>".
+func (p *NaPath) PathReason() string { return p.Code + ":" + p.Source + " " + p.Reason }
+
+// CaseReason is the reason text of an na_cases row: "<code> <reason>".
+func CaseReason(code, reason string) string { return code + " " + reason }
+
+func knownCode(c string) bool {
+	for _, k := range ReasonCodes {
+		if k == c {
+			return true
+		}
+	}
+	return false
+}
+
+// checkSource verifies that a docs anchor ("<slug>" of known-differences.mdx or
+// "<file>.mdx#<slug>") or a repo file exists.
+func checkSource(root, src string) error {
+	if !strings.HasSuffix(strings.SplitN(src, "#", 2)[0], ".mdx") && strings.Contains(src, "/") {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(src))); err != nil {
+			return fmt.Errorf("source %s: no such file", src)
+		}
+		return nil
+	}
+	file, slug := "known-differences.mdx", src
+	if f, s, ok := strings.Cut(src, "#"); ok {
+		file, slug = f, s
+	}
+	b, err := os.ReadFile(filepath.Join(root, docsDir, file))
+	if err != nil {
+		return fmt.Errorf("source %s: %v", src, err)
+	}
+	for _, m := range headingRe.FindAllStringSubmatch(string(b), -1) {
+		if Slug(m[1]) == slug {
+			return nil
+		}
+	}
+	return fmt.Errorf("source %s: no such heading in %s/%s", src, docsDir, file)
+}
 
 var (
 	headingRe  = regexp.MustCompile(`(?m)^#{1,6}\s+(.*?)\s*$`)
@@ -40,9 +184,8 @@ func Slug(h string) string {
 	if m := explicitID.FindStringSubmatch(h); m != nil {
 		return m[1]
 	}
-	h = strings.ToLower(h)
 	var b strings.Builder
-	for _, r := range h {
+	for _, r := range strings.ToLower(h) {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
 			b.WriteRune(r)
@@ -53,227 +196,58 @@ func Slug(h string) string {
 	return b.String()
 }
 
-// anchorRule says what must stand under a docs anchor (or in a documenting
-// file) for a reason to cite it, and how a row must relate to it.
-type anchorRule struct {
-	// DocWords must all appear in the section under the anchor (the whole file
-	// for a path), case-insensitively.
-	DocWords []string
-	// RowWords: at least one must appear in the row's TS path, chain title or
-	// reason text, case-insensitively.
-	RowWords []string
-}
-
-// anchorRules is every anchor or path a not-applicable reason may cite.
-var anchorRules = map[string]anchorRule{
-	bridgesDoc:                                     {DocWords: []string{"bridge.mjs", "never re-implements"}, RowWords: []string{"/bridge/"}},
-	"dns-protection-on-by-default":                 {DocWords: []string{"DNS-pinned"}, RowWords: []string{"dns"}},
-	"workflowagent-durable-runtime-internals":      {DocWords: []string{"attemptId", "schema cache", "telemetry-context"}, RowWords: []string{"attempt", "schema cache", "serializetoolset", "telemetry-context"}},
-	"features-that-are-typescript-only-not-ported": {DocWords: []string{"catalog"}, RowWords: []string{"catalog"}},
-	notInGoDocs:                                    {DocWords: []string{"BrowserRealtimeAudio"}, RowWords: []string{"playback"}},
-}
-
-// codeWords: a reason with one of these codes and no anchor must name, in its
-// text or in the TS chain title, at least one of the words.
-var codeWords = map[string][]string{
-	"js-runtime":   {"abortsignal", "prototype", "sparse", "nan", "infinity", "promise", "receiver", "readablestream", "symbol", "__proto__", "frozen", "timer"},
-	"ts-only-api":  {"v2", "v3", "adapter", "standard schema", "deprecated", "alias", "interface", "zod"},
-	"type-level":   {"cannot fail", "type-level", "compile"},
-	"framework-ui": {"playback", "browser", "react", "hook"},
-}
-
-// ValidateRow checks a not-applicable row: a known code, free text of enough
-// length, and for the code a relation the checker can verify: a cited anchor
-// or path must be one of anchorRules, must exist, must carry the rule's
-// DocWords, and the row must carry one of its RowWords; a code without an
-// anchor needs one of the code's words in the text or the title. A valid code
-// with irrelevant text fails.
-func ValidateRow(root string, r Row) error {
-	reason := r.Ref
-	head, text, _ := strings.Cut(reason, " ")
-	code, arg, _ := strings.Cut(head, ":")
-	known := false
-	for _, c := range ReasonCodes {
-		if c == code {
-			known = true
+// ValidateTables checks the tables themselves: known codes, existing sources,
+// reasons of at least MinReasonLength characters.
+func ValidateTables(root string, t *NaTables) []string {
+	var out []string
+	for _, p := range t.Paths {
+		if !knownCode(p.Code) {
+			out = append(out, fmt.Sprintf("%s: unknown reason code %q", p.Glob, p.Code))
+		}
+		if err := checkSource(root, p.Source); err != nil {
+			out = append(out, fmt.Sprintf("%s: %v", p.Glob, err))
+		}
+		if len(p.Reason) < MinReasonLength {
+			out = append(out, fmt.Sprintf("%s: reason shorter than %d characters", p.Glob, MinReasonLength))
 		}
 	}
-	if !known {
-		return fmt.Errorf("reason must start with one of the codes %s, got %q", strings.Join(ReasonCodes, ", "), head)
-	}
-	if len(strings.TrimSpace(text)) < MinReasonLength {
-		return fmt.Errorf("reason %q: free text after the code needs at least %d characters", code, MinReasonLength)
-	}
-	hay := strings.ToLower(r.Path + " " + r.ChainTitle + " " + text)
-	if (code == "no-go-counterpart" || code == "documented-difference") && arg == "" {
-		return fmt.Errorf("%s needs the anchor or path that documents it (%s:<anchor>)", code, code)
-	}
-	if arg == "" {
-		for _, w := range codeWords[code] {
-			if strings.Contains(hay, w) {
-				return nil
-			}
+	for k, c := range t.Cases {
+		if !knownCode(c[0]) {
+			out = append(out, fmt.Sprintf("%s: unknown reason code %q", k, c[0]))
 		}
-		return fmt.Errorf("reason %q names none of %v in its text or the case title: the code does not fit the case", code, codeWords[code])
-	}
-	rule, ok := anchorRules[arg]
-	if !ok {
-		return fmt.Errorf("%s:%s: no keyword rule for this anchor or path in anchorRules (na.go)", code, arg)
-	}
-	doc, err := anchorText(root, arg)
-	if err != nil {
-		return err
-	}
-	ld := strings.ToLower(doc)
-	for _, w := range rule.DocWords {
-		if !strings.Contains(ld, strings.ToLower(w)) {
-			return fmt.Errorf("%s:%s: the documented text does not contain %q", code, arg, w)
+		if len(c[1]) < MinReasonLength {
+			out = append(out, fmt.Sprintf("%s: reason shorter than %d characters", k, MinReasonLength))
 		}
 	}
-	for _, w := range rule.RowWords {
-		if strings.Contains(hay, w) {
-			return nil
+	return out
+}
+
+// ValidateRow checks a not-applicable map row against the tables: a path row
+// must match a na_paths glob with the same code and source, a case row must be
+// in na_cases with the same code.
+func ValidateRow(t *NaTables, r Row) error {
+	if t == nil {
+		return fmt.Errorf("no not-applicable tables")
+	}
+	switch r.How {
+	case HowPath:
+		p := t.PathRule(r.Path)
+		if p == nil {
+			return fmt.Errorf("no na_paths row matches %s", r.Path)
 		}
-	}
-	return fmt.Errorf("%s:%s: neither the case path, its title nor the reason mentions any of %v: the anchor does not say this about the case", code, arg, rule.RowWords)
-}
-
-// anchorText returns the text under a docs anchor ("<slug>" in
-// known-differences.mdx, "<file>.mdx#<slug>") or the content of a repo file.
-func anchorText(root, arg string) (string, error) {
-	file, slug, isDoc := "known-differences.mdx", arg, !strings.Contains(arg, "/") || strings.Contains(arg, ".mdx#")
-	if f, s, ok := strings.Cut(arg, "#"); ok && strings.HasSuffix(f, ".mdx") {
-		file, slug = f, s
-	}
-	if !isDoc {
-		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(arg)))
-		if err != nil {
-			return "", fmt.Errorf("no such file %s", arg)
+		if r.Ref != p.PathReason() {
+			return fmt.Errorf("the reason differs from its na_paths row (%s)", p.Glob)
 		}
-		return string(b), nil
-	}
-	b, err := os.ReadFile(filepath.Join(root, docsDir, file))
-	if err != nil {
-		return "", fmt.Errorf("docs anchor %s#%s: %v", file, slug, err)
-	}
-	src := string(b)
-	locs := headingRe.FindAllStringSubmatchIndex(src, -1)
-	for i, l := range locs {
-		if Slug(src[l[2]:l[3]]) == slug {
-			end := len(src)
-			if i+1 < len(locs) {
-				end = locs[i+1][0]
-			}
-			return src[l[0]:end], nil
+	case HowNaCase:
+		c, ok := t.Cases[r.Key]
+		if !ok {
+			return fmt.Errorf("the case is not in %s", NaCasesFile)
 		}
-	}
-	return "", fmt.Errorf("docs anchor %s#%s does not exist in %s/%s", file, slug, docsDir, file)
-}
-
-// ---- path rules (documented areas) ----
-
-const (
-	bridgesDoc  = "pkg/harness/bridges/bridges.go"
-	notInGoDocs = "from-typescript-ai-sdk.mdx#not-available-in-go"
-)
-
-var vendoredBridgeRe = regexp.MustCompile(`^packages/harness-(acp|claude-code|codex|deepagents|opencode)/src/(v1/)?bridge/`)
-
-// hostReimplemented are bridge-directory test files whose code Go re-implements
-// on the host (the ACP launch environment: pkg/harness/acp bridge_env_ts_replay_test.go).
-var hostReimplemented = map[string]bool{"profile-values.test.ts": true, "protocol-configuration.test.ts": true}
-
-// PathNotApplicable returns the not-applicable reason of a TS test file whose
-// whole area is documented as having no Go counterpart, or "". Only the
-// vendored bridge directories are: the Go doc of the bridges package says the
-// host never re-implements them. zod3-to-json-schema, the as-* adapters, the
-// chat client, lazy schemas, WebMCP, the realtime client runtime, the tracing
-// channel and sandbox-just-bash are NOT here: no docs anchor says so yet.
-func PathNotApplicable(tsPath string) string {
-	if vendoredBridgeRe.MatchString(tsPath) && !hostReimplemented[path.Base(tsPath)] {
-		return "no-go-counterpart:" + bridgesDoc + " in-sandbox bridge code that Go embeds as bytes and never re-implements"
-	}
-	return ""
-}
-
-// ---- reasons of the old report ----
-
-type naRule struct {
-	re   *regexp.Regexp
-	code string // "" drops the row (it is re-decided by the other rules)
-	text string
-}
-
-var naRules = []naRule{
-	{regexp.MustCompile(`durable-runtime internals`), "documented-difference:workflowagent-durable-runtime-internals", ""},
-	{regexp.MustCompile(`durable-step internals`), "documented-difference:workflowagent-durable-runtime-internals", ""},
-	{regexp.MustCompile(`WebMCP`), "", ""},
-	{regexp.MustCompile(`browser audio playback`), "framework-ui:" + notInGoDocs, ""},
-	{regexp.MustCompile(`bridge-only|TS bridge code; runs inside the vendored`), "no-go-counterpart:" + bridgesDoc, ""},
-	{regexp.MustCompile(`DNS protection`), "documented-difference:dns-protection-on-by-default", ""},
-	{regexp.MustCompile(`JS method receiver`), "js-runtime", ""},
-	{regexp.MustCompile(`NaN / Infinity`), "js-runtime", ""},
-	{regexp.MustCompile(`sparse array`), "js-runtime", ""},
-	{regexp.MustCompile(`lazy zod`), "", ""},
-	{regexp.MustCompile(`__proto__`), "js-runtime", ""},
-	{regexp.MustCompile(`deprecated export alias`), "ts-only-api", ""},
-	{regexp.MustCompile(`v2 model compatibility|Go has no V3 provider|Go has no V2 provider|no v2/v3 provider adapters|no receiver binding or video-model adapters|versioned model spec`), "ts-only-api", ""},
-	{regexp.MustCompile(`Standard Schema`), "ts-only-api", ""},
-	{regexp.MustCompile(`zod3-to-json-schema`), "", ""},
-	{regexp.MustCompile(`ToolErrorText cannot fail`), "type-level", ""},
-	{regexp.MustCompile(`Deepgram model catalog`), "documented-difference:features-that-are-typescript-only-not-ported", ""},
-	// re-decided by the other rules: not a reason that makes the case not apply
-	{regexp.MustCompile(`no Go twin: Go validates decoded JSON`), "", ""},
-	{regexp.MustCompile(`tracing publisher`), "", ""},
-	{regexp.MustCompile(`just-bash`), "", ""},
-	{regexp.MustCompile(`renamed describe`), "", ""},
-	{regexp.MustCompile(`skipped in TestTSWire`), "", ""},
-	{regexp.MustCompile(`known difference, was partial`), "", ""},
-	{regexp.MustCompile(`StreamTransformFunc receives no tool set`), "", ""},
-}
-
-var workflowRuntimeRe = regexp.MustCompile(`Workflow DevKit / live-service runtime`)
-
-var reasonTagRe = regexp.MustCompile(`\s*\[(port\d? refresh|r\d+[^\]]*|port wave[^\]]*)[^\]]*\]\s*$`)
-
-// naFromOld turns the old report's n/a status of a case into a reason with a
-// code, or "" when the row must be decided by the other rules.
-func naFromOld(o OldRow) string {
-	full := strings.TrimSpace(o.Status + " " + o.Col3 + " " + o.Rest)
-	if workflowRuntimeRe.MatchString(full) {
-		if strings.HasPrefix(o.Path, "packages/workflow/") {
-			return "documented-difference:workflowagent-durable-runtime-internals " + cleanReason(full)
+		if r.Ref != CaseReason(c[0], c[1]) {
+			return fmt.Errorf("the reason differs from its %s row", NaCasesFile)
 		}
-		return ""
+	default:
+		return fmt.Errorf("a not-applicable row must come from %s or %s (how=%q)", NaPathsFile, NaCasesFile, r.How)
 	}
-	for _, r := range naRules {
-		if r.re.MatchString(full) {
-			if r.code == "" {
-				return ""
-			}
-			return r.code + " " + cleanReason(full)
-		}
-	}
-	return ""
+	return nil
 }
-
-func cleanReason(s string) string {
-	s = oneLine(s)
-	s = strings.TrimPrefix(s, "n/a")
-	s = strings.TrimSpace(s)
-	s = reasonTagRe.ReplaceAllString(s, "")
-	s = strings.Trim(s, " ()")
-	for len(s) < MinReasonLength {
-		s += " (old report)"
-	}
-	return s
-}
-
-// SortedCodes is ReasonCodes sorted, for messages.
-func SortedCodes() []string {
-	c := append([]string{}, ReasonCodes...)
-	sort.Strings(c)
-	return c
-}
-
-// (na_test.go checks these)

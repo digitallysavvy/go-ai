@@ -472,8 +472,8 @@ cf79cd4afd4c	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > d
 86b401e348de	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > logs a prompt conversion deprecation without the provider scope	missing			
 9498fb3043fa	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > keeps the stable deprecation code of the default logger	missing			
 3a0dda25e5ea	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > sends the v2 compatibility warning to onWarning	missing			
-d5291d1fbf7b	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > sends the v2 compatibility warning of a model id from a v2 global provider to onWarning	not-applicable	ts-only-api port wave 1 v2 model compatibility warning: Go has no v2 model adapter (port-gen	oldmap	
-ea6dc579b881	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > sends the v2 compatibility warning of a prepareStep model to onWarning	not-applicable	ts-only-api port wave 1 v2 model compatibility warning: Go has no v2 model adapter (port-gen	oldmap	
+d5291d1fbf7b	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > sends the v2 compatibility warning of a model id from a v2 global provider to onWarning	not-applicable	ts-only-api TS V2 model compatibility warning: Go has no V2 model adapter.	na-case	
+ea6dc579b881	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > sends the v2 compatibility warning of a prepareStep model to onWarning	not-applicable	ts-only-api TS V2 model compatibility warning: Go has no V2 model adapter.	na-case	
 ef5e154192a6	packages/ai/src/generate-text/on-warning.test.ts	onWarning (%s) > keeps the file URLs of prompt warnings out of telemetry without recorded inputs	missing			
 ec714c841b02	packages/ai/src/generate-text/on-warning.test.ts	onWarning > receives the unsupported timeout warning of generateText	covered	pkg/ai/port_gen_test.go:TestPortgenOnWarningReceivesTheUnsupportedTimeoutWarning	oldmap:named	
 9c506722769c	packages/ai/src/generate-text/on-warning.test.ts	onWarning > calls onStepStart of streamText when onWarning throws	missing			

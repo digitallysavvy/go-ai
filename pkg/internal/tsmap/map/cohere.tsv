@@ -29,7 +29,7 @@ d414e0bb3c72	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate >
 32f08cd294ef	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should pass headers	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 cc2b3d438048	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should pass response format	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 5a4e3dd30903	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should send request body	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-70d739753900	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should expose the raw response headers	missing			
+70d739753900	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should expose the raw response headers	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 cfb9d8539c68	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should extract usage	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 9b0ccecc4c29	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should preserve extra top-level and nested fields in raw usage	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 4e82e440df40	packages/cohere/src/cohere-chat-language-model.test.ts	doGenerate > request > should validate cached token usage	error-not-compared		error-not-compared	
@@ -58,7 +58,7 @@ d30fd8d978ec	packages/cohere/src/cohere-chat-language-model.test.ts	doStream > t
 5c8b2c7cbac5	packages/cohere/src/cohere-chat-language-model.test.ts	doStream > request > should pass the messages and the model	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 a4be0bf7a6da	packages/cohere/src/cohere-chat-language-model.test.ts	doStream > request > should pass headers	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 2c8211b9a424	packages/cohere/src/cohere-chat-language-model.test.ts	doStream > request > should send request body	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
-50c166f1f8f6	packages/cohere/src/cohere-chat-language-model.test.ts	doStream > request > should expose the raw response headers	missing			
+50c166f1f8f6	packages/cohere/src/cohere-chat-language-model.test.ts	doStream > request > should expose the raw response headers	covered-by-fixture	tswire:cohere.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire	fixture	
 ce375c65929b	packages/cohere/src/cohere-citations.test.ts	cohereCitationSchema > should accept a citation without optional fields	missing			
 6d32f289d7f1	packages/cohere/src/cohere-citations.test.ts	cohereCitationSchema > should accept a source without a document	missing			
 95affa09bd91	packages/cohere/src/cohere-citations.test.ts	mapCohereCitationToSource > should map a document citation to a document source	missing			

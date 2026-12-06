@@ -277,7 +277,7 @@ func replayCensus() error {
 	// keep the hand-written not-compared rows
 	if old, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile)); err == nil {
 		for _, ln := range strings.Split(string(old), "\n") {
-			if f := strings.Split(ln, "\t"); len(f) == 3 && f[1] == tsmap.CensusNotCompared {
+			if f := strings.Split(ln, "\t"); len(f) == 3 && (f[1] == tsmap.CensusNotCompared || f[1] == tsmap.CensusUnobservable) {
 				census = append(census, [3]string{f[0], f[1], f[2]})
 			}
 		}
@@ -291,7 +291,17 @@ func replayCensus() error {
 		final = append(final, c)
 	}
 	fmt.Println("census rows:", len(final))
-	return tsmap.WriteCensus(filepath.Join(dir, tsmap.CensusFile), final)
+	counts := map[string]int{}
+	pkgOf := map[string]string{}
+	for _, r := range rows {
+		pkgOf[r.Key] = tsmap.TSPackage(r.Path)
+	}
+	for _, c := range final {
+		if c[1] == tsmap.CensusRunSkipped {
+			counts[pkgOf[c[0]]]++
+		}
+	}
+	return tsmap.WriteCensus(filepath.Join(dir, tsmap.CensusFile), final, counts)
 }
 
 func mapValues(m map[string]string) []string {

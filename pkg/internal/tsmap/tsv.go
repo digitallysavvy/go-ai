@@ -225,9 +225,6 @@ const (
 	SnapshotFile = "ts_cases.tsv.gz"
 	MapDirName   = "map"
 	AllowFile    = "missing_allow.tsv"
-	// VerifiedFile lists rows checked by hand: key, Go reference (with the test
-	// name), note. build re-checks each like any other row.
-	VerifiedFile = "verified_rows.tsv"
 	// RepoEnv names the environment variable with the path of a TS checkout.
 	RepoEnv = "TSMAP_TS_REPO"
 )

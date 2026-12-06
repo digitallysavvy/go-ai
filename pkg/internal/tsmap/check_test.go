@@ -157,7 +157,6 @@ func TestCheckRejectsWrongRows(t *testing.T) {
 		return Row{Key: key, Path: "packages/ai/src/a.test.ts", ChainTitle: "D > " + key, Status: status, Ref: ref, How: "test"}
 	}
 	cov := func(key, ref string) Row { return aiRow(key, StatusCovered, ref) }
-	na := func(key, reason string) Row { return aiRow(key, StatusNA, reason) }
 	wire := "tswire:zai.jsonl.gz@pkg/providers/ts_wire_test.go:TestTSWire"
 	plants := []plant{
 		{"good test", cov("good", "pkg/ai/ok_test.go:TestOK/sub one"), ""},
@@ -195,15 +194,6 @@ func TestCheckRejectsWrongRows(t *testing.T) {
 		}(), ""},
 		{"missing test", cov("m1", "pkg/ai/ok_test.go:TestNope"), "no such Test function"},
 		{"missing sub-test", cov("m2", "pkg/ai/ok_test.go:TestOK/nope"), "no t.Run literal"},
-		{"P10 arbitrary n/a text", na("p10", "this reason is long enough but has no code"), "must start with one of the codes"},
-		{"n/a code without text", na("na1", "js-runtime short"), "free text"},
-		{"P10b valid code, irrelevant text", na("p10b", "js-runtime the quick brown fox jumps over it"), "does not fit the case"},
-		{"n/a good", na("na2", "js-runtime the JS prototype chain has no Go counterpart"), ""},
-		{"N5 valid anchor, unrelated case", na("n5", "documented-difference:dns-protection-on-by-default the docs list this difference"), "does not say this about the case"},
-		{"anchor that says it", na("dns downloads", "documented-difference:dns-protection-on-by-default the docs list this difference"), ""},
-		{"anchor without a keyword rule", na("na4", "documented-difference:another-thing the docs list this difference with dns"), "no keyword rule"},
-		{"anchor that does not exist", na("na4b", "documented-difference:no-such-anchor dns docs list this difference"), "no keyword rule"},
-		{"n/a code that needs an anchor", na("na5", "no-go-counterpart documented nowhere at all in the repo"), "needs the anchor or path"},
 		{"P5 tscases loader does not load the file", zaiRow("case one", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestLoadsB"), "does not load"},
 		{"tscases good", zaiRow("case one", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestLoadsA"), ""},
 		{"tscases case the replay drops", zaiRow("dropped", StatusFixture, "tscases:pkg/providers/zai/testdata/tscases/a.json.gz@pkg/providers/zai/loader_test.go:TestLoadsA"), "never runs this case"},
@@ -355,7 +345,7 @@ func TestCheckPlantsOfTheBacklog(t *testing.T) {
 	}
 }
 
-func TestBadDirectiveAboveARunWithADynamicName(t *testing.T) {
+func TestDirectivesAttachToTestsRunsAndTableRows(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "pkg/ai/a_test.go", `package ai
 
@@ -364,18 +354,199 @@ import (
 	"testing"
 )
 
-func TestX(t *testing.T) {
-	// TS: ai/src/a.test.ts :: D > dynamic
+// TS: ai/src/a.test.ts :: D > on the function
+func TestFunc(t *testing.T) { t.Error("x") }
+
+func TestRuns(t *testing.T) {
+	// TS: ai/src/a.test.ts :: D > on a literal run
+	t.Run("literal", func(t *testing.T) { t.Error("x") })
+	// TS: ai/src/a.test.ts :: D > on a dynamic run
 	t.Run(fmt.Sprint(1), func(t *testing.T) { t.Error("x") })
 }
-`)
-	_, bad, err := ScanDirectives(root)
-	if err != nil || len(bad) != 1 || !strings.Contains(bad[0], "not a string literal") {
-		t.Fatalf("bad = %v, err = %v", bad, err)
+
+func TestTable(t *testing.T) {
+	for _, tc := range []struct{ name string }{
+		// TS: ai/src/a.test.ts :: D > on a table row
+		{"row one"},
+		// TS: ai/src/a.test.ts :: D > on the second row
+		{"row two"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { t.Error(tc.name) })
 	}
-	rep := Check(CheckInput{Root: root, ScopeOK: InScope, BadDirectives: bad})
-	if !strings.Contains(problemsText(rep), "not a string literal") {
-		t.Fatal("the checker ignored a directive it could not attach")
+}
+
+func TestFloating(t *testing.T) {
+	// TS: ai/src/a.test.ts :: D > floating
+
+	t.Error("x")
+}
+
+// TS: ai/src/a.test.ts :: D > before a blank line
+
+func TestAfterBlank(t *testing.T) { t.Error("x") }
+
+// TS: ai/src/a.test.ts :: D > on the function
+func TestDuplicate(t *testing.T) { t.Error("x") }
+
+// TS: ai/src/a.test.ts :: D > no such title with listPrompts
+func TestNoCase(t *testing.T) { t.Error("x") }
+`)
+	scan, err := ScanDirectives(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := []Row{}
+	for _, ct := range []string{"D > on the function", "D > on a literal run", "D > on a dynamic run", "D > on a table row", "D > on the second row", "D > floating", "D > before a blank line", "D > no such title with %s"} {
+		snap = append(snap, Row{Key: Key("packages/ai/src/a.test.ts", ct, 1), Path: "packages/ai/src/a.test.ts", ChainTitle: ct})
+	}
+	by := func(ct string) []ScanDirective { return scan.ByKey[directiveKey("ai/src/a.test.ts", ct)] }
+	if d := by("D > on the function"); len(d) != 2 {
+		t.Errorf("function directives (one is the duplicate): %+v", d)
+	}
+	if d := by("D > on a literal run"); len(d) != 1 || d[0].Sub != "literal" {
+		t.Errorf("literal run: %+v", d)
+	}
+	for _, ct := range []string{"D > on a dynamic run", "D > on a table row", "D > on the second row"} {
+		if d := by(ct); len(d) != 1 || d[0].Sub != "" || d[0].Test.Name == "" {
+			t.Errorf("%s must attach to the enclosing test function: %+v", ct, d)
+		}
+	}
+	probs := strings.Join(DirectiveProblems(scan, snap), "\n")
+	for _, want := range []string{
+		"a_test.go:30: a // TS: comment above nothing",
+		"a_test.go:35: a // TS: comment above nothing",
+		"duplicate directive for ai/src/a.test.ts :: D > on the function",
+		"the directive matches no TS case: ai/src/a.test.ts :: D > no such title with listPrompts",
+		"nearest TS titles in that file: D > no such title with %s",
+		"placeholders such as %s and $name included",
+	} {
+		if !strings.Contains(probs, want) {
+			t.Errorf("missing problem %q in:\n%s", want, probs)
+		}
+	}
+	if strings.Contains(probs, "on a dynamic run") || strings.Contains(probs, "on a table row") {
+		t.Errorf("a directive above a table row or a dynamic t.Run was reported:\n%s", probs)
+	}
+	rep := Check(CheckInput{Root: root, ScopeOK: InScope, DirectiveProblems: DirectiveProblems(scan, snap)})
+	if !strings.Contains(problemsText(rep), "above nothing") {
+		t.Fatal("the checker ignored the directive problems")
+	}
+}
+
+func TestReturnBeforeAnyFailingCallIsNotACheck(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/a_test.go", `package a
+
+import "testing"
+
+func TestReturnFirst(t *testing.T) {
+	return
+	t.Error("dead code")
+}
+
+func TestReturnAfterCheck(t *testing.T) {
+	t.Error("x")
+	return
+}
+
+func TestNestedReturn(t *testing.T) {
+	if len("a") == 0 {
+		return
+	}
+	t.Error("x")
+}
+
+func TestRunReturnsFirst(t *testing.T) {
+	t.Run("s", func(t *testing.T) {
+		return
+		t.Error("dead")
+	})
+}
+`)
+	gf, err := ParseGoFile(root, "pkg/a_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]*GoTest{}
+	for _, x := range gf.Tests {
+		by[x.Name] = x
+	}
+	if by["TestReturnFirst"].CanFail || !by["TestReturnAfterCheck"].CanFail || !by["TestNestedReturn"].CanFail {
+		t.Errorf("CanFail: first=%v after=%v nested=%v", by["TestReturnFirst"].CanFail, by["TestReturnAfterCheck"].CanFail, by["TestNestedReturn"].CanFail)
+	}
+	if by["TestRunReturnsFirst"].SubCanFail["s"] {
+		t.Error("a t.Run body that returns before its first failing call cannot fail")
+	}
+}
+
+func TestNaTablesAreTheOnlySource(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, docsDir+"/known-differences.mdx", "## A documented thing\n")
+	writeFile(t, root, "pkg/harness/bridges/bridges.go", "package bridges\n")
+	tables, err := ReadNaTables([]byte("#h\npackages/harness-acp/src/**/bridge/**\tno-go-counterpart\tpkg/harness/bridges/bridges.go\tprofile-values.test.ts\tIn-sandbox bridge code that Go embeds as bytes.\n"),
+		[]byte("#h\nabc123abc123\tjs-runtime\tThe JS prototype chain has no Go counterpart.\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := ValidateTables(root, tables); len(p) != 0 {
+		t.Fatalf("good tables: %v", p)
+	}
+	pr := tables.PathRule("packages/harness-acp/src/v1/bridge/x.test.ts")
+	if pr == nil || tables.PathRule("packages/harness-acp/src/v1/bridge/profile-values.test.ts") != nil || tables.PathRule("packages/harness-acp/src/host/x.test.ts") != nil {
+		t.Fatalf("glob / exception matching: %+v", pr)
+	}
+	pathRow := Row{Key: "k1", Path: "packages/harness-acp/src/v1/bridge/x.test.ts", Status: StatusNA, How: HowPath, Ref: pr.PathReason()}
+	caseRow := Row{Key: "abc123abc123", Path: "packages/ai/src/a.test.ts", Status: StatusNA, How: HowNaCase, Ref: CaseReason("js-runtime", "The JS prototype chain has no Go counterpart.")}
+	if err := ValidateRow(tables, pathRow); err != nil {
+		t.Errorf("path row: %v", err)
+	}
+	if err := ValidateRow(tables, caseRow); err != nil {
+		t.Errorf("case row: %v", err)
+	}
+	bad := []Row{
+		{Key: "k2", Path: "packages/ai/src/a.test.ts", Status: StatusNA, How: HowPath, Ref: pr.PathReason()},                             // path does not match the glob
+		{Key: "k3", Path: pathRow.Path, Status: StatusNA, How: "test", Ref: "js-runtime a free text of enough length"},                   // P10: neither table
+		{Key: "k4", Path: "packages/ai/src/a.test.ts", Status: StatusNA, How: HowNaCase, Ref: "js-runtime a free text of enough length"}, // not in na_cases
+		{Key: "abc123abc123", Path: caseRow.Path, Status: StatusNA, How: HowNaCase, Ref: "js-runtime another reason than the table has"},
+	}
+	for _, r := range bad {
+		if ValidateRow(tables, r) == nil {
+			t.Errorf("a not-applicable row outside the tables passed: %+v", r)
+		}
+	}
+	badTables, _ := ReadNaTables([]byte("#h\npackages/x/**\tnot-a-code\tpkg/none.go\t\tshort\n"), []byte("#h\nk\tjs-runtime\tshort\n"))
+	probs := strings.Join(ValidateTables(root, badTables), "\n")
+	for _, want := range []string{"unknown reason code", "no such file", "shorter than"} {
+		if !strings.Contains(probs, want) {
+			t.Errorf("ValidateTables missed %q:\n%s", want, probs)
+		}
+	}
+	// the docs anchor form of a source
+	anchored, _ := ReadNaTables([]byte("#h\npackages/x/**\tdocumented-difference\tno-such-heading\t\tA long enough reason text.\n"), []byte("#h\n"))
+	if p := ValidateTables(root, anchored); len(p) != 1 || !strings.Contains(p[0], "no such heading") {
+		t.Errorf("a missing anchor passed: %v", p)
+	}
+	anchored.Paths[0].Source = "a-documented-thing"
+	if p := ValidateTables(root, anchored); len(p) != 0 {
+		t.Errorf("an existing anchor failed: %v", p)
+	}
+}
+
+func TestCensusCountsStopARowBeingDeleted(t *testing.T) {
+	snap := []Row{{Key: "k1", Path: "packages/ai/src/a.test.ts", ChainTitle: "x"}, {Key: "k2", Path: "packages/ai/src/a.test.ts", ChainTitle: "y"}}
+	m := []Row{{Key: "k1", Path: snap[0].Path, ChainTitle: "x", Status: StatusMissing}, {Key: "k2", Path: snap[1].Path, ChainTitle: "y", Status: StatusMissing}}
+	in := CheckInput{Root: t.TempDir(), Snap: snap, Map: m, Allow: map[string]string{"k1": "p", "k2": "p"}, ScopeOK: InScope,
+		Census: Census{"k1": CensusRunSkipped}, CensusCounts: map[string]int{"ai": 2}}
+	if got := problemsText(Check(in)); !strings.Contains(got, "1 run-skipped rows for ai, but `tsmapgen replay-census` recorded 2") {
+		t.Errorf("a deleted census row passed:\n%s", got)
+	}
+	in.Census = Census{"k1": CensusRunSkipped, "k2": CensusRunSkipped}
+	if got := problemsText(Check(in)); got != "" {
+		t.Errorf("a complete census failed:\n%s", got)
+	}
+	enc := ReadCensusCounts([]byte("#count\tai\t2\n#count\tmcp\t5\n#key\tkind\tnote\n"))
+	if enc["ai"] != 2 || enc["mcp"] != 5 {
+		t.Errorf("counts = %v", enc)
 	}
 }
 

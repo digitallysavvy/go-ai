@@ -38,5 +38,5 @@ c7f1c79a678a	packages/ai/src/generate-image/generate-image.test.ts	data URL hand
 50858b31f764	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle data URL with jpeg media type	missing			
 b18feb2f6676	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle data URL as mask	missing			
 489a8cf46959	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should detect media type from data when data URL has no media type	missing			
-c8b5a632312c	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle multiple data URLs in prompt images	covered	pkg/ai/generate_image_inputs_r32_test.go:TestGenerateImageNormalizesInputImageMediaTypes	verified-by-read	
+c8b5a632312c	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle multiple data URLs in prompt images	missing			
 760d9d17006c	packages/ai/src/generate-image/generate-image.test.ts	data URL handling > should handle mix of data URLs and base64 strings	missing			

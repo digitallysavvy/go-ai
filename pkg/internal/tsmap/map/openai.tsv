@@ -171,7 +171,7 @@ bcdf0f3be1e4	packages/openai/src/chat/openai-chat-language-model.test.ts	doStrea
 8372991f7879	packages/openai/src/chat/openai-chat-language-model.test.ts	doStream > should set .modelId for model-router request	covered-by-fixture	tscases:pkg/providers/openai/testdata/tscases/chat.json.gz@pkg/providers/openai/ts_cases_chat_test.go:TestTSCasesChat	tscases	
 e7bab6114457	packages/openai/src/chat/openai-chat-language-model.test.ts	doStream > reasoning models > should stream text delta	covered-by-fixture	tscases:pkg/providers/openai/testdata/tscases/chat.json.gz@pkg/providers/openai/ts_cases_chat_test.go:TestTSCasesChat	tscases	
 b40374c9c1d2	packages/openai/src/chat/openai-chat-language-model.test.ts	doStream > reasoning models > should send reasoning tokens	covered-by-fixture	tscases:pkg/providers/openai/testdata/tscases/chat.json.gz@pkg/providers/openai/ts_cases_chat_test.go:TestTSCasesChat	tscases	
-caaabcbd851f	packages/openai/src/chat/openai-chat-language-model.test.ts	doStream > raw chunks > should include raw chunks when includeRawChunks is enabled	covered-by-fixture	tscases:pkg/providers/openai/testdata/tscases/chat.json.gz@pkg/providers/openai/ts_cases_chat_test.go:TestTSCasesChat	tscases	
+caaabcbd851f	packages/openai/src/chat/openai-chat-language-model.test.ts	doStream > raw chunks > should include raw chunks when includeRawChunks is enabled	error-not-compared		error-not-compared	
 d9c116b0c2af	packages/openai/src/chat/openai-chat-language-model.test.ts	doStream > raw chunks > should not include raw chunks when includeRawChunks is false	covered-by-fixture	tscases:pkg/providers/openai/testdata/tscases/chat.json.gz@pkg/providers/openai/ts_cases_chat_test.go:TestTSCasesChat	tscases	
 05af0b3715ff	packages/openai/src/chat/openai-chat-language-model.test.ts	reports the custom HTTP request URL for %s	missing			
 5cc5f4869f02	packages/openai/src/chat/openai-chat-language-model.test.ts	message name request bodies > serializes names in %s requests	missing			
@@ -219,7 +219,7 @@ c2eb1150c04e	packages/openai/src/embedding/openai-embedding-model.test.ts	doEmbe
 a6e7c9368cf8	packages/openai/src/embedding/openai-embedding-model.test.ts	doEmbed > should pass the dimensions setting	missing			
 576d71385f2b	packages/openai/src/embedding/openai-embedding-model.test.ts	doEmbed > should pass headers	missing			
 68545481160e	packages/openai/src/files/openai-files.test.ts	OpenAI Files - uploadFile > should send correct multipart request with purpose	missing			
-12252dd683a0	packages/openai/src/files/openai-files.test.ts	OpenAI Files - uploadFile > should return providerReference with openai key	covered	pkg/providers/openai/files_api_v4_test.go:TestFilesAPI_UploadFile_Stream	verified-by-read	
+12252dd683a0	packages/openai/src/files/openai-files.test.ts	OpenAI Files - uploadFile > should return providerReference with openai key	missing			
 5d201b887efa	packages/openai/src/files/openai-files.test.ts	OpenAI Files - uploadFile > should return providerMetadata from response	missing			
 c1cf975d52f2	packages/openai/src/files/openai-files.test.ts	OpenAI Files - uploadFile > should default purpose to assistants when not provided	missing			
 0349cafc95b3	packages/openai/src/files/openai-files.test.ts	OpenAI Files - uploadFile > should pass expires_after as bracketed multipart fields	missing			
@@ -433,7 +433,7 @@ d330cd18dc4f	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	p
 af2c67d0f202	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	parseOpenAIRealtimeServerEvent usage > extracts duration usage from a transcription completion	missing			
 7872f83e3c9b	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	parseOpenAIRealtimeServerEvent usage > extracts token usage from a transcription completion	missing			
 0c63fdd08e00	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	serializeOpenAIRealtimeClientEvent > preserves session-update eventId %j on the wire	missing			
-a1421139a368	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	serializeOpenAIRealtimeClientEvent > preserves input-audio-append eventId %j on the wire	covered	pkg/providers/openai/realtime_model_test.go:TestRealtimeSerializePreservesEventID	verified-by-read	
+a1421139a368	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	serializeOpenAIRealtimeClientEvent > preserves input-audio-append eventId %j on the wire	missing			
 bd5dccc90419	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	parseOpenAIRealtimeServerEvent > normalizes nested error.event_id %j as clientEventId	missing			
 04e48cf6c5de	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	parseOpenAIRealtimeServerEvent > handles missing or null optional error fields (%j)	missing			
 1fa70b6e4582	packages/openai/src/realtime/openai-realtime-event-mapper.test.ts	parseOpenAIRealtimeServerEvent > preserves top-level message and code fallbacks	missing			

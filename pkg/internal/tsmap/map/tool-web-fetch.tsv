@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-62ac2369b6f9	packages/tool-web-fetch/src/index.test.ts	exports > keeps experimental_createWebFetchTool as a deprecated alias of createWebFetchTool	not-applicable	ts-only-api TS deprecated export alias; Go has no experimental name) r112-harnport none	oldmap	
+62ac2369b6f9	packages/tool-web-fetch/src/index.test.ts	exports > keeps experimental_createWebFetchTool as a deprecated alias of createWebFetchTool	not-applicable	ts-only-api TS deprecated export alias: Go has no experimental name.	na-case	
 f0ade111b6aa	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > rejects combining allowed and blocked domains	missing			
 eb0182dfa704	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > rejects invalid domain %j	missing			
 8726c4a5a6f0	packages/tool-web-fetch/src/web-fetch-tool.test.ts	createWebFetchTool > options > rejects invalid option %j	missing			

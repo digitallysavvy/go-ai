@@ -1,6 +1,7 @@
 package tsmap
 
 import (
+	"fmt"
 	"go/ast"
 	"go/build"
 	"go/parser"
@@ -35,9 +36,7 @@ type GoTest struct {
 	CanFail bool
 	// SubCanFail says the same of the body of each t.Run literal.
 	SubCanFail map[string]bool
-	// BadDirectives are the lines of "// TS:" comments above a t.Run whose
-	// name is not a string literal (the checker reports them).
-	BadDirectives []int
+
 	// SkipKeys are the keys of map[string]string literals the body (or a
 	// package-level variable it names) holds: the skip maps of tsfixture.Run.
 	SkipKeys map[string]bool
@@ -52,6 +51,8 @@ type GoTest struct {
 	lbag    string
 	// UsesRun / UsesRunFn: the body calls tsfixture.Run / tsfixture.RunFn.
 	UsesRun, UsesRunFn bool
+	// UsesPathSnaps: the body calls tsfixture.EvalPathSnapshots.
+	UsesPathSnaps bool
 	// Fixtures are the string literals of the body that name a .json /
 	// .json.gz data file.
 	Fixtures []string
@@ -63,12 +64,16 @@ type Directive struct {
 	Path       string // TS test file path as written
 	ChainTitle string // chain and title joined with " > "
 	Sub        string // t.Run literal the comment sits above; "" for the function
+	Line       int    // line of the comment
 }
 
 // GoFile is a parsed _test.go file.
 type GoFile struct {
 	Path  string
 	Tests []*GoTest
+	// Unattached are "file:line" of "// TS:" comments that sit above nothing
+	// a directive may sit above (a test function, a t.Run, a table row).
+	Unattached []string
 	// Text is the lower-cased file text, for citations of TS file names.
 	Text string
 	// BuildOK reports that the file is built by a default Linux run: no
@@ -143,11 +148,11 @@ func replacesTS(c string) bool { return replacesRe.MatchString(c) }
 var directiveRe = regexp.MustCompile(`^// TS: (\S+) :: (.+?)\s*$`)
 
 // directivesOf returns the "// TS: ..." lines of a comment group.
-func directivesOf(cg *ast.CommentGroup, sub string) []Directive {
+func directivesOf(cg *ast.CommentGroup, sub string, lineOf func(gotoken.Pos) int) []Directive {
 	var out []Directive
 	for _, c := range cg.List {
 		if m := directiveRe.FindStringSubmatch(c.Text); m != nil {
-			out = append(out, Directive{Path: m[1], ChainTitle: m[2], Sub: sub})
+			out = append(out, Directive{Path: m[1], ChainTitle: m[2], Sub: sub, Line: lineOf(c.Pos())})
 		}
 	}
 	return out
@@ -239,6 +244,31 @@ func (v bodyVisitor) Visit(n ast.Node) ast.Visitor {
 		}
 	}
 	return v
+}
+
+// returnsEarly reports a body (or function literal) with a top-level return
+// before any statement that contains a call that can fail it: whatever follows
+// is dead code.
+func returnsEarly(n ast.Node) bool {
+	var b *ast.BlockStmt
+	switch x := n.(type) {
+	case *ast.BlockStmt:
+		b = x
+	case *ast.FuncLit:
+		b = x.Body
+	}
+	if b == nil {
+		return false
+	}
+	for _, st := range b.List {
+		if _, ok := st.(*ast.ReturnStmt); ok {
+			return true
+		}
+		if analyzeBody(st, nil).canFail {
+			return false
+		}
+	}
+	return false
 }
 
 // analyzeBody reads the skip calls and the failing calls of a body and of the
@@ -344,6 +374,7 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 	}
 	lineOf := func(p gotoken.Pos) int { return fset.Position(p).Line }
 	// comment groups by the line they end on, for directives
+	attached := map[*ast.CommentGroup]bool{}
 	groupEnd := map[int]*ast.CommentGroup{}
 	for _, cg := range f.Comments {
 		groupEnd[lineOf(cg.End())] = cg
@@ -362,7 +393,8 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 				bag.WriteString(" ")
 				bag.WriteString(Norm(fd.Doc.Text()))
 			}
-			t.Directives = append(t.Directives, directivesOf(fd.Doc, "")...)
+			t.Directives = append(t.Directives, directivesOf(fd.Doc, "", lineOf)...)
+			attached[fd.Doc] = true
 		}
 		for _, cg := range f.Comments {
 			if cg.Pos() >= fd.Body.Lbrace && cg.End() <= fd.Body.Rbrace && !replacesTS(cg.Text()) {
@@ -371,7 +403,7 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 			}
 		}
 		bi := analyzeBody(fd.Body, helpers)
-		t.SkipUnguarded, t.SkipGuarded, t.CanFail = bi.skipUnguarded, bi.skipGuarded, bi.canFail
+		t.SkipUnguarded, t.SkipGuarded, t.CanFail = bi.skipUnguarded, bi.skipGuarded, bi.canFail && !returnsEarly(fd.Body)
 		t.SubCanFail = map[string]bool{}
 		t.SkipKeys = skipKeysOf(fd.Body, pkgSkip)
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -390,6 +422,8 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 							t.UsesRun = true
 						case "RunFn":
 							t.UsesRunFn = true
+						case "EvalPathSnapshots":
+							t.UsesPathSnaps = true
 						}
 					}
 				}
@@ -399,21 +433,29 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 					if isLit && lit.Kind == gotoken.STRING {
 						if s, err := strconv.Unquote(lit.Value); err == nil {
 							if cg != nil {
-								t.Directives = append(t.Directives, directivesOf(cg, s)...)
+								t.Directives = append(t.Directives, directivesOf(cg, s, lineOf)...)
+								attached[cg] = true
 							}
 							t.Subs = append(t.Subs, s)
 							t.Names = append(t.Names, s)
 							if len(x.Args) >= 2 {
-								t.SubCanFail[s] = analyzeBody(x.Args[1], helpers).canFail
+								t.SubCanFail[s] = analyzeBody(x.Args[1], helpers).canFail && !returnsEarly(x.Args[1])
 							}
 							bag.WriteString(" ")
 							bag.WriteString(Norm(s))
 						}
-					} else if cg != nil && len(directivesOf(cg, "")) > 0 {
-						t.BadDirectives = append(t.BadDirectives, lineOf(x.Pos()))
+					} else if cg != nil {
+						// a non-literal name: the directive belongs to the test function
+						t.Directives = append(t.Directives, directivesOf(cg, "", lineOf)...)
+						attached[cg] = true
 					}
 				}
 			case *ast.CompositeLit:
+				// a directive above a table row belongs to the test function
+				if cg := groupEnd[lineOf(x.Pos())-1]; cg != nil && !attached[cg] {
+					t.Directives = append(t.Directives, directivesOf(cg, "", lineOf)...)
+					attached[cg] = true
+				}
 				// a positional table row: {"title", ...}
 				if x.Type == nil && len(x.Elts) > 1 {
 					if lit, ok := x.Elts[0].(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
@@ -441,6 +483,13 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 		t.BuildOK = gf.BuildOK
 		t.Usable = gf.BuildOK && !t.SkipUnguarded && t.CanFail
 		gf.Tests = append(gf.Tests, t)
+	}
+	for _, cg := range f.Comments {
+		if !attached[cg] {
+			for _, d := range directivesOf(cg, "", lineOf) {
+				gf.Unattached = append(gf.Unattached, fmt.Sprintf("%s:%d", gf.Path, d.Line))
+			}
+		}
 	}
 	return gf, nil
 }

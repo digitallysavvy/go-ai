@@ -77,8 +77,12 @@ type CheckInput struct {
 	AllowBase map[string]string
 	// Census lists fixture cases a default run skips or does not compare.
 	Census Census
-	// BadDirectives are "// TS:" comments the scanner could not attach.
-	BadDirectives []string
+	// CensusCounts are the "#count" header values of the census file.
+	CensusCounts map[string]int
+	// Na holds the not-applicable tables.
+	Na *NaTables
+	// DirectiveProblems are the problems of the "// TS:" comments.
+	DirectiveProblems []string
 }
 
 // Check verifies the map against the TS cases and the Go tests.
@@ -136,7 +140,7 @@ func Check(in CheckInput) Report {
 		case StatusFixture:
 			c.checkFixtureRef(r)
 		case StatusNA:
-			if err := ValidateRow(in.Root, r); err != nil {
+			if err := ValidateRow(in.Na, r); err != nil {
 				add(r.Key, "not-applicable row %s :: %s: %v", r.Path, r.ChainTitle, err)
 			}
 		case StatusMissing, StatusErrNotCompared:
@@ -147,6 +151,17 @@ func Check(in CheckInput) Report {
 	}
 	c.finish(in)
 
+	for suite, want := range in.CensusCounts {
+		have := 0
+		for k, kind := range in.Census {
+			if kind == CensusRunSkipped && TSPackage(snap[k].Path) == suite {
+				have++
+			}
+		}
+		if have < want {
+			add("", "replay census: %d run-skipped rows for %s, but `tsmapgen replay-census` recorded %d: a row was removed (run the census again or restore it)", have, suite, want)
+		}
+	}
 	for k, kind := range in.Census {
 		r, ok := rows[k]
 		switch {
@@ -174,7 +189,7 @@ func Check(in CheckInput) Report {
 		for _, r := range in.Map {
 			settled := r.Status != StatusMissing && r.Status != StatusErrNotCompared
 			if settled && !in.Ledger[r.Key] {
-				add(r.Key, "settled row (%s) is not in the ledger: append its key to registrylint/tsmap_ledger.tsv (build does): %s :: %s", r.Status, r.Path, r.ChainTitle)
+				add(r.Key, "settled row (%s) is not in the ledger: run `tsmapgen build -ledger` to append its key to pkg/internal/registrylint/tsmap_ledger.tsv: %s :: %s", r.Status, r.Path, r.ChainTitle)
 			}
 			if !settled && in.Ledger[r.Key] {
 				add(r.Key, "a settled case went back to %s: %s :: %s (the ledger is append-only; fix the test, or remove the ledger row in a commit that says Spec-Change(pkg/internal/registrylint/tsmap_ledger.tsv): <reason>)", r.Status, r.Path, r.ChainTitle)
@@ -194,12 +209,17 @@ func Check(in CheckInput) Report {
 		}
 		for _, s := range in.Snap {
 			if in.ScopeOK(TSPackage(s.Path)) && !in.Known[s.Key] {
-				add(s.Key, "TS case is not in the known-cases table: append it (pkg/internal/registrylint/tsmap_known_cases.tsv)")
+				add(s.Key, "TS case is not in the known-cases table: run `tsmapgen build -ledger` to append it to pkg/internal/registrylint/tsmap_known_cases.tsv")
 			}
 		}
 	}
-	for _, b := range in.BadDirectives {
+	for _, b := range in.DirectiveProblems {
 		add("", "%s", b)
+	}
+	if in.Na != nil {
+		for _, p := range ValidateTables(in.Root, in.Na) {
+			add("", "not-applicable table: %s", p)
+		}
 	}
 	if in.AllowBase != nil {
 		for k, p := range in.Allow {
@@ -217,6 +237,23 @@ type refChecker struct {
 	goFiles map[string]*GoFile
 	add     func(key, format string, a ...any)
 	pending []Row
+	indexes map[string]*GoIndex
+}
+
+// index loads the Go test files of the directories that port a TS package.
+func (c *refChecker) index(pkg string) *GoIndex {
+	if c.indexes == nil {
+		c.indexes = map[string]*GoIndex{}
+	}
+	if ix, ok := c.indexes[pkg]; ok {
+		return ix
+	}
+	ix, err := LoadGoIndex(c.root, Scope[pkg])
+	if err != nil {
+		ix = &GoIndex{Files: map[string]*GoFile{}}
+	}
+	c.indexes[pkg] = ix
+	return ix
 }
 
 func (c *refChecker) goFile(rel string) *GoFile {
@@ -413,6 +450,11 @@ func (c *refChecker) finish(in CheckInput) {
 				default:
 					if runs, why := entry.RunsIn(lt); !runs {
 						c.add(r.Key, "loader %s:%s never runs this case: %s (%s :: %s)", loaderFile, loaderName, why, r.Path, r.ChainTitle)
+					} else if !entry.Evaluated(lt) {
+						c.add(r.Key, "loader %s:%s replays this case but evaluates none of its expectations (%s :: %s)", loaderFile, loaderName, r.Path, r.ChainTitle)
+					}
+					if want := CaseLoader(c.index(TSPackage(r.Path)), src); want != nil && (want.File != loaderFile || want.Name != loaderName) {
+						c.add(r.Key, "the row cites %s:%s, but %s is the test that replays %s", loaderFile, loaderName, want.File+":"+want.Name, src)
 					}
 				}
 			}
