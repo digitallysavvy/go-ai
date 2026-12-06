@@ -34,7 +34,10 @@
 //     t.Error*, t.Fatal*, t.Fail*, or a call that passes t on, reached before
 //     anything that ends the body: a top-level return, a top-level call of
 //     panic or os.Exit, or an if with a constant true condition (true, !false)
-//     whose body does one of those first (such a test is not a check).
+//     whose body does one of those first (such a test is not a check; the
+//     condition may be built from literals, true / false and package-level
+//     constants of the same file, with !, &&, || and comparisons; the error
+//     says "returns before any failing call at line N").
 //     NOT detected: a conditional exit (if os.Getenv("X") == "" { return }), a
 //     return inside a loop, switch or select, runtime.Goexit, and a body that
 //     never runs because its caller does not call it. A reference
@@ -78,9 +81,12 @@
 //     checked: it is established by hand samples (measured: bridge path rule
 //     20/20 and 54/54 applicable, old-report rows 18/20 and 101/106). A reason
 //     that is a coverage claim is refused, in both tables, by
-//     TestCommittedNaTablesAreWellFormed with the row key: CoverageClaimRe =
-//     (?i)\b(covered|tested|asserted|exercised|verified)\s+(by|in|at)\b. Such a
-//     case is missing until a directive exists;
+//     TestCommittedNaTablesAreWellFormed with the row key: CoverageClaimRe
+//     (covered / tested / asserted / exercised / verified + by / in / at, "already
+//     has a test", "tests cover", "ported to Go as", "checked / covered
+//     elsewhere"), unless negated ("not", "never", "cannot be" just before it).
+//     It catches common phrasings only: n/a reasons are checked by hand samples.
+//     Such a case is missing until a directive exists;
 //   - the append-only tables are violated: every settled row (covered,
 //     covered-conditional, fixture, not-applicable) must be in
 //     pkg/internal/registrylint/tsmap_ledger.tsv and every ledger key must still
@@ -166,6 +172,22 @@
 // (non-literal-run), the checker re-derives the marker from the directive, and
 // its summary prints the cite rows split by kind (func / literal run /
 // non-literal run / table row). Hand samples target the marked rows.
+//
+// Matching is by NAME inside the test func, with no type resolution: the
+// receiver is the identifier declared with type *testing.T / *testing.B, and a
+// table is the identifier ranged over. A directive is refused (with file:line)
+// when that receiver name is declared again between its parameter and the Run
+// (:=, var, or a parameter of another type, within block scope), and when a
+// table name is declared more than once in the test func. A custom type that
+// has Run and Error methods, held in a variable that is not redeclared, would
+// still count.
+//
+// Idioms the rule refuses, and what to do instead: a table behind a pointer
+// (tests := &[]tc{...}, range *tests) or in a struct field (range s.cases):
+// declare the table as a local slice, or put the directive above the loop's
+// t.Run (kind non-literal-run); a table built by a call (tests := mk()): the
+// same; a directive above f.Fuzz(...): put it on the FuzzXxx func; a
+// sub-benchmark (b.Run in a Benchmark func): not indexed, cite a test func.
 //
 // The similarity rule and the name-plus-file rule were removed (measured 83%
 // and an unproven bias): a Go test that ports a case but is not found is a

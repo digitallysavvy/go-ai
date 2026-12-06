@@ -304,8 +304,12 @@ func contentProblem(buildOK bool, t *GoTest, sub string) string {
 		return "its file is not built by a default Linux run (build constraint or file-name suffix)"
 	case t.SkipUnguarded:
 		return "the test, or a helper it calls, calls Skip outside a runtime.GOOS / runtime.GOARCH / testing.Short() guard"
+	case !t.CanFail && t.EarlyLine > 0:
+		return fmt.Sprintf("the test returns before any failing call at line %d (a return, panic, os.Exit or constant-true if ends it first)", t.EarlyLine)
 	case !t.CanFail:
 		return "the test has no call that can fail it (t.Error*, t.Fatal*, t.Fail*, or a call passing t on)"
+	case sub != "" && !t.SubCanFail[sub] && t.SubEarlyLine[sub] > 0:
+		return fmt.Sprintf("the cited t.Run body returns before any failing call at line %d", t.SubEarlyLine[sub])
 	case sub != "" && !t.SubCanFail[sub]:
 		return "the cited t.Run body has no call that can fail it"
 	}
@@ -387,7 +391,12 @@ func ScanDirectives(goRoot string) (*DirectiveScan, error) {
 func DirectiveProblems(scan *DirectiveScan, snap []Row) []string {
 	var out []string
 	for _, u := range scan.Unattached {
-		out = append(out, u+": a // TS: comment above nothing a directive may sit above (a top-level test function; a <t>.Run(name, func) call on the *testing.T of the test or of an enclosing Run func; a row of a table declared in the test function and ranged over there; never a trailing end-of-line comment): remove the blank line or move it")
+		loc, why, refused := strings.Cut(u, "\t")
+		if refused {
+			out = append(out, loc+": the directive is refused: "+why)
+			continue
+		}
+		out = append(out, loc+": a // TS: comment above nothing a directive may sit above (a top-level test function; a <t>.Run(name, func) call on the *testing.T of the test or of an enclosing Run func; a row of a table declared in the test function and ranged over there; never a trailing end-of-line comment). For a table built by a call (tests := mk()) put the directive above the loop's t.Run. Remove the blank line or move it")
 	}
 	byKey := map[string]Row{}
 	byPath := map[string][]Row{}

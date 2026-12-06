@@ -1037,6 +1037,24 @@ func TestConstIf(t *testing.T) {
 	t.Error("x")
 }
 
+// TS: ai/src/a.test.ts :: D > const one
+func TestConstOne(t *testing.T) {
+	if 1 == 1 {
+		return
+	}
+	t.Error("x")
+}
+
+const on = true
+
+// TS: ai/src/a.test.ts :: D > const name
+func TestConstName(t *testing.T) {
+	if on && !false {
+		return
+	}
+	t.Error("x")
+}
+
 // TS: ai/src/a.test.ts :: D > panics first
 func TestPanics(t *testing.T) { panic("x"); t.Error("x") }
 
@@ -1052,7 +1070,7 @@ import "testing"
 // TS: ai/src/a.test.ts :: D > tagged file
 func TestTagged(t *testing.T) { t.Error("x") }
 `)
-	titles := []string{"package level row", "func kind", "on wg.Run", "one-argument run", "literal run", "nested run of the sub-test t", "func value run", "run in a dead branch", "run in a goroutine", "assignment", "table declaration", "ranged row", "trailing comment", "stacked one", "stacked two", "row of a table never ranged over", "row of a table ranged over without a check", "row in a helper that is not a test", "map row", "benchmark run", "skips first", "no failing call", "returns first", "constant if returns", "panics first", "exits first", "tagged file"}
+	titles := []string{"package level row", "func kind", "on wg.Run", "one-argument run", "literal run", "nested run of the sub-test t", "func value run", "run in a dead branch", "run in a goroutine", "assignment", "table declaration", "ranged row", "trailing comment", "stacked one", "stacked two", "row of a table never ranged over", "row of a table ranged over without a check", "row in a helper that is not a test", "map row", "benchmark run", "skips first", "no failing call", "returns first", "constant if returns", "panics first", "exits first", "tagged file", "const one", "const name"}
 	snap := []Row{}
 	for _, ct := range titles {
 		ct = "D > " + ct
@@ -1089,10 +1107,12 @@ func TestTagged(t *testing.T) { t.Error("x") }
 	for _, want := range []string{
 		"content_test.go:5: the directive's target TestSkips breaks the content rule: the test, or a helper it calls, calls Skip",
 		"content_test.go:8: the directive's target TestNoFail breaks the content rule: the test has no call that can fail it",
-		"content_test.go:11: the directive's target TestReturns breaks the content rule: the test has no call that can fail it",
+		"content_test.go:11: the directive's target TestReturns breaks the content rule: the test returns before any failing call at line 12",
+		"content_test.go:22: the directive's target TestConstOne breaks the content rule: the test returns before any failing call",
+		"content_test.go:32: the directive's target TestConstName breaks the content rule: the test returns before any failing call",
 		"content_test.go:14: the directive's target TestConstIf breaks the content rule",
-		"content_test.go:22: the directive's target TestPanics breaks the content rule",
-		"content_test.go:25: the directive's target TestExits breaks the content rule",
+		"content_test.go:40: the directive's target TestPanics breaks the content rule",
+		"content_test.go:43: the directive's target TestExits breaks the content rule",
 		"tagged_test.go:7: the directive's target TestTagged breaks the content rule: its file is not built",
 	} {
 		if !strings.Contains(probs, want) {
@@ -1135,5 +1155,105 @@ func TestCiteCountsSplitByKind(t *testing.T) {
 	}
 	if got, want := citeCounts(rows), "5 (func 1, literal run 1, non-literal run 1, table row 2)"; got != want {
 		t.Errorf("citeCounts = %q, want %q", got, want)
+	}
+}
+
+// Receivers and tables are matched by name: a redeclared receiver name and a
+// table name declared twice are refused.
+func TestDirectiveNameShadowingIsRefused(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/ai/s_test.go", `package ai
+
+import "testing"
+
+type other struct{}
+
+func (other) Run(a, b any) {}
+func (other) Error(a ...any) {}
+
+type row struct{ name string }
+
+func TestShadow(t *testing.T) {
+	t.Run("outer", func(t *testing.T) {
+		wg := other{}
+		t := wg
+		// TS: ai/src/a.test.ts :: D > shadow by define
+		t.Run("x", func() { t.Error("x") })
+	})
+	func(t other) {
+		// TS: ai/src/a.test.ts :: D > shadow by parameter
+		t.Run("y", func() { t.Error("y") })
+	}(other{})
+	func() {
+		var t = other{}
+		// TS: ai/src/a.test.ts :: D > shadow by var
+		t.Run("z", func() { t.Error("z") })
+	}()
+	for _, t := range []other{{}} {
+		_ = t
+	}
+	// TS: ai/src/a.test.ts :: D > fine after the loop
+	t.Run("after", func(t *testing.T) { t.Error("a") })
+}
+
+func TestTwice(t *testing.T) {
+	{
+		tests := []row{
+			// TS: ai/src/a.test.ts :: D > first table
+			{"a"},
+		}
+		_ = tests
+	}
+	tests := []row{
+		// TS: ai/src/a.test.ts :: D > second table
+		{"b"},
+	}
+	for _, tc := range tests {
+		t.Error(tc)
+	}
+}
+`)
+	scan, err := ScanDirectives(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snap []Row
+	for _, ct := range []string{"shadow by define", "shadow by parameter", "shadow by var", "fine after the loop", "first table", "second table"} {
+		ct = "D > " + ct
+		snap = append(snap, Row{Key: Key("packages/ai/src/a.test.ts", ct, 1), Path: "packages/ai/src/a.test.ts", ChainTitle: ct})
+	}
+	probs := strings.Join(DirectiveProblems(scan, snap), "\n")
+	for _, want := range []string{
+		"s_test.go:16: the directive is refused: receiver t is redeclared",
+		"s_test.go:20: the directive is refused: receiver t is redeclared",
+		"s_test.go:25: the directive is refused: receiver t is redeclared",
+		"s_test.go:38: the directive is refused: table tests declared twice",
+		"s_test.go:44: the directive is refused: table tests declared twice",
+	} {
+		if !strings.Contains(probs, want) {
+			t.Errorf("missing %q in:\n%s", want, probs)
+		}
+	}
+	if len(scan.All) != 1 || scan.All[0].Case != "D > fine after the loop" {
+		t.Errorf("only the Run after the loop attaches: %+v", scan.All)
+	}
+}
+
+func TestCoverageClaimPhrasings(t *testing.T) {
+	for _, r := range []string{
+		"already has a test for this in pkg/ai", "Go tests cover this case", "ported to Go as TestFoo",
+		"checked elsewhere by the transport tests", "covered elsewhere", "Covered by the unit tests",
+	} {
+		if !IsCoverageClaim(r) {
+			t.Errorf("%q must be refused", r)
+		}
+	}
+	for _, r := range []string{
+		"this is not tested by anything in Go because it needs a browser", "the timer is never exercised in Go: there is no timer",
+		"the error cannot be verified in Go, it is a type-level check", "uses the covered wagon prototype",
+	} {
+		if IsCoverageClaim(r) {
+			t.Errorf("%q must be accepted", r)
+		}
 	}
 }

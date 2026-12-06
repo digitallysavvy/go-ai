@@ -49,6 +49,13 @@ type dirSite struct {
 	kind string
 	sub  string // literal-run: the sub-test name
 	prio int    // a Run call wins over a table row on the same line
+	bad  string // not "": the site is refused, with this reason
+}
+
+// redecl is a declaration of a name that is valid from `from` to `to`.
+type redecl struct {
+	name     string
+	from, to gotoken.Pos
 }
 
 type tableLit struct {
@@ -66,6 +73,83 @@ type siteFinder struct {
 	// qualified ranges: by variable name, and by the literal ranged over in place
 	rangedName map[string]bool
 	rangedLit  map[*ast.CompositeLit]bool
+	// redecls: names declared by := / var, or as a parameter that is not a
+	// *testing.T / *testing.B, with the span they are valid in. declCount: how
+	// many times a name is declared (:= or var) in the function.
+	redecls   []redecl
+	declCount map[string]int
+}
+
+// collectDecls fills redecls and declCount by name, with block scopes, so that
+// a receiver name that is declared again between its *testing.T parameter and a
+// Run site (another type, :=, var) is found. It does not resolve types.
+func (f *siteFinder) collectDecls(body ast.Node) {
+	var stack []ast.Node
+	scopeEnd := func() gotoken.Pos {
+		for i := len(stack) - 2; i >= 0; i-- {
+			switch stack[i].(type) {
+			case *ast.BlockStmt, *ast.CaseClause, *ast.CommClause, *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
+				return stack[i].End()
+			}
+		}
+		return body.End()
+	}
+	add := func(id ast.Expr, to gotoken.Pos) {
+		if i, ok := id.(*ast.Ident); ok && i.Name != "_" {
+			f.redecls = append(f.redecls, redecl{i.Name, i.Pos(), to})
+			f.declCount[i.Name]++
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		stack = append(stack, n)
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			if x.Tok == gotoken.DEFINE {
+				to := scopeEnd()
+				for _, l := range x.Lhs {
+					add(l, to)
+				}
+			}
+		case *ast.RangeStmt:
+			if x.Tok == gotoken.DEFINE {
+				add(x.Key, x.End())
+				if x.Value != nil {
+					add(x.Value, x.End())
+				}
+			}
+		case *ast.ValueSpec:
+			to := scopeEnd()
+			for _, nm := range x.Names {
+				add(nm, to)
+			}
+		case *ast.FuncLit:
+			if x.Type.Params != nil {
+				for _, fld := range x.Type.Params.List {
+					if len(testingParams(&ast.FuncType{Params: &ast.FieldList{List: []*ast.Field{fld}}})) > 0 {
+						continue
+					}
+					for _, nm := range fld.Names {
+						add(nm, x.End())
+					}
+				}
+			}
+		}
+		return true
+	})
+}
+
+// shadowed reports a declaration of name valid at pos.
+func (f *siteFinder) shadowed(name string, pos gotoken.Pos) bool {
+	for _, r := range f.redecls {
+		if r.name == name && r.from < pos && pos < r.to {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *siteFinder) addSite(line int, s dirSite) {
@@ -176,6 +260,9 @@ func (f *siteFinder) walk(n ast.Node, recv map[string]bool) {
 					s = dirSite{kind: KindLitRun, sub: name, prio: 2}
 				}
 			}
+			if id := x.Fun.(*ast.SelectorExpr).X.(*ast.Ident); f.shadowed(id.Name, x.Pos()) {
+				s = dirSite{prio: 2, bad: "receiver " + id.Name + " is redeclared (another type, := or var) between the *testing.T parameter and this Run: the rule matches the name, not the type"}
+			}
 			f.addSite(f.lineOf(x.Pos()), s)
 			f.walk(x.Fun, recv)
 			f.walk(x.Args[0], recv)
@@ -215,14 +302,19 @@ func (f *siteFinder) walk(n ast.Node, recv map[string]bool) {
 
 // find collects the sites of a test function.
 func findSites(fd *ast.FuncDecl, helpers map[string]*ast.FuncDecl, lineOf func(gotoken.Pos) int) map[int]dirSite {
-	f := &siteFinder{helpers: helpers, lineOf: lineOf, sites: map[int]dirSite{}, rangedName: map[string]bool{}, rangedLit: map[*ast.CompositeLit]bool{}}
+	f := &siteFinder{helpers: helpers, lineOf: lineOf, sites: map[int]dirSite{}, rangedName: map[string]bool{}, rangedLit: map[*ast.CompositeLit]bool{}, declCount: map[string]int{}}
+	f.collectDecls(fd.Body)
 	f.walk(fd.Body, withRecv(nil, testingParams(fd.Type)))
 	for _, tb := range f.tables {
 		if !f.rangedLit[tb.lit] && (tb.name == "" || !f.rangedName[tb.name]) {
 			continue
 		}
 		for _, e := range tb.lit.Elts {
-			f.addSite(lineOf(e.Pos()), dirSite{kind: KindRow, prio: 1})
+			site := dirSite{kind: KindRow, prio: 1}
+			if tb.name != "" && f.declCount[tb.name] > 1 {
+				site = dirSite{prio: 1, bad: "table " + tb.name + " declared twice in the test function: the rule matches the name, not the scope"}
+			}
+			f.addSite(lineOf(e.Pos()), site)
 		}
 	}
 	return f.sites

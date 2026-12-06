@@ -36,6 +36,10 @@ type GoTest struct {
 	CanFail bool
 	// SubCanFail says the same of the body of each t.Run literal.
 	SubCanFail map[string]bool
+	// EarlyLine / SubEarlyLine: the line of the statement that ends the body
+	// (the t.Run body) before its first failing call, 0 if none.
+	EarlyLine    int
+	SubEarlyLine map[string]int
 
 	// SkipKeys are the keys of map[string]string literals the body (or a
 	// package-level variable it names) holds: the skip maps of tsfixture.Run.
@@ -250,9 +254,9 @@ func (v bodyVisitor) Visit(n ast.Node) ast.Visitor {
 }
 
 // notACheck reports a top-level statement after which nothing runs: a return,
-// a call of panic or os.Exit, or an if with a constant true condition (true,
-// !false, parenthesised) whose body does one of those first.
-func notACheck(st ast.Stmt) bool {
+// a call of panic or os.Exit, or an if with a constant true condition (see
+// evalConst) whose body does one of those first.
+func notACheck(st ast.Stmt, consts map[string]ast.Expr) bool {
 	switch x := st.(type) {
 	case *ast.ReturnStmt:
 		return true
@@ -267,45 +271,122 @@ func notACheck(st ast.Stmt) bool {
 			}
 		}
 	case *ast.IfStmt:
-		return x.Init == nil && constTrue(x.Cond) && returnsEarly(x.Body)
+		v, ok := evalConst(x.Cond, consts, 0)
+		return x.Init == nil && ok && v == true && earlyExit(x.Body, consts) != nil
 	}
 	return false
 }
 
-func constTrue(e ast.Expr) bool {
+// evalConst evaluates a condition built from literals, true / false, constants
+// declared at package level in the same file, !, &&, || and comparisons. The
+// values are bool, int64 or string.
+func evalConst(e ast.Expr, consts map[string]ast.Expr, depth int) (any, bool) {
+	if depth > 8 {
+		return nil, false
+	}
 	switch x := e.(type) {
 	case *ast.ParenExpr:
-		return constTrue(x.X)
+		return evalConst(x.X, consts, depth+1)
+	case *ast.BasicLit:
+		switch x.Kind {
+		case gotoken.INT:
+			if n, err := strconv.ParseInt(x.Value, 0, 64); err == nil {
+				return n, true
+			}
+		case gotoken.STRING:
+			if v, err := strconv.Unquote(x.Value); err == nil {
+				return v, true
+			}
+		}
 	case *ast.Ident:
-		return x.Name == "true"
+		switch x.Name {
+		case "true":
+			return true, true
+		case "false":
+			return false, true
+		}
+		if v, ok := consts[x.Name]; ok {
+			return evalConst(v, consts, depth+1)
+		}
 	case *ast.UnaryExpr:
-		if x.Op == gotoken.NOT {
-			return constFalse(x.X)
+		if v, ok := evalConst(x.X, consts, depth+1); ok && x.Op == gotoken.NOT {
+			if b, isB := v.(bool); isB {
+				return !b, true
+			}
+		}
+	case *ast.BinaryExpr:
+		l, ok1 := evalConst(x.X, consts, depth+1)
+		r, ok2 := evalConst(x.Y, consts, depth+1)
+		if !ok1 || !ok2 {
+			return nil, false
+		}
+		if lb, ok := l.(bool); ok {
+			rb, ok := r.(bool)
+			if !ok {
+				return nil, false
+			}
+			switch x.Op {
+			case gotoken.LAND:
+				return lb && rb, true
+			case gotoken.LOR:
+				return lb || rb, true
+			case gotoken.EQL:
+				return lb == rb, true
+			case gotoken.NEQ:
+				return lb != rb, true
+			}
+			return nil, false
+		}
+		var c int
+		switch lv := l.(type) {
+		case int64:
+			rv, ok := r.(int64)
+			if !ok {
+				return nil, false
+			}
+			c = cmpInt(lv, rv)
+		case string:
+			rv, ok := r.(string)
+			if !ok {
+				return nil, false
+			}
+			c = strings.Compare(lv, rv)
+		}
+		switch x.Op {
+		case gotoken.EQL:
+			return c == 0, true
+		case gotoken.NEQ:
+			return c != 0, true
+		case gotoken.LSS:
+			return c < 0, true
+		case gotoken.GTR:
+			return c > 0, true
+		case gotoken.LEQ:
+			return c <= 0, true
+		case gotoken.GEQ:
+			return c >= 0, true
 		}
 	}
-	return false
+	return nil, false
 }
 
-func constFalse(e ast.Expr) bool {
-	switch x := e.(type) {
-	case *ast.ParenExpr:
-		return constFalse(x.X)
-	case *ast.Ident:
-		return x.Name == "false"
-	case *ast.UnaryExpr:
-		if x.Op == gotoken.NOT {
-			return constTrue(x.X)
-		}
+func cmpInt(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
 	}
-	return false
+	return 0
 }
 
-// returnsEarly reports a body (or function literal) with a top-level return,
-// panic or os.Exit call, or a constant-true if that does one of those, before
-// any statement that contains a call that can fail it: whatever follows is dead
-// code. It does not see a conditional exit (if os.Getenv("X") == "" { return }),
-// a return in a loop or switch, or runtime.Goexit.
-func returnsEarly(n ast.Node) bool {
+// earlyExit returns the top-level statement of a body (or function literal)
+// that ends it (a return, a panic or os.Exit call, or a constant-true if that
+// does one of those) before any statement that contains a call that can fail
+// the test: whatever follows is dead code. It does not see a conditional exit
+// (if os.Getenv("X") == "" { return }), a return in a loop or switch, or
+// runtime.Goexit.
+func earlyExit(n ast.Node, consts map[string]ast.Expr) ast.Stmt {
 	var b *ast.BlockStmt
 	switch x := n.(type) {
 	case *ast.BlockStmt:
@@ -314,17 +395,34 @@ func returnsEarly(n ast.Node) bool {
 		b = x.Body
 	}
 	if b == nil {
-		return false
+		return nil
 	}
 	for _, st := range b.List {
-		if notACheck(st) {
-			return true
+		if notACheck(st, consts) {
+			return st
 		}
 		if analyzeBody(st, nil).canFail {
-			return false
+			return nil
 		}
 	}
-	return false
+	return nil
+}
+
+// fileConsts returns the package-level constants of a file by name.
+func fileConsts(f *ast.File) map[string]ast.Expr {
+	out := map[string]ast.Expr{}
+	for _, d := range f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok && gd.Tok == gotoken.CONST {
+			for _, sp := range gd.Specs {
+				if vs, ok := sp.(*ast.ValueSpec); ok && len(vs.Names) == len(vs.Values) {
+					for i, n := range vs.Names {
+						out[n.Name] = vs.Values[i]
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // analyzeBody reads the skip calls and the failing calls of a body and of the
@@ -422,6 +520,7 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 	ok, _ := linuxContext.MatchFile(filepath.Dir(full), filepath.Base(full))
 	gf.BuildOK = ok
 	pkgSkip := packageSkipMaps(f)
+	consts := fileConsts(f)
 	helpers := map[string]*ast.FuncDecl{}
 	for _, d := range f.Decls {
 		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Body != nil {
@@ -431,6 +530,7 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 	lineOf := func(p gotoken.Pos) int { return fset.Position(p).Line }
 	// comment groups by the line they end on, for directives
 	attached := map[*ast.Comment]bool{}
+	why := map[*ast.Comment]string{} // refused directives and the reason
 	srcLines := strings.Split(string(src), "\n")
 	trailing := func(c *ast.Comment) bool {
 		p := fset.Position(c.Pos())
@@ -463,8 +563,13 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 			}
 		}
 		bi := analyzeBody(fd.Body, helpers)
-		t.SkipUnguarded, t.SkipGuarded, t.CanFail = bi.skipUnguarded, bi.skipGuarded, bi.canFail && !returnsEarly(fd.Body)
+		early := earlyExit(fd.Body, consts)
+		t.SkipUnguarded, t.SkipGuarded, t.CanFail = bi.skipUnguarded, bi.skipGuarded, bi.canFail && early == nil
+		if bi.canFail && early != nil {
+			t.EarlyLine = lineOf(early.Pos())
+		}
 		t.SubCanFail = map[string]bool{}
+		t.SubEarlyLine = map[string]int{}
 		t.SkipKeys = skipKeysOf(fd.Body, pkgSkip)
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
@@ -494,7 +599,12 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 							t.Subs = append(t.Subs, s)
 							t.Names = append(t.Names, s)
 							if len(x.Args) >= 2 {
-								t.SubCanFail[s] = analyzeBody(x.Args[1], helpers).canFail && !returnsEarly(x.Args[1])
+								subEarly := earlyExit(x.Args[1], consts)
+								subCan := analyzeBody(x.Args[1], helpers).canFail
+								t.SubCanFail[s] = subCan && subEarly == nil
+								if subCan && subEarly != nil {
+									t.SubEarlyLine[s] = lineOf(subEarly.Pos())
+								}
 							}
 							bag.WriteString(" ")
 							bag.WriteString(Norm(s))
@@ -526,7 +636,13 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 			return true
 		})
 		for line, site := range findSites(fd, helpers, lineOf) {
-			if cg := groupEnd[line-1]; cg != nil {
+			if cg := groupEnd[line-1]; cg != nil && site.bad != "" {
+				for _, c := range cg.List {
+					if directiveRe.MatchString(c.Text) && !trailing(c) {
+						why[c] = site.bad
+					}
+				}
+			} else if cg != nil {
 				t.Directives = append(t.Directives, directivesOf(cg, site.kind, site.sub, lineOf, trailing, attached)...)
 			}
 		}
@@ -539,7 +655,11 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 	for _, cg := range f.Comments {
 		for _, c := range cg.List {
 			if directiveRe.MatchString(c.Text) && !attached[c] {
-				gf.Unattached = append(gf.Unattached, fmt.Sprintf("%s:%d", gf.Path, lineOf(c.Pos())))
+				u := fmt.Sprintf("%s:%d", gf.Path, lineOf(c.Pos()))
+				if w := why[c]; w != "" {
+					u += "\t" + w
+				}
+				gf.Unattached = append(gf.Unattached, u)
 			}
 		}
 	}

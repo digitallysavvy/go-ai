@@ -28,7 +28,7 @@ import (
 //
 // Whether a case really is not applicable is established by hand samples, not
 // by this checker (doc.go gives the measured numbers). A reason that is a
-// coverage claim (CoverageClaimRe) is refused by ValidateTables: the row is
+// coverage claim (IsCoverageClaim) is refused by ValidateTables: the row is
 // missing until a directive exists.
 var ReasonCodes = []string{"js-runtime", "type-level", "ts-only-api", "framework-ui", "no-go-counterpart", "documented-difference"}
 
@@ -36,7 +36,20 @@ var ReasonCodes = []string{"js-runtime", "type-level", "ts-only-api", "framework
 // tests", "tested in ...", "verified at ..."): that is not a reason a case is
 // not applicable. ValidateTables refuses such a reason in na_cases.tsv and
 // na_paths.tsv.
-var CoverageClaimRe = regexp.MustCompile(`(?i)\b(covered|tested|asserted|exercised|verified)\s+(by|in|at)\b`)
+var CoverageClaimRe = regexp.MustCompile(`(?i)\b((covered|tested|asserted|exercised|verified)\s+(by|in|at)|already has an? tests?|tests? covers?|ported to go as|(checked|covered) elsewhere)\b`)
+
+var negatedRe = regexp.MustCompile(`(?i)\b(not|never|cannot be|can not be|isn't|aren't)\s*$`)
+
+// IsCoverageClaim reports a reason that matches CoverageClaimRe and is not
+// negated ("is not tested by ..."). It catches common phrasings only.
+func IsCoverageClaim(reason string) bool {
+	for _, m := range CoverageClaimRe.FindAllStringIndex(reason, -1) {
+		if !negatedRe.MatchString(reason[:m[0]]) {
+			return true
+		}
+	}
+	return false
+}
 
 const docsDir = "docs/08-migration-guides"
 
@@ -216,7 +229,7 @@ func ValidateTables(root string, t *NaTables) []string {
 		if len(p.Reason) < MinReasonLength {
 			out = append(out, fmt.Sprintf("%s: reason shorter than %d characters", p.Glob, MinReasonLength))
 		}
-		if CoverageClaimRe.MatchString(p.Reason) {
+		if IsCoverageClaim(p.Reason) {
 			out = append(out, fmt.Sprintf("%s: the reason is a coverage claim, not a reason (%s): remove the row; a case that is covered gets a // TS: directive", p.Glob, CoverageClaimRe))
 		}
 	}
@@ -227,7 +240,7 @@ func ValidateTables(root string, t *NaTables) []string {
 		if len(c[1]) < MinReasonLength {
 			out = append(out, fmt.Sprintf("%s: reason shorter than %d characters", k, MinReasonLength))
 		}
-		if CoverageClaimRe.MatchString(c[1]) {
+		if IsCoverageClaim(c[1]) {
 			out = append(out, fmt.Sprintf("%s: the reason is a coverage claim, not a reason (%s): remove the row; a case that is covered gets a // TS: directive", k, CoverageClaimRe))
 		}
 	}
