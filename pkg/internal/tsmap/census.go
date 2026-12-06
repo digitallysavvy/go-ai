@@ -26,10 +26,10 @@ const (
 	CensusUnobservable = "unobservable"
 )
 
-// CensusFile is the committed table, in the package directory: key, kind,
+// CensusPath is the committed table, in the append-only directory: key, kind,
 // note. `tsmapgen replay-census` writes the run-skipped rows from a -v run of
 // the replays; a not-compared row is added by hand with the evidence.
-const CensusFile = "replay_census.tsv"
+const CensusPath = "pkg/internal/registrylint/tsmap_replay_census.tsv"
 
 // CensusCountPrefix starts the header lines only `replay-census` writes:
 // "#count<TAB><suite><TAB><n>", the number of run-skipped cases it found per

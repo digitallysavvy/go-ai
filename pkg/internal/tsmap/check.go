@@ -310,18 +310,25 @@ func (c *refChecker) checkGoRef(r Row) {
 	case r.Xpkg != "" && len(strings.TrimSpace(r.Xpkg)) < MinReasonLength:
 		c.add(r.Key, "xpkg reason of %s is shorter than %d characters", file, MinReasonLength)
 	}
-	if (r.Xpkg != "" || r.How == HowCite) && !hasDirective(t, r, sub) {
-		c.add(r.Key, "%s row: %s:%s carries no \"// TS: %s :: %s\" comment", r.How, file, name, strings.TrimPrefix(r.Path, "packages/"), r.ChainTitle)
+	if r.Xpkg != "" || r.How == HowCite {
+		kind, ok := directiveKind(t, r, sub)
+		switch {
+		case !ok:
+			c.add(r.Key, "%s row: %s:%s carries no \"// TS: %s :: %s\" comment", r.How, file, name, strings.TrimPrefix(r.Path, "packages/"), r.ChainTitle)
+		case r.How == HowCite && RefMarker(r.Ref) != KindMarker(kind):
+			c.add(r.Key, "cite row: the directive at %s:%s is a %s one, so the reference must carry %q (run tsmapgen build)", file, name, kind, KindMarker(kind))
+		}
 	}
 }
 
-func hasDirective(t *GoTest, r Row, sub string) bool {
+// directiveKind finds the directive of a row on the test and returns its kind.
+func directiveKind(t *GoTest, r Row, sub string) (string, bool) {
 	for _, d := range t.Directives {
 		if directiveKey(d.Path, d.ChainTitle) == directiveKey(r.Path, r.ChainTitle) && d.Sub == sub {
-			return true
+			return d.Kind, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // fixture refs: "tswire:<recording>@<go file>:<Test>" or

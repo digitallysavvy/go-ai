@@ -2344,6 +2344,7 @@ e3ad8d61edf3	packages/ai/src/model/as-video-model-v4.test.ts
 07f41f29c90c	packages/ai/src/model/resolve-model.test.ts
 1489e13d742a	packages/ai/src/model/resolve-model.test.ts
 16364d62bc8d	packages/ai/src/model/resolve-model.test.ts
+16566c4eb5a0	packages/ai/src/model/resolve-model.test.ts
 1e88d7972a9b	packages/ai/src/model/resolve-model.test.ts
 226824ed1721	packages/ai/src/model/resolve-model.test.ts
 27cc16f7f74d	packages/ai/src/model/resolve-model.test.ts
@@ -3213,6 +3214,7 @@ ce78ddf7351b	packages/ai/src/ui-message-stream/read-ui-message-stream.test.ts
 13a6fb025a7b	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 2381d35c9fca	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 410dbb878788	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
+56fcfbdd72aa	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 824094937a7d	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 8d9aa98e5e28	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 8eeca6c3c06f	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
@@ -3238,6 +3240,7 @@ f913dab4803b	packages/ai/src/ui-message-stream/to-ui-message-chunk.test.ts
 836256e1f557	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
 87f0913f40cf	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
 88449f8e04e4	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
+91b9b657def6	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
 9552d4b00d2c	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
 9a6a0d3be157	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
 9cd0c9000634	packages/ai/src/ui-message-stream/to-ui-message-stream.test.ts
@@ -4502,6 +4505,7 @@ e4f3c55085f1	packages/assemblyai/src/assemblyai-error.test.ts
 9fe3390c2b5a	packages/assemblyai/src/assemblyai-transcription-model.test.ts
 4dbb36541fd3	packages/assemblyai/src/lazy-schemas.test.ts
 7c289ea76501	packages/assemblyai/src/lazy-schemas.test.ts
+2e885ff01971	packages/azure/src/azure-image-download-auth.test.ts
 aa83200cf804	packages/azure/src/azure-mai-image-generate-image.test.ts
 b93832ee6c89	packages/azure/src/azure-mai-image-generate-image.test.ts
 f96bac9998cb	packages/azure/src/azure-mai-image-generate-image.test.ts
@@ -4515,6 +4519,7 @@ f96bac9998cb	packages/azure/src/azure-mai-image-generate-image.test.ts
 4db1511f8396	packages/azure/src/azure-mai-image-model.test.ts
 5638dabaf6f9	packages/azure/src/azure-mai-image-model.test.ts
 5737b90695e1	packages/azure/src/azure-mai-image-model.test.ts
+6a24bd275d1b	packages/azure/src/azure-mai-image-model.test.ts
 7655ce009b63	packages/azure/src/azure-mai-image-model.test.ts
 788d32268d2b	packages/azure/src/azure-mai-image-model.test.ts
 797a94ae542b	packages/azure/src/azure-mai-image-model.test.ts
@@ -5777,6 +5782,7 @@ e0348753078f	packages/google-vertex/src/google-vertex-auth-google-auth-library.t
 fc0c4d1100ca	packages/google-vertex/src/google-vertex-auth-google-auth-library.test.ts
 4f5bc388afdf	packages/google-vertex/src/google-vertex-cloud-tts-speech-model.test.ts
 9887543613fa	packages/google-vertex/src/google-vertex-cloud-tts-speech-model.test.ts
+a6d6b7ecf549	packages/google-vertex/src/google-vertex-download-auth.test.ts
 29f370a83f80	packages/google-vertex/src/google-vertex-embedding-model.test.ts
 49a1bccd9214	packages/google-vertex/src/google-vertex-embedding-model.test.ts
 938fd2b3ce6e	packages/google-vertex/src/google-vertex-embedding-model.test.ts
@@ -5855,6 +5861,7 @@ ba22140370a5	packages/google-vertex/src/google-vertex-video-model.test.ts
 b151ce44a4e3	packages/google-vertex/src/maas/edge/google-vertex-maas-provider-edge.test.ts
 e93b0249767a	packages/google-vertex/src/maas/edge/google-vertex-maas-provider-edge.test.ts
 84aa8daf1144	packages/google-vertex/src/maas/google-vertex-maas-provider-node-download.test.ts
+c69e7169d9d8	packages/google-vertex/src/maas/google-vertex-maas-provider-node-download.test.ts
 2602405a6a15	packages/google-vertex/src/maas/google-vertex-maas-provider-node.test.ts
 3b4a8a2e7ef9	packages/google-vertex/src/maas/google-vertex-maas-provider-node.test.ts
 40006fdb037f	packages/google-vertex/src/maas/google-vertex-maas-provider-node.test.ts
@@ -7941,6 +7948,10 @@ b1f71f0e12bd	packages/mcp/src/tool/oauth-credential-invalidation.test.ts
 bfaf6988fd6b	packages/mcp/src/tool/oauth-credential-invalidation.test.ts
 091812742016	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
 407bbf8e34b7	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
+4fe750c35a34	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
+bb6269737926	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
+c426186f3ea5	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
+e059f962598f	packages/mcp/src/tool/oauth-discovery-runtime.test.ts
 01825e006b5b	packages/mcp/src/tool/oauth.test.ts
 01a4b510c2e0	packages/mcp/src/tool/oauth.test.ts
 01e17623c71f	packages/mcp/src/tool/oauth.test.ts
@@ -11234,14 +11245,19 @@ ebbeda4ee8ae	packages/workflow/src/model-call-timeouts.test.ts
 010349025063	packages/workflow/src/serializable-schema.test.ts
 19a2805e2844	packages/workflow/src/serializable-schema.test.ts
 313e92391056	packages/workflow/src/serializable-schema.test.ts
+3643af3e2e2d	packages/workflow/src/serializable-schema.test.ts
 3a00a410414c	packages/workflow/src/serializable-schema.test.ts
 48e8c2de234e	packages/workflow/src/serializable-schema.test.ts
+5a351a2ef927	packages/workflow/src/serializable-schema.test.ts
 707e27e16401	packages/workflow/src/serializable-schema.test.ts
 82d7e25f15fc	packages/workflow/src/serializable-schema.test.ts
 8d73aa42cf4c	packages/workflow/src/serializable-schema.test.ts
 93bba6d981f5	packages/workflow/src/serializable-schema.test.ts
 a36865ed53ce	packages/workflow/src/serializable-schema.test.ts
+ba26118e27d2	packages/workflow/src/serializable-schema.test.ts
+bd8338c5c666	packages/workflow/src/serializable-schema.test.ts
 c6a441a73909	packages/workflow/src/serializable-schema.test.ts
+e11df4d4b7c5	packages/workflow/src/serializable-schema.test.ts
 fa97410426f6	packages/workflow/src/serializable-schema.test.ts
 0a44731bc212	packages/workflow/src/stream-outbox.test.ts
 331107a55b20	packages/workflow/src/stream-outbox.test.ts

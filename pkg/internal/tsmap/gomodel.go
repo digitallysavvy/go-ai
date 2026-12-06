@@ -65,6 +65,7 @@ type Directive struct {
 	ChainTitle string // chain and title joined with " > "
 	Sub        string // t.Run literal the comment sits above; "" for the function
 	Line       int    // line of the comment
+	Kind       string // KindFunc, KindLitRun, KindNonLitRun or KindRow
 }
 
 // GoFile is a parsed _test.go file.
@@ -72,7 +73,7 @@ type GoFile struct {
 	Path  string
 	Tests []*GoTest
 	// Unattached are "file:line" of "// TS:" comments that sit above nothing
-	// a directive may sit above (a test function, a t.Run, a table row).
+	// a directive may sit above (see directives.go), or trail a line of code.
 	Unattached []string
 	// Text is the lower-cased file text, for citations of TS file names.
 	Text string
@@ -148,11 +149,13 @@ func replacesTS(c string) bool { return replacesRe.MatchString(c) }
 var directiveRe = regexp.MustCompile(`^// TS: (\S+) :: (.+?)\s*$`)
 
 // directivesOf returns the "// TS: ..." lines of a comment group.
-func directivesOf(cg *ast.CommentGroup, sub string, lineOf func(gotoken.Pos) int) []Directive {
+// A trailing comment (code before it on its line) never counts.
+func directivesOf(cg *ast.CommentGroup, kind, sub string, lineOf func(gotoken.Pos) int, trailing func(*ast.Comment) bool, attached map[*ast.Comment]bool) []Directive {
 	var out []Directive
 	for _, c := range cg.List {
-		if m := directiveRe.FindStringSubmatch(c.Text); m != nil {
-			out = append(out, Directive{Path: m[1], ChainTitle: m[2], Sub: sub, Line: lineOf(c.Pos())})
+		if m := directiveRe.FindStringSubmatch(c.Text); m != nil && !trailing(c) {
+			out = append(out, Directive{Path: m[1], ChainTitle: m[2], Sub: sub, Line: lineOf(c.Pos()), Kind: kind})
+			attached[c] = true
 		}
 	}
 	return out
@@ -246,9 +249,62 @@ func (v bodyVisitor) Visit(n ast.Node) ast.Visitor {
 	return v
 }
 
-// returnsEarly reports a body (or function literal) with a top-level return
-// before any statement that contains a call that can fail it: whatever follows
-// is dead code.
+// notACheck reports a top-level statement after which nothing runs: a return,
+// a call of panic or os.Exit, or an if with a constant true condition (true,
+// !false, parenthesised) whose body does one of those first.
+func notACheck(st ast.Stmt) bool {
+	switch x := st.(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		if c, ok := x.X.(*ast.CallExpr); ok {
+			switch f := c.Fun.(type) {
+			case *ast.Ident:
+				return f.Name == "panic"
+			case *ast.SelectorExpr:
+				id, ok := f.X.(*ast.Ident)
+				return ok && id.Name == "os" && f.Sel.Name == "Exit"
+			}
+		}
+	case *ast.IfStmt:
+		return x.Init == nil && constTrue(x.Cond) && returnsEarly(x.Body)
+	}
+	return false
+}
+
+func constTrue(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return constTrue(x.X)
+	case *ast.Ident:
+		return x.Name == "true"
+	case *ast.UnaryExpr:
+		if x.Op == gotoken.NOT {
+			return constFalse(x.X)
+		}
+	}
+	return false
+}
+
+func constFalse(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return constFalse(x.X)
+	case *ast.Ident:
+		return x.Name == "false"
+	case *ast.UnaryExpr:
+		if x.Op == gotoken.NOT {
+			return constTrue(x.X)
+		}
+	}
+	return false
+}
+
+// returnsEarly reports a body (or function literal) with a top-level return,
+// panic or os.Exit call, or a constant-true if that does one of those, before
+// any statement that contains a call that can fail it: whatever follows is dead
+// code. It does not see a conditional exit (if os.Getenv("X") == "" { return }),
+// a return in a loop or switch, or runtime.Goexit.
 func returnsEarly(n ast.Node) bool {
 	var b *ast.BlockStmt
 	switch x := n.(type) {
@@ -261,7 +317,7 @@ func returnsEarly(n ast.Node) bool {
 		return false
 	}
 	for _, st := range b.List {
-		if _, ok := st.(*ast.ReturnStmt); ok {
+		if notACheck(st) {
 			return true
 		}
 		if analyzeBody(st, nil).canFail {
@@ -374,7 +430,12 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 	}
 	lineOf := func(p gotoken.Pos) int { return fset.Position(p).Line }
 	// comment groups by the line they end on, for directives
-	attached := map[*ast.CommentGroup]bool{}
+	attached := map[*ast.Comment]bool{}
+	srcLines := strings.Split(string(src), "\n")
+	trailing := func(c *ast.Comment) bool {
+		p := fset.Position(c.Pos())
+		return p.Line-1 < len(srcLines) && p.Column-1 <= len(srcLines[p.Line-1]) && strings.TrimSpace(srcLines[p.Line-1][:p.Column-1]) != ""
+	}
 	groupEnd := map[int]*ast.CommentGroup{}
 	for _, cg := range f.Comments {
 		groupEnd[lineOf(cg.End())] = cg
@@ -393,8 +454,7 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 				bag.WriteString(" ")
 				bag.WriteString(Norm(fd.Doc.Text()))
 			}
-			t.Directives = append(t.Directives, directivesOf(fd.Doc, "", lineOf)...)
-			attached[fd.Doc] = true
+			t.Directives = append(t.Directives, directivesOf(fd.Doc, KindFunc, "", lineOf, trailing, attached)...)
 		}
 		for _, cg := range f.Comments {
 			if cg.Pos() >= fd.Body.Lbrace && cg.End() <= fd.Body.Rbrace && !replacesTS(cg.Text()) {
@@ -428,14 +488,9 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 					}
 				}
 				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Run" && len(x.Args) >= 1 {
-					cg := groupEnd[lineOf(x.Pos())-1]
 					lit, isLit := x.Args[0].(*ast.BasicLit)
 					if isLit && lit.Kind == gotoken.STRING {
 						if s, err := strconv.Unquote(lit.Value); err == nil {
-							if cg != nil {
-								t.Directives = append(t.Directives, directivesOf(cg, s, lineOf)...)
-								attached[cg] = true
-							}
 							t.Subs = append(t.Subs, s)
 							t.Names = append(t.Names, s)
 							if len(x.Args) >= 2 {
@@ -444,18 +499,9 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 							bag.WriteString(" ")
 							bag.WriteString(Norm(s))
 						}
-					} else if cg != nil {
-						// a non-literal name: the directive belongs to the test function
-						t.Directives = append(t.Directives, directivesOf(cg, "", lineOf)...)
-						attached[cg] = true
 					}
 				}
 			case *ast.CompositeLit:
-				// a directive above a table row belongs to the test function
-				if cg := groupEnd[lineOf(x.Pos())-1]; cg != nil && !attached[cg] {
-					t.Directives = append(t.Directives, directivesOf(cg, "", lineOf)...)
-					attached[cg] = true
-				}
 				// a positional table row: {"title", ...}
 				if x.Type == nil && len(x.Elts) > 1 {
 					if lit, ok := x.Elts[0].(*ast.BasicLit); ok && lit.Kind == gotoken.STRING {
@@ -479,15 +525,21 @@ func ParseGoFile(root, rel string) (*GoFile, error) {
 			}
 			return true
 		})
+		for line, site := range findSites(fd, helpers, lineOf) {
+			if cg := groupEnd[line-1]; cg != nil {
+				t.Directives = append(t.Directives, directivesOf(cg, site.kind, site.sub, lineOf, trailing, attached)...)
+			}
+		}
+		sort.SliceStable(t.Directives, func(i, j int) bool { return t.Directives[i].Line < t.Directives[j].Line })
 		t.Bag = " " + bag.String() + " "
 		t.BuildOK = gf.BuildOK
 		t.Usable = gf.BuildOK && !t.SkipUnguarded && t.CanFail
 		gf.Tests = append(gf.Tests, t)
 	}
 	for _, cg := range f.Comments {
-		if !attached[cg] {
-			for _, d := range directivesOf(cg, "", lineOf) {
-				gf.Unattached = append(gf.Unattached, fmt.Sprintf("%s:%d", gf.Path, d.Line))
+		for _, c := range cg.List {
+			if directiveRe.MatchString(c.Text) && !attached[c] {
+				gf.Unattached = append(gf.Unattached, fmt.Sprintf("%s:%d", gf.Path, lineOf(c.Pos())))
 			}
 		}
 	}
@@ -583,7 +635,8 @@ func (ix *GoIndex) Find(file, name, sub string) *GoTest {
 	return nil
 }
 
-// ParseRef splits "path/file_test.go:TestName[/sub]" into its parts.
+// ParseRef splits "path/file_test.go:TestName[/sub]" into its parts. A weak-kind
+// marker ("#row", "#run", see KindMarker) after the test name is dropped.
 func ParseRef(ref string) (file, name, sub string, ok bool) {
 	i := strings.LastIndex(ref, ".go:")
 	if i < 0 {
@@ -593,6 +646,9 @@ func ParseRef(ref string) (file, name, sub string, ok bool) {
 	name = ref[i+4:]
 	if j := strings.IndexByte(name, '/'); j >= 0 {
 		name, sub = name[:j], name[j+1:]
+	}
+	if j := strings.IndexByte(name, '#'); j >= 0 && sub == "" {
+		name = name[:j]
 	}
 	return file, name, sub, name != ""
 }

@@ -93,7 +93,7 @@ func Build(in BuildInput) ([]Row, error) {
 	for i, ci := range infos {
 		if ds := dirs[directiveKey(ci.row.Path, ci.row.ChainTitle)]; len(ds) > 0 {
 			d := ds[0]
-			ref := d.Test.File + ":" + d.Test.Name
+			ref := d.Test.File + ":" + d.Test.Name + KindMarker(d.Kind)
 			if d.Sub != "" {
 				ref += "/" + d.Sub
 			}
@@ -295,8 +295,12 @@ func parseCached(root, rel string) (*GoFile, error) {
 // body) has a call that can fail it. It does not prove the assertions are the
 // right ones.
 func ContentProblem(gf *GoFile, t *GoTest, sub string) string {
+	return contentProblem(gf.BuildOK, t, sub)
+}
+
+func contentProblem(buildOK bool, t *GoTest, sub string) string {
 	switch {
-	case !gf.BuildOK:
+	case !buildOK:
 		return "its file is not built by a default Linux run (build constraint or file-name suffix)"
 	case t.SkipUnguarded:
 		return "the test, or a helper it calls, calls Skip outside a runtime.GOOS / runtime.GOARCH / testing.Short() guard"
@@ -314,6 +318,7 @@ type ScanDirective struct {
 	Sub        string
 	File       string
 	Line       int
+	Kind       string // KindFunc, KindLitRun, KindNonLitRun or KindRow
 	Path, Case string // as written: TS path and chain title
 }
 
@@ -329,10 +334,11 @@ type DirectiveScan struct {
 }
 
 // ScanDirectives finds every "// TS: <path> :: <chain>" comment under pkg/: it
-// sits directly above a test function, above a t.Run call (a string literal
-// names the sub-test; any other name attaches it to the enclosing test
-// function), or above a table row (a composite literal element of a test
-// function, which attaches it to that function).
+// sits directly above a test function, above a qualifying t.Run call (a
+// string literal and a func literal name the sub-test; any other call attaches
+// it to the enclosing test function), or above a row of a table the test
+// declares and ranges over (which attaches it to that function). See
+// directives.go; anything else is in Unattached.
 func ScanDirectives(goRoot string) (*DirectiveScan, error) {
 	out := &DirectiveScan{ByKey: map[string][]ScanDirective{}}
 	pat := "*_test.go"
@@ -362,7 +368,7 @@ func ScanDirectives(goRoot string) (*DirectiveScan, error) {
 			out.Unattached = append(out.Unattached, gf.Unattached...)
 			for _, t := range gf.Tests {
 				for _, d := range t.Directives {
-					sd := ScanDirective{Test: t, Sub: d.Sub, File: rel, Line: d.Line, Path: d.Path, Case: d.ChainTitle}
+					sd := ScanDirective{Test: t, Sub: d.Sub, File: rel, Line: d.Line, Kind: d.Kind, Path: d.Path, Case: d.ChainTitle}
 					out.All = append(out.All, sd)
 					if t.Usable && (d.Sub == "" || t.SubCanFail[d.Sub]) {
 						k := directiveKey(d.Path, d.ChainTitle)
@@ -381,7 +387,7 @@ func ScanDirectives(goRoot string) (*DirectiveScan, error) {
 func DirectiveProblems(scan *DirectiveScan, snap []Row) []string {
 	var out []string
 	for _, u := range scan.Unattached {
-		out = append(out, u+": a // TS: comment above nothing a directive may sit above (a test function, a t.Run call, a table row of a test function): remove the blank line or move it")
+		out = append(out, u+": a // TS: comment above nothing a directive may sit above (a top-level test function; a <t>.Run(name, func) call on the *testing.T of the test or of an enclosing Run func; a row of a table declared in the test function and ranged over there; never a trailing end-of-line comment): remove the blank line or move it")
 	}
 	byKey := map[string]Row{}
 	byPath := map[string][]Row{}
@@ -407,6 +413,9 @@ func DirectiveProblems(scan *DirectiveScan, snap []Row) []string {
 			continue
 		}
 		seen[k] = d
+		if p := contentProblem(d.Test.BuildOK, d.Test, d.Sub); p != "" {
+			out = append(out, fmt.Sprintf("%s:%d: the directive's target %s breaks the content rule: %s", d.File, d.Line, d.Test.Name, p))
+		}
 	}
 	sort.Strings(out)
 	return out

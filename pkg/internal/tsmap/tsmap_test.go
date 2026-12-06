@@ -84,7 +84,7 @@ func TestTSMapIsComplete(t *testing.T) {
 			t.Fatalf("%s: %v", path, err)
 		}
 	}
-	if b, err := os.ReadFile(CensusFile); err == nil {
+	if b, err := os.ReadFile(filepath.Join(repoRoot, CensusPath)); err == nil {
 		if in.Census, err = ReadCensus(b); err != nil {
 			t.Fatal(err)
 		}
@@ -112,13 +112,7 @@ func TestTSMapIsComplete(t *testing.T) {
 	}
 	rep := Check(in)
 	printCounts(t, rep.Counts)
-	cite := 0
-	for _, r := range rows {
-		if r.How == HowCite {
-			cite++
-		}
-	}
-	t.Logf("rows covered by the directive rule (cite): %d", cite)
+	t.Logf("rows covered by the directive rule (cite): %s", citeCounts(rows))
 	if n := len(rep.Problems); n > 0 {
 		var b strings.Builder
 		for _, p := range rep.Problems {
@@ -216,4 +210,27 @@ func TestSnapshotMatchesPin(t *testing.T) {
 	if err := VerifyPin(b, SnapshotSHA256, SnapshotCases); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// citeCounts prints the cite rows split by attachment kind: the weak kinds
+// (table row, non-literal run) carry a marker in their go_ref.
+func citeCounts(rows []Row) string {
+	var fn, lit, run, row int
+	for _, r := range rows {
+		if r.How != HowCite {
+			continue
+		}
+		_, _, sub, _ := ParseRef(r.Ref)
+		switch {
+		case RefMarker(r.Ref) == MarkerRow:
+			row++
+		case RefMarker(r.Ref) == MarkerNonLit:
+			run++
+		case sub != "":
+			lit++
+		default:
+			fn++
+		}
+	}
+	return fmt.Sprintf("%d (func %d, literal run %d, non-literal run %d, table row %d)", fn+lit+run+row, fn, lit, run, row)
 }

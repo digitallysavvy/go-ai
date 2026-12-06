@@ -13,11 +13,12 @@
 //     with a body hash in its header.
 //   - map/*.tsv: one row per case of a TS package that has a Go counterpart
 //     (Scope): status covered, covered-by-fixture, not-applicable or missing; the
-//     how column says which rule filled the row, verified-by-read marks rows
-//     checked by hand (build keeps them); xpkg is the reason for a reference
-//     outside the package's Go directories.
+//     how column says which rule filled the row; xpkg is the reason for a
+//     reference outside the package's Go directories.
 //   - missing_allow.tsv: the cases that are missing today (it only shrinks);
-//     replay_census.tsv and verified_rows.tsv: hand and run tables.
+//     na_paths.tsv and na_cases.tsv: the not-applicable tables;
+//     pkg/internal/registrylint/tsmap_replay_census.tsv: the replay census (a
+//     run table, with hand rows), next to the ledger.
 //
 // TestTSMapIsComplete fails when:
 //
@@ -31,12 +32,20 @@
 //     status covered-conditional, counted and printed separately); and the
 //     test (and the cited t.Run body) contains a call that can fail it:
 //     t.Error*, t.Fatal*, t.Fail*, or a call that passes t on, reached before
-//     any top-level return (a test that returns first is not a check). A reference
+//     anything that ends the body: a top-level return, a top-level call of
+//     panic or os.Exit, or an if with a constant true condition (true, !false)
+//     whose body does one of those first (such a test is not a check).
+//     NOT detected: a conditional exit (if os.Getenv("X") == "" { return }), a
+//     return inside a loop, switch or select, runtime.Goexit, and a body that
+//     never runs because its caller does not call it. A reference
 //     outside the Go directories of the row's TS package (Scope) needs a reason
 //     in the xpkg column and a "// TS:" comment on that test. A cite row must
 //     still find its "// TS:" comment on the test it names;
 //   - a "// TS:" comment attaches to nothing (a blank line after it, a floating
-//     comment: file:line is printed), matches no TS case (the nearest TS titles
+//     comment, a trailing end-of-line comment, a site the rule below does not
+//     allow: file:line is printed), or its target test fails the content rule
+//     (file:line, the directive's test and the rule broken: the row would stay
+//     missing, so the porter is told), matches no TS case (the nearest TS titles
 //     of that file are printed: the directive must carry the TS title VERBATIM,
 //     placeholders such as %s and $name included, not the expanded text of a
 //     table row), or a second directive names the same case;
@@ -50,10 +59,15 @@
 //     replay does not run: in the suite's Skip list or
 //     the loader's skip map, dropped by tsfixture.Run / RunFn, its model skipped
 //     by SkipModel, request-only (no LanguageResults, or SkipResults), or listed
-//     in replay_census.tsv (cases a default run skips, written by
+//     in tsmap_replay_census.tsv (cases a default run skips, written by
 //     `tsmapgen replay-census`, which RUNS the replays; its "#count" header lines
 //     record the number of run-skipped cases per suite, and the checker fails when
-//     the file holds fewer, so deleting a row fails). Fixture rows of
+//     the file holds fewer, so deleting a row alone fails; the file is in
+//     pkg/internal/registrylint, so `cichecks appendonly` protects its rows the
+//     way it protects the ledger, and a consistent hand edit of the census
+//     header, the map row, the allow row and the ledger row together is caught
+//     only by that job on a pull request, if it is a required check, see LIMITS
+//     below). Fixture rows of
 //     lazy-schemas.test.ts and census rows of kind unobservable are not fixture
 //     rows: the replay cannot see what they assert;
 //   - a not-applicable row is not from the two committed tables: na_paths.tsv (TS
@@ -62,9 +76,11 @@
 //     na_cases.tsv (case key, reason code, one-sentence reason), or its reason
 //     differs from its table row. Whether a case really is not applicable is NOT
 //     checked: it is established by hand samples (measured: bridge path rule
-//     20/20 and 54/54 applicable, old-report rows 18/20 and 101/106). A reason of
-//     the form "covered by X unit tests" is a coverage claim: the row is missing
-//     until a directive exists;
+//     20/20 and 54/54 applicable, old-report rows 18/20 and 101/106). A reason
+//     that is a coverage claim is refused, in both tables, by
+//     TestCommittedNaTablesAreWellFormed with the row key: CoverageClaimRe =
+//     (?i)\b(covered|tested|asserted|exercised|verified)\s+(by|in|at)\b. Such a
+//     case is missing until a directive exists;
 //   - the append-only tables are violated: every settled row (covered,
 //     covered-conditional, fixture, not-applicable) must be in
 //     pkg/internal/registrylint/tsmap_ledger.tsv and every ledger key must still
@@ -105,26 +121,51 @@
 // under 95% measured precision does not count as coverage):
 //
 //  1. cite: a "// TS: <ts test file> :: <describe chain> > <title>" comment line
-//     directly above a Go test function, above a t.Run call, or above a table
-//     row (a composite literal element) of a test function; a directive above a
-//     row or above a t.Run whose name is not a string literal attaches to the
-//     enclosing test function, and the content rule applies to that function (the TS path may
-//     omit the packages/ prefix; the chain and title are exactly the chain_title
-//     column of the map, with " #2" for a repeated title). Several lines may sit
-//     above one test. This is the only prose-free way to port a case; a prose
+//     directly above exactly one of these (the TS path may omit the packages/
+//     prefix; the chain and title are exactly the chain_title column of the
+//     map, with " #2" for a repeated title); anything else is the error
+//     "attaches to nothing", with file:line:
+//     (a) a top-level func TestXxx or FuzzXxx (kind func);
+//     (b) a call <recv>.Run(<name>, <func literal or func value>), where recv is
+//     the *testing.T / *testing.B parameter of the enclosing test func or of an
+//     enclosing Run func literal, resolved by identifier (wg.Run, cmd.Run and a
+//     one-argument Run do not qualify). A string-literal name with a func
+//     literal is kind literal-run (the sub-test is cited); any other Run is kind
+//     non-literal-run and attaches to the enclosing test func;
+//     (c) an element of a composite literal of slice, array or map type (a table
+//     row), where the table is declared INSIDE the test func (or is the literal
+//     ranged over in place) and the test func ranges over it, matched by
+//     identifier, with a body that calls a qualifying Run or a call that can
+//     fail the test (kind table-row, attaches to the enclosing test func). Not
+//     the table declaration, not an assignment such as want := row{...}, not a
+//     table at package level.
+//     A trailing end-of-line "// TS:" comment never attaches. A Run nested in an
+//     if, a closure or a goroutine qualifies if it satisfies (b): that the
+//     branch or closure is reached is NOT proven. Stacked directives above one
+//     site are allowed (several TS cases, one Go site), each a different case.
+//     Benchmark functions are not indexed (a default run does not run them).
+//     The content rule applies to the test func (and to the t.Run body of a
+//     literal-run). This is the only prose-free way to port a case; a prose
 //     comment ("mirrors TS foo.test.ts") does not count (tsmapgen prose lists
 //     them).
-//  2. verified: a row in verified_rows.tsv, with the Go test name, re-checked
-//     like any other row.
-//  3. fixture: a TS-wire recording or testdata/tscases entry that the Go replay
+//  2. fixture: a TS-wire recording or testdata/tscases entry that the Go replay
 //     really runs (see above).
-//  4. oldmap:named: a Go test named by the old coverage report that contains the
+//  3. oldmap:named: a Go test named by the old coverage report that contains the
 //     whole title or at least 75% of its words.
-//  5. title: a t.Run literal or table name equal to a TS title of 24+ characters
+//  4. title: a t.Run literal or table name equal to a TS title of 24+ characters
 //     that is unique in the TS package, compared NORMALISED (NormLoose: lower
 //     case, punctuation and placeholders removed, a leading "should" dropped,
 //     words lightly stemmed, so "should produce x" matches "produces x"). Exact
 //     comparison would lose 36 rows (more than the 20 allowed), so it is kept.
+//
+// WHAT A DIRECTIVE PROVES. A directive above a table row, or above a Run that
+// is not a literal-name Run with a func literal, proves less than one on a test
+// func or on a literal Run: the Go site is the whole test function, and the
+// row (or the Run) may not be the one that asserts the behaviour. Such rows are
+// marked in the map: the row's go_ref ends in "#row" (table-row) or "#run"
+// (non-literal-run), the checker re-derives the marker from the directive, and
+// its summary prints the cite rows split by kind (func / literal run /
+// non-literal run / table row). Hand samples target the marked rows.
 //
 // The similarity rule and the name-plus-file rule were removed (measured 83%
 // and an unproven bias): a Go test that ports a case but is not found is a
@@ -136,7 +177,9 @@
 //	    TS cases added, removed, retitled or moved between two commits,
 //	    grouped by Go directory: the work list of the next port.
 //	TSMAP_TS_REPO=<ai checkout> go run ./pkg/internal/tsmap/cmd/tsmapgen extract|crosscheck|show
-//	go run ./pkg/internal/tsmap/cmd/tsmapgen build [-old <coverage.md>]
+//	go run ./pkg/internal/tsmap/cmd/tsmapgen build [-old <coverage.md>] [-ledger [-reset-ledger]]
+//	    -old is needed to keep the oldmap:named rows (without it they go back
+//	    to missing); -ledger appends the settled and known keys.
 //
 // To move the pin: change PinnedCommit, run tsmapgen extract, then build; new
 // cases appear as missing rows, which fail until covered or (for the
@@ -144,7 +187,5 @@
 //
 // To cover a case, add the Go test (naming the TS test file or the TS title
 // in its comment or t.Run name, or a covered row with its reference), run
-// tsmapgen build, and delete the case's row from missing_allow.tsv. Rows
-// marked verified-by-read in the how column were checked by hand and are
-// kept by build.
+// tsmapgen build, and delete the case's row from missing_allow.tsv.
 package tsmap

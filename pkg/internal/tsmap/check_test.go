@@ -918,3 +918,222 @@ func TestEvalMeasuresPrecisionAndRecall(t *testing.T) {
 		}
 	}
 }
+
+// The attachment rule: what a directive may sit above, and what is refused.
+func TestDirectiveAttachmentRule(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "pkg/ai/a_test.go", `package ai
+
+import "testing"
+
+type wgT struct{}
+
+func (wgT) Run(a, b any) {}
+
+type row struct{ name string }
+
+var pkgTable = []row{
+	// TS: ai/src/a.test.ts :: D > package level row
+	{"p"},
+}
+
+// TS: ai/src/a.test.ts :: D > func kind
+func TestKinds(t *testing.T) {
+	var wg wgT
+	// TS: ai/src/a.test.ts :: D > on wg.Run
+	wg.Run("x", func() {})
+	// TS: ai/src/a.test.ts :: D > one-argument run
+	wg.Run(1)
+	// TS: ai/src/a.test.ts :: D > literal run
+	t.Run("lit", func(t *testing.T) {
+		// TS: ai/src/a.test.ts :: D > nested run of the sub-test t
+		t.Run("inner", func(t *testing.T) { t.Error("x") })
+		t.Error("y")
+	})
+	// TS: ai/src/a.test.ts :: D > func value run
+	t.Run("named", helperRun)
+	if false {
+		// TS: ai/src/a.test.ts :: D > run in a dead branch
+		t.Run("dead", func(t *testing.T) { t.Error("z") })
+	}
+	go func() {
+		// TS: ai/src/a.test.ts :: D > run in a goroutine
+		t.Run("g", func(t *testing.T) { t.Error("z") })
+	}()
+	// TS: ai/src/a.test.ts :: D > assignment
+	want := row{"a"}
+	_ = want
+	// TS: ai/src/a.test.ts :: D > table declaration
+	tests := []row{
+		// TS: ai/src/a.test.ts :: D > ranged row
+		{"r1"},
+		{"r2"}, // TS: ai/src/a.test.ts :: D > trailing comment
+		// TS: ai/src/a.test.ts :: D > stacked one
+		// TS: ai/src/a.test.ts :: D > stacked two
+		{"r3"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) { t.Error(tc.name) })
+	}
+	unranged := []row{
+		// TS: ai/src/a.test.ts :: D > row of a table never ranged over
+		{"u"},
+	}
+	_ = unranged
+	idle := map[string]row{
+		// TS: ai/src/a.test.ts :: D > row of a table ranged over without a check
+		"i": {"i"},
+	}
+	for range idle {
+		_ = 1
+	}
+}
+
+func helperRun(t *testing.T) { t.Error("h") }
+
+func helperTable(t *testing.T) {
+	rows := []row{
+		// TS: ai/src/a.test.ts :: D > row in a helper that is not a test
+		{"h"},
+	}
+	for _, r := range rows {
+		t.Run(r.name, helperRun)
+	}
+}
+
+func TestMapTable(t *testing.T) {
+	cases := map[string]row{
+		// TS: ai/src/a.test.ts :: D > map row
+		"m": {"m"},
+	}
+	for _, c := range cases {
+		t.Fatal(c)
+	}
+}
+
+func BenchmarkB(b *testing.B) {
+	// TS: ai/src/a.test.ts :: D > benchmark run
+	b.Run("x", func(b *testing.B) { b.Error("x") })
+}
+`)
+	writeFile(t, root, "pkg/ai/content_test.go", `package ai
+
+import "testing"
+
+// TS: ai/src/a.test.ts :: D > skips first
+func TestSkips(t *testing.T) { t.Skip("x"); t.Error("x") }
+
+// TS: ai/src/a.test.ts :: D > no failing call
+func TestNoFail(t *testing.T) { _ = 1 }
+
+// TS: ai/src/a.test.ts :: D > returns first
+func TestReturns(t *testing.T) { return; t.Error("x") }
+
+// TS: ai/src/a.test.ts :: D > constant if returns
+func TestConstIf(t *testing.T) {
+	if true {
+		return
+	}
+	t.Error("x")
+}
+
+// TS: ai/src/a.test.ts :: D > panics first
+func TestPanics(t *testing.T) { panic("x"); t.Error("x") }
+
+// TS: ai/src/a.test.ts :: D > exits first
+func TestExits(t *testing.T) { os.Exit(0); t.Error("x") }
+`)
+	writeFile(t, root, "pkg/ai/tagged_test.go", `//go:build ignore
+
+package ai
+
+import "testing"
+
+// TS: ai/src/a.test.ts :: D > tagged file
+func TestTagged(t *testing.T) { t.Error("x") }
+`)
+	titles := []string{"package level row", "func kind", "on wg.Run", "one-argument run", "literal run", "nested run of the sub-test t", "func value run", "run in a dead branch", "run in a goroutine", "assignment", "table declaration", "ranged row", "trailing comment", "stacked one", "stacked two", "row of a table never ranged over", "row of a table ranged over without a check", "row in a helper that is not a test", "map row", "benchmark run", "skips first", "no failing call", "returns first", "constant if returns", "panics first", "exits first", "tagged file"}
+	snap := []Row{}
+	for _, ct := range titles {
+		ct = "D > " + ct
+		snap = append(snap, Row{Key: Key("packages/ai/src/a.test.ts", ct, 1), Path: "packages/ai/src/a.test.ts", ChainTitle: ct})
+	}
+	scan, err := ScanDirectives(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, d := range scan.All {
+		kinds[strings.TrimPrefix(d.Case, "D > ")] = d.Kind
+	}
+	for title, want := range map[string]string{
+		"func kind": KindFunc, "literal run": KindLitRun, "nested run of the sub-test t": KindLitRun, "func value run": KindNonLitRun,
+		"run in a dead branch": KindLitRun, "run in a goroutine": KindLitRun, "ranged row": KindRow, "stacked one": KindRow, "stacked two": KindRow,
+		"map row": KindRow, "skips first": KindFunc,
+	} {
+		if kinds[title] != want {
+			t.Errorf("%q: kind %q, want %q", title, kinds[title], want)
+		}
+	}
+	probs := strings.Join(DirectiveProblems(scan, snap), "\n")
+	// each of these is refused as attaching to nothing, by its line
+	for _, title := range []string{"package level row", "on wg.Run", "one-argument run", "assignment", "table declaration", "trailing comment", "row of a table never ranged over", "row of a table ranged over without a check", "row in a helper that is not a test", "benchmark run"} {
+		if kinds[title] != "" {
+			t.Errorf("%q attached as %q", title, kinds[title])
+		}
+	}
+	if n := strings.Count(probs, "a // TS: comment above nothing"); n != 10 {
+		t.Errorf("%d unattached problems, want 10:\n%s", n, probs)
+	}
+	// the content rule is an error naming the directive
+	for _, want := range []string{
+		"content_test.go:5: the directive's target TestSkips breaks the content rule: the test, or a helper it calls, calls Skip",
+		"content_test.go:8: the directive's target TestNoFail breaks the content rule: the test has no call that can fail it",
+		"content_test.go:11: the directive's target TestReturns breaks the content rule: the test has no call that can fail it",
+		"content_test.go:14: the directive's target TestConstIf breaks the content rule",
+		"content_test.go:22: the directive's target TestPanics breaks the content rule",
+		"content_test.go:25: the directive's target TestExits breaks the content rule",
+		"tagged_test.go:7: the directive's target TestTagged breaks the content rule: its file is not built",
+	} {
+		if !strings.Contains(probs, want) {
+			t.Errorf("missing problem %q in:\n%s", want, probs)
+		}
+	}
+	for _, title := range []string{"func kind", "literal run", "ranged row", "stacked one", "stacked two", "map row"} {
+		if len(scan.ByKey[directiveKey("ai/src/a.test.ts", "D > "+title)]) != 1 {
+			t.Errorf("%q does not count", title)
+		}
+	}
+	// the weak kinds mark the go_ref, and the checker holds the row to it
+	if KindMarker(KindRow) != "#row" || KindMarker(KindNonLitRun) != "#run" || KindMarker(KindFunc) != "" || KindMarker(KindLitRun) != "" {
+		t.Error("kind markers")
+	}
+	f, n, s, ok := ParseRef("pkg/a/b_test.go:TestX#row")
+	if !ok || f != "pkg/a/b_test.go" || n != "TestX" || s != "" || RefMarker("pkg/a/b_test.go:TestX#row") != "#row" || RefMarker("pkg/a/b_test.go:TestX/sub#x") != "" {
+		t.Errorf("ParseRef with marker: %q %q %q %v", f, n, s, ok)
+	}
+	row1 := Row{Key: "k1", Path: "packages/ai/src/a.test.ts", ChainTitle: "D > ranged row", Status: StatusCovered, How: HowCite, Ref: "pkg/ai/a_test.go:TestKinds"}
+	rep := Check(CheckInput{Root: root, ScopeOK: InScope, Snap: []Row{{Key: "k1", Path: row1.Path, ChainTitle: row1.ChainTitle}}, Map: []Row{row1}})
+	if got := problemsText(rep); !strings.Contains(got, `a table-row one, so the reference must carry "#row"`) {
+		t.Errorf("a cite row without its marker passed:\n%s", got)
+	}
+	row1.Ref += "#row"
+	rep = Check(CheckInput{Root: root, ScopeOK: InScope, Snap: []Row{{Key: "k1", Path: row1.Path, ChainTitle: row1.ChainTitle}}, Map: []Row{row1}})
+	if got := problemsText(rep); strings.Contains(got, "must carry") {
+		t.Errorf("a marked cite row failed:\n%s", got)
+	}
+}
+
+func TestCiteCountsSplitByKind(t *testing.T) {
+	rows := []Row{
+		{How: HowCite, Ref: "pkg/a/x_test.go:TestA"},
+		{How: HowCite, Ref: "pkg/a/x_test.go:TestA/sub"},
+		{How: HowCite, Ref: "pkg/a/x_test.go:TestA#run"},
+		{How: HowCite, Ref: "pkg/a/x_test.go:TestA#row"},
+		{How: HowCite, Ref: "pkg/a/x_test.go:TestB#row"},
+		{How: HowTitle, Ref: "pkg/a/x_test.go:TestC"},
+	}
+	if got, want := citeCounts(rows), "5 (func 1, literal run 1, non-literal run 1, table row 2)"; got != want {
+		t.Errorf("citeCounts = %q, want %q", got, want)
+	}
+}

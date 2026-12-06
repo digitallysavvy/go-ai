@@ -1,5 +1,5 @@
 #key	ts_path	chain_title	status	go_ref	how	xpkg
-2e885ff01971	packages/azure/src/azure-image-download-auth.test.ts	%s fetch > %s authentication > keeps credentials off %s image downloads and redirects	not-applicable	documented-difference Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.	na-case	
+2e885ff01971	packages/azure/src/azure-image-download-auth.test.ts	%s fetch > %s authentication > keeps credentials off %s image downloads and redirects	missing			
 f96bac9998cb	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > returns n images for MAI-Image deployments	missing			
 aa83200cf804	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > returns n images when api: mai overrides an OpenAI-looking deployment	missing			
 b93832ee6c89	packages/azure/src/azure-mai-image-generate-image.test.ts	Azure MAI-Image generateImage integration > sends a transparent background for MAI-Image-2.7 models	missing			
@@ -32,7 +32,7 @@ fd626f288b4a	packages/azure/src/azure-mai-image-model.test.ts	generations > auth
 245243012243	packages/azure/src/azure-mai-image-model.test.ts	edits > sends background as a form field	missing			
 98e6d4053d35	packages/azure/src/azure-mai-image-model.test.ts	edits > drops background auto from edits with a warning	missing			
 917964106784	packages/azure/src/azure-mai-image-model.test.ts	edits > sums text and image input tokens for edits	missing			
-6a24bd275d1b	packages/azure/src/azure-mai-image-model.test.ts	edits > downloads URL reference images with the abort signal	not-applicable	documented-difference Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.	na-case	
+6a24bd275d1b	packages/azure/src/azure-mai-image-model.test.ts	edits > downloads URL reference images with the abort signal	missing			
 8b375f08511d	packages/azure/src/azure-mai-image-model.test.ts	edits > stops before the MAI request when a download is aborted	missing			
 797a94ae542b	packages/azure/src/azure-mai-image-model.test.ts	dimensionsForAspectRatio > maps %s	missing			
 c38990d29a8f	packages/azure/src/azure-mai-transcription-model.test.ts	MAI streaming transcription > configures the session, streams audio, and maps transcript events	missing			

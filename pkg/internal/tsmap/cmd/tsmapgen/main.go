@@ -4,8 +4,7 @@
 //	TSMAP_TS_REPO=<ai checkout> go run ./pkg/internal/tsmap/cmd/tsmapgen extract
 //	      writes ts_cases.tsv.gz, the extraction snapshot at the pinned commit
 //	go run ./pkg/internal/tsmap/cmd/tsmapgen build [-old <coverage.md>]
-//	      reads the snapshot and fills map/*.tsv mechanically (rows marked
-//	      verified-by-read are kept as they are)
+//	      reads the snapshot and fills map/*.tsv mechanically
 //	TSMAP_TS_REPO=<ai checkout> go run ./pkg/internal/tsmap/cmd/tsmapgen crosscheck
 //	      compares the extractor's per-file count with a plain grep count
 //	TSMAP_TS_REPO=<ai checkout> go run ./pkg/internal/tsmap/cmd/tsmapgen show <ts test file>
@@ -228,7 +227,7 @@ func allowInit(force bool) error {
 
 // loadCensus reads the replay census.
 func loadCensus() (tsmap.Census, error) {
-	b, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile))
+	b, err := os.ReadFile(tsmap.CensusPath)
 	if err != nil {
 		return tsmap.Census{}, nil
 	}

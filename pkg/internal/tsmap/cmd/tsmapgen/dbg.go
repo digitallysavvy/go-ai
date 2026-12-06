@@ -151,7 +151,7 @@ func replaystats() error {
 }
 
 // replayCensus RUNS the replays (TestTSWire with TSWIRE_SUMMARY, and the
-// tscases loaders with -v) and writes replay_census.tsv: the cases a default
+// tscases loaders with -v) and writes tsmap_replay_census.tsv: the cases a default
 // run skips. Rows of kind not-compared are kept from the existing file (they
 // are added by hand, with the evidence).
 func replayCensus() error {
@@ -275,7 +275,7 @@ func replayCensus() error {
 		}
 	}
 	// keep the hand-written not-compared rows
-	if old, err := os.ReadFile(filepath.Join(dir, tsmap.CensusFile)); err == nil {
+	if old, err := os.ReadFile(tsmap.CensusPath); err == nil {
 		for _, ln := range strings.Split(string(old), "\n") {
 			if f := strings.Split(ln, "\t"); len(f) == 3 && (f[1] == tsmap.CensusNotCompared || f[1] == tsmap.CensusUnobservable) {
 				census = append(census, [3]string{f[0], f[1], f[2]})
@@ -301,7 +301,7 @@ func replayCensus() error {
 			counts[pkgOf[c[0]]]++
 		}
 	}
-	return tsmap.WriteCensus(filepath.Join(dir, tsmap.CensusFile), final, counts)
+	return tsmap.WriteCensus(tsmap.CensusPath, final, counts)
 }
 
 func mapValues(m map[string]string) []string {

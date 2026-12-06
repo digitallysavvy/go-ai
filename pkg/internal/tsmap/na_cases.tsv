@@ -1,51 +1,20 @@
 #key	code	reason
-07894c72e891	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
 10506ffa395a	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.
 1142b7c5a987	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
-16566c4eb5a0	ts-only-api	Versioned model specification check: Go has one SpeechTranslationModel interface.
 1c7953d18214	ts-only-api	TS deprecated export alias: Go has no experimental name.
-1f338fca8133	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-2e885ff01971	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-3643af3e2e2d	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
 39f26ec74599	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
-42353dca01f3	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
 4bcff5dcd2d0	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
-4fe750c35a34	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-569cbb966adb	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-56fcfbdd72aa	type-level	ToolErrorText cannot fail in Go: there is no JS serialization step to throw.
-5a351a2ef927	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
 5b21d1ca3ff4	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
 62ac2369b6f9	ts-only-api	TS deprecated export alias: Go has no experimental name.
-6a24bd275d1b	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-71d231d8a0e6	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-76ee567087e8	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-7a6dde512f09	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
 7b667735c1d5	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
-91b9b657def6	type-level	ToolErrorText cannot fail in Go: there is no JS serialization step to throw.
 91f8b54a69a9	documented-difference	TS exports a Deepgram model catalog; Go has none (known-differences: features that are TypeScript-only).
-a20b72a5f4b0	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
 a49b755344e0	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.
-a4c51f46c4ef	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-a6d6b7ecf549	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-a6dd190351d2	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
 abbda4c91247	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
-b44065b5f908	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-b867d9fef644	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-ba26118e27d2	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
-bb1d2554a651	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-bb6269737926	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-bd8338c5c666	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
-c426186f3ea5	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-c69e7169d9d8	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
 cd3900210986	documented-difference	TS exports a Deepgram model catalog; Go has none (known-differences: features that are TypeScript-only).
 d5291d1fbf7b	ts-only-api	TS V2 model compatibility warning: Go has no V2 model adapter.
 d90d00b35621	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
 dbe12df64aa1	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
 dfe9900a52ba	framework-ui	Browser audio playback runtime: Go has no playback or truncation path.
-e059f962598f	documented-difference	Documented in known-differences (DNS protection on by default): Go keeps DNS-pinned downloads, so the TS opt-in case does not apply.
-e11df4d4b7c5	documented-difference	Documented in known-differences (WorkflowAgent durable-runtime internals): the per-schema JSON Schema cache is performance only.
 e57198608817	js-runtime	JSON payloads with __proto__ keys: Go JSON has no prototype keys to reject.
 ea6dc579b881	ts-only-api	TS V2 model compatibility warning: Go has no V2 model adapter.
-ee176331c2a0	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
-f4aeb5ddccb7	no-go-counterpart	In-sandbox bridge code that runs inside the vendored bridge bundle, which Go embeds as bytes (pkg/harness/bridges).
 fa6801799c10	js-runtime	JS method receiver of a class-instance provider: Go method values carry their receiver.

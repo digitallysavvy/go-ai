@@ -27,10 +27,16 @@ import (
 //   - na_cases.tsv: one line per case (key, code, one-sentence reason).
 //
 // Whether a case really is not applicable is established by hand samples, not
-// by this checker (doc.go gives the measured numbers). A "covered by X unit
-// tests" reason is a coverage claim, not a reason: such a row is missing until
-// a directive exists.
+// by this checker (doc.go gives the measured numbers). A reason that is a
+// coverage claim (CoverageClaimRe) is refused by ValidateTables: the row is
+// missing until a directive exists.
 var ReasonCodes = []string{"js-runtime", "type-level", "ts-only-api", "framework-ui", "no-go-counterpart", "documented-difference"}
+
+// CoverageClaimRe matches a reason that claims coverage ("covered by the unit
+// tests", "tested in ...", "verified at ..."): that is not a reason a case is
+// not applicable. ValidateTables refuses such a reason in na_cases.tsv and
+// na_paths.tsv.
+var CoverageClaimRe = regexp.MustCompile(`(?i)\b(covered|tested|asserted|exercised|verified)\s+(by|in|at)\b`)
 
 const docsDir = "docs/08-migration-guides"
 
@@ -210,6 +216,9 @@ func ValidateTables(root string, t *NaTables) []string {
 		if len(p.Reason) < MinReasonLength {
 			out = append(out, fmt.Sprintf("%s: reason shorter than %d characters", p.Glob, MinReasonLength))
 		}
+		if CoverageClaimRe.MatchString(p.Reason) {
+			out = append(out, fmt.Sprintf("%s: the reason is a coverage claim, not a reason (%s): remove the row; a case that is covered gets a // TS: directive", p.Glob, CoverageClaimRe))
+		}
 	}
 	for k, c := range t.Cases {
 		if !knownCode(c[0]) {
@@ -217,6 +226,9 @@ func ValidateTables(root string, t *NaTables) []string {
 		}
 		if len(c[1]) < MinReasonLength {
 			out = append(out, fmt.Sprintf("%s: reason shorter than %d characters", k, MinReasonLength))
+		}
+		if CoverageClaimRe.MatchString(c[1]) {
+			out = append(out, fmt.Sprintf("%s: the reason is a coverage claim, not a reason (%s): remove the row; a case that is covered gets a // TS: directive", k, CoverageClaimRe))
 		}
 	}
 	return out
