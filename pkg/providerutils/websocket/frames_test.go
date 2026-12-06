@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"testing"
@@ -86,7 +87,6 @@ func TestConnectToWebSocket_RoutesBinaryFramesInOrderWithTextFrames(t *testing.T
 // Go has no binaryType; the twin is that a text-only caller (ReceiveLoop,
 // without onMessageBinary) is handed only text and never a raw binary frame
 // (it decodes it as text), while ReceiveFrames hands the binary bytes over.
-// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should decode messages and route processing failures to onProcessingError
 func TestConnectToWebSocket_BinaryFramesOnlyWhenBinaryAwareCaller(t *testing.T) {
 	msgs := []any{[]byte{0xff, 0x41}, "t"}
 	conn := framesServer(t, msgs, nil)
@@ -163,7 +163,6 @@ func TestReceiveFrames_OversizeFrameFailsWithErrMessageTooLarge(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should route open, socket error, and close events
 func TestReceiveFrames_PeerCloseIsCleanEOF(t *testing.T) {
 	got := collectFrames(t, framesServer(t, nil, nil))
 	if len(got) != 1 || !errors.Is(got[0].Err, io.EOF) {
@@ -195,7 +194,6 @@ func TestReceiveFrames_ReadErrorEndsWithTerminalFrame(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should process messages in order and run close after pending messages
 func TestReceiveFrames_SlowConsumerLosesNothing(t *testing.T) {
 	const n = 50
 	msgs := make([]any, n)
@@ -249,4 +247,71 @@ func TestReceiveFrames_ContextCancelDoesNotLeakGoroutines(t *testing.T) {
 		closeServer()
 	}
 	before.Settled(t)
+}
+
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should decode messages and route processing failures to onProcessingError
+func TestConnectToWebSocketDecodesMessagesAndRoutesFailures(t *testing.T) {
+	// A text frame and a binary frame both reach the text reader as text (TS
+	// decodes a Uint8Array frame as UTF-8); a frame that cannot be decoded is
+	// the loop's error, the Go counterpart of onProcessingError.
+	conn := framesServer(t, []any{"frame-1", []byte("frame-2"), "ok\xff"}, nil)
+	out := make(chan Message, 8)
+	go ReceiveLoop(context.Background(), conn, out)
+	m1, m2, m3 := <-out, <-out, <-out
+	if m1.Err != nil || m1.Text != "frame-1" || m2.Err != nil || m2.Text != "frame-2" {
+		t.Fatalf("decoded = %+v, %+v", m1, m2)
+	}
+	if !errors.Is(m3.Err, ErrInvalidUTF8Text) {
+		t.Fatalf("undecodable frame = %+v, want ErrInvalidUTF8Text", m3)
+	}
+}
+
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should route open, socket error, and close events
+func TestConnectToWebSocketRoutesOpenSocketErrorAndClose(t *testing.T) {
+	// open: the dial succeeds; close: the peer's close ends the stream cleanly;
+	// socket error: an abnormal disconnect is an error that is not a clean close.
+	clean := collectFrames(t, framesServer(t, nil, nil))
+	if len(clean) != 1 || !IsCleanClose(clean[0].Err) {
+		t.Fatalf("close = %+v, want one clean close", clean)
+	}
+	ts := newAbnormalDisconnectTestServer(t)
+	defer ts.Close()
+	conn, err := Dial(context.Background(), "ws"+ts.URL[len("http"):], DialOptions{})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer conn.Close() //nolint:errcheck
+	got := collectFrames(t, conn)
+	if last := got[len(got)-1]; last.Err == nil || IsCleanClose(last.Err) {
+		t.Fatalf("socket error = %+v, want an error that is not a clean close", last)
+	}
+}
+
+// TS: packages/provider-utils/src/connect-to-websocket.test.ts :: connectToWebSocket > should process messages in order and run close after pending messages
+func TestConnectToWebSocketProcessesMessagesInOrderThenClose(t *testing.T) {
+	const n = 50
+	msgs := make([]any, n)
+	for i := range msgs {
+		if i%2 == 0 {
+			msgs[i] = fmt.Sprintf("t%d", i)
+		} else {
+			msgs[i] = []byte(fmt.Sprintf("b%d", i))
+		}
+	}
+	conn := framesServer(t, msgs, nil)
+	out := make(chan Frame) // unbuffered: a slow consumer
+	go ReceiveFrames(context.Background(), conn, out)
+	for i := 0; i < n; i++ {
+		f := <-out
+		want := fmt.Sprintf("t%d", i)
+		if i%2 == 1 {
+			want = fmt.Sprintf("b%d", i)
+		}
+		if string(f.Data) != want {
+			t.Fatalf("frame %d = %q, want %q", i, f.Data, want)
+		}
+	}
+	if f := <-out; !IsCleanClose(f.Err) { // close runs after every pending message
+		t.Fatalf("terminal = %+v", f)
+	}
 }

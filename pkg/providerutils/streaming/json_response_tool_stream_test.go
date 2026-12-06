@@ -3,6 +3,7 @@ package streaming
 import (
 	"encoding/json"
 	"io"
+	"reflect"
 	"testing"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -56,8 +57,10 @@ func jsonResponseParts() []provider.StreamChunk {
 	}
 }
 
+var finishUsage = &types.Usage{}
+
 func finishToolCalls() provider.StreamChunk {
-	return provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, RawFinishReason: "tool_calls"}
+	return provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonToolCalls, RawFinishReason: "tool_calls", Usage: finishUsage}
 }
 
 // TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > converts streamed arguments and preserves metadata and usage
@@ -78,7 +81,9 @@ func TestJSONResponseToolStreamConvertsArgumentsAndFinishReason(t *testing.T) {
 	if string(out[3].ProviderMetadata) != string(signatureMeta) {
 		t.Fatalf("text-end metadata = %s", out[3].ProviderMetadata)
 	}
-	if out[4].FinishReason != types.FinishReasonStop || out[4].RawFinishReason != "tool_calls" {
+	want := finishToolCalls()
+	want.FinishReason = types.FinishReasonStop // only the unified reason changes
+	if !reflect.DeepEqual(out[4], want) || out[4].Usage != finishUsage {
 		t.Fatalf("finish = %#v", out[4])
 	}
 }
@@ -96,7 +101,6 @@ func TestJSONResponseToolStreamUsesCompleteInputWhenNoDeltas(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > preserves an application call %s the response call
 func TestJSONResponseToolStreamPreservesApplicationCalls(t *testing.T) {
 	application := []provider.StreamChunk{
 		{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: "application", ToolName: "resolveDate"}},
@@ -137,7 +141,6 @@ func TestJSONResponseToolStreamPreservesApplicationCalls(t *testing.T) {
 	}
 }
 
-// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > preserves an incomplete finish reason
 func TestJSONResponseToolStreamPreservesIncompleteFinish(t *testing.T) {
 	in := append(jsonResponseParts(), provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonLength, RawFinishReason: "MAX_TOKENS"})
 	out := convertJSONResponse(t, in)
@@ -159,5 +162,48 @@ func TestJSONResponseToolStreamOmitsConversationalText(t *testing.T) {
 	})
 	if len(out) != 2 || out[0].Type != provider.ChunkTypeReasoning || out[1].Type != provider.ChunkTypeError {
 		t.Fatalf("out = %#v", out)
+	}
+}
+
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > preserves an incomplete finish reason
+func TestJSONResponseToolStreamIncompleteFinishPassesThroughUnchanged(t *testing.T) {
+	fin := provider.StreamChunk{Type: provider.ChunkTypeFinish, FinishReason: types.FinishReasonLength, RawFinishReason: "MAX_TOKENS", Usage: finishUsage}
+	out := convertJSONResponse(t, append(jsonResponseParts(), fin))
+	if last := out[len(out)-1]; !reflect.DeepEqual(last, fin) {
+		t.Fatalf("incomplete finish must pass through unchanged: got %#v want %#v", last, fin)
+	}
+}
+
+// TS: packages/provider-utils/src/convert-json-response-tool-stream.test.ts :: convertJsonResponseToolStream > preserves an application call %s the response call
+func TestJSONResponseToolStreamApplicationChunksAreUnchanged(t *testing.T) {
+	app := []provider.StreamChunk{
+		{Type: provider.ChunkTypeToolInputStart, ToolCall: &types.ToolCall{ID: "application", ToolName: "resolveDate"}},
+		{Type: provider.ChunkTypeToolInputDelta, ToolCall: &types.ToolCall{ID: "application"}, Text: "{}"},
+		{Type: provider.ChunkTypeToolInputEnd, ToolCall: &types.ToolCall{ID: "application"}},
+		{Type: provider.ChunkTypeToolCall, ToolCall: &types.ToolCall{ID: "application", ToolName: "resolveDate", RawArguments: "{}"}},
+	}
+	for _, order := range []string{"before", "after"} {
+		t.Run(order, func(t *testing.T) {
+			var in []provider.StreamChunk
+			if order == "before" {
+				in = append(append(in, app...), jsonResponseParts()...)
+			} else {
+				in = append(append(in, jsonResponseParts()...), app...)
+			}
+			out := convertJSONResponse(t, append(in, finishToolCalls()))
+			var got []provider.StreamChunk
+			for _, c := range out {
+				switch c.Type {
+				case provider.ChunkTypeToolInputStart, provider.ChunkTypeToolInputDelta, provider.ChunkTypeToolInputEnd, provider.ChunkTypeToolCall:
+					got = append(got, c)
+				}
+			}
+			if !reflect.DeepEqual(got, app) {
+				t.Fatalf("application chunks changed:\n got %#v\nwant %#v", got, app)
+			}
+			if last := out[len(out)-1]; !reflect.DeepEqual(last, finishToolCalls()) {
+				t.Fatalf("the finish of an application call changed: %#v", last)
+			}
+		})
 	}
 }
