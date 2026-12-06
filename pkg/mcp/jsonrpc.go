@@ -339,6 +339,15 @@ func parseMCPMessagePlain(data []byte) (*MCPMessage, error) {
 }
 
 func parseMCPMessageChecked(data []byte, checkPrototype bool) (*MCPMessage, error) {
+	if checkPrototype {
+		// TS deserializeMessage is safeParseJSON, which fails a forbidden
+		// prototype key as AI_JSONParseError ("JSON parsing failed: Text:
+		// <text>.\nError message: SyntaxError: Object contains forbidden
+		// prototype property").
+		if err := jsonexact.ParseError(data); err != nil {
+			return nil, err
+		}
+	}
 	if err := checkServerJSON(data, checkPrototype); err != nil {
 		return nil, err
 	}

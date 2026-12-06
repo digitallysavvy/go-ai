@@ -24,6 +24,8 @@ func (c *sseStatusClient) Do(*http.Request) (*http.Response, error) {
 
 // TS #19430: a non-2xx SSE start response keeps its body verbatim in the
 // message (no trimming) and on statusCode / url / responseBody.
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should throw if server returns non-200 status
+// TS: packages/mcp/src/tool/mcp-sse-transport.test.ts :: SseMCPTransport > should handle invalid endpoint URLs
 func TestSSETransportStartErrorKeepsResponseBody(t *testing.T) {
 	cases := []struct {
 		status int
