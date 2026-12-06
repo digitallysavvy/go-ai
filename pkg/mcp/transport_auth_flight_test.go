@@ -246,3 +246,82 @@ func TestTransportAuthFlowGoexitIsReleased(t *testing.T) {
 		t.Fatal("the flow is still in the slot")
 	}
 }
+
+// The detached flight is always bounded by the SDK (authFlightBound): a token
+// endpoint that never answers (and a client without Timeout) ends the flight
+// when the bound hits, with a timeout error for every waiter still present (an
+// *MCPClientError whose cause is a *TimeoutError: not an UnauthorizedError, no
+// redirect), the slot is free and the next caller starts a fresh refresh.
+func TestTransportAuthFlightIsBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		waiters int // callers still waiting when the bound hits (0: all left before)
+	}{
+		{"bound hits with zero waiters", 0},
+		{"bound hits while three wait", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := gosnap.Take()
+			synctest.Test(t, func(t *testing.T) {
+				e := newAuthFlightEnv()
+				outs := make([]chan authFlightOutcome, 3)
+				cancels := make([]context.CancelFunc, 3)
+				for i := range outs {
+					outs[i] = make(chan authFlightOutcome, 1)
+					var ctx context.Context
+					ctx, cancels[i] = context.WithCancel(t.Context())
+					e.join(ctx, outs[i])
+					synctest.Wait()
+				}
+				if tc.waiters == 0 {
+					for i := range cancels {
+						cancels[i]()
+					}
+					synctest.Wait()
+					for i := range outs {
+						if got := <-outs[i]; !errors.Is(got.err, context.Canceled) {
+							t.Fatalf("caller %d = %q, %v; want its own ctx error", i, got.result, got.err)
+						}
+					}
+				}
+				time.Sleep(authFlightBound + time.Second)
+				synctest.Wait()
+				if tc.waiters > 0 {
+					for i := range outs {
+						got := <-outs[i]
+						var mcpErr *MCPClientError
+						var te *TimeoutError
+						var unauthorized *UnauthorizedError
+						if !errors.As(got.err, &mcpErr) || !errors.As(got.err, &te) || errors.As(got.err, &unauthorized) || got.result == AuthResultRedirect {
+							t.Fatalf("waiter %d = %q, %v; want a timeout error", i, got.result, got.err)
+						}
+					}
+				}
+				if got := e.redirects(); len(got) != 0 {
+					t.Fatalf("authorization redirects = %v, want none", got)
+				}
+				e.ta.mu.Lock()
+				left := e.ta.inflight
+				e.ta.mu.Unlock()
+				if left != nil {
+					t.Fatal("the flight is still in the slot after the bound")
+				}
+				// the next caller starts a fresh refresh
+				close(e.gate)
+				again := make(chan authFlightOutcome, 1)
+				e.join(t.Context(), again)
+				synctest.Wait()
+				if got := <-again; got.err != nil || got.result != AuthResultAuthorized {
+					t.Fatalf("next caller = %q, %v; want AUTHORIZED", got.result, got.err)
+				}
+				if n := e.tokenRequests(); n != 2 {
+					t.Fatalf("token requests = %d, want 2 (the bounded one and a fresh one)", n)
+				}
+				for _, c := range cancels {
+					c()
+				}
+			})
+			snap.Settled(t)
+		})
+	}
+}

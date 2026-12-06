@@ -53,6 +53,10 @@ type AuthOptions struct {
 	ResourceMetadataURL *url.URL
 
 	HTTPClient *http.Client
+
+	// boundedFlight marks the shared flight of a transport: a ctx that is done
+	// (the SDK's flight bound) ends the flow instead of redirecting the user.
+	boundedFlight bool
 }
 
 // Auth drives one step of the OAuth 2.1 authorization_code + PKCE flow for an
@@ -471,6 +475,12 @@ func authInternal(ctx context.Context, provider OAuthClientProvider, options Aut
 		// Auth's retry-once logic can react.
 		if oauthRefreshErrorEscalates(refreshErr) {
 			return "", refreshErr
+		}
+	}
+
+	if options.boundedFlight {
+		if err := ctx.Err(); err != nil {
+			return "", err
 		}
 	}
 

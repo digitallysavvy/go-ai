@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"time"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/guard"
 )
@@ -138,15 +139,23 @@ func (a *transportAuth) authorizeOnce(ctx context.Context, resourceMetadataURL *
 // not leave the flight in place, or every later 401 would wait on it until its
 // own ctx ended. The waiters then see errAuthFlowPanicked.
 func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, resourceMetadataURL *url.URL, scope string) {
-	flowCtx := context.WithoutCancel(ctx)
+	bound := authFlightBound
+	flowCtx, cancelFlow := context.WithTimeoutCause(context.WithoutCancel(ctx), bound, errAuthFlightBound)
 	guard.Go("OAuth authorization", func() {
 		flight.result, flight.err = Auth(flowCtx, a.provider, AuthOptions{
 			ServerURL:           a.serverURL,
 			ResourceMetadataURL: resourceMetadataURL,
 			Scope:               scope,
 			HTTPClient:          a.httpClient,
+			boundedFlight:       true,
 		})
+		if flight.err != nil && errors.Is(context.Cause(flowCtx), errAuthFlightBound) {
+			// the SDK's bound ended the flight: a timeout, not an
+			// authorization failure
+			flight.result, flight.err = "", newRequestTimeoutError("OAuth authorization", bound)
+		}
 	}, func(f *guard.Fault) {
+		cancelFlow()
 		if f != nil {
 			flight.fault = f
 			flight.result, flight.err = "", errAuthFlowPanicked
@@ -157,6 +166,15 @@ func (a *transportAuth) startFlight(ctx context.Context, flight *authFlight, res
 		close(flight.done)
 	})
 }
+
+// authFlightBound bounds every shared OAuth flight: the flight is detached from
+// its callers and from Close, so the SDK ends it (a variable for the tests'
+// fake clock). A caller's http.Client.Timeout, when smaller, applies per
+// request as it always did.
+var authFlightBound = 5 * time.Minute
+
+// errAuthFlightBound is the cause of the flight context's deadline.
+var errAuthFlightBound = errors.New("mcp: OAuth authorization flight bound reached")
 
 // errAuthFlowPanicked is what requests waiting on a shared OAuth flow get when
 // the flow panicked in the request that ran it.
