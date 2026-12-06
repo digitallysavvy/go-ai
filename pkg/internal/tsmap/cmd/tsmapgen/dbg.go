@@ -397,3 +397,30 @@ func prose(out string) error {
 	fmt.Println(len(rows), "Go tests carry a prose citation of a TS test file and no // TS: directive")
 	return os.WriteFile(out, []byte(b.String()), 0o644)
 }
+
+// directives prints how many "// TS:" comments attach, how many resolve to a
+// case, and every directive problem (file:line), for the porters.
+func directives() error {
+	b, err := os.ReadFile(filepath.Join(dir, tsmap.SnapshotFile))
+	if err != nil {
+		return err
+	}
+	snap, err := tsmap.DecodeSnapshot(b)
+	if err != nil {
+		return err
+	}
+	scan, err := tsmap.ScanDirectives(".")
+	if err != nil {
+		return err
+	}
+	probs := tsmap.DirectiveProblems(scan, snap.Rows)
+	usable := 0
+	for _, v := range scan.ByKey {
+		usable += len(v)
+	}
+	fmt.Printf("attached directives: %d, of which on usable tests: %d; unattached: %d; problems: %d\n", len(scan.All), usable, len(scan.Unattached), len(probs))
+	for _, p := range probs {
+		fmt.Println(p)
+	}
+	return nil
+}

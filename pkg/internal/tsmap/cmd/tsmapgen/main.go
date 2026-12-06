@@ -45,6 +45,8 @@ func main() {
 		err = allowInit(len(os.Args) > 2 && os.Args[2] == "-force")
 	case "eval":
 		err = evalSample(os.Args[2:])
+	case "directives":
+		err = directives()
 	case "prose":
 		err = prose(os.Args[2])
 	case "replay-census":
