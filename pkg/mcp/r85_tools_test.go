@@ -201,18 +201,21 @@ func TestR85toolsInputRequiredRejects(t *testing.T) {
 		{`{"requestState":42}`, "Failed to process"},
 		{`{}`, "Failed to process"},
 	} {
-		result := `{"resultType":"input_required"}`
-		if tc.result != "{}" {
-			result = `{"resultType":"input_required",` + strings.TrimPrefix(tc.result, "{")
-		}
-		c, tr := r85toolsSetup(t, result)
-		_, err := c.CallTool(context.Background(), "deploy", nil)
-		if err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Fatalf("%s: err = %v, want %q", tc.result, err, tc.want)
-		}
-		if n := len(tr.recorded()); n != 1 {
-			t.Fatalf("%s: requests = %d, want 1", tc.result, n)
-		}
+		// TS: packages/mcp/src/tool/mcp-input-required.test.ts :: rejects unsupported or invalid input requirements: %j
+		t.Run("rejects unsupported or invalid input requirements: "+tc.result, func(t *testing.T) {
+			result := `{"resultType":"input_required"}`
+			if tc.result != "{}" {
+				result = `{"resultType":"input_required",` + strings.TrimPrefix(tc.result, "{")
+			}
+			c, tr := r85toolsSetup(t, result)
+			_, err := c.CallTool(context.Background(), "deploy", nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("%s: err = %v, want %q", tc.result, err, tc.want)
+			}
+			if n := len(tr.recorded()); n != 1 {
+				t.Fatalf("%s: requests = %d, want 1", tc.result, n)
+			}
+		})
 	}
 }
 
@@ -250,7 +253,8 @@ func TestR85toolsInputRequiredPacesAndStops(t *testing.T) {
 // Ports "stops while awaiting input on abort / close / timeout".
 func TestR85toolsInputRequiredStopsWhileAwaitingInput(t *testing.T) {
 	for _, stop := range []string{"abort", "close", "timeout"} {
-		t.Run(stop, func(t *testing.T) {
+		// TS: packages/mcp/src/tool/mcp-input-required.test.ts :: stops while awaiting input on %s
+		t.Run("stops while awaiting input on "+stop, func(t *testing.T) {
 			c, tr := r85toolsSetup(t, `{"resultType":"input_required","inputRequests":{"confirm":`+r85toolsElicitation+`}}`)
 			entered := make(chan struct{})
 			release := make(chan struct{})
