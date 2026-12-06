@@ -88,7 +88,10 @@ func (m *SpeechModel) DoGenerate(ctx context.Context, opts *provider.SpeechGener
 	)["user-agent"])
 
 	// Send request
-	client := &http.Client{}
+	client := m.provider.config.HTTPClient
+	if client == nil {
+		client = &http.Client{}
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		// Like every raw-client site: the caller's abort stays as is, a

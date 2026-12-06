@@ -2,6 +2,7 @@ package stability
 
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/internal/http"
 	"github.com/digitallysavvy/go-ai/pkg/provider"
@@ -16,6 +17,11 @@ type Provider struct {
 
 // Config contains configuration for the Stability AI provider
 type Config struct {
+	// HTTPClient overrides the HTTP client used for requests (Go-only provider:
+	// no TS package; same option as every provider that has a TS `fetch`).
+	// Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
+
 	// APIKey is the Stability AI API key
 	APIKey string
 
@@ -34,7 +40,8 @@ func New(cfg Config) *Provider {
 	}
 
 	client := http.NewClient(http.Config{
-		BaseURL: baseURL,
+		HTTPClient: cfg.HTTPClient,
+		BaseURL:    baseURL,
 		Headers: version.WithUserAgentSuffix(http.MergeHeaders(map[string]string{
 			"Authorization": "Bearer " + cfg.APIKey,
 			"Content-Type":  "application/json",

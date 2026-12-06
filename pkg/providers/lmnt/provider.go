@@ -4,6 +4,7 @@ package lmnt
 
 import (
 	providererrors "github.com/digitallysavvy/go-ai/pkg/provider/errors"
+	stdhttp "net/http"
 
 	"github.com/digitallysavvy/go-ai/pkg/provider"
 )
@@ -15,6 +16,11 @@ type Config struct {
 
 	// Base URL for the LMNT API (optional, defaults to production)
 	BaseURL string
+
+	// HTTPClient overrides the HTTP client used for requests (Go-only provider:
+	// no TS package; same option as every provider that has a TS `fetch`).
+	// Nil uses the SDK default client.
+	HTTPClient *stdhttp.Client
 }
 
 // Provider represents the LMNT provider

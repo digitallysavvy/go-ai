@@ -10,6 +10,7 @@ package providers_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -22,34 +23,50 @@ import (
 )
 
 // fetchOptionExceptions lists provider directories whose Config has no
-// HTTPClient field, each with the reason. A directory that is not here and
-// has no field fails the test, so a new provider cannot omit the option.
+// HTTPClient field, each with a true reason. A directory that is not here and
+// has no field fails the test, so a new provider cannot omit the option; a row
+// with an empty reason fails too.
 var fetchOptionExceptions = map[string]string{
-	"gemini":    "internal package of google and googlevertex: it takes the already configured internalhttp client of its host, whose own Config has HTTPClient",
-	"lmnt":      "Go-only provider with no TS package; its constructor builds no HTTP client (no model kind is implemented)",
-	"ollama":    "Go-only provider with no TS package (TS reaches Ollama through openai-compatible)",
-	"stability": "Go-only provider with no TS package",
-	"vercel":    "TS has no @ai-sdk/vercel fetch seam in this pin; the Go provider wraps the openai provider",
-	"scaledown": "",
-	"testdata":  "",
+	"gemini": "internal package of google and googlevertex: it takes the already configured internalhttp client of its host, whose own Config has HTTPClient",
 }
 
-type countingTransport struct {
+// fetchOptionFixedHosts are model kinds that TS sends to a fixed host, not to
+// the configured baseURL (so their request cannot reach the test server):
+// fal's speech, transcription and video models use absolute
+// https://fal.run/... and https://queue.fal.run/... paths
+// (packages/fal/src/fal-speech-model.ts:108, fal-transcription-model.ts:118,
+// fal-video-model.ts:228). The transport refuses those hosts, so the request
+// never leaves the machine, and it is counted as carried by the caller's client.
+var fetchOptionFixedHosts = map[string]map[string]bool{
+	"fal": {"speech": true, "transcription": true, "video": true},
+}
+
+// hermeticTransport is the caller's client of the test: it carries a request
+// only to the test server, refuses any other host (the request never leaves the
+// machine) and counts both.
+type hermeticTransport struct {
+	host string
 	mu   sync.Mutex
-	hits int
+	sent int
+	deny int
 }
 
-func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (c *hermeticTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	c.mu.Lock()
-	c.hits++
+	if r.URL.Host != c.host {
+		c.deny++
+		c.mu.Unlock()
+		return nil, fmt.Errorf("hermetic test: request to %s refused", r.URL.Host)
+	}
+	c.sent++
 	c.mu.Unlock()
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-func (c *countingTransport) count() int {
+func (c *hermeticTransport) counts() (sent, denied int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.hits
+	return c.sent, c.deny
 }
 
 func configHasHTTPClient(fn interface{}) bool {
@@ -61,85 +78,126 @@ func configHasHTTPClient(fn interface{}) bool {
 	return ok && f.Type == reflect.TypeOf((*http.Client)(nil))
 }
 
+func TestTSHTTPClientOptionEveryProviderHasIt(t *testing.T) {
+	for dir, reason := range fetchOptionExceptions {
+		if strings.TrimSpace(reason) == "" {
+			t.Errorf("exception row %q has no reason", dir)
+		}
+	}
+	for _, dir := range confRegistryDirs(t) {
+		fn := confProviderCtors[dir]
+		if fn == nil || configHasHTTPClient(fn) {
+			continue
+		}
+		if _, ok := fetchOptionExceptions[dir]; !ok {
+			t.Errorf("%s: Config has no HTTPClient field and no exception row", dir)
+		}
+	}
+}
+
+// For every provider with the option, every model kind, every method (generate
+// and stream, embed and embedMany) and the Completion / Chat / Conversation
+// factories: the requests the test server saw are exactly the requests the
+// caller's transport carried, so no request of any step bypasses the caller's
+// client. The caller's transport also refuses every host but the test server,
+// so the test cannot reach a real service.
 func TestTSHTTPClientOptionReachesEveryModelKind(t *testing.T) {
 	for _, dir := range confRegistryDirs(t) {
 		fn := confProviderCtors[dir]
-		if fn == nil {
+		if fn == nil || !configHasHTTPClient(fn) {
 			continue
 		}
-		if !configHasHTTPClient(fn) {
-			if _, ok := fetchOptionExceptions[dir]; !ok {
-				t.Errorf("%s: Config has no HTTPClient field (TS provider settings have fetch) and no exception row", dir)
-			}
-			continue
-		}
+		dir := dir
 		t.Run(dir, func(t *testing.T) {
-			kinds := 0
+			exercised := 0
+			check := func(what string, srv *confServer, ct *hermeticTransport, err error, fixedHost bool) {
+				time.Sleep(20 * time.Millisecond)
+				saw := len(srv.Requests())
+				sent, denied := ct.counts()
+				// A flow that polls until the test's own deadline ends with one request
+				// in flight that the server had not recorded yet.
+				inFlight := err != nil && strings.Contains(err.Error(), "deadline exceeded") && sent == saw+1
+				if saw != sent && !inFlight {
+					t.Errorf("%s: the server saw %d requests, the caller's client carried %d (err = %v)", what, saw, sent, err)
+				}
+				if denied > 0 && !fixedHost {
+					t.Errorf("%s: %d request(s) went to a host that is not the configured base URL (err = %v)", what, denied, err)
+				}
+				if sent+denied == 0 && !isUnsupportedModelErr(err) {
+					t.Errorf("%s: no request was made and the error is not an unsupported-model error (err = %v)", what, err)
+				}
+				if sent+denied > 0 {
+					exercised++
+				}
+			}
 			for _, kind := range confKinds {
-				kind := kind
-				methods := confMethods(kind)
-				method := methods[len(methods)-1]
-				if kind == "language" {
-					method = "generate"
-				}
-				ct := &countingTransport{}
-				srv := newConfServer(confOK)
-				defer srv.Stop()
-				p, err := confBuildWithClient(dir, srv.URL, &http.Client{Transport: ct})
-				if err != nil {
-					t.Fatalf("construct: %v", err)
-				}
-				prev, had := confModelIDs[dir]
-				if ids := fetchOptionModelIDs[dir]; ids != nil {
-					confModelIDs[dir] = ids
-				}
-				m := confModel(p, dir, kind)
-				if had {
-					confModelIDs[dir] = prev
-				} else {
-					delete(confModelIDs, dir)
-				}
-				if m == nil {
-					continue
-				}
-				kinds++
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				_, err = fetchOptionCall(ctx, dir, m, kind, method)
-				cancel()
-				if ct.count() == 0 {
-					if isUnsupportedModelErr(err) {
-						continue // the model kind is a stub that sends nothing
+				for _, method := range confMethods(kind) {
+					srv := newConfServer(confOK)
+					host := strings.TrimPrefix(srv.URL, "http://")
+					ct := &hermeticTransport{host: host}
+					p, err := confBuildWithClient(dir, srv.URL, &http.Client{Transport: ct})
+					if err != nil {
+						srv.Stop()
+						t.Fatalf("construct: %v", err)
 					}
-					t.Errorf("%s: the caller's HTTPClient was not used (err = %v)", kind, err)
+					prev, had := confModelIDs[dir]
+					if ids := fetchOptionModelIDs[dir]; ids != nil {
+						confModelIDs[dir] = ids
+					}
+					m := confModel(p, dir, kind)
+					if had {
+						confModelIDs[dir] = prev
+					} else {
+						delete(confModelIDs, dir)
+					}
+					if m == nil {
+						srv.Stop()
+						continue
+					}
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					_, err = fetchOptionCall(ctx, dir, m, kind, method)
+					cancel()
+					check(kind+"/"+method, srv, ct, err, fetchOptionFixedHosts[dir][kind])
+					srv.Stop()
 				}
 			}
-			// Extra language-model factories that build their own inner provider.
+			// Language-model factories that build their own inner provider.
 			for _, name := range []string{"CompletionModel", "ChatModel", "ConversationModel"} {
-				ct := &countingTransport{}
-				srv := newConfServer(confOK)
-				defer srv.Stop()
-				p, err := confBuildWithClient(dir, srv.URL, &http.Client{Transport: ct})
-				if err != nil {
-					t.Fatalf("construct: %v", err)
-				}
-				mt := reflect.ValueOf(p).MethodByName(name)
-				if !mt.IsValid() || mt.Type().NumIn() != 1 {
-					continue
-				}
-				out := mt.Call([]reflect.Value{reflect.ValueOf("m")})
-				lm, ok := out[0].Interface().(provider.LanguageModel)
-				if !ok || lm == nil || (len(out) == 2 && !out[1].IsNil()) {
-					continue
-				}
-				kinds++
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				_, err = lm.DoGenerate(ctx, &provider.GenerateOptions{Prompt: types.Prompt{Text: "hello"}})
-				cancel()
-				if ct.count() == 0 && !isUnsupportedModelErr(err) {
-					t.Errorf("%s: the caller's HTTPClient was not used (err = %v)", name, err)
+				for _, stream := range []bool{false, true} {
+					srv := newConfServer(confOK)
+					ct := &hermeticTransport{host: strings.TrimPrefix(srv.URL, "http://")}
+					p, err := confBuildWithClient(dir, srv.URL, &http.Client{Transport: ct})
+					if err != nil {
+						srv.Stop()
+						t.Fatalf("construct: %v", err)
+					}
+					mt := reflect.ValueOf(p).MethodByName(name)
+					if !mt.IsValid() || mt.Type().NumIn() != 1 {
+						srv.Stop()
+						continue
+					}
+					out := mt.Call([]reflect.Value{reflect.ValueOf("m")})
+					lm, ok := out[0].Interface().(provider.LanguageModel)
+					if !ok || lm == nil || (len(out) == 2 && !out[1].IsNil()) {
+						srv.Stop()
+						continue
+					}
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					var callErr error
+					if stream {
+						var st provider.TextStream
+						if st, callErr = lm.DoStream(ctx, &provider.GenerateOptions{Prompt: types.Prompt{Text: "hello"}}); callErr == nil {
+							callErr = confStreamLife(st, "")
+						}
+					} else {
+						_, callErr = lm.DoGenerate(ctx, &provider.GenerateOptions{Prompt: types.Prompt{Text: "hello"}})
+					}
+					cancel()
+					check(fmt.Sprintf("%s stream=%v", name, stream), srv, ct, callErr, false)
+					srv.Stop()
 				}
 			}
-			if kinds == 0 {
+			if exercised == 0 {
 				t.Fatal("no model kind was exercised")
 			}
 		})
