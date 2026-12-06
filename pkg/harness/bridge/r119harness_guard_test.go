@@ -3,8 +3,12 @@ package bridge
 import (
 	"fmt"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/digitallysavvy/go-ai/pkg/internal/gosnap"
 )
 
 // Channel.guard (round 119): the runner goroutines are reused; a panic is the
@@ -79,7 +83,15 @@ func TestR119harnessGuardRunnersEveryFaultEveryDepth(t *testing.T) {
 
 // The idle runners are bounded and end with the pool: no goroutine is left.
 func TestR119harnessGuardRunnersEndWithTheChannel(t *testing.T) {
-	before := runtime.NumGoroutine()
+	// By identity, not by runtime.NumGoroutine: a whole-process count also moves
+	// with goroutines of earlier tests still winding down, and a stopped
+	// worker's goroutine ends just after CloseWait returns, so it is polled
+	// (bounded) instead of spun on with Gosched. The garbage collector is off
+	// for the test: a Worker that stop dropped without closing would otherwise
+	// be ended by its runtime cleanup while the check polls, and the check must
+	// see that stop itself ends every idle Worker.
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	snap := gosnap.Take()
 	for i := 0; i < 20; i++ {
 		c := NewChannel(ChannelOptions{})
 		for j := 0; j < 50; j++ {
@@ -97,10 +109,7 @@ func TestR119harnessGuardRunnersEndWithTheChannel(t *testing.T) {
 		}
 		c.runners.stop()
 	}
-	for i := 0; i < 1000 && runtime.NumGoroutine() > before; i++ {
-		runtime.Gosched()
-	}
-	if after := runtime.NumGoroutine(); after > before {
-		t.Fatalf("goroutines %d -> %d after the pools stopped", before, after)
+	if left := snap.Wait(3 * time.Second); len(left) > 0 {
+		t.Fatalf("%d goroutine(s) left after the pools stopped:\n%s", len(left), strings.Join(left, "\n\n"))
 	}
 }
