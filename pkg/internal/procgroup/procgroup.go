@@ -25,6 +25,8 @@ package procgroup
 
 import (
 	"context"
+	"io/fs"
+	"os"
 	"os/exec"
 	"sync"
 	"time"
@@ -66,6 +68,16 @@ type Proc struct {
 // standard library only reaches the leader).
 func Start(cmd *exec.Cmd) (*Proc, error) {
 	Setup(cmd)
+	// os/exec names a missing working directory ("chdir <dir>: ...") only when
+	// SysProcAttr is nil; with Setup's attributes it would blame the program.
+	if cmd.Dir != "" {
+		if _, err := os.Stat(cmd.Dir); err != nil {
+			if pe, ok := err.(*fs.PathError); ok {
+				pe.Op = "chdir"
+			}
+			return nil, err
+		}
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

@@ -76,6 +76,8 @@ func r120procScan(t *testing.T, root string) (hits []r120procHit, usesGroup map[
 			rel = filepath.ToSlash(rel)
 			names := map[string]map[string]bool{} // local name -> start selectors
 			cmdPkg := ""                          // local name of os/exec
+			dotSel := map[string]bool{}           // . imports: bare names that start a process
+			dotExec := false
 			for _, im := range f.Imports {
 				path, _ := strconv.Unquote(im.Path.Value)
 				if path == "github.com/digitallysavvy/go-ai/pkg/internal/procgroup" {
@@ -89,12 +91,19 @@ func r120procScan(t *testing.T, root string) (hits []r120procHit, usesGroup map[
 				if im.Name != nil {
 					local = im.Name.Name
 				}
+				if local == "." {
+					for k := range sel {
+						dotSel[k] = true
+					}
+					dotExec = dotExec || path == "os/exec"
+					continue
+				}
 				names[local] = sel
 				if path == "os/exec" {
 					cmdPkg = local
 				}
 			}
-			if len(names) == 0 {
+			if len(names) == 0 && len(dotSel) == 0 {
 				return nil
 			}
 			type unit struct {
@@ -114,33 +123,59 @@ func r120procScan(t *testing.T, root string) (hits []r120procHit, usesGroup map[
 					}
 					units = append(units, unit{name, d.Body})
 				case *ast.GenDecl:
-					// package-level var initialisers (a func literal in a var)
+					// package-level vars: initialisers and declared types
 					for _, sp := range d.Specs {
 						if vs, ok := sp.(*ast.ValueSpec); ok && len(vs.Names) > 0 {
-							for _, v := range vs.Values {
-								units = append(units, unit{"var " + vs.Names[0].Name, v})
-							}
+							units = append(units, unit{"var " + vs.Names[0].Name, vs})
 						}
 					}
 				}
 			}
 			for _, u := range units {
 				name, n := u.name, 0
+				isCmdType := func(e ast.Expr) bool {
+					switch x := e.(type) {
+					case *ast.SelectorExpr:
+						id, ok := x.X.(*ast.Ident)
+						return ok && cmdPkg != "" && id.Name == cmdPkg && x.Sel.Name == "Cmd"
+					case *ast.Ident:
+						return dotExec && x.Name == "Cmd"
+					}
+					return false
+				}
+				selIdents := map[*ast.Ident]bool{}
 				ast.Inspect(u.node, func(node ast.Node) bool {
 					switch x := node.(type) {
-					case *ast.CallExpr:
-						if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-							if id, ok := sel.X.(*ast.Ident); ok && names[id.Name][sel.Sel.Name] {
-								n++
-								hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: id.Name + "." + sel.Sel.Name})
-							}
+					case *ast.SelectorExpr:
+						selIdents[x.Sel] = true
+						// any reference, not only a call: a method value
+						// (f := exec.Command) starts a process when called.
+						if id, ok := x.X.(*ast.Ident); ok && names[id.Name][x.Sel.Name] {
+							n++
+							hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: id.Name + "." + x.Sel.Name})
+						}
+					case *ast.Ident:
+						// . "os/exec": Command(...) without a qualifier
+						if dotSel[x.Name] && !selIdents[x] {
+							n++
+							hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: x.Name + " (dot import)"})
 						}
 					case *ast.CompositeLit:
-						if sel, ok := x.Type.(*ast.SelectorExpr); ok && cmdPkg != "" {
-							if id, ok := sel.X.(*ast.Ident); ok && id.Name == cmdPkg && sel.Sel.Name == "Cmd" {
-								n++
-								hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: cmdPkg + ".Cmd literal"})
-							}
+						if x.Type != nil && isCmdType(x.Type) {
+							n++
+							hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: "exec.Cmd literal"})
+						}
+					case *ast.CallExpr:
+						// new(exec.Cmd)
+						if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "new" && len(x.Args) == 1 && isCmdType(x.Args[0]) {
+							n++
+							hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: "new(exec.Cmd)"})
+						}
+					case *ast.ValueSpec:
+						// var c exec.Cmd
+						if x.Type != nil && isCmdType(x.Type) {
+							n++
+							hits = append(hits, r120procHit{file: rel, fn: name, n: n, what: "var exec.Cmd"})
 						}
 					}
 					return true
